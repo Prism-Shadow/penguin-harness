@@ -326,9 +326,13 @@ export class ManagedSubagentSession {
   // ended by an explicit per-run abort stays silent — the aborter reads the outcome directly.
   private settleWatcher: (() => void) | null = null;
 
-  /** Arms the completion-report watcher (replacing any previous one); fires immediately (microtask) when the session is already idle with a terminal state. */
-  onSettled(cb: () => void): void {
+  /** What the armed report names the work by (the dispatched prompt's first line); null while none is armed. */
+  private settleLabel: string | null = null;
+
+  /** Arms the completion-report watcher (replacing any previous one); fires immediately (microtask) when the session is already idle with a terminal state. `label` names the work for listings (see reportLabel). */
+  onSettled(cb: () => void, label?: string): void {
     this.settleWatcher = cb;
+    this.settleLabel = label ?? null;
     if (!this.isRunning && this.exitInfo !== null) queueMicrotask(() => this.fireSettleWatcher());
   }
 
@@ -344,6 +348,11 @@ export class ManagedSubagentSession {
    */
   get reportsRound(): boolean {
     return this.isRunning && !this.killed && this.settleWatcher !== null && this.reportCurrentRun;
+  }
+
+  /** The label the armed report names the work by; null when none is armed. */
+  get reportedAs(): string | null {
+    return this.settleWatcher !== null ? this.settleLabel : null;
   }
 
   /** Attaches the standing approval sink of a background launch (see persistentApprove) and drains anything already queued. */
@@ -387,9 +396,36 @@ export class ManagedSubagentSession {
   /** Whether the round in flight (or the last one) should fire the settle watcher: false for host-initiated rounds (see startRun). */
   private reportCurrentRun = true;
 
+  /** A caller is waiting on the round itself (see holdSettleReport); a settle inside the hold is due, not fired. */
+  private reportHeld = false;
+  private reportDue = false;
+
   private fireSettleWatcher(): void {
     const cb = this.settleWatcher;
-    if (cb && !this.killed && this.reportCurrentRun) cb();
+    if (!cb || this.killed || !this.reportCurrentRun) return;
+    if (this.reportHeld) {
+      this.reportDue = true;
+      return;
+    }
+    cb();
+  }
+
+  /**
+   * Holds back the completion report while a caller waits on the child itself
+   * (input_subagent's poll window): a round that settles inside the hold does not fire the
+   * settle watcher. The returned release takes whether the caller saw the round end: if it
+   * did, its own result carries the outcome and the report is dropped; if it did not (it gave
+   * up first), a report that came due inside the hold fires now. A round still running at the
+   * release reports on settle as usual.
+   */
+  holdSettleReport(): (sawSettle: boolean) => void {
+    this.reportHeld = true;
+    return (sawSettle) => {
+      this.reportHeld = false;
+      const due = this.reportDue;
+      this.reportDue = false;
+      if (due && !sawSettle) this.fireSettleWatcher();
+    };
   }
 
   /** Waits for "woken up" or `ms` to expire, whichever comes first. */

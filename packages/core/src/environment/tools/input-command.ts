@@ -136,9 +136,18 @@ export function createInputCommandTool(
         } else session.write(chars);
       }
 
+      // An exit this poll sees is this call's result: the completion report a background
+      // launch armed is held while it waits, and dropped when the call returns the exit.
       // Either an interruption or a detach ends the wait; which one fired is read below.
-      for await (const chunk of session.collect(yieldMs, collectUntil(signal, detachSignal))) {
-        yield delta(chunk);
+      const release = session.holdExitWatchers();
+      let sawExit = false;
+      try {
+        for await (const chunk of session.collect(yieldMs, collectUntil(signal, detachSignal))) {
+          yield delta(chunk);
+        }
+        sawExit = !signal?.aborted && !session.running;
+      } finally {
+        release(sawExit);
       }
 
       if (signal?.aborted) return { status: "aborted" };

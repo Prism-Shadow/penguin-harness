@@ -35,6 +35,8 @@ import type {
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
   BackgroundTaskDoneEvent,
+  BackgroundWorkInfo,
+  BackgroundWorkRef,
   EnvironmentConfig,
   EnvironmentInterface,
   EnvironmentServices,
@@ -59,6 +61,7 @@ import type { ToolFs } from "./tools/fs-port.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
+import { reportLabel } from "./tools/background/limits.js";
 import {
   TRUNCATED_TOOL_OUTPUT_FILE_LIMIT_BYTES,
   TruncatedToolOutputArchive,
@@ -437,6 +440,43 @@ export class Environment implements EnvironmentInterface {
       running: session.running,
       ...(session.serviceUrl !== null ? { serviceUrl: session.serviceUrl } : {}),
     }));
+  }
+
+  /** Running background work from both registries, and whether each piece reports its end (see EnvironmentInterface.listBackgroundWork). */
+  listBackgroundWork(): BackgroundWorkInfo[] {
+    const work: BackgroundWorkInfo[] = [];
+    for (const { processId, session } of this.commandSessions.list()) {
+      if (!session.running) continue;
+      work.push({
+        kind: "command",
+        id: processId,
+        label: reportLabel(session.cmd),
+        reports: session.hasExitReport,
+      });
+    }
+    for (const { subagentId, session } of this.subagentSessions.listRegistered()) {
+      if (!session.running || session.disposed) continue;
+      work.push({
+        kind: "subagent",
+        id: subagentId,
+        label: session.reportedAs ?? `subagent ${subagentId}`,
+        reports: session.reportsRound,
+      });
+    }
+    return work;
+  }
+
+  /** Disarms the completion reports of the named work, leaving it running (see EnvironmentInterface.silenceBackgroundWork). */
+  silenceBackgroundWork(refs: readonly BackgroundWorkRef[]): void {
+    const subagents = new Map(
+      this.subagentSessions
+        .listRegistered()
+        .map(({ subagentId, session }) => [subagentId, session]),
+    );
+    for (const ref of refs) {
+      if (ref.kind === "command") this.commandSessions.get(ref.id)?.clearExitWatchers();
+      else subagents.get(ref.id)?.clearSettleWatcher();
+    }
   }
 
   /** Refreshes the listen-port probes behind serviceUrl (running sessions only; each internally TTL-cached and time-bounded — see EnvironmentInterface). */

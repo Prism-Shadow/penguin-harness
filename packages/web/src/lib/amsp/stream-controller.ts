@@ -1347,7 +1347,13 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       if (ev.type === "session_created") return;
       // Goal progress only affects the banner (UI state, not the transcript model): forwarded
       // immediately at any phase, never buffered — same treatment as session_title.
-      if (ev.type === "goal_started" || ev.type === "goal_round" || ev.type === "goal_finished") {
+      if (
+        ev.type === "goal_started" ||
+        ev.type === "goal_round" ||
+        ev.type === "goal_resting" ||
+        ev.type === "goal_answering" ||
+        ev.type === "goal_finished"
+      ) {
         deps.onGoalEvent?.(ev);
         return;
       }

@@ -140,7 +140,8 @@ An installed hook is a plain Node script, run as a subprocess the way Claude Cod
 ### Stop hooks
 
 ```text
-stdin   { "hook": "stop", "session_id": "…", "trace_path": "/abs/…/<session>_001.jsonl" }
+stdin   { "hook": "stop", "session_id": "…", "trace_path": "/abs/…/<session>_001.jsonl",
+          "background_work": [ { "kind": "command" | "subagent", "id": "…", "label": "…", "reports": true } ] }
 stdout  nothing = no opinion; otherwise
         { "decision": "continue" | "stop",   // continue: `input` becomes the next Task's user message
           "input": "…",
@@ -151,6 +152,8 @@ exit    non-zero = failure (stderr's tail becomes the reason); a timeout (defaul
 ```
 
 `trace_path` is the Trace file being written, which is the current context segment. A compaction rotates it to a new file. The field is absent for a Session without a Trace.
+
+`background_work` lists the Session's background work still running when the Task ended: commands under their `process_id` and subagent rounds under their `subagent_id`, each with a readable label. `reports` says whether its end will arrive on its own as a [background completion report](/tools#background-completion-reports). Work the model started with `run_in_background`, or that the user moved to the background, reports. A command that only outlived its foreground window is polled, and reports nothing. The list comes from the Session's registries of running work, not from the Trace, so work that ended or was lost without a report is not in it. The field is absent when the Session's environment keeps no such registry.
 
 The rules:
 

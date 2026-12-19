@@ -10,6 +10,7 @@ Goal mode lets you give an agent an objective instead of a single message. The h
 - To cap what a goal can spend, see [Token budget](#token-budget).
 - To end a goal early, see [Stop a goal](#stop-a-goal).
 - To read a goal's progress from the API, see [Check a goal's state](#check-a-goals-state).
+- To keep a goal live while it waits for background work, see [Persistent goals](#persistent-goals).
 
 ## Start a goal
 
@@ -79,6 +80,8 @@ A goal's state lives in a file at `<agent_dir>/scratchpad/<session_id>/GOAL.json
 
 The file always holds the goal's current state, and the Web server restores the chat page's goal banner straight from it.
 
+A [persistent goal](#persistent-goals)'s file also records `persistent: true`, its `started_at` and `deadline`, the `updates` you sent, and the background work a rest is `awaiting`. The hook writes all of them; the model still writes only `status`, which for a persistent goal may also be `resting`, or `active` to withdraw a rest.
+
 > [!NOTE]
 > A broken file stops the goal instead of looping forever. A file that no longer parses stops the goal as `blocked` and is renamed to `GOAL.json.broken`. A `status` value outside the protocol also counts as `blocked`.
 
@@ -136,20 +139,65 @@ Your interruption outranks the hook. After a cutoff, no `continue` ever runs, an
 
 Send `GET /api/sessions/:id/goal`. The server reads the Session's `GOAL.json` and returns `{ goal: { objective, status, budget, used, rounds } }`, or `{ goal: null }` when the Session has never run a goal.
 
-A goal lives only as long as its run. If the file shows a goal the hook has not ended but the Session is not running, a crash or a killed process left it behind, and it reads as `aborted`.
+A goal lives only as long as its run. If the file shows a goal the hook has not ended but the Session is not running, a crash or a killed process left it behind, and it reads as `aborted`. A [persistent goal](#persistent-goals) is the exception: between runs it reads `resting` while the work it waits for can still report.
 
 While a goal runs, live progress arrives on the Session's SSE channel as `goal_started`, `goal_round` and `goal_finished` events.
 
 Deleting the Session deletes its scratchpad, and `GOAL.json` with it.
 
+## Persistent goals
+
+A persistent goal is for an objective whose time is mostly spent waiting: a training or evaluation job, a build, a test suite, a subagent. An ordinary goal can only poll such work, and every poll is a model request and a round. A persistent goal **rests** instead: it stays live with no Task running and makes no model request until the work reports, you write, or its deadline arrives.
+
+### Start a persistent goal
+
+- **In the Web App:** on the goal chip, open the budget, turn on **Persistent**, and optionally enter a **Time limit** such as `2h` or `45m`. Leave it blank for no deadline.
+- **From the Server API:** send `POST /api/sessions/:id/tasks` with `{ input, goal: { budget, persistent: true, timeLimit } }`, where `timeLimit` is in seconds.
+
+The time limit fixes a deadline when the goal starts. Time spent resting counts, and sending a message does not move it.
+
+### Resting
+
+When all that is left is to wait for background work, the model sets the goal file's `status` to `resting` and ends its turn. The goal rests only if some of the Session's background work that **reports** is still running: a command started with `run_in_background: true`, a subagent launched the same way, or a call you [moved to the background](/chat#send-a-tool-call-to-the-background). A command that merely outlived its foreground window reports nothing, so it cannot be rested on. If nothing running will report, the rest is refused and the next round says why. If work that reports is running and the model did not ask to rest, the next round lists that work.
+
+While the goal rests, the goal line above the composer reads **resting**, names the work it is waiting for, and shows the time used against the limit. A page reload shows the same.
+
+Three things wake a resting goal:
+
+- **The work reports.** The report starts a new round, with a message that restates the objective, your updates, the time and the Tokens used.
+- **You write.** A Task answers your message. If the work is still running when it ends, the goal rests again, and no round is counted.
+- **The deadline arrives.** One wrap-up round runs.
+
+Every message you send while the goal is live, whether during a round or during a rest, is kept word for word in the goal file as an **update**. Every later round restates all updates in order, so a requirement you add survives a context compaction. A later update overrides an earlier one where they conflict.
+
+### How a persistent goal ends
+
+| Ending | Meaning |
+| --- | --- |
+| `complete` | The model verified the objective, updates included, against evidence. |
+| `blocked` | The model cannot proceed without you. |
+| `budget_limited` | The Token budget was used up, after one wrap-up round. |
+| `time_limited` | The deadline passed, after one wrap-up round. |
+| `cancelled` | You stopped the goal. |
+| `aborted` | A request failed for good, a cap was hit, the server shut down during a round, or the work the goal was waiting for was lost. |
+
+To stop a persistent goal, use the stop button on the goal line. It works while the goal rests too, and makes no model request. The composer's regular stop interrupts a running round, and the goal ends as `cancelled` as well. Starting another goal on the Session stops a persistent goal that is resting there, also as `cancelled`.
+
+When a persistent goal ends, in any of these ways, the background work it was waiting for keeps running but no longer reports, and reports already queued are dropped, so nothing it leaves behind can start a Task. Read its output, or stop it, from the background work list.
+
+> [!NOTE]
+> A rest on a background command does not survive a server restart: the command ends with the server, the goal ends as `aborted` the next time the Session is used, and that message runs as an ordinary Task. A rest on a subagent does: when the Session next loads, the subagent's outcome is recovered from its Trace (its last answer, or that the restart cut it off) and reaches the goal like any other report.
+
 ## How it works
 
 ### The goal plugin
 
-Goal mode is not built into the core. The `goal` plugin is a [hook package](/skills#hook-packages) with two scripts:
+Goal mode is not built into the core. The `goal` plugin is a [hook package](/skills#hook-packages) with two entry scripts:
 
 - `start.mjs` is its host-triggered [`user_prompt` hook](/agent-loop#user-prompt-hooks), marked `"trigger": "host"`: it runs when a goal starts, never on an ordinary prompt. It writes the goal file and answers with round 1's protocol message as its expansion `context`.
 - `stop.mjs` is a [stop hook](/agent-loop#stop-hooks). After every Task it reads the Session's Trace and answers `continue` with the next round's message, or `stop`.
+
+For a persistent goal, the stop hook also reads the Session's live background work from its input (`background_work`) to decide whether a rest can be granted, and its `stop` answer for a rest carries `status: resting`, which is not an ending. The server wakes a resting goal, and stops one, through the same host-triggered `user_prompt` command that starts a goal, with an `action` of `wake` or `cancel` beside the prompt.
 
 Nothing in the core SDK knows what a goal is. The loop that consults hooks is generic.
 
@@ -169,4 +217,4 @@ Every answer the stop hook gives is recorded as a `hook` event (`name: goal`) on
 
 ### Server state
 
-The Web server keeps no goal table. The goal endpoint reads the Session's `GOAL.json` directly. The SSE events are derived from the stream: the round inputs and the goal hook's events.
+The Web server keeps no goal table. The goal endpoint reads the Session's `GOAL.json` directly. The SSE events are derived from the stream: the round inputs and the goal hook's events. A persistent goal's deadline timer lives in the server's memory, is set from the goal file, and is set again from it after an update, or after a restart once the Session loads.

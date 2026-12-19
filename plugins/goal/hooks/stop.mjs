@@ -3,7 +3,7 @@
 // find its GOAL.json and this round's token usage, then either injects the next round's
 // protocol message (the host stamps it `sender: "harness"`) or ends the goal.
 //
-// stdin:  { "hook": "stop", "session_id", "trace_path" }
+// stdin:  { "hook": "stop", "session_id", "trace_path", "background_work" }
 // stdout: nothing when no goal is live on this Session; otherwise
 //         { "decision": "continue", "input": "<next round>", "reason", "output": {…} } or
 //         { "decision": "stop", "reason", "output": { status, round, tokens_used, budget } }
@@ -16,6 +16,9 @@
 // flag is what tells a goal this run just ended from one that ended on an earlier run (the
 // hook stays silent for those). A file that no longer parses ends the goal as blocked and is
 // moved aside as GOAL.json.broken.
+//
+// A persistent goal (`persistent: true` in the file) is decided by persistent.mjs instead: it
+// can also rest between runs, end as time_limited or cancelled, and keeps the user's updates.
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -32,6 +35,7 @@ import {
   wrapUpMessage,
   writeGoal,
 } from "./lib.mjs";
+import { backgroundWorkOf, decidePersistent } from "./persistent.mjs";
 
 const input = readInput();
 const sessionId = String(input.session_id || "");
@@ -78,6 +82,21 @@ if (goal.ended) process.exit(0);
 
 const round = readRoundRecords(tracePath, sessionId, records);
 goal.tokens_used += round.reduce((n, r) => n + uncachedTokens(r), 0);
+
+// A persistent goal (PRFC-0032) has a decision of its own, which also needs the Session's
+// live background work; every other goal takes the original path below, unchanged.
+if (goal.persistent === true) {
+  const decided = decidePersistent(
+    goal,
+    round,
+    backgroundWorkOf(input.background_work),
+    goalFile,
+    new Date(),
+  );
+  writeGoal(goalFile, decided.goal);
+  emit(decided.answer);
+  process.exit(0);
+}
 
 if (goal.status === "complete" || goal.status === "blocked") {
   stop(goal, goal.status, true);

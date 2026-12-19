@@ -47,6 +47,7 @@ import type {
   ToolCallItem,
 } from "@prismshadow/penguin-web/internal";
 
+import { isGoalLive } from "./goal-use";
 import type { GoalBannerState } from "./goal-use";
 
 export type {
@@ -217,16 +218,40 @@ export function useSessionStream(
   /** Fold one goal_* event into the banner state (a mid-goal join without goal_started keeps prior fields where known). */
   const onGoalEvent = useCallback((ev: GoalServerEvent) => {
     setGoal((prev) => {
+      // A persistent goal's start and deadline carry over from goal_started (or the restore).
+      const persistent = prev?.persistent;
       if (ev.type === "goal_started") {
-        return { objective: ev.objective, status: "active", budget: ev.budget, used: 0, rounds: 0 };
+        return {
+          objective: ev.objective,
+          status: "active",
+          budget: ev.budget,
+          used: 0,
+          rounds: 0,
+          ...(ev.persistent ? { persistent: { ...ev.persistent, awaiting: [] } } : {}),
+        };
       }
-      if (ev.type === "goal_round") {
+      if (ev.type === "goal_round" || ev.type === "goal_answering") {
         return {
           objective: prev?.objective ?? "",
           status: "active",
-          budget: ev.budget,
+          budget: ev.type === "goal_round" ? ev.budget : (prev?.budget ?? -1),
           used: ev.used,
           rounds: ev.round,
+          ...(persistent ? { persistent: { ...persistent, awaiting: [] } } : {}),
+        };
+      }
+      if (ev.type === "goal_resting") {
+        return {
+          objective: prev?.objective ?? "",
+          status: "resting",
+          budget: prev?.budget ?? -1,
+          used: ev.used,
+          rounds: ev.round,
+          persistent: {
+            startedAt: persistent?.startedAt ?? "",
+            deadline: persistent?.deadline ?? null,
+            awaiting: ev.awaiting,
+          },
         };
       }
       return {
@@ -235,6 +260,7 @@ export function useSessionStream(
         budget: prev?.budget ?? -1,
         used: ev.used,
         rounds: ev.rounds,
+        ...(persistent ? { persistent: { ...persistent, awaiting: [] } } : {}),
       };
     });
   }, []);
@@ -321,7 +347,8 @@ export function useSessionStream(
     }
     openedRef.current = openKey;
 
-    // Restore an in-flight goal's banner (only when still active — a long-finished goal
+    // Restore an in-flight goal's banner (only when still live: running, or a persistent goal
+    // at rest — a long-finished goal
     // shouldn't greet every visit); live goal_* events override this snapshot. Fetched from
     // the stream's onOpen (below), never before it: reading the DB before subscribing races a
     // goal that finishes in that window — its goal_finished isn't replayed to a fresh
@@ -332,7 +359,7 @@ export function useSessionStream(
     const hydrateGoal = () => {
       void getGoal(sessionId)
         .then((res) => {
-          if (goalFetchStale || !res.goal || res.goal.status !== "active") return;
+          if (goalFetchStale || !res.goal || !isGoalLive(res.goal)) return;
           setGoal((prev) => prev ?? res.goal);
         })
         .catch(() => undefined);

@@ -325,15 +325,28 @@ export type MachineServerEvent =
 
 /** Goal-mode progress on the session channel (the chat page drives its goal banner from these). */
 export type GoalServerEvent =
-  /** A goal run began (published before the first round). */
-  | { type: "goal_started"; sessionId: string; objective: string; budget: number }
+  /**
+   * A goal run began (published before the first round). A persistent goal (PRFC-0032) also
+   * carries `persistent`, its start and its deadline (ISO instants; `deadline` null = none).
+   */
+  | {
+      type: "goal_started";
+      sessionId: string;
+      objective: string;
+      budget: number;
+      persistent?: { startedAt: string; deadline: string | null };
+    }
   /** A round is starting; `used` is the runner's accounting up to this point. */
   | { type: "goal_round"; sessionId: string; round: number; used: number; budget: number }
-  /** The goal reached a terminal state. */
+  /** A persistent goal came to rest: no Task runs until the awaited work (labels) reports, the user writes, or the deadline arrives. */
+  | { type: "goal_resting"; sessionId: string; round: number; used: number; awaiting: string[] }
+  /** A resting persistent goal is answering the user's message: a Task runs, no round is counted. */
+  | { type: "goal_answering"; sessionId: string; round: number; used: number }
+  /** The goal reached a terminal state (`time_limited` and `cancelled` are persistent goals' only). */
   | {
       type: "goal_finished";
       sessionId: string;
-      outcome: "complete" | "blocked" | "budget_limited" | "aborted";
+      outcome: "complete" | "blocked" | "budget_limited" | "aborted" | "time_limited" | "cancelled";
       rounds: number;
       used: number;
     };

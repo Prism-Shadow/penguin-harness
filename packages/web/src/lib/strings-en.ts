@@ -5515,6 +5515,18 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Invalid budget: use a positive number with an optional k/m suffix (500k, 2m)",
     goalBudgetSave: "Save budget",
     goalRemove: "Exit goal mode",
+    /** The goal chip's persistent-goal setting (PRFC-0032) and its time limit. */
+    goalPersistent: "Persistent",
+    goalPersistentInfo:
+      "The goal stays live between runs. When all that is left is waiting for background work, it rests with no model requests until the work reports, you write, or the time limit passes.",
+    /** The goal chip's summary of a persistent goal: the budget summary, then the persistence and its time limit. */
+    goalPersistentValue: (budget: string, limit: string | null): string =>
+      limit ? `${budget}, persistent for ${limit}` : `${budget}, persistent`,
+    goalTimeLimitLabel: "Time limit",
+    goalTimeLimitPlaceholder: "e.g. 2h",
+    goalTimeLimitHint: "Hours and minutes (1h30m); leave blank for no time limit",
+    goalTimeLimitInvalid: "Invalid time limit: use hours and minutes, such as 45m or 2h",
+    goalTimeLimitSave: "Save time limit",
     /** The remove label of a composer switch's chip (a plugin's mode, e.g. Plan mode). */
     switchOff: (title: string): string => `Turn off ${title}`,
     /** The end of a "+" menu row for a composer mode the Agent lacks: picking it installs the plugin on the Agent, then turns the mode on. */
@@ -5530,11 +5542,19 @@ Example: Optimize the current app's interface so complete beginners with no tech
     goalProgress: (rounds: number, tokens: string): string => `round ${rounds} · tokens ${tokens}`,
     goalStatus: {
       active: "running",
+      resting: "resting",
       complete: "complete",
       blocked: "blocked",
       budget_limited: "budget exhausted",
+      time_limited: "time limit reached",
+      cancelled: "cancelled",
       aborted: "interrupted",
     } as Record<string, string>,
+    /** A persistent goal's line: what a rest waits for, the time it has run against its limit, and its stop button. */
+    goalWaitingFor: (what: string): string => `waiting for ${what}`,
+    goalElapsed: (elapsed: string, limit: string | null): string =>
+      limit ? `${elapsed} of ${limit}` : `${elapsed} elapsed`,
+    goalStop: "Stop goal",
     linkMenu: {
       openExternal: "Open in system browser",
       openInNewTab: "Open in new tab",

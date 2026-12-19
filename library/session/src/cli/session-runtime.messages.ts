@@ -89,7 +89,7 @@ export interface SessionRuntimeText {
 
   /** Dim summary line after a goal ends: how it ended, rounds run, tokens consumed. */
   goalFinished(
-    outcome: "complete" | "blocked" | "budget_limited" | "aborted",
+    outcome: "complete" | "blocked" | "budget_limited" | "time_limited" | "cancelled" | "aborted",
     rounds: number,
     tokens: string,
   ): string;
@@ -139,6 +139,8 @@ export const sessionruntimeEn: SessionRuntimeText = {
       complete: "completed",
       blocked: "blocked (see the final reply for what it needs)",
       budget_limited: "stopped: token budget exhausted",
+      time_limited: "stopped: time limit reached",
+      cancelled: "cancelled",
       aborted: "interrupted",
     }[outcome];
     return `[goal] ${label} · ${rounds} round${rounds === 1 ? "" : "s"} · tokens ${tokens}`;
@@ -186,6 +188,8 @@ export const sessionruntimeZh: SessionRuntimeText = {
       complete: "已完成",
       blocked: "受阻（所缺条件见最后一条回复）",
       budget_limited: "已停止：token 预算耗尽",
+      time_limited: "已停止：时长耗尽",
+      cancelled: "已取消",
       aborted: "已中断",
     }[outcome];
     return `[目标] ${label} · 共 ${rounds} 轮 · tokens ${tokens}`;

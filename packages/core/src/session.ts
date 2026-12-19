@@ -57,6 +57,8 @@ import type {
   ApproveFn,
   RunCutoff,
   BackgroundCommandInfo,
+  BackgroundWorkInfo,
+  BackgroundWorkRef,
   BackgroundSubagentInfo,
   SubagentMessageOptions,
   SubagentMessageOutcome,
@@ -789,11 +791,13 @@ export class Session {
         if (this.stopHooks.length > 0) {
           const tracePath = this.trace?.currentPath?.();
           const spawn = this.spawnSubagent;
+          const backgroundWork = this.environment.listBackgroundWork?.();
           const outcome = await runStopHooks(
             this.stopHooks,
             {
               sessionId: this.sessionId,
               ...(tracePath !== undefined ? { tracePath } : {}),
+              ...(backgroundWork !== undefined ? { backgroundWork } : {}),
               ...(opts?.signal ? { signal: opts.signal } : {}),
             },
             spawn ? (request) => spawn(request, approve) : undefined,
@@ -1574,6 +1578,26 @@ export class Session {
   /** Kills one of this Session's background command processes (whole process group); false when the id is unknown. */
   killBackgroundCommand(processId: string): boolean {
     return this.environment.killBackgroundCommand?.(processId) ?? false;
+  }
+
+  /** The background work running on this Session and whether each piece reports its end — what a stop hook is told (see EnvironmentInterface.listBackgroundWork). Empty for environments that don't track any. */
+  listBackgroundWork(): BackgroundWorkInfo[] {
+    return this.environment.listBackgroundWork?.() ?? [];
+  }
+
+  /**
+   * Stops the named background work from reporting (see EnvironmentInterface.silenceBackgroundWork),
+   * and drops the reports from it already queued for delivery, so none reaches a later Task. The
+   * work keeps running and stays listed.
+   */
+  silenceBackgroundWork(refs: readonly BackgroundWorkRef[]): void {
+    if (refs.length === 0) return;
+    this.environment.silenceBackgroundWork?.(refs);
+    const named = new Set(refs.map((ref) => `${ref.kind}:${ref.id}`));
+    for (let i = this.pendingNotices.length - 1; i >= 0; i--) {
+      const event = this.pendingNotices[i]!;
+      if (named.has(`${event.kind}:${event.id}`)) this.pendingNotices.splice(i, 1);
+    }
   }
 
   /**

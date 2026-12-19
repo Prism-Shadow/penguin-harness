@@ -119,7 +119,10 @@ import {
 import {
   goalOutcomeOf,
   goalProgressOf,
+  goalRestOf,
 } from "@prismshadow/penguin-library-session/runtime/goal-events";
+import { PersistentGoals, goalFileOf, restCanEnd, userWordsOf } from "./persistent-goals.js";
+import type { PersistentGoalFile } from "./persistent-goals.js";
 import { InputEcho } from "@prismshadow/penguin-library-session/runtime/input-echo";
 import type { SessionActivity } from "@prismshadow/penguin-library-session/runtime/session-activity";
 import {
@@ -767,6 +770,10 @@ export class SessionManager {
   private readonly sweepTimer: NodeJS.Timeout;
   /** Clock for persisted timestamps (see SessionManagerDeps.now); wall clock unless injected. */
   private readonly now: () => Date;
+  /** This generation's view of persistent goals and their deadline timers, derived from the goal files (see persistent-goals.ts). */
+  private readonly goals: PersistentGoals;
+  /** Runtime entries whose running Task is a goal's (tapped by goalTap): what `POST /goal/stop` may interrupt. */
+  private readonly goalRuns = new WeakSet<RuntimeEntry>();
 
   constructor(private readonly deps: SessionManagerDeps) {
     const state: AgentStateStore = deps.state ?? new AgentStateStore();
@@ -788,6 +795,19 @@ export class SessionManager {
     this.now = deps.now ?? (() => new Date());
     this.sweepTimer = setInterval(() => this.sweepIdle(), ENTRY_SWEEP_INTERVAL_MS);
     this.sweepTimer.unref?.();
+    this.goals = new PersistentGoals(
+      (sessionId) => {
+        const root = this.deps.root;
+        const row = root !== undefined ? this.deps.sessions.findById(sessionId) : null;
+        return root !== undefined && row
+          ? goalFileOf(root, row.projectId, row.agentId, row.sessionId)
+          : null;
+      },
+      (sessionId) => void this.startGoalDeadlineTask(sessionId),
+    );
+    // Sessions an earlier generation left loaded may hold a resting goal: its deadline timer
+    // was that generation's, so this one re-arms it from the goal file.
+    for (const sessionId of this.entries.keys()) void this.goals.live(sessionId);
   }
 
   // —— Query surface (used by Session listing / Agent active-count / SSE subscription replay) ——
@@ -1780,9 +1800,11 @@ export class SessionManager {
         return { sessionId: entry.sessionId, queued: true };
       }
       this.assertIdle(entry);
+      const taskInput =
+        hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input;
       this.launchTask(
         entry,
-        hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+        await this.reenterGoal(entry, "user", taskInput),
         opts?.driver ?? null,
       );
       return { sessionId: entry.sessionId, queued: false };
@@ -1842,6 +1864,8 @@ export class SessionManager {
       /** The user's own objective text (leading marker blocks stripped): what the plugin records, the goal_started event and the title material. */
       objective: string;
       budget: number;
+      /** A persistent goal (PRFC-0032), with its time limit in seconds (null = none); absent = a goal as goal mode has always run it. */
+      persistent?: { timeLimit: number | null };
     },
   ): Promise<{ sessionId: string }> {
     return this.withLock(sessionId, async () => {
@@ -1852,11 +1876,23 @@ export class SessionManager {
       const entry = await this.ensureEntry(sessionId);
       assertNotStranded(entry);
       this.assertIdle(entry);
+      // A new goal stops the persistent goal resting here (PRFC-0032): it ends as `cancelled`,
+      // and the work it waited for no longer reports.
+      await this.cancelLiveGoal(entry);
       const objective = args.objective;
       // A start hook that fails (its script errs or times out, or the sandbox refuses to run
       // it) is a refusal naming its reason, with no Task submitted — not an internal error.
+      const persistent = args.persistent;
       const started = await entry.session
-        .runUserPromptHook?.("goal", objective, { budget: args.budget })
+        .runUserPromptHook?.("goal", objective, {
+          budget: args.budget,
+          ...(persistent
+            ? {
+                persistent: true,
+                ...(persistent.timeLimit !== null ? { time_limit: persistent.timeLimit } : {}),
+              }
+            : {}),
+        })
         .catch((err: unknown) => {
           if (err instanceof HttpError) throw err;
           const reason = err instanceof Error ? err.message : String(err);
@@ -1892,6 +1928,10 @@ export class SessionManager {
       // reasons as launchTask.
       entry.pendingInputs = [...entry.pendingInputs, ...input];
       entry.pendingBootstrap = [];
+      // A persistent goal outlives this run: the host keeps its view from the file the start
+      // hook just wrote (and drops whatever an earlier goal on the Session left in it).
+      const live = persistent ? await this.goals.refresh(entry.sessionId) : null;
+      if (!persistent) this.goals.forget(entry.sessionId);
       this.publishState(entry, "running");
       const approve = this.entryApprove(entry);
       this.publishEvent(entry, {
@@ -1899,12 +1939,14 @@ export class SessionManager {
         sessionId: entry.sessionId,
         objective,
         budget: args.budget,
+        ...(live ? { persistent: { startedAt: live.startedAt, deadline: live.deadline } } : {}),
       });
       const gen = this.goalStream(entry, {
         input,
         budget: args.budget,
         approve,
         signal: ac.signal,
+        persistent: live !== null,
       });
       // The objective doubles as the title material (same role as a task's input text).
       entry.running = this.drive(entry, gen, { userExcerpt: objective, echo: input });
@@ -1931,49 +1973,82 @@ export class SessionManager {
       budget: number;
       approve: ApproveFn;
       signal: AbortSignal;
+      persistent: boolean;
     },
   ): AsyncGenerator<AmspRecord> {
     const gen = entry.session.run(args.input, {
       approve: args.approve,
       signal: args.signal,
     });
-    let round = 0;
-    let used = 0;
-    let finished = false;
+    const tally = { round: 0, used: 0, budget: args.budget };
     // Round 1's boundary is the seeded input itself: it never comes back out of `gen`.
     for (const msg of args.input) {
       if (isHookInput(msg)) {
-        round++;
+        tally.round++;
         this.publishEvent(entry, {
           type: "goal_round",
           sessionId: entry.sessionId,
-          round,
-          used,
+          round: tally.round,
+          used: tally.used,
           budget: args.budget,
         });
       }
     }
+    yield* this.goalTap(entry, gen, tally, args.persistent);
+  }
+
+  /**
+   * The goal events of one run's stream (see goalStream): every stop-hook continue's input is
+   * a round, the goal hook's `stop` event an ending. A persistent goal's run may also end with
+   * the goal at rest (PRFC-0032): that is `goal_resting`, not an ending, and an ending silences
+   * the work the goal was waiting for. A stream that ends with neither closes as `aborted`.
+   * Taps the goal start's run and, while a persistent goal is live, every Task launched on its
+   * Session (see launchTask).
+   */
+  private async *goalTap(
+    entry: RuntimeEntry,
+    gen: AsyncGenerator<AmspRecord>,
+    tally: { round: number; used: number; budget: number },
+    persistent: boolean,
+  ): AsyncGenerator<AmspRecord> {
+    let finished = false;
+    let rested = false;
     // Set by a stop hook's `continue` event, spent by the input that follows it.
     let continued = false;
+    this.goalRuns.add(entry);
     try {
       for await (const msg of gen) {
         if (isHookContinue(msg)) continued = true;
         if (continued && isHookInput(msg)) {
           continued = false;
-          round++;
+          tally.round++;
           this.publishEvent(entry, {
             type: "goal_round",
             sessionId: entry.sessionId,
-            round,
-            used,
-            budget: args.budget,
+            round: tally.round,
+            used: tally.used,
+            budget: tally.budget,
           });
         }
         const progress = goalProgressOf(msg);
-        if (progress) used = progress.tokensUsed;
+        if (progress) tally.used = progress.tokensUsed;
+        const rest = persistent ? goalRestOf(msg) : null;
+        if (rest) {
+          rested = true;
+          this.goals.markResting(entry.sessionId);
+          void this.goals.refresh(entry.sessionId);
+          this.publishEvent(entry, {
+            type: "goal_resting",
+            sessionId: entry.sessionId,
+            round: rest.round,
+            used: rest.tokensUsed,
+            awaiting: rest.awaiting,
+          });
+        }
         const outcome = goalOutcomeOf(msg);
         if (outcome) {
           finished = true;
+          if (persistent) this.endPersistentGoal(entry);
           this.publishEvent(entry, {
             type: "goal_finished",
             sessionId: entry.sessionId,
@@ -1984,14 +2059,180 @@ export class SessionManager {
         }
         yield msg;
       }
-      if (!finished) this.finishAborted(entry, round, used);
+      if (!finished && !rested) this.finishAborted(entry, tally.round, tally.used);
     } catch (err) {
       // Core throws only on infrastructure failures: close the goal
       // as aborted, then let drive's defensive catch record the error. Guarded on
       // `finished`: a throw after the terminal event must not publish a contradicting event.
-      if (!finished) this.finishAborted(entry, round, used);
+      if (!finished && !rested) this.finishAborted(entry, tally.round, tally.used);
       throw err;
+    } finally {
+      this.goalRuns.delete(entry);
     }
+  }
+
+  /**
+   * A persistent goal ended (PRFC-0032, "Stopping, and work that reports late"): the work it
+   * was waiting for keeps running but no longer reports, and every report already queued on the
+   * Session is dropped — also one from work that has just ended and so is no longer listed —
+   * so nothing the goal leaves behind starts a Task. The host's view forgets the goal.
+   */
+  private endPersistentGoal(entry: RuntimeEntry): void {
+    this.goals.forget(entry.sessionId);
+    const reporting = (entry.session.listBackgroundWork?.() ?? []).filter((w) => w.reports);
+    entry.session.silenceBackgroundWork?.(reporting.map(({ kind, id }) => ({ kind, id })));
+    entry.session.takeBackgroundNotices?.();
+  }
+
+  /**
+   * Re-entry of a persistent goal at rest (PRFC-0032): before a Task starts on its Session, the
+   * goal plugin is told why — a report, the user's message, the deadline — through the same
+   * host-triggered flow that starts a goal, with the Session's live background work, so it can
+   * tell whether the rest can still end. It updates the goal file and answers with the goal's
+   * message, which rides behind the input that caused the wake. Returns that input, or the input
+   * unchanged when no goal rests here or the goal just ended (an orphaned rest: the input runs
+   * as an ordinary Task). Caller holds the session lock.
+   */
+  private async reenterGoal(
+    entry: RuntimeEntry,
+    cause: "user" | "report" | "deadline",
+    input: AmspRecord[],
+  ): Promise<AmspRecord[]> {
+    const goal = await this.goals.live(entry.sessionId);
+    if (goal?.status !== "resting") return input;
+    const session = entry.session;
+    let answer: { context?: string } | null | undefined;
+    try {
+      answer = await session.runUserPromptHook?.(
+        "goal",
+        cause === "user" ? userWordsOf(input) : "",
+        {
+          action: "wake",
+          cause,
+          background_work: JSON.stringify(session.listBackgroundWork?.() ?? []),
+          reports_pending: session.hasPendingBackgroundNotices?.() ?? false,
+        },
+      );
+    } catch (err) {
+      this.log(`[goal] re-entry failed: ${err instanceof Error ? err.message : String(err)}`);
+      return input;
+    }
+    const after = await this.goals.refresh(entry.sessionId);
+    if (answer?.context) {
+      const view = after ?? goal;
+      if (after?.status === "resting") {
+        this.publishEvent(entry, {
+          type: "goal_answering",
+          sessionId: entry.sessionId,
+          round: view.round,
+          used: view.tokensUsed,
+        });
+      } else {
+        this.publishEvent(entry, {
+          type: "goal_round",
+          sessionId: entry.sessionId,
+          round: view.round,
+          used: view.tokensUsed,
+          budget: view.budget,
+        });
+      }
+      return [...input, userText(answer.context, "harness")];
+    }
+    if (after === null) {
+      const ended = await this.goals.read(entry.sessionId);
+      this.publishGoalEnding(entry, ended, "aborted");
+    }
+    return input;
+  }
+
+  /** goal_finished for a persistent goal the host saw end outside a run (re-entry, stop), from the file's own record. */
+  private publishGoalEnding(
+    entry: RuntimeEntry,
+    ended: PersistentGoalFile | null,
+    fallback: "aborted" | "cancelled",
+  ): void {
+    const status = ended?.status;
+    this.publishEvent(entry, {
+      type: "goal_finished",
+      sessionId: entry.sessionId,
+      outcome: status === "aborted" || status === "cancelled" ? status : fallback,
+      rounds: ended?.round ?? 0,
+      used: ended?.tokensUsed ?? 0,
+    });
+  }
+
+  /**
+   * A resting goal's deadline (the timer persistent-goals.ts arms from the goal file): an idle
+   * Session runs the wrap-up round. A Session with a Task running is left alone — that Task's
+   * stop hook meets the deadline itself.
+   */
+  private async startGoalDeadlineTask(sessionId: string): Promise<void> {
+    try {
+      await this.withLock(sessionId, async () => {
+        if (this.closed || this.deletingSessions.has(sessionId)) return;
+        const entry = await this.ensureEntry(sessionId);
+        if (entry.status !== "idle" || entry.followUps.length > 0) return;
+        const input = await this.reenterGoal(entry, "deadline", []);
+        if (input.length > 0) this.launchTask(entry, input);
+      });
+    } catch (err) {
+      this.log(`[goal] deadline task failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  async stopGoal(sessionId: string): Promise<{ stopped: boolean }> {
+    return this.withLock(sessionId, async () => {
+      this.assertOpen();
+      const active = this.entries.get(sessionId);
+      if (active && active.status !== "idle") {
+        // Only a goal's Task: an ordinary one is the abort endpoint's to stop.
+        return { stopped: this.goalRuns.has(active) && this.abortTask(sessionId) };
+      }
+      if (!(await this.goals.live(sessionId))) return { stopped: false };
+      return { stopped: await this.cancelLiveGoal(await this.ensureEntry(sessionId)) };
+    });
+  }
+
+  /**
+   * Ends the persistent goal live on an idle Session as `cancelled`, through the goal plugin's
+   * host-triggered flow and without a model request (PRFC-0032): the user's stop of a rest, and
+   * a new goal started on the Session. False when no persistent goal is live there. Caller
+   * holds the session lock.
+   */
+  private async cancelLiveGoal(entry: RuntimeEntry): Promise<boolean> {
+    if (!(await this.goals.live(entry.sessionId))) return false;
+    try {
+      await entry.session.runUserPromptHook?.("goal", "", { action: "cancel" });
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      throw new HttpError(
+        409,
+        "goal_stop_failed",
+        `The goal could not be stopped: the goal plugin's hook failed (${reason}).`,
+      );
+    }
+    const ended = await this.goals.read(entry.sessionId);
+    this.endPersistentGoal(entry);
+    this.publishGoalEnding(entry, ended, "cancelled");
+    return true;
+  }
+
+  restCanEnd(
+    sessionId: string,
+    awaiting: ReadonlyArray<{ kind: "command" | "subagent"; id: string }>,
+  ): boolean {
+    const entry = this.entries.get(sessionId);
+    // Not loaded: its commands did not survive, but a subagent's outcome is recovered from the
+    // Traces when the Session next loads (see recoverSubagentReports), and that report ends the rest.
+    if (!entry) {
+      return !!this.deps.traces?.unsettledSubagents && awaiting.some((w) => w.kind === "subagent");
+    }
+    const goal = { awaiting: awaiting.map((w) => ({ ...w, label: w.id })) } as PersistentGoalFile;
+    return restCanEnd(
+      goal,
+      entry.session.listBackgroundWork?.() ?? [],
+      entry.session.hasPendingBackgroundNotices?.() ?? false,
+    );
   }
 
   /** Closes a goal as aborted for the UI (stream cut off / infrastructure failure). */
@@ -2035,10 +2276,21 @@ export class SessionManager {
     this.publishState(entry, "running");
 
     const approve = this.entryApprove(entry);
-    const gen = entry.session.run(input, {
+    const run = entry.session.run(input, {
       approve,
       signal: ac.signal,
     });
+    // While a persistent goal is live on the Session, every Task's stream carries its goal
+    // events (a woken round, an answer to the user, the next rest or the ending).
+    const goal = this.goals.cached(entry.sessionId);
+    const gen = goal
+      ? this.goalTap(
+          entry,
+          run,
+          { round: goal.round, used: goal.tokensUsed, budget: goal.budget },
+          true,
+        )
+      : run;
     // This call's input user text is the whole title source: drive persists its first
     // words as the immediate fallback and hands it to the LLM as the generation material
     // (user input only — generation never waits for model output; a switch's context from
@@ -2093,8 +2345,10 @@ export class SessionManager {
           this.publishState(entry, "idle");
         }
         const next = entry.followUps.shift();
-        if (next) this.launchTask(entry, next.input, next.driver ?? null);
-        else void this.state.current?.startBackgroundNoticeTask(sessionId);
+        if (next) {
+          const input = await this.reenterGoal(entry, "user", next.input);
+          this.launchTask(entry, input, next.driver ?? null);
+        } else void this.state.current?.startBackgroundNoticeTask(sessionId);
       });
     } catch (err) {
       this.log(`[followup] auto-start failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -2911,6 +3165,7 @@ export class SessionManager {
    */
   detach(): void {
     clearInterval(this.sweepTimer);
+    this.goals.dispose();
   }
 
   /** The Sessions with a Task in flight right now — what a swap parks, so that a successor that cannot take the state over knows which ones to start again. */
@@ -2922,6 +3177,7 @@ export class SessionManager {
   async shutdown(timeoutMs = 5000): Promise<void> {
     this.closed = true;
     clearInterval(this.sweepTimer);
+    this.goals.dispose();
     const pending = this.releasedFor(() => true);
     for (const entry of this.entries.values()) {
       entry.approvals.denyAll();
@@ -3340,7 +3596,12 @@ export class SessionManager {
         // Busy or queued-behind: not a loss — the running/next run's engine drains the
         // same notice queue at its own input-assembly boundaries.
         if (entry.status !== "idle" || entry.queuedModel || entry.followUps.length > 0) return;
-        const input = entry.session.takeBackgroundNotices?.() ?? [];
+        if (!(entry.session.hasPendingBackgroundNotices?.() ?? true)) return;
+        // A resting persistent goal wakes on the report: its round rides behind it. The goal
+        // plugin decides first, while the report is still queued, so the Session reads as owed
+        // a result until the Task that carries it starts (see isQuiescent and restCanEnd).
+        const goalMessage = await this.reenterGoal(entry, "report", []);
+        const input = [...(entry.session.takeBackgroundNotices?.() ?? []), ...goalMessage];
         if (input.length === 0) return;
         this.launchTask(entry, input);
       });
@@ -4233,8 +4494,29 @@ export abstract class Sessions {
       /** The user's own objective text (leading marker blocks stripped): what the plugin records, the goal_started event and the title material. */
       objective: string;
       budget: number;
+      /** A persistent goal (PRFC-0032), with its time limit in seconds (null = none); absent = a goal as goal mode has always run it. */
+      persistent?: { timeLimit: number | null };
     },
   ): Promise<{ sessionId: string }>;
+  /**
+   * Stop the Session's goal (`POST /goal/stop`). A goal whose Task is running is stopped like
+   * the abort endpoint stops it. A persistent goal at rest has no Task to interrupt: the goal
+   * plugin ends it as `cancelled` through the host-triggered flow, without a model request, and
+   * the work it was waiting for no longer reports. `stopped: false` when there is no goal to stop,
+   * an ordinary Task running included: that one is left alone.
+   */
+  abstract stopGoal(sessionId: string): Promise<{ stopped: boolean }>;
+  /**
+   * For a persistent goal at rest: whether the work it waits for can still end the rest — some
+   * of it still reports on the Session's loaded runtime, or a report from it is queued. For a
+   * Session that is not loaded, its commands did not survive, and the rest can end only on an
+   * awaited subagent, whose outcome is recovered when the Session next loads (PRFC-0032,
+   * "Hot updates and restarts").
+   */
+  abstract restCanEnd(
+    sessionId: string,
+    awaiting: ReadonlyArray<{ kind: "command" | "subagent"; id: string }>,
+  ): boolean;
   /** Manually compact the context: 409 if already running; compaction output also flows into the SSE channel. */
   abstract startCompact(sessionId: string): Promise<{ sessionId: string }>;
   /**
