@@ -21,6 +21,7 @@
  */
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -238,12 +239,66 @@ export const libraryWebAliases = [
   ...kitAliases,
 ];
 
+function findEnclosingPackageJson(fileId: string, expectedName: string): { name: string; version: string } {
+  const cleanId = fileId.split("?")[0]!;
+  let dir = path.dirname(cleanId);
+  for (let i = 0; i < 12; i++) {
+    const candidate = path.join(dir, "package.json");
+    try {
+      const pkg = JSON.parse(readFileSync(candidate, "utf8")) as { name?: string; version?: string };
+      if (pkg.name === expectedName && typeof pkg.version === "string") {
+        return { name: pkg.name, version: pkg.version };
+      }
+    } catch {
+      // keep walking up
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  throw new Error(
+    `[penguin:patch-base-ui-perf] Could not locate package.json for ${expectedName} above ${cleanId}`,
+  );
+}
+
+function assertPatchedPackageVersion(fileId: string, expectedName: string, expectedVersion: string): void {
+  const pkg = findEnclosingPackageJson(fileId, expectedName);
+  if (pkg.version !== expectedVersion) {
+    throw new Error(
+      `[penguin:patch-base-ui-perf] Expected ${expectedName}@${expectedVersion} for ${fileId}, found ${pkg.version}. Update or remove the patch in packages/web/vite.config.ts.`,
+    );
+  }
+}
+
+function replaceExact(code: string, needle: string, replacement: string, label: string): string {
+  if (!code.includes(needle)) {
+    throw new Error(
+      `[penguin:patch-base-ui-perf] Patch needle missed for ${label}. Update or remove the patch in packages/web/vite.config.ts.`,
+    );
+  }
+  return code.replace(needle, replacement);
+}
+
 function patchBaseUiPerf(): Plugin {
+  const verifiedVersions = new Set<string>();
+  const ensureVersion = (id: string, pkgName: string, version: string) => {
+    const key = `${pkgName}@${version}:${id}`;
+    if (verifiedVersions.has(key)) return;
+    assertPatchedPackageVersion(id, pkgName, version);
+    verifiedVersions.add(key);
+  };
   return {
     name: "penguin:patch-base-ui-perf",
     enforce: "pre",
     transform(code, id) {
       if (id.includes("@base-ui/react") && id.endsWith("/utils/InternalBackdrop.mjs")) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
+        const needle = `export const InternalBackdrop = /*#__PURE__*/React.forwardRef(function InternalBackdrop(props, ref) {`;
+        if (!code.includes(needle) || !code.includes("cutout.getBoundingClientRect()")) {
+          throw new Error(
+            `[penguin:patch-base-ui-perf] Patch needle missed for InternalBackdrop.mjs (${id}).`,
+          );
+        }
         const next = `import * as React from 'react';
 import { jsx as _jsx } from "react/jsx-runtime";
 export const InternalBackdrop = /*#__PURE__*/React.forwardRef(function InternalBackdrop(props, ref) {
@@ -288,28 +343,33 @@ if (process.env.NODE_ENV !== "production") InternalBackdrop.displayName = "Inter
         id.includes("@base-ui/react") &&
         id.endsWith("/floating-ui-react/components/FloatingPortal.mjs")
       ) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
         const needle = `  const [containerElement, setContainerElement] = React.useState(null);
   const [portalNode, setPortalNode] = React.useState(null);`;
         const refNeedle = `  const containerRef = React.useRef(null);`;
-        if (code.includes(needle) && code.includes(refNeedle)) {
-          const next = code
-            .replace(
-              needle,
-              `  const initialContainer = (containerProp === null || typeof document === 'undefined') ? null : (containerProp === undefined ? (parentPortalNode ?? document.body) : (isNode(containerProp) ? containerProp : containerProp.current) ?? null);
+        let next = replaceExact(
+          code,
+          needle,
+          `  const initialContainer = (containerProp === null || typeof document === 'undefined') ? null : (containerProp === undefined ? (parentPortalNode ?? document.body) : (isNode(containerProp) ? containerProp : containerProp.current) ?? null);
   const [containerElement, setContainerElement] = React.useState(initialContainer);
   const [portalNode, setPortalNode] = React.useState(null);`,
-            )
-            .replace(refNeedle, `  const containerRef = React.useRef(initialContainer);`);
-          return { code: next, map: null };
-        }
+          "FloatingPortal.mjs state",
+        );
+        next = replaceExact(
+          next,
+          refNeedle,
+          `  const containerRef = React.useRef(initialContainer);`,
+          "FloatingPortal.mjs containerRef",
+        );
+        return { code: next, map: null };
       }
       if (
         id.includes("@base-ui/react") &&
         id.endsWith("/floating-ui-react/hooks/useFocus.mjs")
       ) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
         const needle = `return mergeCleanups(addEventListener(win, 'blur', onBlur),`;
-        if (code.includes(needle)) {
-          const helper = `const __sharedWinBlur = new WeakMap();
+        const helper = `const __sharedWinBlur = new WeakMap();
 function __addSharedWinBlur(win, fn) {
   let entry = __sharedWinBlur.get(win);
   if (!entry) {
@@ -326,27 +386,230 @@ function __addSharedWinBlur(win, fn) {
   };
 }
 `;
-          const next = code
-            .replace("const isMacSafari =", helper + "const isMacSafari =")
-            .replace(needle, `return mergeCleanups(__addSharedWinBlur(win, onBlur),`);
-          return { code: next, map: null };
-        }
+        let next = replaceExact(
+          code,
+          "const isMacSafari =",
+          helper + "const isMacSafari =",
+          "useFocus.mjs helper anchor",
+        );
+        next = replaceExact(
+          next,
+          needle,
+          `return mergeCleanups(__addSharedWinBlur(win, onBlur),`,
+          "useFocus.mjs blur listener",
+        );
+        return { code: next, map: null };
       }
       if (
         id.includes("@base-ui/react") &&
         id.endsWith("/collapsible/panel/useCollapsiblePanel.mjs")
       ) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
         const needle = `    const animationType = getAnimationType(panel, shouldPreventOpenAnimation);`;
-        if (code.includes(needle)) {
-          const next = code.replace(
-            needle,
-            `    if ((!open && !mounted && transitionStatus !== 'ending') || (open && transitionStatus === 'idle')) {
+        const next = replaceExact(
+          code,
+          needle,
+          `    if ((!open && !mounted && transitionStatus !== 'ending') || (open && transitionStatus === 'idle')) {
       return undefined;
     }
     const animationType = getAnimationType(panel, shouldPreventOpenAnimation);`,
+          "useCollapsiblePanel.mjs animationType",
+        );
+        return { code: next, map: null };
+      }
+      if (
+        id.includes("@base-ui/react") &&
+        id.endsWith("/tabs/indicator/TabsIndicator.mjs")
+      ) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
+        const startNeedle = `  const rerender = useForcedRerendering();`;
+        const endNeedle = `  const activeTabPosition = isTabSelected ? {`;
+        const startIdx = code.indexOf(startNeedle);
+        const endIdx = code.indexOf(endNeedle);
+        if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
+          throw new Error(
+            `[penguin:patch-base-ui-perf] Patch needle missed for TabsIndicator.mjs (${id}).`,
           );
-          return { code: next, map: null };
         }
+        const replacement = `  const [measured, setMeasured] = React.useState({
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    width: 0,
+    height: 0,
+    isTabSelected: false,
+  });
+  const measureRef = React.useRef(() => {});
+  measureRef.current = () => {
+    let left = 0;
+    let right = 0;
+    let top = 0;
+    let bottom = 0;
+    let width = 0;
+    let height = 0;
+    let isTabSelected = false;
+    if (value != null && tabsListElement != null && tabsListElement.isConnected) {
+      const activeTab = getTabElementBySelectedValue(value);
+      if (activeTab != null && activeTab.isConnected) {
+        isTabSelected = true;
+        const { width: computedWidth, height: computedHeight } = getCssDimensions(activeTab);
+        const { width: tabListWidth, height: tabListHeight } = getCssDimensions(tabsListElement);
+        const tabRect = activeTab.getBoundingClientRect();
+        const tabsListRect = tabsListElement.getBoundingClientRect();
+        const scaleX = tabListWidth > 0 ? tabsListRect.width / tabListWidth : 1;
+        const scaleY = tabListHeight > 0 ? tabsListRect.height / tabListHeight : 1;
+        const layoutOffset = getLayoutOffset(activeTab, tabsListElement);
+        left = layoutOffset.left;
+        top = layoutOffset.top;
+        const rectLeft = (tabRect.left - tabsListRect.left) / scaleX + tabsListElement.scrollLeft - tabsListElement.clientLeft;
+        const rectTop = (tabRect.top - tabsListRect.top) / scaleY + tabsListElement.scrollTop - tabsListElement.clientTop;
+        const tabTranslation = getActiveTabTranslation(activeTab);
+        if (Math.abs(rectLeft - tabTranslation.x - left) <= MAX_LAYOUT_ROUNDING_ERROR && Math.abs(rectTop - tabTranslation.y - top) <= MAX_LAYOUT_ROUNDING_ERROR) {
+          left = rectLeft;
+          top = rectTop;
+        }
+        width = computedWidth;
+        height = computedHeight;
+        right = tabsListElement.scrollWidth - left - width;
+        bottom = tabsListElement.scrollHeight - top - height;
+      }
+    }
+    setMeasured((prev) =>
+      prev.isTabSelected === isTabSelected &&
+      prev.left === left &&
+      prev.right === right &&
+      prev.top === top &&
+      prev.bottom === bottom &&
+      prev.width === width &&
+      prev.height === height
+        ? prev
+        : { left, right, top, bottom, width, height, isTabSelected },
+    );
+  };
+  const rafRef = React.useRef(0);
+  const scheduleMeasure = React.useCallback(() => {
+    if (rafRef.current) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0;
+      measureRef.current();
+    });
+  }, []);
+  const useIsoLayoutEffect = typeof window === 'undefined' ? React.useEffect : React.useLayoutEffect;
+  // Measure synchronously before Frame 1 paints on mount and tab value changes; rAF only for resize updates.
+  useIsoLayoutEffect(() => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+    measureRef.current();
+  }, [value, tabsListElement]);
+  React.useEffect(() => {
+    const off = registerIndicatorUpdateListener(scheduleMeasure);
+    return () => {
+      off();
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
+    };
+  }, [registerIndicatorUpdateListener, scheduleMeasure]);
+  const { left, right, top, bottom, width, height, isTabSelected } = measured;
+`;
+        return {
+          code: code.slice(0, startIdx) + replacement + code.slice(endIdx),
+          map: null,
+        };
+      }
+      if (
+        id.includes("framer-motion") &&
+        id.endsWith("/motion/features/layout/MeasureLayout.mjs")
+      ) {
+        ensureVersion(id, "framer-motion", "15.0.2");
+        const snapNeedle = `        if (drag ||
+            prevProps.layoutDependency !== layoutDependency ||
+            layoutDependency === undefined ||
+            prevProps.isPresent !== isPresent) {
+            projection.willUpdate();
+        }
+        else {
+            this.safeToRemove();
+        }`;
+        const didNeedle = `        if (projection) {
+            this.takeOver?.();
+            projection.root.didUpdate();
+            microtask.postRender(() => {`;
+        let next = replaceExact(
+          code,
+          snapNeedle,
+          `        if (drag ||
+            prevProps.layoutDependency !== layoutDependency ||
+            layoutDependency === undefined ||
+            prevProps.isPresent !== isPresent) {
+            this._willUpdate = true;
+            projection.willUpdate();
+        }
+        else {
+            this._willUpdate = prevProps.layoutId !== layoutId;
+            this.safeToRemove();
+        }`,
+          "MeasureLayout.mjs getSnapshotBeforeUpdate",
+        );
+        next = replaceExact(
+          next,
+          didNeedle,
+          `        if (projection) {
+            this.takeOver?.();
+            if (this._willUpdate) {
+                this._willUpdate = false;
+                projection.root.didUpdate();
+            }
+            if (!this.props.isPresent) microtask.postRender(() => {`,
+          "MeasureLayout.mjs componentDidUpdate",
+        );
+        return { code: next, map: null };
+      }
+      if (id.includes("react-resizable-panels/dist/react-resizable-panels.js")) {
+        ensureVersion(id, "react-resizable-panels", "4.27.4");
+        const needle = `function Tt(e, t) {
+  return Array.from(t).sort((n, o) => {
+    const r = e === "horizontal" ? yc(n, o) : vc(n, o);
+    return r !== 0 ? r : sr(n.element, o.element);
+  });
+}`;
+        const next = replaceExact(
+          code,
+          needle,
+          `function Tt(e, t) {
+  const arr = Array.from(t);
+  if (arr.length <= 1) return arr;
+  const parent = arr[0].element?.parentElement;
+  let useDomOrder = false;
+  if (parent && typeof getComputedStyle === "function") {
+    const ps = getComputedStyle(parent);
+    const reversed = ps.flexDirection === "row-reverse" || ps.flexDirection === "column-reverse";
+    const rtl = e === "horizontal" && ps.direction === "rtl";
+    if (!reversed && !rtl) {
+      let hasCustomOrder = false;
+      for (let i = 0; i < arr.length; i++) {
+        const ord = getComputedStyle(arr[i].element).order;
+        if (ord !== "" && ord !== "0") {
+          hasCustomOrder = true;
+          break;
+        }
+      }
+      if (!hasCustomOrder) useDomOrder = true;
+    }
+  }
+  return arr.sort((n, o) => {
+    if (useDomOrder) return sr(n.element, o.element);
+    const r = e === "horizontal" ? yc(n, o) : vc(n, o);
+    return r !== 0 ? r : sr(n.element, o.element);
+  });
+}`,
+          "react-resizable-panels.js Tt sort",
+        );
+        return { code: next, map: null };
       }
       return null;
     },
