@@ -136,7 +136,7 @@ export function BuiltinBrowserPanel({
   const state = scope ? { ...live, scope: scope.sessionId, projectId: scope.projectId } : live;
   const chrome = chromeInfo(state);
   if (state.backend === "chrome" && chrome !== null) {
-    return <ChromeSurface state={state} active={active} />;
+    return <ChromeSurface state={state} active={active} {...(scope ? { group: scope } : {})} />;
   }
   if (!builtinUsable(state)) {
     const standing = chrome === null ? null : chromeStanding(chrome);
