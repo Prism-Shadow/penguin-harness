@@ -6,11 +6,12 @@
  * `stop`/`pre_tool_use`/`user_prompt` manifests), and repo `.codex/{config.toml,hooks.json}`
  * from repo root through `workspaceDir`.
  *
- * Every discovered handler is fingerprinted over checkout + config + referenced scripts/package,
- * revalidated immediately before execution, authorized by the host's explicit `authorize(grant)`
- * callback, checked against Project `[command_policy]`, and executed concurrently (or off the
- * critical path for `async: true`) with sanitized env, fail-closed sandbox confinement, timeouts,
- * abort kill, recursion/continuation caps, size bounds, and deterministic merge precedence.
+ * Every discovered handler is fingerprinted over checkout identity, config, explicitly referenced
+ * files, and package/hooks tree (not arbitrary dynamic shell dependencies), revalidated
+ * immediately before execution, authorized by the host's explicit `authorize(grant)` callback,
+ * checked against Project `[command_policy]`, and executed concurrently (or off the critical path
+ * for `async: true`) with sanitized env, fail-closed sandbox confinement, timeouts, abort kill,
+ * recursion depth caps, size bounds, and deterministic merge precedence.
  */
 import os from "node:os";
 import path from "node:path";
@@ -21,6 +22,8 @@ import {
   SESSION_EVENT_NAMES,
   buildHookPayload,
   discoverSessionHooks,
+  errMsg,
+  isRecord,
   matchesHookEvent,
   type DiscoveredHook,
   type SessionEventName,
@@ -75,7 +78,6 @@ export interface SessionEventOptions {
 }
 
 const MAX_RECURSION_DEPTH = 4;
-const MAX_STOP_CONTINUATIONS = 5;
 
 function parseEnvDepth(raw: string | undefined): number {
   if (raw === undefined || raw === "") return 0;
@@ -92,10 +94,6 @@ function readCommandPolicy(source: CommandPolicySource): CommandPolicyConfig | u
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 function extractShellTexts(input: unknown): string[] {
   if (!isRecord(input)) return [];
   const out: string[] = [];
@@ -107,12 +105,7 @@ function extractShellTexts(input: unknown): string[] {
 }
 
 function isShellTool(rawToolName: string | undefined, payloadToolName: unknown): boolean {
-  return (
-    rawToolName === "exec_command" ||
-    rawToolName === "Bash" ||
-    rawToolName === "input_command" ||
-    payloadToolName === "Bash"
-  );
+  return payloadToolName === "Bash" || rawToolName === "input_command";
 }
 
 function hasSubstantiveFields(res: SessionEventResult): boolean {
@@ -172,8 +165,16 @@ export async function createSessionEvents(
   };
 
   let inFlightDepth = 0;
-  let stopContinuations = 0;
-  let subagentStopContinuations = 0;
+
+  const revalidate = async (hook: DiscoveredHook, when: string): Promise<string | null> => {
+    try {
+      return (await hook.computeDigest()) === hook.digest
+        ? null
+        : `hook content changed ${when}; skipping until next context (${hook.file})`;
+    } catch (err) {
+      return `hook revalidation failed (${hook.file}): ${errMsg(err)}`;
+    }
+  };
 
   const runAuthorizedHook = async (
     hook: DiscoveredHook,
@@ -186,20 +187,8 @@ export async function createSessionEvents(
     if (signal?.aborted) return {};
 
     // Revalidate fingerprinted content before presenting the grant for review.
-    let liveDigest: string;
-    try {
-      liveDigest = await hook.computeDigest();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      return { diagnostics: [`hook revalidation failed (${hook.file}): ${msg}`] };
-    }
-    if (liveDigest !== hook.digest) {
-      return {
-        diagnostics: [
-          `hook content changed since context open; skipping until next context (${hook.file})`,
-        ],
-      };
-    }
+    const preErr = await revalidate(hook, "since context open");
+    if (preErr !== null) return { diagnostics: [preErr] };
 
     const grant: SessionHookGrant = {
       identity: options.config.identity,
@@ -217,8 +206,7 @@ export async function createSessionEvents(
     try {
       authorized = (await options.config.authorize(grant)) === true;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      return { diagnostics: [`hook authorization error (${hook.file}): ${msg}`] };
+      return { diagnostics: [`hook authorization error (${hook.file}): ${errMsg(err)}`] };
     }
     if (signal?.aborted) return {};
     if (!authorized) {
@@ -226,19 +214,8 @@ export async function createSessionEvents(
     }
 
     // Revalidate immediately before execution to close any TOCTOU window during async authorization.
-    try {
-      const rechecked = await hook.computeDigest();
-      if (rechecked !== hook.digest) {
-        return {
-          diagnostics: [
-            `hook content changed after authorization; skipping until next context (${hook.file})`,
-          ],
-        };
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      return { diagnostics: [`hook revalidation failed (${hook.file}): ${msg}`] };
-    }
+    const postErr = await revalidate(hook, "after authorization");
+    if (postErr !== null) return { diagnostics: [postErr] };
 
     if (hook.handler.type === "command") {
       const policy = readCommandPolicy(options.commandPolicy);
@@ -271,9 +248,6 @@ export async function createSessionEvents(
       event,
       payload,
       ...(options.config.runMcpTool !== undefined ? { runMcpTool: options.config.runMcpTool } : {}),
-      ...(options.script.timeoutS !== undefined
-        ? { fallbackTimeoutS: options.script.timeoutS }
-        : {}),
       isAsync,
       ...(signal !== undefined ? { signal } : {}),
     });
@@ -285,10 +259,6 @@ export async function createSessionEvents(
     signal?: AbortSignal,
   ): Promise<SessionEventResult> => {
     if (signal?.aborted) return {};
-
-    if (name === "UserPromptSubmit" || name === "AgentSettled" || name === "Interrupt") {
-      stopContinuations = 0;
-    }
 
     const envDepth = parseEnvDepth(process.env[HOOK_DEPTH_ENV]);
     if (inFlightDepth >= MAX_RECURSION_DEPTH || envDepth >= MAX_RECURSION_DEPTH) {
@@ -307,18 +277,7 @@ export async function createSessionEvents(
       return {};
     }
 
-    const stopHookActiveDefault =
-      name === "Stop"
-        ? stopContinuations > 0
-        : name === "SubagentStop"
-          ? subagentStopContinuations > 0
-          : false;
-    const { payload, rawToolName } = buildHookPayload(
-      name,
-      payloadBase,
-      data,
-      stopHookActiveDefault,
-    );
+    const { payload, rawToolName } = buildHookPayload(name, payloadBase, data);
 
     // Polls and stdin writes (`input_command`) never trigger PreToolUse.
     if (name === "PreToolUse" && rawToolName === "input_command") {
@@ -326,11 +285,7 @@ export async function createSessionEvents(
     }
 
     const matched = hooks.filter((h) => matchesHookEvent(h, name, payload, rawToolName));
-    if (matched.length === 0) {
-      if (name === "Stop") stopContinuations = 0;
-      else if (name === "SubagentStop") subagentStopContinuations = 0;
-      return {};
-    }
+    if (matched.length === 0) return {};
 
     const syncHooks: DiscoveredHook[] = [];
     const asyncHooks: DiscoveredHook[] = [];
@@ -348,17 +303,11 @@ export async function createSessionEvents(
           for (const d of res.diagnostics ?? []) emitDiag(d);
         })
         .catch((err: unknown) => {
-          emitDiag(
-            `async hook failed (${h.file}): ${err instanceof Error ? err.message : String(err)}`,
-          );
+          emitDiag(`async hook failed (${h.file}): ${errMsg(err)}`);
         });
     }
 
-    if (syncHooks.length === 0) {
-      if (name === "Stop") stopContinuations = 0;
-      else if (name === "SubagentStop") subagentStopContinuations = 0;
-      return {};
-    }
+    if (syncHooks.length === 0) return {};
 
     inFlightDepth += 1;
     let outcomes: SessionEventResult[];
@@ -383,23 +332,20 @@ export async function createSessionEvents(
       const origCmds = extractShellTexts(payload.tool_input);
       const rewrittenCmds = extractShellTexts(merged.updatedInput);
 
-      if (merged.updatedInput !== undefined) {
-        for (const cmd of rewrittenCmds) {
-          const veto = evaluateCommandPolicy(cmd, policy);
-          if (veto?.action === "deny") {
-            delete merged.updatedInput;
-            pushDiagnostic(
-              merged,
-              `hook updatedInput cancelled by command_policy deny rule "${veto.rule}"`,
-            );
-            break;
-          }
+      for (const cmd of rewrittenCmds) {
+        const veto = evaluateCommandPolicy(cmd, policy);
+        if (veto?.action === "deny") {
+          delete merged.updatedInput;
+          pushDiagnostic(
+            merged,
+            `hook updatedInput cancelled by command_policy deny rule "${veto.rule}"`,
+          );
+          break;
         }
       }
 
       if (merged.decision === "allow") {
-        const allCmds = [...origCmds, ...rewrittenCmds];
-        for (const cmd of allCmds) {
+        for (const cmd of [...origCmds, ...rewrittenCmds]) {
           const veto = evaluateCommandPolicy(cmd, policy);
           if (veto !== null) {
             delete merged.decision;
@@ -412,41 +358,6 @@ export async function createSessionEvents(
 
       if (!hasSubstantiveFields(merged)) {
         delete merged.source;
-      }
-    }
-
-    // Continuation cap on Stop / SubagentStop prevents infinite hook loops.
-    if (name === "Stop") {
-      if (merged.decision === "deny") {
-        if (stopContinuations >= MAX_STOP_CONTINUATIONS) {
-          delete merged.decision;
-          delete merged.reason;
-          pushDiagnostic(
-            merged,
-            `Stop hook continuation cap (${MAX_STOP_CONTINUATIONS}) reached; allowing stop`,
-          );
-          if (!hasSubstantiveFields(merged)) delete merged.source;
-        } else {
-          stopContinuations += 1;
-        }
-      } else {
-        stopContinuations = 0;
-      }
-    } else if (name === "SubagentStop") {
-      if (merged.decision === "deny") {
-        if (subagentStopContinuations >= MAX_STOP_CONTINUATIONS) {
-          delete merged.decision;
-          delete merged.reason;
-          pushDiagnostic(
-            merged,
-            `SubagentStop hook continuation cap (${MAX_STOP_CONTINUATIONS}) reached; allowing stop`,
-          );
-          if (!hasSubstantiveFields(merged)) delete merged.source;
-        } else {
-          subagentStopContinuations += 1;
-        }
-      } else {
-        subagentStopContinuations = 0;
       }
     }
 

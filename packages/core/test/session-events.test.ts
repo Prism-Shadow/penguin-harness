@@ -18,7 +18,7 @@
  *   cancels updatedInput; ask overrides allow) while async hooks run off the critical path.
  * - Enforces sanitized environments, timeout and abort process kills, stdout size bounds,
  *   fail-closed sandbox confinement, Project [command_policy] precedence, mcp_tool callbacks,
- *   recursion depth caps, and Stop continuation caps.
+ *   stateless Stop dispatch, and recursion depth caps.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -1083,7 +1083,7 @@ if (input.tool_input.command === "safe") {
     expect(failClosed.diagnostics?.some((d) => d.includes("command_policy"))).toBe(true);
   });
 
-  it("runs authorized mcp_tool handlers via callback and enforces recursion and Stop continuation caps", async () => {
+  it("runs authorized mcp_tool handlers via callback, keeps Stop stateless, and enforces recursion caps", async () => {
     const ws = path.join(tmpRoot, "ws-mcp-caps");
     const stopLoopScript = await writeFile(
       path.join(ws, "loop.mjs"),
@@ -1161,20 +1161,28 @@ process.stdout.write(JSON.stringify({
     expect(missingMcp.decision).toBeUndefined();
     expect(missingMcp.diagnostics?.[0]).toContain("unavailable");
 
-    // Stop continuation cap stops infinite block loops and propagates stop_hook_active.
+    // Repeated Stop calls carry no shared continuation state; stop_hook_active is caller-supplied.
     const reasons: Array<string | undefined> = [];
     for (let i = 0; i < 6; i++) {
       const r = await runner!("Stop", { last_assistant_message: "hi" });
-      reasons.push(r.decision === "deny" ? r.reason : "CAPPED");
+      expect(r.decision).toBe("deny");
+      reasons.push(r.reason);
     }
     expect(reasons).toEqual([
       "active=false",
-      "active=true",
-      "active=true",
-      "active=true",
-      "active=true",
-      "CAPPED",
+      "active=false",
+      "active=false",
+      "active=false",
+      "active=false",
+      "active=false",
     ]);
+    expect(
+      await runner!("Stop", { last_assistant_message: "hi", stop_hook_active: true }),
+    ).toMatchObject({ decision: "deny", reason: "active=true" });
+    expect(await runner!("Stop", { last_assistant_message: "hi" })).toMatchObject({
+      decision: "deny",
+      reason: "active=false",
+    });
 
     // Recursion depth cap blocks nested hook processes and in-process re-entrancy.
     process.env.PENGUIN_HOOK_DEPTH = "4";

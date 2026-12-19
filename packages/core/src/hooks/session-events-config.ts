@@ -9,10 +9,10 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { parse as parseToml } from "smol-toml";
-import { z } from "zod";
+import { projectDirectories } from "../internal/project-directories.js";
 import { DEFAULT_HOOK_TIMEOUT_S } from "./script-hook.js";
 
-/** All 18 public session hook events (14 Codex events + 4 Penguin extensions). */
+/** All 18 public session hook events (12 Codex events + 6 Penguin extensions). */
 export const SESSION_EVENT_NAMES = [
   "SessionStart",
   "SessionEnd",
@@ -135,36 +135,26 @@ const INSTALLED_META_KEYS = new Set([
 ]);
 const CODEX_JSON_META_KEYS = new Set(["$schema", "description", "version", "hooks"]);
 const SKIPPED_DIR_NAMES = new Set(["node_modules", ".git"]);
-const SCRIPT_EXT_RE = /\.(?:[cm]?js|[cm]?ts|sh|bash|zsh|py|rb|pl|ps1|cmd|bat|json|toml|ya?ml)$/i;
-const SYSTEM_BIN_PREFIXES = ["/bin/", "/usr/bin/", "/usr/local/bin/", "/sbin/", "/usr/sbin/"];
+const LOCAL_FILE_RE = /\.(?:[cm]?[jt]s|sh|bash|zsh|py|rb|pl|ps1|cmd|bat|json|toml|ya?ml)$/i;
+const HANDLER_COMMON_KEYS = ["type", "matcher", "timeout", "async", "statusMessage"];
+const COMMAND_KEYS: ReadonlySet<string> = new Set([
+  ...HANDLER_COMMON_KEYS,
+  "command",
+  "commandWindows",
+]);
+const MCP_KEYS: ReadonlySet<string> = new Set([
+  ...HANDLER_COMMON_KEYS,
+  "server",
+  "tool",
+  "input",
+  "arguments",
+]);
+const GROUP_KEYS: ReadonlySet<string> = new Set(["matcher", "hooks"]);
 
-const nonEmpty = z.string().refine((s) => s.trim().length > 0, "must be a non-empty string");
-const commonShape = {
-  matcher: z.string().optional(),
-  timeout: z.number().positive().optional(),
-  async: z.boolean().optional(),
-  statusMessage: z.string().optional(),
-};
-const commandSchema = z.object({
-  type: z.literal("command"),
-  command: nonEmpty,
-  commandWindows: nonEmpty.optional(),
-  ...commonShape,
-});
-const mcpSchema = z.object({
-  type: z.literal("mcp_tool"),
-  server: nonEmpty,
-  tool: nonEmpty,
-  input: z.record(z.string(), z.unknown()).optional(),
-  arguments: z.record(z.string(), z.unknown()).optional(),
-  ...commonShape,
-});
-const handlerSchema = z.discriminatedUnion("type", [commandSchema, mcpSchema]);
-const groupSchema = z.object({ matcher: z.string().optional(), hooks: z.array(z.unknown()) });
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
+export const isRecord = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
-const errMsg = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+export const errMsg = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+const nonEmptyStr = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 const realOrResolve = (target: string): Promise<string> =>
   fs.realpath(target).catch(() => path.resolve(target));
 
@@ -175,77 +165,51 @@ function isWithinDir(file: string, root: string): boolean {
 
 function warnUnknownKeys(
   obj: Record<string, unknown>,
-  allowed: Record<string, unknown>,
+  allowed: ReadonlySet<string>,
   label: string,
   file: string,
   diagnostics: string[],
 ): void {
   for (const key of Object.keys(obj)) {
-    if (!(key in allowed)) diagnostics.push(`unsupported ${label} field "${key}" in ${file}`);
+    if (!allowed.has(key)) diagnostics.push(`unsupported ${label} field "${key}" in ${file}`);
   }
 }
 
-async function resolveRepoScope(workspaceDir: string) {
-  const resolvedWs = path.resolve(workspaceDir);
-  const realWs = await realOrResolve(resolvedWs);
-  const chain: string[] = [];
-  let repoRoot: string | null = null;
-  let gitId = "no-git";
-
-  for (let dir = resolvedWs; ; dir = path.dirname(dir)) {
-    chain.push(dir);
-    const marker = path.join(dir, ".git");
-    try {
-      const stat = await fs.lstat(marker);
-      repoRoot = dir;
-      gitId = stat.isFile()
-        ? `gitfile:${await realOrResolve(marker)}:${(await fs.readFile(marker, "utf8").catch(() => "")).trim()}`
-        : `gitdir:${await realOrResolve(marker)}`;
-      break;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") break;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) break;
+async function resolveCheckoutScope(resolvedWs: string): Promise<{
+  repoRoot: string | null;
+  dirs: string[];
+  checkoutKey: string;
+}> {
+  const [dirs, realWs] = await Promise.all([
+    projectDirectories(resolvedWs),
+    realOrResolve(resolvedWs),
+  ]);
+  const topDir = dirs[0] ?? resolvedWs;
+  const marker = path.join(topDir, ".git");
+  const gitStat = await fs.stat(marker).catch(() => null);
+  if (!gitStat || (!gitStat.isDirectory() && !gitStat.isFile())) {
+    return { repoRoot: null, dirs, checkoutKey: `ws:${realWs}|no-git` };
   }
-
-  if (repoRoot === null) {
-    return { repoRoot: null, dirs: [resolvedWs], checkoutKey: `ws:${realWs}|${gitId}` };
-  }
+  const gitId = gitStat.isFile()
+    ? `gitfile:${await realOrResolve(marker)}:${(await fs.readFile(marker, "utf8").catch(() => "")).trim()}`
+    : `gitdir:${await realOrResolve(marker)}`;
   return {
-    repoRoot,
-    dirs: chain.reverse(),
-    checkoutKey: `root:${await realOrResolve(repoRoot)}|ws:${realWs}|${gitId}`,
+    repoRoot: topDir,
+    dirs,
+    checkoutKey: `root:${await realOrResolve(topDir)}|ws:${realWs}|${gitId}`,
   };
 }
 
-function extractReferencedPaths(
-  cmd: string,
-  cwd: string,
-  workspaceDir: string,
-  configDir: string,
-): string[] {
-  const expanded = cmd.replace(/\$\{?(?:CODEX|CLAUDE)_PROJECT_DIR\}?/g, workspaceDir);
-  const tokens = new Set<string>();
+function referencedFiles(command: string, cwd: string, workspaceDir: string): string[] {
+  const expanded = command.replace(/\$\{?(?:CODEX|CLAUDE)_PROJECT_DIR\}?/g, () => workspaceDir);
+  const refs = new Set<string>();
   for (const m of expanded.matchAll(/"([^"]+)"|'([^']+)'|([^\s;|&()<>]+)/g)) {
     const tok = m[1] ?? m[2] ?? m[3] ?? "";
-    if (!tok) continue;
-    tokens.add(tok);
-    if (m[1] || m[2]) {
-      for (const s of tok.split(/[\s;|&()<>]+/)) tokens.add(s.replace(/^["']|["']$/g, ""));
-    }
-    const eq = tok.indexOf("=");
-    if (eq > 0 && eq < tok.length - 1) tokens.add(tok.slice(eq + 1));
-  }
-  const bases = [...new Set([cwd, workspaceDir, configDir, path.dirname(configDir)])];
-  const out = new Set<string>();
-  for (const tok of tokens) {
     if (!tok || tok.startsWith("-") || /^[a-z]+:\/\//i.test(tok)) continue;
-    if (!/[\\/]/.test(tok) && !SCRIPT_EXT_RE.test(tok)) continue;
-    if (path.isAbsolute(tok)) out.add(path.resolve(tok));
-    else for (const b of bases) out.add(path.resolve(b, tok));
+    if (!/[\\/]/.test(tok) && !LOCAL_FILE_RE.test(tok)) continue;
+    refs.add(path.isAbsolute(tok) ? path.resolve(tok) : path.resolve(cwd, tok));
   }
-  return [...out].sort();
+  return [...refs].sort();
 }
 
 interface SourceCtx {
@@ -260,6 +224,11 @@ interface SourceCtx {
   diagnostics: string[];
 }
 
+/**
+ * Builds a bounded deterministic SHA-256 fingerprint over checkout identity, hook config file,
+ * explicitly referenced files (including simple quoted local scripts), and the package or
+ * sibling `hooks/` tree. Arbitrary dynamic shell or runtime dependencies are not covered.
+ */
 function buildDigestComputer(
   ctx: SourceCtx,
   event: SessionEventName,
@@ -268,141 +237,122 @@ function buildDigestComputer(
   const { checkoutKey, sourceKind, file, cwd, workspaceDir, repoRoot, packageDir } = ctx;
   const configDir = path.dirname(file);
   const handlerJson = JSON.stringify(handler);
+  const refPaths =
+    handler.type === "command"
+      ? [
+          ...new Set(
+            (handler.commandWindows && handler.commandWindows !== handler.command
+              ? [handler.command, handler.commandWindows]
+              : [handler.command]
+            ).flatMap((c) => referencedFiles(c, cwd, workspaceDir)),
+          ),
+        ].sort()
+      : [];
 
   return async (): Promise<string> => {
     const hash = createHash("sha256");
-    const [realExec, realFile, realWs, realCfg] = await Promise.all([
+    const [realExec, realFile, realWs, realRepo] = await Promise.all([
       realOrResolve(process.execPath),
       realOrResolve(file),
       realOrResolve(workspaceDir),
-      realOrResolve(configDir),
+      repoRoot !== null ? realOrResolve(repoRoot) : Promise.resolve(null),
     ]);
-    const trustedRoots = [
-      realWs,
-      realCfg,
-      ...(packageDir !== undefined ? [await realOrResolve(packageDir)] : []),
-    ];
-    const neverWalkRoots = [realWs, ...(repoRoot !== null ? [await realOrResolve(repoRoot)] : [])];
+    const neverWalkRoots = realRepo !== null ? [realWs, realRepo] : [realWs];
     const budget = { files: 0, bytes: 0, entries: 0 };
 
-    const hashFile = async (label: string, filePath: string): Promise<void> => {
+    const hashPath = async (
+      label: string,
+      filePath: string,
+    ): Promise<{ real?: string; dirMode?: number; isLink?: boolean }> => {
       const lstat = await fs.lstat(filePath).catch(() => null);
       if (!lstat) {
         hash.update(`file:${label}\0missing\n`);
-        return;
+        return {};
       }
-      if (lstat.isSymbolicLink())
-        hash.update(`link:${label}\0${await fs.readlink(filePath).catch(() => "")}\n`);
-      const stat = await fs.stat(filePath).catch(() => null);
+      const isLink = lstat.isSymbolicLink();
+      if (isLink) hash.update(`link:${label}\0${await fs.readlink(filePath).catch(() => "")}\n`);
+      const stat = isLink ? await fs.stat(filePath).catch(() => null) : lstat;
       if (!stat) {
         hash.update(`file:${label}\0dangling\n`);
-        return;
-      }
-      if (!stat.isFile()) {
-        if (lstat.isSymbolicLink() && stat.isDirectory()) {
-          hash.update(
-            `dirlink:${label}\0real:${await realOrResolve(filePath)}\0mode:${stat.mode}\n`,
-          );
-        }
-        return;
+        return {};
       }
       const real = await realOrResolve(filePath);
-      hash.update(`file:${label}\0real:${real}\0mode:${stat.mode}\0size:${stat.size}\n`);
-      if (real === realExec) return;
-      if (
-        !trustedRoots.some((r) => isWithinDir(real, r)) &&
-        SYSTEM_BIN_PREFIXES.some((p) => real.startsWith(p))
-      ) {
-        return;
+      if (stat.isDirectory()) {
+        if (isLink) hash.update(`dirlink:${label}\0real:${real}\0mode:${stat.mode}\n`);
+        return { real, dirMode: stat.mode, isLink };
       }
+      if (!stat.isFile()) return { real };
+      hash.update(`file:${label}\0real:${real}\0mode:${stat.mode}\0size:${stat.size}\n`);
+      if (real === realExec) return { real };
       if (
         stat.size > MAX_SINGLE_SCRIPT_BYTES ||
         budget.files >= MAX_FINGERPRINT_FILES ||
         budget.bytes + stat.size > MAX_FINGERPRINT_TOTAL_BYTES
       ) {
         hash.update(`file:${label}\0capped\0mtime:${stat.mtimeMs}\0ctime:${stat.ctimeMs}\n`);
-        return;
+        return { real };
       }
       budget.files += 1;
       budget.bytes += stat.size;
       hash.update(await fs.readFile(real));
       hash.update("\0");
+      return { real };
     };
 
     const hashTree = async (dir: string): Promise<void> => {
-      const realRoot = await realOrResolve(dir);
+      const root = await hashPath("tree", dir);
+      if (root.dirMode === undefined || root.real === undefined) return;
+      const realRoot = root.real;
       const visited = new Set<string>([realRoot]);
-      if ((await fs.lstat(dir).catch(() => null))?.isSymbolicLink()) {
-        hash.update(`rootlink:${realRoot}\0${await fs.readlink(dir).catch(() => "")}\n`);
-      }
-      const walk = async (abs: string, rel: string): Promise<void> => {
-        const dirStat = await fs.stat(abs).catch(() => null);
-        if (dirStat)
-          hash.update(`dir:${rel}\0real:${await realOrResolve(abs)}\0mode:${dirStat.mode}\n`);
-        const entries = await fs.readdir(abs, { withFileTypes: true }).catch(() => null);
-        if (!entries) {
+
+      const walk = async (
+        abs: string,
+        realAbs: string,
+        rel: string,
+        mode: number,
+      ): Promise<void> => {
+        hash.update(`dir:${rel}\0real:${realAbs}\0mode:${mode}\n`);
+        const names = await fs.readdir(abs).catch(() => null);
+        if (!names) {
           hash.update(`dir:${rel}\0unreadable\n`);
           return;
         }
-        entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-        for (const entry of entries) {
-          if (SKIPPED_DIR_NAMES.has(entry.name)) continue;
+        names.sort();
+        for (const name of names) {
+          if (SKIPPED_DIR_NAMES.has(name)) continue;
           if (budget.entries >= MAX_FINGERPRINT_ENTRIES) {
-            hash.update(`dir:${rel}\0entries_capped:${entries.length}\n`);
+            hash.update(`dir:${rel}\0entries_capped:${names.length}\n`);
             return;
           }
           budget.entries += 1;
-          const childAbs = path.join(abs, entry.name);
-          const childRel = rel === "" ? entry.name : `${rel}/${entry.name}`;
-          if (entry.isDirectory()) {
-            const realDir = await realOrResolve(childAbs);
-            if (!visited.has(realDir)) {
-              visited.add(realDir);
-              await walk(childAbs, childRel);
-            }
-            continue;
-          }
-          await hashFile(`${realRoot}/${childRel}`, childAbs);
-          if (
-            entry.isSymbolicLink() &&
-            (await fs.stat(childAbs).catch(() => null))?.isDirectory()
-          ) {
-            const realDir = await realOrResolve(childAbs);
-            const blocked =
-              visited.has(realDir) ||
-              isWithinDir(realRoot, realDir) ||
-              neverWalkRoots.some(
-                (r) =>
-                  realDir === r ||
-                  isWithinDir(r, realDir) ||
-                  (isWithinDir(realDir, r) && !isWithinDir(realRoot, r)),
-              );
-            if (!blocked) {
-              visited.add(realDir);
-              await walk(childAbs, childRel);
-            }
+          const childAbs = path.join(abs, name);
+          const childRel = rel === "" ? name : `${rel}/${name}`;
+          const res = await hashPath(`${realRoot}/${childRel}`, childAbs);
+          if (res.dirMode === undefined || res.real === undefined) continue;
+          const realDir = res.real;
+          const blocked =
+            visited.has(realDir) ||
+            (res.isLink === true &&
+              (isWithinDir(realRoot, realDir) ||
+                neverWalkRoots.some(
+                  (r) =>
+                    realDir === r ||
+                    isWithinDir(r, realDir) ||
+                    (isWithinDir(realDir, r) && !isWithinDir(realRoot, r)),
+                )));
+          if (!blocked) {
+            visited.add(realDir);
+            await walk(childAbs, realDir, childRel, res.dirMode);
           }
         }
       };
-      await walk(dir, "");
+      await walk(dir, realRoot, "", root.dirMode);
     };
 
     hash.update(`v1\0${checkoutKey}\0${sourceKind}\0${event}\0${realFile}\0${handlerJson}\n`);
-    await hashFile("config", file);
-    if (handler.type === "command") {
-      const cmds =
-        handler.commandWindows && handler.commandWindows !== handler.command
-          ? [handler.command, handler.commandWindows]
-          : [handler.command];
-      const refs = new Set(
-        cmds.flatMap((c) => extractReferencedPaths(c, cwd, workspaceDir, configDir)),
-      );
-      for (const ref of [...refs].sort()) await hashFile(`ref:${ref}`, ref);
-    }
-    const treeDir = packageDir ?? path.join(configDir, "hooks");
-    if (packageDir !== undefined || (await fs.stat(treeDir).catch(() => null))?.isDirectory()) {
-      await hashTree(treeDir);
-    }
+    await hashPath("config", file);
+    for (const ref of refPaths) await hashPath(`ref:${ref}`, ref);
+    await hashTree(packageDir ?? path.join(configDir, "hooks"));
     return `sha256:${hash.digest("hex")}`;
   };
 }
@@ -432,7 +382,7 @@ function parseHandler(
   groupMatcher: string | undefined,
   file: string,
   diagnostics: string[],
-) {
+): { handler: SessionHookHandlerSummary; matcher?: string; timeoutS: number } | null {
   if (!isRecord(raw)) {
     diagnostics.push(`invalid hook handler entry in ${file}: expected object`);
     return null;
@@ -447,48 +397,69 @@ function parseHandler(
   }
   warnUnknownKeys(
     raw,
-    raw.type === "command" ? commandSchema.shape : mcpSchema.shape,
+    raw.type === "command" ? COMMAND_KEYS : MCP_KEYS,
     "hook handler",
     file,
     diagnostics,
   );
-  const parsed = handlerSchema.safeParse(raw);
-  if (!parsed.success) {
-    const detail = parsed.error.issues
-      .map((i) => (i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message))
-      .join("; ");
-    diagnostics.push(`invalid hook handler in ${file}: ${detail}`);
+
+  const issues: string[] = [];
+  const check = (ok: boolean, msg: string): void => {
+    if (!ok) issues.push(msg);
+  };
+  check(raw.matcher === undefined || typeof raw.matcher === "string", "matcher: expected string");
+  check(
+    raw.timeout === undefined ||
+      (typeof raw.timeout === "number" && Number.isFinite(raw.timeout) && raw.timeout > 0),
+    "timeout: expected positive number",
+  );
+  check(raw.async === undefined || typeof raw.async === "boolean", "async: expected boolean");
+  check(
+    raw.statusMessage === undefined || typeof raw.statusMessage === "string",
+    "statusMessage: expected string",
+  );
+  if (raw.type === "command") {
+    check(nonEmptyStr(raw.command), "command: must be a non-empty string");
+    check(
+      raw.commandWindows === undefined || nonEmptyStr(raw.commandWindows),
+      "commandWindows: must be a non-empty string",
+    );
+  } else {
+    check(nonEmptyStr(raw.server), "server: must be a non-empty string");
+    check(nonEmptyStr(raw.tool), "tool: must be a non-empty string");
+    check(raw.input === undefined || isRecord(raw.input), "input: expected object");
+    check(raw.arguments === undefined || isRecord(raw.arguments), "arguments: expected object");
+  }
+  if (issues.length > 0) {
+    diagnostics.push(`invalid hook handler in ${file}: ${issues.join("; ")}`);
     return null;
   }
-  const d = parsed.data;
-  const matcher = d.matcher ?? groupMatcher;
-  const timeout = d.timeout !== undefined ? Math.min(MAX_TIMEOUT_S, d.timeout) : undefined;
+
+  const matcher = (raw.matcher as string | undefined) ?? groupMatcher;
+  const timeout =
+    raw.timeout !== undefined ? Math.min(MAX_TIMEOUT_S, raw.timeout as number) : undefined;
   const common: HandlerCommon = {
     ...(matcher !== undefined ? { matcher } : {}),
     ...(timeout !== undefined ? { timeout } : {}),
-    ...(d.async !== undefined ? { async: d.async } : {}),
-    ...(d.statusMessage !== undefined ? { statusMessage: d.statusMessage } : {}),
+    ...(raw.async !== undefined ? { async: raw.async as boolean } : {}),
+    ...(raw.statusMessage !== undefined ? { statusMessage: raw.statusMessage as string } : {}),
   };
+  const cmdWin = raw.commandWindows as string | undefined;
+  const args = (raw.input ?? raw.arguments) as Record<string, unknown> | undefined;
   const handler: SessionHookHandlerSummary =
-    d.type === "command"
+    raw.type === "command"
       ? {
           type: "command",
           command:
-            process.platform === "win32" && d.commandWindows !== undefined
-              ? d.commandWindows
-              : d.command,
-          ...(d.commandWindows !== undefined ? { commandWindows: d.commandWindows } : {}),
+            process.platform === "win32" && cmdWin !== undefined ? cmdWin : (raw.command as string),
+          ...(cmdWin !== undefined ? { commandWindows: cmdWin } : {}),
           ...common,
         }
       : {
           type: "mcp_tool",
-          server: d.server,
-          tool: d.tool,
-          ...(d.input !== undefined
-            ? { arguments: { ...d.input } }
-            : d.arguments !== undefined
-              ? { arguments: { ...d.arguments } }
-              : {}),
+          server: raw.server as string,
+          tool: raw.tool as string,
+          ...(args !== undefined ? { arguments: { ...args } } : {}),
           ...common,
         };
   return {
@@ -515,26 +486,25 @@ async function parseHooksEntries(entries: Array<[string, unknown]>, ctx: SourceC
         diagnostics.push(`hook group for "${event}" in ${file} must be an object`);
         continue;
       }
-      const items: Array<NonNullable<ReturnType<typeof parseHandler>>> = [];
+      let rawHandlers: unknown[];
+      let groupMatcher: string | undefined;
       if (Array.isArray(entry.hooks)) {
-        warnUnknownKeys(entry, groupSchema.shape, "hook group", file, diagnostics);
-        const group = groupSchema.safeParse(entry);
-        if (!group.success) {
+        warnUnknownKeys(entry, GROUP_KEYS, "hook group", file, diagnostics);
+        if (entry.matcher !== undefined && typeof entry.matcher !== "string") {
           diagnostics.push(`invalid hook matcher for "${event}" in ${file}: expected string`);
           continue;
         }
-        for (const h of group.data.hooks) {
-          const parsed = parseHandler(h, group.data.matcher, file, diagnostics);
-          if (parsed !== null) items.push(parsed);
-        }
+        rawHandlers = entry.hooks;
+        groupMatcher = entry.matcher;
       } else if (typeof entry.type === "string") {
-        const parsed = parseHandler(entry, undefined, file, diagnostics);
-        if (parsed !== null) items.push(parsed);
+        rawHandlers = [entry];
       } else {
         diagnostics.push(`hook group for "${event}" in ${file} is missing a "hooks" array`);
         continue;
       }
-      for (const item of items) {
+      for (const rawHandler of rawHandlers) {
+        const item = parseHandler(rawHandler, groupMatcher, file, diagnostics);
+        if (item === null) continue;
         const compiled = compileMatcher(item.matcher, file, diagnostics);
         if (compiled.invalid) continue;
         const computeDigest = buildDigestComputer(ctx, event, item.handler);
@@ -623,7 +593,7 @@ export async function discoverSessionHooks(
   const seenFiles = new Set<string>();
   const seenRoots = new Set<string>();
   const resolvedWs = path.resolve(input.workspaceDir);
-  const scope = await resolveRepoScope(resolvedWs);
+  const scope = await resolveCheckoutScope(resolvedWs);
   const shared = {
     workspaceDir: resolvedWs,
     repoRoot: scope.repoRoot,
@@ -749,7 +719,6 @@ export function buildHookPayload(
   event: SessionEventName,
   base: PayloadBase,
   data: Record<string, unknown> = {},
-  stopHookActiveDefault = false,
 ): { payload: Record<string, unknown>; rawToolName?: string } {
   const rawToolName = str(data.tool_name);
   const model = str(data.model) ?? base.model;
@@ -770,8 +739,7 @@ export function buildHookPayload(
   const agentTurn = { ...turn, ...agent };
   const stop = {
     last_assistant_message: str(data.last_assistant_message) ?? null,
-    stop_hook_active:
-      typeof data.stop_hook_active === "boolean" ? data.stop_hook_active : stopHookActiveDefault,
+    stop_hook_active: data.stop_hook_active === true,
   };
   const tool = () => ({
     tool_input: normalizeToolInput(rawToolName, data.tool_input),
