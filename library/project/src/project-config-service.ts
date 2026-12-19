@@ -29,6 +29,7 @@
  */
 import type {
   ChatDefaultsDto,
+  ConnectToolBindings,
   CommandPolicyDto,
   CommandPolicyRuleDto,
   ModelTestRequestSource,
@@ -52,6 +53,8 @@ import type {
   ModelTestResponse,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelsResponse,
   ModelsUpdateRequest,
   PresetSyncMode,
@@ -89,6 +92,7 @@ import {
   effectiveConnection,
   groupKeyReaches,
   imageUrlMessage,
+  inlineData,
   listProjectDirs,
   metaMaxTokens,
   migrateProjectConfigTable,
@@ -147,13 +151,15 @@ import type {
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
 import { cacheable } from "@prismshadow/penguin-library-session/mtime-gate";
-import { connectDefaultOffer } from "./connect-default-offer.js";
+import { acceptsConnectTool } from "@prismshadow/penguin-library-model/tool-model-bindings";
+import { connectionDefaults, type ConnectionDefaults } from "./connect-default-offer.js";
 import type {
   PlatformCatalogPricing,
   PlatformModelApplyResult,
   PlatformModelCatalog,
 } from "@prismshadow/penguin-library-model/platform-auth-flow";
 import { detectModelProtocol } from "./protocol-detect.js";
+import { supportsChatAudio } from "@prismshadow/penguin-library-model/model-modalities";
 import { testToolModel } from "@prismshadow/penguin-library-model/tool-model-test";
 import {
   modelThinkingLevels,
@@ -167,11 +173,10 @@ import { migrateImageInputFlagsOnce } from "./image-input-migration.js";
 import { platformStatesModalityPrices, withLocalModalityTables } from "./platform-price-guard.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import { presetProjectConfig } from "./project-config-seed.js";
+import { AUDIO_PROBE_PROMPT, AUDIO_PROBE_WAV, classifyAudioProbe } from "./audio-detect.js";
 import {
   VISION_PROBE_IMAGE,
-  VISION_PROBE_MAX_TOKENS,
   VISION_PROBE_PROMPT,
-  VISION_PROBE_TIMEOUT_MS,
   classifyVisionProbe,
   classifyVisionProbeError,
 } from "./vision-detect.js";
@@ -488,19 +493,15 @@ function firstChatModelOf(raw: RawTable, provider: string): string | undefined {
   return undefined;
 }
 
-/**
- * The default a write that stores `provider`'s group key offers (connectDefaultOffer), from the
- * table as it stood (`before`) and the one the write stores (`next`). The offer is only reported:
- * the write keeps the Project's default as it is.
- */
-function connectOfferOf(
+/** Read the previous choices and both sides of the group key change. */
+function defaultsForConnection(
   before: RawTable,
   next: RawTable,
   provider: string,
   wroteKey?: boolean,
-): DefaultModelOffer | undefined {
+): ConnectionDefaults {
   const current = optRef(before.default_model);
-  return connectDefaultOffer({
+  return connectionDefaults({
     provider,
     hadKey: providerTableOf(before)[provider]?.api_key !== undefined,
     hasKey: providerTableOf(next)[provider]?.api_key !== undefined,
@@ -899,6 +900,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    */
   private readonly cache = new Map<string, { mtimeMs: number; table: RawTable }>();
   private readonly providerCredentialLocks = new Map<string, Promise<unknown>>();
+  private connectBindings?: ConnectToolBindings;
   private modelApiKeyResolver:
     ((context: ModelRequestContext) => Promise<string | undefined>) | undefined;
 
@@ -1207,28 +1209,106 @@ export class ProjectConfigService implements ProjectConfigStore {
     return optRef(raw.default_model);
   }
 
-  /**
-   * Sets the default Model to an already-configured entry (the narrow
-   * PUT /models/default route): rewrites only the top-level `default_model` — the SAME key
-   * the models page's whole-table PUT maintains, so the two surfaces stay single-sourced —
-   * preserving every other field via read-modify-write. The pair must name an entry in
-   * `models` (the identical rule updateModels applies to `defaultModel`); a reference
-   * outside the config is a 400, since createSession would error on it immediately. No
-   * runtime invalidation: existing Sessions pin their model at creation, and this route
-   * never touches credentials.
-   */
-  async setDefaultModelRef(projectId: string, ref: ModelRefDto): Promise<ModelRefDto> {
-    const raw = await this.readRaw(projectId);
-    if (!asArray(raw.models).some((m) => entryMatches(m, ref.provider, ref.modelId))) {
-      throw badRequest(
-        `defaultModel must be included in models: ${showRef(ref.provider, ref.modelId)}.`,
-      );
-    }
-    await this.writeRaw(projectId, {
-      ...raw,
-      default_model: { provider: ref.provider, model_id: ref.modelId },
+  setConnectToolBindings(bindings: ConnectToolBindings): void {
+    this.connectBindings = bindings;
+  }
+
+  /** Only the explicit acceptance of a connection offer may also bind tools. */
+  async setDefaultModelRef(
+    projectId: string,
+    ref: ModelRefDto,
+    useConnectDefaults = false,
+  ): Promise<ModelRefDto> {
+    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, async () => {
+      const raw = await this.readRaw(projectId);
+      if (!asArray(raw.models).some((m) => entryMatches(m, ref.provider, ref.modelId))) {
+        throw badRequest(
+          `defaultModel must be included in models: ${showRef(ref.provider, ref.modelId)}.`,
+        );
+      }
+      const next = { ...raw, default_model: { provider: ref.provider, model_id: ref.modelId } };
+      if (useConnectDefaults) {
+        const group = providerInfo(ref.provider);
+        if (
+          !group?.connectTools ||
+          group.connectDefault !== ref.modelId ||
+          !providerTableOf(raw)[ref.provider]?.api_key
+        ) {
+          throw badRequest("The model must be the connected group's recommended default.");
+        }
+        await this.writeWithConnectTools(
+          projectId,
+          next,
+          ref.provider,
+          group.connectTools,
+          "switch",
+        );
+      } else {
+        await this.writeRaw(projectId, next);
+      }
+      return { provider: ref.provider, modelId: ref.modelId };
     });
-    return { provider: ref.provider, modelId: ref.modelId };
+  }
+
+  /** Evaluate the connection as it will be stored, including any protocol changes in this save. */
+  private async writeWithConnectTools(
+    projectId: string,
+    next: RawTable,
+    provider: string,
+    defaults: Readonly<Record<string, string>>,
+    mode: "fill" | "switch",
+  ): Promise<void> {
+    const tools = { ...asTable(next.tools) };
+    const group = providerShapeOf(next, provider);
+    const rows = asArray(next.models);
+    let changed = false;
+    for (const binding of this.connectBindings?.declared() ?? []) {
+      const modelId = defaults[binding.key];
+      if (typeof modelId !== "string") continue;
+      // Only a confirmed switch may replace a choice. Keep the old binding if the target is absent or unsupported.
+      if (mode === "fill" && Object.hasOwn(tools, binding.key)) continue;
+      if (entryMatches(asTable(tools[binding.key]), provider, modelId)) continue;
+      const row = rows.find((m) => entryMatches(m, provider, modelId));
+      if (!row) continue;
+      const { clientType, baseUrl } = effectiveConnection(
+        ownConnection(row, provider, modelId),
+        group,
+      );
+      if (
+        !acceptsConnectTool(binding, {
+          provider,
+          modelId,
+          ...(clientType !== undefined ? { clientType } : {}),
+          ...(baseUrl !== undefined ? { baseUrl } : {}),
+          ...(typeof row.vision === "boolean" ? { vision: row.vision } : {}),
+        })
+      )
+        continue;
+      tools[binding.key] = { provider, model_id: modelId };
+      changed = true;
+    }
+    await this.writeRaw(projectId, changed ? { ...next, tools } : next);
+    if (changed) this.connectBindings?.changed(projectId);
+  }
+
+  /** Seed only on a first group key. Switching away from another group needs confirmation. */
+  private async writeConnection(
+    projectId: string,
+    before: RawTable,
+    next: RawTable,
+    provider: string,
+    wroteKey?: boolean,
+  ): Promise<DefaultModelOffer | undefined> {
+    const { offer, seedTools } = defaultsForConnection(before, next, provider, wroteKey);
+    if (seedTools) {
+      const table = offer
+        ? { ...next, default_model: { provider, model_id: offer.model.modelId } }
+        : next;
+      await this.writeWithConnectTools(projectId, table, provider, seedTools, "fill");
+    } else {
+      await this.writeRaw(projectId, next);
+    }
+    return offer;
   }
 
   async getToolModels(projectId: string): Promise<Record<string, ModelRefDto>> {
@@ -1433,40 +1513,22 @@ export class ProjectConfigService implements ProjectConfigStore {
     };
   }
 
-  /**
-   * Model connectivity test: the model reference `(provider, modelId)` is submitted
-   * as a pair in the request body; sends one minimal request using that model's
-   * config (optionally overridden with an unsaved apiKey / baseUrl) — no tools, no
-   * system prompt, thinking at the lowest level, a tiny output cap, 20s timeout —
-   * just to see whether the endpoint answers. The model id sent to MMSP is
-   * `modelId` itself (the upstream id verbatim; without a client_type, MMSP routes it
-   * by the vendor family the id begins with).
-   *
-   * A reasoning-heavy model can spend the whole tiny output cap on thinking
-   * (finish_reason=length with no text — MMSP raises EmptyResponseError,
-   * collapsed to a malformed outcome): the endpoint demonstrably streamed model
-   * output, which is everything a connectivity test proves, so that case counts as
-   * ok too (see probeVerdict).
-   *
-   * Never throws: the LLM layer collapses auth/parameter/network errors into an
-   * `LLMOutcome`, which is translated here into ok / message. Consumes very few
-   * Tokens (single-digit output; speed mode spends up to its 64-token cap to have a
-   * window worth timing), and writes no Trace and records no usage.
-   */
-  /**
-   * Vision capability probe: sends one 1x1 PNG plus a one-word prompt and reports whether
-   * the model took it (see services/vision-detect.ts for the verdict rules and why this
-   * one costs real money, unlike the protocol probes).
-   *
-   * Credential resolution is the connectivity test's, verbatim — the draft row (the request's
-   * key, else the row's own unless "clear" is checked), then the group's `[providers.<id>]`
-   * connection, then what MMSP's client does with no key (its vendor's variable for its own
-   * default endpoint only; never for a gateway's). Nothing secret is returned; the failure
-   * message is the provider's own text, truncated.
-   */
-  async detectVision(
+  detectVision(
     projectId: string,
     req: ModelVisionDetectRequest,
+  ): Promise<ModelVisionDetectResponse> {
+    return this.detectInput(projectId, req, "vision");
+  }
+
+  detectAudio(projectId: string, req: ModelAudioDetectRequest): Promise<ModelAudioDetectResponse> {
+    return this.detectInput(projectId, req, "audio");
+  }
+
+  /** One billed completion on the draft connection. Neither probe writes the model settings. */
+  private async detectInput(
+    projectId: string,
+    req: ModelVisionDetectRequest,
+    input: "vision" | "audio",
   ): Promise<ModelVisionDetectResponse> {
     const raw = await this.readRaw(projectId);
     try {
@@ -1489,31 +1551,47 @@ export class ProjectConfigService implements ProjectConfigStore {
         // that disables thinking outright, and a probe must not fail on the knob it sends.
         thinkingLevel: "low",
         ...probeThinkingGate(raw, req, clientType, credential.baseUrl),
-        maxTokens: VISION_PROBE_MAX_TOKENS,
-        requestTimeoutMs: VISION_PROBE_TIMEOUT_MS,
+        audioInput: input === "audio",
+        maxTokens: 8,
+        requestTimeoutMs: 20_000,
       });
-      // Both parts must carry role "user" — a mixed-role batch is rejected before it is
-      // sent (see generative-model's UniMessage merge).
       const gen = llm.streamGenerate({
-        newMessages: [userText(VISION_PROBE_PROMPT), imageUrlMessage(VISION_PROBE_IMAGE)],
+        newMessages:
+          input === "audio"
+            ? [userText(AUDIO_PROBE_PROMPT), inlineData("user", AUDIO_PROBE_WAV, "audio/wav")]
+            : [userText(VISION_PROBE_PROMPT), imageUrlMessage(VISION_PROBE_IMAGE)],
       });
       let sawContent = false;
+      let answer = "";
       for (;;) {
         const step = await gen.next();
         if (step.done) {
-          const outcome = classifyVisionProbe(step.value, sawContent);
+          const outcome =
+            input === "audio"
+              ? classifyAudioProbe(step.value, answer)
+              : classifyVisionProbe(step.value, sawContent);
           if (outcome !== "failed") return { outcome };
+          if (step.value.status === "completed") {
+            return { outcome, message: "The model did not identify the probe sound." };
+          }
           return { outcome, message: outcomeDetail(step.value) };
         }
-        if (isProbeContent(step.value)) sawContent = true;
+        if (input === "vision") {
+          if (isProbeContent(step.value)) sawContent = true;
+        } else {
+          // Partial text is backfilled into complete records. Count it only once.
+          const p = step.value.payload;
+          if ("type" in p && p.type === "text") answer += p.text;
+        }
       }
     } catch (err) {
-      const outcome = classifyVisionProbeError(err);
+      const message = err instanceof Error ? err.message : String(err);
+      const outcome =
+        input === "audio"
+          ? classifyAudioProbe({ status: "fatal", errorMessage: message }, "")
+          : classifyVisionProbeError(err);
       if (outcome !== "failed") return { outcome };
-      return {
-        outcome,
-        message: (err instanceof Error ? err.message : String(err)).slice(0, 300),
-      };
+      return { outcome, message: message.slice(0, MAX_FAILURE_DETAIL) };
     }
   }
 
@@ -1567,6 +1645,26 @@ export class ProjectConfigService implements ProjectConfigStore {
     }
   }
 
+  /**
+   * Model connectivity test: the model reference `(provider, modelId)` is submitted
+   * as a pair in the request body; sends one minimal request using that model's
+   * config (optionally overridden with an unsaved apiKey / baseUrl) — no tools, no
+   * system prompt, thinking at the lowest level, a tiny output cap, 20s timeout —
+   * just to see whether the endpoint answers. The model id sent to MMSP is
+   * `modelId` itself (the upstream id verbatim; without a client_type, MMSP routes it
+   * by the vendor family the id begins with).
+   *
+   * A reasoning-heavy model can spend the whole tiny output cap on thinking
+   * (finish_reason=length with no text — MMSP raises EmptyResponseError,
+   * collapsed to a malformed outcome): the endpoint demonstrably streamed model
+   * output, which is everything a connectivity test proves, so that case counts as
+   * ok too (see probeVerdict).
+   *
+   * Never throws: the LLM layer collapses auth/parameter/network errors into an
+   * `LLMOutcome`, which is translated here into ok / message. Consumes very few
+   * Tokens (single-digit output; speed mode spends up to its 64-token cap to have a
+   * window worth timing), and writes no Trace and records no usage.
+   */
   async testModel(
     projectId: string,
     req: ModelTestRequest,
@@ -1878,6 +1976,10 @@ export class ProjectConfigService implements ProjectConfigStore {
           mmspLevels === undefined || mmspLevels.withheld === true
             ? []
             : offeredThinkingLevels(mmspLevels.derived, thinkingLevels);
+        const audio =
+          typeof m.audio_input === "boolean"
+            ? m.audio_input
+            : supportsChatAudio(modelId, eff.clientType, eff.baseUrl);
         // Display name: the explicit TOML field (user-edited) takes priority, then the built-in
         // catalog's label (a name, never sent anywhere). An empty string is not the same as an
         // absent field — absent means "inherit whatever the catalog calls this model", empty
@@ -1930,6 +2032,7 @@ export class ProjectConfigService implements ProjectConfigStore {
             : {}),
           ...(clientType ? { clientType } : {}),
           ...(vision !== undefined ? { vision } : {}),
+          ...(audio ? { audio } : {}),
           ...(maxTokens !== undefined ? { maxTokens } : {}),
           ...(fastMode !== undefined ? { fastMode } : {}),
           ...(thinkingLevels !== undefined ? { thinkingLevels } : {}),
@@ -2177,7 +2280,8 @@ export class ProjectConfigService implements ProjectConfigStore {
       // credential; known fields are replaced wholesale per the request (omitted
       // means removed).
       const prevRef = entry.renamedFrom ?? { provider: entry.provider, modelId: entry.modelId };
-      const prev = prevModels.find((m) => entryMatches(m, prevRef.provider, prevRef.modelId)) ?? {};
+      const stored = prevModels.find((m) => entryMatches(m, prevRef.provider, prevRef.modelId));
+      const prev = stored ?? {};
       // An omitted promotion survives only on the row it was taken off, at the price it was
       // taken off: a renamed row is another row, and a changed price is not that price.
       const samePrice =
@@ -2248,6 +2352,28 @@ export class ProjectConfigService implements ProjectConfigStore {
       }
       if (entry.baseUrl === null) delete next.base_url;
       else if (entry.baseUrl !== undefined) next.base_url = entry.baseUrl;
+      // Only a new model can declare support. Never copy the derived API badge back to disk.
+      // A declaration for one route cannot authorize sending recordings to another.
+      if (!stored && !catNew && entry.audioInput !== undefined) {
+        next.audio_input = entry.audioInput;
+      } else if (typeof prev.audio_input === "boolean") {
+        const { provider, modelId } = entry;
+        const before = effectiveConnection(
+          ownConnection(prev, provider, modelId),
+          providerShapeOf(raw, provider),
+        );
+        const after = effectiveConnection(
+          ownConnection(next, provider, modelId),
+          providerConnectionShape(nextProviders[provider]),
+        );
+        if (
+          renamedFrom ||
+          before.clientType !== after.clientType ||
+          before.baseUrl !== after.baseUrl
+        ) {
+          delete next.audio_input;
+        }
+      }
       nextModels.push(next);
     }
 
@@ -2396,7 +2522,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * `{ clearApiKey: true }` here, and for ModelScope it ends the authorization too. A protocol
    * Penguin Go's fixed one does not allow is refused before anything is written
    * (checkGroupProtocol). Returns the models view as it now stands, with the default a group's
-   * first key offers (connectOfferOf); the default itself is left as it is.
+   * first key sets or offers.
    */
   async setProviderConnection(
     projectId: string,
@@ -2408,8 +2534,13 @@ export class ProjectConfigService implements ProjectConfigStore {
       checkGroupProtocol(raw, provider, patch.clientType);
       const { table, keyChanged } = patchProviderTable(asTable(raw.providers), provider, patch);
       const next = { ...raw, providers: table };
-      const defaultOffer = connectOfferOf(raw, next, provider, Boolean(patch.apiKey?.trim()));
-      await this.writeRaw(projectId, next);
+      const defaultOffer = await this.writeConnection(
+        projectId,
+        raw,
+        next,
+        provider,
+        Boolean(patch.apiKey?.trim()),
+      );
       if (keyChanged && provider === MODELSCOPE_PROVIDER_ID) {
         this.providerAuthTokens?.delete(projectId, MODELSCOPE_PROVIDER_ID);
       }
@@ -2426,7 +2557,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * still takes the key.
    *
    * Returns how many of the group's rows now use it — the ones without a key of their own —
-   * and the default a group's first key offers (connectOfferOf), which is not written.
+   * and the default a group's first key sets or offers.
    */
   async setGroupApiKey(
     projectId: string,
@@ -2441,7 +2572,9 @@ export class ProjectConfigService implements ProjectConfigStore {
         return written;
       });
     }
-    return this.setGroupApiKeyUnlocked(projectId, provider, apiKey);
+    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, () =>
+      this.setGroupApiKeyUnlocked(projectId, provider, apiKey),
+    );
   }
 
   /**
@@ -2480,8 +2613,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     const raw = await this.readRaw(projectId);
     const { table } = patchProviderTable(asTable(raw.providers), provider, { apiKey });
     const next = { ...raw, providers: table };
-    const defaultOffer = connectOfferOf(raw, next, provider);
-    await this.writeRaw(projectId, next);
+    const defaultOffer = await this.writeConnection(projectId, raw, next, provider);
     const applied = rowsFollowingGroupKey(raw, provider);
     return defaultOffer === undefined ? { applied } : { applied, defaultOffer };
   }
@@ -2527,10 +2659,12 @@ export class ProjectConfigService implements ProjectConfigStore {
   }
 
   /**
-   * Penguin Go's catalog, merged into its group. A model the platform advertises and the group
-   * lacks is added with the platform's list price, context
-   * window, output limit (when reported), vision flag, display name and routing, and its promotion is stored beside it
-   * (web.db). Its protocol and endpoint are stored per field against the group's
+   * Penguin Go's catalog, merged into its group. A model the group lacks is added with the
+   * platform's list price, context window, vision flag, display name and routing. New presets
+   * on the built-in route take the lower of the catalog and
+   * platform output limits when both are known.
+   * Promotions live in web.db.
+   * The protocol and endpoint are stored per field against the group's
    * `[providers.penguin-go]` table in the file (the built-in catalog is not consulted): a field
    * the table holds is followed, the row storing only where it differs from the platform's
    * group value (the relay URL every model shares); a field the table lacks is written on the
@@ -2546,11 +2680,23 @@ export class ProjectConfigService implements ProjectConfigStore {
    * Returns how many rows were added, `updated` (price, promotion, schedule or route changed),
    * and `applied`: on authorization, how many of the group's rows now use the group key;
    * otherwise the rows added. An authorization that writes the group's first key reports the
-   * default it offers as `defaultOffer` (connectOfferOf), without writing it. `unlisted` names
+   * default it sets or offers as `defaultOffer`. `unlisted` names
    * the group's built-in presets the table still lacks because the platform did not list them
    * (unlistedPresets), so the page can point at "Add new models" instead of saying nothing.
    */
   async mergePlatformModels(
+    projectId: string,
+    provider: string,
+    catalog: PlatformModelCatalog,
+    apiKey: string,
+    applyKeyToExisting: boolean,
+  ): Promise<PlatformModelApplyResult> {
+    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, () =>
+      this.mergePlatformModelsUnlocked(projectId, provider, catalog, apiKey, applyKeyToExisting),
+    );
+  }
+
+  private async mergePlatformModelsUnlocked(
     projectId: string,
     provider: string,
     catalog: PlatformModelCatalog,
@@ -2621,14 +2767,22 @@ export class ProjectConfigService implements ProjectConfigStore {
     for (const model of catalog.models) {
       if (known.has(model.modelId)) continue;
       known.add(model.modelId);
+      const preset = catalogEntryFor(provider, model.modelId);
+      const onPresetEndpoint =
+        preset?.baseUrl !== undefined &&
+        sameEndpoint(model.baseUrl, preset.baseUrl) &&
+        (group?.base_url === undefined || sameEndpoint(group.base_url, preset.baseUrl));
+      const catalogLimit = onPresetEndpoint ? preset.maxOutputTokens : undefined;
+      const maxOutputTokens =
+        catalogLimit === undefined || model.maxOutputTokens === undefined
+          ? (catalogLimit ?? model.maxOutputTokens)
+          : Math.min(catalogLimit, model.maxOutputTokens);
       added.push({
         provider,
         model_id: model.modelId,
         display_name: model.displayName,
         context_window: model.contextWindow,
-        ...(model.maxOutputTokens !== undefined
-          ? { max_output_tokens: model.maxOutputTokens }
-          : {}),
+        ...(maxOutputTokens !== undefined ? { max_output_tokens: maxOutputTokens } : {}),
         vision: model.supportsVision,
         pricing: platformPricingTable(model.pricing),
         ...(group?.client_type === undefined ||
@@ -2655,8 +2809,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         ...(providers !== undefined ? { providers } : {}),
         models: nextModels,
       };
-      defaultOffer = connectOfferOf(before, next, provider);
-      await this.writeRaw(projectId, next);
+      defaultOffer = await this.writeConnection(projectId, before, next, provider);
     }
     // After the file write, so each promotion applies to the list price that was persisted.
     // A missing promotion clears the advertised row's old one; unadvertised rows are kept.

@@ -53,6 +53,7 @@ import type {
   MeResponse,
   LanguageIndexResponse,
   MessagesResponse,
+  ModelAudioDetectResponse,
   ModelBalanceResponse,
   ModelProtocolDetectResponse,
   ModelsResponse,
@@ -684,6 +685,9 @@ router
     models: ["qwen3.8-27b-local", "qwen3.6-35b-a3b"],
   }))
   .post("/api/projects/:projectId/models/detect-vision", (): ModelVisionDetectResponse => ({
+    outcome: "unsupported",
+  }))
+  .post("/api/projects/:projectId/models/detect-audio", (): ModelAudioDetectResponse => ({
     outcome: "unsupported",
   }))
   .post("/api/projects/:projectId/model-oauth/start", () =>

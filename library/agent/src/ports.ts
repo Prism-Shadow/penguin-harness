@@ -139,6 +139,8 @@ export abstract class AgentTaskRunner {
     },
   ): Promise<{ sessionId: string; queued: boolean; steered?: boolean }>;
   abstract statusOf(sessionId: string): SessionStatus;
+  /** Idle with no background results still owed: the task's final answer is in (05 「一次性调用方等到静默」). */
+  abstract isQuiescent(sessionId: string): boolean;
   abstract pendingApprovalCount(sessionId: string): number;
 }
 

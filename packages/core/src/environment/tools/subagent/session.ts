@@ -337,6 +337,15 @@ export class ManagedSubagentSession {
     this.settleWatcher = null;
   }
 
+  /**
+   * Whether the round in flight will end with a completion report: running, with the watcher
+   * armed and this round not silenced (a host-started round, see startRun). The parent is
+   * then still owed a result, so it is not quiescent (see Session.hasOutstandingBackgroundWork).
+   */
+  get reportsRound(): boolean {
+    return this.isRunning && !this.killed && this.settleWatcher !== null && this.reportCurrentRun;
+  }
+
   /** Attaches the standing approval sink of a background launch (see persistentApprove) and drains anything already queued. */
   setPersistentApprovalSink(approve: ApproveFn): void {
     this.persistentApprove = approve;

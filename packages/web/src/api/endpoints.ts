@@ -102,6 +102,8 @@ import type {
   ModelTestResponse,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   OrganizationCreateRequest,
   OrganizationDeleteResponse,
   OrganizationDetail,
@@ -656,6 +658,13 @@ export const listEndpointModels = (projectId: string, body: EndpointModelListReq
 export const detectVision = (projectId: string, body: ModelVisionDetectRequest) =>
   apiFetch<ModelVisionDetectResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/models/detect-vision`,
+    { method: "POST", body },
+  );
+
+/** Manual audio probe. Sends a short WAV in one billed completion on the draft credential. */
+export const detectAudio = (projectId: string, body: ModelAudioDetectRequest) =>
+  apiFetch<ModelAudioDetectResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/models/detect-audio`,
     { method: "POST", body },
   );
 

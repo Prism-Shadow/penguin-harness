@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-/** The public Session stream drives all three display modes, including live updates and history. */
+/**
+ * The public Session stream drives all three display modes, including live updates and history.
+ * - Without a saved display mode, running work shows its latest step in a closed group.
+ * - With Standard selected, running work opens the group and keeps each step closed.
+ */
 import { createElement as h } from "react";
 import { toolCall } from "@prismshadow/amsp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -95,7 +99,17 @@ function mode(value: "compact" | "expanded" | "standard") {
 }
 
 describe("work display modes", () => {
-  it("defaults to running groups whose closed tool rows keep their description", async () => {
+  it("shows the latest tool in a closed group by default", async () => {
+    await mount(group([think(1, "First decision"), call(2)]));
+    expect(header().getAttribute("aria-expanded")).toBe("false");
+    expect(header().textContent).toContain("Details for command 2");
+    expect(rows()).toHaveLength(0);
+    await click(header());
+    expect(rows()).toHaveLength(2);
+  });
+
+  it("opens running groups with closed tool rows when Standard is saved", async () => {
+    mode("standard");
     const view = await mount(group([think(1, "First decision"), call(2)]));
     expect(header().getAttribute("aria-expanded")).toBe("true");
     expect(rows()).toHaveLength(2);
@@ -290,6 +304,7 @@ describe("work display modes", () => {
     expect(onRetryNow).toHaveBeenCalledOnce();
   });
   it("lists each tool row of an opened compact group with the description and path Standard shows", async () => {
+    mode("standard");
     const file = call(3);
     file.name = "read_file";
     file.argumentsText = JSON.stringify({ file_path: "notes/weekly/plan.md" });

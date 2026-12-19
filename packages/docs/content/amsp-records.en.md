@@ -133,7 +133,9 @@ interface ImageUrlPayload {
 interface InlineDataPayload {
   type: "inline_data";
   role: "user" | "assistant";
-  data: string;               // other binary content, base64-encoded
+  data: string;               // other binary content, base64-encoded; or, for a user audio clip the Session
+                              // saved, penguin-file:<name> (a file in the Session scratchpad, named by
+                              // the preceding user text's `[attached file: <path>]` line)
   mime_type: string;
   fidelity?: Fidelity;
 }

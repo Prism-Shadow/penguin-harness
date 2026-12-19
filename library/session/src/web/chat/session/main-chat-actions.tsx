@@ -67,12 +67,13 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   // "Edit" on a stopped run's marker: the message that opened the run goes back to the
   // composer, its images and files read back first. The stopped turn stays as it is — still
   // held, like Retry's — and the edited message goes out as a new one when the user sends it.
+  const audioInput = models?.models.find((m) => sameModelRef(m, activeModelRef))?.audio === true;
   const onEditStopped = useCallback(
     async (message: StoppedMessage): Promise<boolean> => {
-      const restored = await readStoppedMessage(message);
+      const restored = await readStoppedMessage(message, audioInput);
       return composerRef.current?.restoreMessage(restored) ?? false;
     },
-    [composerRef],
+    [composerRef, audioInput],
   );
 
   // Auth-dead notice primary CTA: the Models page is where the credential is actually fixed.
