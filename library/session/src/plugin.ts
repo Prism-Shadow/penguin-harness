@@ -1,98 +1,59 @@
 /**
- * Session package code plugin (`@prismshadow/penguin-library-session`):
- * provides `SdkAgentModule` (`CoreSdkAgentAcquisition`) implementing `SdkAgentAcquisition`.
- * Opens an existing Agent on disk without initializing a missing Agent or importing server/HMR/HTTP/DB.
+ * Session package code plugin (`@prismshadow/penguin-library-session`) providing `SdkAgentModule`.
  */
-import fs from "node:fs/promises";
-import { Component, Module, type Opaque } from "@prismshadow/penguin-core/kernel";
+import path from "node:path";
+import { Component, Module } from "@prismshadow/penguin-core/kernel";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
-import {
-  Agent,
-  assertValidId,
-  ensureDataRootLayout,
-  loadAgentState,
-  loadProjectConfig,
-  systemConfigPath,
-} from "@prismshadow/penguin-core";
+import { Agent, readExistingAgentDirState } from "@prismshadow/penguin-core";
 import {
   AgentNotFoundError,
   SdkAgentAcquisition,
-  type SdkAgentBindings,
-  type SdkAgentOpenTarget,
+  type OpenedSdkAgent,
+  type SdkAgentOpenOptions,
 } from "./sdk-agent.js";
 
-function isNotFoundErrno(err: unknown): boolean {
-  return (err as NodeJS.ErrnoException | null)?.code === "ENOENT";
-}
+/**
+ * Open an existing Agent directory and bind host callbacks without initializing state.
+ *
+ * Resolves `agentDir`, validates existing `agent_state/system_config.yaml`, and delegates to
+ * `Agent.fromDirectory` without calling `options.projectConfig` at open time.
+ */
+@Component()
+export class CoreSdkAgentAcquisition implements SdkAgentAcquisition {
+  /**
+   * Validate `agentDir` on disk and bind host callbacks without reading Project config.
+   *
+   * Rejects blank paths with an `Error`, raises `AgentNotFoundError` when the directory or
+   * `agent_state/system_config.yaml` is missing, and propagates malformed-config or filesystem
+   * errors unchanged.
+   */
+  async openExisting(agentDir: string, options: SdkAgentOpenOptions = {}): Promise<OpenedSdkAgent> {
+    if (!agentDir.trim()) {
+      throw new Error("Agent directory path must be non-empty.");
+    }
+    const resolvedDir = path.resolve(agentDir);
+    const existing = await readExistingAgentDirState(resolvedDir);
+    if (existing === null) throw new AgentNotFoundError(resolvedDir);
 
-async function assertExistingConfigFile(
-  configPath: string,
-  projectId: string,
-  agentId: string,
-): Promise<void> {
-  let cfgStat;
-  try {
-    cfgStat = await fs.stat(configPath);
-  } catch (err) {
-    if (isNotFoundErrno(err)) throw new AgentNotFoundError(projectId, agentId);
-    throw err;
-  }
-  if (!cfgStat.isFile()) {
-    throw new Error(`Agent State config path is not a regular file: ${configPath}`);
+    return Agent.fromDirectory(existing, {
+      agentDir: resolvedDir,
+      ...(options.projectConfig !== undefined ? { projectConfig: options.projectConfig } : {}),
+      ...(options.identity !== undefined ? { identity: options.identity } : {}),
+      ...(options.proxyEnv !== undefined ? { proxyEnv: options.proxyEnv } : {}),
+      ...(options.controlEnv !== undefined ? { controlEnv: options.controlEnv } : {}),
+      ...(options.pathPrepend !== undefined ? { pathPrepend: options.pathPrepend } : {}),
+      ...(options.confineSpawn !== undefined ? { confineSpawn: options.confineSpawn } : {}),
+      ...(options.assembly !== undefined ? { assembly: options.assembly } : {}),
+    });
   }
 }
 
 /**
- * Opens an existing Agent on disk and constructs a fresh SDK `Agent` bound with `bindings`.
- * Never initializes a missing Agent; throws `AgentNotFoundError` when absent.
+ * Export `SdkAgentAcquisition` from `@prismshadow/penguin-library-session`.
+ *
+ * The host resolves the Agent directory and supplies any Project config reader; this module does
+ * not discover Projects, initialize missing Agent directories, or own host persistence.
  */
-export async function openExistingSdkAgent(
-  target: SdkAgentOpenTarget,
-  bindings: SdkAgentBindings = {},
-): Promise<Agent> {
-  assertValidId("project_id", target.projectId);
-  assertValidId("agent_id", target.agentId);
-  await ensureDataRootLayout(target.root);
-
-  const configPath = systemConfigPath(target.root, target.projectId, target.agentId);
-  await assertExistingConfigFile(configPath, target.projectId, target.agentId);
-
-  let state;
-  try {
-    state = await loadAgentState({
-      root: target.root,
-      projectId: target.projectId,
-      agentId: target.agentId,
-    });
-  } catch (err) {
-    // Re-check for concurrent deletion without masking damaged layouts, invalid config, or
-    // operational filesystem errors.
-    await assertExistingConfigFile(configPath, target.projectId, target.agentId);
-    throw err;
-  }
-
-  const projectConfig = await loadProjectConfig(state.root, state.projectId);
-  return new Agent(
-    state,
-    projectConfig,
-    bindings.proxyEnv,
-    bindings.controlEnv,
-    bindings.pathPrepend,
-    bindings.confineSpawn,
-    bindings.assembly,
-  );
-}
-
-@Component()
-export class CoreSdkAgentAcquisition implements SdkAgentAcquisition {
-  openExisting(
-    target: SdkAgentOpenTarget,
-    bindings?: SdkAgentBindings,
-  ): Promise<Opaque<"Agent", Agent>> {
-    return openExistingSdkAgent(target, bindings);
-  }
-}
-
 @Module({
   children: [CoreSdkAgentAcquisition],
   exports: [SdkAgentAcquisition],

@@ -10,10 +10,21 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createAgent, saveProjectConfig, sessionMeta, userText } from "@prismshadow/penguin-core";
+import {
+  Agent,
+  createAgent,
+  isProjectConfigReadError,
+  isSessionMeta,
+  loadProjectConfig,
+  readExistingAgentDirState,
+  saveProjectConfig,
+  sessionMeta,
+  systemConfigPathFrom,
+  tracesDirFrom,
+  userText,
+} from "@prismshadow/penguin-core";
 import type { SessionMetaPayload } from "@prismshadow/penguin-core";
 import { createCoreSessionLoader } from "@prismshadow/penguin-library-platform/session-manager";
-import { AgentNotFoundError } from "@prismshadow/penguin-library-session/sdk-agent";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -165,13 +176,101 @@ describe("session-loader", () => {
     }
   });
 
-  it("missing Agent from opener → 404 agent_not_found", async () => {
-    const loader = createCoreSessionLoader(root, (projectId, agentId) =>
-      Promise.reject(new AgentNotFoundError(projectId, agentId)),
+  it("resolves Trace from injected resolveAgentDir, preserves ProjectConfigReadError, and validates no-Trace switchTo in one config read", async () => {
+    await saveProjectConfig(root, PROJECT, {
+      default_model: { provider: "anthropic", model_id: "claude-sonnet-4-6" },
+      models: [{ provider: "anthropic", model_id: "claude-sonnet-4-6", context_window: 1000 }],
+    });
+    const ws = path.join(root, "ws-resolved");
+    await fs.mkdir(ws, { recursive: true });
+
+    // Only resolvedDir holds the Trace for SID; conventional agentDir has none.
+    const resolvedDir = path.join(root, "resolved-agent");
+    await fs.mkdir(path.dirname(systemConfigPathFrom(resolvedDir)), { recursive: true });
+    await fs.writeFile(
+      systemConfigPathFrom(resolvedDir),
+      "system_prompt: RESOLVED_PROMPT\n",
+      "utf8",
     );
-    const err = await loader.load(row(root)).catch((e) => e);
-    expect(err).toBeInstanceOf(HttpError);
-    expect((err as HttpError).status).toBe(404);
-    expect((err as HttpError).code).toBe("agent_not_found");
+    const traceDay = path.join(tracesDirFrom(resolvedDir), "2026-07-06");
+    await fs.mkdir(traceDay, { recursive: true });
+    const records = [
+      sessionMeta(
+        meta({
+          provider: "anthropic",
+          model_id: "claude-sonnet-4-6",
+          system_prompt: "RECORDED_PROMPT",
+          workspace: ws,
+        }),
+      ),
+      userText("hi"),
+    ];
+    await fs.writeFile(
+      path.join(traceDay, `${SID}_001.jsonl`),
+      `${records.map((r) => JSON.stringify(r)).join("\n")}\n`,
+      "utf8",
+    );
+
+    let configReads = 0;
+    let configFailure: unknown;
+    const loader = createCoreSessionLoader(
+      root,
+      async (projectId, agentId) => {
+        const existing = await readExistingAgentDirState(resolvedDir);
+        if (existing === null) throw new Error("missing");
+        return Agent.fromDirectory(existing, {
+          agentDir: resolvedDir,
+          projectConfig: () => {
+            configReads += 1;
+            if (configFailure !== undefined) return Promise.reject(configFailure);
+            return loadProjectConfig(root, projectId);
+          },
+          identity: { root, projectId, agentId },
+        });
+      },
+      undefined,
+      { resolveAgentDir: () => resolvedDir },
+    );
+
+    const traceRow: SessionRow = {
+      ...row(ws),
+      provider: "anthropic",
+      modelId: "claude-sonnet-4-6",
+    };
+    const noTraceRow: SessionRow = {
+      ...traceRow,
+      sessionId: "session-2026-07-06-11-00-00-abcd8888",
+    };
+
+    // Cold resume probes resolvedDir (not conventional dir) instead of taking no-Trace self-heal.
+    const resumed = await loader.load(traceRow);
+    try {
+      expect(resumed.sessionId).toBe(SID);
+      expect(resumed.hasPendingInput?.()).toBe(true);
+      expect(resumed.metaMessage && isSessionMeta(resumed.metaMessage)).toBe(true);
+      if (resumed.metaMessage && isSessionMeta(resumed.metaMessage)) {
+        expect(resumed.metaMessage.payload.system_prompt).toBe("RECORDED_PROMPT");
+      }
+    } finally {
+      await resumed.dispose?.();
+    }
+
+    // Config read failures pass through as ProjectConfigReadError on both Trace and no-Trace loads.
+    const cause = new Error("config_store_offline");
+    configFailure = cause;
+    for (const targetRow of [traceRow, noTraceRow]) {
+      const err = await loader.load(targetRow).catch((e: unknown) => e);
+      expect(err).not.toBeInstanceOf(HttpError);
+      expect(isProjectConfigReadError(err)).toBe(true);
+      expect((err as { cause?: unknown }).cause).toBe(cause);
+    }
+    configFailure = undefined;
+
+    // No-Trace switchTo with an unconfigured model rejects 409 model_not_configured after one read.
+    configReads = 0;
+    await expect(
+      loader.load(noTraceRow, { switchTo: { provider: "anthropic", modelId: "not-configured" } }),
+    ).rejects.toMatchObject({ status: 409, code: "model_not_configured" });
+    expect(configReads).toBe(1);
   });
 });

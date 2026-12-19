@@ -11,10 +11,10 @@ import type {
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
   CompactAvailability,
+  HostedSubagentAccess,
   SessionTitleResult,
   StopReason,
   SubagentMessageOptions,
-  SubagentResolver,
   SubagentMessageOutcome,
   ThinkingLevelName,
   ToolCallListing,
@@ -461,6 +461,18 @@ export interface SessionResponse {
   session: SessionInfo;
 }
 
+/**
+ * One subagent lookup result across the `RuntimeSession` contract boundary. `hosted` is marked
+ * `Opaque` so plugin `.d.ts` builds and monorepo `.ts` builds project the same
+ * `@prismshadow/penguin-core#HostedSubagentAccess` signature.
+ */
+export interface RuntimeSubagentResolution {
+  sessionId: string;
+  agentId: string | null;
+  alias: string;
+  hosted?: Opaque<"HostedSubagentAccess", HostedSubagentAccess>;
+}
+
 /** Minimal interface for a runtime Session (satisfied by core Session; tests may inject a fake implementation). */
 export interface RuntimeSession {
   readonly sessionId: string;
@@ -578,7 +590,9 @@ export interface RuntimeSession {
   /** Immediately stop accepting children and wait for any outstanding host revival or run. */
   disposeSubagents?(): Promise<void>;
   /** All live subagent child sessions of the Session's environment (core `Session.listBackgroundSubagents`). Optional, like listBackgroundCommands. */
-  setSubagentResolver?(resolve: SubagentResolver): void;
+  setSubagentResolver?(
+    resolve: (address: string) => Promise<RuntimeSubagentResolution | null>,
+  ): void;
   listBackgroundSubagents?(): BackgroundSubagentInfo[];
   /** Host message to one child session — steering mid-run, a follow-up run when idle, a revival when released (core `Session.sendToBackgroundSubagent`). Optional. */
   sendToBackgroundSubagent?(
