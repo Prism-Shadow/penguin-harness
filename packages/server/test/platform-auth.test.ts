@@ -349,6 +349,7 @@ describe("Penguin Go key authorization routes", () => {
       defaultOffer: { model: PENGUIN_GO_FLASH },
     });
     const after = await models();
+    expect(after.defaultModel).toEqual(PENGUIN_GO_FLASH);
     expect(after.providers["penguin-go"]?.apiKeyMasked).toBe("sk-p…0001");
     expect(
       after.models

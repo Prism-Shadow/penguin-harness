@@ -307,7 +307,13 @@ The same settings are available as `penguin config model add --provider <group>`
 
 ## Set the default model
 
-New conversations use the Project's default model unless you pick another one. A new Project has none until you choose it. When you open such a Project, **Default model settings** opens by itself if some chat model already has a key, including a key in the server's environment. Otherwise a guide asks you to connect TokenDance or Penguin Go, or to add a key, and **Default model settings** opens once a key is set. Until there is a default, a new conversation shows "No default model yet" at the top of the message box and waits for you to choose its model.
+A new Project starts without a default chat model. If a chat model already has a key, including one from the server environment, **Default model settings** opens when you enter the Project. Otherwise, follow the guide to connect a provider or enter a key.
+
+When you first connect **Penguin Go** or **TokenDance**, Penguin selects DeepSeek Flash for new chats if the Project has no default. Penguin Go uses `deepseek-flash` and TokenDance uses `deepseek-flash-latest`. If you already use another model in that group, you keep it. If your default belongs to another group, Penguin asks before switching.
+
+Select **Switch** to move speech recognition, speech synthesis, web search and page reading to the new group's DeepSeek models, including tools you assigned manually. If a tool has no compatible model in the new group, it keeps its current setting. **Keep current** leaves both chat and tools unchanged.
+
+On first connection, if you had no default or already used that group for chat, Penguin fills only unassigned tools. Review or change these choices in **Default model settings**.
 
 - Select **Default model settings** in the page header and choose the **Default chat model**. Each choice is saved as you make it; the **?** beside the dialog's title says so.
 - Or select the model's card to open **Model settings**, then select **Set as default model** and confirm. Setting the default also saves any unsaved changes in the dialog.

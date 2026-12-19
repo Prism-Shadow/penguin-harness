@@ -2862,8 +2862,10 @@ export const en: Strings = {
       `Disconnect ${label}? This deletes the group key; models that use it stop working, models with their own key are unaffected.`,
     disconnected: (label: string): string => `Disconnected ${label}`,
     connectDefaultSwitchTitle: "Switch default model",
-    connectDefaultOffer: (group: string, current: string, model: string): string =>
-      `${group} is connected. The current default model, ${current}, is not in this group. Switch to ${model}? New Sessions will use it by default.`,
+    connectDefaultOffer: (current: string, model: string): string =>
+      `Switch new chats from ${current} to ${model}?`,
+    connectDefaultTools: (group: string): string =>
+      `Speech recognition, speech synthesis, web search and page reading will also switch to the available DeepSeek models from ${group}.`,
     connectDefaultOfferUnset: (group: string, model: string): string =>
       `${group} is connected. Make ${model} the default model? New Sessions will use it by default.`,
     connectDefaultSwitch: "Switch",

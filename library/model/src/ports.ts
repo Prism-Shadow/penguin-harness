@@ -94,7 +94,11 @@ export interface ModelRouteConfigStore {
     patch: ProviderConnectionUpdate,
   ): Promise<ProviderConnectionResponse>;
   syncPresets(projectId: string, mode: PresetSyncMode): Promise<PresetSyncResponse>;
-  setDefaultModelRef(projectId: string, ref: ModelRefDto): Promise<ModelRefDto>;
+  setDefaultModelRef(
+    projectId: string,
+    ref: ModelRefDto,
+    useConnectDefaults?: boolean,
+  ): Promise<ModelRefDto>;
   testModel(
     projectId: string,
     req: ModelTestRequest,

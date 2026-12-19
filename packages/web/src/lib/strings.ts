@@ -3076,15 +3076,12 @@ export const zh = {
     disconnectConfirm: (label: string): string =>
       `断开 ${label}？将删除分组密钥；使用分组密钥的模型将无法调用，单独设置了 key 的模型不受影响。`,
     disconnected: (label: string): string => `已断开 ${label}`,
-    /**
-     * The question after connecting TokenDance or Penguin Go, when the Project's default model is
-     * in another group (`current`, modelInGroup's answer) or unset: make that group's DeepSeek
-     * V4.1 Flash (`model`, its name alone) the default? The unset case's dialog name is
-     * confirmDefaultTitle.
-     */
+    /** A connection offer names the current and proposed defaults with their groups. */
     connectDefaultSwitchTitle: "更换默认模型",
-    connectDefaultOffer: (group: string, current: string, model: string): string =>
-      `已连接 ${group}。当前默认模型 ${current} 不在这个分组里，要换成 ${model}吗？更换后，新建的 Session 将默认使用它。`,
+    connectDefaultOffer: (current: string, model: string): string =>
+      `新对话的默认模型要从 ${current}换成 ${model}吗？`,
+    connectDefaultTools: (group: string): string =>
+      `语音识别、语音合成、网页搜索和网页读取也会切换到 ${group} 可用的 DeepSeek 模型。`,
     connectDefaultOfferUnset: (group: string, model: string): string =>
       `已连接 ${group}。要把 ${model} 设为默认模型吗？新建的 Session 将默认使用它。`,
     connectDefaultSwitch: "更换",

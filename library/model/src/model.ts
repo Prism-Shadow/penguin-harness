@@ -391,11 +391,11 @@ export interface PresetSyncResponse extends ModelsResponse {
   restored: number;
 }
 
-/** A group just became connected and the catalog names a model of that group as its connect default; the write leaves the default as it is and offers this. */
+/** After connection, open default settings or ask before switching from another group. */
 export interface DefaultModelOffer {
   /** The model offered as the default. */
   model: ModelRefDto;
-  /** The default the Project stores now, outside the group; absent when it has none. */
+  /** The default before connecting, absent if the Project had none. */
   current?: ModelRefDto;
 }
 
