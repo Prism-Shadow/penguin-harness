@@ -276,11 +276,11 @@ export function isKernelOutdated(kernelVersion: string | null | undefined): bool
  *   `run_subagent` says every call creates a new session, pointing to `input_subagent`.
  *   `run_subagent.yield_time_ms` defaults to 60000 (was 300000), and a round still running at
  *   that deadline continues in the background and reports on its own. The prompt and tools
- *   tabs moved.
+ *   tabs moved. The runtime tab also returned to a 32000-token output ceiling.
  */
 export const KERNEL_DEFAULT_TAB_HASHES: Readonly<Record<KernelTab, string>> = {
   prompt: "9d05db7e26d911925cce56094293ca63b6d553dde32d6f0294b2368b38ce726f",
-  runtime: "ea473894e946ef747bcf43b7d1fe4167a1e0007f5d71bd1dc9659ce41393d692",
+  runtime: "9ab165938ad24e6f4471495826c0fcf941fbf706fad1d598eefe5deee80f5045",
   tools: "8b84950d95905f162cb9cd8c2829710954a920184db618b92eb337eba0a7a98d",
   skills: "7e343aa692e5eaeadfc8add6bb375fb50ac33ef81ebe460490fc219b0f3d707f",
   memory: "a9614cd7bd07f576edbcfc311c32c2fa40a57807a26e069a90c3e526dac272b6",
@@ -319,7 +319,7 @@ export const KERNEL_SUPERSEDED_TAB_HASHES: KernelSupersededTabHashes = {
     "5dfea06a5e801950c24f44f5527e62435ae4facc311a6587e53aa69983ab0346", // model.timeoutMs was 300000, before the rise to 600000
     "83cffc520d74ff6b307a1371b8e770a1986436ef0632e9f5146fec1a3dc67134", // the compaction prompt before hand-off files and harness-counted rounds, no `max_rounds`
     "25fc6f157b7de4999b70efe3419eff984a7c4c1a650ecd8c140d51d7fea8788f", // dev builds only: `max_rounds` and hand-off files, before `reminder` and `handoff_note`
-    "9ab165938ad24e6f4471495826c0fcf941fbf706fad1d598eefe5deee80f5045", // model.max_tokens was 32000, before the rise to 128000
+    "ea473894e946ef747bcf43b7d1fe4167a1e0007f5d71bd1dc9659ce41393d692", // model.max_tokens was 128000, before the return to 32000
   ],
   tools: [
     "238440586ad2e075bde04948cf8dc9876301da538aafeb8926cd9c6a5738081b", // before run_subagent's `thinking_level` (#306)

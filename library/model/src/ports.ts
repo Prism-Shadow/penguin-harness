@@ -21,6 +21,8 @@ import type {
   ModelTestResponse,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelsResponse,
   ModelsUpdateRequest,
   PresetSyncMode,
@@ -107,5 +109,6 @@ export interface ModelRouteConfigStore {
     projectId: string,
     req: ModelVisionDetectRequest,
   ): Promise<ModelVisionDetectResponse>;
+  detectAudio(projectId: string, req: ModelAudioDetectRequest): Promise<ModelAudioDetectResponse>;
   getGroupBalanceKey(projectId: string, provider: string): Promise<string | undefined>;
 }

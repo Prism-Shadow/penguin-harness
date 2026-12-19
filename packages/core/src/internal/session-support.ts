@@ -260,7 +260,7 @@ export async function imagesToScratchpadPaths(
  * not a whole-message origin block, or -1 when there is none and the lines become a message of
  * their own at the end.
  */
-function attachmentAnchor(input: AmspRecord[]): number {
+export function attachmentAnchor(input: AmspRecord[]): number {
   return input.findLastIndex((m) => {
     const p = m.payload as { type?: string; role?: string; text?: string };
     return p.type === "text" && p.role === "user" && !isWholeOriginBlock(p.text ?? "");
