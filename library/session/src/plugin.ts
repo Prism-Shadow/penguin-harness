@@ -1,5 +1,5 @@
 /**
- * Session package code plugin (`@prismshadow/penguin-library-session`) providing `SdkAgentModule`.
+ * Session package code plugin (`@prismshadow/penguin-library-session`) providing `AgentOpenerModule`.
  */
 import path from "node:path";
 import { Component, Module } from "@prismshadow/penguin-core/kernel";
@@ -7,10 +7,10 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
 import { Agent, readExistingAgentDirState } from "@prismshadow/penguin-core";
 import {
   AgentNotFoundError,
-  SdkAgentAcquisition,
-  type OpenedSdkAgent,
-  type SdkAgentOpenOptions,
-} from "./sdk-agent.js";
+  AgentOpener,
+  type AgentOpenOptions,
+  type AgentSessions,
+} from "./agent.js";
 
 /**
  * Open an existing Agent directory and bind host callbacks without initializing state.
@@ -19,7 +19,7 @@ import {
  * `Agent.fromDirectory` without calling `options.projectConfig` at open time.
  */
 @Component()
-export class CoreSdkAgentAcquisition implements SdkAgentAcquisition {
+export class DirectoryAgentOpener implements AgentOpener {
   /**
    * Validate `agentDir` on disk and bind host callbacks without reading Project config.
    *
@@ -27,7 +27,7 @@ export class CoreSdkAgentAcquisition implements SdkAgentAcquisition {
    * `agent_state/system_config.yaml` is missing, and propagates malformed-config or filesystem
    * errors unchanged.
    */
-  async openExisting(agentDir: string, options: SdkAgentOpenOptions = {}): Promise<OpenedSdkAgent> {
+  async openExisting(agentDir: string, options: AgentOpenOptions = {}): Promise<AgentSessions> {
     if (!agentDir.trim()) {
       throw new Error("Agent directory path must be non-empty.");
     }
@@ -49,15 +49,15 @@ export class CoreSdkAgentAcquisition implements SdkAgentAcquisition {
 }
 
 /**
- * Export `SdkAgentAcquisition` from `@prismshadow/penguin-library-session`.
+ * Export `AgentOpener` from `@prismshadow/penguin-library-session`.
  *
  * The host resolves the Agent directory and supplies any Project config reader; this module does
  * not discover Projects, initialize missing Agent directories, or own host persistence.
  */
 @Module({
-  children: [CoreSdkAgentAcquisition],
-  exports: [SdkAgentAcquisition],
+  children: [DirectoryAgentOpener],
+  exports: [AgentOpener],
 })
-export class SdkAgentModule {}
+export class AgentOpenerModule {}
 
-export default { modules: [SdkAgentModule] } satisfies Plugin;
+export default { modules: [AgentOpenerModule] } satisfies Plugin;
