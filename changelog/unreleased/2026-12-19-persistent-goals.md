@@ -3,6 +3,7 @@
 - **Date:** 2026-12-19
 - **Type:** feature
 - **Scope:** `plugins/goal`, `core`, `library/platform`, `web`, `docs`
+- **PR:** [#2324](https://github.com/Prism-Shadow/penguin-harness/pull/2324)
 - **Issue:** penguin-harness-community [#170](https://github.com/Prism-Shadow/penguin-harness-community/issues/170)
 
 [中文版](2026-12-19-persistent-goals.zh.md)
