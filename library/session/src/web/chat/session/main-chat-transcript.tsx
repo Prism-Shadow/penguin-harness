@@ -61,6 +61,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     setTitle,
     JSON.stringify([scopeKey, route.current.generation]),
     hold,
+    selected?.lastActiveAt ?? null,
   );
 
   // Chat input area draft: caches text, both staged switch chips (`/agent` target, `/model`

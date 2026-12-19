@@ -154,6 +154,22 @@ describe("createStreamFollow", () => {
     expect(f.stick).toBe(false);
   });
 
+  it("before user input, an initial or post-resume scroll event far from bottom keeps following", () => {
+    let untouched = true;
+    const f = createStreamFollow(() => untouched);
+    // An async layout clamp fires a scroll event before ResizeObserver/rAF snaps to bottom.
+    f.scrolled({ scrollHeight: 2000, clientHeight: 460, scrollTop: 1400 });
+    expect(f.stick).toBe(true);
+    // After resume on Activity reveal, an early clamped scroll event also keeps following until user acts.
+    f.resume();
+    f.scrolled({ scrollHeight: 2000, clientHeight: 460, scrollTop: 1450 });
+    expect(f.stick).toBe(true);
+    untouched = false;
+    f.resume();
+    f.scrolled({ scrollHeight: 2000, clientHeight: 460, scrollTop: 1000 });
+    expect(f.stick).toBe(false);
+  });
+
   it("resume (back-to-bottom button) re-enters follow, and the programmatic jump to the bottom keeps it stuck", () => {
     const f = createStreamFollow();
     f.scrolled({ scrollHeight: 2000, clientHeight: 460, scrollTop: 1540 });

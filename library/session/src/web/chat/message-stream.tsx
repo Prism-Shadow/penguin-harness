@@ -78,11 +78,13 @@ import { ReplyTableRule } from "./reply-table-box";
 interface EnterContextValue {
   enter: (el: HTMLElement | null) => void;
   paintedRef: RefObject<boolean>;
+  risingParentsRef: RefObject<WeakSet<HTMLElement>>;
 }
 const EnterRefContext = createContext<EnterContextValue | null>(null);
 const VirtualScrollContext = createContext<{
   scrollRef: RefObject<HTMLDivElement | null>;
   disabled: boolean;
+  isFollowing: () => boolean;
 } | null>(null);
 
 const VIRTUALIZE_MIN_BLOCKS = 20;
@@ -253,20 +255,19 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   const virtualCtx = useContext(VirtualScrollContext);
   const topEnter = ctx.origin.length === 0 ? enterCtx?.enter : undefined;
   const paintedRef = enterCtx?.paintedRef;
+  const risingParentsRef = enterCtx?.risingParentsRef;
   // A turn's footer enters on its own only into a turn already there: when the turn arrives with
   // it, the turn's own rise carries both (children attach first, so this waits a microtask).
   const footEnter = useCallback(
     (el: HTMLElement | null) => {
       if (el === null || topEnter === undefined || !paintedRef?.current) return;
       queueMicrotask(() => {
-        // A host without Web Animations has no parent rise in flight (and topEnter no-ops).
         const parent = el.parentElement;
-        const rising =
-          typeof parent?.getAnimations === "function" ? parent.getAnimations().length : 0;
-        if (rising === 0) topEnter(el);
+        const rising = parent !== null && risingParentsRef?.current.has(parent) === true;
+        if (!rising) topEnter(el);
       });
     },
-    [topEnter, paintedRef],
+    [topEnter, paintedRef, risingParentsRef],
   );
   const still =
     live === undefined ? undefined : readOnlyActions(keptActions.current, items, live.lang);
@@ -422,15 +423,23 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
     return <>{blocks.map((b) => b.render())}</>;
   }
 
-  return <VirtualizedMessageBlocks blocks={blocks} scrollRef={virtualCtx.scrollRef} />;
+  return (
+    <VirtualizedMessageBlocks
+      blocks={blocks}
+      scrollRef={virtualCtx.scrollRef}
+      isFollowing={virtualCtx.isFollowing}
+    />
+  );
 }
 
 function VirtualizedMessageBlocks({
   blocks,
   scrollRef,
+  isFollowing,
 }: {
   blocks: { key: string; anchorId?: number; render: () => ReactNode }[];
   scrollRef: RefObject<HTMLDivElement | null>;
+  isFollowing: () => boolean;
 }) {
   const heightsRef = useRef(new Map<string, number>());
   const blocksRef = useRef(blocks);
@@ -440,13 +449,38 @@ function VirtualizedMessageBlocks({
     end: blocks.length,
   }));
   const [jumpTarget, setJumpTarget] = useState<number | null>(null);
+  const jumpTargetRef = useRef<number | null>(null);
+  jumpTargetRef.current = jumpTarget;
   const [, bumpMeasure] = useState(0);
+
+  const trailingStart = useCallback(
+    (list: readonly { key: string }[], viewport: number): number => {
+      const target = viewport + VIRTUAL_OVERSCAN_PX;
+      let covered = 0;
+      let start = list.length;
+      while (start > 0 && (covered < target || list.length - start < 12)) {
+        start -= 1;
+        covered += heightsRef.current.get(list[start]!.key) ?? VIRTUAL_ESTIMATE_PX;
+      }
+      return start;
+    },
+    [],
+  );
 
   const computeRange = useCallback(() => {
     const scroller = scrollRef.current;
     const list = blocksRef.current;
     if (!scroller || list.length === 0) return;
     const viewport = scroller.clientHeight || 800;
+    // While auto-following at the bottom (including initial mount and <Activity> reveal before
+    // scrollTop snaps to the bottom), stay pinned to a trailing window covering at least the
+    // viewport + overscan (and at least 12 blocks) so short blocks never leave a blank top band.
+    if (isFollowing() && jumpTargetRef.current === null) {
+      const start = trailingStart(list, viewport);
+      const end = list.length;
+      setRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+      return;
+    }
     const top = Math.max(0, scroller.scrollTop - VIRTUAL_OVERSCAN_PX);
     const bottom = scroller.scrollTop + viewport + VIRTUAL_OVERSCAN_PX;
     let y = 0;
@@ -465,7 +499,24 @@ function VirtualizedMessageBlocks({
     if (start >= list.length) start = Math.max(0, list.length - 8);
     if (end <= start) end = Math.min(list.length, start + 8);
     setRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
-  }, [scrollRef]);
+  }, [scrollRef, isFollowing, trailingStart]);
+
+  const hiddenRef = useRef(false);
+  useLayoutEffect(() => {
+    if (hiddenRef.current) {
+      hiddenRef.current = false;
+      if (isFollowing()) {
+        const list = blocksRef.current;
+        const viewport = scrollRef.current?.clientHeight || 800;
+        const start = trailingStart(list, viewport);
+        const end = list.length;
+        setRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+      }
+    }
+    return () => {
+      hiddenRef.current = true;
+    };
+  }, [isFollowing, scrollRef, trailingStart]);
 
   useEffect(() => {
     const scroller = scrollRef.current;
@@ -516,7 +567,7 @@ function VirtualizedMessageBlocks({
   }, [jumpTarget, range, scrollRef]);
 
   const itemRoRef = useRef<ResizeObserver | null>(null);
-  const nodeKeysRef = useRef(new WeakMap<Element, string>());
+  const nodeKeysRef = useRef(new Map<Element, string>());
   useEffect(() => {
     const ro = new ResizeObserver((entries) => {
       let changed = false;
@@ -529,14 +580,19 @@ function VirtualizedMessageBlocks({
           changed = true;
         }
       }
-      if (changed) bumpMeasure((n) => n + 1);
+      if (changed) {
+        bumpMeasure((n) => n + 1);
+        if (isFollowing()) computeRange();
+      }
     });
     itemRoRef.current = ro;
+    // Observe every block node whose ref attached on the initial render before this effect ran.
+    for (const el of nodeKeysRef.current.keys()) ro.observe(el);
     return () => {
       ro.disconnect();
       itemRoRef.current = null;
     };
-  }, []);
+  }, [isFollowing, computeRange]);
 
   const start = Math.min(range.start, Math.max(0, blocks.length - 1));
   const end = Math.min(blocks.length, Math.max(range.end, start + 1));
@@ -557,10 +613,13 @@ function VirtualizedMessageBlocks({
         <div
           key={b.key}
           ref={(el) => {
-            const ro = itemRoRef.current;
-            if (!el || !ro) return;
+            if (!el) return;
             nodeKeysRef.current.set(el, b.key);
-            ro.observe(el);
+            itemRoRef.current?.observe(el);
+            return () => {
+              nodeKeysRef.current.delete(el);
+              itemRoRef.current?.unobserve(el);
+            };
           }}
         >
           {b.render()}
@@ -688,27 +747,42 @@ export function MessageStream({
   const revealedForFind = useRegionRevealed(scrollRef);
   const selectionMenu = useStreamSelectionMenu(onAddExcerpt);
   // Painted: the first frame after the conversation first showed messages. Rows that mount
-  // after it are new and rise in (lib/motion-token.ts riseIn); the stream remounts per conversation.
+  // after it are new and rise in (lib/motion-token.ts riseIn); reset on hide/unmount so
+  // revealing a kept-alive <Activity> never re-runs footer checks or animations for history.
   const paintedRef = useRef(false);
+  const risingParentsRef = useRef(new WeakSet<HTMLElement>());
   const hasItems = items.length > 0;
   useEffect(() => {
-    if (!hasItems || paintedRef.current) return;
+    if (!hasItems) return;
     const frame = requestAnimationFrame(() => {
       paintedRef.current = true;
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      paintedRef.current = false;
+    };
   }, [hasItems]);
   const enterRef = useCallback((el: HTMLElement | null) => {
     // Appended at the end only: nothing after it among the rows.
-    if (el !== null && paintedRef.current && el.nextElementSibling === null) riseIn(el);
+    if (el !== null && paintedRef.current && el.nextElementSibling === null) {
+      const anim = riseIn(el);
+      if (anim) {
+        risingParentsRef.current.add(el);
+        void anim.finished.then(
+          () => risingParentsRef.current.delete(el),
+          () => risingParentsRef.current.delete(el),
+        );
+      }
+    }
   }, []);
   const enterContextValue = useMemo<EnterContextValue>(
-    () => ({ enter: enterRef, paintedRef }),
+    () => ({ enter: enterRef, paintedRef, risingParentsRef }),
     [enterRef],
   );
+  const isFollowing = useCallback(() => followRef.current?.snaps === true, []);
   const virtualScrollValue = useMemo(
-    () => ({ scrollRef, disabled: revealedForFind }),
-    [revealedForFind],
+    () => ({ scrollRef, disabled: revealedForFind, isFollowing }),
+    [revealedForFind, isFollowing],
   );
   // The main conversation only: a subagent's stream in its panel would repeat its approvals.
   const announcement = useTranscriptAnnouncement(
@@ -720,23 +794,6 @@ export function MessageStream({
   const followRef = useRef<StreamFollow | null>(null);
   const untouched = useRef(true);
   const follow = (followRef.current ??= createStreamFollow(() => untouched.current));
-  useLayoutEffect(() => {
-    if (!untouched.current) return;
-    const controller = new AbortController();
-    const onInput = () => {
-      untouched.current = false;
-      controller.abort();
-    };
-    // A keyboard shortcut or a click in the outline can also move the transcript.
-    for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
-      document.addEventListener(type, onInput, {
-        capture: true,
-        passive: true,
-        signal: controller.signal,
-      });
-    }
-    return () => controller.abort();
-  }, []);
   // Back-to-bottom button visibility (React state — the follow object mutates outside React):
   // shown only when follow is off AND there is actually content below the fold. The second
   // condition matters: a wheel-up flick over a list that already fits the viewport exits follow
@@ -858,6 +915,77 @@ export function MessageStream({
   };
   useEffect(() => () => cancelFollowRaf(), []);
 
+  // Re-opening a conversation kept warm in <Activity mode="hidden"> re-runs layout effects on
+  // the same MessageStream instance. If follow was ON when hidden, re-arm untouched settling and
+  // snap cleanly to the latest reply (so hidden->visible scrollTop clamping cannot break follow);
+  // if the user had scrolled up before switching away, preserve their scroll position and stay
+  // unfollowed.
+  const hiddenRef = useRef(false);
+  const wasFollowingOnHideRef = useRef(true);
+  const savedScrollTopRef = useRef<number | null>(null);
+  const pendingRestoreTopRef = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const revealed = hiddenRef.current;
+    if (revealed) {
+      hiddenRef.current = false;
+      cancelReturn();
+      cancelFollowRaf();
+      if (wasFollowingOnHideRef.current) {
+        pendingRestoreTopRef.current = null;
+        untouched.current = true;
+        lastTopRef.current = null;
+        follow.resume();
+        setShowJump(false);
+      } else {
+        const targetTop = savedScrollTopRef.current;
+        pendingRestoreTopRef.current = targetTop;
+        const el = scrollRef.current;
+        if (el && targetTop !== null) {
+          el.scrollTop = targetTop;
+          lastTopRef.current = targetTop;
+        }
+        syncJump();
+      }
+    }
+    const controller = untouched.current ? new AbortController() : null;
+    if (controller) {
+      const onInput = () => {
+        untouched.current = false;
+        controller.abort();
+      };
+      // A keyboard shortcut or a click in the outline can also move the transcript.
+      for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
+        document.addEventListener(type, onInput, {
+          capture: true,
+          passive: true,
+          signal: controller.signal,
+        });
+      }
+    }
+    if (revealed && wasFollowingOnHideRef.current) {
+      const el = scrollRef.current;
+      if (el) {
+        if (typeof ResizeObserver === "undefined") {
+          stickToBottom(el, follow);
+        } else {
+          scheduleFollowSync();
+        }
+      }
+    }
+    return () => {
+      controller?.abort();
+      wasFollowingOnHideRef.current = follow.stick;
+      const el = scrollRef.current;
+      // React <Activity mode="hidden"> may apply display:none before cleanup (clamping scrollTop to
+      // 0 while scrollHeight is 0); fall back to lastTopRef in that case.
+      savedScrollTopRef.current =
+        el && el.scrollHeight > 0 ? el.scrollTop : lastTopRef.current;
+      hiddenRef.current = true;
+    };
+    // cancelReturn/cancelFollowRaf/scheduleFollowSync/syncJump touch only stable refs and state setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [follow]);
+
   useLayoutEffect(() => {
     follow.hold(menuOpen);
     const changed = prevMenuOpenRef.current !== menuOpen;
@@ -914,7 +1042,9 @@ export function MessageStream({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, follow, older?.prependedCount]);
 
-  useEffect(() => {
+  // Register ResizeObserver in useLayoutEffect so it observes before Frame 1 layout/paint on
+  // initial mount and <Activity> reveal, snapping scrollTop to the latest reply pre-paint.
+  useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver((entries) => {
@@ -930,7 +1060,12 @@ export function MessageStream({
       if (olderRef.current?.hasMore) {
         lastHeightRef.current = contentHeight ?? el.scrollHeight;
       }
-      if (!returningRef.current && follow.snaps) {
+      if (pendingRestoreTopRef.current !== null && !follow.snaps) {
+        const restore = pendingRestoreTopRef.current;
+        pendingRestoreTopRef.current = null;
+        el.scrollTop = restore;
+        lastTopRef.current = restore;
+      } else if (!returningRef.current && follow.snaps) {
         if (
           contentHeight !== null &&
           viewportHeight !== null &&
