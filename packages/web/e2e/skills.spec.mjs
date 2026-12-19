@@ -195,11 +195,14 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
     })
     .toContain("data-analysis");
   // The detail's 「已安装到」 lists it; an explicit confirmation removes only that Agent's copy.
-  const uninstallHelper = detailOf.getByRole("button", { name: "卸载 Helper Agent" });
+  const uninstallHelper = detailOf.getByRole("button", {
+    name: "从 Agent 移除 · Helper Agent",
+    exact: true,
+  });
   await expect(uninstallHelper).toBeVisible();
   await uninstallHelper.click();
-  const uninstall = page.getByRole("dialog", { name: "卸载数据分析", exact: true });
-  await uninstall.getByRole("button", { name: "卸载", exact: true }).click();
+  const uninstall = page.getByRole("dialog", { name: "从 Agent 移除数据分析", exact: true });
+  await uninstall.getByRole("button", { name: "从 Agent 移除", exact: true }).click();
   await uninstall.getByRole("button", { name: "完成", exact: true }).click();
   await expect(uninstallHelper).toHaveCount(0);
   // The location's last choice, 「新建空白 Agent」: the install creates it, carrying the plugin.
