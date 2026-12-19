@@ -179,9 +179,32 @@ export class ManagedSubagentSession {
     this.isRunning = true;
     this.exitInfo = null;
     this.reportCurrentRun = opts?.suppressDoneReport !== true;
+    this.roundText = roundInputText(messages);
     this.runCtrl = new AbortController();
     this.notifyState();
     this.settled = this.pump(messages, this.runCtrl);
+  }
+
+  /** The text the current (or last) round was started with; empty before any round or for a round started without text. */
+  private roundText = "";
+
+  /**
+   * What the current (or last) round was asked to do: the text it was started with. A
+   * completion report armed by a call that did not start the round (a poll moved to the
+   * background) labels the report with it, so the notice names the work, not the poll.
+   */
+  get roundPrompt(): string {
+    return this.roundText;
+  }
+
+  /**
+   * Makes the round in flight report its completion even though the host started it (see
+   * startRun's suppressDoneReport): the model has just put its own stake in it — steered it,
+   * or was waiting on it when the user moved the wait to the background — and was told the
+   * result will arrive on its own. No-op when idle; an abort later still silences it.
+   */
+  claimRoundReport(): void {
+    if (this.isRunning) this.reportCurrentRun = true;
   }
 
   /** Resolves once the current round has finished writing, its release after a kill included. */
@@ -394,11 +417,17 @@ export class ManagedSubagentSession {
     };
   }
 
-  /** Cleanup: aborts the current run, denies pending approvals, releases child Session resources; idempotent. */
-  kill(): void {
+  /**
+   * Cleanup: aborts the current run, denies pending approvals, releases child Session resources;
+   * idempotent. `reason` is the abort reason the run sees (a server shutdown's makes its Trace
+   * record `server_shutdown`); the child's own children are ended with it first, so they record
+   * the same cause.
+   */
+  kill(reason?: unknown): void {
     if (this.killed) return;
     this.killed = true;
-    this.abortCtrl.abort();
+    if (reason !== undefined) void this.handle.disposeSubagents?.(reason).catch(() => {});
+    this.abortCtrl.abort(reason);
     for (const req of [...this.approvals]) this.settle(req, "deny");
     // If running, released by pump's finally after it finishes; otherwise released immediately.
     if (!this.isRunning) this.settled = Promise.resolve(this.handle.dispose());
@@ -582,6 +611,16 @@ export class ManagedSubagentSession {
       this.pumpingApprovals = false;
     }
   }
+}
+
+/** The text of a round's input records (a text payload's `text`, joined); other payloads carry none. */
+function roundInputText(messages: readonly AmspRecord[]): string {
+  const parts: string[] = [];
+  for (const m of messages) {
+    const p = m.payload as { type?: string; text?: unknown };
+    if (p.type === "text" && typeof p.text === "string") parts.push(p.text);
+  }
+  return parts.join("\n");
 }
 
 /** The arguments a sink is consulted with: the call, plus its context when the child's wrapper attached one. */

@@ -71,7 +71,7 @@ No `session_meta` is sent again. A reader that needs the model later reads `GET 
 
 1. `ping`;
 2. on a new Session's first message, the Session's `session_meta`;
-3. `task_begin`, then the run's input as the Session records it: one user `text` per text item, then one `image_url` per image;
+3. `task_begin`, then the run's input as the Session records it: one user `text` per text item, then one `image_url` per image, then, on a model with audio input, one `inline_data` per audio clip (each clip is also named by an `[attached file: …]` line in the text);
 4. the run's records;
 5. `task_end`, after the last Task's stop-hook records;
 6. `data: [DONE]`.
@@ -172,6 +172,7 @@ interface MessagesResponse {
 
 - `page` comes with a windowed read, whose images are served by reference: a PNG, JPEG, GIF or WebP `data:` URL in a main-Session record is replaced with that door's `…/sessions/:sessionId/trace-image?file=&ordinal=[&i=]`, which answers the image.
 - A user image the Session saved to its scratchpad is recorded as `penguin-file:<name>`, which a client cannot resolve. No answer or frame of the API carries that form: a full read, `live` and every stream frame give the door's `…/sessions/:sessionId/trace-image?name=<name>` in its place, and a windowed read gives the positional URL above. Either URL answers the image; treat both as an opaque address. The `name` form is answered with `Cache-Control: private, no-cache`.
+- A user audio clip the Session saved is recorded as an `inline_data` whose `data` is `penguin-file:<name>`. A full read, `live`, windowed pages and every stream frame carry it with `data: ""` and its `mime_type`; the file is named by the `[attached file: …]` line in the message text.
 - `live` comes while the Session runs, except on a `before` page. `cursor` is the stream's last id when the history was read, and `fragments` holds each open streamed message so far as one `partial_*` `start` carrying all that has streamed. Drop the held `partial_*` records at or before the cursor (same epoch), deliver `fragments` in their place, then the rest. The cursor never drops a complete record: deduplicate those against the history. When the cursor's epoch differs from the stream's, skip `live` and let the start-over after `resync_required` cover it.
 
 ## Approvals
@@ -219,6 +220,7 @@ Inside the stream, a failure is a record's `error_code` and `error_message`: on 
 | --- | --- |
 | `user_abort` | The run was aborted: by `POST …/abort`, the run stream's caller disconnecting, or someone in the Web App |
 | `backoff_interrupted`, `compaction_interrupted` | An abort arrived while the engine waited to retry, or during a compaction |
+| `server_shutdown` | The server shut down (a restart, an update, a stop) while the run was in progress; a reader that does not know a code shows a plain interruption with its `error_message`, never the code |
 | `max_turns` | The Task reached its turn limit; `error_message` names the limit |
 | `timeout` | The model's connection went silent |
 | `network` | A dropped connection, a provider error with no more specific code, or a failure that fits nowhere else |

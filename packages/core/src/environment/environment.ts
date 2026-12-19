@@ -446,8 +446,8 @@ export class Environment implements EnvironmentInterface {
     );
   }
 
-  disposeSubagents(): Promise<void> {
-    return this.subagentSessions.dispose();
+  disposeSubagents(reason?: unknown): Promise<void> {
+    return this.subagentSessions.dispose(reason);
   }
 
   hasRunningBackgroundSubagents(): boolean {

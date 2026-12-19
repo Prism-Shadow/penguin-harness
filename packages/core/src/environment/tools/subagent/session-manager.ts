@@ -345,11 +345,13 @@ export class SubagentSessionManager {
    * Disposes: removes the fallback registration and kills every session — registered, still in
    * a foreground window, or killed and still winding down — and resolves once each has finished
    * writing (the process 'exit' fallback is hooked by the registry itself). Idempotent.
+   * `reason` is the children's abort reason (see SubagentSession.kill).
    */
-  dispose(): Promise<void> {
+  dispose(reason?: unknown): Promise<void> {
     const children = new Set([...this.live, ...this.registry.list().map(({ task }) => task)]);
+    // Killed before the registry's own dispose, which kills its tasks without a reason.
+    for (const child of children) child.kill(reason);
     this.registry.dispose();
-    for (const child of children) child.kill();
     return Promise.allSettled([
       ...[...children].map((child) => child.whenSettled()),
       ...[...this.resuming.values()].map(({ job }) => job),
