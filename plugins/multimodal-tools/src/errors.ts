@@ -1,4 +1,5 @@
 import type { EmptyResponseError, UpstreamError, UsageMetadata } from "@prismshadow/mmsp";
+import type { Operation } from "./operations.js";
 
 /**
  * A refusal or failure this plugin reports: an HTTP status and a stable code, the shape the host's
@@ -67,8 +68,43 @@ export function emptyTranscriptUsage(err: unknown): UsageMetadata | null | undef
   return (result.usage_metadata as UsageMetadata | null) ?? null;
 }
 
+/** Only trusted option names can reach the CLI and Session records, never a provider's body. */
+function videoRejection(err: unknown): string | undefined {
+  const e = err as {
+    name?: string;
+    status?: number;
+    errorType?: string;
+    parameter?: unknown;
+    param?: unknown;
+    error?: { parameter?: unknown; param?: unknown };
+  } | null;
+  const unsupported =
+    e?.name === "UnsupportedParameterError" ||
+    (e?.name === "UpstreamError" && e.errorType === "UnsupportedParameterError");
+  if (!unsupported && e?.status !== 400) return;
+  const parameter = e?.parameter ?? e?.param ?? e?.error?.parameter ?? e?.error?.param;
+  const field =
+    typeof parameter === "string"
+      ? parameter.replace(/^(?:video_config|response_format(?:\[0\])?)\./, "")
+      : undefined;
+  const option =
+    field === "aspect_ratio"
+      ? "--aspect-ratio"
+      : field === "resolution"
+        ? "--resolution"
+        : field === "duration"
+          ? "--duration"
+          : undefined;
+  const reason =
+    e?.status === 400
+      ? "The model provider rejected the video request (HTTP 400)."
+      : "The selected model does not support the requested video options.";
+  const check = option ?? "the aspect ratio, resolution, duration and reference images";
+  return `${reason} Check ${check} against the model's limits. Run \`penguin tools list\` for known options.`;
+}
+
 /** A failure in words a person can act on; the provider's own message is not shown. */
-export function failureReason(err: unknown): string {
+export function failureReason(err: unknown, operation?: Operation): string {
   if (err instanceof ToolError) return err.message;
   const e = err as { name?: string; status?: number; code?: unknown; message?: unknown } | null;
   if (e?.name === "HttpError" && typeof e.message === "string") return e.message;
@@ -82,6 +118,10 @@ export function failureReason(err: unknown): string {
     return "The model provider rejected the credential. Check the model's or its group's key.";
   }
   if (e?.status === 429) return "The model provider rate-limited this request.";
+  if (operation === "t2v") {
+    const reason = videoRejection(err);
+    if (reason !== undefined) return reason;
+  }
   if (
     e?.name === "UnsupportedParameterError" ||
     e?.name === "UnsupportedOperationError" ||
