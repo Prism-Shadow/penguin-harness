@@ -1,11 +1,9 @@
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendPathEnv, prependPathEnv } from "../environment/tools/command/path-prepend.js";
 import { bundledRipgrepDir } from "../environment/tools/command/ripgrep.js";
-import { runnerLineFilter } from "../environment/tools/command/runner-lines.js";
 import { sessionShell } from "../environment/tools/command/shell.js";
-import type { ConfinedSpawn } from "../interfaces/index.js";
-import type { ScriptHookOptions } from "./script-hook.js";
+import { errorMessage } from "./answer.js";
+import { runHookChild, type ScriptHookOptions } from "./script-hook.js";
 import type { DiscoveredHook, SessionEventName } from "./session-events-config.js";
 
 type Decision = "allow" | "deny" | "ask";
@@ -30,7 +28,6 @@ export const MAX_OUTPUT_CHARS = 262_144;
 export const MAX_DIAGNOSTICS = 64;
 export const MAX_DIAGNOSTIC_CHARS = 500;
 
-const SUPPORTS_PGROUP = process.platform !== "win32";
 const POSIX_SAFE_ENV = new Set([
   "PATH",
   "LANG",
@@ -126,7 +123,6 @@ const DECISION_RANK: Record<Decision, number> = { allow: 1, ask: 2, deny: 3 };
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
-const errMsg = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 const boundText = (text: string, max: number): string =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text;
 const timeoutMsFor = (timeoutS: number): number => Math.max(50, Math.round(timeoutS * 1000));
@@ -176,26 +172,6 @@ function hookShellArgv(command: string): { argv: string[]; shellName: string } {
     return { argv: [cmd, "-NoLogo", "-NoProfile", "-Command", command], shellName: name };
   if (name === "cmd") return { argv: [cmd, "/d", "/s", "/c", command], shellName: "cmd" };
   return { argv: [cmd, "-c", command], shellName: name };
-}
-
-function killProcessGroup(child: ChildProcess): void {
-  const pid = child.pid;
-  try {
-    if (SUPPORTS_PGROUP && pid !== undefined && pid > 0) process.kill(-pid, "SIGKILL");
-    else if (process.platform === "win32" && pid !== undefined && pid > 0) {
-      const res = spawnSync("taskkill", ["/pid", String(pid), "/t", "/f"], {
-        stdio: "ignore",
-        windowsHide: true,
-      });
-      if (res.error || res.status !== 0) child.kill();
-    } else child.kill("SIGKILL");
-  } catch {
-    try {
-      child.kill("SIGKILL");
-    } catch {
-      /* already exited */
-    }
-  }
 }
 
 function serializeBoundedStdin(payload: Record<string, unknown>): string {
@@ -402,133 +378,55 @@ export async function executeCommandHandler(
   const { hook, command, event, payload, workspaceDir, script, nextDepth, isAsync, signal } =
     params;
   if (signal?.aborted) return {};
-  const { argv: rawArgv, shellName } = hookShellArgv(command);
+  const { argv, shellName } = hookShellArgv(command);
   const confiner = script.confineSpawn?.() ?? null;
-  let confined: ConfinedSpawn = { argv: rawArgv };
-  if (confiner !== null) {
-    try {
-      confined = confiner(rawArgv, {
-        cwd: hook.cwd,
-        workspaceDir: script.scope?.workspaceDir ?? workspaceDir,
-        ...(script.scope?.scratchpadDir !== undefined
-          ? { scratchpadDir: script.scope.scratchpadDir }
-          : {}),
-      });
-    } catch (err) {
-      return { diagnostics: [`sandbox refused hook (${hook.file}): ${errMsg(err)}`] };
-    }
-  }
-  const [program, ...args] = confined.argv;
-  if (program === undefined)
-    return {
-      diagnostics: [`sandbox refused hook (${hook.file}): confiner returned an empty argv`],
-    };
-  const baseEnv = buildSanitizedHookEnv(
-    workspaceDir,
-    script.pathPrepend?.() ?? [],
-    nextDepth,
-    shellName,
-  );
-  const env = confined.env === undefined ? baseEnv : { ...baseEnv, ...confined.env };
-  const stdinText = serializeBoundedStdin(payload);
-
-  return new Promise<SessionEventResult>((resolve) => {
-    let child: ChildProcess;
-    try {
-      child = spawn(program, args, {
-        cwd: hook.cwd,
-        env,
-        detached: SUPPORTS_PGROUP,
-        stdio: ["pipe", "pipe", "pipe"],
-        windowsHide: true,
-      });
-    } catch (err) {
-      return resolve({ diagnostics: [`hook failed to spawn (${hook.file}): ${errMsg(err)}`] });
-    }
-    let stdout = "",
-      stdoutBytes = 0,
-      stderr = "",
-      stderrBytes = 0,
-      settled = false;
-    const finish = (res: SessionEventResult): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
-      resolve(res);
-    };
-    const timer = setTimeout(() => {
-      killProcessGroup(child);
-      finish({ diagnostics: [`hook timed out after ${hook.timeoutS}s (${hook.file})`] });
-    }, timeoutMsFor(hook.timeoutS));
-    if (isAsync) timer.unref?.();
-    const onAbort = (): void => {
-      killProcessGroup(child);
-      finish({});
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
-
-    child.stdout?.setEncoding("utf8");
-    child.stdout?.on("data", (chunk: string) => {
-      if (settled) return;
-      stdoutBytes += Buffer.byteLength(chunk, "utf8");
-      if (stdoutBytes > MAX_STDOUT_BYTES) {
-        killProcessGroup(child);
-        return finish({
-          diagnostics: [`hook stdout exceeded ${MAX_STDOUT_BYTES} bytes (${hook.file})`],
-        });
-      }
-      stdout += chunk;
-    });
-    const appendStderr = (chunk: string): void => {
-      if (!chunk || stderrBytes >= MAX_STDERR_BYTES) return;
-      const bytes = Buffer.byteLength(chunk, "utf8");
-      stderr +=
-        stderrBytes + bytes <= MAX_STDERR_BYTES
-          ? chunk
-          : chunk.slice(0, MAX_STDERR_BYTES - stderrBytes);
-      stderrBytes = Math.min(MAX_STDERR_BYTES, stderrBytes + bytes);
-    };
-    const runner = runnerLineFilter(confined.runnerLines);
-    child.stderr?.setEncoding("utf8");
-    child.stderr?.on("data", runner ? (c: string) => appendStderr(runner.push(c)) : appendStderr);
-    if (runner) child.stderr?.on("end", () => appendStderr(runner.flush()));
-    child.on("error", (err) =>
-      finish({ diagnostics: [`hook failed (${hook.file}): ${err.message}`] }),
-    );
-    child.on("close", (code, exitSignal) => {
-      if (signal?.aborted) return finish({});
-      if (code === 0) return finish(parseStdoutText(event, stdout, hook.digest, hook.file));
-      if (code === 2) {
-        const reason = boundText(
-          stderr.trim() || stdout.trim() || "blocked by hook",
-          MAX_DIAGNOSTIC_CHARS,
-        );
-        if (event === "Interrupt")
-          return finish({
-            diagnostics: [`Interrupt hook exited 2 (ignored; observational): ${reason}`],
-          });
-        if (event === "PreCompact") return finish({ continue: false, reason, source: hook.digest });
-        if (BLOCKABLE_EVENTS.has(event))
-          return finish({ decision: "deny", reason, source: hook.digest });
-        return finish({ diagnostics: [`hook for ${event} exited 2 (non-blocking): ${reason}`] });
-      }
-      const tail = stderr.trim().slice(-400);
-      const how = exitSignal !== null ? `signal ${exitSignal}` : `exit ${String(code)}`;
-      finish({
-        diagnostics: [
-          boundText(
-            `hook failed (${how}, ${hook.file})${tail ? `: ${tail}` : ""}`,
-            MAX_DIAGNOSTIC_CHARS,
-          ),
-        ],
-      });
-    });
-    child.stdin?.on("error", () => {
-      /* ignore EPIPE */
-    });
-    child.stdin?.end(stdinText);
+  const res = await runHookChild({
+    argv,
+    cwd: hook.cwd,
+    env: buildSanitizedHookEnv(workspaceDir, script.pathPrepend?.() ?? [], nextDepth, shellName),
+    stdin: serializeBoundedStdin(payload),
+    timeoutMs: timeoutMsFor(hook.timeoutS),
+    maxStdoutBytes: MAX_STDOUT_BYTES,
+    maxStderrBytes: MAX_STDERR_BYTES,
+    unrefTimer: isAsync,
+    ...(signal !== undefined ? { signal } : {}),
+    ...(confiner !== null
+      ? {
+          confine: (raw: readonly string[]) =>
+            confiner(raw, {
+              cwd: hook.cwd,
+              workspaceDir: script.scope?.workspaceDir ?? workspaceDir,
+              ...(script.scope?.scratchpadDir !== undefined
+                ? { scratchpadDir: script.scope.scratchpadDir }
+                : {}),
+            }),
+        }
+      : {}),
   });
+  if (!res.ok)
+    return res.aborted ? {} : { diagnostics: [`hook failed (${hook.file}): ${res.reason}`] };
+  if (res.code === 0) return parseStdoutText(event, res.stdout, hook.digest, hook.file);
+  if (res.code === 2) {
+    const reason = boundText(
+      res.stderr.trim() || res.stdout.trim() || "blocked by hook",
+      MAX_DIAGNOSTIC_CHARS,
+    );
+    if (event === "Interrupt")
+      return { diagnostics: [`Interrupt hook exited 2 (ignored; observational): ${reason}`] };
+    if (event === "PreCompact") return { continue: false, reason, source: hook.digest };
+    if (BLOCKABLE_EVENTS.has(event)) return { decision: "deny", reason, source: hook.digest };
+    return { diagnostics: [`hook for ${event} exited 2 (non-blocking): ${reason}`] };
+  }
+  const tail = res.stderr.trim().slice(-400);
+  const how = res.signal !== null ? `signal ${res.signal}` : `exit ${String(res.code)}`;
+  return {
+    diagnostics: [
+      boundText(
+        `hook failed (${how}, ${hook.file})${tail ? `: ${tail}` : ""}`,
+        MAX_DIAGNOSTIC_CHARS,
+      ),
+    ],
+  };
 }
 
 export interface RunMcpHookParams {
@@ -616,7 +514,7 @@ export async function executeMcpHandler(params: RunMcpHookParams): Promise<Sessi
     return {
       diagnostics: [
         boundText(
-          `mcp_tool hook "${server}/${tool}" failed (${hook.file}): ${errMsg(err)}`,
+          `mcp_tool hook "${server}/${tool}" failed (${hook.file}): ${errorMessage(err)}`,
           MAX_DIAGNOSTIC_CHARS,
         ),
       ],

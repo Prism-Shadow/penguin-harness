@@ -24,6 +24,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { runHookChild } from "../src/hooks/script-hook.js";
 import {
   createSessionEvents,
   type SessionEventConfig,
@@ -953,6 +954,31 @@ describe("hardening: env sanitization, timeout, abort, bounds, sandbox, command 
     // Oversized stdout is terminated with a diagnostic.
     const flooded = await runner!("PostModelRequest", {});
     expect(flooded.diagnostics?.[0]).toContain("exceeded");
+  });
+
+  it("bounds multibyte stderr by UTF-8 bytes without splitting trailing codepoints", async () => {
+    const res = await runHookChild({
+      argv: [
+        process.execPath,
+        "-e",
+        [
+          'process.stderr.write("\\u4e2d");',
+          "setTimeout(() => {",
+          'process.stderr.write("\\u{1f600}".repeat(5));',
+          'setTimeout(() => process.stderr.write("z"), 10);',
+          "}, 10);",
+        ].join(" "),
+      ],
+      cwd: tmpRoot,
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+      stdin: "",
+      timeoutMs: 5000,
+      maxStderrBytes: 10,
+    });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.stderr).toBe("\u4e2d\u{1f600}");
+    expect(Buffer.byteLength(res.stderr, "utf8")).toBeLessThanOrEqual(10);
   });
 
   it("applies sandbox confinement fail-closed and filters runnerLines from stderr", async () => {
