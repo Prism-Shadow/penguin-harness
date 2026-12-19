@@ -13,6 +13,7 @@ export const documentGrammar: MarkdownPipeline = {
   remarkPlugins: REMARK_PLUGINS,
   rehypePlugins: REHYPE_PLUGINS,
   streamingRehypePlugins: STREAMING_REHYPE_PLUGINS,
+  splitBlocks: true,
 };
 
 export const renderDocumentFence: MarkdownFence = (language, code, streaming) => {

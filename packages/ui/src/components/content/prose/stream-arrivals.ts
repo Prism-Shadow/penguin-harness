@@ -26,6 +26,7 @@
  */
 import { createElement } from "react";
 import type { ReactNode } from "react";
+import { isNativeFn } from "../../../lib/native-env";
 
 /** A stretch of text the reveal put on screen: where it starts in the text and when (ms). */
 export interface RevealArrival {
@@ -99,6 +100,20 @@ export function decodeArrivals(value: unknown): RevealArrival[] {
  */
 export function pinArrivals(host: Element): void {
   if (typeof host.getAnimations !== "function") return;
+  if (typeof host.querySelectorAll === "function" && isNativeFn(host.getAnimations)) {
+    const nodes = host.querySelectorAll(`[${ARRIVE}]`);
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i]!;
+      const value = el.getAttribute(ARRIVE);
+      if (value === null) continue;
+      const at = Number(value);
+      if (!Number.isFinite(at)) continue;
+      for (const animation of el.getAnimations()) {
+        if (animation.startTime !== at) animation.startTime = at;
+      }
+    }
+    return;
+  }
   for (const animation of host.getAnimations({ subtree: true })) {
     const target = (animation.effect as { target?: Element | null } | null)?.target;
     const value = typeof target?.getAttribute === "function" ? target.getAttribute(ARRIVE) : null;

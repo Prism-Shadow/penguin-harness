@@ -47,6 +47,8 @@ interface MarkdownPipeline {
   remarkPlugins: PluginList
   rehypePlugins: RehypePluginList
   streamingRehypePlugins: RehypePluginList
+  /** Split streaming replies into independently memoized blocks. */
+  splitBlocks?: boolean
 }
 
 type MarkdownFence = (language: string, code: string, streaming: boolean) => React.ReactNode
@@ -66,6 +68,8 @@ interface MarkdownOptions {
   remarkPlugins?: PluginList
   /** Rehype plugins. */
   rehypePlugins?: RehypePluginList
+  /** Per-block rehype plugins given the block's `[start, end)` char offsets in source. */
+  blockRehypePlugins?: (start: number, end: number) => RehypePluginList | undefined
   /** Sources the text cites: `[1]` and the footnote `[^1]` become a Citation for `citations[0]`. */
   citations?: CitationItem[]
   /**
@@ -470,40 +474,74 @@ const KIT_COMPONENTS: Components = {
  * of a list stays in the same block. A document with reference definitions (`[id]: url`, `[^1]: …`)
  * is one block, since a reference can point anywhere in it.
  */
-function splitBlocks(source: string): string[] {
-  if (/^ {0,3}\[[^\]]+\]:/m.test(source)) return [source]
+interface MarkdownSourceBlock {
+  text: string
+  start: number
+  end: number
+}
+
+function splitBlocks(source: string): MarkdownSourceBlock[] {
+  if (/^ {0,3}\[[^\]]+\]:/m.test(source)) return [{ text: source, start: 0, end: source.length }]
   const lines = source.split("\n")
-  const blocks: string[] = []
-  let current: string[] = []
+  const blocks: MarkdownSourceBlock[] = []
+  let blockStart = -1
+  let blockEnd = 0
+  let firstLine = ""
   let fence: string | null = null
   let math = false
+  let bracketMath = false
   const listItem = /^ {0,3}([-*+]|\d{1,9}[.)])\s/
   const flush = () => {
-    const text = current.join("\n").replace(/\n+$/, "")
-    if (text.trim() !== "") blocks.push(text)
-    current = []
+    if (blockStart !== -1 && blockEnd > blockStart) {
+      const text = source.slice(blockStart, blockEnd)
+      if (text.trim() !== "") blocks.push({ text, start: blockStart, end: blockEnd })
+    }
+    blockStart = -1
+    blockEnd = 0
+    firstLine = ""
   }
+  const pushLine = (line: string, lineStart: number, lineEnd: number) => {
+    if (blockStart === -1) {
+      blockStart = lineStart
+      firstLine = line
+    }
+    if (line !== "") blockEnd = lineEnd
+  }
+  let offset = 0
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!
+    const lineStart = offset
+    const lineEnd = lineStart + line.length
+    offset = lineEnd + 1
     if (fence !== null) {
-      current.push(line)
+      pushLine(line, lineStart, lineEnd)
       if (line.trimStart().startsWith(fence) && line.trim().replace(/[`~]/g, "") === "") fence = null
       continue
     }
     if (math) {
-      current.push(line)
+      pushLine(line, lineStart, lineEnd)
       if (line.trim() === "$$") math = false
+      continue
+    }
+    if (bracketMath) {
+      pushLine(line, lineStart, lineEnd)
+      if (/\\\]\s*$/.test(line)) bracketMath = false
       continue
     }
     const open = /^ {0,3}(`{3,}|~{3,})/.exec(line)
     if (open) {
       fence = open[1]!
-      current.push(line)
+      pushLine(line, lineStart, lineEnd)
       continue
     }
     if (line.trim() === "$$") {
       math = true
-      current.push(line)
+      pushLine(line, lineStart, lineEnd)
+      continue
+    }
+    if (/^\s*\\\[/.test(line) && !/\\\]\s*$/.test(line)) {
+      bracketMath = true
+      pushLine(line, lineStart, lineEnd)
       continue
     }
     if (line.trim() === "") {
@@ -511,15 +549,15 @@ function splitBlocks(source: string): string[] {
       let next = i + 1
       while (next < lines.length && lines[next]!.trim() === "") next++
       const following = lines[next]
-      const inList = current.length > 0 && listItem.test(current[0]!)
+      const inList = blockStart !== -1 && listItem.test(firstLine)
       if (following !== undefined && (/^\s{2,}\S/.test(following) || (inList && listItem.test(following)))) {
-        current.push(line)
+        pushLine(line, lineStart, lineEnd)
         continue
       }
       flush()
       continue
     }
-    current.push(line)
+    pushLine(line, lineStart, lineEnd)
   }
   flush()
   return blocks
@@ -547,6 +585,7 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
   components,
   remarkPlugins,
   rehypePlugins,
+  extraRehypePlugins,
   citations,
   blockTrailer,
   renderFence,
@@ -557,6 +596,7 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
   components: Components
   remarkPlugins: PluginList
   rehypePlugins?: RehypePluginList
+  extraRehypePlugins?: RehypePluginList
   citations?: CitationItem[]
   blockTrailer?: MarkdownBlockTrailer
 }) {
@@ -564,11 +604,18 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
     () => ({ streaming, citations, blockTrailer, renderFence }),
     [streaming, citations, blockTrailer, renderFence]
   )
+  const mergedRehype = React.useMemo(
+    () =>
+      extraRehypePlugins?.length
+        ? [...(rehypePlugins ?? []), ...extraRehypePlugins]
+        : rehypePlugins,
+    [rehypePlugins, extraRehypePlugins]
+  )
   return (
     <BlockContext.Provider value={state}>
       <ReactMarkdown
         remarkPlugins={remarkPlugins}
-        rehypePlugins={rehypePlugins}
+        rehypePlugins={mergedRehype}
         components={components}
       >
         {source}
@@ -594,6 +641,7 @@ function Markdown({
   components,
   remarkPlugins,
   rehypePlugins,
+  blockRehypePlugins,
   citations,
   blockTrailer,
   pipeline: grammar,
@@ -612,6 +660,8 @@ function Markdown({
   }) {
   const inherited = React.useContext(MarkdownOptionsContext)
   const pipeline = grammar ?? inherited.pipeline
+  // Split blocks only while actively streaming (so settled replies render whole, matching history).
+  const shouldSplit = !pipeline || (pipeline.splitBlocks === true && streaming)
   const merged = React.useMemo(
     () =>
       pipeline?.components || inherited.components || components
@@ -629,18 +679,32 @@ function Markdown({
     ],
     [cited?.length, inherited.remarkPlugins, remarkPlugins, pipeline]
   )
-  const baseRehype = pipeline ? (streaming ? pipeline.streamingRehypePlugins : pipeline.rehypePlugins) : undefined
+  const settledBase = pipeline ? pipeline.rehypePlugins : undefined
+  const streamingBase = pipeline ? pipeline.streamingRehypePlugins : undefined
   // A pipeline replaces the grammar, not the typesetting: a chip keeps its punctuation in every
   // Markdown, settled or streaming, so the kit's pass always runs after the pipeline's.
-  const rehype = React.useMemo(
+  const settledRehype = React.useMemo(
     () =>
-      baseRehype || inherited.rehypePlugins || rehypePlugins
-        ? [...(baseRehype ?? []), ...BASE_REHYPE_PLUGINS, ...(inherited.rehypePlugins ?? []), ...(rehypePlugins ?? [])]
+      settledBase || inherited.rehypePlugins || rehypePlugins
+        ? [...(settledBase ?? []), ...BASE_REHYPE_PLUGINS, ...(inherited.rehypePlugins ?? []), ...(rehypePlugins ?? [])]
         : BASE_REHYPE_PLUGINS,
-    [baseRehype, inherited.rehypePlugins, rehypePlugins]
+    [settledBase, inherited.rehypePlugins, rehypePlugins]
   )
+  const streamingRehype = React.useMemo(
+    () =>
+      streamingBase === settledBase
+        ? settledRehype
+        : streamingBase || inherited.rehypePlugins || rehypePlugins
+          ? [...(streamingBase ?? []), ...BASE_REHYPE_PLUGINS, ...(inherited.rehypePlugins ?? []), ...(rehypePlugins ?? [])]
+          : BASE_REHYPE_PLUGINS,
+    [streamingBase, settledBase, settledRehype, inherited.rehypePlugins, rehypePlugins]
+  )
+  const blockRehype = blockRehypePlugins ?? inherited.blockRehypePlugins
   const source = children ?? ""
-  const blocks = React.useMemo(() => pipeline ? [source] : splitBlocks(source), [source, pipeline])
+  const blocks = React.useMemo<MarkdownSourceBlock[]>(
+    () => (shouldSplit ? splitBlocks(source) : [{ text: source, start: 0, end: source.length }]),
+    [source, shouldSplit]
+  )
 
   return (
     <Typography
@@ -655,12 +719,13 @@ function Markdown({
         return (
           <MarkdownBlock
             key={index}
-            source={tail && !pipeline ? repairTail(block) : block}
+            source={tail && !pipeline ? repairTail(block.text) : block.text}
             renderFence={renderFence ?? inherited.renderFence}
             streaming={tail}
             components={merged}
             remarkPlugins={remark}
-            rehypePlugins={rehype}
+            rehypePlugins={tail ? streamingRehype : settledRehype}
+            extraRehypePlugins={blockRehype?.(block.start, block.end)}
             citations={cited}
             blockTrailer={blockTrailer ?? inherited.blockTrailer}
           />
