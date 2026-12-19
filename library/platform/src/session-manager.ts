@@ -134,6 +134,10 @@ import type {
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
 import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
+import { QuiescenceWatchers } from "./quiescence-watchers.js";
+import type { QuiescenceEvent } from "./quiescence-watchers.js";
+
+export type { QuiescenceEvent } from "./quiescence-watchers.js";
 import type { LiveRun, LiveTail } from "@prismshadow/penguin-library-session/runtime/live-tail";
 import { unrunSource } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { StreamErrorWatcher } from "@prismshadow/penguin-library-session/runtime/stream-error-watcher";
@@ -752,6 +756,14 @@ export class SessionManager {
   private readonly releasing = new Set<ReleasingRuntime>();
   /** Open streaming fragments and the current run's records (fed by drive, served to GET /messages; see live-tail.ts). */
   private readonly liveTail: LiveTail;
+  /** One-shot callers waiting for a Session to become quiescent (see watchQuiescence). */
+  private readonly quiescence = new QuiescenceWatchers();
+  /**
+   * The `quiescent` value each entry's last idle `task_state` carried (absent once a non-idle
+   * state was published): a background change re-reads it and publishes a fresh idle state
+   * only when the answer moved (see recheckQuiescence).
+   */
+  private readonly idleQuiescent = new WeakMap<RuntimeEntry, boolean>();
   private readonly sweepTimer: NodeJS.Timeout;
   /** Clock for persisted timestamps (see SessionManagerDeps.now); wall clock unless injected. */
   private readonly now: () => Date;
@@ -898,6 +910,59 @@ export class SessionManager {
     if (!entry) return undefined;
     const counts = backgroundTaskCounts(entry.session);
     return counts.processes > 0 || counts.subagents > 0 ? counts : undefined;
+  }
+
+  /**
+   * Whether a Session is quiescent: no Task running, and no background results still owed —
+   * no completion notice queued and no reporting command or subagent round still running (core
+   * `Session.hasOutstandingBackgroundWork`). A caller that takes a single final answer returns
+   * only then. A Session that is not loaded owes nothing: its notices left with its runtime.
+   */
+  isQuiescent(sessionId: string): boolean {
+    if (this.statusOf(sessionId) !== "idle") return false;
+    const entry = this.entries.get(sessionId);
+    return !(entry?.session.hasOutstandingBackgroundWork?.() ?? false);
+  }
+
+  /**
+   * Subscribes to a Session's quiescence pings: `listener` runs (on a later microtask) after
+   * every change that can move `isQuiescent` — a state flip, a background-state change, a
+   * notice arriving — and re-reads it. Returns the unsubscribe.
+   */
+  watchQuiescence(sessionId: string, listener: (event: QuiescenceEvent) => void): () => void {
+    return this.quiescence.watch(sessionId, listener);
+  }
+
+  /**
+   * Ends the waits of the one-shot callers watching an idle Session (an Agent API caller's
+   * abort while its run waits for owed reports): each ends at once with the answer it has.
+   * The background work is not stopped; its report still starts a Task later. False when the
+   * Session is not idle — a running Task is stopped by abortTask instead — or nobody waits.
+   */
+  endQuiescenceWaits(sessionId: string): boolean {
+    if (this.statusOf(sessionId) !== "idle") return false;
+    return this.quiescence.end(sessionId);
+  }
+
+  /** Whether the entry's Session owes no background report right now (see isQuiescent). */
+  private quiescentNow(entry: RuntimeEntry): boolean {
+    return !(entry.session.hasOutstandingBackgroundWork?.() ?? false);
+  }
+
+  /**
+   * After a background change, on a later microtask (the change has finished by then; see
+   * QuiescenceWatchers): an idle entry whose quiescence moved since its last idle `task_state`
+   * publishes a fresh one, so a watcher waiting on `quiescent: true` hears the last owed
+   * report settle without a Task of its own (stopped, or never reporting).
+   */
+  private recheckQuiescence(sessionId: string): void {
+    queueMicrotask(() => {
+      const entry = this.entries.get(sessionId);
+      if (!entry || entry.status !== "idle") return;
+      const now = this.quiescentNow(entry);
+      if (this.idleQuiescent.get(entry) === now) return;
+      this.publishState(entry, "idle", now);
+    });
   }
 
   /** Steering messages queued but not yet delivered to the model (display mirror; see RuntimeEntry.pendingSteering). */
@@ -1188,15 +1253,24 @@ export class SessionManager {
    */
   private registerNoticeListener(sessionId: string, session: RuntimeSession): void {
     session.setSubagentResolver?.((address) => this.resolveSubagent(sessionId, address));
-    session.onBackgroundNotice?.(
-      () => void this.state.current?.startBackgroundNoticeTask(sessionId),
-    );
+    session.onBackgroundNotice?.(() => {
+      this.quiescence.ping(sessionId);
+      void this.state.current?.startBackgroundNoticeTask(sessionId);
+    });
     session.onBackgroundMessage?.((msg) => this.forwardBackgroundMessage(sessionId, msg));
     session.onSubagentState?.(() => {
       const entry = this.entries.get(sessionId);
-      if (entry) this.publishState(entry, entry.status);
+      // A child round settling signals its state before its report is queued, in the same
+      // synchronous step: the idle state republished here keeps the quiescence it last
+      // carried, and the re-read waits for the step to finish.
+      if (entry) this.publishState(entry, entry.status, this.idleQuiescent.get(entry) ?? false);
+      this.recheckQuiescence(sessionId);
     });
-    session.onBackgroundState?.(() => this.publishBackgroundTasks(sessionId));
+    session.onBackgroundState?.(() => {
+      this.publishBackgroundTasks(sessionId);
+      this.quiescence.ping(sessionId);
+      this.recheckQuiescence(sessionId);
+    });
     // The entry-lifetime approve doubles as the children's fallback approval sink: a child
     // approval with no window and no background-launch standing sink escalates to the user
     // (SSE approval_request) instead of parking until the model's next poll — the parent
@@ -3655,16 +3729,23 @@ export class SessionManager {
     }
   }
 
-  private publishState(entry: RuntimeEntry, state: SessionStatus): void {
+  private publishState(entry: RuntimeEntry, state: SessionStatus, quiescentAs?: boolean): void {
     // Every state flip also reports the queued follow-up count, the undelivered steering
     // mirror, and the live subagent children, so subscribers can render all three hints
-    // without a dedicated event type.
+    // without a dedicated event type. An idle flip also says whether the Session is
+    // quiescent; `quiescentAs` stands in for the live read where it would see a change
+    // half done (see the onSubagentState subscription).
     const subagents = this.subagentsOf(entry.sessionId);
     const meta = entry.session.metaMessage;
+    const quiescent = state === "idle" ? (quiescentAs ?? this.quiescentNow(entry)) : undefined;
+    if (quiescent === undefined) this.idleQuiescent.delete(entry);
+    else this.idleQuiescent.set(entry, quiescent);
+    this.quiescence.ping(entry.sessionId);
     this.publishEvent(entry, {
       type: "task_state",
       ...(meta && isSessionMeta(meta) ? { contextWindow: meta.payload.model_context_window } : {}),
       state,
+      ...(quiescent !== undefined ? { quiescent } : {}),
       queued: entry.followUps.length,
       ...(entry.pendingSteering.length > 0
         ? { pendingSteering: entry.pendingSteering.map((p) => p.info) }
@@ -3969,6 +4050,15 @@ export class SessionManager {
 export abstract class Sessions {
   // —— Query surface (used by Session listing / Agent active-count / SSE subscription replay) ——
   abstract statusOf(sessionId: string): SessionStatus;
+  /** Idle with no background results still owed: when a caller that takes a single final answer has it (05 「一次性调用方等到静默」). */
+  abstract isQuiescent(sessionId: string): boolean;
+  /** Pings `listener` after every change that can move `isQuiescent`, and tells it when its wait is ended; returns the unsubscribe. */
+  abstract watchQuiescence(
+    sessionId: string,
+    listener: (event: QuiescenceEvent) => void,
+  ): () => void;
+  /** Ends the waits of the one-shot callers watching an idle Session (an abort while a run waits for owed reports). */
+  abstract endQuiescenceWaits(sessionId: string): boolean;
   abstract pendingApprovalCount(sessionId: string): number;
   abstract pendingApprovals(sessionId: string): PendingApproval[];
   /** Number of queued follow-up tasks (`queueIfBusy`) awaiting auto-start. */

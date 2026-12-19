@@ -60,14 +60,16 @@ penguin run -m <message> [options]
 | `--background` | 以 POST 提交 Task 后立即退出，打印 session id（`--json` 下为 `{"sessionId"}`）。Task 在服务器上继续运行；可用 `penguin session log -f` 跟踪。 | — |
 | `--timeout <duration>` | 软让出的等待预算；见[全局约定](#全局约定)。不能与 `--background` 同时使用。 | 无限等待 |
 | `--goal [budget]` | 目标模式：消息就是目标，服务器循环执行，直到目标达到终态。可选值是 Token 预算，例如 `500k`。 | — |
-| `--json` | 打印最终的 `{sessionId, status, text}` 对象，取代渲染后的流。`status` 取 `completed`、`aborted` 或 `failed`；失败的 Task 另附 `error: {code, message}`，取自结束它的那条记录。`text` 拼接主 Session 的 助手文本消息，压缩摘要不计在内。 | — |
+| `--json` | 打印最终的 `{sessionId, status, text}` 对象，取代渲染后的流。`status` 取 `completed`、`aborted` 或 `failed`；失败的 Task 另附 `error: {code, message}`，取自结束它的那条记录。`text` 拼接主 Session 的 助手文本消息，压缩摘要不计在内；运行继续到后台回报开启的 Task 时，`text` 取最后这个 Task 的文本。 | — |
 | `--server <url>` | 目标服务器；见[服务器连接](#服务器连接)。 | — |
 
 `run` 创建的每个 Session 都是 CLI 会话（`source: "cli"`），按规则归档：Web App 把它列在[设置 › 已归档对话](/settings#已归档对话)中，而不是 Agent 的对话之间，在那里取消归档后它会留在侧边栏。同样，取消归档之前，`penguin session ls` 只有加 `-a` 才显示它。`penguin chat` 创建的是普通对话。旧版评估 Skill 传入的 `--source benchmark` 仍被接受，但会被忽略并给出提示。
 
 `--timeout` 到时后，`run` 打印目前已渲染的内容和一行暗色的仍在运行提示（附 session id），然后退出 0，不中止 Task。`--json` 下则打印 `{sessionId, status: "running", text}`。`--timeout 0` 在 POST 完成后立即返回，`--json` 下打印 `{sessionId, status: "running"}`，不含 `text`。对目标模式运行，最终 JSON 对象里的 `status` 就是目标结果。
 
-在审批提示处按 Ctrl-C 会拒绝这一次工具调用；其他任何时候按 Ctrl-C 都会在服务器上中止 Task。
+`run` 返回 Agent 的最终答案。Task 完成时，若 Agent 以 `run_in_background` 启动的命令或子智能体还欠着回报，`run` 继续等待：回报开启 Session 的下一个 Task，`run` 一并渲染，直到 Session 不再欠任何回报才退出。退出码与 `--json` 的 `status` 取最后一个 Task 的结局。从不回报的工作（例如超过让位时间仍在运行的开发服务器）不会拖住 `run`。早于这一行为的服务器不会告知是否欠着回报，此时 `run` 仍在第一个 Task 结束时退出。
+
+在审批提示处按 Ctrl-C 会拒绝这一次工具调用。`run` 等待后台回报期间没有 Task 在运行：此时按 Ctrl-C 立即结束等待，以已有的答案（最后一个 Task 的）返回，并按该 Task 的结局退出；后台工作继续运行，其回报稍后作为新的 Task 回到 Session。其他任何时候按 Ctrl-C 都会在服务器上中止 Task。
 
 ```bash
 penguin run -m "Summarize the code structure of this directory"
@@ -209,9 +211,9 @@ penguin session input [session_id] [options]
 | `--agent-id <id>` | 省略 session id 时，取这个 Agent 最近的 Session。 | `PENGUIN_AGENT_ID`，否则 `default_agent` |
 | `--json` / `--server <url>` | 见[全局约定](#全局约定)和下文的 JSON 结构。 | — |
 
-带 `-m` 时，无论 Session 处于什么状态，消息都以一次请求发出：空闲的 Session 启动一个新 Task；运行中的 Session 把文本作为插话，在两轮之间送达；正在压缩或处于两次运行之间的 Session 则把它排在当前运行之后。默认情况下，命令会等待并渲染，直到这一轮完成；排队的消息等的是它自己启动的那次运行，仍在排队时按 Ctrl+C 会撤回这条消息，而不是停止前面的运行。消息从队列中撤回（无论是按 Ctrl+C 还是由其他客户端撤回）时报告 `aborted`。这一轮中止或失败时以 1 退出。
+带 `-m` 时，无论 Session 处于什么状态，消息都以一次请求发出：空闲的 Session 启动一个新 Task；运行中的 Session 把文本作为插话，在两轮之间送达；正在压缩或处于两次运行之间的 Session 则把它排在当前运行之后。默认情况下，命令会等待并渲染，直到这一轮完成；排队的消息等的是它自己启动的那次运行，仍在排队时按 Ctrl+C 会撤回这条消息，而不是停止前面的运行。消息从队列中撤回（无论是按 Ctrl+C 还是由其他客户端撤回）时报告 `aborted`。这一轮中止或失败时以 1 退出。与 `run` 一样，命令会等完这一轮仍欠着的后台回报，渲染它们开启的 Task，并按最后一个 Task 报告；等待期间按 Ctrl+C 立即结束等待，以已有的答案返回，不停止任何工作。
 
-不带 `-m` 时，命令是一次轮询，语义与 `input_subagent` 的空 Prompt 一致。它打印 Session 最近一次完整的 助手文本——从历史末尾取得的最后一次回答的幂等快照。思考、工具输出与压缩摘要一概跳过，也不会排队或插话。如果 Session 正在运行，命令会先静默等待，给了 `--timeout` 就最多等这么久（`--timeout 0` 表示立即拍快照）。到时如果 Session 仍在运行，命令打印最新文本并注明仍在运行，退出 0。
+不带 `-m` 时，命令是一次轮询，语义与 `input_subagent` 的空 Prompt 一致。它打印 Session 最近一次完整的 助手文本——从历史末尾取得的最后一次回答的幂等快照。思考、工具输出与压缩摘要一概跳过，也不会排队或插话。如果 Session 正在运行，命令会先静默等待，给了 `--timeout` 就最多等这么久（`--timeout 0` 表示立即拍快照）；这一轮结束时仍欠着的后台回报也一并等完。到时如果 Session 仍在运行，命令打印最新文本并注明仍在运行，退出 0。
 
 `--json` 下：
 

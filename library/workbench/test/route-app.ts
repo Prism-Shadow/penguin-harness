@@ -296,6 +296,7 @@ export async function makeWorkbenchApp(opts: { users: UserRow[] }): Promise<Work
   const traces = {} as Pick<Traces, "readMessages" | "readTraceImage">;
   const runner: WorkbenchTaskRunner = {
     statusOf: () => "idle",
+    isQuiescent: () => true,
     startTask: () => Promise.resolve({ sessionId: "", queued: false }),
   };
   const engines: AgentStateEngines = { current: () => null, drop: () => undefined };

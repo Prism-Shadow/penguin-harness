@@ -1504,6 +1504,7 @@ export type ServerEvent =
       returnedSteering?: PendingSteeringInfo[];
       pendingFollowUps?: PendingFollowUpInfo[];
       subagents?: SubagentRuntimeInfo[];
+      quiescent?: boolean;
     }
   | { type: "session_title"; sessionId: string; title: string }
   | { type: "session_state"; sessionId: string; projectId: string; state: "idle" | "running" | "compacting"; lastActiveAt: string; hasTrace: boolean }
@@ -1560,6 +1561,7 @@ export type ServerEvent =
 
 - `approval_request` covers every call under `always-ask`, and calls with `rw` or unknown permission under `read-only`. Pending approvals are sent again on reconnect.
 - `task_state` also carries the number of queued follow-ups (`queued`), the steering messages still waiting for delivery (`pendingSteering`), steering that the run ended without delivering (`returnedSteering`), the queued follow-ups themselves (`pendingFollowUps`) and the live subagent children (`subagents`). An absent field means none.
+- An `idle` `task_state` also carries `quiescent`: `true` when the Session owes no background report, `false` while a command or subagent the agent started in the background will still report. With `false`, the report starts the Session's next Task; if the last owed work settles without a report instead, a fresh `idle` `task_state` with `quiescent: true` follows. `penguin run` and `penguin session input` exit at an idle with `quiescent: true`. A subagent child's `task_state` and servers before this field omit it; a client then treats the first idle as the end.
 - `session_title` is sent on the Session's channel and on the user channels of the Project's owner and members.
 - `session_state` names the Session by `sessionId` and its Project by `projectId`, so every row of a Session list stays live, not only the conversation a client has open, and a list can tell a Session of its own Project that it holds no row for, which it can then fetch by id; the Web App's sidebar shows that row only if the Session is active. It carries the row fields needed to redraw the row without refetching: `lastActiveAt` as just stamped, and `hasTrace`, which is true whenever the state is `running` or `compacting`, because a running Session has by definition started a Task. It is sent to the user channels of the Project's owner and members.
 - `session_background` fires when a command moves to the background past its yield window or starts with `run_in_background`, when a process exits or is stopped, and when a background subagent starts, settles or is released. It carries `SessionInfo.backgroundTasks` as it now stands (`processes` = background command sessions still running, `subagents` = subagent Sessions moved to the background and mid-round), zeros included, so a list can clear its mark without refetching. The list rows and the single-Session GET omit the field when both counts are zero. Its audience is the same as for `session_state`.

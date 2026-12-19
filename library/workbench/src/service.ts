@@ -1533,12 +1533,14 @@ export class WorkbenchService implements Workbenches {
       },
       async sessionResult(sessionId: string) {
         service.ownSession(projectId, sessionId, "sessionResult");
-        const status = service.runner.statusOf(sessionId);
-        if (status !== "idle") return workbenchResult(status, []);
+        // The final answer is in only once the Session is quiescent: a Task that ended while
+        // background work it started still owes a report has given a status, not the answer.
+        const status = () => (service.runner.isQuiescent(sessionId) ? "idle" : "running");
+        if (status() !== "idle") return workbenchResult(status(), []);
         const row = service.sessionIndex.findById(sessionId)!;
         const messages = await service.traces.readMessages(projectId, row.agentId, sessionId);
         // A new task can begin while reading the trace; never label its prior answer complete.
-        return workbenchResult(service.runner.statusOf(sessionId), messages);
+        return workbenchResult(status(), messages);
       },
       subscribe(sessionId: string, listener: (record: WorkbenchRecord) => void) {
         service.ownSession(projectId, sessionId, "subscribe");

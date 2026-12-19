@@ -1,7 +1,8 @@
 /**
  * The Session SSE endpoint (FD-1 / FD-2) and the user event stream.
  *
- * - A new subscription's first frame is always the task_state snapshot: idle when idle; when
+ * - A new subscription's first frame is always the task_state snapshot: idle when idle (a
+ *   Session owing no background report is quiescent); when
  *   running, `running` followed by the replay of pending approvals, each with the reason it
  *   was asked for when a command-policy rule asked.
  * - The opening frames end with the heartbeat: a `ping` event with `data: {}` and no id.
@@ -103,7 +104,12 @@ describe("sse-stream", () => {
   it("FD-1: a new subscription's first frame is always the task_state snapshot (idle)", async () => {
     const frames = await readSseFrames(await getStream(), 1);
     expect(frames[0]!.event).toBe("server_event");
-    expect(JSON.parse(frames[0]!.data)).toEqual({ type: "task_state", state: "idle", queued: 0 });
+    expect(JSON.parse(frames[0]!.data)).toEqual({
+      type: "task_state",
+      state: "idle",
+      quiescent: true,
+      queued: 0,
+    });
     expect(frames[0]!.id).toMatch(/^[0-9a-f]{8}-\d+$/); // FD-2: opaque string id
   });
 
@@ -166,7 +172,12 @@ describe("sse-stream", () => {
       2,
     );
     expect(JSON.parse(frames[0]!.data)).toEqual({ type: "resync_required" });
-    expect(JSON.parse(frames[1]!.data)).toEqual({ type: "task_state", state: "idle", queued: 0 });
+    expect(JSON.parse(frames[1]!.data)).toEqual({
+      type: "task_state",
+      state: "idle",
+      quiescent: true,
+      queued: 0,
+    });
   });
 
   it("an admin resetting the password ends the streams that user had open", async () => {
@@ -206,6 +217,11 @@ describe("sse-stream", () => {
     const frames = await readSseFrames(await open(first.id), 2);
     expect(frames[0]!.event).toBeUndefined(); // replayed AmspRecord
     expect((JSON.parse(frames[0]!.data) as { payload: { text: string } }).payload.text).toBe("m2");
-    expect(JSON.parse(frames[1]!.data)).toEqual({ type: "task_state", state: "idle", queued: 0 });
+    expect(JSON.parse(frames[1]!.data)).toEqual({
+      type: "task_state",
+      state: "idle",
+      quiescent: true,
+      queued: 0,
+    });
   });
 });

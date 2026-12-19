@@ -124,7 +124,7 @@ data: [DONE]
 - No frame names the Session. A new Session is named by its `session_meta`, the stream's first record; a run that continues a Session is on the `session_id` its request sent.
 - The server subscribes to the Session before it starts the Task, so nothing of the run is missed. A refusal, such as a busy conversation or a malformed body, is answered in JSON before any stream starts.
 - The stream starts at the run's first main-Session record: what the Session published before it, such as a background subagent's output, is not on this stream.
-- `[DONE]` is written when the Session goes back to idle. A body that ends without it means the connection broke, and the run's outcome is unknown: `GET …/sessions/:sessionId` gives its status, and the history its records.
+- `[DONE]` is written when the Session goes back to idle and owes no background results. If a Task ends while work it started in the background (a command or a subagent started with `run_in_background`) has not reported yet, the run is not over: the report starts the Session's next Task, the stream carries that Task too, and `[DONE]` follows the first Task that ends with nothing left to report. A Task that is aborted or fails ends the run at once. A body that ends without it means the connection broke, and the run's outcome is unknown: `GET …/sessions/:sessionId` gives its status, and the history its records.
 - A run the server could not finish leaves its last `task_begin` unclosed before `[DONE]`.
 - Disconnecting aborts the run and denies its pending approvals. `POST …/sessions/:sessionId/abort` aborts it and keeps the stream: the records end with `abort` and `task_end`, and the stream with `[DONE]`.
 
@@ -194,7 +194,7 @@ POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "den
 
 ## A run's result
 
-`[DONE]` says only that a run is over; how it went is in the records. The client's `RunResult` reads it from the main Session's records, those without `origin`, in this order:
+`[DONE]` says only that a run is over; how it went is in the records. The client's `RunResult` reads it from the main Session's records, those without `origin`; when the run holds several Tasks, from its last Task, except `usage` and `requests`, which count the whole run. The status is decided in this order:
 
 1. The last `task_begin` has no `task_end`, or no Task began: `fatal`, with error code `internal`. The server failed while driving the run.
 2. An `abort` record: `aborted`, with its error. The turn limit ends a Task this way too, with error code `max_turns`.
