@@ -32,6 +32,7 @@ import {
   readsVaultReferences,
 } from "../environment/mcp/config.js";
 import { atomicWriteFile } from "../internal/atomic-write.js";
+import { modelVisiblePath } from "../internal/model-visible-path.js";
 import {
   assertPluginWorkbenchesInstallable,
   installPluginWorkbenches,
@@ -488,7 +489,7 @@ function vaultSection(config: VaultConfig | undefined, keys: string[] | undefine
  */
 function skillsSection(
   config: SkillsConfig | undefined,
-  skills: SkillMetadata[] | undefined,
+  skills: readonly PromptSkillMetadata[] | undefined,
 ): string {
   if (config?.enabled === false || skills === undefined) return "";
   const promptText = config?.prompt ?? DEFAULT_SKILLS_PROMPT;
@@ -1134,13 +1135,35 @@ export async function listInstalledHooks(
 }
 
 /**
- * Skill metadata section: the replacement value for `{{SKILL_METADATA}}`, one line per Skill in
- * the form `- \`name\` — description` (just the name when description is empty); an empty array
- * returns an empty string. The full body is read by the model on demand via shell.
+ * Skill metadata entry accepted by prompt assembly: plain `SkillMetadata`, an `InstalledSkill`,
+ * or a `DiscoveredSkill` carrying its source and `SKILL.md` path.
  */
-export function skillMetadataSection(skills: SkillMetadata[]): string {
+export type PromptSkillMetadata = SkillMetadata & {
+  source?: "project" | "user" | "installed";
+  skillFile?: string;
+};
+
+/**
+ * Skill metadata section: the replacement value for `{{SKILL_METADATA}}`, one line per visible
+ * Skill in the form `- \`name\` — description` (just the name when description is empty); an
+ * external (project or user) Skill appends `(read \`<path>\` directly)` with its absolute
+ * `SKILL.md` path so that path takes priority over the installed `agent_state/skills/` path in
+ * default or persisted prompts. Skills with `disable-model-invocation: true` are omitted from
+ * the prompt while remaining explicitly selectable via `[use_skills]`. An empty list returns an
+ * empty string. The full body is read by the model on demand.
+ */
+export function skillMetadataSection(skills: readonly PromptSkillMetadata[]): string {
   return skills
-    .map((s) => (s.description ? `- \`${s.name}\` — ${s.description}` : `- \`${s.name}\``))
+    .filter((s) => !s.disableModelInvocation)
+    .map((s) => {
+      const location =
+        s.source !== undefined && s.source !== "installed" && s.skillFile
+          ? ` (read \`${modelVisiblePath(s.skillFile)}\` directly)`
+          : "";
+      return s.description
+        ? `- \`${s.name}\`${location} — ${s.description}`
+        : `- \`${s.name}\`${location}`;
+    })
     .join("\n");
 }
 
@@ -1252,7 +1275,7 @@ export function assembleSystemPrompt(
   state: AgentState,
   sessionEnvironment?: SessionEnvironmentValues,
   vaultKeys?: string[],
-  skillMetadata?: SkillMetadata[],
+  skillMetadata?: readonly PromptSkillMetadata[],
   memory?: SessionMemory | null,
   scheduleNames?: string[],
 ): string {
