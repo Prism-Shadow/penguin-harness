@@ -256,6 +256,270 @@ function unwrapNestedColorMix(body) {
 }
 
 /** Strip redundant `.style-penguin ` descendant prefix inside `@layer components.recipes`. */
+function compareSpecificity(a, b) {
+  if (a[0] !== b[0]) return a[0] - b[0];
+  if (a[1] !== b[1]) return a[1] - b[1];
+  return a[2] - b[2];
+}
+
+const LEGACY_PSEUDO_ELEMENTS = new Set(["before", "after", "first-line", "first-letter"]);
+
+/**
+ * Compute CSS Selectors Level 4 specificity `[ids, classes, types]` for a single complex selector,
+ * or return `null` when a construct's specificity cannot be proven (e.g. `:nth-child(... of ...)`
+ * or malformed syntax) so callers bail out safely.
+ */
+function selectorSpecificity(sel) {
+  const s = sel.trim();
+  if (!s) return null;
+  let ids = 0;
+  let classes = 0;
+  let types = 0;
+  let i = 0;
+  const n = s.length;
+  const skipIdent = () => {
+    const start = i;
+    while (i < n) {
+      const c = s[i];
+      if (c === "\\" && i + 1 < n) {
+        i += 2;
+        continue;
+      }
+      if (/[A-Za-z0-9_-]/.test(c)) {
+        i++;
+        continue;
+      }
+      break;
+    }
+    return s.slice(start, i);
+  };
+  const findMatching = (openIdx, openCh, closeCh) => {
+    let depth = 1;
+    let quote = "";
+    for (let k = openIdx + 1; k < n; k++) {
+      const ch = s[k];
+      if (quote) {
+        if (ch === "\\" && k + 1 < n) k++;
+        else if (ch === quote) quote = "";
+        continue;
+      }
+      if (ch === "\\" && k + 1 < n) { k++; continue; }
+      if (ch === '"' || ch === "'") { quote = ch; continue; }
+      if (ch === openCh) depth++;
+      else if (ch === closeCh) {
+        depth--;
+        if (depth === 0) return k;
+      }
+    }
+    return -1;
+  };
+  while (i < n) {
+    const ch = s[i];
+    if (/\s/.test(ch) || ch === ">" || ch === "+" || ch === "~" || ch === "*" || ch === "&") {
+      i++;
+      continue;
+    }
+    if (ch === "#") {
+      i++;
+      if (!skipIdent()) return null;
+      ids++;
+      continue;
+    }
+    if (ch === ".") {
+      i++;
+      if (!skipIdent()) return null;
+      classes++;
+      continue;
+    }
+    if (ch === "[") {
+      const end = findMatching(i, "[", "]");
+      if (end < 0) return null;
+      classes++;
+      i = end + 1;
+      continue;
+    }
+    if (ch === ":") {
+      const doubleColon = s[i + 1] === ":";
+      i += doubleColon ? 2 : 1;
+      const name = skipIdent().toLowerCase();
+      if (!name) return null;
+      if (s[i] === "(") {
+        const end = findMatching(i, "(", ")");
+        if (end < 0) return null;
+        const inner = s.slice(i + 1, end);
+        i = end + 1;
+        if (doubleColon) {
+          types++;
+        } else if (name === "where") {
+          // :where(...) always contributes (0, 0, 0)
+        } else if (name === "is" || name === "not" || name === "has") {
+          const args = splitTopLevel(inner, ",");
+          if (args.length === 0) return null;
+          let max = [0, 0, 0];
+          for (const arg of args) {
+            const sp = selectorSpecificity(arg);
+            if (sp === null) return null;
+            if (compareSpecificity(sp, max) > 0) max = sp;
+          }
+          ids += max[0];
+          classes += max[1];
+          types += max[2];
+        } else if (name === "nth-child" || name === "nth-last-child") {
+          if (/\bof\b/i.test(inner)) return null;
+          classes++;
+        } else if (name === "host" || name === "host-context" || name === "slotted") {
+          return null;
+        } else {
+          classes++;
+        }
+      } else if (doubleColon || LEGACY_PSEUDO_ELEMENTS.has(name)) {
+        types++;
+      } else {
+        classes++;
+      }
+      continue;
+    }
+    if (/[A-Za-z_\\-]/.test(ch)) {
+      const ident = skipIdent();
+      if (!ident) return null;
+      if (s[i] === "|") {
+        // Namespace prefix (e.g. svg|rect or *|a)
+        i++;
+        if (s[i] === "*") i++;
+        else if (skipIdent()) types++;
+        else return null;
+      } else {
+        types++;
+      }
+      continue;
+    }
+    return null;
+  }
+  return [ids, classes, types];
+}
+
+/** Find the first `:is(:is(` at top-level depth 0 (outside `:not(`, `:has(`, `:where(`, `[...]`, quotes). */
+function findTopLevelNestedIs(selector) {
+  const marker = ":is(:is(";
+  let paren = 0;
+  let bracket = 0;
+  let quote = "";
+  for (let i = 0; i < selector.length; i++) {
+    const ch = selector[i];
+    if (quote) {
+      if (ch === "\\" && i + 1 < selector.length) i++;
+      else if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "\\" && i + 1 < selector.length) {
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (paren === 0 && bracket === 0 && selector.startsWith(marker, i)) {
+      return i;
+    }
+    if (ch === "(") paren++;
+    else if (ch === ")") paren--;
+    else if (ch === "[") bracket++;
+    else if (ch === "]") bracket--;
+  }
+  return -1;
+}
+
+/**
+ * Flatten Tailwind v4's nested `:is(:is(A, B) *)` and `:is(:is(A, B) ~ *)` ancestor/sibling
+ * selectors produced by `group-*` / `peer-*` combined with multi-branch `@custom-variant` rules
+ * (e.g. `data-open`, `data-checked`, `data-active`).
+ *
+ * Only flattens top-level `:is(:is(...) *)` (never inside `:not(`/other functional pseudos) and
+ * only when every inner branch has provably identical CSS specificity so cascade order is
+ * strictly preserved.
+ */
+export function flattenNestedIsAncestors(selector) {
+  const marker = ":is(:is(";
+  const idx = findTopLevelNestedIs(selector);
+  if (idx <= 0) return [selector];
+  // Find matching ')' for the inner `:is(` starting at idx + 4
+  const innerStart = idx + marker.length;
+  let depth = 1;
+  let i = innerStart;
+  let quote = "";
+  for (; i < selector.length; i++) {
+    const ch = selector[i];
+    if (quote) {
+      if (ch === "\\" && i + 1 < selector.length) i++;
+      else if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === "\\" && i + 1 < selector.length) { i++; continue; }
+    if (ch === "(") depth++;
+    else if (ch === ")") {
+      depth--;
+      if (depth === 0) break;
+    }
+  }
+  if (depth !== 0) return [selector];
+  const innerEnd = i;
+  // Find matching ')' for the outer `:is(`
+  let outerDepth = 1;
+  let j = innerEnd + 1;
+  for (; j < selector.length; j++) {
+    const ch = selector[j];
+    if (quote) {
+      if (ch === "\\" && j + 1 < selector.length) j++;
+      else if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === "\\" && j + 1 < selector.length) { j++; continue; }
+    if (ch === "(") outerDepth++;
+    else if (ch === ")") {
+      outerDepth--;
+      if (outerDepth === 0) break;
+    }
+  }
+  if (outerDepth !== 0) return [selector];
+  const outerTail = selector.slice(innerEnd + 1, j).trim();
+  let comb = null;
+  if (outerTail === "*") comb = " ";
+  else if (outerTail === "~*" || outerTail === "~ *") comb = "~";
+  if (comb === null) return [selector];
+  const prefix = selector.slice(0, idx);
+  const suffix = selector.slice(j + 1);
+  // Only rewrite when prefix is a compound selector (no top-level combinators) so prepending
+  // the ancestor/sibling preserves exact matching semantics.
+  if (/[\s>+~]/.test(prefix.replace(/\\./g, ""))) return [selector];
+  const innerBranches = splitTopLevel(selector.slice(innerStart, innerEnd), ",");
+  if (innerBranches.length === 0) return [selector];
+  // Provably equal specificity across every branch: `:is(A, B)` takes max(spec(A), spec(B)), so
+  // distributing into `A SUBJECT, B SUBJECT` preserves exact specificity iff all branches share one.
+  const firstSpec = selectorSpecificity(innerBranches[0]);
+  if (firstSpec === null) return [selector];
+  for (let k = 1; k < innerBranches.length; k++) {
+    const spec = selectorSpecificity(innerBranches[k]);
+    if (
+      spec === null ||
+      spec[0] !== firstSpec[0] ||
+      spec[1] !== firstSpec[1] ||
+      spec[2] !== firstSpec[2]
+    ) {
+      return [selector];
+    }
+  }
+  const out = [];
+  for (const b of innerBranches) {
+    for (const expanded of flattenNestedIsAncestors(`${b}${comb}${prefix}${suffix}`)) {
+      out.push(expanded);
+    }
+  }
+  return out;
+}
+
 function stripStylePenguinPrefix(sel) {
   if (!sel.includes(".style-penguin")) return sel;
   let s = sel;
@@ -526,14 +790,16 @@ function processCssBlock(src, start, end, layer, used, stats) {
       const branches = splitTopLevel(prelude, ",");
       const liveBranches = [];
       for (const rawBranch of branches) {
-        const branch =
+        const stripped =
           layer === "components.recipes" ? stripStylePenguinPrefix(rawBranch) : rawBranch;
-        if (branch !== rawBranch) stats.strippedStylePenguin++;
-        if (isSelectorDead(branch, layer, used)) {
-          stats.prunedSelectors++;
-          continue;
+        if (stripped !== rawBranch) stats.strippedStylePenguin++;
+        for (const branch of flattenNestedIsAncestors(stripped)) {
+          if (isSelectorDead(branch, layer, used)) {
+            stats.prunedSelectors++;
+            continue;
+          }
+          liveBranches.push(branch);
         }
-        liveBranches.push(branch);
       }
       if (liveBranches.length === 0) {
         stats.prunedRules++;

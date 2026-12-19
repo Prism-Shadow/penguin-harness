@@ -14,3 +14,5 @@ export function optimizeWebCss(
   css: string,
   bundleText: string,
 ): { code: string; stats: OptimizeWebCssStats };
+
+export function flattenNestedIsAncestors(selector: string): string;
