@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { ensureStyleWatch, getReducedMotionQuery, hasNativeRAF, onStyleChange } from "./env"
 import { flushSync } from "react-dom"
 
 /*
@@ -20,37 +21,70 @@ type Opts = {
   fade?: boolean
 }
 
-const tokenCache = new Map<string, string>()
-let tokenWatching = false
+const SPRING_TOKENS = [
+  "--duration-spring-effects-fast",
+  "--ease-spring-effects-fast",
+  "--duration-spring-effects-default",
+  "--ease-spring-effects-default",
+  "--duration-spring-spatial-fast",
+  "--ease-spring-spatial-fast",
+  "--duration-spring-spatial-default",
+  "--ease-spring-spatial-default",
+] as const
 
-function watchTokens() {
-  if (tokenWatching || typeof document === "undefined" || typeof MutationObserver === "undefined") return
-  tokenWatching = true
-  const clear = () => tokenCache.clear()
-  new MutationObserver(clear).observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-theme", "class", "style"],
+const tokenCache = new Map<string, string>()
+let tokenListening = false
+let tokenWarmQueued = false
+
+function warmTokens() {
+  if (typeof document === "undefined" || !document.documentElement) return
+  const cs = getComputedStyle(document.documentElement)
+  for (const name of SPRING_TOKENS) {
+    tokenCache.set(name, cs.getPropertyValue(name).trim())
+  }
+}
+
+function scheduleTokenWarm() {
+  if (tokenWarmQueued || typeof requestAnimationFrame !== "function") return
+  tokenWarmQueued = true
+  requestAnimationFrame(() => {
+    tokenWarmQueued = false
+    if (tokenCache.size === 0) warmTokens()
   })
-  new MutationObserver((records) => {
-    for (const r of records) {
-      for (const n of [...r.addedNodes, ...r.removedNodes]) {
-        if (n instanceof HTMLStyleElement || (n instanceof HTMLLinkElement && n.rel === "stylesheet")) {
-          clear()
-          return
-        }
-      }
-    }
-  }).observe(document.head, { childList: true })
-  window.matchMedia?.("(prefers-reduced-motion: reduce)").addEventListener?.("change", clear)
+}
+
+function watchTokens(): boolean {
+  if (!ensureStyleWatch()) return false
+  if (!tokenListening) {
+    tokenListening = true
+    onStyleChange(() => {
+      tokenCache.clear()
+      scheduleTokenWarm()
+    })
+  }
+  return true
+}
+
+if (typeof window !== "undefined" && typeof document !== "undefined" && hasNativeRAF()) {
+  // Pre-warm spring tokens on a clean idle frame after boot so the first dialog/dock/presence
+  // mount never forces a full-document UpdateLayoutTree inside useLayoutEffect.
+  watchTokens()
+  scheduleTokenWarm()
 }
 
 function readToken(el: Element, name: string) {
   if (typeof document !== "undefined") {
-    watchTokens()
+    const watching = watchTokens()
     const cached = tokenCache.get(name)
     if (cached !== undefined) return cached
-    const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-    if (tokenWatching) tokenCache.set(name, value)
+    const cs = getComputedStyle(document.documentElement)
+    const value = cs.getPropertyValue(name).trim()
+    if (watching) {
+      tokenCache.set(name, value)
+      for (const token of SPRING_TOKENS) {
+        if (!tokenCache.has(token)) tokenCache.set(token, cs.getPropertyValue(token).trim())
+      }
+    }
     return value
   }
   return getComputedStyle(el).getPropertyValue(name).trim()
@@ -90,15 +124,19 @@ function timingOf(el: Element, name: string): KeyframeAnimationOptions {
 }
 
 function prefersReducedMotion(el: Element) {
+  const reducedQuery = getReducedMotionQuery()
+  if (reducedQuery && el.ownerDocument === document) return reducedQuery.matches
   return el.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches ?? false
 }
 
 // Fades the element in from transparent on a kit spring (`effects-default` unless named).
+// Uses an implicit final keyframe (WAAPI neutral keyframe) so the browser resolves the element's
+// underlying opacity during its normal style pass without forcing synchronous getComputedStyle().
 function fadeIn(el: HTMLElement, spring = "effects-default") {
   const reduce = prefersReducedMotion(el)
   const timing = timingOf(el, reduce ? "effects-fast" : spring)
   if (!timing.duration) return undefined
-  return el.animate({ opacity: ["0", getComputedStyle(el).opacity || "1"] }, timing)
+  return el.animate([{ opacity: 0, offset: 0 }], timing)
 }
 
 function useSwapAnimation(
@@ -165,7 +203,7 @@ function useSwapAnimation(
 function fadeOut(el: HTMLElement) {
   const timing = timingOf(el, "effects-fast")
   if (!timing.duration) return undefined
-  return el.animate({ opacity: [getComputedStyle(el).opacity || "1", "0"] }, { ...timing, fill: "forwards" })
+  return el.animate([{ opacity: 0, offset: 1 }], { ...timing, fill: "forwards" })
 }
 
 // Grows (or, with `out`, shrinks) the element's height between 0 and its own, with its fade.

@@ -95,15 +95,6 @@
   }
 }
 
-/* How much of a dialog, alert or sheet's contents shows: 1, or 0 while a later dialog stands over
-   it and it steps back as an empty card (style-penguin.css MARK: Dialog). Registered so the
-   surface can transition it with its dim; it inherits so the direct children can read it. */
-@property --pk-step-back {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 1;
-}
-
 /* scroll-fade. Each edge ramps in over --scroll-fade-reveal of scroll (24 units by default),
    clamped to the scroll range (`min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%)`):
    a box that overflows by less than that still shows its full end fade at scrollTop 0 and its full
@@ -133,6 +124,34 @@
 @property --scroll-fade-mask {
   syntax: "*";
   inherits: false;
+}
+@property --scroll-fade-block {
+  syntax: "*";
+  inherits: false;
+}
+@property --scroll-fade-inline {
+  syntax: "*";
+  inherits: false;
+}
+@property --_sf-t {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --_sf-b {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --_sf-s {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --_sf-e {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
 }
 
 @theme inline {
