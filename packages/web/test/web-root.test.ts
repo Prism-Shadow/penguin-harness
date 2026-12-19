@@ -1,5 +1,6 @@
 import { mainPanelDefinition as mainAgents } from "@prismshadow/penguin-library-session/web/chat/main-agents-panel";
 import { mainPanelDefinition as mainMemory } from "@prismshadow/penguin-library-session/web/chat/main-memory-panel";
+import { changesPanelDefinition } from "@prismshadow/penguin-library-workspace/web/changes-panel";
 import { mainPanelDefinition as mainWorkspace } from "@prismshadow/penguin-library-workspace/web/main-dock-panel";
 import { mainPanelDefinition as mainTrace } from "@prismshadow/penguin-library-trace/web/traces/main-dock-panel";
 import { mainPanelDefinition as mainMessaging } from "@prismshadow/penguin-library-messaging/web/main-dock-panel";
@@ -397,7 +398,7 @@ describe("the booted sidebar slots", () => {
 });
 
 describe("the booted dock slot", () => {
-  it("registers the nine main panel definitions from their owners without a retired ports panel", () => {
+  it("registers the ten main panel definitions from their owners without a retired ports panel", () => {
     // The browser's is a plugin's, registered while its server module runs.
     setRunningServerModules(["BuiltinBrowserModule"]);
     const definitions = dockPanels
@@ -409,6 +410,7 @@ describe("the booted dock slot", () => {
       mainAgents,
       mainTerminal,
       mainWorkspace,
+      changesPanelDefinition,
       mainCitedFile,
       mainMemory,
       mainTrace,
@@ -421,6 +423,7 @@ describe("the booted dock slot", () => {
       "agents",
       "terminal",
       "workspace",
+      "changes",
       "cited-file",
       "memory",
       "trace",
@@ -438,6 +441,7 @@ describe("the booted dock slot", () => {
       agents: "ChatModule",
       memory: "ChatModule",
       workspace: "WorkspaceModule",
+      changes: "WorkspaceModule",
       "cited-file": "CompanyModule",
       trace: "TracesWebModule",
       messaging: "MessagingModule",

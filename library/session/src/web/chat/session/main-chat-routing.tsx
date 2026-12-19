@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { LineRange } from "@prismshadow/penguin-ui";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   PageIdentity,
@@ -53,17 +54,28 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   // Keeps the terminal list fresh while a conversation is on screen — which is also how the
   // page learns whether this server serves terminals at all (the terminal panel's `offered`).
   useSyncExternalStore(subscribeTerminals, terminalApiSupported);
-  /** Workspace tab: locate this file in the tree (a message file card's click, or a reply's link to a file). */
-  const [fileOpenRequest, setFileOpenRequest] = useState<{ path: string } | null>(null);
+  /** Workspace tab: locate this file in the tree (a file name or a link in a reply). */
+  const [fileOpenRequest, setFileOpenRequest] = useState<{
+    path: string;
+    lines?: LineRange;
+  } | null>(null);
   /**
-   * Brings the Workspace tab up on a Workspace-relative path. Both callers have already
-   * normalized the text they hold (toWorkspaceRelative strips an absolute prefix and converts
-   * Windows separators). Stable on purpose: every link rendered in the transcript reads it
+   * Brings the Workspace tab up on a Workspace-relative path, at `lines` of it. Both callers have
+   * already normalized the text they hold (toWorkspaceRelative strips an absolute prefix and
+   * converts Windows separators). Stable on purpose: every link rendered in the transcript reads it
    * through context, so a fresh function per render would re-render them all on every frame.
    */
-  const openWorkspaceFile = useCallback((path: string) => {
+  const openWorkspaceFile = useCallback((path: string, lines?: LineRange) => {
     openPanel("workspace");
-    setFileOpenRequest({ path });
+    setFileOpenRequest({ path, ...(lines === undefined ? {} : { lines }) });
+  }, []);
+  /** Changes tab: this Task's changes, at this file of it (the card under a reply). */
+  const [changesRequest, setChangesRequest] = useState<{ task: string; path?: string } | null>(
+    null,
+  );
+  const openChanges = useCallback((task: string, path?: string) => {
+    openPanel("changes");
+    setChangesRequest({ task, ...(path !== undefined ? { path } : {}) });
   }, []);
   /** Memory tab: land on this memory's detail (a card row), or the list (null target). */
   const [memoryRequest, setMemoryRequest] = useState<{
@@ -84,6 +96,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   } | null>(null);
   useEffect(() => {
     setFileOpenRequest(null);
+    setChangesRequest(null);
     setMemoryRequest(null);
     setSubagentFocus(null);
     setSubagentTaskScope(null);
@@ -93,11 +106,15 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   // reopening the Workspace would re-locate a long-clicked file, and reopening the agents
   // tab would come back pinned to an old Task instead of the latest.
   const workspaceTabExists = isPanelOpen("workspace");
+  const changesTabExists = isPanelOpen("changes");
   const memoryTabExists = isPanelOpen("memory");
   const agentsTabExists = isPanelOpen("agents");
   useEffect(() => {
     if (!workspaceTabExists) setFileOpenRequest(null);
   }, [workspaceTabExists]);
+  useEffect(() => {
+    if (!changesTabExists) setChangesRequest(null);
+  }, [changesTabExists]);
   useEffect(() => {
     if (!memoryTabExists) setMemoryRequest(null);
   }, [memoryTabExists]);
@@ -272,6 +289,8 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     fileOpenRequest,
     setFileOpenRequest,
     openWorkspaceFile,
+    changesRequest,
+    openChanges,
     memoryRequest,
     setMemoryRequest,
     subagentFocus,

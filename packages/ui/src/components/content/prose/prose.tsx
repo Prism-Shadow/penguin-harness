@@ -42,13 +42,14 @@
  * They only ever ADD to the shared stage and to the maps below; nothing a surface passes can take
  * the shared plugins away.
  */
-import { createContext, isValidElement, memo, useContext } from "react";
+import { createContext, isValidElement, memo, useContext, useMemo } from "react";
 import type { ComponentPropsWithoutRef, ReactElement, ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import type { Components, ExtraProps, Options } from "react-markdown";
 import { A2uiBlock } from "../a2ui/a2ui-block";
 import { MermaidBlock } from "../a2ui/mermaid-block";
 import { CodeBlock } from "../code-block/code-block";
+import { FileCapsule } from "../file-capsule/file-capsule";
 import { MdListItem, MdParagraph } from "./block-trailer";
 import { REHYPE_PLUGINS, REMARK_PLUGINS, STREAMING_REHYPE_PLUGINS } from "./markdown-plugins";
 import { useProseLinkResolver } from "./prose-links";
@@ -123,6 +124,20 @@ export {
   type ProseLinkResolver,
 } from "./prose-links";
 
+/** The text of rendered children with their markup dropped; null when they hold a picture. */
+function plainText(children: ReactNode): string | null {
+  if (typeof children === "string" || typeof children === "number") return String(children);
+  if (Array.isArray(children)) {
+    const parts = children.map((child: ReactNode) => plainText(child));
+    return parts.includes(null) ? null : parts.join("");
+  }
+  if (isValidElement(children)) {
+    if (children.type === "img") return null;
+    return plainText((children.props as { children?: ReactNode }).children);
+  }
+  return "";
+}
+
 /**
  * Link adapter. With no resolver above, every link opens in a new tab (`target="_blank"` +
  * `rel="noreferrer"`, which also implies `noopener`), unconditionally, so a click never navigates
@@ -138,7 +153,15 @@ function MdLink({
   title,
   ...anchorProps
 }: ComponentPropsWithoutRef<"a"> & ExtraProps) {
-  const behavior = useProseLinkResolver()(anchorProps.href);
+  const { file, ...behavior } = useProseLinkResolver()(anchorProps.href);
+  const name = plainText(children);
+  if (file !== undefined && name !== null) {
+    return (
+      <FileCapsule path={file.path} hint={file.hint} label={file.label} onClick={file.open}>
+        {name}
+      </FileCapsule>
+    );
+  }
   return (
     <a {...anchorProps} data-tooltip={title} {...behavior}>
       {children}
@@ -160,7 +183,10 @@ export interface MdExtensions {
 
 const MdExtensionsContext = createContext<MdExtensions | null>(null);
 
-/** Hands every `Md` below `extensions`; `null` restores the shared pipeline alone. */
+/**
+ * Hands every `Md` below `extensions`, on top of those of a provider above: its plugins run after
+ * theirs, and its components win. `null` restores the shared pipeline alone.
+ */
 export function MdExtensionsProvider({
   extensions,
   children,
@@ -168,7 +194,18 @@ export function MdExtensionsProvider({
   extensions: MdExtensions | null;
   children?: ReactNode;
 }): ReactElement {
-  return <MdExtensionsContext.Provider value={extensions}>{children}</MdExtensionsContext.Provider>;
+  const outer = useContext(MdExtensionsContext);
+  const merged = useMemo(
+    () =>
+      outer === null || extensions === null
+        ? extensions
+        : {
+            plugins: [...outer.plugins, ...extensions.plugins],
+            components: { ...outer.components, ...extensions.components },
+          },
+    [outer, extensions],
+  );
+  return <MdExtensionsContext.Provider value={merged}>{children}</MdExtensionsContext.Provider>;
 }
 
 /**

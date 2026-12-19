@@ -5105,7 +5105,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     removeImage: "Remove image",
     filesInMessage: (n: number) => `${n} ${n === 1 ? "file" : "files"}`,
     imagesInMessage: (n: number) => `${n} ${n === 1 ? "image" : "images"}`,
-    openPreview: "Click to preview",
     showMoreFiles: (n: number) => `Show ${n} more ${n === 1 ? "file" : "files"}`,
     showLess: "Show less",
     memoryChangesTitle: (n: number) => `${n} memory ${n === 1 ? "update" : "updates"}`,
@@ -5924,6 +5923,31 @@ Example: Optimize the current app's interface so complete beginners with no tech
     subagentGone: "This subagent session no longer exists and could not be revived",
   },
 
+  changes: {
+    title: "Changes",
+    files: (n) => `${n} ${n === 1 ? "file" : "files"}`,
+    changed: (n: number) => `Edited ${n} ${n === 1 ? "file" : "files"}`,
+    view: "View changes",
+    scope: (shown) => `Which turn's changes to show, now ${shown}`,
+    turn: (n) => `Turn ${n}`,
+    wholeSession: "Whole session",
+    uncommitted: "Uncommitted changes",
+    openAll: "Expand all",
+    foldAll: "Collapse all",
+    split: "Split",
+    added: "Added",
+    modified: "Modified",
+    deleted: "Deleted",
+    renamed: "Renamed",
+    empty: "This file is empty.",
+    binary: "This is not a text file, so it has no lines to compare.",
+    modeOnly: "Only the file's permissions changed.",
+    noNewline: "No newline at end of file",
+    tooLarge: "Too many changes to show them all line by line.",
+    loading: "Loading changes",
+    none: "No changes yet",
+    allCommitted: "No uncommitted changes",
+  },
   files: {
     title: "Files",
     upload: "Upload",
@@ -6364,7 +6388,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     pathCapsule: {
       hint: (path: string): string => `${path}\nClick to copy the full path`,
       copy: (path: string): string => `Copy path ${path}`,
-      openHint: (path: string): string => `${path}\nClick to preview`,
       open: (path: string): string => `Preview ${path}`,
     },
     /** The preview a cited file opens in, beside a channel or in a conversation's dock. */
@@ -7024,6 +7047,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "This project has no default model yet — set one under Default model settings on the Models page",
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {
+      too_many_changes: "There are too many changes to show here. Use git to see them.",
       invalid_credentials: "Incorrect username or password.",
       too_many_attempts: "Too many failed sign-in attempts. Try again shortly.",
       password_mismatch: "The current password is incorrect.",

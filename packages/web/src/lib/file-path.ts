@@ -1,9 +1,11 @@
+import type { LineRange } from "@prismshadow/penguin-ui";
+
 /**
  * Whether inline code in a message body looks like a file path (used to
  * render clickable file-reference chips).
  * Heuristic, not exhaustive: no whitespace, no URL scheme, ends with a known
- * extension. Inline code text never contains newlines (mdast-util-to-hast
- * strips them), while block code text always ends with a newline — so
+ * extension or is one of the files that go by a fixed name (`Dockerfile`).
+ * Inline code text never contains newlines (mdast-util-to-hast strips them), while block code text always ends with a newline — so
  * "reject if it contains whitespace" is itself the correct test for
  * distinguishing inline code from a code block, not an extra patch.
  */
@@ -18,6 +20,23 @@ const KNOWN_EXTENSIONS = new Set([
   "ts",
   "tsx",
   "jsx",
+  "mts",
+  "cts",
+  "vue",
+  "kt",
+  "kts",
+  "swift",
+  "cs",
+  "lua",
+  "ps1",
+  "ipynb",
+  "jsonl",
+  "mdx",
+  "rst",
+  "tsv",
+  "scss",
+  "less",
+  "env",
   "py",
   "sh",
   "bash",
@@ -65,6 +84,25 @@ const KNOWN_EXTENSIONS = new Set([
   "wav",
 ]);
 
+/** Files known by their whole name, which has no extension to go by. */
+const KNOWN_NAMES = new Set([
+  "Dockerfile",
+  "Containerfile",
+  "Makefile",
+  "Justfile",
+  "Procfile",
+  "Gemfile",
+  "Rakefile",
+  "LICENSE",
+  "NOTICE",
+  "CODEOWNERS",
+  ".gitignore",
+  ".gitattributes",
+  ".dockerignore",
+  ".editorconfig",
+  ".npmrc",
+]);
+
 const URL_SCHEME_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 export function isFilePathLike(text: string): boolean {
@@ -72,11 +110,32 @@ export function isFilePathLike(text: string): boolean {
   if (s.length === 0 || s.length > 200) return false;
   if (/\s/.test(s)) return false;
   if (URL_SCHEME_RE.test(s) || s.startsWith("www.")) return false;
+  if (KNOWN_NAMES.has(s.slice(s.lastIndexOf("/") + 1))) return true;
   const m = /\.([A-Za-z0-9]{1,8})$/.exec(s);
   if (!m) return false;
   const ext = m[1]!.toLowerCase();
   if (/^\d+$/.test(ext)) return false; // version numbers like "v1.2", "3.14" don't count as file paths
   return KNOWN_EXTENSIONS.has(ext);
+}
+
+/** A place in a file, after its name: `:42`, `:42:7`, `:42-50`, or GitHub's `#L42`, `#L42-L50`. */
+const LINES = /(?::(\d+)(?::\d+|-(\d+))?|#L(\d+)(?:-L?(\d+))?)$/;
+
+/** A file and the lines of it a mention names: `src/app.ts:42`. */
+export function splitFileLines(text: string): { path: string; lines?: LineRange } {
+  const m = LINES.exec(text);
+  if (m === null) return { path: text };
+  const from = Math.max(1, Number(m[1] ?? m[3]));
+  const to = Math.max(from, Number(m[2] ?? m[4] ?? 0));
+  return { path: text.slice(0, m.index), lines: { from, to } };
+}
+
+/** The whole path of a Workspace file, spelled with the Workspace's own separators. */
+export function workspaceFilePath(workspace: string | null, path: string): string {
+  if (workspace === null || workspace === "") return path;
+  const windows = workspace.includes("\\");
+  const root = workspace.replace(windows ? /[\\/]+$/ : /\/+$/, "");
+  return windows ? `${root}\\${path.replaceAll("/", "\\")}` : `${root}/${path}`;
 }
 
 /**

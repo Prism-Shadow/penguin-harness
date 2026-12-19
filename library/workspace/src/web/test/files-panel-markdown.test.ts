@@ -9,6 +9,8 @@
  * - Given a Markdown file, when the view switches between rendered and source, there is one Edit
  *   button on screen in both, and it is the same button in the same place; pressed from either
  *   view, it opens the source editor.
+ * - Given the panel asked for a Markdown file at some lines, then its source is on screen with
+ *   those lines marked; asked for the file alone, it is rendered, with nothing marked.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -50,14 +52,18 @@ function disk(): void {
   });
 }
 
-const panel = () =>
+const panel = (openRequest?: { path: string; lines?: { from: number; to: number } }) =>
   h(
     AuthProvider,
     null,
     h(
       SignedIn,
       null,
-      h(WorkspaceBrowser, { scope: { kind: "session", sessionId: SESSION }, active: true }),
+      h(WorkspaceBrowser, {
+        scope: { kind: "session", sessionId: SESSION },
+        active: true,
+        openRequest,
+      }),
     ),
   );
 
@@ -123,5 +129,20 @@ describe("Edit on a Markdown file", () => {
     await click(button(S.common.edit));
     await waitFor(() => editor() !== null);
     expect(editor()!.value).toBe(TEXT);
+  });
+});
+
+describe("a Markdown file opened at some lines", () => {
+  const marked = () => [...document.querySelectorAll("[data-marked]")].map((el) => el.textContent);
+
+  it("shows its source with the lines marked, and reads rendered without them", async () => {
+    disk();
+    const page = await mount(panel({ path: FILE, lines: { from: 1, to: 2 } }));
+    await waitFor(() => marked().length > 0);
+    expect(marked()).toEqual(["# Notes", ""]);
+
+    await page.rerender(panel({ path: FILE }));
+    await waitFor(() => image() !== null);
+    expect(marked()).toEqual([]);
   });
 });

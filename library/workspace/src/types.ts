@@ -96,7 +96,56 @@ export interface WorkspaceSearchResponse {
   truncated: boolean;
 }
 
-/** Batch file existence check (message file cards only list files that actually exist). */
+/** One changed file: what the editing tools did to it, or what git has not committed of it. */
+export interface WorkspaceChange {
+  /** Relative to the Workspace, with `/`. */
+  path: string;
+  /** The editing tools only add and modify. */
+  status: "added" | "modified" | "deleted" | "renamed";
+  /** What a renamed file was called. */
+  previousPath?: string;
+  additions: number;
+  deletions: number;
+  /** The unified hunks; empty for an empty file, or a change too large to show. */
+  patch: string;
+  /** Not text, so it has no lines to count or show. */
+  binary?: true;
+}
+
+export type ChangedFile = Omit<WorkspaceChange, "patch">;
+
+/** What one Task of a Session changed. */
+export interface TaskChanges {
+  /** When the Task began, as its Trace has it. */
+  id: string;
+  endedAt: string;
+  /** Which turn of the conversation it belongs to, from 1. A Task that no user message opened, such
+   *  as one a background notice started, belongs to the turn before it. */
+  turn: number;
+  /** What was asked, cut off past 500 characters. */
+  prompt: string;
+  files: ChangedFile[];
+}
+
+/** GET /api/sessions/:sessionId/task-changes: the Tasks that changed files, oldest first. */
+export interface SessionTaskChangesResponse {
+  tasks: TaskChanges[];
+}
+
+/** GET /api/sessions/:sessionId/changes: every Task's together, or one's with `?task=<id>`. */
+export interface SessionChangesResponse {
+  files: WorkspaceChange[];
+}
+
+/**
+ * GET /api/sessions/:sessionId/uncommitted-changes: what git has not committed in the Workspace,
+ * new files included, whoever changed them; null outside a git repository.
+ */
+export interface UncommittedChangesResponse {
+  files: WorkspaceChange[] | null;
+}
+
+/** Batch file existence check (a file name in a reply opens only a file that is there). */
 export interface FilesStatRequest {
   /** Paths relative to the Workspace root (≤100 items, each ≤512 characters). */
   paths: string[];

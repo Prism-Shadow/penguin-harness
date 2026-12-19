@@ -79,6 +79,8 @@ export interface ToolCallCardProps {
   action?: { label: string; hint?: string; onClick: () => void };
   /** The call waits on a decision: the approval block shows under the row. */
   pending?: ApprovalRequest;
+  /** What the call did, drawn better than its arguments and output say it: shown in their place. */
+  body?: ReactNode;
   /** The call's arguments as sent, shown in full when expanded. */
   argumentsText?: string;
   /** The call's output so far. */
@@ -111,6 +113,7 @@ export function ToolCallCard({
   marker,
   action,
   pending,
+  body,
   argumentsText,
   output,
   outputStreaming = false,
@@ -200,14 +203,15 @@ export function ToolCallCard({
       {/* The parts sit directly in the row's body, each ruled off the one above, so a theme
           that draws no rules finds every one of them where it finds a row body's top rule. */}
       <>
-        {argumentsText && (
+        {body}
+        {!body && argumentsText && (
           // Wrapped in full, no height cap and no scrollbar: the arguments are what the call
           // means, and an inner scroll would fight the transcript's own.
           <pre className="anim-fade whitespace-pre-wrap break-all border-t border-line-muted bg-surface-inset px-3 py-2 text-xs text-fg-muted">
             {argumentsText}
           </pre>
         )}
-        {(output || outputStreaming) && (
+        {!body && (output || outputStreaming) && (
           <StreamText
             format="plain"
             className={DISCLOSURE_OUTPUT_CLASS}

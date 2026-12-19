@@ -34,6 +34,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
+import type { LineRange } from "./code-place";
 import { useUiStrings } from "../../../strings";
 import { CopyButton } from "../../actions/copy-button/copy-button";
 import { arrivalText } from "../prose/stream-arrivals";
@@ -101,6 +102,7 @@ export function CodeSurface({
   highlight = true,
   lineNumbers = false,
   wrap = false,
+  marked,
   settleMs = 0,
   className = "",
   arrivals,
@@ -117,6 +119,8 @@ export function CodeSurface({
   lineNumbers?: boolean;
   /** Soft-wrap long lines instead of scrolling sideways. */
   wrap?: boolean;
+  /** Lines drawn with a fill behind them; a numbered surface only. */
+  marked?: LineRange;
   /**
    * Wait this long after the last change before highlighting. 0 (the default) highlights every
    * change, which is right for code that is rendered once; an editor passes a delay so that
@@ -311,8 +315,18 @@ export function CodeSurface({
                   } as CSSProperties
                 }
               >
-                {chunk.rows.map((row) => (
-                  <span key={row.key} className="line">
+                {chunk.rows.map((row, i) => (
+                  <span
+                    key={row.key}
+                    className="line"
+                    data-marked={
+                      marked !== undefined &&
+                      chunk.start + i + 1 >= marked.from &&
+                      chunk.start + i + 1 <= marked.to
+                        ? ""
+                        : undefined
+                    }
+                  >
                     {row.html !== null ? (
                       <span key="h" className="line-code" dangerouslySetInnerHTML={row.html} />
                     ) : (

@@ -82,6 +82,9 @@ export interface OrgSpendSummary {
 export interface OrganizationSummary {
   projectId: string;
   orgId: string;
+  /** The absolute path `<app_data_dir>` stands for in what employees write; absent only from a
+   *  server older than the field. */
+  appDataDir?: string;
   name: string;
   mission: string;
   status: OrgStatus;

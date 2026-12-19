@@ -72,6 +72,9 @@
   --wallpaper-choice-fill: initial;
   --wallpaper-neutral-fill: initial;
   --wallpaper-tint-fill: initial;
+  --wallpaper-diff-add: initial;
+  --wallpaper-diff-del: initial;
+  --wallpaper-diff-hunk: initial;
 }
 /* The fills a role reads on the image, each with its theme token as the fallback where the role
    is unset. A bubble's neutral fill is a light wash of the ink; a fill tinted by the accent
@@ -87,6 +90,9 @@
     --wallpaper-selected-fill: color-mix(in srgb, var(--ui-fg) 8%, transparent);
     --wallpaper-well-fill: color-mix(in srgb, var(--ui-fg) 3%, transparent);
     --wallpaper-choice-fill: color-mix(in srgb, var(--ui-surface) 40%, transparent);
+    --wallpaper-diff-add: color-mix(in srgb, var(--ui-diff-add-word) 40%, transparent);
+    --wallpaper-diff-del: color-mix(in srgb, var(--ui-diff-del-word) 40%, transparent);
+    --wallpaper-diff-hunk: color-mix(in srgb, var(--ui-diff-hunk-bg) 40%, transparent);
     /* The code gutter has no fill (prose.css), so on the image its numbers take the secondary
        ink rather than the theme's faint gutter grey, which a busy image washes out. */
     --ui-code-gutter: var(--ui-fg-muted);
@@ -100,7 +106,8 @@
 /* Activity rows need no painted strip: they sit on the image like the canvas around them. */
 @media not (prefers-reduced-transparency: reduce) {
   .ui-shell[data-wallpaper] .ui-frame:has(> .ui-activity):not([role="dialog"] *),
-  .ui-shell[data-wallpaper] .ui-activity:not([role="dialog"] *) {
+  .ui-shell[data-wallpaper] .ui-activity:not([role="dialog"] *),
+  .ui-shell[data-wallpaper] [data-wallpaper-pinned]:not([role="dialog"] *) {
     background-color: transparent;
   }
   .ui-shell[data-wallpaper]
@@ -109,7 +116,8 @@
     color: var(--ui-fg);
   }
 }
-/* A pinned activity row (a work group's head, an open thinking or tool row) still pins. While it
+/* A pinned activity row (a work group's head, an open thinking or tool row), and any other pinned
+   head that names itself with `data-wallpaper-pinned`, still pins. While it
    is stuck, its backdrop (`WallpaperBackdrop`) paints the page colour and the image again under
    its words, the image fixed to the window as the shell's own layer is, so the row still reads
    as clear while the text scrolling under it stays hidden; at rest nothing is drawn. The image
@@ -122,12 +130,13 @@
 }
 @media not (prefers-reduced-transparency: reduce) {
   @supports (container-type: scroll-state) {
-    .ui-shell[data-wallpaper] .ui-activity.sticky:not([role="dialog"] *) {
+    .ui-shell[data-wallpaper]
+      :is(.ui-activity, [data-wallpaper-pinned]).sticky:not([role="dialog"] *) {
       container-type: scroll-state;
     }
     @container scroll-state(stuck: top) {
       .ui-shell[data-wallpaper]
-        .ui-activity.sticky:not([role="dialog"] *)
+        :is(.ui-activity, [data-wallpaper-pinned]).sticky:not([role="dialog"] *)
         > [data-wallpaper-backdrop] {
         display: block;
         position: absolute;
@@ -143,7 +152,8 @@
     }
   }
   @supports not (container-type: scroll-state) {
-    .ui-shell[data-wallpaper] .ui-activity.sticky:not([role="dialog"] *) {
+    .ui-shell[data-wallpaper]
+      :is(.ui-activity, [data-wallpaper-pinned]).sticky:not([role="dialog"] *) {
       position: relative;
       top: auto;
     }

@@ -8,7 +8,7 @@
  * A writer may name the path: `[label](<app_data_dir>/…)`, which CommonMark leaves as text, and a
  * Markdown link whose destination is a data path both draw one capsule reading the label, while a
  * link anywhere else stays a link. An organization's conversation draws its replies' paths the
- * same way through PathCapsulesProvider but keeps its links, and any other conversation leaves
+ * same way through PathCapsulesProvider but keeps the links into its Workspace, and any other conversation leaves
  * them as written.
  */
 import { describe, expect, it } from "vitest";
@@ -25,11 +25,13 @@ import {
 import { Md } from "@prismshadow/penguin-ui";
 
 import {
+  CitedFileOpenerProvider,
   PathCapsulesProvider,
   PathMarkdown,
   PathText,
 } from "@prismshadow/penguin-library-organization/web/company/path-capsule";
-import { S } from "@prismshadow/penguin-web/internal";
+import { CompanyContext, S } from "@prismshadow/penguin-web/internal";
+import type { CompanyContextValue } from "@prismshadow/penguin-web/internal";
 
 const scope = { projectId: "default_project" };
 const LAB = "<app_data_dir>/organizations/co_research_paper_lab";
@@ -359,6 +361,7 @@ describe("an organization's conversation", () => {
     renderToStaticMarkup(
       createElement(PathCapsulesProvider, {
         projectId,
+        workspace: "/home/ada/.penguin/data/default_project/organizations/co_lab/workspace",
         children: createElement(Md, { text: reply }),
       }),
     );
@@ -372,6 +375,18 @@ describe("an organization's conversation", () => {
 
   it("keeps a Markdown link a link, so a link into the Workspace still opens in the Files panel", () => {
     expect(render("default_project")).toContain(`href="${linked}"`);
+  });
+
+  it("makes a link to the organization's files outside the Workspace a capsule, with its lines", () => {
+    const html = renderToStaticMarkup(
+      createElement(PathCapsulesProvider, {
+        projectId: "default_project",
+        workspace: "/home/ada/.penguin/data/default_project/organizations/co_lab/workspace/ceo",
+        children: createElement(Md, { text: `[plan](${linked}#L3)` }),
+      }),
+    );
+    expect(html).toContain(`aria-label="${attr(S.company.pathCapsule.copy(`${linked}:3`))}"`);
+    expect(html).not.toContain("href=");
   });
 
   it("leaves them as written in any other conversation", () => {
@@ -388,12 +403,43 @@ describe("an organization's conversation", () => {
       const html = renderToStaticMarkup(
         createElement(PathCapsulesProvider, {
           projectId: pid,
+          workspace: null,
           children: createElement(Md, { text: md }),
         }),
       );
       expect(html).toContain(`href="/chat/${sid}"`);
       expect(html).toContain(`href="/chat/${sid2}"`);
     }
+  });
+});
+
+describe("a cited file that opens", () => {
+  const render = (text: string, appDataDir?: string) =>
+    renderToStaticMarkup(
+      createElement(
+        CompanyContext.Provider,
+        { value: { currentOrg: { appDataDir } } as CompanyContextValue },
+        createElement(CitedFileOpenerProvider, {
+          open: () => {},
+          children: createElement(PathMarkdown, { text, scope }),
+        }),
+      ),
+    );
+
+  it("shows the path it has on the server, or as written when the server does not say", () => {
+    const text = `${LAB}/workspace/report.md`;
+    expect(render(text, "/data/lab")).toContain(
+      'data-tooltip="/data/lab/organizations/co_research_paper_lab/workspace/report.md"',
+    );
+    expect(render(text)).toContain(`data-tooltip="${attr(text)}"`);
+  });
+
+  it.each([":42", "#L42"])("opens with a line after its name too: %s", (line) => {
+    const html = render(`\`${LAB}/workspace/run.py${line}\``);
+    expect(html).toContain(
+      `aria-label="${attr(S.company.pathCapsule.open(`${LAB}/workspace/run.py${line}`))}"`,
+    );
+    expect(html).toContain(`>run.py${line}</span></button>`);
   });
 });
 

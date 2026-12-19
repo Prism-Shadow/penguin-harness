@@ -8,7 +8,7 @@
  * `data-state` is `streaming` while the text is still coming in — the stream is open, or the
  * paced reveal (use-stream-reveal.ts, on the theme's `--ui-stream-reveal` / `--ui-stream-rate`)
  * has not caught up with it — and `done` after; until then the caret (`StreamingCaret`) is the
- * host's last child, the stream's edge, and `children` (a stop reason, a files card) wait, so
+ * host's last child, the stream's edge, and `children` (a stop reason) wait, so
  * nothing lands under text that is still coming in.
  *
  * The moment the text is whole the host also carries `data-settling`, for as long as a theme's
@@ -54,7 +54,7 @@ export interface StreamTextProps {
   className?: string;
   /** Classes the host takes once the text is whole (a height cap with its scroll). */
   settledClassName?: string;
-  /** Rendered after the text once it is fully revealed (a stop reason, a files card). */
+  /** Rendered after the text once it is fully revealed (a stop reason). */
   children?: ReactNode;
 }
 

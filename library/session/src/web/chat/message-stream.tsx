@@ -10,12 +10,14 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentProps,
   type ReactNode,
   type RefObject,
 } from "react";
+import type { LineRange } from "@prismshadow/penguin-ui";
 
 import { A2uiActionsProvider } from "@prismshadow/penguin-ui/a2ui";
 import {
@@ -36,7 +38,11 @@ import {
   S,
   useRegionRevealed,
 } from "@prismshadow/penguin-web/internal";
-import { WorkspaceLinksProvider } from "@prismshadow/penguin-web/internal-hub";
+import {
+  WorkspaceCodeProvider,
+  WorkspaceLinksProvider,
+} from "@prismshadow/penguin-web/internal-hub";
+import type { TaskChanges } from "@prismshadow/penguin-server/api";
 import type {
   ChatItem,
   ComposerReference,
@@ -125,12 +131,11 @@ export interface StreamRenderContext {
    */
   onShowFailure?: (failure: RequestFailure) => void;
   /**
-   * Opens the Files panel and navigates to this file (a file-summary card's row, or a link in
-   * the stream's Markdown naming a Workspace file; takes a Workspace-relative path). The card
-   * doesn't render and links keep opening a new tab if this isn't wired up. Must be stable:
-   * every rendered link reads it through context (see WorkspaceLinksProvider).
+   * Opens the Files panel on this Workspace-relative path: a file the stream's Markdown names or
+   * links to. Links keep opening a new tab if this isn't wired up. Must be stable: everything
+   * that opens a file reads it through context (see WorkspaceLinksProvider).
    */
-  onOpenFile?: (path: string) => void;
+  onOpenFile?: (path: string, lines?: LineRange) => void;
   /** Opens the subagents panel focused on this child session (subagent chip click); `origin` is the ctx.origin at the chip's render level — the child's ancestor chain, excluding its own id. */
   onOpenSubagent?: (sessionId: string, origin: string[]) => void;
   /** Opens the Memory panel on its list (memory-changes card header); the button doesn't render if this isn't wired up. */
@@ -139,10 +144,14 @@ export interface StreamRenderContext {
   onLocateMemoryChange?: (row: MemoryChangeRow) => void;
   /** Keys of changed memory files that no longer exist (deleted after the change): the card drops those rows. Absent while the listing hasn't loaded. */
   deletedMemoryKeys?: ReadonlySet<string>;
-  /** Absolute Workspace path of the current Session (used by the file-summary card to normalize body paths). */
+  /** Absolute Workspace path of the current Session (what the paths in a reply are relative to). */
   workspace?: string | null;
-  /** Batch file-existence check (with session-level caching); the card doesn't render if this isn't wired up. */
+  /** Batch file-existence check (with session-level caching); file names in a reply stay plain if this isn't wired up. */
   statFiles?: (paths: string[]) => Promise<ReadonlySet<string>>;
+  /** The Tasks of the Session that changed files; absent until they are read. */
+  taskChanges?: readonly TaskChanges[];
+  /** Opens the Changes panel on a Task, at a file of it. */
+  onOpenChanges?: (task: string, path?: string) => void;
   /** Creates a new root Session through the selected completed assistant turn. */
   onFork?: (target: ForkTarget) => Promise<void>;
   /**
@@ -625,6 +634,11 @@ export function MessageStream({
     return () => el.removeEventListener(FIND_LOAD_OLDER_EVENT, onFindLoadOlder);
   }, []);
 
+  const changedPaths = useMemo(
+    () => [...new Set((ctx.taskChanges ?? []).flatMap((t) => t.files.map((f) => f.path)))],
+    [ctx.taskChanges],
+  );
+
   /** Back-to-bottom: glide down to the live bottom (reduced motion gets an instant jump); follow re-engages on arrival. */
   const jumpToLatest = () => {
     const el = scrollRef.current;
@@ -772,11 +786,18 @@ export function MessageStream({
               onOpenWeb={openLinkByContributor}
               navigate={navigate}
             >
-              <FindRevealContext.Provider value={revealedForFind}>
-                <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
-                  <MessageItems items={items} ctx={ctx} />
-                </ElidedBodiesContext.Provider>
-              </FindRevealContext.Provider>
+              <WorkspaceCodeProvider
+                workspace={ctx.workspace ?? null}
+                statFiles={ctx.statFiles}
+                onOpenFile={ctx.onOpenFile}
+                known={changedPaths}
+              >
+                <FindRevealContext.Provider value={revealedForFind}>
+                  <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
+                    <MessageItems items={items} ctx={ctx} />
+                  </ElidedBodiesContext.Provider>
+                </FindRevealContext.Provider>
+              </WorkspaceCodeProvider>
             </WorkspaceLinksProvider>
           )}
         </div>

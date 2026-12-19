@@ -6,6 +6,8 @@ export default defineConfig({
     "src/index.ts",
     "src/types.ts",
     "src/workspace-files-service.ts",
+    "src/git-changes.ts",
+    "src/task-changes.ts",
     "src/workspace-group.ts",
     "src/workspace-guard.ts",
     "src/workspace-archive.ts",

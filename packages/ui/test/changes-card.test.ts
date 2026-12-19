@@ -29,7 +29,7 @@ const card = (props: Partial<ChangesCardProps> = {}) =>
 describe("ChangesCard", () => {
   it("is a transcript frame: a counted header strip over the rows", () => {
     const html = card();
-    expect(html).toMatch(/^<div class="ui-frame [^"]*"><div data-slot="head"/);
+    expect(html).toMatch(/^<div [^>]*class="ui-frame [^"]*"><div data-slot="head"/);
     expect(html).toContain('<div data-slot="body"');
     expect(html).toContain(">2 files</span>");
   });
@@ -59,6 +59,17 @@ describe("ChangesCard", () => {
     expect(html).toMatch(/<button type="button" class="[^"]*">Open list<\/button>/);
     expect(html).toContain('<span class="sr-only">User memory</span>');
     expect(html).toContain('role="img" aria-label="Written" data-tooltip="Written"');
+  });
+
+  it("counts added and removed lines, and leaves out a zero", () => {
+    const row = (id: string, additions: number, deletions: number) => ({
+      id,
+      path: id,
+      glyph: "M0 0",
+      counts: { additions, deletions },
+    });
+    const html = card({ rows: [row("a", 12, 3), row("b", 0, 4), row("c", 0, 0)] });
+    expect(html.match(/[+−]\d+/g)).toEqual(["+12", "−3", "−4"]);
   });
 
   it("folds past the first rows behind a row that counts the rest", () => {

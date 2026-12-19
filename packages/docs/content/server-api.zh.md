@@ -788,7 +788,7 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET / POST | `/` | 列出组织 / 创建组织 |
+| GET / POST | `/` | 列出组织，各自带上 `<app_data_dir>` 所指的绝对路径（`appDataDir`）/ 创建组织 |
 | GET / PATCH / DELETE | `/:orgId` | 组织概览 / 修改组织设置 / 删除组织（仅所有者） |
 | GET | `/:orgId/chart` | 员工树，含每名员工的实时状态、工位和本期花费，以及组织的预算预警与暂停比例 |
 | POST | `/:orgId/employees` | 招聘员工：已有 Agent 或新建 Agent |
@@ -1145,6 +1145,9 @@ interface ApprovalDecisionRequest {
 | DELETE | `/files/content?path=&ifVersion=` | 删除一个文件 → 204 |
 | POST | `/files/reveal?path=` | 在机器自带的文件管理器中显示文件 → 204 |
 | GET | `/files/search?q=` | 按条目名搜索整个 Workspace |
+| GET | `/task-changes` | 列出编辑过文件的各个 Task 及其文件和增删行数 |
+| GET | `/changes?task=` | 读取这些编辑的逐行改动：某一个 Task 的，或整个 Session 合计的 |
+| GET | `/uncommitted-changes` | 读取工作区里 git 尚未提交的改动，包括新文件；不在 git 仓库里时 `files` 为 `null` |
 | GET | `/scratchpad/:fileName` | 读取 Session 的一个暂存文件，例如输入图片或文件附件 |
 
 - `GET /files/preview-redirect` 支撑**新页面打开**和**文件浏览**面板里的 HTML 渲染视图；见[独立源上的预览](#独立源上的预览)。

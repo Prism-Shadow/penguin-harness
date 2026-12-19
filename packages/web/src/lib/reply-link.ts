@@ -23,7 +23,8 @@
  *   renderer emits), never a navigation of the App.
  * - `file` — anything else that resolves to a Workspace-relative path. The href is
  *   percent-decoded first (the renderer encodes non-ASCII, so a CJK file name arrives as
- *   `%E4%B8%AD…`), its query and hash are dropped, and it is then normalized exactly as file
+ *   `%E4%B8%AD…`), its query and hash are dropped but for the lines they name (`#L42`, or `:42`
+ *   after the name), and it is then normalized exactly as file
  *   mentions in a reply are (`toWorkspaceRelative`): `./` and empty segments drop, an inner `..`
  *   pops, and an absolute path counts only when it lies inside the Session's Workspace.
  * - `none` — the rest: a `..` that climbs out of the Workspace, an absolute path outside it, a
@@ -35,15 +36,16 @@
  * Files panel on that path, and the panel's own state says the file is missing.
  */
 import type { MouseEvent } from "react";
+import type { LineRange } from "@prismshadow/penguin-ui";
 import type { AppRouteTest } from "./app-route";
-import { toWorkspaceRelative } from "./file-path";
+import { splitFileLines, toWorkspaceRelative } from "./file-path";
 import { menuLinkHref } from "./selection-menu";
 import { isPlainClick } from "./shortcuts/plain-click";
 
 export type ReplyLink =
   | { kind: "external" }
   | { kind: "anchor"; id: string }
-  | { kind: "file"; path: string }
+  | { kind: "file"; path: string; lines?: LineRange }
   | { kind: "route"; to: string }
   | { kind: "none" };
 
@@ -104,8 +106,11 @@ function stripQueryHash(href: string): string {
 function workspaceFile(href: string, workspace: string | null): ReplyLink {
   const decoded = decode(stripQueryHash(href));
   if (decoded === null) return NONE;
-  const path = toWorkspaceRelative(decoded, workspace);
-  return path === null ? NONE : { kind: "file", path };
+  const named = splitFileLines(decoded);
+  const path = toWorkspaceRelative(named.path, workspace);
+  if (path === null) return NONE;
+  const lines = splitFileLines(href).lines ?? named.lines;
+  return { kind: "file", path, ...(lines === undefined ? {} : { lines }) };
 }
 
 /**
@@ -160,7 +165,7 @@ export interface WorkspaceLinks {
    */
   isRoute?: AppRouteTest | null;
   /** Opens a Workspace-relative path in the conversation's Files panel; absent when the surface has no Files panel, and a file link then keeps a new tab. */
-  openFile?: (path: string) => void;
+  openFile?: (path: string, lines?: LineRange) => void;
   /** Navigates to an internal SPA route (any path `isRoute` answers, query and hash kept) through the app's Router. */
   openRoute: (to: string) => void;
   /**
@@ -235,7 +240,7 @@ export function replyLinkBehavior(href: string | undefined, links: WorkspaceLink
         ? {
             onClick: (event) => {
               event.preventDefault();
-              links.openFile!(link.path);
+              links.openFile!(link.path, link.lines);
             },
           }
         : NEW_TAB;

@@ -35,6 +35,12 @@ interface DiffViewerBase {
   highlight?: boolean | CodeHighlighter;
   /** The table's accessible name ("Changes to app.ts"). */
   label?: string;
+  /** Without the raw `@@` headers: a plain band between two hunks. */
+  plainHunks?: boolean;
+  /** Says that a last line has no line break, where that is all that changed in it. */
+  noNewline?: string;
+  /** Without its own border and corners, inside a frame that has them. */
+  bare?: boolean;
   className?: string;
 }
 
@@ -45,9 +51,11 @@ export type DiffViewerProps = DiffViewerBase &
         after: string;
         /** Unchanged lines kept around each change; 3 by default. */
         context?: number;
+        /** The texts are a piece of a file, whose place is not known: unified, no line numbers. */
+        excerpt?: boolean;
         patch?: never;
       }
-    | { patch: string; before?: never; after?: never; context?: never }
+    | { patch: string; before?: never; after?: never; context?: never; excerpt?: never }
   );
 
 /** The highlighted markup of each side, per line, for the model it was made from. */
@@ -59,8 +67,8 @@ interface SideMarkup {
 
 const ROW: Record<DiffLine["kind"], string> = {
   context: "",
-  add: "bg-[var(--ui-diff-add-bg)]",
-  del: "bg-[var(--ui-diff-del-bg)]",
+  add: "bg-[var(--wallpaper-diff-add,var(--ui-diff-add-bg))]",
+  del: "bg-[var(--wallpaper-diff-del,var(--ui-diff-del-bg))]",
 };
 const SIGN: Record<DiffLine["kind"], string> = { context: " ", add: "+", del: "-" };
 const NUMBER_CELL =
@@ -91,15 +99,35 @@ function sideOf(markup: SideMarkup | null, line: DiffLine) {
   return side?.[line.at];
 }
 
-/** One line's code: `<del>` / `<ins>` for a change, highlighted markup when there is some. */
-function LineCode({ line, markup }: { line: DiffLine; markup: SideMarkup | null }) {
+/**
+ * One line's code: `<del>` / `<ins>` for a change, highlighted markup when there is some, and how
+ * it ends where only that changed.
+ */
+function LineCode({
+  line,
+  markup,
+  noNewline,
+}: {
+  line: DiffLine;
+  markup: SideMarkup | null;
+  noNewline: string;
+}) {
   const html = sideOf(markup, line);
   const Tag = line.kind === "del" ? "del" : line.kind === "add" ? "ins" : "span";
-  return html === undefined ? (
-    <Tag>{plainWords(line.text, line.words)}</Tag>
-  ) : (
-    // `shiki` lets the dark palette rule reach the token spans inside.
-    <Tag className="shiki" dangerouslySetInnerHTML={html} />
+  return (
+    <>
+      {html === undefined ? (
+        <Tag>{plainWords(line.text, line.words)}</Tag>
+      ) : (
+        // `shiki` lets the dark palette rule reach the token spans inside.
+        <Tag className="shiki" dangerouslySetInnerHTML={html} />
+      )}
+      {line.end !== undefined && (
+        <span className="ms-2 inline-block select-none text-fg-subtle">
+          {line.end === "none" ? noNewline : line.end}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -111,9 +139,12 @@ export function DiffViewer(props: DiffViewerProps) {
     wrap = false,
     highlight = true,
     label,
+    plainHunks = false,
+    noNewline = "No newline at end of file",
+    bare = false,
     className = "",
   } = props;
-  const { before, after, patch, context } = props;
+  const { before, after, patch, context, excerpt = false } = props;
   const model = useMemo(
     () =>
       patch !== undefined ? parsePatch(patch) : diffTexts(before ?? "", after ?? "", context ?? 3),
@@ -154,17 +185,31 @@ export function DiffViewer(props: DiffViewerProps) {
   const current = highlighter !== null && markup?.model === model ? markup : null;
   const code = wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre";
 
-  const hunkRow = (header: string, span: number) => (
-    <tr className="bg-[var(--ui-diff-hunk-bg)] text-fg-muted">
-      <td colSpan={span} className="select-none px-3 py-1">
-        {header}
-      </td>
-    </tr>
-  );
+  const hunkRow = (h: number, span: number) => {
+    const hunk = model.hunks[h]!;
+    if (!plainHunks) {
+      return (
+        <tr className="bg-[var(--wallpaper-diff-hunk,var(--ui-diff-hunk-bg))] text-fg-muted">
+          <td colSpan={span} className="select-none px-3 py-1">
+            {hunk.header}
+          </td>
+        </tr>
+      );
+    }
+    // The line numbers say what is skipped; the band only keeps two places apart.
+    return h === 0 ? null : (
+      <tr aria-hidden className="bg-[var(--wallpaper-diff-hunk,var(--ui-diff-hunk-bg))]">
+        <td colSpan={span} className="h-2 p-0" />
+      </tr>
+    );
+  };
 
   return (
     <div
-      className={`code-diff overflow-hidden rounded-lg border border-[var(--ui-code-line)] bg-canvas ${className}`}
+      data-wallpaper-surface="canvas"
+      className={`code-diff overflow-hidden bg-canvas ${
+        bare ? "" : "rounded-lg border border-[var(--ui-code-line)]"
+      } ${className}`}
     >
       <div className="overflow-x-auto">
         <table
@@ -173,19 +218,24 @@ export function DiffViewer(props: DiffViewerProps) {
         >
           {model.hunks.map((hunk, h) => (
             <tbody key={h}>
-              {hunkRow(hunk.header, mode === "split" ? 6 : 4)}
+              {hunkRow(h, mode === "split" ? 6 : excerpt ? 2 : 4)}
               {mode === "split"
                 ? splitRows(hunk.lines).map((row, r) => (
                     <tr key={r}>
                       {[row.left, row.right].map((line, side) =>
                         line === null ? (
-                          <td key={side} colSpan={3} className="bg-surface-muted" />
+                          <td
+                            key={side}
+                            colSpan={3}
+                            className="bg-[var(--wallpaper-well-fill,var(--ui-surface-muted))]"
+                          />
                         ) : (
                           <SplitCells
                             key={side}
                             line={line}
                             number={side === 0 ? line.oldNo : line.newNo}
                             markup={current}
+                            noNewline={noNewline}
                             code={code}
                           />
                         ),
@@ -194,11 +244,15 @@ export function DiffViewer(props: DiffViewerProps) {
                   ))
                 : hunk.lines.map((line, l) => (
                     <tr key={l} data-kind={line.kind} className={ROW[line.kind]}>
-                      <td className={NUMBER_CELL}>{line.oldNo ?? ""}</td>
-                      <td className={NUMBER_CELL}>{line.newNo ?? ""}</td>
+                      {!excerpt && (
+                        <>
+                          <td className={NUMBER_CELL}>{line.oldNo ?? ""}</td>
+                          <td className={NUMBER_CELL}>{line.newNo ?? ""}</td>
+                        </>
+                      )}
                       <td className={SIGN_CELL}>{SIGN[line.kind]}</td>
                       <td className={`w-full pr-3 pl-1 ${code}`}>
-                        <LineCode line={line} markup={current} />
+                        <LineCode line={line} markup={current} noNewline={noNewline} />
                       </td>
                     </tr>
                   ))}
@@ -215,11 +269,13 @@ function SplitCells({
   line,
   number,
   markup,
+  noNewline,
   code,
 }: {
   line: DiffLine;
   number: number | null;
   markup: SideMarkup | null;
+  noNewline: string;
   code: string;
 }) {
   const wash = ROW[line.kind];
@@ -231,8 +287,8 @@ function SplitCells({
       <td data-kind={line.kind} className={`${SIGN_CELL} ${wash}`}>
         {SIGN[line.kind]}
       </td>
-      <td data-kind={line.kind} className={`w-1/2 pr-3 pl-1 ${code} ${wash}`}>
-        <LineCode line={line} markup={markup} />
+      <td data-kind={line.kind} className={`w-1/2 pr-3 pl-1 align-top ${code} ${wash}`}>
+        <LineCode line={line} markup={markup} noNewline={noNewline} />
       </td>
     </>
   );

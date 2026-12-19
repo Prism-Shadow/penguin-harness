@@ -599,6 +599,8 @@ export interface TaskStatsItem {
    * message is never rendered with its own separate footer (otherwise two copy buttons would appear in the same spot).
    */
   atMs?: number;
+  /** A moment inside this Task (milliseconds), replied to or not: the end of its last Request. */
+  endedAtMs?: number;
   /** Final assistant record of this completed Task; used by Session fork. */
   forkPosition?: TracePosition;
   /** True only when the final assistant segment and its Request completed normally. */
@@ -1356,6 +1358,7 @@ function finalizeOpenTask(model: StreamModel): void {
     ...(reply.readAloudText ? { readAloudText: reply.readAloudText } : {}),
     forkable: reply.completed,
     ...(reply.atMs !== undefined ? { atMs: reply.atMs } : {}),
+    endedAtMs: endMs,
     ...(reply.tracePosition !== undefined ? { forkPosition: reply.tracePosition } : {}),
     ...(memoryChanges.length > 0 ? { memoryChanges } : {}),
     ...(model.taskModel ? { model: model.taskModel } : {}),

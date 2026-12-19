@@ -2210,7 +2210,7 @@ describe("messaging binding routes and bridge", () => {
 
   // —— Outbound files ————————————————————————————————————————————————————————
   // When a run ends, the files its reply MENTIONED follow the text into the chat — the Web
-  // App's file card rule, applied to the chat: inline-code paths that resolve inside the
+  // App's rule for file names, applied to the chat: paths that resolve inside the
   // Workspace and actually exist. Containment and existence come from the same service the
   // Files panel reads through, so an escape is refused there, not by a second copy of the
   // rules living in the bridge.

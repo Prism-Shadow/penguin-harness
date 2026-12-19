@@ -5355,13 +5355,11 @@ export const zh = {
     },
     statsLabel: "统计信息",
     removeImage: "移除图片",
-    /** File summary card at the end of a message (Codex-style): title, inline preview action, and collapsed row. */
     filesInMessage: (n: number) => `${n} 个文件`,
     imagesInMessage: (n: number) => `${n} 张图片`,
-    openPreview: "点击预览",
     showMoreFiles: (n: number) => `显示其余 ${n} 个文件`,
     showLess: "收起",
-    /** Memory-change card below the file summary and the Memory side panel: titles, scope/op tooltips, collapsed row. */
+    /** Memory-change card below the edited files and the Memory side panel: titles, scope/op tooltips, collapsed row. */
     memoryChangesTitle: (n: number) => `${n} 条记忆更新`,
     memoryScopeWorkspace: (key: string) => `工作区记忆（${key}）`,
     memoryOpWrite: "写入",
@@ -6219,6 +6217,31 @@ export const zh = {
     subagentGone: "该子会话已不存在，无法恢复",
   },
 
+  changes: {
+    title: "改动",
+    files: (n: number): string => `${n} 个文件`,
+    changed: (n: number): string => `编辑了 ${n} 个文件`,
+    view: "查看改动",
+    scope: (shown: string): string => `看哪一轮的改动，当前是${shown}`,
+    turn: (n: number): string => `第 ${n} 轮`,
+    wholeSession: "整个会话",
+    uncommitted: "未提交的改动",
+    openAll: "全部展开",
+    foldAll: "全部收起",
+    split: "左右对照",
+    added: "新增",
+    modified: "修改",
+    deleted: "删除",
+    renamed: "改名",
+    empty: "这个文件是空的。",
+    binary: "这不是文本文件，无法逐行对比。",
+    modeOnly: "只改了文件权限。",
+    noNewline: "末尾没有换行",
+    tooLarge: "改动太多，没有全部逐行显示。",
+    loading: "正在读取改动",
+    none: "还没有改动",
+    allCommitted: "没有未提交的改动",
+  },
   files: {
     title: "文件",
     upload: "上传",
@@ -6647,7 +6670,6 @@ export const zh = {
     pathCapsule: {
       hint: (path: string): string => `${path}\n点击复制完整路径`,
       copy: (path: string): string => `复制路径 ${path}`,
-      openHint: (path: string): string => `${path}\n点击预览`,
       open: (path: string): string => `预览 ${path}`,
     },
     /** The preview a cited file opens in, beside a channel or in a conversation's dock. */
@@ -7315,6 +7337,7 @@ export const zh = {
     noDefaultModel: "该 Project 还没有默认模型，请先在模型库的「默认模型设置」中设置",
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {
+      too_many_changes: "改动太多，这里显示不下。请用 git 查看。",
       invalid_credentials: "用户名或密码错误。",
       too_many_attempts: "登录失败次数过多，请稍后重试。",
       password_mismatch: "当前密码不正确。",

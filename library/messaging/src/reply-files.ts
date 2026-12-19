@@ -8,13 +8,13 @@
  * separately (WorkspaceFilesService), and that check is what makes a loose extraction safe:
  * a token that is not a real file in this Workspace costs nothing to have considered.
  *
- * ## Why this is looser than the Web App's file card
+ * ## Why this is looser than the Web App's file names
  *
- * The card (`packages/web/src/features/chat/message-files-card.tsx`) reads inline-code
- * spans only, and that was this module's first rule too. It does not survive contact with
- * a chat: a model that writes "已经把图表保存为 chart.png" or "Saved it at
+ * The Web App (`library/workspace/src/web/workspace-code.tsx`) opens the files named in
+ * inline-code spans only, and that was this module's first rule too. It does not survive
+ * contact with a chat: a model that writes "已经把图表保存为 chart.png" or "Saved it at
  * /ws/out/chart.png" names the file perfectly clearly and matched nothing, so the feature
- * produced nothing at all for most real replies. The card can afford the strict rule
+ * produced nothing at all for most real replies. The Web App can afford the strict rule
  * because it decorates Markdown that is already rendered — a path it misses is simply not
  * clickable, and the file is still one click away in the Files panel. Here the extraction
  * IS the feature: what it misses never reaches the user.
@@ -26,9 +26,9 @@
  * out loud.
  */
 /**
- * Extensions that make a token look like a file path. The card's list verbatim: it is
- * broad on purpose (an Agent writes reports, data and code), and the existence check
- * behind it is what keeps a false positive harmless.
+ * Extensions that make a token look like a file path. Broad on purpose (an Agent
+ * writes reports, data and code): the existence check behind it is what keeps a false
+ * positive harmless.
  */
 const KNOWN_EXTENSIONS = new Set([
   // Text / code
@@ -124,8 +124,7 @@ const MAX_CANDIDATES = 50;
 
 /**
  * Whether one token looks like a file path: no whitespace, no URL scheme, ends in a known
- * extension. Heuristic, not exhaustive — the card's test, unchanged; what changed around it
- * is which tokens are offered to it.
+ * extension. Heuristic, not exhaustive.
  */
 function isFilePathLike(text: string): boolean {
   const s = text.trim();

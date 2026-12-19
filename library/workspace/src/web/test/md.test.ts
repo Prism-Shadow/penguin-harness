@@ -5,19 +5,19 @@
  *   relative or #anchor — opens in a new tab: target="_blank" + rel="noreferrer";
  * - inside one (WorkspaceLinksProvider, library/workspace/src/web/workspace-links.tsx, as MessageStream
  *   renders it) only an external link does:
- *   a link to a Workspace file, an #anchor and a relative href with nowhere to go render without
- *   a target, because a relative href resolves against the SPA's own route. What their clicks do
- *   is covered in reply-link.test.ts — static markup carries no handlers;
+ *   an #anchor and a relative href with nowhere to go render without a target, because a relative
+ *   href resolves against the SPA's own route. A link to a Workspace file is no link but a button
+ *   named for the file it opens, except around a picture, which stays a link in place;
  * - fenced code still routes through the module-scope pre override into CodeBlock (its chrome
  *   renders; Shiki only loads in an effect, which static markup never runs).
  */
-import { describe, expect, it, vi } from "vitest";
-import { createElement, type MouseEvent } from "react";
+import { describe, expect, it } from "vitest";
+import { createElement } from "react";
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { Md } from "@prismshadow/penguin-ui";
 import { WorkspaceLinksProvider } from "@prismshadow/penguin-library-workspace/web/workspace-links";
-import { replyLinkBehavior, resolveReplyLink } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
 
 const render = (text: string, streaming = false) =>
   renderToStaticMarkup(createElement(Md, { text, streaming }));
@@ -106,31 +106,24 @@ describe("Md links", () => {
 });
 
 describe("Md links inside a conversation", () => {
-  it("a reply's relative link to a Workspace file renders in place, and its click opens the file", () => {
-    // The reported reply, verbatim.
-    const html = renderInConversation(
-      "已创建： [pelican-bike.html](pelican-bike.html)\n\n用浏览器打开即可观看：",
-    );
-    const tags = anchors(html);
-    expect(tags).toHaveLength(1);
-    expect(hrefOf(tags[0])).toBe("pelican-bike.html");
-    expectInPlace(tags[0]);
-    // Static markup drops handlers, so the click goes through the behaviour MdLink spreads onto
-    // this anchor, fed the href the renderer actually produced.
-    const openFile = vi.fn();
-    const preventDefault = vi.fn();
-    replyLinkBehavior(hrefOf(tags[0]), { workspace: WS, openFile, openRoute: vi.fn() }).onClick!({
-      preventDefault,
-    } as unknown as MouseEvent<HTMLAnchorElement>);
-    expect(preventDefault).toHaveBeenCalledOnce();
-    expect(openFile).toHaveBeenCalledExactlyOnceWith("pelican-bike.html");
+  it("a link to a Workspace file is a button naming the file, its name decoded", () => {
+    for (const [text, path] of [
+      ["已创建： [看看](pelican-bike.html)\n\n用浏览器打开即可观看：", "pelican-bike.html"],
+      ["[看看](./鹈鹕.html)", "鹈鹕.html"],
+    ] as const) {
+      for (const streaming of [true, false]) {
+        const html = renderInConversation(text, streaming);
+        expect(anchors(html)).toEqual([]);
+        expect(html).toContain(`aria-label="${S.company.pathCapsule.open(path)}"`);
+        expect(html).toContain("看看");
+      }
+    }
   });
 
-  it("a CJK file name reaches the adapter percent-encoded and still resolves to the name on disk", () => {
-    const tags = anchors(renderInConversation("[预览](./鹈鹕.html)"));
+  it("a picture linking to a Workspace file stays a link in place", () => {
+    const tags = anchors(renderInConversation("[![chart](https://example.com/c.png)](c.html)"));
     expect(tags).toHaveLength(1);
     expectInPlace(tags[0]);
-    expect(resolveReplyLink(hrefOf(tags[0]), WS)).toEqual({ kind: "file", path: "鹈鹕.html" });
   });
 
   it("external links, bare URLs included, still open in a new tab", () => {
@@ -160,14 +153,6 @@ describe("Md links inside a conversation", () => {
     for (const tag of tags) {
       expect(hrefOf(tag)).toBe("");
       expectInPlace(tag);
-    }
-  });
-
-  it("applies in both streaming and settled component maps", () => {
-    for (const streaming of [true, false]) {
-      const tags = anchors(renderInConversation("[x](report.md)", streaming));
-      expect(tags).toHaveLength(1);
-      expectInPlace(tags[0]);
     }
   });
 

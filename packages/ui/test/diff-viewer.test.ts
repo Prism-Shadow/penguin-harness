@@ -191,6 +191,28 @@ describe("a patch", () => {
     expect(hunks[0]!.lines[1]!.words).toEqual([[12, 14]]);
   });
 
+  it("marks how a line ends where its pair reads the same, and nowhere else", () => {
+    const ends = (patch: string) =>
+      parsePatch(patch).hunks[0]!.lines.map((line) => [line.text, line.end]);
+    expect(ends("@@ -1,2 +1,2 @@\n-a\r\n-b\r\n+a\n+c\r\n")).toEqual([
+      ["a", "CRLF"],
+      ["b", undefined],
+      ["a", "LF"],
+      ["c", undefined],
+    ]);
+    const last = "@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+b\n";
+    expect(ends(last)).toEqual([
+      ["a", undefined],
+      ["b", "none"],
+      ["b", undefined],
+    ]);
+    const added = last.replace(
+      "-b\n\\ No newline at end of file\n+b\n",
+      "-b\n+b\n\\ No newline at end of file\n",
+    );
+    expect(ends(added).at(-1)).toEqual(["b", "none"]);
+  });
+
   it("pairs removed and added runs side by side, the shorter padded", () => {
     const rows = splitRows(parsePatch(PATCH).hunks[0]!.lines);
     expect(rows.map((row) => [row.left?.kind ?? null, row.right?.kind ?? null])).toEqual([
@@ -240,8 +262,8 @@ describe("DiffViewer", () => {
     expect(html).toContain(
       `<ins>const total = price * <span class="${DIFF_WORD_CLASS}">quantity</span>;</ins>`,
     );
-    expect(html).toMatch(/<tr data-kind="del" class="bg-\[var\(--ui-diff-del-bg\)\]">/);
-    expect(html).toMatch(/<tr data-kind="add" class="bg-\[var\(--ui-diff-add-bg\)\]">/);
+    expect(html).toMatch(/<tr data-kind="del" class="bg-[^"]*--ui-diff-del-bg/);
+    expect(html).toMatch(/<tr data-kind="add" class="bg-[^"]*--ui-diff-add-bg/);
     expect(html).toMatch(/<tr data-kind="context"/);
   });
 
@@ -265,6 +287,27 @@ describe("DiffViewer", () => {
     expect(html).toContain("@@ -1 +1 @@");
     expect(html).toContain("<del>old</del>");
     expect(html).toContain("<ins>new</ins>");
+  });
+
+  it("keeps plain hunks apart with a band, and puts none above the first", () => {
+    const html = renderStatic(
+      createElement(DiffViewer, {
+        patch: "@@ -5,2 +5,2 @@\n a\n-b\n+c\n@@ -20,1 +20,2 @@\n d\n+e\n",
+        plainHunks: true,
+      }),
+    );
+    expect(html.match(/<tr aria-hidden/g)).toHaveLength(1);
+    expect(html.indexOf("<tr aria-hidden")).toBeGreaterThan(html.indexOf("<ins>c</ins>"));
+    expect(html).not.toContain("@@");
+  });
+
+  it("leaves a piece of a file without line numbers", () => {
+    const cells = (excerpt: boolean) =>
+      renderStatic(createElement(DiffViewer, { before: BEFORE, after: AFTER, excerpt })).match(
+        /<td[^>]*>\d+<\/td>/g,
+      );
+    expect(cells(false)).not.toBeNull();
+    expect(cells(true)).toBeNull();
   });
 
   it("draws on the code-diff hook", () => {

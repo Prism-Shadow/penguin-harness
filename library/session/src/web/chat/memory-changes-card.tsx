@@ -1,5 +1,5 @@
 /**
- * Memory-change summary card, rendered right below the file-summary card at the end of a
+ * Memory-change summary card, rendered right below the card of edited files at the end of a
  * root Task (the same card, the UI package's ChangesCard): one row per memory file the Task
  * changed through the structured file tools — a topic, or a file a topic keeps in its folder,
  * shown by its path right under that topic when both changed — derived by the stream model

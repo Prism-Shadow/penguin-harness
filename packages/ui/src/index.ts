@@ -33,6 +33,7 @@ export * from "./components/icons/app-tile-icon/app-art-palette";
 export * from "./components/icons/app-tile-icon/mark-tile";
 export * from "./components/icons/app-tile-icon/app-art-svg";
 export * from "./components/icons/app-tile-icon/app-art-registry";
+export * from "./components/icons/file-type-icon/file-type-icon";
 export * from "./components/icons/logos/provider-logo";
 export * from "./components/icons/logos/penguin-logo";
 export * from "./components/icons/avatars/avatar";
@@ -170,6 +171,8 @@ export * from "./components/content/typography/typography";
 export * from "./components/content/clamped-text/clamped-text";
 export * from "./components/content/linked-text/linked-text";
 export * from "./components/content/diff-viewer/diff-viewer";
+export * from "./components/content/diff-viewer/file-diff";
+export * from "./components/content/file-capsule/file-capsule";
 
 export * from "./a2ui";
 

@@ -788,7 +788,7 @@ All paths below are under `/api/projects/:projectId/organizations`. While the se
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET / POST | `/` | Lists organizations / creates one |
+| GET / POST | `/` | Lists organizations, each with the absolute path `<app_data_dir>` stands for (`appDataDir`) / creates one |
 | GET / PATCH / DELETE | `/:orgId` | The organization's overview / changes its settings / deletes it (owner only) |
 | GET | `/:orgId/chart` | The employee tree, with each employee's live state, desk and spend for the period, and the organization's budget warning and pause ratios |
 | POST | `/:orgId/employees` | Hires an employee: an existing agent or a new one |
@@ -1145,6 +1145,9 @@ There are two ways to change model. The in-session switch is `POST /switch-model
 | DELETE | `/files/content?path=&ifVersion=` | Deletes one file → 204 |
 | POST | `/files/reveal?path=` | Shows the file in the machine's own file manager → 204 |
 | GET | `/files/search?q=` | Searches the whole Workspace by entry name |
+| GET | `/task-changes` | Lists the Tasks that edited files, with each file's added and removed lines |
+| GET | `/changes?task=` | Reads those edits line by line: one Task's, or the whole Session's combined |
+| GET | `/uncommitted-changes` | Reads what git has not committed in the Workspace, new files included; `files` is `null` outside a git repository |
 | GET | `/scratchpad/:fileName` | Reads a scratch file of the Session, such as an input image or file attachment |
 
 - `GET /files/preview-redirect` backs **Open in new tab** and the rendered HTML view of the **Files** panel; see [Preview on a separate origin](#preview-on-a-separate-origin).

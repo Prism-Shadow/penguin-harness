@@ -21,6 +21,7 @@
  * Session to allow everything would otherwise wonder why this one call stopped.
  */
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
 import { Button } from "../../actions/button/button";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
@@ -69,8 +70,9 @@ export function ApprovalButtons({
 export interface ApprovalRequest {
   /** The one-line argument preview: the command, the file path, or the raw arguments. */
   preview: string;
-  /** A file tool's decoded payload (the rewrite it will make), shown in full; null for others. */
-  payload?: string | null;
+  /** A file tool's decoded payload (the rewrite it will make), shown in full, as text or drawn;
+   *  null for others. */
+  payload?: ReactNode;
   /** Why the call asks when the person's approval mode would not have: the line, and its hover explanation. */
   reason?: { text: string; hint?: string };
   onDecide: (decision: ApprovalChoice) => Promise<void>;
@@ -110,7 +112,9 @@ export function ApprovalBlock({
           {preview}
         </span>
       </div>
-      {payload !== undefined && payload !== null && (
+      {typeof payload !== "string" ? (
+        payload
+      ) : (
         <pre className="mb-2 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-md bg-surface/70 px-2 py-1.5 text-xs leading-5 text-fg">
           {payload}
         </pre>

@@ -40,8 +40,8 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, ReconnectItem } from "@prismshadow/penguin-web/internal";
 
-import { MessageFilesCard } from "./message-files-card";
 import { MemoryChangesCard } from "./memory-changes-card";
+import { taskAt, TaskChangesCard } from "./task-changes-card";
 import { fatalFailure, ladderFailure, llmErrorNotice, requestNotice } from "./request-notice";
 import { SessionThinking } from "./thinking-block";
 import { SessionToolCall } from "./tool-call-card";
@@ -482,22 +482,9 @@ export function MessageItem({
       // footer, and rendering both would pop up two copy buttons in the same spot. The stats
       // line's copy grabs **all** of this turn's assistant text (see collectTaskAssistant),
       // which is more useful than copying segment by segment.
-      // The body (Markdown, caret, the theme's reveal) is AssistantText; a nested reply's files
-      // card follows the text once it is fully revealed. How the Request ended is not the
-      // text's to say: the retry line, error banner or stop marker that follows says it.
-      return (
-        <AssistantText text={item.text} streaming={item.streaming}>
-          {/* Nested models don't produce task_stats, so preserve their existing message-level file summaries. The root conversation renders one aggregated card from task_stats instead. */}
-          {ctx.origin.length > 0 && !item.streaming && ctx.onOpenFile && ctx.statFiles && (
-            <MessageFilesCard
-              text={item.text}
-              workspace={ctx.workspace ?? null}
-              statFiles={ctx.statFiles}
-              onOpenFile={ctx.onOpenFile}
-            />
-          )}
-        </AssistantText>
-      );
+      // The body (Markdown, caret, the theme's reveal) is AssistantText. How the Request ended is
+      // not the text's to say: the retry line, error banner or stop marker that follows says it.
+      return <AssistantText text={item.text} streaming={item.streaming} />;
     case "thinking":
       return <SessionThinking item={item} />;
     case "tool_call":
@@ -583,24 +570,14 @@ export function MessageItem({
     }
     case "mcp_connect":
       return <McpConnectBanner item={item} />;
-    case "task_stats":
+    case "task_stats": {
+      const changed =
+        ctx.origin.length === 0 && ctx.onOpenChanges
+          ? taskAt(ctx.taskChanges, item.endedAtMs)
+          : undefined;
       return (
         <>
-          {/* Root-session file references are a Task-level summary: task_stats is emitted only after the Task closes, and assistantText aggregates every assistant segment in that Task. */}
-          {ctx.origin.length === 0 &&
-            ctx.onOpenFile &&
-            ctx.statFiles &&
-            item.assistantText.trim() !== "" && (
-              <MessageFilesCard
-                text={item.assistantText}
-                workspace={ctx.workspace ?? null}
-                statFiles={ctx.statFiles}
-                onOpenFile={ctx.onOpenFile}
-              />
-            )}
-          {/* Memory changes sit below the file list: same Task-level summary, but sourced from
-              the structured tool record (stream model) rather than the reply text, so it also
-              renders when the reply never named the files. */}
+          {changed !== undefined && <TaskChangesCard task={changed} onOpen={ctx.onOpenChanges!} />}
           {ctx.origin.length === 0 && item.memoryChanges !== undefined && (
             <MemoryChangesCard
               rows={item.memoryChanges}
@@ -622,5 +599,6 @@ export function MessageItem({
           />
         </>
       );
+    }
   }
 }

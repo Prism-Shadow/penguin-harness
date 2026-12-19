@@ -4,7 +4,13 @@
  * and the directory-browser navigation join (joinWorkspacePath).
  */
 import { describe, expect, it } from "vitest";
-import { isFilePathLike, joinWorkspacePath, toWorkspaceRelative } from "../src/lib/file-path";
+import {
+  isFilePathLike,
+  joinWorkspacePath,
+  splitFileLines,
+  toWorkspaceRelative,
+  workspaceFilePath,
+} from "../src/lib/file-path";
 
 describe("isFilePathLike", () => {
   it("relative path + image extension → match", () => {
@@ -21,6 +27,12 @@ describe("isFilePathLike", () => {
 
   it("surrounding whitespace is trimmed and does not affect matching", () => {
     expect(isFilePathLike("  ./agentmind-architecture-minimal.png  ")).toBe(true);
+  });
+
+  it("a file that goes by its whole name → match, in a folder too", () => {
+    expect(isFilePathLike("Dockerfile")).toBe(true);
+    expect(isFilePathLike("docker/Dockerfile")).toBe(true);
+    expect(isFilePathLike(".gitignore")).toBe(true);
   });
 
   it("bare word (no extension) → no match", () => {
@@ -156,5 +168,31 @@ describe("joinWorkspacePath", () => {
     // …whereas joining against the advanced path state — the old behavior — compounds the
     // segment into a directory that does not exist ("home/home", then "home/home/home", …).
     expect(joinWorkspacePath(pathStateAfterFirstClick, "home")).toBe("home/home");
+  });
+});
+
+describe("splitFileLines", () => {
+  it.each([
+    ["src/app.ts:42", "src/app.ts", { from: 42, to: 42 }],
+    ["src/app.ts:42:7", "src/app.ts", { from: 42, to: 42 }],
+    ["src/app.ts:42-50", "src/app.ts", { from: 42, to: 50 }],
+    ["src/app.ts:50-42", "src/app.ts", { from: 50, to: 50 }],
+    ["src/app.ts#L42", "src/app.ts", { from: 42, to: 42 }],
+    ["src/app.ts#L42-L50", "src/app.ts", { from: 42, to: 50 }],
+    ["src/app.ts#L42-50", "src/app.ts", { from: 42, to: 50 }],
+    ["notes.md#plan", "notes.md#plan", undefined],
+    ["src/app.ts:0", "src/app.ts", { from: 1, to: 1 }],
+    ["src/app.ts", "src/app.ts", undefined],
+    ["C:/work/app.ts", "C:/work/app.ts", undefined],
+  ])("reads %s", (text, path, lines) => {
+    expect(splitFileLines(text)).toEqual(lines === undefined ? { path } : { path, lines });
+  });
+});
+
+describe("workspaceFilePath", () => {
+  it("spells the whole path the way the Workspace is spelled", () => {
+    expect(workspaceFilePath("/home/ada/app/", "src/a.ts")).toBe("/home/ada/app/src/a.ts");
+    expect(workspaceFilePath("C:\\work\\app", "src/a.ts")).toBe("C:\\work\\app\\src\\a.ts");
+    expect(workspaceFilePath(null, "src/a.ts")).toBe("src/a.ts");
   });
 });

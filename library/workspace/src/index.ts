@@ -28,6 +28,12 @@ export type {
   WorkspaceSearchResponse,
   FilesStatRequest,
   FilesStatResponse,
+  ChangedFile,
+  SessionChangesResponse,
+  SessionTaskChangesResponse,
+  TaskChanges,
+  UncommittedChangesResponse,
+  WorkspaceChange,
 } from "./types.js";
 export { TEMP_WORKSPACE_GROUP, isTempWorkspace, matchesWorkspaceGroup } from "./workspace-group.js";
 export { assertWorkspaceAllowed } from "./workspace-guard.js";

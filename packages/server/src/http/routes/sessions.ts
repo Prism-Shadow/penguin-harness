@@ -47,6 +47,9 @@ import type {
   GoalResponse,
   GoalStateView,
   RecalledMessageResponse,
+  SessionChangesResponse,
+  SessionTaskChangesResponse,
+  UncommittedChangesResponse,
   SessionBatchResult,
   SessionContextResponse,
   SessionCreateResponse,
@@ -196,6 +199,8 @@ import {
   registerWorkspaceFileRoutes,
   workspaceFilesRoutes,
 } from "@prismshadow/penguin-library-workspace/workspace-files-routes";
+import { readUncommittedChanges } from "@prismshadow/penguin-library-workspace/git-changes";
+import { listTaskChanges, readChanges } from "@prismshadow/penguin-library-workspace/task-changes";
 import { archivedSessionsRoutes } from "./archived-sessions.js";
 import { uploadsRoutes } from "./uploads.js";
 import { ArchivedSessionsService } from "@prismshadow/penguin-library-session/archived-sessions-service";
@@ -1808,7 +1813,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     return c.redirect(`${target.origin}/preview/${token}/${encoded}`, 302);
   });
 
-  // Bulk existence check (message file cards list only files that actually exist):
+  // Bulk existence check (a file name in a reply opens only a file that is there):
   // path-confinement resolution shares the same logic as files/content
   // (WorkspaceFilesService.statExisting reuses resolveRead); out-of-bounds or
   // resolution failures count as not-existing, always 200 — existence itself is the
@@ -1828,6 +1833,28 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     }
     const existing = await deps.workspaceFiles.statExisting(row.workspace, paths as string[]);
     return c.json({ existing } satisfies FilesStatResponse);
+  });
+
+  const recordsOf = (row: SessionRow) =>
+    deps.traceService.readMessages(row.projectId, row.agentId, row.sessionId, { capped: false });
+
+  // The files each Task changed (the card under a reply).
+  app.get("/:sessionId/task-changes", async (c) => {
+    const row = resolveSession(c);
+    const tasks = listTaskChanges(await recordsOf(row), row.workspace);
+    return c.json({ tasks } satisfies SessionTaskChangesResponse);
+  });
+
+  // The changes themselves, of one Task or of them all (the Changes panel).
+  app.get("/:sessionId/changes", async (c) => {
+    const row = resolveSession(c);
+    const files = readChanges(await recordsOf(row), row.workspace, c.req.query("task"));
+    return c.json({ files } satisfies SessionChangesResponse);
+  });
+
+  app.get("/:sessionId/uncommitted-changes", async (c) => {
+    const files = await readUncommittedChanges(resolveSession(c).workspace);
+    return c.json({ files } satisfies UncommittedChangesResponse);
   });
 
   /**

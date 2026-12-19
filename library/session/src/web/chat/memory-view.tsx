@@ -101,7 +101,7 @@ export function ChatMemoryView({
   // ---- navigation (memory-nav.ts): entry routing + back ----
   const [mode, setMode] = useState<MemoryNavMode>({ kind: "list" });
   // Landing on a located memory just shows its content — no highlight, no transient tint —
-  // the same arrival the file-summary card's rows give (they only preview the file).
+  // the same arrival a file name in a reply gives (it only previews the file).
   useEffect(() => {
     if (request === null) return;
     setMode(memoryNavForRequest(request));

@@ -36,6 +36,8 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     addSession,
     models,
     openWorkspaceFile,
+    openChanges,
+    taskChanges,
     setMemoryRequest,
     setSubagentFocus,
     setSubagentTaskScope,
@@ -178,6 +180,8 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     ...(deletedMemoryKeys !== undefined ? { deletedMemoryKeys } : {}),
     workspace: selected?.workspace ?? null,
     statFiles,
+    ...(taskChanges !== null ? { taskChanges } : {}),
+    onOpenChanges: openChanges,
     onFork,
     a2uiActions,
   };

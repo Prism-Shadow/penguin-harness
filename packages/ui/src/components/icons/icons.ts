@@ -407,6 +407,8 @@ export const ICONS = {
   chevronUp: "M6 15l6-6 6 6",
   /** Two chevrons closing on each other across the middle (lucide chevrons-down-up). */
   chevronsDownUp: "M7 20l5-5 5 5M7 4l5 5 5-5",
+  /** The mirror: two chevrons opening away from each other (lucide chevrons-up-down). */
+  chevronsUpDown: "M7 15l5 5 5-5M7 9l5-5 5 5",
   /**
    * A chevron pointing left at an upright bar on the left edge: fold a column away against that
    * edge — the sidebar collapsing to its rail.
@@ -439,6 +441,8 @@ export const ICONS = {
   panelRight: "M4 5h16v14H4zM14 5v14",
   /** A window with a left pane: the mirror of `panelRight`. */
   panelLeft: "M4 5h16v14H4zM10 5v14",
+  /** Two panes side by side: a text beside its other version. */
+  columns: "M4 5h16v14H4zM12 5v14",
   /** A rounded window with a left pane, and two lines of text in the space beside it. */
   panelLeftText:
     "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm4 0v16M12 9h5m-5 4h5",
@@ -451,6 +455,17 @@ export const ICONS = {
    * among the window controls.
    */
   square: "M6 6h12v12H6z",
+  /** What a change did to a file, in a rounded square: a plus, it is new. */
+  diffAdded:
+    "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM12 8v8M8 12h8",
+  /** A dot: its content changed. */
+  diffModified:
+    "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM12 12h.01",
+  /** A minus: it is gone. */
+  diffRemoved: "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 12h8",
+  /** An arrow: it has another name. */
+  diffRenamed:
+    "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 12h8M13 9l3 3-3 3",
   /**
    * A smaller square in front of a second one, offset up and to the right, whose hidden edges
    * are not drawn: a window to be brought back to its own size, the restore button.

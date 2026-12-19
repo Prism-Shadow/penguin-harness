@@ -16,9 +16,19 @@
  */
 import { useMemo, type ReactNode } from "react";
 
-import { ProseLinksProvider, type ProseLinkResolver } from "@prismshadow/penguin-ui";
+import {
+  ProseLinksProvider,
+  type LineRange,
+  type ProseLinkResolver,
+} from "@prismshadow/penguin-ui";
 
-import { replyLinkBehavior, useAppRouteTest } from "@prismshadow/penguin-web/internal";
+import {
+  replyLinkBehavior,
+  resolveReplyLink,
+  S,
+  useAppRouteTest,
+  workspaceFilePath,
+} from "@prismshadow/penguin-web/internal";
 
 /** The page's origin in a browser; absent elsewhere (tests), where no host-bearing URL is claimed. */
 const pageOrigin: string | null = typeof location === "undefined" ? null : location.origin;
@@ -31,7 +41,7 @@ export function WorkspaceLinksProvider({
   children,
 }: {
   workspace: string | null;
-  onOpenFile: ((path: string) => void) | undefined;
+  onOpenFile: ((path: string, lines?: LineRange) => void) | undefined;
   /** Offered a plain click on a web link; true when it opened the link (see lib/reply-link.ts). */
   onOpenWeb?: (href: string) => boolean;
   navigate: (to: string) => void;
@@ -39,8 +49,8 @@ export function WorkspaceLinksProvider({
 }) {
   const isRoute = useAppRouteTest();
   const resolve = useMemo<ProseLinkResolver | null>(
-    () => (href) =>
-      replyLinkBehavior(href, {
+    () => (href) => {
+      const behavior = replyLinkBehavior(href, {
         workspace,
         // A URL carrying its own host is a route only on exactly this origin, so another
         // deployment on this machine (another port on localhost) keeps its own new tab.
@@ -49,7 +59,22 @@ export function WorkspaceLinksProvider({
         openFile: onOpenFile,
         openRoute: navigate,
         ...(onOpenWeb === undefined ? {} : { openWeb: onOpenWeb }),
-      }),
+      });
+      const link = resolveReplyLink(href, workspace, pageOrigin, isRoute);
+      if (onOpenFile === undefined || link.kind !== "file") return behavior;
+      const { path, lines } = link;
+      const { from, to } = lines ?? {};
+      const place = from === undefined ? "" : to === from ? `:${from}` : `:${from}-${to}`;
+      return {
+        ...behavior,
+        file: {
+          path,
+          hint: workspaceFilePath(workspace, path),
+          label: S.company.pathCapsule.open(path + place),
+          open: () => onOpenFile(path, lines),
+        },
+      };
+    },
     [workspace, onOpenFile, onOpenWeb, navigate, isRoute],
   );
   return <ProseLinksProvider resolve={resolve}>{children}</ProseLinksProvider>;

@@ -351,7 +351,7 @@ describe("replyFileMentions", () => {
       .filter((rel) => rel !== null);
 
   // The regression that matters: this rule used to read inline-code spans only, which is
-  // what the Web App's file card does. Applied to a chat it delivered almost nothing — a
+  // what the Web App does. Applied to a chat it delivered almost nothing — a
   // model that writes a filename in a sentence, which is most of them, named no file at
   // all. Each line below is a way a reply really does hand a file over.
   it("finds a mentioned path however the reply happens to phrase it", () => {

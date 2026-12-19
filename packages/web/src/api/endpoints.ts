@@ -59,6 +59,9 @@ import type {
   FilesStatRequest,
   FilesStatResponse,
   FilesWriteRequest,
+  SessionChangesResponse,
+  SessionTaskChangesResponse,
+  UncommittedChangesResponse,
   GoalResponse,
   InstallResponse,
   MachinesResponse,
@@ -2104,12 +2107,26 @@ export const revealWorkspaceDirFile = (dir: WorkspaceDir, path: string) =>
     server: dir.machineId,
   });
 
-/** Batch file-existence check (message file cards): both out-of-bounds and missing paths simply don't appear in `existing`; always returns 200. */
+/** Batch file-existence check (the file names in a reply): both out-of-bounds and missing paths simply don't appear in `existing`; always returns 200. */
 export const statSessionFiles = (sessionId: string, paths: string[]) =>
   apiFetch<FilesStatResponse>(`/api/sessions/${sessionId}/files/stat`, {
     method: "POST",
     body: { paths } satisfies FilesStatRequest,
   });
+
+/** What the editing tools changed, line by line: in one Task, or in the whole Session. */
+export const getSessionChanges = (sessionId: string, task?: string) =>
+  apiFetch<SessionChangesResponse>(
+    `/api/sessions/${sessionId}/changes${task === undefined ? "" : `?task=${encodeURIComponent(task)}`}`,
+  );
+
+/** The files each Task of the Session changed. */
+export const getSessionTaskChanges = (sessionId: string) =>
+  apiFetch<SessionTaskChangesResponse>(`/api/sessions/${sessionId}/task-changes`);
+
+/** What git has not committed in the Session's Workspace; null outside a git repository. */
+export const getUncommittedChanges = (sessionId: string) =>
+  apiFetch<UncommittedChangesResponse>(`/api/sessions/${sessionId}/uncommitted-changes`);
 
 // Scheduled tasks ----------------------------------------------------------------------
 

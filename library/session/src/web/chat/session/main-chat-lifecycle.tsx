@@ -20,7 +20,7 @@ import {
 import { handOverSession } from "../session-handover";
 import { readSessionUsage } from "./session-usage-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
+import type { SessionInfo, SessionStatus, TaskChanges } from "@prismshadow/penguin-server/api";
 import { toastSuccess } from "@prismshadow/penguin-ui";
 
 import { latestTaskHasSubagent, taskStartCount } from "../agent-topology";
@@ -553,6 +553,25 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     }
   }, [stream.taskState, selectedSessionId, projectId, reloadSessions, reloadAgents]);
 
+  /** What each Task changed, read again when one settles; kept on screen meanwhile. */
+  const [taskChanges, setTaskChanges] = useState<{ of: string; tasks: TaskChanges[] } | null>(null);
+  useEffect(() => {
+    if (selectedSessionId === null) return;
+    let alive = true;
+    api.getSessionTaskChanges(selectedSessionId).then(
+      ({ tasks }) => alive && setTaskChanges({ of: selectedSessionId, tasks }),
+      // The conversation reads without its cards; the next Task to settle asks again.
+      () =>
+        alive &&
+        setTaskChanges((was) =>
+          was?.of === selectedSessionId ? was : { of: selectedSessionId, tasks: [] },
+        ),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [selectedSessionId, settledTurnSignal]);
+
   // Looking at a settled Session is what marks it read (session-seen.ts): stamped on open, and
   // again when a run finishes under the user's eyes, so the sidebar row left behind is not
   // flagged unread. Depending on lastActiveAt is what keeps the marker honest across clock skew
@@ -565,12 +584,12 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     noteSessionSeen(projectId, selectedSessionId, selectedLastActiveAt);
   }, [projectId, selectedSessionId, selectedLastActiveAt, stream.taskState]);
 
-  // Positive-only existence cache for file summary cards (session-level): normalized relative
+  // Positive-only existence cache for the file names in replies (session-level): normalized relative
   // path -> true, or the shared in-flight lookup. Missing files aren't retained — a later Task may
-  // create the same path, so its summary must re-check instead of inheriting stale false state.
+  // create the same path, so its reply must re-check instead of inheriting stale false state.
   const statCacheRef = useRef(new Map<string, true | Promise<boolean>>());
 
-  // Session switch: resets the usage-fetch marker, the file-card existence cache, any
+  // Session switch: resets the usage-fetch marker, the file existence cache, any
   // thinking-level switch staged behind its dialog (per-session UI state — a compaction
   // that self-heals to a new session id routes through here too and drops the held pick),
   // a model switch waiting behind its own dialog (it was asked of the conversation left),
@@ -588,7 +607,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     setUsageCostParts(null);
   }, [routeSessionId]);
 
-  // Batched existence check for file summaries: cache stable positive results and share in-flight
+  // Batched existence check for file names: cache stable positive results and share in-flight
   // requests, but never retain a negative result. Each pending lookup mutates the cache only while
   // it is still the current entry, so an old request can't delete or overwrite a newer one.
   const statFiles = useCallback(
@@ -881,6 +900,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     prevTaskRef,
     settledTurnSignal,
     setSettledTurnSignal,
+    taskChanges: taskChanges?.of === selectedSessionId ? taskChanges.tasks : null,
     selectedLastActiveAt,
     statCacheRef,
     statFiles,

@@ -2649,6 +2649,19 @@ describe("Task segmentation and stats triggering", () => {
     expect(statsItems[1]!.atMs).toBe(Date.parse("2026-07-05T00:01:01.000Z"));
   });
 
+  it("a round stopped before any reply still says when it ended, inside the round", () => {
+    const m = createStreamModel();
+    pushMessages(m, [
+      at(userText("write it, then wait"), "2026-07-05T00:00:00.000Z"),
+      at(tokenUsage(counts(500), counts(500)), "2026-07-05T00:00:02.000Z"),
+      at(abortEvent("user_abort"), "2026-07-05T00:00:09.000Z"),
+      at(userText("much later"), "2026-07-05T01:00:00.000Z"),
+    ]);
+    const stats = items(m).find((i) => i.kind === "task_stats") as TaskStatsItem;
+    expect(stats.atMs).toBeUndefined();
+    expect(stats.endedAtMs).toBe(Date.parse("2026-07-05T00:00:09.000Z"));
+  });
+
   it("rounds with neither usage nor body text produce no items", () => {
     const m = createStreamModel();
     pushMessages(m, [at(userText("no-op"), "2026-07-05T00:00:00.000Z")]);

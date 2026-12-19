@@ -5,7 +5,7 @@
  * repeated changes of one topic file into a single row — the minimal record the displays
  * need: which file, in which scope, what kind of change, and when it last happened.
  *
- * Like the file-summary card, this only sees the structured signal: memory files touched
+ * Like the card of edited files, this only sees the structured signal: memory files touched
  * through an opaque `exec_command` shell (including deletions — no builtin delete tool
  * exists) are invisible here, so the rows are a summary of tool-recorded changes, not an
  * audit trail.
