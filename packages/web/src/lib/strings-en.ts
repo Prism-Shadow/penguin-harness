@@ -3395,7 +3395,7 @@ export const en: Strings = {
       apps: (n: number) => (n === 1 ? "1 app" : `${n} apps`),
       tools: (n: number) => (n === 1 ? "1 tool (MCP)" : `${n} tools (MCP)`),
       hooks: (n: number) => (n === 1 ? "1 hook" : `${n} hooks`),
-      module: "A server module",
+      module: "1 server module",
       back: "Back",
       locationLabel: "Install to",
       locationList: "Location",
@@ -4135,9 +4135,9 @@ export const en: Strings = {
     /** The uninstall confirm's account of the workbench data it leaves in place. */
     keptDataTitle: "These stay on the agent:",
     keptDataLine: (workbench: string, path: string, size: string) =>
-      `${workbench}'s data in ${path} (${size})`,
+      `Data for ${workbench} in ${path} (${size})`,
     keptDataNote:
-      "Reinstalling the plugin restores access to this data. Removing it deletes workbench history.",
+      "Removing the plugin deletes workbench history. Reinstall it to access the saved data.",
     deleteDataOption: (size: string) => `Also delete its data (${size})`,
     dataMeasuring: "Measuring its workbench data…",
     /** A data folder's contents; `complete` false when the count stopped early (at least that much). */
