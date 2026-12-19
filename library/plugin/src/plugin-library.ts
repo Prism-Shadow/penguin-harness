@@ -9,7 +9,7 @@
  * and hook scripts never travel in a listing, and neither does an icon's image: a listing names
  * the route that serves it (http/icon-response.ts).
  */
-import { needsSignIn } from "@prismshadow/penguin-core";
+import { SESSION_EVENT_NAMES, needsSignIn } from "@prismshadow/penguin-core";
 import type {
   HookManifest,
   IconImage,
@@ -121,6 +121,11 @@ export function hookEvents(manifest: HookManifest): string[] {
     ...(manifest.user_prompt.length > 0 ? ["user_prompt"] : []),
     ...(manifest.pre_tool_use.length > 0 ? ["pre_tool_use"] : []),
     ...(manifest.stop.length > 0 ? ["stop"] : []),
+    ...SESSION_EVENT_NAMES.filter(
+      (event) =>
+        manifest.hooks?.[event]?.some((entry) => !("hooks" in entry) || entry.hooks.length > 0) ??
+        false,
+    ),
   ];
 }
 

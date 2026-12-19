@@ -234,7 +234,17 @@ export function withCommandPolicy(approve: ApproveFn, source?: CommandPolicySour
     const veto = vetoForToolCall(toolCall.payload.name, toolCall.payload.arguments, policy);
     if (veto?.action === "deny") return "forbidden";
     if (veto?.action === "ask") {
-      return approve(toolCall, { reason: { kind: "policy", rule: veto.rule } });
+      const permissionRequest = context?.permissionRequest;
+      return approve(toolCall, {
+        reason: { kind: "policy", rule: veto.rule },
+        // Forward PermissionRequest on policy ask, but never let a hook allow bypass the human prompt.
+        ...(permissionRequest !== undefined
+          ? {
+              permissionRequest: async () =>
+                (await permissionRequest()) === "deny" ? "deny" : undefined,
+            }
+          : {}),
+      });
     }
     // Forwarded as it came: an ordinary call still reaches `approve` with the call alone.
     return context === undefined ? approve(toolCall) : approve(toolCall, context);

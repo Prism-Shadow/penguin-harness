@@ -11,17 +11,21 @@
  */
 import path from "node:path";
 import { MCP_SERVER_NAME_PATTERN } from "../environment/mcp/config.js";
+import { readSessionHooks } from "../hooks/session-events-config.js";
 import type {
   HookCommand,
   PluginCard,
   PluginSetupKey,
   QuickStart,
+  SessionHooksConfig,
   SkillContribution,
   WorkbenchContribution,
 } from "./library.js";
 import { ICON_EXTENSIONS_TEXT, iconFormatOfName } from "./icon-format.js";
 import { PLUGIN_NAME_PATTERN, PLUGIN_VERSION_PATTERN } from "./package-json.js";
 import type { PluginTable } from "./table.js";
+
+export { readSessionHooks };
 
 /** The slots of `PluginLibraryModule`, by the key a contribution names. */
 export const LIBRARY_SLOTS = {
@@ -35,13 +39,14 @@ export const LIBRARY_SLOTS = {
   docs: "PluginLibraryModule.docs",
 } as const;
 
-/** A hook package as read: its dated version, its directory, one command list per hook point (absent → empty). */
+/** A hook package as read: its dated version, its directory, legacy command lists, and optional `.codex/hooks.json`-shaped session hooks. */
 export interface LibraryHooksContribution {
   version: string;
   path: string;
   stop: HookCommand[];
   pre_tool_use: HookCommand[];
   user_prompt: HookCommand[];
+  hooks?: SessionHooksConfig;
 }
 
 /**
@@ -324,12 +329,14 @@ function readHooks(table: PluginTable, warnings: string[]): LibraryHooksContribu
     );
     return undefined;
   }
+  const hooks = readSessionHooks(entry.hooks, `${at}.hooks`, warnings);
   return {
     version: entry.version,
     path: normalDir(entry.path),
     stop: hookCommands(entry.stop, `${at}.stop`, warnings),
     pre_tool_use: hookCommands(entry.pre_tool_use, `${at}.pre_tool_use`, warnings),
     user_prompt: hookCommands(entry.user_prompt, `${at}.user_prompt`, warnings),
+    ...(hooks !== undefined ? { hooks } : {}),
   };
 }
 

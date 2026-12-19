@@ -8,6 +8,7 @@
 import { createInterface } from "node:readline";
 import type { ApprovalDecision, ApproveFn } from "@prismshadow/penguin-core";
 import type { CliCommandMessages } from "@prismshadow/penguin-core/cli";
+import { consultPermissionRequest } from "../permission-request.js";
 import {
   type SessionRuntimeText,
   sessionruntimeEn,
@@ -65,7 +66,16 @@ export function makeApprove(args: {
   interactivePrompt: ApproveFn;
 }): ApproveFn {
   const { mode, toolPermission, interactivePrompt } = args;
-  return async (toolCall) => {
+  const prompt: ApproveFn = (toolCall, context) => {
+    const ask = (): Promise<ApprovalDecision> =>
+      context === undefined ? interactivePrompt(toolCall) : interactivePrompt(toolCall, context);
+    return consultPermissionRequest(context, ask);
+  };
+  return async (toolCall, context) => {
+    // Policy or PreToolUse `ask` wants a person: the mode's automatic yes does not apply.
+    if (context?.reason !== undefined || context?.forceAsk === true) {
+      return mode === "deny-all" ? "deny" : prompt(toolCall, context);
+    }
     const name = toolCall.payload.name;
     switch (mode) {
       case "allow-all":
@@ -75,10 +85,10 @@ export function makeApprove(args: {
       case "read-only":
         // Auto-approve read-only tools; defer read-write/unknown tools to a human.
         if (toolPermission(name) === "r") return "allow";
-        return interactivePrompt(toolCall);
+        return prompt(toolCall, context);
       case "always-ask":
       default:
-        return interactivePrompt(toolCall);
+        return prompt(toolCall, context);
     }
   };
 }

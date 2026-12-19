@@ -61,6 +61,14 @@ export interface ApprovalReason {
 export interface ApprovalContext {
   /** Present when the Project's security policy asks for a person (see {@link ApprovalReason}). */
   reason?: ApprovalReason;
+  /** True when a `PreToolUse` hook asked to force manual confirmation even on auto-allow modes. */
+  forceAsk?: boolean;
+  /**
+   * Optional `PermissionRequest` hook callback consulted by an interactive host right before
+   * surfacing a genuine manual approval prompt (never on auto modes or unattended Sessions, and
+   * never allowed to auto-approve over a command-policy `ask` or `forceAsk`).
+   */
+  permissionRequest?: () => Promise<"allow" | "deny" | undefined>;
 }
 
 /**

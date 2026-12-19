@@ -132,15 +132,15 @@ A zip file can be up to 14 MB, with at most 200 files, 5 MB per file and 20 MB i
 
 ## Hook packages
 
-A hook package runs scripts at the agent loop's [hook points](/agent-loop#hooks): every time you send a message, before a tool call, and when a Task ends. For example, the `goal` plugin's hook package drives [goal mode](/goal-mode).
+A hook package runs legacy package-local Node scripts at the agent loop's three [hook points](/agent-loop#hooks): every time you send a message (`user_prompt`), before a tool call (`pre_tool_use`), and when a Task ends (`stop`). For example, the `goal` plugin's hook package drives [goal mode](/goal-mode). A package can also carry an optional nested `hooks` event map for opt-in [Session hooks](/agents#session-hooks); those coexist with the legacy lists, run commands with `cwd` set to the installed package directory, and require separate explicit grants even after install or zip import.
 
 Hook packages usually come with a plugin from the library, but any directory under the agent's `agent_state/hooks/<name>/` that carries a `hooks.json` is one: installed from the library, imported from a zip, or written by hand, by you or by the agent itself. The directory name is the package name, and a hand-written manifest is read tolerantly; see [Hook package manifest](#hook-package-manifest).
 
-A conversation reads the installed packages each time it opens a model context: when it starts, after each compaction, and when it resumes. A package written into the directory therefore runs in new conversations at once, and in a conversation already open from its next compaction. An install, zip import or uninstall through the Web App or the API reaches open conversations sooner, from their next turn, because the server rebuilds the agent's runtimes once they are idle.
+A conversation reads the installed packages each time it opens a model context: when it starts, after each compaction, and when it resumes. Legacy hooks written into the directory therefore run in new conversations at once, and in a conversation already open from its next compaction. An install, zip import or uninstall through the Web App or the API reaches open conversations sooner, from their next turn, because the server rebuilds the agent's runtimes once they are idle.
 
 To manage one agent's hook packages, open **Agents**, select the agent, and open the **Hooks** sub-page of the **Plugins** tab. Every hook package is listed there; one from a plugin shows a puzzle icon after its name.
 
-- **Enable hooks** turns hooks on or off for the whole agent, not one package at a time. With it on, every Session the agent starts runs all installed hook packages. With it off, no Session runs hooks, and the packages stay installed. The change takes effect from the next turn, in open conversations too; a Task that is already running keeps its hooks unless a compaction opens a new context before the Task ends. Only the Project owner can change this switch.
+- **Enable hooks** turns hooks on or off for the whole agent, not one package at a time. With it on, every top-level Session the agent starts runs all installed legacy hook packages (`user_prompt`, `pre_tool_use`, `stop`); session hooks in a package's optional nested `hooks` event map remain off until separately and explicitly granted (see [Session hooks](/agents#session-hooks)). With it off, no Session runs legacy or session hooks, and the packages stay installed. The change takes effect from the next turn, in open conversations too; a Task that is already running keeps its hooks unless a compaction opens a new context before the Task ends. Only the Project owner can change this switch.
 - Each row shows a package's name, the hook points it runs at, its description and version, with **Export** and **Uninstall**.
 
 ### Import a hook package
@@ -155,11 +155,11 @@ To import it through a chat:
 To upload a zip file:
 
 1. On the **Hooks** sub-page of the **Plugins** tab, select **Import hook**.
-2. Under **Upload a hook package zip**, select **Choose zip file**. The zip must hold `hooks.json` and the scripts at its root, or in exactly one top-level directory. Every command in `hooks.json` must name a file inside the zip.
+2. Under **Upload a hook package zip**, select **Choose zip file**. The zip must hold `hooks.json` and any script files at its root, or in exactly one top-level directory. Every command in the three legacy lists (`stop`, `pre_tool_use`, `user_prompt`) must name a package-local Node file inside the zip; an optional nested `hooks` event map can coexist in `hooks.json`, and its session hooks still require separate explicit grants after import (see [Session hooks](/agents#session-hooks)).
 3. If a package with the same name is already installed, confirm with **Overwrite**.
 
 > [!WARNING]
-> An imported hook package takes effect at once. While the agent has hooks on, its scripts run on this machine at every hook point, so import only packages you trust. They run under the conversation's [sandbox](/settings#sandbox), the same policy as the agent's commands; with the sandbox off, they have the harness's own permissions.
+> An imported hook package's legacy hooks take effect at once. While the agent has hooks on, those scripts run on this machine at every legacy hook point, so import only packages you trust. They run under the conversation's [sandbox](/settings#sandbox), the same policy as the agent's commands; with the sandbox off, they have the harness's own permissions. Session hooks in a nested `hooks` event map do not run on import and require separate explicit grants (see [Session hooks](/agents#session-hooks)).
 
 ## Server plugins
 
@@ -354,7 +354,7 @@ Contributions, each entry with an `id` that starts with the plugin name (`goal.c
 | --- | --- | --- |
 | `PluginLibraryModule.cards` | the card, at most one | How the plugin appears on the Plugins page; its fields are below |
 | `PluginLibraryModule.skills` | `{ name, path }` | One Skill: `path` is its directory in the package, such as `skills/a2ui`, and `name` is that directory's name. A Skill directory that no entry names is not installed |
-| `PluginLibraryModule.hooks` | `{ version, path, stop, pre_tool_use, user_prompt }`, at most one | The hook package. `version` is its date version, `YYYY.MM.DD.N`, written into the installed `hooks.json`; `path` is the scripts' directory, such as `hooks`; each [hook point](/agent-loop#stop-hooks) lists its commands, `[{ command: "stop.mjs", timeout: 60 }]`, with paths relative to `path` that never leave it and timeouts in seconds. A `user_prompt` command may add `trigger`: `"prompt"` (the default) runs it on every prompt the user submits, `"host"` only when a host starts the package's flow by name |
+| `PluginLibraryModule.hooks` | `{ version, path, stop, pre_tool_use, user_prompt, hooks }`, at most one | The hook package. `version` is its date version, `YYYY.MM.DD.N`, written into the installed `hooks.json`; `path` is the scripts' directory, such as `hooks`. The three legacy [hook points](/agent-loop#stop-hooks) (`stop`, `pre_tool_use`, `user_prompt`) list package-local Node files, `[{ command: "stop.mjs", timeout: 60 }]`, with paths relative to `path` that never leave it and timeouts in seconds; a `user_prompt` command may add `trigger`: `"prompt"` (the default) runs it on every prompt the user submits, `"host"` only when a host starts the package's flow by name. An optional nested `hooks` event map can coexist to declare opt-in [Session hooks](/agents#session-hooks): its commands run with `cwd` set to the installed package directory (`agent_state/hooks/<name>/`) and require separate explicit grants even after install |
 | `PluginLibraryModule.mcpServers` | `{ name, config, setup }` | One MCP server that installing the plugin adds to an agent; see [MCP servers in a plugin](#mcp-servers-in-a-plugin) |
 | `PluginLibraryModule.workbenches` | `{ name, path }` | One workbench app: `path` is its source directory, such as `workbenches/support`; see [Workbench plugins](#workbench-plugins) |
 
@@ -447,7 +447,7 @@ Parsing is tolerant: only `key: value` scalar lines inside the first `---` block
 
 ### Hook package manifest
 
-An installed hook package is the plugin's `hooks/` directory, installed as `agent_state/hooks/<plugin>/` with a generated `hooks.json` beside the scripts. The manifest holds the plugin's identity fields (`name`; `description`, from npm's `description`; `description_zh`, from the card's `descriptionZh`), the package's own `version` (the `version` of the plugin's hooks contribution), the plugin's npm version as `plugin_version` (display only) and one command list per hook point:
+An installed hook package is the plugin's `hooks/` directory, installed as `agent_state/hooks/<plugin>/` with a generated `hooks.json` beside the scripts. The manifest holds the plugin's identity fields (`name`; `description`, from npm's `description`; `description_zh`, from the card's `descriptionZh`), the package's own `version` (the `version` of the plugin's hooks contribution), the plugin's npm version as `plugin_version` (display only), the three legacy command lists (`stop`, `pre_tool_use`, `user_prompt`), and optionally a nested `hooks` event map for [Session hooks](/agents#session-hooks):
 
 ```json
 {
@@ -462,14 +462,14 @@ An installed hook package is the plugin's `hooks/` directory, installed as `agen
 }
 ```
 
-The scripts are plain Node that uses only built-in modules, so they run wherever the harness runs. Each runs as a subprocess that reads JSON on stdin and writes a JSON answer to stdout; [The Agent Loop](/agent-loop#stop-hooks) describes the contract. Every top-level Session of the agent consults the installed hook packages at the loop's hook points. The `hooks.enabled` key in the agent's `system_config.yaml` holds the **Enable hooks** switch; when the key is absent, hooks are on.
+Commands in the three legacy lists (`stop`, `pre_tool_use`, `user_prompt`) name package-local Node scripts that use only built-in modules, so they run wherever the harness runs. Each runs as a subprocess that reads JSON on stdin and writes a JSON answer to stdout; [The Agent Loop](/agent-loop#stop-hooks) describes the contract. Every top-level Session of the agent consults the installed legacy hook packages at those three hook points. An optional nested `hooks` event map can coexist in `hooks.json` for opt-in session hooks: its commands run with `cwd` set to the installed package directory (`agent_state/hooks/<name>/`) and require separate explicit grants even after install or zip import (see [Session hooks](/agents#session-hooks)). The `hooks.enabled` key in the agent's `system_config.yaml` holds the **Enable hooks** switch for both legacy and session hooks; when the key is absent, legacy hooks are on, while session hooks still remain off until granted.
 
 A `user_prompt` command runs on every prompt the user submits unless it carries `"trigger": "host"`. A host-triggered command runs only when a host starts the package's own flow by name, through `Session.runUserPromptHook`. The `goal` plugin's `start.mjs` is one: the server runs it when a user starts a goal. See [User-prompt hooks](/agent-loop#user-prompt-hooks) and [Goal Mode](/goal-mode).
 
 A package is not only what an installer writes, so a manifest is read tolerantly:
 
-- A hook point the manifest leaves out has no commands, the same as `[]`.
-- An entry without a string `command`, or whose command resolves outside the package directory, is dropped. A `timeout` that is not a positive number falls back to the default, and so does a `trigger` other than `"prompt"` or `"host"`.
+- A legacy hook point the manifest leaves out has no commands, the same as `[]`.
+- A legacy entry without a string `command`, or whose command resolves outside the package directory, is dropped. A `timeout` that is not a positive number falls back to the default, and so does a `trigger` other than `"prompt"` or `"host"`.
 - Display fields that are not strings read as empty, and the directory name is the package name whatever `name` says.
 - A directory whose `hooks.json` is missing or is not a JSON object is not a hook package.
 

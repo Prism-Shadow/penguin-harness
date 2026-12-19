@@ -886,6 +886,9 @@ export class SessionService {
         provider,
         ...(args.workspace !== undefined ? { workspaceDir: args.workspace } : {}),
         ...(args.thinkingLevel !== undefined ? { thinkingLevel: args.thinkingLevel } : {}),
+        ...(args.client && args.client !== "web" && args.client !== "cli"
+          ? { sessionEvents: false as const }
+          : {}),
         // The source is recorded in core session_meta (Trace); the index row stores none.
         ...(args.source !== undefined ? { source: args.source } : {}),
       });

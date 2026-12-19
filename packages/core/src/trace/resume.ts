@@ -50,6 +50,7 @@ import {
   lastCompletedReply,
 } from "../engine/compaction-carry.js";
 import { replaceInputImages } from "../engine/rejected-images.js";
+import { projectHookOutput } from "../internal/hook-projection.js";
 import { parseTraceFileName } from "./file-name.js";
 import type {
   CompactionBeginPayload,
@@ -529,7 +530,9 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
       if (role === "user") {
         // All user-side messages go into the pending buffer: ones between begin/end (output from
         // parallel tools completing during the request) count toward the next turn's input.
-        pending.push(msg);
+        // Model-visible replay consumes recorded hook projections without re-invoking hooks;
+        // renderMessages keeps the raw Trace record untouched.
+        pending.push(projectHookOutput(msg));
       } else if (inRequest) {
         outputs.push(msg);
       }

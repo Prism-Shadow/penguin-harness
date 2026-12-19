@@ -312,6 +312,119 @@ Skills and hook packages from plugins are listed together with your own. Select 
 
 A Skill's row shows its name, short description and version, with **Export** and **Uninstall**. A hook package's row also shows the hook points it runs at. See [Manage an agent's Skills](/skills#manage-an-agents-skills) and [Hook packages](/skills#hook-packages).
 
+### Session hooks
+
+PenguinHarness supports opt-in Codex-shaped session hooks alongside legacy `user_prompt`, `pre_tool_use` and `stop` hook packages. Legacy packages such as Goal and Plan stay unchanged and apply to the root Session only.
+
+Both legacy and session hooks obey `hooks.enabled` in `system_config.yaml` and Project policy. New session hooks are off by default and require explicit grants before execution; installing a plugin or hook package does not grant them.
+
+Discovery reads `.codex/hooks.json` and `config.toml` (from the repository root through `cwd`), an explicitly set `codexHome` (never ambient `CODEX_HOME` or a server home), and installed hook packages (`agent_state/hooks/<name>/hooks.json`). Hook edits take effect on the next model context.
+
+Minimal runnable `.codex/hooks.json` blocking `rm -rf` in `Bash`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const d=JSON.parse(require('fs').readFileSync(0,'utf8')||'{}');if(d.tool_input?.command?.includes('rm -rf')){console.error('Blocked rm -rf');process.exit(2)}\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Test a command hook locally by piping a sample JSON envelope to stdin before granting it.
+
+Hook packages can also contribute any of these named events in a nested `hooks` map via `PluginLibraryModule.hooks`, with commands run relative to the installed package directory (`agent_state/hooks/<name>/`); installation still requires explicit grants and leaves legacy Goal and Plan packages unchanged:
+
+```ts
+"PluginLibraryModule.hooks": [
+  {
+    id: "test-summary.hooks",
+    version: "2026.12.18.1",
+    path: "hooks",
+    hooks: {
+      ToolResultTransform: [
+        {
+          matcher: "Bash",
+          hooks: [{ type: "command", command: "node summarize.mjs", timeout: 10 }],
+        },
+      ],
+    },
+  },
+],
+```
+
+Session hooks expose 12 Codex events and 6 Penguin additions, all using the same configuration, JSON envelope and SDK/host APIs.
+
+**12 Codex events:**
+
+| Stage | Events | Notes |
+| --- | --- | --- |
+| Session and prompt | `SessionStart`, `SessionEnd`, `UserPromptSubmit` | `UserPromptSubmit` also accepts plain-text stdout |
+| Tool calls | `PreToolUse`, `PermissionRequest`, `PostToolUse` | `PermissionRequest` controls manual approval decisions; use `PreToolUse` for argument rewrites. Long shell calls share one logical `Bash` `tool_use_id` |
+| Turn and subagents | `Stop`, `Interrupt`, `SubagentStart`, `SubagentStop` | `Interrupt` is observational and never resumes cancelled work |
+| Compaction | `PreCompact`, `PostCompact` | `continue: false` in `PreCompact` stops compaction; `PostCompact` fires on success only |
+
+**6 Penguin additions:**
+
+| Event | Kind | What it does |
+| --- | --- | --- |
+| `PreModelRequest`, `PostModelRequest` | Model observation | Observe each model request and response |
+| `ContextPrepare` | Extension | Appends bounded text on context open or rotation without breaking prefix caching |
+| `PostToolBatch` | Extension | Fires once in call order after a turn's tool batch finishes |
+| `ToolResultTransform` | Extension | Reshapes settled model-visible tool output via [`hook_projection`](/amsp-records#hook-projection); raw Trace `tool_call_output` and `status` stay immutable and replays reuse the projection without re-running hooks |
+| `AgentSettled` | Extension | Fires once idle after `Stop`, steering and background notices drain |
+
+Execution rules:
+
+- **Compatibility:** Command hooks use the Codex JSON stdin/stdout envelope, exit `0` / `2` rules, and matchers for built-in tools, canonical MCP names and `apply_patch`. Unsupported events or fields emit non-fatal diagnostics rather than faked behavior.
+- **Long shell calls:** One shell session shares a single logical `Bash` `tool_use_id`. `PreToolUse` fires once on `exec_command` (not on polls or `input_command`), and `PostToolUse` fires once at final exit (including non-zero exits).
+- **Concurrency and merging:** Matching `command` hooks run concurrently and merge deterministically: a block or `deny` overrides `allow` and cancels argument rewrites. `async` hooks run off the critical path without deciding.
+- **Handlers and rewrites:** Handlers support `command` subprocesses and `mcp_tool` calls (resolved via `mcp__<server>__<tool>` in the Session Environment by default, with an optional `runMcpTool` override). `PermissionRequest` controls manual approval decisions only; argument rewrites use `PreToolUse` and are rechecked against schemas, `[command_policy]` and approval rules.
+- **Guardrails:** Subprocesses run with sanitized environments, timeouts, abort kill, fail-closed sandbox confinement, recursion and continuation caps, and size limits. Project `[command_policy]`, sandbox confinement and user cancellation always win.
+
+> [!WARNING]
+> Granted hook commands run as trusted code on your machine. Fingerprinting covers the hook config and referenced or packaged files, not transitive shell or runtime dependencies. Review the exact command and every file it invokes before granting, and never grant hooks from untrusted repositories.
+
+Project scripts never run implicitly, and unbound, hosted, multi-user or unattended Sessions never read a server home or ambient `CODEX_HOME`. Each grant binds identity, host, checkout and content SHA-256 and is rechecked before every run; edits to the config or fingerprinted files (including by an agent) invalidate it.
+
+For the CLI and Web service, enable reviewed hooks in two steps (wildcards are never accepted):
+
+1. **Review:** Start with `PENGUIN_SESSION_HOOK_GRANTS=review` and trigger the matching session action. Review mode logs a hook's scoped SHA-256 grant ID only when an event and matcher match it (never at discovery) and executes nothing.
+2. **Grant:** Review the exact command and files, then restart with the approved comma-separated SHA-256 IDs.
+
+```bash
+# Review: log matched grant IDs without executing hooks
+PENGUIN_SESSION_HOOK_GRANTS=review penguin server
+
+# Grant: enable only exact reviewed SHA-256 IDs
+PENGUIN_SESSION_HOOK_GRANTS="<id1>,<id2>" penguin server
+```
+
+In the SDK, session hooks are also off by default. Opt in through `createAgent({ sessionEvents })` or a host `AgentAssembly.sessionEvents` callback (`hooks.enabled` still applies, `codexHome` is never inferred, and `runMcpTool` is optional):
+
+```ts
+const agent = await createAgent({
+  agentId: "default_agent",
+  sessionEvents: {
+    identity,
+    authorize,    // boolean decision per exact scoped grant
+    codexHome,    // optional: explicit Codex home (never inferred)
+    runMcpTool,   // optional override for mcp_tool handlers
+    onDiagnostic, // optional: non-fatal diagnostics
+  },
+});
+```
+
 ### Workbenches
 
 The **Workbenches** sub-page has **Enable workbenches**, which turns all of the agent's workbenches off or back on at once, then every workbench, a plugin's marked with the puzzle icon as on the other sub-pages. A workbench's row, including one that failed to load, is led by its App Center icon when it has one. Selecting the row opens the workbench's files read-only, starting at `README.md` (or `package.json`). **Open** opens it beside a new chat, and its **More** menu (⋯) can **Show in the App Center**, **Reload** it, list its **Version history** to **Restore** an earlier version, **Export** its source as a zip, or **Remove** it. Its two switches say what they are: **Enable** and **Show in the App Center**; selecting the words beside a switch flips it too.
