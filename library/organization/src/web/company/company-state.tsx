@@ -321,7 +321,7 @@ export function createCompanyStore(options: { serverEnabled?: boolean } = {}) {
       // reload. Once per browser — the flag is the only state it keeps.
       if (mode === "company" && shouldShowBetaNotice()) {
         markBetaNoticeShown();
-        toastAttention(S.company.betaNotice);
+        toastAttention(S.company.betaNotice, { placement: "bottom" });
       }
       // Leaving company mode is what drops the open organization — not leaving its routes.
       // A desk or ticket conversation renders at `/chat/:sessionId` with the company sidebar

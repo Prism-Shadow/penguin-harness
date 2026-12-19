@@ -1,6 +1,6 @@
 /**
- * The top toasts: a result like "Saved" or "Connection failed" pops up at the top of the page and
- * leaves by itself after a few seconds.
+ * Toasts appear at the top by default and leave by themselves after a few seconds.
+ * An advisory can use the bottom edge to leave the top of the page clear.
  *
  * Raise one from anywhere — `toastSuccess("Saved")`, `toastInfo("Already up to date")`,
  * `toastAttention("Two desks share one minute")`, `toastError("Connection failed: …")` — with no
@@ -38,10 +38,13 @@ import type { ErrorReport } from "../../report/error-report";
 /** `attention` is the advisory kind: the write went through, and something in it needs a look. */
 export type ToastKind = "success" | "error" | "info" | "attention";
 
+type ToastPlacement = "top" | "bottom";
+
 export interface ToastItem {
   id: number;
   kind: ToastKind;
   text: string;
+  placement?: ToastPlacement;
   /** An error's problem report, opened from 「[报告问题]」 on the toast. */
   report?: ErrorReport | (() => ErrorReport);
   /** Leaving: plays the exit animation first, and is removed from the list once it has run. */
@@ -89,12 +92,16 @@ function dismiss(id: number): void {
   }, LEAVE_MS);
 }
 
-function push(kind: ToastKind, text: string, report?: ErrorReport | (() => ErrorReport)): void {
+function push(
+  kind: ToastKind,
+  text: string,
+  options?: Pick<ToastItem, "placement" | "report">,
+): void {
   if (!text) return;
   const id = nextId++;
-  const item: ToastItem = report === undefined ? { id, kind, text } : { id, kind, text, report };
+  const item: ToastItem = { id, kind, text, ...options };
   toastStore.setState((s) => ({ items: [...s.items, item] }));
-  setTimeout(() => dismiss(id), report === undefined ? DURATION[kind] : REPORT_DURATION);
+  setTimeout(() => dismiss(id), item.report === undefined ? DURATION[kind] : REPORT_DURATION);
 }
 
 export interface ErrorToastOptions {
@@ -104,32 +111,40 @@ export interface ErrorToastOptions {
 
 export const toastSuccess = (text: string): void => push("success", text);
 export const toastError = (text: string, options?: ErrorToastOptions): void =>
-  push("error", text, options?.report);
+  push("error", text, options);
 export const toastInfo = (text: string): void => push("info", text);
-export const toastAttention = (text: string): void => push("attention", text);
+export const toastAttention = (text: string, options?: { placement?: ToastPlacement }): void =>
+  push("attention", text, options);
 
 /** The stack as it is drawn, without the portal: what `Toaster` renders into the body. */
 export function ToastStack({
   items,
   onDismiss,
+  placement = "top",
 }: {
   items: readonly ToastItem[];
+  placement?: ToastPlacement;
   /** Pressing a toast dismisses it at once. */
   onDismiss: (id: number) => void;
 }) {
   const strings = useUiStrings();
   const hint = useId();
+  const visibleItems = items.filter((t) => (t.placement ?? "top") === placement);
+  const edge =
+    placement === "bottom"
+      ? "bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]"
+      : "top-[calc(var(--window-band-height,0px)+0.75rem)]";
   return (
     <section
       aria-label={strings.notifications}
       aria-live="polite"
       aria-relevant="additions text"
-      className="pointer-events-none fixed inset-x-0 top-[calc(var(--window-band-height,0px)+0.75rem)] z-toast flex flex-col items-center gap-2 px-4"
+      className={`pointer-events-none fixed inset-x-0 ${edge} z-toast flex flex-col items-center gap-2 px-4`}
     >
       <span id={hint} hidden>
         {strings.dismiss}
       </span>
-      {items.map((t) => (
+      {visibleItems.map((t) => (
         <div
           key={t.id}
           className={`max-w-lg rounded-lg bg-overlay ${t.leaving ? "anim-toast-out" : "anim-toast-in"}`}
@@ -173,5 +188,13 @@ export function Toaster() {
   const items = useStore(toastStore, (s) => s.items);
   // A static render has no document to portal into, and nothing to show there.
   if (typeof document === "undefined") return null;
-  return createPortal(<ToastStack items={items} onDismiss={dismiss} />, document.body);
+  return createPortal(
+    <>
+      <ToastStack items={items} onDismiss={dismiss} />
+      {items.some((t) => t.placement === "bottom") && (
+        <ToastStack items={items} onDismiss={dismiss} placement="bottom" />
+      )}
+    </>,
+    document.body,
+  );
 }
