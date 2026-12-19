@@ -17,6 +17,7 @@ import { draftSessionTitle, type DraftSessionEntry } from "../chat";
 
 export function DraftRow({
   ref,
+  layoutDependency,
   entry,
   active,
   onOpen,
@@ -24,6 +25,7 @@ export function DraftRow({
 }: {
   /** The row's element, for the list's MotionList. */
   ref?: Ref<HTMLElement>;
+  layoutDependency?: string;
   entry: DraftSessionEntry;
   active: boolean;
   onOpen: () => void;
@@ -31,7 +33,11 @@ export function DraftRow({
 }) {
   const title = draftSessionTitle(entry) || S.chat.draftUntitled;
   return (
-    <MotionItem ref={ref} render={<SidebarMenuItem />}>
+    <MotionItem
+      ref={ref}
+      {...(layoutDependency === undefined ? {} : ({ layoutDependency } as object))}
+      render={<SidebarMenuItem />}
+    >
       <SidebarMenuButton
         isActive={active}
         aria-current={active ? "page" : undefined}

@@ -31,16 +31,21 @@ export const GROUP_HEAD_STICKY = `sticky top-9 z-sticky -mx-4 bg-sidebar px-4 ${
 
 const HEADS = "[data-session-list-head], [data-session-group-head]";
 
+const parentInsetCache = new WeakMap<HTMLElement, number>();
+
 /** Where the head would sit if nothing pinned it: its parent's content edge. */
 function naturalTop(head: HTMLElement): number {
   const parent = head.parentElement;
   if (parent === null) return head.getBoundingClientRect().top;
-  const style = getComputedStyle(parent);
-  return (
-    parent.getBoundingClientRect().top +
-    (Number.parseFloat(style.borderTopWidth) || 0) +
-    (Number.parseFloat(style.paddingTop) || 0)
-  );
+  let inset = parentInsetCache.get(parent);
+  if (inset === undefined) {
+    const style = getComputedStyle(parent);
+    inset =
+      (Number.parseFloat(style.borderTopWidth) || 0) +
+      (Number.parseFloat(style.paddingTop) || 0);
+    parentInsetCache.set(parent, inset);
+  }
+  return parent.getBoundingClientRect().top + inset;
 }
 
 /** Marks the pinned heads of the list it is rendered in. Draws nothing. */
@@ -51,16 +56,20 @@ export function StickyHeads() {
     const list = ref.current?.parentElement;
     if (!scroller || !list) return;
     let frame = 0;
+    let anyStuck = false;
     const update = () => {
       frame = 0;
-      const heads = scroller.querySelectorAll<HTMLElement>(HEADS);
       if (scroller.scrollTop <= 0) {
+        if (!anyStuck) return;
+        anyStuck = false;
+        const heads = scroller.querySelectorAll<HTMLElement>(HEADS);
         for (const head of heads) {
           if (head.hasAttribute("data-stuck")) head.removeAttribute("data-stuck");
           if (head.hasAttribute("data-stuck-edge")) head.removeAttribute("data-stuck-edge");
         }
         return;
       }
+      const heads = scroller.querySelectorAll<HTMLElement>(HEADS);
       // Read phase: batch all geometry reads before any DOM attribute writes to prevent layout thrash.
       const results: { head: HTMLElement; stuck: boolean; bottom: number }[] = [];
       let edge: HTMLElement | null = null;
@@ -74,6 +83,7 @@ export function StickyHeads() {
           edgeBottom = box.bottom;
         }
       }
+      anyStuck = edge !== null;
       // Write phase: mutate attributes only when state changed.
       for (const { head, stuck } of results) {
         if (stuck !== head.hasAttribute("data-stuck")) {

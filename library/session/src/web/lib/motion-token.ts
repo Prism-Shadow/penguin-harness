@@ -78,11 +78,11 @@ export function reducedMotion(): boolean {
  * A message added at the end of a painted conversation rises 8px and fades in on the spatial
  * default spring, as the kit's MessageScrollerItem does. Nothing under reduced motion.
  */
-export function riseIn(el: HTMLElement): void {
-  if (typeof el.animate !== "function" || reducedMotion()) return;
+export function riseIn(el: HTMLElement): Animation | undefined {
+  if (typeof el.animate !== "function" || reducedMotion()) return undefined;
   const duration = tokenMs("--duration-spring-spatial-default");
-  if (duration === 0) return;
-  el.animate(
+  if (duration === 0) return undefined;
+  return el.animate(
     [
       { transform: "translateY(8px)", opacity: 0 },
       { transform: "none", opacity: 1 },

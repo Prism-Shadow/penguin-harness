@@ -10,7 +10,7 @@
  * (lib/app-audio.ts). Ordering is by drag or the group's sort; what manages a workbench itself
  * (version history, download, removal) lives in its Agent's settings, on the Workbenches sub-page.
  */
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import type { RefObject } from "react";
 import {
@@ -152,9 +152,13 @@ function AppsGroup({
   const list = useRef<HTMLDivElement>(null);
   const activeId = workspace?.current?.id;
   const activeAppKey = rows.find((row) => row.page.id === activeId)?.key;
-  useLayoutEffect(() => {
-    // Reveal a newly selected app in the sidebar, including when it opens from the App Center.
-    list.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+  useEffect(() => {
+    if (!activeAppKey) return;
+    // Reveal a newly selected app in the sidebar after layout, never forcing sync layout in commit.
+    const raf = requestAnimationFrame(() => {
+      list.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(raf);
   }, [activeAppKey]);
   const visible = rows.filter((row) =>
     row.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
@@ -293,6 +297,7 @@ function AppsGroup({
                   return (
                     <AppMenuRow
                       key={row.key}
+                      layoutDependency={visible.map((r) => r.key).join("\0")}
                       row={row}
                       active={activeAppKey === row.key}
                       menu={menuOf(row)}
@@ -333,6 +338,7 @@ function AppsGroup({
  * "more" on hover.
  */
 function AppMenuRow({
+  layoutDependency,
   row,
   active,
   menu,
@@ -343,6 +349,7 @@ function AppMenuRow({
   onClose,
   onReorder,
 }: {
+  layoutDependency?: string;
   row: SidebarAppRow;
   active: boolean;
   menu: readonly RowActionItem[];
@@ -411,6 +418,7 @@ function AppMenuRow({
   return (
     <ContextMenu>
       <MotionItem
+        {...(layoutDependency === undefined ? {} : ({ layoutDependency } as object))}
         render={<SidebarMenuItem />}
         onDragOver={(event) => {
           if (canReorder && event.dataTransfer.types.includes(PAGE_DRAG_TYPE))

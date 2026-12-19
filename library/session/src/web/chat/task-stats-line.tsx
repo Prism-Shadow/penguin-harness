@@ -167,6 +167,9 @@ export function TaskStatsLine({
   // conversation is a heavier action than the neighboring copy button suggests, so a stray
   // click must not silently create a Session. Plain copy stays unconfirmed.
   const [confirmingFork, setConfirmingFork] = useState(false);
+  const [forkDialogMounted, setForkDialogMounted] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [moreContentMounted, setMoreContentMounted] = useState(false);
 
   // This turn's usage (not a context snapshot): input = this Task's cached + uncached input.
   const b = stats?.tokensByBucket;
@@ -227,7 +230,10 @@ export function TaskStatsLine({
                   size="icon-xs"
                   disabled={forking}
                   aria-label={S.chat.forkSession}
-                  onClick={() => setConfirmingFork(true)}
+                  onClick={() => {
+                    setForkDialogMounted(true);
+                    setConfirmingFork(true);
+                  }}
                   className="shrink-0"
                 />
               }
@@ -236,31 +242,39 @@ export function TaskStatsLine({
             </TooltipTrigger>
             <TooltipContent>{S.chat.forkSession}</TooltipContent>
           </Tooltip>
-          <AlertDialog open={confirmingFork} onOpenChange={setConfirmingFork}>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{S.chat.forkSession}</AlertDialogTitle>
-                <AlertDialogDescription>{S.chat.forkSessionConfirmBody}</AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
-                <AlertDialogAction
-                  disabled={forking}
-                  onClick={() => {
-                    setConfirmingFork(false);
-                    setForking(true);
-                    void onFork({
-                      assistantText,
-                      ...(atMs !== undefined ? { atMs } : {}),
-                      ...(forkPosition !== undefined ? { position: forkPosition } : {}),
-                    }).finally(() => setForking(false));
-                  }}
-                >
-                  {S.chat.forkSessionConfirmAction}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          {forkDialogMounted && (
+            <AlertDialog
+              open={confirmingFork}
+              onOpenChange={setConfirmingFork}
+              onOpenChangeComplete={(open) => {
+                if (!open) setForkDialogMounted(false);
+              }}
+            >
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{S.chat.forkSession}</AlertDialogTitle>
+                  <AlertDialogDescription>{S.chat.forkSessionConfirmBody}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
+                  <AlertDialogAction
+                    disabled={forking}
+                    onClick={() => {
+                      setConfirmingFork(false);
+                      setForking(true);
+                      void onFork({
+                        assistantText,
+                        ...(atMs !== undefined ? { atMs } : {}),
+                        ...(forkPosition !== undefined ? { position: forkPosition } : {}),
+                      }).finally(() => setForking(false));
+                    }}
+                  >
+                    {S.chat.forkSessionConfirmAction}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
         </>
       )}
       <span className="ms-1 flex min-w-0 items-center gap-x-2 sm:gap-x-3">
@@ -303,9 +317,18 @@ export function TaskStatsLine({
         )}
       </span>
       {readings.length > 0 && (
-        // At the row's end, so it holds its place while it fades out as the footer widens.
+        // At the row's end; hidden once every reading already fits in the footer.
         <span className="flex shrink-0 motion-fit @xl/reply-footer:hidden @xl/reply-footer:opacity-0">
-          <Popover>
+          <Popover
+            open={moreOpen}
+            onOpenChange={(next) => {
+              if (next) setMoreContentMounted(true);
+              setMoreOpen(next);
+            }}
+            onOpenChangeComplete={(next) => {
+              if (!next) setMoreContentMounted(false);
+            }}
+          >
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -326,16 +349,18 @@ export function TaskStatsLine({
               </TooltipTrigger>
               <TooltipContent>{S.chat.statsMore}</TooltipContent>
             </Tooltip>
-            <PopoverContent align="start" className="w-auto min-w-44 p-3 text-xs">
-              <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1.5">
-                {readings.map(([label, value]) => (
-                  <div key={label} className="col-span-2 grid grid-cols-subgrid">
-                    <dt className="text-muted-foreground">{label}</dt>
-                    <dd className="text-end tabular-nums">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </PopoverContent>
+            {moreContentMounted && (
+              <PopoverContent align="start" className="w-auto min-w-44 p-3 text-xs">
+                <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1.5">
+                  {readings.map(([label, value]) => (
+                    <div key={label} className="col-span-2 grid grid-cols-subgrid">
+                      <dt className="text-muted-foreground">{label}</dt>
+                      <dd className="text-end tabular-nums">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </PopoverContent>
+            )}
           </Popover>
         </span>
       )}
