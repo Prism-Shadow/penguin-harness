@@ -103,6 +103,7 @@ import {
   pickDefaultAgent,
   useAuth,
   useLocale,
+  usePaneFocus,
   agentDisplayName,
   useProject,
   useMachines,
@@ -425,6 +426,7 @@ export function PluginsPage() {
   const [params, setParams] = useSearchParams();
   const tabParam = params.get(TAB_PARAM);
   const openName = params.get(PLUGIN_PARAM);
+  const focused = usePaneFocus();
   const openedHere = (location.state as { pluginDetail?: boolean } | null)?.pluginDetail === true;
   const withParam = (name: string, value: string | null) => (prev: URLSearchParams) => {
     const next = new URLSearchParams(prev);
@@ -1438,8 +1440,9 @@ export function PluginsPage() {
       marketCard: true,
       layout: layout === "list" ? "row" : "cover",
       currentAgentId: current?.key,
-      // The first row of that name, should two packages share one: one detail at a time.
-      detailOpen: row === openRow,
+      // The workspace keeps the market's address for Back. Its dialog portals to the body,
+      // so a hidden market must release the dialog without navigating away from that address.
+      detailOpen: focused && row === openRow,
       onDetailOpenChange: (open) => (open ? openDetail(row) : closeDetail()),
       art: artOf(market, row),
       selected: isSelected(market, row),
