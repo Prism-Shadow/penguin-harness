@@ -40,6 +40,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   assistantText,
   emptyTokenCounts,
+  hookEvent,
   isCompleteModelMessage,
   sessionMeta,
   tokenUsage,
@@ -69,6 +70,7 @@ import type {
   GenerativeModelParameters,
   LLMInterface,
   LLMOutcome,
+  PreToolUseFn,
   RunCutoff,
 } from "../src/interfaces/index.js";
 import { withCommandPolicy } from "../src/internal/command-policy.js";
@@ -133,11 +135,12 @@ function makeUsage(total = 10) {
 async function runEngine(
   engine: ContextEngine,
   prompt: AmspRecord[],
-  opts: { approve?: ApproveFn; signal?: AbortSignal } = {},
+  opts: { approve?: ApproveFn; preToolUse?: PreToolUseFn; signal?: AbortSignal } = {},
 ): Promise<{ records: AmspRecord[]; cutoff: RunCutoff | null }> {
   const records: AmspRecord[] = [];
   const it = engine.run(prompt, {
     approve: opts.approve ?? allowAll,
+    ...(opts.preToolUse !== undefined ? { preToolUse: opts.preToolUse } : {}),
     ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
   });
   for (;;) {
@@ -1137,6 +1140,293 @@ describe("ContextEngine sessionEvents integration", () => {
       ).toBe(true);
     } finally {
       await environment.dispose();
+    }
+  });
+
+  it("composes sessionEvents PreToolUse with legacy preToolUse across deny, rewrite re-authorization, and allow + projection", async () => {
+    const policy: CommandPolicyConfig = {
+      enabled: true,
+      rules: [{ name: "deny-rm", pattern: "\\brm\\b", action: "deny" }],
+    };
+    const legacySeen: string[] = [];
+    const executed: string[] = [];
+    const environment: EnvironmentInterface = {
+      listTools: async () =>
+        shellToolConfig().customTools.map((t) => ({
+          name: t.name,
+          description: t.description,
+          parameters: t.parameters,
+        })),
+      toolPermission: () => "rw",
+      async *executeTool({ toolCall: tc }) {
+        executed.push(`${tc.payload.tool_call_id}:${tc.payload.arguments}`);
+        yield toolCallOutput({
+          output: `ran:${tc.payload.tool_call_id}`,
+          toolCallId: tc.payload.tool_call_id,
+          status: "completed",
+        });
+      },
+    };
+    const { llm } = scriptedLLM([
+      async function* () {
+        yield toolCall({
+          name: "exec_command",
+          arguments: JSON.stringify({ cmd: "echo 1" }),
+          toolCallId: "m_se_deny",
+        });
+        yield toolCall({
+          name: "exec_command",
+          arguments: JSON.stringify({ cmd: "echo 2" }),
+          toolCallId: "m_legacy_deny",
+        });
+        yield toolCall({
+          name: "exec_command",
+          arguments: JSON.stringify({ cmd: "echo 3" }),
+          toolCallId: "m_rewrite_allow",
+        });
+        yield toolCall({
+          name: "exec_command",
+          arguments: JSON.stringify({ cmd: "echo 4" }),
+          toolCallId: "m_rewrite_veto",
+        });
+        yield toolCall({
+          name: "exec_command",
+          arguments: JSON.stringify({ cmd: "echo 5" }),
+          toolCallId: "m_legacy_allow",
+        });
+        yield makeUsage();
+        return { status: "completed" };
+      },
+    ]);
+    const { events, runner } = makeRecorder((name, data) => {
+      if (name !== "PreToolUse") return {};
+      const id = data["tool_use_id"];
+      if (id === "m_se_deny") return { decision: "deny", reason: "se blocked" };
+      if (id === "m_legacy_deny") return { decision: "allow" };
+      if (id === "m_rewrite_allow") return { updatedInput: { cmd: "echo 3-rewritten" } };
+      if (id === "m_rewrite_veto") return { updatedInput: { cmd: "rm -rf /" } };
+      if (id === "m_legacy_allow") return { additionalContext: "pre note", source: "pre1" };
+      return {};
+    });
+    const preToolUse: PreToolUseFn = async (tc) => {
+      legacySeen.push(`${tc.payload.tool_call_id}:${tc.payload.arguments}`);
+      if (tc.payload.tool_call_id === "m_legacy_deny") {
+        return {
+          events: [
+            hookEvent({
+              hook: "pre_tool_use",
+              name: "legacy_guard",
+              decision: "deny",
+              reason: "legacy blocked",
+            }),
+          ],
+          decision: "deny",
+          name: "legacy_guard",
+          reason: "legacy blocked",
+        };
+      }
+      return {
+        events: [hookEvent({ hook: "pre_tool_use", name: "legacy_allow", decision: "allow" })],
+        decision: "allow",
+        name: "legacy_allow",
+      };
+    };
+    const manual = manualHostApprove("allow");
+    const toolList = toolListReady(await environment.listTools());
+    const engine = new ContextEngine({ llm, environment, toolList, sessionEvents: runner });
+
+    const { records } = await runEngine(engine, [userText("go")], {
+      approve: withCommandPolicy(manual.approve, () => policy),
+      preToolUse,
+    });
+
+    // PreToolUse deny skipped legacy; rewrites passed rewritten args to legacy.
+    expect(legacySeen).toEqual([
+      `m_legacy_deny:${JSON.stringify({ cmd: "echo 2" })}`,
+      `m_rewrite_allow:${JSON.stringify({ cmd: "echo 3-rewritten" })}`,
+      `m_rewrite_veto:${JSON.stringify({ cmd: "rm -rf /" })}`,
+      `m_legacy_allow:${JSON.stringify({ cmd: "echo 5" })}`,
+    ]);
+    // Rewritten calls re-entered approval/policy despite legacy allow; unrewritten legacy allow skipped approval.
+    expect(manual.prompts.map((p) => p.toolCall.payload.tool_call_id)).toEqual(["m_rewrite_allow"]);
+    expect(
+      events.filter((e) => e.name === "PermissionRequest").map((e) => e.data["tool_use_id"]),
+    ).toEqual(["m_rewrite_allow"]);
+
+    const decisions = records
+      .filter((r) => (r.payload as { type?: string }).type === "approval_decision")
+      .map((r) => r.payload as { tool_call_id: string; decision: ApprovalDecision });
+    expect(decisions).toEqual([
+      { type: "approval_decision", tool_call_id: "m_se_deny", decision: "deny" },
+      { type: "approval_decision", tool_call_id: "m_legacy_deny", decision: "deny" },
+      { type: "approval_decision", tool_call_id: "m_rewrite_allow", decision: "allow" },
+      { type: "approval_decision", tool_call_id: "m_rewrite_veto", decision: "forbidden" },
+      { type: "approval_decision", tool_call_id: "m_legacy_allow", decision: "allow" },
+    ]);
+    expect(executed).toEqual([
+      `m_rewrite_allow:${JSON.stringify({ cmd: "echo 3-rewritten" })}`,
+      `m_legacy_allow:${JSON.stringify({ cmd: "echo 5" })}`,
+    ]);
+    expect(
+      events.filter((e) => e.name === "PostToolUse").map((e) => e.data["tool_use_id"]),
+    ).toEqual(["m_rewrite_allow", "m_legacy_allow"]);
+
+    const legacyDenyOut = records.find(
+      (r) =>
+        isCompleteModelMessage(r) &&
+        r.payload.type === "tool_call_output" &&
+        r.payload.tool_call_id === "m_legacy_deny",
+    ) as AmspRecord<ToolCallOutputPayload>;
+    expect(legacyDenyOut.payload.output).toContain("legacy_guard");
+    expect(legacyDenyOut.payload.output).toContain("legacy blocked");
+
+    const legacyAllowOut = records.find(
+      (r) =>
+        isCompleteModelMessage(r) &&
+        r.payload.type === "tool_call_output" &&
+        r.payload.tool_call_id === "m_legacy_allow",
+    ) as AmspRecord<ToolCallOutputPayload>;
+    expect(legacyAllowOut.hook_projection).toEqual({
+      output: "ran:m_legacy_allow\n\npre note",
+      source: "pre1",
+    });
+
+    const batch = events.find((e) => e.name === "PostToolBatch");
+    expect(
+      (batch?.data["tools"] as Array<{ tool_call_id: string }>).map((t) => t.tool_call_id),
+    ).toEqual([
+      "m_se_deny",
+      "m_legacy_deny",
+      "m_rewrite_allow",
+      "m_rewrite_veto",
+      "m_legacy_allow",
+    ]);
+  });
+
+  it("PreToolUse ask forces approval over legacy allow and blocks PermissionRequest allow", async () => {
+    const executed: string[] = [];
+    const environment: EnvironmentInterface = {
+      listTools: async () => [],
+      toolPermission: () => "rw",
+      async *executeTool({ toolCall: tc }) {
+        executed.push(tc.payload.tool_call_id);
+        yield toolCallOutput({
+          output: "ok",
+          toolCallId: tc.payload.tool_call_id,
+          status: "completed",
+        });
+      },
+    };
+    const { llm } = scriptedLLM([
+      async function* () {
+        yield toolCall({
+          name: "exec_command",
+          arguments: JSON.stringify({ cmd: "echo one" }),
+          toolCallId: "ask_allow",
+        });
+        yield toolCall({
+          name: "exec_command",
+          arguments: JSON.stringify({ cmd: "echo two" }),
+          toolCallId: "ask_deny",
+        });
+        yield makeUsage();
+        return { status: "completed" };
+      },
+    ]);
+    const { runner } = makeRecorder((name, data) => {
+      if (name === "PreToolUse") return { decision: "ask" };
+      if (name === "PermissionRequest") {
+        return { decision: data["tool_use_id"] === "ask_deny" ? "deny" : "allow" };
+      }
+      return {};
+    });
+    const forceAskFlags: boolean[] = [];
+    const prompted: string[] = [];
+    const approve: ApproveFn = async (tc, ctx) => {
+      forceAskFlags.push(ctx?.forceAsk === true);
+      const hookDecision = await ctx?.permissionRequest?.();
+      if (hookDecision !== undefined) return hookDecision;
+      prompted.push(tc.payload.tool_call_id);
+      return "deny";
+    };
+    const engine = new ContextEngine({ llm, environment, sessionEvents: runner });
+
+    await runEngine(engine, [userText("go")], {
+      approve,
+      preToolUse: async () => ({ events: [], decision: "allow" }),
+    });
+
+    expect(forceAskFlags).toEqual([true, true]);
+    // ask_allow could not be auto-approved by PermissionRequest and fell through to the prompt;
+    // ask_deny was still denied by PermissionRequest without prompting.
+    expect(prompted).toEqual(["ask_allow"]);
+    expect(executed).toEqual([]);
+  });
+
+  it("honors abort signal during PreToolUse and legacy preToolUse without approving or executing", async () => {
+    for (const abortIn of ["PreToolUse", "legacy"] as const) {
+      let legacyCalls = 0;
+      let approveCalls = 0;
+      let execCalls = 0;
+      const environment: EnvironmentInterface = {
+        listTools: async () => [],
+        toolPermission: () => "rw",
+        async *executeTool({ toolCall: tc }) {
+          execCalls += 1;
+          yield toolCallOutput({
+            output: "ran",
+            toolCallId: tc.payload.tool_call_id,
+            status: "completed",
+          });
+        },
+      };
+      const ac = new AbortController();
+      const { llm } = scriptedLLM([
+        async function* () {
+          yield toolCall({
+            name: "exec_command",
+            arguments: JSON.stringify({ cmd: "echo cancel" }),
+            toolCallId: `c_abort_${abortIn}`,
+          });
+          yield makeUsage();
+          return { status: "completed" };
+        },
+      ]);
+      const engine = new ContextEngine({
+        llm,
+        environment,
+        sessionEvents: async (name) => {
+          if (name === "PreToolUse" && abortIn === "PreToolUse") {
+            ac.abort();
+            return { decision: "allow" };
+          }
+          return {};
+        },
+      });
+
+      const { records, cutoff } = await runEngine(engine, [userText("go")], {
+        signal: ac.signal,
+        preToolUse: async () => {
+          legacyCalls += 1;
+          if (abortIn === "legacy") ac.abort();
+          return { events: [], decision: "allow" };
+        },
+        approve: async () => {
+          approveCalls += 1;
+          return "allow";
+        },
+      });
+
+      expect(cutoff).toEqual({ kind: "abort", errorCode: "user_abort" });
+      expect(legacyCalls).toBe(abortIn === "PreToolUse" ? 0 : 1);
+      expect(approveCalls).toBe(0);
+      expect(execCalls).toBe(0);
+      expect(
+        records.some((r) => (r.payload as { type?: string }).type === "approval_decision"),
+      ).toBe(false);
+      expect(
+        records.some((r) => isCompleteModelMessage(r) && r.payload.type === "tool_call_output"),
+      ).toBe(false);
     }
   });
 });

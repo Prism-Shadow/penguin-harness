@@ -1272,252 +1272,181 @@ export class ContextEngine {
   }
 
   /**
-   * Runs one complete tool call through `PreToolUse` (PRFC-0017 and legacy), argument-rewrite
-   * validation, `[command_policy]` + approval (`PermissionRequest` on manual routes), and
-   * concurrent execution. Without `sessionEvents`, takes the unchanged no-hook path directly.
+   * Runs one complete tool call through optional `sessionEvents` (`PreToolUse`, rewrite
+   * validation, `PermissionRequest`), optional legacy `preToolUse`, the single approval boundary,
+   * and concurrent execution. Without `sessionEvents`, skips all event/input parsing and invokes
+   * `approve` with the call alone.
    */
   private async processToolCall(
     call: AmspRecord<ToolCallPayload>,
     calls: CallContext,
     legacyPreToolUse?: PreToolUseFn,
   ): Promise<void> {
-    if (!this.deps.sessionEvents) {
-      const hooked = legacyPreToolUse
-        ? await askHost(
-            "preToolUse consult",
-            "ignoring",
-            () => legacyPreToolUse(call),
-            calls.signal,
-          )
-        : null;
-      for (const event of hooked?.events ?? []) await this.publish(calls.out, event);
-      if (calls.signal?.aborted) return;
-      await this.decideAndRun(call, calls, hooked);
-      return;
-    }
-
+    if (calls.signal?.aborted) return;
     const id = call.payload.tool_call_id;
-    const nativeName = call.payload.name;
-    const names = hookToolNames(nativeName);
-    const rawInput = parseToolInput(call.payload.arguments);
-    const inputPid =
-      isShellInputTool(nativeName) && typeof rawInput["process_id"] === "string"
-        ? rawInput["process_id"]
-        : undefined;
-    const logicalId =
-      (inputPid !== undefined ? this.bashLogicalCalls.get(inputPid)?.toolUseId : undefined) ?? id;
+    let execCall = call;
+    let hookMeta: ToolExecutionMeta | undefined;
+    let preRes: SessionEventResult | null = null;
+    let hasUpdatedInput = false;
+    let earlyDeny: PreToolUseOutcome | null = null;
 
-    if (calls.halted) {
-      await this.denyToolCall(
-        id,
-        logicalId,
-        names,
-        rawInput,
-        "deny",
-        { events: [], decision: "deny", name: "PreToolUse", reason: "halted by hook" },
-        calls,
-      );
-      return;
+    if (this.deps.sessionEvents) {
+      const nativeToolName = call.payload.name;
+      const { toolName } = hookToolNames(nativeToolName);
+      const rawInput = parseToolInput(call.payload.arguments);
+      const inputPid =
+        isShellInputTool(nativeToolName) && typeof rawInput["process_id"] === "string"
+          ? rawInput["process_id"]
+          : undefined;
+      const logicalId =
+        (inputPid !== undefined ? this.bashLogicalCalls.get(inputPid)?.toolUseId : undefined) ?? id;
+      hookMeta = { logicalId, toolName, nativeToolName, effectiveInput: rawInput };
+
+      if (calls.halted) {
+        earlyDeny = { events: [], decision: "deny", name: "PreToolUse", reason: "halted by hook" };
+      } else {
+        // Long shell calls share one logical Bash lifecycle: PreToolUse fires once on
+        // exec_command; input_command polls/stdin writes skip PreToolUse while still passing
+        // command policy + approval.
+        if (!isShellInputTool(nativeToolName)) {
+          preRes = await this.fireEvent(
+            "PreToolUse",
+            {
+              tool_name: toolName,
+              native_tool_name: nativeToolName,
+              tool_input: rawInput,
+              tool_use_id: logicalId,
+            },
+            calls.signal,
+          );
+          if (calls.signal?.aborted) return;
+        }
+
+        if (preRes?.continue === false) calls.halted = true;
+        if (preRes?.decision === "deny" || preRes?.continue === false) {
+          earlyDeny = {
+            events: [],
+            decision: "deny",
+            name: "PreToolUse",
+            ...(preRes.reason !== undefined ? { reason: preRes.reason } : {}),
+          };
+        } else if (preRes?.updatedInput !== undefined) {
+          hasUpdatedInput = true;
+          const schema = await this.toolSchemaFor(nativeToolName);
+          if (calls.signal?.aborted) return;
+          const effectiveInput = normalizeUpdatedInput(
+            nativeToolName,
+            rawInput,
+            preRes.updatedInput,
+          );
+          const validationError = validateUpdatedInput(nativeToolName, effectiveInput, schema);
+          if (validationError !== null) {
+            const invalid = toolErrorOutput(
+              id,
+              `PreToolUse updatedInput failed validation: ${validationError}`,
+            ) as AmspRecord<ToolCallOutputPayload>;
+            await this.publish(calls.out, invalid);
+            calls.outputs.push(invalid);
+            this.recordBatch(calls, {
+              tool_use_id: logicalId,
+              tool_call_id: id,
+              tool_name: toolName,
+              native_tool_name: nativeToolName,
+              tool_input: rawInput,
+              tool_response: invalid.payload.output,
+              status: "fatal",
+            });
+            return;
+          }
+          // Rewritten input is cloned onto a separate execution call; the original provider
+          // `tool_call` record (and Trace) remain immutable.
+          execCall = withUpdatedToolInput(call, effectiveInput);
+          hookMeta.effectiveInput = effectiveInput;
+        }
+
+        if (preRes?.additionalContext !== undefined) hookMeta.preContext = preRes.additionalContext;
+        if (preRes?.source !== undefined) hookMeta.preSource = preRes.source;
+      }
     }
 
-    // Long shell calls share one logical Bash lifecycle: PreToolUse fires once on exec_command;
-    // input_command polls/stdin writes skip PreToolUse while still passing command policy + approval.
-    let preRes: SessionEventResult | null = null;
-    if (!isShellInputTool(nativeName)) {
-      preRes = await this.fireEvent(
-        "PreToolUse",
-        {
-          tool_name: names.toolName,
-          native_tool_name: names.nativeToolName,
-          tool_input: rawInput,
-          tool_use_id: logicalId,
-        },
+    let hooked: PreToolUseOutcome | null = earlyDeny;
+    if (hooked === null && legacyPreToolUse) {
+      hooked = await askHost(
+        "preToolUse consult",
+        "ignoring",
+        () => legacyPreToolUse(execCall),
         calls.signal,
       );
+      for (const event of hooked?.events ?? []) await this.publish(calls.out, event);
       if (calls.signal?.aborted) return;
-    }
-
-    if (preRes?.continue === false) calls.halted = true;
-    if (preRes?.decision === "deny" || preRes?.continue === false) {
-      await this.denyToolCall(
-        id,
-        logicalId,
-        names,
-        rawInput,
-        "deny",
-        {
-          events: [],
-          decision: "deny",
-          name: "PreToolUse",
-          ...(preRes.reason !== undefined ? { reason: preRes.reason } : {}),
-        },
-        calls,
-      );
-      return;
-    }
-
-    // Rewritten input is validated and cloned onto a separate execution call; the original
-    // provider `tool_call` record (and Trace) remain immutable.
-    let execCall = call;
-    let effectiveInput = rawInput;
-    const updatedInput = preRes?.updatedInput;
-    const hasUpdatedInput = updatedInput !== undefined;
-    if (hasUpdatedInput) {
-      const schema = await this.toolSchemaFor(nativeName);
-      if (calls.signal?.aborted) return;
-      effectiveInput = normalizeUpdatedInput(nativeName, rawInput, updatedInput);
-      const validationError = validateUpdatedInput(nativeName, effectiveInput, schema);
-      if (validationError !== null) {
-        const invalid = toolErrorOutput(
-          id,
-          `PreToolUse updatedInput failed validation: ${validationError}`,
-        ) as AmspRecord<ToolCallOutputPayload>;
-        await this.publish(calls.out, invalid);
-        calls.outputs.push(invalid);
-        this.recordBatch(calls, {
-          tool_use_id: logicalId,
-          tool_call_id: id,
-          tool_name: names.toolName,
-          native_tool_name: names.nativeToolName,
-          tool_input: rawInput,
-          tool_response: invalid.payload.output,
-          status: "fatal",
-        });
-        return;
-      }
-
-      execCall = withUpdatedToolInput(call, effectiveInput);
-    }
-
-    const hooked = legacyPreToolUse
-      ? await askHost(
-          "preToolUse consult",
-          "ignoring",
-          () => legacyPreToolUse(execCall),
-          calls.signal,
-        )
-      : null;
-    for (const event of hooked?.events ?? []) await this.publish(calls.out, event);
-    if (calls.signal?.aborted) return;
-
-    if (hooked?.decision === "deny") {
-      await this.denyToolCall(id, logicalId, names, effectiveInput, "deny", hooked, calls);
-      return;
     }
 
     // Never allow PreToolUse `allow` to skip `calls.approve`: `[command_policy]` lives on the
     // approval wrapper and always outranks hook allows (deny -> forbidden, ask -> policy prompt
-    // without permissionRequest). Rewritten inputs always re-authorize through approval.
-    const preAllowed = preRes?.decision === "allow" && !hasUpdatedInput;
-    const permissionRequest = async (): Promise<"allow" | "deny" | undefined> => {
-      if (preAllowed) return "allow";
-      const perm = await this.fireEvent(
-        "PermissionRequest",
-        {
-          tool_name: names.toolName,
-          native_tool_name: names.nativeToolName,
-          tool_input: effectiveInput,
-          tool_use_id: logicalId,
-        },
-        calls.signal,
-      );
-      if (perm?.continue === false) {
-        calls.halted = true;
-        return "deny";
-      }
-      if (perm?.decision === "allow" || perm?.decision === "deny") return perm.decision;
-      return undefined;
-    };
-
-    const decision: ApprovalDecision =
-      hooked?.decision === "allow" && !hasUpdatedInput && preRes?.decision !== "ask"
-        ? "allow"
-        : ((await askHost(
-            "approve callback",
-            "denying",
-            () =>
-              calls.approve(execCall, {
-                permissionRequest,
-                ...(preRes?.decision === "ask" ? { forceAsk: true } : {}),
-              }),
-            calls.signal,
-          )) ?? "deny");
-    if (calls.signal?.aborted) return;
-    if (decision !== "allow") {
-      await this.denyToolCall(id, logicalId, names, effectiveInput, decision, hooked, calls);
-      return;
+    // without permissionRequest). Rewritten inputs and `PreToolUse` `ask` always re-authorize.
+    const forceAsk = preRes?.decision === "ask";
+    let decision: ApprovalDecision;
+    if (hooked?.decision === "deny") {
+      decision = "deny";
+    } else if (hooked?.decision === "allow" && !hasUpdatedInput && !forceAsk) {
+      decision = "allow";
+    } else {
+      const meta = hookMeta;
+      const preAllowed = preRes?.decision === "allow" && !hasUpdatedInput;
+      const approveCall = meta
+        ? () =>
+            calls.approve(execCall, {
+              permissionRequest: async (): Promise<"allow" | "deny" | undefined> => {
+                if (calls.signal?.aborted) return undefined;
+                if (preAllowed) return "allow";
+                const perm = await this.fireEvent(
+                  "PermissionRequest",
+                  {
+                    tool_name: meta.toolName,
+                    native_tool_name: meta.nativeToolName,
+                    tool_input: meta.effectiveInput,
+                    tool_use_id: meta.logicalId,
+                  },
+                  calls.signal,
+                );
+                if (calls.signal?.aborted) return undefined;
+                if (perm?.continue === false) {
+                  calls.halted = true;
+                  return "deny";
+                }
+                if (perm?.decision === "deny") return "deny";
+                if (perm?.decision === "allow" && !forceAsk) return "allow";
+                return undefined;
+              },
+              ...(forceAsk ? { forceAsk: true } : {}),
+            })
+        : () => calls.approve(execCall);
+      decision =
+        (await askHost("approve callback", "denying", approveCall, calls.signal)) ?? "deny";
+      if (calls.signal?.aborted) return;
     }
-    await this.publish(calls.out, approvalDecision("allow", id));
-    const meta: ToolExecutionMeta = {
-      logicalId,
-      toolName: names.toolName,
-      nativeToolName: names.nativeToolName,
-      effectiveInput,
-      ...(preRes?.additionalContext !== undefined ? { preContext: preRes.additionalContext } : {}),
-      ...(preRes?.source !== undefined ? { preSource: preRes.source } : {}),
-    };
-    calls.out.addProducer();
-    void this.execute(execCall, calls, meta).finally(() => calls.out.removeProducer());
-  }
 
-  /** Publishes a denial's `approval_decision` and `aborted` tool output, recording batch metadata. */
-  private async denyToolCall(
-    toolCallId: string,
-    logicalId: string,
-    names: { toolName: string; nativeToolName: string },
-    toolInput: Record<string, unknown>,
-    decision: ApprovalDecision,
-    hooked: PreToolUseOutcome | null,
-    calls: CallContext,
-  ): Promise<void> {
-    await this.publish(calls.out, approvalDecision(decision, toolCallId));
-    const denied = deniedOutput(toolCallId, decision, hooked);
-    await this.publish(calls.out, denied);
-    calls.outputs.push(denied);
-    this.recordBatch(calls, {
-      tool_use_id: logicalId,
-      tool_call_id: toolCallId,
-      tool_name: names.toolName,
-      native_tool_name: names.nativeToolName,
-      tool_input: toolInput,
-      tool_response: (denied.payload as ToolCallOutputPayload).output,
-      status: "aborted",
-    });
-  }
-
-  /**
-   * One call through the approval boundary, a turn's and a compaction round's alike. The
-   * decision is the pre-tool-use hook's when it gave one (the Session already let the command
-   * policy have the last word on an allow), else the approval callback's — which, throwing,
-   * denies: an exception must not leave a committed tool_use unanswered. It is recorded as an
-   * `approval_decision`. A denied call gets its output at once; an allowed one runs
-   * concurrently. Once the user stopped the Task during the decision, nothing is recorded.
-   */
-  private async decideAndRun(
-    call: AmspRecord<ToolCallPayload>,
-    calls: CallContext,
-    hooked: PreToolUseOutcome | null = null,
-  ): Promise<void> {
-    const id = call.payload.tool_call_id;
-    const decision: ApprovalDecision =
-      hooked?.decision === "deny" || hooked?.decision === "allow"
-        ? hooked.decision
-        : ((await askHost(
-            "approve callback",
-            "denying",
-            () => calls.approve(call),
-            calls.signal,
-          )) ?? "deny");
-    if (calls.signal?.aborted) return;
     await this.publish(calls.out, approvalDecision(decision, id));
     if (decision !== "allow") {
       const denied = deniedOutput(id, decision, hooked);
       await this.publish(calls.out, denied);
       calls.outputs.push(denied);
+      if (hookMeta) {
+        this.recordBatch(calls, {
+          tool_use_id: hookMeta.logicalId,
+          tool_call_id: id,
+          tool_name: hookMeta.toolName,
+          native_tool_name: hookMeta.nativeToolName,
+          tool_input: hookMeta.effectiveInput,
+          tool_response: (denied.payload as ToolCallOutputPayload).output,
+          status: "aborted",
+        });
+      }
       return;
     }
+
     calls.out.addProducer();
-    void this.execute(call, calls).finally(() => calls.out.removeProducer());
+    void this.execute(execCall, calls, hookMeta).finally(() => calls.out.removeProducer());
   }
 
   /**
@@ -1555,13 +1484,7 @@ export class ContextEngine {
         }
         if (isCompleteModelMessage(out) && out.payload.type === "tool_call_output") {
           answered = true;
-          if (!meta) {
-            calls.out.push(out);
-            await this.write(out);
-            calls.outputs.push(out);
-          } else {
-            await this.settleToolOutput(out as AmspRecord<ToolCallOutputPayload>, calls, meta);
-          }
+          await this.settleToolOutput(out as AmspRecord<ToolCallOutputPayload>, calls, meta);
           continue;
         }
         calls.out.push(out);
@@ -1577,26 +1500,27 @@ export class ContextEngine {
         call.payload.tool_call_id,
         messageOf(err),
       ) as AmspRecord<ToolCallOutputPayload>;
-      if (!meta) {
-        await this.publish(calls.out, failed);
-        calls.outputs.push(failed);
-      } else {
-        await this.settleToolOutput(failed, calls, meta);
-      }
+      await this.settleToolOutput(failed, calls, meta);
     }
   }
 
   /**
-   * Settles one complete `tool_call_output` when `sessionEvents` is configured: tracks logical
-   * `Bash` sessions across `exec_command`/`input_command`, fires `PostToolUse` (once at final
-   * exit) and `ToolResultTransform`, attaches top-level `hook_projection` BEFORE publish while
-   * keeping raw `payload` immutable, and pushes `projectHookOutput(record)` into `calls.outputs`.
+   * Settles one complete `tool_call_output`: publishes directly when no `sessionEvents` metadata
+   * is attached; otherwise tracks logical `Bash` sessions across `exec_command`/`input_command`,
+   * fires `PostToolUse` (once at final exit) and `ToolResultTransform`, attaches top-level
+   * `hook_projection` BEFORE publish while keeping raw `payload` immutable, and pushes
+   * `projectHookOutput(record)` into `calls.outputs`.
    */
   private async settleToolOutput(
     rawRecord: AmspRecord<ToolCallOutputPayload>,
     calls: CallContext,
-    meta: ToolExecutionMeta,
+    meta?: ToolExecutionMeta,
   ): Promise<void> {
+    if (!meta) {
+      await this.publish(calls.out, rawRecord);
+      calls.outputs.push(rawRecord);
+      return;
+    }
     const rawOutput = rawRecord.payload.output;
     const status = rawRecord.payload.status;
     const rawToolCallId = rawRecord.payload.tool_call_id;

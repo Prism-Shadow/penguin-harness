@@ -105,7 +105,7 @@ export function normalizeUpdatedInput(
   rawInput: Record<string, unknown>,
   updatedInput: Record<string, unknown>,
 ): Record<string, unknown> {
-  if (!isShellExecTool(toolName)) return updatedInput;
+  if (!isShellExecTool(toolName) || !isPlainObject(updatedInput)) return updatedInput;
   const normalized = normalizeBashInput(toolName, updatedInput);
   if (normalized.ok) return normalized.input;
   const { command, ...rest } = updatedInput;
