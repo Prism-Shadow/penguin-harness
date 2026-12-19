@@ -391,6 +391,8 @@ export interface DefaultModelResponse {
  * entry, exactly like the whole-table route's defaultModel validation.
  */
 export interface DefaultModelUpdateRequest {
+  /** Accept a connected group's offer and fill its unassigned tools in the same write. */
+  useConnectDefaults?: boolean;
   provider: string;
   modelId: string;
 }
@@ -441,8 +443,7 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
   // `400 penguin_go_protocol_fixed`. An id that is neither a built-in group nor a
   // user-group name is `400 invalid_provider`; a base URL that is not an absolute http(s) URL
   // is a 400 too (parseProviderUpdate), the same check the whole-table PUT's `providers` gets.
-  // A group's first key offers its connect default as the default model (`defaultOffer`, the
-  // default itself untouched); the whole-table PUT carries its own default and offers nothing.
+  // A first key can seed a group's defaults. The whole-table PUT carries its own choices.
   app.put("/providers/:provider", async (c) => {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
@@ -504,7 +505,14 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
       provider: requireString(body, "provider", { minLen: 1, maxLen: 64 }),
       modelId: requireString(body, "modelId", { minLen: 1, maxLen: 200 }),
     };
-    const defaultModel = await deps.projectConfigService.setDefaultModelRef(projectId, ref);
+    if (body.useConnectDefaults !== undefined && typeof body.useConnectDefaults !== "boolean") {
+      throw badRequest("useConnectDefaults must be a boolean.");
+    }
+    const defaultModel = await deps.projectConfigService.setDefaultModelRef(
+      projectId,
+      ref,
+      body.useConnectDefaults,
+    );
     void deps.machines.syncConfigEverywhere(projectId);
     return c.json({ defaultModel } satisfies DefaultModelResponse);
   });

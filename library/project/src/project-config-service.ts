@@ -29,6 +29,7 @@
  */
 import type {
   ChatDefaultsDto,
+  ConnectToolBindings,
   CommandPolicyDto,
   CommandPolicyRuleDto,
   ModelTestRequestSource,
@@ -147,7 +148,8 @@ import type {
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
 import { cacheable } from "@prismshadow/penguin-library-session/mtime-gate";
-import { connectDefaultOffer } from "./connect-default-offer.js";
+import { acceptsConnectTool } from "@prismshadow/penguin-library-model/tool-model-bindings";
+import { connectionDefaults, type ConnectionDefaults } from "./connect-default-offer.js";
 import type {
   PlatformCatalogPricing,
   PlatformModelApplyResult,
@@ -488,19 +490,15 @@ function firstChatModelOf(raw: RawTable, provider: string): string | undefined {
   return undefined;
 }
 
-/**
- * The default a write that stores `provider`'s group key offers (connectDefaultOffer), from the
- * table as it stood (`before`) and the one the write stores (`next`). The offer is only reported:
- * the write keeps the Project's default as it is.
- */
-function connectOfferOf(
+/** Read the previous choices and both sides of the group key change. */
+function defaultsForConnection(
   before: RawTable,
   next: RawTable,
   provider: string,
   wroteKey?: boolean,
-): DefaultModelOffer | undefined {
+): ConnectionDefaults {
   const current = optRef(before.default_model);
-  return connectDefaultOffer({
+  return connectionDefaults({
     provider,
     hadKey: providerTableOf(before)[provider]?.api_key !== undefined,
     hasKey: providerTableOf(next)[provider]?.api_key !== undefined,
@@ -899,6 +897,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    */
   private readonly cache = new Map<string, { mtimeMs: number; table: RawTable }>();
   private readonly providerCredentialLocks = new Map<string, Promise<unknown>>();
+  private connectBindings?: ConnectToolBindings;
   private modelApiKeyResolver:
     ((context: ModelRequestContext) => Promise<string | undefined>) | undefined;
 
@@ -1207,28 +1206,96 @@ export class ProjectConfigService implements ProjectConfigStore {
     return optRef(raw.default_model);
   }
 
-  /**
-   * Sets the default Model to an already-configured entry (the narrow
-   * PUT /models/default route): rewrites only the top-level `default_model` — the SAME key
-   * the models page's whole-table PUT maintains, so the two surfaces stay single-sourced —
-   * preserving every other field via read-modify-write. The pair must name an entry in
-   * `models` (the identical rule updateModels applies to `defaultModel`); a reference
-   * outside the config is a 400, since createSession would error on it immediately. No
-   * runtime invalidation: existing Sessions pin their model at creation, and this route
-   * never touches credentials.
-   */
-  async setDefaultModelRef(projectId: string, ref: ModelRefDto): Promise<ModelRefDto> {
-    const raw = await this.readRaw(projectId);
-    if (!asArray(raw.models).some((m) => entryMatches(m, ref.provider, ref.modelId))) {
-      throw badRequest(
-        `defaultModel must be included in models: ${showRef(ref.provider, ref.modelId)}.`,
-      );
-    }
-    await this.writeRaw(projectId, {
-      ...raw,
-      default_model: { provider: ref.provider, model_id: ref.modelId },
+  setConnectToolBindings(bindings: ConnectToolBindings): void {
+    this.connectBindings = bindings;
+  }
+
+  /** Only the explicit acceptance of a connection offer may also bind tools. */
+  async setDefaultModelRef(
+    projectId: string,
+    ref: ModelRefDto,
+    useConnectDefaults = false,
+  ): Promise<ModelRefDto> {
+    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, async () => {
+      const raw = await this.readRaw(projectId);
+      if (!asArray(raw.models).some((m) => entryMatches(m, ref.provider, ref.modelId))) {
+        throw badRequest(
+          `defaultModel must be included in models: ${showRef(ref.provider, ref.modelId)}.`,
+        );
+      }
+      const next = { ...raw, default_model: { provider: ref.provider, model_id: ref.modelId } };
+      if (useConnectDefaults) {
+        const group = providerInfo(ref.provider);
+        if (
+          !group?.connectTools ||
+          group.connectDefault !== ref.modelId ||
+          !providerTableOf(raw)[ref.provider]?.api_key
+        ) {
+          throw badRequest("The model must be the connected group's recommended default.");
+        }
+        await this.writeWithConnectTools(projectId, next, ref.provider, group.connectTools);
+      } else {
+        await this.writeRaw(projectId, next);
+      }
+      return { provider: ref.provider, modelId: ref.modelId };
     });
-    return { provider: ref.provider, modelId: ref.modelId };
+  }
+
+  /** Evaluate the connection as it will be stored, including any protocol changes in this save. */
+  private async writeWithConnectTools(
+    projectId: string,
+    next: RawTable,
+    provider: string,
+    defaults: Readonly<Record<string, string>>,
+  ): Promise<void> {
+    const tools = { ...asTable(next.tools) };
+    const group = providerShapeOf(next, provider);
+    const rows = asArray(next.models);
+    let changed = false;
+    for (const binding of this.connectBindings?.declared() ?? []) {
+      const modelId = defaults[binding.key];
+      if (typeof modelId !== "string" || Object.hasOwn(tools, binding.key)) continue;
+      const row = rows.find((m) => entryMatches(m, provider, modelId));
+      if (!row) continue;
+      const { clientType, baseUrl } = effectiveConnection(
+        ownConnection(row, provider, modelId),
+        group,
+      );
+      if (
+        !acceptsConnectTool(binding, {
+          provider,
+          modelId,
+          ...(clientType !== undefined ? { clientType } : {}),
+          ...(baseUrl !== undefined ? { baseUrl } : {}),
+          ...(typeof row.vision === "boolean" ? { vision: row.vision } : {}),
+        })
+      )
+        continue;
+      tools[binding.key] = { provider, model_id: modelId };
+      changed = true;
+    }
+    await this.writeRaw(projectId, changed ? { ...next, tools } : next);
+    if (changed) this.connectBindings?.changed(projectId);
+  }
+
+  /** Seed only on a first group key. Switching away from another group needs confirmation. */
+  private async writeConnection(
+    projectId: string,
+    before: RawTable,
+    next: RawTable,
+    provider: string,
+    wroteKey?: boolean,
+  ): Promise<DefaultModelOffer | undefined> {
+    const { offer, seedTools } = defaultsForConnection(before, next, provider, wroteKey);
+    if (seedTools) {
+      const table = offer
+        ? { ...next, default_model: { provider, model_id: offer.model.modelId } }
+        : next;
+      await this.writeWithConnectTools(projectId, table, provider, seedTools);
+    } else {
+      await this.writeRaw(projectId, next);
+    }
+    return offer;
   }
 
   async getToolModels(projectId: string): Promise<Record<string, ModelRefDto>> {
@@ -2396,7 +2463,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * `{ clearApiKey: true }` here, and for ModelScope it ends the authorization too. A protocol
    * Penguin Go's fixed one does not allow is refused before anything is written
    * (checkGroupProtocol). Returns the models view as it now stands, with the default a group's
-   * first key offers (connectOfferOf); the default itself is left as it is.
+   * first key sets or offers.
    */
   async setProviderConnection(
     projectId: string,
@@ -2408,8 +2475,13 @@ export class ProjectConfigService implements ProjectConfigStore {
       checkGroupProtocol(raw, provider, patch.clientType);
       const { table, keyChanged } = patchProviderTable(asTable(raw.providers), provider, patch);
       const next = { ...raw, providers: table };
-      const defaultOffer = connectOfferOf(raw, next, provider, Boolean(patch.apiKey?.trim()));
-      await this.writeRaw(projectId, next);
+      const defaultOffer = await this.writeConnection(
+        projectId,
+        raw,
+        next,
+        provider,
+        Boolean(patch.apiKey?.trim()),
+      );
       if (keyChanged && provider === MODELSCOPE_PROVIDER_ID) {
         this.providerAuthTokens?.delete(projectId, MODELSCOPE_PROVIDER_ID);
       }
@@ -2426,7 +2498,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * still takes the key.
    *
    * Returns how many of the group's rows now use it — the ones without a key of their own —
-   * and the default a group's first key offers (connectOfferOf), which is not written.
+   * and the default a group's first key sets or offers.
    */
   async setGroupApiKey(
     projectId: string,
@@ -2441,7 +2513,9 @@ export class ProjectConfigService implements ProjectConfigStore {
         return written;
       });
     }
-    return this.setGroupApiKeyUnlocked(projectId, provider, apiKey);
+    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, () =>
+      this.setGroupApiKeyUnlocked(projectId, provider, apiKey),
+    );
   }
 
   /**
@@ -2480,8 +2554,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     const raw = await this.readRaw(projectId);
     const { table } = patchProviderTable(asTable(raw.providers), provider, { apiKey });
     const next = { ...raw, providers: table };
-    const defaultOffer = connectOfferOf(raw, next, provider);
-    await this.writeRaw(projectId, next);
+    const defaultOffer = await this.writeConnection(projectId, raw, next, provider);
     const applied = rowsFollowingGroupKey(raw, provider);
     return defaultOffer === undefined ? { applied } : { applied, defaultOffer };
   }
@@ -2546,11 +2619,23 @@ export class ProjectConfigService implements ProjectConfigStore {
    * Returns how many rows were added, `updated` (price, promotion, schedule or route changed),
    * and `applied`: on authorization, how many of the group's rows now use the group key;
    * otherwise the rows added. An authorization that writes the group's first key reports the
-   * default it offers as `defaultOffer` (connectOfferOf), without writing it. `unlisted` names
+   * default it sets or offers as `defaultOffer`. `unlisted` names
    * the group's built-in presets the table still lacks because the platform did not list them
    * (unlistedPresets), so the page can point at "Add new models" instead of saying nothing.
    */
   async mergePlatformModels(
+    projectId: string,
+    provider: string,
+    catalog: PlatformModelCatalog,
+    apiKey: string,
+    applyKeyToExisting: boolean,
+  ): Promise<PlatformModelApplyResult> {
+    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, () =>
+      this.mergePlatformModelsUnlocked(projectId, provider, catalog, apiKey, applyKeyToExisting),
+    );
+  }
+
+  private async mergePlatformModelsUnlocked(
     projectId: string,
     provider: string,
     catalog: PlatformModelCatalog,
@@ -2655,8 +2740,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         ...(providers !== undefined ? { providers } : {}),
         models: nextModels,
       };
-      defaultOffer = connectOfferOf(before, next, provider);
-      await this.writeRaw(projectId, next);
+      defaultOffer = await this.writeConnection(projectId, before, next, provider);
     }
     // After the file write, so each promotion applies to the list price that was persisted.
     // A missing promotion clears the advertised row's old one; unadvertised rows are kept.

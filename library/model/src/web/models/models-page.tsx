@@ -172,6 +172,7 @@ import {
   AiCreateModal,
   AiCreateButtons,
   clearDraftModelRef,
+  dispatchChatDefaultsChanged,
 } from "@prismshadow/penguin-web/internal-hub";
 import {
   MODEL_PROVIDERS,
@@ -1264,14 +1265,18 @@ export function ModelsPage() {
   /** Non-empty search query: groups are filtered to matches and force-opened while it lasts. */
   const searching = query.trim() !== "";
 
-  /**
-   * The default a newly stored group key offers. A Project with a default is asked whether to
-   * switch; one with none gets the whole Default model settings dialog instead, which lists the models the
-   * key just made usable beside every other default.
-   */
+  const followDefault = (ref: ModelRefDto) => {
+    if (!projectId) return;
+    if (userId) clearDraftModelRef(userId, projectId);
+    dispatchChatDefaultsChanged({ projectId, defaultModel: ref });
+  };
+
+  /** A first connection opens the settings with any new defaults already stored. */
   const offerDefault = (offer: DefaultModelOffer) => {
-    if (offer.current === undefined) requestDefaultModels();
-    else setDefaultOffer(offer);
+    if (offer.current === undefined) {
+      if (providerInfo(offer.model.provider)?.connectTools) followDefault(offer.model);
+      requestDefaultModels();
+    } else setDefaultOffer(offer);
   };
 
   /** The end of a connect dialog's dismissal: the question its key's offer asks, then a clean slate. */
@@ -2148,9 +2153,7 @@ export function ModelsPage() {
           onClose={() => setDefaultOffer(null)}
           onAccepted={(ref) => {
             setDefaultModel(ref);
-            // As after any default change here: the draft chat drops its stored model pick and
-            // follows the new default.
-            if (userId) clearDraftModelRef(userId, projectId);
+            followDefault(ref);
           }}
         />
       )}
