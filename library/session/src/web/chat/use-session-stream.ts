@@ -17,7 +17,7 @@
  * 5. The pending-approval table is keyed by `origin + toolCallId` (approvalKey); on reconnect the
  *    server re-sends still-pending requests.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import type {
   GoalServerEvent,
   PendingFollowUpInfo,
@@ -165,23 +165,101 @@ const IDLE_OLDER: OlderHistoryState = {
 const NO_TRANSFER: HistoryTransfer = { window: null, older: null, fill: null };
 
 const MAX_PARKED_CONTROLLERS = 8;
-const parkedControllers = new Map<string, StreamController>();
+/**
+ * Maximum time a parked controller without a channel `lastEventId` cursor may be reused without
+ * refetching history. Controllers that have seen a `lastEventId` resume with `Last-Event-ID`, so
+ * the server replays missed events or emits `resync_required` regardless of park age.
+ */
+const MAX_UNVERIFIED_PARK_MS = 30_000;
 
-function parkController(key: string, controller: StreamController): void {
+interface HistoryOwner {
+  sessionId: string;
+  source: string;
+  machineId: string;
+}
+
+interface StreamSink {
+  onTransfer: (reading: HistoryTransfer) => void;
+  onTaskState: (state: SessionStatus) => void;
+  onQueuedFollowUps: (count: number) => void;
+  onReturnedSteering: (items: PendingSteeringInfo[]) => void;
+  onPendingFollowUps: (items: PendingFollowUpInfo[]) => void;
+  onSubagents: (items: SubagentRuntimeInfo[]) => void;
+  onLoading: (loading: boolean) => void;
+  onError: (message: string | null, cause?: unknown) => void;
+  onModelChange: () => void;
+  onPendingChange: () => void;
+  onSessionTitle: (sid: string, title: string) => void;
+  onGoalEvent: (ev: GoalServerEvent) => void;
+}
+
+const NOOP_SINK: StreamSink = {
+  onTransfer: () => {},
+  onTaskState: () => {},
+  onQueuedFollowUps: () => {},
+  onReturnedSteering: () => {},
+  onPendingFollowUps: () => {},
+  onSubagents: () => {},
+  onLoading: () => {},
+  onError: () => {},
+  onModelChange: () => {},
+  onPendingChange: () => {},
+  onSessionTitle: () => {},
+  onGoalEvent: () => {},
+};
+
+interface ParkedSnapshot {
+  subagents: SubagentRuntimeInfo[];
+  pendingFollowUps: PendingFollowUpInfo[];
+  queuedFollowUps: number;
+  goal: GoalBannerState | null;
+  returnedSteering: PendingSteeringInfo[];
+}
+
+interface ParkedEntry {
+  controller: StreamController;
+  sink: StreamSink;
+  historyOwner: HistoryOwner | null;
+  snapshot: ParkedSnapshot;
+  lastEventId: string | null;
+  lastActiveAt: string | number | null;
+  parkedAt: number;
+  owner: symbol;
+}
+
+const parkedControllers = new Map<string, ParkedEntry>();
+
+function isControllerParked(controller: StreamController): boolean {
+  for (const entry of parkedControllers.values()) {
+    if (entry.controller === controller) return true;
+  }
+  return false;
+}
+
+function disposeIfNotParked(controller: StreamController | null): void {
+  if (controller !== null && !isControllerParked(controller)) {
+    controller.dispose();
+  }
+}
+
+function parkController(key: string, entry: ParkedEntry): void {
   const existing = parkedControllers.get(key);
-  if (existing && existing !== controller) existing.dispose();
+  if (existing && existing.controller !== entry.controller) {
+    parkedControllers.delete(key);
+    disposeIfNotParked(existing.controller);
+  }
   parkedControllers.delete(key);
-  parkedControllers.set(key, controller);
+  parkedControllers.set(key, entry);
   while (parkedControllers.size > MAX_PARKED_CONTROLLERS) {
     const oldest = parkedControllers.keys().next().value;
     if (oldest === undefined) break;
     const evicted = parkedControllers.get(oldest);
     parkedControllers.delete(oldest);
-    evicted?.dispose();
+    if (evicted) disposeIfNotParked(evicted.controller);
   }
 }
 
-function takeParkedController(key: string): StreamController | null {
+function takeParkedController(key: string): ParkedEntry | null {
   const hit = parkedControllers.get(key);
   if (!hit) return null;
   parkedControllers.delete(key);
@@ -192,7 +270,7 @@ function evictParkedController(key: string): void {
   const hit = parkedControllers.get(key);
   if (!hit) return;
   parkedControllers.delete(key);
-  hit.dispose();
+  disposeIfNotParked(hit.controller);
 }
 
 export function useSessionStream(
@@ -208,14 +286,22 @@ export function useSessionStream(
    * stay open when its machine goes away, so the transcript on screen is never torn down.
    */
   hold = false,
+  /**
+   * Session's latest known activity timestamp from the list store: if a parked session's
+   * timestamp advanced while hidden, we refetch instead of serving stale cached history.
+   */
+  lastActiveAt: string | number | null = null,
 ): SessionStreamState {
   const [subscriptionGeneration, setSubscriptionGeneration] = useState(0);
   const [version, setVersion] = useState(0);
   const [connectionGeneration, setConnectionGeneration] = useState(0);
+  const hookOwnerRef = useRef<symbol | null>(null);
+  if (hookOwnerRef.current === null) hookOwnerRef.current = Symbol("useSessionStream");
   /** The Session, source and connection generation the reads were last opened for. */
   const openedRef = useRef<string | null>(null);
   const openKey = JSON.stringify([sessionId, source, connectionGeneration]);
   const held = !!sessionId && hold && openedRef.current !== openKey;
+  const parkKey = sessionId ? JSON.stringify([sessionId, source]) : null;
   const [loading, setLoading] = useState(true);
   const [taskState, setTaskState] = useState<SessionStatus>(initialStatus);
   const [queuedFollowUps, setQueuedFollowUps] = useState(0);
@@ -231,12 +317,27 @@ export function useSessionStream(
   const [pendingTick, setPendingTick] = useState(0);
   const [goal, setGoal] = useState<GoalBannerState | null>(null);
   const [describes, setDescribes] = useState({ sessionId, source });
+  const describesRef = useRef(describes);
+  describesRef.current = describes;
   const [transfer, setTransfer] = useState<HistoryTransfer>(NO_TRANSFER);
-  const [historyOwner, setHistoryOwner] = useState<{
-    sessionId: string;
-    source: string;
-    machineId: string;
-  } | null>(null);
+  const [historyOwner, setHistoryOwner] = useState<HistoryOwner | null>(null);
+  const historyOwnerRef = useRef(historyOwner);
+  historyOwnerRef.current = historyOwner;
+
+  // Refs for state fields snapshotted when parking so a reused controller restores all of them.
+  const subagentsRef = useRef(subagents);
+  subagentsRef.current = subagents;
+  const pendingFollowUpsRef = useRef(pendingFollowUps);
+  pendingFollowUpsRef.current = pendingFollowUps;
+  const queuedFollowUpsRef = useRef(queuedFollowUps);
+  queuedFollowUpsRef.current = queuedFollowUps;
+  const goalRef = useRef(goal);
+  goalRef.current = goal;
+  const returnedSteeringRef = useRef(returnedSteering);
+  returnedSteeringRef.current = returnedSteering;
+  const lastEventIdRef = useRef<string | null>(null);
+  const lastActiveAtRef = useRef<string | number | null>(lastActiveAt);
+  lastActiveAtRef.current = lastActiveAt;
 
   /**
    * A history still loading after this is said out loud, with where the call went and what the
@@ -279,7 +380,6 @@ export function useSessionStream(
   taskStateRef.current = taskState;
   const errorRef = useRef<string | null>(null);
   errorRef.current = error;
-  const parkKey = sessionId ? JSON.stringify([sessionId, source]) : null;
   // Empty model placeholder before the controller is established (first frame).
   const placeholderRef = useRef<StreamModel | null>(null);
   if (placeholderRef.current === null) placeholderRef.current = createStreamModel();
@@ -319,8 +419,9 @@ export function useSessionStream(
       // Draft state (no session to connect to): reset to idle. If the previous session's running
       // state lingers, the draft input area would misjudge "still running" and disable sending —
       // so "A is still running" would block sending in the new draft B after switching.
-      controllerRef.current?.dispose();
+      disposeIfNotParked(controllerRef.current);
       controllerRef.current = null;
+      lastEventIdRef.current = null;
       setDescribes({ sessionId: null, source });
       setTaskState("idle");
       setQueuedFollowUps(0);
@@ -339,20 +440,108 @@ export function useSessionStream(
       // Waiting for the machine: nothing is asked of it. The previous Session's controller went
       // with its cleanup; the empty placeholder stands in until the hold lifts.
       if (parkKey) evictParkedController(parkKey);
+      disposeIfNotParked(controllerRef.current);
       controllerRef.current = null;
+      lastEventIdRef.current = null;
       return;
     }
 
-    // Fast path for kept-alive sessions (<Activity mode="hidden" -> "visible">): reuse the
-    // already-loaded settled controller without blanking the transcript or re-fetching history,
-    // while immediately re-subscribing to the live stream for any new updates.
-    const parked =
+    const liveSink: StreamSink = {
+      onTransfer: (reading) => {
+        const machineId =
+          reading.window?.machineId ?? reading.fill?.machineId ?? reading.older?.machineId;
+        if (machineId) {
+          setHistoryOwner((previous) => {
+            const next =
+              previous?.sessionId === sessionId &&
+              previous.source === source &&
+              previous.machineId === machineId
+                ? previous
+                : { sessionId, source, machineId };
+            historyOwnerRef.current = next;
+            return next;
+          });
+        }
+        setTransfer(reading);
+      },
+      onTaskState: setTaskState,
+      onQueuedFollowUps: setQueuedFollowUps,
+      onReturnedSteering: setReturnedSteering,
+      onPendingFollowUps: setPendingFollowUps,
+      onSubagents: setSubagents,
+      onLoading: (value) => {
+        loadingRef.current = value;
+        setLoading(value);
+      },
+      onError: setError,
+      onModelChange: bump,
+      onPendingChange: () => setPendingTick((t) => t + 1),
+      onSessionTitle: (sid, title) => onTitleRef.current?.(sid, title),
+      onGoalEvent,
+    };
+
+    const snapshotState = (): ParkedSnapshot => ({
+      subagents: subagentsRef.current,
+      pendingFollowUps: pendingFollowUpsRef.current,
+      queuedFollowUps: queuedFollowUpsRef.current,
+      goal: goalRef.current,
+      returnedSteering: returnedSteeringRef.current,
+    });
+
+    // Fast path for revisited sessions (<Activity mode="hidden" -> "visible"> or remounts):
+    // reuse a settled parked controller when we can verify freshness — either via Last-Event-ID
+    // replay/resync on the live stream, or within the unverified park TTL when the session's
+    // lastActiveAt has not advanced.
+    let parked =
       connectionGeneration === 0 && initialStatus === "idle" && parkKey
         ? takeParkedController(parkKey)
         : null;
-    if (parked && controllerRef.current === parked) {
+    if (parked) {
+      const activityMoved =
+        lastActiveAtRef.current !== null &&
+        parked.lastActiveAt !== null &&
+        parked.lastActiveAt !== lastActiveAtRef.current;
+      const unverifiedTooOld =
+        parked.lastEventId === null && Date.now() - parked.parkedAt > MAX_UNVERIFIED_PARK_MS;
+      if (activityMoved || unverifiedTooOld) {
+        disposeIfNotParked(parked.controller);
+        parked = null;
+      }
+    }
+
+    if (parked) {
+      const sameOwner = parked.owner === hookOwnerRef.current;
+      if (controllerRef.current && controllerRef.current !== parked.controller) {
+        disposeIfNotParked(controllerRef.current);
+      }
+      Object.assign(parked.sink, liveSink);
+      controllerRef.current = parked.controller;
       openedRef.current = openKey;
       loadingRef.current = false;
+      historyOwnerRef.current = parked.historyOwner;
+      lastEventIdRef.current = parked.lastEventId;
+      const restored = parked.snapshot;
+      if (!sameOwner) {
+        startTransition(() => {
+          if (
+            describesRef.current.sessionId !== sessionId ||
+            describesRef.current.source !== source
+          ) {
+            setDescribes({ sessionId, source });
+          }
+          setHistoryOwner(parked.historyOwner);
+          setSubagents(restored.subagents);
+          setPendingFollowUps(restored.pendingFollowUps);
+          setQueuedFollowUps(restored.queuedFollowUps);
+          setGoal(restored.goal);
+          setReturnedSteering(restored.returnedSteering);
+          setLoading(false);
+          setError(null);
+          setTaskState("idle");
+          setPendingTick((t) => t + 1);
+          setVersion((v) => v + 1);
+        });
+      }
       let goalFetchStale = false;
       const hydrateGoal = () => {
         void getGoal(sessionId)
@@ -362,21 +551,46 @@ export function useSessionStream(
           })
           .catch(() => undefined);
       };
-      const conn = openSessionStream(sessionId, {
-        onRecord: parked.handleRecord,
-        onServerEvent: parked.handleServer,
-        onOpen: () => {
-          setSubscriptionGeneration((n) => n + 1);
-          hydrateGoal();
+      const resumeLastEventId = parked.lastEventId;
+      let checkedInitialState = false;
+      const conn = openSessionStream(
+        sessionId,
+        {
+          onRecord: (msg, eventId) => {
+            if (eventId !== null) lastEventIdRef.current = eventId;
+            parked.controller.handleRecord(msg, eventId);
+          },
+          onServerEvent: (ev, eventId) => {
+            if (eventId !== null) lastEventIdRef.current = eventId;
+            // Without a lastEventId cursor, discovering the session started running while parked
+            // means records may have been missed — trigger the controller's resync rebuild.
+            if (
+              !checkedInitialState &&
+              ev.type === "task_state" &&
+              resumeLastEventId === null &&
+              ev.state !== "idle"
+            ) {
+              checkedInitialState = true;
+              parked.controller.handleServer({ type: "resync_required" }, null);
+            }
+            if (ev.type === "task_state") checkedInitialState = true;
+            parked.controller.handleServer(ev, eventId);
+          },
+          onOpen: () => {
+            setSubscriptionGeneration((n) => n + 1);
+            hydrateGoal();
+          },
+          onError: (closed) => {
+            if (closed) void probeSession();
+          },
         },
-        onError: (closed) => {
-          if (closed) void probeSession();
-        },
-      });
+        resumeLastEventId !== null ? { lastEventId: resumeLastEventId } : undefined,
+      );
       return () => {
         openedRef.current = null;
         goalFetchStale = true;
         conn.close();
+        Object.assign(parked.sink, NOOP_SINK);
         if (rafRef.current !== null) {
           cancelAnimationFrame(rafRef.current);
           rafRef.current = null;
@@ -385,15 +599,33 @@ export function useSessionStream(
           window.clearTimeout(throttleRef.current);
           throttleRef.current = null;
         }
-        if (!loadingRef.current && errorRef.current === null && taskStateRef.current === "idle" && parkKey) {
-          parkController(parkKey, parked);
+        const ctrl = parked.controller;
+        controllerRef.current = null;
+        if (
+          !loadingRef.current &&
+          errorRef.current === null &&
+          taskStateRef.current === "idle" &&
+          parkKey
+        ) {
+          parkController(parkKey, {
+            controller: ctrl,
+            sink: parked.sink,
+            historyOwner: historyOwnerRef.current,
+            snapshot: snapshotState(),
+            lastEventId: lastEventIdRef.current,
+            lastActiveAt: lastActiveAtRef.current,
+            parkedAt: Date.now(),
+            owner: hookOwnerRef.current!,
+          });
         } else {
-          parked.dispose();
+          disposeIfNotParked(ctrl);
         }
       };
     }
-    if (parked) parked.dispose();
 
+    disposeIfNotParked(controllerRef.current);
+    controllerRef.current = null;
+    lastEventIdRef.current = null;
     setVersion((v) => v + 1);
     setDescribes({ sessionId, source });
     setLoading(true);
@@ -427,6 +659,7 @@ export function useSessionStream(
         .catch(() => undefined);
     };
 
+    const sink: StreamSink = { ...liveSink };
     const controller = createStreamController({
       sessionId,
       // The whole window rides through: `live` (in-progress stream tail) lets the controller
@@ -434,33 +667,18 @@ export function useSessionStream(
       // envelope) drives tail-first loading (see stream-controller).
       openHistory: (query, handlers) => openHistoryStream(sessionId, query, handlers),
       openBody: (ref, handlers) => openTraceBodyStream(sessionId, ref, handlers),
-      onTransfer: (reading) => {
-        const machineId =
-          reading.window?.machineId ?? reading.fill?.machineId ?? reading.older?.machineId;
-        if (machineId)
-          setHistoryOwner((previous) =>
-            previous?.sessionId === sessionId &&
-            previous.source === source &&
-            previous.machineId === machineId
-              ? previous
-              : { sessionId, source, machineId },
-          );
-        setTransfer(reading);
-      },
-      onTaskState: setTaskState,
-      onQueuedFollowUps: setQueuedFollowUps,
-      onReturnedSteering: setReturnedSteering,
-      onPendingFollowUps: setPendingFollowUps,
-      onSubagents: setSubagents,
-      onLoading: (value) => {
-        loadingRef.current = value;
-        setLoading(value);
-      },
-      onError: setError,
-      onModelChange: bump,
-      onPendingChange: () => setPendingTick((t) => t + 1),
-      onSessionTitle: (sid, title) => onTitleRef.current?.(sid, title),
-      onGoalEvent,
+      onTransfer: (reading) => sink.onTransfer(reading),
+      onTaskState: (state) => sink.onTaskState(state),
+      onQueuedFollowUps: (count) => sink.onQueuedFollowUps(count),
+      onReturnedSteering: (items) => sink.onReturnedSteering(items),
+      onPendingFollowUps: (items) => sink.onPendingFollowUps(items),
+      onSubagents: (items) => sink.onSubagents(items),
+      onLoading: (value) => sink.onLoading(value),
+      onError: (message, cause) => sink.onError(message, cause),
+      onModelChange: () => sink.onModelChange(),
+      onPendingChange: () => sink.onPendingChange(),
+      onSessionTitle: (sid, title) => sink.onSessionTitle(sid, title),
+      onGoalEvent: (ev) => sink.onGoalEvent(ev),
     });
     controllerRef.current = controller;
     loadingRef.current = true;
@@ -475,8 +693,14 @@ export function useSessionStream(
 
     // Connect-first: subscribe to the stream before fetching history.
     const conn = openSessionStream(sessionId, {
-      onRecord: controller.handleRecord,
-      onServerEvent: controller.handleServer,
+      onRecord: (msg, eventId) => {
+        if (eventId !== null) lastEventIdRef.current = eventId;
+        controller.handleRecord(msg, eventId);
+      },
+      onServerEvent: (ev, eventId) => {
+        if (eventId !== null) lastEventIdRef.current = eventId;
+        controller.handleServer(ev, eventId);
+      },
       // Hydrate the goal banner only once the subscription is live (fires on first connect and
       // every reconnect); the prev/active guards keep it from clobbering a live banner.
       onOpen: () => {
@@ -497,6 +721,7 @@ export function useSessionStream(
       goalFetchStale = true;
       window.clearTimeout(slow);
       conn.close();
+      Object.assign(sink, NOOP_SINK);
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -505,10 +730,25 @@ export function useSessionStream(
         window.clearTimeout(throttleRef.current);
         throttleRef.current = null;
       }
-      if (!loadingRef.current && errorRef.current === null && taskStateRef.current === "idle" && parkKey) {
-        parkController(parkKey, controller);
+      controllerRef.current = null;
+      if (
+        !loadingRef.current &&
+        errorRef.current === null &&
+        taskStateRef.current === "idle" &&
+        parkKey
+      ) {
+        parkController(parkKey, {
+          controller,
+          sink,
+          historyOwner: historyOwnerRef.current,
+          snapshot: snapshotState(),
+          lastEventId: lastEventIdRef.current,
+          lastActiveAt: lastActiveAtRef.current,
+          parkedAt: Date.now(),
+          owner: hookOwnerRef.current!,
+        });
       } else {
-        controller.dispose();
+        disposeIfNotParked(controller);
       }
     };
     // initialStatus only serves as the first-frame placeholder; it doesn't rebuild the connection
@@ -554,6 +794,14 @@ export function useSessionStream(
   // pendingTick participates in the render dependencies, ensuring pending-table changes trigger a re-render.
   void pendingTick;
 
+  // On an <Activity mode="hidden" -> "visible"> reveal, render runs once before useEffect reclaims
+  // the parked controller; peek it read-only here so the transcript never flashes empty.
+  const activeController =
+    controllerRef.current ??
+    (parkKey && !loading && describes.source === source && describes.sessionId === sessionId
+      ? (parkedControllers.get(parkKey)?.controller ?? null)
+      : null);
+
   return {
     subscriptionGeneration,
     sessionId: describes.source === source ? describes.sessionId : null,
@@ -561,11 +809,11 @@ export function useSessionStream(
       historyOwner && historyOwner.sessionId === sessionId && historyOwner.source === source
         ? historyOwner.machineId
         : null,
-    model: controllerRef.current?.model ?? placeholderRef.current,
-    prefixItems: controllerRef.current?.prefixItems ?? EMPTY_PREFIX,
-    prefixSubagents: controllerRef.current?.prefixSubagents ?? EMPTY_SUBAGENTS,
-    outlineOffset: controllerRef.current?.outlineOffset ?? 0,
-    older: controllerRef.current?.older ?? IDLE_OLDER,
+    model: activeController?.model ?? placeholderRef.current,
+    prefixItems: activeController?.prefixItems ?? EMPTY_PREFIX,
+    prefixSubagents: activeController?.prefixSubagents ?? EMPTY_SUBAGENTS,
+    outlineOffset: activeController?.outlineOffset ?? 0,
+    older: activeController?.older ?? IDLE_OLDER,
     loadOlder,
     version,
     loading:
@@ -573,12 +821,12 @@ export function useSessionStream(
       (!!sessionId && (describes.source !== source || describes.sessionId !== sessionId)),
     taskState,
     queuedFollowUps,
-    pendingSteering: controllerRef.current?.pendingSteering ?? NO_STEERING,
+    pendingSteering: activeController?.pendingSteering ?? NO_STEERING,
     forgetSteering,
     returnedSteering,
     pendingFollowUps,
     subagents,
-    pendingApprovals: controllerRef.current?.pendingApprovals ?? EMPTY_PENDING,
+    pendingApprovals: activeController?.pendingApprovals ?? EMPTY_PENDING,
     markLocalDecision,
     resolveApproval,
     error,

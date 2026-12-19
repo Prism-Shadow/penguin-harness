@@ -89,10 +89,14 @@ function subscribe(
 }
 
 /** Subscribes to a Session's output stream (GET /api/sessions/:sessionId/stream). */
-export function openSessionStream(sessionId: string, handlers: StreamHandlers): StreamConnection {
+export function openSessionStream(
+  sessionId: string,
+  handlers: StreamHandlers,
+  options?: Pick<StreamOptions, "lastEventId">,
+): StreamConnection {
   // Routed like every other Session call: the stream comes from the machine running it.
   const path = `/api/sessions/${encodeURIComponent(sessionId)}/stream`;
-  return subscribe(apiUrl(path, machineForSession(sessionId)), handlers);
+  return subscribe(apiUrl(path, machineForSession(sessionId)), handlers, options);
 }
 
 /**
