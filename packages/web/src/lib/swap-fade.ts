@@ -10,13 +10,100 @@
  *   its height closes on spatial.fast, then unmounts. It fades in when it comes.
  */
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { hasNativeRAF } from "./defer-after-paint";
+
+const SPRING_TOKENS = [
+  "--duration-spring-effects-fast",
+  "--ease-spring-effects-fast",
+  "--duration-spring-effects-default",
+  "--ease-spring-effects-default",
+  "--duration-spring-spatial-fast",
+  "--ease-spring-spatial-fast",
+  "--duration-spring-spatial-default",
+  "--ease-spring-spatial-default",
+] as const;
+
+const tokenCache = new Map<string, string>();
+let tokenWatching = false;
+let tokenWarmQueued = false;
+let reducedQuery: MediaQueryList | null = null;
+let reducedMatchMedia: typeof window.matchMedia | null = null;
+
+function warmTokens(): void {
+  if (typeof document === "undefined" || !document.documentElement) return;
+  const cs = getComputedStyle(document.documentElement);
+  for (const name of SPRING_TOKENS) {
+    tokenCache.set(name, cs.getPropertyValue(name).trim());
+  }
+}
+
+function scheduleTokenWarm(): void {
+  if (tokenWarmQueued || typeof requestAnimationFrame !== "function") return;
+  tokenWarmQueued = true;
+  requestAnimationFrame(() => {
+    tokenWarmQueued = false;
+    if (tokenCache.size === 0) warmTokens();
+  });
+}
+
+function watchTokens(): void {
+  if (tokenWatching || typeof document === "undefined" || typeof MutationObserver === "undefined") {
+    return;
+  }
+  tokenWatching = true;
+  const clear = () => {
+    tokenCache.clear();
+    scheduleTokenWarm();
+  };
+  new MutationObserver(clear).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme", "data-motion", "class", "style"],
+  });
+  new MutationObserver((records) => {
+    for (const r of records) {
+      for (const n of [...r.addedNodes, ...r.removedNodes]) {
+        if (
+          n instanceof HTMLStyleElement ||
+          (n instanceof HTMLLinkElement && n.rel === "stylesheet")
+        ) {
+          clear();
+          return;
+        }
+      }
+    }
+  }).observe(document.head, { childList: true });
+}
+
+if (typeof window !== "undefined" && typeof document !== "undefined" && hasNativeRAF()) {
+  watchTokens();
+  scheduleTokenWarm();
+}
 
 function token(el: Element, name: string): string {
+  if (typeof document !== "undefined") {
+    watchTokens();
+    const cached = tokenCache.get(name);
+    if (cached !== undefined) return cached;
+    const cs = getComputedStyle(document.documentElement);
+    const value = cs.getPropertyValue(name).trim();
+    if (tokenWatching) {
+      tokenCache.set(name, value);
+      for (const t of SPRING_TOKENS) {
+        if (!tokenCache.has(t)) tokenCache.set(t, cs.getPropertyValue(t).trim());
+      }
+    }
+    return value;
+  }
   return getComputedStyle(el).getPropertyValue(name).trim();
 }
 
 function reduced(): boolean {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  if (reducedMatchMedia !== window.matchMedia) {
+    reducedMatchMedia = window.matchMedia;
+    reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  }
+  return reducedQuery?.matches ?? false;
 }
 
 function timing(el: Element, spring: string): KeyframeAnimationOptions {
@@ -126,7 +213,7 @@ export function usePresence(ref: RefObject<HTMLElement | null>, show: boolean): 
  */
 export function leaveInPlace(el: HTMLElement | null): void {
   const parent = el?.parentNode ?? null;
-  if (el === null || parent === null || typeof el.animate !== "function") return;
+  if (el === null || parent === null || el.inert || typeof el.animate !== "function") return;
   const style = getComputedStyle(el);
   const from = parseFloat(style.opacity);
   // Not on screen (hidden, or already faded out): it can just go.

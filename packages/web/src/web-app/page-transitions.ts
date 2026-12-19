@@ -65,12 +65,85 @@ export function navigateApp(to: string): void {
   }
 }
 
+type PageMotionConfig = {
+  duration: number;
+  custom: boolean;
+};
+
+let pageMotionCache: PageMotionConfig | null = null;
+let pageMotionWatching = false;
+
+function watchPageMotion(doc: Document): void {
+  if (pageMotionWatching || typeof MutationObserver === "undefined") return;
+  pageMotionWatching = true;
+  const clear = () => {
+    pageMotionCache = null;
+  };
+  new MutationObserver(clear).observe(doc.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme", "data-motion", "class", "style"],
+  });
+  if (doc.head) {
+    new MutationObserver((records) => {
+      for (const r of records) {
+        for (const n of [...r.addedNodes, ...r.removedNodes]) {
+          if (
+            n instanceof HTMLStyleElement ||
+            (n instanceof HTMLLinkElement && n.rel === "stylesheet")
+          ) {
+            clear();
+            return;
+          }
+        }
+      }
+    }).observe(doc.head, { childList: true });
+  }
+}
+
+function toMs(raw: string): number {
+  const n = parseFloat(raw);
+  if (!Number.isFinite(n)) return 0;
+  return raw.trim().endsWith("ms") ? n : n * 1000;
+}
+
+function readPageMotion(doc: Document): PageMotionConfig {
+  watchPageMotion(doc);
+  if (pageMotionCache !== null) return pageMotionCache;
+  const style = getComputedStyle(doc.documentElement);
+  const durationRaw = style.getPropertyValue("--ui-page-duration").trim();
+  const duration = toMs(durationRaw);
+  const defaultEffectsRaw = style.getPropertyValue("--duration-spring-effects-default").trim();
+  const defaultEffectsMs = toMs(defaultEffectsRaw);
+  const enter = style.getPropertyValue("--ui-page-enter").trim();
+  const exit = style.getPropertyValue("--ui-page-exit").trim();
+  // Built-in themes use the neutral cross-fade pair (`ui-page-fade-in` / `ui-page-fade-out`) on
+  // `--duration-spring-effects-default`, which `PageSlot` (`SLOT_FADE`) and `PageArea`
+  // (`leaveInPlace` / `fadeIn`) play directly on the compositor with the exact same spring tokens.
+  // Theme packs or tests that override `--ui-page-enter`, `--ui-page-exit`, or `--ui-page-duration`
+  // still run `document.startViewTransition`.
+  const customDuration =
+    defaultEffectsMs > 0 && duration > 0 && Math.abs(duration - defaultEffectsMs) > 1;
+  const custom =
+    customDuration ||
+    (enter !== "" && enter !== "none" && !enter.endsWith("page-fade-in")) ||
+    (exit !== "" && exit !== "none" && !exit.endsWith("page-fade-out"));
+  const config = { duration, custom };
+  if (pageMotionWatching) pageMotionCache = config;
+  return config;
+}
+
+function isDockedToolSearch(search: string | undefined): boolean {
+  if (!search) return false;
+  return search.includes("beside=") && new URLSearchParams(search).has("beside");
+}
+
 /**
  * Patches `router.navigate` to ask for a view transition on a change of page, when the browser
- * can play one and the theme gives the page a duration. Reduced motion (the system's or the
- * app's own setting) still plays it, as a plain cross-fade on the kit's effects.fast spring
- * (the UI package's theme.css). `pages` returns the page table as it stands, contributed pages
- * included.
+ * can play one and the theme gives the page a duration. Built-in themes' neutral cross-fade is
+ * played natively on the compositor by `PageSlot` and `PageArea`; `startViewTransition` runs for
+ * explicit shell-reshaping moves (`viewTransition: true`, e.g. going full screen) and custom
+ * theme packs with custom page keyframes. `pages` returns the page table as it stands, contributed
+ * pages included.
  */
 export function withPageTransitions(
   router: DataRouter,
@@ -79,21 +152,32 @@ export function withPageTransitions(
   const navigate = router.navigate.bind(router);
   router.navigate = (to: To | number | null, options?: Parameters<DataRouter["navigate"]>[1]) => {
     if (typeof to === "number") return navigate(to);
-    const destination = typeof to === "string" ? parsePath(to).pathname : to?.pathname;
+    const parsed = typeof to === "string" ? parsePath(to) : to;
+    const destination = parsed?.pathname;
     const current = router.state.location.pathname;
     const path = destination ? resolvePath(destination, current).pathname : current;
     const doc = router.window?.document;
+    const explicit = options?.viewTransition === true;
+    const dockedTool =
+      isDockedToolSearch(parsed?.search) || isDockedToolSearch(router.state.location.search);
     // A caller may ask for it on a move inside one page that reshapes the shell (going full
-    // screen); `false` still opts any navigation out.
-    const enabled =
-      (isPageChange(pages(), current, path) || options?.viewTransition === true) &&
+    // screen); `false` still opts any navigation out. Docking/undocking a session tool (`?beside=`)
+    // keeps the conversation live beside it and is never a full page transition.
+    const wantsTransition = explicit || (!dockedTool && isPageChange(pages(), current, path));
+    let enabled = false;
+    if (
+      wantsTransition &&
+      options?.viewTransition !== false &&
       typeof doc?.startViewTransition === "function" &&
       CSS.supports("selector(:active-view-transition)") &&
-      doc.querySelector("[data-page-viewport]") !== null &&
-      parseFloat(getComputedStyle(doc.documentElement).getPropertyValue("--ui-page-duration")) > 0;
+      doc.querySelector("[data-page-viewport]") !== null
+    ) {
+      const motion = readPageMotion(doc);
+      enabled = motion.duration > 0 && (explicit || motion.custom);
+    }
     return navigate(to, {
       ...options,
-      viewTransition: enabled && options?.viewTransition !== false,
+      viewTransition: enabled,
     });
   };
   activeNavigate ??= (to) => {

@@ -104,9 +104,10 @@ export function PageArea({
     };
   }, []);
   useSwapFade(routeBox, current ? null : location.pathname);
-  // Between such a page and a workspace page (a conversation, an app) the whole area fades, once:
-  // a slot that fades itself in as it is shown (PageSlot) gives its fade to the area's, so the
-  // page arriving is not faded twice and the page leaving goes under the same fade.
+  // Between a workspace page and an Outlet route: the leaving PageSlot fades out via SLOT_FADE
+  // while the arriving route box fades in via fadeIn, producing a cross-fade matching
+  // startViewTransition without fading the shared <main> container (which would hide the leaving
+  // slot at opacity 0).
   const mainRef = useRef<HTMLElement>(null);
   const routeShown = useRef(current === null);
   useLayoutEffect(() => {
@@ -114,18 +115,12 @@ export function PageArea({
     if (route === routeShown.current) return;
     routeShown.current = route;
     // Towards a workspace page the route's page fades out where it stood (the route box's ref
-    // cleanup) while the slot fades itself in: a cross-fade, so the area is not faded as well.
+    // cleanup) while the slot fades itself in: a cross-fade.
     if (!route) return;
-    const el = mainRef.current;
-    if (el === null || typeof el.getAnimations !== "function") return;
-    for (const slot of el.querySelectorAll(":scope > [data-workspace-page]")) {
-      for (const a of slot.getAnimations()) {
-        const frames = a.effect instanceof KeyframeEffect ? a.effect.getKeyframes() : [];
-        if (frames.some((frame) => "opacity" in frame)) a.cancel();
-      }
-    }
+    const el = routeBox.current;
+    if (el === null) return;
     fadeIn(el);
-  });
+  }, [current]);
   // The full-page exit fades in with the full page and out when it ends; it keeps its last way
   // out while it leaves.
   const ballBox = useRef<HTMLDivElement>(null);
@@ -149,11 +144,8 @@ export function PageArea({
       className={`relative min-h-0 min-w-0 flex-1 overflow-hidden outline-none ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
     >
       {!current && (
-        <div ref={routeBoxRef} data-page-route="" className="h-full">
-          <ErrorBoundary
-            key={location.pathname}
-            fallback={(error) => <RescuePanel error={error} />}
-          >
+        <div key={location.pathname} ref={routeBoxRef} data-page-route="" className="h-full">
+          <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
             <Outlet />
           </ErrorBoundary>
         </div>

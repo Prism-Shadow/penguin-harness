@@ -157,7 +157,7 @@ export function PageSlot({
       data-workspace-page={id}
       data-pane={shown ? (pair ? (docked ? "right" : "left") : "full") : undefined}
       ref={slotRef}
-      className={`absolute inset-0 min-w-0 ${SLOT_FADE} ${shown ? "" : "invisible opacity-0"}`}
+      className={`absolute inset-0 min-w-0 ${SLOT_FADE} ${shown ? "" : "pointer-events-none invisible opacity-0"}`}
       inert={!shown}
       style={style}
       onTransitionEnd={(event) => {
