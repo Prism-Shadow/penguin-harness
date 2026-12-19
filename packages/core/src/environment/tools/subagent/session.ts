@@ -387,9 +387,36 @@ export class ManagedSubagentSession {
   /** Whether the round in flight (or the last one) should fire the settle watcher: false for host-initiated rounds (see startRun). */
   private reportCurrentRun = true;
 
+  /** A caller is waiting on the round itself (see holdSettleReport); a settle inside the hold is due, not fired. */
+  private reportHeld = false;
+  private reportDue = false;
+
   private fireSettleWatcher(): void {
     const cb = this.settleWatcher;
-    if (cb && !this.killed && this.reportCurrentRun) cb();
+    if (!cb || this.killed || !this.reportCurrentRun) return;
+    if (this.reportHeld) {
+      this.reportDue = true;
+      return;
+    }
+    cb();
+  }
+
+  /**
+   * Holds back the completion report while a caller waits on the child itself
+   * (input_subagent's poll window): a round that settles inside the hold does not fire the
+   * settle watcher. The returned release takes whether the caller saw the round end: if it
+   * did, its own result carries the outcome and the report is dropped; if it did not (it gave
+   * up first), a report that came due inside the hold fires now. A round still running at the
+   * release reports on settle as usual.
+   */
+  holdSettleReport(): (sawSettle: boolean) => void {
+    this.reportHeld = true;
+    return (sawSettle) => {
+      this.reportHeld = false;
+      const due = this.reportDue;
+      this.reportDue = false;
+      if (due && !sawSettle) this.fireSettleWatcher();
+    };
   }
 
   /** Waits for "woken up" or `ms` to expire, whichever comes first. */

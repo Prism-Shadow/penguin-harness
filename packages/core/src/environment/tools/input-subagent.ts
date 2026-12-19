@@ -261,14 +261,23 @@ export function createInputSubagentTool(
       // (includeText: false): the model reads the child's latest COMPLETE assistant text
       // below — an idempotent "what it last said" snapshot — instead of an incremental delta
       // drain. Messages and approvals flow through the window; an abort alone does not wait
-      // in it (yield 0: one drain, then the state as it is).
-      yield* collectWindow(session, {
-        yieldMs: abort ? 0 : yieldMs,
-        toolCallId,
-        includeText: false,
-        ...(waitSignal ? { signal: waitSignal } : {}),
-        ...(approve ? { approve } : {}),
-      });
+      // in it (yield 0: one drain, then the state as it is). A round this window sees settle is
+      // this call's result: the completion report of a child left unattended is held while it
+      // waits, and dropped when the call returns the round's end.
+      const release = session.holdSettleReport();
+      let sawSettle = false;
+      try {
+        yield* collectWindow(session, {
+          yieldMs: abort ? 0 : yieldMs,
+          toolCallId,
+          includeText: false,
+          ...(waitSignal ? { signal: waitSignal } : {}),
+          ...(approve ? { approve } : {}),
+        });
+        sawSettle = !signal?.aborted && !session.running;
+      } finally {
+        release(sawSettle);
+      }
 
       // Interruption only aborts this access, it doesn't end the child session.
       if (signal?.aborted) return { status: "aborted" };

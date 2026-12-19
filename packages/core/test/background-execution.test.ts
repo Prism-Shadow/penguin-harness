@@ -12,7 +12,10 @@ import path from "node:path";
 import { Environment } from "../src/environment/index.js";
 import { armCommandDoneReport } from "../src/environment/tools/exec-command.js";
 import { ManagedSession } from "../src/environment/tools/command/index.js";
-import { createSubagentTool } from "../src/environment/tools/run-subagent.js";
+import {
+  armSubagentDoneReport,
+  createSubagentTool,
+} from "../src/environment/tools/run-subagent.js";
 import { createInputSubagentTool } from "../src/environment/tools/input-subagent.js";
 import {
   ManagedSubagentSession,
@@ -1640,5 +1643,150 @@ describe("moving an input_subagent wait to the background", () => {
     expect(res.output).toContain("answer to: quick");
     expect(res.note).not.toContain(DETACHED_TOOL_NOTE_PREFIX);
     expect(res.note).toContain(`subagent idle with subagent_id ${id}`);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A poll that sees the end is the only delivery
+// ---------------------------------------------------------------------------
+
+/**
+ * Work that reports may also be polled. When the poll is the call that sees the end — the
+ * command exits, or the subagent's round settles, inside the poll's window — the poll's own
+ * result carries the outcome, and no completion report follows it.
+ *
+ * - Given a background command that exits while input_command waits on it, the call returns
+ *   the exit status and no report arrives.
+ * - Given a background command still running when the poll's window closes, the report
+ *   arrives when it exits later.
+ * - Given a background subagent whose round settles while input_subagent waits on it, the
+ *   call returns the answer and no report arrives.
+ * - Given a background subagent still running when the poll's window closes, the report
+ *   arrives when the round settles later.
+ * - Given a caller that stops waiting after the end happened inside its wait (an interrupted
+ *   poll), the report is delivered once, when the caller lets go.
+ */
+describe("a poll that sees the end is the only delivery", () => {
+  it("a background command that exits during an input_command poll is not reported again", async () => {
+    const { env } = await makeEnv();
+    const events: BackgroundTaskDoneEvent[] = [];
+    env.setBackgroundTaskListener((e) => events.push(e));
+    const res = await runTool(env, "exec_command", {
+      cmd: "sleep 0.3; printf finished",
+      run_in_background: true,
+    });
+    const id = extractProcessId(res.output);
+    const polled = await runTool(env, "input_command", {
+      process_id: id,
+      yield_time_ms: 5000,
+    });
+    expect(polled.status).toBe("completed");
+    expect(polled.output).toContain("finished");
+    expect(polled.output).not.toContain("still running");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(events).toHaveLength(0);
+  });
+
+  it("a background command still running after a poll reports when it exits", async () => {
+    const { env } = await makeEnv();
+    const events: BackgroundTaskDoneEvent[] = [];
+    env.setBackgroundTaskListener((e) => events.push(e));
+    const res = await runTool(env, "exec_command", {
+      cmd: "sleep 0.6; printf late",
+      run_in_background: true,
+    });
+    const id = extractProcessId(res.output);
+    const polled = await runTool(env, "input_command", { process_id: id, yield_time_ms: 50 });
+    expect(polled.output).toContain(`still running with process_id ${id}`);
+    await waitFor(() => events.length === 1);
+    expect(events[0]).toMatchObject({ kind: "command", id, status: "completed" });
+    expect(events[0]!.output).toContain("late");
+  });
+
+  function backgroundSubagent() {
+    const manager = new SubagentSessionManager();
+    cleanups.push(() => manager.dispose());
+    const gates = new Map<string, () => void>();
+    const runner = runnerOf(async function* ({ prompt }) {
+      await new Promise<void>((r) => gates.set(prompt, r));
+      yield withHop(assistantText(`answer to: ${prompt}`));
+    });
+    const events: BackgroundTaskDoneEvent[] = [];
+    const services = {
+      subagentRunner: runner,
+      subagentSessions: manager,
+      backgroundDone: (e: BackgroundTaskDoneEvent) => events.push(e),
+    };
+    return {
+      events,
+      gates,
+      run: createSubagentTool(SUB_DEF, services),
+      input: createInputSubagentTool(SUB_INPUT_DEF, services),
+    };
+  }
+
+  it("a background subagent whose round settles during an input_subagent poll is not reported again", async () => {
+    const { events, gates, run, input } = backgroundSubagent();
+    const launched = await drive(run, { prompt: "evaluate", run_in_background: true });
+    const id = extractSubagentId(launched.note);
+    await waitFor(() => gates.has("evaluate"));
+    const polling = drive(input, { subagent_id: id, prompt: "", yield_time_ms: 5000 });
+    gates.get("evaluate")!();
+    const polled = await polling;
+    expect(polled.output).toContain("answer to: evaluate");
+    expect(polled.note).toContain(`subagent idle with subagent_id ${id}`);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(events).toHaveLength(0);
+  });
+
+  it("a background subagent still running after a poll reports when its round settles", async () => {
+    const { events, gates, run, input } = backgroundSubagent();
+    const launched = await drive(run, { prompt: "evaluate", run_in_background: true });
+    const id = extractSubagentId(launched.note);
+    const polled = await drive(input, { subagent_id: id, prompt: "", yield_time_ms: 50 });
+    expect(polled.note).toContain(`still running with subagent_id ${id}`);
+    await waitFor(() => gates.has("evaluate"));
+    gates.get("evaluate")!();
+    await waitFor(() => events.length === 1);
+    expect(events[0]).toMatchObject({ kind: "subagent", id, status: "completed" });
+  });
+  it("a caller that gives up after the end it was waiting on lets the report through once", async () => {
+    const { dir } = await makeEnv();
+    const events: BackgroundTaskDoneEvent[] = [];
+    const command = new ManagedSession({ cmd: "printf done", cwd: dir, env: process.env });
+    cleanups.push(() => command.killHard());
+    armCommandDoneReport(command, "proc-given-up", { backgroundDone: (e) => events.push(e) });
+    const releaseCommand = command.holdExitWatchers();
+    await waitFor(() => !command.running);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(events).toHaveLength(0);
+    releaseCommand(false);
+    expect(events).toMatchObject([{ kind: "command", id: "proc-given-up", status: "completed" }]);
+
+    const gates = new Map<string, () => void>();
+    const child = new ManagedSubagentSession({
+      sessionId: HOP,
+      async *run({ messages }) {
+        await new Promise<void>((r) => gates.set(promptOf(messages), r));
+        yield withHop(assistantText("child answer"));
+        return null;
+      },
+      dispose() {},
+    });
+    cleanups.push(() => child.kill());
+    armSubagentDoneReport(child, "abcd1234", "evaluate", {
+      backgroundDone: (e) => events.push(e),
+    });
+    child.startRun([userText("evaluate", "parent_agent")]);
+    const releaseChild = child.holdSettleReport();
+    await waitFor(() => gates.has("evaluate"));
+    gates.get("evaluate")!();
+    await waitFor(() => !child.running);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(events).toHaveLength(1);
+    releaseChild(false);
+    expect(events[1]).toMatchObject({ kind: "subagent", id: "abcd1234", status: "completed" });
+    releaseChild(false);
+    expect(events).toHaveLength(2);
   });
 });
