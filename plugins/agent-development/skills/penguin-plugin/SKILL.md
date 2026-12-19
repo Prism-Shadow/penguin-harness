@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.18.1
+version: 2026.12.18.3
 ---
 
 # Penguin Plugins
@@ -93,14 +93,14 @@ Use this pattern for uploads, research and support tickets:
 - On GET, for each running job call `host.sessionResult(sessionId)`. Leave `running` jobs alone. Persist `completed` plus the returned text, or `failed` plus the error. Never mark a running snapshot failed because its text is empty.
 - Let the page poll GET every few seconds while visible; to show the answer as it is written, follow the Session too (*Follow the Agent live*). Reopening the tab or reloading code resumes from persisted session ids. Do not keep the only job state in a detached promise or a timer that disappears on reload.
 - For text reports, ask the Agent to put the complete report in its **final answer**; store that returned text and serve it with a download content type and `Content-Disposition: attachment`. Link directly to the same-origin report route with an `<a download>`; avoid fetching a Blob and clicking an object URL, which did not download in the embedded browser. Verify the saved file, not a toast saying it started. No Trace parsing or cross-workspace report-file probe is needed.
-- `host.getState()` is synchronous, `unknown`, initially `null`. Clone before editing; serialize read/modify/write handlers to avoid lost updates. Await `host.setState` before returning success.
+- `host.getState()` is synchronous, `unknown`, initially `null`. Serialize only the shared state update. Read the latest state, clone it, apply the change and await `host.setState`. Keep Session creation, dispatch and result polling outside this lock so a slow Session cannot block another.
 - Store large upload bytes and persistent artifacts in the workbench's `dataDir` with `node:fs` (see *Data and storage*), outside the watched source folder. Keep metadata in host state. Source changes trigger reloads; runtime files in `workbenches/<id>/` trigger needless rebuilds and enter version history. `import.meta.url` points into `.build/<revision>/`, not the source root.
 
 ### Follow the Agent live (AMSP)
 
 Polling shows a job only once it is done. To show the answer while the Agent writes it, and to learn the moment a turn ends, follow the job's Session over AMSP: the records its Trace holds plus the streamed fragments, the same ones the chat view reads. AMSP carries the Agent's conversation and nothing else. Starting a turn, follow-ups, saving results and every other side effect stay in your handler.
 
-**The page** imports the page SDK the server serves beside your workbench, relative to the page just like `../api/…`: `../sdk/workbench.js` from a page directly under `ui/`, one more `../` for each folder deeper:
+**The page** imports the page SDK the server serves beside your workbench, relative to the page just like `../api/…`: `../sdk/workbench.js` from a page directly under `ui/`, one more `../` for each folder deeper. This example follows a single detail view.
 
 ```js
 let reader = null;
@@ -119,7 +119,8 @@ async function openItem(item) {
     if (record.origin) return; // a subagent's record, not the main conversation
     const p = record.payload;
     if (p.type === "request_begin") draft = "";
-    if (p.type === "partial_text") showDraft((draft += p.text));
+    if (p.type === "partial_text" && p.role === "assistant" && p.text)
+      showDraft((draft += p.text));
     if (p.type === "tool_call") showActivity(p.name);
     if (p.type === "task_end") refresh(); // the saved answer replaces the draft
   });
@@ -133,7 +134,7 @@ function closeItem() {
 }
 ```
 
-- Open one reader for the item on screen (its dialog or detail view), never one per list row: each reader holds a connection, and a browser allows only a few per origin. Close it when the dialog closes and when the page is hidden (`visibilitychange`).
+- Each reader holds a connection. Limit live readers so the browser can still send requests. Prioritize the open conversation, keep readers for other active Sessions within that limit and poll the remaining jobs. When releasing a reader, keep the latest progress and reconnect by Session ID when the user returns. Closing a reader must leave the turn running.
 - `followSession(sessionId, options?)` returns the SDK's `SessionReader` on the Session's stream, taking `tailLimit` and the reader's other options: it reads the latest Tasks of the history (events with `source: "history"`), then the live tail, and reconnects on its own. On `reset`, drop what you drew; the history follows again. Records of subagents come through with an `origin`; skip them yourself.
 - `task_end` is a hint, not the result: on it, refresh from your handler, whose saved answer is what stays. Keep the polling path from *Background jobs* as the fallback for a failed import, and keep the list itself on (slower) polling.
 - `abortSession(sessionId)` stops the running task, for a Stop button, and resolves `true` when there was one to stop, `false` when nothing was running.
@@ -294,18 +295,26 @@ workbench's content and Penguin's controls.
 
 When a Skill does the work, study how a comparable AI service handles a follow-up, such as
 revising a passage in Claude Artifacts or narrowing a search in ChatGPT deep research.
-Use [the assistant workflow](reference/editors-and-chat.md#workbenches-that-use-a-skill).
-Keep the composer on the main screen alongside the result. A form with a Generate button
-gives people no way to ask for a revision. Hiding chat behind a dashboard makes them
-look for the first step.
+Follow [the assistant workflow](reference/editors-and-chat.md#workbenches-that-use-a-skill)
+for every AI assistant workbench, including new chats in an existing app.
+
+- **Start with the request.** Put a ready-to-type composer and a few task examples on
+  the home screen. Choosing an example fills an editable draft and any sample inputs.
+  Wait for **Send** before calling the Agent. Keep the composer beside the result for revisions.
+- **Keep conversations on the left.** Put **New chat** above a persistent desktop list.
+  Mark the current chat and label running turns, unread replies and errors. While a turn
+  runs, let people start another chat or switch and send a request there. On narrow
+  screens the list can open in a left drawer.
+- **Stream the reply.** Show the assistant's answer as it arrives. Keep progress to one
+  short line that updates in place. Collapse step details and keep private reasoning
+  out of the conversation.
 
 For document editors and chat, the [same guide](reference/editors-and-chat.md) covers saving,
 model selection and turn progress.
 
-**Queues and history.** Use a list when the task is triage or when someone opens an
-assistant's history. Keep new requests on the assistant's main screen.
+**Queues and history**
 
-- For questions, requests and jobs, show a compact, centered list of titles, statuses and
+- For triage queues, show a compact, centered list of titles, statuses and
   update times. Open one item's conversation in a dialog or detail panel. Keep follow-up messages
   within that item's Session. Add search or pagination when a growing list needs it; long replies
   scroll inside the detail view instead of stretching the main page.
