@@ -313,7 +313,9 @@ A new Project starts without a default chat model. If a chat model already has a
 
 When you first connect **Penguin Go** or **TokenDance**, Penguin selects DeepSeek Flash for new chats if the Project has no default. Penguin Go uses `deepseek-flash` and TokenDance uses `deepseek-flash-latest`. If you already use another model in that group, you keep it. If your default belongs to another group, Penguin asks before switching.
 
-The same setup fills unassigned speech recognition, speech synthesis, web search and page reading slots with the group's available DeepSeek models. You can review or change them in **Default model settings**. Choosing **Keep current** leaves both chat and tool settings alone.
+Select **Switch** to move speech recognition, speech synthesis, web search and page reading to the new group's DeepSeek models, including tools you assigned manually. If a tool has no compatible model in the new group, it keeps its current setting. **Keep current** leaves both chat and tools unchanged.
+
+On first connection, if you had no default or already used that group for chat, Penguin fills only unassigned tools. Review or change these choices in **Default model settings**.
 
 - Select **Default model settings** in the page header and choose the **Default chat model**. Each choice is saved as you make it; the **?** beside the dialog's title says so.
 - Or select the model's card to open **Model settings**, then select **Set as default model** and confirm. Setting the default also saves any unsaved changes in the dialog.

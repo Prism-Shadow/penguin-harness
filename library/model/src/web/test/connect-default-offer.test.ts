@@ -260,7 +260,7 @@ describe("the question after a connect offered a default model", () => {
     await saveTokenDanceKey();
     await waitFor(() => shows(SWITCH_QUESTION()));
 
-    expect(shows(en.models.connectDefaultTools)).toBe(true);
+    expect(shows(en.models.connectDefaultTools("TokenDance"))).toBe(true);
     expect(dialogButtons()).toEqual([en.models.connectDefaultKeep, en.models.connectDefaultSwitch]);
     expect(server.writes()).toEqual([]);
     expect(server.pinWrites()).toEqual([]);

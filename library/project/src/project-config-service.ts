@@ -1233,7 +1233,13 @@ export class ProjectConfigService implements ProjectConfigStore {
         ) {
           throw badRequest("The model must be the connected group's recommended default.");
         }
-        await this.writeWithConnectTools(projectId, next, ref.provider, group.connectTools);
+        await this.writeWithConnectTools(
+          projectId,
+          next,
+          ref.provider,
+          group.connectTools,
+          "switch",
+        );
       } else {
         await this.writeRaw(projectId, next);
       }
@@ -1247,6 +1253,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     next: RawTable,
     provider: string,
     defaults: Readonly<Record<string, string>>,
+    mode: "fill" | "switch",
   ): Promise<void> {
     const tools = { ...asTable(next.tools) };
     const group = providerShapeOf(next, provider);
@@ -1254,7 +1261,10 @@ export class ProjectConfigService implements ProjectConfigStore {
     let changed = false;
     for (const binding of this.connectBindings?.declared() ?? []) {
       const modelId = defaults[binding.key];
-      if (typeof modelId !== "string" || Object.hasOwn(tools, binding.key)) continue;
+      if (typeof modelId !== "string") continue;
+      // Only a confirmed switch may replace a choice. Keep the old binding if the target is absent or unsupported.
+      if (mode === "fill" && Object.hasOwn(tools, binding.key)) continue;
+      if (entryMatches(asTable(tools[binding.key]), provider, modelId)) continue;
       const row = rows.find((m) => entryMatches(m, provider, modelId));
       if (!row) continue;
       const { clientType, baseUrl } = effectiveConnection(
@@ -1291,7 +1301,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       const table = offer
         ? { ...next, default_model: { provider, model_id: offer.model.modelId } }
         : next;
-      await this.writeWithConnectTools(projectId, table, provider, seedTools);
+      await this.writeWithConnectTools(projectId, table, provider, seedTools, "fill");
     } else {
       await this.writeRaw(projectId, next);
     }

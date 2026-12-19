@@ -1,6 +1,6 @@
 /**
  * Ask before switching away from another group. Accepting a provider bundle sets the chat
- * model and any available, unassigned tools together. Declining leaves both choices intact.
+ * model and switches available voice and web tools to the same group. Declining leaves both choices intact.
  * A refused write is a toast and leaves the question open, so it can be retried or declined.
  *
  * Both models are named from the table the page holds: the server only offers a row the table
@@ -93,7 +93,7 @@ export function ConnectDefaultOfferConfirm({
       </p>
       {bundle && (
         <p className="mt-2 text-sm text-gray-700 dark:text-gray-300">
-          {S.models.connectDefaultTools}
+          {S.models.connectDefaultTools(group)}
         </p>
       )}
     </ConfirmModal>

@@ -3074,8 +3074,8 @@ export const zh = {
     connectDefaultSwitchTitle: "更换默认模型",
     connectDefaultOffer: (current: string, model: string): string =>
       `新对话的默认模型要从 ${current}换成 ${model}吗？`,
-    connectDefaultTools:
-      "语音识别、语音合成、网页搜索和网页读取将优先保留已选模型，空缺项用同组可用的 DeepSeek 模型补齐。",
+    connectDefaultTools: (group: string): string =>
+      `语音识别、语音合成、网页搜索和网页读取也会切换到 ${group} 的 DeepSeek 模型。`,
     connectDefaultOfferUnset: (group: string, model: string): string =>
       `已连接 ${group}。要把 ${model} 设为默认模型吗？新建的 Session 将默认使用它。`,
     connectDefaultSwitch: "更换",

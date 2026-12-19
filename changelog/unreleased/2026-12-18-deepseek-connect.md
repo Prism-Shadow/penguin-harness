@@ -9,4 +9,4 @@
 
 Connecting Penguin Go or TokenDance now sets the default chat model to `deepseek-flash` or `deepseek-flash-latest`, respectively, when the Project has no default. Penguin keeps a default in the same group and asks before switching from another group.
 
-The same setup fills unassigned speech recognition, speech synthesis, web search and page reading slots with available DeepSeek models from the connected group.
+Confirming a switch also moves speech recognition, speech synthesis, web search and page reading to available DeepSeek models in the new group. First connections with no prior default or a same-group default fill only unassigned tools.

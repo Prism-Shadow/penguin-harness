@@ -4,7 +4,7 @@
  *
  * - A first Penguin Go or TokenDance key sets Flash and the matching voice and web tools.
  *   Replacing a key leaves cleared tools alone. Switching groups requires confirmation,
- *   preserves explicit bindings and skips deleted models.
+ *   replaces all four tool choices and keeps the old binding if a target is missing.
  * - The server boots it: what its modules require of the host is satisfied, and its seven
  *   bindings are listed under the package, each with the configured models it accepts.
  * - A Session's Agent runs `penguin tools t2i` as a member command: the image comes back as a file
@@ -220,7 +220,43 @@ describe("the shipped multimodal tools plugin", () => {
     expect(saved.toolModels).toEqual({ t2s: { provider, modelId: "deepseek-tts" } });
   });
 
-  it("fills only available, unassigned tools when the owner accepts a switch", async () => {
+  it.each([
+    ["penguin-go", "tokendance", "deepseek-flash-latest"],
+    ["tokendance", "penguin-go", "deepseek-flash"],
+  ])(
+    "moves all four existing tools from %s to %s only after confirmation",
+    async (from, provider, modelId) => {
+      const projectId = `switch_${provider.replace("-", "_")}`;
+      expect((await admin.post("/api/projects", { projectId })).status).toBe(201);
+      const url = `/api/projects/${projectId}/models`;
+      const connect = (group: string) =>
+        admin.put(`${url}/providers/${group}`, { apiKey: "sk-test-0001" });
+      const read = async () => (await (await admin.get(url)).json()) as ModelsResponse;
+      const tools = (provider: string) => ({
+        s2t: { provider, modelId: "deepseek-asr" },
+        t2s: { provider, modelId: "deepseek-tts" },
+        search: { provider, modelId: "deepseek-search" },
+        fetch: { provider, modelId: "deepseek-fetch" },
+      });
+      expect((await connect(from)).status).toBe(200);
+      const before = await read();
+      expect(before.toolModels).toEqual(tools(from));
+      const model = { provider, modelId };
+      expect(await (await connect(provider)).json()).toMatchObject({
+        defaultOffer: { model, current: before.defaultModel },
+        defaultModel: before.defaultModel,
+        toolModels: tools(from),
+      });
+      expect(
+        (await admin.put(`${url}/default`, { ...model, useConnectDefaults: true })).status,
+      ).toBe(200);
+      const saved = await read();
+      expect(saved.defaultModel).toEqual(model);
+      expect(saved.toolModels).toEqual(tools(provider));
+    },
+  );
+
+  it("replaces manual choices only for available tools on a confirmed switch", async () => {
     const projectId = "switch_defaults";
     expect((await admin.post("/api/projects", { projectId })).status).toBe(201);
     const url = `/api/projects/${projectId}/models`;
@@ -228,10 +264,13 @@ describe("the shipped multimodal tools plugin", () => {
     const previous = { provider: "deepseek", modelId: "deepseek-flash" };
     const flash = { provider: "tokendance", modelId: "deepseek-flash-latest" };
     const search = { provider: "penguin-go", modelId: "deepseek-search" };
+    const fetch = { provider: "penguin-go", modelId: "deepseek-fetch" };
+    const assigned = { search, fetch, t2t: previous };
     const models = [
       previous,
       flash,
       search,
+      fetch,
       { provider: flash.provider, modelId: "deepseek-asr", clientType: "deepseek-transcription" },
       { provider: flash.provider, modelId: "deepseek-tts", clientType: "deepseek-speech" },
       { provider: flash.provider, modelId: "deepseek-search", clientType: "deepseek-webtool" },
@@ -241,7 +280,7 @@ describe("the shipped multimodal tools plugin", () => {
         await admin.put(url, {
           models,
           defaultModel: previous,
-          toolModels: { search },
+          toolModels: assigned,
         })
       ).status,
     ).toBe(200);
@@ -249,10 +288,10 @@ describe("the shipped multimodal tools plugin", () => {
       200,
     );
     expect((await read()).defaultModel).toEqual(previous);
-    expect((await read()).toolModels).toEqual({ search });
+    expect((await read()).toolModels).toEqual(assigned);
     expect((await admin.put(`${url}/default`, flash)).status).toBe(200);
     expect((await admin.put(`${url}/default`, previous)).status).toBe(200);
-    expect((await read()).toolModels).toEqual({ search });
+    expect((await read()).toolModels).toEqual(assigned);
     expect(
       (await admin.put(`${url}/default`, { ...previous, useConnectDefaults: true })).status,
     ).toBe(400);
@@ -262,7 +301,8 @@ describe("the shipped multimodal tools plugin", () => {
     const saved = await read();
     expect(saved.defaultModel).toEqual(flash);
     expect(saved.toolModels).toEqual({
-      search,
+      ...assigned,
+      search: { provider: flash.provider, modelId: "deepseek-search" },
       s2t: { provider: flash.provider, modelId: "deepseek-asr" },
       t2s: { provider: flash.provider, modelId: "deepseek-tts" },
     });

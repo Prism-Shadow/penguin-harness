@@ -391,7 +391,7 @@ export interface DefaultModelResponse {
  * entry, exactly like the whole-table route's defaultModel validation.
  */
 export interface DefaultModelUpdateRequest {
-  /** Accept a connected group's offer and fill its unassigned tools in the same write. */
+  /** Accept a connected group's offer and switch its supported tools in the same write. */
   useConnectDefaults?: boolean;
   provider: string;
   modelId: string;
