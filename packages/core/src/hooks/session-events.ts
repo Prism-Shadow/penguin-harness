@@ -13,6 +13,7 @@
  * for `async: true`) with sanitized env, fail-closed sandbox confinement, timeouts, abort kill,
  * recursion depth caps, size bounds, and deterministic merge precedence.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import os from "node:os";
 import path from "node:path";
 import type { CommandPolicyConfig } from "../interfaces/index.js";
@@ -164,7 +165,7 @@ export async function createSessionEvents(
     model: options.model,
   };
 
-  let inFlightDepth = 0;
+  const recursionDepth = new AsyncLocalStorage<number>();
 
   const revalidate = async (hook: DiscoveredHook, when: string): Promise<string | null> => {
     try {
@@ -260,8 +261,11 @@ export async function createSessionEvents(
   ): Promise<SessionEventResult> => {
     if (signal?.aborted) return {};
 
-    const envDepth = parseEnvDepth(process.env[HOOK_DEPTH_ENV]);
-    if (inFlightDepth >= MAX_RECURSION_DEPTH || envDepth >= MAX_RECURSION_DEPTH) {
+    const depth = Math.max(
+      parseEnvDepth(process.env[HOOK_DEPTH_ENV]),
+      recursionDepth.getStore() ?? 0,
+    );
+    if (depth >= MAX_RECURSION_DEPTH) {
       const msg = `hook recursion depth limit (${MAX_RECURSION_DEPTH}) exceeded on ${name}`;
       emitDiag(msg);
       return { diagnostics: [msg] };
@@ -294,11 +298,12 @@ export async function createSessionEvents(
       else syncHooks.push(h);
     }
 
-    const nextDepth = Math.max(envDepth, inFlightDepth) + 1;
+    const nextDepth = depth + 1;
 
     // Launch `async` hooks off the critical path without blocking or deciding.
     for (const h of asyncHooks) {
-      void runAuthorizedHook(h, name, payload, true, nextDepth, signal)
+      void recursionDepth
+        .run(nextDepth, () => runAuthorizedHook(h, name, payload, true, nextDepth, signal))
         .then((res) => {
           for (const d of res.diagnostics ?? []) emitDiag(d);
         })
@@ -309,15 +314,11 @@ export async function createSessionEvents(
 
     if (syncHooks.length === 0) return {};
 
-    inFlightDepth += 1;
-    let outcomes: SessionEventResult[];
-    try {
-      outcomes = await Promise.all(
+    const outcomes = await recursionDepth.run(nextDepth, () =>
+      Promise.all(
         syncHooks.map((h) => runAuthorizedHook(h, name, payload, false, nextDepth, signal)),
-      );
-    } finally {
-      inFlightDepth -= 1;
-    }
+      ),
+    );
 
     if (signal?.aborted) return {};
 

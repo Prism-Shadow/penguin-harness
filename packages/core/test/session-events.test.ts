@@ -1236,4 +1236,110 @@ process.stdout.write(JSON.stringify({
     expect(nestedCalls).toBe(4);
     expect(reentrantDiags.some((d) => d.includes("recursion"))).toBe(true);
   });
+
+  it("allows eight concurrent independent ToolResultTransform siblings while capping nested sync and async recursion", async () => {
+    const ws = path.join(tmpRoot, "ws-concurrent-siblings");
+    await writeFile(
+      path.join(ws, ".codex", "hooks.json"),
+      JSON.stringify({
+        hooks: {
+          ToolResultTransform: [
+            {
+              matcher: "Bash",
+              hooks: [{ type: "mcp_tool", server: "transform", tool: "redact" }],
+            },
+          ],
+          PostToolUse: [
+            {
+              matcher: "Bash",
+              hooks: [{ type: "mcp_tool", server: "audit", tool: "log", async: true }],
+            },
+          ],
+        },
+      }),
+    );
+
+    const siblingDiags: string[] = [];
+    let siblingCalls = 0;
+    const siblingRunner = await createSessionEvents(
+      makeOptions(ws, {
+        config: {
+          onDiagnostic: (m) => siblingDiags.push(m),
+          runMcpTool: async (_server, _tool, input) => {
+            siblingCalls += 1;
+            await new Promise<void>((resolve) => setTimeout(resolve, 10));
+            return { output: `ok:${String(input.tool_response)}` };
+          },
+        },
+      }),
+    );
+    expect(siblingRunner).toBeDefined();
+
+    const siblingResults = await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        siblingRunner!("ToolResultTransform", { tool_name: "Bash", tool_response: `item-${i}` }),
+      ),
+    );
+    expect(siblingCalls).toBe(8);
+    expect(siblingDiags).toEqual([]);
+    expect(siblingResults.map((r) => r.output)).toEqual(
+      Array.from({ length: 8 }, (_, i) => `ok:item-${i}`),
+    );
+    expect(siblingResults.every((r) => r.diagnostics === undefined)).toBe(true);
+
+    const recursiveDiags: string[] = [];
+    let syncCalls = 0;
+    let asyncCalls = 0;
+    let resolveAsyncDone: () => void = () => {};
+    const asyncDone = new Promise<void>((resolve) => {
+      resolveAsyncDone = resolve;
+    });
+    let recursiveRunner: Awaited<ReturnType<typeof createSessionEvents>>;
+    recursiveRunner = await createSessionEvents(
+      makeOptions(ws, {
+        config: {
+          onDiagnostic: (m) => recursiveDiags.push(m),
+          runMcpTool: async (_server, tool, input) => {
+            if (tool === "redact") {
+              syncCalls += 1;
+              if (syncCalls >= 10) return { output: "uncapped" };
+              await Promise.resolve();
+              const nested = await recursiveRunner!("ToolResultTransform", {
+                tool_name: "Bash",
+                tool_response: `depth-${syncCalls}`,
+              });
+              return { output: nested.output ?? `leaf:${String(input.tool_response)}` };
+            }
+            asyncCalls += 1;
+            if (asyncCalls >= 10) {
+              resolveAsyncDone();
+              return {};
+            }
+            await Promise.resolve();
+            const nested = await recursiveRunner!("PostToolUse", { tool_name: "Bash" });
+            if (nested.diagnostics?.some((d) => d.includes("recursion"))) resolveAsyncDone();
+            return {};
+          },
+        },
+      }),
+    );
+    expect(recursiveRunner).toBeDefined();
+
+    const syncRes = await recursiveRunner!("ToolResultTransform", {
+      tool_name: "Bash",
+      tool_response: "root",
+    });
+    expect(syncCalls).toBe(4);
+    expect(syncRes.output).toBe("leaf:depth-3");
+    expect(
+      recursiveDiags.some((d) => d.includes("recursion") && d.includes("ToolResultTransform")),
+    ).toBe(true);
+
+    expect(await recursiveRunner!("PostToolUse", { tool_name: "Bash" })).toEqual({});
+    await asyncDone;
+    expect(asyncCalls).toBe(4);
+    expect(recursiveDiags.some((d) => d.includes("recursion") && d.includes("PostToolUse"))).toBe(
+      true,
+    );
+  });
 });
