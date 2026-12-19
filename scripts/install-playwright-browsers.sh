@@ -21,12 +21,29 @@ package=$1
 shift
 limit=${PLAYWRIGHT_INSTALL_SECONDS:-300}
 log=$(mktemp)
-trap 'rm -f "$log"' EXIT
+apt_config=
+cleanup() {
+  rm -f "$log"
+  if [ -n "$apt_config" ]; then sudo unlink "$apt_config"; fi
+}
+trap cleanup EXIT
+
+# Playwright runs apt-get through sudo. A stalled transfer can outlive pnpm and hold
+# the dpkg lock across both attempts. Let apt time out idle transfers, retry individual
+# downloads and wait for the lock itself. Scope this to the disposable Linux runner.
+if [[ ${RUNNER_ENVIRONMENT:-} == github-hosted && ${RUNNER_OS:-} == Linux ]]; then
+  apt_config=$(sudo mktemp /etc/apt/apt.conf.d/99-penguin-playwright-XXXXXX) || exit 1
+  sudo tee "$apt_config" >/dev/null <<'APT' || exit 1
+Acquire::http::Timeout "15";
+Acquire::http::Pipeline-Depth "0";
+Acquire::Retries "1";
+DPkg::Lock::Timeout "60";
+APT
+  echo "Configured apt download retries and dpkg lock waits for Playwright on GitHub-hosted Linux."
+fi
 
 for attempt in 1 2; do
   start=$SECONDS
-  # timeout signals the whole process group it starts, so pnpm, Playwright's installer and the
-  # apt-get under it all stop together; -k follows up with SIGKILL for one that ignores SIGTERM.
   if timeout -k 15 "$limit" pnpm --config.verify-deps-before-run=false --filter "$package" \
     exec playwright install --with-deps "$@" >"$log" 2>&1; then
     echo "Playwright browsers ($*) installed in $((SECONDS - start))s on attempt $attempt."
