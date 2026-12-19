@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Readable, Writable } from "node:stream";
+import { PassThrough, Readable, Writable } from "node:stream";
 import { toolCall } from "@prismshadow/penguin-core";
 import type { AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
 import { makeApprove, promptApproval, resolveApprovalMode } from "../src/cli/approval.js";
@@ -94,6 +94,28 @@ describe("promptApproval", () => {
       t,
     });
     expect(decision).toBe("deny");
+  });
+
+  it('returns "deny" immediately on subsequent calls after EOF without writing a prompt', async () => {
+    const input = Readable.from([]);
+    const first = collector();
+    expect(await promptApproval({ input, output: first.stream, t })).toBe("deny");
+
+    const second = collector();
+    expect(await promptApproval({ input, output: second.stream, t })).toBe("deny");
+    expect(second.text()).toBe("");
+  });
+
+  it('returns "deny" when the input stream is destroyed mid-prompt or already destroyed', async () => {
+    const input = new PassThrough();
+    const first = collector();
+    const pending = promptApproval({ input, output: first.stream, t });
+    input.destroy();
+    expect(await pending).toBe("deny");
+
+    const second = collector();
+    expect(await promptApproval({ input, output: second.stream, t })).toBe("deny");
+    expect(second.text()).toBe("");
   });
 });
 
