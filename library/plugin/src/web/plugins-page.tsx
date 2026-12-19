@@ -204,6 +204,15 @@ export { INDEX_RECHECK_MS } from "./plugin-reads";
 /** This server's reads are read again on every visit, however recent the last answer. */
 const EVERY_VISIT = { minAgeMs: 0 };
 
+const readLibrary = () => api.getPluginLibrary(null);
+
+/** Another write can land while the library is already stale. Start a read after this write
+ * even then, superseding the older request. Polls can join that read until it settles. */
+function reloadLibrary() {
+  pluginLibrary.invalidate(LIBRARY_KEY);
+  void pluginLibrary.read(LIBRARY_KEY, readLibrary);
+}
+
 /** The picker's value for this server until its id is read: no machine id is empty. */
 const SELF_PENDING = "";
 /** The picker's value for every machine at once; no machine id is `*`. */
@@ -283,12 +292,7 @@ export function PluginsPage() {
   const [bulkRunning, setBulkRunning] = useState(false);
 
   /** The library, as last answered; a failed read shows only while there is no answer at all. */
-  const library = useRead(
-    pluginLibrary,
-    LIBRARY_KEY,
-    () => api.getPluginLibrary(null),
-    EVERY_VISIT,
-  );
+  const library = useRead(pluginLibrary, LIBRARY_KEY, readLibrary, EVERY_VISIT);
   const groups = library.value?.groups ?? null;
   const error = groups === null ? library.failure : null;
   /** The same library as the Create agent dialog's picker rows, for "New blank Agent". */
@@ -677,7 +681,7 @@ export function PluginsPage() {
       // What landed may carry Agent content: the library (and the registry's rows) are read
       // again, so the card's install flow moves on to the Agents without a reload.
       if (install && target.machineId === selfId) {
-        pluginLibrary.invalidate(LIBRARY_KEY);
+        reloadLibrary();
         pluginIndex.invalidate(INDEX_KEY);
         void reloadAgents().catch(() => undefined);
       }
@@ -925,7 +929,7 @@ export function PluginsPage() {
    */
   const reloadServerPlugins = () => {
     if (projectId) notifyPluginsChanged(projectId);
-    pluginLibrary.invalidate(LIBRARY_KEY);
+    reloadLibrary();
     pluginIndex.invalidate(INDEX_KEY);
     if (deploymentKey !== null) installedPlugins.invalidate(deploymentKey);
   };
@@ -1503,7 +1507,7 @@ export function PluginsPage() {
                 return api.apiErrorText(e);
               }
               if (projectId !== null) notifyPluginsChanged(projectId);
-              pluginLibrary.invalidate(LIBRARY_KEY);
+              reloadLibrary();
               pluginIndex.invalidate(INDEX_KEY);
               if (projectId !== null)
                 installedPlugins.invalidate(installedPluginsKey(projectId, null));
@@ -1518,7 +1522,7 @@ export function PluginsPage() {
             ? machineMarkets.find((m) => m.machineId === rowMachine)
             : undefined;
         if (market !== undefined) market.refresh();
-        else pluginLibrary.invalidate(LIBRARY_KEY);
+        else void pluginLibrary.read(LIBRARY_KEY, readLibrary);
       },
       onDismissFailure: () => {
         if (row.module !== undefined) failInstall(row.module.specifier, null);
@@ -2156,7 +2160,7 @@ export function PluginsPage() {
             if (isCurrentVisit() && projectId === jobProjectId) {
               installedPlugins.accept(installedPluginsKey(jobProjectId, null), next);
               if (targetMachine === selfId) {
-                pluginLibrary.invalidate(LIBRARY_KEY);
+                reloadLibrary();
                 pluginIndex.invalidate(INDEX_KEY);
                 void reloadAgents().catch(() => undefined);
               }

@@ -363,6 +363,43 @@ function deferredInstall() {
 }
 
 describe("the install this guide ran, once the server has the plugin", () => {
+  it("retries a library timeout without downloading or starting the service again", async () => {
+    const server = deferredInstall();
+    const refresh = vi.fn();
+    const before = props({ onInstallServer: server.fn, onRefreshLibrary: refresh });
+    const page = await show(before);
+    await click(installControl(en.skills.install)!);
+    await install();
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      await act(async () => server.settle(true));
+      expect(runSteps()).toEqual(["fetch:done", "modules:done", "agent:helper:current"]);
+      expect(buttonWithText(en.common.cancel, dialog()!)).toBeUndefined();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(32_000);
+      });
+      expect(refresh).toHaveBeenCalled();
+      expect(runSteps()).toEqual(["fetch:done", "modules:done", "agent:helper:failed"]);
+      expect(dialog()!.textContent).toContain(en.plugins.run.libraryTimeout);
+      expect(before.onToggleInstall).not.toHaveBeenCalled();
+      refresh.mockClear();
+      await click(buttonWithText(en.common.retry, dialog()!)!);
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(server.fn).toHaveBeenCalledOnce();
+      expect(runSteps()).toEqual(["fetch:done", "modules:done", "agent:helper:current"]);
+      await page.rerender(h(LocaleProvider, null, h(PluginCard, { ...before, row: installedRow })));
+      expect(trailDone()).toBe(true);
+      expect(before.onToggleInstall).toHaveBeenCalledExactlyOnceWith(
+        "helper",
+        LIBRARY,
+        true,
+        quiet,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("installs on the chosen Agent, then says the plugin is ready and who has it", async () => {
     const server = deferredInstall();
     const before = props({ onInstallServer: server.fn });
@@ -549,6 +586,21 @@ describe("cancelling an install", () => {
     }
     return fold.querySelector('[role="log"]')!.textContent!;
   };
+
+  it("undoes a completed download when cancelled while waiting for the library", async () => {
+    const server = deferredInstall();
+    const onRemoveFromLibrary = vi.fn(async () => null);
+    const p = props({ row: flashRow, onInstallServer: server.fn, onRemoveFromLibrary });
+    await show(p);
+    await click(installControl(en.skills.install)!);
+    await install();
+    await act(async () => server.settle(true));
+    expect(runSteps()).toEqual(["fetch:done", "agent:helper:current", "apps:pending"]);
+    await click(cancelButton()!);
+    expect(onRemoveFromLibrary).toHaveBeenCalledOnce();
+    expect(p.onToggleInstall).not.toHaveBeenCalled();
+    expect(runSteps()).toEqual(["fetch:pending", "agent:helper:stopped", "apps:pending"]);
+  });
 
   it("cancels during the download: the server rolls back, the guide says so, and a second install lands", async () => {
     const server = deferredInstall();
