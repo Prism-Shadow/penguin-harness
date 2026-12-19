@@ -1,5 +1,5 @@
 /**
- * Persistent goals (PRFC-0016) in the goal plugin's scripts, run the way the harness runs them —
+ * Persistent goals (PRFC-0032) in the goal plugin's scripts, run the way the harness runs them —
  * Node subprocesses with JSON on stdin — against a fake Trace, scratchpad and background work
  * list.
  *

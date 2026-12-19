@@ -1129,7 +1129,7 @@ export function ChatInput({
     goalBudget !== null && goalBudget !== UNLIMITED_BUDGET
       ? S.chat.goalBudgetValue(humanizeTokens(goalBudget))
       : S.chat.goalBudgetUnlimited;
-  // A persistent goal (PRFC-0016) is a setting of the goal, flipped in the chip's editor and
+  // A persistent goal (PRFC-0032) is a setting of the goal, flipped in the chip's editor and
   // committed at once; its time limit is a value edited beside the budget and committed with
   // it, under the same rule: an invalid draft keeps the editor open and Send disabled.
   const [goalPersistent, setGoalPersistent] = useState(false);

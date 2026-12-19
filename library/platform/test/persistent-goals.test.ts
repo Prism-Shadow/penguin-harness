@@ -1,5 +1,5 @@
 /**
- * Persistent goals (PRFC-0016) in the server's session manager, on a fake Session that answers
+ * Persistent goals (PRFC-0032) in the server's session manager, on a fake Session that answers
  * the way the goal plugin would: its host-triggered hook writes the goal file, and its runs
  * yield the goal hook's records. The plugin's own decisions are tested where they live (core's
  * persistent-goal-hooks.test.ts); these scenarios hold the host's part.

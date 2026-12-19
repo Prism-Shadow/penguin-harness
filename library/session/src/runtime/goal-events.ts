@@ -15,7 +15,7 @@ export const GOAL_HOOK_NAME = "goal";
 /**
  * The ways a goal ends: the two the model may claim, and the ones the hook decides. A goal
  * that is not persistent only ever ends in the first four; `time_limited` and `cancelled`
- * belong to persistent goals (PRFC-0016).
+ * belong to persistent goals (PRFC-0032).
  */
 const GOAL_OUTCOMES = [
   "complete",
@@ -37,7 +37,7 @@ export interface GoalProgress {
   status: string;
   round: number;
   tokensUsed: number;
-  /** Set for a persistent goal (PRFC-0016): the hook then also records the work it waits for. */
+  /** Set for a persistent goal (PRFC-0032): the hook then also records the work it waits for. */
   persistent?: { awaiting: string[] };
 }
 

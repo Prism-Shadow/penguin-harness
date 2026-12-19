@@ -1,5 +1,5 @@
 /**
- * The host's view of persistent goals (PRFC-0016): which Sessions have a live persistent goal,
+ * The host's view of persistent goals (PRFC-0032): which Sessions have a live persistent goal,
  * whether it rests, and the timer that wakes it at its deadline. Everything here is derived from
  * the goal plugin's GOAL.json — the only record of a goal — and is rebuilt from it whenever it is
  * missing: a fresh generation after a hot update, or a server that restarted, starts empty and

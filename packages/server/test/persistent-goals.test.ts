@@ -1,5 +1,5 @@
 /**
- * Persistent goals (PRFC-0016) with a real core Session, the shipped plugins/goal package and a
+ * Persistent goals (PRFC-0032) with a real core Session, the shipped plugins/goal package and a
  * scripted model. The model's edits to the goal file's `status` are made by the test at the
  * moment the model's request arrives, the way the model's own tool call would make them; the
  * work it waits for is a real background command that finishes when the test releases it.

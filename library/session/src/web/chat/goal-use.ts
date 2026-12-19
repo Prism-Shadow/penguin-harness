@@ -19,7 +19,7 @@ export const GOAL_ICON = ICONS.targetArrow;
 /** What the goal banner shows (fed from goal_* server events, or the Session's GOAL.json via GET /goal on load). */
 export interface GoalBannerState {
   objective: string;
-  /** `resting`, `time_limited` and `cancelled` are a persistent goal's only (PRFC-0016). */
+  /** `resting`, `time_limited` and `cancelled` are a persistent goal's only (PRFC-0032). */
   status:
     | "active"
     | "resting"
@@ -40,7 +40,7 @@ export interface GoalBannerState {
 /** The `goal` field of a task request, as the composer sends it (the server's TaskCreateRequest.goal). */
 export interface GoalRequest {
   budget: number;
-  /** A persistent goal (PRFC-0016), with its time limit in seconds when it has one. */
+  /** A persistent goal (PRFC-0032), with its time limit in seconds when it has one. */
   persistent?: true;
   timeLimit?: number;
 }

@@ -326,7 +326,7 @@ export type MachineServerEvent =
 /** Goal-mode progress on the session channel (the chat page drives its goal banner from these). */
 export type GoalServerEvent =
   /**
-   * A goal run began (published before the first round). A persistent goal (PRFC-0016) also
+   * A goal run began (published before the first round). A persistent goal (PRFC-0032) also
    * carries `persistent`, its start and its deadline (ISO instants; `deadline` null = none).
    */
   | {

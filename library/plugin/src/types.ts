@@ -828,7 +828,7 @@ export interface TaskCreateRequest {
    * omitted or -1 = unlimited. Requires the goal plugin installed on the Agent — 409
    * `goal_plugin_not_installed` otherwise; a start hook that fails (its script errs or times
    * out, or the sandbox refuses to run it) is 409 `goal_start_failed` with the reason.
-   * `persistent: true` starts a persistent goal (PRFC-0016): it rests between runs while
+   * `persistent: true` starts a persistent goal (PRFC-0032): it rests between runs while
    * background work it waits for runs, and may carry `timeLimit`, seconds until its deadline
    * (omitted = none; refused without `persistent`).
    */

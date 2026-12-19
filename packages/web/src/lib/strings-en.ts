@@ -5515,7 +5515,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Invalid budget: use a positive number with an optional k/m suffix (500k, 2m)",
     goalBudgetSave: "Save budget",
     goalRemove: "Exit goal mode",
-    /** The goal chip's persistent-goal setting (PRFC-0016) and its time limit. */
+    /** The goal chip's persistent-goal setting (PRFC-0032) and its time limit. */
     goalPersistent: "Persistent",
     goalPersistentInfo:
       "The goal stays live between runs. When all that is left is waiting for background work, it rests with no model requests until the work reports, you write, or the time limit passes.",

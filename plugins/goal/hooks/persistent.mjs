@@ -1,4 +1,4 @@
-// Persistent goals (PRFC-0016): a goal that outlives the run that started it. Shared by
+// Persistent goals (PRFC-0032): a goal that outlives the run that started it. Shared by
 // start.mjs (start, wake, cancel) and stop.mjs (the decision at the end of a Task). Plain
 // Node, builtins only, like lib.mjs. A goal file without `persistent: true` never reaches
 // this module: goal mode's original protocol is untouched.
@@ -311,7 +311,7 @@ const ENDINGS_TEXT = (goal, outcome) =>
   `${outcome} · ${goal.round} round${goal.round === 1 ? "" : "s"} · tokens ${goal.tokens_used}${goal.budget > 0 ? ` / ${goal.budget}` : ""}`;
 
 /**
- * The decision at the end of a Task for a persistent goal (PRFC-0016, first match wins):
+ * The decision at the end of a Task for a persistent goal (PRFC-0032, first match wins):
  * complete/blocked → that ending; a cutoff → cancelled (the user's stop) or aborted; the
  * wrap-up round just ran → budget_limited / time_limited; the round cap → aborted; a limit
  * reached → one wrap-up round; `resting` with reporting work live → rest; otherwise the next

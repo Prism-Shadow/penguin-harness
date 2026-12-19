@@ -58,7 +58,7 @@ export function readGoal(file) {
       // Set by the stop hook when it ends the goal, whatever the status: the model only ever
       // writes `status`, so a terminal status without it is a verdict this run has yet to act on.
       ...(parsed.ended === true ? { ended: true } : {}),
-      // A persistent goal's own fields (PRFC-0016; see persistent.mjs). Absent from every
+      // A persistent goal's own fields (PRFC-0032; see persistent.mjs). Absent from every
       // other goal file, which keeps exactly the shape above.
       ...(parsed.persistent === true ? persistentFieldsOf(parsed) : {}),
     };

@@ -7,7 +7,7 @@
 //           "budget", "persistent", "time_limit" }
 //         prompt = the user's text with leading marker blocks stripped (the objective later
 //         rounds restate and the file records); budget = tokens for the whole goal, -1 or
-//         absent = none; persistent = true starts a persistent goal (PRFC-0016), which may
+//         absent = none; persistent = true starts a persistent goal (PRFC-0032), which may
 //         also carry time_limit = seconds until its deadline.
 // stdout: { "context": "<round-1 protocol message>" } — the host sends it right AFTER the
 //         user's own message (and any images), stamped `sender: "harness"`; the protocol

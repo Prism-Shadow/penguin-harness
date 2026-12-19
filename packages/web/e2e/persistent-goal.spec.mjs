@@ -1,5 +1,5 @@
 /**
- * A persistent goal (PRFC-0016) in a real browser against the real server and the shipped goal
+ * A persistent goal (PRFC-0032) in a real browser against the real server and the shipped goal
  * plugin; the model is the shared mock ("persistent goal test" in mock-llm.mjs).
  *
  * - Given a persistent goal whose model starts a long evaluation in the background and asks to

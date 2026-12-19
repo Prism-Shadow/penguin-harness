@@ -5816,7 +5816,7 @@ export const zh = {
     goalBudgetInvalid: "无效预算：应为正数，可带 k/m 后缀（500k、2m）",
     goalBudgetSave: "保存预算",
     goalRemove: "退出目标模式",
-    /** The goal chip's persistent-goal setting (PRFC-0016) and its time limit. */
+    /** The goal chip's persistent-goal setting (PRFC-0032) and its time limit. */
     goalPersistent: "持续",
     goalPersistentInfo:
       "目标在多次运行之间保持有效。只剩等待后台工作时，目标进入休眠，不发任何模型请求，直到后台工作回报、你发来消息或时长上限到期。",

@@ -3,7 +3,7 @@
  * across the column — objective excerpt, round count, token usage against the budget, and the
  * terminal state once the run ends. For a goal that is not persistent the stop control is the
  * regular abort (one signal spans the whole goal loop server-side). A persistent goal
- * (PRFC-0016) also lives between runs, so its line adds what a rest waits for and the time the
+ * (PRFC-0032) also lives between runs, so its line adds what a rest waits for and the time the
  * goal has run against its limit, and carries a stop of its own, which also ends a goal at rest:
  * there is no run then for the composer's stop to interrupt. (Round inputs themselves render as
  * regular user messages with a harness-origin caption — see message-item.tsx; no goal-specific

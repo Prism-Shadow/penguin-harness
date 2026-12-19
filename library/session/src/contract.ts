@@ -216,7 +216,7 @@ export interface SessionPatchRequest {
 export interface GoalStateView {
   objective: string;
   /**
-   * `resting`, `time_limited` and `cancelled` are a persistent goal's only (PRFC-0016). A
+   * `resting`, `time_limited` and `cancelled` are a persistent goal's only (PRFC-0032). A
    * persistent goal reads `resting` only while the work it waits for can still report; a rest
    * that lost it reads `aborted`, which is how its next re-entry ends it.
    */

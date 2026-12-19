@@ -83,7 +83,7 @@ if (goal.ended) process.exit(0);
 const round = readRoundRecords(tracePath, sessionId, records);
 goal.tokens_used += round.reduce((n, r) => n + uncachedTokens(r), 0);
 
-// A persistent goal (PRFC-0016) has a decision of its own, which also needs the Session's
+// A persistent goal (PRFC-0032) has a decision of its own, which also needs the Session's
 // live background work; every other goal takes the original path below, unchanged.
 if (goal.persistent === true) {
   const decided = decidePersistent(

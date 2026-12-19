@@ -1864,7 +1864,7 @@ export class SessionManager {
       /** The user's own objective text (leading marker blocks stripped): what the plugin records, the goal_started event and the title material. */
       objective: string;
       budget: number;
-      /** A persistent goal (PRFC-0016), with its time limit in seconds (null = none); absent = a goal as goal mode has always run it. */
+      /** A persistent goal (PRFC-0032), with its time limit in seconds (null = none); absent = a goal as goal mode has always run it. */
       persistent?: { timeLimit: number | null };
     },
   ): Promise<{ sessionId: string }> {
@@ -1876,7 +1876,7 @@ export class SessionManager {
       const entry = await this.ensureEntry(sessionId);
       assertNotStranded(entry);
       this.assertIdle(entry);
-      // A new goal stops the persistent goal resting here (PRFC-0016): it ends as `cancelled`,
+      // A new goal stops the persistent goal resting here (PRFC-0032): it ends as `cancelled`,
       // and the work it waited for no longer reports.
       await this.cancelLiveGoal(entry);
       const objective = args.objective;
@@ -2000,7 +2000,7 @@ export class SessionManager {
   /**
    * The goal events of one run's stream (see goalStream): every stop-hook continue's input is
    * a round, the goal hook's `stop` event an ending. A persistent goal's run may also end with
-   * the goal at rest (PRFC-0016): that is `goal_resting`, not an ending, and an ending silences
+   * the goal at rest (PRFC-0032): that is `goal_resting`, not an ending, and an ending silences
    * the work the goal was waiting for. A stream that ends with neither closes as `aborted`.
    * Taps the goal start's run and, while a persistent goal is live, every Task launched on its
    * Session (see launchTask).
@@ -2072,7 +2072,7 @@ export class SessionManager {
   }
 
   /**
-   * A persistent goal ended (PRFC-0016, "Stopping, and work that reports late"): the work it
+   * A persistent goal ended (PRFC-0032, "Stopping, and work that reports late"): the work it
    * was waiting for keeps running but no longer reports, and every report already queued on the
    * Session is dropped — also one from work that has just ended and so is no longer listed —
    * so nothing the goal leaves behind starts a Task. The host's view forgets the goal.
@@ -2085,7 +2085,7 @@ export class SessionManager {
   }
 
   /**
-   * Re-entry of a persistent goal at rest (PRFC-0016): before a Task starts on its Session, the
+   * Re-entry of a persistent goal at rest (PRFC-0032): before a Task starts on its Session, the
    * goal plugin is told why — a report, the user's message, the deadline — through the same
    * host-triggered flow that starts a goal, with the Session's live background work, so it can
    * tell whether the rest can still end. It updates the goal file and answers with the goal's
@@ -2195,7 +2195,7 @@ export class SessionManager {
 
   /**
    * Ends the persistent goal live on an idle Session as `cancelled`, through the goal plugin's
-   * host-triggered flow and without a model request (PRFC-0016): the user's stop of a rest, and
+   * host-triggered flow and without a model request (PRFC-0032): the user's stop of a rest, and
    * a new goal started on the Session. False when no persistent goal is live there. Caller
    * holds the session lock.
    */
@@ -4486,7 +4486,7 @@ export abstract class Sessions {
       /** The user's own objective text (leading marker blocks stripped): what the plugin records, the goal_started event and the title material. */
       objective: string;
       budget: number;
-      /** A persistent goal (PRFC-0016), with its time limit in seconds (null = none); absent = a goal as goal mode has always run it. */
+      /** A persistent goal (PRFC-0032), with its time limit in seconds (null = none); absent = a goal as goal mode has always run it. */
       persistent?: { timeLimit: number | null };
     },
   ): Promise<{ sessionId: string }>;
@@ -4501,7 +4501,7 @@ export abstract class Sessions {
   /**
    * For a persistent goal at rest: whether the work it waits for can still end the rest — some
    * of it still reports on the Session's loaded runtime, or a report from it is queued. False
-   * for a Session that is not loaded: its background work did not survive (PRFC-0016,
+   * for a Session that is not loaded: its background work did not survive (PRFC-0032,
    * "Hot updates and restarts").
    */
   abstract restCanEnd(

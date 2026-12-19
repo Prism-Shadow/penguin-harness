@@ -580,7 +580,7 @@ function awaitedWorkOf(
 /**
  * Validate the optional `goal` field of a task request: absent = a regular task (null);
  * present = goal mode with a token budget (a positive integer, or -1/omitted = unlimited).
- * `persistent: true` starts a persistent goal (PRFC-0016), which may also carry `timeLimit`,
+ * `persistent: true` starts a persistent goal (PRFC-0032), which may also carry `timeLimit`,
  * in seconds (a positive integer; omitted = no deadline); `timeLimit` without `persistent`
  * is refused. The input text is the objective — skills ride the text itself as a
  * `[use_skills]` block, exactly like a regular task's message.
@@ -1680,7 +1680,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // (for restoring the chat page's goal banner on load). The file is agent-writable (the
   // model edits `status`), so its fields are checked rather than trusted. A goal that is not
   // persistent lives only inside its run: a live status while the Session is not running was
-  // left behind by a crash or a kill, and reads as `aborted`. A persistent goal (PRFC-0016)
+  // left behind by a crash or a kill, and reads as `aborted`. A persistent goal (PRFC-0032)
   // also lives between runs: at rest it reads `resting` while the work it waits for can still
   // report, and `aborted` once it cannot — the ending its next re-entry writes.
   app.get("/:sessionId/goal", async (c) => {
@@ -1736,7 +1736,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   });
 
   // Stops the Session's goal: a running one like the abort endpoint stops it, a persistent
-  // goal at rest by ending it as `cancelled` without a model request (PRFC-0016). 409
+  // goal at rest by ending it as `cancelled` without a model request (PRFC-0032). 409
   // `no_goal` when nothing is there to stop.
   app.post("/:sessionId/goal/stop", async (c) => {
     const row = resolveSession(c);
