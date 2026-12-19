@@ -181,6 +181,13 @@ export function renderIfacePageMd(
 
 export function renderHttpPageMd(g: Omit<ExtractedHttp, "slug"> & { pkg: string }): string {
   const body = bodyOf(g.doc);
+  const slots = [
+    ...new Set(g.entries.flatMap((e) => (e.slot ? [`\`HttpModule.${e.slot}\``] : []))),
+  ];
+  const mountsHeading =
+    slots.length > 0
+      ? `Mounts (${slots.join(" / ")})`
+      : "Mounts (`HttpModule.routes` / `HttpModule.mounts`)";
   return finish([
     `# HTTP Routes: \`${g.cls}\``,
     "",
@@ -188,7 +195,7 @@ export function renderHttpPageMd(g: Omit<ExtractedHttp, "slug"> & { pkg: string 
     "",
     ...(body ? [body, ""] : []),
     ...section(
-      "Mounts (`HttpModule.routes`)",
+      mountsHeading,
       mdTable(
         ["ID", "Prefix", "Auth", "Order", "Origin"],
         g.entries.map((e) => [

@@ -54,6 +54,7 @@ export interface ExtractedHttp {
   line: number;
   doc: ParsedJsDoc;
   entries: Array<{
+    slot?: "routes" | "mounts";
     id: string;
     prefix: string;
     auth: string;

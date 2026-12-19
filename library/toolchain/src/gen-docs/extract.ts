@@ -26,6 +26,8 @@ import type {
   GenDocsOptions,
 } from "./types.js";
 
+const HTTP_SLOTS = ["routes", "mounts"] as const;
+
 const CLI_SLOTS = [
   "CliCommandsModule.commands",
   "ShippedCommandsModule.commands",
@@ -208,11 +210,15 @@ export function extractPackageDocs(
 
       for (const node of fileNodes) {
         const clsDecl = classDecls.get(node.name);
-        const rawRoutes = node.contributes["HttpModule.routes"];
-        if (Array.isArray(rawRoutes) && rawRoutes.length > 0 && !httpByKey.has(node.name)) {
-          const entries = rawRoutes.map((r) => {
-            const o = (r ?? {}) as Record<string, unknown>;
+        const rawRoutes = HTTP_SLOTS.flatMap((slot) => {
+          const list = node.contributes[`HttpModule.${slot}`];
+          return Array.isArray(list) ? (list as unknown[]).map((raw) => ({ raw, slot })) : [];
+        });
+        if (rawRoutes.length > 0 && !httpByKey.has(node.name)) {
+          const entries = rawRoutes.map(({ raw, slot }) => {
+            const o = (raw ?? {}) as Record<string, unknown>;
             return {
+              slot,
               id: String(o.id ?? ""),
               prefix: String(o.prefix ?? ""),
               auth: String(o.auth ?? "default"),

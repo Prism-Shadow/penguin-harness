@@ -30,36 +30,37 @@ import type { DatabaseSync } from "node:sqlite";
 import pkg from "../../package.json" with { type: "json" };
 import { Bind, Component, Interface, Module, Provide, Use } from "@prismshadow/penguin-core/plugin";
 import type { ClassCtx, Opaque } from "@prismshadow/penguin-core/plugin";
-import type { Hono } from "hono";
 import type {
   BrowserBackend,
   BrowserLinks,
   BuiltinBrowserServerEvent,
   UiPrefs,
 } from "@prismshadow/penguin-server/api";
-import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
-import { readResourceLimit } from "@prismshadow/penguin-library-setting/resource-limits";
-import { BROWSER_EXTENSIONS_KEY } from "@prismshadow/penguin-library-setting/repos/server-settings";
-import { ensureInstallId, shellPortOf, userChannelKey } from "@prismshadow/penguin-server/plugin";
-import type {
-  Access,
-  AppEnv,
-  Channels,
-  Clock,
-  Config,
-  Db,
-  Desktop,
-  Log,
-  MachineDial,
-  Paths,
-  ProjectMachines,
-  SessionDrivers,
-  SessionIndex,
-  Sessions,
-  Settings,
-  UiPrefsStore,
-  Users,
-  WebSocketUpgrade,
+import {
+  BROWSER_EXTENSIONS_KEY,
+  BrowserExtensionsRepo,
+  ensureInstallId,
+  readResourceLimit,
+  shellPortOf,
+  userChannelKey,
+  type Access,
+  type Channels,
+  type Clock,
+  type Config,
+  type Db,
+  type Desktop,
+  type Log,
+  type MachineDial,
+  type Paths,
+  type ProjectMachines,
+  type RouteMount,
+  type SessionDrivers,
+  type SessionIndex,
+  type Sessions,
+  type Settings,
+  type UiPrefsStore,
+  type Users,
+  type WebSocketUpgrade,
 } from "@prismshadow/penguin-server/plugin";
 import type { BrowserExtensionAdmission } from "./extension-hub.js";
 import type { ExtensionSocket } from "./extension-link.js";
@@ -161,7 +162,7 @@ function linkPrefs(store: UiPrefsStore) {
 /** Built-in browser automation HTTP routes and WebSocket upgrades under `/api/builtin-browser`. */
 @Module({
   contributes: {
-    "HttpModule.routes": [
+    "HttpModule.mounts": [
       {
         id: "BuiltinBrowserRoutes.routes",
         prefix: "/api/builtin-browser",
@@ -243,8 +244,9 @@ export class BuiltinBrowserRoutes {
   @Use() private readonly machineDial!: MachineDial;
   @Use() private readonly projectMachines!: ProjectMachines;
   @Provide() gate!: BrowserExtensionGate;
-  @Bind("BuiltinBrowserRoutes.routes") routes!: Hono<AppEnv>;
-  @Bind("BuiltinBrowserRoutes.pair") pairRoutes!: Hono<AppEnv>;
+  /** The group's fills, bound to this module's `HttpModule.mounts` contributions above. */
+  @Bind("BuiltinBrowserRoutes.routes") routes!: RouteMount;
+  @Bind("BuiltinBrowserRoutes.pair") pairRoutes!: RouteMount;
   @Bind("BuiltinBrowserRoutes.extensionSocket") extensionSocket!: WebSocketUpgrade;
   @Bind("BuiltinBrowserRoutes.hubSocket") hubSocket!: WebSocketUpgrade;
 

@@ -117,7 +117,9 @@ function mount(): Harness {
     c.set("sessionVia", "token");
     await next();
   });
-  app.route("/api/builtin-browser", builtinBrowserRoutes(browser, {}));
+  const group = new Hono<AppEnv>();
+  builtinBrowserRoutes(browser, {})(group);
+  app.route("/api/builtin-browser", group);
   return {
     shell,
     events,

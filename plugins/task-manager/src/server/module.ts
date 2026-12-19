@@ -21,15 +21,14 @@
  */
 import { Bind, Interface, Module, Use } from "@prismshadow/penguin-core/plugin";
 import type { ClassCtx } from "@prismshadow/penguin-core/plugin";
-import type { Hono } from "hono";
 import {
   userChannelKey,
   type Access,
   type AgentLifecycle,
-  type AppEnv,
   type Channels,
   type Clock,
   type Log,
+  type RouteMount,
   type SessionIndex,
   type SessionServiceIface,
   type Sessions,
@@ -61,7 +60,7 @@ export abstract class TaskManagerConfigReader {
  */
 @Module({
   contributes: {
-    "HttpModule.routes": [
+    "HttpModule.mounts": [
       {
         id: "TaskManagerModule.routes",
         prefix: "/api/me/tasks",
@@ -84,7 +83,7 @@ export class TaskManagerModule {
   @Use() private readonly clock!: Clock;
   @Use() private readonly log!: Log;
   @Use() private readonly config!: TaskManagerConfigReader;
-  @Bind("TaskManagerModule.routes") routes!: Hono<AppEnv>;
+  @Bind("TaskManagerModule.routes") routes!: RouteMount;
 
   setup(_ctx: ClassCtx) {
     const log = this.log;

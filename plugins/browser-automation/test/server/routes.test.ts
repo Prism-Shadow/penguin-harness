@@ -150,13 +150,13 @@ function mount(
     c.set("sessionVia", opts.human ? "desktop" : "token");
     await next();
   });
-  app.route(
-    "/api/builtin-browser",
-    builtinBrowserRoutes(
-      browser,
-      opts.resourceAccess ? { resourceAccess: opts.resourceAccess } : {},
-    ),
+  const group = new Hono<AppEnv>();
+  const mountBrowser = builtinBrowserRoutes(
+    browser,
+    opts.resourceAccess ? { resourceAccess: opts.resourceAccess } : {},
   );
+  mountBrowser(group);
+  app.route("/api/builtin-browser", group);
   return {
     shell: shell ?? new FakeShell(),
     browser,
@@ -2032,7 +2032,9 @@ function asAgent(browser: BuiltinBrowser) {
     c.set("sessionVia", "token");
     await next();
   });
-  app.route("/api/builtin-browser", builtinBrowserRoutes(browser, {}));
+  const group = new Hono<AppEnv>();
+  builtinBrowserRoutes(browser, {})(group);
+  app.route("/api/builtin-browser", group);
   return (method: string, url: string, body?: unknown) =>
     app.request(`/api/builtin-browser${url}`, {
       method,
