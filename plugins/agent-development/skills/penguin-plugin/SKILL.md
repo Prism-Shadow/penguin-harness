@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.18.2
+version: 2026.12.18.3
 ---
 
 # Penguin Plugins
@@ -119,7 +119,8 @@ async function openItem(item) {
     if (record.origin) return; // a subagent's record, not the main conversation
     const p = record.payload;
     if (p.type === "request_begin") draft = "";
-    if (p.type === "partial_text") showDraft((draft += p.text));
+    if (p.type === "partial_text" && p.role === "assistant" && p.text)
+      showDraft((draft += p.text));
     if (p.type === "tool_call") showActivity(p.name);
     if (p.type === "task_end") refresh(); // the saved answer replaces the draft
   });
@@ -294,19 +295,22 @@ workbench's content and Penguin's controls.
 
 When a Skill does the work, study how a comparable AI service handles a follow-up, such as
 revising a passage in Claude Artifacts or narrowing a search in ChatGPT deep research.
-Use [the assistant workflow](reference/editors-and-chat.md#workbenches-that-use-a-skill).
-Keep the composer on the main screen alongside the result. A form with a Generate button
-gives people no way to ask for a revision. Hiding chat behind a dashboard makes them
-look for the first step.
+Follow [the assistant workflow](reference/editors-and-chat.md#workbenches-that-use-a-skill)
+for every AI assistant workbench, including new chats in an existing app.
+
+- **Start with the request.** Put a ready-to-type composer and a few task examples on
+  the home screen. Choosing an example fills an editable draft and any sample inputs.
+  Wait for **Send** before calling the Agent. Keep the composer beside the result for revisions.
+- **Keep conversations on the left.** Put **New chat** above a persistent desktop list.
+  Mark the current chat and label running turns, unread replies and errors. While a turn
+  runs, let people start another chat or switch and send a request there. On narrow
+  screens the list can open in a left drawer.
+- **Stream the reply.** Show the assistant's answer as it arrives. Keep progress to one
+  short line that updates in place. Collapse step details and keep private reasoning
+  out of the conversation.
 
 For document editors and chat, the [same guide](reference/editors-and-chat.md) covers saving,
 model selection and turn progress.
-
-In every AI assistant workbench, keep a conversation list visible on the left on desktop.
-Put **New chat** above the list. Mark the current conversation and show which ones are
-running, have unread replies or need attention after an error. On narrow screens the list
-can open in a left drawer. While one Session runs, users must be able to start or switch
-to another conversation and send a request there.
 
 **Queues and history**
 

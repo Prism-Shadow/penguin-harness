@@ -2,8 +2,11 @@
 
 ## Workbenches that use a Skill
 
-Open with a composer and an example of a task the Skill can perform. Let people add the
-files or selection the task needs there. Show the current context before they send.
+Open with a composer and a few examples of different tasks the Skill can perform.
+For example, a figure assistant can offer a method diagram, a plot from sample data
+and a revision of an existing figure. Show a preview when the output is visual.
+Selecting an example prepares an editable request with its sample files. Preserve any
+draft the user has already started. Let them inspect or replace the inputs before sending.
 Keep short answers in the conversation. Give a document, image or report its own working
 area beside the thread. On a phone, preserve the draft and selection when switching views.
 
@@ -49,10 +52,22 @@ Keep the Session ID with the document or conversation. Reopen the same Session f
 
 Apply a choice to this Session. On a running Session, keep the draft and tell the user when switching is available. For an existing Session the page SDK can call `transport.post("/sessions/" + encodeURIComponent(sessionId) + "/switch-model", { provider, modelId })`. A `202` starts the switch. Wait for the Session to become idle and check its actual provider and model before sending the next turn. On refusal or interruption, show the reason and keep the previous selection. A choice in one document leaves another document's Session and the Project default intact.
 
-Put a single activity row directly below the user message that started the turn. Update it as the Agent thinks, reads a file or runs a command. Expanding the row reveals the steps in order, including tool names, descriptions, file paths and results when present. Keep a pending approval or recoverable error actionable there. Preserve the final status and assistant answer when the turn ends. Rebuild that turn from its Session on reopen. The [AMSP example](../SKILL.md#follow-the-agent-live-amsp) covers history, live events and stopping the run.
+Stream the main assistant's public text into a single reply as it arrives. While the
+Agent works, update one compact line below the request with the current step, such as
+“Reading the table” or “Drawing the figure”. Show measured progress when available.
+Keep tool details collapsed and omit reasoning events, subagent transcripts and raw
+tool output. Leave approvals and recoverable errors visible and actionable.
+
+Use the [AMSP example](../SKILL.md#follow-the-agent-live-amsp) to follow the turn.
+When the Agent produces a file or figure, keep incomplete source out of the message.
+Confirm the result, replace the live reply in place and collapse the activity row.
+Rebuild the answer and final status from the Session on reopen.
 
 ## Try it in the app
 
+- Open a new chat and choose an example. Check that it fills the composer without
+  sending. Edit the draft and send it. During a slow turn, verify that the first public
+  text appears before completion, progress stays compact and the final reply appears once.
 - Start with no history. Send a real request and check that the Agent used the intended Skill.
   Inspect the result, then ask for a change without repeating the original brief. For example,
   create a deck from notes, select a slide and ask “Shorten this title and keep the chart.”
