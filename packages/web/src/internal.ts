@@ -53,6 +53,7 @@ export * from "./lib/card-open";
 export * from "./lib/chat-session";
 export * from "./lib/context";
 export * from "./lib/default-models-request";
+export * from "./lib/defer-after-paint";
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
