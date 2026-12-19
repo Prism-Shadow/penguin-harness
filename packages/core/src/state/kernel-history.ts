@@ -276,10 +276,13 @@ export function isKernelOutdated(kernelVersion: string | null | undefined): bool
  *   `run_subagent` says every call creates a new session, pointing to `input_subagent`.
  *   `run_subagent.yield_time_ms` defaults to 60000 (was 300000), and a round still running at
  *   that deadline continues in the background and reports on its own. The prompt and tools
- *   tabs moved. The runtime tab also returned to a 32000-token output ceiling.
+ *   tabs moved. The runtime tab also returned to a 32000-token output ceiling. A second change
+ *   the same day reused the version: `# Tool use` points at `penguin session subagents` to see
+ *   which subagents are still running, and the first 2026-12-18 prompt hash joined the
+ *   superseded list so agents created on it advance.
  */
 export const KERNEL_DEFAULT_TAB_HASHES: Readonly<Record<KernelTab, string>> = {
-  prompt: "9d05db7e26d911925cce56094293ca63b6d553dde32d6f0294b2368b38ce726f",
+  prompt: "c6612a40e89b1ee04c0c7bf642f29c29e2c4833176af34ac6136d1ca8b1f3740",
   runtime: "9ab165938ad24e6f4471495826c0fcf941fbf706fad1d598eefe5deee80f5045",
   tools: "8b84950d95905f162cb9cd8c2829710954a920184db618b92eb337eba0a7a98d",
   skills: "7e343aa692e5eaeadfc8add6bb375fb50ac33ef81ebe460490fc219b0f3d707f",
@@ -312,6 +315,7 @@ export const KERNEL_SUPERSEDED_TAB_HASHES: KernelSupersededTabHashes = {
     "3ab519fe2fb0394ffe061eb239d70dfbd21fa27e413f25cebaf73e9b307d0077", // before the git-freshness check in # Suggested workflows
     "9b5d45852b04fe8a7edbd6a32692215a23b21ea4599bd3af756ba24c857a2595", // before the deliverable-verification and tool-execution refinements
     "737cebfe1ff5a46dc7dd5670713285f09b10741f9f6fa4e42f90b569e41f180b", // before long work went to the background
+    "9d05db7e26d911925cce56094293ca63b6d553dde32d6f0294b2368b38ce726f", // 2026-12-18 as first shipped, before # Tool use named `penguin session subagents`
   ],
   runtime: [
     "808ae1d1b544f46daff4f59f1e62357b89a61f60803061e86b10635616e0102c", // compaction.max_context_length was 128000, before the rise to 256000
