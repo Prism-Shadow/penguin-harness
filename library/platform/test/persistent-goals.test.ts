@@ -9,8 +9,13 @@
  *   for is silenced.
  * - Given a goal resting with a deadline, a wake before the deadline disarms the timer: the
  *   deadline passing during the woken round starts no second Task.
- * - Given a resting goal, a report the goal has already consumed starts no Task.
  * - Given a run that ends with the goal at rest, the goal is not closed as aborted.
+ * - Given a resting goal and a report queued just as the user stops it, the stop ends the goal
+ *   and the report starts no Task.
+ * - Given a round that ends the goal while a report from work that has just ended is queued,
+ *   the report starts no Task after it.
+ * - Given a resting goal, starting another goal stops it as `cancelled` first.
+ * - Given an ordinary Task running and no goal, the goal stop leaves the Task alone.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -88,7 +93,6 @@ describe("persistent goals in the session manager", () => {
     deadline: new Date(Date.now() + HOUR).toISOString(),
     updates: [],
     awaiting: [],
-    consumed: [],
     ...fields,
   });
   const write = (file: Record<string, unknown>) =>
@@ -236,9 +240,7 @@ describe("persistent goals in the session manager", () => {
     notices.push(report("proc-a"));
     onNotice!();
     await until(() => runs.length === 2);
-    expect(wakes).toEqual([
-      expect.objectContaining({ cause: "report", report_ids: "command:proc-a" }),
-    ]);
+    expect(wakes).toEqual([expect.objectContaining({ cause: "report" })]);
     await vi.advanceTimersByTimeAsync(2 * HOUR);
     expect(manager.statusOf(sessionId)).toBe("running");
     finishRound();
@@ -248,15 +250,77 @@ describe("persistent goals in the session manager", () => {
     expect(goalEvents().at(-1)).toMatchObject({ type: "goal_finished", outcome: "complete" });
   });
 
-  it("a report the goal already consumed starts no Task", async () => {
+  const cancelled = (e: Record<string, unknown>) =>
+    e.action === "cancel" ? { file: goal({ status: "cancelled", round: 1, ended: true }) } : {};
+
+  it("a report queued just as the user stops the rest starts no Task", async () => {
     await restingGoal();
-    wakeAnswer = () => ({});
+    wakeAnswer = cancelled;
     notices.push(report("proc-a"));
+    const stopping = manager.stopGoal(sessionId);
     onNotice!();
-    await until(() => wakes.length === 1);
+    expect(await stopping).toEqual({ stopped: true });
+    await vi.advanceTimersByTimeAsync(50);
     await idle();
     expect(runs).toHaveLength(1);
     expect(notices).toEqual([]);
-    expect(goalEvents().at(-1)).toMatchObject({ type: "goal_resting" });
+    expect(wakes).toEqual([expect.objectContaining({ action: "cancel" })]);
+    expect(goalEvents().at(-1)).toMatchObject({ type: "goal_finished", outcome: "cancelled" });
+  });
+
+  it("a round that ends the goal leaves no queued report behind to start a Task", async () => {
+    let finishRound: () => void = () => {};
+    scriptRuns.push({
+      file: goal({ status: "complete", round: 1, ended: true }),
+      records: [goalRecord("stop", "complete", 1)],
+      hold: new Promise<void>((r) => (finishRound = r)),
+    });
+    await manager.startGoal(sessionId, {
+      messages: [userText("improve accuracy")],
+      objective: "improve accuracy",
+      budget: -1,
+      persistent: { timeLimit: null },
+    });
+    await until(() => runs.length === 1);
+    // Work that ended while the round ran: its report is queued but the round never read it.
+    notices.push(report("proc-b"));
+    finishRound();
+    await idle();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(runs).toHaveLength(1);
+    expect(notices).toEqual([]);
+    expect(goalEvents().at(-1)).toMatchObject({ type: "goal_finished", outcome: "complete" });
+  });
+
+  it("starting another goal stops the resting one as cancelled first", async () => {
+    await restingGoal();
+    wakeAnswer = cancelled;
+    scriptRuns.push({ file: goal({ status: "active", round: 1 }), records: [] });
+    await manager.startGoal(sessionId, {
+      messages: [userText("write the report")],
+      objective: "write the report",
+      budget: -1,
+    });
+    await idle();
+    expect(wakes).toEqual([expect.objectContaining({ action: "cancel" })]);
+    expect(silenced).toEqual([{ kind: "command", id: "proc-a" }]);
+    const types = goalEvents().map((e) => e.type);
+    expect(types.slice(3, 5)).toEqual(["goal_finished", "goal_started"]);
+    expect(goalEvents()[3]).toMatchObject({ outcome: "cancelled" });
+  });
+
+  it("the goal stop leaves an ordinary Task alone when no goal is live", async () => {
+    let finishTask: () => void = () => {};
+    scriptRuns.push({
+      file: {},
+      records: [],
+      hold: new Promise<void>((r) => (finishTask = r)),
+    });
+    await manager.startTask(sessionId, [userText("hello")]);
+    await until(() => runs.length === 1);
+    expect(await manager.stopGoal(sessionId)).toEqual({ stopped: false });
+    expect(manager.statusOf(sessionId)).toBe("running");
+    finishTask();
+    await idle();
   });
 });

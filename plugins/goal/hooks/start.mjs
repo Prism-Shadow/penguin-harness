@@ -21,11 +21,10 @@
 // `action` (absent = start):
 //   "wake"   — a Task is about to start on a Session whose goal rests. `cause` says why
 //              (`report`, `user`, `deadline`), `prompt` is the user's text for `user`,
-//              `report_ids` names the reports the Task carries ("kind:id,…"),
 //              `background_work` is the Session's live background work (JSON) and
 //              `reports_pending` whether reports are queued. The answer's `context` is the
-//              goal's message for that Task; none = the goal has nothing to add (it ended, or
-//              the report was already consumed).
+//              goal's message for that Task; none = the goal ended and the Task runs as an
+//              ordinary one.
 //   "cancel" — the user stopped the goal while it rests: it ends as `cancelled`; no context.
 // Neither does anything to a goal that is not a live persistent goal.
 import path from "node:path";
@@ -59,10 +58,6 @@ if (action === "wake") {
   const woke = wakePersistent(goal, goalFile, new Date(), {
     cause,
     text: String(input.prompt || "").trim(),
-    reportIds: String(input.report_ids || "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean),
     backgroundWork: backgroundWorkOf(input.background_work),
     reportsPending: input.reports_pending === true,
   });

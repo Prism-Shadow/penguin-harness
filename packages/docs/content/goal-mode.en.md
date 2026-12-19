@@ -80,7 +80,7 @@ A goal's state lives in a file at `<agent_dir>/scratchpad/<session_id>/GOAL.json
 
 The file always holds the goal's current state, and the Web server restores the chat page's goal banner straight from it.
 
-A [persistent goal](#persistent-goals)'s file also records `persistent: true`, its `started_at` and `deadline`, the `updates` you sent, the background work a rest is `awaiting`, and the reports it has already `consumed`. The hook writes all of them; the model still writes only `status`, which for a persistent goal may also be `resting`, or `active` to withdraw a rest.
+A [persistent goal](#persistent-goals)'s file also records `persistent: true`, its `started_at` and `deadline`, the `updates` you sent, and the background work a rest is `awaiting`. The hook writes all of them; the model still writes only `status`, which for a persistent goal may also be `resting`, or `active` to withdraw a rest.
 
 > [!NOTE]
 > A broken file stops the goal instead of looping forever. A file that no longer parses stops the goal as `blocked` and is renamed to `GOAL.json.broken`. A `status` value outside the protocol also counts as `blocked`.
@@ -181,9 +181,9 @@ Every message you send while the goal is live, whether during a round or during 
 | `cancelled` | You stopped the goal. |
 | `aborted` | A request failed for good, a cap was hit, or the work the goal was waiting for was lost. |
 
-To stop a persistent goal, use the stop button on the goal line. It works while the goal rests too, and makes no model request. The composer's regular stop interrupts a running round, and the goal ends as `cancelled` as well.
+To stop a persistent goal, use the stop button on the goal line. It works while the goal rests too, and makes no model request. The composer's regular stop interrupts a running round, and the goal ends as `cancelled` as well. Starting another goal on the Session stops a persistent goal that is resting there, also as `cancelled`.
 
-When a persistent goal ends, in any of these ways, the background work it was waiting for keeps running but no longer reports, so its result can never start the goal again. Read its output, or stop it, from the background work list.
+When a persistent goal ends, in any of these ways, the background work it was waiting for keeps running but no longer reports, and reports already queued are dropped, so nothing it leaves behind can start a Task. Read its output, or stop it, from the background work list.
 
 > [!NOTE]
 > A resting goal does not survive a server restart: background work ends with the server. The goal ends as `aborted` the next time the Session is used, and that message runs as an ordinary Task.

@@ -85,7 +85,6 @@ export function persistentFieldsOf(parsed) {
         id: w.id,
         label: typeof w.label === "string" ? w.label : w.id,
       })),
-    consumed: list(parsed.consumed).filter((k) => typeof k === "string"),
     ...(parsed.wrap_up === "time" || parsed.wrap_up === "budget"
       ? { wrap_up: parsed.wrap_up }
       : {}),

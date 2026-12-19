@@ -18,6 +18,10 @@
  *   `budget_limited`.
  * - Given a Session that asks before every tool call, a persistent goal's tool call waits for
  *   the person like any other, and a denied one does not run.
+ * - Given a goal that rests twice on the same subagent (the second time after sending it a
+ *   follow-up), each of its reports wakes a new round.
+ * - Given a background command the model polls until it exits, its outcome reaches the model
+ *   once: no report follows the poll's result.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -65,6 +69,17 @@ const timer = setInterval(() => {
 }, 20);
 `;
 
+/** An evaluation that finishes when it reads a line on stdin (input_command can send one). */
+const STDIN_EVAL_SCRIPT = `
+process.stdin.once("data", () => {
+  console.log("candidate B: accuracy 88%, tokens 900");
+  process.exit(0);
+});
+`;
+
+/** Marks the prompt of the subagent the goal rests on, so its requests are told apart. */
+const REVIEW = "REVIEW-CANDIDATE";
+
 describe("persistent goals on a real Session", { timeout: 30_000 }, () => {
   let root: string;
   let workspace: string;
@@ -76,7 +91,11 @@ describe("persistent goals on a real Session", { timeout: 30_000 }, () => {
   let row: SessionRow;
   let events: ChannelEvent[];
   /** What the model answers per request, and the goal-file `status` it writes while answering. */
-  let script: Array<{ reply: MockReply; status?: string }>;
+  let script: Array<{ reply: MockReply | (() => MockReply); status?: string }>;
+  /** The subagent's rounds: the k-th one answers once `reviews[k]` is released. */
+  let reviews: Array<{ done: Promise<void>; release: () => void }>;
+  /** What each request was served: the goal-file status to write, or the gate to wait on. */
+  let served: Map<number, { status?: string; hold?: Promise<void> }>;
 
   const goalFile = () =>
     path.join(sessionScratchpadDir(root, PROJECT, AGENT, row.sessionId), "GOAL.json");
@@ -98,10 +117,29 @@ describe("persistent goals on a real Session", { timeout: 30_000 }, () => {
   beforeEach(async () => {
     root = await makeTempRoot();
     script = [];
+    reviews = [];
+    served = new Map();
+    let mainRequests = 0;
+    let reviewRounds = 0;
     mock = await startMockLLM(
-      (n) => script[n - 1]?.reply ?? `reply ${n}`,
       (n) => {
-        const status = script[n - 1]?.status;
+        // The subagent's requests open with its prompt; everything else is the goal's Session.
+        const first = (mock.requests[n - 1]?.messages?.[0] ?? {}) as {
+          content?: Array<{ text?: string }>;
+        };
+        if ((first.content ?? []).some((c) => c.text?.includes(REVIEW))) {
+          const k = reviewRounds++;
+          served.set(n, { hold: reviews[k]?.done });
+          return `review ${k + 1}: the candidate holds up`;
+        }
+        const step = script[mainRequests++];
+        served.set(n, { ...(step?.status ? { status: step.status } : {}) });
+        const reply = step?.reply;
+        return (typeof reply === "function" ? reply() : reply) ?? `reply ${n}`;
+      },
+      (n) => {
+        const { status, hold } = served.get(n) ?? {};
+        if (hold) return hold;
         if (!status) return undefined;
         return readGoal().then((g) =>
           fs.writeFile(goalFile(), JSON.stringify({ ...g, status }, null, 2)),
@@ -125,6 +163,7 @@ describe("persistent goals on a real Session", { timeout: 30_000 }, () => {
     workspace = path.join(root, "workspace");
     await fs.mkdir(workspace);
     await fs.writeFile(path.join(workspace, "eval.js"), EVAL_SCRIPT);
+    await fs.writeFile(path.join(workspace, "eval-stdin.js"), STDIN_EVAL_SCRIPT);
     const session = await agent.createSession({ workspaceDir: workspace });
     const now = new Date().toISOString();
     row = {
@@ -320,5 +359,107 @@ describe("persistent goals on a real Session", { timeout: 30_000 }, () => {
     expect(requestText(mock.requests[1]!)).toContain("reached its token budget");
     expect(await readGoal()).toMatchObject({ status: "budget_limited", round: 2, deadline: null });
     expect(goalEvents().at(-1)).toMatchObject({ outcome: "budget_limited", rounds: 2 });
+  });
+  /** The handle a tool result named (`with subagent_id X` / `with process_id X`), from the requests so far. */
+  const handleOf = (kind: "subagent_id" | "process_id"): string => {
+    const re = new RegExp(`with ${kind} ([\\w-]+)`);
+    for (const r of mock.requests) {
+      const m = re.exec(requestText(r));
+      if (m) return m[1]!;
+    }
+    throw new Error(`no ${kind} in the requests so far`);
+  };
+  const gate = () => {
+    let release: () => void = () => {};
+    const done = new Promise<void>((r) => (release = r));
+    reviews.push({ done, release });
+  };
+  const startGoal = () =>
+    manager.startGoal(row.sessionId, {
+      messages: [userText("Improve validation accuracy in at most two candidate attempts.")],
+      objective: "Improve validation accuracy in at most two candidate attempts.",
+      budget: -1,
+      persistent: { timeLimit: 3600 },
+    });
+
+  it("a subagent sent a follow-up wakes the goal again when it reports a second time", async () => {
+    gate();
+    gate();
+    script.push(
+      {
+        reply: {
+          toolUse: {
+            id: "toolu_review",
+            name: "run_subagent",
+            input: { prompt: `${REVIEW}: review candidate A`, run_in_background: true },
+          },
+        },
+      },
+      { reply: "Waiting for the review.", status: "resting" },
+    );
+    await startGoal();
+    await idle();
+    expect(goalEvents().at(-1)).toMatchObject({ type: "goal_resting", round: 1 });
+
+    // The first review reports: round 2 sends the same subagent a follow-up and rests on it.
+    script.push(
+      {
+        reply: () => ({
+          toolUse: {
+            id: "toolu_again",
+            name: "input_subagent",
+            input: { subagent_id: handleOf("subagent_id"), prompt: "Check candidate A once more." },
+          },
+        }),
+      },
+      { reply: "Waiting for the second review.", status: "resting" },
+    );
+    reviews[0]!.release();
+    await waitFor(() => goalEvents().filter((e) => e.type === "goal_resting").length === 2, 20_000);
+    await idle();
+    expect(await readGoal()).toMatchObject({ status: "resting", round: 2 });
+
+    // The second report comes from the same subagent id: it is a new outcome and wakes round 3.
+    script.push({ reply: "Both reviews agree; done.", status: "complete" });
+    reviews[1]!.release();
+    await waitFor(() => goalEvents().at(-1)?.type === "goal_finished", 20_000);
+    await idle();
+    expect(await readGoal()).toMatchObject({ status: "complete", round: 3, ended: true });
+    expect(goalEvents().at(-1)).toMatchObject({ outcome: "complete", rounds: 3 });
+  });
+
+  it("a command the model polls until it exits reaches the model once", async () => {
+    script.push(
+      {
+        reply: {
+          toolUse: {
+            id: "toolu_eval_b",
+            name: "exec_command",
+            input: { cmd: `"${process.execPath}" eval-stdin.js`, run_in_background: true },
+          },
+        },
+      },
+      {
+        reply: () => ({
+          toolUse: {
+            id: "toolu_poll",
+            name: "input_command",
+            input: { process_id: handleOf("process_id"), chars: "go\n", yield_time_ms: 10_000 },
+          },
+        }),
+      },
+      { reply: "Candidate B verified; done.", status: "complete" },
+    );
+    await startGoal();
+    await idle();
+    expect(mock.requests).toHaveLength(3);
+    // The poll returned the exit; the report the launch armed never followed it.
+    expect(requestText(mock.requests[2]!)).toContain("accuracy 88%");
+    expect(mock.requests.some((r) => requestText(r).includes("[background_task_done]"))).toBe(
+      false,
+    );
+    await new Promise((r) => setTimeout(r, 300));
+    expect(mock.requests).toHaveLength(3);
+    expect(await readGoal()).toMatchObject({ status: "complete", round: 1, ended: true });
   });
 });

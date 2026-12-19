@@ -8,11 +8,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import {
-  parseBackgroundTaskDoneMessage,
-  sessionScratchpadDir,
-  stripLeadingMarkerBlocks,
-} from "@prismshadow/penguin-core";
+import { sessionScratchpadDir, stripLeadingMarkerBlocks } from "@prismshadow/penguin-core";
 import type { AmspRecord, BackgroundWorkInfo } from "@prismshadow/penguin-core";
 
 /** A persistent goal's state as the goal file holds it. */
@@ -106,18 +102,6 @@ export function userWordsOf(input: readonly AmspRecord[]): string {
     if (text) texts.push(text);
   }
   return texts.join("\n");
-}
-
-/** The background reports a Task input carries, as `kind:id`. */
-export function reportIdsOf(input: readonly AmspRecord[]): string[] {
-  const ids: string[] = [];
-  for (const msg of input) {
-    const p = msg.payload as { type?: string; text?: string };
-    if (msg.type !== "model_msg" || p.type !== "text" || typeof p.text !== "string") continue;
-    const done = parseBackgroundTaskDoneMessage(p.text)?.done;
-    if (done) ids.push(`${done.kind}:${done.id}`);
-  }
-  return ids;
 }
 
 /**

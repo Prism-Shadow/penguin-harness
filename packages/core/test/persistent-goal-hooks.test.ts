@@ -24,7 +24,8 @@
  *
  * Re-entry:
  * - A report starts a new round that restates the updates.
- * - A report the goal already consumed starts nothing.
+ * - Work that reports more than once under one id (a subagent sent a follow-up) wakes each rest
+ *   on it: every report is a new outcome.
  * - A user message is recorded as an update; the goal stays resting, the round does not move,
  *   and the Task that answers it rests again.
  * - A user message to a rest whose awaited work is gone and has no report pending ends the goal
@@ -87,6 +88,7 @@ interface Work {
 }
 const evalA: Work = { kind: "command", id: "proc-a", label: "python eval.py A", reports: true };
 const devServer: Work = { kind: "command", id: "proc-dev", label: "npm run dev", reports: false };
+const reviewer: Work = { kind: "subagent", id: "sub-1", label: "review candidate", reports: true };
 
 const start = (extras: Record<string, unknown> = {}) =>
   run("start.mjs", {
@@ -131,9 +133,9 @@ const steering = (text: string) => ({
   type: "model_msg",
   payload: { type: "text", role: "user", text: `[user_steering]\n${text}\n[/user_steering]` },
 });
-const report = (id: string) =>
+const report = (work: Work) =>
   harness(
-    `[background_task_done]\nAutomatic notification from the harness.\nkind: command\nid: ${id}\nstatus: completed\n[/background_task_done]\n\naccuracy 85%`,
+    `[background_task_done]\nAutomatic notification from the harness.\nkind: ${work.kind}\nid: ${work.id}\nstatus: completed\n[/background_task_done]\n\nreviewed`,
   );
 const usage = (total: number) => ({
   type: "event_msg",
@@ -299,25 +301,25 @@ describe("re-entry of a resting goal", () => {
   it("a report starts a new round that restates the updates", async () => {
     await restingOnA();
     await patchGoal({ updates: [{ at: "t", text: "use fewer tokens" }] });
-    const answer = wake({ cause: "report", report_ids: "command:proc-a" });
+    const answer = wake({ cause: "report" });
     expect(answer.context).toContain("has reported");
     expect(answer.context).toContain("1. use fewer tokens");
-    expect(await readGoal()).toMatchObject({
-      status: "active",
-      round: 2,
-      awaiting: [],
-      consumed: ["command:proc-a"],
-    });
+    expect(await readGoal()).toMatchObject({ status: "active", round: 2, awaiting: [] });
   });
 
-  it("a report the goal already consumed starts nothing", async () => {
+  it("a subagent that reports twice under one id wakes both rests on it", async () => {
     start();
     await patchGoal({ status: "resting" });
-    // Candidate A's report was delivered inside this Task: it is consumed.
-    await task([usage(10), report("proc-a"), requestEnd()]);
-    expect(stop([evalA]).output?.status).toBe("resting");
-    expect(wake({ cause: "report", report_ids: "command:proc-a" })).toEqual({});
-    expect(await readGoal()).toMatchObject({ status: "resting", round: 1 });
+    await task([usage(10), requestEnd()]);
+    expect(stop([reviewer]).output).toMatchObject({ status: "resting", round: 1 });
+    expect(wake({ cause: "report" }).context).toContain("has reported");
+    expect(await readGoal()).toMatchObject({ status: "active", round: 2 });
+    // Round 2 reads the report, sends the same subagent a follow-up and rests on it again.
+    await patchGoal({ status: "resting" });
+    await task([report(reviewer), usage(10), requestEnd()]);
+    expect(stop([reviewer]).output).toMatchObject({ status: "resting", round: 2 });
+    expect(wake({ cause: "report" }).context).toContain("has reported");
+    expect(await readGoal()).toMatchObject({ status: "active", round: 3 });
   });
 
   it("a user message is an update answered without moving the round, then the goal rests again", async () => {
@@ -347,7 +349,7 @@ describe("re-entry of a resting goal", () => {
     await restingOnA();
     expect(wake({ cause: "user", prompt: "hello" })).toEqual({});
     expect(await readGoal()).toMatchObject({ status: "aborted", ended: true });
-    expect(wake({ cause: "report", report_ids: "command:proc-a" })).toEqual({});
+    expect(wake({ cause: "report" })).toEqual({});
     expect(await readGoal()).toMatchObject({ status: "aborted", round: 1 });
   });
 
@@ -369,7 +371,7 @@ describe("re-entry of a resting goal", () => {
     await restingOnA();
     expect(cancel()).toEqual({});
     expect(await readGoal()).toMatchObject({ status: "cancelled", ended: true, awaiting: [] });
-    expect(wake({ cause: "report", report_ids: "command:proc-a" })).toEqual({});
+    expect(wake({ cause: "report" })).toEqual({});
     await task([usage(10), requestEnd()]);
     expect(stop([evalA])).toEqual({});
     expect(await readGoal()).toMatchObject({ status: "cancelled", round: 1 });

@@ -15,7 +15,6 @@ export function newPersistentFields(now, timeLimitS) {
     deadline: timeLimitS > 0 ? new Date(now.getTime() + timeLimitS * 1000).toISOString() : null,
     updates: [],
     awaiting: [],
-    consumed: [],
   };
 }
 
@@ -61,41 +60,21 @@ function stripLeadingBlocks(text) {
 }
 
 const STEERING_RE = /^\[user_steering\]\n([\s\S]*?)\n\[\/user_steering\]\s*$/;
-const REPORT_RE = /^\[background_task_done\]\n([\s\S]*?)\n\[\/background_task_done\]/;
 
-/** The facts of a `[background_task_done]` notice text, or null. */
-export function reportOf(text) {
-  const m = REPORT_RE.exec(text || "");
-  if (!m) return null;
-  const field = (name) => new RegExp(`^${name}: (.*)$`, "m").exec(m[1])?.[1]?.trim() ?? "";
-  const id = field("id");
-  if (!id) return null;
-  return { kind: field("kind") === "subagent" ? "subagent" : "command", id };
-}
-
-/**
- * What a Task's records add to the goal: the user's steering messages (updates sent while
- * the Task ran) and the background reports delivered inside it (now consumed).
- */
-export function roundFacts(roundRecords) {
+/** The updates a Task's records add to the goal: the user's steering messages, sent while the Task ran. */
+export function roundUpdates(roundRecords) {
   const updates = [];
-  const reports = [];
   for (const r of roundRecords) {
     if (!r || r.type !== "model_msg" || (r.origin && r.origin.length)) continue;
     const p = r.payload;
     if (!p || p.type !== "text" || p.role !== "user" || typeof p.text !== "string") continue;
-    if (p.sender === "harness") {
-      const report = reportOf(p.text);
-      if (report) reports.push(report);
-      continue;
-    }
     if (p.sender !== undefined && p.sender !== "user") continue;
     const steering = STEERING_RE.exec(p.text);
     if (!steering) continue;
     const text = stripLeadingBlocks(steering[1]).trim();
     if (text) updates.push(text);
   }
-  return { updates, reports };
+  return updates;
 }
 
 /** How the Task was cut off, for a persistent goal: the user's stop → cancelled, a failure or the turn cap → aborted; null = it completed. */
@@ -185,11 +164,6 @@ function fileLines(goal, goalFile) {
 }
 
 const REST_LINES = [
-  "",
-  "Long-running work: start anything that takes more than a minute or so (an evaluation, a",
-  "build, a training run, a test suite) with `run_in_background: true`, not as a foreground",
-  "call with a long wait. A foreground call that waits holds the conversation: the user cannot",
-  "get an answer until it returns.",
   "",
   "Resting: when all that is left is to wait for background work you started with",
   "`run_in_background: true` (a command or a subagent), set `status` to `resting` and end",
@@ -344,13 +318,8 @@ const ENDINGS_TEXT = (goal, outcome) =>
  * round. Returns the goal to write and the hook's answer.
  */
 export function decidePersistent(goal, roundRecords, backgroundWork, goalFile, now) {
-  const facts = roundFacts(roundRecords);
   const at = now.toISOString();
-  for (const text of facts.updates) goal.updates.push({ at, text });
-  for (const report of facts.reports) {
-    const key = workKey(report);
-    if (!goal.consumed.includes(key)) goal.consumed.push(key);
-  }
+  for (const text of roundUpdates(roundRecords)) goal.updates.push({ at, text });
   const reporting = reportingOf(backgroundWork);
   const end = (outcome) => {
     goal.status = outcome;
@@ -421,26 +390,23 @@ function wrapUp(goal, goalFile, now, limit) {
 /**
  * Re-entry of a resting goal (the host-triggered flow): the host says why a Task is about to
  * start, and the plugin answers with the goal's message for it — or with none, which tells the
- * host the goal has nothing to add (it ended, or the report was one it already consumed).
+ * host the goal has ended and the Task runs as an ordinary one.
  *
  * - `deadline`, or any cause once the deadline has passed → the wrap-up round.
- * - `report` → a new round, unless every reported id was already consumed (a duplicate: the
- *   host starts nothing).
+ * - `report` → a new round. Every report is a new outcome: the Session's report queue delivers
+ *   each one once, and one piece of work can report more than once (a subagent sent a
+ *   follow-up reports again under the same id).
  * - `user` → the message is an update; the goal stays resting and answers it. When the awaited
  *   work can no longer report and no report is pending, the rest is orphaned: the goal ends as
  *   `aborted` and the user's message runs as an ordinary Task.
  */
 export function wakePersistent(goal, goalFile, now, wake) {
-  const duplicate =
-    wake.reportIds.length > 0 && wake.reportIds.every((key) => goal.consumed.includes(key));
   if (wake.cause === "user" && wake.text)
     goal.updates.push({ at: now.toISOString(), text: wake.text });
-  for (const key of wake.reportIds) if (!goal.consumed.includes(key)) goal.consumed.push(key);
   if (wake.cause === "deadline" || deadlinePassed(goal, now)) {
     return { goal, context: wrapUp(goal, goalFile, now, "time").answer.input, ended: false };
   }
   if (wake.cause === "report") {
-    if (duplicate) return { goal, context: "", ended: false };
     goal.round += 1;
     goal.status = "active";
     goal.awaiting = [];
