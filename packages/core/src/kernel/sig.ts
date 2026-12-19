@@ -226,6 +226,22 @@ export function extendsExpr(
     }
     return true;
   }
+  // A named callback/options type projects as `{ iface }` with methods while its inline literal
+  // twin projects as `{ object }` with `{ fn }` members; bridge them only when a method matches.
+  if ("object" in a && "iface" in b) {
+    const required = tableOf(table).ifaces[b.iface];
+    if (required === undefined) return false;
+    const key = `#${exprId(a)}<:${b.iface}`;
+    if (seen.has(key)) return true;
+    return objectExtendsIface(a, required, table, new Set(seen).add(key));
+  }
+  if ("iface" in a && "object" in b) {
+    const offered = tableOf(table).ifaces[a.iface];
+    if (offered === undefined) return false;
+    const key = `${a.iface}<:#${exprId(b)}`;
+    if (seen.has(key)) return true;
+    return ifaceExtendsObject(offered, b, table, new Set(seen).add(key));
+  }
   if ("fn" in a && "fn" in b) return assignable(a.fn, b.fn, table, seen).length === 0;
   if ("promise" in a && "promise" in b) return extendsExpr(a.promise, b.promise, table, seen);
   if ("stream" in a && "stream" in b) {
@@ -234,6 +250,93 @@ export function extendsExpr(
     return a.returns !== undefined && extendsExpr(a.returns, b.returns, table, seen);
   }
   return false;
+}
+
+type ObjectExpr = Extract<TypeExpr, { object: Record<string, TypeExpr> }>;
+
+const exprIds = new WeakMap<object, number>();
+let nextExprId = 0;
+
+function exprId(expr: object): number {
+  let id = exprIds.get(expr);
+  if (id === undefined) {
+    nextExprId += 1;
+    id = nextExprId;
+    exprIds.set(expr, id);
+  }
+  return id;
+}
+
+function objectExtendsIface(
+  a: ObjectExpr,
+  required: IfaceDecl,
+  table: TableLike,
+  seen: Set<string>,
+): boolean {
+  const methods = Object.entries(required.methods);
+  if (methods.length === 0) return false;
+  for (const [method, want] of methods) {
+    const have = a.object[method];
+    if (have === undefined || (a.optional?.includes(method) ?? false) || !("fn" in have)) {
+      return false;
+    }
+    if (assignable(have.fn, want, table, seen).length > 0) return false;
+  }
+  for (const [field, want] of Object.entries(required.fields ?? {})) {
+    const have = a.object[field];
+    const optionalInB = "maybe" in want;
+    if (have === undefined) {
+      if (optionalInB) continue;
+      return false;
+    }
+    if ((a.optional?.includes(field) ?? false) && !optionalInB) return false;
+    if (!extendsExpr(have, want, table, seen)) return false;
+  }
+  return true;
+}
+
+function methodSatisfiesCallback(
+  method: Sig,
+  want: TypeExpr,
+  table: TableLike,
+  seen: Set<string>,
+): boolean {
+  if ("fn" in want) return assignable(method, want.fn, table, seen).length === 0;
+  if ("maybe" in want) return methodSatisfiesCallback(method, want.maybe, table, seen);
+  if ("oneOf" in want) {
+    return want.oneOf.some((m) => methodSatisfiesCallback(method, m, table, seen));
+  }
+  return false;
+}
+
+function ifaceExtendsObject(
+  offered: IfaceDecl,
+  b: ObjectExpr,
+  table: TableLike,
+  seen: Set<string>,
+): boolean {
+  let bridged = false;
+  for (const [key, want] of Object.entries(b.object)) {
+    const optionalInB = b.optional?.includes(key) ?? false;
+    const method = offered.methods[key];
+    if (method !== undefined) {
+      if (!methodSatisfiesCallback(method, want, table, seen)) return false;
+      bridged = true;
+      continue;
+    }
+    const field = offered.fields?.[key];
+    if (field === undefined) {
+      if (optionalInB) continue;
+      return false;
+    }
+    if ("maybe" in field) {
+      if (!optionalInB) return false;
+      if (!extendsExpr(field.maybe, want, table, seen)) return false;
+    } else if (!extendsExpr(field, want, table, seen)) {
+      return false;
+    }
+  }
+  return bridged;
 }
 
 /**
