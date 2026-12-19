@@ -2858,7 +2858,7 @@ export const en: Strings = {
     connectDefaultOffer: (current: string, model: string): string =>
       `Switch new chats from ${current} to ${model}?`,
     connectDefaultTools: (group: string): string =>
-      `Speech recognition, speech synthesis, web search and page reading will also switch to DeepSeek models from ${group}.`,
+      `Speech recognition, speech synthesis, web search and page reading will also switch to the available DeepSeek models from ${group}.`,
     connectDefaultOfferUnset: (group: string, model: string): string =>
       `${group} is connected. Make ${model} the default model? New Sessions will use it by default.`,
     connectDefaultSwitch: "Switch",

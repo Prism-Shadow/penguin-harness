@@ -92,7 +92,7 @@ export function ConnectDefaultOfferConfirm({
           : S.models.connectDefaultOfferUnset(group, model)}
       </p>
       {bundle && (
-        <p className="mt-2 text-sm text-gray-700 dark:text-gray-300">
+        <p className="mt-2 text-balance text-sm text-gray-700 dark:text-gray-300">
           {S.models.connectDefaultTools(group)}
         </p>
       )}
