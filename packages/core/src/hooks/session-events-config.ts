@@ -10,6 +10,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { projectDirectories } from "../internal/project-directories.js";
+import type { SessionHookGroup, SessionHooksConfig } from "../plugin/library.js";
 import { DEFAULT_HOOK_TIMEOUT_S } from "./script-hook.js";
 
 /** All 18 public session hook events (12 Codex events + 6 Penguin extensions). */
@@ -379,10 +380,9 @@ function compileMatcher(
 
 function parseHandler(
   raw: unknown,
-  groupMatcher: string | undefined,
   file: string,
   diagnostics: string[],
-): { handler: SessionHookHandlerSummary; matcher?: string; timeoutS: number } | null {
+): SessionHookHandlerSummary | null {
   if (!isRecord(raw)) {
     diagnostics.push(`invalid hook handler entry in ${file}: expected object`);
     return null;
@@ -435,42 +435,64 @@ function parseHandler(
     return null;
   }
 
-  const matcher = (raw.matcher as string | undefined) ?? groupMatcher;
-  const timeout =
-    raw.timeout !== undefined ? Math.min(MAX_TIMEOUT_S, raw.timeout as number) : undefined;
   const common: HandlerCommon = {
-    ...(matcher !== undefined ? { matcher } : {}),
-    ...(timeout !== undefined ? { timeout } : {}),
+    ...(raw.matcher !== undefined ? { matcher: raw.matcher as string } : {}),
+    ...(raw.timeout !== undefined ? { timeout: raw.timeout as number } : {}),
     ...(raw.async !== undefined ? { async: raw.async as boolean } : {}),
     ...(raw.statusMessage !== undefined ? { statusMessage: raw.statusMessage as string } : {}),
   };
-  const cmdWin = raw.commandWindows as string | undefined;
+  if (raw.type === "command") {
+    const cmdWin = raw.commandWindows as string | undefined;
+    return {
+      type: "command",
+      command: raw.command as string,
+      ...(cmdWin !== undefined ? { commandWindows: cmdWin } : {}),
+      ...common,
+    };
+  }
   const args = (raw.input ?? raw.arguments) as Record<string, unknown> | undefined;
-  const handler: SessionHookHandlerSummary =
-    raw.type === "command"
-      ? {
-          type: "command",
-          command:
-            process.platform === "win32" && cmdWin !== undefined ? cmdWin : (raw.command as string),
-          ...(cmdWin !== undefined ? { commandWindows: cmdWin } : {}),
-          ...common,
-        }
-      : {
-          type: "mcp_tool",
-          server: raw.server as string,
-          tool: raw.tool as string,
-          ...(args !== undefined ? { arguments: { ...args } } : {}),
-          ...common,
-        };
   return {
-    handler,
-    ...(matcher !== undefined ? { matcher } : {}),
-    timeoutS: timeout ?? DEFAULT_HOOK_TIMEOUT_S,
+    type: "mcp_tool",
+    server: raw.server as string,
+    tool: raw.tool as string,
+    ...(args !== undefined ? { arguments: { ...args } } : {}),
+    ...common,
   };
 }
 
-async function parseHooksEntries(entries: Array<[string, unknown]>, ctx: SourceCtx): Promise<void> {
-  const { file, hooks, diagnostics } = ctx;
+function toRuntimeHandler(
+  raw: SessionHookHandlerSummary,
+  matcher: string | undefined,
+): { handler: SessionHookHandlerSummary; timeoutS: number } {
+  const timeout = raw.timeout !== undefined ? Math.min(MAX_TIMEOUT_S, raw.timeout) : undefined;
+  const handler = { ...raw };
+  if (matcher !== undefined) handler.matcher = matcher;
+  if (timeout !== undefined) handler.timeout = timeout;
+  if (
+    handler.type === "command" &&
+    process.platform === "win32" &&
+    handler.commandWindows !== undefined
+  ) {
+    handler.command = handler.commandWindows;
+  }
+  return { handler, timeoutS: timeout ?? DEFAULT_HOOK_TIMEOUT_S };
+}
+
+interface ParsedHookItem {
+  event: SessionEventName;
+  matcher?: string;
+  matcherRegex?: RegExp;
+  handler: SessionHookHandlerSummary;
+  timeoutS: number;
+}
+
+function parseHookEntriesSync(
+  entries: Array<[string, unknown]>,
+  file: string,
+  diagnostics: string[],
+): { items: ParsedHookItem[]; config: SessionHooksConfig } {
+  const items: ParsedHookItem[] = [];
+  const config: SessionHooksConfig = {};
   for (const [eventKey, rawGroups] of entries) {
     if (!EVENT_NAME_SET.has(eventKey)) {
       diagnostics.push(`unsupported hook event "${eventKey}" in ${file}`);
@@ -481,48 +503,103 @@ async function parseHooksEntries(entries: Array<[string, unknown]>, ctx: SourceC
       diagnostics.push(`hook event "${event}" in ${file} must be an array`);
       continue;
     }
+    const parsedEntries: Array<SessionHookGroup | SessionHookHandlerSummary> = config[event] ?? [];
+    const pushItem = (
+      parsed: SessionHookHandlerSummary,
+      compiled: { matcher?: string; matcherRegex?: RegExp },
+    ): void => {
+      const runtime = toRuntimeHandler(parsed, compiled.matcher);
+      items.push({
+        event,
+        ...(compiled.matcher !== undefined ? { matcher: compiled.matcher } : {}),
+        ...(compiled.matcherRegex !== undefined ? { matcherRegex: compiled.matcherRegex } : {}),
+        handler: runtime.handler,
+        timeoutS: runtime.timeoutS,
+      });
+    };
     for (const entry of rawGroups) {
       if (!isRecord(entry)) {
         diagnostics.push(`hook group for "${event}" in ${file} must be an object`);
         continue;
       }
-      let rawHandlers: unknown[];
-      let groupMatcher: string | undefined;
       if (Array.isArray(entry.hooks)) {
         warnUnknownKeys(entry, GROUP_KEYS, "hook group", file, diagnostics);
         if (entry.matcher !== undefined && typeof entry.matcher !== "string") {
           diagnostics.push(`invalid hook matcher for "${event}" in ${file}: expected string`);
           continue;
         }
-        rawHandlers = entry.hooks;
-        groupMatcher = entry.matcher;
+        const groupMatcher = entry.matcher;
+        const compiledGroup = compileMatcher(groupMatcher, file, diagnostics);
+        if (compiledGroup.invalid) continue;
+        const groupHandlers: SessionHookHandlerSummary[] = [];
+        for (const rawHandler of entry.hooks) {
+          const parsed = parseHandler(rawHandler, file, diagnostics);
+          if (parsed === null) continue;
+          const compiled =
+            parsed.matcher !== undefined
+              ? compileMatcher(parsed.matcher, file, diagnostics)
+              : compiledGroup;
+          if (compiled.invalid) continue;
+          groupHandlers.push(parsed);
+          pushItem(parsed, compiled);
+        }
+        if (groupHandlers.length > 0) {
+          parsedEntries.push({
+            ...(groupMatcher !== undefined ? { matcher: groupMatcher } : {}),
+            hooks: groupHandlers,
+          });
+        }
       } else if (typeof entry.type === "string") {
-        rawHandlers = [entry];
+        const parsed = parseHandler(entry, file, diagnostics);
+        if (parsed === null) continue;
+        const compiled = compileMatcher(parsed.matcher, file, diagnostics);
+        if (compiled.invalid) continue;
+        parsedEntries.push(parsed);
+        pushItem(parsed, compiled);
       } else {
         diagnostics.push(`hook group for "${event}" in ${file} is missing a "hooks" array`);
-        continue;
-      }
-      for (const rawHandler of rawHandlers) {
-        const item = parseHandler(rawHandler, groupMatcher, file, diagnostics);
-        if (item === null) continue;
-        const compiled = compileMatcher(item.matcher, file, diagnostics);
-        if (compiled.invalid) continue;
-        const computeDigest = buildDigestComputer(ctx, event, item.handler);
-        hooks.push({
-          sourceKind: ctx.sourceKind,
-          file,
-          cwd: ctx.cwd,
-          event,
-          ...(compiled.matcher !== undefined ? { matcher: compiled.matcher } : {}),
-          ...(compiled.matcherRegex !== undefined ? { matcherRegex: compiled.matcherRegex } : {}),
-          handler: item.handler,
-          timeoutS: item.timeoutS,
-          digest: await computeDigest(),
-          computeDigest,
-        });
       }
     }
+    if (parsedEntries.length > 0) config[event] = parsedEntries;
   }
+  return { items, config };
+}
+
+async function parseHooksEntries(entries: Array<[string, unknown]>, ctx: SourceCtx): Promise<void> {
+  const { items } = parseHookEntriesSync(entries, ctx.file, ctx.diagnostics);
+  for (const item of items) {
+    const computeDigest = buildDigestComputer(ctx, item.event, item.handler);
+    ctx.hooks.push({
+      sourceKind: ctx.sourceKind,
+      file: ctx.file,
+      cwd: ctx.cwd,
+      event: item.event,
+      ...(item.matcher !== undefined ? { matcher: item.matcher } : {}),
+      ...(item.matcherRegex !== undefined ? { matcherRegex: item.matcherRegex } : {}),
+      handler: item.handler,
+      timeoutS: item.timeoutS,
+      digest: await computeDigest(),
+      computeDigest,
+    });
+  }
+}
+
+/**
+ * Reads and validates an optional `.codex/hooks.json`-shaped session-event hook map, preserving
+ * original nested groups and both command spellings (`command` and `commandWindows`).
+ */
+export function readSessionHooks(
+  value: unknown,
+  at = "hooks",
+  warnings: string[] = [],
+): SessionHooksConfig | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) {
+    warnings.push(`${at} must be an object keyed by session hook event names; ignored`);
+    return undefined;
+  }
+  const { config } = parseHookEntriesSync(Object.entries(value), at, warnings);
+  return Object.keys(config).length > 0 ? config : undefined;
 }
 
 async function loadHookSource(

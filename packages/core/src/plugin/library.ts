@@ -20,12 +20,14 @@
  * fields.
  *
  * Every entry carries a tree-unique `id`, prefixed with the plugin name (`goal.card`,
- * `agent-development.skill.penguin-config`). Display fields are camelCase; the three hook points
- * keep the spelling `hooks.json` uses (`stop`, `pre_tool_use`, `user_prompt`).
+ * `agent-development.skill.penguin-config`). Display fields are camelCase; the legacy hook points
+ * keep the spelling `hooks.json` uses (`stop`, `pre_tool_use`, `user_prompt`), while optional
+ * session hooks live under a nested `.codex/hooks.json`-shaped `hooks` map with PascalCase keys.
  *
  * Nothing here emits runtime code: a plugin carries no runtime dependency on core for these.
  * Docs: packages/docs/content/skills.{zh,en}.md § "Plugin file format".
  */
+import type { SessionEventName, SessionHookHandlerSummary } from "../hooks/session-events.js";
 
 /** A plugin's quick start: the demo a person runs to see what it does — a prompt the Plugins page pre-fills into a new-chat draft, never sends. */
 export interface QuickStart {
@@ -110,6 +112,17 @@ export interface HookCommand {
   trigger?: UserPromptTrigger;
 }
 
+/** One matcher group in a `.codex/hooks.json`-shaped `hooks` map. */
+export interface SessionHookGroup {
+  matcher?: string;
+  hooks: SessionHookHandlerSummary[];
+}
+
+/** Optional `.codex/hooks.json`-shaped session-event hook map, keyed by PascalCase {@link SessionEventName}. */
+export type SessionHooksConfig = Partial<
+  Record<SessionEventName, Array<SessionHookGroup | SessionHookHandlerSummary>>
+>;
+
 /** `PluginLibraryModule.hooks` — at most one per package, installed into `agent_state/hooks/<plugin>/` with a `hooks.json` generated from it. */
 export interface HookPackageContribution {
   /** `YYYY.MM.DD.N`: what an installed hooks.json is compared against. */
@@ -119,6 +132,8 @@ export interface HookPackageContribution {
   stop?: HookCommand[];
   pre_tool_use?: HookCommand[];
   user_prompt?: HookCommand[];
+  /** Optional `.codex/hooks.json`-shaped session-event hooks keyed by PascalCase event name. */
+  hooks?: SessionHooksConfig;
 }
 
 /** One vault key a plugin's MCP server needs before it can connect. */

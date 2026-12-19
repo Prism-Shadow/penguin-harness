@@ -14,6 +14,8 @@
  *   directory.
  * - An export round-trips byte-identically and re-imports on another Agent; a package not
  *   installed is a 404.
+ * - A package with nested `hooks.ToolResultTransform` (including a matcher) lists its event,
+ *   round-trips through export and re-import, and a malformed nested handler is rejected with 400.
  * - In a real conversation, an every-prompt package's context follows the user's message,
  *   stamped harness, live and in the history; a package installed or removed through the
  *   routes reaches the open conversation on its next Task.
@@ -466,6 +468,62 @@ describe("hooks api", () => {
     expect(plain.headers.get("content-disposition")).toBe(
       "attachment; filename*=UTF-8''nover-hook.zip",
     );
+  });
+
+  it("archive: nested hooks.ToolResultTransform lists its event, round-trips, and rejects malformed handlers", async () => {
+    await createPlainAgent("zip_session_agent");
+    const url = base("zip_session_agent");
+    const nested = {
+      ToolResultTransform: [
+        { matcher: "Bash", hooks: [{ type: "command", command: "node stop.mjs", timeout: 5 }] },
+      ],
+    };
+    const manifest = { ...MANIFEST, name: "session-hook", stop: [], hooks: nested };
+
+    const uploaded = await member.post(`${url}/archive`, {
+      dataBase64: zipB64(packageFiles("session-hook", manifest)),
+    });
+    expect(uploaded.status).toBe(201);
+    expect(((await uploaded.json()) as AgentHooksResponse).hooks).toMatchObject([
+      { name: "session-hook", events: ["ToolResultTransform"] },
+    ]);
+
+    const listed = (await (await member.get(url)).json()) as AgentHooksResponse;
+    expect(listed.hooks).toMatchObject([{ name: "session-hook", events: ["ToolResultTransform"] }]);
+
+    const exported = await member.get(`${url}/session-hook/archive`);
+    expect(exported.status).toBe(200);
+    const zipBytes = new Uint8Array(await exported.arrayBuffer());
+    const exportedManifest = JSON.parse(
+      Buffer.from(unzipSync(zipBytes)["session-hook/hooks.json"]!).toString("utf8"),
+    );
+    expect(exportedManifest.hooks).toEqual(nested);
+
+    expect((await member.delete(`${url}/session-hook`)).status).toBe(204);
+    const reimported = await member.post(`${url}/archive`, {
+      dataBase64: Buffer.from(zipBytes).toString("base64"),
+    });
+    expect(reimported.status).toBe(201);
+    expect(((await reimported.json()) as AgentHooksResponse).hooks).toMatchObject([
+      { name: "session-hook", events: ["ToolResultTransform"] },
+    ]);
+    const written = JSON.parse(
+      await fs.readFile(manifestFile("zip_session_agent", "session-hook"), "utf8"),
+    );
+    expect(written.hooks).toEqual(nested);
+
+    const bad = await member.post(`${url}/archive`, {
+      dataBase64: zipB64(
+        packageFiles("bad-hook", {
+          ...MANIFEST,
+          name: "bad-hook",
+          hooks: { ToolResultTransform: [{ hooks: [{ type: "command" }] }] },
+        }),
+      ),
+    });
+    expect(bad.status).toBe(400);
+    const afterBad = (await (await member.get(url)).json()) as AgentHooksResponse;
+    expect(afterBad.hooks.map((h) => h.name)).toEqual(["session-hook"]);
   });
 });
 
