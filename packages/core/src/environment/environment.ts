@@ -451,7 +451,7 @@ export class Environment implements EnvironmentInterface {
         kind: "command",
         id: processId,
         label: reportLabel(session.cmd),
-        reports: session.reportsExit,
+        reports: session.hasExitReport,
       });
     }
     for (const { subagentId, session } of this.subagentSessions.listRegistered()) {

@@ -323,11 +323,6 @@ export class ManagedSession {
     this.exitWatchers = [];
   }
 
-  /** Whether the exit will be reported on its own: a completion report is armed (see armCommandDoneReport) and not yet disarmed. */
-  get reportsExit(): boolean {
-    return this.exitWatchers.length > 0;
-  }
-
   /**
    * Attaches the single persistent exit listener: fires once when the foreground process
    * reaches its terminal state, whatever ended it. Unlike the one-shot watchers above it is
