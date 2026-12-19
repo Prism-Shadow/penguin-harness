@@ -3,6 +3,7 @@
 - **Date:** 2026-12-19
 - **Type:** fix
 - **Scope:** `amsp`
+- **PR:** [#2321](https://github.com/Prism-Shadow/penguin-harness/pull/2321)
 
 [中文版](2026-12-19-amsp-sse-cr.zh.md)
 
