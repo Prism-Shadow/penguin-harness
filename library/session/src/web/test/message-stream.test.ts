@@ -15,7 +15,7 @@
  * the marker of a run the user stopped, or a retry ladder that gave up — offers Retry while it is
  * the stream's last item and no Task runs.
  *
- * A model request that failed:
+ * A model request that failed in Standard mode, where running groups list their steps:
  * - Given each state of a retry ladder (waiting, going out, sent, given up) and a fatal error,
  *   it is one notice line with its presses after it — Retry now and Stop retrying while it waits,
  *   Retry on the last line, and Details on every one — and no "?" anywhere; the provider's own
@@ -70,6 +70,7 @@ import {
   setActiveStrings,
   zh,
   LocaleProvider,
+  ThemeProvider,
 } from "@prismshadow/penguin-web/internal";
 import { button, click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
@@ -299,22 +300,25 @@ describe("MessageStream error banner", () => {
     gaveUp: false,
     ...over,
   });
-  const failures = (items: ChatItem[], taskRunning = true) =>
-    renderToStaticMarkup(
-      createElement(RouterStream, {
-        items,
-        version: 1,
-        ctx: {
-          ...ctx,
-          taskRunning,
-          onRetry: async () => {},
-          onRetryNow: () => {},
-          onGiveUp: () => {},
-          onShowFailure: () => {},
-        },
-        onAddExcerpt: () => {},
-      }),
-    );
+  const failures = (items: ChatItem[], taskRunning = true) => {
+    stubLocalStorage().setItem("penguin.activityDisplayMode", "standard");
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const transcript = createElement(RouterStream, {
+      items,
+      version: 1,
+      ctx: {
+        ...ctx,
+        taskRunning,
+        onRetry: async () => {},
+        onRetryNow: () => {},
+        onGiveUp: () => {},
+        onShowFailure: () => {},
+      },
+      onAddExcerpt: () => {},
+    });
+    return renderToStaticMarkup(createElement(ThemeProvider, null, transcript));
+  };
+  afterEach(() => vi.unstubAllGlobals());
   const groupHeaders = (html: string) => html.match(/data-group-header\b/g)?.length ?? 0;
 
   it.each<[string, ChatItem, boolean, string[]]>([
