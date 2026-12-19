@@ -9,47 +9,52 @@
 ## Summary
 [summary]: #summary
 
-本 RFC 采用 Codex Hooks 作为 PenguinHarness 唯一的公开 hook 契约，并补充上下文、批次与代理生命周期四个 Penguin 扩展点。既有 Agent State 脚本包与 SDK 回调在同一引擎上继续工作，可执行 hook 须经显式授权，原始 Trace 与已记录的投影保持分离。
+核心在单一工具/审批路径与单一 AMSP Trace 流上拥有类型化的 Session 生命周期 hook 点，通过 `SessionHooks` 与 `AgentAssembly` 组合 SDK 回调、Agent 已安装 hook 包与显式 `.codex` 来源。契约覆盖 12 个 Codex 兼容事件与 6 个 Penguin 扩展点（`PreModelRequest`、`PostModelRequest`、`ContextPrepare`、`PostToolBatch`、`ToolResultTransform`、`AgentSettled`）；`PluginLibraryModule.hooks` 向既有 hook 包补充嵌套的 `hooks` 映射，Goal 与 Plan 保留旧版宿主触发行为。工作区 `.codex` 与新版契约的可执行 hook 须经对已审查文件的显式授权，原始 Trace 与已记录投影保持不可变分离。
 
 ## Motivation
 [motivation]: #motivation
 
-现有三个 hook 点（`user_prompt`、`pre_tool_use`、`stop`）仅覆盖 `agent_state/hooks/` 与 SDK 回调，无法整理工具输出、做批次反馈、介入权限与压缩、观测模型尝试，也无法加载 Codex 配置。
+现有三个 hook 点（`user_prompt`、`pre_tool_use`、`stop`）仅覆盖 `agent_state/hooks/` 与进程内回调，无法加载 `.codex` 配置、介入模型请求或压缩、在工具批次后反馈，也无法在模型读取前精简冗长输出。
 
-失败测试常刷出冗长进度日志，浪费上下文与缓存。Agent 可基于开发期 Trace 在 `agent_state/hooks/` 提出 `ToolResultTransform` hook 滤除进度行、保留诊断。经审查后，独立评测在未触碰的留出任务集检验成功率与 token/缓存开销，保留改动或回滚 Agent State 快照，且不增加权限。
+例如，Agent 反复遇到刷屏的失败测试日志时，可在 `agent_state/hooks/` 写一个简短的 `ToolResultTransform` 脚本，滤除进度行、保留失败断言。经用户审查授权后，下一次模型上下文将精简输出传给模型，原始日志仍完整保留在 Trace 中。
 
 ## Guide-level explanation
 [guide-level-explanation]: #guide-level-explanation
 
-同一引擎直接运行 Codex Hooks、四个 Penguin 扩展点、既有 Agent State 脚本包与 SDK 回调，无需适配层。Hook 只在明确的 Session 边界触发并返回类型化决策。遥测、界面与评测由只读 AMSP 观察者消费单一记录流，不引入第二套事件总线、逐 token hook 或历史改写。
+核心在明确的 Session 边界运行 hook，全部工具与审批校验共用同一路径和同一 AMSP Trace 流——不引入独立插件加载器、hook 运行时包或第二套事件总线。`AgentAssembly` 与 `SessionHooks` 按模型上下文组合三类来源：SDK 回调、已安装的 `agent_state/hooks/<name>/hooks.json` 包与显式 `.codex` 来源。
+
+`PluginLibraryModule.hooks` 在既有 hook 包中补充可选的嵌套 `hooks` 映射，与旧版 `stop`、`pre_tool_use`、`user_prompt` 并存；Goal 与 Plan 保留旧版 `trigger: "host"` 的 `user_prompt` 行为。遥测、界面与审计尽量直接订阅 AMSP 流，不新增纯观测 hook、逐 token hook 或历史改写。
 
 ## Reference-level explanation
 [reference-level-explanation]: #reference-level-explanation
 
-### 发现、授权与执行
+### 组合、授权与执行
 
-`system_config.yaml` 中的 `hooks.enabled` 与 Project 策略共同控制发现范围，涵盖自仓库根目录至 `cwd` 的 `.codex/hooks.json` 与 `config.toml`、显式绑定执行用户时的 `$CODEX_HOME`（默认 `~/.codex`）、已安装的 `agent_state/hooks/<name>/hooks.json`，以及 SDK 回调。托管、多用户、无人值守或未绑定用户的 Session 绝不读取服务端主目录或环境变量中的 `CODEX_HOME`。
+`Agent` 在模型上下文开启或轮换时组装 `SessionHooks`，组合 SDK 回调（`AgentAssembly` 与 `SessionHooks`）、已安装的 `agent_state/hooks/<name>/hooks.json` 包与显式 `.codex` 来源。对配置或包的编辑在下一次上下文生效。
 
-项目脚本绝不隐式执行。可执行 hook 须获得按身份、宿主机、检出目录与内容限定的显式授权，每次执行前重新核验，并在包新增、修改或权限变更时失效（含 Agent 编写的 hook）。对包的编辑在下一次模型上下文生效。
+`system_config.yaml` 中的 `hooks.enabled` 与 Project 策略控制发现范围。仓库根目录至 `cwd` 的 `.codex/hooks.json` 与 `.codex/config.toml` 仅在启用时加载；用户级 Codex hook 仅从显式传入的 `codexHome` 加载（绝不读取环境变量 `CODEX_HOME`、`~/.codex` 或服务端主目录）。`PluginLibraryModule.hooks` 将可选的嵌套 `hooks` 映射写入同一份 `hooks.json`，与旧版 `stop`、`pre_tool_use`、`user_prompt` 列表并存（旧版仅作用于根 Session）。Goal 与 Plan 保留旧版 `trigger: "host"` 调用。
 
-处理器支持 `command` 子进程与经由 Session Environment 调用的 `mcp_tool`。同一事件匹配到的命令型 hook 默认并发执行（无 `parallel` 键）并按确定性规则合并，阻断或 `deny` 覆盖 `allow` 并取消参数改写。`async` hook 在主路径外运行且不参与决策。子进程启用净化环境变量、超时、中止即停、失败即拒的沙箱约束、递归与续跑上限以及输出和事件体积上限。Project `[command_policy]`、沙箱约束与用户取消始终优先。
+工作区 `.codex` 脚本绝不隐式执行。来自 `.codex` 来源或嵌套 `hooks` 契约的可执行 hook 须经按身份、宿主机、检出目录与内容摘要限定的显式授权，执行前复核，并在编辑或权限变更时失效（含 Agent 编写的 hook）。审查与摘要仅覆盖 hook 配置（`hooks.json`、`config.toml`）、直接引用的脚本与包内文件，不覆盖传递性 shell 依赖、`PATH` 二进制或运行时加载的文件，后者仍由沙箱约束与 Project 策略限制。旧版 `stop`、`pre_tool_use`、`user_prompt` 沿用既有的 `hooks.enabled` 与沙箱路径，不经由这套新授权门控；SDK 回调属于宿主代码。
+
+处理器为 `command` 子进程或经由同一工具/策略路径的 Session `Environment` `mcp_tool` 调用。匹配同一事件的命令型 hook 并发执行并确定性合并（`deny`/阻断覆盖 `allow` 并取消改写）；`async` hook 在主路径外运行且不参与决策。默认行为：净化环境变量、单命令 `60s` 超时（可覆写）、中止即停、失败即拒的沙箱、命令输出上限（stdout `256 KiB`、stderr `64 KiB`）、合并 `additionalContext` 上限 `65536` 字符、变换后输出上限 `262144` 字符、限制 hook 递归深度，以及 Codex `Stop` 连续续跑上限 `5` 次（携带 `stop_hook_active: true`；旧版 `stop` 保持既有行为）。Project `[command_policy]`、沙箱约束与用户取消始终优先。
 
 ### Codex 兼容性与工具边界
 
-支持的 Codex 事件包括 `SessionStart`、`SessionEnd`、`UserPromptSubmit`、`PreToolUse`、`PermissionRequest`（仅在实际询问用户时触发）、`PostToolUse`、`Stop`、`Interrupt`（只读清理，绝不重启已取消任务）、`SubagentStart`、`SubagentStop`、`PreCompact`（`continue: false` 阻止压缩）、`PostCompact`（仅压缩成功时触发）、`PreModelRequest` 与 `PostModelRequest`。旧版 `user_prompt`、`pre_tool_use` 与 `stop` 脚本仅作用于根 Session。
+支持的 Codex 事件（12 个）：`SessionStart`、`SessionEnd`、`UserPromptSubmit`、`PreToolUse`、`PermissionRequest`（仅实际询问用户时触发）、`PostToolUse`、`Stop`、`Interrupt`（仅清理，绝不重启已取消任务）、`SubagentStart`、`SubagentStop`、`PreCompact`（`continue: false` 阻止压缩）与 `PostCompact`（仅压缩成功时触发）。
 
-命令型 hook 保留 Codex JSON 输入输出、matcher（原生工具名、规范 MCP 名、`apply_patch` 别名）、退出码 `0`/`2` 规则（含 `UserPromptSubmit` 纯文本），并对错误或不支持的事件与字段输出非致命诊断（绝不伪造载荷），由同脚本行为测试验证。
+命令型 hook 支持 Codex JSON 输入输出、matcher（原生工具名、规范 MCP 名、`apply_patch`）与退出码 `0`/`2` 规则（含 `UserPromptSubmit` 纯文本）。本设计面向实用兼容，不承诺与上游 Codex 逐项完全一致；错误或不支持的事件与字段输出非致命诊断，绝不伪造载荷。
 
-长时 shell 调用对应唯一逻辑 `Bash` `tool_use_id`：`PreToolUse` 仅在 `exec_command` 启动时触发一次，后续轮询与 stdin 写入（`input_command`）不触发 `PreToolUse`，`PostToolUse` 仅在命令最终退出时（含非零退出）触发一次，忽略中途返回（yield）。凡是 `PreToolUse` 改写了参数，改写后的调用在执行前都须重新通过 schema 校验及完整的 `[command_policy]` 与审批授权。
+长时 shell 调用保留唯一逻辑 `Bash` `tool_use_id`：`PreToolUse` 仅在 `exec_command` 启动时触发一次，轮询与 `input_command` 不再触发，`PostToolUse` 仅在最终退出时（含非零退出）触发一次，忽略中途返回（yield）。`PreToolUse` 参数改写须在单一审批路径上重新通过 schema 校验与完整的 `[command_policy]` 及审批授权。
 
-### Penguin 扩展点与回放
+### Penguin 扩展与回放
 
-- `ContextPrepare`：在上下文开启或轮换时追加有界上下文，维持前缀稳定与提示词缓存。
-- `PostToolBatch`：在当前批次全部工具按调用顺序完成后触发一次，提供批次反馈。
-- `ToolResultTransform`：为模型可见上下文整理已完成的工具输出，保持 Trace 中原始 `tool_call_output` 与结果状态不可变。
-- `AgentSettled`：在 `Stop` 续跑、插话与后台通知全部排空、循环回到空闲时触发，与 `Stop` 和 `SessionEnd` 保持区分。
+- `PreModelRequest` / `PostModelRequest`：在模型尝试前后触发，用于事后 AMSP 观测无法满足的请求边界需求。
+- `ContextPrepare`：在上下文开启或轮换时追加有界上下文，保持系统前缀可缓存。
+- `PostToolBatch`：在工具批次完成后按调用顺序触发一次。
+- `ToolResultTransform`：为模型整理已完成的工具输出，保持 Trace 中原始 `tool_call_output` 与状态不可变。
+- `AgentSettled`：在 `Stop`、插话与后台通知排空、循环回到空闲时触发，与 `Stop` 和 `SessionEnd` 区分。
 
-上下文或工具输出投影按常规脱敏与保留策略记录在 Trace 中，与原始输出及供应商 `fidelity` 载荷并存，并标注来源与 hook 版本或内容摘要。恢复时回放依据已提交的 AMSP 记录重建状态并直接复用已记录投影，不重新调用历史 hook。
+已记录投影按常规脱敏、保留策略与体积上限存放在 Trace 中，与原始输出及供应商 fidelity 载荷并存，并标注来源与版本或摘要。恢复时回放依据已提交的 AMSP 记录复用已记录投影，不重跑历史 hook。
 
 ## Invariants
 [invariants]: #invariants
@@ -58,13 +63,13 @@
 
 > 无论 hook 如何变换输出或准备上下文，Trace 始终原样保留原始工具结果及其不可变状态，并与有界的已记录投影、来源信息及供应商 fidelity 载荷分别存放。
 
-破坏这一分离会损坏回放、fidelity 字节与评测基线。
+改写原始输出或丢弃投影记录会破坏回放、供应商 fidelity 记录与问题排查。
 
 ### 可执行 hook 须经限定范围的显式授权
 
-> 无论 Session 发现了哪些 hook 定义，可执行代码始终只能在按身份、宿主机、检出目录与内容限定的显式授权下运行，并在执行前复核、在包或权限变更时重新授权。
+> 无论 Session 从 `.codex` 来源还是新版嵌套 hook 契约加载可执行 hook，它们都只能在按身份、宿主机、检出目录与审查内容（hook 配置、直接引用脚本及包内文件）限定的显式授权下运行，并在执行前复核、在编辑或权限变更时失效。
 
-隐式执行会让打开仓库或修改 Agent hook 触发未受信任代码。
+审查摘要仅覆盖配置、直接引用的脚本与包内文件，不覆盖传递性 shell 依赖，后者仍由沙箱约束与 Project 策略限制。旧版 `stop`、`pre_tool_use` 与 `user_prompt` 脚本包沿用 `hooks.enabled` 路径，不经由这套授权门控。若不对 `.codex` 与新版 hook 要求显式授权，打开仓库或 Agent 编辑就可能运行未经审查的代码。
 
 ### 策略、沙箱约束与用户取消始终优先
 
@@ -74,7 +79,7 @@
 
 ### 参数改写须重新校验并重新授权
 
-> 每当 `PreToolUse` 改写参数时，改写后的调用在执行前仍须通过 schema 校验与完整重新授权。
+> 每当 `PreToolUse` 改写参数时，改写后的调用在执行前仍须在 Session 单一审批路径上重新通过 schema 校验与完整授权。
 
 跳过任一环节都会让禁用命令或非法参数绕过审批。
 
@@ -87,30 +92,29 @@
 ## Drawbacks
 [drawbacks]: #drawbacks
 
-十四个 Codex 事件加四个 Penguin 扩展点会扩宽 Session 循环并引入同步子进程延迟。显式授权增加审查成本，行为一致需要跟进上游 Codex，记录投影也会带来额外存储开销。
+十二个 Codex 事件加六个 Penguin 扩展点会扩宽 Session 循环并引入同步子进程延迟。显式授权增加审查成本且传递性 shell 依赖仍依赖沙箱与策略，旧版脚本包保持独立信任路径，记录投影也会增加 Trace 存储。
 
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
 
-直接采用 Codex Hooks 可避免并行格式与适配层。将既有三个 hook 扩成自定义格式会重复配置与合并规则。允许隐式执行项目脚本会打开仓库即执行漏洞，允许历史改写或第二套事件总线会破坏缓存与无损回放。
+在 `SessionHooks` 与 `AgentAssembly` 中组合 SDK 回调、既有 hook 包（经 `PluginLibraryModule.hooks` 的嵌套 `hooks` 映射扩展）与显式 `.codex` 来源，可避免另建插件加载器、独立 hook 运行时包或第二套事件总线。私有格式会重复配置与合并规则；读取环境变量 `CODEX_HOME` 或隐式执行仓库脚本会打开代码执行漏洞；改写历史或引入第二套总线会破坏缓存与回放。
 
 ## Prior art
 [prior-art]: #prior-art
 
-Codex Hooks 与 Claude Code hooks 确立了 JSON 命令 hook、matcher、退出码与异步执行模式。Git hooks 与编辑器任务运行器证明仓库脚本需要显式授权。PenguinHarness 既有的脚本包与 SDK 回调验证了在 Project 策略优先下的隔离执行。
+Codex Hooks 与 Claude Code hooks 确立了 JSON 命令 hook、matcher、退出码与异步处理模式。Git hooks 与编辑器任务运行器证明仓库脚本需要显式授权。既有的 `SessionHooks` 与 hook 包验证了在 Project 策略优先下的核心隔离执行。
 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
 
-- 面向自定义 schema 的 `mcp_tool` 参数映射。
-- 输出变换、已记录投影与多 hook 上下文的默认字节上限。
-- `ToolResultTransform` 是否支持变换工具图片。
-- 非目标：自动 RSI hook 合成、远程 webhook 与跨 Session 编排。
+- 面向自定义 schema 工具的 `mcp_tool` 参数映射。
+- `ToolResultTransform` 是否支持变换图片等非文本输出。
+- 非目标：与上游 Codex 逐项完全一致、自动 hook 合成或评测框架、远程 webhook、跨 Session 编排。
 
 ## Future possibilities
 [future-possibilities]: #future-possibilities
 
-RSI 工具箱可自动化提出由 Agent 持有的 `ToolResultTransform` 或 `ContextPrepare` hook，经审查在留出任务集评测并通过 Agent State 快照保留或回滚。Trace 视图可并排展示原始输出与已记录投影。
+Trace 视图可并排展示原始输出与已记录投影，轻量辅助流程可让 Agent 起草并对比 `ToolResultTransform` 或 `ContextPrepare` hook 供审查。
 
 ---
 
@@ -118,4 +122,4 @@ RSI 工具箱可自动化提出由 Agent 持有的 `ToolResultTransform` 或 `Co
 
 ### v1.0.0
 
-- 初始版本，定义兼容 Codex 的 Session Hooks、四个 Penguin 扩展点、显式执行授权、投影记录与核心不变量。
+- 初始版本，定义由核心组合的 Session Hooks（`SessionHooks` / `AgentAssembly`、嵌套 `PluginLibraryModule.hooks`）、12 个 Codex 兼容事件、6 个 Penguin 扩展点、显式 `codexHome` 与限定范围授权、投影记录及核心不变量。
