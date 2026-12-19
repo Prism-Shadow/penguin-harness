@@ -21,6 +21,10 @@ import type { SessionSource } from "@prismshadow/amsp";
 import fs from "node:fs/promises";
 import {
   agentsDir,
+  createSessionErrorModelId,
+  isInvalidAgentConfigError,
+  isNoDefaultModelError,
+  isProjectConfigReadError,
   isSessionMeta,
   listProjectDirs,
   isSystemAgent,
@@ -61,7 +65,16 @@ export { sessionIdCreatedAt };
 import { matchesWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-group";
 import { aboveSandboxCeiling } from "./sandbox-ceiling.js";
 import { refuseSystemAgentSessions } from "./system-agent.js";
-import { isAgentNotFoundError, type SdkAgentOpener } from "./sdk-agent.js";
+import { isAgentNotFoundError, type SessionCreator } from "./sdk-agent.js";
+
+/** Actionable host error for a damaged Agent `system_config.yaml`, without internal paths. */
+function invalidAgentConfigError(projectId: string, agentId: string): HttpError {
+  return new HttpError(
+    409,
+    "invalid_agent_config",
+    `Agent config is invalid or corrupted for ${projectId}/${agentId}. Repair or reset system_config.yaml and try again.`,
+  );
+}
 
 /** A stored policy's network level as the composer names it. */
 function networkOf(policy: SandboxSettings): SessionSandbox["network"] {
@@ -218,10 +231,11 @@ export type SessionListPaging =
 export interface SessionServiceDeps {
   root: string;
   sessions: SessionIndex;
-  /** Opens an existing Agent via the injected `SdkAgentAcquisition` plugin capability. */
-  openAgent: SdkAgentOpener;
+  /** Opens an existing Agent via the host-bound `SdkAgentAcquisition` plugin capability. */
+  openAgent: (projectId: string, agentId: string) => Promise<SessionCreator>;
   manager: SessionRuntimes;
-  projectConfig: SessionDefaultModel;
+  /** Retained optional for caller compatibility; createSession resolves defaults via core's single read. */
+  projectConfig?: SessionDefaultModel;
   /** In-process origin registry derived from session_meta (the DB stores no source column). */
   sources: SessionOrigins;
   /** Trace-file index: discovery / adoption / stats serve from it (mtime-gated reconciler; no per-request walks). */
@@ -821,48 +835,53 @@ export class SessionService {
     );
     // Checked before anything is created: a refused pick must not leave a Session behind.
     const sandbox = this.snapshotSandbox(args);
-    let modelId: string;
-    let provider: string;
-    if (args.modelId !== undefined && args.provider !== undefined) {
-      modelId = args.modelId;
-      provider = args.provider;
-    } else {
-      // The guard above leaves only "both omitted" here: fall back to the Project default.
-      const def = await this.deps.projectConfig.getDefaultModelRef(args.projectId);
-      if (def === undefined) {
-        throw new HttpError(400, "no_default_model", NO_DEFAULT_MODEL_MESSAGE);
-      }
-      modelId = def.model_id;
-      provider = def.provider;
-    }
-    // The runtime adopted below is built on the config as of this look, so a later edit is
-    // told apart from it (see noticeModelConfigEdit). Opening the Agent never initializes a
-    // missing Agent as a side effect.
-    await this.deps.manager.noticeModelConfigEdit(args.projectId);
+    const explicitModel =
+      args.modelId !== undefined && args.provider !== undefined
+        ? { modelId: args.modelId, provider: args.provider }
+        : {};
+    // Opening the Agent never initializes a missing Agent as a side effect, and
+    // `agent.createSession` reads ProjectConfig once to resolve the default model (when omitted),
+    // validate the entry, record model-config changes, and build runtime policy.
     let agent;
     try {
       agent = await this.deps.openAgent(args.projectId, args.agentId);
     } catch (err) {
       if (isAgentNotFoundError(err)) {
-        throw new HttpError(404, "agent_not_found", err.message);
+        throw new HttpError(
+          404,
+          "agent_not_found",
+          `Agent does not exist: ${args.projectId}/${args.agentId}.`,
+        );
+      }
+      if (isInvalidAgentConfigError(err)) {
+        throw invalidAgentConfigError(args.projectId, args.agentId);
       }
       throw err;
     }
     let session;
     try {
       session = await agent.createSession({
-        modelId,
-        provider,
+        ...explicitModel,
         ...(args.workspace !== undefined ? { workspaceDir: args.workspace } : {}),
         ...(args.thinkingLevel !== undefined ? { thinkingLevel: args.thinkingLevel } : {}),
         // The source is recorded in core session_meta (Trace); the index row stores none.
         ...(args.source !== undefined ? { source: args.source } : {}),
       });
     } catch (err) {
+      // Preserve actual ProjectConfig read failures; map domain errors to their HTTP codes.
+      if (isProjectConfigReadError(err)) throw err;
+      if (isInvalidAgentConfigError(err)) {
+        throw invalidAgentConfigError(args.projectId, args.agentId);
+      }
+      if (isNoDefaultModelError(err)) {
+        throw new HttpError(400, "no_default_model", NO_DEFAULT_MODEL_MESSAGE);
+      }
       // A missing credential is its own category (the frontend shows localized text
       // by code); other core errors (the pair naming no configured entry, Workspace
       // not existing, etc.) are collapsed to 400 — the guard already blocks most cases.
-      if (isMissingCredential(err)) throw modelCredentialMissing(modelId);
+      if (isMissingCredential(err)) {
+        throw modelCredentialMissing(args.modelId ?? createSessionErrorModelId(err) ?? "");
+      }
       throw new HttpError(
         400,
         "session_create_failed",

@@ -69,21 +69,27 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  agentDir,
+  assertValidId,
+  ensureDataRootLayout,
   findLatestTraceFile,
-  getModel,
   isHookContinue,
   isHookInput,
+  isInvalidAgentConfigError,
+  isModelNotConfiguredError,
+  isProjectConfigReadError,
   isSessionMeta,
+  loadProjectConfig,
   ModelSwitchRefusedError,
   normalizeSessionSource,
   parseInPlaceModelSwitch,
   parseUserSteeringText,
-  tracesDir,
+  projectConfigFromTable,
+  tracesDirFrom,
   updatedModel,
   userText,
 } from "@prismshadow/penguin-core";
 import type {
-  Agent,
   ApproveFn,
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
@@ -92,6 +98,7 @@ import type {
   ControlEnvContext,
   AgentAssembly,
   AmspRecord,
+  ProjectConfig,
   ProxyEnvPolicy,
   SpawnConfiner,
   SessionMetaPayload,
@@ -160,9 +167,8 @@ import {
 import { PluginConfig, resolveTable } from "@prismshadow/penguin-library-plugin/config";
 import {
   SdkAgentAcquisition,
-  bindSdkAgentOpener,
   isAgentNotFoundError,
-  type SdkAgentOpener,
+  type OpenedSdkAgent,
 } from "@prismshadow/penguin-library-session/sdk-agent";
 import {
   SessionService,
@@ -314,6 +320,11 @@ export interface SessionLoader {
   load(row: SessionRow, opts?: { switchTo?: ModelRefDto }): Promise<RuntimeSession>;
 }
 
+/** Optional host resolver shared between Agent opening and cold-restore Trace lookup. */
+export interface CoreSessionLoaderOptions {
+  resolveAgentDir?: (projectId: string, agentId: string) => string;
+}
+
 /**
  * Production loader: resumes or rebuilds a Session via `openAgent` (bound to the injected
  * `SdkAgentAcquisition` capability). `sources` (when given) lets the no-Trace self-heal
@@ -321,24 +332,34 @@ export interface SessionLoader {
  */
 export function createCoreSessionLoader(
   root: string,
-  openAgent: SdkAgentOpener,
+  openAgent: (projectId: string, agentId: string) => Promise<OpenedSdkAgent>,
   sources?: SessionOrigins,
+  opts?: CoreSessionLoaderOptions,
 ): SessionLoader {
+  const resolveAgentDir =
+    opts?.resolveAgentDir ??
+    ((projectId: string, agentId: string): string => agentDir(root, projectId, agentId));
   return {
     async load(row: SessionRow, loadOpts = {}): Promise<RuntimeSession> {
       const { switchTo } = loadOpts;
-      let agent: Agent;
+      let agent: OpenedSdkAgent;
       try {
         agent = await openAgent(row.projectId, row.agentId);
       } catch (err) {
-        if (err instanceof HttpError) throw err;
         if (isAgentNotFoundError(err)) {
-          throw new HttpError(404, "agent_not_found", err.message);
+          throw new HttpError(
+            404,
+            "agent_not_found",
+            `Agent does not exist: ${row.projectId}/${row.agentId}.`,
+          );
         }
-        throw toUnrecoverableError(err);
+        if (isInvalidAgentConfigError(err)) {
+          throw invalidAgentConfigError(row.projectId, row.agentId);
+        }
+        throw err;
       }
       const located = await findLatestTraceFile(
-        tracesDir(root, row.projectId, row.agentId),
+        tracesDirFrom(resolveAgentDir(row.projectId, row.agentId)),
         row.sessionId,
       );
       if (located) {
@@ -357,6 +378,10 @@ export function createCoreSessionLoader(
           if (row.thinkingLevel) session.thinkingLevel = row.thinkingLevel;
           return session;
         } catch (err) {
+          if (isProjectConfigReadError(err)) throw err;
+          if (isInvalidAgentConfigError(err)) {
+            throw invalidAgentConfigError(row.projectId, row.agentId);
+          }
           // The credential key was deleted after the Session was created: only caught
           // here at recovery time; give the same actionable message.
           if (isMissingCredential(err)) throw modelCredentialMissing(row.modelId);
@@ -391,18 +416,6 @@ export function createCoreSessionLoader(
       // A switch rebuilds it on the target: the model the row names could not be loaded, and a
       // Session that never ran has no context on it to close.
       const model = switchTo ?? { provider: row.provider, modelId: row.modelId };
-      if (
-        switchTo &&
-        !getModel(agent.projectConfig, { provider: switchTo.provider, model_id: switchTo.modelId })
-      ) {
-        throw switchRefusal(
-          new ModelSwitchRefusedError(
-            "model_not_configured",
-            `Model is not in the Project config: ${switchTo.provider}/${switchTo.modelId}.`,
-          ),
-          switchTo,
-        );
-      }
       try {
         return await agent.createSession({
           sessionId: row.sessionId,
@@ -415,6 +428,19 @@ export function createCoreSessionLoader(
           ...(row.thinkingLevel ? { thinkingLevel: row.thinkingLevel } : {}),
         });
       } catch (err) {
+        if (isProjectConfigReadError(err)) throw err;
+        if (isInvalidAgentConfigError(err)) {
+          throw invalidAgentConfigError(row.projectId, row.agentId);
+        }
+        if (switchTo && isModelNotConfiguredError(err)) {
+          throw switchRefusal(
+            new ModelSwitchRefusedError(
+              "model_not_configured",
+              `Model is not in the Project config: ${switchTo.provider}/${switchTo.modelId}.`,
+            ),
+            switchTo,
+          );
+        }
         if (switchTo && isMissingCredential(err)) {
           throw switchRefusal(
             new ModelSwitchRefusedError("model_unavailable", String(err)),
@@ -426,6 +452,25 @@ export function createCoreSessionLoader(
       }
     },
   };
+}
+
+/** Actionable host error for a damaged Agent `system_config.yaml`, without internal paths. */
+function invalidAgentConfigError(projectId: string, agentId: string): HttpError {
+  return new HttpError(
+    409,
+    "invalid_agent_config",
+    `Agent config is invalid or corrupted for ${projectId}/${agentId}. Repair or reset system_config.yaml and try again.`,
+  );
+}
+
+/** Canonical model-config fingerprint shared by snapshot and raw-table edit detection. */
+function modelConfigFingerprint(cfg: ProjectConfig): string {
+  return JSON.stringify([
+    cfg.models,
+    cfg.providers ?? null,
+    cfg.default_model ?? null,
+    cfg.vision_model ?? null,
+  ]);
 }
 
 /** A plain Error thrown by core recovery/self-heal rebuild → 409 (preserving the original, actionable message). */
@@ -1504,14 +1549,27 @@ export class SessionManager {
     const table = await this.deps.projectConfig?.readRaw(projectId).catch(() => undefined);
     const seen = this.modelConfigSeen.get(projectId);
     if (table === undefined || table === seen?.table) return;
-    const models = JSON.stringify([
-      table.models,
-      table.providers,
-      table.default_model,
-      table.vision_model,
-    ]);
+    let cfg: ProjectConfig;
+    try {
+      cfg = projectConfigFromTable(projectId, table);
+    } catch {
+      return;
+    }
+    const models = modelConfigFingerprint(cfg);
     this.modelConfigSeen.set(projectId, { table, models });
     if (seen !== undefined && seen.models !== models) this.invalidateProjectRuntimes(projectId);
+  }
+
+  /**
+   * Records a Project config snapshot already read during Session create/restore and invalidates
+   * live runtimes if model settings changed, without performing a second disk read.
+   */
+  noticeModelConfigSnapshot(projectId: string, cfg: ProjectConfig): void {
+    const models = modelConfigFingerprint(cfg);
+    const seen = this.modelConfigSeen.get(projectId);
+    if (seen !== undefined && seen.models === models) return;
+    this.modelConfigSeen.set(projectId, { table: undefined, models });
+    if (seen !== undefined) this.invalidateProjectRuntimes(projectId);
   }
 
   // —— Task / compaction drive ——
@@ -3076,7 +3134,12 @@ export class SessionManager {
     try {
       session = await this.deps.loader.load(row);
     } catch (err) {
-      if (switchTo === undefined || !(err instanceof HttpError) || err.code === "agent_not_found") {
+      if (
+        switchTo === undefined ||
+        !(err instanceof HttpError) ||
+        err.code === "agent_not_found" ||
+        err.code === "invalid_agent_config"
+      ) {
         throw err;
       }
       session = await this.deps.loader.load(row, { switchTo });
@@ -4677,13 +4740,30 @@ export class SessionsModule {
       log,
       notifyProjectUsers,
     });
-    const openAgent = bindSdkAgentOpener(this.sdkAgents, config.root, {
-      proxyEnv: env.proxyEnv,
-      controlEnv: env.controlEnv,
-      pathPrepend: env.pathPrepend,
-      confineSpawn: env.confineSpawn,
-      assembly,
-    });
+    const resolveAgentDir = (projectId: string, agentId: string): string => {
+      assertValidId("project_id", projectId);
+      assertValidId("agent_id", agentId);
+      return agentDir(config.root, projectId, agentId);
+    };
+    const openAgent = async (projectId: string, agentId: string): Promise<OpenedSdkAgent> => {
+      const dir = resolveAgentDir(projectId, agentId);
+      await ensureDataRootLayout(config.root);
+      return this.sdkAgents.openExisting(dir, {
+        projectConfig: async () => {
+          const cfg = await loadProjectConfig(config.root, projectId);
+          manager.noticeModelConfigSnapshot(projectId, cfg);
+          return cfg;
+        },
+        // COMPAT (remove `root` at 0.3.0): kept only for core Agent's residual legacy helpers
+        // (Windows relocation on resume, `{{PROJECT_DIR}}`, and cross-agent subagents).
+        identity: { projectId, agentId, root: config.root },
+        proxyEnv: env.proxyEnv,
+        controlEnv: env.controlEnv,
+        pathPrepend: env.pathPrepend,
+        confineSpawn: env.confineSpawn,
+        assembly,
+      });
+    };
     const manager = new SessionManager({
       state: this.state as AgentStateStore,
       sessions: sessionsRepo,
@@ -4701,7 +4781,9 @@ export class SessionsModule {
       },
       channels,
       root: config.root,
-      loader: this.sessionLoaders.create(config.root, openAgent, sources),
+      loader: this.sessionLoaders.create(config.root, openAgent, sources, {
+        resolveAgentDir,
+      }),
       sources,
       recorder,
       errors,
@@ -4722,7 +4804,6 @@ export class SessionsModule {
       openAgent,
       sessions: sessionsRepo,
       manager,
-      projectConfig,
       sources,
       traceIndex: this.traceIndex,
       traceStore: this.traceStore,
@@ -4779,14 +4860,20 @@ export class SessionsModule {
 export abstract class SessionLoaders {
   abstract create(
     root: string,
-    openAgent: Opaque<"SdkAgentOpener", SdkAgentOpener>,
+    openAgent: (projectId: string, agentId: string) => Promise<OpenedSdkAgent>,
     sources: Opaque<"SessionOrigins", SessionOrigins>,
+    opts?: CoreSessionLoaderOptions,
   ): Opaque<"SessionLoader", SessionLoader>;
 }
 @Component()
 export class CoreSessionLoaders implements SessionLoaders {
-  create(root: string, openAgent: SdkAgentOpener, sources: SessionOrigins): SessionLoader {
-    return createCoreSessionLoader(root, openAgent, sources);
+  create(
+    root: string,
+    openAgent: (projectId: string, agentId: string) => Promise<OpenedSdkAgent>,
+    sources: SessionOrigins,
+    opts?: CoreSessionLoaderOptions,
+  ): SessionLoader {
+    return createCoreSessionLoader(root, openAgent, sources, opts);
   }
 }
 
