@@ -246,13 +246,10 @@ export interface ModelProviderInfo {
    * and the default sequence below is what places it first for everyone else.
    */
   recommended?: boolean;
-  /**
-   * The model id, in this group, offered as a Project's default model when the group becomes
-   * connected: its first group key lands through the connect flow or the group settings, and the
-   * Project's default is outside the group (services/connect-default-offer.ts). Nothing is
-   * offered when the Project's table no longer holds that row.
-   */
+  /** The chat model this group offers as the Project default when the user saves a group key. */
   connectDefault?: string;
+  /** Tool binding keys and their model ids in this group, offered alongside the chat model. */
+  connectTools?: Readonly<Record<string, string>>;
 }
 
 /** A single built-in model's catalog entry (`modelId` is the upstream id; paired with `provider` it forms the catalog's unique key). */
@@ -429,6 +426,14 @@ export function fixedClientTypeRefuses(
 /** Provider id for the ModelScope group. */
 export const MODELSCOPE_PROVIDER_ID = "modelscope";
 
+/** Penguin Go and TokenDance use the same ids for DeepSeek tools, with different protocols. */
+const DEEPSEEK_CONNECT_TOOLS = {
+  s2t: "deepseek-asr",
+  t2s: "deepseek-tts",
+  search: "deepseek-search",
+  fetch: "deepseek-fetch",
+} as const;
+
 /**
  * Provider list (web model page groups in this order BY DEFAULT — a user's dragged
  * arrangement is stored per Project and wins over this sequence; see the web's
@@ -468,7 +473,8 @@ export const MODEL_PROVIDERS: ModelProviderInfo[] = [
     clientType: "openai-chat",
     addable: true,
     recommended: true,
-    connectDefault: "deepseek-v4.1-flash",
+    connectDefault: "deepseek-flash-latest",
+    connectTools: DEEPSEEK_CONNECT_TOOLS,
     // https://tokendance.space/docs/api-key-oauth
     oauth: {
       authorizeUrl: "https://tokendance.space/auth",
@@ -499,6 +505,7 @@ export const MODEL_PROVIDERS: ModelProviderInfo[] = [
       format: "penguin-go",
     },
     connectDefault: "deepseek-flash",
+    connectTools: DEEPSEEK_CONNECT_TOOLS,
   },
   {
     // One key serves the whole group, but its models sit on four protocols (see the group's
