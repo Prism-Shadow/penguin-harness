@@ -1093,7 +1093,10 @@ export function PluginCard(props: PluginCardProps) {
           machineId={row.origin?.machineId}
           row={row}
           head={{
-            status: installing ? null : <PluginStatusMark status={status} hint={hint} />,
+            status:
+              installing || (status === "available" && onServer && agentContent) ? null : (
+                <PluginStatusMark status={status} hint={hint} />
+              ),
             wrapTile,
             categoryTitle,
             usedBy: usage === null ? null : usage.usedBy.length,
@@ -1279,7 +1282,7 @@ export function PluginCard(props: PluginCardProps) {
           }}
           body={
             <>
-              <p>
+              <p className="text-balance">
                 {S.plugins.uninstallConfirmBody(
                   title,
                   nameOf(pendingUninstall),

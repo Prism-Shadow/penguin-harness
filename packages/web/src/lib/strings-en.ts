@@ -4136,7 +4136,8 @@ export const en: Strings = {
     keptDataTitle: "These stay on the agent:",
     keptDataLine: (workbench: string, path: string, size: string) =>
       `${workbench}'s data in ${path} (${size})`,
-    keptDataNote: "Installing the plugin again finds its data. A workbench's versions go with it.",
+    keptDataNote:
+      "Reinstalling the plugin restores access to this data. Removing it deletes workbench history.",
     deleteDataOption: (size: string) => `Also delete its data (${size})`,
     dataMeasuring: "Measuring its workbench data…",
     /** A data folder's contents; `complete` false when the count stopped early (at least that much). */

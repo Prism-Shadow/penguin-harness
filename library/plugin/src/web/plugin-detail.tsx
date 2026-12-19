@@ -680,7 +680,12 @@ function LinkedText({ text }: { text: string }) {
  * library route of the server `machineId` names (null: this one), where a 404 means it ships none.
  */
 function usePluginReadme(row: PluginRow, machineId: string | null): ReadmeState {
-  const part = row.module;
+  // The index also lists content-only packages. Once downloaded, their README belongs
+  // to the library even though no server module was ever activated.
+  const part =
+    row.library !== undefined && row.module?.state === "none" && !row.module.shipped
+      ? undefined
+      : row.module;
   const here = part === undefined || moduleOnThisServer(part);
   const [state, setState] = useState<ReadmeState>(
     here ? { kind: "loading" } : { kind: "after-install" },

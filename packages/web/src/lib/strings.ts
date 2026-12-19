@@ -4336,7 +4336,7 @@ export const zh = {
     keptDataTitle: "以下内容保留在 Agent 上：",
     keptDataLine: (workbench: string, path: string, size: string) =>
       cjk`${workbench} 的数据：${path}（${size}）`,
-    keptDataNote: "重新安装该插件即可找回这些数据。工作台的历史版本会一起删除。",
+    keptDataNote: "移除插件会删除工作台的历史版本。重新安装后可继续使用保留的数据。",
     deleteDataOption: (size: string) => cjk`同时删除其数据（${size}）`,
     dataMeasuring: "正在统计工作台数据…",
     /** A data folder's contents; `complete` false when the count stopped early (at least that much). */

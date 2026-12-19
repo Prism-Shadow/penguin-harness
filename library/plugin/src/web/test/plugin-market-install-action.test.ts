@@ -267,6 +267,13 @@ describe("the market row and its install guide", () => {
 
     await click(buttonIn(topDialog(), en.plugins.installModel.finish));
     await waitFor(() => kind() === "open", 40);
+    await click(document.querySelector('[data-plugin="charts"] [data-store-open]')!);
+    const detail = topDialog();
+    expect(detail.textContent).toContain("Helper");
+    expect(detail.textContent).not.toContain(en.plugins.readmeAfterInstall);
+    expect(detail.querySelector(".showcase-product-hero")?.textContent).not.toContain(
+      en.plugins.status.available,
+    );
   });
 
   it("uninstalls from an Agent in the detail after asking, and the row offers Install again", async () => {

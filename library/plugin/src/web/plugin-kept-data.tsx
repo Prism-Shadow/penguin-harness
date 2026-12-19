@@ -67,12 +67,12 @@ export function KeptPluginData({
           <p>{S.agentPlugins.keptDataTitle}</p>
           <ul className="space-y-1 text-xs">
             {folders.map((f) => (
-              <li key={f.workbench} className="break-all">
+              <li key={f.workbench} className="wrap-anywhere">
                 {S.agentPlugins.keptDataLine(f.workbench, f.path, pluginDataSize(f))}
               </li>
             ))}
           </ul>
-          <p className="text-xs">{S.agentPlugins.keptDataNote}</p>
+          <p className="text-balance text-xs">{S.agentPlugins.keptDataNote}</p>
         </>
       )}
       <Checkbox
