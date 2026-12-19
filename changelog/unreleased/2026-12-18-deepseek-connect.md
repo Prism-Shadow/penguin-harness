@@ -3,6 +3,7 @@
 - **Date:** 2026-12-18
 - **Type:** feature
 - **Scope:** `library/model`, `library/project`, `server`, `web`
+- **PR:** [#2320](https://github.com/Prism-Shadow/penguin-harness/pull/2320)
 
 [中文版](2026-12-18-deepseek-connect.zh.md)
 
