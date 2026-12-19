@@ -2473,8 +2473,8 @@ export function ChatInput({
             />
             <button
               type="button"
-              aria-label={S.chat.goalBudgetSave}
-              data-tooltip={S.chat.goalBudgetSave}
+              aria-label={S.chat.goalTimeLimitSave}
+              data-tooltip={S.chat.goalTimeLimitSave}
               disabled={goalDraftInvalid}
               onClick={saveGoalBudget}
               className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-gray-900 text-white transition-colors duration-150 hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-35 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-white"

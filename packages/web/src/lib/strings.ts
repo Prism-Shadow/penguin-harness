@@ -5814,7 +5814,7 @@ export const zh = {
     goalBudgetPlaceholder: "例如 500k",
     goalBudgetHint: "支持 k/m 后缀；留空表示预算不限",
     goalBudgetInvalid: "无效预算：应为正数，可带 k/m 后缀（500k、2m）",
-    goalBudgetSave: "保存目标设置",
+    goalBudgetSave: "保存预算",
     goalRemove: "退出目标模式",
     /** The goal chip's persistent-goal setting (PRFC-0016) and its time limit. */
     goalPersistent: "持续",
@@ -5827,6 +5827,7 @@ export const zh = {
     goalTimeLimitPlaceholder: "例如 2h",
     goalTimeLimitHint: "填写小时和分钟（1h30m）；留空表示不限时长",
     goalTimeLimitInvalid: "无效时长：请填写小时和分钟，例如 45m、2h",
+    goalTimeLimitSave: "保存时长上限",
     /** The remove label of a composer switch's chip (a plugin's mode, e.g. Plan mode). */
     switchOff: (title: string): string => `关闭${title}`,
     /** The end of a "+" menu row for a composer mode the Agent lacks: picking it installs the plugin on the Agent, then turns the mode on. */

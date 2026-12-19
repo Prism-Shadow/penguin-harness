@@ -5513,7 +5513,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     goalBudgetHint: "Use a k/m suffix; leave blank for no budget limit",
     goalBudgetInvalid:
       "Invalid budget: use a positive number with an optional k/m suffix (500k, 2m)",
-    goalBudgetSave: "Save goal settings",
+    goalBudgetSave: "Save budget",
     goalRemove: "Exit goal mode",
     /** The goal chip's persistent-goal setting (PRFC-0016) and its time limit. */
     goalPersistent: "Persistent",
@@ -5526,6 +5526,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     goalTimeLimitPlaceholder: "e.g. 2h",
     goalTimeLimitHint: "Hours and minutes (1h30m); leave blank for no time limit",
     goalTimeLimitInvalid: "Invalid time limit: use hours and minutes, such as 45m or 2h",
+    goalTimeLimitSave: "Save time limit",
     /** The remove label of a composer switch's chip (a plugin's mode, e.g. Plan mode). */
     switchOff: (title: string): string => `Turn off ${title}`,
     /** The end of a "+" menu row for a composer mode the Agent lacks: picking it installs the plugin on the Agent, then turns the mode on. */
