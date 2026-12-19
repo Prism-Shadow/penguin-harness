@@ -11,6 +11,6 @@ Switched live workbench pages to dated, server-scoped `page-YYYY-MM-DD-<14-char 
 
 ## Details
 
-- Omitted `pageId` and reservations on read-only queries for never-booted descriptors, and discarded bindings on failed initial boots.
-- Retained `pageId` on previously active pages in-process across queries, reloads, and disable/re-enable cycles (even while disabled); uninstall, observed folder removal, Agent release, or server restart drops it so the next boot reserves a fresh ID.
+- Omitted `pageId` and reservations on read-only queries for disabled or never-booted descriptors, and discarded bindings on failed initial boots.
+- Retained `pageId` on live pages in-process across queries and reloads; disabling a workbench (via its own or the Agent-wide switch), uninstall, observed folder removal, Agent release, or server restart drops the binding so the next successful boot reserves a fresh ID.
 - Kept legacy Trace page sources readable and deprecated `formatPageId()` in `@prismshadow/penguin-core` (see [backward compatibility](2026-12-17-backward-compatibility.md)).

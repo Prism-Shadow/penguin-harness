@@ -1132,12 +1132,10 @@ export class WorkbenchService implements Workbenches {
     declared: AppCenterManifest,
   ): Promise<WorkbenchInfo> {
     const { appCenter, icon, colorIcon } = declared;
-    const pageId = this.pageIds.get(key(projectId, agentId, folder.id));
     return {
       id: folder.id,
       name: folder.pkg.name,
       version: folder.pkg.version,
-      ...(pageId !== undefined ? { pageId } : {}),
       revision: folder.revision,
       uiRev: folder.uiRev,
       tabs: [],
@@ -1159,7 +1157,7 @@ export class WorkbenchService implements Workbenches {
   /**
    * Returns the workbench's existing in-process page id or reserves a fresh one via `ScopeIds`
    * without publishing it yet: `loadNow` publishes into `this.pageIds` only after boot succeeds so
-   * `describe()` and idle descriptors never observe a tentative id before the live Page is ready.
+   * `describe()` never observes a tentative id before the live Page is ready.
    */
   private reservePageId(k: string): PageSource {
     const existing = this.pageIds.get(k);
@@ -1243,15 +1241,19 @@ export class WorkbenchService implements Workbenches {
     return { info, loaded: false, unloaded };
   }
 
-  /** Lets go of a loaded instance — its tree, and with it its subscriptions — and a pending reload. */
+  /**
+   * Lets go of a loaded instance — its tree, subscriptions, and live Page binding — and a pending
+   * reload.
+   */
   private unload(k: string): boolean {
     const t = this.pending.get(k);
     if (t) clearTimeout(t);
     this.pending.delete(k);
+    this.pageIds.delete(k);
     const loaded = this.loaded.get(k);
     if (!loaded) return false;
-    loaded.tree?.dispose();
     this.loaded.delete(k);
+    loaded.tree?.dispose();
     return true;
   }
 
@@ -1727,9 +1729,7 @@ export class WorkbenchService implements Workbenches {
 
   /** Drops a workbench's instance and tells the Project's users it is gone. */
   private forget(projectId: string, agentId: string, workbenchId: string): void {
-    const k = key(projectId, agentId, workbenchId);
-    this.unload(k);
-    this.pageIds.delete(k);
+    this.unload(key(projectId, agentId, workbenchId));
     this.publish(projectId, { type: "workbench_removed", projectId, agentId, workbenchId });
   }
 

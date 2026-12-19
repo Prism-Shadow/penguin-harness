@@ -77,10 +77,11 @@ export abstract class WorkbenchHost {
    * module `ctx.pageId` during `create()`. Formatted as `page-YYYY-MM-DD-<14-char Base58>`
    * (local calendar date plus a server-scoped suffix durably reserved in `web.db` so IDs are
    * never recycled). Reserved when the workbench boots and published to `WorkbenchInfo.pageId`
-   * only after the first successful boot; never-booted descriptors and failed initial boots hold
-   * no published binding. Retained in-process across queries, reloads, and disable/re-enable
-   * cycles (even while disabled); uninstall, observed folder removal, Agent release, or server
-   * restart drops the binding so the next boot reserves a fresh ID.
+   * only after a boot succeeds; disabled or never-booted descriptors and failed initial boots
+   * hold no published binding. Retained in-process across queries and reloads while live;
+   * disable (its own switch or the Agent-wide switch), uninstall, observed folder removal,
+   * Agent release, or server restart drops the binding so the next successful boot reserves a
+   * fresh ID.
    */
   abstract readonly pageId: string;
   /**
@@ -165,10 +166,9 @@ export abstract class Workbenches {
    * Lists every workbench of the Agent, loading enabled workbenches that are stale.
    *
    * Enabled workbenches boot as live Pages and publish a server-allocated `pageId` after their
-   * first successful load. Disabled workbenches are returned as folder descriptors without
-   * booting or reserving a `pageId` (previously booted ones keep their in-process `pageId`
-   * while disabled). Observed missing folders drop their live instances and cached `pageId`
-   * bindings.
+   * load succeeds. Disabled workbenches are unloaded if live and returned as folder descriptors
+   * without booting, reserving, or carrying a `pageId`. Observed missing folders drop their live
+   * instances and cached `pageId` bindings.
    */
   abstract list(projectId: string, agentId: string): Promise<WorkbenchInfo[]>;
   /**
@@ -176,9 +176,9 @@ export abstract class Workbenches {
    *
    * Only this workbench is read or loaded, so opening one page does not wait for the Agent's
    * others. Like {@link list}, booting an enabled workbench publishes a server-allocated `pageId`
-   * after its first successful load, while a disabled workbench is returned as a descriptor
-   * without reserving a `pageId` (retaining any in-process `pageId` from an earlier boot); an
-   * absent folder drops any live instance and cached `pageId` binding.
+   * after its load succeeds, while a disabled workbench is unloaded if live and returned as a
+   * descriptor without reserving or carrying a `pageId`; an absent folder drops any live instance
+   * and cached `pageId` binding.
    */
   abstract one(
     projectId: string,
@@ -193,8 +193,8 @@ export abstract class Workbenches {
    * Performs no migration, watching, or compilation, and throws 404 `WorkbenchNotFound` for an
    * unknown or unloadable folder. Used by the auth-less install-manifest gate so anonymous
    * requests inspect `package.json` without running the boot lifecycle. Includes `pageId` only
-   * when this process already holds a published binding from an earlier boot; never-booted
-   * descriptors omit `pageId`.
+   * while this process holds a live Page binding; disabled and never-booted descriptors omit
+   * `pageId`.
    */
   abstract describe(
     projectId: string,
@@ -218,9 +218,9 @@ export abstract class Workbenches {
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo>;
   /**
-   * Sets one workbench's own switch. Off unloads it at once (its subscriptions end with its
-   * tree); on loads it, unless the Agent-wide switch is off. The Project's users hear
-   * `workbench_updated`.
+   * Sets one workbench's own switch. Off unloads it at once (its subscriptions and live Page
+   * binding end with its tree); on loads it, unless the Agent-wide switch is off. The Project's
+   * users hear `workbench_updated`.
    */
   abstract setEnabled(
     projectId: string,
@@ -231,8 +231,9 @@ export abstract class Workbenches {
   ): Promise<WorkbenchInfo>;
   /**
    * Sets the Agent-wide switch, leaving each workbench's own as it is: off unloads every
-   * workbench of the Agent at once, on loads the ones whose own switch is on. Answers the
-   * listing after the change; each workbench is announced as `workbench_updated`.
+   * workbench of the Agent at once (ending their live Page bindings), on loads the ones whose
+   * own switch is on. Answers the listing after the change; each workbench is announced as
+   * `workbench_updated`.
    */
   abstract setAgentEnabled(
     projectId: string,
