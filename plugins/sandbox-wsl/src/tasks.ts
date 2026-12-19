@@ -24,7 +24,7 @@ import {
 import type { HostFacts, WslState } from "./host.js";
 import { wslArgs } from "./launch.js";
 import type { LaunchJob } from "./launch.js";
-import { bwrapArgs, chdirRoots, linuxProgram, toLinuxPath } from "./profile.js";
+import { bwrapArgs, chdirRoots, mapGuestCommand, toLinuxPath } from "./profile.js";
 
 /** The Linux the distro is built from. */
 export type BaseImage = "ubuntu" | "alpine";
@@ -77,8 +77,9 @@ export function wslSettingsOf(doc: Record<string, unknown>): WslSettings {
 
 /**
  * The launcher job for one command under one policy — what the provider and the check share.
- * The host's own runtime running a script file (a hook script, an MCP Server started that way)
- * is refused: the script and the host paths it is handed do not exist in the distro.
+ * Host scripts and Windows paths outside the sandbox's mounted roots (such as hook scripts or
+ * plugin MCP Servers under `.penguin/data/plugins/`) are refused by name; Windows paths inside
+ * the mounted roots are translated to their Linux spelling so distro programs can resolve them.
  */
 export function launchJob(
   argv: readonly string[],
@@ -87,25 +88,20 @@ export function launchJob(
   state: WslState,
   hostRuntime: string = process.execPath,
 ): LaunchJob {
-  const script = argv[0] === hostRuntime ? argv[1] : undefined;
-  if (script !== undefined && !script.startsWith("-")) {
-    throw new Error(
-      `penguin-wsl cannot run ${script} inside the sandbox distro: it is a script on the Windows host, and neither its path nor the host paths it is given exist there. Hook scripts and MCP Servers started with the harness's own runtime need a full-access Session on this backend.`,
-    );
-  }
   const host = {
     distro: state.distro,
     exposeWindowsDrives: settings.exposeWindowsDrives,
     drives: localDrives(),
     kind: pathKind,
   };
+  const command = mapGuestCommand(argv, policy, host, hostRuntime);
   return {
     wsl: wslExe(),
     distro: state.distro,
     user: state.user,
     bwrap: bwrapArgs(policy, host),
     chdirRoots: chdirRoots(policy, host),
-    command: [linuxProgram(argv[0] ?? "bash", hostRuntime), ...argv.slice(1)],
+    command,
   };
 }
 
