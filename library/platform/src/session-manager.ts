@@ -79,6 +79,7 @@ import {
   normalizeSessionSource,
   parseInPlaceModelSwitch,
   parseUserSteeringText,
+  serverShutdownAbortReason,
   tracesDir,
   updatedModel,
   userText,
@@ -452,7 +453,8 @@ export interface UsageRecorderLike {
 }
 
 export interface SessionManagerDeps {
-  traces?: Pick<Traces, "ownedSubagents"> & Partial<Pick<Traces, "readMessagesPage">>;
+  traces?: Pick<Traces, "ownedSubagents"> &
+    Partial<Pick<Traces, "readMessagesPage" | "unsettledSubagents" | "sealInterruptedTasks">>;
   access?: Pick<Access, "canAccess">;
   /** Read a child origin from its actual registered Trace when this process has not seen it. */
   recordedChild?: (row: SessionRow) => Promise<boolean>;
@@ -2670,7 +2672,7 @@ export class SessionManager {
    * their rounds stop at once, or they go on sending requests while it settles. Resolves
    * once the drive and the children's cancellation writes are done.
    */
-  private disposeRemoved(entry: RuntimeEntry): Promise<void> {
+  private disposeRemoved(entry: RuntimeEntry, reason?: unknown): Promise<void> {
     const runtimes = [entry.session, ...(entry.retired?.keys() ?? [])];
     const pending: Promise<void>[] = [];
     for (const runtime of runtimes) {
@@ -2679,7 +2681,9 @@ export class SessionManager {
         pending.push(cleanup);
         continue;
       }
-      pending.push(...this.endRuntime(runtime, runtime === entry.session ? entry.running : null));
+      pending.push(
+        ...this.endRuntime(runtime, runtime === entry.session ? entry.running : null, reason),
+      );
     }
     return Promise.allSettled(pending).then((results) => {
       for (const [childSessionId, state] of [...this.hostedChildren]) {
@@ -2701,10 +2705,14 @@ export class SessionManager {
    * server processes, the sandbox helper, background processes) is disposed once `drive`, an
    * in-flight run of it, settles. Returns the pending work, one Promise per step.
    */
-  private endRuntime(runtime: RuntimeSession, drive: Promise<void> | null): Promise<void>[] {
+  private endRuntime(
+    runtime: RuntimeSession,
+    drive: Promise<void> | null,
+    reason?: unknown,
+  ): Promise<void>[] {
     const pending: Promise<void>[] = [];
     if (runtime.disposeSubagents) {
-      pending.push(runtime.disposeSubagents());
+      pending.push(runtime.disposeSubagents(reason));
     } else {
       for (const child of runtime.listBackgroundSubagents?.() ?? []) {
         runtime.abortBackgroundSubagentRun?.(child.sessionId);
@@ -2843,14 +2851,18 @@ export class SessionManager {
     const pending = this.releasedFor(() => true);
     for (const entry of this.entries.values()) {
       entry.approvals.denyAll();
-      entry.abort?.abort();
+      // Every run stopped here stops for the shutdown, and its Trace says so
+      // (`server_shutdown`). The children go first: a foreground child's call would
+      // otherwise end it as the parent's abort lands, before the shutdown reason reaches it.
+      const reason = serverShutdownAbortReason();
       // Suspend means the environment too: dispose kills the Session's remaining
       // background processes (a dev server the conversation started, etc.). Without
       // this, a hot swap orphans them — the OS process keeps running while the next
       // App's freshly resumed Session starts with an empty process list, so the stop
       // control has gone blind. Sequenced after the in-flight drive settles, the same
       // ordering disposeRemoved uses.
-      pending.push(this.disposeRemoved(entry));
+      pending.push(this.disposeRemoved(entry, reason));
+      entry.abort?.abort(reason);
     }
     this.entries.clear();
     if (pending.length === 0) return;
@@ -3082,6 +3094,15 @@ export class SessionManager {
     // A switch first loads the Session the ordinary way; only a Session the ordinary load
     // refuses is loaded for the switch alone, and stays stranded on its model until it moves.
     const switchTo = loadOpts?.switchTo;
+    // A Task a process exit left open in this Session's Trace, or in a child's, is closed before
+    // the runtime resumes on it: the Trace then says the Task ended, so its running state, its
+    // transcript and a recovered report all read it as interrupted (TraceService
+    // .sealInterruptedTasks). Best-effort: a Trace that cannot be written still loads.
+    await this.deps.traces?.sealInterruptedTasks?.(row).catch((err: unknown) => {
+      this.log(
+        `[session] open Tasks of ${row.sessionId} not closed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
     let session: RuntimeSession;
     let refusal: HttpError | undefined;
     try {
@@ -3165,7 +3186,59 @@ export class SessionManager {
     this.entries.set(currentId, entry);
     this.registerNoticeListener(currentId, session);
     if (discardedBackgroundTasks !== undefined) this.publishBackgroundTasks(currentId);
+    await this.recoverSubagentReports(entry, {
+      projectId: row.projectId,
+      agentId: row.agentId,
+      sessionId: currentId,
+      createdAt: current.createdAt,
+    });
     return entry;
+  }
+
+  /**
+   * Recovers the completion reports a freshly loaded runtime's background subagents owed it.
+   * A report lives in runtime memory until it is delivered (and so written to the Trace): a
+   * restart, or a runtime replaced while its queue was not yet drained, loses it, and the
+   * parent would wait forever for a child that is no longer running. The parent's Trace says
+   * which children it still believes running (TraceService.unsettledSubagents); the ones not
+   * running anywhere in this process report how their last round ended by their own Traces,
+   * through the ordinary notice queue. Delivery writes the notice, so a later load finds
+   * nothing owed; a restart before delivery recomputes the same reports.
+   */
+  private async recoverSubagentReports(
+    entry: RuntimeEntry,
+    parent: { projectId: string; agentId: string; sessionId: string; createdAt: string },
+  ): Promise<void> {
+    if (!entry.session.recoverBackgroundNotices || !this.deps.traces?.unsettledSubagents) return;
+    let unsettled: Awaited<ReturnType<Traces["unsettledSubagents"]>>;
+    try {
+      unsettled = await this.deps.traces.unsettledSubagents(parent);
+    } catch (err) {
+      this.log(
+        `[background] subagent reports of ${parent.sessionId} not recovered: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return;
+    }
+    if (unsettled.length === 0) return;
+    // A child some runtime of this entry still holds — running, or settled with its report
+    // still queued there — reports the ordinary way; so does one running in its own entry.
+    const live = new Set(this.subagentsOf(entry.sessionId).map((child) => child.sessionId));
+    for (const old of entry.retired?.keys() ?? []) {
+      for (const child of old.listBackgroundSubagents?.() ?? []) live.add(child.sessionId);
+    }
+    const events = unsettled
+      .filter(
+        (child) => !live.has(child.sessionId) && this.entryStatusOf(child.sessionId) === "idle",
+      )
+      .map((child) => ({
+        kind: "subagent" as const,
+        id: child.handle,
+        label: child.prompt,
+        status: child.status,
+        detail: child.detail,
+        output: child.lastText,
+      }));
+    entry.session.recoverBackgroundNotices(events);
   }
 
   /**

@@ -1517,6 +1517,9 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const before = c.req.query("before");
     if (before !== undefined && !/^\d+\.\d+$/.test(before))
       throw badRequest("Invalid subagent cursor.");
+    // A child a process exit left mid-Task is closed first, so `running` below reads true only
+    // for a child whose Task is open in a Trace this process is writing.
+    await deps.traceService.sealInterruptedTasks(row);
     const all = (await deps.traceService.ownedSubagents(row)).reverse();
     const [beforeFile, beforeOrdinal] = (before ?? "").split(".").map(Number);
     const candidates =
@@ -1527,13 +1530,25 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
             return file! < beforeFile! || (file === beforeFile && ordinal! < beforeOrdinal!);
           });
     const page = candidates.slice(0, Number(raw));
-    const items = page.map(({ sessionId, agentId, spawnedAt, title, turnKey }) => ({
-      sessionId,
-      agentId,
-      spawnedAt,
-      title,
-      turnKey,
-    }));
+    // Each child's running state is its own Trace's (amsp taskRunState: its last task_begin
+    // has no task_end or abort behind it), the rule the Web App and the CLI read too.
+    const items = await Promise.all(
+      page.map(async ({ sessionId, agentId, spawnedAt, title, turnKey, alias }) => {
+        const state = agentId
+          ? await deps.traceService.taskRunState(row.projectId, agentId, sessionId)
+          : { running: false };
+        // `subagentId`: the exact `subagent_id` the parent's model was handed, when it was.
+        return {
+          sessionId,
+          agentId,
+          spawnedAt,
+          title,
+          turnKey,
+          ...(alias ? { subagentId: alias } : {}),
+          ...state,
+        };
+      }),
+    );
     return c.json({
       items,
       nextCursor: candidates.length > page.length ? page.at(-1)!.position : null,

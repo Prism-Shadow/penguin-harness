@@ -1489,6 +1489,9 @@ export class Agent {
         onSubagentState(listener) {
           childSession.onSubagentState(listener);
         },
+        disposeSubagents(reason) {
+          return childSession.disposeSubagents(reason);
+        },
         dispose() {
           return childSession.dispose();
         },

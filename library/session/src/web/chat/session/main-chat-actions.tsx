@@ -6,6 +6,7 @@ import {
   bucketCostUsd,
   createStreamModel,
   finalizeHistory,
+  machineForSession,
   pushMessage,
   toastApiError,
   toastFailure,
@@ -20,6 +21,7 @@ import { prepareNewChatDraft } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
 import { readStoppedMessage } from "../stopped-turn-content";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
+import { useListedSubagents } from "../use-listed-subagents";
 
 import { openPanel } from "../../dock";
 import type { useMainChatControls } from "./main-chat-controls";
@@ -125,6 +127,14 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   // price, so a promotion the models response reports for the Model comes off it here, as it
   // does on the recorded cost. A Task is priced on the model it ran on when its row names one
   // (a Session can switch models between Tasks), else on the Session's own.
+  // A chip whose child's records this page does not hold reads the server's listing instead.
+  const listedSubagents = useListedSubagents(
+    selected?.sessionId ?? null,
+    selected ? machineForSession(selected.sessionId) : null,
+    stream.model,
+    stream.version,
+    JSON.stringify([stream.taskState, stream.subagents.map((s) => [s.sessionId, s.running])]),
+  );
   const pricingOf = (ref: ModelRefDto | null) => turnPricing(models?.models, ref);
   const modelPricing = pricingOf(activeModelRef);
   const ctx: StreamRenderContext = {
@@ -154,6 +164,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     ...(selected && stream.taskState === "idle" ? { onRetry, onEditStopped } : {}),
     onShowFailure: setFailureShown,
     onOpenFile: openWorkspaceFile,
+    ...(listedSubagents ? { listedSubagents } : {}),
     onOpenSubagent: (sessionId, origin) => {
       // Chip click: the agents tab focused on that child (the focus chain ends with the
       // child's own id), with the graph pinned to this chip's Task.
