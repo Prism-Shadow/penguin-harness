@@ -12,7 +12,9 @@
  * - Given a caller that stops after the first event, the body is cancelled: the connection
  *   closes rather than being read on.
  * - Given an abort between events in one chunk, no buffered event is delivered afterwards.
- * - Given an abort after an event flushed at EOF, the next read rejects instead of completing.
+ * - Given an abort after the final event, the next read rejects instead of completing.
+ * - Given a blank line ending in CR, the reader delivers the event even if the next read fails.
+ * - Given an empty chunk between CR and LF, the pair still ends just one line.
  * - Given an abort before a buffered [DONE], the HTTP transport rejects with the abort reason
  *   rather than reporting a successful end.
  * - Given an AMSP body, an unnamed event is a record with its id, `ping` is a control frame,
@@ -111,10 +113,9 @@ describe("readSse", () => {
     }
   });
 
-  it("rejects an abort after an event flushed at EOF instead of completing", async () => {
+  it("rejects an abort after the final event instead of completing", async () => {
     const control = new AbortController();
-    const reason = new Error("Stopped at EOF");
-    // The last CR is held until EOF, in case an LF follows in another chunk.
+    const reason = new Error("Stopped after the final event");
     const events = readSse(body("data: final\r\r"), control.signal);
     try {
       expect((await events.next()).value?.data).toBe("final");
@@ -123,6 +124,18 @@ describe("readSse", () => {
     } finally {
       await events.return(undefined);
     }
+  });
+
+  it("keeps data lines together across a CRLF split by an empty chunk", async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode("data: first\r"));
+        controller.enqueue(new Uint8Array());
+        controller.enqueue(encoder.encode("\ndata: second\n\n"));
+        controller.close();
+      },
+    });
+    expect(data(await read(stream))).toEqual(["first\nsecond"]);
   });
 
   it("rejects with the body's error after the events that arrived", async () => {
@@ -163,7 +176,17 @@ describe("readSse", () => {
   });
 });
 
-describe("HTTP stream cancellation", () => {
+describe("HTTP stream completion and cancellation", () => {
+  it("finishes at a CR-terminated DONE even if the next read fails", async () => {
+    const fake = createFetchFake();
+    fake.stream("GET", "/stream", ["data: [DONE]\r\r", { fail: new TypeError("terminated") }]);
+    const transport = new HttpTransport({ baseUrl: BASE_URL, fetch: fake.fetch });
+
+    await expect(
+      transport.stream("/stream", { onRecord: () => {}, onControl: () => {} }),
+    ).resolves.toBe("done");
+  });
+
   it("rejects an abort before a buffered DONE instead of reporting success", async () => {
     const fake = createFetchFake();
     const record = taskBegin();
