@@ -50,7 +50,7 @@
  * failed, or a machine dropped out of reach. Until this server has answered at least once, the
  * card's status and "used by" are placeholders (plugin-card.tsx).
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type {
@@ -316,6 +316,38 @@ export function pluginUpdatePlan(
 const rowIdentity = (row: PluginRow) =>
   row.origin === undefined ? row.name : `${row.origin.machineId}/${row.name}`;
 
+function DeferredPluginSearch({
+  value,
+  placeholder,
+  onCommit,
+}: {
+  value: string;
+  placeholder: string;
+  onCommit: (next: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [prevValue, setPrevValue] = useState(value);
+  const [isPending, startSearchTransition] = useTransition();
+  if (value !== prevValue) {
+    setPrevValue(value);
+    if (!isPending) setDraft(value);
+  }
+  return (
+    <SearchInput
+      size="sm"
+      className="min-w-0 flex-1 sm:basis-56"
+      value={draft}
+      placeholder={placeholder}
+      aria-label={placeholder}
+      onValueChange={(next) => {
+        setDraft(next);
+        startSearchTransition(() => onCommit(next));
+      }}
+    />
+  );
+}
+
+/** The market page: tabs, filter bar, plugin list/grid, dialogs. */
 export function PluginsPage() {
   useDocumentTitle(S.nav.plugins);
   const navigate = useNavigate();
@@ -1910,13 +1942,10 @@ export function PluginsPage() {
           {/* The bar: search and layout toggle first, then how the results are grouped and sorted;
               on a phone the grouping and sort selects wrap to a full line underneath. */}
           <div className="flex flex-wrap items-center gap-2">
-            <SearchInput
-              size="sm"
-              className="min-w-0 flex-1 sm:basis-56"
+            <DeferredPluginSearch
               value={query}
               placeholder={S.plugins.searchPlaceholder}
-              aria-label={S.plugins.searchPlaceholder}
-              onValueChange={setQuery}
+              onCommit={setQuery}
             />
             <ToggleGroup
               className="shrink-0"

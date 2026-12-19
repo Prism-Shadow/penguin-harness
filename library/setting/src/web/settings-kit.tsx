@@ -31,13 +31,15 @@ import {
   useLayoutEffect,
   useReducer,
   useRef,
+  useState,
   useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { hasEscLayers } from "@prismshadow/penguin-ui";
-import { fadeIn, fadeOut, observeFillFade } from "./lib/swap-fade";
+import { hasNativeResizeObserver, useDeferredAction } from "@prismshadow/penguin-web/internal";
+import { fadeIn, fadeOut, observeFillFade, warmSwapTokens } from "./lib/swap-fade";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -514,6 +516,15 @@ export function PagedDialog<K extends string>({
   children: ReactNode;
 }) {
   const showGroupHeadings = groups.length > 1;
+  const pageDeferred = useDeferredAction();
+  const [pendingKey, setPendingKey] = useState<K | null>(null);
+  const railActive = pageDeferred.isPending && pendingKey !== null ? pendingKey : active;
+  useEffect(() => {
+    if (!open) {
+      pageDeferred.cancel();
+      setPendingKey(null);
+    }
+  }, [open, pageDeferred.cancel]);
   const railRef = useRef<HTMLElement | null>(null);
   const railCleanupRef = useRef<(() => void) | null>(null);
   const openRef = useRef(open);
@@ -560,6 +571,11 @@ export function PagedDialog<K extends string>({
     },
     [],
   );
+  useEffect(() => {
+    if (!open || typeof requestAnimationFrame !== "function") return;
+    const frame = requestAnimationFrame(warmSwapTokens);
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // DESIGN.md §Motion, presence: a page switch is a fade-through. The rail marks the new page at
@@ -574,7 +590,8 @@ export function PagedDialog<K extends string>({
     shown.current = { key: active, body: children };
   }
   const page = shown.current.key;
-  const switching = page !== active;
+  const targetKey = railActive;
+  const switching = page !== targetKey;
   const leaving = useRef<Animation[]>([]);
   useLayoutEffect(() => {
     const actionsRow = actionsRowRef.current;
@@ -599,7 +616,7 @@ export function PagedDialog<K extends string>({
     let current = true;
     const release = () => {
       if (!current) return;
-      released.current = active;
+      released.current = targetKey;
       redraw();
     };
     if (next.length === 0) release();
@@ -607,7 +624,7 @@ export function PagedDialog<K extends string>({
     return () => {
       current = false;
     };
-  }, [switching, active]);
+  }, [switching, targetKey]);
 
   const pageItem = groups.flatMap((g) => g.items).find((item) => item.key === page);
   const pageLabel = pageItem?.label ?? title;
@@ -620,7 +637,7 @@ export function PagedDialog<K extends string>({
     revealRailRef.current = null;
     railRef.current = rail;
     if (!rail || !openRef.current) return;
-    let expectedLeft = rail.scrollLeft;
+    let expectedLeft = 0;
     let userScrolled = false;
     let resizeObserver: ResizeObserver | null = null;
     let mutationObserver: MutationObserver | null = null;
@@ -668,18 +685,30 @@ export function PagedDialog<K extends string>({
       const selected = rail.querySelector<HTMLElement>('[aria-current="page"]');
       if (selected) resizeObserver.observe(selected);
     };
+    const hasNativeRO = hasNativeResizeObserver();
+    let revealFrame = 0;
+    const scheduleReveal = () => {
+      if (!hasNativeRO) {
+        reveal();
+        return;
+      }
+      if (revealFrame) cancelAnimationFrame(revealFrame);
+      revealFrame = requestAnimationFrame(() => {
+        revealFrame = 0;
+        if (rail.isConnected) reveal();
+      });
+    };
     revealRailRef.current = () => {
       userScrolled = false;
-      reveal();
+      scheduleReveal();
     };
-    const hasNativeRO =
-      typeof ResizeObserver !== "undefined" && String(ResizeObserver).includes("[native code]");
     if (typeof ResizeObserver !== "undefined") {
       resizeObserver = new ResizeObserver(reveal);
       observeTargets();
     }
     if (!hasNativeRO) reveal();
     railCleanupRef.current = () => {
+      if (revealFrame) cancelAnimationFrame(revealFrame);
       rail.removeEventListener("scroll", onScroll);
       resizeObserver?.disconnect();
       mutationObserver?.disconnect();
@@ -786,8 +815,14 @@ export function PagedDialog<K extends string>({
                   <RailEntry
                     key={item.key}
                     item={item}
-                    active={item.key === active}
-                    onSelect={() => onSelect(item.key)}
+                    active={item.key === railActive}
+                    onSelect={() => {
+                      if (item.key === railActive) return;
+                      setPendingKey(item.key);
+                      pageDeferred.schedule(() => {
+                        onSelect(item.key);
+                      });
+                    }}
                   />
                 ))}
               </div>

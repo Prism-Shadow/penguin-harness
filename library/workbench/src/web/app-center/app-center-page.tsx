@@ -54,7 +54,7 @@
  * one, that button moves to the header. The system apps show even when the server's list cannot
  * be read, since the App Center is the way to their pages.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
@@ -470,21 +470,23 @@ export function AppCenterPage() {
   };
   /** Opens an app in its window, or a system app that has none as its page. */
   const launch = (app: GridApp) => {
-    record(app.id);
     const isWindow = opensInWindow(app);
-    if (
-      workspace?.openFromAppCenter({
-        id: "app:" + app.id,
-        kind: isWindow ? "window" : "system",
-        title: titleOf(app.shortcut),
-        path: isWindow ? appWindowPath(app.id) : app.shortcut.path,
-      })
-    ) {
-      if (isWindow && projectId) launchApp({ key: app.id, projectId, shortcut: app.shortcut });
-      return;
-    }
-    if (isWindow) openWindow(app);
-    else void navigate(app.shortcut.path);
+    startTransition(() => {
+      record(app.id);
+      if (
+        workspace?.openFromAppCenter({
+          id: "app:" + app.id,
+          kind: isWindow ? "window" : "system",
+          title: titleOf(app.shortcut),
+          path: isWindow ? appWindowPath(app.id) : app.shortcut.path,
+        })
+      ) {
+        if (isWindow && projectId) launchApp({ key: app.id, projectId, shortcut: app.shortcut });
+        return;
+      }
+      if (isWindow) openWindow(app);
+      else void navigate(app.shortcut.path);
+    });
   };
 
   const actions: GridActions | null =

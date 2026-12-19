@@ -5,6 +5,7 @@ import {
   S,
   machineForSession,
   sessionAppPair,
+  useDeferredAction,
   useDocumentTitle,
   useMachineModels,
   usePageWorkspace,
@@ -61,10 +62,16 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
    * Windows separators). Stable on purpose: every link rendered in the transcript reads it
    * through context, so a fresh function per render would re-render them all on every frame.
    */
-  const openWorkspaceFile = useCallback((path: string) => {
-    openPanel("workspace");
-    setFileOpenRequest({ path });
-  }, []);
+  const { schedule: scheduleFileOpen, cancel: cancelFileOpen } = useDeferredAction();
+  const openWorkspaceFile = useCallback(
+    (path: string) => {
+      scheduleFileOpen(() => {
+        openPanel("workspace");
+        setFileOpenRequest({ path });
+      });
+    },
+    [scheduleFileOpen],
+  );
   /** Memory tab: land on this memory's detail (a card row), or the list (null target). */
   const [memoryRequest, setMemoryRequest] = useState<{
     target: MemoryLocateTarget | null;
@@ -83,11 +90,12 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     anchorSessionId: string;
   } | null>(null);
   useEffect(() => {
+    cancelFileOpen();
     setFileOpenRequest(null);
     setMemoryRequest(null);
     setSubagentFocus(null);
     setSubagentTaskScope(null);
-  }, [routeSessionId]);
+  }, [routeSessionId, cancelFileOpen]);
   // A command also resets when its panel's TAB closes: the tab body unmounts with the tab,
   // so a re-added tab is a fresh mount that would otherwise replay the stale command —
   // reopening the Workspace would re-locate a long-clicked file, and reopening the agents

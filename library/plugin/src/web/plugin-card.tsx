@@ -132,6 +132,7 @@ import {
   useLocale,
   agentDisplayName,
   toastApiError,
+  useDeferredAction,
   DEFAULT_AGENT_ID,
 } from "@prismshadow/penguin-web/internal";
 import { packageUpdate } from "./plugin-package-update";
@@ -506,8 +507,26 @@ export function PluginCard(props: PluginCardProps) {
   const sharedId = useId();
   const plugin = row.library;
   const [ownDetailOpen, setOwnDetailOpen] = useState(false);
-  const detailOpen = props.detailOpen ?? ownDetailOpen;
+  const [closingDetail, setClosingDetail] = useState(false);
+  const { schedule: scheduleDetailClose, cancel: cancelDetailClose } = useDeferredAction();
+  const onDetailOpenChangeRef = useRef(props.onDetailOpenChange);
+  onDetailOpenChangeRef.current = props.onDetailOpenChange;
+  if (props.detailOpen !== true && closingDetail) setClosingDetail(false);
+  useEffect(() => {
+    if (props.detailOpen !== true) cancelDetailClose();
+  }, [props.detailOpen, cancelDetailClose]);
+  const detailOpen = (props.detailOpen ?? ownDetailOpen) && !closingDetail;
   const setDetailOpen = (open: boolean) => {
+    if (!open && props.onDetailOpenChange !== undefined) {
+      setClosingDetail(true);
+      scheduleDetailClose(() => {
+        onDetailOpenChangeRef.current?.(false);
+      });
+      if (props.detailOpen === undefined) setOwnDetailOpen(false);
+      return;
+    }
+    cancelDetailClose();
+    if (open && closingDetail) setClosingDetail(false);
     if (props.onDetailOpenChange !== undefined) props.onDetailOpenChange(open);
     if (props.detailOpen === undefined) setOwnDetailOpen(open);
   };

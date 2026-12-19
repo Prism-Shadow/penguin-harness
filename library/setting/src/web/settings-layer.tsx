@@ -4,7 +4,7 @@
  * page — on the page the request names, else the viewer's first.
  */
 import { useEffect, useState } from "react";
-import { onSettingsRequest } from "@prismshadow/penguin-web/internal";
+import { onSettingsRequest, useDeferredAction } from "@prismshadow/penguin-web/internal";
 import type { SettingsSectionKey } from "@prismshadow/penguin-web/internal";
 import { SettingsDialog } from "./settings-dialog";
 
@@ -12,18 +12,24 @@ export function SettingsLayer() {
   const [open, setOpen] = useState(false);
   /** The page the last request asked for; undefined = the viewer's first. */
   const [section, setSection] = useState<SettingsSectionKey | undefined>(undefined);
+  const { schedule, cancel } = useDeferredAction();
   useEffect(
     () =>
       onSettingsRequest((request) => {
-        setSection(request.section);
-        setOpen(true);
+        schedule(() => {
+          setSection(request.section);
+          setOpen(true);
+        });
       }),
-    [],
+    [schedule],
   );
   return (
     <SettingsDialog
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={() => {
+        cancel();
+        setOpen(false);
+      }}
       {...(section !== undefined ? { section } : {})}
     />
   );

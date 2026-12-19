@@ -1,3 +1,4 @@
+import type { MouseEvent as ReactMouseEvent } from "react";
 import { Link } from "react-router";
 import { ChevronsUpDownIcon } from "kubai-icons-react/line";
 import {
@@ -16,6 +17,7 @@ import { S } from "../../lib/strings";
 import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
 
 import { APP_CENTER_PATH } from "../../lib/app-center-path";
+import { isPlainClick } from "../../lib/shortcuts/plain-click";
 import { pageTitle } from "../index";
 import { UserMenu } from "./user-menu";
 import { isCurrentPath } from "./router-link";
@@ -61,6 +63,8 @@ export function createMainSidebarNavigation(
     notes,
     navPages,
     onNavigate,
+    pendingNavPath,
+    openNavPath,
   } = scope;
 
   /** The pages each entry carries below it (lib/nav-pages.ts), by the entry's key. */
@@ -127,14 +131,24 @@ export function createMainSidebarNavigation(
     }
     const note = currentMode < 0 ? (notes.get(key) ?? null) : null;
     const active =
-      to === APP_CENTER_PATH
-        ? !appRowLit && (isCurrentPath(to, location.pathname) || onSystemApp)
-        : isCurrentPath(to, location.pathname);
+      pendingNavPath !== null
+        ? pendingNavPath === to
+        : to === APP_CENTER_PATH
+          ? !appRowLit && (isCurrentPath(to, location.pathname) || onSystemApp)
+          : isCurrentPath(to, location.pathname);
+    const handleNavClick = (e: ReactMouseEvent<HTMLElement>) => {
+      if (!e.defaultPrevented && isPlainClick(e) && to !== location.pathname) {
+        e.preventDefault();
+        openNavPath(to);
+      }
+      // Closes the mobile drawer; the deferred navigation must not skip it.
+      onNavigate?.();
+    };
     const button = (
       <SidebarMenuButton
         isActive={active}
         render={<Link to={to} aria-current={active ? "page" : undefined} />}
-        onClick={() => onNavigate?.()}
+        onClick={handleNavClick}
         {...(note !== null ? { "aria-label": `${label} · ${note}` } : {})}
       />
     );
@@ -156,7 +170,7 @@ export function createMainSidebarNavigation(
           <SidebarMenuButton
             isActive={active}
             render={<Link to={to} aria-current={active ? "page" : undefined} />}
-            onClick={() => onNavigate?.()}
+            onClick={handleNavClick}
           >
             {content}
           </SidebarMenuButton>

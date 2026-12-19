@@ -17,6 +17,7 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
   const {
     locale,
     activeSessionId,
+    displayedActiveSessionId,
     sessionSeen,
     pinnedSessions,
     dragSession,
@@ -145,10 +146,10 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
                 layoutDependency={layoutDependency}
                 {...(scope.onNavigate ? { onNavigate: scope.onNavigate } : {})}
                 s={s}
-                active={s.sessionId === activeSessionId}
+                active={s.sessionId === displayedActiveSessionId}
                 // Busy / settled / read / never-ran, decided in one place (session-activity.ts) so
                 // the whole transition sequence is testable without a DOM.
-                activity={sessionRowActivity(s, sessionSeen, activeSessionId)}
+                activity={sessionRowActivity(s, sessionSeen, displayedActiveSessionId)}
                 background={sessionBackgroundTasks(s)}
                 pinned={pinnedSessions.has(s.sessionId)}
                 // Last ACTIVITY, not creation: the server stamps lastActiveAt when a run
