@@ -36,6 +36,8 @@ import {
 } from "@prismshadow/amsp/markers";
 import type {
   AmspRecord,
+  HookDecision,
+  HookPayload,
   SessionMetaMessage,
   SessionMetaPayload,
   StopReason,
@@ -693,18 +695,21 @@ export class Session {
     return { ...meta, payload: { ...meta.payload, system_prompt: nextPrompt } };
   }
 
+  private async ensureInitialContextPrepared(): Promise<void> {
+    if (this.contextPrepared) return;
+    this.contextPrepared = true;
+    if (!this.metaWritten && this.eventRunner) {
+      this.meta = await this.prepareContextMeta(this.meta, this.sessionStartSource);
+    }
+  }
+
   /**
    * Fires SessionStart once for this Session (idempotent). Called by Agent on open/resume
    * and lazily on the first `run` for directly constructed SDK Sessions.
    */
   async startSession(signal?: AbortSignal): Promise<void> {
     if (this.sessionStarted) return;
-    if (!this.contextPrepared) {
-      this.contextPrepared = true;
-      if (!this.metaWritten && this.eventRunner) {
-        this.meta = await this.prepareContextMeta(this.meta, this.sessionStartSource);
-      }
-    }
+    await this.ensureInitialContextPrepared();
     this.sessionStarted = true;
     if (!this.eventRunner) return;
     const res = await this.fireEvent("SessionStart", { source: this.sessionStartSource }, signal);
@@ -723,14 +728,7 @@ export class Session {
     data: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<SessionEventResult> {
-    return this.fireEvent(
-      name,
-      {
-        ...(this.activeTurnId !== undefined ? { turn_id: this.activeTurnId } : {}),
-        ...data,
-      },
-      signal,
-    );
+    return this.fireEvent(name, data, signal);
   }
 
   /** Prepends SessionStart/UserPromptSubmit context records ahead of legacy user-prompt hooks. */
@@ -899,17 +897,11 @@ export class Session {
     // Direct-SDK fallback: prepare a fresh context once before session_meta is written.
     // Agent-constructed sessions set contextPrepared = true (running ContextPrepare on fresh
     // contexts and skipping it on open Trace replay).
-    if (!this.contextPrepared) {
-      this.contextPrepared = true;
-      if (!this.metaWritten && this.eventRunner) {
-        this.meta = await this.prepareContextMeta(this.meta, this.sessionStartSource);
-      }
-    }
+    await this.ensureInitialContextPrepared();
 
     try {
       for (;;) {
-        const turnId = `turn-${++this.turnSeq}`;
-        this.activeTurnId = turnId;
+        this.activeTurnId = `turn-${++this.turnSeq}`;
         // The Task's pair opens ahead of everything the Task writes, behind the session_meta
         // that heads the Session's first file. Written through the Session's own sink, never the
         // engine's: a Task record must not open the file a completed compaction left pending —
@@ -922,14 +914,7 @@ export class Session {
         yield* this.sessionRecord(taskBegin());
 
         if (!continued && this.haltedByStart) {
-          const ev = hookEvent({
-            hook: "user_prompt",
-            name: "SessionStart",
-            decision: "deny",
-            ...(this.haltedByStartReason !== undefined ? { reason: this.haltedByStartReason } : {}),
-          });
-          await this.writeTrace(ev, "hook event");
-          yield ev;
+          yield* this.emitHook("user_prompt", "SessionStart", "deny", this.haltedByStartReason);
           yield* this.sessionRecord(taskEnd());
           return null;
         }
@@ -940,24 +925,12 @@ export class Session {
           if (promptText !== null) {
             const res = await this.fireEvent(
               "UserPromptSubmit",
-              {
-                prompt: promptText,
-                turn_id: turnId,
-                agent_id: this.agentId,
-                agent_type: this.agentType,
-              },
+              { prompt: promptText, agent_id: this.agentId, agent_type: this.agentType },
               opts?.signal,
             );
             if (!opts?.signal?.aborted) {
               if (res.decision === "deny" || res.continue === false) {
-                const ev = hookEvent({
-                  hook: "user_prompt",
-                  name: "UserPromptSubmit",
-                  decision: "deny",
-                  ...(res.reason !== undefined ? { reason: res.reason } : {}),
-                });
-                await this.writeTrace(ev, "hook event");
-                yield ev;
+                yield* this.emitHook("user_prompt", "UserPromptSubmit", "deny", res.reason);
                 yield* this.sessionRecord(taskEnd());
                 return null;
               }
@@ -1012,7 +985,7 @@ export class Session {
         }
         let next: string | null = null;
         if (this.stopHooks.length > 0) {
-          const tracePath = this.trace?.currentPath?.();
+          const tracePath = this.transcriptPath;
           const spawn = this.spawnSubagent;
           const outcome = await runStopHooks(
             this.stopHooks,
@@ -1023,72 +996,49 @@ export class Session {
             },
             spawn ? (request) => spawn(request, approve) : undefined,
           );
-          for (const ev of outcome.events) {
-            await this.writeTrace(ev, "hook event");
-            yield ev;
-          }
+          for (const ev of outcome.events) yield* this.sessionRecord(ev, "hook event");
           next = outcome.next;
         }
 
-        let haltedByStop = false;
         let aborted = cutoff?.kind === "abort" || opts?.signal?.aborted === true;
         const ranWork = input.length > 0 || sawRequest;
-
+        let haltedByStop = false;
         if (!aborted && cutoff === null && ranWork && this.eventRunner) {
-          const stopRes = await this.fireEvent(
+          const res = await this.fireEvent(
             "Stop",
-            {
-              last_assistant_message: lastAssistantMessage,
-              stop_hook_active: continued,
-              turn_id: turnId,
-            },
+            { last_assistant_message: lastAssistantMessage, stop_hook_active: continued },
             opts?.signal,
           );
           aborted = opts?.signal?.aborted === true;
           if (!aborted) {
-            if (stopRes.continue === false) {
+            if (res.continue === false) {
               next = null;
               haltedByStop = true;
-              const ev = hookEvent({
-                hook: "stop",
-                name: "Stop",
-                decision: "stop",
-                ...(stopRes.reason !== undefined ? { reason: stopRes.reason } : {}),
-              });
-              await this.writeTrace(ev, "hook event");
-              yield ev;
-            } else if (stopRes.decision === "deny" && next === null) {
+              yield* this.emitHook("stop", "Stop", "stop", res.reason);
+            } else if (res.decision === "deny" && next === null) {
               if (stopContinuations < this.maxStopContinuations) {
                 stopContinuations += 1;
-                const reason = stopRes.reason?.trim();
-                const extraCtx = stopRes.additionalContext?.trim();
-                const combined = [reason, extraCtx].filter(Boolean).join("\n\n");
-                next = combined || "Continue working as requested by the Stop hook.";
-                const ev = hookEvent({
-                  hook: "stop",
-                  name: "Stop",
-                  decision: "continue",
-                  ...(stopRes.reason !== undefined ? { reason: stopRes.reason } : {}),
-                });
-                await this.writeTrace(ev, "hook event");
-                yield ev;
+                const prompt = [res.reason?.trim(), res.additionalContext?.trim()]
+                  .filter(Boolean)
+                  .join("\n\n");
+                next = prompt || "Continue working as requested by the Stop hook.";
+                yield* this.emitHook("stop", "Stop", "continue", res.reason);
               } else {
-                const ev = hookEvent({
-                  hook: "stop",
-                  name: "Stop",
-                  decision: "stop",
-                  reason: `stop continuation limit reached (${this.maxStopContinuations})`,
-                });
-                await this.writeTrace(ev, "hook event");
-                yield ev;
+                yield* this.emitHook(
+                  "stop",
+                  "Stop",
+                  "stop",
+                  `stop continuation limit reached (${this.maxStopContinuations})`,
+                );
               }
             }
           }
         }
 
+        aborted = aborted || opts?.signal?.aborted === true;
         if (aborted && this.eventRunner) {
           // Observational only: never pass the already-aborted signal, never resume cancelled work.
-          await this.fireEvent("Interrupt", { turn_id: turnId });
+          await this.fireEvent("Interrupt");
         }
 
         // Reached only when the Task returned, however it ended: a throw from the Task or its
@@ -1099,7 +1049,8 @@ export class Session {
         // already aborted between Tasks, a `continue` is recorded but never run — an aborted
         // engine would only hold the injected input as carry-over and leak it into the
         // user's next message.
-        if (next === null || cutoff !== null || aborted || haltedByStop) {
+        aborted = aborted || opts?.signal?.aborted === true;
+        if (cutoff !== null || next === null || aborted) {
           if (
             !aborted &&
             cutoff === null &&
@@ -1110,7 +1061,6 @@ export class Session {
           ) {
             await this.fireEvent("AgentSettled", {
               last_assistant_message: lastAssistantMessage,
-              turn_id: turnId,
               agent_id: this.agentId,
               agent_type: this.agentType,
             });
@@ -1126,15 +1076,30 @@ export class Session {
   }
 
   /**
-   * Writes one record of the Session's own — a Task record (`task_begin` / `task_end`) or a
-   * completed switch's `session_update` — to the Trace through the Session's sink, then yields
-   * it. The Session's sink never rotates, so the record lands in the current file and never
-   * opens the one a closed context left pending. Best-effort like every Session write: the
-   * stream carries the record even when the write failed.
+   * Writes one record of the Session's own — a Task record (`task_begin` / `task_end`), a
+   * `hook` event or a completed switch's `session_update` — to the Trace through the Session's
+   * sink, then yields it. The Session's sink never rotates, so the record lands in the current
+   * file and never opens the one a closed context left pending. Best-effort like every Session
+   * write: the stream carries the record even when the write failed.
    */
-  private async *sessionRecord(msg: AmspRecord): AsyncGenerator<AmspRecord, void> {
-    await this.writeTrace(msg, (msg.payload as { type: string }).type);
+  private async *sessionRecord(
+    msg: AmspRecord,
+    label = (msg.payload as { type?: string }).type ?? msg.type,
+  ): AsyncGenerator<AmspRecord, void> {
+    await this.writeTrace(msg, label);
     yield msg;
+  }
+
+  private async *emitHook(
+    hook: HookPayload["hook"],
+    name: string,
+    decision: HookDecision,
+    reason?: string,
+  ): AsyncGenerator<AmspRecord, void> {
+    yield* this.sessionRecord(
+      hookEvent({ hook, name, decision, ...(reason !== undefined ? { reason } : {}) }),
+      "hook event",
+    );
   }
 
   /**
@@ -1928,21 +1893,11 @@ export class Session {
    */
   dispose(reason?: string): void | Promise<void> {
     if (this.sessionEnded) return this.disposePromise;
-    if (!this.eventRunner) {
-      this.sessionEnded = true;
-      return this.environment.dispose?.();
-    }
     this.sessionEnded = true;
-    const runner = this.eventRunner;
-    const tracePath = this.transcriptPath;
+    if (!this.eventRunner) return this.environment.dispose?.();
     return (this.disposePromise = (async () => {
       try {
-        await callSessionEvent(runner, "SessionEnd", {
-          session_id: this.sessionId,
-          cwd: this.workspaceDir,
-          reason: reason ?? "other",
-          ...(tracePath !== undefined ? { transcript_path: tracePath } : {}),
-        });
+        await this.fireEvent("SessionEnd", { reason: reason ?? "other" });
       } finally {
         await this.environment.dispose?.();
       }
