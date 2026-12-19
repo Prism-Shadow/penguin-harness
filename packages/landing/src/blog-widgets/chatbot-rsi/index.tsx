@@ -1,6 +1,7 @@
 import { Workflow } from "./replay";
 import { Curves } from "./curves";
 import { Dataset, Equipment, Cases, Skills, Contributions } from "./examples";
+import { Prompts } from "./prompts";
 import "./widget.css";
 
 const views: Record<string, () => React.JSX.Element> = {
@@ -12,6 +13,7 @@ const views: Record<string, () => React.JSX.Element> = {
   "rsi-skills": Skills,
   "rsi-contributions": Contributions,
   "rsi-cases": Cases,
+  "rsi-prompts": Prompts,
 };
 export function RsiFigure({ widget }: { widget: string }) {
   const View = views[widget];

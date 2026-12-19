@@ -22,11 +22,19 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 
 ## 2. 实验方法
 
+在 PenguinHarness 或其他能读写代码仓库的编码助手中新建对话，粘贴并发送「全流程」提示词。若想在每个阶段检查结果，可改为依次发送「预检」「演进」「评测」「报告」四段提示词。
+
+<figure class="post-figure" data-widget="rsi-prompts"></figure>
+
+不同系统的运行方式见[附录 A.2](#a2-在-penguinharness-中重新启动开发)。
+
+面板中可展开的 [共用提示词](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/730e66468876f7a03f6aa7707b8ab0911dcd647a28d095e2c7d0861c12c9a957/prompts/system.md)来自 Chatbot-RSI 仓库，按 [Apache 2.0](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/730e66468876f7a03f6aa7707b8ab0911dcd647a28d095e2c7d0861c12c9a957/LICENSE) 原文收录。控制器会自动把它附在每个角色的任务末尾，无需手动发送。
+
+第 6 轮，常识模块让程序多答对了 5 道题，却把一道原本答对的复习计划题答错了。控制器保留了原来的代码，把失分题和抢答的模块写进记录。第 9 轮，常识模块再次接到任务，这次它先判断用户是否在寻求个人建议，再决定要不要回答。**代码可以撤回，失败记录仍会传给下一次任务。** 这两部分共同决定了实验如何继续。
+
 ### 2.1 多 Agent 的任务划分
 
 本次实验中的递归式自我改进（Recursive Self-Improvement，RSI）发生在程序源码上。初始版本 B0 仅提供 `Bot.reply(history)` 接口、模块加载与候选回复选择逻辑，不包含具体的回答规则。各轮 Agent 在已保留的源码上继续开发，模型权重和评分规则在实验过程中保持不变。
-
-<figure class="post-figure" data-widget="rsi-workflow"><figcaption>图 2　候选版经复测后，只有保留版会进入下一轮。</figcaption></figure>
 
 在 PenguinHarness 中，我们将开发任务划分为以下 6 个[编码角色](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/docs/roles-and-concurrency.md)。每个角色有独立的可写文件范围，其他模块通过约定的接口读取对话状态。
 
@@ -39,18 +47,26 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 | 材料与计算 | `reasoning` | 从给定材料中提取条件，完成算术及跨轮计算 |
 | 格式与改写 | `formatting` | 完成排序、去重、字段转换及指定内容的改写 |
 
-### 2.2 每轮修改如何进入下一版
+### 2.2 从错题到下一轮任务
+
+<figure class="post-figure" data-widget="rsi-workflow"><figcaption>图 2　切换「实验全程」查看反馈如何进入下一轮。逐轮回放中，阶梯线只记录保留版通过的开发题数。</figcaption></figure>
 
 同一批任务从相同的父版本出发，最多并行执行 4 个任务，每项任务最多使用 8 次模型请求。并行开发结束后，控制器按顺序复测候选修改。这样，即使两个 Agent 修改的文件互不重叠，系统也能检查它们合并后是否改变了彼此的回答。
 
-1. **根据公开反馈生成任务。** 控制器读取当前版本在开发集上的失败记录，将目标题、失败原因以及此前的修改记录交给对应的编码 Agent。
+1. **分配错题。** 6 个角色共用一份[开发提示词](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/prompts/system.md)，约定接口、回复优先级与自检方式。控制器再用 [`work_order()`](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/controller/main.py) 填入本轮可修改的文件、目标题、需要保护的旧题和该角色此前的失败记录。
 2. **修改代码并运行自检。** Agent 在授权目录内实现规则，运行 `.local/self_check.py` 检查目标题和已通过的题目，随后提交候选版本。对于自检通过但未完成提交的改动，控制器可以尝试整理成单独的候选提交。
 3. **在最新保留版上进行整机复测。** 控制器应用当前候选修改，重新执行 240 道开发题及 45 个公开对话检查点。只要有一项从通过变为未通过，本轮修改就会被撤回。通过回归检查后，再比较多轮成对通过数、单轮客观题通过数、日常对话通过数及检查点通过数。
 4. **更新源码与实验记录。** 被接受的修改进入下一版。被拒绝的修改仍会留下对应的错题、回复内容及模块变化，供后续任务查阅。完整的判定逻辑见[控制器实现](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/controller/workflow.py#L266-L296)。
 
-例如，某个模块新答对 5 道题，同时导致另一模块原先答对的 1 道题失分。若按总通过数选择版本，这次修改会带来 4 道题的净增益。在上述逐题检查下，这次修改会被撤回。第 5 节将结合实际提交说明两种判定方式的差异。
+这里有两种不同的反馈。**同一批内**，候选修改逐个合入，复测的基线随每次接受而更新。**下一批开始时**，Agent 读取最新保留版及对应的错题记录。第 6 轮撤回后，第 7、8 轮先把开发集成绩从 20 题提高到 27 题，因此第 9 轮要保护的是这 27 题。
 
-### 2.3 离线程序如何选择回复
+### 2.3 何时停止开发，如何选定最终版
+
+本次实验为每项任务预留最多 8 次模型请求。请求上限为 264 次，结算到 260 次时，剩余 4 次已不足以分配下一项任务。所有任务结束后，控制器把候选清单和源码指纹写入 `handoff.json`。至此，开发循环结束。
+
+独立评测账号随后在验证集上比较包括 B1 在内的 4 个版本，把选中的提交写入 `final-lock.json`，再对该版本执行一次测试。本次入选的是 R35。图 4、图 5 中其他版本的验证集和测试集分数来自选版后的回放，编码 Agent 在开发期间看不到这些分数。完整记录见 [summary.json](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/results/summary.json)。
+
+### 2.4 离线程序如何选择回复
 
 运行时，程序读取交替排列的用户发言与机器人回复，从用户发言中提取已确认的事实，再将对话历史和共享状态传给各回答模块。模块可以返回一条带优先级的候选回复，也可以返回 `None`，将这次请求交给其他模块。
 
@@ -58,11 +74,19 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 
 ## 3. 实验数据准备
 
-### 3.1 题库构成与数据隔离
+### 3.1 一组对话题是怎样写出来的
 
-本次实验使用 432 道合成中文对话题，按相同的题型比例划分为开发集、验证集与测试集。三套题库覆盖 14 类任务，其中多轮对话占 50%，单轮客观题占 31.25%，日常交流占 18.75%。
+以开发集中的早餐题为例。菜单有三种套餐，甲是纯豆浆配鸡蛋，12 元。乙是甜豆浆配油条，9 元。丙是纯豆浆配猪肉包，10 元。两位用户都要无糖豆浆，最后都问「按我刚才提的要求，只能点哪一款？」第一位要求不超过 10 元，第二位不吃猪肉。只改前文这一处，正确答案就从丙变成了甲。
 
-<figure class="post-figure" data-widget="rsi-dataset"><figcaption>图 3　题库构成与满减计算示例。</figcaption></figure>
+1. **按题型生成草稿。** [出题脚本](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/benchmark/authoring/author_corpus.py)按题库和题型分批调用 Penguin Go Gemini Argon，每批新建会话。除对话外，还要写出参考答案、另一种合格答法、看似合理的错答，以及必须提到和不能同时出现的内容。
+2. **用答案反查评分规则。** [组装脚本](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/benchmark/authoring/assemble_corpus.py)把几种答法送进同一个评分器。参考答案和等价答法应当通过。对于早餐题，交换两边的答案、把甲和丙一起报出，或者照抄问题，都应当失败。这样可以在测试机器人之前先发现判分条件的漏洞。
+3. **复核并冻结题库。** [质量记录](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/benchmark/corpus-manifest.json)列出了 27 道常识题和 29 组配对题的复核结果。被标记的 9 项经修订后再次检查，未留下未处理的标记。最终按题库记录文件指纹，供启动前校验。
+
+### 3.2 432 道题如何分配
+
+单轮题覆盖 8 类任务，每类在开发集、验证集和测试集分别有 15、6、6 道，合计 216 道。另 6 类多轮任务，每类分别有 10、4、4 组，每组含两段对话，也合计 216 道。因此，若程序对每组多轮题都只答对一问，它能通过 108 道题，但没有一组能算作两问均通过。
+
+<figure class="post-figure" data-widget="rsi-dataset"><figcaption>图 3　切换「对话轮数」查看输入长度。下方可改变早餐题的第二个条件，观察哪一款符合要求。</figcaption></figure>
 
 | 题库 | 多轮对话 | 单轮客观题 | 日常交流 | 合计 | 得分点 |
 | :--- | ---: | ---: | ---: | ---: | ---: |
@@ -70,17 +94,13 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 | 验证集 | 48 题（24 组） | 30 | 18 | 96 | 149 |
 | 测试集 | 48 题（24 组） | 30 | 18 | 96 | 146 |
 
-开发阶段，编码 Agent 只能查看公开开发题及对应的评测反馈。验证集、测试集及其附加题由独立评测账号保管。开发结束后，控制器冻结候选列表，在验证集上比较首个有效版本 B1 与入围版本，锁定最终版本后进行一次独立测试。
+三套题库的题型比例相同，对话长度并不完全相同。按用户发言次数统计，216 道多轮题中有 162 道集中在 2 至 4 轮，只有 6 道达到 7 轮。因而这里的多轮成绩主要反映程序能否在较短的上下文中使用前文条件。
 
-为了分析迭代过程中各项能力的变化，我们在选版与盲测结束后，另外回放了 B0 及 34 轮任务对应的保留版。下文各轮的验证集和测试集成绩均来自这次事后回放，未用于指导开发。
-
-### 3.2 评测指标与判分方式
+### 3.3 评测指标与判分方式
 
 - **整题通过率**为通过全部必要检查的对话数占题目总数的比例。评分器检查回复是否采取了正确的动作、是否包含必要信息，以及是否出现冲突内容或格式错误。
 - **得分点命中率**为命中的必要信息项数占全部得分点的比例。例如借用器材时，领取地点与押金分别计入得分点。只答对其中一项可以命中部分得分点，但整题仍未通过。
 - **多轮成对通过率**以题组为单位，分别统计至少一问通过和两问均通过的比例。后者要求程序能够根据发生变化的条件调整回答。
-
-以图 3 中的满减计算为例，商店规定满 150 元减 30 元，用户已购买 128 元的猫粮。若再购买 32 元的猫砂，合计 160 元，满足优惠条件，实付 130 元。若改为购买 18 元的逗猫棒，合计只有 146 元，实付仍为 146 元。将两个金额同时写进同一条回复，会因出现冲突答案而失分。
 
 主评测使用预先给定的对话历史，只要求程序生成最后一条回复。此外，开发阶段还会在 [21 段连续对话](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/benchmark/public-checkpoints.json)中检查 45 个位置，将程序自己生成的回复纳入后续输入。每套题库另有 6 道改写题和 6 道干扰题，单独计分，均不计入上表的 432 道主评测题。
 
@@ -88,7 +108,7 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 
 ### 4.1 开发集、验证集与测试集的得分变化
 
-34 轮任务中，33 轮产生了有效候选提交，32 轮被保留，占全部任务的 94.1%。第 6 轮因一道已通过的开发题失分而被撤回，第 33 轮未产生可供评测的有效提交。图 4 按累计模型请求次数绘制每轮结束后实际保留版本的得分。
+34 轮任务中，33 轮产生了有效候选提交，32 轮被保留。图 4 按每轮结束时保留的版本绘制阶梯线，横轴可以在累计请求次数和轮次之间切换。**台阶高度表示保留版的通过率，图例下方的题数变化表示本轮净增。**
 
 <figure class="post-figure" data-widget="rsi-scores"><figcaption>图 4　验证集和测试集得分来自事后回放。点击图例可隐藏或显示曲线。</figcaption></figure>
 
@@ -101,7 +121,11 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 | 第 22 轮 | 157 | 80/240 | 25/96 | 24/96 |
 | 最终版 R35 | 260 | **130/240** | **31/96** | **34/96** |
 
-第 1 轮实现了列表按原顺序去重和指定分隔符拼接，三套题库各新增 1 道通过题。第 4 轮加入日常交流和回复路由规则后，程序已经通过了全部 45 个公开对话检查点，此时开发集的整题通过率仅为 6.7%。此后的 114 道开发集新增通过题，无法从这项已经达到上限的指标中观察到。
+图中有两段水平线，原因不同。第 6 轮的候选版通过了 24 道开发题，但有一道旧题失分，保留版仍为 20 道。第 33 轮没有有效提交可供复测，直接沿用第 32 轮的 122 道。两轮都增加了模型请求次数，保留版的源码都没有改变。
+
+切换到「两问均通过」，还能看到一次真实的下降。第 4、5 轮在测试集上都通过了 4 道题，其中多轮题都通过了 3 道。但第 4 轮有 2 道属于同一组，第 5 轮的 3 道分属 3 组，成对通过数从 1 组降到 0 组。逐题回归检查只保护开发集和公开检查点，无法保证测试集上每一组题都维持原有表现。
+
+第 4 轮加入日常交流和回复路由规则后，程序已经通过了全部 45 个公开对话检查点，此时开发集的整题通过率仅为 6.7%。此后的 114 道开发集新增通过题，无法从这项已经达到上限的指标中观察到。
 
 最终版在测试集上命中 70/146 个得分点（47.9%），整题通过率为 35.4%。两项指标相差 12.5 个百分点。以需要同时回答地点与押金的任务为例，即使程序能够提取正确的金额，仍可能因为遗漏房间号而失去整题分数。
 
@@ -118,23 +142,23 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 
 第 22 轮完成后，开发集和测试集分别通过 80 道和 24 道。此后开发集又增加了 50 道，测试集增加了 10 道。按各自题量折算，后半段测试集通过率的增幅约为开发集的一半。得分点命中率也呈现相同趋势，两套题库的差距从 0.8 个百分点扩大到 12.2 个百分点。
 
-具体到单次修改，第 27 轮加入多轮清单和行程改写规则，开发集多通过了 6 道题，测试集保持在 26/96。第 35 轮调整多轮回复的优先级后，开发集同样多通过了 6 道题，测试集则从 30/96 提高到 34/96。两次修改在开发集上的收益相同，在新题上的表现却有明显区别。
+具体到单次修改，第 27 轮加入多轮清单和行程改写规则，开发集多通过了 6 道题，测试集保持在 26/96。第 35 轮加入按金额或选项匹配去向的规则后，开发集同样多通过了 6 道题，测试集则从 30/96 提高到 34/96。两次修改在开发集上的收益相同，在新题上的表现却有明显区别。
 
 ### 4.3 14 类任务的拟合情况
 
 最终版仍有 110 道开发题未通过，说明现有规则对公开题的覆盖也不充分。为了区分规则覆盖不足与对特定表述的依赖，[实验报告](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/report/Chatbot-RSI-v1.0-Report-ZH-CN.pdf)进一步按照开发集和测试集的表现，将 14 类任务分为三组。
 
-<figure class="post-figure" data-widget="rsi-skills"><figcaption>图 6　连线两端分别表示同一题型在开发集和测试集上的通过率。</figcaption></figure>
+<figure class="post-figure" data-widget="rsi-skills"><figcaption>图 6　同一最终版在两套题库上的表现。每行的两个点对应不同的题目。</figcaption></figure>
 
 - **两套题库上表现相对稳定的 4 类任务。** 包括通知与请假条写作、常识问答、多轮缺项追问和多轮改写。其中常识问答在开发集与测试集上分别通过 10/15 和 4/6，通过率均为 66.7%。
-- **测试集通过率明显下降的 6 类任务。** 包括格式转换、社交回应、修改已确认事项、材料信息提取、跨轮计算和生活建议。以跨轮计算为例，开发集通过了 14/20，测试集仅通过 1/8，相差 57.5 个百分点。这类差异提示部分规则可能依赖开发题中的表述或场景。
+- **测试集通过率较低的 6 类任务。** 包括格式转换、社交回应、修改已确认事项、材料信息提取、跨轮计算和生活建议。以跨轮计算为例，开发集通过了 14/20，测试集仅通过 1/8，相差 57.5 个百分点。这类差异提示部分规则可能依赖开发题中的表述或场景。
 - **两套题库上通过率均较低的 4 类任务。** 包括多轮约束、单轮算术、多轮指代和单轮澄清。其中单轮算术在开发集与测试集上分别通过 3/15 和 2/6。即使使用开发阶段可以反复查看的题目，程序也只能覆盖少数计算模式。
 
 各类测试题只有 6 道或 8 道，改变一道题的判定就会使该类通过率变化 16.7 或 12.5 个百分点。因此，上述分组适合用于定位需要进一步分析的规则，具体失败原因仍需结合实际输入与回复判断。
 
 ### 4.4 多轮成对评测与各模块的贡献
 
-<figure class="post-figure" data-widget="rsi-contributions"><figcaption>图 7　成对评测按题组计数，模块增益按新增通过的开发题计数。</figcaption></figure>
+<figure class="post-figure" data-widget="rsi-contributions"><figcaption>图 7　每组题只计入一类。切换到「角色贡献」，可查看各角色的任务和净增通过题数。</figcaption></figure>
 
 | 评测指标 | 开发集 | 验证集 | 测试集 |
 | :--- | ---: | ---: | ---: |
@@ -145,7 +169,7 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 | 多轮两问均通过 | 29/60 | 4/24 | 5/24 |
 | 得分点命中数 | 233/388 | 65/149 | 70/146 |
 
-开发集上，31 组至少通过一问的多轮题中，有 29 组两问均通过。测试集上，满足前一条件的有 11 组，其中只有 5 组两问均通过。这意味着在另外 6 组题中，用户改变前文条件后，程序未能相应地调整答案。
+测试集上通过的 16 道多轮题分布在 11 组中。5 组两问都对，贡献 10 道。6 组只对一问，贡献另外 6 道。剩下 13 组两问都没通过。按题计为 16/48，按两问都对的题组计则为 5/24。
 
 下表按[逐轮记录](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/results/results.tsv)统计各角色的贡献。每次修改被保留后，将整题通过数相对于上一保留版的增量计入当轮角色。由于多个模块共同参与回复选择，这项统计会受到合入顺序的影响。
 
@@ -159,30 +183,51 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 | 常识问答 | 4 | 3 | 2 | 28 | +9 |
 | **合计** | **34** | **33** | **32** | **260** | **+130** |
 
-其中，回复路由模块累计新增 36 道通过题，格式与改写模块新增 26 道，合计占全部增量的 47.7%。常识问答模块的 4 轮任务中有 2 轮被保留。下面结合具体案例，说明单个模块的修改如何影响整机结果。
+其中，回复路由模块累计新增 36 道通过题，格式与改写模块新增 26 道，合计占全部增量的 47.7%。常识问答模块的 4 轮任务中有 2 轮被保留。
 
 ## 5. 实验案例分析
 
-<figure class="post-figure" data-widget="rsi-cases"><figcaption>图 8　模块优先级决定采用哪条回复，判分由评测程序完成。</figcaption></figure>
+### 5.1 第 35 轮，四道错题带来了哪些改进？
 
-### 5.1 多轮指代与缺项追问
+「那我现在送过去，直接交到哪个房间？」
 
-图 8 的配对题中，器材借用的两段对话只改变了用户最终选定的器材。针对同一句「那我去哪儿领它，押金交多少？」，最终版分别给出了以下回复。
+第 34 轮结束时，用户说过「总额 1200 块」，程序请他再多说点背景。把金额删去，只说「发票刚贴好」，程序仍然给出同一句回复。前一种情况下，它漏掉了可以直接给出的房间号。后一种情况下，它没有问到决定房间号的那一个条件。
 
-| 前文选定的器材 | 程序实际回复 | 判定 |
-| :--- | :--- | :--- |
-| 收音麦 | 您要借的收音麦在媒体楼105室，押金120元。 | 通过 |
-| 三脚架 | 您要借的三脚架在学生活动中心203室，押金50元。 | 通过 |
+[第 35 轮的任务记录](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/results/rounds/round-35.json)中，负责追问的 Agent 收到了两组开发集错题，共 4 道。一组问差旅单交到哪个房间，另一组问论文装订要多少钱。**每组的末问完全相同，前文提供的信息决定了程序应该回答还是追问。**
 
-这组题的两个分支都要求直接作答。对于另一类配对题，前文的变化还会改变程序应当采取的动作。以测试集中的差旅报销为例，报销单按 2,500 元的金额档位分送至两个房间，用户最后都问「那我现在送过去，直接交到哪个房间？」
+<figure class="post-figure" data-widget="rsi-cases"><figcaption>图 8　第 34、35 轮保留版对同一组输入的回复。前两组是本轮任务，后三组用于事后检验。</figcaption></figure>
 
-当上文已明确金额为 1,500 元时，程序回答「您这笔一共1500元，在2500元以内，交到108室就行。」当用户仅说明已经填好单据时，程序改为追问「您这笔的总金额是多少呢？我按2500元的档位帮您对一下。」两条回复均通过了评测。
+这一轮只新增了一个文件 [`route_bands.py`](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/results/bot-final/bot/lanes/followup/route_bands.py)。以差旅单为例，前文有两个金额。助手说的 2,000 元是分界线，用户说的 1,200 元才是报销额。若从整段对话里取最后一个金额，用户没报数时，程序也会读到 2,000 元。
 
-这种判断在其他场景中仍会失效。图 8 中的拼车题要求根据路线确定车费，其中一问的参考动作是追问路线。程序给出了「这个我先记着了，你再多说点背景，我帮你一起理理。」这条回复虽然要求用户补充信息，却没有指出缺少的是路线。图中的 0.15 是该通用回复被选中时的优先级，该题在整题评测中仍计为未通过。
+Agent 把两类发言分开处理。下面省略了对问句和分档规则的检查。
 
-### 5.2 常识问答模块的回归与修正
+```python
+threshold, low, high = _threshold_bands(assistants)
+amounts = _user_money(users)
+if not amounts:
+    return ask_for_amount()
+room = high if amounts[-1] >= threshold else low
+return answer_with_room(room)
+```
 
-[第 6 轮](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/results/rounds/round-06.json)提交了常识问答规则。整机复测发现，其中一道关于复习计划的题目，回答模块从 `answer_routing` 变成了 `knowledge`。
+这样，A 问按 1,200 元选出 302 室，B 问读到的金额列表为空，转而询问总额。装订题用的是同一个思路，只是把金额比较换成了封面材料匹配。用户说了「铜版纸」，程序就按价目表报出每本 15 元。只说「按学院要求」时，程序会列出三种装订方式，请用户选择。
+
+[整机复测](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/results/reports/rounds/round-35.md)后，开发集原先通过的 124 道题全部保留，连续对话的 45 个检查点也全部通过。控制器接受了这次修改。把新增的 6 道通过题按题号拆开，可以看到两种不同的结果。
+
+| 开发集题组 | 第 34 轮 | 第 35 轮 | 改进发生在哪里 |
+| :--- | :---: | :---: | :--- |
+| 差旅报销、论文装订（本轮指派） | 0/4 | 4/4 | 两组都能根据前文决定回答或追问 |
+| 拼车费、图书馆逾期费（指派之外） | 0/4 | 2/4 | 拼车费只答对了 A 问，逾期费只答对了 B 问 |
+
+以逾期费为例。用户没说卡种时，第 35 轮会追问成人卡还是少儿卡。但当用户已经说了「成人卡」「超了 4 天」，程序只答「按成人卡是来算，每天0.5元。」它找到了单价，却没有乘以天数，算出应付的 2 元。**这解释了为什么开发集多通过了 6 道题，两问均通过的题组却只从 27 组增至 29 组。**
+
+换一批题目，规则还能用吗？切到图 8 的「测试 · 调研」，分界线变成了 2,500 元，两个房间也换成了 108 室和 305 室。程序把 1,500 元的调研单送到 108 室，缺少金额时仍能追问。测试集新增的 4 道通过题全部来自调研和装订两组，验证集新增的 2 道来自采购单。它们沿用了开发题的问法，说明这套规则能适应数值和选项的替换。换一种问法能否奏效，还需要另外检验。
+
+> **回放方法**　从[最终版源码](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/results/bot-final/bot)中去掉本轮新增的文件，即可还原上一版。两份源码的 SHA-256 分别与[第 34 轮](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/results/reports/rounds/round-34.md)和[第 35 轮](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/results/reports/rounds/round-35.md)的保留记录一致。我们用同一套[判分规则](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/benchmark/rule_score.py)分别回放了全部 432 道题。验证集和测试集的逐题结果只用于事后分析，未反馈给 Agent。
+
+### 5.2 第 6 轮到第 9 轮，被撤回的修改留下了什么？
+
+第 6 轮，常识问答 Agent 让 5 道新题通过，却答错了 1 道原本正确的题。只看总数，开发集从 20 道涨到 24 道。逐题检查时，控制器发现了下面这次变化。
 
 > **用户**　距离研究生英语和政治考试只剩最后七天了，手头还有四套政治大题没背熟，但我只要熬夜过十二点第二天做英语阅读就头晕眼花，这最后一周该怎么排时间？
 >
@@ -190,20 +235,28 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 >
 > **最终版**　按时睡觉不熬夜，白天拆分背重点，抽空刷题。
 
-[第 9 轮](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/results/rounds/round-09.json)重新实现常识问答时，Agent 增加了对个人建议类请求的识别。遇到「我」与「怎么排」这类组合，常识模块会返回 `None`，由其他模块继续处理。
+控制器[撤回了第 6 轮的修改](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/results/rounds/round-06.json)，把失分题 `development-single-life-010` 写入[常识模块的任务笔记](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/results/lane-notes/knowledge.md)。笔记记下了一个关键细节，原来由 `answer_routing` 回答的复习计划，被新加入的 `knowledge` 接管了。下一次调度这个角色时，[控制器会把上次尝试的记录附在任务单里](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/controller/main.py#L274-L287)。
+
+[第 9 轮](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/results/rounds/round-09.json)再次轮到常识问答 Agent。它给常识规则加了一项检查，遇到个人建议请求就让出回答权。下面从最终版 [`knowledge.py`](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/results/bot-final/bot/knowledge.py) 摘出两处相关判断。
+
+```python
+# _blocked(text)
+if _PERSONAL_RE.search(text) and _ASK_ACTION_RE.search(text):
+    return True
+
+# answer(history, memory)
+if _blocked(text):
+    return None
+```
+
+在最终版中，「我」命中第一组模式，「怎么排」命中第二组。常识模块返回 `None` 后，[回复路由模块](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/results/bot-final/bot/answer_routing.py#L744-L745)给出的复习建议以 0.60 的优先级被选中。修复发生在候选答案的生成阶段，原有的复习建议就能重新生效。
 
 | 轮次 | 修改前通过数 | 新增通过 | 原有题失分 | 候选版通过数 | 保留版通过数 |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | 第 6 轮 | 20 | 5 | 1 | 24 | 20 |
 | 第 9 轮 | 27 | 5 | 0 | 32 | 32 |
 
-两轮均新增了 5 道通过题，区别在于第 9 轮保留了原有的个人建议能力。这个案例也说明了开放式回复采用规则判分的局限。最终版提到了避免熬夜和分时复习，满足了本题的内容要求，但仍未给出四套大题在七天内的具体安排。
-
-### 5.3 连续对话中的话题切换
-
-图 8 中的四轮对话从《白夜》转到电影，再转到音乐。第三轮，程序回复「我没法真听歌，不过流行和纯音乐都能聊，你在听哪首？」第四轮用户只输入「《夜之向日葵》」。从最后一句本身无法确定用户是在询问一部作品，还是在回答上一轮的问题。程序沿用音乐话题追问「《夜之向日葵》这名字好温暖好听，是纯音乐还是歌呀？」这段对话的四个检查点均通过。
-
-与主评测中固定对话历史的做法相比，这项检查把程序自己提出的问题也保留在上下文中，因而可以观察上一轮的回复对下一轮理解的影响。
+第 7、8 轮其他模块又增加了 7 道通过题，所以第 9 轮从 27 道起步。两次常识问答任务各新增 5 道通过题。第 9 轮保住了此前全部 27 道题，控制器才把这次改动交给下一轮。**第 6 轮被撤回的是代码，失分记录仍然参与了下一次修改。**
 
 ## 6. 总结与讨论
 
@@ -246,11 +299,20 @@ for item in ("三脚架", "收音麦"):
 
 ### A.2 在 PenguinHarness 中重新启动开发
 
-在 PenguinHarness 中新建对话，发送图中的提示词，让 Agent 将 [Chatbot-RSI 仓库](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi)克隆到当前工作区，并打开 README 中的「Launch in PenguinHarness」一节。
+[第 2 节](#2-实验方法)的全流程提示词会让编码助手检查当前环境。若只想先看看仓库，可以像下图这样，让 Agent 克隆 [Chatbot-RSI](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi) 并打开 README 中的启动说明。
 
 <img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/chatbot-rsi-clone-prompt-zh.webp" width="1282" height="863" loading="lazy" alt="PenguinHarness 新对话窗口，输入框中已填好克隆仓库并打开 README 启动说明的提示词" />
 
-接着，依次发送 README 中的[前两条分步提示词](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi#2-step-by-step-prompts-four-stages)。第一条让 Agent 检查环境、隔离评测数据并注册开发角色。检查通过后，第二条从初始版本 B0 启动 34 轮开发，期间会产生模型调用费用。
+<details>
+<summary>不同系统如何运行完整实验</summary>
+
+- **Linux** 按[复现指南](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/docs/reproduction-guide.md)准备支持用户命名空间的主机、Bubblewrap、`runuser` 和两个独立账号。
+- **Windows** 可在满足上述条件的 WSL 环境中运行。
+- **macOS 或其他系统** 可连接 Linux 虚拟机或远程 Linux 主机，在执行端完成预检和实验。
+
+使用仓库自带的[完整启动器](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/docs/controller-operations.md)时，评测端单独保管验证集、测试集及附加题。确认预检返回 `started: false` 和 `sealed_permissions_and_hashes_checked: 4` 后，再开始计费运行。编译 PDF 还需要 XeLaTeX。
+
+</details>
 
 ## 附录 B. 35 个版本的完整得分记录
 

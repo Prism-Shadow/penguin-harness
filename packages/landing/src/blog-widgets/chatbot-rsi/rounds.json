@@ -426,6 +426,9 @@
     "points": [233, 65, 70],
     "pairs": [29, 4, 5],
     "partial": [31, 9, 11],
-    "note": ["调整多轮回复的选择优先级", "Adjust routing priorities for follow-ups"]
+    "note": [
+      "按金额或选项匹配去向，缺少金额时追问",
+      "Route by amount or option and ask for missing amounts"
+    ]
   }
 ]
