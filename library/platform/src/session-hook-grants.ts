@@ -6,43 +6,49 @@
  */
 import { createHash } from "node:crypto";
 import path from "node:path";
-import type { SessionEventConfig, SessionHookGrant } from "@prismshadow/penguin-core";
+import type {
+  AgentAssembly,
+  SessionEventConfig,
+  SessionHookGrant,
+} from "@prismshadow/penguin-core";
 
 const SERVICE_IDENTITY = "penguin-server";
 const SHA256_HEX = /^[0-9a-f]{64}$/i;
 const MAX_FIELD_LEN = 256;
 const MAX_LOG_LINES = 64;
 
-function canonicalize(value: unknown, seen = new WeakSet<object>()): unknown {
-  if (value === null || typeof value !== "object") return value;
-  if (seen.has(value)) throw new TypeError("cyclic value");
-  seen.add(value);
-  try {
-    const toJson = (value as { toJSON?: unknown }).toJSON;
-    if (typeof toJson === "function") return canonicalize(toJson.call(value), seen);
-    if (Array.isArray(value)) return value.map((item) => canonicalize(item, seen));
-    const sorted = Object.create(null) as Record<string, unknown>;
-    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
-      sorted[key] = canonicalize((value as Record<string, unknown>)[key], seen);
-    }
-    return sorted;
-  } finally {
-    seen.delete(value);
-  }
-}
+const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.length > 0;
 
-function serializeHandler(handler: unknown): string | undefined {
-  if (handler === null || typeof handler !== "object" || Array.isArray(handler)) return undefined;
-  const rec = handler as Record<string, unknown>;
-  const nonEmpty = (v: unknown): boolean => typeof v === "string" && v.length > 0;
-  if (!nonEmpty(rec.type)) return undefined;
-  if (rec.type === "command" && !nonEmpty(rec.command)) return undefined;
-  if (rec.type === "mcp_tool" && (!nonEmpty(rec.server) || !nonEmpty(rec.tool))) return undefined;
+function serializeHandler(handler: SessionHookGrant["handler"]): string | undefined {
+  if (!handler || typeof handler !== "object" || Array.isArray(handler)) return undefined;
+  const valid =
+    handler.type === "command"
+      ? nonEmpty(handler.command)
+      : handler.type === "mcp_tool" && nonEmpty(handler.server) && nonEmpty(handler.tool);
+  if (!valid) return undefined;
   try {
-    return JSON.stringify(canonicalize(rec));
+    return JSON.stringify(handler);
   } catch {
     return undefined;
   }
+}
+
+export function serverSessionHookAssembly(
+  config: SessionEventConfig | undefined,
+  clientOf: (sessionId: string) => string | null | undefined,
+  isOrg: (sessionId: string) => boolean,
+): AgentAssembly {
+  if (!config) return {};
+  return {
+    sessionEvents: ({ sessionId, source }) => {
+      if (source !== "user" && source !== "cli") return undefined;
+      const client = clientOf(sessionId);
+      if (client !== undefined && client !== null && client !== "web" && client !== "cli") {
+        return undefined;
+      }
+      return isOrg(sessionId) ? undefined : config;
+    },
+  };
 }
 
 export function createServerSessionEvents(
@@ -84,10 +90,7 @@ export function createServerSessionEvents(
         handlerJson,
         grant.digest,
       ];
-      if (
-        grant.identity !== SERVICE_IDENTITY ||
-        parts.some((v) => typeof v !== "string" || v.length === 0)
-      ) {
+      if (grant.identity !== SERVICE_IDENTITY || parts.some((v) => !nonEmpty(v))) {
         return false;
       }
       const id = createHash("sha256")

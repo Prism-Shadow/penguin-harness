@@ -1,17 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type {
-  CreateAgentOptions,
-  SessionEventConfig,
-  SessionHookGrant,
-} from "@prismshadow/penguin-core";
+import type { SessionHookGrant, SessionSource } from "@prismshadow/penguin-core";
 import {
-  SessionService,
-  type SessionServiceDeps,
-} from "@prismshadow/penguin-library-session/session-service";
-import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
-import { createServerSessionEvents } from "../src/session-hook-grants.js";
-import { createCoreSessionLoader } from "../src/session-manager.js";
-import { sessionRow } from "./fixtures/session.js";
+  createServerSessionEvents,
+  serverSessionHookAssembly,
+} from "../src/session-hook-grants.js";
 
 const ROOT = "/srv/penguin-data";
 const BASE_GRANT: SessionHookGrant = {
@@ -123,77 +115,79 @@ describe("session-hook-grants", () => {
     expect(await otherRoot.authorize(BASE_GRANT)).toBe(false);
   });
 
-  it("forwards sessionEvents only for normal CLI/Web sessions on create and resume", async () => {
-    const sessionEvents = createServerSessionEvents(ROOT, "review", () => {})!;
-    const seen: Array<SessionEventConfig | undefined> = [];
-    const probeCreateAgent = (async (opts: CreateAgentOptions) => {
-      seen.push(opts.sessionEvents);
-      throw new Error("probe");
-    }) as unknown as SessionServiceDeps["createAgent"];
+  it("serverSessionHookAssembly returns empty assembly when off", () => {
+    const off = serverSessionHookAssembly(
+      undefined,
+      () => {
+        throw new Error("should not query client");
+      },
+      () => {
+        throw new Error("should not query org");
+      },
+    );
+    expect(off).toEqual({});
+    expect("sessionEvents" in off).toBe(false);
+  });
 
-    const svc = new SessionService({
-      root: ROOT,
-      createAgent: probeCreateAgent,
-      sessions: {} as SessionServiceDeps["sessions"],
-      manager: {
-        noticeModelConfigEdit: async () => {},
-      } as unknown as SessionServiceDeps["manager"],
-      projectConfig: {} as SessionServiceDeps["projectConfig"],
-      sources: new SessionSources(),
-      traceIndex: {} as SessionServiceDeps["traceIndex"],
-      traceStore: {} as SessionServiceDeps["traceStore"],
-      sessionEvents,
-    });
+  it("serverSessionHookAssembly gates sessionEvents by source, client, and org", () => {
+    const config = createServerSessionEvents(ROOT, "review", () => {})!;
+    const clients = new Map<string, string | null>([
+      ["s-web", "web"],
+      ["s-cli", "cli"],
+      ["s-legacy", null],
+      ["s-org-client", "org"],
+      ["s-api", "api"],
+      ["s-wb", "workbench"],
+      ["s-empty", ""],
+      ["s-other", "unknown"],
+      ["s-org-web", "web"],
+      ["s-org-cli", "cli"],
+      ["s-org-legacy", null],
+    ]);
+    const orgs = new Set(["s-org-web", "s-org-cli", "s-org-legacy", "s-org-absent"]);
+    const assembly = serverSessionHookAssembly(
+      config,
+      (id) => clients.get(id),
+      (id) => orgs.has(id),
+    );
+    expect(assembly.sessionEvents).toBeTypeOf("function");
 
-    const createCases: Array<{
-      args: Partial<Parameters<SessionService["createSession"]>[0]>;
-      expected: SessionEventConfig | undefined;
-    }> = [
-      { args: {}, expected: sessionEvents },
-      { args: { client: "web" }, expected: sessionEvents },
-      { args: { client: "cli", source: "cli" }, expected: sessionEvents },
-      { args: { client: "org", source: "company" }, expected: undefined },
-      { args: { client: "api", source: "api" }, expected: undefined },
-      { args: { client: "workbench", source: "workbench" }, expected: undefined },
-      { args: { source: "schedule" }, expected: undefined },
-    ];
-    for (const { args, expected } of createCases) {
-      seen.length = 0;
-      await expect(
-        svc.createSession({
-          projectId: "p1",
-          agentId: "a1",
-          provider: "custom",
-          modelId: "m1",
-          ...args,
-        }),
-      ).rejects.toThrow("probe");
-      expect(seen).toEqual([expected]);
+    const resolve = (sessionId: string, source: SessionSource) =>
+      assembly.sessionEvents!({ sessionId, source });
+
+    // Allowed: source user/cli + client absent/null/web/cli + non-org.
+    for (const source of ["user", "cli"] as const) {
+      for (const id of ["s-absent", "s-legacy", "s-web", "s-cli"]) {
+        expect(resolve(id, source)).toBe(config);
+      }
     }
 
-    const sources = new SessionSources();
-    sources.set("s-sched", "schedule");
-    sources.set("s-sub", "subagent");
-    sources.set("s-cli", "cli");
-    const loader = createCoreSessionLoader(ROOT, sources, {
-      sessionEvents,
-      createAgent: probeCreateAgent,
-    });
-
-    const resumeCases = [
-      { row: sessionRow("s-web", { client: "web" }), expected: sessionEvents },
-      { row: sessionRow("s-cli", { client: "cli" }), expected: sessionEvents },
-      { row: sessionRow("s-legacy", { client: null }), expected: sessionEvents },
-      { row: sessionRow("s-org", { client: "org" }), expected: undefined },
-      { row: sessionRow("s-api", { client: "api" }), expected: undefined },
-      { row: sessionRow("s-wb", { client: "workbench" }), expected: undefined },
-      { row: sessionRow("s-sched", { client: "web" }), expected: undefined },
-      { row: sessionRow("s-sub", { client: "web" }), expected: undefined },
+    // Denied by source, even with allowed client and non-org.
+    const deniedSources: SessionSource[] = [
+      "api",
+      "schedule",
+      "subagent",
+      "company",
+      "workbench",
+      "page-2026-01-01-00-00-00-deadbeef",
     ];
-    for (const { row, expected } of resumeCases) {
-      seen.length = 0;
-      await expect(loader.load(row)).rejects.toThrow("probe");
-      expect(seen).toEqual([expected]);
+    for (const source of deniedSources) {
+      expect(resolve("s-web", source)).toBeUndefined();
+      expect(resolve("s-absent", source)).toBeUndefined();
+    }
+
+    // Denied by client, even with user/cli source and non-org.
+    for (const source of ["user", "cli"] as const) {
+      for (const id of ["s-org-client", "s-api", "s-wb", "s-empty", "s-other"]) {
+        expect(resolve(id, source)).toBeUndefined();
+      }
+    }
+
+    // Denied by org membership, even with user/cli source and absent/null/web/cli client.
+    for (const source of ["user", "cli"] as const) {
+      for (const id of ["s-org-absent", "s-org-legacy", "s-org-web", "s-org-cli"]) {
+        expect(resolve(id, source)).toBeUndefined();
+      }
     }
   });
 });

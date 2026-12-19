@@ -187,7 +187,8 @@ export interface CreateAgentOptions {
   /**
    * Explicit authorization and host bindings for session lifecycle / Codex-compatible hooks
    * (PRFC-0017). Absent = executable discovery stays off (legacy hooks keep working).
-   * Inherited by child Agents spawned as subagents, like host policies above.
+   * Shorthand merged into {@link assembly} at construction; inherited by child Agents spawned
+   * as subagents via `assembly`.
    */
   sessionEvents?: SessionEventConfig;
   /**
@@ -214,6 +215,14 @@ export interface CreateAgentOptions {
  * in its config; this is what the HOSTING PROCESS adds on top, for every Agent.
  */
 export interface AgentAssembly {
+  /**
+   * Resolves explicit authorization and host bindings for PRFC-0017 session event hooks
+   * when a model context is assembled. Return `undefined` to leave hooks off for this Session.
+   */
+  sessionEvents?: (ctx: {
+    sessionId: string;
+    source: SessionSource;
+  }) => SessionEventConfig | undefined;
   /**
    * Sections appended to the assembled system prompt, in order, each as `# <title>` +
    * text. Empty = the prompt is exactly the Agent's own.
@@ -301,6 +310,12 @@ export interface CreateSessionOptions {
    * resumed with `resumeSession`, never created again.
    */
   sessionId?: string;
+  /**
+   * Opts this Session out of PRFC-0017 session event hooks even when the Agent's
+   * {@link AgentAssembly.sessionEvents} would otherwise supply a config. Carried across every
+   * fresh model context assembled for this Session.
+   */
+  sessionEvents?: false;
 }
 
 export interface ResumeSessionOptions {
@@ -349,6 +364,8 @@ interface SessionSpec {
   thinkingLevel: ThinkingLevelName | null | undefined;
   subagentDepth: number;
   source: SessionSource;
+  /** When `false`, vetoes {@link AgentAssembly.sessionEvents} on every fresh context of this Session. */
+  sessionEvents?: false;
 }
 
 /**
@@ -536,15 +553,22 @@ export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent>
     init: {},
   });
   const projectConfig = await loadProjectConfig(state.root, state.projectId);
+  const staticSessionEvents = opts.sessionEvents;
+  const assembly: AgentAssembly | undefined =
+    staticSessionEvents !== undefined
+      ? {
+          ...opts.assembly,
+          sessionEvents: opts.assembly?.sessionEvents ?? (() => staticSessionEvents),
+        }
+      : opts.assembly;
   return new Agent(
     state,
     projectConfig,
     opts.proxyEnv,
     opts.controlEnv,
     opts.pathPrepend,
-    opts.sessionEvents,
     opts.confineSpawn,
-    opts.assembly,
+    assembly,
   );
 }
 
@@ -559,8 +583,6 @@ export class Agent {
     private readonly controlEnv?: (ctx: ControlEnvContext) => Record<string, string>,
     /** See {@link CreateAgentOptions.pathPrepend}; forwarded into every Session's Environment and hooks. */
     private readonly pathPrepend?: () => string[],
-    /** See {@link CreateAgentOptions.sessionEvents}; inherited by subagent child Agents. */
-    private readonly sessionEvents?: SessionEventConfig,
     /** See {@link CreateAgentOptions.confineSpawn}; evaluated per Session with that Session's coordinates. */
     private readonly confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null,
     /** See {@link CreateAgentOptions.assembly}; read at every Session creation. */
@@ -651,8 +673,11 @@ export class Agent {
     const hookPackages = child ? [] : installedHooks;
 
     let eventRunner: SessionEventRunner | undefined;
-    if (hooksEnabled && this.sessionEvents !== undefined) {
-      const baseConfig = this.sessionEvents;
+    const baseConfig =
+      hooksEnabled && spec.sessionEvents !== false
+        ? this.assembly?.sessionEvents?.({ sessionId: spec.sessionId, source: spec.source })
+        : undefined;
+    if (baseConfig !== undefined) {
       const getEnv = opts.getEnvironment;
       const config: SessionEventConfig =
         baseConfig.runMcpTool !== undefined || !getEnv
@@ -908,6 +933,7 @@ export class Agent {
       thinkingLevel: opts.thinkingLevel,
       subagentDepth: opts.subagentDepth ?? 0,
       source: opts.source ?? "user",
+      ...(opts.sessionEvents === false ? { sessionEvents: false } : {}),
     };
     // The first context: assembled from the Agent State on disk now (never from this Agent
     // object's load-time snapshot — a long-lived Agent, a self-spawned subagent's for
@@ -1420,14 +1446,13 @@ export class Agent {
                 projectId,
                 agentId,
                 // A child Agent loads its own vault/config, but the proxy-env, control-env,
-                // spawn-confinement getters and explicit sessionEvents authorization are host
-                // policy, not Agent state: the subagent's commands run in the same serving
-                // process, so they follow the same settings as the parent's — controlEnv is
-                // then evaluated with the child Session's own coordinates.
+                // spawn-confinement getters and host assembly are host policy, not Agent state:
+                // the subagent's commands run in the same serving process, so they follow the
+                // same settings as the parent's — controlEnv is then evaluated with the child
+                // Session's own coordinates.
                 ...(parentAgent.proxyEnv ? { proxyEnv: parentAgent.proxyEnv } : {}),
                 ...(parentAgent.controlEnv ? { controlEnv: parentAgent.controlEnv } : {}),
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
-                ...(parentAgent.sessionEvents ? { sessionEvents: parentAgent.sessionEvents } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
               })
@@ -1460,6 +1485,7 @@ export class Agent {
           thinkingLevel: spawnThinkingLevel ?? parentLevel ?? null,
           subagentDepth: subagentDepth + 1,
           source: "subagent",
+          ...(spec.sessionEvents === false ? { sessionEvents: false } : {}),
         });
         return subagentHandleFor(childSession, false, childAgentId, startContext, launchTurnId);
       },
@@ -1494,7 +1520,6 @@ export class Agent {
                 ...(parentAgent.proxyEnv ? { proxyEnv: parentAgent.proxyEnv } : {}),
                 ...(parentAgent.controlEnv ? { controlEnv: parentAgent.controlEnv } : {}),
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
-                ...(parentAgent.sessionEvents ? { sessionEvents: parentAgent.sessionEvents } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
               });

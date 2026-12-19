@@ -30,7 +30,6 @@ import type {
   AgentAssembly,
   ControlEnvContext,
   ProxyEnvPolicy,
-  SessionEventConfig,
   SpawnConfiner,
   ThinkingLevelName,
   createAgent,
@@ -289,8 +288,6 @@ export interface SessionServiceDeps {
   sandboxDefaults?: () => SandboxSettings;
   /** Host-owned model-request hooks, forwarded to core for every Session LLM. */
   assembly?: AgentAssembly;
-  /** Trusted operator opt-in for Codex session hooks; forwarded to normal CLI/Web Sessions only. */
-  sessionEvents?: SessionEventConfig;
   /** The dimensions the mounted sandbox backends implement between them (none when absent). */
   sandboxDimensions?: () => readonly SandboxDimension[];
   /** The enabled sandbox backends that failed to load or failed their check, with why. */
@@ -872,12 +869,6 @@ export class SessionService {
     // The runtime adopted below is built on the config as of this look, so a later edit is
     // told apart from it (see noticeModelConfigEdit).
     await this.deps.manager.noticeModelConfigEdit(args.projectId);
-    const sessionEvents =
-      this.deps.sessionEvents &&
-      (args.client === undefined || args.client === "web" || args.client === "cli") &&
-      (args.source === undefined || args.source === "user" || args.source === "cli")
-        ? this.deps.sessionEvents
-        : undefined;
     const agent = await this.deps.createAgent({
       root: this.deps.root,
       projectId: args.projectId,
@@ -887,7 +878,6 @@ export class SessionService {
       ...(this.deps.pathPrepend ? { pathPrepend: this.deps.pathPrepend } : {}),
       ...(this.deps.confineSpawn ? { confineSpawn: this.deps.confineSpawn } : {}),
       ...(this.deps.assembly ? { assembly: this.deps.assembly } : {}),
-      ...(sessionEvents ? { sessionEvents } : {}),
     });
     let session;
     try {
@@ -896,6 +886,9 @@ export class SessionService {
         provider,
         ...(args.workspace !== undefined ? { workspaceDir: args.workspace } : {}),
         ...(args.thinkingLevel !== undefined ? { thinkingLevel: args.thinkingLevel } : {}),
+        ...(args.client && args.client !== "web" && args.client !== "cli"
+          ? { sessionEvents: false as const }
+          : {}),
         // The source is recorded in core session_meta (Trace); the index row stores none.
         ...(args.source !== undefined ? { source: args.source } : {}),
       });
