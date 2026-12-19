@@ -59,6 +59,7 @@ import {
   type MarkdownReaderState,
   type ProductPart,
   type ProductShot,
+  type ShowcaseTileWrapper,
   type TreeToggle,
 } from "@prismshadow/penguin-ui";
 import type {
@@ -96,6 +97,7 @@ import {
   rowVersion,
 } from "./plugin-marks";
 import { marketIcons, rowPackage } from "./plugin-market";
+import { PluginActionButton } from "./plugin-action-button";
 
 /** One collapsible group of installable files. */
 interface FileGroup {
@@ -268,6 +270,8 @@ export function rowHasFiles(row: PluginRow): boolean {
 export interface PluginDetailHead {
   /** The status mark, drawn by the caller (PluginStatusMark on the market, the Agent's own on its settings page). */
   status: ReactNode;
+  /** Market progress belongs to the heading icon only. */
+  wrapTile?: ShowcaseTileWrapper | undefined;
   categoryTitle: string;
   /** How many Agents use its Skills and hooks; null for a server module alone. */
   usedBy: number | null;
@@ -375,6 +379,7 @@ export function PluginDetailSections({
         title={title}
         tagline={rowShortDescription(row, locale)}
         tags={tags}
+        wrapTile={head.wrapTile}
         {...(actions !== undefined ? { actions } : {})}
         facts={
           <MetaLine>
@@ -546,16 +551,13 @@ function includedParts(
       ...(openIt !== undefined
         ? {
             action: (
-              <Button
-                size="sm"
-                variant="secondary"
+              <PluginActionButton
+                action="open"
+                text={S.plugins.openApp}
+                label={S.plugins.market.openNamed(workbench.name)}
                 title={S.plugins.openAppHint}
-                data-tooltip-extra
                 onClick={openIt}
-              >
-                <GlyphIcon d={ICONS.appWindow} />
-                {S.plugins.openApp}
-              </Button>
+              />
             ),
           }
         : {}),
@@ -696,7 +698,12 @@ function LinkedText({ text }: { text: string }) {
  * library route of the server `machineId` names (null: this one), where a 404 means it ships none.
  */
 function usePluginReadme(row: PluginRow, machineId: string | null): ReadmeState {
-  const part = row.module;
+  // The index also lists content-only packages. Once downloaded, their README belongs
+  // to the library even though no server module was ever activated.
+  const part =
+    row.library !== undefined && row.module?.state === "none" && !row.module.shipped
+      ? undefined
+      : row.module;
   const here = part === undefined || moduleOnThisServer(part);
   const [state, setState] = useState<ReadmeState>(
     here ? { kind: "loading" } : { kind: "after-install" },

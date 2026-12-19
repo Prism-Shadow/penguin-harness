@@ -195,6 +195,7 @@
   display: -webkit-box;
   min-height: 2.9em;
   overflow: hidden;
+  text-wrap: balance;
   color: var(--showcase-fg-muted, color-mix(in srgb, currentColor 62%, transparent));
   font-size: var(--showcase-text-xs, 0.75rem);
   line-height: 1.45;
@@ -1053,6 +1054,9 @@
   padding: 0.625rem 0;
   border-bottom: var(--showcase-line-w, 1px) solid
     var(--showcase-line-muted, color-mix(in srgb, currentColor 8%, transparent));
+}
+.showcase-part:has(> .showcase-part-action):not(:has(.showcase-part-desc)) {
+  align-items: center;
 }
 .showcase-part:last-child {
   border-bottom: 0;
