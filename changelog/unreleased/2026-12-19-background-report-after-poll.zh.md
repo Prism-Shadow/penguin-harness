@@ -3,6 +3,7 @@
 - **Date:** 2026-12-19
 - **Type:** fix
 - **Scope:** `core`, `docs`
+- **PR:** [#2323](https://github.com/Prism-Shadow/penguin-harness/pull/2323)
 
 [English](2026-12-19-background-report-after-poll.md)
 
