@@ -2222,7 +2222,11 @@ export class SessionManager {
     awaiting: ReadonlyArray<{ kind: "command" | "subagent"; id: string }>,
   ): boolean {
     const entry = this.entries.get(sessionId);
-    if (!entry) return false;
+    // Not loaded: its commands did not survive, but a subagent's outcome is recovered from the
+    // Traces when the Session next loads (see recoverSubagentReports), and that report ends the rest.
+    if (!entry) {
+      return !!this.deps.traces?.unsettledSubagents && awaiting.some((w) => w.kind === "subagent");
+    }
     const goal = { awaiting: awaiting.map((w) => ({ ...w, label: w.id })) } as PersistentGoalFile;
     return restCanEnd(
       goal,
@@ -4500,8 +4504,9 @@ export abstract class Sessions {
   abstract stopGoal(sessionId: string): Promise<{ stopped: boolean }>;
   /**
    * For a persistent goal at rest: whether the work it waits for can still end the rest — some
-   * of it still reports on the Session's loaded runtime, or a report from it is queued. False
-   * for a Session that is not loaded: its background work did not survive (PRFC-0032,
+   * of it still reports on the Session's loaded runtime, or a report from it is queued. For a
+   * Session that is not loaded, its commands did not survive, and the rest can end only on an
+   * awaited subagent, whose outcome is recovered when the Session next loads (PRFC-0032,
    * "Hot updates and restarts").
    */
   abstract restCanEnd(

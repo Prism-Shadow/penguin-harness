@@ -77,12 +77,15 @@ export function roundUpdates(roundRecords) {
   return updates;
 }
 
-/** How the Task was cut off, for a persistent goal: the user's stop → cancelled, a failure or the turn cap → aborted; null = it completed. */
+/** The abort causes that are the user's stop; a server shutdown, the turn cap and a failure are not. */
+const USER_STOPS = new Set(["user_abort", "backoff_interrupted", "compaction_interrupted"]);
+
+/** How the Task was cut off, for a persistent goal: the user's stop → cancelled, a server shutdown, a failure or the turn cap → aborted; null = it completed. */
 export function cutoffOf(roundRecords) {
   for (const r of roundRecords) {
     if (!r || r.type !== "event_msg" || (r.origin && r.origin.length)) continue;
     const p = r.payload || {};
-    if (p.type === "abort") return p.error_code === "max_turns" ? "aborted" : "cancelled";
+    if (p.type === "abort") return USER_STOPS.has(p.error_code) ? "cancelled" : "aborted";
   }
   return stopReasonOf(roundRecords) === "completed" ? null : "aborted";
 }

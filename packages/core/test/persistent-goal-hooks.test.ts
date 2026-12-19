@@ -9,7 +9,8 @@
  *
  * The decision at the end of a Task, first match wins:
  * - `complete` ends the goal; the hook then stays silent for it.
- * - The user's stop ends it as `cancelled`; the turn cap and a failed request end it as `aborted`.
+ * - The user's stop ends it as `cancelled`; a server shutdown, the turn cap and a failed request
+ *   end it as `aborted`.
  * - After the wrap-up round it ends as `time_limited` or `budget_limited`, whichever caused it.
  * - The round cap ends it as `aborted`.
  * - A passed deadline or a used budget starts one wrap-up round.
@@ -201,6 +202,7 @@ describe("the decision at the end of a Task", () => {
 
   it.each([
     ["the user's stop", [abort("user_abort")], "cancelled"],
+    ["a server shutdown", [abort("server_shutdown")], "aborted"],
     ["the turn cap", [abort("max_turns")], "aborted"],
     ["a failed request", [requestEnd("failed")], "aborted"],
   ])("%s ends the goal as %s", async (_name, cut, outcome) => {

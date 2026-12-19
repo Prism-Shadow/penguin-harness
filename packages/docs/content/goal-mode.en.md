@@ -179,14 +179,14 @@ Every message you send while the goal is live, whether during a round or during 
 | `budget_limited` | The Token budget was used up, after one wrap-up round. |
 | `time_limited` | The deadline passed, after one wrap-up round. |
 | `cancelled` | You stopped the goal. |
-| `aborted` | A request failed for good, a cap was hit, or the work the goal was waiting for was lost. |
+| `aborted` | A request failed for good, a cap was hit, the server shut down during a round, or the work the goal was waiting for was lost. |
 
 To stop a persistent goal, use the stop button on the goal line. It works while the goal rests too, and makes no model request. The composer's regular stop interrupts a running round, and the goal ends as `cancelled` as well. Starting another goal on the Session stops a persistent goal that is resting there, also as `cancelled`.
 
 When a persistent goal ends, in any of these ways, the background work it was waiting for keeps running but no longer reports, and reports already queued are dropped, so nothing it leaves behind can start a Task. Read its output, or stop it, from the background work list.
 
 > [!NOTE]
-> A resting goal does not survive a server restart: background work ends with the server. The goal ends as `aborted` the next time the Session is used, and that message runs as an ordinary Task.
+> A rest on a background command does not survive a server restart: the command ends with the server, the goal ends as `aborted` the next time the Session is used, and that message runs as an ordinary Task. A rest on a subagent does: when the Session next loads, the subagent's outcome is recovered from its Trace (its last answer, or that the restart cut it off) and reaches the goal like any other report.
 
 ## How it works
 
@@ -217,4 +217,4 @@ Every answer the stop hook gives is recorded as a `hook` event (`name: goal`) on
 
 ### Server state
 
-The Web server keeps no goal table. The goal endpoint reads the Session's `GOAL.json` directly. The SSE events are derived from the stream: the round inputs and the goal hook's events. A persistent goal's deadline timer lives in the server's memory, is set from the goal file, and is set again from it after a restart or an update.
+The Web server keeps no goal table. The goal endpoint reads the Session's `GOAL.json` directly. The SSE events are derived from the stream: the round inputs and the goal hook's events. A persistent goal's deadline timer lives in the server's memory, is set from the goal file, and is set again from it after an update, or after a restart once the Session loads.
