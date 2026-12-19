@@ -1,0 +1,178 @@
+W1121 05:00:19.539000 952198 site-packages/torch/distributed/run.py:852]
+W1121 05:00:19.539000 952198 site-packages/torch/distributed/run.py:852] *****************************************
+W1121 05:00:19.539000 952198 site-packages/torch/distributed/run.py:852] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed.
+W1121 05:00:19.539000 952198 site-packages/torch/distributed/run.py:852] *****************************************
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:13: FutureWarning: triton.language.extra.cann.extension.atan2 is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.atan2 instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.atan2")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:35: FutureWarning: triton.language.extra.cann.extension.isfinited is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.isfinited instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.isfinited")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:49: FutureWarning: triton.language.extra.cann.extension.finitef is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.finitef instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.finitef")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:13: FutureWarning: triton.language.extra.cann.extension.atan2 is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.atan2 instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.atan2")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:35: FutureWarning: triton.language.extra.cann.extension.isfinited is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.isfinited instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.isfinited")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:49: FutureWarning: triton.language.extra.cann.extension.finitef is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.finitef instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.finitef")
+Loading weights:   0%|          | 0/851 [00:00<?, ?it/s]Loading weights:   0%|          | 0/851 [00:00<?, ?it/s]Loading weights:   6%|▋         | 54/851 [00:00<00:01, 483.50it/s]Loading weights:   7%|▋         | 59/851 [00:00<00:01, 480.53it/s]Loading weights:  13%|█▎        | 108/851 [00:00<00:02, 295.01it/s]Loading weights:  12%|█▏        | 103/851 [00:00<00:03, 193.43it/s]Loading weights:  17%|█▋        | 141/851 [00:00<00:03, 221.05it/s]Loading weights:  15%|█▌        | 131/851 [00:00<00:04, 165.70it/s]Loading weights:  18%|█▊        | 152/851 [00:00<00:04, 166.53it/s]Loading weights:  20%|█▉        | 166/851 [00:00<00:04, 161.83it/s]Loading weights:  20%|██        | 173/851 [00:00<00:03, 172.66it/s]Loading weights:  22%|██▏       | 190/851 [00:00<00:03, 170.35it/s]Loading weights:  23%|██▎       | 193/851 [00:01<00:05, 128.76it/s]Loading weights:  25%|██▍       | 210/851 [00:01<00:04, 157.28it/s]Loading weights:  26%|██▌       | 222/851 [00:01<00:03, 157.55it/s]Loading weights:  27%|██▋       | 230/851 [00:01<00:03, 158.07it/s]Loading weights:  28%|██▊       | 241/851 [00:01<00:04, 151.13it/s]Loading weights:  29%|██▉       | 247/851 [00:01<00:04, 146.85it/s]Loading weights:  30%|███       | 259/851 [00:01<00:03, 155.26it/s]Loading weights:  31%|███       | 263/851 [00:01<00:03, 147.54it/s]Loading weights:  33%|███▎      | 277/851 [00:01<00:03, 152.05it/s]Loading weights:  33%|███▎      | 279/851 [00:01<00:04, 142.63it/s]Loading weights:  35%|███▍      | 295/851 [00:01<00:03, 145.25it/s]Loading weights:  35%|███▍      | 297/851 [00:01<00:03, 156.38it/s]Loading weights:  96%|█████████▌| 818/851 [00:01<00:00, 1394.85it/s]Loading weights:  42%|████▏     | 361/851 [00:01<00:01, 274.84it/s]Loading weights: 100%|██████████| 851/851 [00:01<00:00, 440.84it/s]
+Loading weights: 100%|██████████| 851/851 [00:01<00:00, 461.07it/s]
+[rsi] fsdp block class=Qwen3_5DecoderLayer count=64
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is not installed. This is correct but much slower; install `flash-linear-attention` for the optimized kernel.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is not installed. This is correct but much slower; install `flash-linear-attention` for the optimized kernel.
+[rsi] r4 residency budget spent: 11.38 GiB in 16 units
+[rsi] r4 residency budget spent: 11.38 GiB in 16 units
+Expects tensor to be sharded with size torch.Size([186995968]) but got torch.Size([373991936])
+Expects tensor to be sharded with size torch.Size([186995968]) but got torch.Size([373991936])
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+    return func(*args, **kwargs)
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 766, in _post_backward_hook
+    _reduce_grad(state, handle)
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 886, in _reduce_grad
+    _post_reduce_grad_callback(state, handle, grad_to_offload)
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 965, in _post_reduce_grad_callback
+    _post_backward_use_sharded_grad_views(handle)
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 1003, in _post_backward_use_sharded_grad_views
+    handle._use_sharded_grad_views()
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+    return func(*args, **kwargs)
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_flat_param.py", line 2200, in _use_sharded_grad_views
+    self._check_sharded(flat_param)
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_flat_param.py", line 2687, in _check_sharded
+    _p_assert(
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/utils.py", line 162, in _p_assert
+    traceback.print_stack()
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+    return func(*args, **kwargs)
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 766, in _post_backward_hook
+    _reduce_grad(state, handle)
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 886, in _reduce_grad
+    _post_reduce_grad_callback(state, handle, grad_to_offload)
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 965, in _post_reduce_grad_callback
+    _post_backward_use_sharded_grad_views(handle)
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 1003, in _post_backward_use_sharded_grad_views
+    handle._use_sharded_grad_views()
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+    return func(*args, **kwargs)
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_flat_param.py", line 2200, in _use_sharded_grad_views
+    self._check_sharded(flat_param)
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_flat_param.py", line 2687, in _check_sharded
+    _p_assert(
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/utils.py", line 162, in _p_assert
+    traceback.print_stack()
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/autograd/graph.py:865: UserWarning: Cannot create tensor with interal format while allow_internel_format=False, tensor will be created with base format. (Triggered internally at ../torch_npu/csrc/aten/common/TensorFactories.cpp:437.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/autograd/graph.py:865: UserWarning: Cannot create tensor with interal format while allow_internel_format=False, tensor will be created with base format. (Triggered internally at ../torch_npu/csrc/aten/common/TensorFactories.cpp:437.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[rank1]: Traceback (most recent call last):
+[rank1]:   File "/opt/ascend-train-rsi/train_step.py", line 281, in <module>
+[rank1]:     main()
+[rank1]:   File "/opt/ascend-train-rsi/train_step.py", line 241, in main
+[rank1]:     loss.backward()
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/_tensor.py", line 630, in backward
+[rank1]:     torch.autograd.backward(
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/autograd/__init__.py", line 364, in backward
+[rank1]:     _engine_run_backward(
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/autograd/graph.py", line 865, in _engine_run_backward
+[rank1]:     return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[rank1]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+[rank1]:     return func(*args, **kwargs)
+[rank1]:            ^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 766, in _post_backward_hook
+[rank1]:     _reduce_grad(state, handle)
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 886, in _reduce_grad
+[rank1]:     _post_reduce_grad_callback(state, handle, grad_to_offload)
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 965, in _post_reduce_grad_callback
+[rank1]:     _post_backward_use_sharded_grad_views(handle)
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 1003, in _post_backward_use_sharded_grad_views
+[rank1]:     handle._use_sharded_grad_views()
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+[rank1]:     return func(*args, **kwargs)
+[rank1]:            ^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_flat_param.py", line 2200, in _use_sharded_grad_views
+[rank1]:     self._check_sharded(flat_param)
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_flat_param.py", line 2687, in _check_sharded
+[rank1]:     _p_assert(
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/utils.py", line 164, in _p_assert
+[rank1]:     raise AssertionError(s)
+[rank1]: AssertionError: Expects tensor to be sharded with size torch.Size([186995968]) but got torch.Size([373991936])
+[rank0]: Traceback (most recent call last):
+[rank0]:   File "/opt/ascend-train-rsi/train_step.py", line 281, in <module>
+[rank0]:     main()
+[rank0]:   File "/opt/ascend-train-rsi/train_step.py", line 241, in main
+[rank0]:     loss.backward()
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/_tensor.py", line 630, in backward
+[rank0]:     torch.autograd.backward(
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/autograd/__init__.py", line 364, in backward
+[rank0]:     _engine_run_backward(
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/autograd/graph.py", line 865, in _engine_run_backward
+[rank0]:     return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[rank0]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+[rank0]:     return func(*args, **kwargs)
+[rank0]:            ^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 766, in _post_backward_hook
+[rank0]:     _reduce_grad(state, handle)
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 886, in _reduce_grad
+[rank0]:     _post_reduce_grad_callback(state, handle, grad_to_offload)
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 965, in _post_reduce_grad_callback
+[rank0]:     _post_backward_use_sharded_grad_views(handle)
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 1003, in _post_backward_use_sharded_grad_views
+[rank0]:     handle._use_sharded_grad_views()
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+[rank0]:     return func(*args, **kwargs)
+[rank0]:            ^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_flat_param.py", line 2200, in _use_sharded_grad_views
+[rank0]:     self._check_sharded(flat_param)
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_flat_param.py", line 2687, in _check_sharded
+[rank0]:     _p_assert(
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/utils.py", line 164, in _p_assert
+[rank0]:     raise AssertionError(s)
+[rank0]: AssertionError: Expects tensor to be sharded with size torch.Size([186995968]) but got torch.Size([373991936])
+[ERROR] 2026-11-21-05:00:57 (PID:952279, Device:0, RankID:-1) ERR99999 UNKNOWN applicaiton exception
+[ERROR] 2026-11-21-05:00:57 (PID:952280, Device:1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
+W1121 05:01:01.255000 952198 site-packages/torch/distributed/elastic/multiprocessing/api.py:1010] Sending process 952279 closing signal SIGTERM
+E1121 05:01:01.469000 952198 site-packages/torch/distributed/elastic/multiprocessing/api.py:984] failed (exitcode: 1) local_rank: 1 (pid: 952280) of binary: /opt/miniconda3/envs/ascend/bin/python3.11
+Traceback (most recent call last):
+  File "/opt/miniconda3/envs/ascend/bin/torchrun", line 6, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/elastic/multiprocessing/errors/__init__.py", line 362, in wrapper
+    return f(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/run.py", line 991, in main
+    run(args)
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/run.py", line 982, in run
+    elastic_launch(
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/launcher/api.py", line 170, in __call__
+    return launch_agent(self._config, self._entrypoint, list(args))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/launcher/api.py", line 317, in launch_agent
+    raise ChildFailedError(
+torch.distributed.elastic.multiprocessing.errors.ChildFailedError:
+============================================================
+/opt/ascend-train-rsi/train_step.py FAILED
+------------------------------------------------------------
+Failures:
+[1]:
+  time      : 2026-11-21_05:01:01
+  host      : b22315e20138
+  rank      : 0 (local_rank: 0)
+  exitcode  : -15 (pid: 952279)
+  error_file: <N/A>
+  traceback : Signal 15 (SIGTERM) received by PID 952279
+------------------------------------------------------------
+Root Cause (first observed failure):
+[0]:
+  time      : 2026-11-21_05:01:01
+  host      : b22315e20138
+  rank      : 1 (local_rank: 1)
+  exitcode  : 1 (pid: 952280)
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+============================================================
+[ERROR] 2026-11-21-05:01:01 (PID:952198, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception

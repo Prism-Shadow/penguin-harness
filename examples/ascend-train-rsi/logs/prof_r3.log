@@ -1,0 +1,42 @@
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:13: FutureWarning: triton.language.extra.cann.extension.atan2 is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.atan2 instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.atan2")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:35: FutureWarning: triton.language.extra.cann.extension.isfinited is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.isfinited instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.isfinited")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:49: FutureWarning: triton.language.extra.cann.extension.finitef is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.finitef instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.finitef")
+[rsi] gdn_lean active: chunked gated delta rule -> wide solve, hoisted scan transpose, stack-append output
+W1121 05:46:53.614000 971100 site-packages/torch/distributed/run.py:852]
+W1121 05:46:53.614000 971100 site-packages/torch/distributed/run.py:852] *****************************************
+W1121 05:46:53.614000 971100 site-packages/torch/distributed/run.py:852] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed.
+W1121 05:46:53.614000 971100 site-packages/torch/distributed/run.py:852] *****************************************
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:13: FutureWarning: triton.language.extra.cann.extension.atan2 is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.atan2 instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.atan2")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:35: FutureWarning: triton.language.extra.cann.extension.isfinited is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.isfinited instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.isfinited")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:49: FutureWarning: triton.language.extra.cann.extension.finitef is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.finitef instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.finitef")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:13: FutureWarning: triton.language.extra.cann.extension.atan2 is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.atan2 instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.atan2")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:35: FutureWarning: triton.language.extra.cann.extension.isfinited is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.isfinited instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.isfinited")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:49: FutureWarning: triton.language.extra.cann.extension.finitef is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.finitef instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.finitef")
+[rsi] gdn_lean active: chunked gated delta rule -> wide solve, hoisted scan transpose, stack-append output
+[rsi] gdn_lean active: chunked gated delta rule -> wide solve, hoisted scan transpose, stack-append output
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/851 [00:00<?, ?it/s]Loading weights:   0%|          | 0/851 [00:00<?, ?it/s]Loading weights:  75%|███████▌  | 641/851 [00:00<00:00, 5861.11it/s]Loading weights:  61%|██████▏   | 523/851 [00:00<00:00, 5126.13it/s]Loading weights: 100%|██████████| 851/851 [00:01<00:00, 787.69it/s]
+Loading weights: 100%|██████████| 851/851 [00:01<00:00, 816.34it/s]
+[rsi] fsdp block class=Qwen3_5DecoderLayer count=64
+[rsi] ddp_replicate: world=2 device=npu:0 trainable=79.7M replicated=26.976B
+[rsi] ddp_replicate: world=2 device=npu:1 trainable=79.7M replicated=26.976B
+[2026-11-21 05:47:24] [WARNING] [971244] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+[2026-11-21 05:47:36] [INFO] [971444] profiler.py: Start parsing profiling data in sync mode at: /opt/ascend-train-rsi/prof_r3/b22315e20138_971244_20261121054724982_ascend_pt
+|[2026-11-21 05:47:36] [INFO] [971459] profiler.py: Start parsing profiling data in sync mode at: /opt/ascend-train-rsi/prof_r3/b22315e20138_971245_20261121054724980_ascend_pt
+|//--\\||//--\\||//--\\||//--\\||//--\\||//--\\||//--\\||//--\\||//--\\||//--\\||//--\\||//-\|-[2026-11-21 05:48:25] [INFO] [971453] profiler.py: CANN profiling data parsed in a total time of 0:00:49.022732
+\|/[2026-11-21 05:48:27] [INFO] [971469] profiler.py: CANN profiling data parsed in a total time of 0:00:51.025178
+/--\\||//--\\||//--\\||//--\\||//--\[2026-11-21 05:48:49] [INFO] [971444] profiler.py: All profiling data parsed in a total time of 0:01:12.862878
+\{"status": "ok", "step_time_ms": 923.057, "tokens_per_s": 2218.7, "mfu": 0.7329, "peak_hbm_gb": 106.66, "comm_stall_pct": null, "loss_first": 12.948417, "loss_last": 12.654515, "lora_modules": 256, "params_b": 26.976}
+|/-[2026-11-21 05:48:53] [INFO] [971459] profiler.py: All profiling data parsed in a total time of 0:01:16.839239

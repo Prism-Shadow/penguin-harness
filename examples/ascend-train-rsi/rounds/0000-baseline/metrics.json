@@ -1,0 +1,74 @@
+{
+  "round": "0000-baseline",
+  "stage": "baseline",
+  "config": {
+    "model": "Qwen3.8-27B-bf16",
+    "method": "LoRA r=16 alpha=32 on 256 decoder linears; base frozen",
+    "devices": "single node, 2 x Ascend 950PR, HCCL",
+    "seq_len": 1024,
+    "micro_batch": 1,
+    "grad_accum": 1,
+    "timed_steps": 8,
+    "warmup_steps": 2,
+    "seed": 1234
+  },
+  "attempts": [
+    {
+      "tag": "baseline_full",
+      "commit": "0c002b4",
+      "step_time_ms": 13896.083,
+      "tokens_per_s": 147.4,
+      "mfu": 0.0243,
+      "peak_hbm_gb": 76.32,
+      "comm_stall_pct": null,
+      "loss_first": 12.947208,
+      "loss_last": 12.655046,
+      "status": "ok",
+      "decision": "reference"
+    },
+    {
+      "tag": "baseline_comm",
+      "commit": "0c002b4",
+      "step_time_ms": 15457.513,
+      "tokens_per_s": 132.5,
+      "mfu": 0.0219,
+      "peak_hbm_gb": 76.32,
+      "comm_stall_pct": 11.99,
+      "loss_first": 12.947436,
+      "loss_last": 12.654171,
+      "status": "ok",
+      "decision": "control"
+    },
+    {
+      "tag": "baseline_prof",
+      "commit": "0c002b4",
+      "step_time_ms": 13900.453,
+      "tokens_per_s": 147.3,
+      "mfu": 0.0243,
+      "peak_hbm_gb": 76.32,
+      "comm_stall_pct": null,
+      "loss_first": 13.061987,
+      "loss_last": 12.802346,
+      "status": "ok",
+      "decision": "control"
+    },
+    {
+      "tag": "base_r1",
+      "commit": "0c002b4",
+      "step_time_ms": 13901.554,
+      "tokens_per_s": 147.3,
+      "mfu": 0.0243,
+      "peak_hbm_gb": 76.32,
+      "comm_stall_pct": null,
+      "loss_first": 12.945866,
+      "loss_last": 12.652936,
+      "status": "ok",
+      "decision": "control"
+    }
+  ],
+  "noise_band": {
+    "step_time_ms_pct": 0.04,
+    "loss_pct": 0.01
+  },
+  "verdict": "reference established at 13896.083 ms/step, 147.4 tokens/s"
+}

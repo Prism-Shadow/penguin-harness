@@ -1,0 +1,36 @@
+# Base and pins for examples/ascend-train-rsi
+#
+# The run root was /opt/ascend-train-rsi on the experiment host. It is not a git
+# checkout, so the reproducible pin is the sha256 set below rather than a commit.
+# results.tsv carries the baseline `commit` column as `0c002b4`; that label is
+# preserved verbatim in the results and round records, but it does not resolve to
+# a commit in the run root (there is no .git there).
+
+run_root: /opt/ascend-train-rsi
+results_commit_label: 0c002b4
+
+model: Qwen3.8-27B-bf16 (weights at /opt/models/Qwen3.8-27B-bf16, never modified)
+method: LoRA r=16, alpha=32, on 256 decoder linears; base frozen
+devices: single node, 2 x Ascend 950PR, ASCEND_RT_VISIBLE_DEVICES=0,1, HCCL
+python: 3.11
+torch: 2.10.0+cpu
+torch_npu: 2.10.0.post7
+CANN: 9.2.1
+transformers: 5.23.0
+triton: for CANN, present
+optional kernels: flash-linear-attention and causal_conv1d are not installed
+
+# Fixed harness (delivered baseline)
+2eca27829efed0a9a66b9c28a45711523373a55f127e063d34403fecbf4e348b  train_eval.sh
+276243b813000d68ce6fd7aee12e4a9adce8ecbeb1fc7d24713bb8e576d9a57e  train_step.py
+d0c543a43c81ce789d85478572b52601932da084f25431e8be98dbdf101a9754  AGENTS.md
+
+# Retained patch bundle (loader + three independently removable modules)
+9793b634a5f957abb676b38c4de168395af3d155fc133b1a5cbe792a49471022  sitecustomize.py
+f15890c0eb32b9894c9e0f051a3f044c3d594a5714dad1b1042fdcfd51e2df16  10_solve_tril.py
+43e402a4d818842d46e1693a4b2b6f2504d1ff064fb330de17c0e67e720b99be  20_ddp_replicate.py
+f029345061baacdf02e148a224575d0317f28a33c3489ca4475f6592529e0aab  30_gdn_lean.py
+
+# Delivered copy of the machine-readable results (the file may grow only by
+# appending rows; this is the hash of the copy checked into this directory).
+0e312167674362e23cbc3bc2f336927f5191a6465b7f418d365c50ae40740793  results.tsv
