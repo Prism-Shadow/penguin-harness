@@ -11,9 +11,11 @@ PenguinHarness runs agents with real credentials on real machines, so it is wort
 - **Driving other machines over ssh?** See [Manage remote machines over ssh](#manage-remote-machines-over-ssh).
 - **Need to take access away?** See [Revoke access](#revoke-access).
 
-One principle runs through every scenario:
+Two principles run through every scenario:
 
 > **Reading the data root is ownership.** The data root (`~/.penguin/data` by default) holds every model credential and every conversation. A secret stored beside them could not protect them from someone who can already read them, so the model never pretends otherwise. Instead, it makes that ownership safe to use: short-lived, revocable, and never requiring a password to be stored or sent.
+
+> **The users of one server trust each other.** Owner, member and admin divide work and administration; they are not security boundaries between people. Any signed-in user can open a terminal that runs as the server's OS account, and a member's Sessions receive the Agent's vault values and the local API token in their command environment. Give accounts on a server only to people you would trust with everything on it. To keep people apart, give each person, or each group whose members trust each other, a server or at least a data root of their own.
 
 ## What you get
 
