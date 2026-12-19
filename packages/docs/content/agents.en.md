@@ -314,13 +314,13 @@ A Skill's row shows its name, short description and version, with **Export** and
 
 ### Session hooks
 
-PenguinHarness supports opt-in Codex-shaped session hooks alongside legacy `user_prompt`, `pre_tool_use` and `stop` hook packages. Legacy hook packages stay unchanged and apply to the root Session only.
+PenguinHarness supports opt-in Codex-shaped session hooks alongside legacy `user_prompt`, `pre_tool_use` and `stop` hook packages. Legacy packages such as Goal and Plan stay unchanged and apply to the root Session only.
 
-Both legacy packages and session hooks obey `hooks.enabled` in `system_config.yaml` and Project policy: when `hooks.enabled` is off, hooks do not run. New command hooks are also off by default and require explicit grants before anything executes.
+Both legacy and session hooks obey `hooks.enabled` in `system_config.yaml` and Project policy. New session hooks are off by default and require explicit grants before execution; installing a plugin or hook package does not grant them.
 
-Discovery reads `.codex/hooks.json` and `config.toml` (from the repository root through `cwd`), an explicitly set `codexHome` (never ambient `CODEX_HOME` or a server home), `agent_state/hooks/<name>/hooks.json`, and SDK callbacks.
+Discovery reads `.codex/hooks.json` and `config.toml` (from the repository root through `cwd`), an explicitly set `codexHome` (never ambient `CODEX_HOME` or a server home), and installed hook packages (`agent_state/hooks/<name>/hooks.json`). Hook edits take effect on the next model context.
 
-For example, a minimal runnable `.codex/hooks.json` with an inline command that blocks `rm -rf` in `Bash`:
+Minimal runnable `.codex/hooks.json` blocking `rm -rf` in `Bash`:
 
 ```json
 {
@@ -341,90 +341,76 @@ For example, a minimal runnable `.codex/hooks.json` with an inline command that 
 }
 ```
 
-Test a command hook locally by piping a sample JSON envelope to stdin and checking diagnostics before granting it. Hook edits take effect at the next model context.
+Test a command hook locally by piping a sample JSON envelope to stdin before granting it.
 
-Local Codex supports 12 hook events, grouped by stage:
+Hook packages can also contribute any of these named events in a nested `hooks` map via `PluginLibraryModule.hooks`, with commands run relative to the installed package directory (`agent_state/hooks/<name>/`); installation still requires explicit grants and leaves legacy Goal and Plan packages unchanged:
+
+```ts
+"PluginLibraryModule.hooks": [
+  {
+    id: "test-summary.hooks",
+    version: "2026.12.18.1",
+    path: "hooks",
+    hooks: {
+      ToolResultTransform: [
+        {
+          matcher: "Bash",
+          hooks: [{ type: "command", command: "node summarize.mjs", timeout: 10 }],
+        },
+      ],
+    },
+  },
+],
+```
+
+Session hooks expose 12 Codex events and 6 Penguin additions, all using the same configuration, JSON envelope and SDK/host APIs.
+
+**12 Codex events:**
 
 | Stage | Events | Notes |
 | --- | --- | --- |
 | Session and prompt | `SessionStart`, `SessionEnd`, `UserPromptSubmit` | `UserPromptSubmit` also accepts plain-text stdout |
-| Tool calls | `PreToolUse`, `PermissionRequest`, `PostToolUse` | `PermissionRequest` is prompt-only; long shell calls share one logical `Bash` `tool_use_id` |
+| Tool calls | `PreToolUse`, `PermissionRequest`, `PostToolUse` | `PermissionRequest` controls manual approval decisions; use `PreToolUse` for argument rewrites. Long shell calls share one logical `Bash` `tool_use_id` |
 | Turn and subagents | `Stop`, `Interrupt`, `SubagentStart`, `SubagentStop` | `Interrupt` is observational and never resumes cancelled work |
 | Compaction | `PreCompact`, `PostCompact` | `continue: false` in `PreCompact` stops compaction; `PostCompact` fires on success only |
 
-Beyond those 12 events, PenguinHarness adds two model observation events (`PreModelRequest`, `PostModelRequest`) alongside four Penguin extensions:
+**6 Penguin additions:**
 
 | Event | Kind | What it does |
 | --- | --- | --- |
 | `PreModelRequest`, `PostModelRequest` | Model observation | Observe each model request and response |
-| `ContextPrepare` | Extension | Appends bounded text on context open or rotation while keeping prefix stability and prompt caching |
+| `ContextPrepare` | Extension | Appends bounded text on context open or rotation without breaking prefix caching |
 | `PostToolBatch` | Extension | Fires once in call order after a turn's tool batch finishes |
-| `ToolResultTransform` | Extension | Reshapes settled model-visible tool output via [`hook_projection`](/amsp-records#hook-projection) while leaving Trace `tool_call_output` and `status` immutable |
+| `ToolResultTransform` | Extension | Reshapes settled model-visible tool output via [`hook_projection`](/amsp-records#hook-projection); raw Trace `tool_call_output` and `status` stay immutable and replays reuse the projection without re-running hooks |
 | `AgentSettled` | Extension | Fires once idle after `Stop`, steering and background notices drain |
 
-When `ToolResultTransform` reshapes a settled tool result, the Trace keeps raw `payload.output` and `status` untouched while the model and future replays read `hook_projection.output` without re-running historical hooks:
+Execution rules:
 
-Before (no projection; the model reads `payload.output` directly):
-
-```json
-{
-  "type": "model_msg",
-  "payload": {
-    "type": "tool_call_output",
-    "role": "user",
-    "tool_call_id": "call_1",
-    "status": "completed",
-    "output": "PASS a.test.ts\n...200 lines...\nFAIL b.test.ts: expected 2, got 3"
-  }
-}
-```
-
-After (`ToolResultTransform` records `hook_projection`; raw `payload.output` and `status` stay immutable in the Trace):
-
-```json
-{
-  "type": "model_msg",
-  "payload": {
-    "type": "tool_call_output",
-    "role": "user",
-    "tool_call_id": "call_1",
-    "status": "completed",
-    "output": "PASS a.test.ts\n...200 lines...\nFAIL b.test.ts: expected 2, got 3"
-  },
-  "hook_projection": {
-    "output": "FAIL b.test.ts: expected 2, got 3",
-    "source": "summarize-tests@sha256:9f86d0..."
-  }
-}
-```
-
-Execution rules and compatibility scope:
-
-- **Compatibility scope:** Command hooks use the Codex JSON stdin/stdout envelope, exit `0` / `2` rules, and matchers for built-in tools, canonical MCP names and `apply_patch`. Unsupported events or fields emit non-fatal diagnostics instead of faked behavior; PenguinHarness does not claim full Codex parity.
-- **Long shell calls:** Shell sessions share one logical `Bash` `tool_use_id`. `PreToolUse` fires once on `exec_command` (never on polls or `input_command` writes), and `PostToolUse` fires once at final exit (including non-zero exits), ignoring intermediate yields.
-- **Concurrency and merging:** Matching `command` hooks run concurrently (there is no `parallel` key) and merge deterministically: a block or `deny` overrides `allow` and cancels argument rewrites. `async` hooks run off the critical path without deciding.
-- **Handlers and rewrites:** Handlers support `command` subprocesses and `mcp_tool` calls, which resolve `mcp__<server>__<tool>` in the Session Environment by default, with an optional `runMcpTool` override on `createAgent`. `PreToolUse` argument rewrites must pass schema validation, `[command_policy]` and approval checks again.
+- **Compatibility:** Command hooks use the Codex JSON stdin/stdout envelope, exit `0` / `2` rules, and matchers for built-in tools, canonical MCP names and `apply_patch`. Unsupported events or fields emit non-fatal diagnostics rather than faked behavior.
+- **Long shell calls:** One shell session shares a single logical `Bash` `tool_use_id`. `PreToolUse` fires once on `exec_command` (not on polls or `input_command`), and `PostToolUse` fires once at final exit (including non-zero exits).
+- **Concurrency and merging:** Matching `command` hooks run concurrently and merge deterministically: a block or `deny` overrides `allow` and cancels argument rewrites. `async` hooks run off the critical path without deciding.
+- **Handlers and rewrites:** Handlers support `command` subprocesses and `mcp_tool` calls (resolved via `mcp__<server>__<tool>` in the Session Environment by default, with an optional `runMcpTool` override). `PermissionRequest` controls manual approval decisions only; argument rewrites use `PreToolUse` and are rechecked against schemas, `[command_policy]` and approval rules.
 - **Guardrails:** Subprocesses run with sanitized environments, timeouts, abort kill, fail-closed sandbox confinement, recursion and continuation caps, and size limits. Project `[command_policy]`, sandbox confinement and user cancellation always win.
 
 > [!WARNING]
-> Granted hook commands run as trusted code on your machine. Review every command and script before granting it, and never grant hooks from strangers or untrusted repositories.
+> Granted hook commands run as trusted code on your machine. Fingerprinting covers the hook config and referenced or packaged files, not transitive shell or runtime dependencies. Review the exact command and every file it invokes before granting, and never grant hooks from untrusted repositories.
 
-Project scripts never run implicitly, and unbound, hosted, multi-user or unattended Sessions never read a server home or ambient `CODEX_HOME`. Every executable hook needs an explicit grant bound to identity, host, checkout and content SHA-256. Grants are rechecked before every run; any edit or privilege change (including a hook written by an agent) invalidates the grant.
+Project scripts never run implicitly, and unbound, hosted, multi-user or unattended Sessions never read a server home or ambient `CODEX_HOME`. Each grant binds identity, host, checkout and content SHA-256 and is rechecked before every run; edits to the config or fingerprinted files (including by an agent) invalidate it.
 
-For the CLI and Web service, new command hooks are off by default. Grant them in two steps (wildcards and ambient user homes are never accepted):
+For the CLI and Web service, enable reviewed hooks in two steps (wildcards are never accepted):
 
-1. **Before (review only):** Start the service with `PENGUIN_SESSION_HOOK_GRANTS=review`. Grants are not logged upon discovery; you must exercise the corresponding session action to see each matched hook's scoped SHA-256 grant ID logged before the hook would run, without executing any hook.
-2. **After (grant approved IDs):** Review each script or inline command, then restart with the exact comma-separated SHA-256 IDs you approved.
+1. **Review:** Start with `PENGUIN_SESSION_HOOK_GRANTS=review` and trigger the matching session action. Review mode logs a hook's scoped SHA-256 grant ID only when an event and matcher match it (never at discovery) and executes nothing.
+2. **Grant:** Review the exact command and files, then restart with the approved comma-separated SHA-256 IDs.
 
 ```bash
-# Before: list scoped grant IDs without executing any hook
+# Review: log matched grant IDs without executing hooks
 PENGUIN_SESSION_HOOK_GRANTS=review penguin server
 
-# After: enable only the exact reviewed SHA-256 grant IDs
+# Grant: enable only exact reviewed SHA-256 IDs
 PENGUIN_SESSION_HOOK_GRANTS="<id1>,<id2>" penguin server
 ```
 
-In the SDK, session hooks are also off by default. Opt in with `createAgent({ sessionEvents })`, where `hooks.enabled` still applies, `codexHome` is optional and never inferred, and `mcp_tool` handlers resolve `mcp__<server>__<tool>` in the Session Environment by default; `runMcpTool` is an optional override on `createAgent`:
+In the SDK, session hooks are also off by default. Opt in through `createAgent({ sessionEvents })` or a host `AgentAssembly.sessionEvents` callback (`hooks.enabled` still applies, `codexHome` is never inferred, and `runMcpTool` is optional):
 
 ```ts
 const agent = await createAgent({
@@ -432,9 +418,9 @@ const agent = await createAgent({
   sessionEvents: {
     identity,
     authorize,    // boolean decision per exact scoped grant
-    codexHome,    // optional: explicit Codex home (never read implicitly)
-    runMcpTool,   // optional override for mcp_tool handlers (resolves mcp__<server>__<tool> in Session Environment by default)
-    onDiagnostic, // optional: receives non-fatal diagnostics
+    codexHome,    // optional: explicit Codex home (never inferred)
+    runMcpTool,   // optional override for mcp_tool handlers
+    onDiagnostic, // optional: non-fatal diagnostics
   },
 });
 ```

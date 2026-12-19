@@ -132,15 +132,15 @@ zip 文件最大 14 MB，最多 200 个文件；解压后单个文件不超过 5
 
 ## 钩子包
 
-钩子包在 Agent 循环的[钩子点](/agent-loop#钩子)运行脚本：你每次发送消息时、工具调用之前，以及 Task 结束时。比如[目标模式](/goal-mode)就由 `goal` 插件的钩子包驱动。
+钩子包在 Agent 循环的三个原有[钩子点](/agent-loop#钩子)运行包内本地 Node 脚本：你每次发送消息时（`user_prompt`）、工具调用之前（`pre_tool_use`），以及 Task 结束时（`stop`）。比如[目标模式](/goal-mode)就由 `goal` 插件的钩子包驱动。钩子包还可以附带一个可选的嵌套 `hooks` 事件映射，用于可选启用的 [Session 钩子](/agents#session-钩子)；它们可以与原有命令列表并存，命令以已安装的钩子包目录作为 `cwd` 运行，但即使在安装或导入 zip 之后，也仍须另行显式授权才会执行。
 
 钩子包通常随插件库里的插件一起安装，但 Agent 的 `agent_state/hooks/<name>/` 下任何带 `hooks.json` 的目录都是钩子包：从插件库安装的、从 zip 导入的，或者由你或 Agent 自己手写的。目录名就是包名，手写的清单会被宽容地读取，见[钩子包清单](#钩子包清单)。
 
-对话在每次开启模型上下文时读取已安装的钩子包：开始时、每次压缩之后，以及恢复时。因此写进目录的钩子包在新对话里立即生效，在已经打开的对话里从下一次压缩起生效。经 Web App 或 API 安装、导入 zip 或卸载时，已经打开的对话生效得更早，从下一轮开始，因为服务端会在 Agent 的运行时空闲时重建它们。
+对话在每次开启模型上下文时读取已安装的钩子包：开始时、每次压缩之后，以及恢复时。因此写进目录的原有钩子在新对话里立即生效，在已经打开的对话里从下一次压缩起生效。经 Web App 或 API 安装、导入 zip 或卸载时，已经打开的对话生效得更早，从下一轮开始，因为服务端会在 Agent 的运行时空闲时重建它们。
 
 要管理某个 Agent 的钩子包，打开**智能体**，选中这个 Agent，然后打开**插件**标签页的**钩子**子页面。全部钩子包都列在那里；来自插件的在名称后带拼图图标。
 
-- **启用钩子**是整个 Agent 的钩子总开关，不能按包单独开关。开启时，这个 Agent 启动的每个 Session 都会运行全部已安装的钩子包；关闭时，任何 Session 都不运行钩子，已安装的包仍然保留。改动从下一轮开始生效，已经打开的对话也是如此；已经在运行的 Task 沿用它的钩子，除非 Task 结束之前压缩开启了新的上下文。只有 Project owner 能改这个开关。
+- **启用钩子**是整个 Agent 的钩子总开关，不能按包单独开关。开启时，这个 Agent 启动的每个顶层 Session 都会运行全部已安装的原有钩子包（`user_prompt`、`pre_tool_use`、`stop`）；包内可选的嵌套 `hooks` 事件映射中的 Session 钩子仍保持关闭，必须另行显式授权后才会运行（见 [Session 钩子](/agents#session-钩子)）。关闭时，任何 Session 都不运行原有钩子或 Session 钩子，已安装的包仍然保留。改动从下一轮开始生效，已经打开的对话也是如此；已经在运行的 Task 沿用它的钩子，除非 Task 结束之前压缩开启了新的上下文。只有 Project owner 能改这个开关。
 - 每行显示包的名称、运行的钩子点、描述和版本，附**打包导出**和**卸载**两个操作。
 
 ### 导入钩子包
@@ -155,11 +155,11 @@ zip 文件最大 14 MB，最多 200 个文件；解压后单个文件不超过 5
 通过上传 zip 文件导入：
 
 1. 在**插件**标签页的**钩子**子页面点击**导入钩子**。
-2. 在 **上传钩子包 zip** 下方点击**选择 zip 文件**。zip 包的根目录下，或唯一一个顶层目录里，必须有 `hooks.json` 和脚本文件。`hooks.json` 里的每个命令都必须指向 zip 包内的文件。
+2. 在 **上传钩子包 zip** 下方点击**选择 zip 文件**。zip 包的根目录下，或唯一一个顶层目录里，必须有 `hooks.json` 及所需脚本文件。三条原有命令列表（`stop`、`pre_tool_use`、`user_prompt`）里的每个命令都必须指向 zip 包内的本地 Node 文件；`hooks.json` 中可以同时带有可选的嵌套 `hooks` 事件映射，但其中的 Session 钩子在导入后仍须另行显式授权（见 [Session 钩子](/agents#session-钩子)）。
 3. 如果已安装同名包，点击**覆盖安装**确认。
 
 > [!WARNING]
-> 导入的钩子包立即生效。只要 Agent 开着钩子，这些脚本就会在本机的每个钩子点运行，请只导入你信任的包。它们在对话的[沙盒](/settings#沙盒)下运行，与 Agent 的命令遵守同一份策略；沙盒关闭时，它们拥有 harness 自身的权限。
+> 导入钩子包中的原有钩子会立即生效。只要 Agent 开着钩子，这些脚本就会在本机的各个原有钩子点运行，请只导入你信任的包。它们在对话的[沙盒](/settings#沙盒)下运行，与 Agent 的命令遵守同一份策略；沙盒关闭时，它们拥有 harness 自身的权限。嵌套 `hooks` 事件映射中的 Session 钩子不会因导入而运行，仍须另行显式授权（见 [Session 钩子](/agents#session-钩子)）。
 
 ## 服务端插件
 
@@ -354,7 +354,7 @@ npm 标准字段：
 | --- | --- | --- |
 | `PluginLibraryModule.cards` | 卡片，至多一张 | 插件在插件页上的样子；字段见下表 |
 | `PluginLibraryModule.skills` | `{ name, path }` | 一个 Skill：`path` 是它在包内的目录，如 `skills/a2ui`，`name` 是该目录的名称。没有条目点名的 Skill 目录不会安装 |
-| `PluginLibraryModule.hooks` | `{ version, path, stop, pre_tool_use, user_prompt }`，至多一个 | 钩子包。`version` 是它的日期版本 `YYYY.MM.DD.N`，安装时写进 `hooks.json`；`path` 是脚本所在目录，如 `hooks`；各个[钩子点](/agent-loop#stop-hook)分别列出命令，`[{ command: "stop.mjs", timeout: 60 }]`，路径以 `path` 为起点且不得走出它，timeout 单位为秒。`user_prompt` 命令可以另加 `trigger`：`"prompt"`（缺省）表示用户每次提交 Prompt 时运行，`"host"` 表示只在宿主按包名启动该包的流程时运行 |
+| `PluginLibraryModule.hooks` | `{ version, path, stop, pre_tool_use, user_prompt, hooks }`，至多一个 | 钩子包。`version` 是它的日期版本 `YYYY.MM.DD.N`，安装时写进 `hooks.json`；`path` 是脚本所在目录，如 `hooks`。三个原有[钩子点](/agent-loop#stop-hook)（`stop`、`pre_tool_use`、`user_prompt`）列出包内本地 Node 文件，`[{ command: "stop.mjs", timeout: 60 }]`，路径以 `path` 为起点且不得走出它，timeout 单位为秒；`user_prompt` 命令可以另加 `trigger`：`"prompt"`（缺省）表示用户每次提交 Prompt 时运行，`"host"` 表示只在宿主按包名启动该包的流程时运行。可选的嵌套 `hooks` 事件映射可以与之并存，用于声明可选启用的 [Session 钩子](/agents#session-钩子)：其中的命令以已安装的钩子包目录（`agent_state/hooks/<name>/`）作为 `cwd` 运行，即使在安装后也仍须另行显式授权 |
 | `PluginLibraryModule.mcpServers` | `{ name, config, setup }` | 安装插件时加到 Agent 上的一个 MCP Server，见[插件中的 MCP Server](#插件中的-mcp-server) |
 | `PluginLibraryModule.workbenches` | `{ name, path }` | 一个 Workbench 应用：`path` 是它的源码目录，如 `workbenches/support`，见 [Workbench 插件](#workbench-插件) |
 
@@ -447,7 +447,7 @@ Skill 的目录名是权威名称，必须匹配 `^[A-Za-z0-9_-]+$`，并覆盖 
 
 ### 钩子包清单
 
-安装后的钩子包就是插件的 `hooks/` 目录，安装为 `agent_state/hooks/<plugin>/`，脚本旁边附带一份生成的 `hooks.json`。清单保存插件的标识字段（`name`；`description`，取自 npm 的 `description`；`description_zh`，取自卡片的 `descriptionZh`）、钩子包自己的 `version`（即插件 hooks 贡献的 `version`）、以 `plugin_version` 记下的插件 npm 版本（仅作展示），以及每个钩子点各自的命令列表：
+安装后的钩子包就是插件的 `hooks/` 目录，安装为 `agent_state/hooks/<plugin>/`，脚本旁边附带一份生成的 `hooks.json`。清单保存插件的标识字段（`name`；`description`，取自 npm 的 `description`；`description_zh`，取自卡片的 `descriptionZh`）、钩子包自己的 `version`（即插件 hooks 贡献的 `version`）、以 `plugin_version` 记下的插件 npm 版本（仅作展示）、三条原有命令列表（`stop`、`pre_tool_use`、`user_prompt`），以及用于 [Session 钩子](/agents#session-钩子)的可选嵌套 `hooks` 事件映射：
 
 ```json
 {
@@ -462,14 +462,14 @@ Skill 的目录名是权威名称，必须匹配 `^[A-Za-z0-9_-]+$`，并覆盖 
 }
 ```
 
-脚本是只用内置模块的纯 Node 代码，harness 能运行的地方它们就能运行。每个脚本以子进程方式运行：从 stdin 读取 JSON，向 stdout 写回 JSON 应答；[Agent 循环](/agent-loop#stop-hook)描述了这套约定。Agent 的每个顶层 Session 都会在循环的各个钩子点查询已安装的钩子包。**启用钩子**开关保存在 Agent 的 `system_config.yaml` 的 `hooks.enabled` 键里；这个键不存在时，钩子处于开启状态。
+三条原有命令列表（`stop`、`pre_tool_use`、`user_prompt`）中的每条命令指向包内只用内置模块的纯 Node 脚本，harness 能运行的地方它们就能运行。每个脚本以子进程方式运行：从 stdin 读取 JSON，向 stdout 写回 JSON 应答；[Agent 循环](/agent-loop#stop-hook)描述了这套约定。Agent 的每个顶层 Session 都会在循环的这三个钩子点查询已安装的原有钩子包。`hooks.json` 中可以同时包含可选的嵌套 `hooks` 事件映射来声明可选启用的 Session 钩子：其中的命令以已安装的钩子包目录（`agent_state/hooks/<name>/`）作为 `cwd` 运行，即使在安装或导入 zip 之后也仍须另行显式授权（见 [Session 钩子](/agents#session-钩子)）。**启用钩子**开关保存在 Agent 的 `system_config.yaml` 的 `hooks.enabled` 键里，对原有钩子与 Session 钩子同时生效；这个键不存在时，原有钩子处于开启状态，而 Session 钩子在获得授权前仍保持关闭。
 
 `user_prompt` 命令在用户每次提交 Prompt 时运行，除非它带 `"trigger": "host"`。宿主触发的命令只在宿主按包名启动该包自己的流程时，经 `Session.runUserPromptHook` 运行。`goal` 插件的 `start.mjs` 就是这样的命令：用户发起目标时由服务端运行它。参见 [User-prompt hook](/agent-loop#user-prompt-hook) 与[目标模式](/goal-mode)。
 
 钩子包不只来自安装器，因此清单的读取是宽容的：
 
-- 清单没有列出的钩子点没有命令，等同于 `[]`。
-- 没有字符串 `command` 的条目、或命令解析到包目录之外的条目会被丢弃。不是正数的 `timeout` 取缺省值，`"prompt"`、`"host"` 之外的 `trigger` 同样取缺省值。
+- 清单没有列出的原有钩子点没有命令，等同于 `[]`。
+- 原有列表中没有字符串 `command`、或命令解析到包目录之外的条目会被丢弃。不是正数的 `timeout` 取缺省值，`"prompt"`、`"host"` 之外的 `trigger` 同样取缺省值。
 - 不是字符串的展示字段读作空值；无论 `name` 写的是什么，目录名都是包名。
 - `hooks.json` 缺失或不是 JSON 对象的目录不算钩子包。
 
