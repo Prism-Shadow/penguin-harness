@@ -38,7 +38,7 @@
  * - Given an admin uninstalling the last Agent's copy with the library's removal ticked, the
  *   uninstall dialog stays on top to its end, and the lists are read again only once it closes.
  * - Uninstall on a downloaded package asks the page to confirm server removal. Members have no
- *   such action. A shared built-in module holds Uninstall with the shared tag and its hint.
+ *   such action. A shared built-in module holds project removal with the shared tag and its hint.
  * - Install on a built-in service explains the Project change before starting. An existing Skill
  *   can still be added to an Agent by a member without changing the service.
  */
@@ -51,11 +51,13 @@ import {
   type QuietWrite,
 } from "@prismshadow/penguin-library-plugin/web/plugin-card";
 import type { PluginRow } from "@prismshadow/penguin-library-plugin/web/plugin-groups";
+import { ICONS } from "@prismshadow/penguin-ui";
 import { LocaleProvider, setActiveStrings, en } from "@prismshadow/penguin-web/internal";
 import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 const words = en.plugins.installModel;
+const removal = en.plugins.uninstallRun;
 
 beforeEach(() => {
   localStorage.setItem("penguin.lang", "en");
@@ -1069,12 +1071,32 @@ describe("the guide's Agents of one name", () => {
 });
 
 describe("the detail of a plugin an admin put on the server", () => {
+  it("labels updates on the affected Agents in the heading and on each row", async () => {
+    await show(
+      props({
+        row: installedRow,
+        status: "update",
+        usage: { usedBy: ["helper"], behind: ["helper"] },
+      }),
+    );
+    await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+    const update = en.plugins.updateOnAgents(1);
+    const heading = buttonNamed(`${update} computer-use`, dialog()!)!;
+    const row = buttonNamed(`${en.skills.updateAction} helper`, dialog()!)!;
+    expect(heading.textContent).toBe(update);
+    expect(row.textContent).toBe(en.skills.updateAction);
+    for (const button of [heading, row]) {
+      expect(button.querySelector(`svg path[d="${ICONS.rotateCw}"]`)).not.toBeNull();
+    }
+  });
+
   it("offers an admin its removal from the server, which the page confirms", async () => {
     const p = props({ row: installedRow, status: "installed", onServerUninstall: vi.fn() });
     await show(p);
     await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
-    const uninstall = buttonNamed(`${en.plugins.uninstall} computer-use`, dialog()!)!;
-    expect(uninstall.textContent?.trim()).toBe(en.plugins.uninstall);
+    const uninstall = buttonNamed(`${removal.fromServer} · computer-use`, dialog()!)!;
+    expect(uninstall.textContent?.trim()).toBe(removal.fromServer);
+    expect(uninstall.querySelector(`svg path[d="${ICONS.trash}"]`)).not.toBeNull();
     await click(uninstall);
     expect(p.onServerUninstall).toHaveBeenCalledOnce();
     expect(p.onModuleApply).not.toHaveBeenCalled();
@@ -1114,7 +1136,7 @@ describe("the detail of a plugin an admin put on the server", () => {
     });
     await show(p);
     await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
-    await click(buttonNamed(`${en.skills.uninstall} helper`)!);
+    await click(buttonNamed(`${removal.fromAgent} · helper`)!);
     const also = await vi.waitFor(() => {
       const box = [...dialog()!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
         (input) =>
@@ -1123,14 +1145,16 @@ describe("the detail of a plugin an admin put on the server", () => {
       expect(box).toBeDefined();
       return box!;
     });
+    expect(also.checked).toBe(false);
+    expect(buttonWithText(removal.fromAgent, dialog()!)).toBeDefined();
+    expect(buttonWithText(removal.fromServer, dialog()!)).toBeUndefined();
     await click(also);
-    await click(buttonWithText(en.skills.uninstall, dialog()!)!);
+    expect(buttonWithText(removal.fromAgent, dialog()!)).toBeUndefined();
+    await click(buttonWithText(removal.fromServer, dialog()!)!);
     await vi.waitFor(() => expect(trailDone()).toBe(true));
     expect(removed).toHaveBeenCalledOnce();
     // Done, and still the dialog on top: nothing has been read again under it.
-    expect(dialog()!.getAttribute("aria-label")).toBe(
-      en.plugins.uninstallRun.flowTitle("computer-use"),
-    );
+    expect(dialog()!.getAttribute("aria-label")).toBe(removal.flowTitle("computer-use", "server"));
     expect(reload).not.toHaveBeenCalled();
     await click(buttonWithText(words.finish, dialog()!)!);
     expect(reload).toHaveBeenCalledOnce();
@@ -1141,7 +1165,7 @@ describe("the detail of a plugin an admin put on the server", () => {
       props({ row: installedRow, status: "installed", isAdmin: false, onServerUninstall: vi.fn() }),
     );
     await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
-    expect(buttonNamed(`${en.plugins.uninstall} computer-use`, dialog()!)).toBeUndefined();
+    expect(buttonNamed(`${removal.fromServer} · computer-use`, dialog()!)).toBeUndefined();
   });
 });
 
@@ -1213,7 +1237,7 @@ describe("a bundled server module", () => {
     await show(p);
     await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
     const detailInstall = buttonNamed(`${en.skills.install} computer-use`, dialog()!)!;
-    expect(detailInstall.textContent).toBe("");
+    expect(detailInstall.textContent).toBe(en.skills.install);
     await click(detailInstall);
     expect(dialog()!.querySelector("[data-guide-location]")).toBeNull();
     expect(dialog()!.textContent).toContain(words.enableBody("computer-use"));
@@ -1227,7 +1251,7 @@ describe("a bundled server module", () => {
   });
 
   it.each([false, true])(
-    "holds Uninstall with the shared tag and its hint (market: %s)",
+    "holds project removal with the shared tag and its hint (market: %s)",
     async (marketCard) => {
       const shared: PluginRow = {
         key: "module:@penguinharness/sandbox-bwrap",
@@ -1244,7 +1268,7 @@ describe("a bundled server module", () => {
       };
       await show(props({ row: shared, status: "installed", layout: "row", marketCard }));
       await click(document.querySelector<HTMLElement>("[data-plugin] button")!);
-      const uninstall = buttonNamed(`${en.plugins.uninstall} sandbox-bwrap`, dialog()!)!;
+      const uninstall = buttonNamed(`${removal.fromProject} · sandbox-bwrap`, dialog()!)!;
       expect(uninstall.disabled).toBe(true);
       const ids = uninstall.getAttribute("aria-describedby")!.split(" ");
       expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual([

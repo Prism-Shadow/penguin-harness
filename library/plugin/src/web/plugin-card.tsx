@@ -19,7 +19,7 @@
  *   rounded icon tile beside the same words, the facts in words —
  *   `v<npm version> · <status> · used by N agents`.
  *
- * The card body opens the detail. Install and Open keep their words in the tooltip. There is one
+ * The card body opens the detail. Install and Open gain visible labels there. There is one
  * install control, which opens the install flow (plugin-install-flow.tsx): the server first when
  * the plugin is not there yet (an admin installs it, a member asks an admin), then the Agents —
  * every Agent of the Project with Install / Installed (Uninstall on hover, for the Project owner,
@@ -35,7 +35,7 @@
  *   servers waits for vault values or a sign-in, marks say so, and the Project owner gets Set up,
  *   which writes those values into the Agent's vault. Choosing "New blank Agent" creates an
  *   Agent with the plugin (blank-agent.ts) and adds it to the list.
- * The detail offers admins a single Uninstall action. For a built-in module it changes only this
+ * The detail names the scope of each removal. A built-in module changes only this
  * Project's listing. For a downloaded package the confirmation names the affected Agents before
  * removing the package from the server.
  *
@@ -737,6 +737,7 @@ export function PluginCard(props: PluginCardProps) {
       <PluginActionButton
         key="manage"
         action="install"
+        {...(where === "hero" ? { text: S.skills.install } : {})}
         label={`${S.skills.install} ${row.name}`}
         title={held ? words.adminOnly : S.skills.install}
         disabled={props.blocked || held}
@@ -784,8 +785,7 @@ export function PluginCard(props: PluginCardProps) {
   }
 
   /**
-   * On an entity card the words show once the card is wide. The detail leads with the Open or
-   * Install icon, keeps the admin's server actions labelled and puts Export in the footer.
+   * The detail labels every action, leads with Open or Install and puts Export in the footer.
    */
   const actions = (where: "card" | "hero" | "footer"): ReactNode[] => {
     const out: ReactNode[] = [];
@@ -814,6 +814,7 @@ export function PluginCard(props: PluginCardProps) {
           <PluginActionButton
             key="open"
             action="open"
+            text={S.plugins.openApp}
             label={`${S.plugins.openApp} ${plugin.name}`}
             title={opener.hint}
             onClick={opener.run}
@@ -824,13 +825,17 @@ export function PluginCard(props: PluginCardProps) {
     if (plugin !== undefined && behind.length > 0) {
       // Light (secondary): an update nudge, not the card's primary action. The last stop on the
       // plugins trail, so on the card it carries the dot itself, straddling the button's corner.
+      const label =
+        where === "hero"
+          ? S.plugins.updateOnAgents(behind.length)
+          : S.plugins.updateOutdated(behind.length);
       out.push(
         <EntityCardAction
           key="update"
           variant="secondary"
           glyph={ICONS.rotateCw}
-          label={S.plugins.updateOutdated(behind.length)}
-          name={`${S.plugins.updateOutdated(behind.length)} ${plugin.name}`}
+          label={label}
+          name={`${label} ${plugin.name}`}
           words={words}
           dot={where === "card"}
           onClick={() => setPendingUpdate(behind)}
@@ -884,12 +889,15 @@ export function PluginCard(props: PluginCardProps) {
             : undefined;
       if (uninstall !== undefined) {
         const blockedWhy = projectModule?.removeBlocked;
+        const label = projectModule
+          ? S.plugins.uninstallRun.fromProject
+          : S.plugins.uninstallRun.fromServer;
         out.push(
           <EntityCardAction
             key="uninstall"
-            glyph={ICONS.trash}
-            label={S.plugins.uninstall}
-            name={`${S.plugins.uninstall} ${row.name}`}
+            glyph={projectModule ? ICONS.minus : ICONS.trash}
+            label={label}
+            name={`${label} · ${row.name}`}
             {...(blockedWhy !== undefined ? { hint: blockedWhy } : {})}
             words={words}
             aria-describedby={
@@ -1262,7 +1270,7 @@ export function PluginCard(props: PluginCardProps) {
             />
           }
           iconSize={FLOW_ICON_PX}
-          confirmLabel={S.skills.uninstall}
+          scope={libraryAllowed && alsoLibrary ? "server" : "agent"}
           plan={() => uninstallSteps(pendingUninstall, plugin)}
           onClose={() => {
             setPendingUninstall(null);

@@ -535,6 +535,7 @@ function includedParts(
             action: (
               <PluginActionButton
                 action="open"
+                text={S.plugins.openApp}
                 label={S.plugins.market.openNamed(workbench.name)}
                 title={S.plugins.openAppHint}
                 onClick={openIt}

@@ -1,4 +1,5 @@
 import {
+  EntityCardAction,
   GlyphIcon,
   IconButton,
   ICONS,
@@ -10,20 +11,46 @@ import { S } from "@prismshadow/penguin-web/internal";
 
 type PluginActionButtonProps = Pick<IconButtonProps, "label" | "title" | "disabled" | "onClick"> & {
   action: "install" | "open";
+  /** On the detail page, keep the action visible next to its glyph. */
+  text?: string;
 };
 
 /** The same icon and emphasis identify an action wherever the plugin is shown. */
-export function PluginActionButton({ action, ...props }: PluginActionButtonProps) {
+export function PluginActionButton({
+  action,
+  text,
+  label,
+  title,
+  ...props
+}: PluginActionButtonProps) {
   const install = action === "install";
+  const glyph = install ? ICONS.download : ICONS.handGrab;
+  const variant = install ? "primary" : "secondary";
+  if (text !== undefined) {
+    return (
+      <EntityCardAction
+        {...props}
+        data-plugin-action={action}
+        variant={variant}
+        glyph={glyph}
+        words="always"
+        label={text}
+        name={label}
+        {...(title !== undefined && title !== text ? { hint: title } : {})}
+      />
+    );
+  }
   return (
     <IconButton
       {...props}
       data-plugin-action={action}
-      variant={install ? "primary" : "secondary"}
+      label={label}
+      title={title}
+      variant={variant}
       size="sm"
       className="size-8 shrink-0"
     >
-      <GlyphIcon d={install ? ICONS.download : ICONS.handGrab} size={ICON_SIZE.storeAction} />
+      <GlyphIcon d={glyph} size={ICON_SIZE.storeAction} />
     </IconButton>
   );
 }

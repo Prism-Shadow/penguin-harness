@@ -239,7 +239,11 @@ describe("a removable workbench plugin", () => {
 
 describe("a server module's card", () => {
   const install = `${en.skills.install} sandbox-bwrap`;
-  const uninstall = `${en.plugins.uninstall} sandbox-bwrap`;
+  const expectNoRemoval = (html: string) => {
+    for (const label of [en.plugins.uninstallRun.fromProject, en.plugins.uninstallRun.fromServer]) {
+      expect(buttonText(html, `${label} · sandbox-bwrap`)).toBeUndefined();
+    }
+  };
   const installTag = (html: string) =>
     new RegExp(`<button[^>]*aria-label="${install}"[^>]*>`).exec(html)?.[0] ?? "";
 
@@ -251,7 +255,7 @@ describe("a server module's card", () => {
       expect(buttonText(available, install)).toBe("");
       expect(installTag(available)).not.toContain('disabled=""');
       expect(buttonText(listed, install)).toBeUndefined();
-      for (const html of [available, listed]) expect(buttonText(html, uninstall)).toBeUndefined();
+      for (const html of [available, listed]) expectNoRemoval(html);
     },
   );
 
@@ -270,7 +274,7 @@ describe("a server module's card", () => {
         `data-tooltip="${en.plugins.installModel.adminOnly}"`,
       );
       expect(buttonText(listed, install)).toBeUndefined();
-      for (const html of [available, listed]) expect(buttonText(html, uninstall)).toBeUndefined();
+      for (const html of [available, listed]) expectNoRemoval(html);
       expect(text(available)).toContain(en.plugins.status.available);
       expect(text(listed)).toContain(en.plugins.status.installed);
       expect(text(available)).toContain("Linux: confine file writes.");
@@ -746,7 +750,7 @@ describe("a plugin's MCP servers", () => {
     expect(inLocale(StdioDisclosure, { plugins: [LIBRARY] })).toBe("");
   });
 
-  it("names the values an Agent's copy waits for in the detail, and offers its owner Set up and Uninstall", () => {
+  it("names the values an Agent's copy waits for in the detail, and offers its owner Set up and Remove", () => {
     const section = (isOwner: boolean) =>
       inLocale(InstalledOnSection, {
         rows: [
@@ -770,11 +774,15 @@ describe("a plugin's MCP servers", () => {
     expect(owner).toContain(
       `${en.plugins.mcpNeedsSetup(["MAIL_CLIENT_SECRET"])} · ${en.plugins.mcpSetUpWhere}`,
     );
-    expect(buttonText(owner, `${en.skills.uninstall} General Agent`)).toBe(en.skills.uninstall);
+    expect(buttonText(owner, `${en.plugins.uninstallRun.fromAgent} · General Agent`)).toBe(
+      en.plugins.uninstallRun.fromAgent,
+    );
     const member = section(false);
     expect(buttonText(member, `${en.plugins.setUp} General Agent`)).toBeUndefined();
     // Uninstalling is the owner's alone: a member sees who has it and nothing more.
-    expect(buttonText(member, `${en.skills.uninstall} General Agent`)).toBeUndefined();
+    expect(
+      buttonText(member, `${en.plugins.uninstallRun.fromAgent} · General Agent`),
+    ).toBeUndefined();
     expect(text(member)).toContain("General Agent");
     expect(member).toContain(
       `${en.plugins.mcpNeedsSetup(["MAIL_CLIENT_SECRET"])} · ${en.plugins.mcpSetUpByOwner}`,

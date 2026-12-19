@@ -3679,8 +3679,11 @@ export const zh = {
       },
     },
     uninstallRun: {
-      flowTitle: (name: string) => cjk`卸载 ${name}`,
-      confirmTitle: (name: string) => cjk`卸载 ${name}`,
+      fromServer: "从服务端完全卸载",
+      fromProject: "从当前项目移除",
+      fromAgent: "从 Agent 移除",
+      flowTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server" ? cjk`从服务端完全卸载 ${name}` : cjk`从 Agent 移除 ${name}`,
       runningTitle: (name: string) => cjk`正在卸载 ${name}`,
       doneTitle: (name: string) => cjk`${name} 已卸载`,
       failedTitle: (name: string) => cjk`${name} 未能卸载完`,
@@ -3691,8 +3694,9 @@ export const zh = {
       library: "从插件库移除",
       machineList: (machine: string) => cjk`从 ${machine} 的插件列表移除`,
       server: "从这台机器及其智能体卸载",
-      alsoLibrary: "同时从插件库移除",
-      alsoLibraryHint: "没有其他智能体在用它。从插件库移除后，再装需要重新下载。",
+      alsoLibrary: "同时从服务端完全卸载",
+      alsoLibraryHint:
+        "没有其他 Agent 在使用它。此操作会从这台机器的所有项目移除插件并删除插件包，再次安装需重新下载。",
       log: {
         start: (name: string) => cjk`开始卸载 ${name}`,
         retry: (step: string) => `重试：${step}`,
@@ -3924,7 +3928,6 @@ export const zh = {
       ].join("\n\n"),
     replacesLabel: "替换",
     restartPending: "有已列出但未运行的插件，且本服务器无法免重启应用：重启服务器后加载。",
-    uninstall: "卸载",
     install: "安装",
     installing: "安装中…",
     /** A channel install's download: the percent while the total is known, a pulse before that. */
@@ -3942,13 +3945,13 @@ export const zh = {
       cjk`已将插件库中的 ${name} 更新到 v${version}`,
     updatePackageTo: (version: string) => cjk`更新到 v${version}`,
     applyConfirmInstall: (name: string) => cjk`安装 ${name}`,
-    applyConfirmRemove: (name: string) => cjk`卸载 ${name}`,
+    applyConfirmRemove: (name: string) => cjk`从当前项目移除 ${name}`,
     applyConfirmInstallBody: (name: string) =>
       cjk`安装后，这台机器上的所有项目都可以使用 ${name}。`,
     applyConfirmRemoveBody: (name: string) =>
       cjk`将从这台机器上的当前项目中卸载 ${name}。如果其他项目仍在使用，插件包会保留。`,
     applyConfirmWarning: (install: boolean) =>
-      cjk`${install ? "安装" : "卸载"}会重载服务端插件。正在运行的 Agent 不受影响。`,
+      cjk`${install ? "安装" : "从当前项目移除"}会重载服务端插件。正在运行的 Agent 不受影响。`,
     pageTitle: "插件",
     /** The header's machine picker: which machine's plugins the page shows and edits. */
     viewMachine: "机器",
@@ -4207,6 +4210,7 @@ export const zh = {
     uninstalledToast: (plugin: string, agent: string): string => cjk`已从 ${agent} 卸载 ${plugin}`,
     /** The install location's last choice: a new Agent for this plugin, created by the install. */
     blankAgent: "新建空白 Agent",
+    updateOnAgents: (n: number): string => cjk`更新 ${n} 个 Agent 上的副本`,
     updateOutdated: (n: number): string => cjk`有新版本：更新 ${n} 个 Agent 的安装`,
     updateConfirmTitle: (name: string): string => cjk`更新 ${name}`,
     updateConfirmWarning: (name: string): string =>
@@ -4216,7 +4220,7 @@ export const zh = {
     /** Uninstall confirmation: removing the installed copy deletes its files (local edits included). */
     uninstallConfirmTitle: (name: string): string => cjk`卸载 ${name}`,
     uninstallConfirmBody: (plugin: string, agent: string, withMcp: boolean): string =>
-      cjk`确定从 ${agent} 卸载 ${plugin} 吗？其已安装的技能与钩子文件（含本地改动）${withMcp ? "以及它的 MCP 服务器" : ""}将被删除。`,
+      cjk`确定从 ${agent} 移除 ${plugin} 吗？该插件在此 Agent 上安装的技能与钩子文件（含本地改动）${withMcp ? "以及它的 MCP 服务器" : ""}将被删除。`,
     /** An MCP server's marks (the detail dialog, the install flow's Agent step): icons whose hover sentence says what stands between the server and its tools. */
     mcpNeedsSetup: (keys: string[]): string => cjk`待设置：${keys.join("、")}`,
     /** Appended to the needs-setup sentence: where the values go, and who may write them. */

@@ -3461,8 +3461,11 @@ export const en: Strings = {
       },
     },
     uninstallRun: {
-      flowTitle: (name: string) => `Uninstall ${name}`,
-      confirmTitle: (name: string) => `Uninstall ${name}`,
+      fromServer: "Uninstall from server",
+      fromProject: "Remove from this project",
+      fromAgent: "Remove from Agent",
+      flowTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server" ? `Uninstall ${name} from server` : `Remove ${name} from this Agent`,
       runningTitle: (name: string) => `Uninstalling ${name}`,
       doneTitle: (name: string) => `${name} is uninstalled`,
       failedTitle: (name: string) => `${name} was not fully uninstalled`,
@@ -3473,9 +3476,9 @@ export const en: Strings = {
       library: "Remove from the plugin library",
       machineList: (machine: string) => `Remove from ${machine}'s plugin list`,
       server: "Uninstall from this machine and its agents",
-      alsoLibrary: "Also remove it from the plugin library",
+      alsoLibrary: "Also uninstall from server",
       alsoLibraryHint:
-        "No other Agent uses it. Once it leaves the library, installing it again downloads it again.",
+        "No other Agent uses this plugin. It will be removed from every project on this machine and the package deleted. Reinstalling requires a new download.",
       log: {
         start: (name: string) => `Uninstalling ${name}`,
         retry: (step: string) => `Retrying: ${step}`,
@@ -3716,7 +3719,6 @@ export const en: Strings = {
     replacesLabel: "replaces",
     restartPending:
       "A listed plugin is not running and this server could not apply it without a restart: restart the server to load it.",
-    uninstall: "Uninstall",
     install: "Install",
     installing: "Installing…",
     /** A channel install's download: the percent while the total is known, a pulse before that. */
@@ -3734,13 +3736,13 @@ export const en: Strings = {
       `Updated ${name} to v${version} in the plugin library`,
     updatePackageTo: (version: string) => `Update to v${version}`,
     applyConfirmInstall: (name: string) => `Install ${name}`,
-    applyConfirmRemove: (name: string) => `Uninstall ${name}`,
+    applyConfirmRemove: (name: string) => `Remove ${name} from this project`,
     applyConfirmInstallBody: (name: string) =>
       `Installing ${name} makes it available to all Projects on this machine.`,
     applyConfirmRemoveBody: (name: string) =>
       `Uninstalling ${name} removes it from this Project on this machine. The package stays installed if another Project uses it.`,
     applyConfirmWarning: (install: boolean) =>
-      `${install ? "Installing" : "Uninstalling"} reloads the server’s plugins. Running agents are not affected.`,
+      `${install ? "Installing" : "Removing the plugin from this project"} reloads the server’s plugins. Running agents are not affected.`,
     pageTitle: "Plugins",
     /** The header's machine picker: which machine's plugins the page shows and edits. */
     viewMachine: "Machine",
@@ -4013,6 +4015,7 @@ export const en: Strings = {
     uninstalledToast: (plugin: string, agent: string): string =>
       `Uninstalled ${plugin} from ${agent}`,
     blankAgent: "New blank agent",
+    updateOnAgents: (n: number): string => `Update on ${n} ${n === 1 ? "Agent" : "Agents"}`,
     updateOutdated: (n: number): string => `Update available: update ${n} agent install(s)`,
     updateConfirmTitle: (name: string): string => `Update ${name}`,
     updateConfirmWarning: (name: string): string =>
@@ -4022,7 +4025,7 @@ export const en: Strings = {
     /** Uninstall confirmation: removing the installed copy deletes its files (local edits included). */
     uninstallConfirmTitle: (name: string): string => `Uninstall ${name}`,
     uninstallConfirmBody: (plugin: string, agent: string, withMcp: boolean): string =>
-      `Uninstall ${plugin} from ${agent}? Its installed skill and hook files (local edits included)${withMcp ? " and its MCP servers" : ""} will be deleted.`,
+      `Remove ${plugin} from ${agent}? Its installed skill and hook files (local edits included)${withMcp ? " and its MCP servers" : ""} will be deleted.`,
     mcpNeedsSetup: (keys: string[]): string => `Needs setup: ${keys.join(", ")}`,
     mcpSetUpWhere: "set it in the Vault tab",
     mcpSetUpByOwner: "the Project owner sets it",

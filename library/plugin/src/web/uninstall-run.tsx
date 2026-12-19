@@ -1,5 +1,5 @@
 /**
- * An uninstall as one run, in the dialog the install guide uses (06 「插件库页」, 2026-12-09):
+ * An uninstall as one run, in the dialog the install guide uses:
  * the confirmation — what goes and what stays — then, once confirmed, the same step line the
  * install draws, its steps in the install's reverse order (off the Agent, then out of the plugin
  * library), its log folded behind Show log, a failure marked at its step with why, and Retry
@@ -37,7 +37,7 @@ export interface UninstallRunDialogProps {
   iconSize: number;
   /** The confirmation: what goes, what stays, and its choices. */
   body: ReactNode;
-  confirmLabel: string;
+  scope: "agent" | "server";
   confirmDisabled?: boolean;
   /** The steps the confirmed choices come to, read when the reader confirms. */
   plan: () => UninstallStep[];
@@ -50,6 +50,7 @@ type Phase = "confirm" | "running" | "failed" | "done";
 
 export function UninstallRunDialog(props: UninstallRunDialogProps) {
   const words = S.plugins.uninstallRun;
+  const title = words.flowTitle(props.title, props.scope);
   const [phase, setPhase] = useState<Phase>("confirm");
   const [steps, setSteps] = useState<readonly UninstallStep[]>([]);
   const [at, setAt] = useState(0);
@@ -106,13 +107,13 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
     phase === "done" ? "done" : running ? "running" : phase === "failed" ? "failed" : null;
 
   return (
-    <Modal open headerless title={words.flowTitle(props.title)} onClose={close}>
+    <Modal open headerless title={title} onClose={close}>
       <div className="space-y-4">
         <div className="flex items-start gap-3">
           <InstallIcon icon={props.icon} size={props.iconSize} mark={mark} />
-          <h2 className="min-w-0 flex-1 self-center break-words text-base font-semibold text-fg">
+          <h2 className="min-w-0 flex-1 self-center text-balance break-words text-base font-semibold text-fg">
             {phase === "confirm"
-              ? words.confirmTitle(props.title)
+              ? title
               : phase === "done"
                 ? words.doneTitle(props.title)
                 : phase === "failed"
@@ -174,7 +175,7 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
                 disabled={props.confirmDisabled === true}
                 onClick={confirm}
               >
-                {props.confirmLabel}
+                {props.scope === "server" ? words.fromServer : words.fromAgent}
               </Button>
             </>
           )}

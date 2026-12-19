@@ -2042,7 +2042,9 @@ export function PluginsPage() {
           }
           tone={pendingApply.install ? "primary" : "danger"}
           {...(pendingApply.install ? { glyph: ICONS.server } : {})}
-          confirmLabel={pendingApply.install ? S.skills.install : S.plugins.uninstall}
+          confirmLabel={
+            pendingApply.install ? S.skills.install : S.plugins.uninstallRun.fromProject
+          }
           cancelLabel={S.common.cancel}
           busy={pendingSpecifier !== null}
           onClose={() => setPendingApply(null)}
@@ -2089,7 +2091,7 @@ export function PluginsPage() {
             />
           }
           iconSize={44}
-          confirmLabel={S.plugins.uninstall}
+          scope="server"
           confirmDisabled={
             pendingServerUninstall.holders === null ||
             pendingServerUninstall.holders.shipped ||

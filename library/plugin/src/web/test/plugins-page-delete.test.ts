@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Uninstall on a plugin with a bundled service only changes the Project's module list.
+ * Removing a bundled service only changes the Project's module list.
  * A shared module blocks even that change.
  */
 import { createElement as h } from "react";
@@ -9,6 +9,7 @@ import {
   PluginCard,
   type PluginCardProps,
 } from "@prismshadow/penguin-library-plugin/web/plugin-card";
+import { ICONS } from "@prismshadow/penguin-ui";
 import { LocaleProvider, setActiveStrings, en } from "@prismshadow/penguin-web/internal";
 import { mount, click, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
@@ -18,7 +19,7 @@ beforeEach(() => {
 });
 afterEach(unmountAll);
 for (const shared of [true, false]) {
-  it(`limits Uninstall to the bundled module in a mixed plugin (${shared ? "shared" : "own"})`, async () => {
+  it(`limits project removal to the bundled module in a mixed plugin (${shared ? "shared" : "own"})`, async () => {
     const props: PluginCardProps = {
       row: {
         key: "library:mixed",
@@ -68,11 +69,12 @@ for (const shared of [true, false]) {
     const buttons = [...document.querySelectorAll("button")];
     expect(buttons.some((b) => b.textContent?.includes(en.plugins.deletePlugin))).toBe(false);
     const removes = buttons.filter(
-      (b) => b.getAttribute("aria-label") === `${en.plugins.uninstall} mixed`,
+      (b) => b.getAttribute("aria-label") === `${en.plugins.uninstallRun.fromProject} · mixed`,
     );
     expect(removes).toHaveLength(1);
     const remove = removes[0]!;
-    expect(remove.textContent?.trim()).toBe(en.plugins.uninstall);
+    expect(remove.textContent?.trim()).toBe(en.plugins.uninstallRun.fromProject);
+    expect(remove.querySelector(`svg path[d="${ICONS.minus}"]`)).not.toBeNull();
     expect(remove.disabled).toBe(shared);
     await click(remove);
     if (shared) expect(props.onModuleApply).not.toHaveBeenCalled();

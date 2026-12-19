@@ -92,8 +92,10 @@ test("a server install and two Agent installs can be managed independently from 
     await tab.locator('[data-plugin="' + name + '"] [data-store-open]').click();
     const on = tab.locator("[data-installed-on]");
     await expect(on.getByText("Step helper", { exact: true })).toBeVisible();
-    await expect(on.getByRole("button", { name: /卸载/ })).toHaveCount(0);
-    await expect(tab.getByRole("button", { name: "卸载 " + name, exact: true })).toHaveCount(0);
+    await expect(on.getByRole("button", { name: /移除|卸载/ })).toHaveCount(0);
+    await expect(
+      tab.getByRole("button", { name: "从服务端完全卸载 · " + name, exact: true }),
+    ).toHaveCount(0);
     expect(
       (await visitor.request.delete(api + "/agents/" + helper + "/plugins/" + name)).status(),
     ).toBe(403);
@@ -106,21 +108,27 @@ test("a server install and two Agent installs can be managed independently from 
   } finally {
     await visitor.close();
   }
-  // The detail's 「Installed on」 removes one Agent's copy, after a confirmation.
+  // The detail's Installed on section removes one Agent's copy after confirmation.
   await page.reload();
   await row.locator("[data-store-open]").click();
-  const uninstallHelper = page.getByRole("button", { name: "Uninstall Step helper", exact: true });
+  const uninstallHelper = page.getByRole("button", {
+    name: "Remove from Agent · Step helper",
+    exact: true,
+  });
   await uninstallHelper.click();
-  const confirmAgent = page.getByRole("dialog", { name: "Uninstall " + title, exact: true });
+  const confirmAgent = page.getByRole("dialog", {
+    name: "Remove " + title + " from this Agent",
+    exact: true,
+  });
   await confirmAgent.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(await holders()).toEqual(["default_agent", helper]);
   await uninstallHelper.click();
-  await confirmAgent.getByRole("button", { name: "Uninstall", exact: true }).click();
+  await confirmAgent.getByRole("button", { name: "Remove from Agent", exact: true }).click();
   // The uninstall runs in the same dialog, which stays until Done.
   await confirmAgent.getByRole("button", { name: "Done", exact: true }).click();
   await expect.poll(holders).toEqual(["default_agent"]);
   // An admin's Uninstall in the heading removes the package for every Agent.
-  const remove = page.getByRole("button", { name: "Uninstall " + name, exact: true });
+  const remove = page.getByRole("button", { name: "Uninstall from server · " + name, exact: true });
   // Interrupt the first read of the affected Agents. No destructive action is available until a successful retry.
   let failHolders = true;
   await page.route(
@@ -131,8 +139,11 @@ test("a server install and two Agent installs can be managed independently from 
         : r.continue(),
   );
   await remove.click();
-  const confirmServer = page.getByRole("dialog", { name: "Uninstall " + title, exact: true });
-  const confirm = confirmServer.getByRole("button", { name: "Uninstall", exact: true });
+  const confirmServer = page.getByRole("dialog", {
+    name: "Uninstall " + title + " from server",
+    exact: true,
+  });
+  const confirm = confirmServer.getByRole("button", { name: "Uninstall from server", exact: true });
   await expect(confirm).toBeDisabled();
   await expect(confirmServer.getByRole("alert")).toBeVisible();
   failHolders = false;
@@ -193,15 +204,21 @@ test("an administrator activates the bundled Computer Use module from the market
   expect((await status())?.active).toBe(true);
 
   await row.locator("[data-store-open]").click();
-  const uninstall = page.getByRole("button", { name: "Uninstall computer-use", exact: true });
+  const uninstall = page.getByRole("button", {
+    name: "Remove from this project · computer-use",
+    exact: true,
+  });
   await uninstall.click();
-  const confirm = page.getByRole("dialog", { name: "Uninstall computer-use", exact: true });
+  const confirm = page.getByRole("dialog", {
+    name: "Remove computer-use from this project",
+    exact: true,
+  });
   await expect(confirm).toContainText(/this project/i);
   await expect(confirm).toContainText(/built-in files and Agent copies stay in place/i);
   await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
   expect((await status())?.active).toBe(true);
   await uninstall.click();
-  await confirm.getByRole("button", { name: "Uninstall", exact: true }).click();
+  await confirm.getByRole("button", { name: "Remove from this project", exact: true }).click();
   await expect.poll(status).toBeUndefined();
   const preserved = await (await page.request.get(prefix + "/agents/default_agent/plugins")).json();
   expect(preserved.skills.map((entry) => entry.name)).toContain("computer-use");
