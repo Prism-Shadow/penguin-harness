@@ -3466,9 +3466,19 @@ export const en: Strings = {
       fromAgent: "Remove from Agent",
       flowTitle: (name: string, scope: "agent" | "server") =>
         scope === "server" ? `Uninstall ${name} from server` : `Remove ${name} from this Agent`,
-      runningTitle: (name: string) => `Uninstalling ${name}`,
-      doneTitle: (name: string) => `${name} is uninstalled`,
-      failedTitle: (name: string) => `${name} was not fully uninstalled`,
+      runningTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server"
+          ? `Uninstalling ${name} from the server`
+          : `Removing ${name} from this Agent`,
+      doneTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server"
+          ? `Uninstalled ${name} from the server`
+          : `Removed ${name} from this Agent`,
+      failedTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server"
+          ? `Could not fully uninstall ${name} from the server`
+          : `Could not remove ${name} from this Agent`,
+      removing: "Removing…",
       stepsLabel: "Uninstall progress",
       logLabel: "Uninstall log",
       running: "Uninstalling…",
@@ -3480,10 +3490,8 @@ export const en: Strings = {
       alsoLibraryHint:
         "No other Agent uses this plugin. It will be removed from every project on this machine and the package deleted. Reinstalling requires a new download.",
       log: {
-        start: (name: string) => `Uninstalling ${name}`,
         retry: (step: string) => `Retrying: ${step}`,
         failed: (step: string, why: string) => `"${step}" failed: ${why}`,
-        done: "Uninstalled.",
         agentRemoved: (name: string) => `Removed from ${name}.`,
         nothingLeft: (name: string) => `${name} no longer had it.`,
         partFailed: (part: string, why: string) => `Could not remove ${part}: ${why}`,
@@ -4134,8 +4142,7 @@ export const en: Strings = {
       "A workbench's data and versions are deleted with it. To stop using one for now, turn its switch off instead.",
     /** The uninstall confirm's account of the workbench data it leaves in place. */
     keptDataTitle: "These stay on the agent:",
-    keptDataLine: (workbench: string, path: string, size: string) =>
-      `Data for ${workbench} in ${path} (${size})`,
+    keptDataLine: (workbench: string, size: string) => `Data for ${workbench} (${size})`,
     keptDataNote:
       "Removing the plugin deletes workbench history. Reinstall it to access the saved data.",
     deleteDataOption: (size: string) => `Also delete its data (${size})`,

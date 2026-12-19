@@ -1153,6 +1153,9 @@ describe("the detail of a plugin an admin put on the server", () => {
     await click(buttonWithText(removal.fromServer, dialog()!)!);
     await vi.waitFor(() => expect(trailDone()).toBe(true));
     expect(removed).toHaveBeenCalledOnce();
+    expect(dialog()!.querySelector("h2")?.textContent).toBe(
+      removal.doneTitle("computer-use", "server"),
+    );
     // Done, and still the dialog on top: nothing has been read again under it.
     expect(dialog()!.getAttribute("aria-label")).toBe(removal.flowTitle("computer-use", "server"));
     expect(reload).not.toHaveBeenCalled();

@@ -3684,9 +3684,13 @@ export const zh = {
       fromAgent: "从 Agent 移除",
       flowTitle: (name: string, scope: "agent" | "server") =>
         scope === "server" ? cjk`从服务端完全卸载 ${name}` : cjk`从 Agent 移除 ${name}`,
-      runningTitle: (name: string) => cjk`正在卸载 ${name}`,
-      doneTitle: (name: string) => cjk`${name} 已卸载`,
-      failedTitle: (name: string) => cjk`${name} 未能卸载完`,
+      runningTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server" ? cjk`正在从服务端卸载 ${name}` : cjk`正在从 Agent 移除 ${name}`,
+      doneTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server" ? cjk`${name} 已从服务端卸载` : cjk`${name} 已从 Agent 移除`,
+      failedTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server" ? cjk`${name} 未能从服务端完全卸载` : cjk`未能从 Agent 移除 ${name}`,
+      removing: "正在移除…",
       stepsLabel: "卸载进度",
       logLabel: "卸载日志",
       running: "正在卸载…",
@@ -3698,10 +3702,8 @@ export const zh = {
       alsoLibraryHint:
         "没有其他 Agent 在使用它。此操作会从这台机器的所有项目移除插件并删除插件包，再次安装需重新下载。",
       log: {
-        start: (name: string) => cjk`开始卸载 ${name}`,
         retry: (step: string) => `重试：${step}`,
         failed: (step: string, why: string) => `「${step}」失败：${why}`,
-        done: "卸载完成。",
         agentRemoved: (name: string) => `已从「${name}」移除。`,
         nothingLeft: (name: string) => `「${name}」上已经没有它了。`,
         partFailed: (part: string, why: string) => cjk`未能移除 ${part}：${why}`,
@@ -4334,8 +4336,7 @@ export const zh = {
       "工作台的数据和历史版本会一起删除。只想暂时不用的话，关掉它的开关即可。",
     /** The uninstall confirm's account of the workbench data it leaves in place. */
     keptDataTitle: "以下内容保留在 Agent 上：",
-    keptDataLine: (workbench: string, path: string, size: string) =>
-      cjk`${workbench} 的数据：${path}（${size}）`,
+    keptDataLine: (workbench: string, size: string) => cjk`${workbench} 的数据（${size}）`,
     keptDataNote: "移除插件会删除工作台的历史版本。重新安装后可继续使用保留的数据。",
     deleteDataOption: (size: string) => cjk`同时删除其数据（${size}）`,
     dataMeasuring: "正在统计工作台数据…",

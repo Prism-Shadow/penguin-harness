@@ -297,6 +297,9 @@ describe("the market row and its install guide", () => {
         topDialog().querySelector('li[data-step^="agent:"]')?.getAttribute("data-state") === "done",
       40,
     );
+    expect(topDialog().querySelector("h2")?.textContent).toBe(
+      en.plugins.uninstallRun.doneTitle("Charts", "agent"),
+    );
     expect(topDialog().querySelector("[data-log-fold]")!.getAttribute("data-log-fold")).toBe(
       "closed",
     );

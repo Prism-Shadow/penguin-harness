@@ -51,6 +51,8 @@ type Phase = "confirm" | "running" | "failed" | "done";
 export function UninstallRunDialog(props: UninstallRunDialogProps) {
   const words = S.plugins.uninstallRun;
   const title = words.flowTitle(props.title, props.scope);
+  const runningTitle = words.runningTitle(props.title, props.scope);
+  const doneTitle = words.doneTitle(props.title, props.scope);
   const [phase, setPhase] = useState<Phase>("confirm");
   const [steps, setSteps] = useState<readonly UninstallStep[]>([]);
   const [at, setAt] = useState(0);
@@ -80,7 +82,7 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
       }
     }
     setAt(plan.length);
-    write(words.log.done);
+    write(doneTitle);
     if (!finished.current) {
       finished.current = true;
       props.onFinished?.();
@@ -91,7 +93,7 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
   const confirm = () => {
     const plan = props.plan();
     setSteps(plan);
-    write(words.log.start(props.title));
+    write(runningTitle);
     void runFrom(plan, 0);
   };
   const retry = () => {
@@ -115,10 +117,10 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
             {phase === "confirm"
               ? title
               : phase === "done"
-                ? words.doneTitle(props.title)
+                ? doneTitle
                 : phase === "failed"
-                  ? words.failedTitle(props.title)
-                  : words.runningTitle(props.title)}
+                  ? words.failedTitle(props.title, props.scope)
+                  : runningTitle}
           </h2>
           {!running && <CloseButton onClose={close} />}
         </div>
@@ -181,7 +183,7 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
           )}
           {running && (
             <Button size="sm" variant="secondary" disabled>
-              {words.running}
+              {props.scope === "server" ? words.running : words.removing}
             </Button>
           )}
           {phase === "failed" && (
