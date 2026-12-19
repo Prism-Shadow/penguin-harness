@@ -1,5 +1,5 @@
 /**
- * Directory-based SDK Agent acquisition contract for Session creation and cold restore.
+ * Directory-based Agent opener contract for Session creation and cold restore.
  *
  * The plugin implementation lives in `./plugin.ts` (`@prismshadow/penguin-library-session`).
  */
@@ -64,14 +64,14 @@ export interface SessionResumer {
 }
 
 /**
- * Handle returned by `SdkAgentAcquisition.openExisting` for creating and resuming Sessions.
+ * Session creation and resume capabilities returned by `AgentOpener.openExisting`.
  *
- * Exposes only `createSession` and `resumeSession` so callers do not depend on a raw core `Agent`.
+ * Opening an existing Agent gives access to create or resume Sessions, not a Session itself.
  */
-export interface OpenedSdkAgent extends SessionCreator, SessionResumer {}
+export interface AgentSessions extends SessionCreator, SessionResumer {}
 
 /** Host config reader, identity, and runtime hooks bound when opening an existing Agent. */
-export interface SdkAgentOpenOptions {
+export interface AgentOpenOptions {
   /**
    * Per-operation Project config reader evaluated on Session create, resume, or switch.
    *
@@ -103,18 +103,19 @@ export interface SdkAgentOpenOptions {
  *
  * The host resolves `agentDir` and may supply a `projectConfig` reader; `openExisting` does not
  * call it. Each `createSession` and `resumeSession` reads `projectConfig` once locally, so
- * concurrent creates on the same handle stay independent and later Sessions or model switches see
- * updated config without reopening. Reader rejections surface as `ProjectConfigReadError` with the
- * underlying `cause`, distinct from `AgentNotFoundError` and unrecoverable-Trace errors.
+ * concurrent creates on the same opened Agent stay independent and later Sessions or model
+ * switches see updated config without reopening. Reader rejections surface as
+ * `ProjectConfigReadError` with the underlying `cause`, distinct from `AgentNotFoundError` and
+ * unrecoverable-Trace errors.
  */
 @Interface()
-export abstract class SdkAgentAcquisition {
+export abstract class AgentOpener {
   /**
-   * Return a handle with `createSession` and `resumeSession` without starting a Session.
+   * Return the opened Agent with `createSession` and `resumeSession` without starting a Session.
    *
    * Does not initialize missing state. Rejects a blank path with an `Error`, a missing directory or
    * `agent_state/system_config.yaml` with `AgentNotFoundError`, and malformed or unreadable state
    * with the underlying error.
    */
-  abstract openExisting(agentDir: string, options?: SdkAgentOpenOptions): Promise<OpenedSdkAgent>;
+  abstract openExisting(agentDir: string, options?: AgentOpenOptions): Promise<AgentSessions>;
 }

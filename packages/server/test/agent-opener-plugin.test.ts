@@ -10,14 +10,14 @@ import {
   systemConfigPath,
 } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { SdkAgentAcquisition } from "@prismshadow/penguin-library-session/sdk-agent";
+import type { AgentOpener } from "@prismshadow/penguin-library-session/agent";
 import { createTestApp } from "./helpers.js";
 
 const PROJECT = "default_project";
 const AGENT = "default_agent";
 
-describe("L2 SDK Agent app plugin", () => {
-  it("reads fresh project config once per operation through DI SdkAgentAcquisition and reuses runtime after same-mtime create", async () => {
+describe("AgentOpener app plugin", () => {
+  it("reads fresh project config once per operation through DI AgentOpener and reuses runtime after same-mtime create", async () => {
     const t = await createTestApp();
     try {
       const projectCfgPath = projectConfigPath(t.root, PROJECT);
@@ -41,8 +41,8 @@ describe("L2 SDK Agent app plugin", () => {
 
       const ws = path.join(t.root, "ws-di");
       await fsp.mkdir(ws, { recursive: true });
-      const sdk = t.deps.tree.api<SdkAgentAcquisition>("SdkAgentModule", "SdkAgentAcquisition");
-      const openSpy = vi.spyOn(sdk, "openExisting");
+      const opener = t.deps.tree.api<AgentOpener>("AgentOpenerModule", "AgentOpener");
+      const openSpy = vi.spyOn(opener, "openExisting");
 
       const first = await countProjectCfgReads(() =>
         t.deps.sessionService.createSession({ projectId: PROJECT, agentId: AGENT, workspace: ws }),
@@ -122,11 +122,11 @@ describe("L2 SDK Agent app plugin", () => {
         workspace: ws,
       });
 
-      const sdk = t.deps.tree.api<SdkAgentAcquisition>("SdkAgentModule", "SdkAgentAcquisition");
-      const openSpy = vi.spyOn(sdk, "openExisting");
+      const opener = t.deps.tree.api<AgentOpener>("AgentOpenerModule", "AgentOpener");
+      const openSpy = vi.spyOn(opener, "openExisting");
       const switchTarget = { provider: "anthropic", modelId: "claude-haiku-4-5" };
 
-      // Invalid Agent ID is rejected before SDK open; missing Agent returns 404 without creating it.
+      // Invalid Agent ID is rejected before opening; missing Agent returns 404 without creating it.
       await expect(
         t.deps.sessionService.createSession({ projectId: PROJECT, agentId: "../escape" }),
       ).rejects.toThrow();

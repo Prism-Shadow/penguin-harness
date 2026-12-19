@@ -166,10 +166,10 @@ import {
 } from "@prismshadow/penguin-library-sandbox/policy";
 import { PluginConfig, resolveTable } from "@prismshadow/penguin-library-plugin/config";
 import {
-  SdkAgentAcquisition,
+  AgentOpener,
   isAgentNotFoundError,
-  type OpenedSdkAgent,
-} from "@prismshadow/penguin-library-session/sdk-agent";
+  type AgentSessions,
+} from "@prismshadow/penguin-library-session/agent";
 import {
   SessionService,
   type ArchivedRow,
@@ -327,12 +327,12 @@ export interface CoreSessionLoaderOptions {
 
 /**
  * Production loader: resumes or rebuilds a Session via `openAgent` (bound to the injected
- * `SdkAgentAcquisition` capability). `sources` (when given) lets the no-Trace self-heal
+ * `AgentOpener` capability). `sources` (when given) lets the no-Trace self-heal
  * rebuild re-record a known origin into the fresh `session_meta`.
  */
 export function createCoreSessionLoader(
   root: string,
-  openAgent: (projectId: string, agentId: string) => Promise<OpenedSdkAgent>,
+  openAgent: (projectId: string, agentId: string) => Promise<AgentSessions>,
   sources?: SessionOrigins,
   opts?: CoreSessionLoaderOptions,
 ): SessionLoader {
@@ -342,7 +342,7 @@ export function createCoreSessionLoader(
   return {
     async load(row: SessionRow, loadOpts = {}): Promise<RuntimeSession> {
       const { switchTo } = loadOpts;
-      let agent: OpenedSdkAgent;
+      let agent: AgentSessions;
       try {
         agent = await openAgent(row.projectId, row.agentId);
       } catch (err) {
@@ -4614,7 +4614,7 @@ export class SessionsModule {
   @Use() private readonly channels!: Channels;
   @Use() private readonly authState!: AuthState;
   @Use() private readonly clock!: Clock;
-  @Use() private readonly sdkAgents!: SdkAgentAcquisition;
+  @Use() private readonly agentOpener!: AgentOpener;
   @Use() private readonly sessionLoaders!: SessionLoaders;
   @Use() private readonly titleGenerators!: TitleGenerators;
   @Use() private readonly log!: Log;
@@ -4745,10 +4745,10 @@ export class SessionsModule {
       assertValidId("agent_id", agentId);
       return agentDir(config.root, projectId, agentId);
     };
-    const openAgent = async (projectId: string, agentId: string): Promise<OpenedSdkAgent> => {
+    const openAgent = async (projectId: string, agentId: string): Promise<AgentSessions> => {
       const dir = resolveAgentDir(projectId, agentId);
       await ensureDataRootLayout(config.root);
-      return this.sdkAgents.openExisting(dir, {
+      return this.agentOpener.openExisting(dir, {
         projectConfig: async () => {
           const cfg = await loadProjectConfig(config.root, projectId);
           manager.noticeModelConfigSnapshot(projectId, cfg);
@@ -4860,7 +4860,7 @@ export class SessionsModule {
 export abstract class SessionLoaders {
   abstract create(
     root: string,
-    openAgent: (projectId: string, agentId: string) => Promise<OpenedSdkAgent>,
+    openAgent: (projectId: string, agentId: string) => Promise<AgentSessions>,
     sources: Opaque<"SessionOrigins", SessionOrigins>,
     opts?: CoreSessionLoaderOptions,
   ): Opaque<"SessionLoader", SessionLoader>;
@@ -4869,7 +4869,7 @@ export abstract class SessionLoaders {
 export class CoreSessionLoaders implements SessionLoaders {
   create(
     root: string,
-    openAgent: (projectId: string, agentId: string) => Promise<OpenedSdkAgent>,
+    openAgent: (projectId: string, agentId: string) => Promise<AgentSessions>,
     sources: SessionOrigins,
     opts?: CoreSessionLoaderOptions,
   ): SessionLoader {

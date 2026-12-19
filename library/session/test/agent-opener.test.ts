@@ -18,8 +18,8 @@ import {
   workspacesDirFrom,
   type ProjectConfig,
 } from "@prismshadow/penguin-core";
-import { AgentNotFoundError, isAgentNotFoundError } from "../src/sdk-agent.js";
-import { CoreSdkAgentAcquisition } from "../src/plugin.js";
+import { AgentNotFoundError, isAgentNotFoundError } from "../src/agent.js";
+import { DirectoryAgentOpener } from "../src/plugin.js";
 
 const anthropicConfig = (...modelIds: string[]): ProjectConfig => ({
   default_model: { provider: "anthropic", model_id: modelIds[0]! },
@@ -72,12 +72,12 @@ async function writeClosedTrace(
   );
 }
 
-describe("L2 SDK Agent acquisition", () => {
+describe("DirectoryAgentOpener", () => {
   let root: string;
-  const sdk = new CoreSdkAgentAcquisition();
+  const opener = new DirectoryAgentOpener();
 
   beforeEach(async () => {
-    root = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-l2-sdk-"));
+    root = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-agent-opener-"));
   });
   afterEach(async () => {
     await fs.rm(root, { recursive: true, force: true });
@@ -96,7 +96,7 @@ describe("L2 SDK Agent acquisition", () => {
     await writeClosedTrace(selectedDir, sid, ws, "SELECTED_TRACE");
 
     const cfg = anthropicConfig("claude-sonnet-4-6");
-    const bound = await sdk.openExisting(selectedDir, {
+    const bound = await opener.openExisting(selectedDir, {
       projectConfig: async () => cfg,
       identity: { root, projectId: "p1", agentId: "a1" },
     });
@@ -144,7 +144,7 @@ describe("L2 SDK Agent acquisition", () => {
       releaseFirst = r;
     });
 
-    const agent = await sdk.openExisting(dir, {
+    const agent = await opener.openExisting(dir, {
       projectConfig: async () => {
         reads += 1;
         if (reads === 1) {
@@ -181,7 +181,7 @@ describe("L2 SDK Agent acquisition", () => {
 
   it("keeps missing directories absent and distinguishes malformed or directory configs", async () => {
     const missingDir = path.join(root, "ghost-agent");
-    await expect(sdk.openExisting(missingDir)).rejects.toBeInstanceOf(AgentNotFoundError);
+    await expect(opener.openExisting(missingDir)).rejects.toBeInstanceOf(AgentNotFoundError);
     expect(fsSync.existsSync(missingDir)).toBe(false);
 
     const corruptDir = path.join(root, "corrupt-agent");
@@ -192,7 +192,7 @@ describe("L2 SDK Agent acquisition", () => {
     await fs.mkdir(systemConfigPathFrom(dirCfgAgent), { recursive: true });
 
     for (const target of ["   ", corruptDir, dirCfgAgent]) {
-      const err = await sdk.openExisting(target).catch((e: unknown) => e);
+      const err = await opener.openExisting(target).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(Error);
       expect(isAgentNotFoundError(err)).toBe(false);
     }

@@ -24,9 +24,9 @@
     "./plugin": {
       "import": "./dist/plugin.js"
     },
-    "./sdk-agent": {
-      "types": "./dist/sdk-agent.d.ts",
-      "import": "./dist/sdk-agent.js"
+    "./agent": {
+      "types": "./dist/agent.d.ts",
+      "import": "./dist/agent.js"
     },
     ".": {
       "types": "./dist/index.d.ts",

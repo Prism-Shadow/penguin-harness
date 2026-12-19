@@ -65,7 +65,7 @@ export { sessionIdCreatedAt };
 import { matchesWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-group";
 import { aboveSandboxCeiling } from "./sandbox-ceiling.js";
 import { refuseSystemAgentSessions } from "./system-agent.js";
-import { isAgentNotFoundError, type SessionCreator } from "./sdk-agent.js";
+import { isAgentNotFoundError, type SessionCreator } from "./agent.js";
 
 /** Actionable host error for a damaged Agent `system_config.yaml`, without internal paths. */
 function invalidAgentConfigError(projectId: string, agentId: string): HttpError {
@@ -231,7 +231,7 @@ export type SessionListPaging =
 export interface SessionServiceDeps {
   root: string;
   sessions: SessionIndex;
-  /** Opens an existing Agent via the host-bound `SdkAgentAcquisition` plugin capability. */
+  /** Opens an existing Agent via the host-bound `AgentOpener` plugin capability. */
   openAgent: (projectId: string, agentId: string) => Promise<SessionCreator>;
   manager: SessionRuntimes;
   /** Retained optional for caller compatibility; createSession resolves defaults via core's single read. */
