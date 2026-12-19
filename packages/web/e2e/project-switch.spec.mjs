@@ -279,12 +279,14 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   await page.locator('li[data-app="system_agent/plugins"] > button').click();
   await expect(page).toHaveURL(/\/plugins$/);
   // agent-optimization is the Default RSI Toolkit's only skill. The market row opens its detail,
-  // whose 「已安装到」 lists the Agents that carry it, each with Uninstall; Escape closes it.
+  // which lists the Agents that carry it and lets the owner remove each copy.
   const openDetail = () =>
     page.locator('[data-plugin="default-rsi-toolkit"] [data-store-open]').click();
   const installedOn = page.locator("[data-installed-on]");
   await openDetail();
-  await expect(installedOn.getByRole("button", { name: /^卸载 / })).toHaveCount(1);
+  await expect(
+    installedOn.getByRole("button", { name: "从 Agent 移除 · General Agent", exact: true }),
+  ).toHaveCount(1);
   await page.keyboard.press("Escape");
 
   // Staying on the plugin library page while switching to target: the same-named default_agent
