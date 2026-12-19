@@ -248,6 +248,10 @@
       "types": "./dist/transport/ssh-session.d.ts",
       "import": "./dist/transport/ssh-session.js"
     },
+    "./transport/sys-client": {
+      "types": "./dist/transport/sys-client.d.ts",
+      "import": "./dist/transport/sys-client.js"
+    },
     "./transport/targets": {
       "types": "./dist/transport/targets.d.ts",
       "import": "./dist/transport/targets.js"
