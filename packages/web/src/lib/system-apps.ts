@@ -15,10 +15,12 @@
  */
 import { useMemo } from "react";
 import { matchPath, useLocation } from "react-router";
+import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
 import { useAuth } from "../state/auth";
 import { windowFrameOf, type WebAppPage } from "../web-app/page-table";
 import { routeUnder } from "../web-app/route-under";
 import { SYSTEM_AGENT_ID } from "./builtin-agents";
+import { glyphOf } from "./nav-icons";
 import { useLocale } from "../state/locale";
 import { useSessionWorkbenchPanels } from "./dock-panel-registry";
 import {
@@ -50,6 +52,45 @@ export interface SystemApp {
 export interface SystemShortcut {
   glyph: string;
   frame?: string;
+}
+
+/** A shortcut with the server it came from: absent `machineId` is this server. */
+export interface LocatedShortcut extends AppCenterShortcut {
+  machineId?: string;
+  /** The machine's name, written under the tile's name. */
+  machineLabel?: string;
+  /** Its machine is out of reach, or did not answer the last read: shown, but not opened. */
+  unavailable?: boolean;
+  /**
+   * A system app of the system Agent, drawn with its page's glyph, never removed from the grid.
+   * With a `frame` it opens in the App Center's window like any app, and `path` is its full page;
+   * without one it opens its page at `path`, never a window.
+   */
+  system?: SystemShortcut;
+}
+
+/**
+ * The system apps as App Center shortcuts keyed `system_agent/<page key>`. Shared by the App
+ * Center grid and the sidebar app list so neither pulls the workbench feature face into a cycle.
+ */
+export function systemShortcutsOf(
+  apps: readonly SystemApp[],
+  projectId: string | null,
+): LocatedShortcut[] {
+  return apps.map((app) => {
+    // A window is a Project's: without one there is no window to open, nor a full page.
+    const windowed = app.frame !== undefined && projectId !== null;
+    return {
+      agentId: SYSTEM_AGENT_ID,
+      agentName: "",
+      workbenchId: app.key,
+      title: app.title,
+      ...(app.titleZh !== undefined ? { titleZh: app.titleZh } : {}),
+      path: windowed ? systemAppFullPage(projectId, app.key) : app.path,
+      build: "ready",
+      system: { glyph: glyphOf(app.icon), ...(windowed ? { frame: app.frame } : {}) },
+    };
+  });
 }
 
 /** What the readers need of a page. */

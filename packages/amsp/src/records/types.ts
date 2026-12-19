@@ -226,9 +226,10 @@ export type SessionSourceKind =
   "user" | "api" | "schedule" | "subagent" | "cli" | "company" | "workbench";
 
 /**
- * The page id an Agent Workbench page holds — `page-YYYY-MM-DD-HH-mm-ss-<8 hex>`, shaped like a
- * Session id with `page-` in place of `session-` — used as the `source` of every Session that
- * page opens. One page keeps its id for as long as its folder exists, so Sessions of the same
+ * The page id an Agent Workbench page holds — `page-YYYY-MM-DD-<14-char Base58>` (PRFC-0029,
+ * carrying server identity + 32-bit entropy; legacy 0.2.x Traces may still contain
+ * `page-YYYY-MM-DD-HH-mm-ss-<8 hex>`) — used as the `source` of every Session that page opens.
+ * One page keeps its id for as long as its folder exists in the process, so Sessions of the same
  * page are told apart from another page's by it alone.
  */
 export type PageSource = `page-${string}`;

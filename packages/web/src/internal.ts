@@ -426,10 +426,8 @@ export { SETTINGS_SCOPE } from "@prismshadow/penguin-library-setting/web/lib/uns
 export * from "@prismshadow/penguin-library-plugin/web/install-progress";
 export * from "@prismshadow/penguin-library-plugin/web/lib/plugin-source-assist";
 
-export * from "@prismshadow/penguin-library-agent/web";
 export * from "@prismshadow/penguin-library-model/web";
-export * from "@prismshadow/penguin-library-project/web";
-export * from "@prismshadow/penguin-library-trace/web";
+export { packToolLanes } from "@prismshadow/penguin-library-trace/web/traces/lane-packing";
 
 // Leaf bindings consumed by the moved schedules/skills/ai-create/admin web halves:
 export * from "./lib/install-scope";
