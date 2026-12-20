@@ -101,6 +101,7 @@ export default defineConfig({
     "secret-file": "src/secret-file.ts",
     "hmr/manifest": "src/hmr/manifest.ts",
     "pushed-build": "src/hmr/pushed-build.ts",
+    "carried-image": "src/carried-image.ts",
     "harness-meta": "src/harness-meta.ts",
     "cli-shim": "src/services/cli-shim.ts",
     "version-report": "src/version-report.ts",
