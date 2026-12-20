@@ -68,9 +68,14 @@ import { reducedMotion, timing, useChildPresence, useSwapFade } from "../motion"
  */
 export const FILES_GUTTER = "px-[var(--dock-gutter,calc(var(--spacing)*3))]";
 
-/** The width of `ref`, kept current by a ResizeObserver; 0 until the first measurement. */
-export function useMeasuredWidth(ref: RefObject<HTMLElement | null>): number {
-  const [width, setWidth] = useState(0);
+/** The width of `ref`, kept current by a ResizeObserver; `initialWidth` (default 0) until measured. */
+export function useMeasuredWidth(
+  ref: RefObject<HTMLElement | null>,
+  initialWidth = 0,
+): number {
+  const [width, setWidth] = useState(initialWidth);
+  const widthRef = useRef(width);
+  widthRef.current = width;
   useLayoutEffect(() => {
     const el = ref.current;
     if (el === null) return;
@@ -81,8 +86,14 @@ export function useMeasuredWidth(ref: RefObject<HTMLElement | null>): number {
       const entry = entries[0];
       const next = entry?.borderBoxSize?.[0]?.inlineSize ?? entry?.contentRect.width;
       if (next === undefined) return;
+      const prevWidth = widthRef.current;
+      if (prevWidth === next) {
+        first = false;
+        return;
+      }
       const apply = () => setWidth((prev) => (prev === next ? prev : next));
-      // The first size lands before the first paint, so the frame never shows its 0-width layout.
+      // The first size lands before the first paint whenever unmeasured or different from the seed,
+      // so the frame never flashes a wrong-width layout (and skips flushSync when seed === measured).
       if (first) flushSync(apply);
       else apply();
       first = false;
@@ -111,8 +122,9 @@ export interface FilesLayout {
 export function useFilesLayout(
   ref: RefObject<HTMLElement | null>,
   preferredTreeWidth: number | null,
+  initialWidth = 0,
 ): FilesLayout {
-  const width = useMeasuredWidth(ref);
+  const width = useMeasuredWidth(ref, initialWidth);
   const treeWidth = clampTreeWidth(preferredTreeWidth ?? defaultTreeWidth(width), width);
   return {
     width,

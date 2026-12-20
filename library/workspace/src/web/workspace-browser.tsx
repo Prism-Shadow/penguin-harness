@@ -57,6 +57,7 @@
  * `FormDialog`).
  */
 import {
+  startTransition,
   useCallback,
   useEffect,
   useId,
@@ -183,6 +184,9 @@ import {
   useMachineReach,
 } from "@prismshadow/penguin-library-session/web";
 import { isPanelOpen } from "@prismshadow/penguin-library-session/web/dock/dock-state";
+import { useDockAreaWidth } from "@prismshadow/penguin-library-session/web/dock/dock-panel-bodies";
+import { useOptionalDockPanel } from "@prismshadow/penguin-library-session/web/dock/panel-context";
+import { dockBodyWidthFor } from "@prismshadow/penguin-library-session/web/dock/use-panel-width";
 import type {
   FilesScope,
   DragSignal,
@@ -210,6 +214,13 @@ import {
   readFilesViewSnapshot,
   writeFilesViewSnapshot,
 } from "./files/files-view-state";
+import {
+  discardPrefetchToken,
+  registerMountedFilesScope,
+  takePrefetchedDir,
+  takePrefetchedTextPreview,
+  unregisterMountedFilesScope,
+} from "./files/files-prefetch";
 import { FileEditor } from "./files/source";
 import { ReaderFind, ReaderFindBar, ReaderOutline } from "./files/reader-tools";
 import { TreePane } from "./files/tree-pane";
@@ -549,8 +560,6 @@ export function WorkspaceBrowser({
   const pageWorkspace = usePageWorkspace();
   const viewScopeKey =
     inDock && pageWorkspace ? `${pageWorkspace.accountScope}:${pageWorkspace.scope}` : null;
-  const wasOpenInDockRef = useRef(isPanelOpen("workspace"));
-  if (isPanelOpen("workspace")) wasOpenInDockRef.current = true;
   const initialViewSnapshot = useRef(readFilesViewSnapshot(viewScopeKey, scopeKey));
   const pendingRestoreViewRef = useRef<{
     scopeKey: string;
@@ -567,23 +576,66 @@ export function WorkspaceBrowser({
         }
       : null,
   );
+  // Track whether this browser mounted while the Workspace tab was open in the dock, so closing
+  // the tab (×) clears its persisted view state while a session switch preserves it.
+  const wasOpenInDockRef = useRef(inDock && isPanelOpen("workspace"));
+  useEffect(() => {
+    if (inDock && isPanelOpen("workspace")) wasOpenInDockRef.current = true;
+  }, [inDock, scopeKey]);
+  // Track mounted scope so file-chip click prefetch skips already-listed ancestor directories.
+  useEffect(() => {
+    registerMountedFilesScope(scopeKey);
+    return () => unregisterMountedFilesScope(scopeKey);
+  }, [scopeKey]);
   const lastTreeScrollTopRef = useRef(initialViewSnapshot.current?.treeScrollTop ?? 0);
   const lastPreviewScrollTopRef = useRef(initialViewSnapshot.current?.previewScrollTop ?? 0);
 
   // ------------------------------------------------------------------------------- tree
   const [listings, setListings] = useState<Listings>(() => new Map());
   /** Open directories (the root is always open and never listed here). */
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(
-    () => new Set(initialViewSnapshot.current?.expanded ?? []),
-  );
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => {
+    const base = new Set(initialViewSnapshot.current?.expanded ?? []);
+    return openRequest?.path ? expandTo(base, openRequest.path) : base;
+  });
   const [loadingDirs, setLoadingDirs] = useState<ReadonlySet<string>>(() => new Set());
   const [rootError, setRootError] = useState<ReactNode>(null);
   /** The directory the breadcrumbs name and uploads land in: the selected file's, or the last folder clicked. */
-  const [currentDir, setCurrentDir] = useState(() => initialViewSnapshot.current?.currentDir ?? "");
+  const [currentDir, setCurrentDir] = useState(() =>
+    openRequest?.path
+      ? parentDir(openRequest.path)
+      : (initialViewSnapshot.current?.currentDir ?? ""),
+  );
   /** The file chosen in the tree; the preview follows it once loaded. */
   const [selectedPath, setSelectedPath] = useState<string | null>(
-    () => initialViewSnapshot.current?.selectedPath ?? null,
+    () => openRequest?.path ?? initialViewSnapshot.current?.selectedPath ?? null,
   );
+  // Let the initial dock-open frame finish painting before committing already-prefetched
+  // tree listings and heavy Markdown/code previews so dock mount and preview render land in
+  // separate < 50 ms frames instead of merging into a single jank frame.
+  const mountPaintedRef = useRef(false);
+  const mountPaintWaitersRef = useRef<(() => void)[]>([]);
+  useEffect(() => {
+    if (mountPaintedRef.current) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const raf = requestAnimationFrame(() => {
+      timer = setTimeout(() => {
+        timer = null;
+        mountPaintedRef.current = true;
+        const waiters = mountPaintWaitersRef.current.splice(0);
+        for (const resolve of waiters) resolve();
+      }, 0);
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, []);
+  const waitForMountPaint = useCallback((): Promise<void> => {
+    if (mountPaintedRef.current) return Promise.resolve();
+    return new Promise((resolve) => {
+      mountPaintWaitersRef.current.push(resolve);
+    });
+  }, []);
   const [scrollTo, setScrollTo] = useState<{ path: string } | null>(null);
   /** The search box's text. Deliberately not persisted: a search is a thing you are doing, not a setting. */
   const [query, setQuery] = useState("");
@@ -711,7 +763,11 @@ export function WorkspaceBrowser({
   uploadingRef.current = uploading;
   /** Newest request per directory: only it may publish, so a slow older listing cannot overwrite a newer one. */
   const dirSeq = useRef(new Map<string, number>());
+  /** Deduplicates concurrent identical directory loads (e.g. mount effect + openRequest locate on ""). */
+  const inFlightDirsRef = useRef(new Map<string, Promise<boolean>>());
 
+  const openRequestRef = useRef(openRequest);
+  openRequestRef.current = openRequest;
   // Scope changed in place (another Session, or the draft's folder re-picked): start fresh at
   // the root with no preview, matching the base (never restoring an older snapshot on re-pick).
   // Reset during render (React's documented "adjust state when a prop changes"
@@ -765,8 +821,22 @@ export function WorkspaceBrowser({
   // The panel's own width decides the layout (files/frame.tsx): a viewport breakpoint
   // cannot know how much of the window the dock was given. The tree pane's width is the dragged
   // one if it ever was, otherwise the computed default, and either way within the bounds this
-  // panel width allows.
-  const layout = useFilesLayout(rootRef, treeWidthPref);
+  // panel width allows. When hosted in a dock, seed the initial width from the same dock sizing
+  // implementation (`dockBodyWidthFor` over `DockPanelArea`'s live host width + `panelWidth()`)
+  // so Render 1 mounts the final layout mode directly without a flushSync narrow/wide remount.
+  const dockPanel = useOptionalDockPanel();
+  const dockHostWidth = useDockAreaWidth();
+  const [initialDockWidth] = useState(() =>
+    inDock && dockPanel !== null
+      ? dockBodyWidthFor({
+          position: dockPanel.position,
+          merged: dockPanel.merged,
+          fullscreen: dockPanel.fullscreen,
+          hostWidth: dockHostWidth,
+        })
+      : 0,
+  );
+  const layout = useFilesLayout(rootRef, treeWidthPref, initialDockWidth);
   const narrow = layout.narrow;
 
   // --------------------------------------------------------------------------- loading
@@ -779,56 +849,78 @@ export function WorkspaceBrowser({
    * nothing of its own: the listing on screen stays, and the machine's cover says why.
    */
   const loadDir = useCallback(
-    async (dir: string): Promise<boolean> => {
+    async (
+      dir: string,
+      opts?: { dedupe?: boolean; prefetchToken?: object | null },
+    ): Promise<boolean> => {
       const key = scopeKey;
+      const dedupe = opts?.dedupe === true;
+      const inFlightKey = `${key}\0${dir}`;
+      if (dedupe) {
+        const existing = inFlightDirsRef.current.get(inFlightKey);
+        if (existing) return existing;
+      }
       const seq = (dirSeq.current.get(dir) ?? 0) + 1;
       dirSeq.current.set(dir, seq);
       const current = () => scopeKeyRef.current === key && dirSeq.current.get(dir) === seq;
       setLoadingDirs((s) => new Set(s).add(dir));
-      try {
-        const res = await files.list(dir);
-        if (!current()) return false;
-        reachRef.current.answered();
-        setListings((m) => new Map(m).set(dir, res.entries));
-        if (dir === "") setRootError(null);
-        return true;
-      } catch (err) {
-        if (!current()) return false;
-        // The machine never got the request: the cover says so, and the folder is listed once
-        // it is back.
-        if (reachRef.current.caught(err)) return false;
-        reachRef.current.answered();
-        const text = err instanceof ApiError ? err.message : S.files.loadFailed;
-        if (dir === "") {
-          setRootError(failureNode(err, { text, ...privacyRef.current }));
-        } else {
-          toastApiError(err, { text, ...privacyRef.current });
-          setListings((m) => {
-            if (!m.has(dir)) return m;
-            const next = new Map(m);
-            next.delete(dir);
-            return next;
+      let run!: Promise<boolean>;
+      run = (async (): Promise<boolean> => {
+        try {
+          const prefetched = dedupe ? takePrefetchedDir(key, dir, opts?.prefetchToken) : null;
+          const res = await (prefetched ?? files.list(dir));
+          if (prefetched !== null && !mountPaintedRef.current) await waitForMountPaint();
+          if (!current()) return false;
+          reachRef.current.answered();
+          startTransition(() => {
+            setListings((m) => new Map(m).set(dir, res.entries));
+            if (dir === "") setRootError(null);
           });
-          setExpanded((s) => withExpanded(s, dir, false));
+          return true;
+        } catch (err) {
+          if (!current()) return false;
+          // The machine never got the request: the cover says so, and the folder is listed once
+          // it is back.
+          if (reachRef.current.caught(err)) return false;
+          reachRef.current.answered();
+          const text = err instanceof ApiError ? err.message : S.files.loadFailed;
+          if (dir === "") {
+            setRootError(failureNode(err, { text, ...privacyRef.current }));
+          } else {
+            toastApiError(err, { text, ...privacyRef.current });
+            setListings((m) => {
+              if (!m.has(dir)) return m;
+              const next = new Map(m);
+              next.delete(dir);
+              return next;
+            });
+            setExpanded((s) => withExpanded(s, dir, false));
+          }
+          return false;
+        } finally {
+          if (inFlightDirsRef.current.get(inFlightKey) === run) {
+            inFlightDirsRef.current.delete(inFlightKey);
+          }
+          if (current()) {
+            setLoadingDirs((s) => {
+              const next = new Set(s);
+              next.delete(dir);
+              return next;
+            });
+          }
         }
-        return false;
-      } finally {
-        if (current()) {
-          setLoadingDirs((s) => {
-            const next = new Set(s);
-            next.delete(dir);
-            return next;
-          });
-        }
-      }
+      })();
+      if (dedupe) inFlightDirsRef.current.set(inFlightKey, run);
+      return run;
     },
-    [scopeKey, files],
+    [scopeKey, files, waitForMountPaint],
   );
 
   useEffect(() => {
-    void loadDir("");
+    const token = openRequestRef.current;
+    void loadDir("", { dedupe: true, prefetchToken: token });
     for (const dir of expandedRef.current) {
-      if (dir !== "") void loadDir(dir);
+      if (dir !== "") void loadDir(dir, { dedupe: true, prefetchToken: token });
     }
   }, [loadDir]);
 
@@ -859,9 +951,13 @@ export function WorkspaceBrowser({
    * the machine is back (`backFromAway`).
    */
   const previewPath = useCallback(
-    async (filePath: string, opts?: { refresh?: boolean; preserveRichView?: boolean }) => {
+    async (
+      filePath: string,
+      opts?: { refresh?: boolean; preserveRichView?: boolean; prefetchToken?: object | null },
+    ) => {
       const refresh = opts?.refresh === true;
       const preserveRichView = refresh || opts?.preserveRichView === true;
+      const prefetchToken = opts?.prefetchToken ?? null;
       const key = scopeKey;
       const name = baseName(filePath);
       const kind = previewKindFor(name);
@@ -870,7 +966,9 @@ export function WorkspaceBrowser({
        *  two rapid calls interleave across the await, and the late loser must not
        *  overwrite the winner's preview. */
       const present = (p: Preview) => {
-        if (nonce === previewSeq && scopeKeyRef.current === key) setPreview(p);
+        if (nonce === previewSeq && scopeKeyRef.current === key) {
+          startTransition(() => setPreview(p));
+        }
       };
       if (!preserveRichView) {
         setRichView("rendered");
@@ -886,15 +984,20 @@ export function WorkspaceBrowser({
         kind === "video" ||
         kind === "audio" ||
         (kind === "html" && previewIsolatedRef.current);
-      if (byUrl && reachRef.current.reading !== null) return;
+      if (byUrl && reachRef.current.reading !== null) {
+        discardPrefetchToken(prefetchToken);
+        return;
+      }
       // Video and audio stream into the browser's player from the content URL: nothing is read
       // here, so a long recording is never pulled into the page to be looked at.
       if (kind === "image" || kind === "video" || kind === "audio") {
+        discardPrefetchToken(prefetchToken);
         present({ path: filePath, name, kind, nonce });
         return;
       }
       // PDF: the server returns it inline as application/pdf, embedded directly in an iframe and rendered by the browser.
       if (kind === "pdf") {
+        discardPrefetchToken(prefetchToken);
         present({ path: filePath, name, kind: "pdf", nonce });
         return;
       }
@@ -904,6 +1007,7 @@ export function WorkspaceBrowser({
       // would serve fine. The source text is fetched lazily on the first Source toggle
       // (see the effect below).
       if (kind === "html" && previewIsolatedRef.current) {
+        discardPrefetchToken(prefetchToken);
         present({ path: filePath, name, kind: "html", nonce });
         return;
       }
@@ -912,7 +1016,13 @@ export function WorkspaceBrowser({
         // defense); this fetches the raw content back for text/Markdown previews and for
         // the srcDoc fallback rendered view of non-isolated HTML. A name that says nothing
         // about the type is sniffed: text opens as text, anything else stays a download.
-        const result = await fetchTextPreview(files.fileUrl(filePath), kind === "unknown");
+        const url = files.fileUrl(filePath);
+        const sniff = kind === "unknown";
+        const prefetched = !refresh
+          ? takePrefetchedTextPreview(url, sniff, prefetchToken)
+          : null;
+        const result = await (prefetched ?? fetchTextPreview(url, sniff));
+        if (prefetched !== null && !mountPaintedRef.current) await waitForMountPaint();
         reachRef.current.answered();
         if (result === null) {
           if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
@@ -922,23 +1032,25 @@ export function WorkspaceBrowser({
         // Oversized Markdown defaults to the source view: feeding the whole block to remark is a
         // main-thread cost the highlighting worker does nothing about (see MD_RENDER_LIMIT). The
         // reader can still switch to the rendered view, which makes it their informed choice.
-        if (
-          !preserveRichView &&
-          kind === "md" &&
-          content.length > MD_RENDER_LIMIT &&
-          nonce === previewSeq
-        ) {
-          setRichView("source");
+        // Publish both `richView` and `preview` inside the same transition so the previous preview
+        // never flashes in source mode.
+        const forceSource =
+          !preserveRichView && kind === "md" && content.length > MD_RENDER_LIMIT;
+        if (nonce === previewSeq && scopeKeyRef.current === key) {
+          const nextPreview: Preview = {
+            path: filePath,
+            name,
+            kind: kind === "html" ? "html" : kind === "md" ? "md" : "text",
+            content,
+            truncated,
+            version,
+            nonce,
+          };
+          startTransition(() => {
+            if (forceSource) setRichView("source");
+            setPreview(nextPreview);
+          });
         }
-        present({
-          path: filePath,
-          name,
-          kind: kind === "html" ? "html" : kind === "md" ? "md" : "text",
-          content,
-          truncated,
-          version,
-          nonce,
-        });
         // A draft left behind on this file (see unsavedDrafts) reopens the editor on it.
         if (
           !refresh &&
@@ -964,7 +1076,7 @@ export function WorkspaceBrowser({
         if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
       }
     },
-    [scopeKey, files],
+    [scopeKey, files, waitForMountPaint],
   );
 
   // Lazy source fetch for isolated HTML previews: previewPath mounted the iframe without
@@ -1062,10 +1174,13 @@ export function WorkspaceBrowser({
    * a clean editor simply closes.
    */
   const navigateGuarded = useCallback(
-    async (nextPath: string | null, action: () => void) => {
+    async (nextPath: string | null, action: () => void, onCancel?: () => void) => {
       const current = editorRef.current;
       if (needsDiscardConfirm(current, nextPath)) {
-        if (!(await promptDiscard())) return;
+        if (!(await promptDiscard())) {
+          onCancel?.();
+          return;
+        }
         discardEditor();
       } else if (current !== null && current.path !== nextPath) {
         setEditor(null);
@@ -1216,12 +1331,17 @@ export function WorkspaceBrowser({
    * listing predates it — then scrolls the row into view.
    */
   const locate = useCallback(
-    async (path: string) => {
-      setExpanded((s) => expandTo(s, path));
+    async (path: string, prefetchToken?: object | null) => {
+      setExpanded((s) => {
+        const next = expandTo(s, path);
+        return next.size === s.size ? s : next;
+      });
       const dir = parentDir(path);
       await Promise.all(
         ancestorDirs(path).map((d) =>
-          d === dir || !listingsRef.current.has(d) ? loadDir(d) : Promise.resolve(true),
+          d === dir || !listingsRef.current.has(d)
+            ? loadDir(d, { dedupe: true, prefetchToken })
+            : Promise.resolve(true),
         ),
       );
       if (scopeKeyRef.current === scopeKey) setScrollTo({ path });
@@ -1231,14 +1351,19 @@ export function WorkspaceBrowser({
 
   /** Selects a file in the tree and previews it; `locate` additionally loads the way down to it (an external open request). */
   const openFile = useCallback(
-    (path: string, opts?: { locate?: boolean }) => {
-      void navigateGuarded(path, () => {
-        setSelectedPath(path);
-        setCurrentDir(parentDir(path));
-        if (opts?.locate) void locate(path);
-        else setExpanded((s) => expandTo(s, path));
-        void previewPath(path);
-      });
+    (path: string, opts?: { locate?: boolean; prefetchToken?: object | null }) => {
+      const token = opts?.prefetchToken ?? null;
+      void navigateGuarded(
+        path,
+        () => {
+          setSelectedPath(path);
+          setCurrentDir(parentDir(path));
+          if (opts?.locate) void locate(path, token);
+          else setExpanded((s) => expandTo(s, path));
+          void previewPath(path, { prefetchToken: token });
+        },
+        () => discardPrefetchToken(token),
+      );
     },
     [navigateGuarded, locate, previewPath],
   );
@@ -1356,14 +1481,16 @@ export function WorkspaceBrowser({
     }
     pending.selectedPath = null;
     if (previewRef.current?.path !== savedPath) {
-      void previewPath(savedPath, { preserveRichView: true });
+      void previewPath(savedPath, { preserveRichView: true, prefetchToken: openRequest });
+    } else if (openRequest && openRequest.path === savedPath) {
+      discardPrefetchToken(openRequest);
     }
   }, [scopeKey, openRequest, previewPath]);
 
   useEffect(() => {
     if (!openRequest || handledOpenRequest.current === openRequest) return;
     handledOpenRequest.current = openRequest;
-    openFile(openRequest.path, { locate: true });
+    openFile(openRequest.path, { locate: true, prefetchToken: openRequest });
   }, [openRequest, openFile]);
 
   // Persist Files panel view state for lossless session unmount (only when mounted in a dock

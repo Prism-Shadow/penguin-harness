@@ -1,20 +1,33 @@
-import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  startTransition,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   PageIdentity,
   S,
+  createDeferredAction,
   filesScopeKey,
   machineForSession,
   sessionAppPair,
-  useDeferredAction,
   useDocumentTitle,
   useMachineModels,
   usePageWorkspace,
   usePaneFocus,
+  type DeferredActionController,
+  type MemoryLocateTarget,
 } from "@prismshadow/penguin-web/internal";
+import {
+  discardPrefetchToken,
+  prefetchWorkspaceFile,
+} from "@prismshadow/penguin-library-workspace/web/files/files-prefetch";
 import { deleteFilesViewSnapshot } from "@prismshadow/penguin-library-workspace/web/files/files-view-state";
 import { subscribeTerminals, terminalApiSupported } from "@prismshadow/penguin-web/internal-hub";
-import type { MemoryLocateTarget } from "@prismshadow/penguin-web/internal";
 
 import { DRAFT_SESSION_ID, parkedDraftIdOf } from "../draft-sessions";
 import {
@@ -77,16 +90,48 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
    * Windows separators). Stable on purpose: every link rendered in the transcript reads it
    * through context, so a fresh function per render would re-render them all on every frame.
    */
-  const { schedule: scheduleFileOpen, cancel: cancelFileOpen } = useDeferredAction();
-  const openWorkspaceFile = useCallback(
-    (path: string) => {
-      scheduleFileOpen(() => {
-        openPanel("workspace");
-        setFileOpenRequest({ path });
-      });
-    },
-    [scheduleFileOpen],
-  );
+  const fileOpenDeferredRef = useRef<DeferredActionController | null>(null);
+  if (fileOpenDeferredRef.current === null) {
+    fileOpenDeferredRef.current = createDeferredAction(startTransition);
+  }
+  const pendingFilePrefetchRef = useRef<object | null>(null);
+  const cancelFileOpen = useCallback(() => {
+    if (pendingFilePrefetchRef.current !== null) {
+      discardPrefetchToken(pendingFilePrefetchRef.current);
+      pendingFilePrefetchRef.current = null;
+    }
+    fileOpenDeferredRef.current?.cancel();
+  }, []);
+  useEffect(() => () => cancelFileOpen(), [cancelFileOpen]);
+  const fileOpenTargetRef = useRef({
+    sessionId: routeSessionId,
+    machineId: scopedHost?.machineId,
+  });
+  fileOpenTargetRef.current = {
+    sessionId: routeSessionId,
+    machineId: scopedHost?.machineId,
+  };
+  const openWorkspaceFile = useCallback((path: string) => {
+    // Overlap read-only dir/file HTTP I/O with Frame 1 paint without touching React state
+    // on the click event itself (keeping responseMs ~7 ms and avoiding a ChatPage re-render).
+    // Tag the prefetch with this click's exact `req` object so an unconsumed prefetch can never
+    // be reused by a later click.
+    if (pendingFilePrefetchRef.current !== null) {
+      discardPrefetchToken(pendingFilePrefetchRef.current);
+      pendingFilePrefetchRef.current = null;
+    }
+    const req = { path };
+    const { sessionId: sid, machineId } = fileOpenTargetRef.current;
+    if (sid) {
+      pendingFilePrefetchRef.current = req;
+      prefetchWorkspaceFile({ kind: "session", sessionId: sid, machineId }, path, req);
+    }
+    fileOpenDeferredRef.current!.schedule(() => {
+      if (pendingFilePrefetchRef.current === req) pendingFilePrefetchRef.current = null;
+      openPanel("workspace");
+      setFileOpenRequest(req);
+    });
+  }, []);
   /** Memory tab: land on this memory's detail (a card row), or the list (null target). */
   const [memoryRequest, setMemoryRequest] = useState<{
     target: MemoryLocateTarget | null;
