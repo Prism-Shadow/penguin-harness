@@ -1,7 +1,7 @@
-# 不可变 Linux x64 发布包组装器
+# 组装 Linux x64 版 Harness
 
-查看 [English](./2026-12-18-harness-release.md)。
+[English](2026-12-18-harness-release.md)
 
-- 新增 `scripts/pack-harness-release.mjs`，将已准备好的 Linux x64 程序目录组装为按内容寻址的 SHA-512 `.tgz` 数据块（`blob/v1/sha512:<KEY>`），并发布确定性、不可变的 `manifest.tsv`。
-- 在打包数据块与发布 `manifest.tsv` 之前校验已固定的 `runtime.json` 数据块，将宿主、前端、声明的一方库插件、已安装插件及随包资源拆分为互不重叠的组件，并检查文件及隐式祖先目录的路径拼写冲突。
-- 在归档时清除继承的 `TAR_OPTIONS` 并采用不可变排他写入，确保相同输入可确定性重放并拒绝冲突覆盖。
+`scripts/pack-harness-release.mjs` 将指定的运行时和已准备好的 Harness 目录组装成 `manifest.tsv`。清单固定每个组件的版本和 SHA-512 摘要。相同输入复用相同归档；若已有产物与本次构建冲突，工具会拒绝覆盖。
+
+随包交付的 HMR 选择记录（`lib/dist/hmr/harness.json`）单独作为资源打包。只切换选用的 Web 包不再改变 Host 摘要；修改常驻依赖仍会改变它。

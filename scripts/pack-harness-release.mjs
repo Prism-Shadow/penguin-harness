@@ -640,10 +640,20 @@ function splitCarriedAssets(programReal, releaseVersion, ctx) {
     }
   }
 
-  const hmrJsonAbs = path.join(programReal, "lib", "dist", "hmr", "harness.json");
+  const hmrJsonRel = "lib/dist/hmr/harness.json";
+  const hmrJsonAbs = relToAbs(programReal, hmrJsonRel);
   let carriedStoreStatus = "absent";
-  if (lstatOrNull(hmrJsonAbs)) {
-    readJson(hmrJsonAbs, "lib/dist/hmr/harness.json");
+  if (lstatOrNull(hmrJsonAbs, true)) {
+    check(
+      lstatOrNull(path.join(programReal, "lib", "dist"))?.isDirectory() &&
+        lstatOrNull(path.join(programReal, "lib", "dist", "hmr"))?.isDirectory(),
+      `penguin/${hmrJsonRel} must live under real directories`,
+    );
+    readJson(hmrJsonAbs, hmrJsonRel);
+    check(
+      addAsset(hmrJsonRel, "@prismshadow/penguin-hmr-harness", releaseVersion, [hmrJsonRel]),
+      `penguin/${hmrJsonRel}: cannot claim asset name @prismshadow/penguin-hmr-harness`,
+    );
     carriedStoreStatus = "present";
   }
 
@@ -854,7 +864,7 @@ function collectComponents(programDir, programReal, releaseVersion) {
   check(webPaths.length > 0, "PROGRAM_DIR/web has no files");
 
   ctx.unsplit.unshift(
-    "penguin/bin + base penguin/lib (deployed lib/node_modules, lib/plugins/package.json, lib/plugins/offline/index.json, lib/dist/hmr/harness.json, app-plugins/package.json) remain in host",
+    "penguin/bin + base penguin/lib (deployed lib/node_modules, lib/plugins/package.json, lib/plugins/offline/index.json, app-plugins/package.json) remain in host",
   );
 
   const optional = [...plugins, ...carriedAssets].sort(
