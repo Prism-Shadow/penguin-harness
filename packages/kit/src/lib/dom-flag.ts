@@ -9,12 +9,16 @@ const flagCounts = new WeakMap<HTMLElement, Map<string, number>>()
 export function incrementFlag(el: El | undefined, attr: string): () => void {
   if (!el) return () => {}
   let map = flagCounts.get(el)
+  const prev = map?.get(attr) ?? 0
+  // Already present before any ref-counted holder registered (e.g. rendered statically via JSX):
+  // leave ownership with the parent so Activity hide/reveal never strips or churns the attribute.
+  if (prev === 0 && el.hasAttribute(attr)) return () => {}
   if (!map) {
     map = new Map()
     flagCounts.set(el, map)
   }
-  map.set(attr, (map.get(attr) ?? 0) + 1)
-  el.setAttribute(attr, "")
+  map.set(attr, prev + 1)
+  if (prev === 0) el.setAttribute(attr, "")
   let released = false
   return () => {
     if (released) return

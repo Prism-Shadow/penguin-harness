@@ -63,6 +63,7 @@ function InfoPopover({
   }) {
   const t = useKitStrings()
   const [open, setOpen] = React.useState(false)
+  const [everOpened, setEverOpened] = React.useState(false)
   const state = React.useRef<InfoPopoverState>(CLOSED)
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const popupRef = React.useRef<HTMLDivElement>(null)
@@ -89,7 +90,10 @@ function InfoPopover({
         }, waits.current[pending])
       }
     }
-    if (next.open !== prev.open) setOpen(next.open)
+    if (next.open !== prev.open) {
+      if (next.open) setEverOpened(true)
+      setOpen(next.open)
+    }
   }, [])
 
   React.useEffect(
@@ -117,7 +121,8 @@ function InfoPopover({
   }, [open, dispatch])
 
   const name = ariaLabel ?? (subject ? fill(t.moreInfoAbout, { subject }) : t.moreInfo)
-  const leave = (event: React.PointerEvent) => dispatch({ kind: "leave", pointerType: event.pointerType })
+  const leave = (event: React.PointerEvent) =>
+    dispatch({ kind: "leave", pointerType: event.pointerType })
 
   return (
     <PopoverPrimitive.Root
@@ -137,34 +142,48 @@ function InfoPopover({
           "pk-info-popover-trigger inline-flex shrink-0 items-center justify-center outline-none",
           className
         )}
-        onPointerEnter={(event) => dispatch({ kind: "enter", part: "trigger", pointerType: event.pointerType })}
+        onPointerEnter={(event) =>
+          dispatch({ kind: "enter", part: "trigger", pointerType: event.pointerType })
+        }
         onPointerLeave={leave}
         {...props}
       >
         <CircleHelpIcon aria-hidden="true" />
       </PopoverPrimitive.Trigger>
-      <PopoverPrimitive.Portal>
-        <PopoverPrimitive.Positioner side={side} align={align} sideOffset={sideOffset} className="isolate z-50">
-          <PopoverPrimitive.Popup
-            ref={popupRef}
-            id={panelId}
-            data-slot="info-popover-content"
-            // The panel is a dialog: it carries the "?"'s name, "More info: Vault".
-            aria-label={name}
-            // Focus stays on the "?"; Tab moves into the panel's links.
-            initialFocus={false}
-            // Focus goes back to the "?" only from inside the panel, never from a field the
-            // reader moved on to while a hover-opened panel closed.
-            finalFocus={() => Boolean(popupRef.current?.contains(document.activeElement))}
-            onPointerEnter={(event) => dispatch({ kind: "enter", part: "panel", pointerType: event.pointerType })}
-            onPointerLeave={leave}
-            onPointerDown={() => dispatch({ kind: "press" })}
-            className={cn("pk-info-popover-content z-50 origin-(--transform-origin) outline-hidden", contentClassName)}
+      {everOpened && (
+        <PopoverPrimitive.Portal>
+          <PopoverPrimitive.Positioner
+            side={side}
+            align={align}
+            sideOffset={sideOffset}
+            className="isolate z-50"
           >
-            {children}
-          </PopoverPrimitive.Popup>
-        </PopoverPrimitive.Positioner>
-      </PopoverPrimitive.Portal>
+            <PopoverPrimitive.Popup
+              ref={popupRef}
+              id={panelId}
+              data-slot="info-popover-content"
+              // The panel is a dialog: it carries the "?"'s name, "More info: Vault".
+              aria-label={name}
+              // Focus stays on the "?"; Tab moves into the panel's links.
+              initialFocus={false}
+              // Focus goes back to the "?" only from inside the panel, never from a field the
+              // reader moved on to while a hover-opened panel closed.
+              finalFocus={() => Boolean(popupRef.current?.contains(document.activeElement))}
+              onPointerEnter={(event) =>
+                dispatch({ kind: "enter", part: "panel", pointerType: event.pointerType })
+              }
+              onPointerLeave={leave}
+              onPointerDown={() => dispatch({ kind: "press" })}
+              className={cn(
+                "pk-info-popover-content z-50 origin-(--transform-origin) outline-hidden",
+                contentClassName
+              )}
+            >
+              {children}
+            </PopoverPrimitive.Popup>
+          </PopoverPrimitive.Positioner>
+        </PopoverPrimitive.Portal>
+      )}
     </PopoverPrimitive.Root>
   )
 }

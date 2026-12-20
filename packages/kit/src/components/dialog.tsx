@@ -71,6 +71,7 @@ function DialogContent(
       <DialogOverlay ref={overlayRef} data-command-dialog={isCommand ? "" : undefined} />
       <DialogPrimitive.Popup
         ref={composedRef}
+        tabIndex={showCloseButton ? -1 : undefined}
         data-slot="dialog-content"
         data-placement={placement}
         data-has-close={showCloseButton ? "" : undefined}

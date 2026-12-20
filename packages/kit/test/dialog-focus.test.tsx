@@ -36,6 +36,50 @@ describe("initialFocusOutsideFooter", () => {
     const el = popup(`<p>Sure?</p><button data-slot="dialog-close" id="x">Close</button><div data-slot="dialog-footer"><button>Delete</button></div>`)
     expect((initialFocusOutsideFooter(el) as HTMLElement).id).toBe("x")
   })
+
+  it("skips getClientRects on nav and close buttons when a main control is visible", () => {
+    let rectCalls = 0
+    HTMLElement.prototype.getClientRects = function (this: HTMLElement) {
+      rectCalls += 1
+      return [{}] as unknown as DOMRectList
+    }
+    const el = document.createElement("div")
+    el.innerHTML = `
+      <nav><button id="n1">A</button><button id="n2">B</button><button id="n3">C</button></nav>
+      <button data-slot="dialog-close" id="x">Close</button>
+      <input id="first" />
+      <div data-slot="dialog-footer"><button>Save</button></div>`
+    document.body.append(el)
+    expect((initialFocusOutsideFooter(el) as HTMLElement).id).toBe("first")
+    expect(rectCalls).toBe(1)
+  })
+
+  it("falls back to an earlier visible nav control in DOM order when no leaf container exists", () => {
+    const el = popup(`
+      <nav><button id="nav-first">Nav</button></nav>
+      <div tabindex="0" id="outer"><nav><button id="nav-inner">Inner</button></nav></div>
+      <div data-slot="dialog-footer"><button>Save</button></div>`)
+    expect((initialFocusOutsideFooter(el) as HTMLElement).id).toBe("nav-first")
+  })
+})
+
+describe("incrementFlag static ownership", () => {
+  it("preserves statically rendered data attributes across cleanup and still ref-counts dynamic flags", async () => {
+    const { incrementFlag } = await import("../src/lib/dom-flag")
+    const host = document.createElement("div")
+    host.setAttribute("data-has-description", "")
+    const releaseStatic = incrementFlag(host, "data-has-description")
+    releaseStatic()
+    expect(host.hasAttribute("data-has-description")).toBe(true)
+
+    const releaseA = incrementFlag(host, "data-has-body")
+    const releaseB = incrementFlag(host, "data-has-body")
+    expect(host.hasAttribute("data-has-body")).toBe(true)
+    releaseA()
+    expect(host.hasAttribute("data-has-body")).toBe(true)
+    releaseB()
+    expect(host.hasAttribute("data-has-body")).toBe(false)
+  })
 })
 
 describe("AlertDialogContent", () => {
