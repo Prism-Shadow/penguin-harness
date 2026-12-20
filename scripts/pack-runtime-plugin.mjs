@@ -1,17 +1,15 @@
 #!/usr/bin/env node
-/** Pack Linux x64 Node (>=24) + esbuild-bundled scripts/runtime/bootstrap.ts into a runtime plugin. */
+/** Pack Linux x64 Node (>=24) into a standalone runtime plugin archive. */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import * as esbuild from "esbuild";
 import { packArchive } from "./asset-archives.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, "..");
-const BOOTSTRAP_REL = "scripts/runtime/bootstrap.ts";
 const PACKAGE_NAME = "@prismshadow/penguin-runtime-node-linux-x64";
 const SEMVER_RE =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
@@ -37,32 +35,6 @@ async function readIfExists(filePath) {
   }
 }
 
-function bundleBootstrap() {
-  // Repo-relative entry + minifyWhitespace keeps generator and pnpm paths out of the bundle bytes.
-  const built = esbuild.buildSync({
-    entryPoints: [BOOTSTRAP_REL],
-    outfile: "bootstrap.mjs",
-    bundle: true,
-    format: "esm",
-    platform: "node",
-    target: "node24",
-    absWorkingDir: REPO_ROOT,
-    minifyWhitespace: true,
-    metafile: true,
-    write: false,
-  });
-  for (const out of Object.values(built.metafile.outputs)) {
-    for (const imp of out.imports) {
-      if (imp.external && !imp.path.startsWith("node:")) {
-        throw new Error(`Bundled bootstrap.mjs has non-builtin external import: ${imp.path}`);
-      }
-    }
-  }
-  const file = built.outputFiles[0];
-  if (!file || file.contents.byteLength === 0) throw new Error("esbuild produced empty bootstrap");
-  return Buffer.from(file.contents);
-}
-
 /** Builds a reproducible Linux x64 runtime plugin archive, content-addressed blob, and runtime.json. */
 export async function packRuntimePlugin({ nodeDir, version, outDir }) {
   const absNode = path.resolve(nodeDir);
@@ -77,10 +49,7 @@ export async function packRuntimePlugin({ nodeDir, version, outDir }) {
     { rel: "package/NODE-LICENSE", abs: path.join(absNode, "LICENSE"), exec: false },
     { rel: "package/LICENSE", abs: path.join(REPO_ROOT, "LICENSE"), exec: false },
   ];
-  for (const { rel, abs } of [
-    ...sources,
-    { rel: BOOTSTRAP_REL, abs: path.join(REPO_ROOT, BOOTSTRAP_REL) },
-  ]) {
+  for (const { rel, abs } of sources) {
     const st = await fsp.stat(abs).catch(() => null);
     if (!st?.isFile() || st.size === 0) throw new Error(`Missing or empty ${rel} source: ${abs}`);
   }
@@ -98,36 +67,30 @@ export async function packRuntimePlugin({ nodeDir, version, outDir }) {
     );
   }
 
-  const bootstrapBytes = bundleBootstrap();
   const stage = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-runtime-pkg-"));
   let tgzBytes;
   try {
-    const bootstrapPath = path.join(stage, "bootstrap.mjs");
     const pkgJsonPath = path.join(stage, "package.json");
     const pkgJson = {
       name: PACKAGE_NAME,
       version,
-      description: "Node.js linux-x64 runtime bootstrap plugin for PenguinHarness.",
-      type: "module",
+      description: "Node.js linux-x64 runtime plugin for PenguinHarness.",
       license: "Apache-2.0",
       repository: "https://github.com/Prism-Shadow/penguin-harness",
       os: ["linux"],
       cpu: ["x64"],
-      exports: { ".": "./bootstrap.mjs" },
-      files: ["LICENSE", "NODE-LICENSE", "bin/node", "bootstrap.mjs"],
+      files: ["LICENSE", "NODE-LICENSE", "bin/node"],
       penguin: {
         kind: "runtime",
         runtime: "node",
-        entry: "./bootstrap.mjs",
+        executable: "bin/node",
         os: ["linux"],
         arch: ["x64"],
       },
     };
-    await fsp.writeFile(bootstrapPath, bootstrapBytes);
     await fsp.writeFile(pkgJsonPath, `${JSON.stringify(pkgJson, null, 2)}\n`, "utf8");
     tgzBytes = await packArchive([
       ...sources,
-      { rel: "package/bootstrap.mjs", abs: bootstrapPath, exec: false },
       { rel: "package/package.json", abs: pkgJsonPath, exec: false },
     ]);
   } finally {

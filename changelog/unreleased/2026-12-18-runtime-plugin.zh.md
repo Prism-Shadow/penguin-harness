@@ -1,4 +1,4 @@
-# 使用 Linux x64 运行时插件准备指定版本的发布产物
+# 为 Linux x64 打包 Node.js
 
 - **Date:** 2026-12-18
 - **Type:** process
@@ -6,6 +6,6 @@
 
 [English](2026-12-18-runtime-plugin.md)
 
-发布工具现在可以将 Node.js 24 或更高版本与引导入口一起打包为 Linux x64 运行时插件。即使系统没有安装 Node.js，也能在空目录中准备发布产物。
+`scripts/pack-runtime-plugin.mjs` 将指定的 Node.js 可执行文件（24 或更高版本）、许可证和包元数据打成归档，并将 SHA-512 摘要写入 `runtime.json`，供发布工具组装清单。
 
-引导入口按清单校验 SHA-512 摘要并复用已通过校验的下载。它不选择当前 Home，不切换正在运行的服务器，也不改变默认安装方式。
+运行时不负责安装 Harness。修改安装器不再需要重新打包 Node.js。

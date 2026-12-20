@@ -1,4 +1,4 @@
-# Stage a pinned release with a Linux x64 runtime plugin
+# Package Node.js for Linux x64
 
 - **Date:** 2026-12-18
 - **Type:** process
@@ -6,6 +6,6 @@
 
 [Chinese](2026-12-18-runtime-plugin.zh.md)
 
-The release tooling can now package Node.js 24 or newer with a bootstrap entry for Linux x64. The bundled Node can prepare a release in an empty directory without a system Node installation.
+`scripts/pack-runtime-plugin.mjs` packages the supplied Node.js executable (24 or newer), licenses and package metadata. It writes the archive and its SHA-512 pin in `runtime.json` for the release composer.
 
-The bootstrap verifies the SHA-512 pins in the manifest and reuses verified downloads. It does not choose an active Home, switch the running server, or change the default installer.
+The runtime does not install Harness. Changing the installer no longer requires repackaging Node.js.
