@@ -233,7 +233,11 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // Cleared on an Agent switch only. A plain refresh must not blank values that are about to
   // come back unchanged: doing that inside the fetch effect would flash the thinking picker's
   // em dash and drop the ring to the window basis on every refetch.
+  const prevAgentConfigKeyRef = useRef(`${projectId ?? ""}\0${selectedAgentId ?? ""}`);
   useEffect(() => {
+    const key = `${projectId ?? ""}\0${selectedAgentId ?? ""}`;
+    if (prevAgentConfigKeyRef.current === key) return;
+    prevAgentConfigKeyRef.current = key;
     setAgentThinkingLevel("");
     setCompactionLimit(undefined);
   }, [projectId, selectedAgentId]);
@@ -580,7 +584,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // avoiding stale data from the previous Session (the panel jump commands reset in their
   // own effect above, and the cost hold re-keys itself inside advanceCostStat). The thinking level itself needs no reset — it is read off the
   // selected Session row, so it changes with the session by construction.
+  const prevResetSessionRef = useRef(routeSessionId);
   useEffect(() => {
+    if (prevResetSessionRef.current === routeSessionId) return;
+    prevResetSessionRef.current = routeSessionId;
     usageAppliedRef.current = null;
     setThinkingSwitch(null);
     setModelSwitchAsk(null);
@@ -654,13 +661,34 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     readSessionUsage(projectId, { sessionId: usageSessionId, agentId: usageAgentId })
       .then((row) => {
         if (cancelled) return;
+        const alreadyApplied = usageAppliedRef.current === usageSessionId;
         usageAppliedRef.current = usageSessionId;
         applyUsageFetch(costHoldRef.current, usageSessionId, row);
-        setUsageBuckets(
-          row ? { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output } : null,
+        const nextBuckets = row
+          ? { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output }
+          : null;
+        setUsageBuckets((prev) =>
+          prev === nextBuckets ||
+          (prev !== null &&
+            nextBuckets !== null &&
+            prev.cacheRead === nextBuckets.cacheRead &&
+            prev.cacheWrite === nextBuckets.cacheWrite &&
+            prev.output === nextBuckets.output)
+            ? prev
+            : nextBuckets,
         );
-        setUsageCostParts(row?.costParts ?? null);
-        bumpUsageStamp((n) => n + 1);
+        const nextParts = row?.costParts ?? null;
+        setUsageCostParts((prev) =>
+          prev === nextParts ||
+          (prev !== null &&
+            nextParts !== null &&
+            prev.cacheRead === nextParts.cacheRead &&
+            prev.cacheWrite === nextParts.cacheWrite &&
+            prev.output === nextParts.output)
+            ? prev
+            : nextParts,
+        );
+        if (!alreadyApplied || row !== null) bumpUsageStamp((n) => n + 1);
       })
       .catch(() => undefined);
     return () => {
@@ -695,7 +723,11 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       api
         .getSessionProcesses(selectedSessionId)
         .then((res) => {
-          if (!cancelled) setProcesses(res.processes);
+          if (!cancelled) {
+            setProcesses((prev) =>
+              prev.length === 0 && res.processes.length === 0 ? prev : res.processes,
+            );
+          }
         })
         .catch(() => undefined);
     };
@@ -784,10 +816,14 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // users who simply don't intend to configure a key / use environment variables instead.
   // "Has a key" is hasConfiguredKey, the same rule the model library and the model picker use: a
   // model backed by an exported environment variable is configured and must not be nagged.
+  const prevModelsProjectRef = useRef<string | null | undefined>(projectId);
   useEffect(() => {
     if (!projectId) return;
     let cancelled = false;
-    setModels(null);
+    if (prevModelsProjectRef.current !== projectId) {
+      prevModelsProjectRef.current = projectId;
+      setModels(null);
+    }
     void (async () => {
       try {
         const res = await api.getModels(projectId, null);

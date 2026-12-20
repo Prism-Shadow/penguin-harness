@@ -34,7 +34,7 @@
  * fragments and later goal rounds carry anchors too, and crossing one of those must
  * highlight the entry that covers it rather than nothing.
  */
-import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
+import { memo, useEffect, useState, useSyncExternalStore, type RefObject } from "react";
 
 import { TableOfContentsIcon } from "lucide-react";
 import {
@@ -316,7 +316,96 @@ function answerPreview(
   return running && entry === entries[entries.length - 1] ? S.chat.outlineAnswering : "";
 }
 
-export function ConversationOutline({
+function OutlineTick({
+  entry,
+  entries,
+  running,
+  active,
+  tickLabel,
+  pitch,
+  onTickClick,
+}: {
+  entry: OutlineEntry;
+  entries: readonly OutlineEntry[];
+  running: boolean;
+  active: boolean;
+  tickLabel: string;
+  pitch: number;
+  onTickClick: () => void;
+}) {
+  // Always keep HoverCard + HoverCardTrigger mounted so focusing/hovering a tick never swaps
+  // the underlying <button> DOM node or drops keyboard focus; lazy-mount only the card content.
+  const [contentMounted, setContentMounted] = useState(false);
+  const answer = contentMounted ? answerPreview(entry, entries, running, 160) : "";
+  return (
+    <HoverCard
+      onOpenChange={(open) => {
+        if (open) setContentMounted(true);
+      }}
+      onOpenChangeComplete={(open) => {
+        if (!open) setContentMounted(false);
+      }}
+    >
+      <HoverCardTrigger
+        delay={CARD_DELAY_MS}
+        closeDelay={0}
+        onClick={onTickClick}
+        render={
+          // kit-native: a rail tick is a hit target around a 2px bar, not a kit Button
+          <button
+            type="button"
+            data-outline-tick={entry.anchorId}
+            aria-current={active || undefined}
+            aria-label={tickLabel}
+            style={{ height: pitch }}
+            className="group/tick pointer-events-auto flex w-10 items-center pl-2.5"
+          />
+        }
+      >
+        {/* The visible tick: a short bar, longer and darker at the reading position
+            (the button is the real hit target — pitch-tall and wider than the bar).
+            Only the colour eases; the length snaps, since tweening a width is layout
+            motion. */}
+        <span
+          className={`h-[2px] rounded-full transition-colors ${
+            active
+              ? "w-5 bg-foreground"
+              : "w-3.5 bg-border group-hover/tick:bg-muted-foreground"
+          }`}
+        />
+      </HoverCardTrigger>
+      {contentMounted && (
+        <HoverCardContent
+          side="right"
+          align="center"
+          data-outline-card
+          aria-hidden
+          className="w-80"
+        >
+          <p
+            className={`truncate text-sm ${
+              entry.question === "" ? "italic text-muted-foreground" : "font-medium"
+            }`}
+          >
+            {entry.question || S.chat.outlineNoText}
+          </p>
+          {answer !== "" && (
+            <p className="mt-1 line-clamp-3 text-sm leading-snug text-muted-foreground">
+              {/* An empty answer here is the reply still being written: the live dot
+                  says so. */}
+              {entry.answer === "" && (
+                <StatusDot status="running" className="mr-1.5 align-middle" />
+              )}
+              {answer}
+            </p>
+          )}
+        </HoverCardContent>
+      )}
+    </HoverCard>
+  );
+}
+
+export const ConversationOutline = memo(function ConversationOutline({
   entries,
   turnOffset = 0,
   version,
@@ -344,8 +433,8 @@ export function ConversationOutline({
   const [activeId, setActiveId] = useState<number | null>(null);
 
   // Scrollspy: recomputed on scroll (rAF-throttled) and on every version bump — streaming
-  // growth moves anchors without firing a scroll event. Listener re-attachment per bump is
-  // cheap, and keying on version also re-binds after the stream remounts on a session switch.
+  // growth moves anchors without firing a scroll event. Always defer the initial read to rAF so
+  // mounting/switching never forces synchronous layout inside commit/effect.
   useEffect(() => {
     const el = scrollRef.current;
     if (!fit.shown || !el || !outlineVisible(turnOffset, entries.length)) return;
@@ -359,7 +448,7 @@ export function ConversationOutline({
     const onScroll = () => {
       raf ??= requestAnimationFrame(compute);
     };
-    compute();
+    raf = requestAnimationFrame(compute);
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       el.removeEventListener("scroll", onScroll);
@@ -406,83 +495,29 @@ export function ConversationOutline({
         {/* "More above" also covers turns not yet LOADED (turnOffset > 0): the dots tell
             the same story either way — earlier turns exist beyond the rendered ticks. */}
         {(start > 0 || turnOffset > 0) && <RailOverflowMark edge="above" />}
-        {visible.map((entry, i) => {
-          const active = entry.anchorId === activeId;
-          const answer = answerPreview(entry, entries, running, 160);
-          return (
-            // One kit HoverCard per tick (a tick the window slides away from unmounts with
-            // its card). The card is a preview only: hidden from assistive tech, since the
-            // tick's own name already says the turn.
-            <HoverCard key={entry.anchorId}>
-              <HoverCardTrigger
-                delay={CARD_DELAY_MS}
-                closeDelay={0}
-                onClick={() => {
-                  jumpToAnchor(scrollRef.current, entry.anchorId);
-                  setActiveId(entry.anchorId);
-                }}
-                render={
-                  // kit-native: a rail tick is a hit target around a 2px bar, not a kit Button
-                  <button
-                    type="button"
-                    data-outline-tick={entry.anchorId}
-                    aria-current={active || undefined}
-                    // Global turn number (turnOffset + start + i): neither the sliding window
-                    // nor a partially-loaded history changes how a turn is numbered.
-                    aria-label={S.chat.outlineTickLabel(
-                      globalTurnNumber(turnOffset, start + i),
-                      entry.question || S.chat.outlineNoText,
-                    )}
-                    style={{ height: pitch }}
-                    className="group/tick pointer-events-auto flex w-10 items-center pl-2.5"
-                  />
-                }
-              >
-                {/* The visible tick: a short bar, longer and darker at the reading position
-                    (the button is the real hit target — pitch-tall and wider than the bar).
-                    Only the colour eases; the length snaps, since tweening a width is layout
-                    motion. */}
-                <span
-                  className={`h-[2px] rounded-full transition-colors ${
-                    active
-                      ? "w-5 bg-foreground"
-                      : "w-3.5 bg-border group-hover/tick:bg-muted-foreground"
-                  }`}
-                />
-              </HoverCardTrigger>
-              <HoverCardContent
-                side="right"
-                align="center"
-                data-outline-card
-                aria-hidden
-                className="w-80"
-              >
-                <p
-                  className={`truncate text-sm ${
-                    entry.question === "" ? "italic text-muted-foreground" : "font-medium"
-                  }`}
-                >
-                  {entry.question || S.chat.outlineNoText}
-                </p>
-                {answer !== "" && (
-                  <p className="mt-1 line-clamp-3 text-sm leading-snug text-muted-foreground">
-                    {/* An empty answer here is the reply still being written: the live dot
-                        says so. */}
-                    {entry.answer === "" && (
-                      <StatusDot status="running" className="mr-1.5 align-middle" />
-                    )}
-                    {answer}
-                  </p>
-                )}
-              </HoverCardContent>
-            </HoverCard>
-          );
-        })}
+        {visible.map((entry, i) => (
+          <OutlineTick
+            key={entry.anchorId}
+            entry={entry}
+            entries={entries}
+            running={running}
+            active={entry.anchorId === activeId}
+            tickLabel={S.chat.outlineTickLabel(
+              globalTurnNumber(turnOffset, start + i),
+              entry.question || S.chat.outlineNoText,
+            )}
+            pitch={pitch}
+            onTickClick={() => {
+              jumpToAnchor(scrollRef.current, entry.anchorId);
+              setActiveId(entry.anchorId);
+            }}
+          />
+        ))}
         {end < entries.length && <RailOverflowMark edge="below" />}
       </div>
     </nav>
   );
-}
+});
 
 /**
  * Toolbar fallback (rendered by the page exactly when the rail cannot show): an icon

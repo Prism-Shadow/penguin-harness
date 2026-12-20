@@ -9,6 +9,8 @@
  */
 import {
   createContext,
+  memo,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -96,68 +98,59 @@ const VirtualScrollContext = createContext<{
   initialAnchorKey: string | null;
   hasPendingAnchorRestore: () => boolean;
   restoreEpoch: number;
+  preparePrependAnchor: () => void;
 } | null>(null);
 
 const VIRTUALIZE_MIN_BLOCKS = 20;
 const VIRTUAL_ESTIMATE_PX = 240;
 const VIRTUAL_OVERSCAN_PX = 800;
 /**
- * Maximum time to wait for a saved scroll-anchor block to appear before abandoning the restore
- * and landing at the transcript bottom (matching the un-evicted base). Kept under 1 s so a
- * missing or unloaded anchor can never strand the viewport.
+ * Floor on the initial screen coverage target (px) committed synchronously on Frame 1.
+ * Matches `VirtualizedMessageBlocks`'s 800 px desktop viewport fallback so approximate height
+ * estimates never under-fill the scrollport before ResizeObserver reports the real height.
  */
-const ANCHOR_RESTORE_TIMEOUT_MS = 800;
-
-const SCROLL_KEYS = new Set([
-  "PageUp",
-  "PageDown",
-  "Home",
-  "End",
-  "ArrowUp",
-  "ArrowDown",
-  " ",
-]);
-
+const FIRST_SCREEN_MIN_VIEWPORT_PX = 800;
 /**
- * Checks whether the currently loaded `items` produce the saved top-level `[data-stream-block]`
- * key (matching `MessageItems`'s `anchor-<id>` / `steer-<id>` / `turn-<firstId>` grouping) so a
- * missing or unloaded anchor drops its pending restore immediately instead of stranding the view.
+ * Minimum estimated off-screen height (px — two average `VIRTUAL_ESTIMATE_PX` blocks) required
+ * before splitting a medium transcript across frames. Below this, the overhead of an extra
+ * React commit and spacer swap outweighs rendering the remaining block synchronously.
  */
-function hasTopLevelBlockKey(items: readonly ChatItem[], targetKey: string): boolean {
-  let inTurn = false;
-  let lastSegTakesImages = false;
-  for (let i = 0; i < items.length; i += 1) {
-    const item = items[i]!;
-    if (isWorkItem(item)) {
-      if (!inTurn) {
-        if (`turn-${item.id}` === targetKey) return true;
-        inTurn = true;
-      }
-      lastSegTakesImages = false;
-      continue;
-    }
-    if (item.kind === "user_image" && lastSegTakesImages) {
-      continue;
-    }
-    if (item.kind === "user_steering") {
-      inTurn = false;
-      lastSegTakesImages = false;
-      if (`steer-${item.id}` === targetKey) return true;
-      continue;
-    }
-    if (item.kind === "user_text" || item.kind === "user_image") {
-      inTurn = false;
-      lastSegTakesImages = takesImages(item);
-      if (`anchor-${item.id}` === targetKey) return true;
-      continue;
-    }
-    if (!inTurn) {
-      if (`turn-${item.id}` === targetKey) return true;
-      inTurn = true;
-    }
-    lastSegTakesImages = false;
+const FIRST_SCREEN_MIN_OFFSCREEN_PX = VIRTUAL_ESTIMATE_PX * 2;
+/**
+ * Minimum off-screen text volume (characters — roughly one short multi-paragraph reply) that
+ * still warrants progressive slicing even when a dense block's height estimate is conservative,
+ * keeping heavy off-screen Markdown parsing off Frame 1.
+ */
+const FIRST_SCREEN_MIN_OFFSCREEN_CHARS = 1200;
+/** Per-slice text cap (~10–15 ms of Markdown + React commit) to keep each yielded fill ≤ 1 frame. */
+const FILL_SLICE_MAX_CHARS = 4800;
+/** Per-slice block count cap so short consecutive tool/text rows stay inside one frame budget. */
+const FILL_SLICE_MAX_BLOCKS = 6;
+/** Upper bound (≤ 1 s) before an unresolved scroll-anchor restore gives up and falls back to bottom follow. */
+const ANCHOR_RESTORE_TIMEOUT_MS = 800;
+/** Keyboard navigation keys that express explicit user scroll intent inside the transcript. */
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+
+/** Passively tracked viewport height from ResizeObserver (zero layout reads in commit). */
+let lastObservedViewportPx = FIRST_SCREEN_MIN_VIEWPORT_PX;
+
+/** Yields to the browser scheduler between incremental transcript fill slices (≤ 1 frame each). */
+async function yieldToMain(): Promise<void> {
+  const sched = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  if (typeof sched?.yield === "function") {
+    await sched.yield();
+    return;
   }
-  return false;
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+function nextAnimationFrame(): Promise<void> {
+  if (typeof requestAnimationFrame !== "function") return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    requestAnimationFrame(() => resolve());
+  });
 }
 
 /**
@@ -170,6 +163,64 @@ function measureBlockRelativeTop(
   const bRect = block.getBoundingClientRect();
   const cRect = scroller.getBoundingClientRect();
   return { top: bRect.top - cRect.top, bottom: bRect.bottom - cRect.top };
+}
+
+/**
+ * Checks whether `items` produces a top-level transcript block matching `targetKey`
+ * (`anchor-<id>`, `steer-<id>`, or `turn-<firstId>`), using the exact same grouping rule as
+ * `MessageItems`. Used to detect immediately when a saved scroll anchor is absent from the
+ * loaded history window (e.g. deleted or still inside an unloaded older page).
+ */
+function hasTopLevelBlockKey(items: readonly ChatItem[], targetKey: string): boolean {
+  let inWorkRun = false;
+  let workRunFirstId: number | null = null;
+  let turnFirstId: number | null = null;
+  let prevSingleTakesImages = false;
+
+  const flushWorkRun = () => {
+    if (!inWorkRun || workRunFirstId === null) return;
+    if (turnFirstId === null) turnFirstId = workRunFirstId;
+    inWorkRun = false;
+    workRunFirstId = null;
+  };
+  const checkAndFlushTurn = (): boolean => {
+    flushWorkRun();
+    if (turnFirstId === null) return false;
+    const matched = `turn-${turnFirstId}` === targetKey;
+    turnFirstId = null;
+    return matched;
+  };
+
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i]!;
+    if (isWorkItem(item)) {
+      if (!inWorkRun) {
+        inWorkRun = true;
+        workRunFirstId = item.id;
+      }
+      prevSingleTakesImages = false;
+      continue;
+    }
+    flushWorkRun();
+    if (item.kind === "user_image" && prevSingleTakesImages) {
+      continue;
+    }
+    prevSingleTakesImages = takesImages(item);
+
+    if (item.kind === "user_steering") {
+      if (checkAndFlushTurn()) return true;
+      if (`steer-${item.id}` === targetKey) return true;
+      continue;
+    }
+    if (item.kind === "user_text" || item.kind === "user_image") {
+      if (checkAndFlushTurn()) return true;
+      if (`anchor-${item.id}` === targetKey) return true;
+      continue;
+    }
+    if (turnFirstId === null) turnFirstId = item.id;
+    if (item.kind === "task_stats" && checkAndFlushTurn()) return true;
+  }
+  return checkAndFlushTurn();
 }
 
 /**
@@ -384,7 +435,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   // A stop marker there may also offer Edit: the message the stopped run holds, if any.
   const stopped = tail?.kind === "abort" ? stoppedTurnMessage(items, tailAt) : null;
 
-  const renderSeg = (seg: Seg, i: number): ReactNode =>
+  const renderSeg = (seg: Seg, i: number, suppressEnter = false): ReactNode =>
     seg.type === "group" ? (
       <SessionWorkGroup
         key={`wg-${seg.items[0]!.id}`}
@@ -403,7 +454,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
       >
         <MessageItem item={seg.item} ctx={ctx} />
       </A2uiActionsProvider>
-    ) : seg.item.kind === "task_stats" && topEnter !== undefined ? (
+    ) : seg.item.kind === "task_stats" && topEnter !== undefined && !suppressEnter ? (
       // The turn's footer (its stats, copy and the Task's file and memory cards) lands in a turn
       // that is already on screen: it rises in at the end like a new message, where a footer that
       // mounts with its turn (history) does not.
@@ -445,7 +496,32 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
    * it is drawn as the person's message, so the reply around it splits into two containers, and
    * the Task's stats row surfaces with the part after it.
    */
-  type TopBlock = { key: string; anchorId?: number; render: () => ReactNode };
+  type TopBlock = {
+    key: string;
+    anchorId?: number;
+    estHeight: number;
+    estChars: number;
+    render: (suppressEnter?: boolean) => ReactNode;
+  };
+  const estimateSeg = (seg: Seg): { height: number; chars: number } => {
+    if (seg.type === "group") return { height: 52, chars: 120 };
+    const item = seg.item;
+    if (item.kind === "assistant_text") {
+      const len = item.text.length;
+      const newlines = item.text.match(/\n/g)?.length ?? 0;
+      const fences = (item.text.match(/```/g)?.length ?? 0) >> 1;
+      const lines = Math.max(newlines + 1, Math.ceil(len / 72));
+      return { height: Math.min(2800, 48 + lines * 24 + fences * 64), chars: len };
+    }
+    if (item.kind === "user_text" || item.kind === "user_steering") {
+      const len = item.text.length;
+      const lines = Math.max(1, Math.ceil(len / 68));
+      const imgPx = (seg.images?.length ?? 0) * 160;
+      return { height: Math.min(800, 56 + lines * 22 + imgPx), chars: len };
+    }
+    if (item.kind === "user_image") return { height: 200, chars: 40 };
+    return { height: 48, chars: 60 };
+  };
   const blocks: TopBlock[] = [];
   let turn: { seg: Seg; i: number }[] = [];
   const flushTurn = () => {
@@ -454,16 +530,25 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
     const key = `turn-${first.type === "group" ? first.items[0]!.id : first.item.id}`;
     const body = turn;
     turn = [];
+    let estHeight = 0;
+    let estChars = 0;
+    for (const t of body) {
+      const c = estimateSeg(t.seg);
+      estHeight += c.height;
+      estChars += c.chars;
+    }
     blocks.push({
       key,
-      render: () => (
+      estHeight: Math.max(48, estHeight),
+      estChars,
+      render: (suppressEnter = false) => (
         <div
           key={key}
-          ref={topEnter}
+          ref={suppressEnter ? undefined : topEnter}
           data-stream-block={ctx.origin.length === 0 ? key : undefined}
           className="group"
         >
-          {body.map((t) => renderSeg(t.seg, t.i))}
+          {body.map((t) => renderSeg(t.seg, t.i, suppressEnter))}
         </div>
       ),
     });
@@ -482,15 +567,18 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
       const steer = seg.item;
       const key = `steer-${steer.id}`;
       const enter = steer.replacesPending === true ? undefined : topEnter;
+      const cost = estimateSeg(seg);
       blocks.push({
         key,
-        render: () =>
+        estHeight: cost.height,
+        estChars: cost.chars,
+        render: (suppressEnter = false) =>
           ctx.origin.length === 0 ? (
-            <div key={key} ref={enter} data-stream-block={key}>
-              {renderSeg(seg, segIdx)}
+            <div key={key} ref={suppressEnter ? undefined : enter} data-stream-block={key}>
+              {renderSeg(seg, segIdx, suppressEnter)}
             </div>
           ) : (
-            renderSeg(seg, segIdx)
+            renderSeg(seg, segIdx, suppressEnter)
           ),
       });
       continue;
@@ -499,16 +587,24 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
       flushTurn();
       const segIdx = i;
       const key = `anchor-${seg.item.id}`;
+      const cost = estimateSeg(seg);
       blocks.push({
         key,
         anchorId: ctx.origin.length === 0 ? seg.item.id : undefined,
-        render: () =>
+        estHeight: cost.height,
+        estChars: cost.chars,
+        render: (suppressEnter = false) =>
           ctx.origin.length === 0 ? (
-            <div key={key} ref={topEnter} data-outline-anchor={seg.item.id} data-stream-block={key}>
-              {renderSeg(seg, segIdx)}
+            <div
+              key={key}
+              ref={suppressEnter ? undefined : topEnter}
+              data-outline-anchor={seg.item.id}
+              data-stream-block={key}
+            >
+              {renderSeg(seg, segIdx, suppressEnter)}
             </div>
           ) : (
-            renderSeg(seg, segIdx)
+            renderSeg(seg, segIdx, suppressEnter)
           ),
       });
       continue;
@@ -519,27 +615,339 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   }
   flushTurn();
 
-  const canVirtualize =
+  const canWindow =
     ctx.origin.length === 0 &&
     virtualCtx !== null &&
     !virtualCtx.disabled &&
-    blocks.length > VIRTUALIZE_MIN_BLOCKS &&
     typeof ResizeObserver !== "undefined";
 
-  if (!canVirtualize) {
-    return <>{blocks.map((b) => b.render())}</>;
+  if (canWindow && blocks.length > VIRTUALIZE_MIN_BLOCKS) {
+    return (
+      <VirtualizedMessageBlocks
+        blocks={blocks}
+        scrollRef={virtualCtx.scrollRef}
+        isFollowing={virtualCtx.isFollowing}
+        savedHeights={virtualCtx.savedHeights}
+        initialAnchorKey={virtualCtx.initialAnchorKey}
+        hasPendingAnchorRestore={virtualCtx.hasPendingAnchorRestore}
+        restoreEpoch={virtualCtx.restoreEpoch}
+      />
+    );
+  }
+
+  if (canWindow && blocks.length > 1) {
+    return (
+      <FirstScreenFillBlocks
+        blocks={blocks}
+        scrollRef={virtualCtx.scrollRef}
+        isFollowing={virtualCtx.isFollowing}
+        savedHeights={virtualCtx.savedHeights}
+        initialAnchorKey={virtualCtx.initialAnchorKey}
+        hasPendingAnchorRestore={virtualCtx.hasPendingAnchorRestore}
+        preparePrependAnchor={virtualCtx.preparePrependAnchor}
+      />
+    );
+  }
+
+  return <>{blocks.map((b) => b.render())}</>;
+}
+
+/**
+ * Computes the minimal initial block range covering one visible viewport around either the
+ * bottom of the transcript (when following) or the restored message anchor (when scrolled up).
+ * Uses cached measured heights when available and content-based estimates otherwise (zero
+ * layout reads inside React commit).
+ */
+export function initialScreenRange(
+  blocks: readonly { key: string; estHeight: number; estChars?: number }[],
+  heights: ReadonlyMap<string, number> | null,
+  anchorKey: string | null,
+  viewportPx: number = lastObservedViewportPx,
+): { start: number; end: number } {
+  if (blocks.length === 0) return { start: 0, end: 0 };
+  const target = Math.max(viewportPx, FIRST_SCREEN_MIN_VIEWPORT_PX);
+  const hOf = (i: number) => heights?.get(blocks[i]!.key) ?? blocks[i]!.estHeight;
+  let totalH = 0;
+  for (let i = 0; i < blocks.length; i++) totalH += hOf(i);
+  if (totalH <= target) return { start: 0, end: blocks.length };
+
+  const finalize = (start: number, end: number): { start: number; end: number } => {
+    if (start <= 0 && end >= blocks.length) return { start: 0, end: blocks.length };
+    let offPx = 0;
+    let offChars = 0;
+    for (let i = 0; i < start; i++) {
+      offPx += hOf(i);
+      offChars += blocks[i]!.estChars ?? 0;
+    }
+    for (let i = end; i < blocks.length; i++) {
+      offPx += hOf(i);
+      offChars += blocks[i]!.estChars ?? 0;
+    }
+    // Don't pay an extra fill commit + layout pass for a single tiny off-screen block.
+    if (offPx < FIRST_SCREEN_MIN_OFFSCREEN_PX && offChars < FIRST_SCREEN_MIN_OFFSCREEN_CHARS) {
+      return { start: 0, end: blocks.length };
+    }
+    return { start, end };
+  };
+
+  if (anchorKey !== null) {
+    const idx = blocks.findIndex((b) => b.key === anchorKey);
+    if (idx >= 0) {
+      let start = Math.max(0, idx - 1);
+      let covered = 0;
+      let end = start;
+      while (end < blocks.length && (covered < target || end <= idx + 1)) {
+        covered += hOf(end);
+        end += 1;
+      }
+      while (start > 0 && covered < target) {
+        start -= 1;
+        covered += hOf(start);
+      }
+      return finalize(start, end);
+    }
+  }
+  let covered = 0;
+  let start = blocks.length;
+  while (start > 0 && (covered < target || blocks.length - start < 2)) {
+    start -= 1;
+    covered += hOf(start);
+  }
+  return finalize(start, blocks.length);
+}
+
+/**
+ * First-screen-first progressive filler for medium transcripts (2..VIRTUALIZE_MIN_BLOCKS blocks):
+ * commits ONLY the visible screen synchronously on mount/switch, then fills the remaining
+ * off-screen blocks in ≤ 1-frame idle slices (`scheduler.yield()` + `startTransition`) while
+ * keeping the visible viewport anchored with zero layout reads inside commit.
+ */
+function FirstScreenFillBlocks({
+  blocks,
+  scrollRef,
+  isFollowing,
+  savedHeights,
+  initialAnchorKey,
+  hasPendingAnchorRestore,
+  preparePrependAnchor,
+}: {
+  blocks: {
+    key: string;
+    anchorId?: number;
+    estHeight: number;
+    estChars: number;
+    render: (suppressEnter?: boolean) => ReactNode;
+  }[];
+  scrollRef: RefObject<HTMLDivElement | null>;
+  isFollowing: () => boolean;
+  savedHeights: Map<string, number> | null;
+  initialAnchorKey: string | null;
+  hasPendingAnchorRestore: () => boolean;
+  preparePrependAnchor: () => void;
+}) {
+  const localHeightsRef = useRef<Map<string, number> | null>(null);
+  const heightsRef = useRef<Map<string, number>>(
+    savedHeights ?? (localHeightsRef.current ??= new Map<string, number>()),
+  );
+  if (savedHeights !== null && heightsRef.current !== savedHeights) {
+    heightsRef.current = savedHeights;
+  }
+  const blocksRef = useRef(blocks);
+  blocksRef.current = blocks;
+
+  const [range, setRange] = useState<{ start: number; end: number }>(() =>
+    initialScreenRange(blocks, heightsRef.current, initialAnchorKey),
+  );
+  // Historical blocks omitted from Frame 1 stay settled (no rise-in) when background fill slices
+  // mount them, while genuinely new live blocks appended afterwards still rise in immediately —
+  // even mid-fill or if this component unmounts mid-fill (e.g. Find reveal or crossing 20 blocks).
+  const [deferredHistoryKeys] = useState<ReadonlySet<string>>(() => {
+    const initial = initialScreenRange(blocks, heightsRef.current, initialAnchorKey);
+    const keys = new Set<string>();
+    for (let i = 0; i < initial.start; i += 1) keys.add(blocks[i]!.key);
+    for (let i = initial.end; i < blocks.length; i += 1) keys.add(blocks[i]!.key);
+    return keys;
+  });
+  const rangeRef = useRef(range);
+  rangeRef.current = range;
+  const filledRef = useRef(range.start === 0 && range.end >= blocks.length);
+  const prevLenRef = useRef(blocks.length);
+
+  // If live items append while already filled (or at the trailing edge), include them immediately.
+  if (blocks.length !== prevLenRef.current) {
+    const prevLen = prevLenRef.current;
+    prevLenRef.current = blocks.length;
+    if (filledRef.current) {
+      if (range.start !== 0 || range.end !== blocks.length) {
+        setRange({ start: 0, end: blocks.length });
+      }
+    } else if (range.end === prevLen && blocks.length > prevLen) {
+      setRange({ start: range.start, end: blocks.length });
+    }
+  }
+
+  // If history arrived while an anchor restore is pending, include the anchor on Frame 1.
+  if (initialAnchorKey !== null && hasPendingAnchorRestore()) {
+    const idx = blocks.findIndex((b) => b.key === initialAnchorKey);
+    if (idx >= 0 && (idx < range.start || idx >= range.end)) {
+      const next = initialScreenRange(blocks, heightsRef.current, initialAnchorKey);
+      setRange(next);
+    }
+  }
+
+  const isFilled = range.start === 0 && range.end >= blocks.length;
+  if (isFilled) filledRef.current = true;
+
+  // Cache rendered ReactNodes per block key for the current `blocks` array so incremental
+  // `setRange` commits return identical element references for already-mounted blocks, letting
+  // React bail out of reconciling them completely.
+  const nodeCacheRef = useRef<{ blocks: typeof blocks; map: Map<string, ReactNode> }>({
+    blocks,
+    map: new Map(),
+  });
+  if (nodeCacheRef.current.blocks !== blocks) {
+    nodeCacheRef.current = { blocks, map: new Map() };
+  }
+  const renderBlock = (b: (typeof blocks)[number]): ReactNode => {
+    const cached = nodeCacheRef.current.map.get(b.key);
+    if (cached !== undefined) return cached;
+    const node = b.render(deferredHistoryKeys.has(b.key));
+    nodeCacheRef.current.map.set(b.key, node);
+    return node;
+  };
+
+  // Idle-time progressive fill: yields between ≤ 1-frame chunks via scheduler.yield()
+  // so the visible screen paints first and no fill slice creates a >50 ms frame.
+  useEffect(() => {
+    if (isFilled) return;
+    let cancelled = false;
+    void (async () => {
+      // Let the first-screen commit paint before scheduling off-screen fill slices.
+      await nextAnimationFrame();
+      let curStart = rangeRef.current.start;
+      let curEnd = rangeRef.current.end;
+      while (!cancelled) {
+        await yieldToMain();
+        if (cancelled) return;
+        const list = blocksRef.current;
+        curStart = Math.min(curStart, rangeRef.current.start);
+        curEnd = Math.max(curEnd, rangeRef.current.end);
+        if (curStart <= 0 && curEnd >= list.length) {
+          filledRef.current = true;
+          return;
+        }
+        let nextStart = curStart;
+        let nextEnd = curEnd;
+        let chars = 0;
+        let count = 0;
+        // Prefer filling upward (above the fold) first, then any trailing blocks below an anchor.
+        if (nextStart > 0) {
+          if (!isFollowing()) preparePrependAnchor();
+          while (nextStart > 0 && count < FILL_SLICE_MAX_BLOCKS) {
+            const candidate = list[nextStart - 1]!;
+            if (count > 0 && chars + candidate.estChars > FILL_SLICE_MAX_CHARS) break;
+            nextStart -= 1;
+            chars += candidate.estChars;
+            count += 1;
+          }
+        } else if (nextEnd < list.length) {
+          while (nextEnd < list.length && count < FILL_SLICE_MAX_BLOCKS) {
+            const candidate = list[nextEnd]!;
+            if (count > 0 && chars + candidate.estChars > FILL_SLICE_MAX_CHARS) break;
+            nextEnd += 1;
+            chars += candidate.estChars;
+            count += 1;
+          }
+        }
+        curStart = nextStart;
+        curEnd = nextEnd;
+        startTransition(() => {
+          setRange((prev) => {
+            const s = Math.min(prev.start, nextStart);
+            const e = Math.max(prev.end, nextEnd);
+            return prev.start === s && prev.end === e ? prev : { start: s, end: e };
+          });
+        });
+        if (curStart <= 0 && curEnd >= list.length) {
+          filledRef.current = true;
+          return;
+        }
+        await nextAnimationFrame();
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isFilled, isFollowing, preparePrependAnchor]);
+
+  // Outline jump flushes remaining blocks immediately so the target anchor exists.
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller || isFilled) return;
+    const onJump = () => {
+      filledRef.current = true;
+      setRange({ start: 0, end: blocksRef.current.length });
+    };
+    scroller.addEventListener("penguin:outline-jump", onJump);
+    return () => scroller.removeEventListener("penguin:outline-jump", onJump);
+  }, [scrollRef, isFilled]);
+
+  // Passively record rendered block heights into savedHeights only after a sliced transcript
+  // finishes filling, avoiding ResizeObserver overhead during the switch frames themselves.
+  const wasSlicedRef = useRef(!isFilled);
+  if (!isFilled) wasSlicedRef.current = true;
+  const shouldMeasureBlocks = savedHeights !== null && wasSlicedRef.current && isFilled;
+  const itemRoRef = useRef<ResizeObserver | null>(null);
+  const observedNodesRef = useRef<WeakSet<Element>>(new WeakSet());
+  useEffect(() => {
+    if (!shouldMeasureBlocks) return;
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const key = (entry.target as HTMLElement).dataset?.streamBlock;
+        if (!key) continue;
+        const h = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
+        if (h > 0) heightsRef.current.set(key, h);
+      }
+    });
+    itemRoRef.current = ro;
+    const seen = new WeakSet<Element>();
+    observedNodesRef.current = seen;
+    for (const el of scroller.querySelectorAll<HTMLElement>("[data-stream-block]")) {
+      seen.add(el);
+      ro.observe(el);
+    }
+    return () => {
+      ro.disconnect();
+      itemRoRef.current = null;
+    };
+  }, [shouldMeasureBlocks, scrollRef, blocks.length]);
+
+  const start = Math.min(range.start, Math.max(0, blocks.length - 1));
+  const end = Math.min(blocks.length, Math.max(range.end, start + 1));
+
+  if (start === 0 && end >= blocks.length) {
+    return <>{blocks.map(renderBlock)}</>;
+  }
+
+  let topSpacer = 0;
+  for (let i = 0; i < start; i++) {
+    topSpacer += heightsRef.current.get(blocks[i]!.key) ?? blocks[i]!.estHeight;
+  }
+  let bottomSpacer = 0;
+  for (let i = end; i < blocks.length; i++) {
+    bottomSpacer += heightsRef.current.get(blocks[i]!.key) ?? blocks[i]!.estHeight;
   }
 
   return (
-    <VirtualizedMessageBlocks
-      blocks={blocks}
-      scrollRef={virtualCtx.scrollRef}
-      isFollowing={virtualCtx.isFollowing}
-      savedHeights={virtualCtx.savedHeights}
-      initialAnchorKey={virtualCtx.initialAnchorKey}
-      hasPendingAnchorRestore={virtualCtx.hasPendingAnchorRestore}
-      restoreEpoch={virtualCtx.restoreEpoch}
-    />
+    <>
+      {topSpacer > 0 && <div aria-hidden data-stream-spacer="top" style={{ height: topSpacer }} />}
+      {blocks.slice(start, end).map(renderBlock)}
+      {bottomSpacer > 0 && (
+        <div aria-hidden data-stream-spacer="bottom" style={{ height: bottomSpacer }} />
+      )}
+    </>
   );
 }
 
@@ -571,7 +979,7 @@ function VirtualizedMessageBlocks({
   hasPendingAnchorRestore,
   restoreEpoch,
 }: {
-  blocks: { key: string; anchorId?: number; render: () => ReactNode }[];
+  blocks: { key: string; anchorId?: number; render: (suppressEnter?: boolean) => ReactNode }[];
   scrollRef: RefObject<HTMLDivElement | null>;
   isFollowing: () => boolean;
   savedHeights: Map<string, number> | null;
@@ -661,7 +1069,6 @@ function VirtualizedMessageBlocks({
   useLayoutEffect(() => {
     if (restoreEpoch > 0) computeRange();
   }, [restoreEpoch, computeRange]);
-
   useLayoutEffect(() => {
     if (hiddenRef.current) {
       hiddenRef.current = false;
@@ -865,7 +1272,7 @@ function useTranscriptAnnouncement(
 /** Distance from the top (px) at which scrolling starts fetching the previous history window. */
 const OLDER_TRIGGER_PX = 300;
 
-export function MessageStream({
+export const MessageStream = memo(function MessageStream({
   items,
   version,
   ctx,
@@ -953,6 +1360,8 @@ export function MessageStream({
       gen: sessionUi ? getSessionReleaseGen(sessionUi.sessionId) : 0,
     };
   }
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   const savedScrollOnMountRef = useRef<SessionScrollUiState | null | undefined>(undefined);
   if (savedScrollOnMountRef.current === undefined) {
     savedScrollOnMountRef.current = sessionUi
@@ -969,24 +1378,30 @@ export function MessageStream({
   const pendingRestoreAnchorRef = useRef<SessionScrollUiState | null>(
     savedScrollOnMountRef.current?.following === false ? savedScrollOnMountRef.current : null,
   );
+  const restoreTimeoutRef = useRef<number | null>(null);
   const [restoreEpoch, setRestoreEpoch] = useState(0);
-  const lastSavedScrollRef = useRef<SessionScrollUiState | null>(savedScrollOnMountRef.current);
-  // If non-empty items are already available and do not contain the saved anchor block key,
-  // drop the pending restore synchronously during render so Frame 1 lands at the bottom cleanly
-  // (never pinning a virtual window or leaving a blank top spacer).
   const pendingAnchorKey = pendingRestoreAnchorRef.current?.anchorBlockKey ?? null;
   const anchorMissingInLoadedItems =
-    pendingRestoreAnchorRef.current !== null &&
-    items.length > 0 &&
-    (pendingAnchorKey === null || !hasTopLevelBlockKey(items, pendingAnchorKey));
+    items.length > 0 && pendingAnchorKey !== null && !hasTopLevelBlockKey(items, pendingAnchorKey);
+  const anchorMissingRef = useRef(anchorMissingInLoadedItems);
+  anchorMissingRef.current = anchorMissingInLoadedItems;
+  const pendingSliceAnchorRef = useRef<{ anchorBlockKey: string; anchorOffsetPx: number } | null>(
+    null,
+  );
+  const lastSavedScrollRef = useRef<SessionScrollUiState | null>(savedScrollOnMountRef.current);
   const hasPendingAnchorRestore = useCallback(
-    () => pendingRestoreAnchorRef.current !== null && !anchorMissingInLoadedItems,
-    [anchorMissingInLoadedItems],
+    () => pendingRestoreAnchorRef.current !== null && !anchorMissingRef.current,
+    [],
   );
   const isFollowing = useCallback(() => followRef.current?.snaps === true, []);
+  const preparePrependAnchor = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el || followRef.current?.snaps) return;
+    pendingSliceAnchorRef.current = captureAnchorBlock(el);
+  }, []);
   const initialAnchorKey =
-    savedScrollOnMountRef.current?.following === false && !anchorMissingInLoadedItems
-      ? savedScrollOnMountRef.current.anchorBlockKey
+    !anchorMissingInLoadedItems && pendingRestoreAnchorRef.current !== null
+      ? pendingRestoreAnchorRef.current.anchorBlockKey
       : null;
   const virtualScrollValue = useMemo(
     () => ({
@@ -997,6 +1412,7 @@ export function MessageStream({
       initialAnchorKey,
       hasPendingAnchorRestore,
       restoreEpoch,
+      preparePrependAnchor,
     }),
     [
       revealedForFind,
@@ -1005,6 +1421,7 @@ export function MessageStream({
       initialAnchorKey,
       hasPendingAnchorRestore,
       restoreEpoch,
+      preparePrependAnchor,
     ],
   );
   // The main conversation only: a subagent's stream in its panel would repeat its approvals.
@@ -1155,41 +1572,50 @@ export function MessageStream({
     });
     if (!ranSync) anchorSaveRafRef.current = id;
   };
-  const anchorRestoreTimerRef = useRef<number | null>(null);
-  const cancelAnchorRestoreTimer = () => {
-    if (anchorRestoreTimerRef.current !== null) {
-      window.clearTimeout(anchorRestoreTimerRef.current);
-      anchorRestoreTimerRef.current = null;
+  const clearRestoreTimeout = () => {
+    if (restoreTimeoutRef.current !== null) {
+      window.clearTimeout(restoreTimeoutRef.current);
+      restoreTimeoutRef.current = null;
     }
   };
   const dropPendingAnchorRestore = (fallbackToBottom: boolean) => {
     if (pendingRestoreAnchorRef.current === null) return;
     pendingRestoreAnchorRef.current = null;
-    cancelAnchorRestoreTimer();
-    setRestoreEpoch((n) => n + 1);
-    const el = scrollRef.current;
+    clearRestoreTimeout();
     if (fallbackToBottom) {
       untouched.current = true;
+      lastTopRef.current = null;
       follow.resume();
-      if (el) {
-        stickToBottom(el, follow);
-        lastTopRef.current = el.scrollTop;
-      }
+      setShowJump(false);
+      const el = scrollRef.current;
       persistScrollNow(el);
-      syncJump();
-    } else {
-      schedulePersistScroll();
+      if (el) {
+        if (typeof ResizeObserver === "undefined") {
+          stickToBottom(el, follow);
+        } else {
+          followToBottom(el, follow);
+          scheduleFollowSync();
+        }
+      }
     }
+    setRestoreEpoch((n) => n + 1);
   };
   const applyPendingAnchorRestore = (el: HTMLDivElement): boolean => {
     const pending = pendingRestoreAnchorRef.current;
     if (!pending) return false;
     if (pending.following || follow.snaps) {
       pendingRestoreAnchorRef.current = null;
-      cancelAnchorRestoreTimer();
+      clearRestoreTimeout();
       return false;
     }
     if (pending.anchorBlockKey === null) {
+      dropPendingAnchorRestore(true);
+      return false;
+    }
+    if (
+      itemsRef.current.length > 0 &&
+      !hasTopLevelBlockKey(itemsRef.current, pending.anchorBlockKey)
+    ) {
       dropPendingAnchorRestore(true);
       return false;
     }
@@ -1200,10 +1626,10 @@ export function MessageStream({
     if (!node) return false;
     const rel = measureBlockRelativeTop(el, node);
     const targetTop = Math.max(0, el.scrollTop + (rel.top - pending.anchorOffsetPx));
-    // Clear pending restore BEFORE assigning scrollTop so any synchronous/async scroll event
-    // caused by this restore is never misclassified as user scroll input.
+    // Clear pending restore BEFORE setting scrollTop so any scroll event fired by this assignment
+    // is never misclassified as user scroll cancelling a pending restore.
     pendingRestoreAnchorRef.current = null;
-    cancelAnchorRestoreTimer();
+    clearRestoreTimeout();
     el.scrollTop = targetTop;
     lastTopRef.current = targetTop;
     // Seed stream-follow's previous position and immediately keep follow paused so the async
@@ -1214,38 +1640,33 @@ export function MessageStream({
       clientHeight: el.clientHeight,
     });
     follow.wheel(-1);
-    setRestoreEpoch((n) => n + 1);
     return true;
   };
-  // Drop a pending scroll restore as soon as:
-  // (a) the first non-empty loaded transcript does not contain the saved anchor key, or
-  // (b) find-in-page takes over the transcript.
   useLayoutEffect(() => {
-    if (pendingRestoreAnchorRef.current === null) return;
-    if (revealedForFind) {
-      dropPendingAnchorRestore(false);
-      return;
-    }
     if (anchorMissingInLoadedItems) {
       dropPendingAnchorRestore(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anchorMissingInLoadedItems, revealedForFind]);
-  // (c) Bounded timeout: never keep a pending scroll restore stuck past ANCHOR_RESTORE_TIMEOUT_MS.
+  }, [anchorMissingInLoadedItems]);
+  useLayoutEffect(() => {
+    if (revealedForFind && pendingRestoreAnchorRef.current !== null) {
+      dropPendingAnchorRestore(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealedForFind]);
   useEffect(() => {
     if (!hasItems || pendingRestoreAnchorRef.current === null) return;
-    anchorRestoreTimerRef.current = window.setTimeout(() => {
-      anchorRestoreTimerRef.current = null;
+    restoreTimeoutRef.current = window.setTimeout(() => {
+      restoreTimeoutRef.current = null;
       dropPendingAnchorRestore(true);
     }, ANCHOR_RESTORE_TIMEOUT_MS);
-    return () => cancelAnchorRestoreTimer();
+    return () => clearRestoreTimeout();
     // Start the restore timeout only once the first transcript page arrives, not at mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasItems]);
   useLayoutEffect(() => {
     const mountedEl = scrollRef.current;
     return () => {
-      cancelAnchorRestoreTimer();
       const hadPendingSave = anchorSaveRafRef.current !== null;
       cancelAnchorSaveRaf();
       const el = scrollRef.current ?? mountedEl;
@@ -1265,8 +1686,9 @@ export function MessageStream({
   const onScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
-    // Any scroll event not issued by applyPendingAnchorRestore (scrollbar drag, keyboard scroll,
-    // programmatic outline jump, browser find scroll) cancels pending restore immediately.
+    // Any scroll event while a restore is still pending was not caused by applyPendingAnchorRestore
+    // (which clears pendingRestoreAnchorRef before writing scrollTop): user scrollbar drag,
+    // keyboard scroll, or find scroll takes control immediately.
     if (pendingRestoreAnchorRef.current !== null) {
       dropPendingAnchorRestore(false);
     }
@@ -1459,14 +1881,32 @@ export function MessageStream({
       let viewportHeight: number | null = null;
       for (const entry of entries) {
         const h = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
-        if (entry.target === el) viewportHeight = h;
-        else if (entry.target === el.firstElementChild) contentHeight = h;
+        if (entry.target === el) {
+          viewportHeight = h;
+          if (h > 0) lastObservedViewportPx = h;
+        } else if (entry.target === el.firstElementChild) {
+          contentHeight = h;
+        }
       }
       if (olderRef.current?.hasMore) {
         lastHeightRef.current = contentHeight ?? el.scrollHeight;
       }
       if (pendingRestoreAnchorRef.current !== null && !follow.snaps) {
         applyPendingAnchorRestore(el);
+      } else if (pendingSliceAnchorRef.current !== null && !follow.snaps) {
+        const sliceAnchor = pendingSliceAnchorRef.current;
+        pendingSliceAnchorRef.current = null;
+        const node = el.querySelector<HTMLElement>(
+          `[data-stream-block="${CSS.escape(sliceAnchor.anchorBlockKey)}"]`,
+        );
+        if (node) {
+          const rel = measureBlockRelativeTop(el, node);
+          const drift = rel.top - sliceAnchor.anchorOffsetPx;
+          if (Math.abs(drift) > 1) {
+            el.scrollTop = Math.max(0, el.scrollTop + drift);
+            lastTopRef.current = el.scrollTop;
+          }
+        }
       } else if (pendingRestoreTopRef.current !== null && !follow.snaps) {
         const restore = pendingRestoreTopRef.current;
         pendingRestoreTopRef.current = null;
@@ -1623,7 +2063,7 @@ export function MessageStream({
       onPointerDown={selectionMenu.hostProps.onPointerDown}
       onContextMenu={selectionMenu.hostProps.onContextMenu}
       onKeyDown={(e) => {
-        if (SCROLL_KEYS.has(e.key)) {
+        if (pendingRestoreAnchorRef.current !== null && SCROLL_KEYS.has(e.key)) {
           dropPendingAnchorRestore(false);
         }
         selectionMenu.hostProps.onKeyDown(e);
@@ -1765,4 +2205,4 @@ export function MessageStream({
       )}
     </MessageScrollerFrame>
   );
-}
+});
