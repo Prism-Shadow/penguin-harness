@@ -60,7 +60,8 @@ export function agentArchiveRoutes(deps: AgentArchiveRouteDeps): Hono<AppEnv> {
     const query = c.req.query() as AgentArchiveQuery;
     if (query.workbenches !== "0") {
       // Workbenches still in an older layout move into agent_state/ first, so the package has them.
-      const pending = (await deps.migrateWorkbenches(agentDir(deps.root, projectId, agentId))) ?? [];
+      const pending =
+        (await deps.migrateWorkbenches(agentDir(deps.root, projectId, agentId))) ?? [];
       if (pending.length > 0) {
         throw new HttpError(
           503,
