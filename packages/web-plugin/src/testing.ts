@@ -126,6 +126,7 @@ export function provideTestHost(overrides: Partial<WebHost> = {}): TestHostRecor
     useDownload: () => null,
     retryDownload: async () => undefined,
     revealDownload: () => undefined,
+    registerToolInlineCard: () => () => undefined,
     toneInk: tones(),
     toneSurface: tones(),
     toneDot: tones(),

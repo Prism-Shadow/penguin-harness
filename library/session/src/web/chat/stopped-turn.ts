@@ -70,7 +70,9 @@ export function stoppedTurnMessage(items: readonly ChatItem[], at: number): Stop
     }
     if (images.length > 0) {
       // The images belong to the text before them when that text is a prompt the person wrote
-      // (the transcript's own rule, MessageItems' takesImages); otherwise they were sent alone.
+      // (the transcript's own rule, MessageItems' takesImages); external IM messages and
+      // harness inputs are never editable in the local composer.
+      if (item.kind === "user_text" && item.externalMessage !== undefined) return null;
       if (item.kind === "user_text" && item.sender !== "harness" && writtenBody(item.text)) {
         return sentMessage(item.text, images);
       }
@@ -83,6 +85,7 @@ export function stoppedTurnMessage(items: readonly ChatItem[], at: number): Stop
       continue;
     }
     if (item.kind !== "user_text") continue;
+    if (item.externalMessage !== undefined) return null;
     return item.sender === "harness" ? null : sentMessage(item.text, []);
   }
   return images.length > 0 ? imagesAlone() : null;

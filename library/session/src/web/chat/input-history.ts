@@ -51,9 +51,10 @@ export function buildInputHistory(items: readonly ChatItem[]): string[] {
   };
   for (const item of items) {
     if (item.kind === "user_text") {
-      // Harness-injected inputs (goal rounds, hook continues) were never typed here —
-      // recalling one into the composer would resend a machine message as user input.
-      if (item.sender === "harness") continue;
+      // Harness-injected inputs (goal rounds, hook continues) and incoming external IM
+      // messages were never typed in this composer — recalling one would resend a machine
+      // or remote chat message as local user input.
+      if (item.externalMessage || item.sender === "harness") continue;
       const parsed = parseUserMessageBody(item.text);
       // Background completion notices are harness-written, never typed here either.
       if (!parsed || parsed.scheduled || parsed.orgTrigger || parsed.backgroundDone) continue;

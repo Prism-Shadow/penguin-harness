@@ -58,6 +58,7 @@ import { OrgTriggerBanner } from "./org-trigger-banner";
 import { parseOrgTriggerMessage } from "./org-trigger";
 import { SkillsBanner } from "./skills-banner";
 import { BackgroundDoneBanner } from "./background-done-banner";
+import { ExternalMessageBubble } from "./external-message-bubble";
 import { HarnessInjectedBanner } from "./harness-banner";
 import {
   parseBackgroundTaskDoneMessage,
@@ -414,6 +415,29 @@ export function MessageItem({
 }) {
   switch (item.kind) {
     case "user_text": {
+      // Structured incoming external IM envelope (QQ / Feishu / Telegram / Discord): rendered
+      // natively with platform badge, chat/member caption, expandable voice transcript or file
+      // attachment, and plain-body-only copy. Checked first so external text can never spoof
+      // harness or protocol markers.
+      if (item.externalMessage) {
+        const ext = item.externalMessage;
+        return (
+          <ExternalMessageBubble
+            entry={ext}
+            pictures={
+              followingImages.length > 0 ? (
+                <SentAttachments images={followingImages.map(routedUrl)} files={[]} />
+              ) : null
+            }
+            meta={
+              <SentMessageMeta
+                atMs={item.atMs}
+                {...(ext.body !== "" ? { copyText: ext.body } : {})}
+              />
+            }
+          />
+        );
+      }
       // Harness-injected completion notice of a run_in_background task: collapsed into a
       // one-line banner with the report body below it (the raw block shows on the Trace page).
       // Checked before the generic harness card: the notice carries the same stamp.

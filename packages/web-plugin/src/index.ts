@@ -24,6 +24,7 @@ export {
   isTabShown,
   navigate,
   openPanel,
+  registerToolInlineCard,
   requestSettings,
   retryDownload,
   revealDownload,
@@ -46,6 +47,8 @@ export type {
   DownloadView,
   FailureContext,
   Tone,
+  ToolInlineCardContext,
+  ToolInlineCardRenderer,
   UserChannelEvent,
 } from "./bridge";
 export { defineStrings, webLocale } from "./strings";

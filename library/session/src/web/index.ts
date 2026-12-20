@@ -49,6 +49,7 @@ export {
   machineAway,
   parkActiveDraft,
   prepareNewChatDraft,
+  registerToolInlineCard,
   saveDraft,
   stickToBottom,
   useMachineReach,
@@ -61,6 +62,8 @@ export type {
   DraftStorage,
   MachineCoverReading,
   MachineReach,
+  ToolInlineCardContext,
+  ToolInlineCardRenderer,
   TopologyNode,
 } from "./chat";
 

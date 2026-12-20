@@ -18,6 +18,7 @@ import {
   apiFetch,
   defineStrings,
   openPanel,
+  registerToolInlineCard,
   requestSettings,
   retryDownload,
   revealDownload,
@@ -83,6 +84,10 @@ function standInHost(calls: unknown[][]): WebHost {
       calls.push(["retryDownload", id]);
     },
     revealDownload: record("revealDownload"),
+    registerToolInlineCard: (toolName, renderer) => {
+      calls.push(["registerToolInlineCard", toolName, typeof renderer]);
+      return () => undefined;
+    },
     toneInk: tones,
     toneSurface: tones,
     toneDot: tones,
@@ -107,6 +112,8 @@ describe("the face's host abilities", () => {
     expect(await startDownload({ url: "/api/board.zip", name: "board.zip" })).toBe("download-1");
     await retryDownload("download-1");
     revealDownload("download-1");
+    const unregisterCard = registerToolInlineCard("demo_tool", () => null);
+    expect(typeof unregisterCard).toBe("function");
     expect(calls).toEqual([
       ["apiFetch", "/api/board", { method: "POST", body: { a: 1 } }],
       ["openPanel", "board", "bottom", undefined],
@@ -114,6 +121,7 @@ describe("the face's host abilities", () => {
       ["startDownload", { url: "/api/board.zip", name: "board.zip" }],
       ["retryDownload", "download-1"],
       ["revealDownload", "download-1"],
+      ["registerToolInlineCard", "demo_tool", "function"],
     ]);
     expect(new HostApiError(409, "busy", "x") instanceof ApiError).toBe(true);
     expect(toneInk.danger).toBe("d");
