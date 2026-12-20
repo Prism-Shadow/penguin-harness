@@ -182,6 +182,7 @@ export function RoadmapDetail({
       ) : (
         <>
           <RoadmapDetailView
+            projectId={projectId}
             roadmap={roadmap}
             names={names}
             proposals={proposals}
@@ -212,6 +213,7 @@ export function finishedProposal(status: string | null | undefined): boolean {
 
 /** The column's content for one roadmap, with everything it reads passed in. */
 export function RoadmapDetailView({
+  projectId,
   roadmap: r,
   names,
   proposals,
@@ -220,6 +222,7 @@ export function RoadmapDetailView({
   onApprove,
   onOpenProposal,
 }: {
+  projectId: string;
   roadmap: OrgRoadmapDetail;
   names: ReadonlyMap<string, string>;
   proposals: ReadonlyMap<number, ProposalItem>;
@@ -314,17 +317,17 @@ export function RoadmapDetailView({
         </>
       )}
 
-      <RoadmapBody text={r.body} />
+      <RoadmapBody text={r.body} projectId={projectId} />
     </>
   );
 }
 
 /** The body: Markdown through the channel pipeline, laid straight into the column (no card). */
-export function RoadmapBody({ text }: { text: string }) {
+export function RoadmapBody({ text, projectId }: { text: string; projectId: string }) {
   if (text.trim() === "") return null;
   return (
     <div className="md-body mt-4 text-sm text-gray-800 dark:text-gray-200">
-      <ChannelMessageBody text={text} />
+      <ChannelMessageBody text={text} projectId={projectId} />
     </div>
   );
 }

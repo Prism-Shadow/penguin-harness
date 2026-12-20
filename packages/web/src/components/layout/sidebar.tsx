@@ -201,7 +201,7 @@ import {
 import type { GroupMode } from "../ui/group-list";
 import { writeClipboard } from "../../lib/clipboard";
 import { Truncated } from "../ui/truncated";
-import { DRAFT_SESSION_ID } from "../../features/chat/chat-page";
+import { DRAFT_SESSION_ID } from "@prismshadow/penguin-server/api";
 import { MessagingBindingModal } from "../../features/messaging/messaging-binding-modal";
 import { WorkspaceSelect } from "../../features/workspace/workspace-select";
 import { clearDraft, sessionDraftKey } from "../../features/chat/draft-cache";

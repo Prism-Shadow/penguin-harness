@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { ModelOAuthMode } from "@prismshadow/penguin-server/api";
-import type { ModelProviderInfo } from "@prismshadow/penguin-core/model-catalog";
+import type { ModelProviderInfo } from "@prismshadow/penguin-server/model-catalog";
 import { Button, GlyphIcon, ICONS, Input, Modal, Spinner } from "@prismshadow/penguin-ui";
 import * as api from "../../api/endpoints";
 import { S } from "../../lib/strings";

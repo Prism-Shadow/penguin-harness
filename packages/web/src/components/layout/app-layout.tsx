@@ -56,7 +56,7 @@ import { NEW_CHAT_ICON, Sidebar } from "./sidebar";
 import { FindBar } from "../find/find-bar";
 import { UserMenu } from "../../web-app/sidebar/user-menu";
 import { isCurrentPath, renderRouterLink } from "../../web-app/sidebar/router-link";
-import { DRAFT_SESSION_ID } from "../../features/chat/chat-page";
+import { DRAFT_SESSION_ID } from "@prismshadow/penguin-server/api";
 import { useNewChat } from "../../features/chat/use-new-chat";
 import { ChangePasswordDialog } from "../account/change-password-dialog";
 import { AppInfoDialog } from "../account/app-info-dialog";

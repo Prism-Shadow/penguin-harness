@@ -29,8 +29,8 @@
  *   the buffer replays on top — so the in-progress message survives a refresh
  *   with its streamed prefix intact and keeps streaming.
  */
-import { isEventMessage, isPartialPayload } from "@prismshadow/penguin-core/omnimessage";
-import type { OmniMessage, ToolCallPayload } from "@prismshadow/penguin-core/omnimessage";
+import { isEventMessage, isPartialPayload } from "@prismshadow/amsp";
+import type { AmspRecord, ToolCallPayload } from "@prismshadow/amsp";
 import type {
   GoalServerEvent,
   MessagesLiveTail,
@@ -60,13 +60,13 @@ import type { MessagesHistoryFrame } from "../../api/endpoints";
 
 /** A single pending approval (keyed by approvalKey(origin, toolCallId)). */
 export interface PendingApproval {
-  toolCall: OmniMessage<ToolCallPayload>;
+  toolCall: AmspRecord<ToolCallPayload>;
   origin?: string[];
 }
 
 /** Buffered stream event; `id` is the SSE event id (`<epoch>-<seq>`, null when unknown); `seeded` marks a live-tail fragment injected at replay time (never carried over into a later round's buffer — the new round refetches fresh fragments). */
 type BufferedEvent =
-  | { kind: "omni"; msg: OmniMessage; id: string | null; seeded?: boolean }
+  | { kind: "omni"; msg: AmspRecord; id: string | null; seeded?: boolean }
   | { kind: "server"; ev: ServerEvent; id: string | null };
 
 /** Parse a channel event id (`<epoch>-<seq>`); null when malformed (same split rule as the server's Channel.replayAfter). */
@@ -86,8 +86,8 @@ class FallBackToFullRead extends Error {
 }
 
 /** Overlap-dedup key of a frame message: exact envelope identity (tracePosition excluded), the same rule appendPendingInputs and isDuplicate use. */
-function msgKey(msg: OmniMessage): string {
-  const { tracePosition: _tracePosition, ...envelope } = msg as OmniMessage & {
+function msgKey(msg: AmspRecord): string {
+  const { tracePosition: _tracePosition, ...envelope } = msg as AmspRecord & {
     tracePosition?: unknown;
   };
   return JSON.stringify(envelope);
@@ -130,7 +130,7 @@ export interface StreamControllerDeps {
    * WINDOW (the response then carries `page`); omitted = the legacy full transcript.
    */
   loadMessages: (page?: MessagesPageQuery) => Promise<{
-    messages: OmniMessage[];
+    messages: AmspRecord[];
     live?: MessagesLiveTail;
     serverNowMs?: number | null;
     page?: MessagesPageInfo;
@@ -204,8 +204,8 @@ export interface StreamController {
   retry: () => Promise<void>;
   /** Prepend the previous window (scroll-up backfill); no-op while loading, failed, at the beginning, or before the initial load settled. */
   loadOlder: () => Promise<void>;
-  /** SSE OmniMessage entry point (`eventId`: the SSE event id, used for live-tail cursor alignment). */
-  handleOmni: (msg: OmniMessage, eventId?: string | null) => void;
+  /** SSE AmspRecord entry point (`eventId`: the SSE event id, used for live-tail cursor alignment). */
+  handleOmni: (msg: AmspRecord, eventId?: string | null) => void;
   /** SSE server-event entry point (`eventId`: same as handleOmni). */
   handleServer: (ev: ServerEvent, eventId?: string | null) => void;
   /** Register that this end clicked an approval ("manual" label, persists across resync rebuilds). */
@@ -299,7 +299,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     if (dropped) deps.onPendingChange();
   };
 
-  const feedOmni = (msg: OmniMessage, dedup: Set<string> | null): void => {
+  const feedOmni = (msg: AmspRecord, dedup: Set<string> | null): void => {
     // The SDK has already produced an approval_decision: sync the pending-approvals table (keyed by the origin composite key).
     if (isEventMessage(msg) && msg.payload.type === "approval_decision") {
       if (pending.delete(approvalKey(msg.origin, msg.payload.tool_call_id))) {
@@ -325,7 +325,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         // aren't in the parent Trace, so the tool card can be missing —
         // feed the event's toolCall (with origin) to the reducer to rebuild the nested card, so the approval button is visible.
         if (!findToolCard(model, ev.origin, toolCallId)) {
-          const msg: OmniMessage = { ...ev.toolCall };
+          const msg: AmspRecord = { ...ev.toolCall };
           if (ev.origin && ev.origin.length > 0) msg.origin = [...ev.origin];
           else delete msg.origin;
           pushMessage(model, msg, now());

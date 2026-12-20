@@ -53,6 +53,7 @@ import {
   NoticeStrip,
   Skeleton,
   toastSuccess,
+  WallpaperSurface,
   type ChannelSender,
 } from "@prismshadow/penguin-ui";
 
@@ -585,7 +586,6 @@ export function ChannelView() {
           p.kind === "agent" ? (
             <EmployeeAvatar
               id={p.id}
-              name={sender.name}
               size={FACE_PX.message}
               className="shrink-0 rounded-lg"
             />
@@ -606,7 +606,7 @@ export function ChannelView() {
               timeLabel={S.company.channels.sentAt(at)}
               footer={renderRefs(m)}
             >
-              <ChannelMessageBody text={m.text} />
+              <ChannelMessageBody text={m.text} projectId={projectId} />
             </ChannelBubble>
           );
         })}

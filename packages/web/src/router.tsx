@@ -32,6 +32,7 @@ import { useRuntimeLanguages } from "./lib/use-runtime-languages";
 import { ProjectProvider } from "./state/project";
 import { MachinesProvider } from "./state/machines";
 import { SessionsProvider } from "./state/sessions";
+import { webAppDeps } from "./web-app/deps";
 import { CompanyProvider, useCompany } from "./features/company/company-state";
 import { AppLayout } from "./components/layout/app-layout";
 import { BootPending } from "./components/ui/boot-pending";
@@ -151,12 +152,13 @@ function RequireAuth() {
   // before the early returns, because a hook cannot be conditional; it fetches only once a user
   // is signed in.
   useRuntimeLanguages(user != null);
+  const { userEvents } = webAppDeps.useDeps();
   if (user === undefined) return <BootPending />; // GET /api/me is still initializing
   if (user === null) return <Navigate to="/login" replace />;
   return (
     <ProjectProvider>
       <MachinesProvider>
-        <SessionsProvider>
+        <SessionsProvider userEvents={userEvents}>
           <CompanyProvider>
             <AppLayout />
           </CompanyProvider>
