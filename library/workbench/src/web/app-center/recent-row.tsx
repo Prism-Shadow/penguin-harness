@@ -34,6 +34,9 @@ export function RecentRow<T>({
 }) {
   const list = useRef<HTMLUListElement>(null);
   const [columns, setColumns] = useState<number | null>(null);
+  const columnsRef = useRef<number | null>(null);
+  columnsRef.current = columns;
+  const lastWidthRef = useRef(-1);
   useLayoutEffect(() => {
     const element = list.current;
     if (element === null) return;
@@ -42,7 +45,14 @@ export function RecentRow<T>({
     if (typeof ResizeObserver === "undefined") return;
     let first = true;
     // The first count lands before the first paint, so the row never paints a surplus line.
-    const observer = new ResizeObserver(() => {
+    // On Activity hide/reveal with the exact same width, skip getComputedStyle and flushSync.
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? -1;
+      if (width > 0 && width === lastWidthRef.current && columnsRef.current !== null) {
+        first = false;
+        return;
+      }
+      if (width > 0) lastWidthRef.current = width;
       if (first) flushSync(measure);
       else measure();
       first = false;

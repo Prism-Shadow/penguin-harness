@@ -104,6 +104,83 @@ function getMeasureCtx(): CanvasRenderingContext2D | null {
   return sharedMeasureCtx;
 }
 
+// One shared ResizeObserver and one shared document.fonts listener for all PhraseText tiles,
+// so opening or revealing the App Center does not allocate 20+ observers and listeners.
+let sharedPhraseRO: ResizeObserver | null = null;
+let sharedPhraseROImpl: typeof ResizeObserver | null = null;
+const phraseCallbacks = new Map<Element, Set<(entryWidth?: number) => void>>();
+const fontCallbacks = new Set<() => void>();
+let fontListenerAttached = false;
+let fontStyleEpoch = 0;
+const cachedFontStyles = new Map<string, { font: string; ls: number; padX: number }>();
+
+function fontStyleKey(line: Element): string {
+  const cls = typeof line.className === "string" ? line.className : "";
+  if (typeof document === "undefined") return `${fontStyleEpoch}|${cls}`;
+  const d = document.documentElement.dataset;
+  return `${fontStyleEpoch}|${d.theme ?? ""}|${d.textSize ?? ""}|${d.fontLatin ?? ""}|${d.fontCjk ?? ""}|${cls}`;
+}
+
+function onSharedFontsDone() {
+  fontStyleEpoch += 1;
+  cachedFontStyles.clear();
+  for (const fn of fontCallbacks) fn();
+}
+
+function getSharedPhraseRO(): ResizeObserver | null {
+  if (typeof ResizeObserver === "undefined") return null;
+  if (sharedPhraseROImpl !== ResizeObserver) {
+    sharedPhraseRO?.disconnect();
+    sharedPhraseROImpl = ResizeObserver;
+    sharedPhraseRO = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const listeners = phraseCallbacks.get(entry.target);
+        if (!listeners) continue;
+        for (const fn of listeners) fn(entry.contentRect.width);
+      }
+    });
+  }
+  return sharedPhraseRO;
+}
+
+function observePhraseLine(line: Element, fn: (entryWidth?: number) => void): () => void {
+  const ro = getSharedPhraseRO();
+  if (!ro) return () => {};
+  let set = phraseCallbacks.get(line);
+  if (!set) {
+    set = new Set();
+    phraseCallbacks.set(line, set);
+    ro.observe(line);
+  }
+  set.add(fn);
+  return () => {
+    const current = phraseCallbacks.get(line);
+    if (!current) return;
+    current.delete(fn);
+    if (current.size === 0) {
+      phraseCallbacks.delete(line);
+      ro.unobserve(line);
+    }
+  };
+}
+
+function subscribePhraseFont(fn: () => void): () => void {
+  const fonts = typeof document === "undefined" ? undefined : document.fonts;
+  if (!fonts?.addEventListener) return () => {};
+  if (!fontListenerAttached) {
+    fontListenerAttached = true;
+    fonts.addEventListener("loadingdone", onSharedFontsDone);
+  }
+  fontCallbacks.add(fn);
+  return () => {
+    fontCallbacks.delete(fn);
+    if (fontCallbacks.size === 0 && fontListenerAttached) {
+      fontListenerAttached = false;
+      fonts.removeEventListener?.("loadingdone", onSharedFontsDone);
+    }
+  };
+}
+
 /**
  * A tile's name. A phrase wider than the name's line takes a break opportunity (`<wbr>`) between
  * its pieces. Each phrase is measured on its own, on one line, in the name's own font, and never
@@ -123,27 +200,49 @@ export function PhraseText({ text }: { text: string }) {
   );
   const ref = useRef<HTMLSpanElement>(null);
   const [wide, setWide] = useState<readonly number[]>([]);
+  const lastMeasuredRef = useRef<{ width: number; key: string; parts: readonly string[] } | null>(
+    null,
+  );
 
   useLayoutEffect(() => {
     if (!breakable) {
+      lastMeasuredRef.current = null;
       setWide((prev) => (prev.length === 0 ? prev : []));
       return;
     }
     const line = ref.current?.parentElement;
     if (!line) return;
     const nativeRO = hasNativeResizeObserver();
-    const measure = () => {
-      // Match HEAD: line.clientWidth (padding box) so wrapping matches previous behaviour identically.
-      const width = line.clientWidth;
-      if (width === 0) return;
+    const measure = (entryWidth?: number, force = false) => {
+      const key = fontStyleKey(line);
       const ctx = nativeRO ? getMeasureCtx() : null;
-      if (ctx) {
+      let cached = ctx ? cachedFontStyles.get(key) : undefined;
+      if (ctx && !cached) {
         const style = getComputedStyle(line);
         const font =
           style.font ||
           `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-        ctx.font = font;
-        const ls = parseFloat(style.letterSpacing) || 0;
+        cached = {
+          font,
+          ls: parseFloat(style.letterSpacing) || 0,
+          padX: (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0),
+        };
+        cachedFontStyles.set(key, cached);
+      }
+      // Match HEAD: line.clientWidth (padding box) so wrapping matches previous behaviour identically.
+      const width =
+        entryWidth !== undefined && entryWidth > 0
+          ? Math.round(entryWidth + (cached?.padX ?? 0))
+          : line.clientWidth;
+      if (width === 0) return;
+      const last = lastMeasuredRef.current;
+      if (!force && last && last.width === width && last.key === key && last.parts === parts) {
+        return;
+      }
+      lastMeasuredRef.current = { width, key, parts };
+      if (ctx && cached) {
+        ctx.font = cached.font;
+        const ls = cached.ls;
         const next: number[] = [];
         for (let i = 0; i < parts.length; i++) {
           const part = parts[i]!;
@@ -166,16 +265,12 @@ export function PhraseText({ text }: { text: string }) {
       probe.remove();
       setWide((prev) => (sameList(prev, next) ? prev : next));
     };
-    if (!nativeRO) measure();
-    const resize =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => measure());
-    resize?.observe(line);
-    const fonts = typeof document === "undefined" ? undefined : document.fonts;
-    const onFonts = () => measure();
-    fonts?.addEventListener?.("loadingdone", onFonts);
+    if (!nativeRO) measure(undefined, true);
+    const unobserveLine = observePhraseLine(line, (w) => measure(w));
+    const unsubFonts = subscribePhraseFont(() => measure(undefined, true));
     return () => {
-      resize?.disconnect();
-      fonts?.removeEventListener?.("loadingdone", onFonts);
+      unobserveLine();
+      unsubFonts();
     };
   }, [parts, breakable]);
 
