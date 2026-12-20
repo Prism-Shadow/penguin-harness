@@ -11,7 +11,7 @@
  * has gets its page then. A machine never holds back this server's pages; one that fails or does
  * not answer adds nothing, and one that leaves the Project takes its pages with it.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PluginConfigEntry, PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
 
@@ -84,10 +84,13 @@ export function usePluginPagesIndex(
     };
   }, [open, isAdmin, localKnown, machinesKey]);
 
-  if (local === null) return null;
-  const machines = machineIds.flatMap((machine) => {
-    const entries = answers.get(machine);
-    return entries === undefined ? [] : [{ machine, entries }];
-  });
-  return { ...local, machines };
+  return useMemo(() => {
+    if (local === null) return null;
+    const ids = machinesKey === "" ? NO_MACHINES : machinesKey.split("\0");
+    const machines = ids.flatMap((machine) => {
+      const entries = answers.get(machine);
+      return entries === undefined ? [] : [{ machine, entries }];
+    });
+    return { ...local, machines };
+  }, [local, machinesKey, answers]);
 }
