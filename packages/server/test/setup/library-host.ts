@@ -15,6 +15,7 @@
  * import performs, so the copy this file names is the copy the library reads.
  */
 import {
+  useBuiltinPluginPrefixes,
   useInstalledPluginPrefix,
   useLibraryHost,
   usePreinstallExclusions,
@@ -28,6 +29,7 @@ const host = serverPackageDir();
 
 usePushedPluginLibrary(null);
 useInstalledPluginPrefix(null);
+useBuiltinPluginPrefixes([]);
 useLibraryHost(host);
 // The cards' own preinstalled set; a test App narrows it (helpers.ts `preinstallRsiWorkbench`).
 usePreinstallExclusions([]);
@@ -50,11 +52,13 @@ try {
   ) as {
     usePushedPluginLibrary(dir: string | null): void;
     useInstalledPluginPrefix(prefix: string | null): void;
+    useBuiltinPluginPrefixes?(dirs: readonly string[]): void;
     useLibraryHost(dir: string | null): void;
     usePreinstallExclusions(names: readonly string[]): void;
   };
   nodeCopy.usePushedPluginLibrary(null);
   nodeCopy.useInstalledPluginPrefix(null);
+  nodeCopy.useBuiltinPluginPrefixes?.([]);
   nodeCopy.useLibraryHost(host);
   nodeCopy.usePreinstallExclusions([]);
 } catch {

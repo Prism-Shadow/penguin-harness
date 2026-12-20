@@ -15,7 +15,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { PLUGIN_NAME_PATTERN, unscopedPackageName } from "./package-json.js";
+import {
+  MAX_NPM_NAME_LENGTH,
+  NPM_PACKAGE_NAME,
+  PLUGIN_NAME_PATTERN,
+  unscopedPackageName,
+} from "./package-json.js";
 import { hasLibraryContributions } from "./kinds.js";
 import { fileStamp } from "./dir-stamp.js";
 import { IFACES_FILE, readPluginTable } from "./table.js";
@@ -284,6 +289,23 @@ export function useInstalledPluginPrefix(dir: string | null): void {
   installedPrefix = dir;
 }
 
+/**
+ * Builtin plugin prefixes staged alongside the running build (e.g. `<installation>/plugins` or
+ * `<assets>/plugins`), when the server named them. Empty — the default — reads only the host
+ * package's declared dependencies, the operator's prefix, and any `PENGUIN_DEV_PLUGINS`
+ * directories.
+ */
+let builtinPrefixes: readonly string[] = [];
+
+/**
+ * Lets the library list `@penguinharness/*` packages staged into builtin plugin prefixes
+ * (`<prefix>/node_modules/@penguinharness/*`) that are not already declared in the host
+ * package's own `dependencies`. Pass `[]` to clear.
+ */
+export function useBuiltinPluginPrefixes(dirs: readonly string[]): void {
+  builtinPrefixes = [...dirs];
+}
+
 /** Whether an unbuilt package still carries a manifest the library no longer reads: a `penguin` block in its package.json, or a plugin.json. */
 function retiredManifest(dir: string): boolean {
   if (fs.existsSync(path.join(dir, "plugin.json"))) return true;
@@ -293,6 +315,71 @@ function retiredManifest(dir: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether `dir` carries a readable `ifaces.json` with Agent library contributions, cached by
+ * `ifaces.json`'s stamp so repeated listings skip re-parsing unchanged tables.
+ */
+function hasContributingTable(
+  dir: string,
+  packageName: string,
+  options: { warnOnRetired?: boolean } = {},
+): boolean {
+  // A table that has not changed since it was found to carry library contributions still does.
+  const stamp = fileStamp(path.join(dir, IFACES_FILE));
+  if (stamp !== null && contributing.get(dir) === stamp.stamp) return true;
+  contributing.delete(dir);
+  let table: PluginTable | null;
+  try {
+    table = readPluginTable(dir);
+  } catch (err) {
+    warnOnce(
+      `[plugins] ${packageName} is installed but not listed: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return false;
+  }
+  if (table === null) {
+    if (options.warnOnRetired && retiredManifest(dir)) {
+      warnOnce(
+        `[plugins] ${packageName} uses the retired \`penguin\` manifest and is not listed: port it again with the plugin-porting Skill`,
+      );
+    }
+    return false;
+  }
+  if (!hasLibraryContributions(table)) return false;
+  if (stamp !== null && stamp.settled) contributing.set(dir, stamp.stamp);
+  return true;
+}
+
+/** Reads `package.json#name` from `dir`, or null when missing, unreadable, or not a valid npm package name. */
+function readPackageName(dir: string): string | null {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as {
+      name?: unknown;
+    };
+    if (
+      typeof parsed.name !== "string" ||
+      parsed.name.length === 0 ||
+      parsed.name.length > MAX_NPM_NAME_LENGTH ||
+      !NPM_PACKAGE_NAME.test(parsed.name)
+    ) {
+      return null;
+    }
+    return parsed.name;
+  } catch {
+    return null;
+  }
+}
+
+/** Parses the optional `PENGUIN_DEV_PLUGINS` env var into resolved plugin directories. */
+function devPluginDirs(envValue: string | undefined = process.env.PENGUIN_DEV_PLUGINS): string[] {
+  if (typeof envValue !== "string" || envValue.trim() === "") return [];
+  return envValue
+    .split(path.delimiter)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0)
+    .map((entry) => path.resolve(entry));
 }
 
 /**
@@ -319,33 +406,66 @@ function installedPluginRoots(shipped: ReadonlyMap<string, LibraryRoot>): Map<st
     const name = unscopedPackageName(packageName);
     if (!PLUGIN_NAME_PATTERN.test(name) || shipped.has(name) || roots.has(name)) continue;
     const dir = path.join(installedPrefix, "node_modules", ...packageName.split("/"));
-    // A table that has not changed since it was found to carry library contributions still does.
-    const stamp = fileStamp(path.join(dir, IFACES_FILE));
-    if (stamp !== null && contributing.get(dir) === stamp.stamp) {
-      roots.set(name, { dir, packageName, installed: true });
-      continue;
-    }
-    contributing.delete(dir);
-    let table: PluginTable | null;
-    try {
-      table = readPluginTable(dir);
-    } catch (err) {
-      warnOnce(
-        `[plugins] ${packageName} is installed but not listed: ${err instanceof Error ? err.message : String(err)}`,
-      );
-      continue;
-    }
-    if (table === null) {
-      if (retiredManifest(dir)) {
-        warnOnce(
-          `[plugins] ${packageName} uses the retired \`penguin\` manifest and is not listed: port it again with the plugin-porting Skill`,
-        );
-      }
-      continue;
-    }
-    if (!hasLibraryContributions(table)) continue;
-    if (stamp !== null && stamp.settled) contributing.set(dir, stamp.stamp);
+    if (!hasContributingTable(dir, packageName, { warnOnRetired: true })) continue;
     roots.set(name, { dir, packageName, installed: true });
+  }
+  return roots;
+}
+
+/**
+ * Local external plugin directories listed in `process.env.PENGUIN_DEV_PLUGINS` (split by
+ * `path.delimiter`), name → root. Deduplicated by plugin name without shadowing shipped built-in
+ * plugins or operator-installed `<root>/plugins` entries already in `taken`.
+ */
+function devPluginRoots(taken: ReadonlyMap<string, LibraryRoot>): Map<string, LibraryRoot> {
+  const roots = new Map<string, LibraryRoot>();
+  for (const dir of devPluginDirs()) {
+    const packageName = readPackageName(dir);
+    if (packageName === null) continue;
+    const name = unscopedPackageName(packageName);
+    if (!PLUGIN_NAME_PATTERN.test(name) || taken.has(name) || roots.has(name)) continue;
+    if (!hasContributingTable(dir, packageName)) continue;
+    roots.set(name, { dir, packageName, installed: true });
+  }
+  return roots;
+}
+
+/**
+ * Valid `@penguinharness/*` library plugin packages staged in builtin plugin prefixes
+ * (`<prefix>/node_modules/@penguinharness/*`), name → root. Deduplicated by plugin name without
+ * shadowing shipped built-in plugins, operator-installed `<root>/plugins`, or
+ * `PENGUIN_DEV_PLUGINS` entries already in `taken`.
+ */
+function builtinPrefixPluginRoots(
+  taken: ReadonlyMap<string, LibraryRoot>,
+): Map<string, LibraryRoot> {
+  const roots = new Map<string, LibraryRoot>();
+  const scope = PLUGIN_PKG_PREFIX.slice(0, -1);
+  for (const prefix of builtinPrefixes) {
+    const scopeDir = path.join(prefix, "node_modules", scope);
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(scopeDir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+      let dir = path.join(scopeDir, entry.name);
+      if (entry.isSymbolicLink()) {
+        try {
+          dir = fs.realpathSync(dir);
+        } catch {
+          continue;
+        }
+      }
+      const packageName = readPackageName(dir);
+      if (packageName === null || !packageName.startsWith(PLUGIN_PKG_PREFIX)) continue;
+      const name = packageName.slice(PLUGIN_PKG_PREFIX.length);
+      if (!PLUGIN_NAME_PATTERN.test(name) || taken.has(name) || roots.has(name)) continue;
+      if (!hasContributingTable(dir, packageName)) continue;
+      roots.set(name, { dir, packageName, installed: true });
+    }
   }
   return roots;
 }
@@ -357,8 +477,14 @@ function installedPluginRoots(shipped: ReadonlyMap<string, LibraryRoot>): Map<st
  */
 const contributing = new Map<string, string>();
 
-/** Every library plugin's root: the shipped ones, then the installed ones. */
+/**
+ * Every library plugin's root: shipped built-in plugins, then operator-installed `<root>/plugins`,
+ * then `PENGUIN_DEV_PLUGINS`, then staged builtin plugin prefixes.
+ */
 export function libraryRoots(): Map<string, LibraryRoot> {
-  const shipped = pluginRoots();
-  return new Map([...shipped, ...installedPluginRoots(shipped)]);
+  const roots = pluginRoots();
+  for (const [name, root] of installedPluginRoots(roots)) roots.set(name, root);
+  for (const [name, root] of devPluginRoots(roots)) roots.set(name, root);
+  for (const [name, root] of builtinPrefixPluginRoots(roots)) roots.set(name, root);
+  return roots;
 }

@@ -176,6 +176,7 @@ import {
   configurePluginLibraryHost,
 } from "@prismshadow/penguin-library-plugin/library-module";
 import { serverPackageDir } from "./plugin/library-host.js";
+import { pluginBases } from "./plugin/loader.js";
 import { pushedLibraryDir, unpackedAssetsDir } from "./hmr/asset-archives.js";
 import { listProjectDirs, setRipgrepAssetsSource } from "@prismshadow/penguin-core";
 import { createRequire } from "node:module";
@@ -791,6 +792,9 @@ export function platformDef(
     pushed: pushedLibraryDir(caps.hmr.assetsDir()),
     host: serverPackageDir(),
     installedPrefix: pluginsPrefix(caps.config.root),
+    builtinPrefixes: pluginBases(caps.config.root, caps.hmr.assetsDir())
+      .filter((base) => base.builtin)
+      .map((base) => path.dirname(base.file)),
   });
   setRipgrepAssetsSource(() => {
     const pushed = caps.hmr.assetsDir() ?? null;

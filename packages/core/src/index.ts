@@ -119,6 +119,7 @@ export {
 export { parseSkillFrontmatter } from "./plugin/skill-frontmatter.js";
 export type { SkillMetadata } from "./plugin/skill-frontmatter.js";
 export {
+  useBuiltinPluginPrefixes,
   useInstalledPluginPrefix,
   useLibraryHost,
   usePushedPluginLibrary,
