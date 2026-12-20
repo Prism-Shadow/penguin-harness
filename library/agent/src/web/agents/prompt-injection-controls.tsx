@@ -33,7 +33,7 @@ import type {
   AgentSchedulesConfigDto,
   AgentSkillsConfigDto,
   AgentVaultConfigDto,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-agent/types";
 import {
   Button,
   Card,

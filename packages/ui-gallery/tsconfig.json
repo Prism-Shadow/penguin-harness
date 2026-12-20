@@ -6,10 +6,15 @@
     "jsx": "react-jsx",
     "useDefineForClassFields": true,
     "paths": {
+      "@prismshadow/penguin-library-agent/types": ["../../library/agent/dist/types.d.ts"],
       "@prismshadow/penguin-library-agent/web": ["../../library/agent/src/web/index.ts"],
       "@prismshadow/penguin-library-agent/web/*": ["../../library/agent/src/web/*"],
+      "@prismshadow/penguin-library-machine/contract": ["../../library/machine/dist/contract.d.ts"],
       "@prismshadow/penguin-library-machine/web": ["../../library/machine/src/web/index.ts"],
       "@prismshadow/penguin-library-machine/web/*": ["../../library/machine/src/web/*"],
+      "@prismshadow/penguin-library-messaging/vocabulary": [
+        "../../library/messaging/dist/vocabulary.d.ts"
+      ],
       "@prismshadow/penguin-library-messaging/web": ["../../library/messaging/src/web/index.ts"],
       "@prismshadow/penguin-library-messaging/web/*": ["../../library/messaging/src/web/*"],
       "@prismshadow/penguin-library-model/model-catalog/catalog": [
@@ -21,26 +26,36 @@
         "../../library/observability/src/web/index.ts"
       ],
       "@prismshadow/penguin-library-observability/web/*": ["../../library/observability/src/web/*"],
+      "@prismshadow/penguin-library-organization/types": [
+        "../../library/organization/dist/types.d.ts"
+      ],
       "@prismshadow/penguin-library-organization/web": [
         "../../library/organization/src/web/index.ts"
       ],
       "@prismshadow/penguin-library-organization/web/*": ["../../library/organization/src/web/*"],
+      "@prismshadow/penguin-library-plugin/types": ["../../library/plugin/dist/types.d.ts"],
       "@prismshadow/penguin-library-plugin/web": ["../../library/plugin/src/web/index.ts"],
       "@prismshadow/penguin-library-plugin/web/*": ["../../library/plugin/src/web/*"],
       "@prismshadow/penguin-library-project/web": ["../../library/project/src/web/index.ts"],
       "@prismshadow/penguin-library-project/web/*": ["../../library/project/src/web/*"],
       "@prismshadow/penguin-library-sandbox/web": ["../../library/sandbox/src/web/index.ts"],
       "@prismshadow/penguin-library-sandbox/web/*": ["../../library/sandbox/src/web/*"],
+      "@prismshadow/penguin-library-session/schedules": [
+        "../../library/session/dist/schedules.d.ts"
+      ],
       "@prismshadow/penguin-library-session/web": ["../../library/session/src/web/index.ts"],
       "@prismshadow/penguin-library-session/web/*": ["../../library/session/src/web/*"],
+      "@prismshadow/penguin-library-setting/types": ["../../library/setting/dist/types.d.ts"],
       "@prismshadow/penguin-library-setting/web": ["../../library/setting/src/web/index.ts"],
       "@prismshadow/penguin-library-setting/web/*": ["../../library/setting/src/web/*"],
       "@prismshadow/penguin-library-terminal/web": ["../../library/terminal/src/web/index.ts"],
       "@prismshadow/penguin-library-terminal/web/*": ["../../library/terminal/src/web/*"],
       "@prismshadow/penguin-library-trace/web": ["../../library/trace/src/web/index.ts"],
       "@prismshadow/penguin-library-trace/web/*": ["../../library/trace/src/web/*"],
+      "@prismshadow/penguin-library-workbench": ["../../library/workbench/dist/index.d.ts"],
       "@prismshadow/penguin-library-workbench/web": ["../../library/workbench/src/web/index.ts"],
       "@prismshadow/penguin-library-workbench/web/*": ["../../library/workbench/src/web/*"],
+      "@prismshadow/penguin-library-workspace/types": ["../../library/workspace/dist/types.d.ts"],
       "@prismshadow/penguin-library-workspace/web": ["../../library/workspace/src/web/index.ts"],
       "@prismshadow/penguin-library-workspace/web/*": ["../../library/workspace/src/web/*"],
       "@prismshadow/penguin-server/api": ["../server/src/api/types.ts"],
@@ -51,7 +66,8 @@
       "@prismshadow/penguin-web/internal": ["../web/src/internal.ts"],
       "@prismshadow/penguin-web/internal-hub": ["../web/src/internal-hub.ts"],
       "@prismshadow/penguin-library-auth/web": ["../../library/auth/src/web/index.ts"],
-      "@prismshadow/penguin-library-auth/web/*": ["../../library/auth/src/web/*"]
+      "@prismshadow/penguin-library-auth/web/*": ["../../library/auth/src/web/*"],
+      "@prismshadow/penguin-library-session/contract": ["../../library/session/dist/contract.d.ts"]
     }
   },
   "include": ["src", "test", "vite.config.ts", "vitest.config.ts"]

@@ -13,7 +13,7 @@
  *   older than `plugin` names no group's plugin, so all its groups except those with their own
  *   dedicated settings home land on plugin sources.
  */
-import type { PluginConfigEntry } from "@prismshadow/penguin-server/api";
+import type { PluginConfigEntry } from "@prismshadow/penguin-library-plugin/types";
 import { entryPlugin } from "./lib/plugin-pages";
 
 /** The host's sandbox group: the Agent sandbox page. */

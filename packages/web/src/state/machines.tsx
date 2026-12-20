@@ -14,7 +14,9 @@
  * every surface sees the same machines at the same moment, and a job's steps arrive as they
  * happen rather than between polls. Reads are coalesced — one in flight, at most one more after
  * it, so a burst of changes costs two reads — and an answer about a Project the user has since
- * left is dropped.
+ * left is dropped. A push can be missed (a window in the background, a socket back past the
+ * server's replay), so the list is also read again when the reader comes back and when a
+ * machine's next attempt was due (state/machines-return.ts).
  *
  * Machines are an admin's: anyone else has nothing to read, which is not a failure — `settled`
  * says the account is complete either way, and is what a surface waits for before it decides that
@@ -43,6 +45,7 @@ import {
 import { useAuth } from "./auth";
 import { useProject } from "./project";
 import { failureNode } from "../lib/failure";
+import { useReadAgainOnReturn, useReadAgainWhenDue } from "./machines-return";
 
 const changeListeners = new Set<() => void>();
 
@@ -168,6 +171,9 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
   );
 
   const visible = scope !== null && current.current === scope;
+  const readAgain = useCallback(() => void refresh(), [refresh]);
+  useReadAgainOnReturn(readAgain, projectId !== null && admin);
+  useReadAgainWhenDue(visible ? state : null, readAgain);
   const value = useMemo<MachinesAccount>(
     () => ({
       state: visible ? state : null,

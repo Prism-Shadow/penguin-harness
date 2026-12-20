@@ -18,13 +18,13 @@
  * reported, and that channel reports every flip of every Session, so they are the state that
  * is actually current; the snapshots stand in for a Session no event has named.
  */
+import type { SessionStatus } from "@prismshadow/penguin-server/api";
+import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
 import type {
-  MessagingChannel,
   OrgChartResponse,
   OrgEmployeeState,
   OrgSessionsResponse,
-  SessionStatus,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-organization/types";
 import type { SessionActivity } from "@prismshadow/penguin-web/internal";
 
 /**

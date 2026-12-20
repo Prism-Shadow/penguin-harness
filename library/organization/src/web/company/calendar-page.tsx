@@ -23,11 +23,11 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
+import type { OrgCalendarOutcome } from "@prismshadow/penguin-server/api";
 import type {
   OrgCalendarItem,
-  OrgCalendarOutcome,
   OrgChartResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-organization/types";
 import {
   Button,
   Card,

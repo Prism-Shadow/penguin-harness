@@ -8,6 +8,9 @@
       "@prismshadow/penguin-core/model-connection": [
         "./packages/core/src/state/model-connection.ts"
       ],
+      "@prismshadow/penguin-library-http/plugin-ports": ["./library/http/src/plugin-ports.ts"],
+      "@prismshadow/penguin-library-workbench": ["./library/workbench/src/index.ts"],
+      "@prismshadow/penguin-library-workbench/*": ["./library/workbench/src/*"],
       "@prismshadow/penguin-server": ["./packages/server/src/index.ts"],
       "@prismshadow/penguin-server/*": ["./packages/server/src/*"],
       "@prismshadow/penguin-server/api": ["./packages/server/src/api/types.ts"],

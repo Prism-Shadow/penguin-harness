@@ -45,16 +45,23 @@ export interface GenerativeModelConfig {
    * Model context window (tokens, from the model entry). Used to clamp each request's
    * effective output cap so `input + max_tokens` stays inside the window (issue #218).
    * Unset (or implausibly small, see llm/context-limits.ts resolveContextWindow): the
-   * clamp is disabled — a hard cap is never derived from an assumed window.
+   * clamp reasons from the assumed DEFAULT_CONTEXT_WINDOW instead.
    */
   contextWindow?: number;
   /**
    * Output token cap per Request; non-positive (-1) means no explicit cap (omitted from the
-   * request). With `contextWindow` set, a positive cap is a ceiling, not a constant: each
-   * request sends `min(maxTokens, contextWindow − estimated input − safety margin)` (see
-   * llm/context-limits.ts) so small-window models never fail provider validation.
+   * request). A positive cap is a ceiling, not a constant: each request sends
+   * `min(maxTokens, maxOutputTokens, window − estimated input − safety margin)` (see
+   * llm/context-limits.ts effectiveMaxOutputTokens) so neither a small window nor a model's
+   * own output limit makes the provider reject the request.
    */
   maxTokens?: number;
+  /**
+   * The model's own output-token limit, from the model entry's `max_output_tokens` (a
+   * provider fact the catalog or a Penguin Go delivery writes into the Project config). It
+   * only lowers `maxTokens`, never raises it, and is ignored when `maxTokens` is unset.
+   */
+  maxOutputTokens?: number;
   /**
    * Per-model fast mode (from the model entry's `fast_mode` annotation): when true, every
    * request opts into the provider's faster serving tier at premium pricing (MMSP
@@ -65,6 +72,11 @@ export interface GenerativeModelConfig {
   fastMode?: boolean;
   /** Construction-time default thinking level; a per-request `GenerativeModelParameters.thinkingLevel` overrides it for that request. */
   thinkingLevel?: ThinkingLevelName;
+  /**
+   * Send no thinking level at all, whatever the default or a request names: the row is on an
+   * opt-in client and not opted in (llm/thinking-registry.ts withholdsThinking).
+   */
+  withholdThinking?: boolean;
   /**
    * Idle budget (ms) for an LLM Request: the longest wait for the NEXT upstream event, not a
    * cap on the request's total duration — the timer runs only while awaiting upstream, resets
@@ -90,6 +102,21 @@ export interface GenerativeModelConfig {
    * one. See llm/tool-call-ids.ts.
    */
   toolCallIds?: ToolCallIdAllocator;
+  /**
+   * The Session's scratchpad directory: where a `penguin-file:<name>` image reference — what a
+   * Session records for an input image — names its file. Such an image is read and encoded
+   * when the request is assembled, the same bytes for the same file every time; a file that is
+   * gone is sent as one line saying so. Unset (a request outside any Session): every such
+   * reference reads as gone.
+   */
+  scratchpadDir?: string;
+  /**
+   * Whether the model takes audio input on this connection. A user audio record kept by
+   * reference (PRFC-0041) is read from `scratchpadDir` when true, and sent as one line saying the
+   * model takes no audio when false — MMSP refuses audio on a model that does not hear it.
+   * Unset = true.
+   */
+  audioInput?: boolean;
 }
 
 export interface GenerativeModelParameters {
@@ -199,4 +226,9 @@ export interface LLMInterface {
    * then sends and records a level only when the Session pins one.
    */
   readonly defaultThinkingLevel?: ThinkingLevelName;
+  /**
+   * True when this object sends no thinking level whatever it is handed (a row not opted in to
+   * its client's thinking parameter): the engine then records none on `request_begin` either.
+   */
+  readonly withholdsThinking?: boolean;
 }

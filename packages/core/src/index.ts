@@ -29,7 +29,11 @@ export type * from "./version-info.js";
 
 // Only the default server port leaves internal: the CLI / server default-port source of truth.
 export { DEFAULT_DEV_SERVER_PORT, DEFAULT_SERVER_PORT } from "./internal/ports.js";
-export { SERVER_RESTART_EXIT_CODE } from "./internal/server-lifecycle.js";
+export {
+  SERVER_RESTART_EXIT_CODE,
+  isServerShutdownAbort,
+  serverShutdownAbortReason,
+} from "./internal/server-lifecycle.js";
 // Whether a command-policy pattern compiles here: the server's save check and its read of the
 // policy ask the same question the matcher does.
 export { commandPolicyPatternError } from "./internal/command-policy-pattern.js";
@@ -75,7 +79,12 @@ export type {
 } from "./plugin/contributions.js";
 export { hasLibraryContributions, isLibraryPackage, libraryParts } from "./plugin/kinds.js";
 export type { LibraryParts } from "./plugin/kinds.js";
-export { iconImage, readInstalledIcon, readPluginIcon } from "./plugin/icon.js";
+export {
+  iconImage,
+  readInstalledIcon,
+  readPluginColorIcon,
+  readPluginIcon,
+} from "./plugin/icon.js";
 export type { IconImage } from "./plugin/icon.js";
 export {
   ICON_CONTENT_TYPES,
@@ -191,7 +200,7 @@ export type {
 } from "./agent.js";
 
 /** SDK version number. */
-export const VERSION = "0.2.21";
+export const VERSION = "0.2.23";
 /** Release build date (UTC yyyy-mm-dd), stamped by the release workflow next to VERSION; null in a dev/source build. */
 export const BUILD_DATE: string | null = null;
 /** Full commit sha the release was built from, stamped by the release workflow next to VERSION; null in a dev/source build. */
@@ -218,6 +227,13 @@ export function userAgent(): string {
 }
 // Version-string helpers (shared by the CLI's `penguin update` and the server's update check).
 export { compareVersions, normalizeVersion } from "./internal/version.js";
+export {
+  formatCompatibility,
+  isCompatibleWithPenguin,
+  isValidCompatibilityRange,
+  parsePenguinCompatibility,
+} from "./plugin/compatibility.js";
+export type { PenguinCompatibility } from "./plugin/compatibility.js";
 
 // PRFC-0027 plugin feature expressions, built-in classifiers, and table parser.
 export type { FeatureEvalEnv, FeatureExpr } from "./plugin/feature-expr.js";

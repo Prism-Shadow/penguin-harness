@@ -23,7 +23,7 @@ import {
   type ToneName,
 } from "@prismshadow/penguin-ui";
 import type { ReactNode } from "react";
-import type { IconRef } from "@prismshadow/penguin-server/api";
+import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
 import { S, localizedText } from "@prismshadow/penguin-web/internal";
 import type { PluginRow } from "./plugin-groups";
 import type {
@@ -295,6 +295,11 @@ export function rowNote(row: PluginRow): string | undefined {
 /** The icon a row is drawn with, when it has one: the library plugin's, else the index entry's. */
 export function rowIcon(row: PluginRow): IconRef | undefined {
   return row.library?.icon ?? row.module?.entry?.icon;
+}
+
+/** The full-colour icon a row's tile and cover draw before its icon: the card's or the registry's. */
+export function rowColorIcon(row: PluginRow): IconRef | undefined {
+  return row.library?.colorIcon ?? row.module?.entry?.colorIcon;
 }
 
 /** The version a row shows: the plugin's npm version (the library's), else the index entry's. */

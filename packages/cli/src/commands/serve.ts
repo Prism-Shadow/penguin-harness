@@ -35,7 +35,7 @@ import {
 } from "@prismshadow/penguin-core";
 import { liveServerLock } from "@prismshadow/penguin-server/lock";
 import type { Command } from "commander";
-import type { Messages, WebProbeFailureKind } from "@prismshadow/penguin-server/cli";
+import type { CliMessages, WebProbeFailureKind } from "../messages/index.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 import { registerResetPasswordCommand } from "./reset-password.js";
@@ -157,7 +157,7 @@ export function supervisorDecision(
  * requests. Returns once the first child is spawned; the process then lives as long as
  * the child does (the handle keeps the event loop alive) and takes its exit code.
  */
-function supervise(cliEntry: string, host: string, port: number, t: Messages): void {
+function supervise(cliEntry: string, host: string, port: number, t: CliMessages): void {
   let stopping = false;
   let child: ChildProcess | null = null;
   const spawnChild = (): void => {
@@ -192,7 +192,7 @@ function supervise(cliEntry: string, host: string, port: number, t: Messages): v
 
 async function startServer(
   opts: { port?: string; host?: string },
-  t: Messages,
+  t: CliMessages,
 ): Promise<{ host: string; port: number }> {
   const port = resolvePort(opts.port, process.env.PORT);
   const host = opts.host ?? process.env.HOST ?? DEFAULT_HOST;
@@ -354,7 +354,7 @@ function openBrowser(url: string): void {
  * named); `status`, `stop` and `reset-admin-password` are commands of their own whose keys
  * sit under this one, and only dispatch on an exact name match.
  */
-export function registerServerCommand(server: Command, t: Messages): void {
+export function registerServerCommand(server: Command, t: CliMessages): void {
   server
     .option("--port <port>", t.serve.port)
     .option("--host <host>", t.serve.host)
@@ -370,7 +370,7 @@ export function registerServerCommand(server: Command, t: Messages): void {
 }
 
 /** Fills in `penguin web`, on the node the host located by the command's key. */
-export function registerWebCommand(web: Command, t: Messages): void {
+export function registerWebCommand(web: Command, t: CliMessages): void {
   web
     .option("--port <port>", t.serve.port)
     .option("--host <host>", t.serve.host)
@@ -419,7 +419,7 @@ export function registerWebCommand(web: Command, t: Messages): void {
   },
 })
 export class ServerCommand {
-  @Bind("cli.server") command!: CliCommandCode<Messages>;
+  @Bind("cli.server") command!: CliCommandCode<CliMessages>;
   setup() {
     this.command = {
       register: (command, ctx) => {
@@ -445,7 +445,7 @@ export class ServerCommand {
   },
 })
 export class ServerResetAdminPasswordCommand {
-  @Bind("cli.server.reset-admin-password") command!: CliCommandCode<Messages>;
+  @Bind("cli.server.reset-admin-password") command!: CliCommandCode<CliMessages>;
   setup() {
     this.command = {
       register: (command, ctx) => {
@@ -471,7 +471,7 @@ export class ServerResetAdminPasswordCommand {
   },
 })
 export class WebCommand {
-  @Bind("cli.web") command!: CliCommandCode<Messages>;
+  @Bind("cli.web") command!: CliCommandCode<CliMessages>;
   setup() {
     this.command = {
       register: (command, ctx) => {

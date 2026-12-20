@@ -3,7 +3,7 @@
  * dropdown), and the configured thinking level and compaction threshold, re-read on focus.
  */
 import { useCallback, useEffect, useState } from "react";
-import type { SkillMetadataItem } from "@prismshadow/penguin-server/api";
+import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
 import { toastSuccess } from "@prismshadow/penguin-ui";
 import {
   S,

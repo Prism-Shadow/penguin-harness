@@ -1,11 +1,7 @@
-import { configDefaults, defineConfig } from "vitest/config";
+import { libraryAlias, libraryVitestConfig } from "../../vitest.shared.js";
 
-// The web half's tests run in the web app's suite (packages/web/vitest.config.ts includes
-// library/*/src/web/test and owns the app's test aliases); this package's own run covers the
-// tests in test/ and skips the web half.
-export default defineConfig({
-  test: {
-    environment: "node",
-    exclude: [...configDefaults.exclude, "src/web/**"],
-  },
+// Keep HttpError on one module graph between machine (source) and trace (otherwise pnpm's
+// injected copy of trace evaluates a second HttpError class and sendError fails instanceof).
+export default libraryVitestConfig({
+  aliases: [libraryAlias("http"), libraryAlias("trace")],
 });

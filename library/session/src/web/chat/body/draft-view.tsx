@@ -83,7 +83,6 @@ import {
 import { useLocation, useNavigate } from "react-router";
 import { ComposerBanner, Notice } from "@prismshadow/penguin-ui";
 import type {
-  AgentModelConfigDto,
   AgentSummary,
   ApprovalMode,
   ChatDefaultsDto,
@@ -91,8 +90,9 @@ import type {
   ModelsResponse,
   SessionCreateRequest,
   SessionSandbox,
-  TaskInputPart,
 } from "@prismshadow/penguin-server/api";
+import type { AgentModelConfigDto } from "@prismshadow/penguin-library-agent/types";
+import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 
 import { ChatInput } from "../chat-input";
 import type { ComposerControl } from "../chat-input";
@@ -537,8 +537,8 @@ export function DraftView({
   // —— Conversation-time thinking level (backed by the Agent settings) ——
   // The picker DISPLAYS the effective level, resolved by the same chain core applies when
   // the Session is created (core agent.ts `configuredThinkingLevel`): the Agent's explicit
-  // `model.thinking_level` > the Project's `default_chat.thinking_level` > the built-in
-  // "medium" (see effectiveThinkingLevel). `agentThinkingLevel` keeps the raw agent value
+  // `model.thinking_level` > the Project's `default_chat.thinking_level` > the unset level
+  // (see effectiveThinkingLevel), which core pins on the Session it creates. `agentThinkingLevel` keeps the raw agent value
   // ("" = no explicit override); the derived value below waits for BOTH fetches. Picking a
   // level immediately persists it via the agent-config API (the PUT carries only that key —
   // the server merges per-key into the YAML, so nothing else is clobbered): the session
@@ -771,13 +771,11 @@ export function DraftView({
       removeDraftSession(userId, projectId, draftId);
       return;
     }
-    if (uploads) {
-      uploads.images = [];
-      uploads.files = [];
-    }
+    // The server consumed what the message named on its machine; anything sent inline is dropped.
+    uploads?.tray.clear({ consumedOn: workspaceMachine });
     if (modelRef) saveDraft(draftKey(userId, projectId), { modelRef });
     else clearDraft(draftKey(userId, projectId));
-  }, [cancelPendingSave, userId, projectId, draftId, modelRef, uploads]);
+  }, [cancelPendingSave, userId, projectId, draftId, modelRef, uploads, workspaceMachine]);
 
   const selectAgent = (a: AgentSummary) => {
     setAgentId(a.agentId);
@@ -976,6 +974,7 @@ export function DraftView({
   );
   const contextWindow = modelInfo?.contextWindow;
   const vision = modelInfo?.vision !== false;
+  const audio = modelInfo?.audio === true;
 
   // No default model, and none chosen for this chat: Send waits for one (ChatInput's canSend),
   // and the composer's top band says so, with the way to the Default model settings dialog for
@@ -1024,6 +1023,7 @@ export function DraftView({
         {...(contextWindow !== undefined ? { contextWindow } : {})}
         contextNow={0}
         vision={vision}
+        audio={audio}
         approvalMode={shownMode}
         // A draft becomes an ordinary conversation, never an organization's: every mode.
         approvalModes={APPROVAL_MODES}

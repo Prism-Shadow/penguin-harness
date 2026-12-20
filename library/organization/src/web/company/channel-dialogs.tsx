@@ -13,7 +13,7 @@
  * different questions.
  */
 import { useState, type ReactNode } from "react";
-import type { OrgChannelItem } from "@prismshadow/penguin-server/api";
+import type { OrgChannelItem } from "@prismshadow/penguin-library-organization/types";
 import {
   Button,
   ConfirmModal,

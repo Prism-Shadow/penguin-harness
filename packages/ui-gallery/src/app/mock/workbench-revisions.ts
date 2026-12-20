@@ -1,4 +1,4 @@
-import type { WorkbenchInfo, WorkbenchVersion } from "@prismshadow/penguin-server/api";
+import type { WorkbenchInfo, WorkbenchVersion } from "@prismshadow/penguin-library-workbench";
 import type { DemoStore } from "./store";
 
 /** The shipped Support page before live replies, preserved from penguin-harness commit 5d01f6a48. */

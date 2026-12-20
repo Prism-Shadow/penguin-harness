@@ -19,6 +19,11 @@ import type { Root } from "react-dom/client";
 
 // jsdom lays nothing out and has no `ResizeObserver`; with nothing laid out there is nothing to
 // observe, so a silent one stands in.
+if (typeof Element !== "undefined") {
+  const proto: Partial<Pick<Element, "scrollIntoView">> = Element.prototype;
+  proto.scrollIntoView ??= () => {};
+}
+
 if (typeof window !== "undefined") {
   globalThis.ResizeObserver ??= class {
     observe(): void {}
@@ -32,6 +37,7 @@ export interface Mounted {
   container: HTMLElement;
   /** Renders a new element into the same root, keeping the state of what stays mounted. */
   rerender(element: ReactElement): Promise<void>;
+  unmount(): Promise<void>;
 }
 
 const roots = new Set<{ root: Root; container: HTMLElement }>();
@@ -41,7 +47,8 @@ export async function mount(element: ReactElement): Promise<Mounted> {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  roots.add({ root, container });
+  const entry = { root, container };
+  roots.add(entry);
   await act(async () => {
     root.render(element);
   });
@@ -51,6 +58,13 @@ export async function mount(element: ReactElement): Promise<Mounted> {
       await act(async () => {
         root.render(next);
       });
+    },
+    unmount: async () => {
+      if (!roots.delete(entry)) return;
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
     },
   };
 }
@@ -79,8 +93,15 @@ export async function fire(target: EventTarget, event: Event): Promise<void> {
  * tracks the value it last rendered and ignores a plain assignment), then the `input` event.
  */
 export async function type(field: Element, value: string): Promise<void> {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-  if (setter === undefined || !(field instanceof HTMLInputElement))
+  const proto =
+    field instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+  if (
+    setter === undefined ||
+    (!(field instanceof HTMLInputElement) && !(field instanceof HTMLTextAreaElement))
+  )
     throw new Error("not a text field");
   await act(async () => {
     setter.call(field, value);
@@ -120,4 +141,55 @@ export function panelOf(el: HTMLElement): HTMLElement {
   while (at && at.style.position !== "fixed") at = at.parentElement;
   if (!at) throw new Error("no fixed panel around the item");
   return at;
+}
+
+/** Lets pending promises settle and React commit. */
+export async function settle(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+/** Runs `work` inside `act`, then settles. */
+export async function run(work: () => unknown): Promise<void> {
+  await act(async () => {
+    await work();
+  });
+  await settle();
+}
+
+/** Settles until `ready` holds, failing after a bounded number of rounds. */
+export async function waitFor(ready: () => boolean, rounds = 40): Promise<void> {
+  for (let i = 0; i < rounds; i++) {
+    if (ready()) return;
+    await settle();
+  }
+  if (!ready()) throw new Error("the page never reached the awaited state");
+}
+
+/** A click, as the pointer delivers it. */
+export async function click(element: Element): Promise<void> {
+  const init = { bubbles: true, cancelable: true, button: 0 };
+  await act(async () => {
+    element.dispatchEvent(new MouseEvent("mousedown", init));
+    element.dispatchEvent(new MouseEvent("mouseup", init));
+    element.dispatchEvent(new MouseEvent("click", init));
+  });
+  await settle();
+}
+
+/** The button whose visible text or accessible name is `name`, anywhere in the document. */
+export function button(name: string): HTMLButtonElement {
+  const found = [...document.querySelectorAll("button")].find(
+    (b) => b.textContent?.trim() === name || b.getAttribute("aria-label") === name,
+  );
+  if (found === undefined) throw new Error(`no button named ${JSON.stringify(name)}`);
+  return found;
+}
+
+/** Whether a button with that name is on screen. */
+export function hasButton(name: string): boolean {
+  return [...document.querySelectorAll("button")].some(
+    (b) => b.textContent?.trim() === name || b.getAttribute("aria-label") === name,
+  );
 }

@@ -52,7 +52,10 @@ import type {
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ORG_CONFIG_DEFAULTS } from "@prismshadow/penguin-library-organization/files";
 import { OrgStore } from "@prismshadow/penguin-library-organization/store";
-import type { RuntimeSession, SessionLoader } from "../src/runtime/session-manager.js";
+import type {
+  RuntimeSession,
+  SessionLoader,
+} from "@prismshadow/penguin-library-platform/session-manager";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { compactionThresholdFor } from "@prismshadow/penguin-library-trace/context-breakdown";
 import { apiClient, createTestApp, provisionUser, waitFor, writeTraceFile } from "./helpers.js";

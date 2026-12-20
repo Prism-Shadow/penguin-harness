@@ -20,7 +20,10 @@
  * server keeps the stored value. Validation errors come back as codes; the component maps
  * them to localized messages.
  */
-import type { MessagingBindingInfo, MessagingChannel } from "@prismshadow/penguin-server/api";
+import type {
+  MessagingBindingInfo,
+  MessagingChannel,
+} from "@prismshadow/penguin-library-messaging/vocabulary";
 import type { MessagingDeliveryFields, MessagingFormErrors } from "./channels/channel-form";
 import { CHANNEL_FORMS, MESSAGING_CHANNELS, channelForm } from "./channels/registry";
 

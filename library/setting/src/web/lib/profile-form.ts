@@ -24,7 +24,7 @@ export interface ProfileControls {
    * every surface falls back to the user id — so the button would write `null` over `null`.
    */
   canRestoreNickname: boolean;
-  /** The same rule for the avatar: with none stored, the letter tile is already what is drawn. */
+  /** The same rule for the avatar: with none stored, the default person is already what is drawn. */
   canRestoreAvatar: boolean;
 }
 

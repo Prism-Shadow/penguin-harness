@@ -24,13 +24,10 @@
  * or a module in another state there. A row from a machine carries `origin`, and its card names
  * the machine.
  */
-import type {
-  InstalledPluginsResponse,
-  PluginGroupItem,
-  PluginIndexEntry,
-} from "@prismshadow/penguin-server/api";
+import type { InstalledPluginsResponse } from "@prismshadow/penguin-library-machine/contract";
+import type { PluginGroupItem, PluginIndexEntry } from "@prismshadow/penguin-library-plugin/types";
 import type { InstallTarget } from "./plugin-card";
-import { moduleParts, pluginRows, type PluginRow } from "./plugin-groups";
+import { isRowCompatible, moduleParts, pluginRows, type PluginRow } from "./plugin-groups";
 
 /** What one machine answered the market, as last read. */
 export interface MachineMarketData {
@@ -40,6 +37,8 @@ export interface MachineMarketData {
   /** Its library, its registry index and the modules it runs; null before each has answered. */
   library: PluginGroupItem[] | null;
   index: PluginIndexEntry[] | null;
+  /** The remote machine's Penguin version, when reported by its library or registry endpoint. */
+  penguinVersion?: string;
   running: InstalledPluginsResponse | null;
   /** Whether each of those is the machine's word right now (connected, answered in this load). */
   libraryLive: boolean;
@@ -126,20 +125,34 @@ export function marketRows(
     /** This server's Project tables and what it runs; null before they have answered. */
     tables: InstalledPluginsResponse | null;
     index: readonly PluginIndexEntry[];
+    /** This server's Penguin version, used only when `compatibleOnly` is true. */
+    penguinVersion?: string;
   },
   machines: readonly MachineMarketData[],
   fallback: InstalledPluginsResponse | null,
+  options?: { compatibleOnly?: boolean },
 ): PluginRow[] {
-  const here = pluginRows(local.groups, moduleParts(local.tables, local.index));
+  const compatibleOnly = options?.compatibleOnly === true;
+  const keepFor = (rows: PluginRow[], version: string | undefined): PluginRow[] =>
+    compatibleOnly ? rows.filter((row) => isRowCompatible(row, version)) : rows;
+
+  const here = keepFor(
+    pluginRows(local.groups, moduleParts(local.tables, local.index)),
+    local.penguinVersion,
+  );
   if (view.all) {
     return combinedMarketRows(
       here,
-      machines.map((machine) => machineRows(machine, local.tables)),
+      machines.map((machine) =>
+        keepFor(machineRows(machine, local.tables), machine.penguinVersion),
+      ),
     );
   }
   if (view.machineId === undefined || view.machineId === local.tables?.machineId) return here;
   const machine = machines.find((m) => m.machineId === view.machineId);
-  if (machine !== undefined) return machineRows(machine, local.tables);
+  if (machine !== undefined)
+    return keepFor(machineRows(machine, local.tables), machine.penguinVersion);
+  // An unenrolled deployment-only machine has no known host version: never filter against local.
   return pluginRows(
     [],
     moduleParts(local.tables, local.index, { machineId: view.machineId, remote: fallback }),

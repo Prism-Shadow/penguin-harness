@@ -26,7 +26,7 @@ import {
   loopbackCounterpart,
   loopbackHostRoles,
   resolvePreviewTarget,
-} from "../src/services/preview-token.js";
+} from "@prismshadow/penguin-library-platform/preview-token";
 import type { ProjectCreateResponse, SessionCreateResponse } from "../src/api/types.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";

@@ -330,6 +330,34 @@ describe("applyKernelUpdate", () => {
     expect(written.compaction?.handoff_note).toBeUndefined();
   });
 
+  it("applies the 32000 ceiling on explicit kernel update and preserves custom budgets", async () => {
+    const untouched = mutableConfig(defaultSystemConfig());
+    untouched.kernel_version = "2026-12-10";
+    (untouched.model as Record<string, unknown>).max_tokens = 128000;
+    await seedConfig(untouched);
+    expect((await readConfig()).model?.max_tokens).toBe(128000);
+
+    expect(await update()).toEqual({
+      advanced: ["runtime"],
+      kept: [],
+      kernelVersion: KERNEL_VERSION,
+    });
+    expect((await readConfig()).model?.max_tokens).toBe(32000);
+
+    // A value the user chose is not an old default: the tab is kept, the value with it.
+    const chosen = mutableConfig(defaultSystemConfig());
+    chosen.kernel_version = "2026-12-10";
+    (chosen.model as Record<string, unknown>).max_tokens = 64000;
+    await seedConfig(chosen);
+
+    expect(await update()).toEqual({
+      advanced: [],
+      kept: ["runtime"],
+      kernelVersion: KERNEL_VERSION,
+    });
+    expect((await readConfig()).model?.max_tokens).toBe(64000);
+  });
+
   it("never touches name, description, version or mcpServers", async () => {
     const config = mutableConfig(preTogglesDefaultConfig());
     config.name = "Custom Name";

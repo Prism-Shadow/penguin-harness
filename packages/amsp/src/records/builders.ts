@@ -52,6 +52,7 @@ import type {
   ToolDefinition,
   ThinkingLevelName,
 } from "./types.js";
+import { addModalityCounts, tokenCountsOf, tokenModalitiesOf } from "./token-modalities.js";
 
 /** The current moment's ISO 8601 UTC timestamp. */
 function nowIso(): string {
@@ -232,10 +233,14 @@ export function approvalDecision(
   return event({ type: "approval_decision", decision, tool_call_id: toolCallId });
 }
 
-/** abort event: a user interruption (its three codes), or the Task stopped at its turn cap (`max_turns`, with a line naming the cap). */
+/** abort event: a user interruption (its three codes), a server shutdown (`server_shutdown`), or the Task stopped at its turn cap (`max_turns`, with a line naming the cap). */
 export function abortEvent(
   errorCode:
-    "user_abort" | "backoff_interrupted" | "compaction_interrupted" | "max_turns" = "user_abort",
+    | "user_abort"
+    | "backoff_interrupted"
+    | "compaction_interrupted"
+    | "server_shutdown"
+    | "max_turns" = "user_abort",
   errorMessage?: string,
 ): AmspRecord<AbortPayload> {
   return event({
@@ -315,7 +320,7 @@ export function compactionBegin(args: {
   });
 }
 
-/** compaction end event: carries the compaction result (non-`completed` means compaction was abandoned and the original context is kept), plus its share of the RetryDetail block (final attempt ordinal; last error_message detail on failures). */
+/** compaction end event: carries the compaction result (non-`completed` means compaction was abandoned and the original context is kept), plus its share of the RetryDetail block (final attempt ordinal; last error_message detail on failures) and, on a completion without a full summary, the hand-off the next context opened with. */
 export function compactionEnd(args: {
   reason: CompactionReason;
   mode: CompactionMode;
@@ -323,6 +328,7 @@ export function compactionEnd(args: {
   attempt?: number;
   errorCode?: ErrorCode;
   errorMessage?: string;
+  handoff?: { text: string; tracePath?: string };
 }): AmspRecord<CompactionEndPayload> {
   return event({
     type: "compaction_end",
@@ -332,6 +338,14 @@ export function compactionEnd(args: {
     ...(args.attempt !== undefined ? { attempt: args.attempt } : {}),
     ...(args.errorCode !== undefined ? { error_code: args.errorCode } : {}),
     ...(args.errorMessage !== undefined ? { error_message: args.errorMessage } : {}),
+    ...(args.handoff !== undefined
+      ? {
+          handoff: {
+            text: args.handoff.text,
+            ...(args.handoff.tracePath !== undefined ? { trace_path: args.handoff.tracePath } : {}),
+          },
+        }
+      : {}),
   });
 }
 
@@ -382,14 +396,27 @@ export function mcpConnectEnd(args: {
   });
 }
 
-/** Adds two sets of Token counts together, used to maintain cumulative Session usage. */
+/**
+ * Adds two sets of Token counts together, used to maintain cumulative Session usage. The
+ * breakdown adds modality by modality, a side without one counting as text; the sum carries a
+ * breakdown only when either side did.
+ */
 export function addTokenCounts(a: TokenCounts, b: TokenCounts): TokenCounts {
-  return {
-    cache_read: a.cache_read + b.cache_read,
-    cache_write: a.cache_write + b.cache_write,
-    output: a.output + b.output,
-    total: a.total + b.total,
-  };
+  if (a.modalities === undefined && b.modalities === undefined) {
+    return {
+      cache_read: a.cache_read + b.cache_read,
+      cache_write: a.cache_write + b.cache_write,
+      output: a.output + b.output,
+      total: a.total + b.total,
+    };
+  }
+  const ma = tokenModalitiesOf(a);
+  const mb = tokenModalitiesOf(b);
+  return tokenCountsOf({
+    cache_read: addModalityCounts(ma.cache_read, mb.cache_read),
+    cache_write: addModalityCounts(ma.cache_write, mb.cache_write),
+    output: addModalityCounts(ma.output, mb.output),
+  });
 }
 
 /**

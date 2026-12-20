@@ -16,7 +16,6 @@
  * carries the current run's records, and the read's records stop where that run starts
  * (`cutBeforeRun`).
  */
-import { createHash } from "node:crypto";
 import type { Context } from "hono";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { SessionStatus, LiveRun, RunStart } from "@prismshadow/penguin-library-session";
@@ -32,7 +31,7 @@ import type {
   Traces,
 } from "./trace.js";
 import { decodeCursor } from "./message-window.js";
-import { withImagesByReference } from "./trace-images.js";
+import { withImagesByReference, withScratchpadImageUrls } from "./trace-images.js";
 
 /**
  * The session runtime's history surface: what a history read captures beside its records
@@ -56,18 +55,23 @@ export interface HistoryChannels {
 }
 
 export interface SessionHistoryDeps {
-  traceService: Pick<Traces, "readMessages" | "readMessagesPage" | "readTraceImage">;
+  traceService: Pick<
+    Traces,
+    "readMessages" | "readMessagesPage" | "readTraceImage" | "readScratchpadImage"
+  > &
+    Partial<Pick<Traces, "sealInterruptedTasks">>;
   manager: HistorySessions;
   channels: HistoryChannels;
 }
 
 /**
  * The digest a record's envelope (its JSON) is compared by: a run's user inputs can carry
- * images of many megabytes, and a digest holds none of them for the run's length.
+ * images of many megabytes, and a digest holds none of them for the run's length. Moved to
+ * the session domain package (server-split PR-4, which moved the live tail that computes
+ * it); re-exported here so the server's existing importers keep their spelling.
  */
-export function envelopeDigest(envelope: string): string {
-  return createHash("sha256").update(envelope).digest("base64");
-}
+export { envelopeDigest } from "@prismshadow/penguin-library-session/runtime/live-tail";
+import { envelopeDigest } from "@prismshadow/penguin-library-session/runtime/live-tail";
 
 /** Unit-count bounds for windowed history reads (`tailLimit` / `limit`), and the `before` page's default. */
 export const MESSAGES_PAGE_LIMIT_MAX = 1000;
@@ -314,6 +318,7 @@ export function messagesPageInfo(result: Omit<MessagesPageResult, "messages">): 
     ...(result.before !== undefined ? { before: result.before } : {}),
     earlierTurns: result.prior.turns,
     units: result.units,
+    ...(result.taskStartedAt !== undefined ? { taskStartedAt: result.taskStartedAt } : {}),
     prior: {
       subagentTokens: result.prior.subagentTokens,
       elapsedMs: result.prior.elapsedMs,
@@ -333,36 +338,62 @@ export function messagesPageInfo(result: Omit<MessagesPageResult, "messages">): 
  * images by reference under `imageBase`. `/messages` answers it as it is; the `history` stream
  * sends the same records, elided. Records keep their order, so the first `messages.length` of
  * the answer are the read's own.
+ *
+ * `scratchpadUrls` is the Agent API's boundary: every user image still recorded as a
+ * `penguin-file:` reference — the whole of a full read, a held input, a live run's records —
+ * goes out as the `trace-image?name=` URL that serves it (trace-images.ts). The Web App's door
+ * leaves them as they are: it resolves them itself.
  */
 export function historyResponse(
   read: { messages: HistoryMessage[]; page?: MessagesPageInfo },
   envelope: Pick<HistoryEnvelope, "live" | "pendingInputs">,
   sessionId: string,
   imageBase: string,
+  scratchpadUrls = false,
 ): MessagesResponse {
-  const live = envelope.live !== undefined ? { live: envelope.live } : {};
   const merged = appendPendingInputs(read.messages, envelope.pendingInputs);
-  if (read.page === undefined) return { messages: merged, ...live };
   // Images by reference, after the held inputs were merged: the dedup compares raw
-  // envelopes, and a held input carries its image inline exactly as its Trace copy does.
-  return {
-    messages: merged.map((m) => withImagesByReference(sessionId, m, imageBase)),
-    ...live,
-    page: read.page,
-  };
+  // envelopes, and a held input carries its image exactly as its Trace copy does.
+  const paged =
+    read.page === undefined
+      ? merged
+      : merged.map((m) => withImagesByReference(sessionId, m, imageBase));
+  const exposed = <M extends AmspRecord>(record: M): M =>
+    scratchpadUrls ? withScratchpadImageUrls(sessionId, record, imageBase) : record;
+  const live =
+    envelope.live === undefined
+      ? {}
+      : !scratchpadUrls
+        ? { live: envelope.live }
+        : {
+            live: {
+              ...envelope.live,
+              fragments: envelope.live.fragments.map(exposed),
+              ...(envelope.live.records !== undefined
+                ? { records: envelope.live.records.map(exposed) }
+                : {}),
+            },
+          };
+  const messages = scratchpadUrls ? paged.map(exposed) : paged;
+  return read.page === undefined ? { messages, ...live } : { messages, ...live, page: read.page };
 }
 
 /**
  * `GET …/sessions/:id/messages` for a Session the door has resolved. `imageBase` is where the
  * door serves a Session's routes (`/api/sessions`, `/api/amsp/v1/sessions`): a windowed page's
- * image references point at that door's own `trace-image` route.
+ * image references point at that door's own `trace-image` route. `scratchpadUrls`: the door
+ * hands out no `penguin-file:` reference (the Agent API's, see historyResponse).
  */
 export async function sessionMessages(
   c: Context,
   deps: SessionHistoryDeps,
   row: SessionRow,
   imageBase: string,
+  scratchpadUrls = false,
 ): Promise<Response> {
+  // Closes a Task a process exit left open before the first read after a restart (see
+  // TraceService.sealInterruptedTasks).
+  await deps.traceService.sealInterruptedTasks?.(row);
   const page = messagesPageQuery((name) => c.req.query(name));
   const form: LiveTailForm = c.req.query("live") === "run" ? "run" : "fragments";
   const envelope = captureHistoryEnvelope(deps, row.sessionId, page?.kind ?? "full", form);
@@ -384,16 +415,20 @@ export async function sessionMessages(
         envelope,
         row.sessionId,
         imageBase,
+        scratchpadUrls,
       ) satisfies MessagesResponse,
     );
   }
-  const messages = await deps.traceService.readMessages(row.projectId, row.agentId, row.sessionId);
+  const messages = await deps.traceService.readMessages(row.projectId, row.agentId, row.sessionId, {
+    capped: true,
+  });
   return c.json(
     historyResponse(
       { messages: cut(messages) },
       envelope,
       row.sessionId,
       imageBase,
+      scratchpadUrls,
     ) satisfies MessagesResponse,
   );
 }
@@ -403,6 +438,11 @@ export async function sessionMessages(
  * page puts in place of an inline data URL (trace-images.ts). The record never changes,
  * so the answer is immutable; only inert raster types are ever served (the page references
  * nothing else).
+ *
+ * `?name=<file name>` instead names a user image the Session recorded by reference, by its
+ * scratchpad file: the URL the Agent API gives where a record has no Trace position. It is
+ * answered from that Session's scratchpad alone, as the positional form answers a reference; a
+ * file there can be rewritten, so that answer is revalidated rather than immutable.
  */
 export async function sessionTraceImage(
   c: Context,
@@ -418,6 +458,23 @@ export async function sessionTraceImage(
     }
     return v;
   };
+  const name = c.req.query("name");
+  if (name !== undefined) {
+    if (["file", "ordinal", "i"].some((key) => c.req.query(key) !== undefined)) {
+      throw badRequest("name names an image on its own: no file, ordinal or i with it.");
+    }
+    const image = await deps.traceService.readScratchpadImage(
+      row.projectId,
+      row.agentId,
+      row.sessionId,
+      name,
+    );
+    return c.body(new Uint8Array(image.bytes), 200, {
+      "content-type": image.mime,
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, no-cache",
+    });
+  }
   const fileIndex = intQuery("file", 1);
   const ordinal = intQuery("ordinal", 0);
   if (fileIndex === undefined || ordinal === undefined) {

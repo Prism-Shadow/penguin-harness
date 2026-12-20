@@ -25,7 +25,9 @@
  *   the list, and anything else is ignored.
  * - A machine's own event, delivered as that machine's, lands as that machine's: its Session's
  *   status moves the row, a Session of its this list lacks is fetched from it, and its web
- *   being pushed reloads nothing here. A change to the machines list tells every reader of it.
+ *   being pushed reloads nothing here. A change to the machines list tells every reader of it,
+ *   and so does this server's resync_required, since the events it lost may have been such
+ *   changes.
  */
 import { describe, expect, it } from "vitest";
 import type { ServerEvent, SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
@@ -546,5 +548,19 @@ describe("a machine's events, delivered on the aggregate", () => {
     stop();
     expect(told).toBe(1);
     expect(store.getState().sessions).toBe(before);
+  });
+
+  it("events this server could not replay may have been machines changes: every reader reads the machines again", () => {
+    const store = storeWith(session("a"));
+    store.setState({ reload: async () => {} });
+    let told = 0;
+    const stop = subscribeMachinesChanged(() => {
+      told += 1;
+    });
+    applyUserEvent(store, [], { type: "resync_required" }, neverReload);
+    // A machine's own stream losing events says nothing about this server's machines list.
+    applyUserEvent(store, [], { type: "resync_required" }, neverReload, "gpu-box");
+    stop();
+    expect(told).toBe(1);
   });
 });

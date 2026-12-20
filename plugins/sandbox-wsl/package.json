@@ -40,7 +40,8 @@
     "README.md",
     "icon.svg",
     "ifaces.json",
-    "LICENSE"
+    "LICENSE",
+    "docs"
   ],
   "publishConfig": {
     "access": "public"
@@ -48,7 +49,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json && tsup"
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs"
   },
   "devDependencies": {
     "@prismshadow/penguin-core": "workspace:*",

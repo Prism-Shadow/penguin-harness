@@ -9,6 +9,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
  */
 @Component({
   contributes: {
+    "PluginLibraryModule.docs": [{ id: "plan.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "plan.card",

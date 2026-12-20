@@ -3,7 +3,7 @@ import type {
   TelegramBindingInfo,
   TelegramBindingPutRequest,
   TelegramTestRequest,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-messaging/vocabulary";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { MessagingChannelForm } from "../channel-form";

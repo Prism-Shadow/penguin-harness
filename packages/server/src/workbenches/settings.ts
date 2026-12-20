@@ -12,7 +12,11 @@ import { PluginConfig } from "@prismshadow/penguin-library-plugin/config";
 import type { SettingsGroupStatus } from "@prismshadow/penguin-library-plugin/config-page";
 import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { PluginConfigNotice } from "@prismshadow/penguin-library-plugin/types";
-import { AgentStateEngines, AgentStateHistoryModule, DEFAULT_PREFERRED_ENGINE } from "./engines.js";
+import {
+  AgentStateEngines,
+  AgentStateHistoryModule,
+  DEFAULT_PREFERRED_ENGINE,
+} from "@prismshadow/penguin-library-workbench/engines";
 
 export const AGENT_STATE_HISTORY_GROUP = "agent-state-history";
 

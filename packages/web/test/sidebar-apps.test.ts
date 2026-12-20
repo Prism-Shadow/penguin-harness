@@ -1,8 +1,21 @@
 /** @vitest-environment jsdom */
-/** The real window host and Apps group share one page workspace. */
+/**
+ * The real window host and Apps group share one page workspace.
+ *
+ * No hover hint repeats a title already on screen: an app's row, its App Center tile and the App
+ * Center's own nav row show none, while the row's close button and the group's icon-only
+ * controls keep the hint that names them.
+ *
+ * Sound, among the rest: an app whose page reports sound (lib/frame-audio.ts) wears a speaker on
+ * its row, and a click mutes it — the page is told, the account keeps it, and a muted app shows
+ * the crossed speaker while silent until it is unmuted. A reload reads the mute back and tells
+ * the page at once; a report from anything but the app's own frame, or from another origin,
+ * shows nothing.
+ */
 import { createElement as h, useEffect } from "react";
-import { afterEach, expect, it } from "vitest";
-import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
+import { afterEach, expect, it, vi } from "vitest";
+import { DEFAULT_APP_ART, appArtLayers } from "@prismshadow/penguin-ui";
+import type { UiPrefs, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import * as api from "../src/api/endpoints";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
@@ -18,6 +31,7 @@ import { publishPageAgent } from "../src/lib/page-agent";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { WORKBENCH_UPDATED_EVENT } from "../src/lib/workbench-tabs";
+import { AUDIO_MUTE_MESSAGE, AUDIO_REPORT_MESSAGE } from "../src/lib/frame-audio";
 import { useProject } from "../src/state/project";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
 import { ThemeProvider } from "../src/state/theme";
@@ -32,7 +46,8 @@ import {
   mountAgentApp,
   whereIs,
 } from "./helpers/agent-app";
-import { button, click, menuItem, run, unmountAll } from "./helpers/dom";
+import { button, click, menuItem, pressEscape, run, unmountAll } from "./helpers/dom";
+import { hoverHint } from "./helpers/hover-hint";
 
 const page = (id: string, key: string, title: string) => ({
   id: `${id}.${key}`,
@@ -143,11 +158,18 @@ const litNav = () =>
 
 async function open(
   workbenches: WorkbenchInfo[],
-  options: { second?: WorkbenchInfo[]; at?: string; admin?: boolean; nav?: boolean } = {},
+  options: {
+    second?: WorkbenchInfo[];
+    at?: string;
+    admin?: boolean;
+    nav?: boolean;
+    prefs?: UiPrefs;
+  } = {},
 ) {
   setActiveStrings(en);
   const server = agentServer(undefined, {
     workbenches,
+    ...(options.prefs !== undefined && { prefs: options.prefs }),
     admin: options.admin ?? true,
     moreAgents: [{ agentId: "second", name: "Second" }],
     otherWorkbenches: { second: options.second ?? [] },
@@ -222,6 +244,11 @@ const rows = () =>
 /** Opens a row's menu from its "more" button. */
 const openMenu = (appKey: string) =>
   click(row(appKey)!.closest("li")!.querySelector(`button[aria-label="${en.chat.moreActions}"]`)!);
+/** A row's close button, always shown at its end. */
+const closeOf = (appKey: string) =>
+  row(appKey)!
+    .closest("li")!
+    .querySelector<HTMLButtonElement>(`button[aria-label="${en.common.close}"]`)!;
 const menuLabels = () =>
   [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].map((item) =>
     item.textContent?.trim(),
@@ -237,11 +264,35 @@ const news = (agentId = AGENT_ID) =>
       new CustomEvent(WORKBENCH_UPDATED_EVENT, { detail: { projectId: PROJECT_ID, agentId } }),
     ),
   );
+/** Leaves the window in front the way a user does now: Back, to the view it was opened over. */
+const back = (router: { navigate(to: number): unknown }) => run(() => router.navigate(-1));
 const running = (title: string, agent: string | null = null) =>
   en.sidebarApps.rowName(title, agent, en.appCenter.running);
 
+/** A row's speaker: shown while its app sounds or is muted. */
+const speakerOf = (appKey: string) =>
+  row(appKey)?.closest("li")?.querySelector<HTMLButtonElement>("button[data-audio]") ?? null;
+/** The page in `title`'s window says whether it sounds, as the page's audio script does. */
+const sounds = (
+  title: string,
+  audible: boolean,
+  from: { source?: Window | null; origin?: string } = {},
+) =>
+  run(() =>
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: AUDIO_REPORT_MESSAGE, audible },
+        origin: from.origin ?? window.location.origin,
+        source: from.source === undefined ? frameOf(title)!.contentWindow : from.source,
+      }),
+    ),
+  );
+const muteMessage = (muted: boolean) =>
+  [{ type: AUDIO_MUTE_MESSAGE, muted }, window.location.origin] as const;
+
 afterEach(async () => {
   await unmountAll();
+  vi.restoreAllMocks();
   setActiveStrings(zh);
   // The current Agent is remembered per browser: a switch in one scenario must not open the next.
   localStorage.clear();
@@ -262,6 +313,30 @@ it("leaves installed workbenches out of Apps until this window opens them", asyn
   await run(() => router.navigate("/chat/second"));
   expect(group()).toBeNull();
   expect(server.writes().filter((request) => request.path.endsWith("/sidebar"))).toEqual([]);
+});
+
+it("marks an app's row with its App Center tile and drawing: the default app icon for an app with none", async () => {
+  await open([workbench("board")], { at: "/apps" });
+  await until(
+    () => document.querySelector(`li[data-app="${key("board")}"] [data-app-tile]`) !== null,
+  );
+  const tile = document.querySelector<HTMLElement>(
+    `li[data-app="${key("board")}"] [data-app-tile]`,
+  )!;
+  await launch(key("board"));
+  await until(() => row(key("board")) !== null);
+  const mark = row(key("board"))!.querySelector<HTMLElement>("[data-app-favicon]")!;
+  // The drawing's main shape, its first layer.
+  const body = (el: Element) => el.querySelector("[data-app-art] path")?.getAttribute("d");
+
+  expect(mark.dataset.appId).toBe(tile.dataset.appId);
+  expect(mark.dataset.appHue).toBe(tile.dataset.appHue);
+  expect(mark.style.background).toBe(tile.style.background);
+  // A third party's app with no icon of its own wears the default app icon, never a letter: the
+  // tile draws its artwork, the row's small disc the same artwork's round-mark form.
+  expect(body(tile)).toBe(DEFAULT_APP_ART.layers[0]!.d);
+  expect(body(mark)).toBe(appArtLayers(DEFAULT_APP_ART, true)[0]!.d);
+  expect(mark.textContent).toBe("");
 });
 
 it("opens an app's window over the conversation, lit while in front, and Close returns there", async () => {
@@ -289,19 +364,45 @@ it("lights the App Center only while its grid shows, never beside the open app's
   expect(litNav()).toEqual([]);
   expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
 
-  await pageAction("Board", en.appCenter.windowMinimize);
+  await back(router);
   await run(() => router.navigate("/apps"));
   expect(litNav()).toEqual([en.appCenter.title]);
   expect(rows()).toEqual([running("Board")]);
 });
 
-it("minimizes to the conversation with the app running, and its row brings back the same frame", async () => {
+it("shows no hover hint over a title already on screen: an app's row, its tile, the App Center's row; icon-only controls keep theirs", async () => {
+  const { router } = await open([workbench("board")], { nav: true, at: "/apps" });
+  const tile = () => document.querySelector<HTMLElement>(`li[data-app="${key("board")}"] > button`);
+  const appCenterRow = () =>
+    document.querySelector<HTMLElement>('aside[aria-label="Nav"] a[href="/apps"]');
+  await until(() => tile() !== null && appCenterRow() !== null);
+  expect(await hoverHint(tile()!)).toBeNull();
+  expect(await hoverHint(appCenterRow()!)).toBeNull();
+
+  await launch(key("board"));
+  await until(() => row(key("board")) !== null);
+  expect(await hoverHint(row(key("board"))!)).toBeNull();
+  // The accessible name still says what the title leaves out.
+  expect(row(key("board"))!.getAttribute("aria-label")).toBe(running("Board"));
+  expect(await hoverHint(closeOf(key("board")))).toBe(en.common.close);
+  expect(
+    await hoverHint(document.querySelector(`button[aria-label="${en.sidebarApps.search}"]`)!),
+  ).toBe(en.sidebarApps.search);
+
+  // Back on the grid, the running app's tile has no hint either.
+  await back(router);
+  await run(() => router.navigate("/apps"));
+  await until(() => tile() !== null);
+  expect(await hoverHint(tile()!)).toBeNull();
+});
+
+it("leaving the window for the conversation keeps the app running, and its row brings back the same frame", async () => {
   const { router } = await open([workbench("board")]);
   await launch(key("board"));
   await until(() => frameOf("Board") !== null);
   const frame = frameOf("Board")!;
 
-  await pageAction("Board", en.appCenter.windowMinimize);
+  await back(router);
   expect(whereIs(router)).toBe(HERE);
   expect(frame.isConnected).toBe(true);
   expect(reachable(frame)).toBe(false);
@@ -312,17 +413,17 @@ it("minimizes to the conversation with the app running, and its row brings back 
   expect(reachable(frame)).toBe(true);
 });
 
-it("minimizes a restored workspace window back to its remaining conversation", async () => {
+it("leaves a restored workspace window back to its remaining conversation", async () => {
   const { router } = await open([workbench("board")]);
   await launch(key("board"));
   await until(() => frameOf("Board") !== null);
   const frame = frameOf("Board");
-  await pageAction("Board", en.appCenter.windowMinimize);
-  await pageAction("Board", en.pageWorkspace.restore);
-  await pageAction("Board", en.appCenter.windowMinimize);
+  await back(router);
+  await click(row(key("board"))!);
+  await back(router);
   expect(whereIs(router)).toBe(HERE);
   expect(frame?.isConnected).toBe(true);
-  await pageAction("Board", en.pageWorkspace.restore);
+  await click(row(key("board"))!);
   await pageAction("Board", en.common.close);
   expect(whereIs(router)).toBe(HERE);
   expect(frame?.isConnected).toBe(false);
@@ -357,24 +458,59 @@ it("keeps the open app when changing Agents and leaves the next Agent's unopened
   const { router } = await open([workbench("board")], { second: [workbench("notes")] });
   await launch(key("board"));
   await until(() => frameOf("Board") !== null);
-  await pageAction("Board", en.appCenter.windowMinimize);
+  await back(router);
 
   await run(() => router.navigate("/chat/second"));
   await until(() => rows().includes(running("Board", "Helper")));
   expect(rows()).toEqual([running("Board", "Helper")]);
   await openMenu(key("board"));
-  expect(menuLabels()).toEqual([
-    en.pageWorkspace.restore,
-    en.pageWorkspace.separate,
-    en.appCenter.windowFullScreen,
+  // Out of sight, the row's menu still holds full screen and reload; the row brings it back.
+  expect(menuLabels()).toEqual([en.sidebarApps.fullScreen, en.sidebarApps.reload]);
+});
+
+it("offers full screen and reload alone in the row's menu and on a right-click, and closes from its ×", async () => {
+  const { router } = await open([workbench("board")]);
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  const item = row(key("board"))!.closest("li")!;
+  const controls = [...item.querySelectorAll("button")].slice(1);
+  // The close button is the row's last control, after the "more" button the hover reveals.
+  expect(controls.map((b) => b.getAttribute("aria-label"))).toEqual([
+    en.chat.moreActions,
     en.common.close,
-    // The pane draws nothing above the app, so the row's menu manages the workbench too.
-    en.workbenches.reload,
-    en.workbenches.historyAction,
-    en.workbenches.exportWorkbench,
-    en.sidebarApps.viewInSettings,
-    en.workbenches.removeWorkbench,
   ]);
+  // A tab has nothing to minimize: leaving its window for another page keeps the app running.
+  const expected = [en.sidebarApps.fullScreen, en.sidebarApps.reload];
+  await openMenu(key("board"));
+  expect(menuLabels()).toEqual(expected);
+  await pressEscape();
+  await run(() =>
+    row(key("board"))!.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+    ),
+  );
+  expect(menuLabels()).toEqual(expected);
+  await pressEscape();
+
+  await click(controls[1]!);
+  expect(whereIs(router)).toBe(HERE);
+  expect(windowOf("Board")).toBeNull();
+  expect(group()).toBeNull();
+});
+
+it("reloads the app from its row's menu: the same window loads its page afresh", async () => {
+  await open([workbench("board")]);
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  const frame = frameOf("Board")!;
+  const src = frame.getAttribute("src");
+
+  await pageAction("Board", en.sidebarApps.reload);
+  await until(() => frameOf("Board") !== null && frameOf("Board") !== frame);
+  expect(frame.isConnected).toBe(false);
+  expect(frameOf("Board")!.getAttribute("src")).toBe(src);
+  expect(reachable(frameOf("Board")!)).toBe(true);
+  expect(rows()).toEqual([`${running("Board")} (lit)`]);
 });
 
 it("keeps remote and local pages with the same Agent and workbench ID distinct", async () => {
@@ -390,13 +526,12 @@ it("keeps remote and local pages with the same Agent and workbench ID distinct",
   expect(frameOf("Board")!.getAttribute("src")).toContain("/server/m1/");
   expect(row(remote)?.textContent).toContain("Board [SSH: box]");
   expect(row(remote)?.getAttribute("aria-label")).toContain("Board [SSH: box]");
-  await pageAction("Board [SSH: box]", en.appCenter.windowMinimize);
+  await back(router);
   await launch(key("board"));
   await until(() => row(key("board")) !== null);
   await click(button("Switch"));
   expect(rows()).toHaveLength(2);
-  await openMenu(remote);
-  await click(menuItem(en.common.close));
+  await click(closeOf(remote));
   expect(row(remote)).toBeNull();
   expect(row(key("board"))).not.toBeNull();
   expect(server.writes().filter((request) => request.path.endsWith("/sidebar"))).toEqual([]);
@@ -414,7 +549,7 @@ it("keeps an app hidden from the App Center running through a visit there, and e
   ] as const) {
     await launch(key(id));
     await until(() => frameOf(title) !== null);
-    await pageAction(title, en.appCenter.windowMinimize);
+    await back(router);
   }
   const desk = frameOf("Desk")!;
 
@@ -459,15 +594,13 @@ it("lists each opened native app once in Apps and restores its last address", as
   await run(() => router.navigate("/plugins?tab=installed"));
   const app = "system_agent/plugins";
   expect(group()?.querySelectorAll(`[data-app-row="${app}"]`)).toHaveLength(1);
-  await openMenu(app);
-  await click(menuItem(en.appCenter.windowMinimize));
+  // Leaving its page for the App Center keeps the app in Apps, no longer the current one.
+  await run(() => router.navigate("/apps"));
   expect(whereIs(router)).not.toContain("/plugins");
   expect(row(app)?.getAttribute("aria-current")).toBeNull();
-  await openMenu(app);
-  await click(menuItem(en.pageWorkspace.restore));
+  await click(row(app)!);
   expect(whereIs(router)).toBe("/plugins?tab=installed");
-  await openMenu(app);
-  await click(menuItem(en.common.close));
+  await click(closeOf(app));
   expect(row(app)).toBeNull();
   await run(() => router.navigate("/apps"));
   expect(document.querySelector(`li[data-app="${app}"]`)).not.toBeNull();
@@ -560,4 +693,58 @@ it("brings the tab forward when an app is dropped on the conversation it is alre
   await click(button("Drop on its conversation"));
   expect(isTabShown(tab)).toBe(true);
   detachDockPage(tab);
+});
+
+it("wears a speaker on an app's row while its page sounds; a click mutes it, tells the page and keeps it for the account", async () => {
+  const { server } = await open([workbench("board")], { prefs: {} });
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  const told = vi.spyOn(frameOf("Board")!.contentWindow!, "postMessage");
+  await sounds("Board", false);
+  expect(speakerOf(key("board"))).toBeNull();
+  expect(told).toHaveBeenLastCalledWith(...muteMessage(false));
+
+  await sounds("Board", true);
+  expect(speakerOf(key("board"))!.dataset.audio).toBe("playing");
+  expect(speakerOf(key("board"))!.getAttribute("aria-label")).toBe(en.appAudio.mute);
+  await click(speakerOf(key("board"))!);
+  expect(speakerOf(key("board"))!.dataset.audio).toBe("muted");
+  expect(speakerOf(key("board"))!.getAttribute("aria-label")).toBe(en.appAudio.unmute);
+  expect(told).toHaveBeenLastCalledWith(...muteMessage(true));
+  await until(() => server.writes("/api/me/prefs").length === 1);
+  expect(server.writes("/api/me/prefs")[0]!.body).toEqual({
+    mutedApps: { [PROJECT_ID]: [key("board")] },
+  });
+
+  // Silent, it stays muted, and says so.
+  await sounds("Board", false);
+  expect(speakerOf(key("board"))!.dataset.audio).toBe("muted");
+  await click(speakerOf(key("board"))!);
+  expect(speakerOf(key("board"))).toBeNull();
+  expect(told).toHaveBeenLastCalledWith(...muteMessage(false));
+  await until(() => server.writes("/api/me/prefs").length === 2);
+  expect(server.writes("/api/me/prefs")[1]!.body).toEqual({ mutedApps: {} });
+});
+
+it("reads a muted app back after a reload: its row shows the crossed speaker and its page is told at once", async () => {
+  await open([workbench("board")], {
+    prefs: { mutedApps: { [PROJECT_ID]: [key("board")], other: ["helper/notes"] } },
+  });
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  await until(() => speakerOf(key("board"))?.dataset.audio === "muted");
+  const told = vi.spyOn(frameOf("Board")!.contentWindow!, "postMessage");
+  await sounds("Board", false);
+  expect(told).toHaveBeenLastCalledWith(...muteMessage(true));
+});
+
+it("shows no speaker for a report from anything but the app's own frame, or from another origin", async () => {
+  await open([workbench("board")], { prefs: {} });
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  await sounds("Board", true, { source: window });
+  await sounds("Board", true, { origin: "http://elsewhere.invalid" });
+  expect(speakerOf(key("board"))).toBeNull();
+  await sounds("Board", true);
+  expect(speakerOf(key("board"))!.dataset.audio).toBe("playing");
 });

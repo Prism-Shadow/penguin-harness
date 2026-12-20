@@ -14,12 +14,15 @@
  * would be a same-origin XSS with full API access.
  */
 import { Hono } from "hono";
-import type { PreviewTokenPayload, PreviewTokenSigner } from "../../services/preview-token.js";
+import type {
+  PreviewTokenPayload,
+  PreviewTokenSigner,
+} from "@prismshadow/penguin-library-platform/preview-token";
 import {
   hostOnly,
   requestAuthority,
   createPreviewTokenSigner,
-} from "../../services/preview-token.js";
+} from "@prismshadow/penguin-library-platform/preview-token";
 import { Interface, Bind, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";

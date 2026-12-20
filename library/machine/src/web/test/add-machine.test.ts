@@ -25,7 +25,7 @@ import type {
   MachineInfo,
   MachinesResponse,
   SshHostSummary,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-machine/contract";
 import {
   AddMachineBody,
   AddMachineFooter,

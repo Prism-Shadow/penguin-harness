@@ -43,7 +43,7 @@ import type {
   QQTestResponse,
 } from "../src/api/types.js";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
-import type { RuntimeSession } from "../src/runtime/session-manager.js";
+import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import {
   MESSAGING_APPROVAL_NOTICE,
   MESSAGING_TEST_MESSAGE,

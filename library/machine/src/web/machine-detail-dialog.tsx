@@ -38,23 +38,25 @@
  * `MachineDetailBody` is a pure function of its props. The dialog around it adds the one read the
  * machines list does not carry: the host block (the list is the ssh config's aliases only).
  */
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
-import type { MachineInfo, MachineJob, SshHostResponse } from "@prismshadow/penguin-server/api";
+import type {
+  MachineInfo,
+  MachineJob,
+  SshHostResponse,
+} from "@prismshadow/penguin-library-machine/contract";
 import type { ToldFailure } from "@prismshadow/penguin-ui";
 import {
   Button,
-  Chevron,
   CopyButton,
   Dot,
   FailureText,
   GlyphIcon,
   ICONS,
-  ICON_GAP,
   ICON_SIZE,
   KeyValue,
   KeyValueRow,
-  LogView,
+  LogFold as LogFoldView,
   MachineStatusPill,
   MachineToolbar as MachineToolbarView,
   Modal,
@@ -64,6 +66,7 @@ import {
   RetryStatus,
   RuledSection,
   Spinner,
+  StepLine,
 } from "@prismshadow/penguin-ui";
 import {
   api,
@@ -96,7 +99,6 @@ import {
   type Fact,
   type JobStep,
   type MachineChip,
-  type StepState,
   type ToolbarItem,
   type ToolbarVerb,
 } from "./machine-detail-view";
@@ -288,88 +290,30 @@ function FactRow({
   );
 }
 
-/** Each step's mark, drawn in a box of one size so the names line up whatever the mark. */
-function StepMark({ step }: { step: JobStep }) {
-  switch (step.state) {
-    case "done":
-      return <GlyphIcon d={ICONS.check} size={ICON_SIZE.rowLead} className="text-fg-subtle" />;
-    case "current":
-      return <Spinner size="sm" tone="success" label={step.name} />;
-    case "failed":
-      return <GlyphIcon d={ICONS.xCircle} size={ICON_SIZE.rowLead} className={toneInk.danger} />;
-    case "pending":
-      return <Dot tone="neutral" />;
-  }
-}
-
-/** The step's name in its ink: a failed step's words stay in the body ink — only its mark is red. */
-const STEP_INK: Record<StepState, string> = {
-  done: "text-fg-muted",
-  current: "text-fg",
-  failed: "text-fg",
-  pending: "text-fg-subtle",
-};
-
-/** The job's steps, one per line, each marked by where the job stands. */
+/** The job's steps, one per line, each marked by where the job stands (the shared step line). */
 export function JobSteps({ steps }: { steps: readonly JobStep[] }) {
   return (
-    <ol className="space-y-1.5 text-sm">
-      {steps.map((step) => (
-        <li
-          key={step.phase}
-          data-step={step.phase}
-          data-state={step.state}
-          aria-current={step.state === "current" ? "step" : undefined}
-          className="flex items-center gap-2"
-        >
-          <span
-            style={{ width: ICON_SIZE.rowLead, height: ICON_SIZE.rowLead }}
-            className="inline-flex shrink-0 items-center justify-center"
-          >
-            <StepMark step={step} />
-          </span>
-          <span className={STEP_INK[step.state]}>{step.name}</span>
-        </li>
-      ))}
-    </ol>
+    <StepLine
+      steps={steps.map((step) => ({ key: step.phase, name: step.name, state: step.state }))}
+    />
   );
 }
 
 /**
- * The job's log behind a fold: a row naming itself with the app's collapse chevron, over a panel
- * that stays in the DOM and is `hidden` while closed (the WAI-ARIA disclosure pattern). Open from
- * the start while the job runs; closed or opened, it stays so while the dialog is open.
+ * The job's log behind the shared fold: open from the start while the job runs; closed or
+ * opened, it stays so while the dialog is open.
  */
 export function LogFold({ job }: { job: MachineJob }) {
-  const [open, setOpen] = useState(() => job.running);
-  const panelId = useId();
   return (
-    <div className="mt-3 border-t border-line pt-2">
-      <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => setOpen((was) => !was)}
-          className={`flex items-center ${ICON_GAP.tight} rounded-sm text-xs font-semibold text-fg-muted transition-colors duration-150 hover:text-fg`}
-        >
-          <Chevron open={open} size={ICON_SIZE.chevronDense} />
-          {S.machines.detail.showLog}
-        </button>
-        {/* The whole log, as a code block copies its code: the button the code block wears. */}
-        {open && (
-          <CopyButton size="sm" text={job.log.join("\n")} label={S.machines.detail.copyLog} />
-        )}
-      </div>
-      <div id={panelId} hidden={!open} className="pt-3">
-        <LogView
-          lines={job.log}
-          highlightLast={job.running}
-          maxHeight="sm"
-          label={S.machines.detail.logLabel}
-        />
-      </div>
-    </div>
+    <LogFoldView
+      className="mt-3 border-t border-line pt-2"
+      lines={job.log}
+      running={job.running}
+      defaultOpen={job.running}
+      toggleLabel={S.machines.detail.showLog}
+      copyLabel={S.machines.detail.copyLog}
+      logLabel={S.machines.detail.logLabel}
+    />
   );
 }
 

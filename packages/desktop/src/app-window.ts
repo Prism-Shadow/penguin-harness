@@ -12,7 +12,7 @@
  * signs back in.
  */
 import type { BrowserWindowConstructorOptions } from "electron";
-import type { DesktopOpenWindowMessage } from "@prismshadow/penguin-server/api";
+import type { DesktopOpenWindowMessage } from "@prismshadow/penguin-library-setting/types";
 import { APP_WINDOW_OPTIONS } from "./util.js";
 
 /** Whether a frame off the port is the request to open a window. */

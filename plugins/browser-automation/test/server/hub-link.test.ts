@@ -38,10 +38,11 @@ import { hubUpgrade } from "../../src/server/hub-ws.js";
 import { builtinBrowserRoutes } from "../../src/server/routes.js";
 import { BuiltinBrowser } from "../../src/server/service.js";
 import { handleError } from "./host.js";
-import { FakeShell, evaluated, expressionOf, tab } from "./fake-shell.js";
+import { FakeShell, evaluated, expressionOf, tab, worldAnswer } from "./fake-shell.js";
 
 const FAST = {
-  settleMs: 0,
+  quietMs: 0,
+  inputPace: 0,
   reloadWaitMs: 200,
   loadWaitMs: 500,
   openClaimMs: 1_000,
@@ -116,6 +117,8 @@ class FakeHub {
       case "ping":
         return reply(true, {});
       case "cdp": {
+        const world = worldAnswer(command.method);
+        if (world !== undefined) return reply(true, world);
         const expression = expressionOf(command.params);
         if (expression.includes("return document.readyState;")) {
           return reply(true, evaluated("complete"));

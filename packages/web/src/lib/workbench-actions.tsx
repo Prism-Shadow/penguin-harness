@@ -73,7 +73,7 @@ export function useWorkbenchActions(
       setBusy(false);
     }
   };
-  /** The shared archive download (archive-download.ts); a failure surfaces as a toast. */
+  /** The shared archive download (archive-download.ts); its progress and any failure show in the download panel. */
   const exportWorkbench = async (workbench: WorkbenchRef) => {
     if (!projectId) return;
     try {
@@ -257,7 +257,7 @@ export function useWorkbenchPaletteActions(
   running: boolean,
 ) {
   const { actions, modals } = useWorkbenchActions(scope);
-  // Removal stays with the app's row and the Agent's settings: the palette lists no destructive command.
+  // Removal stays with the Agent's settings: the palette lists no destructive command.
   const rows = (workbench === null ? [] : actions(workbench, running)).filter(
     (action) => action.danger !== true,
   );

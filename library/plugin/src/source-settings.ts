@@ -51,9 +51,9 @@ export function npmRegistryOf(value: unknown): string | undefined {
             title: "npm registry",
             titleZh: "npm registry",
             description:
-              "Where npm fetches plugin packages and their dependencies from. The official registry is the default; a mirror helps where it is unreachable or slow. A change applies to the next install.",
+              "The primary registry for plugin packages and dependencies. Leave npm on its default to use the fallback mirrors below, or choose npmmirror as the primary registry.",
             descriptionZh:
-              "npm 从哪里拉取插件包及其依赖。官方 registry 是默认值；在不可达或缓慢的环境里镜像有帮助。改动对下一次安装生效。",
+              "获取插件及其依赖时首选的 npm registry。默认优先使用官方源，连接失败时可使用下方的备用镜像。也可以直接选择 npmmirror 作为首选源。",
             // Written out, not spread from a constant: a contribution is data the host reads
             // without running the package.
             options: [

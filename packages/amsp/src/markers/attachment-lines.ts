@@ -8,11 +8,12 @@
  * message, so a second leading block would break that chain — an attachment is a trailing
  * footnote to the message, not a new frame around it.
  *
- * Two producers write them, for the same reason (the bytes cannot travel in the message
- * itself, so the message carries their path instead):
- *   - `[attached image: <path|URL>]` — core, when the session model has no image input: the
- *     input images are written to the session scratchpad and the model reads them by path via
- *     read_file (see internal/session-support.ts);
+ * Two producers write them, for the same reason (the bytes do not stay in the message itself,
+ * so the message carries their path instead):
+ *   - `[attached image: <path|URL>]` — core, for every input image: it is written to the
+ *     session scratchpad, so the Agent can find it again by path; a model without image input
+ *     reads it via read_file, and a model with it also gets the image record, as a
+ *     `penguin-file:` reference to the same file (see internal/session-support.ts);
  *   - `[attached file: <path>]` — the server, for the composer's file attachments: the upload
  *     lands in the session scratchpad and the model opens it with its ordinary file tools
  *     (see services/task-attachments.ts).
@@ -27,7 +28,7 @@ export const ATTACHED_IMAGE_PREFIX = "[attached image: ";
 /** Line prefix of a file attachment (same purpose as ATTACHED_IMAGE_PREFIX). */
 export const ATTACHED_FILE_PREFIX = "[attached file: ";
 
-/** The line naming one input image by absolute path (image-less model) or by http(s) URL (referenced as-is). */
+/** The line naming one input image by absolute path (written to the scratchpad) or by http(s) URL (referenced as-is). */
 export function attachedImageLine(target: string): string {
   return `${ATTACHED_IMAGE_PREFIX}${target}]`;
 }

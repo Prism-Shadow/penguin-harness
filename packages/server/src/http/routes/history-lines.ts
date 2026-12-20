@@ -18,7 +18,7 @@ import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import { historyLinesRoutes } from "@prismshadow/penguin-library-trace/routes";
-import type { Sessions } from "../../runtime/session-manager.js";
+import type { Sessions } from "@prismshadow/penguin-library-platform/session-manager";
 import type { Channels, Log } from "../../hmr/capabilities.js";
 
 @Component({

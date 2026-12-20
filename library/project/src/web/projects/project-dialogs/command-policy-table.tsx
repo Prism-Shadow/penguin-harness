@@ -16,7 +16,7 @@
  * page turn moves no column.
  */
 import type { ReactNode } from "react";
-import type { CommandPolicyRuleDto } from "@prismshadow/penguin-server/api";
+import type { CommandPolicyRuleDto } from "@prismshadow/penguin-library-machine/contract";
 import {
   Badge,
   GlyphIcon,

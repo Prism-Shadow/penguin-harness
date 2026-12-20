@@ -22,7 +22,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { HttpError } from "@prismshadow/penguin-library-http";
 import { blobOid, isGitName, treeId, type SourceFile } from "./repo.js";
-import { agentDir, readPluginIcon } from "@prismshadow/penguin-core";
+import { readPluginIcon } from "@prismshadow/penguin-core";
 
 export const STATE_FILE = "state.json";
 export const UI_DIR = "ui";

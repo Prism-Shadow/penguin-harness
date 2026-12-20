@@ -1,7 +1,7 @@
 ---
 name: multimodal-tools
-description: Use the Project's models with the Penguin CLI to write text, read an image, search the web, fetch a page, generate an image, a video or speech, or transcribe a recording. Return the files and sources the tool produced.
-version: 2026.11.19.4
+description: "Search the web and read web pages with the Project's models: `penguin tools search '<query>' --json`, then `penguin tools fetch '<url>' --json` on the best results. Use it before answering from memory whenever the answer depends on the web: anything recent or past your training data (news, prices, release versions, docs, APIs), checking a fact, finding sources or comparing options, or reading a URL the user gave. Cite the sources it returns. The same `penguin tools` also writes text, reads an image, generates images and video (also from reference images) and speech, and transcribes recordings. Reading the web needs no browser: browser-automation is for operating a site."
+version: 2026.12.11.2
 ---
 
 # Project multimodal tools
@@ -23,18 +23,30 @@ Pass the person's text as data: one argument in your process API's argument list
 | Search the web | `penguin tools search 'research question' --count 5 --json` |
 | Fetch a page | `penguin tools fetch 'https://example.org/article' --json` |
 | Generate an image | `penguin tools t2i 'a penguin reading under a desk lamp' --aspect-ratio 1:1 --out ./images --json` |
+| Generate from reference images | `penguin tools t2i 'the same penguin, now on skis' --ref ./penguin.png --out ./images --json` |
 | Generate a video | `penguin tools t2v 'a kite lifting off a beach' --duration 6 --out ./video --json` |
+| Generate a video from a reference image | `penguin tools t2v 'this penguin waddling to the sea' --ref ./penguin.png --out ./video --json` |
 | Synthesize speech | `penguin tools t2s 'Welcome to the workshop.' --out ./audio --json` |
 | Transcribe a recording | `penguin tools s2t --audio ./interview.wav --json` |
 
-A local file goes in only through `--image` or `--audio`, and generated files come back into `--out` (the current directory when you leave it out); the command names each saved path on stderr and never overwrites a file. The run belongs to your Session, which the CLI reads from the environment.
+A local file goes in only through `--image`, `--audio` or `--ref`, and generated files come back into `--out` (the current directory when you leave it out); the command names each saved path on stderr and never overwrites a file. The run belongs to your Session, which the CLI reads from the environment.
+
+When the person wants an image or a video based on others ("like this one", "keep this character", "change the background of this photo", "make this picture move"), give each to `t2i` or `t2v` with `--ref <file>` or `--ref-url <https URL>`: up to 8, PNG, JPEG, GIF or WebP, files first, each in the order given. An image the person sent is named in their message by an `[attached image: <path>]` line: pass that path. If the command answers that the model does not take reference images, tell the person what it said and offer to generate from the prompt alone; never drop the references without saying so.
 
 What a run generates is also kept with your Session: the Web App lists and downloads it from the Session's files. Image Studio starts a Session for each brief and shows the images that Session's runs generated, so when it asks for an image, run `penguin tools t2i '<brief>' --aspect-ratio <ratio> --out image-studio --json` in that Session.
 
 A run waits for its result. A long one (a video, often) goes on in the Session after a few minutes and prints its run id; `--detach` returns that id at once. Check it with `penguin tools status <id> --json`, save its files with `penguin tools status <id> --out <dir>` once it is completed, and stop it with `penguin tools cancel <id>`. Reuse the id rather than starting the same request again.
 
+## Look something up on the web
+
+When the answer depends on the web, look it up before you answer, even when you think you know it:
+
+1. **Search**: `penguin tools search '<query>' --count 5 --json`, with the names, versions and dates that matter in the query.
+2. **Read**: `penguin tools fetch '<url>' --json` on the one to three results that best answer the question, official and primary sources first. A result's snippet is a lead, not the page. A URL the person gave is fetched directly, without a search.
+3. **Cite**: answer from what the pages say, with the URLs behind each claim. When the sources disagree, are out of date or say nothing, say so rather than filling the gap from memory.
+
 ## Return what the tool produced
 
-For search and fetch, read the returned `sources` and cite the URLs that support the answer. For a transcript, use the returned text. For an image, a video or speech, report a run only when its status is `completed` and a saved file exists and is not empty; give its path. A prompt, a file name you made up, the model's prose about an image or an earlier Session's file is not a result.
+For search and fetch, cite the returned `sources` as above. For a transcript, use the returned text. For an image, a video or speech, report a run only when its status is `completed` and a saved file exists and is not empty; give its path. A prompt, a file name you made up, the model's prose about an image or an earlier Session's file is not a result.
 
 If the provider refuses the request, returns nothing, or the run fails or is cancelled, say so with the reason the command printed. Never switch to another model, reuse an old file or report a success that did not happen.

@@ -1,7 +1,7 @@
 import type {
   AgentPluginsInstallResponse,
   PluginLibraryResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
 import type { ServerClient } from "@prismshadow/penguin-server/cli";
 
 const builtins = new Set([

@@ -15,7 +15,7 @@
  */
 import { useState } from "react";
 import { NavLink, useNavigate } from "react-router";
-import type { OrgChannelItem } from "@prismshadow/penguin-server/api";
+import type { OrgChannelItem } from "@prismshadow/penguin-library-organization/types";
 import {
   Pill,
   Button,

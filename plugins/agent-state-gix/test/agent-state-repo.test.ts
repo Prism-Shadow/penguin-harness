@@ -1,12 +1,11 @@
 /**
- * Runs the server's complete AgentStateRepo behavioral scenario suite against BOTH
+ * Runs the workbench's complete AgentStateRepo behavioral scenario suite against BOTH
  * `gixGitEngine` (gitoxide) and `gitclGitEngine` (pure-plumbing host Git CLI).
  */
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { GitEngine } from "@prismshadow/penguin-core/plugin";
-import { gitclGitEngine } from "@penguinharness/agent-state-gitcl";
+import { gitclGitEngine, probeGit } from "@penguinharness/agent-state-gitcl";
 import { tryLoadNative } from "../src/binary.js";
 import { gixGitEngine } from "../src/git-engine.js";
 
@@ -38,16 +37,21 @@ if (native !== null) {
     { afterEach, beforeEach, describe, expect, it },
     { label: gix.name, engine: () => gix },
   );
+} else {
+  describe.skip("the Agent State repository with gitoxide: native addon unavailable", () => {
+    it("runs where this host has the gitoxide addon", () => {});
+  });
 }
 
-const gitVer = /^git version (\S+)/.exec(
-  spawnSync("git", ["version"], { encoding: "utf8", windowsHide: true }).stdout ?? "",
-)?.[1];
-
-if (gitVer !== undefined) {
-  const gitcl = gitclGitEngine({ program: "git" }, gitVer);
+const foundGit = await probeGit();
+if (foundGit !== null) {
+  const gitcl = gitclGitEngine(foundGit.git, foundGit.version);
   agentStateRepoScenarios(
     { afterEach, beforeEach, describe, expect, it },
     { label: gitcl.name, engine: () => gitcl },
   );
+} else {
+  describe.skip("the Agent State repository with Git CLI: no git >= 2.32 on this host", () => {
+    it("runs where this host has git >= 2.32", () => {});
+  });
 }

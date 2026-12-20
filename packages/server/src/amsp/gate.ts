@@ -24,7 +24,7 @@ import { bearerToken } from "@prismshadow/penguin-library-auth/middleware";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { AgentApi, AgentApiRow } from "@prismshadow/penguin-library-agent-api/agent-api";
-import type { AgentConfig } from "../mechanisms/agents.js";
+import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { hashAgentApiKey } from "./keys.js";

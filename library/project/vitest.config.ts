@@ -1,11 +1,8 @@
-import { configDefaults, defineConfig } from "vitest/config";
+import { libraryAlias, libraryVitestConfig } from "../../vitest.shared.js";
 
-// The web half's tests run in the web app's suite (packages/web/vitest.config.ts includes
-// library/*/src/web/test and owns the app's test aliases); this package's own run covers the
-// tests in test/ and skips the web half.
-export default defineConfig({
-  test: {
-    environment: "node",
-    exclude: [...configDefaults.exclude, "src/web/**"],
-  },
+// standalone-app.ts wires observability without adding a cycle from project to observability;
+// aliasing http keeps HttpError on one module graph across project and observability sources.
+export default libraryVitestConfig({
+  setupFiles: ["./test/setup/library-host.ts"],
+  aliases: [libraryAlias("http"), libraryAlias("observability")],
 });

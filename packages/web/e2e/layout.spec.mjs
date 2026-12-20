@@ -5,10 +5,10 @@
  *   it used to blow out the card under English copy);
  * - the draft state doesn't show the context-usage ring (no session yet); it shows normally
  *   once inside a session;
- * - the start page's version line (version, build date, update hint) sits under the slogan at
- *   the name's left edge at every width, in both languages, and is one line wherever the counts
- *   sit beside the brand (it used to ride beside the name at some widths, drop under it at
- *   others, and break after "Last updated" or strand the hint on a line of its own);
+ * - the start page's version line (version and build date) sits under the slogan at the name's
+ *   left edge at every width, in both languages, and is one line wherever the counts sit beside
+ *   the brand (it used to ride beside the name at some widths, drop under it at others, and break
+ *   after "Last updated");
  * - the models page at 390x844 must not overflow horizontally, and text must not overlap
  *   (the group header's provider name used to get pushed out of the button box and overlap
  *   the group-level actions), and its model dialog opts every field out of browser autofill
@@ -283,7 +283,8 @@ test("layout: start page version line sits under the slogan at every width", asy
     },
   });
   expect(put.ok(), "put models").toBeTruthy();
-  // A release build's stamped date and a newer release waiting: the line at its longest.
+  // A release build's stamped date: the line at its longest. A newer release waiting no longer
+  // adds to it — the update button beside the account is where that shows.
   await page.route(`${BASE}/api/version`, async (route) => {
     const res = await route.fetch();
     await route.fulfill({
@@ -311,7 +312,7 @@ test("layout: start page version line sits under the slogan at every width", asy
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`${BASE}/chat/new`);
       const line = page.locator("p").filter({ hasText: /^v\d+\.\d+\.\d+ ·/ });
-      await line.getByRole("button", { name: /99\.0\.0/ }).waitFor();
+      await line.waitFor();
       const g = await line.evaluate((p) => {
         const name = document.querySelector("h1").getBoundingClientRect();
         const slogan = document.querySelector("h1").nextElementSibling.getBoundingClientRect();
@@ -769,7 +770,10 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     d390.clientWidth,
   );
   // Single line = ~33px (py-2 + one text line); a wrapped header would measure ~48px+.
-  const workHeader = page.locator("button[aria-expanded]").filter({ hasText: "Running" }).first();
+  const workHeader = page
+    .locator("[data-step-view]")
+    .filter({ has: page.getByRole("button", { name: "Allow", exact: true }) })
+    .locator("[data-group-header]");
   expect(
     await workHeader.evaluate((el) => el.clientHeight),
     "work-group header stays single-line @390",

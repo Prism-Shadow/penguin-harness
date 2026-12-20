@@ -85,6 +85,9 @@ export function createMainChatView(
           cacheRead: stream.model.stats.taskCacheRead,
           cacheWrite: stream.model.stats.taskCacheWrite,
           output: stream.model.stats.taskOutput,
+          ...(stream.model.stats.taskModalities !== undefined
+            ? { modalities: stream.model.stats.taskModalities }
+            : {}),
         },
         modelPricing,
       )
@@ -122,6 +125,7 @@ export function createMainChatView(
   const contextWindow = modelInfo?.contextWindow;
   // Assumed supported by default: only models explicitly marked vision=false show a blocking hint when adding images.
   const vision = modelInfo?.vision !== false;
+  const audio = modelInfo?.audio === true;
   const emptyChat =
     selected !== null && !stream.loading && !stream.error && stream.model.items.length === 0;
   // A refusal hand-off raises the composer's notice; its 「[详情]」 opens the refused request's
@@ -138,16 +142,15 @@ export function createMainChatView(
       status={stream.taskState}
       onSend={onSend}
       onSteer={onSteer}
-      // Count of steering messages already visible in the stream: the input area keeps its
-      // "queued" indicator up until this count increases (i.e. the steering message arrived).
-      steeringDeliveredCount={stream.model.items.filter((i) => i.kind === "user_steering").length}
+      // Steering not delivered yet: the queued tray above the input, fed by the stream
+      // controller so a row leaves in the same update that adds its delivered bubble.
       pendingSteering={stream.pendingSteering}
+      onInterruptSteering={onInterruptSteering}
       returnedSteering={stream.returnedSteering}
       onRecallSteering={onRecallSteering}
       onQueueFollowUp={onQueueFollowUp}
       onInterruptSend={onInterruptSend}
       onInterruptFollowUp={onInterruptFollowUp}
-      onInterruptSteering={onInterruptSteering}
       queuedFollowUps={stream.queuedFollowUps}
       pendingFollowUps={stream.pendingFollowUps}
       onRecallFollowUp={onRecallFollowUp}
@@ -179,6 +182,7 @@ export function createMainChatView(
       contextStale={stream.model.stats.contextStale}
       sessionId={selected.sessionId}
       vision={vision}
+      audio={audio}
       approvalMode={selected.approvalMode}
       // An organization's Session is not offered always-ask: nobody is there to be asked.
       approvalModes={approvalModeChoices(selected.client, selected.approvalMode)}
@@ -245,6 +249,7 @@ export function createMainChatView(
     modelInfo,
     contextWindow,
     vision,
+    audio,
     emptyChat,
     input,
     headerActivity,

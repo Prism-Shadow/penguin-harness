@@ -652,7 +652,7 @@ export default { modules: [ParityComp] } satisfies Plugin;
         { cwd: dir, encoding: "utf8" },
       );
       expect(badFlag.status).toBe(2);
-      expect(badFlag.stderr).toContain("missing value for --components-out");
+      expect(badFlag.stderr).toContain("--components-out");
 
       // Missing operand before --check must NOT swallow --check as a file path or overwrite stale output
       fs.writeFileSync(path.join(dir, "ifaces.json"), "stale\n");

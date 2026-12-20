@@ -12,7 +12,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import fs from "node:fs/promises";
-import { isValidId } from "@prismshadow/penguin-core";
+import { formatTraceFileName, isValidId } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { bodyAt, decodeBodyRef } from "@prismshadow/penguin-core/interfaces";
 import type { AppEnv } from "@prismshadow/penguin-library-http";
@@ -170,7 +170,7 @@ export function agentTracesRoutes(deps: AgentTracesRouteDeps): Hono<AppEnv> {
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
     const index = positiveIntParam(c, "index");
     const bytes = await deps.traceService.readFileRaw(projectId, agentId, sessionId, index);
-    const fileName = `${sessionId}_${String(index).padStart(3, "0")}.jsonl`;
+    const fileName = formatTraceFileName(sessionId, index);
     return new Response(new Uint8Array(bytes), {
       headers: {
         "Content-Type": "application/x-ndjson",
@@ -255,7 +255,7 @@ async function serveHistory(
 export interface HistoryRouteDeps {
   sessions: Pick<SessionIndex, "findById">;
   access: Pick<TraceAccess, "requireProjectAccess">;
-  traces: Pick<Traces, "readHistoryWindow">;
+  traces: Pick<Traces, "readHistoryWindow"> & Partial<Pick<Traces, "sealInterruptedTasks">>;
   manager: SessionHistoryDeps["manager"];
   channels: SessionHistoryDeps["channels"];
   /** The windows sent lately, for a re-issued stream to continue (one per route group otherwise). */
@@ -287,6 +287,9 @@ export function historyRoutes(deps: HistoryRouteDeps): Hono<AppEnv> {
           c.var.user,
           deps.access,
         );
+        // A Task a process exit left open — the Session's or a child's — is closed before the
+        // first read after a restart, so the transcript shows how it ended.
+        await deps.traces.sealInterruptedTasks?.(row);
         const query = parseHistoryQuery((name) => c.req.query(name));
         await serveHistory(out, deps, windows, row, query, lastEventId, c.var.user.userId);
       } catch (err) {
