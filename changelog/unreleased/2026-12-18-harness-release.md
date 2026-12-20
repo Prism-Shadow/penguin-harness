@@ -1,9 +1,7 @@
-# Compose a Linux x64 Harness release
+# Compose a Linux x64 Harness release from existing packages
 
 [Chinese](2026-12-18-harness-release.zh.md)
 
-`scripts/pack-harness-release.mjs` combines a pinned runtime and a staged Harness directory into `manifest.tsv`. The manifest fixes the version and SHA-512 digest of each component. Repeating the build with identical inputs reuses the same archives. Conflicting outputs are rejected.
+Run `node scripts/pack-harness-release.mjs RELEASE.json INDEX.json OUT_DIR` to write `manifest.tsv`. The release selects exact package versions. The local index supplies the SHA-512 of each published archive. If a version has multiple digests, select one explicitly with `integrity`.
 
-The carried HMR selection (`lib/dist/hmr/harness.json`) is a separate asset. Changing the selected Web bundle alone no longer changes the Host digest. Changing a resident dependency still does.
-
-The release carries each library plugin once, from the server’s `dist/app-plugins/`. Use `--skip-app-plugins` when staging the plugin prefix and carried store for this layout. Other builds keep their existing defaults.
+The command neither reads an installation nor repacks files. Updating the Setting library changes its own entry without changing the Host pin. Repeating the same selection is safe; a different manifest cannot overwrite the first one.
