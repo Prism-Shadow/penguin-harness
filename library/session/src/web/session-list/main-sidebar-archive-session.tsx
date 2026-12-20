@@ -136,8 +136,9 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
   };
 
   const go = (to: string) => {
-    navigate(to);
+    const result = navigate(to);
     onNavigate?.();
+    return result;
   };
 
   /**

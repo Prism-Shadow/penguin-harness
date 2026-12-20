@@ -1,6 +1,15 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { noteSessionSeen, useDeferredAction } from "@prismshadow/penguin-web/internal";
+import {
+  createDeferredAction,
+  noteSessionSeen,
+  useDeferredAction,
+  type DeferredActionController,
+} from "@prismshadow/penguin-web/internal";
+import {
+  createSidebarActiveSessionStore,
+  type SidebarActiveSessionStore,
+} from "./active-session-store";
 import type { useMainSidebarApplyRegistryChange } from "./main-sidebar-apply-registry-change";
 
 /** Consecutive live main statements 132..133, called once in original hook order. */
@@ -9,25 +18,69 @@ export function useMainSidebarOpenSession(
 ) {
   const { setCurrentAgentId, modes, modeStates, currentMode, modeKey, currentProjectId, go } =
     scope;
-  const deferred = useDeferredAction();
-  const [pendingTarget, setPendingTarget] = useState<
-    { kind: "session"; id: string } | { kind: "nav"; path: string } | null
-  >(null);
+  const {
+    schedule: scheduleNav,
+    cancel: cancelNav,
+    isPending: navIsPending,
+  } = useDeferredAction();
+  const [pendingNavPath, setPendingNavPath] = useState<string | null>(null);
+  const pendingNavPathRef = useRef(pendingNavPath);
+  pendingNavPathRef.current = pendingNavPath;
 
-  const displayedActiveSessionId =
-    deferred.isPending && pendingTarget?.kind === "session"
-      ? pendingTarget.id
-      : scope.activeSessionId;
-  const displayedPendingNavPath =
-    deferred.isPending && pendingTarget?.kind === "nav" ? pendingTarget.path : null;
+  const activeSessionStoreRef = useRef<SidebarActiveSessionStore | null>(null);
+  if (activeSessionStoreRef.current === null) {
+    activeSessionStoreRef.current = createSidebarActiveSessionStore(scope.activeSessionId);
+  }
+  const activeSessionStore = activeSessionStoreRef.current;
+  const routeChangedEffective = activeSessionStore.syncRouteActive(scope.activeSessionId);
+  useLayoutEffect(() => {
+    if (routeChangedEffective) activeSessionStore.notify();
+  });
+
+  // Track the session navigation transition itself so the optimistic row highlight lasts until
+  // the route actually commits or the transition settles (e.g. refused by an unsaved-form guard),
+  // never dropping early on a fixed timer while a slow switch is still in flight.
+  const [sessionTransitionPending, startSessionTransition] = useTransition();
+  const sessionDeferredRef = useRef<DeferredActionController | null>(null);
+  if (sessionDeferredRef.current === null) {
+    sessionDeferredRef.current = createDeferredAction(startSessionTransition);
+  }
+  const pendingTokenRef = useRef<number | null>(null);
+  const wasTransitionPendingRef = useRef(false);
+  useEffect(() => {
+    const wasPending = wasTransitionPendingRef.current;
+    wasTransitionPendingRef.current = sessionTransitionPending;
+    if (
+      wasPending &&
+      !sessionTransitionPending &&
+      !sessionDeferredRef.current?.isScheduled() &&
+      pendingTokenRef.current !== null
+    ) {
+      activeSessionStore.clearPendingIfToken(pendingTokenRef.current);
+    }
+  }, [sessionTransitionPending, activeSessionStore]);
+  useEffect(
+    () => () => {
+      sessionDeferredRef.current?.cancel();
+    },
+    [],
+  );
+
+  const displayedActiveSessionId = activeSessionStore.getActiveId();
+  const displayedPendingNavPath = navIsPending ? pendingNavPath : null;
 
   const latestRef = useRef({ currentProjectId, setCurrentAgentId, go });
   latestRef.current = { currentProjectId, setCurrentAgentId, go };
 
   const openSession = useCallback(
     (s: SessionInfo) => {
-      setPendingTarget({ kind: "session", id: s.sessionId });
-      deferred.schedule(() => {
+      if (pendingNavPathRef.current !== null) {
+        cancelNav();
+        setPendingNavPath(null);
+      }
+      const token = activeSessionStore.setPending(s.sessionId);
+      pendingTokenRef.current = token;
+      sessionDeferredRef.current!.schedule(() => {
         const {
           currentProjectId: pid,
           setCurrentAgentId: setAgent,
@@ -37,20 +90,39 @@ export function useMainSidebarOpenSession(
         noteSessionSeen(pid, s.sessionId, s.lastActiveAt);
         // Cross-group click: the current Agent follows this Session's own Agent.
         setAgent(s.agentId);
-        goTo(`/chat/${s.sessionId}`);
+        const result: unknown = goTo(`/chat/${s.sessionId}`);
+        // If the router returned an async navigation promise (Data Router), keep the React
+        // transition pending until that promise settles so the highlight never drops early.
+        if (
+          result !== null &&
+          (typeof result === "object" || typeof result === "function") &&
+          "then" in result &&
+          typeof (result as PromiseLike<unknown>).then === "function"
+        ) {
+          startSessionTransition(async () => {
+            try {
+              await (result as PromiseLike<unknown>);
+            } catch {
+              // Navigation aborted/rejected; falling out of the transition clears pending highlight.
+            }
+          });
+        }
       });
     },
-    [deferred.schedule],
+    [activeSessionStore, cancelNav, startSessionTransition],
   );
 
   const openNavPath = useCallback(
     (to: string) => {
-      setPendingTarget({ kind: "nav", path: to });
-      deferred.schedule(() => {
+      sessionDeferredRef.current?.cancel();
+      pendingTokenRef.current = null;
+      activeSessionStore.setPending(null);
+      setPendingNavPath(to);
+      scheduleNav(() => {
         latestRef.current.go(to);
       });
     },
-    [deferred.schedule],
+    [activeSessionStore, scheduleNav],
   );
 
   /**
@@ -60,8 +132,11 @@ export function useMainSidebarOpenSession(
    */
   const switchMode = (key: string) => {
     if (key === modeKey) return;
-    deferred.cancel();
-    setPendingTarget(null);
+    sessionDeferredRef.current?.cancel();
+    pendingTokenRef.current = null;
+    activeSessionStore.setPending(null);
+    cancelNav();
+    setPendingNavPath(null);
     let to = currentMode < 0 ? null : modeStates[currentMode]!.select(false);
     const target = modes.findIndex((mode) => mode.key === key);
     if (target >= 0) to = modeStates[target]!.select(true);
@@ -69,6 +144,7 @@ export function useMainSidebarOpenSession(
   };
   return {
     ...scope,
+    activeSessionStore,
     displayedActiveSessionId,
     pendingNavPath: displayedPendingNavPath,
     openNavPath,
