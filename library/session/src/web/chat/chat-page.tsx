@@ -3,6 +3,7 @@ import { Skeleton } from "@prismshadow/penguin-kit";
 import {
   NoProjectState,
   publishPageAgent,
+  usePageWorkspace,
   usePaneFocus,
   useProject,
 } from "@prismshadow/penguin-web/internal";
@@ -14,6 +15,7 @@ import { VoiceScope } from "./voice/voice-scope";
 import { useSwapFade } from "./presence";
 import { renderMainChatBody } from "./body/main-chat-body";
 import { renderMainChatDialogs } from "./session/main-chat-dialogs";
+import { SessionUiStateProvider } from "./session-ui-state";
 
 /** Composition only: one controller, original guard, exact main render fragments. */
 export function ChatPage() {
@@ -59,6 +61,11 @@ function ChatPageBody({
   projectId: string;
   focused: boolean;
 }) {
+  const workspace = usePageWorkspace();
+  const uiScopeKey = workspace ? `${workspace.accountScope}:${workspace.scope}` : null;
+  const uiSessionId = controller.draft
+    ? null
+    : (controller.selected?.sessionId ?? controller.routeSessionId);
   const { pageAgentId, pageMachineId } = controller;
   const view = createMainChatView({
     ...controller,
@@ -66,27 +73,29 @@ function ChatPageBody({
     pageAgentId,
   });
   return (
-    // The chat column is the page: the kit's canvas (`bg-background`), so the transcript's
-    // sticky rows, painted in the same token, sit on it without a seam. Marked as the canvas
-    // surface, so the shell's wallpaper rules clear it and an image shows behind the page.
-    <div data-wallpaper-surface="canvas" className="flex h-full flex-col bg-background">
-      <div className="relative min-h-0 flex-1">
-        {/* The Chat window, the page's only one: its own stacking context, so a dock lifted to
-            fullscreen and its handles order among themselves. data-dock-host: the docks' edge
-            bands, drop preview and the bottom dock's height ratio all measure it
-            (dock-drag.tsx / dock-panel.tsx). */}
-        <div data-window="" data-dock-host className="absolute inset-0 isolate flex flex-col">
-          <VoiceScope
-            projectId={projectId}
-            server={pageMachineId}
-            sessionId={controller.draft ? undefined : controller.selected?.sessionId}
-            active={focused}
-          >
-            {renderMainChatBody(view, renderMainChatToolbar(view))}
-          </VoiceScope>
+    <SessionUiStateProvider scopeKey={uiScopeKey} sessionId={uiSessionId}>
+      {/* The chat column is the page: the kit's canvas (`bg-background`), so the transcript's
+          sticky rows, painted in the same token, sit on it without a seam. Marked as the canvas
+          surface, so the shell's wallpaper rules clear it and an image shows behind the page. */}
+      <div data-wallpaper-surface="canvas" className="flex h-full flex-col bg-background">
+        <div className="relative min-h-0 flex-1">
+          {/* The Chat window, the page's only one: its own stacking context, so a dock lifted to
+              fullscreen and its handles order among themselves. data-dock-host: the docks' edge
+              bands, drop preview and the bottom dock's height ratio all measure it
+              (dock-drag.tsx / dock-panel.tsx). */}
+          <div data-window="" data-dock-host className="absolute inset-0 isolate flex flex-col">
+            <VoiceScope
+              projectId={projectId}
+              server={pageMachineId}
+              sessionId={controller.draft ? undefined : controller.selected?.sessionId}
+              active={focused}
+            >
+              {renderMainChatBody(view, renderMainChatToolbar(view))}
+            </VoiceScope>
+          </div>
         </div>
+        {renderMainChatDialogs(view)}
       </div>
-      {renderMainChatDialogs(view)}
-    </div>
+    </SessionUiStateProvider>
   );
 }

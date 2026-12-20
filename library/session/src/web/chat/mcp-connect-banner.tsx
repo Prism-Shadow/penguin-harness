@@ -46,7 +46,15 @@ function serverOf(toolName: string, servers: string[]): string | null {
  * its failure detail; a server with nothing to show is the same line, held still. The row has
  * the server's name as its title and its counts after it.
  */
-function ServerGroup({ outcome, tools }: { outcome: McpServerOutcome; tools: McpToolSummary[] }) {
+function ServerGroup({
+  outcome,
+  tools,
+  persistKey,
+}: {
+  outcome: McpServerOutcome;
+  tools: McpToolSummary[];
+  persistKey?: string;
+}) {
   const failed = outcome.status === "fatal" || (outcome.status as string) === "failed";
   // Skipped before any connection: waiting on a vault value or a sign-in, not broken.
   const skipped =
@@ -101,6 +109,7 @@ function ServerGroup({ outcome, tools }: { outcome: McpServerOutcome; tools: Mcp
       titleClassName="font-mono"
       {...(failed && !skipped ? { status: "error" as const } : {})}
       description={meta}
+      {...(persistKey !== undefined ? { persistKey } : {})}
       // The duration in the shared right-hand column, as the parent row's and every row's.
       {...(outcome.durationMs > 0
         ? { meta: <DurationText duration={{ live: false, ms: outcome.durationMs }} /> }
@@ -179,6 +188,7 @@ export function McpConnectBanner({ item }: { item: McpConnectItem }) {
       title={S.chat.mcpConnectTitle}
       detail={detail}
       detailTitle={detailTitle}
+      persistKey={`mcp-${item.id}`}
       {...(item.durationMs !== undefined ? { durationMs: item.durationMs } : {})}
       {...(results.length > 0
         ? {
@@ -188,6 +198,7 @@ export function McpConnectBanner({ item }: { item: McpConnectItem }) {
                 <ServerGroup
                   outcome={outcome}
                   tools={tools.filter((t) => serverOf(t.name, serverNames) === outcome.server)}
+                  persistKey={`mcp-${item.id}:${outcome.server}`}
                 />
               ),
             })),

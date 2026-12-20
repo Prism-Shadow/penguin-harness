@@ -278,6 +278,15 @@ import { QueuedMessageLine, QueuedSteering, queuedSummary } from "./queued-steer
 import { readSteerMode, writeSteerMode } from "./steer-mode";
 import type { SteerMode } from "./steer-mode";
 import { imageQualityOf, useUploadOriginal } from "./upload-original";
+import {
+  clearComposerUiSnapshot,
+  ensureSessionUiSnapshot,
+  getSessionReleaseGen,
+  isSessionUiHealed,
+  readSessionUiSnapshot,
+  resolveHealedSessionUiId,
+  useSessionUiContext,
+} from "./session-ui-state";
 
 /** One staged chip above the text body: a mark, a name, an optional control, and its ×. */
 interface StagedChip {
@@ -1300,24 +1309,68 @@ export function ChatInput({
   // Admin-settable, delivered on /api/me: the pre-flight checks below and the numbers in their
   // messages both come from here, so what the composer refuses is exactly what the server would.
   const { uploadLimits } = useAuth();
-  const [text, setText] = useState(initialText ?? "");
+  const uiCtx = useSessionUiContext();
+  const persistUi =
+    variant === "session" && uiCtx !== null && sessionId !== undefined && uiCtx.sessionId === sessionId
+      ? uiCtx
+      : null;
+  const persistUiRef = useRef(persistUi);
+  persistUiRef.current = persistUi;
+  const mountReleaseGenRef = useRef<{ id: string | null; gen: number }>({
+    id: persistUi?.sessionId ?? null,
+    gen: persistUi ? getSessionReleaseGen(persistUi.sessionId) : 0,
+  });
+  if (mountReleaseGenRef.current.id !== (persistUi?.sessionId ?? null)) {
+    mountReleaseGenRef.current = {
+      id: persistUi?.sessionId ?? null,
+      gen: persistUi ? getSessionReleaseGen(persistUi.sessionId) : 0,
+    };
+  }
+  const savedComposer = persistUi
+    ? readSessionUiSnapshot(persistUi.scopeKey, persistUi.sessionId)?.composer
+    : undefined;
+  const [text, setText] = useState(() => savedComposer?.text ?? initialText ?? "");
   /** Live text mirror for slash-command run() closures (the commands memo deliberately doesn't depend on text). */
   const textRef = useRef(text);
   textRef.current = text;
   // Staged images and files (the "+" menu, paste, drop): a draft keeps its tray while parked, so
-  // its uploads carry on; any other composer owns one for its life and drops it on unmount.
-  const [tray] = useState(() => draftUploads?.tray ?? new AttachmentTray());
-  useEffect(
-    () => (draftUploads?.tray === tray ? undefined : () => tray.dispose()),
-    [tray, draftUploads],
-  );
+  // its uploads carry on; a session composer stashes a non-empty tray in the in-memory UI state
+  // store across unmount/eviction; any other composer owns one for its life and drops it on unmount.
+  const [tray] = useState(() => draftUploads?.tray ?? savedComposer?.tray ?? new AttachmentTray());
+  useEffect(() => {
+    if (draftUploads?.tray === tray) return undefined;
+    return () => {
+      // Read the latest session id via ref so an in-place id heal never stashes/disposes the
+      // live tray under the old id, and resolve healed ids on unmount so no orphan is created.
+      const latestUi = persistUiRef.current;
+      if (latestUi !== null) {
+        const targetId = resolveHealedSessionUiId(latestUi.scopeKey, latestUi.sessionId);
+        const released =
+          targetId !== null && getSessionReleaseGen(targetId) !== mountReleaseGenRef.current.gen;
+        const snap = tray.getSnapshot();
+        if (!released && targetId && (snap.images.length > 0 || snap.files.length > 0)) {
+          const uiSnap = ensureSessionUiSnapshot(latestUi.scopeKey, targetId);
+          if (uiSnap && (uiSnap.composer.tray === undefined || uiSnap.composer.tray === tray)) {
+            uiSnap.composer.tray = tray;
+            return;
+          }
+        }
+        if (targetId) {
+          const uiSnap = readSessionUiSnapshot(latestUi.scopeKey, targetId);
+          if (uiSnap && uiSnap.composer.tray === tray) uiSnap.composer.tray = undefined;
+        }
+      }
+      tray.dispose();
+    };
+  }, [tray, draftUploads]);
   const { images, files: attachments } = useSyncExternalStore(tray.subscribe, tray.getSnapshot);
   /**
-   * Quotations staged from the Files panel. Held here rather than in the draft cache, exactly
-   * like attachments: what they quote is a file on disk that may have moved on by the time a
-   * stale draft is reopened, so they belong to this composer's life and not to the text's.
+   * Quotations staged from the Files panel. Preserved across in-session eviction in the in-memory
+   * UI state store, and dropped on reload or send.
    */
-  const [references, setReferences] = useState<ComposerReference[]>([]);
+  const [references, setReferences] = useState<ComposerReference[]>(() =>
+    savedComposer?.references ? [...savedComposer.references] : [],
+  );
   const [busy, setBusy] = useState(false);
   const [slashIndex, setSlashIndex] = useState(0);
   // Slash token start where Escape closed the menu: it stays shut for that one token.
@@ -1371,8 +1424,8 @@ export function ChatInput({
   // images and selected skills ride the round-1 message exactly as in a normal send: the images
   // as image input (saved to the scratchpad and named by path lines, which is all a model
   // without vision gets), the skills as a [use_skills] block. Later rounds restate the objective text alone.
-  const [goalOn, setGoalOn] = useState(initialGoal === true);
-  const [goalBudgetText, setGoalBudgetText] = useState("");
+  const [goalOn, setGoalOn] = useState(() => savedComposer?.goalOn ?? initialGoal === true);
+  const [goalBudgetText, setGoalBudgetText] = useState(() => savedComposer?.goalBudgetText ?? "");
   const [goalBudgetOpen, setGoalBudgetOpen] = useState(false);
   const [goalBudgetDraft, setGoalBudgetDraft] = useState("");
   const [goalBudgetShowError, setGoalBudgetShowError] = useState(false);
@@ -2102,20 +2155,76 @@ export function ChatInput({
     if (nav && text !== nav.recalled) historyNavRef.current = null;
   }, [text]);
 
-  // Cursor placement on mount: move it to the end of a restored draft (by default the browser
-  // places the cursor at the start when focusing a textarea that already has content), so typing
-  // continues the text naturally, and sync the caret state to match (the slash menu matches the
-  // token at the cursor).
+  // Cursor placement on mount: restore saved selection range across session unmount, or move the
+  // cursor to the end of a restored draft (by default the browser places the cursor at the start
+  // when focusing a textarea that already has content), so typing continues naturally.
+  const initialSelectionRef = useRef(savedComposer?.selection);
   useEffect(() => {
     const el = textareaRef.current;
     if (el && el.value.length > 0) {
-      const end = el.value.length;
-      el.setSelectionRange(end, end);
+      const savedSel = initialSelectionRef.current;
+      const start =
+        savedSel !== undefined ? Math.min(savedSel.start, el.value.length) : el.value.length;
+      const end = savedSel !== undefined ? Math.min(savedSel.end, el.value.length) : el.value.length;
+      el.setSelectionRange(start, end);
       el.scrollTop = el.scrollHeight;
       setCaret(end);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Persist live composer UI state (text, references, goal toggle & budget, selection) into the
+  // in-memory session UI store on cleanup/unmount so evicting a background session loses nothing.
+  const composerUiMirrorRef = useRef({ text, references, goalOn, goalBudgetText });
+  composerUiMirrorRef.current = { text, references, goalOn, goalBudgetText };
+  useLayoutEffect(() => {
+    if (persistUi === null) return undefined;
+    const { scopeKey, sessionId: sid } = persistUi;
+    const mountGen = getSessionReleaseGen(sid);
+    const mountedEl = textareaRef.current;
+    return () => {
+      // On session id heal, write to the healed target id rather than recreating an orphan under `sid`.
+      const healed = isSessionUiHealed(scopeKey, sid);
+      const targetId = healed ? resolveHealedSessionUiId(scopeKey, sid) : sid;
+      if (!targetId) return;
+      if (
+        getSessionReleaseGen(sid) !== mountGen ||
+        (healed && getSessionReleaseGen(targetId) !== mountReleaseGenRef.current.gen)
+      ) {
+        return;
+      }
+      const cur = composerUiMirrorRef.current;
+      const el = textareaRef.current ?? mountedEl;
+      const hasAny =
+        cur.text !== "" ||
+        cur.references.length > 0 ||
+        cur.goalOn ||
+        cur.goalBudgetText !== "";
+      if (!hasAny) {
+        const existing = readSessionUiSnapshot(scopeKey, targetId);
+        if (existing) {
+          existing.composer.text = undefined;
+          existing.composer.references = undefined;
+          existing.composer.goalOn = undefined;
+          existing.composer.goalBudgetText = undefined;
+          existing.composer.selection = undefined;
+        }
+        return;
+      }
+      const snap = ensureSessionUiSnapshot(scopeKey, targetId);
+      if (!snap) return;
+      snap.composer.text = cur.text;
+      snap.composer.references = cur.references.length > 0 ? [...cur.references] : undefined;
+      snap.composer.goalOn = cur.goalOn || undefined;
+      snap.composer.goalBudgetText = cur.goalBudgetText || undefined;
+      if (el) {
+        snap.composer.selection = {
+          start: el.selectionStart ?? cur.text.length,
+          end: el.selectionEnd ?? cur.text.length,
+        };
+      }
+    };
+  }, [persistUi]);
 
   // Installed skills change (Agent switch triggers a refetch: parent clears first, then
   // updates): the selection keeps only skills that are still available — the tick where it's
@@ -2218,6 +2327,7 @@ export function ChatInput({
           setSelectedSkills([]);
           setSteeringSkills([]);
           toggleGoal(false);
+          if (persistUi) clearComposerUiSnapshot(persistUi.scopeKey, persistUi.sessionId);
         }
       } finally {
         setBusy(false);
@@ -2277,6 +2387,7 @@ export function ChatInput({
         setPendingModel(null);
         setSelectedSkills([]);
         setSteeringSkills([]);
+        if (persistUi) clearComposerUiSnapshot(persistUi.scopeKey, persistUi.sessionId);
       }
     } finally {
       setBusy(false);
@@ -2344,6 +2455,7 @@ export function ChatInput({
           setText("");
           tray.clear({ consumedOn: machineId });
           setReferences([]);
+          if (persistUi) clearComposerUiSnapshot(persistUi.scopeKey, persistUi.sessionId);
         }
       } finally {
         setBusy(false);

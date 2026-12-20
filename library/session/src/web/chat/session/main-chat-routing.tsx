@@ -3,6 +3,7 @@ import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   PageIdentity,
   S,
+  filesScopeKey,
   machineForSession,
   sessionAppPair,
   useDeferredAction,
@@ -11,6 +12,7 @@ import {
   usePageWorkspace,
   usePaneFocus,
 } from "@prismshadow/penguin-web/internal";
+import { deleteFilesViewSnapshot } from "@prismshadow/penguin-library-workspace/web/files/files-view-state";
 import { subscribeTerminals, terminalApiSupported } from "@prismshadow/penguin-web/internal-hub";
 import type { MemoryLocateTarget } from "@prismshadow/penguin-web/internal";
 
@@ -22,6 +24,7 @@ import {
   sessionProbeKey,
 } from "../session-project";
 import {
+  currentDockScope,
   setDockConversation,
   dockVersion,
   isPanelOpen,
@@ -29,6 +32,11 @@ import {
   panelDock,
   subscribeDock,
 } from "../../dock";
+import {
+  ensureSessionUiSnapshot,
+  getSessionReleaseGen,
+  readSessionUiSnapshot,
+} from "../session-ui-state";
 import type { useMainChatInputs } from "./main-chat-inputs";
 
 /** Exact consecutive main ChatPage statements 26..61; called once, in original order. */
@@ -54,8 +62,15 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   // Keeps the terminal list fresh while a conversation is on screen — which is also how the
   // page learns whether this server serves terminals at all (the terminal panel's `offered`).
   useSyncExternalStore(subscribeTerminals, terminalApiSupported);
+  const uiScopeKey = workspace ? `${workspace.accountScope}:${workspace.scope}` : null;
+  const savedPanels =
+    uiScopeKey && routeSessionId
+      ? readSessionUiSnapshot(uiScopeKey, routeSessionId)?.panels
+      : undefined;
   /** Workspace tab: locate this file in the tree (a message file card's click, or a reply's link to a file). */
-  const [fileOpenRequest, setFileOpenRequest] = useState<{ path: string } | null>(null);
+  const [fileOpenRequest, setFileOpenRequest] = useState<{ path: string } | null>(
+    () => savedPanels?.fileOpenRequest ?? null,
+  );
   /**
    * Brings the Workspace tab up on a Workspace-relative path. Both callers have already
    * normalized the text they hold (toWorkspaceRelative strips an absolute prefix and converts
@@ -75,12 +90,12 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   /** Memory tab: land on this memory's detail (a card row), or the list (null target). */
   const [memoryRequest, setMemoryRequest] = useState<{
     target: MemoryLocateTarget | null;
-  } | null>(null);
+  } | null>(() => savedPanels?.memoryRequest ?? null);
   /** Agents tab: select this child conversation (a subagent chip's click; the chain ends with the child's own id). */
   const [subagentFocus, setSubagentFocus] = useState<{
     sessionId: string;
     origin: string[];
-  } | null>(null);
+  } | null>(() => savedPanels?.subagentFocus ?? null);
   /**
    * Which Task's topology the agents tab displays. Null = the LATEST Task; a chip click
    * pins the graph to the Task containing that chip instead — `anchorSessionId` is the
@@ -88,33 +103,49 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
    */
   const [subagentTaskScope, setSubagentTaskScope] = useState<{
     anchorSessionId: string;
-  } | null>(null);
+  } | null>(() => savedPanels?.subagentTaskScope ?? null);
+  const prevRouteSessionRef = useRef(routeSessionId);
   useEffect(() => {
+    if (prevRouteSessionRef.current === routeSessionId) return;
+    prevRouteSessionRef.current = routeSessionId;
     cancelFileOpen();
-    setFileOpenRequest(null);
-    setMemoryRequest(null);
-    setSubagentFocus(null);
-    setSubagentTaskScope(null);
-  }, [routeSessionId, cancelFileOpen]);
-  // A command also resets when its panel's TAB closes: the tab body unmounts with the tab,
-  // so a re-added tab is a fresh mount that would otherwise replay the stale command —
-  // reopening the Workspace would re-locate a long-clicked file, and reopening the agents
-  // tab would come back pinned to an old Task instead of the latest.
-  const workspaceTabExists = isPanelOpen("workspace");
-  const memoryTabExists = isPanelOpen("memory");
-  const agentsTabExists = isPanelOpen("agents");
+    const nextPanels =
+      uiScopeKey && routeSessionId
+        ? readSessionUiSnapshot(uiScopeKey, routeSessionId)?.panels
+        : undefined;
+    setFileOpenRequest(nextPanels?.fileOpenRequest ?? null);
+    setMemoryRequest(nextPanels?.memoryRequest ?? null);
+    setSubagentFocus(nextPanels?.subagentFocus ?? null);
+    setSubagentTaskScope(nextPanels?.subagentTaskScope ?? null);
+  }, [routeSessionId, uiScopeKey, cancelFileOpen]);
+  const mountReleaseGenRef = useRef<{ id: string | null; gen: number }>({
+    id: routeSessionId,
+    gen: getSessionReleaseGen(routeSessionId),
+  });
+  if (mountReleaseGenRef.current.id !== routeSessionId) {
+    mountReleaseGenRef.current = {
+      id: routeSessionId,
+      gen: getSessionReleaseGen(routeSessionId),
+    };
+  }
+  // Persist open panel jump/focus commands so evicted sessions rebuild them identically on reopen.
   useEffect(() => {
-    if (!workspaceTabExists) setFileOpenRequest(null);
-  }, [workspaceTabExists]);
-  useEffect(() => {
-    if (!memoryTabExists) setMemoryRequest(null);
-  }, [memoryTabExists]);
-  useEffect(() => {
-    if (!agentsTabExists) {
-      setSubagentFocus(null);
-      setSubagentTaskScope(null);
+    if (!uiScopeKey || !routeSessionId) return;
+    if (getSessionReleaseGen(routeSessionId) !== mountReleaseGenRef.current.gen) return;
+    const hasAny =
+      fileOpenRequest !== null ||
+      memoryRequest !== null ||
+      subagentFocus !== null ||
+      subagentTaskScope !== null;
+    if (!hasAny) {
+      const existing = readSessionUiSnapshot(uiScopeKey, routeSessionId);
+      if (existing) existing.panels = {};
+      return;
     }
-  }, [agentsTabExists]);
+    const snap = ensureSessionUiSnapshot(uiScopeKey, routeSessionId);
+    if (!snap) return;
+    snap.panels = { fileOpenRequest, memoryRequest, subagentFocus, subagentTaskScope };
+  }, [uiScopeKey, routeSessionId, fileOpenRequest, memoryRequest, subagentFocus, subagentTaskScope]);
   // Parked draft conversations (`/chat/draft-…`) render the same DraftView as `/chat/new`,
   // just bound to their own stored entry — every "this is a draft, not a Session" branch
   // below treats the two alike.
@@ -129,6 +160,70 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     path: string;
     machineId: string | null;
   } | null>(null);
+  // A command also resets when its panel's TAB closes: the tab body unmounts with the tab,
+  // so a re-added tab is a fresh mount that would otherwise replay the stale command —
+  // reopening the Workspace would re-locate a long-clicked file, and reopening the agents
+  // tab would come back pinned to an old Task instead of the latest.
+  // Keep deps strictly `[dockScopeMatches, workspaceTabExists]` (reading target metadata via ref)
+  // because `openBesideSession()` attaches `scopedHost` (`machineId: undefined -> null`) on the
+  // same render as `setFileOpenRequest()` while `isPanelOpen("workspace")` is still false.
+  const dockScopeMatches = routeSessionId === null || currentDockScope() === routeSessionId;
+  const workspaceTabExists = isPanelOpen("workspace");
+  const memoryTabExists = isPanelOpen("memory");
+  const agentsTabExists = isPanelOpen("agents");
+  const workspaceCloseTargetRef = useRef({
+    uiScopeKey,
+    routeSessionId,
+    machineId: scopedHost?.machineId,
+    draft,
+    projectId,
+    draftWorkspace,
+  });
+  workspaceCloseTargetRef.current = {
+    uiScopeKey,
+    routeSessionId,
+    machineId: scopedHost?.machineId,
+    draft,
+    projectId,
+    draftWorkspace,
+  };
+  useEffect(() => {
+    if (dockScopeMatches && !workspaceTabExists) {
+      setFileOpenRequest(null);
+      const target = workspaceCloseTargetRef.current;
+      if (target.uiScopeKey) {
+        if (target.routeSessionId && target.routeSessionId !== DRAFT_SESSION_ID && !target.draft) {
+          deleteFilesViewSnapshot(
+            target.uiScopeKey,
+            filesScopeKey({
+              kind: "session",
+              sessionId: target.routeSessionId,
+              machineId: target.machineId,
+            }),
+          );
+        } else if (target.draft && target.projectId && target.draftWorkspace) {
+          deleteFilesViewSnapshot(
+            target.uiScopeKey,
+            filesScopeKey({
+              kind: "workspace",
+              projectId: target.projectId,
+              workspace: target.draftWorkspace.path,
+              machineId: target.draftWorkspace.machineId,
+            }),
+          );
+        }
+      }
+    }
+  }, [dockScopeMatches, workspaceTabExists]);
+  useEffect(() => {
+    if (dockScopeMatches && !memoryTabExists) setMemoryRequest(null);
+  }, [dockScopeMatches, memoryTabExists]);
+  useEffect(() => {
+    if (dockScopeMatches && !agentsTabExists) {
+      setSubagentFocus(null);
+      setSubagentTaskScope(null);
+    }
+  }, [dockScopeMatches, agentsTabExists]);
   const onDraftWorkspace = useCallback((path: string, machineId: string | null) => {
     const trimmed = path.trim();
     setDraftWorkspace((prev) =>
@@ -139,6 +234,32 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
           : { path: trimmed, machineId },
     );
   }, []);
+  // Re-picking a draft's folder (to another folder or to temporary) clears the previous folder's
+  // Files snapshot so re-picking it later always starts fresh, matching the base.
+  const prevDraftWorkspaceRef = useRef<{ path: string; machineId: string | null } | null>(null);
+  useEffect(() => {
+    const prev = prevDraftWorkspaceRef.current;
+    prevDraftWorkspaceRef.current = draftWorkspace;
+    if (
+      prev !== null &&
+      (draftWorkspace === null ||
+        draftWorkspace.path !== prev.path ||
+        draftWorkspace.machineId !== prev.machineId)
+    ) {
+      const target = workspaceCloseTargetRef.current;
+      if (target.uiScopeKey && target.projectId) {
+        deleteFilesViewSnapshot(
+          target.uiScopeKey,
+          filesScopeKey({
+            kind: "workspace",
+            projectId: target.projectId,
+            workspace: prev.path,
+            machineId: prev.machineId,
+          }),
+        );
+      }
+    }
+  }, [draftWorkspace]);
   // A Workspace group's "Browse files" in the sidebar lands on a draft for that folder and asks
   // for the Files panel: opened once per navigation, in the draft's own dock scope (AppLayout
   // points the dock at the route in a layout effect, which runs before this one).

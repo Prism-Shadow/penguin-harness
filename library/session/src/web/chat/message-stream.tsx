@@ -69,6 +69,13 @@ import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { riseIn } from "../lib/motion-token";
 import { usePresence } from "./presence";
 import { ReplyTableRule } from "./reply-table-box";
+import {
+  ensureSessionUiSnapshot,
+  getSessionReleaseGen,
+  readSessionUiSnapshot,
+  useSessionUiContext,
+  type SessionScrollUiState,
+} from "./session-ui-state";
 
 /**
  * The main stream's entrance: a ref for each top-level row (a prompt, a turn). Called on mount,
@@ -85,11 +92,106 @@ const VirtualScrollContext = createContext<{
   scrollRef: RefObject<HTMLDivElement | null>;
   disabled: boolean;
   isFollowing: () => boolean;
+  savedHeights: Map<string, number> | null;
+  initialAnchorKey: string | null;
+  hasPendingAnchorRestore: () => boolean;
+  restoreEpoch: number;
 } | null>(null);
 
 const VIRTUALIZE_MIN_BLOCKS = 20;
 const VIRTUAL_ESTIMATE_PX = 240;
 const VIRTUAL_OVERSCAN_PX = 800;
+/**
+ * Maximum time to wait for a saved scroll-anchor block to appear before abandoning the restore
+ * and landing at the transcript bottom (matching the un-evicted base). Kept under 1 s so a
+ * missing or unloaded anchor can never strand the viewport.
+ */
+const ANCHOR_RESTORE_TIMEOUT_MS = 800;
+
+const SCROLL_KEYS = new Set([
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  "ArrowUp",
+  "ArrowDown",
+  " ",
+]);
+
+/**
+ * Checks whether the currently loaded `items` produce the saved top-level `[data-stream-block]`
+ * key (matching `MessageItems`'s `anchor-<id>` / `steer-<id>` / `turn-<firstId>` grouping) so a
+ * missing or unloaded anchor drops its pending restore immediately instead of stranding the view.
+ */
+function hasTopLevelBlockKey(items: readonly ChatItem[], targetKey: string): boolean {
+  let inTurn = false;
+  let lastSegTakesImages = false;
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i]!;
+    if (isWorkItem(item)) {
+      if (!inTurn) {
+        if (`turn-${item.id}` === targetKey) return true;
+        inTurn = true;
+      }
+      lastSegTakesImages = false;
+      continue;
+    }
+    if (item.kind === "user_image" && lastSegTakesImages) {
+      continue;
+    }
+    if (item.kind === "user_steering") {
+      inTurn = false;
+      lastSegTakesImages = false;
+      if (`steer-${item.id}` === targetKey) return true;
+      continue;
+    }
+    if (item.kind === "user_text" || item.kind === "user_image") {
+      inTurn = false;
+      lastSegTakesImages = takesImages(item);
+      if (`anchor-${item.id}` === targetKey) return true;
+      continue;
+    }
+    if (!inTurn) {
+      if (`turn-${item.id}` === targetKey) return true;
+      inTurn = true;
+    }
+    lastSegTakesImages = false;
+  }
+  return false;
+}
+
+/**
+ * Measures a transcript block's top/bottom edges relative to the scroll viewport's top edge.
+ */
+function measureBlockRelativeTop(
+  scroller: HTMLElement,
+  block: HTMLElement,
+): { top: number; bottom: number } {
+  const bRect = block.getBoundingClientRect();
+  const cRect = scroller.getBoundingClientRect();
+  return { top: bRect.top - cRect.top, bottom: bRect.bottom - cRect.top };
+}
+
+/**
+ * Finds the first top-level transcript block intersecting or below the viewport top edge and
+ * records its key and pixel offset so scroll position can be restored by message identity even
+ * if surrounding block heights change.
+ */
+function captureAnchorBlock(
+  scroller: HTMLElement,
+): { anchorBlockKey: string; anchorOffsetPx: number } | null {
+  const nodes = scroller.querySelectorAll<HTMLElement>("[data-stream-block]");
+  let last: { anchorBlockKey: string; anchorOffsetPx: number } | null = null;
+  for (let i = 0; i < nodes.length; i += 1) {
+    const node = nodes[i]!;
+    const key = node.dataset.streamBlock;
+    if (!key) continue;
+    const rel = measureBlockRelativeTop(scroller, node);
+    last = { anchorBlockKey: key, anchorOffsetPx: Math.round(rel.top) };
+    if (rel.bottom > 0) return last;
+  }
+  return last;
+}
 import { openLinkByContributor } from "./link-actions";
 import { stoppedTurnMessage, type StoppedMessage } from "./stopped-turn";
 
@@ -355,7 +457,12 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
     blocks.push({
       key,
       render: () => (
-        <div key={key} ref={topEnter} className="group">
+        <div
+          key={key}
+          ref={topEnter}
+          data-stream-block={ctx.origin.length === 0 ? key : undefined}
+          className="group"
+        >
           {body.map((t) => renderSeg(t.seg, t.i))}
         </div>
       ),
@@ -379,7 +486,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         key,
         render: () =>
           ctx.origin.length === 0 ? (
-            <div key={key} ref={enter}>
+            <div key={key} ref={enter} data-stream-block={key}>
               {renderSeg(seg, segIdx)}
             </div>
           ) : (
@@ -397,7 +504,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         anchorId: ctx.origin.length === 0 ? seg.item.id : undefined,
         render: () =>
           ctx.origin.length === 0 ? (
-            <div key={key} ref={topEnter} data-outline-anchor={seg.item.id}>
+            <div key={key} ref={topEnter} data-outline-anchor={seg.item.id} data-stream-block={key}>
               {renderSeg(seg, segIdx)}
             </div>
           ) : (
@@ -428,26 +535,70 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
       blocks={blocks}
       scrollRef={virtualCtx.scrollRef}
       isFollowing={virtualCtx.isFollowing}
+      savedHeights={virtualCtx.savedHeights}
+      initialAnchorKey={virtualCtx.initialAnchorKey}
+      hasPendingAnchorRestore={virtualCtx.hasPendingAnchorRestore}
+      restoreEpoch={virtualCtx.restoreEpoch}
     />
   );
+}
+
+function rangeForAnchor(
+  blocks: readonly { key: string }[],
+  anchorKey: string | null,
+): { start: number; end: number } {
+  if (anchorKey !== null) {
+    const idx = blocks.findIndex((b) => b.key === anchorKey);
+    if (idx >= 0) {
+      return {
+        start: Math.max(0, idx - 3),
+        end: Math.min(blocks.length, idx + 12),
+      };
+    }
+  }
+  return {
+    start: Math.max(0, blocks.length - 12),
+    end: blocks.length,
+  };
 }
 
 function VirtualizedMessageBlocks({
   blocks,
   scrollRef,
   isFollowing,
+  savedHeights,
+  initialAnchorKey,
+  hasPendingAnchorRestore,
+  restoreEpoch,
 }: {
   blocks: { key: string; anchorId?: number; render: () => ReactNode }[];
   scrollRef: RefObject<HTMLDivElement | null>;
   isFollowing: () => boolean;
+  savedHeights: Map<string, number> | null;
+  initialAnchorKey: string | null;
+  hasPendingAnchorRestore: () => boolean;
+  restoreEpoch: number;
 }) {
-  const heightsRef = useRef(new Map<string, number>());
+  const localHeightsRef = useRef<Map<string, number> | null>(null);
+  const heightsRef = useRef<Map<string, number>>(
+    savedHeights ?? (localHeightsRef.current ??= new Map<string, number>()),
+  );
+  if (savedHeights !== null && heightsRef.current !== savedHeights) {
+    heightsRef.current = savedHeights;
+  }
   const blocksRef = useRef(blocks);
   blocksRef.current = blocks;
-  const [range, setRange] = useState<{ start: number; end: number }>(() => ({
-    start: Math.max(0, blocks.length - 12),
-    end: blocks.length,
-  }));
+  const [range, setRange] = useState<{ start: number; end: number }>(() =>
+    rangeForAnchor(blocks, initialAnchorKey),
+  );
+  // If history arrived asynchronously after mount while an anchor restore is pending,
+  // center the window on the anchor block immediately during render so it paints on Frame 1.
+  if (initialAnchorKey !== null && hasPendingAnchorRestore()) {
+    const idx = blocks.findIndex((b) => b.key === initialAnchorKey);
+    if (idx >= 0 && (idx < range.start || idx >= range.end)) {
+      setRange(rangeForAnchor(blocks, initialAnchorKey));
+    }
+  }
   const [jumpTarget, setJumpTarget] = useState<number | null>(null);
   const jumpTargetRef = useRef<number | null>(null);
   jumpTargetRef.current = jumpTarget;
@@ -471,6 +622,11 @@ function VirtualizedMessageBlocks({
     const scroller = scrollRef.current;
     const list = blocksRef.current;
     if (!scroller || list.length === 0) return;
+    if (hasPendingAnchorRestore() && initialAnchorKey !== null) {
+      const next = rangeForAnchor(list, initialAnchorKey);
+      setRange((prev) => (prev.start === next.start && prev.end === next.end ? prev : next));
+      return;
+    }
     const viewport = scroller.clientHeight || 800;
     // While auto-following at the bottom (including initial mount and <Activity> reveal before
     // scrollTop snaps to the bottom), stay pinned to a trailing window covering at least the
@@ -499,9 +655,13 @@ function VirtualizedMessageBlocks({
     if (start >= list.length) start = Math.max(0, list.length - 8);
     if (end <= start) end = Math.min(list.length, start + 8);
     setRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
-  }, [scrollRef, isFollowing, trailingStart]);
+  }, [scrollRef, isFollowing, trailingStart, hasPendingAnchorRestore, initialAnchorKey]);
 
   const hiddenRef = useRef(false);
+  useLayoutEffect(() => {
+    if (restoreEpoch > 0) computeRange();
+  }, [restoreEpoch, computeRange]);
+
   useLayoutEffect(() => {
     if (hiddenRef.current) {
       hiddenRef.current = false;
@@ -779,10 +939,73 @@ export function MessageStream({
     () => ({ enter: enterRef, paintedRef, risingParentsRef }),
     [enterRef],
   );
+  const rawSessionUi = useSessionUiContext();
+  const sessionUi = ctx.origin.length === 0 ? rawSessionUi : null;
+  const sessionUiRef = useRef(sessionUi);
+  sessionUiRef.current = sessionUi;
+  const mountReleaseGenRef = useRef<{ id: string | null; gen: number }>({
+    id: sessionUi?.sessionId ?? null,
+    gen: sessionUi ? getSessionReleaseGen(sessionUi.sessionId) : 0,
+  });
+  if (mountReleaseGenRef.current.id !== (sessionUi?.sessionId ?? null)) {
+    mountReleaseGenRef.current = {
+      id: sessionUi?.sessionId ?? null,
+      gen: sessionUi ? getSessionReleaseGen(sessionUi.sessionId) : 0,
+    };
+  }
+  const savedScrollOnMountRef = useRef<SessionScrollUiState | null | undefined>(undefined);
+  if (savedScrollOnMountRef.current === undefined) {
+    savedScrollOnMountRef.current = sessionUi
+      ? (readSessionUiSnapshot(sessionUi.scopeKey, sessionUi.sessionId)?.scroll ?? null)
+      : null;
+  }
+  const savedHeights = useMemo(
+    () =>
+      sessionUi
+        ? (ensureSessionUiSnapshot(sessionUi.scopeKey, sessionUi.sessionId)?.blockHeights ?? null)
+        : null,
+    [sessionUi],
+  );
+  const pendingRestoreAnchorRef = useRef<SessionScrollUiState | null>(
+    savedScrollOnMountRef.current?.following === false ? savedScrollOnMountRef.current : null,
+  );
+  const [restoreEpoch, setRestoreEpoch] = useState(0);
+  const lastSavedScrollRef = useRef<SessionScrollUiState | null>(savedScrollOnMountRef.current);
+  // If non-empty items are already available and do not contain the saved anchor block key,
+  // drop the pending restore synchronously during render so Frame 1 lands at the bottom cleanly
+  // (never pinning a virtual window or leaving a blank top spacer).
+  const pendingAnchorKey = pendingRestoreAnchorRef.current?.anchorBlockKey ?? null;
+  const anchorMissingInLoadedItems =
+    pendingRestoreAnchorRef.current !== null &&
+    items.length > 0 &&
+    (pendingAnchorKey === null || !hasTopLevelBlockKey(items, pendingAnchorKey));
+  const hasPendingAnchorRestore = useCallback(
+    () => pendingRestoreAnchorRef.current !== null && !anchorMissingInLoadedItems,
+    [anchorMissingInLoadedItems],
+  );
   const isFollowing = useCallback(() => followRef.current?.snaps === true, []);
+  const initialAnchorKey =
+    savedScrollOnMountRef.current?.following === false && !anchorMissingInLoadedItems
+      ? savedScrollOnMountRef.current.anchorBlockKey
+      : null;
   const virtualScrollValue = useMemo(
-    () => ({ scrollRef, disabled: revealedForFind, isFollowing }),
-    [revealedForFind, isFollowing],
+    () => ({
+      scrollRef,
+      disabled: revealedForFind,
+      isFollowing,
+      savedHeights,
+      initialAnchorKey,
+      hasPendingAnchorRestore,
+      restoreEpoch,
+    }),
+    [
+      revealedForFind,
+      isFollowing,
+      savedHeights,
+      initialAnchorKey,
+      hasPendingAnchorRestore,
+      restoreEpoch,
+    ],
   );
   // The main conversation only: a subagent's stream in its panel would repeat its approvals.
   const announcement = useTranscriptAnnouncement(
@@ -792,8 +1015,16 @@ export function MessageStream({
   );
   // An upward-swipe intent immediately exits auto-follow; scrolling back near the bottom resumes it — see stream-follow.ts (#75) for the exact rule.
   const followRef = useRef<StreamFollow | null>(null);
-  const untouched = useRef(true);
-  const follow = (followRef.current ??= createStreamFollow(() => untouched.current));
+  const untouched = useRef(savedScrollOnMountRef.current?.following !== false);
+  if (followRef.current === null) {
+    const nextFollow = createStreamFollow(() => untouched.current);
+    if (savedScrollOnMountRef.current?.following === false) {
+      // Restore paused-follow state without changing createStreamFollow's public signature.
+      nextFollow.wheel(-1);
+    }
+    followRef.current = nextFollow;
+  }
+  const follow = followRef.current;
   // Back-to-bottom button visibility (React state — the follow object mutates outside React):
   // shown only when follow is off AND there is actually content below the fold. The second
   // condition matters: a wheel-up flick over a list that already fits the viewport exits follow
@@ -867,9 +1098,178 @@ export function MessageStream({
     if (el.scrollTop < OLDER_TRIGGER_PX) o.onLoad();
   };
 
+  const anchorSaveRafRef = useRef<number | null>(null);
+  const cancelAnchorSaveRaf = () => {
+    if (anchorSaveRafRef.current !== null) {
+      cancelAnimationFrame(anchorSaveRafRef.current);
+      anchorSaveRafRef.current = null;
+    }
+  };
+  const persistScrollNow = (el: HTMLDivElement | null, allowUnmeasured = false) => {
+    const ui = sessionUiRef.current;
+    if (!ui || pendingRestoreAnchorRef.current !== null) return;
+    if (getSessionReleaseGen(ui.sessionId) !== mountReleaseGenRef.current.gen) return;
+    if (follow.stick) {
+      const next: SessionScrollUiState = {
+        following: true,
+        anchorBlockKey: null,
+        anchorOffsetPx: 0,
+      };
+      lastSavedScrollRef.current = next;
+      const snap = ensureSessionUiSnapshot(ui.scopeKey, ui.sessionId);
+      if (snap) snap.scroll = next;
+      return;
+    }
+    if (!el) return;
+    // During <Activity mode="hidden">, display:none collapses scrollHeight to 0; skip measuring
+    // so we keep the last visible message-anchored position intact.
+    if (!allowUnmeasured && el.scrollHeight === 0 && lastSavedScrollRef.current !== null) return;
+    const captured = captureAnchorBlock(el);
+    if (captured === null) return;
+    const next: SessionScrollUiState = {
+      following: false,
+      anchorBlockKey: captured.anchorBlockKey,
+      anchorOffsetPx: captured.anchorOffsetPx,
+    };
+    lastSavedScrollRef.current = next;
+    const snap = ensureSessionUiSnapshot(ui.scopeKey, ui.sessionId);
+    if (snap) snap.scroll = next;
+  };
+  const schedulePersistScroll = () => {
+    if (sessionUiRef.current === null || pendingRestoreAnchorRef.current !== null) return;
+    if (follow.stick) {
+      cancelAnchorSaveRaf();
+      persistScrollNow(scrollRef.current);
+      return;
+    }
+    if (typeof requestAnimationFrame !== "function") {
+      persistScrollNow(scrollRef.current, true);
+      return;
+    }
+    if (anchorSaveRafRef.current !== null) return;
+    let ranSync = false;
+    const id = requestAnimationFrame(() => {
+      ranSync = true;
+      anchorSaveRafRef.current = null;
+      persistScrollNow(scrollRef.current);
+    });
+    if (!ranSync) anchorSaveRafRef.current = id;
+  };
+  const anchorRestoreTimerRef = useRef<number | null>(null);
+  const cancelAnchorRestoreTimer = () => {
+    if (anchorRestoreTimerRef.current !== null) {
+      window.clearTimeout(anchorRestoreTimerRef.current);
+      anchorRestoreTimerRef.current = null;
+    }
+  };
+  const dropPendingAnchorRestore = (fallbackToBottom: boolean) => {
+    if (pendingRestoreAnchorRef.current === null) return;
+    pendingRestoreAnchorRef.current = null;
+    cancelAnchorRestoreTimer();
+    setRestoreEpoch((n) => n + 1);
+    const el = scrollRef.current;
+    if (fallbackToBottom) {
+      untouched.current = true;
+      follow.resume();
+      if (el) {
+        stickToBottom(el, follow);
+        lastTopRef.current = el.scrollTop;
+      }
+      persistScrollNow(el);
+      syncJump();
+    } else {
+      schedulePersistScroll();
+    }
+  };
+  const applyPendingAnchorRestore = (el: HTMLDivElement): boolean => {
+    const pending = pendingRestoreAnchorRef.current;
+    if (!pending) return false;
+    if (pending.following || follow.snaps) {
+      pendingRestoreAnchorRef.current = null;
+      cancelAnchorRestoreTimer();
+      return false;
+    }
+    if (pending.anchorBlockKey === null) {
+      dropPendingAnchorRestore(true);
+      return false;
+    }
+    if (el.scrollHeight === 0 && el.clientHeight === 0) return false;
+    const node = el.querySelector<HTMLElement>(
+      `[data-stream-block="${CSS.escape(pending.anchorBlockKey)}"]`,
+    );
+    if (!node) return false;
+    const rel = measureBlockRelativeTop(el, node);
+    const targetTop = Math.max(0, el.scrollTop + (rel.top - pending.anchorOffsetPx));
+    // Clear pending restore BEFORE assigning scrollTop so any synchronous/async scroll event
+    // caused by this restore is never misclassified as user scroll input.
+    pendingRestoreAnchorRef.current = null;
+    cancelAnchorRestoreTimer();
+    el.scrollTop = targetTop;
+    lastTopRef.current = targetTop;
+    // Seed stream-follow's previous position and immediately keep follow paused so the async
+    // scroll event for this programmatic assignment cannot re-engage follow near the bottom.
+    follow.scrolled({
+      scrollTop: el.scrollTop,
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    });
+    follow.wheel(-1);
+    setRestoreEpoch((n) => n + 1);
+    return true;
+  };
+  // Drop a pending scroll restore as soon as:
+  // (a) the first non-empty loaded transcript does not contain the saved anchor key, or
+  // (b) find-in-page takes over the transcript.
+  useLayoutEffect(() => {
+    if (pendingRestoreAnchorRef.current === null) return;
+    if (revealedForFind) {
+      dropPendingAnchorRestore(false);
+      return;
+    }
+    if (anchorMissingInLoadedItems) {
+      dropPendingAnchorRestore(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anchorMissingInLoadedItems, revealedForFind]);
+  // (c) Bounded timeout: never keep a pending scroll restore stuck past ANCHOR_RESTORE_TIMEOUT_MS.
+  useEffect(() => {
+    if (!hasItems || pendingRestoreAnchorRef.current === null) return;
+    anchorRestoreTimerRef.current = window.setTimeout(() => {
+      anchorRestoreTimerRef.current = null;
+      dropPendingAnchorRestore(true);
+    }, ANCHOR_RESTORE_TIMEOUT_MS);
+    return () => cancelAnchorRestoreTimer();
+    // Start the restore timeout only once the first transcript page arrives, not at mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasItems]);
+  useLayoutEffect(() => {
+    const mountedEl = scrollRef.current;
+    return () => {
+      cancelAnchorRestoreTimer();
+      const hadPendingSave = anchorSaveRafRef.current !== null;
+      cancelAnchorSaveRaf();
+      const el = scrollRef.current ?? mountedEl;
+      if (follow.stick) {
+        persistScrollNow(el);
+      } else if (
+        el &&
+        (el.scrollHeight > 0 || (hadPendingSave && lastSavedScrollRef.current === null))
+      ) {
+        persistScrollNow(el, hadPendingSave && lastSavedScrollRef.current === null);
+      }
+    };
+    // Cleanup flushes the latest scroll anchor on unmount using stable refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [follow]);
+
   const onScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
+    // Any scroll event not issued by applyPendingAnchorRestore (scrollbar drag, keyboard scroll,
+    // programmatic outline jump, browser find scroll) cancels pending restore immediately.
+    if (pendingRestoreAnchorRef.current !== null) {
+      dropPendingAnchorRestore(false);
+    }
     const prevTop = lastTopRef.current;
     lastTopRef.current = el.scrollTop;
     // Scrollbar-drag / keyboard scroll upward during the return cancels it (wheel/touch cancel in their own handlers).
@@ -884,6 +1284,7 @@ export function MessageStream({
     maybeLoadOlder(el);
     recordAnchor(el);
     syncJump();
+    schedulePersistScroll();
   };
 
   // The selection menu holds the view while it is open: it hangs off a point in the content, and
@@ -908,7 +1309,9 @@ export function MessageStream({
       const el = scrollRef.current;
       if (!el) return;
       if (olderRef.current?.hasMore) lastHeightRef.current = el.scrollHeight;
-      if (!returningRef.current) followToBottom(el, follow);
+      if (!applyPendingAnchorRestore(el) && !returningRef.current) {
+        followToBottom(el, follow);
+      }
       recordAnchor(el);
       syncJump();
     });
@@ -1030,7 +1433,9 @@ export function MessageStream({
     if (!el) return;
     if (typeof ResizeObserver === "undefined") {
       if (olderRef.current?.hasMore) lastHeightRef.current = el.scrollHeight;
-      if (!returningRef.current) followToBottom(el, follow);
+      if (!applyPendingAnchorRestore(el) && !returningRef.current) {
+        followToBottom(el, follow);
+      }
       recordAnchor(el);
       syncJump();
       return;
@@ -1060,7 +1465,9 @@ export function MessageStream({
       if (olderRef.current?.hasMore) {
         lastHeightRef.current = contentHeight ?? el.scrollHeight;
       }
-      if (pendingRestoreTopRef.current !== null && !follow.snaps) {
+      if (pendingRestoreAnchorRef.current !== null && !follow.snaps) {
+        applyPendingAnchorRestore(el);
+      } else if (pendingRestoreTopRef.current !== null && !follow.snaps) {
         const restore = pendingRestoreTopRef.current;
         pendingRestoreTopRef.current = null;
         el.scrollTop = restore;
@@ -1103,12 +1510,21 @@ export function MessageStream({
     const el = scrollRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
+      dropPendingAnchorRestore(false);
       follow.wheel(e.deltaY);
       if (e.deltaY < 0) cancelReturn(); // user takes over: the glide stops within a frame
       syncJump();
+      schedulePersistScroll();
+    };
+    const onOutlineJump = () => {
+      dropPendingAnchorRestore(false);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    el.addEventListener("penguin:outline-jump", onOutlineJump);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("penguin:outline-jump", onOutlineJump);
+    };
     // cancelReturn and syncJump are recreated per render but read only refs, state setters and
     // the stable follow object.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1133,10 +1549,12 @@ export function MessageStream({
   const jumpToLatest = () => {
     const el = scrollRef.current;
     if (!el) return;
+    dropPendingAnchorRestore(false);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       follow.resume();
       stickToBottom(el, follow);
       syncJump();
+      schedulePersistScroll();
       return;
     }
     cancelReturn();
@@ -1158,6 +1576,7 @@ export function MessageStream({
         follow.resume();
         stickToBottom(live, follow);
         syncJump();
+        schedulePersistScroll();
         return;
       }
       // Proportional ease-out toward the LIVE bottom, with a time-based velocity floor
@@ -1203,17 +1622,24 @@ export function MessageStream({
       // everything else keeps the browser's (see stream-selection-menu.tsx).
       onPointerDown={selectionMenu.hostProps.onPointerDown}
       onContextMenu={selectionMenu.hostProps.onContextMenu}
-      onKeyDown={selectionMenu.hostProps.onKeyDown}
+      onKeyDown={(e) => {
+        if (SCROLL_KEYS.has(e.key)) {
+          dropPendingAnchorRestore(false);
+        }
+        selectionMenu.hostProps.onKeyDown(e);
+      }}
       onScroll={onScroll}
       onTouchStart={(e) => {
         const t = e.touches[0];
         if (t) follow.touchStart(t.clientY);
       }}
       onTouchMove={(e) => {
+        dropPendingAnchorRestore(false);
         const t = e.touches[0];
         if (t) follow.touchMove(t.clientY);
         if (returningRef.current) cancelReturn(); // touching the list mid-return = taking control
         syncJump();
+        schedulePersistScroll();
       }}
       onTouchEnd={() => follow.touchEnd()}
       overlay={

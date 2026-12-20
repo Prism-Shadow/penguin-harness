@@ -33,6 +33,7 @@ import {
   PathCapsulesProvider,
 } from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";
+import { releaseSessionCache } from "../../lib/session-cache-release";
 import type { MainChatView } from "./main-chat-view";
 import { PaneState } from "./transcript-parts";
 import { ComposerFooter } from "./composer-footer";
@@ -154,6 +155,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                         replace(row);
                       }}
                       onDeleted={(row) => {
+                        releaseSessionCache(row.sessionId);
                         removeSession(row.sessionId);
                         navigate("/chat");
                       }}
@@ -174,14 +176,20 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           onRetry={stream.retry}
                         />
                       ) : stream.loading ? (
-                        // The skeleton, and past a second, for a conversation on a machine, how far
-                        // its newest messages have come over and how the link stands.
-                        <HistoryLoading
-                          projectId={projectId}
-                          sessionId={selected.sessionId}
-                          progress={stream.transfer.window}
-                          onRetryNow={stream.retryNow}
-                        />
+                        stream.parkedReady ? (
+                          // Parked controller is already in memory and hydrates on the very next
+                          // frame: skip mounting/unmounting the skeleton DOM on Frame 1.
+                          <div className="min-h-0 flex-1" />
+                        ) : (
+                          // The skeleton, and past a second, for a conversation on a machine, how far
+                          // its newest messages have come over and how the link stands.
+                          <HistoryLoading
+                            projectId={projectId}
+                            sessionId={selected.sessionId}
+                            progress={stream.transfer.window}
+                            onRetryNow={stream.retryNow}
+                          />
+                        )
                       ) : null}
                       {/* A resumed pane reopens its stream. Keep the composer mounted while
                           history loads so its unsent text, files and selection survive. */}

@@ -172,14 +172,17 @@ import {
   toastApiError,
   failureNode,
   useProjectIfAny,
+  usePageWorkspace,
   startDownload,
 } from "@prismshadow/penguin-web/internal";
 import {
   MachineCover,
+  currentDockScope,
   tabKey,
   useDockCovered,
   useMachineReach,
 } from "@prismshadow/penguin-library-session/web";
+import { isPanelOpen } from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import type {
   FilesScope,
   DragSignal,
@@ -202,6 +205,11 @@ import {
   useFilesLayout,
 } from "./files/frame";
 import { PreviewPane, type PreviewView } from "./files/preview-pane";
+import {
+  deleteFilesViewSnapshot,
+  readFilesViewSnapshot,
+  writeFilesViewSnapshot,
+} from "./files/files-view-state";
 import { FileEditor } from "./files/source";
 import { ReaderFind, ReaderFindBar, ReaderOutline } from "./files/reader-tools";
 import { TreePane } from "./files/tree-pane";
@@ -538,17 +546,44 @@ export function WorkspaceBrowser({
   const reachRef = useRef(reach);
   reachRef.current = reach;
   const project = useProjectIfAny();
+  const pageWorkspace = usePageWorkspace();
+  const viewScopeKey =
+    inDock && pageWorkspace ? `${pageWorkspace.accountScope}:${pageWorkspace.scope}` : null;
+  const wasOpenInDockRef = useRef(isPanelOpen("workspace"));
+  if (isPanelOpen("workspace")) wasOpenInDockRef.current = true;
+  const initialViewSnapshot = useRef(readFilesViewSnapshot(viewScopeKey, scopeKey));
+  const pendingRestoreViewRef = useRef<{
+    scopeKey: string;
+    selectedPath: string | null;
+    previewScrollTop: number;
+    treeScrollTop: number;
+  } | null>(
+    initialViewSnapshot.current
+      ? {
+          scopeKey,
+          selectedPath: initialViewSnapshot.current.selectedPath,
+          previewScrollTop: initialViewSnapshot.current.previewScrollTop,
+          treeScrollTop: initialViewSnapshot.current.treeScrollTop,
+        }
+      : null,
+  );
+  const lastTreeScrollTopRef = useRef(initialViewSnapshot.current?.treeScrollTop ?? 0);
+  const lastPreviewScrollTopRef = useRef(initialViewSnapshot.current?.previewScrollTop ?? 0);
 
   // ------------------------------------------------------------------------------- tree
   const [listings, setListings] = useState<Listings>(() => new Map());
   /** Open directories (the root is always open and never listed here). */
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(
+    () => new Set(initialViewSnapshot.current?.expanded ?? []),
+  );
   const [loadingDirs, setLoadingDirs] = useState<ReadonlySet<string>>(() => new Set());
   const [rootError, setRootError] = useState<ReactNode>(null);
   /** The directory the breadcrumbs name and uploads land in: the selected file's, or the last folder clicked. */
-  const [currentDir, setCurrentDir] = useState("");
+  const [currentDir, setCurrentDir] = useState(() => initialViewSnapshot.current?.currentDir ?? "");
   /** The file chosen in the tree; the preview follows it once loaded. */
-  const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [selectedPath, setSelectedPath] = useState<string | null>(
+    () => initialViewSnapshot.current?.selectedPath ?? null,
+  );
   const [scrollTo, setScrollTo] = useState<{ path: string } | null>(null);
   /** The search box's text. Deliberately not persisted: a search is a thing you are doing, not a setting. */
   const [query, setQuery] = useState("");
@@ -568,7 +603,9 @@ export function WorkspaceBrowser({
   // -------------------------------------------------------------------- preview / editor
   const [preview, setPreview] = useState<Preview | null>(null);
   /** HTML / Markdown preview: rendered view (HTML via sandboxed iframe, Markdown via DocumentReader) / source toggle. */
-  const [richView, setRichView] = useState<"rendered" | "source">("rendered");
+  const [richView, setRichView] = useState<"rendered" | "source">(
+    () => initialViewSnapshot.current?.richView ?? "rendered",
+  );
   /** Error from the lazy source fetch of an isolated HTML preview: scoped to the source
    *  view — the rendered iframe keeps working no matter what happens to this fetch. */
   const [sourceError, setSourceError] = useState<ReactNode>(null);
@@ -675,8 +712,9 @@ export function WorkspaceBrowser({
   /** Newest request per directory: only it may publish, so a slow older listing cannot overwrite a newer one. */
   const dirSeq = useRef(new Map<string, number>());
 
-  // Scope changed (another Session, or the draft's folder re-picked): back to a fresh root with
-  // no preview. Reset during render (React's documented "adjust state when a prop changes"
+  // Scope changed in place (another Session, or the draft's folder re-picked): start fresh at
+  // the root with no preview, matching the base (never restoring an older snapshot on re-pick).
+  // Reset during render (React's documented "adjust state when a prop changes"
   // pattern), not in an effect — an effect-based reset lets one frame commit in which the old
   // scope's preview renders against the new one, flipping the isolated iframe's src to the new
   // session + the old path and firing a doomed request. Bumping previewSeq also invalidates
@@ -684,6 +722,9 @@ export function WorkspaceBrowser({
   // survives in unsavedDrafts and comes back when the file is opened again.
   const [renderedScopeKey, setRenderedScopeKey] = useState(scopeKey);
   if (renderedScopeKey !== scopeKey) {
+    pendingRestoreViewRef.current = null;
+    lastTreeScrollTopRef.current = 0;
+    lastPreviewScrollTopRef.current = 0;
     setRenderedScopeKey(scopeKey);
     setListings(new Map());
     setExpanded(new Set());
@@ -691,6 +732,7 @@ export function WorkspaceBrowser({
     setRootError(null);
     setCurrentDir("");
     setSelectedPath(null);
+    setRichView("rendered");
     setScrollTo(null);
     setQuery("");
     setPreview(null);
@@ -785,6 +827,9 @@ export function WorkspaceBrowser({
 
   useEffect(() => {
     void loadDir("");
+    for (const dir of expandedRef.current) {
+      if (dir !== "") void loadDir(dir);
+    }
   }, [loadDir]);
 
   /** Re-reads everything on screen: the root and every open directory that has a listing. */
@@ -814,8 +859,9 @@ export function WorkspaceBrowser({
    * the machine is back (`backFromAway`).
    */
   const previewPath = useCallback(
-    async (filePath: string, opts?: { refresh?: boolean }) => {
+    async (filePath: string, opts?: { refresh?: boolean; preserveRichView?: boolean }) => {
       const refresh = opts?.refresh === true;
+      const preserveRichView = refresh || opts?.preserveRichView === true;
       const key = scopeKey;
       const name = baseName(filePath);
       const kind = previewKindFor(name);
@@ -826,8 +872,10 @@ export function WorkspaceBrowser({
       const present = (p: Preview) => {
         if (nonce === previewSeq && scopeKeyRef.current === key) setPreview(p);
       };
-      if (!refresh) {
+      if (!preserveRichView) {
         setRichView("rendered");
+      }
+      if (!refresh) {
         setSourceError(null);
       }
       // Served from the machine by URL, with nothing read here first: out of reach, there is
@@ -874,7 +922,12 @@ export function WorkspaceBrowser({
         // Oversized Markdown defaults to the source view: feeding the whole block to remark is a
         // main-thread cost the highlighting worker does nothing about (see MD_RENDER_LIMIT). The
         // reader can still switch to the rendered view, which makes it their informed choice.
-        if (!refresh && kind === "md" && content.length > MD_RENDER_LIMIT && nonce === previewSeq) {
+        if (
+          !preserveRichView &&
+          kind === "md" &&
+          content.length > MD_RENDER_LIMIT &&
+          nonce === previewSeq
+        ) {
           setRichView("source");
         }
         present({
@@ -1289,11 +1342,104 @@ export function WorkspaceBrowser({
   // reset just cleared. The parent creates a fresh object per click, so re-clicking the
   // same file still re-triggers.
   const handledOpenRequest = useRef<{ path: string } | null>(null);
+  // Restore persisted Files panel selection when remounting an evicted session.
+  useEffect(() => {
+    const pending = pendingRestoreViewRef.current;
+    if (!pending || pending.scopeKey !== scopeKey || pending.selectedPath === null) return;
+    const savedPath = pending.selectedPath;
+    if (openRequest && openRequest.path !== savedPath) {
+      pending.selectedPath = null;
+      return;
+    }
+    if (openRequest && openRequest.path === savedPath) {
+      handledOpenRequest.current = openRequest;
+    }
+    pending.selectedPath = null;
+    if (previewRef.current?.path !== savedPath) {
+      void previewPath(savedPath, { preserveRichView: true });
+    }
+  }, [scopeKey, openRequest, previewPath]);
+
   useEffect(() => {
     if (!openRequest || handledOpenRequest.current === openRequest) return;
     handledOpenRequest.current = openRequest;
     openFile(openRequest.path, { locate: true });
   }, [openRequest, openFile]);
+
+  // Persist Files panel view state for lossless session unmount (only when mounted in a dock
+  // inside PageWorkspace).
+  useEffect(() => {
+    if (viewScopeKey === null) return;
+    writeFilesViewSnapshot(viewScopeKey, scopeKey, {
+      expanded: [...expanded],
+      currentDir,
+      selectedPath,
+      richView,
+      previewScrollTop: lastPreviewScrollTopRef.current,
+      treeScrollTop: lastTreeScrollTopRef.current,
+    });
+  }, [viewScopeKey, scopeKey, expanded, currentDir, selectedPath, richView]);
+
+  // Capture tree & preview scroll offsets passively so even an <Activity> hide before unmount
+  // preserves the last visible scroll positions. When unmounting because the user closed the
+  // Workspace tab (×) in this session's dock scope, clear the snapshot so re-adding starts fresh.
+  const scopeSessionId = scope.kind === "session" ? scope.sessionId : null;
+  useEffect(() => {
+    if (viewScopeKey === null) return;
+    const host = rootRef.current;
+    if (!host) return;
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (target.hasAttribute("data-tree-scroll")) {
+        lastTreeScrollTopRef.current = target.scrollTop;
+      } else if (target === previewBodyRef.current) {
+        lastPreviewScrollTopRef.current = target.scrollTop;
+      }
+    };
+    host.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      host.removeEventListener("scroll", onScroll, true);
+      // In-place scope change (e.g. re-picking a draft's folder): drop the old folder's snapshot
+      // rather than writing back to it so re-picking it later starts fresh, matching the base.
+      if (scopeKeyRef.current !== scopeKey) {
+        deleteFilesViewSnapshot(viewScopeKey, scopeKey);
+        return;
+      }
+      const dockScopeMatches = scopeSessionId === null || currentDockScope() === scopeSessionId;
+      if (wasOpenInDockRef.current && dockScopeMatches && !isPanelOpen("workspace")) {
+        deleteFilesViewSnapshot(viewScopeKey, scopeKey);
+        return;
+      }
+      writeFilesViewSnapshot(viewScopeKey, scopeKey, {
+        previewScrollTop: lastPreviewScrollTopRef.current,
+        treeScrollTop: lastTreeScrollTopRef.current,
+      });
+    };
+  }, [viewScopeKey, scopeKey, scopeSessionId]);
+
+  // Restore saved tree scroll position once the root listing arrives.
+  const hasRootListing = listings.has("");
+  useEffect(() => {
+    const pending = pendingRestoreViewRef.current;
+    if (!pending || pending.scopeKey !== scopeKey || !hasRootListing) return;
+    const top = pending.treeScrollTop;
+    if (top <= 0) return;
+    pending.treeScrollTop = 0;
+    const treeScroller = rootRef.current?.querySelector<HTMLElement>("[data-tree-scroll]");
+    if (treeScroller) treeScroller.scrollTop = top;
+  }, [scopeKey, hasRootListing]);
+
+  // Restore saved preview scroll position once the preview content renders.
+  useEffect(() => {
+    const pending = pendingRestoreViewRef.current;
+    if (!pending || pending.scopeKey !== scopeKey || preview === null) return;
+    const top = pending.previewScrollTop;
+    if (top <= 0) return;
+    pending.previewScrollTop = 0;
+    const body = previewBodyRef.current;
+    if (body) body.scrollTop = top;
+  }, [scopeKey, preview]);
 
   // Unsaved changes: the browser's leave-page prompt (reload, tab close — the only text the
   // browser shows is its own), and the dock's close guard for the tab's ×, the one gesture

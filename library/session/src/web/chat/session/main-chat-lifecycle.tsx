@@ -9,6 +9,7 @@ import {
   noteSessionSeen,
   scoped,
   toastApiError,
+  usePageWorkspace,
   withoutOrgSessions,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -18,6 +19,7 @@ import {
   openTempSession,
 } from "@prismshadow/penguin-web/internal-hub";
 import { handOverSession } from "../session-handover";
+import { moveSessionUiSnapshot } from "../session-ui-state";
 import { readSessionUsage } from "./session-usage-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
@@ -836,6 +838,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     };
   }, [projectId]);
 
+  const pageWorkspace = usePageWorkspace();
+  const uiScopeKey = pageWorkspace ? `${pageWorkspace.accountScope}:${pageWorkspace.scope}` : null;
   // Self-heal: the server returned a new session_id, update the route and list (shared by tasks and compact).
   const syncHealedSessionId = useCallback(
     async (currentId: string, respondedId: string) => {
@@ -844,12 +848,13 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       // Same conversation under a new id: its docks follow, or they are stranded under
       // an id nothing routes to again — its shells first, so its tabs stay its own. Only
       // someone still on the old id is taken to the new one; whoever moved on stays put.
+      moveSessionUiSnapshot(uiScopeKey, currentId, respondedId);
       await handOverSession(currentId, respondedId);
       await reownTerminals(currentId, respondedId);
       if (adoptDockScope(currentId, respondedId))
         navigate(`/chat/${respondedId}`, { replace: true });
     },
-    [reloadSessions, navigate],
+    [reloadSessions, navigate, uiScopeKey],
   );
   return {
     ...scope,
