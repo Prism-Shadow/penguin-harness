@@ -616,31 +616,49 @@ function __addSharedWinBlur(win, fn) {
   };
 }
 
+function isShikiDataChunk(moduleIds: readonly string[]): boolean {
+  if (moduleIds.length === 0) return false;
+  return moduleIds.every((id) =>
+    /(?:@shikijs\/(?:langs|themes)|\/shiki\/dist\/(?:langs|themes))\//.test(id),
+  );
+}
+
 function optimizeBlinkCss(): Plugin {
   return {
     name: "penguin:optimize-blink-css",
     enforce: "post",
     generateBundle(_options, bundle) {
-      let bundleText = "";
+      const jsChunks: string[] = [];
+      const htmlTexts: string[] = [];
+
       for (const item of Object.values(bundle)) {
         if (item.type === "chunk" && typeof item.code === "string") {
-          bundleText += "\n" + item.code;
+          if (isShikiDataChunk(item.moduleIds)) continue;
+          jsChunks.push(item.code);
         } else if (
           item.type === "asset" &&
-          (item.fileName.endsWith(".html") || item.fileName.endsWith(".js")) &&
+          item.fileName.endsWith(".js") &&
           typeof item.source === "string"
         ) {
-          bundleText += "\n" + item.source;
+          jsChunks.push(item.source);
+        } else if (
+          item.type === "asset" &&
+          item.fileName.endsWith(".html") &&
+          typeof item.source === "string"
+        ) {
+          htmlTexts.push(item.source);
         }
       }
+
       for (const item of Object.values(bundle)) {
         if (item.type !== "asset" || !item.fileName.endsWith(".css")) continue;
         if (typeof item.source !== "string") continue;
-        const { code, stats } = optimizeWebCss(item.source, bundleText);
+        const { code, stats } = optimizeWebCss(item.source, "", { jsChunks, htmlTexts });
         item.source = code;
         if (item.fileName.includes("index-")) {
           console.log(
-            `[optimize-web-css] ${item.fileName}: ${(stats.originalBytes / 1024).toFixed(1)} KB -> ${(stats.finalBytes / 1024).toFixed(1)} KB (prunedRules=${stats.prunedRules}, prunedSelectors=${stats.prunedSelectors}, unwrappedSupports=${stats.unwrappedSupports}, strippedStylePenguin=${stats.strippedStylePenguin}, merged=${stats.mergedRules}, blinkRewritten=${stats.rewrittenBlinkRules})`,
+            `[optimize-web-css] ${item.fileName}: ${(stats.originalBytes / 1024).toFixed(1)} KB -> ${(stats.finalBytes / 1024).toFixed(1)} KB` +
+              ` (prunedRules=${stats.prunedRules}, prunedSel=${stats.prunedSelectors}, flatIs=${stats.flattenedIs}, debucket=${stats.debucketedUniversal}, coalescedAt=${stats.coalescedAtBlocks}, merged=${stats.mergedRules}+${stats.mergedBodies}, blinkRewritten=${stats.rewrittenBlinkRules})`,
           );
         }
       }
