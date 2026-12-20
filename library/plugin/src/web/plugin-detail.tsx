@@ -532,7 +532,9 @@ export function PluginDetailSections({
             <TabsTrigger value="files">{S.plugins.detailFiles}</TabsTrigger>
           </TabsList>
           <TabsContent value="overview" className="flex min-h-0 flex-col">
-            <SheetBody className="py-4">{overview}</SheetBody>
+            <SheetBody className="py-4" style={{ contain: "strict" }}>
+              {overview}
+            </SheetBody>
           </TabsContent>
           {/* Mounted while hidden: the listing is one request, read once, and a file chosen
               there is still open on coming back. PluginFiles skips mounting ResizablePanelGroup
