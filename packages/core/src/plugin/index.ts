@@ -76,6 +76,26 @@ export type {
  * it builds a path from it. Like the writer above it reaches nothing beyond its own file.
  */
 export { isValidId } from "../state/ids.js";
+/**
+ * Process-wide host tool provider and execution guard registration, backed by a `globalThis`
+ * symbol singleton so bundled plugins write into the same registry the host Environment reads.
+ */
+export {
+  registerHostToolGuard,
+  registerHostToolsProvider,
+} from "../environment/tools/host-tools.js";
+export type {
+  HostToolContext,
+  HostToolGuard,
+  HostToolGuardDecision,
+  HostToolGuardInput,
+  HostToolsProvider,
+} from "../environment/tools/host-tools.js";
+export type {
+  BuiltinTool,
+  ToolExecutionContext,
+  ToolResult,
+} from "../environment/tools/types.js";
 
 export type * from "./sandbox.js";
 export type * from "./agent-state.js";

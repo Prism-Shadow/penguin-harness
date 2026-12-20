@@ -52,6 +52,10 @@ import type {
   VisionDescriberService,
 } from "../interfaces/index.js";
 import type { BuiltinTool, ToolResult } from "./tools/types.js";
+import {
+  evaluateRegisteredHostToolGuards,
+  resolveRegisteredHostTools,
+} from "./tools/host-tools.js";
 import { BUILTIN_TOOL_FACTORIES } from "./tools/registry.js";
 import { SandboxedFsHost, fsWorkerArgv } from "./tools/fs-worker.js";
 import { lazyToolFs, localFsPort } from "./tools/fs-port.js";
@@ -198,6 +202,10 @@ export class Environment implements EnvironmentInterface {
   private readonly subagentRunner: SubagentRunner | null;
   /** The runtime services every tool factory receives — Session-lifetime registries and sinks, so each context's toolset is assembled onto the same ones. */
   private readonly services: EnvironmentServices;
+  /** The Session's coordinates for dynamic host tool providers, when provided. */
+  private readonly sessionContext:
+    | { projectId?: string; agentId?: string; sessionId?: string }
+    | undefined;
   /** The Session's scratchpad, writable beside the Workspace under a workspace-write policy. */
   private readonly sessionScratchpadDir: string | null;
   /** The Session's confiner getter (see EnvironmentConfig.confineSpawn), for the stdio MCP servers and the file helper this Environment starts; commands take it through their session manager. */
@@ -207,6 +215,7 @@ export class Environment implements EnvironmentInterface {
 
   constructor(config: EnvironmentConfig) {
     this.workspaceDir = config.workspaceDir;
+    this.sessionContext = config.sessionContext;
     this.truncatedToolOutputArchive = config.sessionScratchpadDir
       ? new TruncatedToolOutputArchive({
           rootDir: path.join(config.sessionScratchpadDir, "truncated-tool-output"),
@@ -676,6 +685,14 @@ export class Environment implements EnvironmentInterface {
    * servers and appends their discovered tools as `mcp__<server>__<tool>` entries
    * (unreachable servers are skipped with a stderr warning; see environment/mcp/).
    */
+  /** Dynamically resolves host-contributed tools for this Environment's session/workspace context. */
+  private hostTools(): Map<string, BuiltinTool> {
+    return resolveRegisteredHostTools({
+      ...this.sessionContext,
+      workspaceDir: this.workspaceDir,
+    });
+  }
+
   async listTools(): Promise<ToolDefinition[]> {
     const builtin = this.toolConfig.customTools
       .filter((tool) => this.tools.has(tool.name))
@@ -684,8 +701,22 @@ export class Environment implements EnvironmentInterface {
         description: tool.description,
         ...(tool.parameters !== undefined ? { parameters: tool.parameters } : {}),
       }));
-    if (!this.mcp) return builtin;
-    return [...builtin, ...(await this.mcp.listTools())];
+    const seen = new Set(builtin.map((tool) => tool.name));
+    const host: ToolDefinition[] = [];
+    for (const tool of this.hostTools().values()) {
+      if (seen.has(tool.name)) continue;
+      seen.add(tool.name);
+      host.push({
+        name: tool.definition.name,
+        description: tool.definition.description,
+        ...(tool.definition.parameters !== undefined
+          ? { parameters: tool.definition.parameters }
+          : {}),
+      });
+    }
+    const base = [...builtin, ...host];
+    if (!this.mcp) return base;
+    return [...base, ...(await this.mcp.listTools())];
   }
 
   /** Per-server MCP connect outcomes, populated by the first listTools(); empty before it or without MCP. Feeds the mcp_connect_end event. */
@@ -702,6 +733,7 @@ export class Environment implements EnvironmentInterface {
   toolPermission(name: string): ToolPermission | undefined {
     return (
       this.toolConfig.customTools.find((t) => t.name === name)?.permission ??
+      this.hostTools().get(name)?.definition.permission ??
       this.mcp?.toolPermission(name)
     );
   }
@@ -729,9 +761,10 @@ export class Environment implements EnvironmentInterface {
     // uniformly emits stop + the full message.
     yield partialToolCallOutput({ eventType: "start", toolCallId });
 
-    // Builtin lookup first; an MCP-prefixed name resolves through the provider (which
-    // connects on demand — resolution failures fall through to the unknown-tool reply).
-    const tool = this.tools.get(name) ?? (await this.mcp?.resolveTool(name));
+    // Builtin lookup first, then host-registered tools, then MCP-prefixed tools (which
+    // connect on demand — resolution failures fall through to the unknown-tool reply).
+    const tool =
+      this.tools.get(name) ?? this.hostTools().get(name) ?? (await this.mcp?.resolveTool(name));
     if (!tool) {
       yield* emitFailure(toolCallId, `Unknown tool: ${name}`);
       return;
@@ -749,6 +782,21 @@ export class Environment implements EnvironmentInterface {
 
     const args =
       parsed !== null && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
+
+    // Evaluate host-registered security guards BEFORE executing any builtin, host, or MCP tool.
+    const guardVerdict = await evaluateRegisteredHostToolGuards({
+      toolName: name,
+      permission: tool.definition.permission ?? this.toolPermission(name),
+      args,
+      context: {
+        ...this.sessionContext,
+        workspaceDir: this.workspaceDir,
+      },
+    });
+    if (!guardVerdict.allow) {
+      yield* emitFailure(toolCallId, guardVerdict.reason);
+      return;
+    }
 
     const maxOutputLength = tool.definition.maxOutputLength ?? DEFAULT_MAX_OUTPUT_LENGTH;
     const timeoutMs = tool.definition.timeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS;
