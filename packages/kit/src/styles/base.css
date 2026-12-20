@@ -746,3 +746,48 @@
   transition-duration: var(--duration-spring-spatial-fast);
   transition-timing-function: var(--ease-spring-spatial-fast);
 }
+
+/* Self-only private (`--_*`) and Base UI-owned dynamic custom properties whose every reader is
+   the exact element setting them: registering `inherits: false` prevents mutations (nested dialog
+   stacking, collapsible/accordion height animations, scroll-fade mask sizing/frames) from
+   triggering descendant style invalidations across Blink's style engine. */
+@property --nested-dialogs {
+  syntax: "*";
+  inherits: false;
+}
+@property --collapsible-panel-height {
+  syntax: "*";
+  inherits: false;
+}
+@property --collapsible-panel-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --accordion-panel-height {
+  syntax: "*";
+  inherits: false;
+}
+@property --accordion-panel-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --_scroll-fade-size-t {
+  syntax: "*";
+  inherits: false;
+}
+@property --_scroll-fade-size-b {
+  syntax: "*";
+  inherits: false;
+}
+@property --_scroll-fade-size-s {
+  syntax: "*";
+  inherits: false;
+}
+@property --_scroll-fade-size-e {
+  syntax: "*";
+  inherits: false;
+}
+@property --_scroll-fade-frame {
+  syntax: "*";
+  inherits: false;
+}
