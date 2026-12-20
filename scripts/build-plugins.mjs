@@ -43,7 +43,7 @@
  * plugins' tarballs to a build without one.
  *
  * Usage (a library for deploy.mjs / desktop build-assets.mjs, and a CLI):
- *   node scripts/build-plugins.mjs --out <dir>      stage the prefix into <dir>
+ *   node scripts/build-plugins.mjs --out <dir> [--skip-app-plugins]  stage the prefix into <dir>
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -475,6 +475,11 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
   return { dir: out, files, plugins: shipped };
 }
 
+/** Drops staged `app-plugins/` entries from a builtin prefix file list. */
+export function withoutAppPlugins(files) {
+  return files.filter((rel) => rel !== APP_PLUGINS_DIR && !rel.startsWith(`${APP_PLUGINS_DIR}/`));
+}
+
 /** The prefix as a file map, relative to the prefix, each value an absolute source path. */
 export function prefixLayout(built) {
   return new Map(built.files.map((rel) => [rel, { path: path.join(built.dir, rel) }]));
@@ -491,13 +496,19 @@ export async function stagePrefix(built, dest) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const outIdx = process.argv.indexOf("--out");
-  const out = outIdx === -1 ? null : process.argv[outIdx + 1];
+  const args = process.argv.slice(2);
+  const outIdx = args.indexOf("--out");
+  const out = outIdx === -1 ? null : args[outIdx + 1];
+  if (outIdx !== -1 && (!out || out.startsWith("--"))) {
+    throw new Error("usage: node scripts/build-plugins.mjs --out <dir> [--skip-app-plugins]");
+  }
+  const skipAppPlugins = args.includes("--skip-app-plugins");
   const built = await buildBuiltinPlugins({ log: (m) => console.log(`[build-plugins] ${m}`) });
   if (out) {
-    await stagePrefix(built, path.resolve(out));
+    const staged = skipAppPlugins ? { ...built, files: withoutAppPlugins(built.files) } : built;
+    await stagePrefix(staged, path.resolve(out));
     console.log(
-      `[build-plugins] staged ${built.plugins.length} plugins (${built.files.length} files) into ${path.resolve(out)}`,
+      `[build-plugins] staged ${staged.plugins.length} plugins (${staged.files.length} files) into ${path.resolve(out)}`,
     );
   }
 }

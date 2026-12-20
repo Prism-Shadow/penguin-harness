@@ -59,7 +59,7 @@ import { checkoutFacts, originUrl } from "./build-git-stamp.mjs";
 import { compilePushBundle, pushBundleOptions } from "./push-bundle.mjs";
 import { FAR_SIDE_SCRIPTS } from "./far-side-scripts.mjs";
 import { DOCS_BUNDLE_NAME, DOCS_BUNDLE_SOURCE, ensureDocsBundle } from "./docs-bundle.mjs";
-import { buildBuiltinPlugins } from "./build-plugins.mjs";
+import { buildBuiltinPlugins, withoutAppPlugins } from "./build-plugins.mjs";
 import { shippedCliPackages } from "./gen-cli-modules.mjs";
 import { archiveName, packArchive, prefixPackages } from "./asset-archives.mjs";
 import { nodeTypesPayload, typescriptPayload } from "./typescript-payload.mjs";
@@ -119,7 +119,7 @@ function usage(problem) {
     `${problem}\n\n` +
       "Usage: PENGUIN_ADMIN_PASSWORD=… node scripts/deploy.mjs <port|url> [--skip-web-build] [--force]\n" +
       "       PENGUIN_API_TOKEN=$(cat <root>/api-token) node scripts/deploy.mjs <port|url>\n" +
-      "       node scripts/deploy.mjs --out <file> [--skip-web-build]\n" +
+      "       node scripts/deploy.mjs --out <file> [--skip-web-build] [--skip-app-plugins]\n" +
       "  <port>  a port on this machine (an ssh -L tunnel to the target runtime, or a local server)\n" +
       "  <url>   a full origin, when the target is not reached over loopback\n" +
       "  <file>  where to write the version instead of pushing it (gzipped upgrade body)\n" +
@@ -130,6 +130,7 @@ function usage(problem) {
 
 const args = process.argv.slice(2);
 const skipWebBuild = args.includes("--skip-web-build");
+const skipAppPlugins = args.includes("--skip-app-plugins");
 /** Override same-build skipping and allow a push that leaves unsupported plugins out. */
 const force = args.includes("--force");
 const outIndex = args.indexOf("--out");
@@ -438,7 +439,8 @@ async function readNativeAssets() {
   // + `plugins/node_modules/<name>/…`, see scripts/build-plugins.mjs), from cache when
   // unchanged — one archive per package, so an unchanged plugin is an unchanged blob.
   const built = await buildBuiltinPlugins({ log });
-  const { byPackage, loose } = await prefixPackages(built.dir, built.files, "plugins");
+  const builtFiles = skipAppPlugins ? withoutAppPlugins(built.files) : built.files;
+  const { byPackage, loose } = await prefixPackages(built.dir, builtFiles, "plugins");
   files["archives/plugins.tgz"] = await packArchive(loose);
   for (const [pkg, entries] of byPackage) {
     files[`archives/${archiveName("plugins.", pkg)}`] = await packArchive(entries);

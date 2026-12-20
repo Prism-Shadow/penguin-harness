@@ -6,7 +6,7 @@
  * Usage:
  *   node scripts/pack-harness-release.mjs PROGRAM_DIR VERSION OUT_DIR
  */
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -32,18 +32,18 @@ const SEMVER_RE =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const INTEGRITY_RE = /^sha512-([A-Za-z0-9+/]{86}==)$/;
 const PKG_NAME_RE = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
-const VALID_ROLES = new Set(["runtime", "host", "web", "library", "plugin", "asset"]);
 const ROLE_ORDER = new Map([
   ["library", 0],
   ["plugin", 1],
   ["asset", 2],
 ]);
+const TOP_DIRS = new Set(["bin", "lib", "web"]);
 const ROOT_META_FILES = new Set(["package-manifest.json", "LICENSE", "THIRD-PARTY-NOTICES.md"]);
 const LINK_UNSUPPORTED = new Set(["EPERM", "EXDEV", "ENOTSUP", "EOPNOTSUPP", "ENOSYS"]);
-const APP_PLUGIN_DIRS = [
-  { rel: `lib/node_modules/@prismshadow/penguin-server/dist/${APP_PLUGINS_DIR}`, required: true },
-  { rel: `lib/plugins/${APP_PLUGINS_DIR}`, required: true },
-  { rel: `lib/dist/${APP_PLUGINS_DIR}`, required: false },
+const APP_PLUGINS_REL = `lib/node_modules/@prismshadow/penguin-server/dist/${APP_PLUGINS_DIR}`;
+const FORBIDDEN_APP_PLUGIN_MIRRORS = [
+  `lib/plugins/${APP_PLUGINS_DIR}`,
+  `lib/dist/${APP_PLUGINS_DIR}`,
 ];
 const TAR_BASE_ARGS = [
   "--create",
@@ -189,39 +189,33 @@ function checkSegment(name, ctx) {
   );
 }
 
-function isAllowedRel(rel, topDirs, topFiles) {
+function isAllowedRel(rel, topFiles) {
   if (!rel || rel === "." || rel === ".." || rel.startsWith("../")) return false;
   const parts = rel.split("/");
   if (parts.includes(".git") || parts.includes("..") || parts.includes("")) return false;
-  const top = parts[0];
-  return (
-    top !== "node" &&
-    top !== "data" &&
-    (topDirs.has(top) || (parts.length === 1 && topFiles.has(top)))
-  );
+  return TOP_DIRS.has(parts[0]) || (parts.length === 1 && topFiles.has(parts[0]));
 }
 
-function checkSymlink(programReal, relPosix, absPath, topDirs, topFiles, confined = null) {
+function checkSymlink(programReal, relPosix, absPath, topFiles, confined = null) {
   let curAbs = absPath;
   let curRel = relPosix;
   for (let hop = 0; hop < 32; hop += 1) {
     const target = fs.readlinkSync(curAbs);
     check(
-      target && !/[\0\\:]/.test(target) && !target.startsWith("/") && !/^[A-Za-z]:/.test(target),
+      target && !/[\0\\:]/.test(target) && !target.startsWith("/"),
       `unsafe symlink penguin/${relPosix} -> ${JSON.stringify(target)}`,
     );
     const nextRel = path.posix
       .normalize(path.posix.join(path.posix.dirname(curRel), target))
       .replace(/\/+$/, "");
     check(
-      isAllowedRel(nextRel, topDirs, topFiles),
+      isAllowedRel(nextRel, topFiles),
       `symlink penguin/${relPosix} escapes allowed tree (${nextRel})`,
     );
-    if (confined && nextRel !== confined && !nextRel.startsWith(`${confined}/`)) {
-      const err = new Error(`cross-component symlink penguin/${relPosix} -> ${nextRel}`);
-      err.code = "CROSS_COMPONENT_SYMLINK";
-      throw err;
-    }
+    check(
+      !confined || nextRel === confined || nextRel.startsWith(`${confined}/`),
+      `cross-component symlink penguin/${relPosix} -> ${nextRel}`,
+    );
     const nextAbs = relToAbs(programReal, nextRel);
     let parentReal;
     try {
@@ -252,7 +246,15 @@ function checkSymlink(programReal, relPosix, absPath, topDirs, topFiles, confine
   throw new Error(`symlink loop at penguin/${relPosix}`);
 }
 
-function walkTree(programReal, relRoot, ctx, excluded, outPaths, confined = null) {
+function walkTree(
+  programReal,
+  relRoot,
+  ctx,
+  excluded,
+  outPaths,
+  confined = null,
+  forbidNodeModules = false,
+) {
   const absRoot = relToAbs(programReal, relRoot);
   let sawChild = false;
   let emitted = false;
@@ -261,17 +263,19 @@ function walkTree(programReal, relRoot, ctx, excluded, outPaths, confined = null
     const childRel = `${relRoot}/${d.name}`;
     const childAbs = path.join(absRoot, d.name);
     sawChild = true;
-    if (d.name === ".git") {
-      ctx.ignored.push(`penguin/${childRel} (.git excluded)`);
-      continue;
-    }
-    if (excluded.has(childRel)) continue;
+    if (d.name === ".git" || excluded.has(childRel)) continue;
+    check(
+      !forbidNodeModules || d.name !== "node_modules",
+      `unsupported nested node_modules at penguin/${childRel}; expected flat package under penguin/${confined ?? relRoot}`,
+    );
     const st = fs.lstatSync(childAbs);
     if (st.isDirectory()) {
-      if (walkTree(programReal, childRel, ctx, excluded, outPaths, confined)) emitted = true;
+      if (walkTree(programReal, childRel, ctx, excluded, outPaths, confined, forbidNodeModules)) {
+        emitted = true;
+      }
     } else if (st.isFile() || st.isSymbolicLink()) {
       if (st.isSymbolicLink()) {
-        checkSymlink(programReal, childRel, childAbs, ctx.topDirs, ctx.topFiles, confined);
+        checkSymlink(programReal, childRel, childAbs, ctx.topFiles, confined);
       }
       outPaths.push(childRel);
       emitted = true;
@@ -286,140 +290,66 @@ function walkTree(programReal, relRoot, ctx, excluded, outPaths, confined = null
   return emitted;
 }
 
-function listInstalledPkgs(absBase, relBase) {
-  const out = [];
-  if (!lstatOrNull(absBase)?.isDirectory()) return out;
-  for (const d of readDirSorted(absBase)) {
-    if (d.name === "node_modules" || d.name.startsWith(".")) continue;
-    const childAbs = path.join(absBase, d.name);
-    if (!fs.lstatSync(childAbs).isDirectory()) continue;
-    const items = d.name.startsWith("@")
-      ? readDirSorted(childAbs)
-          .filter((s) => !s.name.startsWith("."))
-          .map((s) => [`${d.name}/${s.name}`, path.join(childAbs, s.name)])
-      : [[d.name, childAbs]];
-    for (const [name, pAbs] of items) {
-      if (
-        fs.lstatSync(pAbs).isDirectory() &&
-        lstatOrNull(path.join(pAbs, "package.json"))?.isFile()
-      ) {
-        out.push({ name, relDir: `${relBase}/${name}` });
-      }
-    }
-  }
-  return out;
-}
-
-function listRegularTgz(absDir, relDir) {
-  const out = [];
-  if (!lstatOrNull(absDir)?.isDirectory()) return out;
-  for (const d of readDirSorted(absDir)) {
-    if (!d.name.endsWith(".tgz") || d.name.startsWith("._")) continue;
-    checkSegment(d.name, relDir);
-    if (fs.lstatSync(path.join(absDir, d.name)).isFile()) out.push(d.name);
-  }
-  return out;
-}
-
-function stagedLibraryEntry(pkg, ctxPath) {
-  const rootExp = isObj(pkg.exports) ? (pkg.exports["."] ?? pkg.exports) : pkg.exports;
-  const raw =
-    typeof rootExp === "string"
-      ? rootExp
-      : isObj(rootExp)
-        ? (rootExp.import ?? rootExp.default ?? null)
-        : typeof pkg.main === "string"
-          ? pkg.main
-          : null;
-  check(typeof raw === "string", `staged library ${ctxPath} missing module entry`);
-  const rel = raw.replace(/^\.\//, "").replace(/\\/g, "/");
-  const bad = (s) => !s || s === "." || s === ".." || s === "node_modules" || s === ".git";
-  check(
-    rel && !rel.startsWith("/") && !rel.split("/").some(bad),
-    `staged library ${ctxPath} has invalid entry path ${JSON.stringify(raw)}`,
-  );
-  return rel;
-}
-
-function hashStagedTree(programReal, relDir, relPaths) {
-  const hash = createHash("sha256");
-  const prefix = `${relDir}/`;
-  for (const rel of relPaths) {
-    const inner = rel.startsWith(prefix) ? rel.slice(prefix.length) : rel;
-    const abs = relToAbs(programReal, rel);
-    const st = fs.lstatSync(abs);
-    if (st.isFile()) {
-      hash.update(`F\0${inner}\0${(st.mode & 0o111) !== 0 ? 1 : 0}\0${st.size}\0`);
-      hash.update(fs.readFileSync(abs));
-      hash.update("\0");
-    } else if (st.isSymbolicLink()) {
-      hash.update(`L\0${inner}\0${fs.readlinkSync(abs)}\0`);
-    } else {
-      hash.update(`D\0${inner}\0`);
-    }
-  }
-  return hash.digest("hex");
-}
-
-/** Verify every path segment of a staged `app-plugins` mirror is a real directory. */
-function resolveAppPluginsDir(programReal, rel, required) {
-  if (!required && !lstatOrNull(relToAbs(programReal, rel), true)) return null;
+/** Verify every path segment of `rel` under `programReal` is a real directory. */
+function resolveRealDir(programReal, rel, label = `penguin/${rel}`, optional = false) {
   let cur = programReal;
   const walked = [];
   for (const seg of rel.split("/")) {
+    checkSegment(seg, label);
     cur = path.join(cur, seg);
     walked.push(seg);
     const st = lstatOrNull(cur);
-    check(st, `missing required staged library directory penguin/${rel}`);
-    check(st.isDirectory(), `staged library path penguin/${walked.join("/")} must be a directory`);
+    if (!st && optional) return null;
+    check(st, `missing required directory ${label}`);
+    check(st.isDirectory(), `path penguin/${walked.join("/")} must be a directory`);
   }
   return cur;
 }
 
-function validateStagedLibrary(programReal, relDir, dep, declaredVersion, ctx) {
-  const dirAbs = relToAbs(programReal, relDir);
-  check(lstatOrNull(dirAbs)?.isDirectory(), `missing staged library ${dep} at penguin/${relDir}`);
-  check(!lstatOrNull(path.join(dirAbs, "node_modules")), `penguin/${relDir} contains node_modules`);
-
-  const pkgLabel = `penguin/${relDir}/package.json`;
-  const pkg = readJson(path.join(dirAbs, "package.json"), pkgLabel);
-  check(pkg.name === dep, `${pkgLabel} name mismatch: expected ${dep}`);
+function reserveComponent(ctx, role, name, version, relPaths) {
   check(
-    isSemver(pkg.version) && pkg.version === declaredVersion,
-    `${pkgLabel} version mismatch for ${dep}: expected ${declaredVersion}`,
+    isPkgName(name) && !ctx.reserved.has(name),
+    `invalid or duplicate ${role} coordinate: ${name}`,
   );
-  check(pkg.type === "module", `${pkgLabel} must declare "type": "module"`);
-
-  const entryRel = stagedLibraryEntry(pkg, pkgLabel);
-  check(lstatOrNull(relToAbs(dirAbs, entryRel))?.isFile(), `penguin/${relDir} missing ${entryRel}`);
-  readJson(path.join(dirAbs, "ifaces.json"), `penguin/${relDir}/ifaces.json`, false);
-
-  const relPaths = [];
-  walkTree(programReal, relDir, ctx, new Set(), relPaths, relDir);
-  check(relPaths.length > 0, `staged library ${dep} at penguin/${relDir} is empty`);
-  relPaths.sort(cmp);
-  check(relPaths.includes(`${relDir}/${entryRel}`), `${entryRel} must be inside penguin/${relDir}`);
-  return {
-    version: pkg.version,
-    relPaths,
-    treeDigest: hashStagedTree(programReal, relDir, relPaths),
-  };
+  ctx.reserved.add(name);
+  return { role, name, version, relPaths };
 }
 
-/** Split staged first-party library plugins (`app-plugins/`) into `role=library` pins. */
-function splitStagedLibraries(programReal, ctx) {
+function readPackageTree(programReal, relDir, name, expectedVersion, ctx, optional = false) {
+  const dirAbs = resolveRealDir(programReal, relDir, `penguin/${relDir}`, optional);
+  if (!dirAbs) return null;
+  const label = `penguin/${relDir}/package.json`;
+  const pkg = readJson(path.join(dirAbs, "package.json"), label);
+  check(pkg.name === name, `${label} name mismatch: expected ${name}`);
+  check(
+    isSemver(pkg.version) && pkg.version === expectedVersion,
+    `${label} version mismatch for ${name}: expected ${expectedVersion}`,
+  );
+  const relPaths = [];
+  walkTree(programReal, relDir, ctx, new Set(), relPaths, relDir, true);
+  check(relPaths.length > 0, `package ${name} at penguin/${relDir} is empty`);
+  relPaths.sort(cmp);
+  return { version: pkg.version, pkg, relPaths };
+}
+
+/** Split staged first-party library plugins (`dist/app-plugins/`) into `role=library` pins. */
+function splitStagedLibraries(programReal, ctx, hostPaths) {
+  for (const mirrorRel of FORBIDDEN_APP_PLUGIN_MIRRORS) {
+    check(
+      !lstatOrNull(relToAbs(programReal, mirrorRel), true),
+      `duplicate app-plugins mirror penguin/${mirrorRel} must not exist; authoritative path is penguin/${APP_PLUGINS_REL}`,
+    );
+  }
   check(
     lstatOrNull(path.join(REPO_ROOT, APP_PLUGINS_MANIFEST))?.isFile(),
     `missing ${APP_PLUGINS_MANIFEST} under ${REPO_ROOT}`,
   );
   const expectedNames = [...new Set(declaredAppPluginNames(REPO_ROOT))].sort(cmp);
   if (expectedNames.length === 0) {
-    for (const { rel } of APP_PLUGIN_DIRS) {
-      check(
-        !lstatOrNull(relToAbs(programReal, rel), true),
-        `staged layout contains penguin/${rel} without declared app plugins`,
-      );
-    }
+    check(
+      !lstatOrNull(relToAbs(programReal, APP_PLUGINS_REL), true),
+      `staged layout contains penguin/${APP_PLUGINS_REL} without declared app plugins`,
+    );
     return [];
   }
   for (const name of expectedNames) {
@@ -427,299 +357,306 @@ function splitStagedLibraries(programReal, ctx) {
   }
 
   const expectedSet = new Set(expectedNames);
-  const byName = new Map();
+  const cRel = APP_PLUGINS_REL;
+  const cAbs = resolveRealDir(programReal, cRel);
+  ctx.excluded.add(cRel);
+  const cPkgRel = `${cRel}/package.json`;
+  const cPkgLabel = `penguin/${cPkgRel}`;
+  const containerPkg = readJson(path.join(cAbs, "package.json"), cPkgLabel);
+  check(isObj(containerPkg.dependencies), `${cPkgLabel} must declare a dependencies object`);
+  hostPaths.push(cPkgRel);
 
-  for (const { rel: cRel, required } of APP_PLUGIN_DIRS) {
-    const cAbs = resolveAppPluginsDir(programReal, cRel, required);
-    if (!cAbs) continue;
-
-    const cPkgLabel = `penguin/${cRel}/package.json`;
-    const containerPkg = readJson(path.join(cAbs, "package.json"), cPkgLabel);
-    check(isObj(containerPkg.dependencies), `${cPkgLabel} must declare a dependencies object`);
-
-    const declaredEntries = Object.entries(containerPkg.dependencies).sort(([a], [b]) => cmp(a, b));
-    const declaredMap = new Map(declaredEntries);
-    for (const [dep, ver] of declaredEntries) {
-      check(isLibraryPkgName(dep), `${cPkgLabel} declares non-library ${JSON.stringify(dep)}`);
-      check(expectedSet.has(dep), `${cPkgLabel} declares unexpected library ${dep}`);
-      check(isSemver(ver), `${cPkgLabel} declares non-semver version for ${dep}`);
-    }
-    const missing = expectedNames.filter((name) => !declaredMap.has(name));
-    check(
-      missing.length === 0,
-      `penguin/${cRel} missing expected libraries: ${missing.join(", ")}`,
-    );
-
-    for (const d of readDirSorted(cAbs)) {
-      if (d.name === "package.json" || d.name === ".git") continue;
-      checkSegment(d.name, cRel);
-      check(d.name !== "node_modules", `unexpected node_modules in penguin/${cRel}`);
-      const childAbs = path.join(cAbs, d.name);
-      check(
-        fs.lstatSync(childAbs).isDirectory() && d.name.startsWith("@"),
-        `unexpected entry penguin/${cRel}/${d.name}`,
-      );
-      const scoped = readDirSorted(childAbs).filter((s) => s.name !== ".git");
-      check(scoped.length > 0, `unexpected empty scope directory penguin/${cRel}/${d.name}`);
-      for (const s of scoped) {
-        checkSegment(s.name, `${cRel}/${d.name}`);
-        const pkgName = `${d.name}/${s.name}`;
-        check(declaredMap.has(pkgName), `undeclared staged library penguin/${cRel}/${pkgName}`);
-      }
-    }
-
-    for (const [dep, declaredVersion] of declaredEntries) {
-      check(!ctx.reserved.has(dep) || byName.has(dep), `duplicate coordinate for library ${dep}`);
-      const relDir = `${cRel}/${dep}`;
-      const staged = validateStagedLibrary(programReal, relDir, dep, declaredVersion, ctx);
-
-      const existing = byName.get(dep);
-      if (existing) {
-        check(
-          existing.version === staged.version,
-          `mismatched version for ${dep} between penguin/${existing.relDirs[0]} and penguin/${relDir}`,
-        );
-        check(
-          existing.treeDigest === staged.treeDigest,
-          `mismatched contents for ${dep} between penguin/${existing.relDirs[0]} and penguin/${relDir}`,
-        );
-        existing.relDirs.push(relDir);
-        existing.relPaths.push(...staged.relPaths);
-      } else {
-        byName.set(dep, {
-          role: "library",
-          name: dep,
-          version: staged.version,
-          treeDigest: staged.treeDigest,
-          relDirs: [relDir],
-          relPaths: staged.relPaths,
-        });
-        ctx.reserved.add(dep);
-      }
-      ctx.excluded.add(relDir);
-    }
+  const declaredEntries = Object.entries(containerPkg.dependencies).sort(([a], [b]) => cmp(a, b));
+  const declaredMap = new Map(declaredEntries);
+  for (const [dep, ver] of declaredEntries) {
+    check(expectedSet.has(dep), `${cPkgLabel} declares unexpected library ${dep}`);
+    check(isSemver(ver), `${cPkgLabel} declares non-semver version for ${dep}`);
   }
+  const missing = expectedNames.filter((name) => !declaredMap.has(name));
+  check(missing.length === 0, `penguin/${cRel} missing expected libraries: ${missing.join(", ")}`);
 
-  return [...byName.values()].map(({ role, name, version, relPaths }) => ({
-    role,
-    name,
-    version,
-    relPaths: relPaths.sort(cmp),
-  }));
+  return declaredEntries.map(([dep, declaredVersion]) => {
+    const relDir = `${cRel}/${dep}`;
+    const staged = readPackageTree(programReal, relDir, dep, declaredVersion, ctx);
+    const rootExp = isObj(staged.pkg.exports)
+      ? (staged.pkg.exports["."] ?? staged.pkg.exports)
+      : staged.pkg.exports;
+    const rawEntry =
+      typeof rootExp === "string"
+        ? rootExp
+        : isObj(rootExp)
+          ? (rootExp.import ?? rootExp.default)
+          : staged.pkg.main;
+    check(typeof rawEntry === "string", `staged library penguin/${relDir} missing module entry`);
+    const entryRel = rawEntry.replace(/^\.\//, "");
+    check(
+      entryRel &&
+        !entryRel.startsWith("/") &&
+        !entryRel.includes("\\") &&
+        !entryRel.split("/").some((s) => !s || s === "." || s === ".." || s === "node_modules"),
+      `staged library penguin/${relDir} has invalid entry ${JSON.stringify(rawEntry)}`,
+    );
+    const entryFullRel = `${relDir}/${entryRel}`;
+    check(
+      staged.relPaths.includes(entryFullRel) &&
+        lstatOrNull(relToAbs(programReal, entryFullRel))?.isFile(),
+      `staged library penguin/${relDir} missing entry ${entryRel}`,
+    );
+    readJson(
+      relToAbs(programReal, `${relDir}/ifaces.json`),
+      `penguin/${relDir}/ifaces.json`,
+      false,
+    );
+    return reserveComponent(ctx, "library", dep, staged.version, staged.relPaths);
+  });
 }
 
-/** Split separately installed `lib/plugins/node_modules/*` plugins into `role=plugin` pins. */
-function splitInstalledPlugins(programReal, ctx) {
-  const out = [];
+/**
+ * Split declared `lib/plugins/package.json` dependencies into `role=plugin` pins and carry
+ * present producer-selected flat hoists from `overrides` in the host blob.
+ */
+function splitInstalledPlugins(programReal, ctx, hostPaths) {
   const cRel = "lib/plugins";
-  const cAbs = relToAbs(programReal, cRel);
-  const cStat = lstatOrNull(cAbs);
-  if (!cStat) return out;
-  if (!cStat.isDirectory()) {
-    ctx.unhandled.push(`penguin/${cRel}: not a directory, kept in host`);
-    return out;
-  }
+  if (!lstatOrNull(relToAbs(programReal, cRel), true)) return [];
+  const cAbs = resolveRealDir(programReal, cRel);
+  const nmRel = `${cRel}/node_modules`;
+  ctx.excluded.add(nmRel);
 
-  let declared = null;
-  const pjAbs = path.join(cAbs, "package.json");
-  if (lstatOrNull(pjAbs)?.isFile()) {
-    try {
-      const parsed = readJson(pjAbs, `penguin/${cRel}/package.json`, false);
-      if (isObj(parsed?.dependencies)) declared = Object.keys(parsed.dependencies).sort(cmp);
-    } catch (err) {
-      ctx.unhandled.push(`${err.message}, kept in host`);
+  const pkgLabel = `penguin/${cRel}/package.json`;
+  const manifest = readJson(path.join(cAbs, "package.json"), pkgLabel);
+  check(
+    manifest.dependencies === undefined || isObj(manifest.dependencies),
+    `${pkgLabel} dependencies must be an object`,
+  );
+  check(
+    manifest.overrides === undefined || isObj(manifest.overrides),
+    `${pkgLabel} overrides must be an object`,
+  );
+  const declaredEntries = Object.entries(manifest.dependencies ?? {}).sort(([a], [b]) => cmp(a, b));
+  if (declaredEntries.length === 0) return [];
+
+  const declaredSet = new Set(declaredEntries.map(([dep]) => dep));
+  const out = [];
+  const consumed = [];
+  for (const [dep, ver] of declaredEntries) {
+    check(isPkgName(dep), `${pkgLabel} declares invalid dependency ${JSON.stringify(dep)}`);
+    check(isSemver(ver), `${pkgLabel} declares non-semver version for ${dep}`);
+    const relDir = `${nmRel}/${dep}`;
+    const staged = readPackageTree(programReal, relDir, dep, ver, ctx);
+    out.push(reserveComponent(ctx, "plugin", dep, staged.version, staged.relPaths));
+    consumed.push({ relDir, pkg: staged.pkg });
+  }
+  // Producer (`build-plugins.mjs` + `locked-prefix.mjs`) pins the flat native closure in `overrides`.
+  const presentHoists = new Set();
+  for (const [name, ver] of Object.entries(manifest.overrides ?? {}).sort(([a], [b]) =>
+    cmp(a, b),
+  )) {
+    check(
+      isPkgName(name),
+      `${pkgLabel} overrides declares invalid package ${JSON.stringify(name)}`,
+    );
+    check(isSemver(ver), `${pkgLabel} overrides entry ${name} must be exact semver`);
+    check(!declaredSet.has(name), `${pkgLabel} lists ${name} in both dependencies and overrides`);
+    const relDir = `${nmRel}/${name}`;
+    const staged = readPackageTree(programReal, relDir, name, ver, ctx, true);
+    if (staged) {
+      hostPaths.push(...staged.relPaths);
+      presentHoists.add(name);
+      consumed.push({ relDir, pkg: staged.pkg });
     }
   }
-
-  const candidates = [];
-  const installed = listInstalledPkgs(path.join(cAbs, "node_modules"), `${cRel}/node_modules`);
-  if (declared?.length) {
-    const declaredSet = new Set(declared);
-    for (const dep of declared) {
-      const depRel = `${cRel}/node_modules/${dep}`;
-      if (!isPkgName(dep)) {
-        ctx.unhandled.push(`penguin/${cRel}: invalid dependency ${dep}, kept in host`);
-      } else if (!lstatOrNull(relToAbs(programReal, depRel))?.isDirectory()) {
-        ctx.unhandled.push(`penguin/${cRel}: declared ${dep} not found as directory, kept in host`);
-      } else {
-        candidates.push({ name: dep, relDir: depRel });
-      }
-    }
-    const hoisted = installed.map((p) => p.name).filter((n) => !declaredSet.has(n));
-    if (hoisted.length > 0) {
-      ctx.unsplit.push(
-        `penguin/${cRel}/node_modules hoisted third-party deps kept in host (${hoisted.length}): ${hoisted.join(", ")}`,
+  for (const { relDir, pkg } of consumed) {
+    check(
+      pkg.dependencies === undefined || isObj(pkg.dependencies),
+      `penguin/${relDir}/package.json dependencies must be an object`,
+    );
+    const optional = isObj(pkg.optionalDependencies) ? pkg.optionalDependencies : null;
+    for (const req of Object.keys(pkg.dependencies ?? {}).sort(cmp)) {
+      if (optional && Object.hasOwn(optional, req)) continue;
+      check(
+        isPkgName(req),
+        `penguin/${relDir}/package.json declares invalid dependency ${JSON.stringify(req)}`,
+      );
+      check(
+        declaredSet.has(req) || presentHoists.has(req),
+        `missing required dependency ${req} of penguin/${relDir}`,
       );
     }
-  } else {
-    for (const item of installed) {
-      const ifaces = path.join(relToAbs(programReal, item.relDir), "ifaces.json");
-      if (item.name.startsWith("@penguinharness/") || lstatOrNull(ifaces)?.isFile()) {
-        candidates.push(item);
-      }
-    }
-  }
-
-  for (const { name: expectedName, relDir } of candidates) {
-    if (ctx.excluded.has(relDir)) continue;
-    const pkgAbs = path.join(relToAbs(programReal, relDir), "package.json");
-    let pkg;
-    try {
-      pkg = readJson(pkgAbs, `penguin/${relDir}/package.json`, false);
-    } catch (err) {
-      ctx.unhandled.push(`${err.message}, kept in host`);
-      continue;
-    }
-    if (
-      !isPkgName(pkg?.name) ||
-      pkg.name !== expectedName ||
-      !isSemver(pkg.version) ||
-      ctx.reserved.has(pkg.name)
-    ) {
-      ctx.unhandled.push(
-        `penguin/${relDir}: incompatible or duplicate coordinate (${pkg?.name}@${pkg?.version}), kept in host`,
-      );
-      continue;
-    }
-    const relPaths = [];
-    const localIgnored = [];
-    try {
-      walkTree(programReal, relDir, { ...ctx, ignored: localIgnored }, new Set(), relPaths, relDir);
-    } catch (err) {
-      if (err?.code === "CROSS_COMPONENT_SYMLINK") {
-        ctx.unhandled.push(`penguin/${relDir}: ${err.message}, kept in host`);
-        continue;
-      }
-      throw err;
-    }
-    if (relPaths.length === 0) continue;
-    relPaths.sort(cmp);
-    ctx.ignored.push(...localIgnored);
-    ctx.reserved.add(pkg.name);
-    ctx.excluded.add(relDir);
-    out.push({ role: "plugin", name: pkg.name, version: pkg.version, relPaths });
   }
   return out;
 }
 
-/** Split offline plugin tarballs and carried HMR store entries into `role=asset` pins. */
-function splitCarriedAssets(programReal, releaseVersion, ctx) {
+function archiveHasAppPlugins(tarPath) {
+  const env = { ...process.env, LC_ALL: "C", TZ: "UTC" };
+  delete env.TAR_OPTIONS;
+  const res = spawnSync("tar", ["--force-local", "-tzf", tarPath], {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    env,
+  });
+  check(!res.error, `failed to inspect archive ${tarPath}: ${res.error?.message}`);
+  check(
+    res.status === 0 && res.signal === null,
+    `tar -tzf failed for ${tarPath} (code=${res.status}, signal=${res.signal})${res.stderr?.trim() ? `: ${res.stderr.trim()}` : ""}`,
+  );
+  return res.stdout.split(/\r?\n/).some((line) => {
+    const parts = path.posix
+      .normalize(line.replace(/\\/g, "/"))
+      .replace(/^\/+/, "")
+      .replace(/\/+$/, "")
+      .split("/");
+    return (
+      parts[0] === APP_PLUGINS_DIR ||
+      ((parts[0] === "plugins" || parts[0] === "dist") && parts[1] === APP_PLUGINS_DIR)
+    );
+  });
+}
+
+/** Split declared offline plugin tarballs and carried HMR store entries into `role=asset` pins. */
+function splitCarriedAssets(programReal, releaseVersion, ctx, hostPaths) {
   const out = [];
-  const addAsset = (rel, name, version, relPaths, excludeSet = ctx.excluded) => {
-    if (!isPkgName(name) || ctx.reserved.has(name)) {
-      ctx.unhandled.push(`penguin/${rel}: duplicate or invalid asset name ${name}, kept in host`);
-      return false;
-    }
-    ctx.reserved.add(name);
-    excludeSet.add(rel);
-    out.push({ role: "asset", name, version, relPaths });
-    return true;
-  };
+  const addAsset = (name, version, relPaths) =>
+    out.push(reserveComponent(ctx, "asset", name, version, relPaths));
 
   const offlineRel = "lib/plugins/offline";
-  const offlineAbs = relToAbs(programReal, offlineRel);
-  if (lstatOrNull(offlineAbs)?.isDirectory()) {
-    const byFile = new Map();
-    const idxAbs = path.join(offlineAbs, "index.json");
-    if (lstatOrNull(idxAbs)?.isFile()) {
-      try {
-        const rows = readJson(idxAbs, `penguin/${offlineRel}/index.json`, false);
-        if (Array.isArray(rows)) {
-          rows.forEach((r) => typeof r?.file === "string" && byFile.set(r.file, r));
-        }
-      } catch (err) {
-        ctx.unhandled.push(err.message);
-      }
-    }
-    for (const file of listRegularTgz(offlineAbs, offlineRel)) {
-      const meta = byFile.get(file);
-      const version = isSemver(meta?.version) ? meta.version : releaseVersion;
-      const slug = typeof meta?.name === "string" ? meta.name : file.slice(0, -4);
+  if (lstatOrNull(relToAbs(programReal, offlineRel), true)) {
+    const offlineAbs = resolveRealDir(programReal, offlineRel);
+    ctx.excluded.add(offlineRel);
+    const idxRel = `${offlineRel}/index.json`;
+    const rows = readJson(path.join(offlineAbs, "index.json"), `penguin/${idxRel}`, false);
+    check(Array.isArray(rows), `penguin/${idxRel} must be a JSON array`);
+    hostPaths.push(idxRel);
+
+    const seenMetas = new Set();
+    for (const meta of [...rows].sort((a, b) =>
+      cmp(String(a?.file ?? ""), String(b?.file ?? "")),
+    )) {
+      check(isObj(meta), `penguin/${idxRel} entries must be JSON objects`);
+      const file = meta.file;
+      check(
+        typeof file === "string" && file.endsWith(".tgz") && !file.startsWith("._"),
+        `penguin/${idxRel}: invalid archive entry ${JSON.stringify(file)}`,
+      );
+      checkSegment(file, offlineRel);
       const fileRel = `${offlineRel}/${file}`;
-      addAsset(fileRel, assetName("@prismshadow/penguin-offline-", slug), version, [fileRel]);
+      check(
+        lstatOrNull(path.join(offlineAbs, file))?.isFile(),
+        `missing declared offline archive penguin/${fileRel}`,
+      );
+      const version = isSemver(meta.version) ? meta.version : releaseVersion;
+      const slug = typeof meta.name === "string" ? meta.name : file.slice(0, -4);
+      addAsset(assetName("@prismshadow/penguin-offline-", slug), version, [fileRel]);
+
+      if (meta.meta !== undefined) {
+        check(
+          typeof meta.meta === "string",
+          `penguin/${idxRel}: invalid meta dir ${JSON.stringify(meta.meta)}`,
+        );
+        checkSegment(meta.meta, offlineRel);
+        if (!seenMetas.has(meta.meta)) {
+          seenMetas.add(meta.meta);
+          const metaRel = `${offlineRel}/${meta.meta}`;
+          resolveRealDir(programReal, metaRel);
+          walkTree(programReal, metaRel, ctx, new Set(), hostPaths, metaRel);
+        }
+      }
     }
   }
 
-  const hmrJsonRel = "lib/dist/hmr/harness.json";
-  const hmrJsonAbs = relToAbs(programReal, hmrJsonRel);
-  let carriedStoreStatus = "absent";
-  if (lstatOrNull(hmrJsonAbs, true)) {
-    check(
-      lstatOrNull(path.join(programReal, "lib", "dist"))?.isDirectory() &&
-        lstatOrNull(path.join(programReal, "lib", "dist", "hmr"))?.isDirectory(),
-      `penguin/${hmrJsonRel} must live under real directories`,
-    );
-    readJson(hmrJsonAbs, hmrJsonRel);
-    check(
-      addAsset(hmrJsonRel, "@prismshadow/penguin-hmr-harness", releaseVersion, [hmrJsonRel]),
-      `penguin/${hmrJsonRel}: cannot claim asset name @prismshadow/penguin-hmr-harness`,
-    );
-    carriedStoreStatus = "present";
+  const hmrRel = "lib/dist/hmr";
+  if (!lstatOrNull(relToAbs(programReal, hmrRel), true)) {
+    return { components: out, carriedStoreStatus: "absent" };
   }
 
-  const storeRel = "lib/dist/hmr/store";
-  const storeAbs = relToAbs(programReal, storeRel);
-  if (!lstatOrNull(storeAbs)?.isDirectory()) return { components: out, carriedStoreStatus };
+  resolveRealDir(programReal, hmrRel);
+  ctx.excluded.add(hmrRel);
+  const hmrJsonRel = `${hmrRel}/harness.json`;
+  const hmrManifest = readJson(relToAbs(programReal, hmrJsonRel), hmrJsonRel);
+  addAsset("@prismshadow/penguin-hmr-harness", releaseVersion, [hmrJsonRel]);
 
-  for (const kind of readDirSorted(storeAbs)) {
-    if (kind.name === ".git") continue;
-    checkSegment(kind.name, storeRel);
-    const kindRel = `${storeRel}/${kind.name}`;
-    const kindAbs = path.join(storeAbs, kind.name);
-    if (!fs.lstatSync(kindAbs).isDirectory()) continue;
+  const resolveHmrTarget = (rawRel, kind, field) => {
+    check(
+      typeof rawRel === "string" && rawRel.length > 0 && !rawRel.includes("\\"),
+      `${hmrJsonRel} missing or invalid ${field}`,
+    );
+    const parts = rawRel.split("/");
+    for (const seg of parts) checkSegment(seg, `${hmrJsonRel} ${field}`);
+    check(
+      parts.length >= 3 && parts[0] === "store" && parts[1] === kind,
+      `${hmrJsonRel} ${field} must stay under store/${kind}/, got ${JSON.stringify(rawRel)}`,
+    );
+    const rel = `${hmrRel}/${rawRel}`;
+    resolveRealDir(programReal, rel.slice(0, rel.lastIndexOf("/")), `${hmrJsonRel} ${field}`);
+    const abs = relToAbs(programReal, rel);
+    const st = lstatOrNull(abs);
+    check(st, `${hmrJsonRel} ${field} target missing: penguin/${rel}`);
+    return { rel, abs, st };
+  };
 
-    const ids = readDirSorted(kindAbs).filter((d) => d.name !== ".git");
-    const multiId = ids.length > 1;
-    for (const id of ids) {
-      checkSegment(id.name, kindRel);
-      const idRel = `${kindRel}/${id.name}`;
-      const idAbs = path.join(kindAbs, id.name);
-      const idStat = fs.lstatSync(idAbs);
+  for (const [kind, rawRel, field] of [
+    ["platform", hmrManifest.platform?.bundle, "platform.bundle"],
+    ["cli", hmrManifest.cli?.bundle, "cli.bundle"],
+    ["web", hmrManifest.web?.manifest, "web.manifest"],
+  ]) {
+    const target = resolveHmrTarget(rawRel, kind, field);
+    check(
+      target.st.isFile(),
+      `${hmrJsonRel} ${field} must target a regular file: penguin/${target.rel}`,
+    );
+    addAsset(assetName("@prismshadow/penguin-hmr-", kind), releaseVersion, [target.rel]);
+  }
 
-      if (kind.name === "assets" && idStat.isDirectory()) {
-        const localExcluded = new Set();
-        const archRel = `${idRel}/archives`;
-        for (const file of listRegularTgz(path.join(idAbs, "archives"), archRel)) {
-          const fileRel = `${archRel}/${file}`;
-          const slug = multiId ? `${id.name}-${file.slice(0, -4)}` : file.slice(0, -4);
-          const name = assetName("@prismshadow/penguin-hmr-archive-", slug);
-          const added = addAsset(fileRel, name, releaseVersion, [fileRel], localExcluded);
-          if (added && file === "library.tgz") {
-            ctx.unsplit.push(
-              `penguin/${fileRel}: carried as single skills/hooks asset (${name}), not expanded into independent library/* packages`,
-            );
-          }
-        }
-        const rest = [];
-        walkTree(programReal, idRel, ctx, localExcluded, rest);
-        if (rest.length > 0) {
-          rest.sort(cmp);
-          const name = multiId
-            ? assetName("@prismshadow/penguin-hmr-assets-", id.name)
-            : "@prismshadow/penguin-hmr-assets";
-          if (!addAsset(idRel, name, releaseVersion, rest)) {
-            for (const p of localExcluded) ctx.excluded.add(p);
-          }
-        } else if (localExcluded.size > 0) {
-          ctx.excluded.add(idRel);
-        }
-        continue;
+  if (hmrManifest.assets !== undefined && hmrManifest.assets !== null) {
+    const target = resolveHmrTarget(hmrManifest.assets?.dir, "assets", "assets.dir");
+    check(
+      target.st.isDirectory(),
+      `${hmrJsonRel} assets.dir must be a directory: penguin/${target.rel}`,
+    );
+    const localExcluded = new Set([`${target.rel}/.unpacked`]);
+    for (const d of readDirSorted(target.abs)) {
+      if (d.name.startsWith(".unpacked.") && d.name.endsWith(".tmp")) {
+        localExcluded.add(`${target.rel}/${d.name}`);
       }
-
-      const relPaths = [];
-      if (idStat.isFile()) {
-        relPaths.push(idRel);
-      } else if (idStat.isDirectory()) {
-        walkTree(programReal, idRel, ctx, new Set(), relPaths);
-        relPaths.sort(cmp);
+    }
+    const archRel = `${target.rel}/archives`;
+    const archAbs = path.join(target.abs, "archives");
+    check(
+      !lstatOrNull(path.join(archAbs, `${APP_PLUGINS_DIR}.tgz`), true),
+      `carried HMR store penguin/${archRel}/${APP_PLUGINS_DIR}.tgz must not duplicate ${APP_PLUGINS_DIR}`,
+    );
+    check(
+      !lstatOrNull(path.join(target.abs, "plugins", APP_PLUGINS_DIR), true) &&
+        !lstatOrNull(path.join(target.abs, APP_PLUGINS_DIR), true),
+      `carried HMR store penguin/${target.rel} must not duplicate ${APP_PLUGINS_DIR}`,
+    );
+    if (lstatOrNull(archAbs)?.isDirectory()) {
+      for (const d of readDirSorted(archAbs)) {
+        if (!d.name.endsWith(".tgz") || d.name.startsWith("._")) continue;
+        checkSegment(d.name, archRel);
+        const fileAbs = path.join(archAbs, d.name);
+        if (!fs.lstatSync(fileAbs).isFile()) continue;
+        const fileRel = `${archRel}/${d.name}`;
+        check(
+          !archiveHasAppPlugins(fileAbs),
+          `carried HMR archive penguin/${fileRel} must not duplicate ${APP_PLUGINS_DIR}`,
+        );
+        addAsset(
+          assetName("@prismshadow/penguin-hmr-archive-", d.name.slice(0, -4)),
+          releaseVersion,
+          [fileRel],
+        );
+        localExcluded.add(fileRel);
       }
-      if (relPaths.length === 0) continue;
-      const slug = multiId ? `${kind.name}-${id.name}` : kind.name;
-      addAsset(idRel, assetName("@prismshadow/penguin-hmr-", slug), releaseVersion, relPaths);
+    }
+    const rest = [];
+    walkTree(programReal, target.rel, ctx, localExcluded, rest, target.rel);
+    if (rest.length > 0) {
+      rest.sort(cmp);
+      addAsset("@prismshadow/penguin-hmr-assets", releaseVersion, rest);
     }
   }
 
-  return { components: out, carriedStoreStatus };
+  return { components: out, carriedStoreStatus: "present" };
 }
 
 /**
@@ -751,10 +688,7 @@ export function verifyComponentPaths(components) {
       check(rel, `empty path in ${comp.name}`);
       const clean = `penguin/${rel}`.replace(/\/+$/, "");
       check(
-        clean !== "penguin/node" &&
-          !clean.startsWith("penguin/node/") &&
-          clean !== "penguin/data" &&
-          !clean.startsWith("penguin/data/"),
+        !/^penguin\/(?:node|data)(?:\/|$)/.test(clean),
         `forbidden entry ${clean} in ${comp.name}`,
       );
       const prevOwner = ownerByPath.get(clean);
@@ -779,13 +713,9 @@ export function verifyComponentPaths(components) {
 
 function collectComponents(programDir, programReal, releaseVersion) {
   const ctx = {
-    topDirs: new Set(["bin", "lib", "web"]),
     topFiles: new Set(),
     excluded: new Set(),
     reserved: new Set([RUNTIME_PKG, HOST_PKG, WEB_PKG]),
-    ignored: [],
-    unsplit: [],
-    unhandled: [],
   };
   const hostPaths = [];
   const seenDirs = new Set();
@@ -795,11 +725,9 @@ function collectComponents(programDir, programReal, releaseVersion) {
     checkSegment(d.name, "PROGRAM_DIR");
     const abs = path.join(programReal, d.name);
     const st = fs.lstatSync(abs);
-    if (d.name === "node") {
-      ctx.ignored.push("penguin/node (ignored: supplied by runtime blob)");
-    } else if (d.name === ".git") {
-      ctx.ignored.push("penguin/.git (.git excluded)");
-    } else if (ctx.topDirs.has(d.name)) {
+    if (d.name === "node" || d.name === ".git") {
+      continue;
+    } else if (TOP_DIRS.has(d.name)) {
       check(st.isDirectory(), `PROGRAM_DIR/${d.name} must be a directory`);
       seenDirs.add(d.name);
     } else if (ROOT_META_FILES.has(d.name)) {
@@ -818,7 +746,7 @@ function collectComponents(programDir, programReal, releaseVersion) {
       ctx.topFiles.add(d.name);
       hostPaths.push(d.name);
     } else {
-      ctx.unhandled.push(`penguin/${d.name}: unexpected top-level entry excluded`);
+      throw new Error(`unexpected top-level entry: penguin/${d.name}`);
     }
   }
 
@@ -840,13 +768,14 @@ function collectComponents(programDir, programReal, releaseVersion) {
   );
 
   const plugins = [
-    ...splitInstalledPlugins(programReal, ctx),
-    ...splitStagedLibraries(programReal, ctx),
+    ...splitInstalledPlugins(programReal, ctx, hostPaths),
+    ...splitStagedLibraries(programReal, ctx, hostPaths),
   ];
   const { components: carriedAssets, carriedStoreStatus } = splitCarriedAssets(
     programReal,
     releaseVersion,
     ctx,
+    hostPaths,
   );
 
   walkTree(programReal, "bin", ctx, ctx.excluded, hostPaths);
@@ -863,10 +792,6 @@ function collectComponents(programDir, programReal, releaseVersion) {
   );
   check(webPaths.length > 0, "PROGRAM_DIR/web has no files");
 
-  ctx.unsplit.unshift(
-    "penguin/bin + base penguin/lib (deployed lib/node_modules, lib/plugins/package.json, lib/plugins/offline/index.json, app-plugins/package.json) remain in host",
-  );
-
   const optional = [...plugins, ...carriedAssets].sort(
     (a, b) =>
       (ROLE_ORDER.get(a.role) ?? 99) - (ROLE_ORDER.get(b.role) ?? 99) || cmp(a.name, b.name),
@@ -877,13 +802,7 @@ function collectComponents(programDir, programReal, releaseVersion) {
     ...optional,
   ];
   verifyComponentPaths(components);
-  return {
-    components,
-    carriedStoreStatus,
-    ignored: ctx.ignored,
-    unsplit: ctx.unsplit,
-    unhandled: ctx.unhandled,
-  };
+  return { components, carriedStoreStatus };
 }
 
 let tempSeq = 0;
@@ -1000,7 +919,6 @@ async function publishImmutable(tmpPath, finalPath, verify, label) {
 }
 
 async function packBlob(component, programReal, blobDir) {
-  fs.mkdirSync(blobDir, { recursive: true });
   const tmpPath = path.join(blobDir, `.tmp-${process.pid}-${++tempSeq}`);
   try {
     const { integrity, key, size } = await writeTarGz(programReal, component.relPaths, tmpPath);
@@ -1032,32 +950,11 @@ async function packBlob(component, programReal, blobDir) {
   }
 }
 
-function formatManifest(releaseVersion, rows) {
-  check(isSemver(releaseVersion), `invalid release version: ${releaseVersion}`);
-  check(
-    rows.length >= 3 &&
-      rows[0].role === "runtime" &&
-      rows[1].role === "host" &&
-      rows[2].role === "web",
-    "manifest must begin with runtime, host, web rows",
-  );
-  const lines = [`penguin-harness\t1\t${releaseVersion}\t${TARGET}`];
-  const seen = new Set();
-  for (let i = 0; i < rows.length; i += 1) {
-    const { role, name, version, integrity } = rows[i];
-    check(VALID_ROLES.has(role), `invalid role: ${role}`);
-    check(
-      i < 3 || (role !== "runtime" && role !== "host" && role !== "web"),
-      `duplicate singleton role: ${role}`,
-    );
-    check(isPkgName(name) && !seen.has(name), `invalid or duplicate name: ${name}`);
-    seen.add(name);
-    check(isSemver(version), `invalid semver for ${name}: ${version}`);
-    check(blobKey(integrity), `invalid integrity for ${name}: ${integrity}`);
-    lines.push(`${role}\t${name}\t${version}\t${integrity}`);
-  }
-  return `${lines.join("\n")}\n`;
-}
+const formatManifest = (releaseVersion, rows) =>
+  `${[
+    `penguin-harness\t1\t${releaseVersion}\t${TARGET}`,
+    ...rows.map((r) => `${r.role}\t${r.name}\t${r.version}\t${r.integrity}`),
+  ].join("\n")}\n`;
 
 async function publishManifest(outDir, text) {
   const manifestPath = path.join(outDir, "manifest.tsv");
@@ -1108,29 +1005,16 @@ export async function packHarnessRelease({
   }
 
   const runtimeRow = await verifyRuntimePin(outDir);
-  const { components, carriedStoreStatus, ignored, unsplit, unhandled } = collectComponents(
-    programDir,
-    programReal,
-    version,
-  );
+  const { components, carriedStoreStatus } = collectComponents(programDir, programReal, version);
 
   const blobDir = path.join(outDir, "blob", "v1");
+  fs.mkdirSync(blobDir, { recursive: true });
   const packed = [];
   for (const comp of components) packed.push(await packBlob(comp, programReal, blobDir));
 
   const rows = [runtimeRow, ...packed];
   const { manifestPath, status } = await publishManifest(outDir, formatManifest(version, rows));
-  return {
-    version,
-    target: TARGET,
-    manifestPath,
-    status,
-    carriedStoreStatus,
-    rows,
-    ignored,
-    unsplit,
-    unhandled,
-  };
+  return { version, target: TARGET, manifestPath, status, carriedStoreStatus, rows };
 }
 
 async function main() {
@@ -1150,16 +1034,6 @@ async function main() {
     console.log(
       `  ${r.role}\t${r.name}\t${r.version}\tsha512:${r.key}\t${r.entries} entries\t${r.size} bytes\t(${r.blobStatus})`,
     );
-  }
-  for (const [label, list] of [
-    ["unsplit", result.unsplit],
-    ["ignored", result.ignored],
-    ["unhandled", result.unhandled],
-  ]) {
-    if (list.length > 0) {
-      console.log(`${label} (${list.length}):`);
-      for (const item of list) console.log(`  - ${item}`);
-    }
   }
 }
 
