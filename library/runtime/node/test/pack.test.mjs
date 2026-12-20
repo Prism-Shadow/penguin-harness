@@ -5,7 +5,7 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { it } from "node:test";
-import { packRuntimePlugin } from "../pack-runtime-plugin.mjs";
+import { packRuntimePlugin } from "../scripts/pack.mjs";
 
 const RUNTIME = "@prismshadow/penguin-runtime-node-linux-x64";
 const major = Number(process.versions.node.split(".")[0]);

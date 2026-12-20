@@ -6,10 +6,10 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { packArchive } from "./asset-archives.mjs";
+import { packArchive } from "../../../../scripts/asset-archives.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(SCRIPT_DIR, "..");
+const REPO_ROOT = path.resolve(SCRIPT_DIR, "../../../..");
 const PACKAGE_NAME = "@prismshadow/penguin-runtime-node-linux-x64";
 const SEMVER_RE =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
@@ -130,7 +130,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const args = process.argv.slice(2);
     if (args.length !== 3 || args.some((a) => !a || a === "-h" || a === "--help")) {
-      throw new Error("Usage: node scripts/pack-runtime-plugin.mjs NODE_DIR VERSION OUT_DIR");
+      throw new Error("Usage: node library/runtime/node/scripts/pack.mjs NODE_DIR VERSION OUT_DIR");
     }
     const r = await packRuntimePlugin({ nodeDir: args[0], version: args[1], outDir: args[2] });
     console.log(`${r.name}@${r.version}: ${r.tgzName} ${r.integrity} blob/v1/sha512:${r.blobKey}`);
