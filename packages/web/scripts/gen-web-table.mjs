@@ -76,9 +76,13 @@ function workspaceDirOf(name, pluginsDir) {
  * `plugins/`); a dependency found there is read from there. A listed dependency that is not
  * installed is an error, not a web half to skip: whether it has one cannot be told.
  */
-export function pluginWebEntries(webDir, { pluginsDir = null, libraryDir = null } = {}) {
+export function pluginWebEntries(
+  webDir,
+  { pluginsDir = null, libraryDir = null, devPlugins = null } = {},
+) {
   const manifest = JSON.parse(fs.readFileSync(path.join(webDir, "package.json"), "utf8"));
   const entries = [];
+  const seen = new Set();
   for (const name of Object.keys(manifest.dependencies ?? {})) {
     const installed = path.join(webDir, "node_modules", name, "package.json");
     if (!fs.existsSync(installed)) {
@@ -111,6 +115,7 @@ export function pluginWebEntries(webDir, { pluginsDir = null, libraryDir = null 
     if (!fs.existsSync(tsconfig)) {
       throw new Error(`${name}: has a web half but no tsconfig.web.json beside its package.json`);
     }
+    seen.add(name);
     entries.push({
       name,
       specifier: `${name}/web`,
@@ -122,6 +127,56 @@ export function pluginWebEntries(webDir, { pluginsDir = null, libraryDir = null 
       // package exists, exactly like a shipped plugin's.
       library: name.startsWith("@prismshadow/penguin-library-"),
     });
+  }
+  if (typeof devPlugins === "string" && devPlugins.trim() !== "") {
+    const srcDir = path.join(webDir, "src");
+    for (const raw of devPlugins.split(path.delimiter)) {
+      const trimmed = raw.trim();
+      if (!trimmed) continue;
+      const dir = path.resolve(trimmed);
+      const manifestFile = path.join(dir, "package.json");
+      if (!fs.existsSync(manifestFile)) continue;
+      const pkg = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
+      if (typeof pkg.name !== "string" || seen.has(pkg.name)) continue;
+      const declared = pkg.exports?.["./web"];
+      if (declared === undefined) continue;
+      const entry = targetOf(declared);
+      if (entry === null) {
+        throw new Error(
+          `${pkg.name}: exports["./web"] names no file under a condition a browser build resolves`,
+        );
+      }
+      if (!entry.startsWith(WEB_DIR)) {
+        throw new Error(
+          `${pkg.name}: exports["./web"] is ${entry}; a plugin's web half lives under ${WEB_DIR}`,
+        );
+      }
+      const tsconfig = path.join(dir, "tsconfig.web.json");
+      if (!fs.existsSync(tsconfig)) {
+        throw new Error(
+          `${pkg.name}: has a web half but no tsconfig.web.json beside its package.json`,
+        );
+      }
+      const installedInWeb = fs.existsSync(
+        path.join(webDir, "node_modules", pkg.name, "package.json"),
+      );
+      let specifier = `${pkg.name}/web`;
+      if (!installedInWeb) {
+        let rel = path
+          .relative(srcDir, path.resolve(dir, entry))
+          .replaceAll("\\", "/")
+          .replace(/\.(?:[cm]?ts|tsx)$/, "");
+        if (!rel.startsWith(".")) rel = `./${rel}`;
+        specifier = rel;
+      }
+      seen.add(pkg.name);
+      entries.push({
+        name: pkg.name,
+        specifier,
+        tsconfig,
+        library: false,
+      });
+    }
   }
   return entries;
 }
@@ -242,6 +297,7 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
   const entries = writePluginWebModules(webDir, {
     pluginsDir: path.resolve(webDir, "..", "..", "plugins"),
     libraryDir: path.resolve(webDir, "..", "..", "library"),
+    devPlugins: process.env.PENGUIN_DEV_PLUGINS ?? null,
   });
   const projects = genIfacesProjects(webDir, entries, "tsconfig.app.json");
   let status = genIfaces(webDir, projects, "src/ifaces.json", flags);

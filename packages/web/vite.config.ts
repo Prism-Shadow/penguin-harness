@@ -169,6 +169,22 @@ export const libraryWebAliases = [
     replacement: fileURLToPath(new URL(`./src/features/${feature}/index.ts`, import.meta.url)),
   })),
   ...serverModelCatalogAliases,
+  ...(process.env.PENGUIN_DEV_PLUGINS
+    ? [
+        {
+          find: /^@prismshadow\/penguin-web-plugin$/,
+          replacement: fileURLToPath(new URL("../web-plugin/src/index.ts", import.meta.url)),
+        },
+        {
+          find: /^@prismshadow\/penguin-ui$/,
+          replacement: fileURLToPath(new URL("../ui/src/index.ts", import.meta.url)),
+        },
+        {
+          find: /^@prismshadow\/penguin-core\/kernel$/,
+          replacement: fileURLToPath(new URL("../core/src/kernel/index.ts", import.meta.url)),
+        },
+      ]
+    : []),
 ];
 
 export default defineConfig({

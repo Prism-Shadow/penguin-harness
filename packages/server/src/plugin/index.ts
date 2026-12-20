@@ -29,7 +29,12 @@ export type { Channels, Clock, Config, Db, Desktop, Log, Paths } from "../hmr/ca
 export type { Users } from "@prismshadow/penguin-library-auth";
 export type { SessionDrivers, SessionIndex } from "@prismshadow/penguin-library-session";
 export type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
-export type { Access, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
+export type {
+  Access,
+  AgentIndex,
+  ProjectConfigStore,
+  Projects,
+} from "@prismshadow/penguin-library-project";
 export type {
   SessionCategory,
   TraceIndex,
@@ -82,6 +87,21 @@ export type { AgentService } from "../services/agent-service.js";
 export type { AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 export type { AgentConfigService } from "../services/agent-config-service.js";
 export type { Messaging, MessagingSlots } from "../runtime/messaging/module.js";
+export type { MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
+export {
+  registerHostToolGuard,
+  registerHostToolsProvider,
+} from "@prismshadow/penguin-core";
+export type {
+  BuiltinTool,
+  HostToolContext,
+  HostToolGuard,
+  HostToolGuardDecision,
+  HostToolGuardInput,
+  HostToolsProvider,
+  ToolExecutionContext,
+  ToolResult,
+} from "@prismshadow/penguin-core";
 export type {
   PluginConfig,
   PluginConfigField,
