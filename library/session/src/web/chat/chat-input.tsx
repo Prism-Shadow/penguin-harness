@@ -180,12 +180,14 @@ import {
   PromptInputActionMenuTrigger,
   PromptInputBody,
   PromptInputButton,
+  PromptInputExtras,
   PromptInputFooter,
   PromptInputHeader,
+  PromptInputPills,
+  PromptInputStack,
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
-  PromptInputTray,
   Spinner,
   Tooltip,
   TooltipContent,
@@ -242,6 +244,7 @@ import type {
 
 import { useDictation } from "./voice/dictation";
 import { useDraftHeight } from "./use-draft-height";
+import { useTranscriptAway } from "./transcript-away";
 
 import { PermissionSelect } from "./permission-select";
 
@@ -999,7 +1002,9 @@ export function ChatInput({
   controlRef,
   draftUploads,
   resizableDraft = false,
-  tray: contextTray,
+  pills,
+  restAgainst,
+  awaitingReader = false,
   variant = "session",
   cover = null,
 }: {
@@ -1283,11 +1288,19 @@ export function ChatInput({
   /** The start page can give a long draft more writing space. */
   resizableDraft?: boolean;
   /**
-   * The two-layer composer's context row (a `PromptInputTrayBar`: the Agent, workspace, Files and
-   * machine — pickers on the home, read-only in a conversation): with it the card stands on a
-   * recessed tray that holds this row above it.
+   * Where the message goes, as the capsules floating over the card (the kit's `PromptInputPills`):
+   * the Agent, the workspace, Files and the machine — pickers on the home, facts in a
+   * conversation. The context gauge joins them at the row's end.
    */
-  tray?: ReactNode;
+  pills?: ReactNode;
+  /**
+   * The transcript this composer sits under. While the reader has scrolled it away from its end,
+   * an empty composer without focus rests as a low bar (transcript-away.ts); it opens again at
+   * the end, on focus, or once it holds anything. Without it the composer always stands open.
+   */
+  restAgainst?: RefObject<HTMLElement | null>;
+  /** Something in the conversation waits on the reader (a pending approval): the composer stays open. */
+  awaitingReader?: boolean;
   /**
    * Handle for the one thing a parent reaches in and does: the draft screen's example cards
    * fill this composer (see ComposerControl). A ref rather than a `fill` prop because it is a
@@ -1399,6 +1412,34 @@ export function ChatInput({
   // and download window: the corner column stands above it where they would meet.
   const rootRef = useRef<HTMLDivElement>(null);
   useKeepCornerClear(rootRef);
+  // Where the reader is in the transcript above (restAgainst), and whether the keyboard is in
+  // this composer — its popups included, which React's focus events reach through the portal. A
+  // blur is judged a task later, after the focus it hands over to has landed; a window that lost
+  // focus keeps the composer as it was.
+  const stackRef = useRef<HTMLDivElement>(null);
+  const transcript = useTranscriptAway(restAgainst, () => stackRef.current?.offsetHeight ?? 0);
+  const [focusWithin, setFocusWithin] = useState(false);
+  const blurTimerRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
+    },
+    [],
+  );
+  const onRootFocus = () => {
+    if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
+    blurTimerRef.current = null;
+    setFocusWithin(true);
+  };
+  const onRootBlur = () => {
+    if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
+    blurTimerRef.current = window.setTimeout(() => {
+      blurTimerRef.current = null;
+      if (!document.hasFocus()) return;
+      const active = document.activeElement;
+      setFocusWithin(active !== null && rootRef.current?.contains(active) === true);
+    });
+  };
   // Takes the keyboard each time the composer comes on screen, not only when it mounts: see
   // composer-autofocus.ts for why the textarea's own `autoFocus` never fired for a Session.
   useComposerAutoFocus(textareaRef, autoFocus === true);
@@ -2717,6 +2758,7 @@ export function ChatInput({
         pendingModel !== null,
     ) ?? null;
   const covered = coverNode !== undefined && coverNode !== null && coverNode !== false;
+  const hasPills = pills !== undefined && pills !== null && pills !== false;
   const editorRef = useRef<HTMLDivElement>(null);
   const coverRef = useRef<HTMLDivElement>(null);
   // Focus in the editor when a cover comes moves to the cover; focus in the cover when it goes
@@ -2932,6 +2974,36 @@ export function ChatInput({
       )}
     </PromptInputHeader>
   );
+
+  /**
+   * The composer rests as a low bar while the reader reads history: scrolled away from the end,
+   * the keyboard elsewhere, and nothing in it or waiting on it — no text, file, chip or staged
+   * switch, no dictation, list or cover, no queued message and no approval. Anything of those
+   * keeps it open; coming back to the end, focusing it, or anything arriving in it opens it.
+   */
+  const collapsed =
+    transcript.away &&
+    !focusWithin &&
+    !draftHasContent &&
+    !goalOn &&
+    switchesOn.length === 0 &&
+    !covered &&
+    !dictation.active &&
+    !slashOpen &&
+    !agentSwitchOpen &&
+    pendingSteering.length === 0 &&
+    pendingFollowUps.length === 0 &&
+    queuedFollowUps === 0 &&
+    !steerPending &&
+    !awaitingReader;
+  // Only a change the reader makes moves (scrolling, focus, typing): a position restored when the
+  // conversation opens draws the composer as it stands. `committedAway` is the position the last
+  // commit drew, so a render that brings a new position knows it is the one changing.
+  const committedAway = useRef(transcript.away);
+  const collapseAnimates = transcript.away === committedAway.current || transcript.byUser;
+  useLayoutEffect(() => {
+    committedAway.current = transcript.away;
+  }, [transcript.away]);
 
   const liveRef = useRef({
     addDroppedFiles,
@@ -3327,6 +3399,39 @@ export function ChatInput({
     liveRef.current.onPickSessionModel?.(ref);
   }, []);
 
+  // The context gauge floats with the pills (the reference's "Usage" capsule): it reads the whole
+  // conversation, not the message being written. Session and subagent composers only; the draft
+  // has no context yet.
+  const gaugeNode = useMemo(
+    () =>
+      !hasChangeModel && (
+        <ContextGauge
+          now={contextNow}
+          unknown={contextStale}
+          {...(contextWindow !== undefined ? { window: contextWindow } : {})}
+          {...(compactionLimit !== undefined ? { compactionLimit } : {})}
+          {...(sessionId !== undefined ? { sessionId } : {})}
+          agentName={currentAgentName}
+          {...(hasChangeCompactionLimit
+            ? {
+                onChangeCompactionLimit: (limit: number) =>
+                  liveRef.current.onChangeCompactionLimit?.(limit) ?? Promise.resolve(),
+              }
+            : {})}
+        />
+      ),
+    [
+      hasChangeModel,
+      contextNow,
+      contextStale,
+      contextWindow,
+      compactionLimit,
+      sessionId,
+      currentAgentName,
+      hasChangeCompactionLimit,
+    ],
+  );
+
   const footerNode = useMemo(
     () => (
       <PromptInputFooter>
@@ -3405,44 +3510,30 @@ export function ChatInput({
                   direction={direction}
                 />
               )}
-              <PermissionSelect
-                approvalMode={approvalMode}
-                approvalModes={approvalModes}
-                sandbox={sandbox}
-                onChange={(mode) => liveRef.current.onChangePermission(mode)}
-                disabled={modeSaving}
-                direction={direction}
-                machineId={machineId}
-              />
-              <SkillSelect
-                skills={skills}
-                selected={selectedSkills}
-                onToggle={(name) => liveRef.current.toggleSkill(name)}
-                disabled={running || compacting || busy}
-                direction={direction}
-              />
+              {/* Folded away while the composer rests as a bar; the "+" and send stay. */}
+              <PromptInputExtras>
+                <PermissionSelect
+                  approvalMode={approvalMode}
+                  approvalModes={approvalModes}
+                  sandbox={sandbox}
+                  onChange={(mode) => liveRef.current.onChangePermission(mode)}
+                  disabled={modeSaving}
+                  direction={direction}
+                  machineId={machineId}
+                />
+                <SkillSelect
+                  skills={skills}
+                  selected={selectedSkills}
+                  onToggle={(name) => liveRef.current.toggleSkill(name)}
+                  disabled={running || compacting || busy}
+                  direction={direction}
+                />
+              </PromptInputExtras>
             </>
           )}
         </PromptInputTools>
         <div className="ms-auto flex min-w-0 items-center gap-2">
-          {!hasChangeModel && (
-            <span className="flex shrink-0 @max-[22rem]/prompt-input:hidden">
-              <ContextGauge
-                now={contextNow}
-                unknown={contextStale}
-                {...(contextWindow !== undefined ? { window: contextWindow } : {})}
-                {...(compactionLimit !== undefined ? { compactionLimit } : {})}
-                {...(sessionId !== undefined ? { sessionId } : {})}
-                agentName={currentAgentName}
-                {...(hasChangeCompactionLimit
-                  ? {
-                      onChangeCompactionLimit: (limit: number) =>
-                        liveRef.current.onChangeCompactionLimit?.(limit) ?? Promise.resolve(),
-                    }
-                  : {})}
-              />
-            </span>
-          )}
+          <PromptInputExtras className="shrink gap-2">
           {models && hasChangeModel && hasChangeThinkingLevel && (
             <ThinkingLevelSelect
               value={thinkingLevel ?? null}
@@ -3503,7 +3594,8 @@ export function ChatInput({
               </Tooltip>
             )}
           </FadeSwap>
-          {dictation.trigger}
+            {dictation.trigger}
+          </PromptInputExtras>
           <ToolbarTip label={actionLabel} {...(stopAction ? {} : { keys: "Enter" })}>
             <PromptInputSubmit
               status={stopAction ? "streaming" : "ready"}
@@ -3547,13 +3639,6 @@ export function ChatInput({
       skills,
       selectedSkills,
       hasChangeModel,
-      contextNow,
-      contextStale,
-      contextWindow,
-      compactionLimit,
-      sessionId,
-      currentAgentName,
-      hasChangeCompactionLimit,
       models,
       hasChangeThinkingLevel,
       thinkingLevel,
@@ -3609,7 +3694,7 @@ export function ChatInput({
   );
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="relative" onFocus={onRootFocus} onBlur={onRootBlur}>
       {dropZoneNode}
       {modelPickerNode}
       {alertsBandNode}
@@ -3642,9 +3727,17 @@ export function ChatInput({
           not drawn, inert), keeping what was typed, staged or picked. The form is a size
           container, so the toolbar collapses by the composer's own width (the Files panel
           squeezes it as much as the viewport does). */}
-      {/* The card is raised (a filled card, shadow-4) on the tray that holds the conversation's
-          context row above it — the home's and every conversation's (DESIGN.md §Elevation). */}
-      <TrayFrame tray={contextTray}>
+      {/* The floating composer (DESIGN.md §Elevation): the raised card (shadow-4) under the
+          capsules of where the message goes and how full the context is (shadow-2), with no
+          plane beneath them. Under a transcript read away from its end it rests as one low bar
+          (`collapsed`, above). */}
+      <PromptInputStack ref={stackRef} collapsed={collapsed} animate={collapseAnimates}>
+        {(hasPills || gaugeNode) && (
+          <PromptInputPills className="@container/tray">
+            {pills}
+            {gaugeNode && <span className="ms-auto flex shrink-0 ps-1.5">{gaugeNode}</span>}
+          </PromptInputPills>
+        )}
         <div data-slot="composer" {...(covered ? { "data-covered": "" } : {})} className="grid">
           <div
             ref={editorRef}
@@ -3678,7 +3771,9 @@ export function ChatInput({
                         "aria-description": S.chat.resizeDraft,
                       }
                     : {})}
-                  className="min-h-16 text-base"
+                  // The start page's card keeps room for a longer first prompt; a conversation's
+                  // card is one line until more is typed, as the bar it grows out of.
+                  className={cn("text-base", resizableDraft ? "min-h-16" : "min-h-0")}
                   onChange={(e) => {
                     let value = e.target.value;
                     let caretNow = e.target.selectionStart ?? value.length;
@@ -3736,19 +3831,8 @@ export function ChatInput({
             {covered && coverNode}
           </div>
         </div>
-      </TrayFrame>
+      </PromptInputStack>
       {pendingFillDialog}
     </div>
-  );
-}
-
-/** The composer, alone or on its tray with the context row above it. */
-function TrayFrame({ tray, children }: { tray: ReactNode; children: ReactNode }) {
-  if (tray === undefined || tray === null || tray === false) return <>{children}</>;
-  return (
-    <PromptInputTray>
-      {tray}
-      {children}
-    </PromptInputTray>
   );
 }
