@@ -95,7 +95,7 @@ function AttachmentMedia({
   )
 }
 
-const AttachmentContent = part("div", "attachment-content", "max-w-full min-w-0 flex-1")
+const AttachmentContent = part("div", "pk-attachment-content", "max-w-full min-w-0 flex-1")
 
 function AttachmentTitle({
   className,
@@ -138,7 +138,7 @@ function AttachmentDescription({
   )
 }
 
-const AttachmentActions = part("div", "attachment-actions", "flex shrink-0 items-center")
+const AttachmentActions = part("div", "pk-attachment-actions", "flex shrink-0 items-center")
 
 function AttachmentAction({
   className,

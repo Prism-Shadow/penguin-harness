@@ -63,7 +63,7 @@ function EntityCardMedia({
   )
 }
 
-const EntityCardContent = part("div", "entity-card-content", "flex flex-1 flex-col")
+const EntityCardContent = part("div", "pk-entity-card-content", "flex flex-1 flex-col")
 
 /**
  * The name, on one line with its full text as a title when cut. Render it as the card's link or
@@ -101,10 +101,10 @@ function EntityCardDescription({ className, ...props }: React.ComponentProps<"p"
 }
 
 /** A row under the description for facts (`MetaLine`), tags (`Badge`s) or a note. */
-const EntityCardFooter = part("div", "entity-card-footer", "flex min-w-0 flex-wrap items-center")
+const EntityCardFooter = part("div", "pk-entity-card-footer", "flex min-w-0 flex-wrap items-center")
 
 /** The card's own controls. They sit above the stretched title, so a press is theirs alone. */
-const EntityCardActions = part("div", "entity-card-actions", "relative z-10 flex shrink-0 flex-wrap items-center")
+const EntityCardActions = part("div", "pk-entity-card-actions", "relative z-10 flex shrink-0 flex-wrap items-center")
 
 export {
   EntityCard,

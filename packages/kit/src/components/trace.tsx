@@ -12,7 +12,7 @@ import {
 import { Truncate } from "./truncate"
 import { part } from "../lib/part"
 
-const Trace = part("div", "trace", "flex w-full min-w-0 flex-col [&>[data-has-trace-line]]:flex [&>[data-has-trace-line]]:w-full [&>[data-has-trace-line]]:min-w-0 [&>[data-has-trace-line]]:text-left [&>[data-has-trace-line]]:outline-none")
+const Trace = part("div", "pk-trace", "flex w-full min-w-0 flex-col [&>[data-has-trace-line]]:flex [&>[data-has-trace-line]]:w-full [&>[data-has-trace-line]]:min-w-0 [&>[data-has-trace-line]]:text-left [&>[data-has-trace-line]]:outline-none")
 
 /** Below this row width (px) an end-cut target keeps its least form and the meta wraps instead. */
 const META_WRAP_BELOW = 240
@@ -333,10 +333,10 @@ function TraceTarget({
  * The row's trailing figures: a duration, a count, `+12 −3`, "1 failed". It sits at the row's end
  * in tabular figures and never shrinks, so the figures of a list form one column.
  */
-const TraceMeta = part("span", "trace-meta", "ms-auto flex shrink-0 items-center whitespace-nowrap tabular-nums")
+const TraceMeta = part("span", "pk-trace-meta", "ms-auto flex shrink-0 items-center whitespace-nowrap tabular-nums")
 
 /** A short muted fact right after the title. Figures that should line up go in `TraceMeta`. */
-const TraceDescription = part("span", "trace-description", "shrink-0 text-muted-foreground tabular-nums")
+const TraceDescription = part("span", "pk-trace-description", "shrink-0 text-muted-foreground tabular-nums")
 
 type TraceCollapsibleContextValue = {
   sticky: boolean
