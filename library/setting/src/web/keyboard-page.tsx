@@ -168,6 +168,10 @@ function ShortcutRow({
             )}
           </span>
         </ItemTitle>
+        {/* What the command does, where its name alone does not say. */}
+        {S.settingsPage.commandHints[cmd.id] !== undefined && (
+          <ItemDescription>{S.settingsPage.commandHints[cmd.id]}</ItemDescription>
+        )}
         {/* A conflict names the other command, so it is said in full under the row. */}
         {hint !== null && hint.mark === undefined && (
           <ItemDescription className="flex items-start gap-1.5">

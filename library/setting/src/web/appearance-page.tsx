@@ -202,6 +202,7 @@ export function AppearancePage() {
           anchor="color-mode"
           icon={ContrastIcon}
           label={S.settings.colorMode}
+          description={S.settingsPage.hints.colorMode}
           labelId="appearance-mode"
         >
           <Choices
@@ -245,6 +246,7 @@ export function AppearancePage() {
           anchor="text-size"
           icon={TextSizeIcon}
           label={S.settings.fontSize}
+          description={S.settingsPage.hints.textSize}
           labelId="appearance-size"
         >
           <Choices
@@ -258,6 +260,7 @@ export function AppearancePage() {
           anchor="fonts"
           icon={TypeIcon}
           label={`${S.settings.fonts} · ${S.settings.fontLatin}`}
+          description={S.settingsPage.hints.fontLatin}
           value={fontLatin}
           options={fontChoices(FONT_LATIN_OPTIONS)}
           onChange={setFontLatin}
@@ -265,6 +268,7 @@ export function AppearancePage() {
         <SettingsSelectRow<FontCjk>
           icon={TypeSquareIcon}
           label={`${S.settings.fonts} · ${S.settings.fontCjk}`}
+          description={S.settingsPage.hints.fontCjk}
           value={fontCjk}
           options={fontChoices(FONT_CJK_OPTIONS)}
           onChange={setFontCjk}
@@ -275,6 +279,7 @@ export function AppearancePage() {
           anchor="terminal-theme"
           icon={SquareTerminalIcon}
           label={S.settings.terminalTheme}
+          description={S.settingsPage.hints.terminalTheme}
           labelId="appearance-terminal"
         >
           <Choices

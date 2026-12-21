@@ -55,6 +55,7 @@ export function GeneralPage() {
           anchor="language"
           icon={LanguagesIcon}
           label={S.settings.language}
+          description={S.settingsPage.hints.language}
           value={lang}
           options={[
             { value: "zh", label: S.settings.langZh },

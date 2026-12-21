@@ -271,6 +271,7 @@ export function ProxySection() {
         <SettingsRow
           icon={LinkIcon}
           label={S.settings.proxyAddress}
+          description={S.settingsPage.hints.proxyAddress}
           labelFor={addressId}
           error={addressError ?? undefined}
         >
@@ -294,6 +295,7 @@ export function ProxySection() {
           anchor="proxy-app"
           icon={ServerIcon}
           label={S.settings.proxyForApp}
+          description={S.settingsPage.hints.proxyForApp}
           status={heldHint}
           checked={forApp.value}
           onChange={(next) => void forApp.set(next)}
@@ -303,6 +305,7 @@ export function ProxySection() {
           anchor="proxy-agent"
           icon={BotIcon}
           label={S.settings.proxyForAgent}
+          description={S.settingsPage.hints.proxyForAgent}
           status={heldHint}
           checked={forAgent.value}
           onChange={(next) => void forAgent.set(next)}

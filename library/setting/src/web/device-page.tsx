@@ -73,7 +73,12 @@ export function DevicePage() {
       </SettingsCard>
       {cli !== null && (
         <SettingsCard title={S.settingsPage.cli}>
-          <SettingsRow anchor="cli" icon={TerminalIcon} label={S.settingsPage.cli}>
+          <SettingsRow
+            anchor="cli"
+            icon={TerminalIcon}
+            label={S.settingsPage.cli}
+            description={S.settingsPage.hints.cli}
+          >
             <Button
               size="sm"
               variant="outline"

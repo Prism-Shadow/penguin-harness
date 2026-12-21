@@ -156,6 +156,7 @@ export function TraceImportCard() {
       <SettingsSelectRow
         icon={FolderIcon}
         label={S.settings.importTraceProject}
+        description={S.settingsPage.hints.traceProject}
         value={projectId}
         disabled={importing}
         options={ownedProjects.map((p) => ({ value: p.projectId, label: projectDisplayName(p) }))}
@@ -168,13 +169,19 @@ export function TraceImportCard() {
       <SettingsSelectRow
         icon={BotIcon}
         label={S.settings.importTraceAgent}
+        description={S.settingsPage.hints.traceAgent}
         value={agentId}
         disabled={busy}
         options={agents.map((a) => ({ value: a.agentId, label: agentDisplayName(a) }))}
         onChange={setPickedAgent}
       />
       {/* The file pick doubles as the confirm action: each pick is imported at once. */}
-      <SettingsRow icon={FileTextIcon} label={S.settingsPage.traceFile} labelId={labelId}>
+      <SettingsRow
+        icon={FileTextIcon}
+        label={S.settingsPage.traceFile}
+        labelId={labelId}
+        description={S.settingsPage.hints.traceFile}
+      >
         <FileUpload
           accept=".jsonl"
           maxSize={MAX_TRACE_BYTES}

@@ -27,6 +27,7 @@ export function UsagePage() {
         anchor="cost-center"
         icon={ChartBarIcon}
         label={S.nav.usage}
+        description={S.settingsPage.hints.costCenter}
         action={S.settingsPage.open}
         to="/usage"
       />

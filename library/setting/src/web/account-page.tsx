@@ -145,6 +145,7 @@ export function AccountPage() {
           anchor="nickname"
           icon={UserPenIcon}
           label={S.profile.displayName}
+          description={S.settingsPage.hints.nickname}
           labelFor="account-nickname"
         >
           <div className="w-56 max-w-full">
@@ -176,7 +177,12 @@ export function AccountPage() {
       {(offersChangePassword({ sessionVia }) || !isDesktopShellWindow({ sessionVia })) && (
         <SettingsCard title={S.settingsPage.sections.signIn}>
           {offersChangePassword({ sessionVia }) && (
-            <SettingsRow anchor="password" icon={KeyRoundIcon} label={S.account.password}>
+            <SettingsRow
+              anchor="password"
+              icon={KeyRoundIcon}
+              label={S.account.password}
+              description={S.settingsPage.hints.password}
+            >
               <Button size="sm" variant="outline" onClick={() => setChangingPassword(true)}>
                 {S.account.changePassword}
               </Button>
@@ -187,6 +193,7 @@ export function AccountPage() {
               anchor="logout"
               icon={LogOutIcon}
               label={S.settingsPage.signedInAs(user.displayName ?? user.userId)}
+              description={S.settingsPage.hints.signOut}
             >
               <Button size="sm" variant="destructive" onClick={() => setConfirmingLogout(true)}>
                 {S.auth.logout}

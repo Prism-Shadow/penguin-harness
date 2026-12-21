@@ -180,6 +180,7 @@ export function AdminUsersSection() {
               <ItemTitle id={createId} className="font-normal">
                 {S.admin.createUser}
               </ItemTitle>
+              <ItemDescription>{S.settingsPage.hints.createUser}</ItemDescription>
             </ItemContent>
             <ItemActions>
               <Button
