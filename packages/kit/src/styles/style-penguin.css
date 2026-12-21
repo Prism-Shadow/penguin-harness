@@ -1387,6 +1387,7 @@
     font-size: var(--text-xs);
     line-height: 1.5;
     color: var(--muted-foreground);
+    text-wrap: pretty;
   }
 
   .pk-inset-group-label {

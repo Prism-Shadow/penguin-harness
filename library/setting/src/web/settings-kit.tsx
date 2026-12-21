@@ -1267,16 +1267,12 @@ export function SettingsCard({
   return (
     <InsetGroup className={cn("scroll-mt-6", className)}>
       {shown(title) && <InsetGroupLabel>{title}</InsetGroupLabel>}
-      {shown(description) && (
-        <InsetGroupDescription className="text-pretty">{description}</InsetGroupDescription>
-      )}
+      {shown(description) && <InsetGroupDescription>{description}</InsetGroupDescription>}
       <InsetGroupContent data-settings-anchor={anchor} className={LIT}>
         {children}
         {footer}
       </InsetGroupContent>
-      {shown(footnote) && (
-        <InsetGroupFootnote className="text-pretty">{footnote}</InsetGroupFootnote>
-      )}
+      {shown(footnote) && <InsetGroupFootnote>{footnote}</InsetGroupFootnote>}
     </InsetGroup>
   );
 }
