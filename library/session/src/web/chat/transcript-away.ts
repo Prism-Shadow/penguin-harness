@@ -74,8 +74,8 @@ let readerInputHeard = false;
 export function readerJustActed(): boolean {
   return performance.now() - readerInputAt < 1000;
 }
-/** A key was the reader's last input, just now: a focus that follows is one they moved (Tab). */
-export function readerJustKeyed(): boolean {
+/** Tab was the reader's last input, just now: a focus that follows is one they moved there. */
+export function readerJustTabbed(): boolean {
   return readerKeyAt >= readerInputAt && performance.now() - readerKeyAt < 1000;
 }
 export function hearReaderInput(): void {
@@ -83,7 +83,7 @@ export function hearReaderInput(): void {
   readerInputHeard = true;
   const mark = (e: Event) => {
     readerInputAt = performance.now();
-    if (e.type === "keydown") readerKeyAt = readerInputAt;
+    if (e.type === "keydown" && (e as KeyboardEvent).key === "Tab") readerKeyAt = readerInputAt;
   };
   for (const type of ["pointerdown", "keydown", "wheel", "touchmove"])
     document.addEventListener(type, mark, { capture: true, passive: true });

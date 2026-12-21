@@ -225,12 +225,13 @@ import {
   SELECTABLE_THINKING_LEVELS,
   SkillIcon,
   SkillPickList,
-  ThinkingLevelSelect,
+  ThinkingLevelChoices,
   employeesLast,
   isEmployee,
   modelLabel,
   sameModelRef,
   thinkingLevelLabel,
+  thinkingLevelSuffix,
   toggleSkillName,
 } from "@prismshadow/penguin-web/internal-hub";
 import type {
@@ -244,7 +245,7 @@ import type {
 
 import { useDictation } from "./voice/dictation";
 import { useDraftHeight } from "./use-draft-height";
-import { hearReaderInput, readerJustKeyed, useTranscriptAway } from "./transcript-away";
+import { hearReaderInput, readerJustTabbed, useTranscriptAway } from "./transcript-away";
 
 import { PermissionSelect } from "./permission-select";
 
@@ -1436,13 +1437,26 @@ export function ChatInput({
   const onRootFocus = () => {
     if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
     blurTimerRef.current = null;
-    // A focus moved by a key (Tab) turns to the composer; a press is heard on its own below, and
-    // the app's own focus (on arrival, after a send) is neither.
-    if (readerJustKeyed()) setEngaged(true);
+    // A focus the reader moved there with Tab turns to the composer; a press and typed input are
+    // heard on their own below. The app's own focus (on arrival, after a send, handed back when
+    // the find bar closes) is none of them.
+    if (readerJustTabbed()) setEngaged(true);
   };
-  // A press or a key in it (the first character typed into the folded bar, then deleting it
-  // again must not fold the bar under the reader's hands).
+  // A press in it, or input typed into it (the first character typed into the folded bar, a
+  // composition starting, then deleting it again must not fold the bar under the reader's
+  // hands). Not any key: Escape, a modifier or a shortcut (⌘F) is no input.
   const onRootPointerDown = () => setEngaged(true);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return undefined;
+    const engage = () => setEngaged(true);
+    root.addEventListener("beforeinput", engage, true);
+    root.addEventListener("compositionstart", engage, true);
+    return () => {
+      root.removeEventListener("beforeinput", engage, true);
+      root.removeEventListener("compositionstart", engage, true);
+    };
+  }, []);
   const onRootBlur = () => {
     if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
     blurTimerRef.current = window.setTimeout(() => {
@@ -3445,10 +3459,48 @@ export function ChatInput({
     ],
   );
 
+  // The thinking level, as the model label's muted suffix and the row heading its menu: the
+  // draft's (written to the Agent) or the conversation's (pinned on the Session).
+  const effort = useMemo(
+    () =>
+    models && hasChangeModel && hasChangeThinkingLevel
+      ? {
+          value: thinkingLevel ?? null,
+          onChange: (level: string) => liveRef.current.onChangeThinkingLevel?.(level),
+        }
+      : !hasChangeModel && hasChangeTurnThinkingLevel
+        ? {
+            value: turnThinkingLevel ?? "",
+            onChange: (level: string, sameUpstream?: boolean) =>
+              liveRef.current.onChangeTurnThinkingLevel?.(level, sameUpstream),
+          }
+        : null,
+    [models, hasChangeModel, hasChangeThinkingLevel, thinkingLevel, hasChangeTurnThinkingLevel, turnThinkingLevel],
+  );
+  const effortSuffix = effort ? thinkingLevelSuffix(modelRow, effort.value) : undefined;
+  const effortChoices = useMemo(
+    () =>
+    effort && effortSuffix !== undefined
+      ? (close: () => void) => (
+          <ThinkingLevelChoices
+            value={effort.value}
+            row={modelRow}
+            disabled={busy}
+            onChange={(level, sameUpstream) => {
+              // A mid-chat change may ask to confirm first: the menu closes before that dialog.
+              close();
+              effort.onChange(level, sameUpstream);
+            }}
+          />
+        )
+      : null,
+    [effort, effortSuffix, modelRow, busy],
+  );
+
   const footerNode = useMemo(
     () => (
       <PromptInputFooter>
-        <PromptInputTools className="min-w-28 flex-[0_1000000_auto] overflow-x-visible">
+        <PromptInputTools className="shrink-0 overflow-x-visible">
           {dictation.strip ?? (
             <>
               {variant === "session" && (
@@ -3545,70 +3597,53 @@ export function ChatInput({
             </>
           )}
         </PromptInputTools>
-        <div className="ms-auto flex min-w-0 items-center gap-2">
-          <PromptInputExtras className="shrink">
-          {models && hasChangeModel && hasChangeThinkingLevel && (
-            <ThinkingLevelSelect
-              value={thinkingLevel ?? null}
-              onChange={(level) => liveRef.current.onChangeThinkingLevel?.(level)}
-              disabled={busy}
-              row={modelRow}
-            />
-          )}
-          {!hasChangeModel && hasChangeTurnThinkingLevel && (
-            <ThinkingLevelSelect
-              value={turnThinkingLevel ?? ""}
-              onChange={(level, sameUpstream) =>
-                liveRef.current.onChangeTurnThinkingLevel?.(level, sameUpstream)
-              }
-              disabled={busy}
-              direction="up"
-              row={modelRow}
-            />
-          )}
+        {/* One quiet label for how the reply is made, "‹model› ‹effort›" with the effort muted,
+            opening one menu that holds both; then the mic and send. All three stay in the
+            resting bar, so a reader in history sees who will answer. */}
+        <div className="ms-auto flex min-w-0 items-center gap-1">
           <FadeSwap
             swapKey={Boolean(
               models && (hasChangeModel || (hasPickSessionModel && variant === "session")),
             )}
             className="flex min-w-0 shrink items-center"
           >
-            {models && hasChangeModel ? (
+            {models && (hasChangeModel || (hasPickSessionModel && variant === "session")) ? (
               <ModelCatalogSelect
+                variant="plain"
                 models={models}
                 value={modelRef}
                 {...(defaultModel !== undefined ? { defaultModel } : {})}
-                onChange={stableChangeModel}
-                disabled={busy}
-                emptyLabel={S.chat.chooseModel}
+                onChange={hasChangeModel ? stableChangeModel : stablePickSessionModel}
+                disabled={hasChangeModel ? busy : busy || sessionModelPickerDisabled(status)}
+                {...(hasChangeModel ? { emptyLabel: S.chat.chooseModel } : {})}
+                {...(effortSuffix !== undefined ? { suffix: effortSuffix } : {})}
+                {...(effortChoices !== null ? { header: effortChoices } : {})}
               />
-            ) : models && hasPickSessionModel && variant === "session" ? (
-              <ModelCatalogSelect
-                models={models}
-                value={modelRef}
-                {...(defaultModel !== undefined ? { defaultModel } : {})}
-                onChange={stablePickSessionModel}
-                disabled={busy || sessionModelPickerDisabled(status)}
-              />
-            ) : (
-              <Tooltip>
-                <TooltipTrigger
+            ) : effortChoices !== null ? (
+              <Popover>
+                <PopoverTrigger
                   render={
-                    <span className="flex h-8 max-w-44 min-w-0 shrink items-center gap-1.5 px-1 text-sm text-muted-foreground" />
+                    <PromptInputButton
+                      size="sm"
+                      aria-label={`${lockedModelLabel}${effortSuffix ? ` ${effortSuffix}` : ""}, ${S.chat.thinkingLevel}`}
+                      className="min-w-0 shrink gap-1"
+                    />
                   }
                 >
-                  <ProviderMark
-                    id={modelRef?.provider ?? "custom"}
-                    label={modelRef?.provider ?? "custom"}
-                    className="size-4 shrink-0"
-                  />
-                  <span className="hidden min-w-0 truncate @md:block">{lockedModelLabel}</span>
-                </TooltipTrigger>
-                <TooltipContent>{modelRef?.modelId ?? lockedModelLabel}</TooltipContent>
-              </Tooltip>
+                  <span className="min-w-0 truncate text-foreground">{lockedModelLabel}</span>
+                  {effortSuffix !== undefined && <span className="shrink-0">{effortSuffix}</span>}
+                </PopoverTrigger>
+                <PopoverContent side="top" align="end" className="w-auto p-0">
+                  {effortChoices(() => undefined)}
+                </PopoverContent>
+              </Popover>
+            ) : (
+              <span className="flex h-8 min-w-0 shrink items-center px-2 text-sm text-foreground">
+                <span className="min-w-0 truncate">{lockedModelLabel}</span>
+              </span>
             )}
           </FadeSwap>
-            {dictation.trigger}
-          </PromptInputExtras>
+          {dictation.trigger}
           <ToolbarTip label={actionLabel} {...(stopAction ? {} : { keys: "Enter" })}>
             <PromptInputSubmit
               status={stopAction ? "streaming" : "ready"}
@@ -3653,6 +3688,8 @@ export function ChatInput({
       selectedSkills,
       hasChangeModel,
       models,
+      effortSuffix,
+      effortChoices,
       hasChangeThinkingLevel,
       thinkingLevel,
       hasChangeTurnThinkingLevel,
@@ -3713,7 +3750,6 @@ export function ChatInput({
       onFocus={onRootFocus}
       onBlur={onRootBlur}
       onPointerDown={onRootPointerDown}
-      onKeyDown={onRootPointerDown}
     >
       {dropZoneNode}
       {modelPickerNode}
