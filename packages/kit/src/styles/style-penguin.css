@@ -4329,7 +4329,8 @@
 
   /* MARK: Dock */
   /* Opening and closing animate the box's height (bottom) or width (right): the page beside it has
-     to move, as with the sidebar (DESIGN.md §Motion exceptions). The inside keeps its open size. */
+     to move, as with the sidebar (DESIGN.md §Motion exceptions). The inside keeps its open size.
+     It opens on spatial.default and closes on spatial.fast: leaving is quicker than arriving. */
   /* The dock takes the surface it sits on (the inset's background, a card's card), so in dark it
      never reads as a hole cut into its pane. */
   /* --dock-gutter is the one inset of everything inside: a sub-bar's text and icons, a panel's
@@ -4338,7 +4339,7 @@
      `px-(--dock-gutter)`. */
   .pk-dock {
     --dock-gutter: --spacing(3);
-    @apply bg-inherit transition-[width,height] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none max-[38rem]:data-[side=right]:bg-sidebar max-[38rem]:data-[side=right]:shadow-lg max-[38rem]:data-[state=closed]:shadow-none;
+    @apply bg-inherit transition-[width,height] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) data-[state=closed]:duration-(--duration-spring-spatial-fast) data-[state=closed]:ease-(--ease-spring-spatial-fast) data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none max-[38rem]:data-[side=right]:bg-sidebar max-[38rem]:data-[side=right]:shadow-lg max-[38rem]:data-[state=closed]:shadow-none;
   }
 
   /* In a window narrower than 38rem a right dock lies over its parent (dock.tsx), so the parent is

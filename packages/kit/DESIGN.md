@@ -328,7 +328,7 @@ CSS runs on the compositor and costs no JavaScript. Base UI already gives every 
 | Checkbox, radio | The check draws in; the radio dot grows from half size | `spatial.fast`; the check fades out on `effects.fast`, the old radio empties at once |
 | Slider | A click on the track glides the thumb there | `spatial.fast`, for the click only: a drag follows the pointer and arrow keys step at once |
 | Progress, StagedProgress, Context ring | The fill moves to the new value | `spatial.default` |
-| Sidebar, Dock | Open and close | Width (dock: height) on `spatial.default`; dragging the edge does not animate |
+| Sidebar, Dock | Open and close | Width (dock: height) on `spatial.default`; the dock closes on `spatial.fast`; dragging the edge does not animate |
 | Tree | A branch's children grow in as they fade in, and fold and fade out before they unmount | `usePresence` with height: height on `spatial.default`, opacity on `effects.default`; closing on the `fast` pair; the chevron turns with them |
 | Command palette, model selector dialog | Open and close | Opacity only, on `effects.fast` both ways, the scrim with it; no scale, no travel |
 
@@ -345,7 +345,7 @@ CSS runs on the compositor and costs no JavaScript. Base UI already gives every 
 
   | Utility | Used by | Enter | Exit |
   |---|---|---|---|
-  | `motion-popup` | Popover, dropdown, context and menubar menus and their submenus, select and combobox lists, hover card, tooltip, navigation menu popup, floating panel | Scale from 0.96 at the trigger (`--transform-origin`) on `spatial.fast`, opacity on `effects.fast` | Both on `effects.fast` |
+  | `motion-popup` | Popover, dropdown, context and menubar menus and their submenus, select and combobox lists, hover card, tooltip, navigation menu popup, floating panel | Scale from 0.96 at the trigger (`--transform-origin`) on `spatial.fast`, opacity on `effects.default` | Both on `effects.fast`, shrinking only to `--motion-exit-scale` (0.99) |
   | `motion-modal` | Dialog, alert dialog, image lightbox | Scale from 0.96 at the centre on `spatial.default`, opacity on `effects.default` | Scale on `spatial.fast`, opacity on `effects.fast` |
   | `motion-scrim` | The backdrop of every modal, sheet and drawer | Opacity on `effects.default` | `effects.fast` |
   | `motion-sheet` | Sheet, each side | Slides in from its edge, full width or height, on `spatial.default`; it does not fade | `spatial.fast` |

@@ -274,7 +274,7 @@ Kit 自己的 Token 就是默认主题。宿主可以在它上面加载主题包
 - 状态文本不是控件，因此永远不会像禁用那样变暗。禁用的 InputGroup 会逐个让其控件和附加件变暗，但报告状态的附加件（内含 Spinner 或其他 `role="status"` 元素，如“Validating…”）保持完整对比度。
 
 ## 动效
-<!-- en: "Motion" sha256:e28ab82ddc16 -->
+<!-- en: "Motion" sha256:208b47fc8090 -->
 
 产品界面里的动效是**生产型**的（Carbon 的说法）：快、安静，作用是让人不迷失方向，从不为了表演。**表现型**动效（看得见的回弹、更长的位移）只用于落地页和首次启动的那一刻，绝不用于每天都会用到的控件。
 
@@ -340,7 +340,7 @@ CSS 在合成器线程上运行，不消耗 JavaScript。Base UI 已经为每个
 | Checkbox、radio | 勾号画出来；单选圆点从一半大小长大 | `spatial.fast`；勾号以 `effects.fast` 淡出，旧的单选项立即清空 |
 | Slider | 点击轨道时滑块滑到该处 | `spatial.fast`，只用于点击：拖拽时跟随指针，方向键立即步进 |
 | Progress、StagedProgress、上下文圆环 | 填充移动到新值 | `spatial.default` |
-| 侧边栏、Dock | 打开和关闭 | 宽度（Dock 为高度）用 `spatial.default`；拖动边缘不做动画 |
+| 侧边栏、Dock | 打开和关闭 | 宽度（Dock 为高度）用 `spatial.default`；Dock 关闭用 `spatial.fast`；拖动边缘不做动画 |
 | 树 | 分支的子项长出并淡入；收起时先折叠淡出，再卸载 | 带高度的 `usePresence`：高度用 `spatial.default`，不透明度用 `effects.default`；收起时用 `fast` 这一对；V 形箭头随之转动 |
 | 命令面板、模型选择器对话框 | 打开和关闭 | 只做不透明度，进出都用 `effects.fast`，遮罩同步；不缩放，不位移 |
 
@@ -357,7 +357,7 @@ CSS 在合成器线程上运行，不消耗 JavaScript。Base UI 已经为每个
 
   | 工具类 | 使用者 | 进入 | 退出 |
   |---|---|---|---|
-  | `motion-popup` | 弹出层，下拉菜单、上下文菜单和菜单栏菜单及其子菜单，选择器和组合框列表，悬停卡片，工具提示，导航菜单弹出层，浮动面板 | 从触发器处（`--transform-origin`）由 0.96 放大，用 `spatial.fast`，不透明度用 `effects.fast` | 两者都用 `effects.fast` |
+  | `motion-popup` | 弹出层，下拉菜单、上下文菜单和菜单栏菜单及其子菜单，选择器和组合框列表，悬停卡片，工具提示，导航菜单弹出层，浮动面板 | 从触发器处（`--transform-origin`）由 0.96 放大，用 `spatial.fast`，不透明度用 `effects.default` | 两者都用 `effects.fast`，只缩小到 `--motion-exit-scale`（0.99） |
   | `motion-modal` | 对话框、警示对话框、图片灯箱 | 从中心由 0.96 放大，用 `spatial.default`，不透明度用 `effects.default` | 缩放用 `spatial.fast`，不透明度用 `effects.fast` |
   | `motion-scrim` | 每个模态框、Sheet 和抽屉的背景遮罩 | 不透明度用 `effects.default` | `effects.fast` |
   | `motion-sheet` | Sheet，各个方向 | 从所在边缘以完整宽度或高度滑入，用 `spatial.default`；不做淡变 | `spatial.fast` |

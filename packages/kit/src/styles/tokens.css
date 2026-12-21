@@ -273,19 +273,29 @@
 
 /* Anchored popups: popover, menus and submenus, select and combobox lists, hover card, tooltip.
    They grow from the trigger (--transform-origin, set by Base UI's positioner). */
+/* Opening is the slower half: the fade takes effects.default (232ms) and the growth spatial.fast;
+   closing fades on effects.fast (153ms) and only shrinks to --motion-exit-scale (0.99), never past
+   where it grew from (a popup that does not scale, at 1, stays at 1). */
 @utility motion-popup {
   transform-origin: var(--transform-origin, center);
   transition-property: opacity, scale;
-  transition-duration: var(--motion-enter-duration, var(--duration-spring-effects-fast)), var(--motion-enter-duration, var(--duration-spring-spatial-fast));
-  transition-timing-function: var(--motion-enter-ease, var(--ease-spring-effects-fast)), var(--motion-enter-ease, var(--ease-spring-spatial-fast));
+  transition-duration: var(--motion-enter-duration, var(--duration-spring-effects-default)), var(--motion-enter-duration, var(--duration-spring-spatial-fast));
+  transition-timing-function: var(--motion-enter-ease, var(--ease-spring-effects-default)), var(--motion-enter-ease, var(--ease-spring-spatial-fast));
   &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
     will-change: opacity, scale;
     opacity: 0;
     scale: var(--motion-from-scale, 0.96);
   }
   &:is([data-ending-style], [data-exiting]) {
+    scale: max(var(--motion-from-scale, 0.96), var(--motion-exit-scale));
     transition-duration: var(--motion-exit-duration, var(--duration-spring-effects-fast));
     transition-timing-function: var(--motion-exit-ease, var(--ease-spring-effects-fast));
+  }
+  /* A select list laid over its trigger only fades, on effects.fast both ways: mid-fade the
+     trigger's value shows through it. */
+  &[data-align-trigger="true"]:not([data-ending-style], [data-exiting]) {
+    transition-duration: var(--motion-enter-duration, var(--duration-spring-effects-fast));
+    transition-timing-function: var(--motion-enter-ease, var(--ease-spring-effects-fast));
   }
   &[data-instant] {
     transition-property: none;
