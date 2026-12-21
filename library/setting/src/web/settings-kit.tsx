@@ -39,9 +39,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
-import { ChevronRightIcon } from "lucide-react";
 import { hasEscLayers } from "@prismshadow/penguin-ui";
-import { hasNativeResizeObserver } from "@prismshadow/penguin-web/internal";
+import { ControlIcon, S, hasNativeResizeObserver } from "@prismshadow/penguin-web/internal";
 import { fadeIn, fadeOut, observeFillFade, warmSwapTokens } from "./lib/swap-fade";
 import {
   AlertDialog,
@@ -66,6 +65,7 @@ import {
   InfoPopover,
   InsetGroup,
   InsetGroupContent,
+  InsetGroupDescription,
   InsetGroupFooter,
   InsetGroupFootnote,
   InsetGroupLabel,
@@ -90,6 +90,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  buttonVariants,
   cn,
 } from "@prismshadow/penguin-kit";
 import type { KubaiIconComponent } from "kubai-icons-react";
@@ -121,94 +122,166 @@ import {
   UserRoundIcon,
   UsersIcon,
 } from "kubai-icons-react";
+import * as Line from "kubai-icons-react/line";
 
 // ---------------------------------------------------------------------------------------------
 // Page icons
 
-/** A page's drawing on the rail and its accent: Kubai's colour style, as the app's sidebar draws its destinations. */
+/**
+ * A page's drawings: Kubai's colour style in its accent (the page's large icon, the search
+ * results) and the line drawing of the same name (the sidebar's row, in the row's ink).
+ */
 export interface PageIcon {
   icon: KubaiIconComponent;
+  line: KubaiIconComponent;
   color: string;
 }
 
+const page = (icon: KubaiIconComponent, line: KubaiIconComponent, color: string): PageIcon => ({
+  icon,
+  line,
+  color,
+});
+
 /**
- * The rail's drawings, by the names pages give them: the host's own pages by their key, a
- * contributed page by the registry name its data carries (`hardDrive`, `globe`…), and the Project
- * settings tabs by theirs. A name this map lacks gets the plain app window.
+ * The drawings, by the names pages give them: the host's own pages by their key, a contributed
+ * page by the registry name its data carries (`hardDrive`, `globe`…), and the Project settings
+ * tabs by theirs. A name this map lacks gets the plain app window.
  */
 const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
   // Settings: personal
-  profile: { icon: UserRoundIcon, color: "#3B82F6" },
-  general: { icon: SettingsIcon, color: "#64748B" },
-  appearance: { icon: PaletteIcon, color: "#EC4899" },
-  shortcuts: { icon: KeyboardIcon, color: "#6366F1" },
-  archived: { icon: ArchiveIcon, color: "#F59E0B" },
-  account: { icon: UserIcon, color: "#0EA5E9" },
+  profile: page(UserRoundIcon, Line.UserRoundIcon, "#3B82F6"),
+  general: page(SettingsIcon, Line.SettingsIcon, "#64748B"),
+  appearance: page(PaletteIcon, Line.PaletteIcon, "#EC4899"),
+  shortcuts: page(KeyboardIcon, Line.KeyboardIcon, "#6366F1"),
+  archived: page(ArchiveIcon, Line.ArchiveIcon, "#F59E0B"),
+  account: page(UserIcon, Line.UserIcon, "#0EA5E9"),
   // Settings: server
-  proxy: { icon: GlobeIcon, color: "#14B8A6" },
-  uploads: { icon: CloudUploadIcon, color: "#3B82F6" },
-  resourceLimits: { icon: TerminalIcon, color: "#64748B" },
-  company: { icon: BuildingIcon, color: "#0EA5E9" },
-  agentApi: { icon: CodeIcon, color: "#8B5CF6" },
-  plugins: { icon: PuzzleIcon, color: "#F59E0B" },
-  moduleRequests: { icon: HandIcon, color: "#F97316" },
-  sandbox: { icon: ShieldIcon, color: "#22C55E" },
-  users: { icon: UsersIcon, color: "#8B5CF6" },
+  proxy: page(GlobeIcon, Line.GlobeIcon, "#14B8A6"),
+  uploads: page(CloudUploadIcon, Line.CloudUploadIcon, "#3B82F6"),
+  resourceLimits: page(TerminalIcon, Line.TerminalIcon, "#64748B"),
+  company: page(BuildingIcon, Line.BuildingIcon, "#0EA5E9"),
+  agentApi: page(CodeIcon, Line.CodeIcon, "#8B5CF6"),
+  plugins: page(PuzzleIcon, Line.PuzzleIcon, "#F59E0B"),
+  moduleRequests: page(HandIcon, Line.HandIcon, "#F97316"),
+  sandbox: page(ShieldIcon, Line.ShieldIcon, "#22C55E"),
+  users: page(UsersIcon, Line.UsersIcon, "#8B5CF6"),
   // Settings categories (the route's sidebar) not named above
-  usage: { icon: GaugeIcon, color: "#0EA5E9" },
-  conversations: { icon: ArchiveIcon, color: "#F97316" },
-  notifications: { icon: BellIcon, color: "#EF4444" },
-  keyboard: { icon: KeyboardIcon, color: "#6366F1" },
-  device: { icon: LaptopIcon, color: "#64748B" },
-  network: { icon: GlobeIcon, color: "#14B8A6" },
-  backup: { icon: DatabaseIcon, color: "#3B82F6" },
-  developer: { icon: CodeIcon, color: "#06B6D4" },
-  about: { icon: InfoIcon, color: "#64748B" },
+  usage: page(GaugeIcon, Line.GaugeIcon, "#0EA5E9"),
+  conversations: page(ArchiveIcon, Line.ArchiveIcon, "#F97316"),
+  notifications: page(BellIcon, Line.BellIcon, "#EF4444"),
+  keyboard: page(KeyboardIcon, Line.KeyboardIcon, "#6366F1"),
+  device: page(LaptopIcon, Line.LaptopIcon, "#64748B"),
+  network: page(GlobeIcon, Line.GlobeIcon, "#14B8A6"),
+  backup: page(DatabaseIcon, Line.DatabaseIcon, "#3B82F6"),
+  developer: page(CodeIcon, Line.CodeIcon, "#06B6D4"),
+  about: page(InfoIcon, Line.InfoIcon, "#64748B"),
   // Registry names a contributed page may carry
-  hardDrive: { icon: HardDriveIcon, color: "#64748B" },
-  globe: { icon: GlobeIcon, color: "#14B8A6" },
-  appWindow: { icon: AppWindowIcon, color: "#6366F1" },
-  plug: { icon: PlugIcon, color: "#22C55E" },
-  gear: { icon: SettingsIcon, color: "#64748B" },
-  puzzle: { icon: PuzzleIcon, color: "#F59E0B" },
+  hardDrive: page(HardDriveIcon, Line.HardDriveIcon, "#64748B"),
+  globe: page(GlobeIcon, Line.GlobeIcon, "#14B8A6"),
+  appWindow: page(AppWindowIcon, Line.AppWindowIcon, "#6366F1"),
+  plug: page(PlugIcon, Line.PlugIcon, "#22C55E"),
+  gear: page(SettingsIcon, Line.SettingsIcon, "#64748B"),
+  puzzle: page(PuzzleIcon, Line.PuzzleIcon, "#F59E0B"),
   // Project settings
-  members: { icon: UsersIcon, color: "#8B5CF6" },
-  defaults: { icon: SlidersIcon, color: "#6366F1" },
-  security: { icon: ShieldCheckIcon, color: "#22C55E" },
-  multimodal: { icon: CpuIcon, color: "#22C55E" },
+  members: page(UsersIcon, Line.UsersIcon, "#8B5CF6"),
+  defaults: page(SlidersIcon, Line.SlidersIcon, "#6366F1"),
+  security: page(ShieldCheckIcon, Line.ShieldCheckIcon, "#22C55E"),
+  multimodal: page(CpuIcon, Line.CpuIcon, "#22C55E"),
 };
 
-const FALLBACK_ICON: PageIcon = { icon: AppWindowIcon, color: "#64748B" };
+const FALLBACK_ICON: PageIcon = page(AppWindowIcon, Line.AppWindowIcon, "#64748B");
 
-/** The rail drawing a page key or a registry name stands for. */
+/** The drawings a page key or a registry name stands for. */
 export function pageIcon(name: string | undefined): PageIcon {
   return (
     (name !== undefined && Object.hasOwn(PAGE_ICONS, name) && PAGE_ICONS[name]) || FALLBACK_ICON
   );
 }
 
-/** A rail icon: the page's drawing in its accent, at the nav row's 16px. */
+/**
+ * A page's icon: its colour drawing in its accent (a search result, a sub-page's mark), or with
+ * `line` its line drawing in the text's colour (a sidebar row, where the current row's soft fill
+ * keeps that ink: DESIGN.md §Focus and state).
+ */
 export function PageIconMark({
   name,
   box = 16,
-  ink = false,
+  line = false,
 }: {
   name: string | undefined;
   box?: number;
-  /** Drawn in the text's colour instead of its accent: on a filled pill. */
-  ink?: boolean;
+  line?: boolean;
 }) {
-  const { icon: Icon, color: accent } = pageIcon(name);
-  const color = ink ? undefined : accent;
-  const style: CSSProperties = { width: box, height: box, flexShrink: 0 };
+  const { icon: Icon, line: LineIcon, color } = pageIcon(name);
+  if (line) return <ControlIcon icon={LineIcon} box={box} />;
   // No Kubai hover motion (ML6): its tween runs outside the kit's motion tokens. The row's own
   // fill fades on effects.fast instead.
   return (
     <Icon
       aria-hidden
       size={box}
-      {...(color !== undefined ? { color } : {})}
-      style={style}
+      color={color}
+      style={{ width: box, height: box, flexShrink: 0 }}
+      trigger="none"
+    />
+  );
+}
+
+/**
+ * How long Kubai's motion runs one way (its tween is 460ms) plus the pause at its far end before
+ * it plays back, as the package's own tap does.
+ */
+const ENTRY_MOTION_MS = 700;
+
+/** The entry (a history entry's key) whose page icon last played, so a remount does not replay it. */
+let playedFor: string | null = null;
+
+/**
+ * A page's large icon, at the top of its page, in its accent: it plays Kubai's motion once when
+ * the page is entered (`entry`, the history entry's key: switching category, coming back to it),
+ * forward and back to rest, and never loops. A re-render, a theme change or a remount for the same
+ * entry (a language switch) plays nothing, and under reduced motion it stays still. This one
+ * moment is the owner's call (2026-12-22): every other Kubai icon in the app stays still (ML6).
+ */
+export function PageIconHero({
+  name,
+  entry,
+  box = 40,
+}: {
+  name: string | undefined;
+  entry: string;
+  box?: number;
+}) {
+  const { icon: Icon, color } = pageIcon(name);
+  const [hover, setHover] = useState(false);
+  useEffect(() => {
+    if (playedFor === entry) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true) {
+      playedFor = entry;
+      return;
+    }
+    let back = 0;
+    // A frame after mount, so the drawing is attached before it is asked to move.
+    const start = requestAnimationFrame(() => {
+      playedFor = entry;
+      setHover(true);
+      back = window.setTimeout(() => setHover(false), ENTRY_MOTION_MS);
+    });
+    return () => {
+      cancelAnimationFrame(start);
+      clearTimeout(back);
+      setHover(false);
+    };
+  }, [entry]);
+  return (
+    <Icon
+      aria-hidden
+      size={box}
+      color={color}
+      hover={hover}
+      data-entry-motion={hover ? "" : undefined}
+      style={{ width: box, height: box, flexShrink: 0 }}
       trigger="none"
     />
   );
@@ -1157,57 +1230,81 @@ export function IconAction({
 }
 
 // ---------------------------------------------------------------------------------------------
-// The Settings route's inset lists (the kit's InsetGroup, macOS System Settings style): a card per
-// group of settings with a row per setting, its name at the start and its control at the end, and
-// what the settings mean as the card's footnote. A row or a card named by `anchor` is where a
-// search result or an old page key lands (`/settings/<category>#<anchor>`): it scrolls into view
-// and is lit for a moment (settings-anchor.ts).
+// The Settings route's sections (the kit's InsetGroup): a heading and its line over one card of
+// rows. A row is an icon in a soft tile, the setting's name with what it means under it, and its
+// control at the end (a select, a switch, a button to a sub-page). A note on the card as a whole
+// is its footnote. A row or a card named by `anchor` is where a search result or an old page key
+// lands (`/settings/<category>#<anchor>`): it scrolls into view and is lit for a moment
+// (settings-anchor.ts).
 
 /** What a landed-on row or card draws while it is lit: the focus ring's colour, inset. */
 const LIT = "data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset";
 
+const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false;
+
 /**
- * One card of settings: an optional caption over it (a mixed page's scope: "Only you" / "Everyone on
- * this server"), the rows, an optional footer (a typed form's Reset and Save, `SettingsFormFooter`)
- * and the footnote under it.
+ * One section of settings: its heading and a line under it (what it holds, or who it applies to:
+ * "Only you" / "Everyone on this server"), the card of rows, an optional footer (a typed form's
+ * Reset and Save, `SettingsFormFooter`) and a footnote for the card as a whole.
  */
 export function SettingsCard({
   anchor,
-  label,
+  title,
+  description,
   footnote,
   footer,
   className,
   children,
 }: {
   anchor?: string;
-  label?: ReactNode;
+  title?: ReactNode;
+  description?: ReactNode;
   footnote?: ReactNode;
   footer?: ReactNode;
   className?: string;
   children: ReactNode;
 }) {
-  const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false;
   return (
     <InsetGroup className={cn("scroll-mt-6", className)}>
-      {shown(label) && <InsetGroupLabel>{label}</InsetGroupLabel>}
+      {shown(title) && <InsetGroupLabel>{title}</InsetGroupLabel>}
+      {shown(description) && (
+        <InsetGroupDescription className="text-pretty">{description}</InsetGroupDescription>
+      )}
       <InsetGroupContent data-settings-anchor={anchor} className={LIT}>
         {children}
         {footer}
       </InsetGroupContent>
-      {shown(footnote) && <InsetGroupFootnote>{footnote}</InsetGroupFootnote>}
+      {shown(footnote) && (
+        <InsetGroupFootnote className="text-pretty">{footnote}</InsetGroupFootnote>
+      )}
     </InsetGroup>
   );
 }
 
+/** A row's icon: a Kubai line drawing (`kubai-icons-react/line`), drawn in the row's soft tile. */
+export type RowIcon = KubaiIconComponent;
+
+/** The row's tile: its line icon, or the caller's own mark (an avatar, a plugin's icon). */
+function RowMedia({ icon, media }: { icon: RowIcon | undefined; media: ReactNode }) {
+  if (!shown(media) && icon === undefined) return null;
+  return (
+    <ItemMedia variant="icon">{shown(media) ? media : <ControlIcon icon={icon!} />}</ItemMedia>
+  );
+}
+
 /**
- * One setting in a card: its name (pointing at the control by `labelFor`, or naming a group by
- * `labelId`), a status line when it has one, an error, and the control at the end edge.
+ * One setting in a card: its icon, its name (pointing at the control by `labelFor`, or naming a
+ * group by `labelId`), what it means under the name (`description`, a switch's too: the owner's
+ * ruling of 2026-12-22 for the Settings route), its current state (`status`), an error, and the
+ * control at the end edge.
  */
 export function SettingsRow({
+  icon,
   label,
   labelFor,
   labelId,
   description,
+  status,
   error,
   anchor,
   disabled,
@@ -1215,19 +1312,22 @@ export function SettingsRow({
   className,
   children,
 }: {
+  icon?: RowIcon;
   label: ReactNode;
   labelFor?: string;
   labelId?: string;
-  /** A line under the name for the setting's state or a caution; what it means goes in the footnote. */
+  /** What the setting means or changes, under its name. */
   description?: ReactNode;
+  /** The setting's current condition (why it is held, what it uses now), after the description. */
+  status?: ReactNode;
   error?: ReactNode;
   anchor?: string;
   disabled?: boolean | undefined;
+  /** A mark of the row's own in place of the icon tile (an avatar, a plugin's icon). */
   media?: ReactNode;
   className?: string;
   children?: ReactNode;
 }) {
-  const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false;
   const name =
     labelFor !== undefined ? (
       <label htmlFor={labelFor} className="min-w-0 text-pretty">
@@ -1250,10 +1350,11 @@ export function SettingsRow({
         className,
       )}
     >
-      {shown(media) && <ItemMedia>{media}</ItemMedia>}
+      <RowMedia icon={icon} media={media} />
       <ItemContent>
         <ItemTitle className="font-normal">{name}</ItemTitle>
         {shown(description) && <ItemDescription>{description}</ItemDescription>}
+        {shown(status) && <ItemDescription>{status}</ItemDescription>}
         {shown(error) && (
           <p role="alert" className="text-xs text-destructive break-keep">
             {error}
@@ -1268,17 +1369,22 @@ export function SettingsRow({
 /** An on/off setting: the row and its Switch, which commits when flipped. */
 export function SettingsSwitchRow({
   id,
+  icon,
   label,
   description,
+  status,
   checked,
   onChange,
   disabled,
   anchor,
 }: {
   id?: string;
+  icon?: RowIcon;
   label: string;
-  /** The switch's current condition (why it is held, what it uses now), never what it means. */
+  /** What turning it on does. */
   description?: ReactNode;
+  /** The switch's current condition (why it is held, what it uses now). */
+  status?: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
@@ -1291,7 +1397,9 @@ export function SettingsSwitchRow({
       label={label}
       labelFor={switchId}
       description={description}
+      status={status}
       disabled={disabled}
+      {...(icon !== undefined ? { icon } : {})}
       {...(anchor !== undefined ? { anchor } : {})}
     >
       <Switch
@@ -1308,21 +1416,25 @@ export function SettingsSwitchRow({
 /** A choice among labelled options: the row and a plain Select (⌃⌄), which commits on choice. */
 export function SettingsSelectRow<T extends string>({
   id: givenId,
+  icon,
   label,
   value,
   options,
   onChange,
   disabled,
   description,
+  status,
   error,
   anchor,
 }: {
+  icon?: RowIcon;
   label: string;
   value: T;
   options: ReadonlyArray<{ value: T; label: string }>;
   onChange: (next: T) => void;
   disabled?: boolean;
   description?: ReactNode;
+  status?: ReactNode;
   error?: ReactNode;
   anchor?: string;
   /** The select's id, which the label points at; generated when omitted. */
@@ -1335,8 +1447,10 @@ export function SettingsSelectRow<T extends string>({
       label={label}
       labelFor={id}
       description={description}
+      status={status}
       error={error}
       disabled={disabled}
+      {...(icon !== undefined ? { icon } : {})}
       {...(anchor !== undefined ? { anchor } : {})}
     >
       <ChoiceSelect
@@ -1352,34 +1466,42 @@ export function SettingsSelectRow<T extends string>({
   );
 }
 
-/** A row that opens a sub-page or another screen (`to`, an address in the app); its value or count sits before the chevron. */
+/**
+ * A row that opens a sub-page or another screen (`to`, an address in the app). The whole row is the
+ * link; at its end a value or a count, then the button-shaped "Configure" (`action` names another
+ * verb), so it reads as the reference's row button while one press anywhere on the row opens it.
+ */
 export function SettingsLinkRow({
+  icon,
   label,
   to,
   value,
+  action,
   media,
   description,
   anchor,
   ariaLabel,
 }: {
+  icon?: RowIcon;
   label: ReactNode;
   to: string;
   value?: ReactNode;
+  /** The button's word; "Configure" when omitted. */
+  action?: string;
   media?: ReactNode;
   description?: ReactNode;
   anchor?: string;
   ariaLabel?: string;
 }) {
-  const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false;
   const render = <Link to={to} {...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {})} />;
   return (
     <Item
       size="sm"
       render={render}
       data-settings-anchor={anchor}
-      className={cn("scroll-mt-6 text-start", LIT)}
+      className={cn("group/link scroll-mt-6 text-start", LIT)}
     >
-      {shown(media) && <ItemMedia>{media}</ItemMedia>}
+      <RowMedia icon={icon} media={media} />
       <ItemContent>
         <ItemTitle className="font-normal">
           <span className="min-w-0 text-pretty">{label}</span>
@@ -1387,8 +1509,10 @@ export function SettingsLinkRow({
         {shown(description) && <ItemDescription>{description}</ItemDescription>}
       </ItemContent>
       <ItemActions>
-        {value}
-        <ChevronRightIcon aria-hidden className="text-muted-foreground" />
+        {shown(value) && <span className="text-sm text-muted-foreground">{value}</span>}
+        <span aria-hidden className={buttonVariants({ variant: "secondary", size: "sm" })}>
+          {action ?? S.settingsPage.configure}
+        </span>
       </ItemActions>
     </Item>
   );

@@ -36,7 +36,16 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { BackgroundControls } from "./background-controls";
 import { ThemePacksSection } from "./theme-packs-section";
-import { SettingsCard, SettingsRow, SettingsSelectRow, sentences } from "./settings-kit";
+import {
+  ContrastIcon,
+  DropletIcon,
+  SquareTerminalIcon,
+  SwatchBookIcon,
+  TextSizeIcon,
+  TypeIcon,
+  TypeSquareIcon,
+} from "kubai-icons-react/line";
+import { SettingsCard, SettingsRow, SettingsSelectRow } from "./settings-kit";
 
 /** A Segmented over labelled choices: one chip per option, named by the row it sits in. */
 function Choices<T extends string>({
@@ -159,11 +168,13 @@ export function AppearancePage() {
 
   return (
     <>
-      <SettingsCard footnote={sentences(S.settings.themeInfo, S.settings.accentInfo)}>
+      <SettingsCard title={S.settings.theme}>
         {builtinOnly ? (
           <SettingsRow
             anchor="theme"
+            icon={SwatchBookIcon}
             label={S.settings.theme}
+            description={S.settings.themeInfo}
             labelId="appearance-theme"
             error={failedHint}
           >
@@ -178,14 +189,21 @@ export function AppearancePage() {
           <SettingsSelectRow
             id="appearance-theme-select"
             anchor="theme"
+            icon={SwatchBookIcon}
             label={S.settings.theme}
+            description={S.settings.themeInfo}
             value={themeId}
             options={themeIdOptions}
             onChange={setThemeId}
             error={failedHint}
           />
         )}
-        <SettingsRow anchor="color-mode" label={S.settings.colorMode} labelId="appearance-mode">
+        <SettingsRow
+          anchor="color-mode"
+          icon={ContrastIcon}
+          label={S.settings.colorMode}
+          labelId="appearance-mode"
+        >
           <Choices
             labelledBy="appearance-mode"
             options={themeOptions}
@@ -195,7 +213,13 @@ export function AppearancePage() {
         </SettingsRow>
         {/* The swatches are the active theme's own; a stored preset it does not list is shown
             as the theme's own accent, which is what the page paints. */}
-        <SettingsRow anchor="accent" label={S.settings.accent} labelId="appearance-accent">
+        <SettingsRow
+          anchor="accent"
+          icon={DropletIcon}
+          label={S.settings.accent}
+          description={S.settings.accentInfo}
+          labelId="appearance-accent"
+        >
           <ColorSwatches
             aria-labelledby="appearance-accent"
             value={effectiveAccent(theme, accent)}
@@ -216,8 +240,13 @@ export function AppearancePage() {
         </SettingsRow>
       </SettingsCard>
       <BackgroundControls />
-      <SettingsCard footnote={S.settings.fontsInfo}>
-        <SettingsRow anchor="text-size" label={S.settings.fontSize} labelId="appearance-size">
+      <SettingsCard title={S.settingsPage.sections.text} description={S.settings.fontsInfo}>
+        <SettingsRow
+          anchor="text-size"
+          icon={TextSizeIcon}
+          label={S.settings.fontSize}
+          labelId="appearance-size"
+        >
           <Choices
             labelledBy="appearance-size"
             options={textSizeOptions}
@@ -227,21 +256,24 @@ export function AppearancePage() {
         </SettingsRow>
         <SettingsSelectRow<FontLatin>
           anchor="fonts"
+          icon={TypeIcon}
           label={`${S.settings.fonts} · ${S.settings.fontLatin}`}
           value={fontLatin}
           options={fontChoices(FONT_LATIN_OPTIONS)}
           onChange={setFontLatin}
         />
         <SettingsSelectRow<FontCjk>
+          icon={TypeSquareIcon}
           label={`${S.settings.fonts} · ${S.settings.fontCjk}`}
           value={fontCjk}
           options={fontChoices(FONT_CJK_OPTIONS)}
           onChange={setFontCjk}
         />
       </SettingsCard>
-      <SettingsCard>
+      <SettingsCard title={S.settingsPage.sections.terminal}>
         <SettingsRow
           anchor="terminal-theme"
+          icon={SquareTerminalIcon}
           label={S.settings.terminalTheme}
           labelId="appearance-terminal"
         >

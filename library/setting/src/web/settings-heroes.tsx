@@ -1,42 +1,41 @@
-/** The heroes of the Settings route's pages: a category's own, and a sub-page's. */
+/**
+ * The tops of the Settings route's pages: a category's own (its large icon, which plays its motion
+ * once as the page is entered, beside its name) and a sub-page's (its own mark, name and line).
+ */
 import type { ReactNode } from "react";
+import { useLocation } from "react-router";
 import {
   SettingsHero,
   SettingsHeroDescription,
   SettingsHeroMedia,
   SettingsHeroTitle,
 } from "@prismshadow/penguin-kit";
-import { S, useAuth, type SettingsCategoryKey } from "@prismshadow/penguin-web/internal";
-import { PageIconMark } from "./settings-kit";
-import { AccountPicture, categoryTitle } from "./settings-sidebar";
+import type { SettingsCategoryKey } from "@prismshadow/penguin-web/internal";
+import { PageIconHero } from "./settings-kit";
+import { categoryTitle } from "./settings-sidebar";
 
-/** The hero of a category's own page: its icon, its name and what it holds. */
+/** The top of a category's own page: its icon and its name. */
 export function CategoryHero({
   category,
   children,
 }: {
   category: SettingsCategoryKey;
-  /** A control under the description (a machine picker). */
+  /** A control under the title (a machine picker). */
   children?: ReactNode;
 }) {
-  const { user } = useAuth();
-  const copy = S.settingsPage.categories[category];
-  const account = category === "account";
+  const { key } = useLocation();
   return (
     <SettingsHero>
       <SettingsHeroMedia>
-        {account ? <AccountPicture size="lg" className="size-16" /> : <PageIconMark name={category} box={56} />}
+        <PageIconHero name={category} entry={key} />
       </SettingsHeroMedia>
-      <SettingsHeroTitle>
-        {account ? (user?.displayName ?? user?.userId ?? copy.title) : categoryTitle(category)}
-      </SettingsHeroTitle>
-      <SettingsHeroDescription>{copy.description}</SettingsHeroDescription>
-      {children}
+      <SettingsHeroTitle>{categoryTitle(category)}</SettingsHeroTitle>
+      {children !== undefined && <div className="col-start-2 pt-2">{children}</div>}
     </SettingsHero>
   );
 }
 
-/** The hero of a sub-page: its own mark, name and line. */
+/** The top of a sub-page: its own mark, name and line. */
 export function SubPageHero({
   media,
   title,
@@ -55,7 +54,9 @@ export function SubPageHero({
       {description !== undefined && description !== null && (
         <SettingsHeroDescription>{description}</SettingsHeroDescription>
       )}
-      {children}
+      {children !== undefined && children !== null && (
+        <div className="col-start-2 flex flex-wrap gap-2 pt-1">{children}</div>
+      )}
     </SettingsHero>
   );
 }

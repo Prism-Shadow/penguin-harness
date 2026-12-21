@@ -664,8 +664,15 @@ export const en: Strings = {
   settingsPage: {
     title: "Settings",
     nav: "Settings categories",
-    exit: "Back",
-    exitHint: "Back (Esc)",
+    exit: "Back to app",
+    exitHint: "Back to app (Esc)",
+    groups: {
+      account: "Account",
+      app: "App",
+      admin: "Administration",
+      extend: "Extensions & developer",
+    },
+    configure: "Configure",
     back: "Back",
     forward: "Forward",
     account: "Account",
@@ -692,6 +699,20 @@ export const en: Strings = {
     permissionUnsupported: "Not supported",
     permissionFootnote:
       "The permission belongs to the browser or desktop app on this device; each device asks once.",
+    sections: {
+      interface: "Interface",
+      costs: "Costs",
+      conversations: "Conversations",
+      text: "Text",
+      terminal: "Terminal",
+      profile: "Profile",
+      signIn: "Sign-in",
+      agentApi: "Agent API",
+      installRun: "Install & run",
+      links: "Links",
+      status: "Status",
+    },
+    open: "Open",
     chatCard: "Chats",
     closeToTrayNote:
       "Whether the app keeps running in the tray when the window closes is set from the tray icon’s menu.",
@@ -1570,7 +1591,6 @@ export const en: Strings = {
   },
   /** The App info dialog, opened from the avatar menu: identity, links, update, release notes, credits. */
   appInfo: {
-    title: "About PenguinHarness",
     /** The avatar-menu row. */
     menuEntry: "About",
     /** The muted labels before the two addresses the identity block links to. */
@@ -1669,9 +1689,6 @@ export const en: Strings = {
     restartNow: "Restart and update",
     /** The desktop window's restart step: the shell installs the downloaded build, then reopens. */
     installAndRestart: "Install and restart",
-    /** The update dialog's title once a release waits for its restart. */
-    readyTitle: (v: string | null) =>
-      v !== null ? `New version v${v} is ready` : "The new version is ready",
     // —— the one-time notice after the app runs a newer version ——
     noticeTitle: (v: string) => `Updated to v${v}`,
     noticeBody: "The new version is installed.",

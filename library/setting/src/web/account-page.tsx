@@ -41,6 +41,7 @@ import {
 import { profileControls } from "./lib/profile-form";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
 import { ConfirmDialog, SettingsCard, SettingsFormFooter, SettingsRow } from "./settings-kit";
+import { KeyRoundIcon, LogOutIcon, UserPenIcon } from "kubai-icons-react/line";
 
 /** Which row is mid-write. One at a time, so the busy mark always names the row being used. */
 type PendingWrite = "avatar" | "nickname";
@@ -102,7 +103,7 @@ export function AccountPage() {
     <>
       <SettingsCard
         anchor="profile"
-        footnote={S.profile.avatarHint}
+        title={S.settingsPage.sections.profile}
         footer={
           <SettingsFormFooter
             dirty={nickname.dirty}
@@ -120,8 +121,9 @@ export function AccountPage() {
         <SettingsRow
           anchor="avatar"
           label={S.profile.avatar}
+          description={S.profile.avatarHint}
           media={
-            <Avatar aria-hidden className="size-10">
+            <Avatar aria-hidden className="size-8">
               {user.avatar !== undefined && <AvatarImage src={user.avatar} alt="" />}
               <AvatarFallback />
             </Avatar>
@@ -139,7 +141,12 @@ export function AccountPage() {
             {pending === "avatar" && <Spinner aria-label={S.common.saving} />}
           </AvatarPicker>
         </SettingsRow>
-        <SettingsRow anchor="nickname" label={S.profile.displayName} labelFor="account-nickname">
+        <SettingsRow
+          anchor="nickname"
+          icon={UserPenIcon}
+          label={S.profile.displayName}
+          labelFor="account-nickname"
+        >
           <div className="w-56 max-w-full">
             <Input
               id="account-nickname"
@@ -166,25 +173,26 @@ export function AccountPage() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      {offersChangePassword({ sessionVia }) && (
-        <SettingsCard>
-          <SettingsRow anchor="password" label={S.account.password}>
-            <Button size="sm" variant="outline" onClick={() => setChangingPassword(true)}>
-              {S.account.changePassword}
-            </Button>
-          </SettingsRow>
-        </SettingsCard>
-      )}
-      {!isDesktopShellWindow({ sessionVia }) && (
-        <SettingsCard>
-          <SettingsRow
-            anchor="logout"
-            label={S.settingsPage.signedInAs(user.displayName ?? user.userId)}
-          >
-            <Button size="sm" variant="destructive" onClick={() => setConfirmingLogout(true)}>
-              {S.auth.logout}
-            </Button>
-          </SettingsRow>
+      {(offersChangePassword({ sessionVia }) || !isDesktopShellWindow({ sessionVia })) && (
+        <SettingsCard title={S.settingsPage.sections.signIn}>
+          {offersChangePassword({ sessionVia }) && (
+            <SettingsRow anchor="password" icon={KeyRoundIcon} label={S.account.password}>
+              <Button size="sm" variant="outline" onClick={() => setChangingPassword(true)}>
+                {S.account.changePassword}
+              </Button>
+            </SettingsRow>
+          )}
+          {!isDesktopShellWindow({ sessionVia }) && (
+            <SettingsRow
+              anchor="logout"
+              icon={LogOutIcon}
+              label={S.settingsPage.signedInAs(user.displayName ?? user.userId)}
+            >
+              <Button size="sm" variant="destructive" onClick={() => setConfirmingLogout(true)}>
+                {S.auth.logout}
+              </Button>
+            </SettingsRow>
+          )}
         </SettingsCard>
       )}
       <ChangePasswordDialog open={changingPassword} onClose={() => setChangingPassword(false)} />

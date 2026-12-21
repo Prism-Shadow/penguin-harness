@@ -783,8 +783,17 @@ export const zh = {
     title: "设置",
     nav: "设置分类",
     /** Leaves Settings for the page it was opened from. */
-    exit: "返回",
-    exitHint: "返回（Esc）",
+    exit: "返回应用",
+    exitHint: "返回应用（Esc）",
+    /** The sidebar's group headings; About's one row has none. */
+    groups: {
+      account: "账户",
+      app: "应用",
+      admin: "管理",
+      extend: "扩展与开发",
+    },
+    /** A row's button to its sub-page. */
+    configure: "设置",
     back: "后退",
     forward: "前进",
     /** The account row's second line. */
@@ -814,6 +823,22 @@ export const zh = {
     permissionDefault: "未询问",
     permissionUnsupported: "不支持",
     permissionFootnote: "权限属于这台设备上的浏览器或桌面应用，每台设备各自询问一次。",
+    /** Section headings the pages share. */
+    sections: {
+      interface: "界面",
+      costs: "费用",
+      conversations: "对话",
+      text: "文字",
+      terminal: "终端",
+      profile: "个人资料",
+      signIn: "登录",
+      agentApi: "Agent API",
+      installRun: "安装与运行",
+      links: "链接",
+      status: "状态",
+    },
+    /** A row's button to a screen outside Settings. */
+    open: "打开",
     /** General: the chat card's caption. */
     chatCard: "对话",
     /** This device: what the tray icon's own menu holds, which this page cannot set. */
@@ -1696,7 +1721,6 @@ export const zh = {
   },
   /** The App info dialog, opened from the avatar menu: identity, links, update, release notes, credits. */
   appInfo: {
-    title: "应用信息",
     /** The avatar-menu row. */
     menuEntry: "应用信息",
     /** The muted labels before the two addresses the identity block links to. */
@@ -1790,8 +1814,6 @@ export const zh = {
     restartNow: "重启并更新",
     /** The desktop window's restart step: the shell installs the downloaded build, then reopens. */
     installAndRestart: "安装并重启",
-    /** The update dialog's title once a release waits for its restart. */
-    readyTitle: (v: string | null) => (v !== null ? `新版本 v${v} 已准备就绪` : "新版本已准备就绪"),
     // —— the one-time notice after the app runs a newer version ——
     noticeTitle: (v: string) => `已更新到 v${v}`,
     noticeBody: "新版本已安装完成。",

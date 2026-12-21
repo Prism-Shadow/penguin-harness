@@ -1,8 +1,9 @@
 /**
- * The app's sidebar while Settings is open (lib/route-sidebar.tsx swaps it in): macOS System
- * Settings' list. On top, Back to where Settings was opened from and the search field; then the
- * account row (avatar, nickname, "Account"); then this viewer's categories in runs separated by
- * whitespace and no heading, each a filled pill while it is the page on screen.
+ * The app's sidebar while Settings is open (lib/route-sidebar.tsx swaps it in). On top, "Back to
+ * app" (to where Settings was opened from) and the search field; then this viewer's categories in
+ * groups under small muted headings (Account, App, Administration, Extensions & developer; About's
+ * one row has none), each a compact row of a line icon and its name. The page on screen takes the
+ * soft fill, one pill that slides between rows; its label and icon keep the row's ink.
  *
  * Folded to the rail it keeps the same places as icons with their names as tooltips. On a phone
  * the column is the sheet's, closing as a row is followed.
@@ -13,8 +14,8 @@ import {
   Avatar,
   AvatarFallback,
   AvatarImage,
-  Button,
   SidebarContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -25,8 +26,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import { ChevronLeftIcon } from "lucide-react";
+import { ArrowLeftIcon } from "kubai-icons-react/line";
 import {
+  ControlIcon,
   S,
   parseSettingsPath,
   settingsPath,
@@ -74,7 +76,7 @@ export function useLeaveSettings(): () => void {
   return () => void navigate(settingsReturnPath());
 }
 
-/** The categories as the column lists them: the account row, then the runs. */
+/** The categories as the column lists them: the groups, each under its heading. */
 export function SettingsNavList({
   current,
   onNavigate,
@@ -82,50 +84,34 @@ export function SettingsNavList({
   current: string | null;
   onNavigate?: () => void;
 }) {
-  const { user } = useAuth();
-  const { runs } = useSettingsModel();
-  const name = user?.displayName ?? user?.userId ?? "";
-  const row = (category: SettingsCategoryKey, children: ReactNode, size?: "lg") => (
-    <SidebarMenuItem key={category}>
-      <SidebarMenuButton
-        variant="filled"
-        {...(size !== undefined ? { size } : {})}
-        isActive={current === category}
-        aria-current={current === category ? "page" : undefined}
-        render={<Link to={settingsPath({ category })} onClick={onNavigate} />}
-      >
-        {children}
-      </SidebarMenuButton>
-    </SidebarMenuItem>
-  );
-  // One list, so the current row's pill is one fill that slides between rows; the runs are
-  // separated by whitespace, with no heading.
+  const { groups } = useSettingsModel();
+  // One list, so the current row's fill is one pill that slides between rows, groups included.
   return (
     <nav aria-label={S.settingsPage.nav} className="px-2">
       <SidebarMenu indicator>
-        {runs.flatMap((run, i) => [
-          ...(i > 0 ? [<li key={`gap-${i}`} role="none" aria-hidden className="h-3" />] : []),
-          ...run.map((category) =>
-            category === "account" && i === 0
-              ? row(
-                  category,
-                  <>
-                    <AccountPicture size="default" />
-                    <span className="grid min-w-0 flex-1 leading-tight">
-                      <span className="truncate font-medium">{name}</span>
-                      <span className="truncate text-xs opacity-80">{S.settingsPage.account}</span>
-                    </span>
-                  </>,
-                  "lg",
-                )
-              : row(
-                  category,
-                  <>
-                    <PageIconMark name={category} ink={current === category} />
-                    <span>{categoryTitle(category)}</span>
-                  </>,
-                ),
+        {groups.flatMap((group, i) => [
+          group.key === "about" ? (
+            <li key="gap-about" role="none" aria-hidden className="h-3" />
+          ) : (
+            <li key={`group-${group.key}`} role="none" className={i > 0 ? "pt-3" : undefined}>
+              <SidebarGroupLabel render={<h2 />}>
+                {S.settingsPage.groups[group.key]}
+              </SidebarGroupLabel>
+            </li>
           ),
+          ...group.categories.map((category) => (
+            <SidebarMenuItem key={category}>
+              <SidebarMenuButton
+                variant="filled"
+                isActive={current === category}
+                aria-current={current === category ? "page" : undefined}
+                render={<Link to={settingsPath({ category })} onClick={onNavigate} />}
+              >
+                <PageIconMark name={category} line />
+                <span>{categoryTitle(category)}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )),
         ])}
       </SidebarMenu>
     </nav>
@@ -181,11 +167,10 @@ function SearchResults({
         {results.map((result) => (
           <SidebarMenuItem key={result.row.id}>
             <SidebarMenuButton size="lg" render={<Link to={result.to} onClick={onNavigate} />}>
-              {result.row.outside === undefined ? (
-                <PageIconMark name={result.row.category} />
-              ) : (
-                <PageIconMark name="appWindow" />
-              )}
+              <PageIconMark
+                name={result.row.outside === undefined ? result.row.category : "appWindow"}
+                line
+              />
               <span className="grid min-w-0 flex-1 leading-tight">
                 <span className="truncate">{result.label}</span>
                 <span className="truncate text-xs text-muted-foreground">{result.where}</span>
@@ -211,25 +196,30 @@ export function SettingsSidebarColumn({ onNavigate, onCollapse }: SidebarColumnP
       <SidebarHeader className="gap-2">
         <div className="flex min-w-0 items-center gap-1">
           {onCollapse !== undefined && <SidebarTrigger />}
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="-ms-1 gap-1 px-2"
-                  onClick={() => {
-                    leave();
-                    onNavigate?.();
-                  }}
-                />
-              }
-            >
-              <ChevronLeftIcon aria-hidden className="rtl:-scale-x-100" />
-              {S.settingsPage.exit}
-            </TooltipTrigger>
-            <TooltipContent side="bottom">{S.settingsPage.exitHint}</TooltipContent>
-          </Tooltip>
+          <SidebarMenu className="min-w-0 flex-1">
+            <SidebarMenuItem>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <SidebarMenuButton
+                      onClick={() => {
+                        leave();
+                        onNavigate?.();
+                      }}
+                    />
+                  }
+                >
+                  <span className="flex rtl:-scale-x-100">
+                    <span className="flex rtl:-scale-x-100">
+                      <ControlIcon icon={ArrowLeftIcon} />
+                    </span>
+                  </span>
+                  <span>{S.settingsPage.exit}</span>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{S.settingsPage.exitHint}</TooltipContent>
+              </Tooltip>
+            </SidebarMenuItem>
+          </SidebarMenu>
         </div>
         <SearchInput
           size="sm"
@@ -280,7 +270,7 @@ export function SettingsSidebarColumn({ onNavigate, onCollapse }: SidebarColumnP
 export function SettingsSidebarRail({ onExpand }: SidebarRailProps) {
   const current = useCurrentCategory();
   const leave = useLeaveSettings();
-  const { runs } = useSettingsModel();
+  const { groups } = useSettingsModel();
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col">
       <SidebarHeader className="items-center gap-1">
@@ -293,7 +283,9 @@ export function SettingsSidebarRail({ onExpand }: SidebarRailProps) {
               aria-label={S.settingsPage.exit}
               onClick={leave}
             >
-              <ChevronLeftIcon aria-hidden />
+              <span className="flex rtl:-scale-x-100">
+                <ControlIcon icon={ArrowLeftIcon} />
+              </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -301,9 +293,9 @@ export function SettingsSidebarRail({ onExpand }: SidebarRailProps) {
       <SidebarContent>
         <nav aria-label={S.settingsPage.nav} className="px-2">
           <SidebarMenu indicator>
-            {runs.flatMap((run, i) => [
+            {groups.flatMap((group, i) => [
               ...(i > 0 ? [<li key={`gap-${i}`} role="none" aria-hidden className="h-2" />] : []),
-              ...run.map((category) => (
+              ...group.categories.map((category) => (
                 <SidebarMenuItem key={category}>
                   <SidebarMenuButton
                     variant="filled"
@@ -314,11 +306,7 @@ export function SettingsSidebarRail({ onExpand }: SidebarRailProps) {
                     aria-label={categoryTitle(category)}
                     render={<Link to={settingsPath({ category })} />}
                   >
-                    {category === "account" ? (
-                      <AccountPicture size="sm" />
-                    ) : (
-                      <PageIconMark name={category} ink={current === category} />
-                    )}
+                    <PageIconMark name={category} line />
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               )),

@@ -13,7 +13,8 @@ import type { ServerSettingsResponse } from "@prismshadow/penguin-server/api";
 import { Alert, AlertDescription } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError, failureNode } from "@prismshadow/penguin-web/internal";
-import { ConfirmDialog, SettingsCard, SettingsSwitchRow, sentences } from "./settings-kit";
+import { WebhookIcon } from "kubai-icons-react/line";
+import { ConfirmDialog, SettingsCard, SettingsSwitchRow } from "./settings-kit";
 
 /** Turns the switch off on the server. Reached only through the confirm. */
 const switchOffAgentApiServer = (): Promise<ServerSettingsResponse> =>
@@ -108,12 +109,15 @@ export function AgentApiSection() {
   return (
     <>
       <SettingsCard
-        label={S.settingsPage.scopeServer}
-        footnote={sentences(S.settings.agentApiHint, S.settingsPage.agentApiPerAgent)}
+        title={S.settingsPage.sections.agentApi}
+        description={S.settingsPage.scopeServer}
+        footnote={S.settingsPage.agentApiPerAgent}
       >
         <SettingsSwitchRow
           anchor="agent-api"
+          icon={WebhookIcon}
           label={S.settings.agentApiToggle}
+          description={S.settings.agentApiHint}
           checked={enabled}
           onChange={(next) => {
             if (next) turnOn();

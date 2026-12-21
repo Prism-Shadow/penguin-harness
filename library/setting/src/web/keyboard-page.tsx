@@ -46,6 +46,7 @@ import {
 import { conflictsOf, findConflicts, type Conflict } from "./lib/shortcuts/conflicts";
 import { ShortcutRecorder } from "./shortcut-recorder";
 import { ConfirmDialog, IconAction, SettingsCard, SettingsRow, sentences } from "./settings-kit";
+import { RotateCcwIcon as RotateCcwLineIcon } from "kubai-icons-react/line";
 
 interface RowHint {
   text: string;
@@ -214,9 +215,9 @@ export function KeyboardPage() {
       {groups.map(({ group, commands }, i) => (
         <SettingsCard
           key={group}
-          label={S.shortcuts.groups[group]}
-          // The legend for the browser's mark, under the first card while some row carries it.
-          footnote={
+          title={S.shortcuts.groups[group]}
+          // The legend for the browser's mark, over the first card while some row carries it.
+          description={
             i === 0
               ? sentences(
                   S.settings.shortcutsInfo,
@@ -236,7 +237,7 @@ export function KeyboardPage() {
         </SettingsCard>
       ))}
       <SettingsCard>
-        <SettingsRow anchor="reset-shortcuts" label={S.shortcuts.resetAll}>
+        <SettingsRow anchor="reset-shortcuts" icon={RotateCcwLineIcon} label={S.shortcuts.resetAll}>
           <Button
             size="sm"
             variant="outline"

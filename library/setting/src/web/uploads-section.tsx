@@ -37,7 +37,8 @@ import {
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
-import { SettingsCard, SettingsFormFooter, SettingsRow } from "./settings-kit";
+import { type RowIcon, SettingsCard, SettingsFormFooter, SettingsRow } from "./settings-kit";
+import { MessageSquareIcon, PaperclipIcon } from "kubai-icons-react/line";
 
 /**
  * One whole-MB box: its label, the box, and under it the error when it is at fault or else the
@@ -45,6 +46,7 @@ import { SettingsCard, SettingsFormFooter, SettingsRow } from "./settings-kit";
  */
 function LimitField({
   id,
+  icon,
   label,
   hint,
   value,
@@ -54,6 +56,7 @@ function LimitField({
   onChange,
 }: {
   id: string;
+  icon: RowIcon;
   label: string;
   hint: string;
   value: string;
@@ -65,7 +68,7 @@ function LimitField({
   const bad = invalid === true || error !== undefined;
   return (
     // The range is checked on Save and said under the name, not clamped on blur.
-    <SettingsRow label={label} labelFor={id} description={hint} error={error}>
+    <SettingsRow icon={icon} label={label} labelFor={id} description={hint} error={error}>
       <NumberInput
         className="w-40"
         value={draftNumber(value)}
@@ -218,9 +221,9 @@ export function UploadsSection() {
   return (
     <SettingsCard
       anchor="uploads"
-      label={S.settings.uploadLimitsTitle}
+      title={S.settings.uploadLimitsTitle}
       // What these two numbers do not govern: fixed limits, said where the others are set.
-      footnote={S.settings.uploadLimitsInfo(
+      description={S.settings.uploadLimitsInfo(
         uploadLimits.attachmentMaxCount,
         uploadLimits.imageMaxMb,
       )}
@@ -241,6 +244,7 @@ export function UploadsSection() {
     >
       <LimitField
         id={maxId}
+        icon={PaperclipIcon}
         label={S.settings.attachmentMaxMb}
         hint={S.settings.attachmentMaxMbHint(
           uploadLimits.attachmentLimitMinMb,
@@ -256,6 +260,7 @@ export function UploadsSection() {
       />
       <LimitField
         id={totalId}
+        icon={MessageSquareIcon}
         label={S.settings.attachmentTotalMb}
         hint={S.settings.attachmentTotalMbHint(
           uploadLimits.attachmentLimitMinMb,
