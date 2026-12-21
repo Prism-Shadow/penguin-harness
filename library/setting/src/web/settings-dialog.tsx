@@ -49,7 +49,7 @@ import { mayNamePluginPage, pluginPageTarget, pluginPages } from "./lib/plugin-p
 import { ProfileSection } from "./profile-section";
 import { GeneralSection } from "./general-section";
 import { AppearancePage as AppearanceSection } from "./appearance-page";
-import { ShortcutsSection } from "./shortcuts-section";
+import { KeyboardPage as ShortcutsSection } from "./keyboard-page";
 import { ArchivedSessionsSection } from "./archived-sessions-section";
 import { AccountSection } from "./account-section";
 import { ProxySection } from "./proxy-section";

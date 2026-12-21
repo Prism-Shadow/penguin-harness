@@ -18,7 +18,6 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemGroup,
   ItemTitle,
   Tooltip,
   TooltipContent,
@@ -46,7 +45,13 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { conflictsOf, findConflicts, type Conflict } from "./lib/shortcuts/conflicts";
 import { ShortcutRecorder } from "./shortcut-recorder";
-import { ConfirmDialog, IconAction, SettingsGroup, SettingsSection } from "./settings-kit";
+import {
+  ConfirmDialog,
+  IconAction,
+  SettingsCard,
+  SettingsRow,
+  sentences,
+} from "./settings-kit";
 
 interface RowHint {
   text: string;
@@ -128,7 +133,7 @@ function ShortcutRow({
   const tail = name.slice(cut);
   return (
     // No side border or padding: the command starts and the keys end on the page's own edges.
-    <Item size="xs" className="border-x-0 px-0">
+    <Item size="sm" data-settings-anchor={`shortcut-${cmd.id}`} className="scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset">
       <ItemContent>
         <ItemTitle className="font-normal">
           {/* In its own element so a long command wraps on a phone instead of being cut. The mark
@@ -189,7 +194,7 @@ function ShortcutRow({
   );
 }
 
-export function ShortcutsSection() {
+export function KeyboardPage() {
   const keymap = useKeymap();
   const conflicts = findConflicts(keymap, SHORTCUT_COMMANDS);
   const overriddenCount = SHORTCUT_COMMANDS.filter((cmd) => isOverridden(cmd.id)).length;
@@ -207,40 +212,41 @@ export function ShortcutsSection() {
     });
 
   return (
-    <SettingsSection
-      actions={
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={overriddenCount === 0}
-          onClick={() => setConfirmReset(true)}
+    <>
+      {groups.map(({ group, commands }, i) => (
+        <SettingsCard
+          key={group}
+          label={S.shortcuts.groups[group]}
+          // The legend for the browser's mark, under the first card while some row carries it.
+          footnote={
+            i === 0
+              ? sentences(S.settings.shortcutsInfo, sharedWithBrowser && S.shortcuts.browserCommonLegend)
+              : undefined
+          }
         >
-          {S.shortcuts.resetAll}
-        </Button>
-      }
-    >
-      {sharedWithBrowser && (
-        <p className="flex items-start gap-1.5 text-sm text-pretty text-muted-foreground">
-          <span className="mt-0.5 inline-flex shrink-0">
-            <ClaimGlyph attention={false} />
-          </span>
-          {S.shortcuts.browserCommonLegend}
-        </p>
-      )}
-      {groups.map(({ group, commands }) => (
-        <SettingsGroup key={group} title={S.shortcuts.groups[group]}>
-          <ItemGroup>
-            {commands.map((cmd) => (
-              <ShortcutRow
-                key={cmd.id}
-                cmd={cmd}
-                chord={keymap.get(cmd.id) ?? null}
-                conflicts={conflicts}
-              />
-            ))}
-          </ItemGroup>
-        </SettingsGroup>
+          {commands.map((cmd) => (
+            <ShortcutRow
+              key={cmd.id}
+              cmd={cmd}
+              chord={keymap.get(cmd.id) ?? null}
+              conflicts={conflicts}
+            />
+          ))}
+        </SettingsCard>
       ))}
+      <SettingsCard>
+        <SettingsRow anchor="reset-shortcuts" label={S.shortcuts.resetAll}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={overriddenCount === 0}
+            aria-label={S.shortcuts.resetAll}
+            onClick={() => setConfirmReset(true)}
+          >
+            {S.common.reset}
+          </Button>
+        </SettingsRow>
+      </SettingsCard>
       {confirmReset && (
         <ConfirmDialog
           open
@@ -256,6 +262,6 @@ export function ShortcutsSection() {
           {S.shortcuts.resetAllBody(overriddenCount)}
         </ConfirmDialog>
       )}
-    </SettingsSection>
+    </>
   );
 }
