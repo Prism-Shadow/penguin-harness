@@ -23,10 +23,7 @@ import {
   CommandItem,
   CommandList,
   CommandShortcut,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
+  CommandDialog,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -40,6 +37,7 @@ import { HistoryIcon, SearchIcon, XIcon } from "kubai-icons-react/line";
 import { LineIcon } from "../ui/group-list";
 import { S } from "../../lib/strings";
 import { currentPlatform } from "../../lib/shortcuts/platform";
+import { commandKeyHeld, modHeld } from "../../lib/shortcuts/mod-held";
 import { matchRanges } from "../../lib/palette/palette-match";
 import { closePalette, paletteTrigger, usePaletteState } from "../../lib/palette/palette-store";
 import {
@@ -86,32 +84,35 @@ export interface PaletteDialogProps {
 export function PaletteDialog(props: PaletteDialogProps) {
   const state = usePaletteState();
   return (
-    <Dialog
+    <CommandDialog
       open={state.open}
       onOpenChange={(next) => {
         if (!next) closePalette();
       }}
+      onOpenChangeComplete={(open: boolean) => {
+        // Closed with nothing else taking focus (Escape, the scrim): back to where it was.
+        if (open || (document.activeElement !== null && document.activeElement !== document.body))
+          return;
+        paletteTrigger()?.focus();
+      }}
+      title={S.commandPalette.title}
+      description={S.commandPalette.placeholder.all}
+      // The kit's command dialog gives the panel its motion: a fade on effects.fast both ways,
+      // with no scale or travel, and only a fade under reduced motion.
+      className="top-[max(1rem,12dvh)] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-none gap-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:max-w-[53rem]"
     >
-      <DialogContent
-        // `pk-command-dialog` gives the panel the command palette's motion: a fade on
-        // effects.fast both ways, with no scale or travel, and only a fade under reduced motion.
-        className="pk-command-dialog top-[max(1rem,12dvh)] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-none translate-y-0 gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:max-w-[53rem]"
-        showCloseButton={false}
-        finalFocus={() => paletteTrigger() ?? true}
+      {/* Keyed by the opening: each one starts over on the tab and text it asked for. */}
+      <Command
+        key={state.opening}
+        shouldFilter={false}
+        loop
+        label={S.commandPalette.title}
+        // The kit's root fills its box; here it is the panel's whole height, laid out by its parts.
+        className="h-auto! min-h-0 bg-transparent [&_[data-slot=command-input-wrapper]]:p-2 [&_[data-slot=command-input-wrapper]]:pb-2"
       >
-        <DialogTitle className="sr-only">{S.commandPalette.title}</DialogTitle>
-        <DialogDescription className="sr-only">
-          {S.commandPalette.placeholder.all}
-        </DialogDescription>
-        {/* Keyed by the opening: each one starts over on the tab and text it asked for. */}
-        <PalettePanel
-          key={state.opening}
-          {...props}
-          initialTab={state.tab}
-          initialQuery={state.query}
-        />
-      </DialogContent>
-    </Dialog>
+        <PalettePanel {...props} initialTab={state.tab} initialQuery={state.query} />
+      </Command>
+    </CommandDialog>
   );
 }
 
@@ -144,9 +145,8 @@ function PalettePanel({
   // cmdk owns the highlight (the arrow keys, the pointer, the first row after each search) and
   // points the field's aria-activedescendant at it. A controlled value would leave that pointer a
   // step behind, so the panel only reads which row is highlighted: for ⌘Enter and the foot's hint.
-  const rootRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
-    const root = rootRef.current;
+    const root = inputRef.current?.closest<HTMLElement>("[cmdk-root]") ?? null;
     if (root === null) return;
     const read = () => {
       const row = root.querySelector("[cmdk-item][data-selected=true]");
@@ -256,7 +256,7 @@ function PalettePanel({
       ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "End"].includes(event.key)
     )
       moved.current = true;
-    const mod = currentPlatform() === "mac" ? event.metaKey : event.ctrlKey;
+    const mod = commandKeyHeld(event);
     if (event.key === "Tab" && !mod && !event.altKey) {
       event.preventDefault();
       cycle(event.shiftKey ? -1 : 1);
@@ -269,7 +269,7 @@ function PalettePanel({
     ) {
       event.preventDefault();
       cycle(event.key === "ArrowLeft" ? -1 : 1);
-    } else if (event.key === "Enter" && mod) {
+    } else if (event.key === "Enter" && modHeld(event)) {
       // The row's second action; cmdk's own Enter would run the first.
       event.preventDefault();
       if (currentItem !== null) run(currentItem, currentItem.secondary !== undefined);
@@ -299,14 +299,7 @@ function PalettePanel({
   const title = recent ? S.commandPalette.recent : S.commandPalette.results;
 
   return (
-    <Command
-      shouldFilter={false}
-      loop
-      ref={rootRef}
-      label={S.commandPalette.title}
-      // The kit's root fills its box; here it is the panel's whole height, laid out by its parts.
-      className="h-auto! min-h-0 bg-transparent [&_[data-slot=command-input-wrapper]]:p-2 [&_[data-slot=command-input-wrapper]]:pb-2"
-    >
+    <>
       {active.map((source) => (
         <SourceSlot key={source.id} source={source} query={query} report={report} />
       ))}
@@ -422,7 +415,7 @@ function PalettePanel({
           )}
         </div>
       </div>
-    </Command>
+    </>
   );
 }
 

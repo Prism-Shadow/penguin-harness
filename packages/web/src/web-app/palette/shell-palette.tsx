@@ -149,7 +149,7 @@ function sessionItem(
   return {
     id: `session:${s.sessionId}`,
     title: s.title ?? S.chat.defaultSessionTitle,
-    detail: folder === null ? agentName(s.agentId) : `${agentName(s.agentId)} · ${folder}`,
+    detail: folder === null ? agentName(s.agentId) : `${agentName(s.agentId)} / ${folder}`,
     icon: glyph(MessageSquareIcon),
     run: () => actions.openSession(s),
   };
@@ -307,7 +307,7 @@ function useWorkspaces(query: PaletteQuery, actions: ShellActions) {
           detail:
             f.machineId === null
               ? f.path
-              : `${machineLabels.get(f.machineId) ?? f.machineId} · ${f.path}`,
+              : `${machineLabels.get(f.machineId) ?? f.machineId}: ${f.path}`,
           detailFinds: false,
           icon: glyph(FolderIcon),
           run: () => actions.chatInFolder(f.path, f.machineId),
