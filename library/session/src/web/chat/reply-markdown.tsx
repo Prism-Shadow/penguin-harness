@@ -1,4 +1,12 @@
-import { memo, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Markdown, type MarkdownOptions } from "@prismshadow/penguin-kit";
 import {
   pinArrivals,
@@ -33,30 +41,68 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
     setWasLive(live);
     setSettling(!live);
   }
+  // Pin newly added or changed `[data-arrive]` elements via `MutationObserver` before paint,
+  // setting exact `animation.startTime = at` without scanning untouched elements each frame.
+  // Also re-runs synchronously before paint on `<Activity mode="hidden" -> "visible">` reveal
+  // (draining ancestor display mutations and re-pinning every active arrival before frame 0),
+  // and calls `pinArrivals` once when `arrivals` clears so observers/listeners disconnect (D4).
+  const hadArrivalsRef = useRef(false);
   useLayoutEffect(() => {
-    if (host.current && arrivals.length) pinArrivals(host.current);
-  }, [arrivals, revealed]);
+    const el = host.current;
+    if (!el) return;
+    if (arrivals.length > 0) {
+      hadArrivalsRef.current = true;
+      pinArrivals(el);
+    } else if (hadArrivalsRef.current && !live) {
+      hadArrivalsRef.current = false;
+      pinArrivals(el);
+    }
+  }, [arrivals, revealed, live]);
+  // If unmounted mid-stream while arrivals are still live, disconnect observers once React
+  // finishes detaching the host from the document.
   useLayoutEffect(() => {
+    const el = host.current;
+    return () => {
+      if (el && hadArrivalsRef.current) {
+        queueMicrotask(() => {
+          if (!el.isConnected) pinArrivals(el);
+        });
+      }
+    };
+  }, []);
+  // Hold `data-settling` until the `--pk-stream-veil` reverse transition finishes. Do NOT clear on
+  // `transitioncancel`: a short reply (< 232ms) interrupts the 0->1 veil transition and starts the
+  // reverse transition, firing `transitioncancel` for the old forward transition while the reverse
+  // one is still running.
+  useEffect(() => {
     if (!settling) return;
-    const veil = host.current
-      ?.getAnimations?.()
-      .find(
-        (animation) =>
-          "transitionProperty" in animation && animation.transitionProperty === "--pk-stream-veil",
-      );
-    if (!veil) {
+    const el = host.current;
+    if (!el || reveal !== "fade") {
       setSettling(false);
       return;
     }
-    let watching = true;
-    const finish = () => {
-      if (watching) setSettling(false);
+    const reduced =
+      document.documentElement.getAttribute("data-motion") === "reduced" ||
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setSettling(false);
+      return;
+    }
+    let active = true;
+    const done = () => {
+      if (active) setSettling(false);
     };
-    void veil.finished.then(finish, finish);
+    const onEnd = (event: TransitionEvent) => {
+      if (event.target === el && event.propertyName === "--pk-stream-veil") done();
+    };
+    el.addEventListener("transitionend", onEnd);
+    const timer = window.setTimeout(done, 450);
     return () => {
-      watching = false;
+      active = false;
+      el.removeEventListener("transitionend", onEnd);
+      window.clearTimeout(timer);
     };
-  }, [settling]);
+  }, [settling, reveal]);
   // Scope `rehypeStreamArrivals` to the 1-2 blocks that overlap active arrival offsets, keeping a
   // stable plugin-array identity per block so settled blocks bail out of React.memo every frame.
   // Keyed on block `start` (not `${start}:${end}`) and pruned as arrivals advance so the map stays
