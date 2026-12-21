@@ -32,6 +32,9 @@
  * - Given a live Session with configured ready models (including gateway slashes), both
  *   `/model provider/model` and `/model provider model` switch the Session cleanly while malformed
  *   targets report usage errors safely.
+ * - Given `/settings`, navigating into Thinking via Down x4 and pressing Esc returns to Settings on
+ *   the same row (Enter reopens Thinking), a second Esc leaves Settings, and direct `/thinking` Esc
+ *   returns straight to the composer.
  */
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
@@ -1116,6 +1119,68 @@ describe("/login method picker, secret safety, /login [provider], and /model syn
     );
     expect(session!.provider).toBe("prov-default");
     expect(session!.modelId).toBe("model-default");
+
+    tui.term.pasteAndSubmit("/exit");
+    await tui.done;
+  });
+});
+
+describe("/settings back-navigation", () => {
+  it("restores the /settings row on child Esc, exits on second Esc, and returns direct /thinking Esc to composer", async () => {
+    server.defaultModel = { provider: "openai", modelId: "gpt-5" };
+    server.projectModels = [
+      {
+        provider: "openai",
+        modelId: "gpt-5",
+        effective: { apiKeySource: "provider" },
+        isDefault: true,
+      },
+    ];
+    const settingsSubtitle = "Model, credentials, thinking";
+    const thinkingSubtitle = "Applied from the next LLM request";
+    const tui = launchTui();
+    await vi.waitFor(() => expect(tui.term.started).toBe(true));
+
+    const waitOutput = (mark: number, text: string) =>
+      vi.waitFor(() => expect(tui.term.outputSince(mark)).toContain(text));
+
+    // 1. Open /settings and enter Thinking via Down x4 + Enter.
+    let mark = tui.term.mark();
+    tui.term.pasteAndSubmit("/settings");
+    await waitOutput(mark, settingsSubtitle);
+    mark = tui.term.mark();
+    for (let i = 0; i < 4; i += 1) tui.term.send("\x1b[B");
+    tui.term.send("\r");
+    await waitOutput(mark, thinkingSubtitle);
+
+    // 2. Esc restores Settings on the Thinking row; Enter reopens Thinking.
+    mark = tui.term.mark();
+    tui.term.send("\x1b");
+    await waitOutput(mark, settingsSubtitle);
+    mark = tui.term.mark();
+    tui.term.send("\r");
+    await waitOutput(mark, thinkingSubtitle);
+
+    // 3. Esc returns to Settings again; a second Esc leaves Settings to the composer.
+    mark = tui.term.mark();
+    tui.term.send("\x1b");
+    await waitOutput(mark, settingsSubtitle);
+    mark = tui.term.mark();
+    tui.term.send("\x1b");
+    await waitOutput(mark, "/ for commands");
+    expect(tui.term.outputSince(mark)).not.toContain(settingsSubtitle);
+    mark = tui.term.mark();
+    tui.term.pasteAndSubmit("/session");
+    await waitOutput(mark, "Session details");
+
+    // 4. Direct /thinking Esc returns straight to the composer without opening Settings.
+    mark = tui.term.mark();
+    tui.term.pasteAndSubmit("/thinking");
+    await waitOutput(mark, thinkingSubtitle);
+    mark = tui.term.mark();
+    tui.term.send("\x1b");
+    await waitOutput(mark, "/ for commands");
+    expect(tui.term.outputSince(mark)).not.toContain(settingsSubtitle);
 
     tui.term.pasteAndSubmit("/exit");
     await tui.done;

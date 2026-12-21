@@ -22,6 +22,9 @@ import type { TuiCopy } from "./copy.js";
 import { buildSettingsPickerOptions, type SettingsMenuAction } from "./pickers.js";
 import type { NoticeTone, PenguinTuiScreen, PickerItem } from "./screen/types.js";
 
+/** Child picker opener invoked from `/settings`; returns `"cancelled"` when dismissed via Esc. */
+export type SettingsChildPicker = (parentToken?: number) => Promise<"cancelled" | void>;
+
 export interface SettingsMenuDeps {
   readonly t: Messages;
   readonly copy: TuiCopy;
@@ -33,11 +36,11 @@ export interface SettingsMenuDeps {
   readonly nextOverlayToken: () => number;
   readonly isOverlayCurrent: (gen: number, token: number) => boolean;
   readonly refreshModels: (gen: number) => Promise<ModelsResponse | undefined>;
-  readonly openModelPicker: () => Promise<void>;
+  readonly openModelPicker: SettingsChildPicker;
   readonly runSetup: (mode: "login" | "logout" | "default") => Promise<void>;
-  readonly openThinkingPicker: () => Promise<void>;
-  readonly openResumePicker: () => Promise<void>;
-  readonly openPermissionsPicker?: () => Promise<void>;
+  readonly openThinkingPicker: SettingsChildPicker;
+  readonly openResumePicker: SettingsChildPicker;
+  readonly openPermissionsPicker?: SettingsChildPicker;
   readonly addNotice: (text: string, tone?: NoticeTone) => void;
 }
 
@@ -53,92 +56,102 @@ export async function openSettingsMenu(deps: SettingsMenuDeps): Promise<void> {
   const models = await deps.refreshModels(gen);
   if (!deps.isOverlayCurrent(gen, token)) return;
 
-  const session = deps.getSession();
-  const transcript = deps.getTranscript();
-  const setupStatus = bannerSetupState(resolveSessionModelReadiness(session, models)) ?? "ready";
-  const defaultModelLabel = models?.defaultModel
-    ? formatModelLabel(models.defaultModel.provider, models.defaultModel.modelId)
-    : undefined;
-  const sessionLabel =
-    session.session !== null ? shortSessionId(session.session.sessionId) : undefined;
+  let focusedId: string | undefined;
 
-  const baseOptions = buildSettingsPickerOptions(
-    {
-      modelLabel: activeModelLabel(session, models, deps.t),
-      setupStatus,
-      defaultModelLabel,
-      thinkingLabel: activeThinkingDisplay(session, transcript) ?? session.thinkingLevelLabel(),
-      toolsExpanded: screen.getToolsExpanded(),
-      thinkingVisible: screen.getThinkingVisible(),
-      sessionLabel,
-    },
-    deps.copy,
-  );
-  const items: PickerItem<SettingsMenuItemAction>[] = [...baseOptions.items];
-  if (deps.openPermissionsPicker !== undefined) {
-    items.push({
-      id: "permissions",
-      label: deps.copy.pickers.settingsPermissionsLabel,
-      description: activeApprovalMode(session) ?? deps.copy.pickers.settingsPermissionsDefault,
-      detail: deps.copy.pickers.settingsPermissionsDetail,
-      value: "permissions",
-      keywords: [
-        "permissions",
-        "approval",
-        "approve",
-        "policy",
-        "read-only",
-        "allow-all",
-        "always-ask",
-        "deny-all",
-        "权限",
-        "审批",
-      ],
+  while (deps.isOverlayCurrent(gen, token)) {
+    const liveScreen = deps.getScreen();
+    if (!liveScreen) return;
+
+    const session = deps.getSession();
+    const transcript = deps.getTranscript();
+    const setupStatus = bannerSetupState(resolveSessionModelReadiness(session, models)) ?? "ready";
+    const defaultModelLabel = models?.defaultModel
+      ? formatModelLabel(models.defaultModel.provider, models.defaultModel.modelId)
+      : undefined;
+    const sessionLabel =
+      session.session !== null ? shortSessionId(session.session.sessionId) : undefined;
+
+    const baseOptions = buildSettingsPickerOptions(
+      {
+        modelLabel: activeModelLabel(session, models, deps.t),
+        setupStatus,
+        defaultModelLabel,
+        thinkingLabel: activeThinkingDisplay(session, transcript) ?? session.thinkingLevelLabel(),
+        toolsExpanded: liveScreen.getToolsExpanded(),
+        thinkingVisible: liveScreen.getThinkingVisible(),
+        sessionLabel,
+      },
+      deps.copy,
+    );
+    const items: PickerItem<SettingsMenuItemAction>[] = [...baseOptions.items];
+    if (deps.openPermissionsPicker !== undefined) {
+      items.push({
+        id: "permissions",
+        label: deps.copy.pickers.settingsPermissionsLabel,
+        description: activeApprovalMode(session) ?? deps.copy.pickers.settingsPermissionsDefault,
+        detail: deps.copy.pickers.settingsPermissionsDetail,
+        value: "permissions",
+        keywords: [
+          "permissions",
+          "approval",
+          "approve",
+          "policy",
+          "read-only",
+          "allow-all",
+          "always-ask",
+          "deny-all",
+          "权限",
+          "审批",
+        ],
+      });
+    }
+
+    const picked = await liveScreen.openPicker({
+      ...baseOptions,
+      items,
+      ...(focusedId !== undefined ? { initialSelectedId: focusedId } : {}),
     });
-  }
+    if (!picked || !deps.isOverlayCurrent(gen, token)) return;
 
-  const picked = await screen.openPicker({
-    ...baseOptions,
-    items,
-  });
-  if (!picked || !deps.isOverlayCurrent(gen, token)) return;
+    focusedId = picked.id;
 
-  switch (picked.value) {
-    case "model":
-      await deps.openModelPicker();
-      return;
-    case "setup":
-      await deps.runSetup("login");
-      return;
-    case "default":
-      await deps.runSetup("default");
-      return;
-    case "logout":
-      await deps.runSetup("logout");
-      return;
-    case "thinking":
-      await deps.openThinkingPicker();
-      return;
-    case "toggle-tools": {
-      const expanded = !screen.getToolsExpanded();
-      screen.setToolsExpanded(expanded);
-      deps.addNotice(expanded ? deps.t.verboseOn() : deps.t.verboseOff(), "muted");
-      return;
+    switch (picked.value) {
+      case "model":
+        if ((await deps.openModelPicker(token)) === "cancelled") continue;
+        return;
+      case "setup":
+        await deps.runSetup("login");
+        return;
+      case "default":
+        await deps.runSetup("default");
+        return;
+      case "logout":
+        await deps.runSetup("logout");
+        return;
+      case "thinking":
+        if ((await deps.openThinkingPicker(token)) === "cancelled") continue;
+        return;
+      case "toggle-tools": {
+        const expanded = !liveScreen.getToolsExpanded();
+        liveScreen.setToolsExpanded(expanded);
+        deps.addNotice(expanded ? deps.t.verboseOn() : deps.t.verboseOff(), "muted");
+        return;
+      }
+      case "toggle-thinking": {
+        const visible = !liveScreen.getThinkingVisible();
+        liveScreen.setThinkingVisible(visible);
+        deps.addNotice(
+          visible ? deps.copy.notices.reasoningShown : deps.copy.notices.reasoningHidden,
+          "muted",
+        );
+        return;
+      }
+      case "sessions":
+        if ((await deps.openResumePicker(token)) === "cancelled") continue;
+        return;
+      case "permissions":
+        if ((await deps.openPermissionsPicker?.(token)) === "cancelled") continue;
+        return;
     }
-    case "toggle-thinking": {
-      const visible = !screen.getThinkingVisible();
-      screen.setThinkingVisible(visible);
-      deps.addNotice(
-        visible ? deps.copy.notices.reasoningShown : deps.copy.notices.reasoningHidden,
-        "muted",
-      );
-      return;
-    }
-    case "sessions":
-      await deps.openResumePicker();
-      return;
-    case "permissions":
-      await deps.openPermissionsPicker?.();
-      return;
   }
 }

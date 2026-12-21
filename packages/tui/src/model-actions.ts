@@ -53,6 +53,7 @@ import {
   type ScopedModelsStore,
 } from "./scoped-models.js";
 import type { NoticeTone, PenguinTuiScreen, ScreenLocale, TranscriptItem } from "./screen/types.js";
+import type { SettingsChildPicker } from "./settings-menu.js";
 
 /** Signature matching `runModelSetup` from `./model-setup.js`. */
 export type ModelSetupRunner = (opts: {
@@ -91,7 +92,7 @@ export interface ModelActionsDeps {
 
 export interface ModelActionsController {
   refreshModels(gen: number): Promise<ModelsResponse | undefined>;
-  openModelPicker(): Promise<void>;
+  openModelPicker: SettingsChildPicker;
   handleModelCommand(result: SwitchModelCommandResult, gen: number): Promise<void>;
   handleScopedModelsCommand(action: "open" | "reset" | "invalid"): Promise<void>;
   runSetup(
@@ -107,7 +108,7 @@ export interface ModelActionsController {
   ): Promise<void>;
   cycleModel(direction: 1 | -1): Promise<void>;
   applyThinking(parsed: ThinkingCommandResult, gen: number): Promise<void>;
-  openThinkingPicker(): Promise<void>;
+  openThinkingPicker: SettingsChildPicker;
   cycleThinking(): Promise<void>;
 }
 
@@ -309,7 +310,7 @@ export function createModelActionsController(deps: ModelActionsDeps): ModelActio
     await enqueueActivateModel(chosen, gen, { fromSetup: true });
   };
 
-  const openModelPicker = async (): Promise<void> => {
+  const openModelPicker: SettingsChildPicker = async (parentToken) => {
     const screen = deps.getScreen();
     if (!screen || !deps.guardOverlayAllowed()) return;
     if (deps.launch.isBusy()) {
@@ -318,8 +319,11 @@ export function createModelActionsController(deps: ModelActionsDeps): ModelActio
     }
 
     const gen = deps.getGeneration();
-    const token = deps.nextOverlayToken();
-    const models = await refreshModels(gen);
+    const token = parentToken ?? deps.nextOverlayToken();
+    const models =
+      parentToken !== undefined
+        ? (deps.getCachedModels() ?? deps.getSession().models)
+        : await refreshModels(gen);
     if (!deps.isOverlayCurrent(gen, token)) return;
     if (deps.launch.isBusy()) {
       deps.addNotice(deps.t.switchModelBusy(), "warning");
@@ -328,7 +332,8 @@ export function createModelActionsController(deps: ModelActionsDeps): ModelActio
 
     const current = activeModelTarget(deps.getSession(), models);
     const picked = await screen.openPicker(buildModelPickerOptions(models, current, deps.copy));
-    if (!picked || !deps.isOverlayCurrent(gen, token)) return;
+    if (!deps.isOverlayCurrent(gen, token)) return;
+    if (!picked) return "cancelled";
 
     switch (picked.value.kind) {
       case "switch":
@@ -568,6 +573,7 @@ export function createModelActionsController(deps: ModelActionsDeps): ModelActio
 
   const resolveCurrentModelThinking = async (
     gen: number,
+    allowProjectRefresh = true,
   ): Promise<ModelThinkingFacts | undefined> => {
     const session = deps.getSession();
     const cached = lookupActiveModelThinking(session, deps.getCachedModels());
@@ -577,6 +583,7 @@ export function createModelActionsController(deps: ModelActionsDeps): ModelActio
       if (gen !== deps.getGeneration() || deps.isLeaving()) return undefined;
       return facts;
     }
+    if (!allowProjectRefresh) return cached.thinking;
     const fresh = await refreshModels(gen);
     if (gen !== deps.getGeneration() || deps.isLeaving()) return undefined;
     return lookupActiveModelThinking(deps.getSession(), fresh).thinking;
@@ -593,12 +600,12 @@ export function createModelActionsController(deps: ModelActionsDeps): ModelActio
   const applyThinking = (parsed: ThinkingCommandResult, gen: number): Promise<void> =>
     enqueueThinking(() => applyThinkingNow(parsed, gen));
 
-  const openThinkingPicker = async (): Promise<void> => {
+  const openThinkingPicker: SettingsChildPicker = async (parentToken) => {
     const screen = deps.getScreen();
     if (!screen || !deps.guardOverlayAllowed()) return;
     const gen = deps.getGeneration();
-    const token = deps.nextOverlayToken();
-    const thinking = await resolveCurrentModelThinking(gen);
+    const token = parentToken ?? deps.nextOverlayToken();
+    const thinking = await resolveCurrentModelThinking(gen, parentToken === undefined);
     const liveScreen = deps.getScreen();
     if (!liveScreen || !deps.isOverlayCurrent(gen, token)) return;
     const levels = resolveThinkingLevels(thinking);
@@ -609,7 +616,8 @@ export function createModelActionsController(deps: ModelActionsDeps): ModelActio
     const picked = await liveScreen.openPicker(
       buildThinkingPickerOptions(current, deps.copy, levels),
     );
-    if (!picked || !deps.isOverlayCurrent(gen, token)) return;
+    if (!deps.isOverlayCurrent(gen, token)) return;
+    if (!picked) return "cancelled";
     await enqueueThinking(async () => {
       if (gen !== deps.getGeneration() || deps.isLeaving()) return;
       const latestCurrent = effectiveThinkingLevel(

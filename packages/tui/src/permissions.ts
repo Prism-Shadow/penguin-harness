@@ -17,6 +17,7 @@ import type {
   PickerOptions,
   ScreenLocale,
 } from "./screen/types.js";
+import type { SettingsChildPicker } from "./settings-menu.js";
 
 const enc = encodeURIComponent;
 
@@ -258,7 +259,7 @@ export interface PermissionsControllerDeps {
 }
 
 export interface PermissionsController {
-  openPicker(): Promise<void>;
+  openPicker: SettingsChildPicker;
   handleCommand(result: PermissionsCommandResult, gen: number): Promise<void>;
   getTightenFailureSeq(): number;
 }
@@ -418,19 +419,20 @@ export function createPermissionsController(
       .finally(release);
   };
 
-  const openPicker = async (): Promise<void> => {
+  const openPicker: SettingsChildPicker = async (parentToken) => {
     const screen = deps.getScreen();
     if (!screen || !guardEditable()) return;
 
     const gen = deps.getGeneration();
-    const token = deps.nextOverlayToken();
+    const token = parentToken ?? deps.nextOverlayToken();
     const session = deps.getSession();
     const initialMode = activeApprovalMode(session);
 
     const picked = await screen.openPicker(
       buildPermissionsPickerOptions(initialMode, session.session === null, deps.locale),
     );
-    if (!picked || !deps.isOverlayCurrent(gen, token)) return;
+    if (!deps.isOverlayCurrent(gen, token)) return;
+    if (!picked) return "cancelled";
     if (hasPendingApproval()) {
       deps.addNotice(deps.copy.notices.approvalInProgress, "warning");
       return;

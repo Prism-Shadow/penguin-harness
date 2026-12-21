@@ -10,7 +10,6 @@ import {
   resolveSessionRef,
   type Messages,
   type ModelsResponse,
-  type SessionInfo,
 } from "@prismshadow/penguin-server/cli";
 import type { Terminal } from "@earendil-works/pi-tui";
 import {
@@ -66,7 +65,7 @@ import {
   type SessionActionRuntime,
 } from "./session-actions.js";
 import { formatSessionDetails } from "./session-info.js";
-import { openSettingsMenu } from "./settings-menu.js";
+import { openSettingsMenu, type SettingsChildPicker } from "./settings-menu.js";
 import { openTasksView } from "./tasks.js";
 
 const RESUME_COMMAND = "penguin tui";
@@ -513,12 +512,12 @@ export async function runTui(
     void launch.enqueue(() => switchToAgent(picked.value.agentId));
   };
 
-  const openResumePickerFlow = async (): Promise<void> => {
+  const openResumePickerFlow: SettingsChildPicker = async (parentToken) => {
     if (!screen || !guardOverlayAllowed()) return;
     const gen = sessionGeneration;
-    const token = ++overlayRequestId;
+    const token = parentToken ?? ++overlayRequestId;
     const agentId = session.session?.agentId ?? session.agentId;
-    let sessions: SessionInfo[];
+    let sessions;
     try {
       sessions = await listAgentSessions(session.client, session.projectId, agentId);
     } catch (err) {
@@ -529,7 +528,8 @@ export async function runTui(
     const picked = await screen.openPicker(
       buildResumePickerOptions(sessions, session.session?.sessionId ?? null, agentId, copy),
     );
-    if (!picked || leaving || gen !== sessionGeneration) return;
+    if (!isOverlayCurrent(gen, token)) return;
+    if (!picked) return "cancelled";
     void launch.enqueue(() => switchToResumedSession(picked.value.sessionId));
   };
 
@@ -781,11 +781,11 @@ export async function runTui(
           nextOverlayToken: () => ++overlayRequestId,
           isOverlayCurrent,
           refreshModels: (g) => modelActions.refreshModels(g),
-          openModelPicker: () => modelActions.openModelPicker(),
+          openModelPicker: modelActions.openModelPicker,
           runSetup: (mode) => modelActions.runSetup(mode),
-          openThinkingPicker: () => modelActions.openThinkingPicker(),
+          openThinkingPicker: modelActions.openThinkingPicker,
           openResumePicker: openResumePickerFlow,
-          openPermissionsPicker: () => permissions.openPicker(),
+          openPermissionsPicker: permissions.openPicker,
           addNotice,
         });
         return;
