@@ -243,7 +243,9 @@ export function BrowserSection() {
           {linksChoosable && (
             <Field orientation="horizontal">
               <FieldContent>
-                <FieldLabel info={S.browserSettings.linksInfo}>{S.browserSettings.links}</FieldLabel>
+                <FieldLabel info={S.browserSettings.linksInfo}>
+                  {S.browserSettings.links}
+                </FieldLabel>
               </FieldContent>
               <Segmented
                 size="sm"

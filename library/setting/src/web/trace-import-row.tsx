@@ -20,12 +20,7 @@
 import { useEffect, useId, useState } from "react";
 
 import type { AgentSummary, ProjectSummary } from "@prismshadow/penguin-server/api";
-import {
-  Button,
-  FileUpload,
-  FileUploadTrigger,
-  Spinner,
-} from "@prismshadow/penguin-kit";
+import { Button, FileUpload, FileUploadTrigger, Spinner } from "@prismshadow/penguin-kit";
 import { UploadIcon } from "lucide-react";
 import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";

@@ -177,7 +177,10 @@ export function AccountPage() {
       )}
       {!isDesktopShellWindow({ sessionVia }) && (
         <SettingsCard>
-          <SettingsRow anchor="logout" label={S.settingsPage.signedInAs(user.displayName ?? user.userId)}>
+          <SettingsRow
+            anchor="logout"
+            label={S.settingsPage.signedInAs(user.displayName ?? user.userId)}
+          >
             <Button size="sm" variant="destructive" onClick={() => setConfirmingLogout(true)}>
               {S.auth.logout}
             </Button>

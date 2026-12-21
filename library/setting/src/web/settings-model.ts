@@ -35,7 +35,9 @@ export function contributionsOf(
 ): SettingsContributions {
   const mine = sections.filter((s) => contributedVisible(s, viewer));
   return {
-    categories: new Set(mine.flatMap((s) => (s.data.category === undefined ? [] : [s.data.category]))),
+    categories: new Set(
+      mine.flatMap((s) => (s.data.category === undefined ? [] : [s.data.category])),
+    ),
     // A page with no category lands in Settings › Plugins: a plugin page's part, or a page of its own.
     personalPluginParts: mine.some((s) => s.data.category === undefined),
   };

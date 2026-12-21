@@ -1438,9 +1438,7 @@ export function PluginsPage() {
   );
   const view = useMemo(
     () =>
-      allMachines
-        ? ({ all: true } as const)
-        : ({ all: false, machineId: viewMachine } as const),
+      allMachines ? ({ all: true } as const) : ({ all: false, machineId: viewMachine } as const),
     [allMachines, viewMachine],
   );
   const { allRows, compatibleRows, excludedRows, hiddenIncompatible, rows } = useMemo(() => {
@@ -1514,10 +1512,12 @@ export function PluginsPage() {
         row,
         usages.get(row.key) ?? null,
         row.library?.modules === true
-          ? ((row.origin === undefined
-              ? deployment
-              : (machineMarkets.find((m) => m.machineId === row.origin!.machineId)?.running ?? null)
-            )?.modules ?? []
+          ? (
+              (row.origin === undefined
+                ? deployment
+                : (machineMarkets.find((m) => m.machineId === row.origin!.machineId)?.running ??
+                  null)
+              )?.modules ?? []
             ).find((m) => m.plugin === row.library!.name)
           : undefined,
       );
@@ -1596,9 +1596,7 @@ export function PluginsPage() {
   const openVisibleIndex =
     openRow === undefined
       ? -1
-      : visible.findIndex(
-          (row) => row === openRow || rowStableKey(row) === rowStableKey(openRow),
-        );
+      : visible.findIndex((row) => row === openRow || rowStableKey(row) === rowStableKey(openRow));
   const openVisibleRow = openVisibleIndex === -1 ? undefined : visible[openVisibleIndex];
 
   const cardProps = (row: PluginRow): PluginCardProps => {
@@ -2259,7 +2257,11 @@ export function PluginsPage() {
 
         {/* The plugin a link names, when its card is not in the grid: its dialogs alone. */}
         {openRow !== undefined && openVisibleRow === undefined && (
-          <PluginCard key={`open:${rowStableKey(openRow)}`} {...cardProps(openRow)} surface="none" />
+          <PluginCard
+            key={`open:${rowStableKey(openRow)}`}
+            {...cardProps(openRow)}
+            surface="none"
+          />
         )}
 
         {/* A server module change: what it does is said before it runs, and what it costs in
@@ -2552,10 +2554,7 @@ export function PluginsPage() {
   );
 }
 
-function sameTargetList(
-  a: readonly InstallTarget[],
-  b: readonly InstallTarget[],
-): boolean {
+function sameTargetList(a: readonly InstallTarget[], b: readonly InstallTarget[]): boolean {
   if (a === b) return true;
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
@@ -2610,12 +2609,7 @@ function samePluginCardDataProps(a: PluginCardProps, b: PluginCardProps): boolea
       return false;
     }
     if (key === "targets") {
-      if (
-        sameTargetList(
-          va as readonly InstallTarget[],
-          vb as readonly InstallTarget[],
-        )
-      ) {
+      if (sameTargetList(va as readonly InstallTarget[], vb as readonly InstallTarget[])) {
         continue;
       }
       return false;
@@ -2656,9 +2650,8 @@ function forwardPluginCardProps(
       const ba = val as NonNullable<PluginCardProps["blankAgent"]>;
       out[key] = {
         library: ba.library,
-        onCreated: (
-          ...args: Parameters<NonNullable<PluginCardProps["blankAgent"]>["onCreated"]>
-        ) => getLatest().blankAgent!.onCreated(...args),
+        onCreated: (...args: Parameters<NonNullable<PluginCardProps["blankAgent"]>["onCreated"]>) =>
+          getLatest().blankAgent!.onCreated(...args),
         ...(ba.onDeleted !== undefined
           ? {
               onDeleted: (
@@ -2672,9 +2665,8 @@ function forwardPluginCardProps(
     } else if (key === "libraryRemoval" && val != null) {
       out[key] = {
         holders: () => getLatest().libraryRemoval!.holders(),
-        steps: (
-          ...args: Parameters<NonNullable<PluginCardProps["libraryRemoval"]>["steps"]>
-        ) => getLatest().libraryRemoval!.steps(...args),
+        steps: (...args: Parameters<NonNullable<PluginCardProps["libraryRemoval"]>["steps"]>) =>
+          getLatest().libraryRemoval!.steps(...args),
       };
     } else {
       out[key] = val;
@@ -2702,8 +2694,7 @@ const MemoPluginCardRow = memo(
     );
     return <PluginCard {...forwarded} />;
   },
-  (prev, next) =>
-    prev.slotKey === next.slotKey && samePluginCardDataProps(prev.props, next.props),
+  (prev, next) => prev.slotKey === next.slotKey && samePluginCardDataProps(prev.props, next.props),
 );
 
 /** How many listed plugins cannot run on this version of the host. */

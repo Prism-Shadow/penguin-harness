@@ -92,8 +92,18 @@ const CATEGORY_ROWS: readonly SearchRow[] = (
 export const SEARCH_ROWS: readonly SearchRow[] = [
   ...CATEGORY_ROWS,
   // Account
-  { id: "avatar", category: "account", label: (d) => d.profile.avatar, also: ["头像", "picture", "photo"] },
-  { id: "nickname", category: "account", label: (d) => d.profile.displayName, also: ["名字", "name", "display name"] },
+  {
+    id: "avatar",
+    category: "account",
+    label: (d) => d.profile.avatar,
+    also: ["头像", "picture", "photo"],
+  },
+  {
+    id: "nickname",
+    category: "account",
+    label: (d) => d.profile.displayName,
+    also: ["名字", "name", "display name"],
+  },
   {
     id: "password",
     category: "account",
@@ -109,69 +119,287 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     when: (c) => !isDesktopShellWindow(c.viewer),
   },
   // Usage & costs
-  { id: "currency", category: "usage", label: (d) => d.models.currency, also: ["货币", "人民币", "美元", "CNY", "USD", "price"] },
-  { id: "cost-center", category: "usage", label: (d) => d.nav.usage, also: ["用量", "花费", "usage", "spend", "tokens"] },
+  {
+    id: "currency",
+    category: "usage",
+    label: (d) => d.models.currency,
+    also: ["货币", "人民币", "美元", "CNY", "USD", "price"],
+  },
+  {
+    id: "cost-center",
+    category: "usage",
+    label: (d) => d.nav.usage,
+    also: ["用量", "花费", "usage", "spend", "tokens"],
+  },
   // Conversations & storage
-  { id: "archived", category: "conversations", label: (d) => d.settings.archivedTitle, also: ["归档", "历史", "archive", "history"] },
-  { id: "storage", category: "conversations", label: (d) => d.settingsPage.categories.conversations.title, also: ["存储", "磁盘", "空间", "清理", "disk", "space", "cleanup"] },
-  { id: "import-trace", category: "conversations", label: (d) => d.settings.importTrace, also: ["trace", "导入", "import"] },
+  {
+    id: "archived",
+    category: "conversations",
+    label: (d) => d.settings.archivedTitle,
+    also: ["归档", "历史", "archive", "history"],
+  },
+  {
+    id: "storage",
+    category: "conversations",
+    label: (d) => d.settingsPage.categories.conversations.title,
+    also: ["存储", "磁盘", "空间", "清理", "disk", "space", "cleanup"],
+  },
+  {
+    id: "import-trace",
+    category: "conversations",
+    label: (d) => d.settings.importTrace,
+    also: ["trace", "导入", "import"],
+  },
   // General
-  { id: "language", category: "general", label: (d) => d.settings.language, also: ["中文", "English", "语言", "language", "locale"] },
-  { id: "activity-display", category: "general", label: (d) => d.settings.activityDisplayMode, also: ["思考", "reasoning", "thinking"] },
-  { id: "tool-aliases", category: "general", label: (d) => d.settings.toolAliases, also: ["工具", "tools"] },
-  { id: "launcher", category: "general", label: (d) => d.settings.launcher, also: ["悬浮球", "launcher", "floating"] },
-  { id: "company-mode", category: "general", label: (d) => d.settings.companyModePersonal, also: ["公司", "组织", "company", "organization"] },
+  {
+    id: "language",
+    category: "general",
+    label: (d) => d.settings.language,
+    also: ["中文", "English", "语言", "language", "locale"],
+  },
+  {
+    id: "activity-display",
+    category: "general",
+    label: (d) => d.settings.activityDisplayMode,
+    also: ["思考", "reasoning", "thinking"],
+  },
+  {
+    id: "tool-aliases",
+    category: "general",
+    label: (d) => d.settings.toolAliases,
+    also: ["工具", "tools"],
+  },
+  {
+    id: "launcher",
+    category: "general",
+    label: (d) => d.settings.launcher,
+    also: ["悬浮球", "launcher", "floating"],
+  },
+  {
+    id: "company-mode",
+    category: "general",
+    label: (d) => d.settings.companyModePersonal,
+    also: ["公司", "组织", "company", "organization"],
+  },
   // Appearance
-  { id: "theme", category: "appearance", label: (d) => d.settings.theme, also: ["主题", "皮肤", "theme", "skin"] },
-  { id: "color-mode", category: "appearance", label: (d) => d.settings.colorMode, also: ["深色", "暗色", "夜间", "浅色", "dark mode", "light mode", "night"] },
-  { id: "accent", category: "appearance", label: (d) => d.settings.accent, also: ["颜色", "color", "colour"] },
-  { id: "background", category: "appearance", label: (d) => d.settings.background.title, also: ["壁纸", "wallpaper", "image"] },
-  { id: "text-size", category: "appearance", label: (d) => d.settings.fontSize, also: ["字号", "大小", "text size", "zoom"] },
-  { id: "fonts", category: "appearance", label: (d) => d.settings.fonts, also: ["字体", "font", "typeface"] },
-  { id: "terminal-theme", category: "appearance", label: (d) => d.settings.terminalTheme, also: ["终端", "terminal"] },
-  { id: "theme-packs", category: "appearance", label: (d) => d.settings.themePacks.title, also: ["主题包", "theme pack"] },
+  {
+    id: "theme",
+    category: "appearance",
+    label: (d) => d.settings.theme,
+    also: ["主题", "皮肤", "theme", "skin"],
+  },
+  {
+    id: "color-mode",
+    category: "appearance",
+    label: (d) => d.settings.colorMode,
+    also: ["深色", "暗色", "夜间", "浅色", "dark mode", "light mode", "night"],
+  },
+  {
+    id: "accent",
+    category: "appearance",
+    label: (d) => d.settings.accent,
+    also: ["颜色", "color", "colour"],
+  },
+  {
+    id: "background",
+    category: "appearance",
+    label: (d) => d.settings.background.title,
+    also: ["壁纸", "wallpaper", "image"],
+  },
+  {
+    id: "text-size",
+    category: "appearance",
+    label: (d) => d.settings.fontSize,
+    also: ["字号", "大小", "text size", "zoom"],
+  },
+  {
+    id: "fonts",
+    category: "appearance",
+    label: (d) => d.settings.fonts,
+    also: ["字体", "font", "typeface"],
+  },
+  {
+    id: "terminal-theme",
+    category: "appearance",
+    label: (d) => d.settings.terminalTheme,
+    also: ["终端", "terminal"],
+  },
+  {
+    id: "theme-packs",
+    category: "appearance",
+    label: (d) => d.settings.themePacks.title,
+    also: ["主题包", "theme pack"],
+  },
   // Notifications
-  { id: "notifications", category: "notifications", label: (d) => d.settings.notifications, also: ["提醒", "弹窗", "通知", "alert", "notify"] },
+  {
+    id: "notifications",
+    category: "notifications",
+    label: (d) => d.settings.notifications,
+    also: ["提醒", "弹窗", "通知", "alert", "notify"],
+  },
   // Keyboard
-  ...COMMANDS.map(
-    (id): SearchRow => ({
-      id: `shortcut-${id}`,
-      category: "keyboard",
-      label: (d) => d.shortcuts.commands[id],
-      also: ["快捷键", "hotkey", "keybinding", "shortcut"],
-    }),
-  ),
+  ...COMMANDS.map((id): SearchRow => ({
+    id: `shortcut-${id}`,
+    category: "keyboard",
+    label: (d) => d.shortcuts.commands[id],
+    also: ["快捷键", "hotkey", "keybinding", "shortcut"],
+  })),
   // This device
-  { id: "tray-icon", category: "device", label: (d) => d.settings.trayIcon, also: ["托盘", "菜单栏", "tray", "menu bar"] },
-  { id: "cli", category: "device", label: (d) => d.settingsPage.cli, also: ["penguin", "命令行", "command line", "terminal"] },
+  {
+    id: "tray-icon",
+    category: "device",
+    label: (d) => d.settings.trayIcon,
+    also: ["托盘", "菜单栏", "tray", "menu bar"],
+  },
+  {
+    id: "cli",
+    category: "device",
+    label: (d) => d.settingsPage.cli,
+    also: ["penguin", "命令行", "command line", "terminal"],
+  },
   // Users & organization
-  { id: "users", category: "users", label: (d) => d.admin.users, also: ["用户", "账号", "成员", "users", "accounts", "members"], when: admin },
-  { id: "company", category: "users", label: (d) => d.settings.companyModeServer, also: ["公司", "组织", "company"], when: admin },
+  {
+    id: "users",
+    category: "users",
+    label: (d) => d.admin.users,
+    also: ["用户", "账号", "成员", "users", "accounts", "members"],
+    when: admin,
+  },
+  {
+    id: "company",
+    category: "users",
+    label: (d) => d.settings.companyModeServer,
+    also: ["公司", "组织", "company"],
+    when: admin,
+  },
   // Agent sandbox
-  { id: "sandbox", category: "sandbox", label: (d) => d.settings.sandboxTitle, also: ["沙箱", "隔离", "sandbox", "bwrap", "seatbelt", "wsl", "dsh"], when: admin },
+  {
+    id: "sandbox",
+    category: "sandbox",
+    label: (d) => d.settings.sandboxTitle,
+    also: ["沙箱", "隔离", "sandbox", "bwrap", "seatbelt", "wsl", "dsh"],
+    when: admin,
+  },
   // Network & limits
-  { id: "proxy", category: "network", label: (d) => d.settings.proxyAddress, also: ["代理", "proxy", "http_proxy", "网络"], when: admin },
-  { id: "proxy-app", category: "network", label: (d) => d.settings.proxyForApp, also: ["代理", "proxy"], when: admin },
-  { id: "proxy-agent", category: "network", label: (d) => d.settings.proxyForAgent, also: ["代理", "proxy"], when: admin },
-  { id: "proxy-probe", category: "network", label: (d) => d.settings.proxyProbe, also: ["测速", "连通", "latency", "ping"], when: admin },
-  { id: "uploads", category: "network", label: (d) => d.settings.uploadLimitsTitle, also: ["附件", "上传", "attachment", "upload", "MB"], when: admin },
-  { id: "limits", category: "network", label: (d) => d.settings.resourceLimits.title, also: ["终端", "浏览器", "terminal", "browser", "limit"], when: admin },
+  {
+    id: "proxy",
+    category: "network",
+    label: (d) => d.settings.proxyAddress,
+    also: ["代理", "proxy", "http_proxy", "网络"],
+    when: admin,
+  },
+  {
+    id: "proxy-app",
+    category: "network",
+    label: (d) => d.settings.proxyForApp,
+    also: ["代理", "proxy"],
+    when: admin,
+  },
+  {
+    id: "proxy-agent",
+    category: "network",
+    label: (d) => d.settings.proxyForAgent,
+    also: ["代理", "proxy"],
+    when: admin,
+  },
+  {
+    id: "proxy-probe",
+    category: "network",
+    label: (d) => d.settings.proxyProbe,
+    also: ["测速", "连通", "latency", "ping"],
+    when: admin,
+  },
+  {
+    id: "uploads",
+    category: "network",
+    label: (d) => d.settings.uploadLimitsTitle,
+    also: ["附件", "上传", "attachment", "upload", "MB"],
+    when: admin,
+  },
+  {
+    id: "limits",
+    category: "network",
+    label: (d) => d.settings.resourceLimits.title,
+    also: ["终端", "浏览器", "terminal", "browser", "limit"],
+    when: admin,
+  },
   // Backup & move
-  { id: "backup", category: "backup", label: (d) => d.settingsPage.categories.backup.title, also: ["备份", "恢复", "迁移", "导出", "export", "restore", "migrate"], when: admin },
+  {
+    id: "backup",
+    category: "backup",
+    label: (d) => d.settingsPage.categories.backup.title,
+    also: ["备份", "恢复", "迁移", "导出", "export", "restore", "migrate"],
+    when: admin,
+  },
   // Plugins
-  { id: "plugin-sources", category: "plugins", sub: ["sources"], label: (d) => d.settings.pluginsTitle, also: ["npm", "registry", "镜像", "mirror", "源"], when: admin },
-  { id: "module-requests", category: "plugins", sub: ["requests"], label: (d) => d.settings.moduleRequests.title, also: ["请求", "批准", "approve", "requests"], when: admin },
+  {
+    id: "plugin-sources",
+    category: "plugins",
+    sub: ["sources"],
+    label: (d) => d.settings.pluginsTitle,
+    also: ["npm", "registry", "镜像", "mirror", "源"],
+    when: admin,
+  },
+  {
+    id: "module-requests",
+    category: "plugins",
+    sub: ["requests"],
+    label: (d) => d.settings.moduleRequests.title,
+    also: ["请求", "批准", "approve", "requests"],
+    when: admin,
+  },
   // Developer
-  { id: "agent-api", category: "developer", label: (d) => d.settings.agentApiToggle, also: ["API", "API key", "密钥", "token", "接口"], when: admin },
+  {
+    id: "agent-api",
+    category: "developer",
+    label: (d) => d.settings.agentApiToggle,
+    also: ["API", "API key", "密钥", "token", "接口"],
+    when: admin,
+  },
   // About
   { id: "version", category: "about", label: (d) => d.appInfo.current, also: ["版本", "version"] },
-  { id: "updates", category: "about", label: (d) => d.settingsPage.updates, also: ["更新", "升级", "update", "upgrade"] },
-  { id: "licenses", category: "about", label: (d) => d.appInfo.credits, also: ["许可", "版权", "license", "credits"] },
+  {
+    id: "updates",
+    category: "about",
+    label: (d) => d.settingsPage.updates,
+    also: ["更新", "升级", "update", "upgrade"],
+  },
+  {
+    id: "licenses",
+    category: "about",
+    label: (d) => d.appInfo.credits,
+    also: ["许可", "版权", "license", "credits"],
+  },
   // Elsewhere: their own screens.
-  { id: "project-settings", category: "general", label: (d) => d.project.settingsTitle, also: ["项目", "project", "成员", "默认模型", "安全策略"], outside: "?projectSettings=general" },
-  { id: "agent-settings", category: "general", label: (d) => d.nav.agents, also: ["Agent 设置", "系统提示词", "prompt", "tools", "MCP", "memory"], outside: "/agents" },
-  { id: "models", category: "general", label: (d) => d.models.title, also: ["模型", "model", "provider", "API key", "密钥"], outside: "/models" },
-  { id: "machines", category: "general", label: (d) => d.machines.pageTitle, also: ["机器", "machine", "ssh", "server"], outside: "/machines", when: admin },
+  {
+    id: "project-settings",
+    category: "general",
+    label: (d) => d.project.settingsTitle,
+    also: ["项目", "project", "成员", "默认模型", "安全策略"],
+    outside: "?projectSettings=general",
+  },
+  {
+    id: "agent-settings",
+    category: "general",
+    label: (d) => d.nav.agents,
+    also: ["Agent 设置", "系统提示词", "prompt", "tools", "MCP", "memory"],
+    outside: "/agents",
+  },
+  {
+    id: "models",
+    category: "general",
+    label: (d) => d.models.title,
+    also: ["模型", "model", "provider", "API key", "密钥"],
+    outside: "/models",
+  },
+  {
+    id: "machines",
+    category: "general",
+    label: (d) => d.machines.pageTitle,
+    also: ["机器", "machine", "ssh", "server"],
+    outside: "/machines",
+    when: admin,
+  },
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -222,7 +450,10 @@ function scoreOf(row: SearchRow, query: string): number {
   if (/^[a-z]+$/.test(query) && pinyinInitials(row.label(zh)).startsWith(query)) return 30;
   const zhCategory = zh.settingsPage.categories[row.category].title;
   const enCategory = en.settingsPage.categories[row.category].title;
-  if (row.outside === undefined && [zhCategory, enCategory].map(fold).some((n) => n.includes(query)))
+  if (
+    row.outside === undefined &&
+    [zhCategory, enCategory].map(fold).some((n) => n.includes(query))
+  )
     return 10;
   return 0;
 }

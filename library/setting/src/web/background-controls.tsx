@@ -6,13 +6,7 @@
  * was there and says so under the label.
  */
 import { useState } from "react";
-import {
-  Button,
-  FileUpload,
-  FileUploadTrigger,
-  Slider,
-  Spinner,
-} from "@prismshadow/penguin-kit";
+import { Button, FileUpload, FileUploadTrigger, Slider, Spinner } from "@prismshadow/penguin-kit";
 import {
   S,
   BACKGROUND_MODES,

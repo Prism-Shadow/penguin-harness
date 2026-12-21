@@ -399,11 +399,7 @@ export function PluginCard({
       >
         {S.common.reset}
       </Button>
-      <Button
-        size="sm"
-        disabled={!form.dirty || busy !== null}
-        onClick={() => void save()}
-      >
+      <Button size="sm" disabled={!form.dirty || busy !== null} onClick={() => void save()}>
         {busy === card.name && <Spinner />}
         {busy === card.name ? S.common.saving : S.common.save}
       </Button>

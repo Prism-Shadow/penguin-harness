@@ -45,13 +45,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { conflictsOf, findConflicts, type Conflict } from "./lib/shortcuts/conflicts";
 import { ShortcutRecorder } from "./shortcut-recorder";
-import {
-  ConfirmDialog,
-  IconAction,
-  SettingsCard,
-  SettingsRow,
-  sentences,
-} from "./settings-kit";
+import { ConfirmDialog, IconAction, SettingsCard, SettingsRow, sentences } from "./settings-kit";
 
 interface RowHint {
   text: string;
@@ -133,7 +127,11 @@ function ShortcutRow({
   const tail = name.slice(cut);
   return (
     // No side border or padding: the command starts and the keys end on the page's own edges.
-    <Item size="sm" data-settings-anchor={`shortcut-${cmd.id}`} className="scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset">
+    <Item
+      size="sm"
+      data-settings-anchor={`shortcut-${cmd.id}`}
+      className="scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset"
+    >
       <ItemContent>
         <ItemTitle className="font-normal">
           {/* In its own element so a long command wraps on a phone instead of being cut. The mark
@@ -220,7 +218,10 @@ export function KeyboardPage() {
           // The legend for the browser's mark, under the first card while some row carries it.
           footnote={
             i === 0
-              ? sentences(S.settings.shortcutsInfo, sharedWithBrowser && S.shortcuts.browserCommonLegend)
+              ? sentences(
+                  S.settings.shortcutsInfo,
+                  sharedWithBrowser && S.shortcuts.browserCommonLegend,
+                )
               : undefined
           }
         >

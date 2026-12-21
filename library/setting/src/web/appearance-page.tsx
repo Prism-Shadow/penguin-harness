@@ -36,12 +36,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { BackgroundControls } from "./background-controls";
 import { ThemePacksSection } from "./theme-packs-section";
-import {
-  SettingsCard,
-  SettingsRow,
-  SettingsSelectRow,
-  sentences,
-} from "./settings-kit";
+import { SettingsCard, SettingsRow, SettingsSelectRow, sentences } from "./settings-kit";
 
 /** A Segmented over labelled choices: one chip per option, named by the row it sits in. */
 function Choices<T extends string>({

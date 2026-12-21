@@ -162,7 +162,10 @@ export function parseSettingsPath(
 ): { category: string | null; sub: string[] } | null {
   const match = /^\/settings(?:\/(.*))?$/.exec(pathname.replace(/\/+$/, ""));
   if (match === null) return null;
-  const parts = (match[1] ?? "").split("/").filter((p) => p !== "").map(decodeURIComponent);
+  const parts = (match[1] ?? "")
+    .split("/")
+    .filter((p) => p !== "")
+    .map(decodeURIComponent);
   return { category: parts[0] ?? null, sub: parts.slice(1) };
 }
 

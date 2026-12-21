@@ -389,7 +389,9 @@ export function PermissionSelect({
             )}
             {readOnlyHint !== null && (
               <Tooltip>
-                <TooltipTrigger render={<DropdownMenuLabel />}>{P.readOnlyApprovalNote}</TooltipTrigger>
+                <TooltipTrigger render={<DropdownMenuLabel />}>
+                  {P.readOnlyApprovalNote}
+                </TooltipTrigger>
                 <TooltipContent side="right" className="max-w-72">
                   {readOnlyHint}
                 </TooltipContent>
