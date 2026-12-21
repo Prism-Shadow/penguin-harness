@@ -3760,13 +3760,13 @@
     }
   }
 
-  /* Leaving, the extras fade on the pack's exit lane (effects.fast in the stock theme) while the
-     row keeps its place (display waits for the fade). Coming back after a change that moved
-     (`data-moved`, never on load), they fade in on the layout lane, half an exit late, once the
-     text has left their row. */
+  /* Leaving, the extras go at once: held in their row for a fade they would push the text the
+     bar lays out beside the "+", which would then jump when they left. Coming back after a change
+     that moved (`data-moved`, never on load), they fade in on the layout lane, half an exit late,
+     once the text has left their row. */
   .pk-prompt-input-extras {
     gap: calc(var(--spacing) * 2);
-    transition: opacity var(--motion-exit-duration, var(--duration-spring-effects-fast)) var(--motion-exit-ease, var(--ease-spring-effects-fast)) allow-discrete, display var(--motion-exit-duration, var(--duration-spring-effects-fast)) allow-discrete;
+    transition: opacity var(--motion-exit-duration, var(--duration-spring-effects-fast)) var(--motion-exit-ease, var(--ease-spring-effects-fast));
   }
 
   .pk-prompt-input[data-moved]:not([data-collapsed]) .pk-prompt-input-extras {
