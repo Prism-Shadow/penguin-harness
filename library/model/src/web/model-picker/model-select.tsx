@@ -129,9 +129,11 @@ export function ModelCatalogSelect({
           form
             ? "w-full justify-start"
             : plain
-              ? // On a narrow composer the label gives way before the text: the level leaves and
-                // the name truncates, whole in the menu it opens.
-                "max-w-[40%] gap-1 @max-[30rem]/prompt-input:max-w-28 [&_[data-slot=model-selector-caret]]:hidden"
+              ? // A fixed cap, not a share of the row: the label's parent shrink-wraps it, so a
+                // percentage would cap it at a share of its own width and the name would always
+                // lose. Past the cap the name truncates and the level stays; on a narrow composer
+                // the level leaves too. The name is whole in the menu it opens.
+                "max-w-56 gap-1 @max-[30rem]/prompt-input:max-w-28 [&_[data-slot=model-selector-caret]]:hidden"
               : undefined
         }
       >

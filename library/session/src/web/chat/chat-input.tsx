@@ -3634,7 +3634,7 @@ export function ChatInput({
                     <PromptInputButton
                       size="sm"
                       aria-label={`${lockedModelLabel}${effortSuffix ? ` ${effortSuffix}` : ""}, ${S.chat.thinkingLevel}`}
-                      className="min-w-0 shrink gap-1"
+                      className="max-w-56 min-w-0 shrink gap-1"
                     />
                   }
                 >
