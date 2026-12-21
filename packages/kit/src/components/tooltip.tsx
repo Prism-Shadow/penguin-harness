@@ -635,19 +635,7 @@ function ActiveDelegatedTooltipContent({
     () => (snap.anchor ? heldAnchor(snap.anchor) : undefined),
     [snap.anchor]
   )
-  const {
-    className,
-    side = "top",
-    sideOffset = 4,
-    align = "center",
-    alignOffset = 0,
-    anchor: explicitAnchor,
-    children,
-    onPointerEnter,
-    onPointerLeave,
-    ref: contentRef,
-    ...rest
-  } = contentProps
+  const { onPointerEnter, onPointerLeave, ref: contentRef } = contentProps
 
   const setPopupRef = React.useCallback(
     (node: HTMLDivElement | null) => {
@@ -667,39 +655,65 @@ function ActiveDelegatedTooltipContent({
         if (!next) manager.finishUnmount(record)
       }}
     >
-      <TooltipPrimitive.Portal>
-        <TooltipPrimitive.Positioner
-          anchor={explicitAnchor ?? anchor}
-          align={align}
-          alignOffset={alignOffset}
-          side={side}
-          sideOffset={sideOffset}
-          className="isolate z-50"
-        >
-          <TooltipPrimitive.Popup
-            ref={composedRef}
-            data-slot="tooltip-content"
-            data-instant={snap.instant ? "delay" : undefined}
-            onPointerEnter={(e) => {
-              manager.popupEnter(record)
-              onPointerEnter?.(e)
-            }}
-            onPointerLeave={(e) => {
-              manager.popupLeave(record, e)
-              onPointerLeave?.(e)
-            }}
-            className={cn(
-              "pk-tooltip-content z-50 w-fit max-w-xs origin-(--transform-origin) bg-foreground text-background",
-              className
-            )}
-            {...rest}
-          >
-            {children}
-            <TooltipPrimitive.Arrow className="pk-tooltip-arrow pk-tooltip-arrow-logical z-50 bg-foreground fill-foreground data-[side=bottom]:top-1 data-[side=left]:top-1/2! data-[side=left]:-right-1 data-[side=left]:-translate-y-1/2 data-[side=right]:top-1/2! data-[side=right]:-left-1 data-[side=right]:-translate-y-1/2 data-[side=top]:-bottom-2.5" />
-          </TooltipPrimitive.Popup>
-        </TooltipPrimitive.Positioner>
-      </TooltipPrimitive.Portal>
+      {tooltipPortal(contentProps, anchor, {
+        ref: composedRef,
+        "data-instant": snap.instant ? "delay" : undefined,
+        onPointerEnter: (e) => {
+          manager.popupEnter(record)
+          onPointerEnter?.(e)
+        },
+        onPointerLeave: (e) => {
+          manager.popupLeave(record, e)
+          onPointerLeave?.(e)
+        },
+      })}
     </TooltipPrimitive.Root>
+  )
+}
+
+/**
+ * The portal, positioner and popup (with its arrow) both tooltip paths render. `fallbackAnchor`
+ * applies when the caller gave none; `over` replaces popup props (the delegated path's ref and
+ * pointer handlers).
+ */
+function tooltipPortal(
+  {
+    className,
+    side = "top",
+    sideOffset = 4,
+    align = "center",
+    alignOffset = 0,
+    anchor,
+    children,
+    ...rest
+  }: TooltipContentProps,
+  fallbackAnchor?: TooltipContentProps["anchor"],
+  over?: Partial<TooltipPrimitive.Popup.Props> & { "data-instant"?: string }
+) {
+  return (
+    <TooltipPrimitive.Portal>
+      <TooltipPrimitive.Positioner
+        anchor={anchor ?? fallbackAnchor}
+        align={align}
+        alignOffset={alignOffset}
+        side={side}
+        sideOffset={sideOffset}
+        className="isolate z-50"
+      >
+        <TooltipPrimitive.Popup
+          data-slot="tooltip-content"
+          className={cn(
+            "pk-tooltip-content z-50 w-fit max-w-xs origin-(--transform-origin) bg-foreground text-background",
+            className
+          )}
+          {...rest}
+          {...over}
+        >
+          {children}
+          <TooltipPrimitive.Arrow className="pk-tooltip-arrow pk-tooltip-arrow-logical z-50 bg-foreground fill-foreground data-[side=bottom]:top-1 data-[side=left]:top-1/2! data-[side=left]:-right-1 data-[side=left]:-translate-y-1/2 data-[side=right]:top-1/2! data-[side=right]:-left-1 data-[side=right]:-translate-y-1/2 data-[side=top]:-bottom-2.5" />
+        </TooltipPrimitive.Popup>
+      </TooltipPrimitive.Positioner>
+    </TooltipPrimitive.Portal>
   )
 }
 
@@ -738,40 +752,7 @@ function TooltipContent(allProps: TooltipContentProps) {
   if (record !== null && manager !== null) {
     return <DelegatedTooltipContent record={record} manager={manager} contentProps={allProps} />
   }
-  const {
-    className,
-    side = "top",
-    sideOffset = 4,
-    align = "center",
-    alignOffset = 0,
-    anchor,
-    children,
-    ...props
-  } = allProps
-  return (
-    <TooltipPrimitive.Portal>
-      <TooltipPrimitive.Positioner
-        anchor={anchor}
-        align={align}
-        alignOffset={alignOffset}
-        side={side}
-        sideOffset={sideOffset}
-        className="isolate z-50"
-      >
-        <TooltipPrimitive.Popup
-          data-slot="tooltip-content"
-          className={cn(
-            "pk-tooltip-content z-50 w-fit max-w-xs origin-(--transform-origin) bg-foreground text-background",
-            className
-          )}
-          {...props}
-        >
-          {children}
-          <TooltipPrimitive.Arrow className="pk-tooltip-arrow pk-tooltip-arrow-logical z-50 bg-foreground fill-foreground data-[side=bottom]:top-1 data-[side=left]:top-1/2! data-[side=left]:-right-1 data-[side=left]:-translate-y-1/2 data-[side=right]:top-1/2! data-[side=right]:-left-1 data-[side=right]:-translate-y-1/2 data-[side=top]:-bottom-2.5" />
-        </TooltipPrimitive.Popup>
-      </TooltipPrimitive.Positioner>
-    </TooltipPrimitive.Portal>
-  )
+  return tooltipPortal(allProps)
 }
 
 export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider }
