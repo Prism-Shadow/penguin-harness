@@ -84,7 +84,7 @@ function Diff({
   )
 }
 
-const DiffHeader = part("div", "diff-header", "flex min-w-0 shrink-0 items-center")
+const DiffHeader = part("div", "pk-diff-header", "flex min-w-0 shrink-0 items-center")
 
 /** The file's path or a label. It truncates, with the full text as a title. */
 function DiffTitle({ className, ref, children, ...props }: React.ComponentProps<"div">) {
@@ -103,7 +103,7 @@ function DiffTitle({ className, ref, children, ...props }: React.ComponentProps<
   )
 }
 
-const DiffActions = part("div", "diff-actions", "ms-auto flex shrink-0 items-center")
+const DiffActions = part("div", "pk-diff-actions", "ms-auto flex shrink-0 items-center")
 
 /** Lines added and removed: `+12 −3`. Inside `Diff` it counts its diff; outside, pass the counts. */
 function DiffStat({

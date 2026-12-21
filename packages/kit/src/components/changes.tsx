@@ -17,15 +17,15 @@ import { part } from "../lib/part"
  * counted, then one row per file. Past `foldAt` rows (on `ChangesList`) the list folds behind a
  * "Show 4 more" row.
  */
-const Changes = part("div", "changes", "flex w-full min-w-0 flex-col overflow-hidden")
+const Changes = part("div", "pk-changes", "flex w-full min-w-0 flex-col overflow-hidden")
 
-const ChangesHeader = part("div", "changes-header", "flex min-w-0 items-center")
+const ChangesHeader = part("div", "pk-changes-header", "flex min-w-0 items-center")
 
 /** What the rows are, counted ("3 files changed"). */
-const ChangesTitle = part("div", "changes-title", "min-w-0 flex-1 truncate")
+const ChangesTitle = part("div", "pk-changes-title", "min-w-0 flex-1 truncate")
 
 /** A text action at the header's end ("Review", "Undo all"). */
-const ChangesAction = part("div", "changes-action", "flex shrink-0 items-center")
+const ChangesAction = part("div", "pk-changes-action", "flex shrink-0 items-center")
 
 /** The rows. With `foldAt`, rows past it hide behind a toggle row. */
 function ChangesList({

@@ -59,7 +59,7 @@ function HtmlPreview({
   )
 }
 
-const HtmlPreviewHeader = part("div", "html-preview-header", "flex min-w-0 shrink-0 items-center")
+const HtmlPreviewHeader = part("div", "pk-html-preview-header", "flex min-w-0 shrink-0 items-center")
 
 function HtmlPreviewTitle({ className, ref, children, ...props }: React.ComponentProps<"div">) {
   const path = usePathTitle(children)
@@ -77,7 +77,7 @@ function HtmlPreviewTitle({ className, ref, children, ...props }: React.Componen
   )
 }
 
-const HtmlPreviewActions = part("div", "html-preview-actions", "ms-auto flex shrink-0 items-center")
+const HtmlPreviewActions = part("div", "pk-html-preview-actions", "ms-auto flex shrink-0 items-center")
 
 /** Preview and Source, as a two-item ToggleGroup. */
 function HtmlPreviewToggle({ className, ...props }: Omit<React.ComponentProps<typeof ToggleGroup>, "value" | "onValueChange">) {

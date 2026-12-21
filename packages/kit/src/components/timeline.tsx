@@ -12,9 +12,9 @@ import { part } from "../lib/part"
  * Events in order, each on a rail: what happened in a session, a release's history, a day's
  * agenda. An ordered list; each `TimelineItem` is one event.
  */
-const Timeline = part("ol", "timeline", "flex flex-col")
+const Timeline = part("ol", "pk-timeline", "flex flex-col")
 
-const TimelineItem = part("li", "timeline-item", "group/timeline-item relative grid grid-cols-[auto_minmax(0,1fr)]")
+const TimelineItem = part("li", "pk-timeline-item", "group/timeline-item relative grid grid-cols-[auto_minmax(0,1fr)]")
 
 /**
  * The event's mark on the rail: a dot by default, or an icon (or an avatar) as its child. The rail
@@ -31,16 +31,16 @@ function TimelineIndicator({ className, ...props }: React.ComponentProps<"div">)
   )
 }
 
-const TimelineContent = part("div", "timeline-content", "flex min-w-0 flex-col")
+const TimelineContent = part("div", "pk-timeline-content", "flex min-w-0 flex-col")
 
 /** A row for the title and its time: the time sits at the end and wraps under a long title. */
-const TimelineHeader = part("div", "timeline-header", "flex min-w-0 flex-wrap items-baseline justify-between")
+const TimelineHeader = part("div", "pk-timeline-header", "flex min-w-0 flex-wrap items-baseline justify-between")
 
-const TimelineTitle = part("div", "timeline-title", "min-w-0 wrap-break-word")
+const TimelineTitle = part("div", "pk-timeline-title", "min-w-0 wrap-break-word")
 
-const TimelineTime = part("time", "timeline-time", "shrink-0")
+const TimelineTime = part("time", "pk-timeline-time", "shrink-0")
 
-const TimelineDescription = part("div", "timeline-description", "wrap-break-word")
+const TimelineDescription = part("div", "pk-timeline-description", "wrap-break-word")
 
 /* MARK: Timeline lanes: spans on a time axis */
 
@@ -101,7 +101,7 @@ function TimelineLaneLabel({ className, children, title, ref, ...props }: React.
 }
 
 /** The lane's track, where its bars sit. With no label before it, it is an axis for `TimelineTick`s. */
-const TimelineLaneTrack = part("div", "timeline-lane-track", "relative min-w-(--timeline-width,0px) flex-1 self-stretch transition-none")
+const TimelineLaneTrack = part("div", "pk-timeline-lane-track", "relative min-w-(--timeline-width,0px) flex-1 self-stretch transition-none")
 
 const timelineBarVariants = cva("pk-timeline-bar absolute inset-y-0 min-w-0.5", {
   variants: {
