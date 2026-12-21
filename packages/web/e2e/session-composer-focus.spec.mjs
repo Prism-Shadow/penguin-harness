@@ -75,6 +75,8 @@ test("entering a Session from the home composer, from the sidebar and back hands
   const home = page.locator(COMPOSER);
   await expect(home).toBeFocused();
   await page.keyboard.type("slow text test");
+  // Send stays disabled for a moment after the home composer takes focus; Enter before then is lost.
+  await expect(page.locator('[data-pane] .pk-prompt-input-submit')).toBeEnabled();
   await page.keyboard.press("Enter");
   await page.waitForURL(/\/chat\/session-/);
   const first = page.url().split("/chat/")[1];
@@ -85,9 +87,10 @@ test("entering a Session from the home composer, from the sidebar and back hands
   // above it and the keyboard stays.
   await page.keyboard.type("steer note");
   await expect(composer).toHaveValue("steer note");
+  await expect(page.locator('[data-pane] .pk-prompt-input-submit')).toBeEnabled();
   await page.keyboard.press("Enter");
   await expect(
-    page.getByRole("list", { name: "排队中的插话" }).getByText("steer note"),
+    page.getByRole("list", { name: "排队中的引导" }).getByText("steer note"),
   ).toBeVisible();
   await expect(composer).toBeFocused();
   await expect(page.getByText(/chunk-40/)).toBeVisible({ timeout: 20_000 });

@@ -3,8 +3,9 @@
  * again when they come back (chat-input.tsx, transcript-away.ts, the kit's PromptInputStack).
  *
  * - Given a conversation just sent from (the composer holds the keyboard), when the reader wheels
- *   up into history, the composer folds to the bar and keeps the keyboard; the first key typed
- *   opens it, and deleting that text again leaves it open.
+ *   up into history, the composer folds to the bar and keeps the keyboard; Escape, Shift and ⌘F
+ *   leave it folded, the first character typed opens it, and deleting that text again leaves it
+ *   open.
  * - Given the folded bar, when the reader presses "jump to latest", the composer opens with
  *   motion (its card and its line animate).
  * - Given a fold in flight, when the reader turns back to the end, the stack turns around from
@@ -63,6 +64,9 @@ async function longConversation(page) {
   await page.goto("/chat/new");
   await expect(page.locator(TEXT)).toBeFocused();
   await page.keyboard.type("scroll bounce test");
+  // Send stays disabled for a moment after the home composer takes focus (its model and Agent
+  // settle); Enter before then sends nothing.
+  await expect(page.locator(`${PANE} .pk-prompt-input-submit`)).toBeEnabled();
   await page.keyboard.press("Enter");
   await page.waitForURL(/\/chat\/session-/);
   // The reply streams for some seconds; wait for its last paragraphs and the end of the run.
@@ -117,6 +121,18 @@ test("scrolling up folds the focused, empty composer; a key opens it and keeps i
   // The bar keeps the keyboard: nothing has to be clicked to type.
   await expect(page.locator(TEXT)).toBeFocused();
   await expect(page.locator(`${PANE} [data-slot="prompt-input-pills"]`)).toHaveCount(0);
+
+  // Keys that type nothing leave it folded: Escape, a modifier, ⌘F (and the find bar closing,
+  // which hands the focus back).
+  for (const key of ["Escape", "Shift", "Meta+f"]) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(300);
+    expect(await folded(page), key).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await page.locator(TEXT).focus();
+  await page.waitForTimeout(300);
+  expect(await folded(page)).toBe(true);
 
   await page.keyboard.type("x");
   await expect.poll(() => folded(page)).toBe(false);
