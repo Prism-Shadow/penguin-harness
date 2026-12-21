@@ -77,9 +77,11 @@ const MINI_PX = 24;
 
 /**
  * The columns of the cards inside a folder's panel (an arranged folder's, the remote machines'):
- * `--cols` of them, at most 9rem each, giving way on a phone; the panel takes its width from them.
+ * `--cols` of them, at most 9rem each, and `--cols-sm` (two) on a phone, where three would squeeze a name onto
+ * the card's edge; the panel takes its width from them.
  */
-export const PANEL_COLUMNS = "grid-cols-[repeat(var(--cols,3),minmax(0,--spacing(36)))]";
+export const PANEL_COLUMNS =
+  "grid-cols-[repeat(var(--cols,3),minmax(0,--spacing(36)))] max-sm:grid-cols-[repeat(var(--cols-sm,2),minmax(0,--spacing(36)))]";
 
 /** What a drop over this card would do, for its mark. */
 export type TileMark = Side | "into" | null;

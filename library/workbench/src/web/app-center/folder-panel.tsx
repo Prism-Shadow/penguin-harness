@@ -61,7 +61,12 @@ export function FolderPanel({
       // Fixed-width columns, as many as the apps up to three: the popover (w-auto) takes its width
       // from them and stays centred on the folder card.
       className={PANEL_COLUMNS}
-      style={{ "--cols": Math.max(1, Math.min(folder.apps.length, 3)) } as CSSProperties}
+      style={
+        {
+          "--cols": Math.max(1, Math.min(folder.apps.length, 3)),
+          "--cols-sm": Math.max(1, Math.min(folder.apps.length, 2)),
+        } as CSSProperties
+      }
       onDragOver={(event) => event.stopPropagation()}
       onDrop={(event) => event.stopPropagation()}
     >
