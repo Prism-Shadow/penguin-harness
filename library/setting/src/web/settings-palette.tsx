@@ -20,10 +20,13 @@ import { PageIconMark } from "./settings-kit";
 function useSettingsRows(
   text: string,
   onItsTab: boolean,
+  ready: boolean,
 ): { items: readonly PaletteItem[]; available: true } {
   const model = useSettingsModel();
   const navigate = useNavigate();
   return useMemo(() => {
+    // Before the panel's first frame is up: nothing searched, only that there are settings.
+    if (!ready) return { items: [], available: true };
     if (text === "") {
       if (!onItsTab) return { items: [], available: true };
       return {
@@ -49,7 +52,7 @@ function useSettingsRows(
         }),
       ),
     };
-  }, [model, navigate, text, onItsTab]);
+  }, [model, navigate, text, onItsTab, ready]);
 }
 
 export const SETTINGS_PALETTE_SOURCE: PaletteSource = {
@@ -59,7 +62,7 @@ export const SETTINGS_PALETTE_SOURCE: PaletteSource = {
   // The Settings model and its index; they join after the panel's first frame.
   defer: true,
   heading: () => S.commandPalette.headings.settings,
-  use: (query) => useSettingsRows(query.text, query.tab === "settings"),
+  use: (query) => useSettingsRows(query.text, query.tab === "settings", query.ready),
 };
 
 /** Adds the Settings rows to the palette; returns the way to take them out. */

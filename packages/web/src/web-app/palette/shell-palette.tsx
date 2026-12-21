@@ -237,6 +237,16 @@ function rowDetail(s: SessionInfo, agentName: (id: string) => string): string {
   return isTempWorkspace(s.workspace) ? agent : `${agent} ${workspaceLabel(s.workspace)}`;
 }
 
+/** The most entries the sessions batch takes (MAX_BATCH_REQUESTS in the server's route). */
+export const BATCH_MAX = 256;
+
+/** `list` in runs of at most `size`. */
+export function chunks<T>(list: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
 /** How many conversations a server search asks each Agent for. */
 const SEARCH_PER_AGENT = 8;
 
@@ -301,21 +311,25 @@ function useConversations(query: PaletteQuery, actions: ShellActions) {
       : null,
     async (signal) => {
       const answers = await Promise.allSettled(
-        asks.map(async (ask) => {
-          const res = await api.batchSessions(
-            ask.projectId,
-            ask.agentIds.map((agentId) => ({
-              agentId,
-              limit: text === "" ? OTHER_RECENT_PER_AGENT : SEARCH_PER_AGENT,
-              order: "activity",
-              category: "active",
-              ...(text !== "" ? { search: text } : {}),
-            })),
-            null,
-            signal,
-          );
-          return res.results.flatMap((r) => (r.ok ? r.sessions : []));
-        }),
+        // One request a Project, or one per BATCH_MAX Agents for a Project with more: the
+        // server refuses a longer batch whole.
+        asks.flatMap((ask) =>
+          chunks(ask.agentIds, BATCH_MAX).map(async (agentIds) => {
+            const res = await api.batchSessions(
+              ask.projectId,
+              agentIds.map((agentId) => ({
+                agentId,
+                limit: text === "" ? OTHER_RECENT_PER_AGENT : SEARCH_PER_AGENT,
+                order: "activity",
+                category: "active",
+                ...(text !== "" ? { search: text } : {}),
+              })),
+              null,
+              signal,
+            );
+            return res.results.flatMap((r) => (r.ok ? r.sessions : []));
+          }),
+        ),
       );
       return answers.flatMap((a) => (a.status === "fulfilled" ? a.value : []));
     },
@@ -402,9 +416,12 @@ function useAgents(query: PaletteQuery, actions: ShellActions) {
   const place = query.place;
   const text = query.text;
   const others = useOtherProjects(place);
+  const ready = query.ready;
   return useMemo(() => {
     if (!inPlace(place, null)) return { items: [] };
     const mine = inPlaceProject(place, projectId) ? agents.filter(isConversationAgent) : [];
+    // Before the panel's first frame is up: no avatars drawn, only whether there are Agents.
+    if (!ready) return { items: [], available: mine.length > 0 || others.length > 0 };
     // Recents: the Agents of the latest conversations first, then the rest in the list's order.
     const order = new Map<string, number>();
     for (const s of sessions) if (!order.has(s.agentId)) order.set(s.agentId, order.size);
@@ -426,7 +443,7 @@ function useAgents(query: PaletteQuery, actions: ShellActions) {
         text,
       ),
     };
-  }, [agents, sessions, projectId, place, text, actions, others]);
+  }, [agents, sessions, projectId, place, text, actions, others, ready]);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -503,7 +520,7 @@ function useFiles(query: PaletteQuery, actions: ShellActions) {
   const searched = folders.slice(0, FILE_FOLDERS);
   // A name search walks a folder on disk: it waits for two characters, so one letter walks nothing.
   const key =
-    projectId !== null && text.length >= 2 && searched.length > 0
+    query.ready && projectId !== null && text.length >= 2 && searched.length > 0
       ? `${projectId}\n${searched.map((f) => `${f.machineId ?? ""}:${f.path}`).join("\n")}\n${text}`
       : null;
   const fetched = usePaletteFetch(key, async (signal) => {

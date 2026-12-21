@@ -43,6 +43,11 @@ export interface PaletteQuery {
   text: string;
   tab: PaletteTab;
   place: PalettePlace;
+  /**
+   * The panel's first frame is up. A deferred source does nothing heavy before it (no request, no
+   * avatars): its rows are not shown until then, though it may say it is `available`.
+   */
+  ready: boolean;
 }
 
 /** A second thing an item can do (⌘Enter): an Agent's page beside a new chat with it. */
@@ -94,8 +99,8 @@ export interface PaletteSource {
   order: number;
   heading: () => string;
   /**
-   * The source joins after the panel's first frame: it reads a server, a heavy model or draws
-   * costly marks. The field and the sources that answer from memory paint first.
+   * The source answers after the panel's first frame (`query.ready`): it reads a server, a heavy
+   * model or draws costly marks. The field and the sources that answer from memory paint first.
    */
   defer?: boolean;
   use: (query: PaletteQuery) => PaletteSourceResult;

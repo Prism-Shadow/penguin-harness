@@ -79,6 +79,8 @@ const FIRST_FRAME_ROWS = 2;
 /** How long typing pauses before the new count is announced. */
 const ANNOUNCE_DELAY_MS = 600;
 
+const NO_ITEMS: readonly PaletteItem[] = [];
+
 /** One key per source object: re-registering an id with another hook remounts the results. */
 const sourceKeys = new WeakMap<PaletteSource, number>();
 let nextSourceKey = 0;
@@ -231,12 +233,8 @@ function PalettePanel({
     return () => observer.disconnect();
   }, []);
 
-  const query: PaletteQuery = useMemo(
-    () => ({ text: text.trim(), tab, place }),
-    [text, tab, place],
-  );
   // The panel paints with the sources that answer from memory; the heavier ones (a server read,
-  // an App Center list, the Settings model, Agent avatars) join once that first frame is up, so
+  // an App Center list, the Settings model, Agent avatars) answer once that first frame is up, so
   // the field and its first rows land in the frame the key was pressed in.
   const [settled, setSettled] = useState(false);
   useEffect(() => {
@@ -249,12 +247,15 @@ function PalettePanel({
       if (timer !== undefined) clearTimeout(timer);
     };
   }, []);
+  // Every source of the tab runs from the first frame, so the set (and the results' key) never
+  // changes as the panel settles; a deferred one stays idle (`ready` false) until then.
+  const query: PaletteQuery = useMemo(
+    () => ({ text: text.trim(), tab, place, ready: settled }),
+    [text, tab, place, settled],
+  );
   const active = useMemo(
-    () =>
-      sources
-        .filter((s) => (tab === "all" || s.tab === tab) && (settled || s.defer !== true))
-        .sort((a, b) => a.order - b.order),
-    [sources, tab, settled],
+    () => sources.filter((s) => tab === "all" || s.tab === tab).sort((a, b) => a.order - b.order),
+    [sources, tab],
   );
 
   // Asked to open while open (the sidebar's Search row again): the caret goes back in the field.
@@ -420,9 +421,14 @@ function PaletteResults({
   const answers: Record<string, PaletteSourceResult> = {};
   for (const source of active) {
     // A hook, called once per source in a fixed order: the key above remounts this component
-    // whenever the set of sources changes.
+    // whenever the set of sources changes (a tab switch). A deferred source shows no rows before
+    // the panel is ready, whatever it answers; it may still say it has things to find.
     const answer = source.use;
-    const result = answer(query);
+    const answered = answer(query);
+    const result =
+      source.defer === true && !query.ready
+        ? { items: NO_ITEMS, ...(answered.available === true ? { available: true } : {}) }
+        : answered;
     answers[source.id] = result;
     seen.answered.add(source.id);
     if (result.items.length > 0 || result.available === true) seen.withData.add(source.id);

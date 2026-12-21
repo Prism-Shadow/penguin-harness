@@ -33,13 +33,19 @@ import { useAppCenter } from "./use-app-center";
 const opensInWindow = (shortcut: LocatedShortcut) =>
   shortcut.system === undefined || shortcut.system.frame !== undefined;
 
-function useApps(text: string, place: PalettePlace): { items: readonly PaletteItem[] } {
+function useApps(
+  text: string,
+  place: PalettePlace,
+  ready: boolean,
+): { items: readonly PaletteItem[]; available?: boolean } {
   const { user } = useAuth();
   const { currentProject, agents } = useProject();
   const { locale } = useLocale();
   const projectId = currentProject?.projectId ?? null;
   const agentIds = agents.map((agent) => agent.agentId).join("\n");
-  const { local } = useAppCenter(projectId, agentIds, false, false);
+  // Before the panel's first frame is up the App Center is not asked: the system apps say there
+  // are apps to find.
+  const { local } = useAppCenter(ready ? projectId : null, agentIds, false, false);
   const systemApps = useSystemApps();
   const { recent, record } = useRecentApps(user?.userId ?? null, projectId);
   const restore = useRestoreApp();
@@ -49,6 +55,7 @@ function useApps(text: string, place: PalettePlace): { items: readonly PaletteIt
     inPlaceProject(place, projectId) && (place.machine === "all" || place.machine === null);
   return useMemo(() => {
     if (!inside) return { items: [] };
+    if (!ready) return { items: [], available: true };
     const shortcuts = [...systemShortcutsOf(systemApps, projectId), ...(local ?? [])].filter(
       (shortcut) => !shortcut.unavailable && shortcut.build !== "failed",
     );
@@ -80,7 +87,19 @@ function useApps(text: string, place: PalettePlace): { items: readonly PaletteIt
       };
     });
     return { items: matchItems(items, text) };
-  }, [inside, systemApps, projectId, local, recent, text, locale, record, restore, navigate]);
+  }, [
+    ready,
+    inside,
+    systemApps,
+    projectId,
+    local,
+    recent,
+    text,
+    locale,
+    record,
+    restore,
+    navigate,
+  ]);
 }
 
 export const APPS_PALETTE_SOURCE: PaletteSource = {
@@ -90,7 +109,7 @@ export const APPS_PALETTE_SOURCE: PaletteSource = {
   // An App Center read and its tiles; they join after the panel's first frame.
   defer: true,
   heading: () => S.commandPalette.headings.apps,
-  use: (query) => useApps(query.text, query.place),
+  use: (query) => useApps(query.text, query.place, query.ready),
 };
 
 /** Adds the apps to the palette; returns the way to take them out. */
