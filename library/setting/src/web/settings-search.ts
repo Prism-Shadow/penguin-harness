@@ -1,0 +1,271 @@
+/**
+ * Settings search: one row per setting, in both languages, so a Chinese query finds it in the
+ * English interface and the reverse. A row is found by its name in either dictionary, by its
+ * synonyms (the words someone would type instead: "dark mode", "镜像", "hotkey"), and by the
+ * pinyin initials of its Chinese name ("zt" finds 主题). A result is a place: the category, a
+ * sub-page and the row's anchor, which the page scrolls to and lights.
+ *
+ * Project, Agent, Model and Machine settings live on their own screens; they are rows here too, and
+ * choosing one opens that screen rather than a Settings page.
+ *
+ * The index holds only what this viewer may open: a row of a category they do not have, or one
+ * whose own rule says no (the password where none can be changed), is never matched.
+ */
+import {
+  S,
+  isDesktopShellWindow,
+  offersChangePassword,
+  settingsPath,
+  type SettingsCategoryKey,
+  type SettingsViewer,
+  type Strings,
+} from "@prismshadow/penguin-web/internal";
+import { en, zh } from "@prismshadow/penguin-web/internal";
+
+/** Who is searching: the viewer and the categories they have. */
+export interface SearchContext {
+  viewer: SettingsViewer;
+  categories: readonly SettingsCategoryKey[];
+}
+
+export interface SearchRow {
+  /** Unique; the anchor too, unless `anchor` says otherwise. */
+  id: string;
+  category: SettingsCategoryKey;
+  anchor?: string;
+  sub?: readonly string[];
+  /** The row's name in a dictionary. */
+  label: (d: Strings) => string;
+  /** Other words for it, in either language. */
+  also?: readonly string[];
+  /** The row's own rule, beyond its category's. */
+  when?: (c: SearchContext) => boolean;
+  /** A screen outside Settings: its address. The row opens it instead. */
+  outside?: string;
+}
+
+const admin = (c: SearchContext) => c.viewer.isAdmin;
+
+/** The shortcut commands, one row each on the Keyboard page. */
+const COMMANDS = [
+  "palette.toggle",
+  "sessions.search",
+  "chat.new",
+  "find.open",
+  "find.all",
+  "sidebar.toggle",
+  "dock.toggleRight",
+  "dock.toggleBottom",
+  "terminal.toggle",
+  "terminal.new",
+  "terminal.close",
+  "editor.save",
+  "settings.open",
+] as const;
+
+/** Every category, as a result that opens its page. */
+const CATEGORY_ROWS: readonly SearchRow[] = (
+  [
+    "account",
+    "usage",
+    "conversations",
+    "general",
+    "appearance",
+    "notifications",
+    "keyboard",
+    "device",
+    "users",
+    "sandbox",
+    "network",
+    "backup",
+    "plugins",
+    "developer",
+    "about",
+  ] as const
+).map((category) => ({
+  id: `category-${category}`,
+  category,
+  label: (d: Strings) => d.settingsPage.categories[category].title,
+}));
+
+export const SEARCH_ROWS: readonly SearchRow[] = [
+  ...CATEGORY_ROWS,
+  // Account
+  { id: "avatar", category: "account", label: (d) => d.profile.avatar, also: ["头像", "picture", "photo"] },
+  { id: "nickname", category: "account", label: (d) => d.profile.displayName, also: ["名字", "name", "display name"] },
+  {
+    id: "password",
+    category: "account",
+    label: (d) => d.account.password,
+    also: ["登录", "login", "sign in"],
+    when: (c) => offersChangePassword(c.viewer),
+  },
+  {
+    id: "logout",
+    category: "account",
+    label: (d) => d.auth.logout,
+    also: ["退出", "sign out", "log out"],
+    when: (c) => !isDesktopShellWindow(c.viewer),
+  },
+  // Usage & costs
+  { id: "currency", category: "usage", label: (d) => d.models.currency, also: ["货币", "人民币", "美元", "CNY", "USD", "price"] },
+  { id: "cost-center", category: "usage", label: (d) => d.nav.usage, also: ["用量", "花费", "usage", "spend", "tokens"] },
+  // Conversations & storage
+  { id: "archived", category: "conversations", label: (d) => d.settings.archivedTitle, also: ["归档", "历史", "archive", "history"] },
+  { id: "storage", category: "conversations", label: (d) => d.settingsPage.categories.conversations.title, also: ["存储", "磁盘", "空间", "清理", "disk", "space", "cleanup"] },
+  { id: "import-trace", category: "conversations", label: (d) => d.settings.importTrace, also: ["trace", "导入", "import"] },
+  // General
+  { id: "language", category: "general", label: (d) => d.settings.language, also: ["中文", "English", "语言", "language", "locale"] },
+  { id: "activity-display", category: "general", label: (d) => d.settings.activityDisplayMode, also: ["思考", "reasoning", "thinking"] },
+  { id: "tool-aliases", category: "general", label: (d) => d.settings.toolAliases, also: ["工具", "tools"] },
+  { id: "launcher", category: "general", label: (d) => d.settings.launcher, also: ["悬浮球", "launcher", "floating"] },
+  { id: "company-mode", category: "general", label: (d) => d.settings.companyModePersonal, also: ["公司", "组织", "company", "organization"] },
+  // Appearance
+  { id: "theme", category: "appearance", label: (d) => d.settings.theme, also: ["主题", "皮肤", "theme", "skin"] },
+  { id: "color-mode", category: "appearance", label: (d) => d.settings.colorMode, also: ["深色", "暗色", "夜间", "浅色", "dark mode", "light mode", "night"] },
+  { id: "accent", category: "appearance", label: (d) => d.settings.accent, also: ["颜色", "color", "colour"] },
+  { id: "background", category: "appearance", label: (d) => d.settings.background.title, also: ["壁纸", "wallpaper", "image"] },
+  { id: "text-size", category: "appearance", label: (d) => d.settings.fontSize, also: ["字号", "大小", "text size", "zoom"] },
+  { id: "fonts", category: "appearance", label: (d) => d.settings.fonts, also: ["字体", "font", "typeface"] },
+  { id: "terminal-theme", category: "appearance", label: (d) => d.settings.terminalTheme, also: ["终端", "terminal"] },
+  { id: "theme-packs", category: "appearance", label: (d) => d.settings.themePacks.title, also: ["主题包", "theme pack"] },
+  // Notifications
+  { id: "notifications", category: "notifications", label: (d) => d.settings.notifications, also: ["提醒", "弹窗", "通知", "alert", "notify"] },
+  // Keyboard
+  ...COMMANDS.map(
+    (id): SearchRow => ({
+      id: `shortcut-${id}`,
+      category: "keyboard",
+      label: (d) => d.shortcuts.commands[id],
+      also: ["快捷键", "hotkey", "keybinding", "shortcut"],
+    }),
+  ),
+  // This device
+  { id: "tray-icon", category: "device", label: (d) => d.settings.trayIcon, also: ["托盘", "菜单栏", "tray", "menu bar"] },
+  { id: "cli", category: "device", label: (d) => d.settingsPage.cli, also: ["penguin", "命令行", "command line", "terminal"] },
+  // Users & organization
+  { id: "users", category: "users", label: (d) => d.admin.users, also: ["用户", "账号", "成员", "users", "accounts", "members"], when: admin },
+  { id: "company", category: "users", label: (d) => d.settings.companyModeServer, also: ["公司", "组织", "company"], when: admin },
+  // Agent sandbox
+  { id: "sandbox", category: "sandbox", label: (d) => d.settings.sandboxTitle, also: ["沙箱", "隔离", "sandbox", "bwrap", "seatbelt", "wsl", "dsh"], when: admin },
+  // Network & limits
+  { id: "proxy", category: "network", label: (d) => d.settings.proxyAddress, also: ["代理", "proxy", "http_proxy", "网络"], when: admin },
+  { id: "proxy-app", category: "network", label: (d) => d.settings.proxyForApp, also: ["代理", "proxy"], when: admin },
+  { id: "proxy-agent", category: "network", label: (d) => d.settings.proxyForAgent, also: ["代理", "proxy"], when: admin },
+  { id: "proxy-probe", category: "network", label: (d) => d.settings.proxyProbe, also: ["测速", "连通", "latency", "ping"], when: admin },
+  { id: "uploads", category: "network", label: (d) => d.settings.uploadLimitsTitle, also: ["附件", "上传", "attachment", "upload", "MB"], when: admin },
+  { id: "limits", category: "network", label: (d) => d.settings.resourceLimits.title, also: ["终端", "浏览器", "terminal", "browser", "limit"], when: admin },
+  // Backup & move
+  { id: "backup", category: "backup", label: (d) => d.settingsPage.categories.backup.title, also: ["备份", "恢复", "迁移", "导出", "export", "restore", "migrate"], when: admin },
+  // Plugins
+  { id: "plugin-sources", category: "plugins", sub: ["sources"], label: (d) => d.settings.pluginsTitle, also: ["npm", "registry", "镜像", "mirror", "源"], when: admin },
+  { id: "module-requests", category: "plugins", sub: ["requests"], label: (d) => d.settings.moduleRequests.title, also: ["请求", "批准", "approve", "requests"], when: admin },
+  // Developer
+  { id: "agent-api", category: "developer", label: (d) => d.settings.agentApiToggle, also: ["API", "API key", "密钥", "token", "接口"], when: admin },
+  // About
+  { id: "version", category: "about", label: (d) => d.appInfo.current, also: ["版本", "version"] },
+  { id: "updates", category: "about", label: (d) => d.settingsPage.updates, also: ["更新", "升级", "update", "upgrade"] },
+  { id: "licenses", category: "about", label: (d) => d.appInfo.credits, also: ["许可", "版权", "license", "credits"] },
+  // Elsewhere: their own screens.
+  { id: "project-settings", category: "general", label: (d) => d.project.settingsTitle, also: ["项目", "project", "成员", "默认模型", "安全策略"], outside: "?projectSettings=general" },
+  { id: "agent-settings", category: "general", label: (d) => d.nav.agents, also: ["Agent 设置", "系统提示词", "prompt", "tools", "MCP", "memory"], outside: "/agents" },
+  { id: "models", category: "general", label: (d) => d.models.title, also: ["模型", "model", "provider", "API key", "密钥"], outside: "/models" },
+  { id: "machines", category: "general", label: (d) => d.machines.pageTitle, also: ["机器", "machine", "ssh", "server"], outside: "/machines", when: admin },
+];
+
+// ---------------------------------------------------------------------------------------------
+// Matching
+
+/** The letters each pinyin initial starts at, in the pinyin collation's order (no i, u, v). */
+const PINYIN_BOUNDS = "阿八嚓哒妸发旮哈讥咔垃妈拏噢妑七呥仨他屲夕丫帀";
+const PINYIN_LETTERS = "abcdefghjklmnopqrstwxyz";
+let collator: Intl.Collator | null = null;
+
+/** A Han character's pinyin initial ("主" → "z"); any other character lower-cased, unchanged. */
+export function pinyinInitial(ch: string): string {
+  if (!/[一-鿿]/.test(ch)) return ch.toLowerCase();
+  collator ??= new Intl.Collator("zh-Hans-CN-u-co-pinyin");
+  for (let i = PINYIN_BOUNDS.length - 1; i >= 0; i--) {
+    if (collator.compare(ch, PINYIN_BOUNDS[i]!) >= 0) return PINYIN_LETTERS[i]!;
+  }
+  return ch;
+}
+
+/** The initials of a Chinese name's Han characters: "公司模式" → "gsms". */
+export function pinyinInitials(text: string): string {
+  return [...text]
+    .filter((ch) => /[一-鿿]/.test(ch))
+    .map(pinyinInitial)
+    .join("");
+}
+
+const fold = (text: string) => text.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+
+export interface SearchResult {
+  row: SearchRow;
+  /** The row's name in the interface's language. */
+  label: string;
+  /** Its category's name, or "opens its own page" for a screen outside Settings. */
+  where: string;
+  /** The address choosing it opens. */
+  to: string;
+}
+
+/** How well `query` names a row; 0 for not at all. */
+function scoreOf(row: SearchRow, query: string): number {
+  const names = [row.label(zh), row.label(en)].map(fold);
+  if (names.some((n) => n === query)) return 100;
+  if (names.some((n) => n.startsWith(query))) return 80;
+  if (names.some((n) => n.includes(query))) return 60;
+  if ((row.also ?? []).some((w) => fold(w).includes(query))) return 40;
+  if (/^[a-z]+$/.test(query) && pinyinInitials(row.label(zh)).startsWith(query)) return 30;
+  const zhCategory = zh.settingsPage.categories[row.category].title;
+  const enCategory = en.settingsPage.categories[row.category].title;
+  if (row.outside === undefined && [zhCategory, enCategory].map(fold).some((n) => n.includes(query)))
+    return 10;
+  return 0;
+}
+
+/**
+ * The rows `query` names that this viewer may open, best first (a row's order in the index breaks
+ * ties, so a category's rows stay together). An empty query names none.
+ */
+export function searchSettings(
+  query: string,
+  context: SearchContext,
+  rows: readonly SearchRow[] = SEARCH_ROWS,
+  /** Where a screen outside Settings is opened from: the page Settings was opened on. */
+  returnPath = "/",
+): SearchResult[] {
+  const q = fold(query);
+  if (q === "") return [];
+  return rows
+    .map((row, index) => ({ row, index, score: scoreOf(row, q) }))
+    .filter(
+      ({ row, score }) =>
+        score > 0 &&
+        (row.outside !== undefined || context.categories.includes(row.category)) &&
+        (row.when?.(context) ?? true),
+    )
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map(({ row }) => ({
+      row,
+      label: row.label(S),
+      where:
+        row.outside !== undefined
+          ? S.settingsPage.opensElsewhere
+          : S.settingsPage.categories[row.category].title,
+      to:
+        row.outside === undefined
+          ? settingsPath({
+              category: row.category,
+              ...(row.sub !== undefined ? { sub: row.sub } : {}),
+              ...(row.sub === undefined && !row.id.startsWith("category-")
+                ? { anchor: row.anchor ?? row.id }
+                : {}),
+            })
+          : row.outside.startsWith("?")
+            ? `${returnPath.split(/[?#]/)[0]}${row.outside}`
+            : row.outside,
+    }));
+}

@@ -202,6 +202,7 @@
     "./web/settings-pages": "./src/web/settings-pages.tsx",
     "./web/settings-route": "./src/web/settings-route.tsx",
     "./web/settings-runtime": "./src/web/settings-runtime.tsx",
+    "./web/settings-search": "./src/web/settings-search.ts",
     "./web/settings-sidebar": "./src/web/settings-sidebar.tsx",
     "./web/shortcut-runtime": "./src/web/shortcut-runtime.tsx",
     "./web/shortcuts-section": "./src/web/shortcuts-section.tsx",

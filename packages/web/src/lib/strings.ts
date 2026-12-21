@@ -798,6 +798,10 @@ export const zh = {
     scopeYou: "只对你",
     scopeServer: "对本服务端的所有用户",
     scopeDevice: "只对这台设备",
+    /** This device: the `penguin` command. */
+    cli: "命令行工具",
+    /** About: the update flow's card. */
+    updates: "软件更新",
     categories: {
       account: {
         title: "账户",

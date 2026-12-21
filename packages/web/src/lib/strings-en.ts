@@ -677,6 +677,10 @@ export const en: Strings = {
     scopeYou: "Only you",
     scopeServer: "Everyone on this server",
     scopeDevice: "Only this device",
+    /** This device: the `penguin` command. */
+    cli: "Command-line tool",
+    /** About: the update flow's card. */
+    updates: "Software update",
     categories: {
       account: {
         title: "Account",

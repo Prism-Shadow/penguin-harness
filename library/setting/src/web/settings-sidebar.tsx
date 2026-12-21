@@ -7,7 +7,7 @@
  * Folded to the rail it keeps the same places as icons with their names as tooltips. On a phone
  * the column is the sheet's, closing as a row is followed.
  */
-import type { ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
   Avatar,
@@ -21,6 +21,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarTrigger,
+  SearchInput,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -38,6 +39,7 @@ import {
 import { PageIconMark } from "./settings-kit";
 import { useSettingsModel } from "./settings-model";
 import { settingsReturnPath } from "./settings-runtime";
+import { searchSettings } from "./settings-search";
 
 /** A category's name, in the interface's language. */
 export function categoryTitle(category: SettingsCategoryKey): string {
@@ -126,9 +128,83 @@ export function SettingsNavList({
   );
 }
 
+/**
+ * What the search field names: the matching rows, best first, each with the category it is in;
+ * choosing one opens its page at the row. Arrow down from the field moves into the list.
+ */
+function SearchResults({
+  query,
+  onNavigate,
+  listRef,
+}: {
+  query: string;
+  onNavigate?: () => void;
+  listRef: React.RefObject<HTMLUListElement | null>;
+}) {
+  const model = useSettingsModel();
+  const results = useMemo(
+    () =>
+      searchSettings(
+        query,
+        { viewer: model.viewer, categories: model.categories },
+        undefined,
+        settingsReturnPath(),
+      ),
+    [query, model],
+  );
+  if (results.length === 0) {
+    return (
+      <p role="status" className="px-2 py-3 text-sm text-muted-foreground break-keep">
+        {S.settingsPage.noResults(query.trim())}
+      </p>
+    );
+  }
+  return (
+    <nav aria-label={S.settingsPage.searchResults}>
+      <SidebarMenu
+        ref={listRef}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+          const links = [...(listRef.current?.querySelectorAll<HTMLElement>("a") ?? [])];
+          const at = links.indexOf(document.activeElement as HTMLElement);
+          const next = links[at + (event.key === "ArrowDown" ? 1 : -1)];
+          if (next !== undefined) {
+            event.preventDefault();
+            next.focus();
+          }
+        }}
+      >
+        {results.map((result) => (
+          <SidebarMenuItem key={result.row.id}>
+            <SidebarMenuButton
+              size="lg"
+              render={<Link to={result.to} onClick={onNavigate} />}
+            >
+              {result.row.outside === undefined ? (
+                <PageIconMark name={result.row.category} />
+              ) : (
+                <PageIconMark name="appWindow" />
+              )}
+              <span className="grid min-w-0 flex-1 leading-tight">
+                <span className="truncate">{result.label}</span>
+                <span className="truncate text-xs text-muted-foreground">{result.where}</span>
+              </span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        ))}
+      </SidebarMenu>
+    </nav>
+  );
+}
+
 export function SettingsSidebarColumn({ onNavigate, onCollapse }: SidebarColumnProps) {
   const current = useCurrentCategory();
   const leave = useLeaveSettings();
+  const navigate = useNavigate();
+  const model = useSettingsModel();
+  const [query, setQuery] = useState("");
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const searching = query.trim() !== "";
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col">
       <SidebarHeader className="gap-2">
@@ -148,15 +224,49 @@ export function SettingsSidebarColumn({ onNavigate, onCollapse }: SidebarColumnP
                 />
               }
             >
-              <ChevronLeftIcon aria-hidden />
+              <ChevronLeftIcon aria-hidden className="pk-rtl-flip" />
               {S.settingsPage.exit}
             </TooltipTrigger>
             <TooltipContent side="bottom">{S.settingsPage.exitHint}</TooltipContent>
           </Tooltip>
         </div>
+        <SearchInput
+          size="sm"
+          value={query}
+          onValueChange={setQuery}
+          placeholder={S.settingsPage.searchPlaceholder}
+          aria-label={S.settingsPage.searchLabel}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              listRef.current?.querySelector<HTMLElement>("a")?.focus();
+            } else if (event.key === "Enter" && searching) {
+              // Enter opens the best result.
+              const best = searchSettings(
+                query,
+                { viewer: model.viewer, categories: model.categories },
+                undefined,
+                settingsReturnPath(),
+              )[0];
+              if (best !== undefined) {
+                event.preventDefault();
+                void navigate(best.to);
+                onNavigate?.();
+              }
+            }
+          }}
+        />
       </SidebarHeader>
       <SidebarContent className="px-2 pb-3">
-        <SettingsNavList current={current} {...(onNavigate !== undefined ? { onNavigate } : {})} />
+        {searching ? (
+          <SearchResults
+            query={query}
+            listRef={listRef}
+            {...(onNavigate !== undefined ? { onNavigate } : {})}
+          />
+        ) : (
+          <SettingsNavList current={current} {...(onNavigate !== undefined ? { onNavigate } : {})} />
+        )}
       </SidebarContent>
     </div>
   );
