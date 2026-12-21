@@ -25,8 +25,9 @@ export function CategoryHero({
   children?: ReactNode;
 }) {
   const { key, pathname } = useLocation();
+  // pb-1: the title sits about 54px over the first section's heading, as in the reference.
   return (
-    <SettingsHero>
+    <SettingsHero className="pb-1">
       <SettingsHeroMedia>
         <PageIconHero name={category} entry={pageEntry(pathname, key)} />
       </SettingsHeroMedia>
@@ -49,7 +50,7 @@ export function SubPageHero({
   children?: ReactNode;
 }) {
   return (
-    <SettingsHero>
+    <SettingsHero className="pb-1">
       <SettingsHeroMedia>{media}</SettingsHeroMedia>
       <SettingsHeroTitle>{title}</SettingsHeroTitle>
       {description !== undefined && description !== null && (

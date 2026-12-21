@@ -232,7 +232,13 @@ function SettingsFrame({
 
   return (
     <SettingsNavigationProvider value={navigation}>
-      <div className="flex h-full min-h-0 flex-col" data-settings-page={category}>
+      {/* The pane leans 40% toward the recessed plane (surface), about 251 under 255 cards in
+          light, as the reference, so a card lifts off it by more than its ring; in dark the
+          recessed plane is darker still, so the cards stand further above it. */}
+      <div
+        className="flex h-full min-h-0 flex-col rounded-[inherit] bg-surface/40"
+        data-settings-page={category}
+      >
         {/* The page's top bar: back and forward through the history. In the desktop window the
             window's own top row has them (WindowNav), and this bar only drags the window. */}
         <div
@@ -255,7 +261,7 @@ function SettingsFrame({
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </div>
         ) : (
-          <PageFrame ref={root} contentClassName="max-w-3xl gap-10 pt-2 pb-10">
+          <PageFrame ref={root} contentClassName="max-w-3xl gap-6 pt-2 pb-10">
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </PageFrame>
         )}

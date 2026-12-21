@@ -447,7 +447,7 @@ export function PluginsSection({
       />
     ) : null;
 
-  const partClass = "flex flex-col gap-10";
+  const partClass = "flex flex-col gap-6";
   /** The host's plugin sources page, as opposed to the sandbox's or a plugin's own. */
   const sourcesPage = plugin === undefined && host === "sources";
 

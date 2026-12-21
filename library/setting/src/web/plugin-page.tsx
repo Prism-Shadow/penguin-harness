@@ -119,13 +119,19 @@ function PartHeading({
   level: "part" | "page";
 }) {
   const Heading = level === "part" ? "h2" : "h3";
+  // On the sections' own inset (InsetGroupLabel's 16px), so the two levels line up: a part (who it
+  // applies to) is a quieter line above its sections, a titled page inside it a section heading.
   return (
-    <div className="flex flex-col gap-1">
-      <Heading className={level === "part" ? "text-lg font-semibold" : "text-base font-semibold"}>
+    <div className="flex flex-col gap-1 px-4">
+      <Heading
+        className={
+          level === "part" ? "text-sm font-medium text-muted-foreground" : "text-base font-semibold"
+        }
+      >
         {title}
       </Heading>
       {info !== undefined && info !== null && (
-        <p className="text-sm text-pretty text-muted-foreground">{info}</p>
+        <p className="text-xs text-pretty text-muted-foreground">{info}</p>
       )}
     </div>
   );
@@ -146,7 +152,7 @@ function ContributedPart({
   return (
     <div data-settings-anchor={section.data.key}>
       {titled ? (
-        <section className="flex flex-col gap-6">
+        <section className="flex flex-col gap-3">
           <PartHeading title={section.code.label()} info={section.code.info?.()} level="page" />
           <Body openPage={openPage} />
         </section>
@@ -169,12 +175,12 @@ function Part({
   headed: boolean;
   children: ReactNode;
 }) {
-  // The settings pages' section gap (SettingsSection's gap-10) between what the part holds too.
-  if (!headed) return <div className="flex flex-col gap-10">{children}</div>;
+  // The settings pages' section gap (the Settings route's gap-6) between what the part holds too.
+  if (!headed) return <div className="flex flex-col gap-6">{children}</div>;
   return (
-    <section className="flex flex-col gap-6">
+    <section className="flex flex-col gap-3">
       <PartHeading title={title} info={info} level="part" />
-      <div className="flex flex-col gap-10">{children}</div>
+      <div className="flex flex-col gap-6">{children}</div>
     </section>
   );
 }
@@ -203,7 +209,7 @@ export function PluginPageBody({
     titled: boolean,
   ) => (!titled && sections.length === 1 ? sections[0]!.code.info?.() : undefined);
   return (
-    <div ref={root} className="flex flex-col gap-10">
+    <div ref={root} className="flex flex-col gap-6">
       {hasPersonal && (
         // Named by whom they apply to, not by the rail group beside them (Personal / Server).
         <Part
