@@ -147,7 +147,7 @@ function Confirmation({
  * A small line over the title naming the tool that asks ("Run command", "Push"). The title then
  * says what is being approved in the person's terms, not the tool's name a second time.
  */
-const ConfirmationCaption = part("div", "confirmation-caption", "min-w-0 wrap-break-word")
+const ConfirmationCaption = part("div", "pk-confirmation-caption", "min-w-0 wrap-break-word")
 
 /**
  * The question, with a shield mark while it waits: what is being approved ("Publish to npm"),
@@ -172,7 +172,7 @@ function ConfirmationTitle({ className, children, ...props }: React.ComponentPro
  * Why the call asks when the person's approval mode would not have (a project rule), or any
  * other line of context. Muted, under the title.
  */
-const ConfirmationDescription = part("p", "confirmation-description", "wrap-break-word")
+const ConfirmationDescription = part("p", "pk-confirmation-description", "wrap-break-word")
 
 /** Shown only while the call waits: the command or the payload to read before deciding. */
 function ConfirmationRequest({ className, ...props }: React.ComponentProps<"div">) {

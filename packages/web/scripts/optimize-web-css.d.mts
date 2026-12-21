@@ -57,3 +57,25 @@ export function hasVendorPseudo(selector: string): boolean;
 export function isMergeSafeSelector(selector: string): boolean;
 export function selectorSpecificity(selector: string): [number, number, number] | null;
 export function unescapeCssIdent(ident: string): string;
+
+/** What the dead-class scan reads from the bundle: exact tokens, slots and dynamic prefixes. */
+export interface ScannedBundleTokens {
+  exactTokens: Set<string>;
+  exactSlots: Set<string>;
+  pkPrefixes: string[];
+  classDynPrefixes: string[];
+  hasDynamicSlot: boolean;
+}
+export function scanBundleTokens(input: {
+  jsChunks?: string[];
+  htmlTexts?: string[];
+}): ScannedBundleTokens;
+export function buildUsedIndex(
+  input: string | ScannedBundleTokens | { jsChunks?: string[]; htmlTexts?: string[] },
+): {
+  isPkUsed(cls: string): boolean;
+  isClassUsed(cls: string): boolean;
+  isSlotUsed(slot: string): boolean;
+  isUtilityUsed(cls: string): boolean;
+  exactTokens: Set<string>;
+};

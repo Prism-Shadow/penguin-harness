@@ -171,10 +171,22 @@ function extractTopLevelClassTokens(sel) {
       i++;
       continue;
     }
-    if (ch === "(") { paren++; continue; }
-    if (ch === ")") { paren--; continue; }
-    if (ch === "[") { bracket++; continue; }
-    if (ch === "]") { bracket--; continue; }
+    if (ch === "(") {
+      paren++;
+      continue;
+    }
+    if (ch === ")") {
+      paren--;
+      continue;
+    }
+    if (ch === "[") {
+      bracket++;
+      continue;
+    }
+    if (ch === "]") {
+      bracket--;
+      continue;
+    }
     if (paren !== 0 || bracket !== 0) continue;
     if (ch === ".") {
       const { raw, end } = readCssIdent(sel, i + 1);
@@ -230,8 +242,14 @@ function extractTopLevelSlotNames(sel) {
       if (paren === 0) stripped += ch;
       continue;
     }
-    if (ch === "(") { paren++; continue; }
-    if (ch === ")") { paren--; continue; }
+    if (ch === "(") {
+      paren++;
+      continue;
+    }
+    if (ch === ")") {
+      paren--;
+      continue;
+    }
     if (paren === 0) stripped += ch;
   }
   const re = /\[data-slot=(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+))\]/g;
@@ -271,7 +289,10 @@ function dedupeDeclarations(body) {
     seen.set(prop, entry);
     order.push(entry);
   }
-  return order.filter((e) => !e.dropped).map((e) => e.raw).join(";");
+  return order
+    .filter((e) => !e.dropped)
+    .map((e) => e.raw)
+    .join(";");
 }
 
 /** Unwrap nested `@supports (color: color-mix(...)) { ... }` inside a style rule's declaration block. */
@@ -293,9 +314,13 @@ function unwrapNestedColorMix(body) {
       const ch = body[j];
       if (quote) {
         if (ch === "\\" && j + 1 < n) j += 2;
-        else { if (ch === quote) quote = ""; j++; }
+        else {
+          if (ch === quote) quote = "";
+          j++;
+        }
       } else if (ch === '"' || ch === "'") {
-        quote = ch; j++;
+        quote = ch;
+        j++;
       } else {
         j++;
       }
@@ -308,11 +333,15 @@ function unwrapNestedColorMix(body) {
       const ch = body[k];
       if (quote) {
         if (ch === "\\" && k + 1 < n) k += 2;
-        else { if (ch === quote) quote = ""; k++; }
+        else {
+          if (ch === quote) quote = "";
+          k++;
+        }
       } else if (ch === "\\" && k + 1 < n) {
         k += 2;
       } else if (ch === '"' || ch === "'") {
-        quote = ch; k++;
+        quote = ch;
+        k++;
       } else {
         if (ch === "{") depth++;
         else if (ch === "}") depth--;
@@ -490,7 +519,11 @@ function hasTopLevelCombinator(sel) {
     else if (ch === ")") paren--;
     else if (ch === "[") bracket++;
     else if (ch === "]") bracket--;
-    else if (paren === 0 && bracket === 0 && (/\s/.test(ch) || ch === ">" || ch === "+" || ch === "~")) {
+    else if (
+      paren === 0 &&
+      bracket === 0 &&
+      (/\s/.test(ch) || ch === ">" || ch === "+" || ch === "~")
+    ) {
       return true;
     }
   }
@@ -509,8 +542,14 @@ function hasTopLevelPseudoElement(sel) {
       else if (ch === quote) quote = "";
       continue;
     }
-    if (ch === "\\" && i + 1 < sel.length) { i++; continue; }
-    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === "\\" && i + 1 < sel.length) {
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
     if (ch === "(") paren++;
     else if (ch === ")") paren--;
     else if (ch === "[") bracket++;
@@ -536,8 +575,14 @@ function findTopLevelIs(selector, fromIdx = 0) {
       else if (ch === quote) quote = "";
       continue;
     }
-    if (ch === "\\" && i + 1 < selector.length) { i++; continue; }
-    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === "\\" && i + 1 < selector.length) {
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
     if (paren === 0 && bracket === 0 && selector.startsWith(":is(", i)) {
       return i;
     }
@@ -589,8 +634,14 @@ export function flattenNestedIsAncestors(selector) {
       else if (ch === quote) quote = "";
       continue;
     }
-    if (ch === "\\" && i + 1 < selector.length) { i++; continue; }
-    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === "\\" && i + 1 < selector.length) {
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
     if (paren === 0 && bracket === 0 && selector.startsWith(marker, i)) {
       idx = i;
       break;
@@ -670,7 +721,11 @@ export function flattenAncestorIs(selector, depth = 0) {
       if (parsed.every((p) => p !== null)) {
         const origSpec = selectorSpecificity(selector);
         // Case A: compound prefix before `:is(A *)` / `:is(A ~ *)` / `:is(A>*)`
-        if (prefix.length > 0 && !hasTopLevelCombinator(prefix) && !hasTopLevelPseudoElement(prefix)) {
+        if (
+          prefix.length > 0 &&
+          !hasTopLevelCombinator(prefix) &&
+          !hasTopLevelPseudoElement(prefix)
+        ) {
           const candidates = parsed.map(({ anc, comb }) => `${anc}${comb}${prefix}${suffix}`);
           if (
             origSpec !== null &&
@@ -725,20 +780,35 @@ export function debucketUniversalSelector(selector, layer) {
         const out = [];
         let ok = branches.length > 0;
         for (const b of branches) {
-          if (hasTopLevelCombinator(b)) { ok = false; break; }
+          if (hasTopLevelCombinator(b)) {
+            ok = false;
+            break;
+          }
           let lead = null;
           let rest = "";
           if (b.startsWith(".")) {
             const { raw, end } = readCssIdent(b, 1);
-            if (raw) { lead = "." + raw; rest = b.slice(end); }
+            if (raw) {
+              lead = "." + raw;
+              rest = b.slice(end);
+            }
           } else if (b.startsWith("[")) {
             const end = findMatchingDelim(b, 0, "[", "]");
-            if (end > 0) { lead = b.slice(0, end + 1); rest = b.slice(end + 1); }
+            if (end > 0) {
+              lead = b.slice(0, end + 1);
+              rest = b.slice(end + 1);
+            }
           }
-          if (!lead) { ok = false; break; }
+          if (!lead) {
+            ok = false;
+            break;
+          }
           const rhs = rest ? `${lead}:where(${rest})` : lead;
           const cand = `${rewrittenPrefix}${rhs}${tail}`;
-          if (!equalSpecificity(selectorSpecificity(cand), origSpec)) { ok = false; break; }
+          if (!equalSpecificity(selectorSpecificity(cand), origSpec)) {
+            ok = false;
+            break;
+          }
           out.push(cand);
         }
         if (ok && out.length > 0) return out;
@@ -1095,7 +1165,13 @@ export function scanBundleTokens({ jsChunks = [], htmlTexts = [] }) {
     if (!code) continue;
 
     if (ts) {
-      const sf = ts.createSourceFile(`chunk_${idx}.js`, code, ts.ScriptTarget.ESNext, true, ts.ScriptKind.JS);
+      const sf = ts.createSourceFile(
+        `chunk_${idx}.js`,
+        code,
+        ts.ScriptTarget.ESNext,
+        true,
+        ts.ScriptKind.JS,
+      );
       const visit = (node) => {
         if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
           const val = node.text;
@@ -1123,15 +1199,21 @@ export function scanBundleTokens({ jsChunks = [], htmlTexts = [] }) {
             node.parent.initializer === node
           ) {
             const nameNode = node.parent.name;
-            const key = ts.isStringLiteral(nameNode) || ts.isIdentifier(nameNode) ? nameNode.text : "";
+            const key =
+              ts.isStringLiteral(nameNode) || ts.isIdentifier(nameNode) ? nameNode.text : "";
             if (key === "data-slot" && val) exactSlots.add(val);
           }
           return;
         }
         if (ts.isPropertyAssignment(node)) {
           const nameNode = node.name;
-          const key = ts.isStringLiteral(nameNode) || ts.isIdentifier(nameNode) ? nameNode.text : "";
-          if (key === "data-slot" && !ts.isStringLiteral(node.initializer) && !ts.isNoSubstitutionTemplateLiteral(node.initializer)) {
+          const key =
+            ts.isStringLiteral(nameNode) || ts.isIdentifier(nameNode) ? nameNode.text : "";
+          if (
+            key === "data-slot" &&
+            !ts.isStringLiteral(node.initializer) &&
+            !ts.isNoSubstitutionTemplateLiteral(node.initializer)
+          ) {
             // Dynamic slot expression (e.g. ternary or prop): collect string literals inside, or fallback
             let foundDynamic = false;
             const scanInit = (n) => {
@@ -1139,7 +1221,11 @@ export function scanBundleTokens({ jsChunks = [], htmlTexts = [] }) {
                 if (n.text) exactSlots.add(n.text);
                 return;
               }
-              if (ts.isIdentifier(n) || ts.isPropertyAccessExpression(n) || ts.isCallExpression(n)) {
+              if (
+                ts.isIdentifier(n) ||
+                ts.isPropertyAccessExpression(n) ||
+                ts.isCallExpression(n)
+              ) {
                 foundDynamic = true;
               }
               ts.forEachChild(n, scanInit);
@@ -1215,6 +1301,9 @@ export function scanBundleTokens({ jsChunks = [], htmlTexts = [] }) {
     }
   }
 
+  // A bare "pk-" is never a meaningful prefix (`pk-${name}` names no class the scan can see) and
+  // would keep every kit recipe in the eager sheet; the kit's part() takes its recipe whole.
+  dynPrefixes.delete("pk-");
   for (const p of dynPrefixes) {
     if (p.startsWith("pk-")) pkPrefixes.add(p);
   }
@@ -1245,13 +1334,7 @@ export function buildUsedIndex(input) {
         ? input
         : scanBundleTokens(input);
 
-  const {
-    exactTokens,
-    exactSlots,
-    pkPrefixes,
-    classDynPrefixes,
-    hasDynamicSlot,
-  } = scanned;
+  const { exactTokens, exactSlots, pkPrefixes, classDynPrefixes, hasDynamicSlot } = scanned;
 
   const pkCache = new Map();
   const clsCache = new Map();
@@ -1297,7 +1380,8 @@ export function buildUsedIndex(input) {
     if (hit !== undefined) return hit;
     let used = exactSlots.has(slot);
     if (!used && hasDynamicSlot) {
-      used = exactTokens.has(slot);
+      // A kit part's slot is its recipe minus "pk-" (part("div", "pk-attachment-content")).
+      used = exactTokens.has(slot) || exactTokens.has(`pk-${slot}`);
       if (!used) {
         for (const p of classDynPrefixes) {
           if (slot.startsWith(p)) {
@@ -1350,7 +1434,10 @@ function isSelectorDead(sel, layer, used, preFlatUtilCls = null) {
   const topClasses = extractTopLevelClassTokens(sel);
   for (const cls of topClasses) {
     if (cls.startsWith("pk-") && !used.isPkUsed(cls)) return true;
-    if ((cls === "showcase" || cls.startsWith("showcase-") || cls.startsWith("ui-")) && !used.isClassUsed(cls)) {
+    if (
+      (cls === "showcase" || cls.startsWith("showcase-") || cls.startsWith("ui-")) &&
+      !used.isClassUsed(cls)
+    ) {
       return true;
     }
   }
@@ -1383,8 +1470,14 @@ function isSelectorDead(sel, layer, used, preFlatUtilCls = null) {
       else if (ch === quote) quote = "";
       continue;
     }
-    if (ch === "\\" && i + 1 < sel.length) { i++; continue; }
-    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === "\\" && i + 1 < sel.length) {
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
     if (paren === 0 && bracket === 0 && ch === ":") {
       const { raw: fnName, end } = readCssIdent(sel, i + 1);
       const lower = fnName.toLowerCase();
@@ -1693,8 +1786,14 @@ function isKitOwnedDeadSelector(sel, layer, used) {
       else if (ch === quote) quote = "";
       continue;
     }
-    if (ch === "\\" && i + 1 < sel.length) { i++; continue; }
-    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === "\\" && i + 1 < sel.length) {
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
     if (paren === 0 && bracket === 0 && ch === ":") {
       const { raw: fnName, end } = readCssIdent(sel, i + 1);
       const lower = fnName.toLowerCase();
@@ -1712,7 +1811,10 @@ function isKitOwnedDeadSelector(sel, layer, used) {
       }
       if (lower === "not" && sel[end] === "(") {
         const close = findMatchingDelim(sel, end, "(", ")");
-        if (close > end) { i = close; continue; }
+        if (close > end) {
+          i = close;
+          continue;
+        }
       }
     }
     if (ch === "(") paren++;
@@ -1750,11 +1852,21 @@ function processCssBlock(src, start, end, layer, used, stats, emitKitExtra, next
       const ch = src[i];
       if (quote) {
         if (ch === "\\" && i + 1 < end) i += 2;
-        else { if (ch === quote) quote = ""; i++; }
+        else {
+          if (ch === quote) quote = "";
+          i++;
+        }
         continue;
       }
-      if (ch === "\\" && i + 1 < end) { i += 2; continue; }
-      if (ch === '"' || ch === "'") { quote = ch; i++; continue; }
+      if (ch === "\\" && i + 1 < end) {
+        i += 2;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+        i++;
+        continue;
+      }
       if (ch === "/" && src[i + 1] === "*") {
         const close = src.indexOf("*/", i + 2);
         i = close < 0 || close + 2 > end ? end : close + 2;
@@ -1788,11 +1900,21 @@ function processCssBlock(src, start, end, layer, used, stats, emitKitExtra, next
       const ch = src[i];
       if (quote) {
         if (ch === "\\" && i + 1 < end) i += 2;
-        else { if (ch === quote) quote = ""; i++; }
+        else {
+          if (ch === quote) quote = "";
+          i++;
+        }
         continue;
       }
-      if (ch === "\\" && i + 1 < end) { i += 2; continue; }
-      if (ch === '"' || ch === "'") { quote = ch; i++; continue; }
+      if (ch === "\\" && i + 1 < end) {
+        i += 2;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+        i++;
+        continue;
+      }
       if (ch === "/" && src[i + 1] === "*") {
         const close = src.indexOf("*/", i + 2);
         i = close < 0 || close + 2 > end ? end : close + 2;
@@ -1810,7 +1932,11 @@ function processCssBlock(src, start, end, layer, used, stats, emitKitExtra, next
       if (SKIP_BLOCK_ATRULES.has(atName)) {
         const text = `${prelude}{${src.slice(bodyStart, bodyEnd)}}`;
         const order = nextOrder();
-        if (atName === "keyframes" || atName === "-webkit-keyframes" || atName === "-moz-keyframes") {
+        if (
+          atName === "keyframes" ||
+          atName === "-webkit-keyframes" ||
+          atName === "-moz-keyframes"
+        ) {
           const kfMatch = prelude.match(/^@(?:-(?:webkit|moz)-)?keyframes\s+([^\s{]+)/i);
           const name = kfMatch ? kfMatch[1].replace(/^["']|["']$/g, "") : "";
           mainNodes.push({ kind: "keyframes", name, order, text });
@@ -1823,13 +1949,31 @@ function processCssBlock(src, start, end, layer, used, stats, emitKitExtra, next
         }
       } else if (atName === "supports" && isColorMixSupports(prelude)) {
         stats.unwrappedSupports++;
-        const inner = processCssBlock(src, bodyStart, bodyEnd, layer, used, stats, emitKitExtra, nextOrder);
+        const inner = processCssBlock(
+          src,
+          bodyStart,
+          bodyEnd,
+          layer,
+          used,
+          stats,
+          emitKitExtra,
+          nextOrder,
+        );
         for (const n of inner.mainNodes) mainNodes.push(n);
         for (const n of inner.kitExtraNodes) kitExtraNodes.push(n);
       } else {
         const order = nextOrder();
         const nextLayer = atName === "layer" ? prelude.slice("@layer".length).trim() : layer;
-        const inner = processCssBlock(src, bodyStart, bodyEnd, nextLayer, used, stats, emitKitExtra, nextOrder);
+        const inner = processCssBlock(
+          src,
+          bodyStart,
+          bodyEnd,
+          nextLayer,
+          used,
+          stats,
+          emitKitExtra,
+          nextOrder,
+        );
         if (inner.mainNodes.length > 0) {
           mainNodes.push({ kind: "at", atName, prelude, order, children: inner.mainNodes });
         } else {
@@ -1880,11 +2024,21 @@ function processCssBlock(src, start, end, layer, used, stats, emitKitExtra, next
         continue;
       }
       if (liveMain.length > 0) {
-        mainNodes.push({ kind: "rule", order, selector: [...new Set(liveMain)].join(","), body: cleanBody });
+        mainNodes.push({
+          kind: "rule",
+          order,
+          selector: [...new Set(liveMain)].join(","),
+          body: cleanBody,
+        });
       }
       if (deadKit.length > 0) {
         stats.kitExtraRules++;
-        kitExtraNodes.push({ kind: "rule", order, selector: [...new Set(deadKit)].join(","), body: cleanBody });
+        kitExtraNodes.push({
+          kind: "rule",
+          order,
+          selector: [...new Set(deadKit)].join(","),
+          body: cleanBody,
+        });
       }
     }
   }
@@ -1941,7 +2095,16 @@ function insertOrdered(list, node) {
  * matching enclosing `@layer`/`@media` nesting and original relative order) whenever the name is
  * referenced ONLY by `kitExtra` and NOT by `main` or any JS/HTML bundle.
  */
-function relocateAtRuleKind(mainList, extraList, targetKind, mainRefText, extraRefText, jsChunks, htmlTexts, onMoved) {
+function relocateAtRuleKind(
+  mainList,
+  extraList,
+  targetKind,
+  mainRefText,
+  extraRefText,
+  jsChunks,
+  htmlTexts,
+  onMoved,
+) {
   const kept = [];
   for (const node of mainList) {
     if (node.kind === targetKind && node.name) {
@@ -2122,7 +2285,9 @@ export function optimizeWebCss(css, bundleText = "", options = {}) {
       extraRulesOnly,
       jsChunks,
       htmlTexts,
-      () => { stats.kitExtraKeyframes++; },
+      () => {
+        stats.kitExtraKeyframes++;
+      },
     );
     const mainWithoutProps = serializeNodesFiltered(mainNodes, new Set(["property"]));
     const extraWithKf = serializeNodes(kitExtraNodes);
@@ -2134,7 +2299,9 @@ export function optimizeWebCss(css, bundleText = "", options = {}) {
       extraWithKf,
       jsChunks,
       htmlTexts,
-      () => { stats.kitExtraProperties++; },
+      () => {
+        stats.kitExtraProperties++;
+      },
     );
   }
 
@@ -2164,13 +2331,23 @@ function subjectCompound(sel) {
       else if (ch === quote) quote = "";
       continue;
     }
-    if (ch === "\\" && i + 1 < s.length) { i++; continue; }
-    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === "\\" && i + 1 < s.length) {
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
     if (ch === "(") paren++;
     else if (ch === ")") paren--;
     else if (ch === "[") bracket++;
     else if (ch === "]") bracket--;
-    else if (paren === 0 && bracket === 0 && (/\s/.test(ch) || ch === ">" || ch === "+" || ch === "~")) {
+    else if (
+      paren === 0 &&
+      bracket === 0 &&
+      (/\s/.test(ch) || ch === ">" || ch === "+" || ch === "~")
+    ) {
       lastCombEnd = i + 1;
     }
   }
@@ -2196,8 +2373,14 @@ function extractPositiveTokenSet(sel) {
         else if (ch === quote) quote = "";
         continue;
       }
-      if (ch === "\\" && i + 1 < s.length) { i++; continue; }
-      if (ch === '"' || ch === "'") { quote = ch; continue; }
+      if (ch === "\\" && i + 1 < s.length) {
+        i++;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+        continue;
+      }
       if (paren === 0 && bracket === 0) {
         if (ch === ".") {
           const { raw, end } = readCssIdent(s, i + 1);
@@ -2288,11 +2471,21 @@ function parseStyleBranches(css) {
         const ch = src[i];
         if (quote) {
           if (ch === "\\" && i + 1 < end) i += 2;
-          else { if (ch === quote) quote = ""; i++; }
+          else {
+            if (ch === quote) quote = "";
+            i++;
+          }
           continue;
         }
-        if (ch === "\\" && i + 1 < end) { i += 2; continue; }
-        if (ch === '"' || ch === "'") { quote = ch; i++; continue; }
+        if (ch === "\\" && i + 1 < end) {
+          i += 2;
+          continue;
+        }
+        if (ch === '"' || ch === "'") {
+          quote = ch;
+          i++;
+          continue;
+        }
         if (ch === "(") paren++;
         else if (ch === ")") paren--;
         else if (ch === "[") bracket++;
@@ -2321,11 +2514,21 @@ function parseStyleBranches(css) {
         const ch = src[i];
         if (quote) {
           if (ch === "\\" && i + 1 < end) i += 2;
-          else { if (ch === quote) quote = ""; i++; }
+          else {
+            if (ch === quote) quote = "";
+            i++;
+          }
           continue;
         }
-        if (ch === "\\" && i + 1 < end) { i += 2; continue; }
-        if (ch === '"' || ch === "'") { quote = ch; i++; continue; }
+        if (ch === "\\" && i + 1 < end) {
+          i += 2;
+          continue;
+        }
+        if (ch === '"' || ch === "'") {
+          quote = ch;
+          i++;
+          continue;
+        }
         if (ch === "{") depth++;
         else if (ch === "}") depth--;
         i++;
@@ -2341,7 +2544,13 @@ function parseStyleBranches(css) {
         }
         const nextLayer = atName === "layer" ? prelude.slice("@layer".length).trim() : layer;
         if (nextLayer) layers.add(nextLayer);
-        walk(src, bodyStart, bodyEnd, nextLayer, atName === "layer" ? atStack : [...atStack, prelude]);
+        walk(
+          src,
+          bodyStart,
+          bodyEnd,
+          nextLayer,
+          atName === "layer" ? atStack : [...atStack, prelude],
+        );
       } else {
         const body = unwrapNestedColorMix(src.slice(bodyStart, bodyEnd)).trim();
         const parts = splitTopLevel(prelude, ",");
@@ -2390,7 +2599,13 @@ function isSubset(sub, sup) {
  */
 export function verifyKitExtraCascade(mainCss, kitExtraCss, options = {}) {
   if (!kitExtraCss || kitExtraCss.trim().length === 0) {
-    return { ok: true, checkedExtraRules: 0, checkedExtraBranches: 0, checkedMainBranches: 0, layers: [] };
+    return {
+      ok: true,
+      checkedExtraRules: 0,
+      checkedExtraBranches: 0,
+      checkedMainBranches: 0,
+      layers: [],
+    };
   }
 
   const main = parseStyleBranches(mainCss);
@@ -2424,11 +2639,15 @@ export function verifyKitExtraCascade(mainCss, kitExtraCss, options = {}) {
   // 3. Token-set disjointness + deadness check
   for (const e of extra.branches) {
     if (e.tokens.size === 0) {
-      errors.push(`kit-extra selector "${e.selector}" (layer "${e.layer}") has no class/attribute token`);
+      errors.push(
+        `kit-extra selector "${e.selector}" (layer "${e.layer}") has no class/attribute token`,
+      );
       continue;
     }
     if (used && !isSelectorDead(e.selector, e.layer, used)) {
-      errors.push(`kit-extra selector "${e.selector}" (layer "${e.layer}") is live in the host app bundle`);
+      errors.push(
+        `kit-extra selector "${e.selector}" (layer "${e.layer}") is live in the host app bundle`,
+      );
     }
     const mains = mainByLayer.get(e.layer) ?? [];
     for (const m of mains) {
@@ -2464,11 +2683,17 @@ export function verifyKitExtraCascade(mainCss, kitExtraCss, options = {}) {
         if (m.atContext !== e.atContext) continue;
         let sharesSubject = false;
         for (const c of e.subjClasses) {
-          if (m.subjClasses.has(c)) { sharesSubject = true; break; }
+          if (m.subjClasses.has(c)) {
+            sharesSubject = true;
+            break;
+          }
         }
         if (!sharesSubject) {
           for (const s of e.subjSlots) {
-            if (m.subjSlots.has(s)) { sharesSubject = true; break; }
+            if (m.subjSlots.has(s)) {
+              sharesSubject = true;
+              break;
+            }
           }
         }
         if (!sharesSubject) continue;
@@ -2487,10 +2712,15 @@ export function verifyKitExtraCascade(mainCss, kitExtraCss, options = {}) {
   }
 
   // 5. Vendor-pseudo selector list safety check
-  for (const [label, parsed] of [["main", main], ["kit-extra", extra]]) {
+  for (const [label, parsed] of [
+    ["main", main],
+    ["kit-extra", extra],
+  ]) {
     for (const r of parsed.rules) {
       if (r.selectorList.length > 1 && r.selectorList.some((s) => hasVendorPseudo(s))) {
-        errors.push(`${label} sheet merged vendor-prefixed pseudo into selector list: "${r.selectorList.join(",")}"`);
+        errors.push(
+          `${label} sheet merged vendor-prefixed pseudo into selector list: "${r.selectorList.join(",")}"`,
+        );
       }
     }
   }

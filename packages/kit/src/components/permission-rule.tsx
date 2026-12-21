@@ -163,13 +163,13 @@ function PermissionRulePattern({ className, title, children, ...props }: React.C
 }
 
 /** Where the rule lives and when it was added: "Project · added today". Muted. */
-const PermissionRuleMeta = part("span", "permission-rule-meta", "min-w-0")
+const PermissionRuleMeta = part("span", "pk-permission-rule-meta", "min-w-0")
 
 /** The rule's buttons, at the row's trailing edge. */
-const PermissionRuleActions = part("div", "permission-rule-actions", "ms-auto flex shrink-0 items-center")
+const PermissionRuleActions = part("div", "pk-permission-rule-actions", "ms-auto flex shrink-0 items-center")
 
 /** Sample commands under a rule, each marked as matched or not, so the reach is visible. */
-const PermissionRuleExamples = part("ul", "permission-rule-examples", "flex w-full min-w-0 flex-col")
+const PermissionRuleExamples = part("ul", "pk-permission-rule-examples", "flex w-full min-w-0 flex-col")
 
 /** One sample. `matched` puts a check (it would match) or a cross before it, and says so. */
 function PermissionRuleExample({

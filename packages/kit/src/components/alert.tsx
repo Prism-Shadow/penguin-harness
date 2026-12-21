@@ -94,9 +94,9 @@ function AlertBanner(allProps: React.ComponentProps<"div"> & VariantProps<typeof
   )
 }
 
-const AlertTitle = part("div", "alert-title", "[&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground")
+const AlertTitle = part("div", "pk-alert-title", "[&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground")
 
-const AlertDescription = part("div", "alert-description", "[&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground")
+const AlertDescription = part("div", "pk-alert-description", "[&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground")
 
 /**
  * The alert's own buttons, one row beside the title while that row fits half the alert and the title

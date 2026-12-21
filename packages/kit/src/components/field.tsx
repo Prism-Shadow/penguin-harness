@@ -13,7 +13,7 @@ import { Label } from "./label"
 import { Separator } from "./separator"
 import { part } from "../lib/part"
 
-const FieldSet = part("fieldset", "field-set", "flex flex-col")
+const FieldSet = part("fieldset", "pk-field-set", "flex flex-col")
 
 function FieldOptional() {
   const t = useKitStrings()
@@ -48,7 +48,7 @@ function FieldLegend({
   )
 }
 
-const FieldGroup = part("div", "field-group", "group/field-group @container/field-group flex w-full flex-col")
+const FieldGroup = part("div", "pk-field-group", "group/field-group @container/field-group flex w-full flex-col")
 
 const fieldVariants = cva("pk-field group/field flex w-full", {
   variants: {
@@ -106,7 +106,7 @@ function Field(allProps: React.ComponentProps<"div"> & VariantProps<typeof field
   )
 }
 
-const FieldContent = part("div", "field-content", "group/field-content flex flex-1 flex-col leading-snug")
+const FieldContent = part("div", "pk-field-content", "group/field-content flex flex-1 flex-col leading-snug")
 
 /**
  * The field's label. With `info`, a circled "?" follows it ({@link InfoPopover}): it sits beside

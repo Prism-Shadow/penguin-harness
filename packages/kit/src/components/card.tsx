@@ -29,11 +29,11 @@ function Card({
   )
 }
 
-const CardHeader = part("div", "card-header", "group/card-header @container/card-header grid grid-cols-[minmax(0,1fr)] *:min-w-0 auto-rows-min items-start has-data-[slot=card-action]:not-data-stacked:grid-cols-[minmax(0,1fr)_auto] has-data-[slot=card-description]:grid-rows-[auto_auto]")
+const CardHeader = part("div", "pk-card-header", "group/card-header @container/card-header grid grid-cols-[minmax(0,1fr)] *:min-w-0 auto-rows-min items-start has-data-[slot=card-action]:not-data-stacked:grid-cols-[minmax(0,1fr)_auto] has-data-[slot=card-description]:grid-rows-[auto_auto]")
 
-const CardTitle = part("div", "card-title", "pk-font-heading")
+const CardTitle = part("div", "pk-card-title", "pk-font-heading")
 
-const CardDescription = part("div", "card-description")
+const CardDescription = part("div", "pk-card-description")
 
 /**
  * The header's controls, beside the title on its first line while their one row fits half the
@@ -56,9 +56,9 @@ function CardAction({ className, ref, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-const CardContent = part("div", "card-content", "min-w-0")
+const CardContent = part("div", "pk-card-content", "min-w-0")
 
-const CardFooter = part("div", "card-footer", "flex flex-wrap items-center")
+const CardFooter = part("div", "pk-card-footer", "flex flex-wrap items-center")
 
 export {
   Card,
