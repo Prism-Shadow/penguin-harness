@@ -50,6 +50,7 @@ import { SettingsCard, SettingsRow, SettingsSelectRow } from "./settings-kit";
 /** A Segmented over labelled choices: one chip per option, named by the row it sits in. */
 function Choices<T extends string>({
   labelledBy,
+  describedBy,
   options,
   value,
   onChange,
@@ -57,6 +58,8 @@ function Choices<T extends string>({
 }: {
   /** The id of the Field's label, which names the group. */
   labelledBy: string;
+  /** The row's lines (`aria-describedby`), from SettingsRow's function child. */
+  describedBy: string | undefined;
   options: ReadonlyArray<{ value: T; label: string }>;
   value: T;
   onChange: (next: T) => void;
@@ -65,6 +68,7 @@ function Choices<T extends string>({
   return (
     <Segmented
       aria-labelledby={labelledBy}
+      {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
       className={longLabels ? "@max-[18rem]/field-group:grid-flow-row" : undefined}
       value={value}
       onValueChange={(next) => {
@@ -178,12 +182,15 @@ export function AppearancePage() {
             labelId="appearance-theme"
             error={failedHint}
           >
-            <Choices
-              labelledBy="appearance-theme"
-              options={themeIdOptions}
-              value={themeId}
-              onChange={setThemeId}
-            />
+            {(describedBy) => (
+              <Choices
+                describedBy={describedBy}
+                labelledBy="appearance-theme"
+                options={themeIdOptions}
+                value={themeId}
+                onChange={setThemeId}
+              />
+            )}
           </SettingsRow>
         ) : (
           <SettingsSelectRow
@@ -205,12 +212,15 @@ export function AppearancePage() {
           description={S.settingsPage.hints.colorMode}
           labelId="appearance-mode"
         >
-          <Choices
-            labelledBy="appearance-mode"
-            options={themeOptions}
-            value={mode}
-            onChange={setMode}
-          />
+          {(describedBy) => (
+            <Choices
+              describedBy={describedBy}
+              labelledBy="appearance-mode"
+              options={themeOptions}
+              value={mode}
+              onChange={setMode}
+            />
+          )}
         </SettingsRow>
         {/* The swatches are the active theme's own; a stored preset it does not list is shown
             as the theme's own accent, which is what the page paints. */}
@@ -221,23 +231,26 @@ export function AppearancePage() {
           description={S.settings.accentInfo}
           labelId="appearance-accent"
         >
-          <ColorSwatches
-            aria-labelledby="appearance-accent"
-            value={effectiveAccent(theme, accent)}
-            onValueChange={(next) => {
-              const hit = accentSwatches(theme, dark).find((swatch) => swatch.value === next);
-              if (hit !== undefined) setAccent(hit.value);
-            }}
-          >
-            {accentSwatches(theme, dark).map((swatch) => (
-              <ColorSwatch
-                key={swatch.value}
-                value={swatch.value}
-                color={swatch.color}
-                aria-label={S.settings.accentNames[swatch.value] ?? swatch.value}
-              />
-            ))}
-          </ColorSwatches>
+          {(describedBy) => (
+            <ColorSwatches
+              aria-labelledby="appearance-accent"
+              {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+              value={effectiveAccent(theme, accent)}
+              onValueChange={(next) => {
+                const hit = accentSwatches(theme, dark).find((swatch) => swatch.value === next);
+                if (hit !== undefined) setAccent(hit.value);
+              }}
+            >
+              {accentSwatches(theme, dark).map((swatch) => (
+                <ColorSwatch
+                  key={swatch.value}
+                  value={swatch.value}
+                  color={swatch.color}
+                  aria-label={S.settings.accentNames[swatch.value] ?? swatch.value}
+                />
+              ))}
+            </ColorSwatches>
+          )}
         </SettingsRow>
       </SettingsCard>
       <BackgroundControls />
@@ -249,12 +262,15 @@ export function AppearancePage() {
           description={S.settingsPage.hints.textSize}
           labelId="appearance-size"
         >
-          <Choices
-            labelledBy="appearance-size"
-            options={textSizeOptions}
-            value={textSize}
-            onChange={setTextSize}
-          />
+          {(describedBy) => (
+            <Choices
+              describedBy={describedBy}
+              labelledBy="appearance-size"
+              options={textSizeOptions}
+              value={textSize}
+              onChange={setTextSize}
+            />
+          )}
         </SettingsRow>
         <SettingsSelectRow<FontLatin>
           anchor="fonts"
@@ -282,12 +298,15 @@ export function AppearancePage() {
           description={S.settingsPage.hints.terminalTheme}
           labelId="appearance-terminal"
         >
-          <Choices
-            labelledBy="appearance-terminal"
-            options={terminalThemeOptions}
-            value={terminalMode}
-            onChange={setTerminalMode}
-          />
+          {(describedBy) => (
+            <Choices
+              describedBy={describedBy}
+              labelledBy="appearance-terminal"
+              options={terminalThemeOptions}
+              value={terminalMode}
+              onChange={setTerminalMode}
+            />
+          )}
         </SettingsRow>
       </SettingsCard>
       <ThemePacksSection />

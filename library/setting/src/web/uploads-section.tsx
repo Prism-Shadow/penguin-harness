@@ -69,20 +69,26 @@ function LimitField({
   return (
     // The range is checked on Save and said under the name, not clamped on blur.
     <SettingsRow icon={icon} label={label} labelFor={id} description={hint} error={error}>
-      <NumberInput
-        className="w-40"
-        value={draftNumber(value)}
-        onValueChange={(next) => onChange(next === null ? "" : String(next))}
-        step={1}
-        disabled={disabled}
-        required
-      >
-        <NumberInputGroup>
-          <NumberInputDecrement />
-          <NumberInputInput id={id} aria-invalid={bad || undefined} />
-          <NumberInputIncrement />
-        </NumberInputGroup>
-      </NumberInput>
+      {(describedBy) => (
+        <NumberInput
+          className="w-40"
+          value={draftNumber(value)}
+          onValueChange={(next) => onChange(next === null ? "" : String(next))}
+          step={1}
+          disabled={disabled}
+          required
+        >
+          <NumberInputGroup>
+            <NumberInputDecrement />
+            <NumberInputInput
+              id={id}
+              aria-invalid={bad || undefined}
+              {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+            />
+            <NumberInputIncrement />
+          </NumberInputGroup>
+        </NumberInput>
+      )}
     </SettingsRow>
   );
 }

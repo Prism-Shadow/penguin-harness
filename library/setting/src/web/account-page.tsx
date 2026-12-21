@@ -148,24 +148,27 @@ export function AccountPage() {
           description={S.settingsPage.hints.nickname}
           labelFor="account-nickname"
         >
-          <div className="w-56 max-w-full">
-            <Input
-              id="account-nickname"
-              className="text-end"
-              maxLength={32}
-              value={nickname.draft}
-              placeholder={S.profile.displayNamePlaceholder}
-              disabled={busy}
-              onChange={(e) => {
-                nickname.setDraft(e.target.value);
-                setError(null);
-              }}
-              onKeyDown={(e) => {
-                // The form's only typed field: Enter is its Save.
-                if (e.key === "Enter" && !busy && controls.canSaveNickname) saveNickname();
-              }}
-            />
-          </div>
+          {(describedBy) => (
+            <div className="w-56 max-w-full">
+              <Input
+                id="account-nickname"
+                {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+                className="text-end"
+                maxLength={32}
+                value={nickname.draft}
+                placeholder={S.profile.displayNamePlaceholder}
+                disabled={busy}
+                onChange={(e) => {
+                  nickname.setDraft(e.target.value);
+                  setError(null);
+                }}
+                onKeyDown={(e) => {
+                  // The form's only typed field: Enter is its Save.
+                  if (e.key === "Enter" && !busy && controls.canSaveNickname) saveNickname();
+                }}
+              />
+            </div>
+          )}
         </SettingsRow>
       </SettingsCard>
       {/* A failure, where both rows can say it: a write here changes the sidebar too. */}

@@ -187,22 +187,28 @@ export function ResourceLimitsSection() {
               description={words.range}
               error={invalid ? words.invalid : undefined}
             >
-              <NumberInput
-                className="w-40"
-                value={draftNumber(form.draft[field])}
-                onValueChange={(value) =>
-                  form.patch({ [field]: value === null ? "" : String(value) })
-                }
-                step={1}
-                disabled={!stored || busy}
-                required
-              >
-                <NumberInputGroup>
-                  <NumberInputDecrement />
-                  <NumberInputInput id={id} aria-invalid={invalid || undefined} />
-                  <NumberInputIncrement />
-                </NumberInputGroup>
-              </NumberInput>
+              {(describedBy) => (
+                <NumberInput
+                  className="w-40"
+                  value={draftNumber(form.draft[field])}
+                  onValueChange={(value) =>
+                    form.patch({ [field]: value === null ? "" : String(value) })
+                  }
+                  step={1}
+                  disabled={!stored || busy}
+                  required
+                >
+                  <NumberInputGroup>
+                    <NumberInputDecrement />
+                    <NumberInputInput
+                      id={id}
+                      aria-invalid={invalid || undefined}
+                      {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+                    />
+                    <NumberInputIncrement />
+                  </NumberInputGroup>
+                </NumberInput>
+              )}
             </SettingsRow>
           );
         })}

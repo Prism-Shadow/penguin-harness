@@ -275,20 +275,23 @@ export function ProxySection() {
           labelFor={addressId}
           error={addressError ?? undefined}
         >
-          <div className="w-72 max-w-full">
-            <Input
-              id={addressId}
-              aria-label={S.settings.proxyAddress}
-              value={address.draft}
-              placeholder={S.settings.proxyAddressPlaceholder}
-              disabled={!hydrated}
-              aria-invalid={addressError !== null || undefined}
-              onChange={(e) => {
-                address.setDraft(e.target.value);
-                if (addressError !== null) setAddressError(null);
-              }}
-            />
-          </div>
+          {(describedBy) => (
+            <div className="w-72 max-w-full">
+              <Input
+                id={addressId}
+                aria-label={S.settings.proxyAddress}
+                {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+                value={address.draft}
+                placeholder={S.settings.proxyAddressPlaceholder}
+                disabled={!hydrated}
+                aria-invalid={addressError !== null || undefined}
+                onChange={(e) => {
+                  address.setDraft(e.target.value);
+                  if (addressError !== null) setAddressError(null);
+                }}
+              />
+            </div>
+          )}
         </SettingsRow>
         {/* The switches act on the saved address: with edits pending they wait for Save. */}
         <SettingsSwitchRow
