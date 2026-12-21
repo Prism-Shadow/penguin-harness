@@ -3614,23 +3614,21 @@
      plane under them. The card's corner is half the collapsed bar (11 units and its 1px edges),
      so the bar is a stadium and the card that grows out of it keeps the same corners, concentric
      with the 32px toolbar pills 1.5 units in. A pack with a smaller radius scales it down, a
-     square pack squares it. */
-  .pk-prompt-input-stack {
-    --prompt-input-stack-radius: min(calc(var(--spacing) * 5.5 + 1px), calc(var(--radius) * 2.3));
-  }
-
+     square pack squares it. Written as plain declarations: Tailwind's ring, shadow and variant
+     stacks would cost the kit's CSS budget several times over. */
   .pk-prompt-input-stack .pk-prompt-input > .pk-prompt-input-group {
-    @apply rounded-(--prompt-input-stack-radius) justify-end!;
+    border-radius: min(calc(var(--spacing) * 5.5 + 1px), calc(var(--radius) * 2.3));
+    justify-content: end !important;
 
     /* While the card's height runs, its parts keep their own heights and the overflow is cut at
        the top (the text body inside PromptInputBody's `display: contents` too). */
     & > *, & > .pk-prompt-input-body > * {
-      @apply shrink-0! basis-auto!;
+      flex: none !important;
     }
   }
 
   .pk-prompt-input-stack .pk-prompt-input-footer {
-    @apply px-1.5 pt-1 pb-1.5;
+    padding: var(--spacing) calc(var(--spacing) * 1.5) calc(var(--spacing) * 1.5);
   }
 
   /* The row and the gap under it fold together, so the card never jumps. The row scrolls
@@ -3638,71 +3636,117 @@
      and pulled back by as much at the sides, so nothing is cut and the row lines up with the
      card's edge. */
   .pk-prompt-input-pills-frame {
-    @apply pb-1;
+    padding-bottom: var(--spacing);
   }
 
   .pk-prompt-input-pills {
-    @apply -mx-1 gap-1.5 p-1 scroll-px-1;
-  }
+    gap: calc(var(--spacing) * 1.5);
+    margin-inline: calc(var(--spacing) * -1);
+    padding: var(--spacing);
+    scroll-padding-inline: var(--spacing);
 
-  /* A plain span is a read-only fact (where a conversation runs, fixed once it started): muted
-     text with its mark, no surface, so it never reads as something to press. */
-  .pk-prompt-input-pills > span {
-    @apply inline-flex h-8 shrink-0 items-center gap-1.5 px-1 text-sm text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0;
-  }
+    /* A plain span is a read-only fact (where a conversation runs, fixed once it started): muted
+       text with its mark, no surface, so it never reads as something to press. What the row lets
+       you press floats as a capsule: the card fill, Fluent shadow-2 (a pill's level), the 1px edge
+       every elevated surface keeps (outside the keyboard focus ring) and the transparent border
+       for forced colours; 32px, the conversation chips' 0 12px. Hovered or open it takes the
+       opaque muted fill, so the capsule stays solid on the page. The gauge closes the row. */
+    & > :is(span, .pk-button, .pk-toggle) {
+      display: inline-flex;
+      flex-shrink: 0;
+      align-items: center;
+      gap: calc(var(--spacing) * 1.5);
+      height: calc(var(--spacing) * 8);
+      padding-inline: var(--spacing);
+      font-size: var(--text-sm);
+      font-weight: 400;
+      color: var(--muted-foreground);
 
-  /* What the row lets you press floats as a capsule: the card fill, Fluent shadow-2 (a pill's
-     level), the 1px edge every elevated surface keeps and the transparent border for forced
-     colours; muted ink, 32px, the conversation chips' 0 12px. Hovered or open it takes the opaque
-     muted fill, so the capsule stays solid on the page. */
-  .pk-prompt-input-pills > :is(.pk-button, .pk-toggle) {
-    @apply h-8 min-h-8 shrink-0 gap-1.5 rounded-full border border-transparent bg-card bg-clip-border px-3 text-sm font-normal text-muted-foreground shadow-2 ring-1 ring-edge-soft [&_svg:not([class*='size-'])]:size-3.5 hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground;
-  }
-
-  /* A capsule showing a mark alone is round: one with no words, or one whose words a narrow row
-     (the `tray` container) hides. */
-  .pk-prompt-input-pills > :is(.pk-button, .pk-toggle):not(:has(> :not(svg, .sr-only, [aria-hidden=true]))) {
-    @apply w-8 px-0;
-  }
-
-  @container tray (width < 26rem) {
-    .pk-prompt-input-pills > :is(.pk-button, .pk-toggle):not(:has(> :not(svg, .sr-only, [aria-hidden=true], [class*="tray:hidden"]))) {
-      @apply w-8 px-0;
+      & svg:not([class*="size-"]) {
+        width: calc(var(--spacing) * 3.5);
+        height: calc(var(--spacing) * 3.5);
+        flex-shrink: 0;
+      }
     }
-  }
 
-  /* The context gauge closes the row, at its far end. */
-  .pk-prompt-input-pills > .pk-context-trigger {
-    @apply ms-auto;
+    & > :is(.pk-button, .pk-toggle) {
+      min-height: 0;
+      padding-inline: calc(var(--spacing) * 3);
+      border: 1px solid transparent;
+      border-radius: 9999px;
+      background: var(--card);
+
+      &:not(:focus-visible) {
+        box-shadow: 0 0 0 1px var(--edge-soft), var(--shadow-2);
+      }
+
+      &:is(:hover, [aria-expanded="true"], [aria-pressed="true"]) {
+        background: var(--muted);
+        color: var(--foreground);
+      }
+
+      /* A capsule showing a mark alone is round (one that hides its words on a narrow row says so
+         itself, with the same width and no padding there). */
+      &:not(:has(> :not(svg, .sr-only, [aria-hidden="true"]))) {
+        width: calc(var(--spacing) * 8);
+        padding: 0;
+      }
+
+    }
+
+    & > .pk-context-trigger {
+      margin-inline-start: auto;
+    }
   }
 
   /* The bar: one row, 11 units tall, the "+" and send in its corners 1.5 units in, the text on a
      single line between them. Everything sits in one grid cell at the bottom, so while the card
-     folds the toolbar row stays where it is and only the text travels. */
-  /* `grid!`: InputGroup draws itself as a flex column with utilities, which outrank this layer. */
-  .pk-prompt-input[data-collapsed] > .pk-prompt-input-group {
-    @apply grid! min-h-11 grid-cols-[minmax(0,1fr)] content-end items-center;
+     folds the toolbar row stays where it is and only the text travels. `!important`: InputGroup
+     draws itself as a flex column with utilities, which outrank this layer. */
+  .pk-prompt-input[data-collapsed] {
+    & > .pk-prompt-input-group {
+      display: grid !important;
+      grid-template-columns: minmax(0, 1fr);
+      align-content: end;
+      align-items: center;
+      min-height: calc(var(--spacing) * 11);
 
-    & > :not(input), & > .pk-prompt-input-body > * {
-      @apply col-start-1 row-start-1;
+      & > :not(input), & > .pk-prompt-input-body > * {
+        grid-area: 1 / 1;
+      }
+
+      & > .pk-prompt-input-header {
+        display: none;
+      }
+
+      /* The row lies over the text: a press between the controls reaches the text. */
+      & > .pk-prompt-input-footer {
+        pointer-events: none;
+        padding-block: calc(var(--spacing) * 1.5);
+
+        & :is(button, a, [role="button"], [tabindex]) {
+          pointer-events: auto;
+        }
+      }
     }
 
-    & > .pk-prompt-input-header {
-      @apply hidden;
+    & .pk-prompt-input-textarea {
+      min-height: 0 !important;
+      overflow: hidden;
+      border-top-width: 0;
+      padding: 0 calc(var(--spacing) * 11.5);
+      text-wrap: nowrap;
+
+      &::placeholder {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
     }
 
-    /* The row lies over the text: a press between the controls reaches the text. */
-    & > .pk-prompt-input-footer {
-      @apply pointer-events-none py-1.5 [&_:is(button,a,[role=button],[tabindex])]:pointer-events-auto;
+    & .pk-prompt-input-extras {
+      display: none;
+      opacity: 0;
     }
-  }
-
-  .pk-prompt-input[data-collapsed] .pk-prompt-input-textarea {
-    @apply min-h-0! overflow-hidden border-t-0 py-0 ps-[calc(var(--spacing)*11.5)] pe-[calc(var(--spacing)*11.5)] text-nowrap placeholder:truncate;
-  }
-
-  .pk-prompt-input[data-collapsed] .pk-prompt-input-extras {
-    @apply hidden opacity-0;
   }
 
   /* Leaving, the extras fade on the pack's exit lane (effects.fast in the stock theme) while the
@@ -3710,11 +3754,8 @@
      (`data-moved`, never on load), they fade in on the layout lane, half an exit late, once the
      text has left their row. */
   .pk-prompt-input-extras {
-    @apply gap-2;
-    transition-property: opacity, display;
-    transition-behavior: allow-discrete;
-    transition-duration: var(--motion-exit-duration, var(--duration-spring-effects-fast));
-    transition-timing-function: var(--motion-exit-ease, var(--ease-spring-effects-fast));
+    gap: calc(var(--spacing) * 2);
+    transition: opacity var(--motion-exit-duration, var(--duration-spring-effects-fast)) var(--motion-exit-ease, var(--ease-spring-effects-fast)) allow-discrete, display var(--motion-exit-duration, var(--duration-spring-effects-fast)) allow-discrete;
   }
 
   .pk-prompt-input[data-moved]:not([data-collapsed]) .pk-prompt-input-extras {

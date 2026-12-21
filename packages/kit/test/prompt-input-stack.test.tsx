@@ -97,12 +97,15 @@ describe("the floating composer", () => {
   })
 
   it("keeps the recipe on the kit's elevation and spacing", () => {
-    // Facts are quiet text; only what can be pressed floats as a capsule.
-    expect(css).toMatch(/\.pk-prompt-input-pills > span \{\n\s*@apply [^;]*\btext-muted-foreground\b(?![^;]*shadow)/)
-    expect(css).toMatch(/\.pk-prompt-input-pills > :is\(\.pk-button, \.pk-toggle\) \{\n\s*@apply [^;]*\bbg-card\b[^;]*\bshadow-2\b[^;]*\bring-edge-soft\b/)
-    expect(css).toMatch(/\.pk-prompt-input\[data-collapsed\] > \.pk-prompt-input-group \{\n\s*@apply grid! min-h-11 /)
-    expect(css).toMatch(/\.pk-prompt-input\[data-collapsed\] \.pk-prompt-input-extras \{\n\s*@apply hidden opacity-0;/)
+    // Only what can be pressed floats: the card fill, the soft edge and shadow-2 (a pill's level),
+    // outside the keyboard focus ring.
+    expect(css).toMatch(/& > :is\(\.pk-button, \.pk-toggle\) \{[^}]*background: var\(--card\);/)
+    expect(css).toContain("box-shadow: 0 0 0 1px var(--edge-soft), var(--shadow-2);")
+    // The bar: one grid cell, 11 units, the extras folded away.
+    expect(css).toMatch(/\.pk-prompt-input\[data-collapsed\] \{\n\s*& > \.pk-prompt-input-group \{\n\s*display: grid !important;/)
+    expect(css).toContain("min-height: calc(var(--spacing) * 11);")
     // The corner is the bar's half height (11 units and its 1px edges), capped by the pack's radius.
-    expect(css).toContain("--prompt-input-stack-radius: min(calc(var(--spacing) * 5.5 + 1px), calc(var(--radius) * 2.3));")
+    expect(css).toContain("border-radius: min(calc(var(--spacing) * 5.5 + 1px), calc(var(--radius) * 2.3));")
   })
+
 })
