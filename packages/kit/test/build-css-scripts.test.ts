@@ -1,0 +1,75 @@
+import { Scanner } from "@tailwindcss/oxide";
+import { describe, expect, it } from "vitest";
+// @ts-expect-error -- a plain .mjs build script, without declarations
+import { dropDeadDeclarations } from "../scripts/dedupe-declarations.mjs";
+// @ts-expect-error -- a plain .mjs build script, without declarations
+import { withoutComments } from "../scripts/without-comments.mjs";
+
+const dedupe = (css: string) =>
+  (dropDeadDeclarations(css) as { code: string; dropped: number }).code;
+
+describe("dropping dead declarations from the built CSS", () => {
+  it("drops a declaration the same block repeats later", () => {
+    expect(
+      dedupe(".a{-webkit-mask-image:var(--m);-webkit-mask-image:var(--m);mask-image:var(--m)}"),
+    ).toBe(".a{-webkit-mask-image:var(--m);mask-image:var(--m)}");
+    expect(dedupe(".a:after{content:var(--c);color:red;content:var(--c)}")).toBe(
+      ".a:after{color:red;content:var(--c)}",
+    );
+  });
+
+  it("keeps a real fallback: an earlier value a later one may not replace", () => {
+    const css = ".a{width:max(55%,10px);width:max(round(55%,2px),10px)}";
+    expect(dedupe(css)).toBe(css);
+    const units = ".a{height:100vh;height:100dvh}";
+    expect(dedupe(units)).toBe(units);
+  });
+
+  it("drops an earlier value that a later var() or custom property always overrides", () => {
+    expect(dedupe(".a{line-height:var(--tw-leading,1.5);line-height:var(--lh)}")).toBe(
+      ".a{line-height:var(--lh)}",
+    );
+    expect(dedupe(".a{--x:1px;--x:2px}")).toBe(".a{--x:2px}");
+  });
+
+  it("keeps an !important declaration a later normal one cannot override", () => {
+    const css = ".a{color:red!important;color:var(--c)}";
+    expect(dedupe(css)).toBe(css);
+  });
+
+  it("judges each run of declarations on its own, across nested rules and at-rules", () => {
+    const nested = ".a{color:var(--c);&:hover{color:blue}color:var(--c)}";
+    expect(dedupe(nested)).toBe(nested);
+    expect(dedupe("@media (width>1px){.a{color:var(--c);color:var(--c)}}.a{color:var(--c)}")).toBe(
+      "@media (width>1px){.a{color:var(--c)}}.a{color:var(--c)}",
+    );
+  });
+
+  it("never splits strings or parentheses", () => {
+    const css = '.a:after{content:"a;b}c";background:url("x;y")}';
+    expect(dedupe(css)).toBe(css);
+  });
+});
+
+describe("scanning the kit's source for utilities", () => {
+  const scan = (source: string) =>
+    new Scanner({}).scanFiles([{ content: withoutComments("x.tsx", source), extension: "tsx" }]);
+
+  it("leaves out a class that only a comment or JSDoc names", () => {
+    const found = scan(`/** Sized \`w-96 h-[28rem]\` by default. */
+// the caller's size-24
+export const A = () => <div className="px-2" />{/* motion-indicator */}`);
+    expect(found).toContain("px-2");
+    expect(found).not.toContain("w-96");
+    expect(found).not.toContain("h-[28rem]");
+    expect(found).not.toContain("size-24");
+    expect(found).not.toContain("motion-indicator");
+  });
+
+  it("keeps classes in strings, template literals and JSX", () => {
+    const found = scan(
+      "const a = `gap-2 ${b ? 'w-8' : \"h-8\"}`; export const B = () => <p className={a + ' text-sm'} />",
+    );
+    for (const c of ["gap-2", "w-8", "h-8", "text-sm"]) expect(found).toContain(c);
+  });
+});
