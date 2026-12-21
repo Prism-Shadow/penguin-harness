@@ -247,16 +247,10 @@ function liveTree(boot: Omit<ServerBoot, "tree">, initial: ModuleTree): ServerBo
  */
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 
-/** Installed `app-plugins/` directory owned by this host (`dist/` when packaged, checkout staging in `src/`). */
+/** Installed `app-plugins/` directory owned by this host (`dist/app-plugins/`). */
 function defaultAppPluginsDir(): string {
   const serverDir = serverPackageDir();
-  if (serverDir !== null) {
-    const rel = path.relative(path.resolve(serverDir), path.resolve(APP_DIR));
-    const packaged = rel === "dist" || rel.startsWith(`dist${path.sep}`);
-    if (packaged) return path.join(serverDir, "dist", APP_PLUGINS_DIR);
-    const devDir = path.join(serverDir, "plugins", APP_PLUGINS_DIR);
-    return fs.existsSync(devDir) ? devDir : path.join(serverDir, "dist", APP_PLUGINS_DIR);
-  }
+  if (serverDir !== null) return path.join(serverDir, "dist", APP_PLUGINS_DIR);
   const sibling = path.join(APP_DIR, APP_PLUGINS_DIR);
   return fs.existsSync(sibling) ? sibling : path.join(APP_DIR, "..", "plugins", APP_PLUGINS_DIR);
 }

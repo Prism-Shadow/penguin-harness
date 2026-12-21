@@ -1550,6 +1550,9 @@ importers:
       '@penguinharness/use-firecrawl':
         specifier: https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.28/use-firecrawl-0.2.20.tgz
         version: https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.28/use-firecrawl-0.2.20.tgz
+      '@prismshadow/penguin-library-bootstrap':
+        specifier: workspace:*
+        version: link:../../library/bootstrap
       '@types/node':
         specifier: ^24.0.0
         version: 24.13.3

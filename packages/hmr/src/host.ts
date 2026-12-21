@@ -123,12 +123,28 @@ interface AssetsRecord {
 }
 const ASSETS_RECORD = ".manifest.json";
 
+/** Verified runtime + host tarball SRI SHA-512 integrities of a manifest-installed Host. */
+export interface ResidentIdentity {
+  readonly runtime: string;
+  readonly host: string;
+}
+
+/** Thrown when a manifest hot upgrade does not match the running Host's resident identity. */
+export class ResidentAdmissionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ResidentAdmissionError";
+  }
+}
+
 export interface UpgradeAllTarget {
   platform: string;
   cli: string;
   web: Record<string, string>;
   assets?: UpgradeAssets;
   source?: GitSource;
+  /** Required resident runtime + host integrities for manifest hot upgrades. */
+  resident?: ResidentIdentity;
 }
 
 export type UpgradeOutcome =
@@ -177,6 +193,7 @@ export class HmrHost<Api extends Park = Park> {
   private readonly hmrDir: string;
   private readonly storeDir: string;
   private readonly manifestPath: string;
+  private readonly residentIdentity: ResidentIdentity | null;
   /**
    * Single-flight guard for the first boot (see ensure()): every concurrent caller before the
    * first successful boot awaits the SAME promise, so restore() and the packaged-default
@@ -196,11 +213,18 @@ export class HmrHost<Api extends Park = Park> {
   constructor(
     private readonly root: string,
     private readonly packaged: PlatformBundle,
+    residentIdentity: ResidentIdentity | null = null,
   ) {
     this.current = packaged;
     this.hmrDir = path.join(root, "hmr");
     this.storeDir = path.join(this.hmrDir, "store");
     this.manifestPath = path.join(this.hmrDir, "harness.json");
+    this.residentIdentity =
+      residentIdentity !== null &&
+      isResidentIntegrity(residentIdentity.runtime) &&
+      isResidentIntegrity(residentIdentity.host)
+        ? { runtime: residentIdentity.runtime, host: residentIdentity.host }
+        : null;
   }
 
   private warn(msg: string): void {
@@ -304,6 +328,7 @@ export class HmrHost<Api extends Park = Park> {
     if (manifest.platform === undefined && manifest.web === undefined) {
       return; // nothing committed yet
     }
+    const previousAssets = this.assets;
     try {
       if (manifest.platform === undefined) {
         throw new Error("harness.json has no `platform` entry");
@@ -318,14 +343,12 @@ export class HmrHost<Api extends Park = Park> {
       if (!fs.existsSync(cliPath)) {
         throw new Error(`cli bundle '${manifest.cli.bundle}' does not exist`);
       }
-      // Republished before boot, same ordering as an upgrade: a resumed platform loads its
-      // native modules out of the assets the version was committed with.
+      let assetsDir: string | null = null;
       if (manifest.assets !== undefined) {
-        const assetsDir = path.join(this.hmrDir, manifest.assets.dir);
+        assetsDir = path.join(this.hmrDir, manifest.assets.dir);
         if (!fs.existsSync(assetsDir)) {
           throw new Error(`assets dir '${manifest.assets.dir}' does not exist`);
         }
-        this.publishAssets(assetsDir);
       }
       const bundle = await this.importBundleFile(path.join(this.hmrDir, manifest.platform.bundle));
       const gz = await fsp.readFile(path.join(this.hmrDir, manifest.web.manifest));
@@ -337,6 +360,10 @@ export class HmrHost<Api extends Park = Park> {
       if (!webMem.has("index.html")) {
         throw new Error(`web dist '${manifest.web.manifest}' has no index.html`);
       }
+      // Republished right before boot, same ordering as an upgrade: a resumed platform loads its
+      // native modules out of the assets the version was committed with, and any failure below
+      // reverts the pointer so the packaged fallback never inherits rejected assets.
+      if (assetsDir !== null) this.publishAssets(assetsDir);
       // Everything validated: commit together. boot() runs last so a boot failure
       // leaves nothing partially applied either.
       const instance = (await boot(
@@ -349,6 +376,7 @@ export class HmrHost<Api extends Park = Park> {
       this.current = bundle;
       this.webMem = webMem;
     } catch (err) {
+      this.publishAssets(previousAssets);
       this.warn(
         `persisted version failed to restore (platform+cli+web are committed as one unit); ` +
           `using the packaged default: ${errMsg(err)}`,
@@ -374,6 +402,21 @@ export class HmrHost<Api extends Park = Park> {
     target: UpgradeAllTarget,
     admit?: (instance: Instance<Api>) => Promise<string | null> | string | null,
   ): Promise<UpgradeOutcome> {
+    if (target.resident !== undefined) {
+      if (this.residentIdentity === null) {
+        throw new ResidentAdmissionError(
+          "manifest upgrade refused: running server has no verified resident runtime/host identity (cold install required)",
+        );
+      }
+      if (
+        this.residentIdentity.runtime !== target.resident.runtime ||
+        this.residentIdentity.host !== target.resident.host
+      ) {
+        throw new ResidentAdmissionError(
+          "manifest upgrade refused: resident runtime/host identity does not match target manifest (cold install required)",
+        );
+      }
+    }
     const current = await this.ensure();
 
     if (typeof target.web["index.html"] !== "string") {
@@ -896,6 +939,16 @@ export class HmrHost<Api extends Park = Park> {
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+const SRI_SHA512_RE = /^sha512-([A-Za-z0-9+/]{86}==)$/;
+
+/** Canonical SRI SHA-512 integrity string (`sha512-<86 base64 chars>==`). */
+export function isResidentIntegrity(value: unknown): value is string {
+  const b64 = typeof value === "string" ? SRI_SHA512_RE.exec(value)?.[1] : undefined;
+  if (b64 === undefined) return false;
+  const raw = Buffer.from(b64, "base64");
+  return raw.length === 64 && raw.toString("base64") === b64;
 }
 
 /** A blob is named by the lowercase hex sha256 of its content, nothing else. */

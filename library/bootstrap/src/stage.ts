@@ -535,6 +535,17 @@ async function extractTarball(opts: {
       await new Promise<void>((done) => fileStream.once("close", () => done()));
     }
   }
+
+  if (containerVersionDiffers) {
+    const derivedDeps = Object.fromEntries(
+      depEntries.map(([name]) => [name, expectedLibraries.get(name)!]),
+    );
+    await fsp.writeFile(
+      path.join(dirAbs, "package.json"),
+      `${JSON.stringify({ ...containerPkg, dependencies: derivedDeps }, null, 2)}\n`,
+      { mode: 0o644 },
+    );
+  }
 }
 
 async function assertStagedPath(
@@ -592,17 +603,16 @@ async function validateDeployedAppPlugins(
         `manifest role=library count (${expectedLibraries.size})`,
     );
   }
+  let containerVersionDiffers = false;
   for (const [name, version] of depEntries) {
     const expected = expectedLibraries.get(name);
     if (expected === undefined) {
       throw new Error(`${containerLabel} declares unexpected library ${name}`);
     }
-    if (version !== expected) {
-      throw new Error(
-        `${containerLabel} version mismatch for ${name}: expected ${expected}, ` +
-          `got ${JSON.stringify(version)}`,
-      );
+    if (typeof version !== "string" || !version) {
+      throw new Error(`${containerLabel} invalid version for ${name}: ${JSON.stringify(version)}`);
     }
+    if (version !== expected) containerVersionDiffers = true;
   }
 
   const onDisk = new Map<string, string>();

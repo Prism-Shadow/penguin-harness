@@ -59,6 +59,12 @@ import { checkoutFacts, originUrl } from "./build-git-stamp.mjs";
 import { compilePushBundle, pushBundleOptions } from "./push-bundle.mjs";
 import { FAR_SIDE_SCRIPTS } from "./far-side-scripts.mjs";
 import { DOCS_BUNDLE_NAME, DOCS_BUNDLE_SOURCE, ensureDocsBundle } from "./docs-bundle.mjs";
+import {
+  APP_PLUGINS_DIR,
+  buildLibraryPlugin,
+  libraryPluginPackages,
+  stageAppPlugins,
+} from "./lib/app-plugins.mjs";
 import { buildBuiltinPlugins } from "./build-plugins.mjs";
 import { shippedCliPackages } from "./gen-cli-modules.mjs";
 import { archiveName, packArchive, prefixPackages } from "./asset-archives.mjs";
@@ -130,6 +136,7 @@ function usage(problem) {
 
 const args = process.argv.slice(2);
 const skipWebBuild = args.includes("--skip-web-build");
+const skipAppPlugins = args.includes("--skip-app-plugins");
 /** Override same-build skipping and allow a push that leaves unsupported plugins out. */
 const force = args.includes("--force");
 const outIndex = args.indexOf("--out");
@@ -442,6 +449,26 @@ async function readNativeAssets() {
   files["archives/plugins.tgz"] = await packArchive(loose);
   for (const [pkg, entries] of byPackage) {
     files[`archives/${archiveName("plugins.", pkg)}`] = await packArchive(entries);
+  }
+  if (!skipAppPlugins) {
+    const appPlugins = libraryPluginPackages(ROOT);
+    if (appPlugins.length > 0) {
+      const appStage = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-app-plugins-"));
+      try {
+        for (const plugin of appPlugins) buildLibraryPlugin(plugin.dir, ROOT);
+        await stageAppPlugins(appStage, appPlugins);
+        const entries = [];
+        for (const entry of await fsp.readdir(appStage, { recursive: true, withFileTypes: true })) {
+          if (!entry.isFile()) continue;
+          const abs = path.join(entry.parentPath, entry.name);
+          const rel = path.relative(appStage, abs).split(path.sep).join("/");
+          entries.push({ rel: `plugins/${APP_PLUGINS_DIR}/${rel}`, abs, exec: false });
+        }
+        files[`archives/${APP_PLUGINS_DIR}.tgz`] = await packArchive(entries);
+      } finally {
+        await fsp.rm(appStage, { recursive: true, force: true });
+      }
+    }
   }
   // The skill/hook plugin LIBRARY this build was made with. Without it the target reads the
   // library of whatever program booted the platform, so a plugin newer than that program is

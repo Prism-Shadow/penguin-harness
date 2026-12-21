@@ -12,9 +12,16 @@ export interface UpdateText {
     desc: string;
     check: string;
     releaseOpt: string;
+    manifestOpt: string;
+    registryOpt: string;
     yes: string;
     /** `--check` header: the running version against the resolved target. */
     checkReport(current: string, latest: string): string;
+    /** `--check --manifest` report: local manifest target only, without active-state claims. */
+    manifestCheckReport(version: string, target: string): string;
+    manifestWithRelease(): string;
+    manifestRequiresRegistry(): string;
+    registryRequiresManifest(): string;
     upgradeAvailable(target: string): string;
     upToDate(current: string): string;
     /** `--release` naming a release older than the running one: allowed, but said out loud. */
@@ -61,8 +68,17 @@ export const updateEn: UpdateText = {
     check: "Only report the current and latest versions; change nothing",
     releaseOpt:
       "Target a specific release tag instead of the latest (e.g. v0.1.2 or 0.1.2); named --release because -v/--version is the CLI's own version flag",
+    manifestOpt:
+      "Inspect with --check, or hot-apply a local release manifest.json with --registry (cannot be combined with --release)",
+    registryOpt:
+      "Content-addressed blob registry base URL for --manifest (defaults to PENGUIN_REGISTRY)",
     yes: "Skip the confirmation prompt",
     checkReport: (current, latest) => `Installed ${current} · latest ${latest}`,
+    manifestCheckReport: (version, target) => `Manifest target ${version} (${target})`,
+    manifestWithRelease: () => "--manifest cannot be combined with --release.",
+    manifestRequiresRegistry: () =>
+      "--manifest apply requires --registry <url> or PENGUIN_REGISTRY (or pass --check for read-only preflight).",
+    registryRequiresManifest: () => "--registry can only be used with --manifest.",
     upgradeAvailable: (target) =>
       `An upgrade is available: run \`penguin update\` to install ${target}.`,
     upToDate: (current) => `Already on the latest version (${current}); nothing to do.`,
@@ -134,8 +150,14 @@ export const updateZh: UpdateText = {
     check: "只报告当前版本与最新版本，不做任何修改",
     releaseOpt:
       "指定目标版本而不是最新版（如 v0.1.2 或 0.1.2）；之所以叫 --release，是因为 -v/--version 是 CLI 自身的版本参数",
+    manifestOpt: updateEn.update.manifestOpt,
+    registryOpt: updateEn.update.registryOpt,
     yes: "跳过确认提示",
     checkReport: (current, latest) => `已安装 ${current} · 最新 ${latest}`,
+    manifestCheckReport: updateEn.update.manifestCheckReport,
+    manifestWithRelease: updateEn.update.manifestWithRelease,
+    manifestRequiresRegistry: updateEn.update.manifestRequiresRegistry,
+    registryRequiresManifest: updateEn.update.registryRequiresManifest,
     upgradeAvailable: (target) => `有可用升级：执行 \`penguin update\` 安装 ${target}。`,
     upToDate: (current) => `已是最新版本（${current}），无需升级。`,
     targetIsOlder: (target) => `${target} 低于当前已安装的版本——这将是一次降级。`,

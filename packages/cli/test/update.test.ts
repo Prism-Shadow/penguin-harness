@@ -6,9 +6,17 @@
  *
  * No real network and no filesystem mutation — every I/O helper takes its inputs as arguments.
  */
-import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import zlib from "node:zlib";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
+import { parseManifest } from "@prismshadow/penguin-library-bootstrap/manifest";
 import {
+  applyManifestUpdate,
   buildInstallerInvocation,
   compareVersions,
   confirmationMode,
@@ -16,6 +24,7 @@ import {
   detectInstall,
   detectPackageManager,
   downloadInstaller,
+  formatManifestPreflight,
   globalInstallCommand,
   installerCandidates,
   installerUrl,
@@ -25,6 +34,7 @@ import {
   parseOssLatestManifest,
   payloadSourceEnv,
   planUpdate,
+  readResidentStamp,
   registerUpdateCommand,
   resolveRelease,
 } from "../src/commands/update.js";
@@ -638,7 +648,7 @@ describe("confirmationMode (the gate in front of every upgrade)", () => {
 });
 
 describe("command registration", () => {
-  it("registers `update` with its three options in both languages", () => {
+  it("registers `update` options in both languages", () => {
     for (const lang of ["en", "zh"] as const) {
       const program = new Command();
       registerUpdateCommand(program.command("update"), getMessages(lang));
@@ -647,7 +657,552 @@ describe("command registration", () => {
       const flags = cmd?.options.map((o) => o.flags) ?? [];
       expect(flags).toContain("--check");
       expect(flags).toContain("--release <tag>");
+      expect(flags).toContain("--manifest <file>");
+      expect(flags).toContain("--registry <url>");
       expect(flags).toContain("-y, --yes");
+    }
+  });
+});
+
+describe("manifest preflight and hot activation (`--manifest`)", () => {
+  const dirs: string[] = [];
+  const sri = (seed: string) => `sha512-${createHash("sha512").update(seed).digest("base64")}`;
+  const [rtA, rtB, hostA, hostB, webA, pluginA, pluginB] = [
+    sri("rt-a"),
+    sri("rt-b"),
+    sri("host-a"),
+    sri("host-b"),
+    sri("web-a"),
+    sri("plugin-a"),
+    sri("plugin-b"),
+  ];
+  const makeDoc = (opts?: {
+    main?: string;
+    rt?: string;
+    host?: string;
+    extra?: Array<{ role: string; name: string; version: string; integrity: string }>;
+  }) => ({
+    schemaVersion: 1,
+    version: "0.2.24",
+    target: "linux-x64",
+    main: opts?.main ?? "@prismshadow/penguin-server",
+    packages: [
+      {
+        role: "runtime",
+        name: "@prismshadow/penguin-runtime-node-linux-x64",
+        version: "24.0.0",
+        integrity: opts?.rt ?? rtA,
+      },
+      {
+        role: "host",
+        name: "@prismshadow/penguin-server",
+        version: "0.2.24",
+        integrity: opts?.host ?? hostA,
+      },
+      { role: "web", name: "@prismshadow/penguin-web", version: "0.2.24", integrity: webA },
+      ...(opts?.extra ?? []),
+    ],
+  });
+  const tmpDir = () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "penguin-update-manifest-"));
+    dirs.push(dir);
+    return dir;
+  };
+  const runUpdate = (args: string[]) => {
+    const program = new Command();
+    registerUpdateCommand(program.command("update"), getMessages("en"));
+    return program.parseAsync(["node", "penguin", "update", ...args]);
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("handles read-only --check preflight, flag guards, and rejects TSV or missing main", async () => {
+    const dir = tmpDir();
+    const jsonPath = path.join(dir, "manifest.json");
+    writeFileSync(
+      jsonPath,
+      `${JSON.stringify(
+        makeDoc({
+          main: "@penguinharness/custom-app",
+          extra: [
+            {
+              role: "plugin",
+              name: "@penguinharness/custom-app",
+              version: "1.0.0",
+              integrity: pluginA,
+            },
+          ],
+        }),
+      )}\n`,
+    );
+
+    const out: string[] = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+      out.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+      return true;
+    });
+    await runUpdate(["--check", "--manifest", jsonPath]);
+    const printed = out.join("");
+    expect(printed).toContain(getMessages("en").update.manifestCheckReport("0.2.24", "linux-x64"));
+    expect(printed).toContain(`main: @penguinharness/custom-app@1.0.0 (plugin) ${pluginA}`);
+    expect(printed).toContain("no hot activation performed");
+
+    const t = getMessages("en");
+    const prevReg = process.env.PENGUIN_REGISTRY;
+    delete process.env.PENGUIN_REGISTRY;
+    try {
+      await expect(runUpdate(["--manifest", jsonPath])).rejects.toThrow(
+        t.update.manifestRequiresRegistry(),
+      );
+      await expect(runUpdate(["--registry", "http://127.0.0.1:9"])).rejects.toThrow(
+        t.update.registryRequiresManifest(),
+      );
+    } finally {
+      if (prevReg !== undefined) process.env.PENGUIN_REGISTRY = prevReg;
+    }
+    await expect(
+      runUpdate(["--check", "--manifest", jsonPath, "--release", "0.2.24"]),
+    ).rejects.toThrow(t.update.manifestWithRelease());
+
+    const tsvPath = path.join(dir, "manifest.tsv");
+    writeFileSync(
+      tsvPath,
+      `penguin-harness\t1\t0.2.24\tlinux-x64\nruntime\t@prismshadow/penguin-runtime-node-linux-x64\t24.0.0\t${rtA}\nhost\t@prismshadow/penguin-server\t0.2.24\t${hostA}\nweb\t@prismshadow/penguin-web\t0.2.24\t${webA}\n`,
+    );
+    await expect(runUpdate(["--check", "--manifest", tsvPath])).rejects.toThrow();
+
+    const badPath = path.join(dir, "no-main.json");
+    const bad: Record<string, unknown> = { ...makeDoc() };
+    delete bad.main;
+    writeFileSync(badPath, `${JSON.stringify(bad)}\n`);
+    await expect(runUpdate(["--check", "--manifest", badPath])).rejects.toThrow();
+  });
+
+  it("enforces resident/main preflight boundaries and fails closed on invalid stamps", () => {
+    const hostMain = parseManifest(Buffer.from(JSON.stringify(makeDoc())));
+    const pluginUpdated = parseManifest(
+      Buffer.from(
+        JSON.stringify(
+          makeDoc({
+            main: "@penguinharness/custom-app",
+            extra: [
+              {
+                role: "plugin",
+                name: "@penguinharness/custom-app",
+                version: "1.1.0",
+                integrity: pluginB,
+              },
+            ],
+          }),
+        ),
+      ),
+    );
+    const sameName = formatManifestPreflight(pluginUpdated, "ok", {
+      runtime: rtA,
+      host: hostA,
+      main: "@penguinharness/custom-app",
+    });
+    expect(sameName).not.toContain("cold install required");
+    expect(sameName).toContain("main name matches (entry bytes not stamped)");
+    expect(formatManifestPreflight(hostMain, "ok", { runtime: rtB, host: hostA })).toContain(
+      "cold install required: resident runtime pin mismatch",
+    );
+    expect(formatManifestPreflight(hostMain, "ok", { runtime: rtA, host: hostB })).toContain(
+      "cold install required: resident host pin mismatch",
+    );
+    expect(
+      formatManifestPreflight(pluginUpdated, "ok", {
+        runtime: rtA,
+        host: hostA,
+        main: "@prismshadow/penguin-server",
+      }),
+    ).toContain(
+      "cold install required: main changed @prismshadow/penguin-server -> @penguinharness/custom-app",
+    );
+    expect(formatManifestPreflight(hostMain, "ok", null)).toContain("resident identity unverified");
+
+    const dir = tmpDir();
+    expect(readResidentStamp(dir)).toBeNull();
+    mkdirSync(path.join(dir, "lib"), { recursive: true });
+    const stampPath = path.join(dir, "lib", ".install-identity.json");
+    writeFileSync(
+      stampPath,
+      `${JSON.stringify({ runtime: rtA, host: hostA, main: "@prismshadow/penguin-server" })}\n`,
+    );
+    expect(readResidentStamp(dir)).toEqual({
+      runtime: rtA,
+      host: hostA,
+      main: "@prismshadow/penguin-server",
+    });
+    writeFileSync(stampPath, `${JSON.stringify({ runtime: "sha512-bad", host: hostA })}\n`);
+    expect(readResidentStamp(dir)).toBeNull();
+  });
+
+  it("hot-activates Setting-only library update with unchanged host/platform via layCarriedStore and verified cache", async () => {
+    const tarGz = (
+      files: Array<{ name: string; body: string | Buffer; mode?: number }>,
+    ): Buffer => {
+      const blocks: Buffer[] = [];
+      for (const f of files) {
+        const data = typeof f.body === "string" ? Buffer.from(f.body, "utf8") : f.body;
+        const hdr = Buffer.alloc(512);
+        let name = f.name;
+        let prefix = "";
+        if (Buffer.byteLength(name) > 100) {
+          const cut = name.lastIndexOf("/", 155);
+          if (cut <= 0 || Buffer.byteLength(name.slice(cut + 1)) > 100) {
+            throw new Error(`tar path too long: ${name}`);
+          }
+          prefix = name.slice(0, cut);
+          name = name.slice(cut + 1);
+        }
+        hdr.write(name, 0, 100, "utf8");
+        if (prefix) hdr.write(prefix, 345, 155, "utf8");
+        hdr.write(`${(f.mode ?? 0o644).toString(8).padStart(7, "0")}\0`, 100, 8, "ascii");
+        hdr.write("0000000\0", 108, 8, "ascii");
+        hdr.write("0000000\0", 116, 8, "ascii");
+        hdr.write(`${data.length.toString(8).padStart(11, "0")}\0`, 124, 12, "ascii");
+        hdr.write("00000000000\0", 136, 12, "ascii");
+        hdr.fill(0x20, 148, 156);
+        hdr.write("0", 156, 1, "ascii");
+        hdr.write("ustar\0", 257, 6, "ascii");
+        hdr.write("00", 263, 2, "ascii");
+        let sum = 0;
+        for (let i = 0; i < 512; i += 1) sum += hdr[i]!;
+        hdr.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148, 8, "ascii");
+        blocks.push(hdr, data);
+        const rem = data.length % 512;
+        if (rem !== 0) blocks.push(Buffer.alloc(512 - rem));
+      }
+      blocks.push(Buffer.alloc(1024));
+      return zlib.gzipSync(Buffer.concat(blocks));
+    };
+    const digest = (buf: Buffer) => {
+      const raw = createHash("sha512").update(buf).digest();
+      return { sri: `sha512-${raw.toString("base64")}`, key: raw.toString("base64url") };
+    };
+    const appPluginsPrefix =
+      "penguin/lib/node_modules/@prismshadow/penguin-server/dist/app-plugins";
+    const webz = zlib.gzipSync(
+      Buffer.from(
+        JSON.stringify({
+          files: { "index.html": Buffer.from("<html>vA</html>").toString("base64") },
+        }),
+      ),
+    );
+    const rtBuf = tarGz([
+      { name: "package/bin/node", body: "#!/bin/sh\n", mode: 0o755 },
+      {
+        name: "package/package.json",
+        body: JSON.stringify({
+          name: "@prismshadow/penguin-runtime-node-linux-x64",
+          version: "24.0.0",
+          os: ["linux"],
+          cpu: ["x64"],
+          penguin: {
+            kind: "runtime",
+            runtime: "node",
+            executable: "bin/node",
+            os: ["linux"],
+            arch: ["x64"],
+          },
+        }),
+      },
+    ]);
+    const embeddedSettingA = tarGz([
+      {
+        name: "plugins/app-plugins/package.json",
+        body: JSON.stringify({
+          dependencies: { "@prismshadow/penguin-library-setting": "0.2.23" },
+        }),
+      },
+      {
+        name: "plugins/app-plugins/@prismshadow/penguin-library-setting/package.json",
+        body: JSON.stringify({ name: "@prismshadow/penguin-library-setting", version: "0.2.23" }),
+      },
+      {
+        name: "plugins/app-plugins/@prismshadow/penguin-library-setting/dist/index.js",
+        body: 'export const settingMarker = "embedded-setting-vA";\n',
+      },
+    ]);
+    // Unchanged host tarball: pins Setting 0.2.23, embeds stale Setting A in carried archives/loose assets
+    // and in flat lib/dist/app-plugins, and carries an unchanged platform.mjs.
+    const hostBuf = tarGz([
+      { name: "penguin/bin/penguin", body: "#!/bin/sh\n", mode: 0o755 },
+      {
+        name: "penguin/lib/package.json",
+        body: JSON.stringify({ name: "penguin-host", version: "0.2.23" }),
+      },
+      {
+        name: "penguin/package-manifest.json",
+        body: JSON.stringify({ schemaVersion: 1, target: "linux-x64" }),
+      },
+      {
+        name: `${appPluginsPrefix}/package.json`,
+        body: JSON.stringify({
+          name: "penguin-app-plugins",
+          dependencies: { "@prismshadow/penguin-library-setting": "0.2.23" },
+        }),
+      },
+      {
+        name: "penguin/lib/dist/app-plugins/package.json",
+        body: JSON.stringify({
+          dependencies: { "@prismshadow/penguin-library-setting": "0.2.23" },
+        }),
+      },
+      {
+        name: "penguin/lib/dist/app-plugins/@prismshadow/penguin-library-setting/dist/index.js",
+        body: 'export const settingMarker = "flat-setting-vA";\n',
+      },
+      {
+        name: "penguin/lib/dist/hmr/harness.json",
+        body: JSON.stringify({
+          platform: { bundle: "store/platform/p.mjs" },
+          cli: { bundle: "store/cli/c.mjs" },
+          web: { manifest: "store/web/w.webz" },
+          assets: { dir: "store/assets/seed" },
+        }),
+      },
+      {
+        name: "penguin/lib/dist/hmr/store/platform/p.mjs",
+        body: 'export const hostPlatform = "unchanged";\n',
+      },
+      { name: "penguin/lib/dist/hmr/store/cli/c.mjs", body: 'export const cli = "unchanged";\n' },
+      { name: "penguin/lib/dist/hmr/store/web/w.webz", body: webz },
+      {
+        name: "penguin/lib/dist/hmr/store/assets/seed/archives/app-plugins.tgz",
+        body: embeddedSettingA,
+      },
+      {
+        name: "penguin/lib/dist/hmr/store/assets/seed/plugins/app-plugins/stale-a.js",
+        body: 'export const settingMarker = "loose-setting-vA";\n',
+      },
+    ]);
+    const webBuf = tarGz([{ name: "penguin/web/index.html", body: "<!doctype html>\n" }]);
+    const settingPkg = (version: string, marker: string) =>
+      tarGz([
+        {
+          name: `${appPluginsPrefix}/@prismshadow/penguin-library-setting/package.json`,
+          body: JSON.stringify({ name: "@prismshadow/penguin-library-setting", version }),
+        },
+        {
+          name: `${appPluginsPrefix}/@prismshadow/penguin-library-setting/dist/index.js`,
+          body: `export const settingMarker = ${JSON.stringify(marker)};\n`,
+        },
+      ]);
+    const settingB = settingPkg("0.2.24", "setting-vB");
+    const settingMismatch = settingPkg("0.2.23", "wrong-version");
+    const settingBad = settingPkg("0.2.25", "BAD_SETTING");
+
+    const [rt, host, web, libB, libBadVer, libBad] = [
+      rtBuf,
+      hostBuf,
+      webBuf,
+      settingB,
+      settingMismatch,
+      settingBad,
+    ].map(digest);
+    const registryBlobs = new Map<string, Buffer>([
+      [rt!.key, rtBuf],
+      [host!.key, hostBuf],
+      [web!.key, webBuf],
+      [libB!.key, settingB],
+      [libBadVer!.key, settingMismatch],
+      [libBad!.key, settingBad],
+    ]);
+    const fetchedKeys: string[] = [];
+    const registry = http.createServer((req, res) => {
+      const m = /^\/blob\/v1\/sha512:(.+)$/.exec(req.url ?? "");
+      const buf = m ? registryBlobs.get(m[1]!) : undefined;
+      if (!buf) {
+        res.statusCode = 404;
+        res.end();
+        return;
+      }
+      fetchedKeys.push(m![1]!);
+      res.statusCode = 200;
+      res.end(buf);
+    });
+
+    const token = "local-token";
+    const storedBlobs = new Map<string, Buffer>();
+    let activeArchiveText = "";
+    let sawAssetKeys: string[] = [];
+    let sawContentType = "";
+    let sawResident: unknown;
+    const hmrServer = http.createServer((req, res) => {
+      if (req.headers.host !== "localhost" || req.headers.authorization !== `Bearer ${token}`) {
+        res.statusCode = 401;
+        res.end();
+        return;
+      }
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => chunks.push(c));
+      req.on("end", () => {
+        const body = Buffer.concat(chunks);
+        if (req.method === "POST" && req.url === "/api/hmr/assets/probe") {
+          const { hashes } = JSON.parse(body.toString("utf8")) as { hashes: string[] };
+          res.end(JSON.stringify({ missing: hashes.filter((h) => !storedBlobs.has(h)) }));
+          return;
+        }
+        if (req.method === "PUT" && req.url?.startsWith("/api/hmr/blobs/")) {
+          const sha = req.url.slice("/api/hmr/blobs/".length);
+          storedBlobs.set(sha, body);
+          res.end(JSON.stringify({ sha }));
+          return;
+        }
+        if (req.method === "POST" && req.url === "/api/hmr/upgrade") {
+          sawContentType = req.headers["content-type"] ?? "";
+          const payload = JSON.parse(zlib.gunzipSync(body).toString("utf8")) as {
+            assets?: { files?: Record<string, { sha: string }> };
+            resident?: { runtime: string; host: string };
+          };
+          sawResident = payload.resident;
+          sawAssetKeys = Object.keys(payload.assets?.files ?? {}).sort();
+          const tgzSha = payload.assets?.files?.["archives/app-plugins.tgz"]?.sha;
+          const tarText = tgzSha ? zlib.gunzipSync(storedBlobs.get(tgzSha)!).toString("utf8") : "";
+          if (tarText.includes("BAD_SETTING")) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({ error: { message: "App plugin failed to load" } }));
+            return;
+          }
+          activeArchiveText = tarText;
+          res.end(
+            JSON.stringify({
+              status: "ok",
+              mode: "silent",
+              impl: "packaged",
+              web: { rev: "revA" },
+              persisted: true,
+            }),
+          );
+          return;
+        }
+        res.statusCode = 404;
+        res.end();
+      });
+    });
+
+    const listen = (srv: http.Server) =>
+      new Promise<number>((resolve) =>
+        srv.listen(0, "127.0.0.1", () => resolve((srv.address() as { port: number }).port)),
+      );
+    const [regPort, hmrPort] = await Promise.all([listen(registry), listen(hmrServer)]);
+    try {
+      const dir = tmpDir();
+      const installDir = path.join(dir, "install");
+      const cacheDir = path.join(installDir, ".cache", "blobs");
+      const dataRoot = path.join(dir, "data");
+      mkdirSync(cacheDir, { recursive: true });
+      mkdirSync(dataRoot, { recursive: true });
+      for (const [k, b] of [
+        [rt!.key, rtBuf],
+        [host!.key, hostBuf],
+        [web!.key, webBuf],
+      ] as const) {
+        writeFileSync(path.join(cacheDir, `sha512-${k}.tgz`), b);
+      }
+      writeFileSync(
+        path.join(dataRoot, "server.lock"),
+        JSON.stringify({ pid: process.pid, port: hmrPort }),
+      );
+      writeFileSync(path.join(dataRoot, "api-token"), `${token}\n`, { mode: 0o600 });
+
+      const manifestBytes = (libVer: string, libSri: string) =>
+        Buffer.from(
+          `${JSON.stringify({
+            schemaVersion: 1,
+            version: libVer,
+            target: "linux-x64",
+            main: "@prismshadow/penguin-server",
+            packages: [
+              {
+                role: "runtime",
+                name: "@prismshadow/penguin-runtime-node-linux-x64",
+                version: "24.0.0",
+                integrity: rt!.sri,
+              },
+              {
+                role: "host",
+                name: "@prismshadow/penguin-server",
+                version: "0.2.23",
+                integrity: host!.sri,
+              },
+              {
+                role: "web",
+                name: "@prismshadow/penguin-web",
+                version: "0.2.23",
+                integrity: web!.sri,
+              },
+              {
+                role: "library",
+                name: "@prismshadow/penguin-library-setting",
+                version: libVer,
+                integrity: libSri,
+              },
+            ],
+          })}\n`,
+        );
+
+      const installed = { runtime: rt!.sri, host: host!.sri, main: "@prismshadow/penguin-server" };
+      const regUrl = `http://127.0.0.1:${regPort}`;
+
+      await expect(
+        applyManifestUpdate({
+          manifestBytes: manifestBytes("0.2.24", libB!.sri),
+          registryBase: regUrl,
+          dataRoot,
+          installDir,
+          installed: null,
+        }),
+      ).rejects.toThrow("resident identity unverified");
+      expect(fetchedKeys).toEqual([]);
+
+      const applied = await applyManifestUpdate({
+        manifestBytes: manifestBytes("0.2.24", libB!.sri),
+        registryBase: regUrl,
+        dataRoot,
+        installDir,
+        installed,
+      });
+      expect(applied.outcome.status).toBe("ok");
+      expect(fetchedKeys).toEqual([libB!.key]);
+      expect(sawContentType).toBe("application/vnd.penguin.hmr-manifest-upgrade+gzip");
+      expect(sawResident).toEqual({ runtime: rt!.sri, host: host!.sri });
+      // Real staged Setting library bytes + manifest-derived app-plugins/package.json beat embedded/flat A.
+      expect(activeArchiveText).toContain('"@prismshadow/penguin-library-setting": "0.2.24"');
+      expect(activeArchiveText).toContain('export const settingMarker = "setting-vB";');
+      expect(activeArchiveText).not.toContain("setting-vA");
+      expect(sawAssetKeys.some((k) => k.startsWith("plugins/app-plugins/"))).toBe(false);
+
+      await expect(
+        applyManifestUpdate({
+          manifestBytes: manifestBytes("0.2.24", libBadVer!.sri),
+          registryBase: regUrl,
+          dataRoot,
+          installDir,
+          installed,
+        }),
+      ).rejects.toThrow("version mismatch");
+
+      await expect(
+        applyManifestUpdate({
+          manifestBytes: manifestBytes("0.2.25", libBad!.sri),
+          registryBase: regUrl,
+          dataRoot,
+          installDir,
+          installed,
+        }),
+      ).rejects.toThrow("App plugin failed to load");
+      expect(activeArchiveText).toContain('export const settingMarker = "setting-vB";');
+    } finally {
+      await Promise.all([
+        new Promise<void>((r) => registry.close(() => r())),
+        new Promise<void>((r) => hmrServer.close(() => r())),
+      ]);
     }
   });
 });

@@ -17,6 +17,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import zlib from "node:zlib";
+import { isStrippedCarriedImage } from "@prismshadow/penguin-library-bootstrap/carried-store";
 import { MATERIALIZED } from "./manifest.js";
 import { UNPACKED_DIR } from "./asset-archives.js";
 
@@ -171,12 +172,15 @@ function pushedBuildParts(dataRoot: string): PushedBuildParts | null {
   ) {
     return null;
   }
+  const assets =
+    typeof manifest.assets?.dir === "string" ? path.join(hmrDir, manifest.assets.dir) : null;
+  // Refuse pre-M5 stripped carried images rather than silently exporting without required app-plugins.
+  if (isStrippedCarriedImage(manifest, assets)) return null;
   return {
     platform: path.join(hmrDir, manifest.platform.bundle),
     cli: path.join(hmrDir, manifest.cli.bundle),
     web: path.join(hmrDir, manifest.web.manifest),
-    assets:
-      typeof manifest.assets?.dir === "string" ? path.join(hmrDir, manifest.assets.dir) : null,
+    assets,
     source:
       typeof manifest.source?.repo === "string" && typeof manifest.source.revision === "string"
         ? { repo: manifest.source.repo, revision: manifest.source.revision }
@@ -203,7 +207,8 @@ function* assetFiles(dir: string): Generator<{ abs: string; rel: string }> {
     const rel = path.relative(dir, abs).split(path.sep).join("/");
     // What this machine unpacked from the archives is not part of the build: the machine
     // receiving it unpacks its own (hmr/asset-archives.ts).
-    if (rel === UNPACKED_DIR || rel.startsWith(`${UNPACKED_DIR}/`)) continue;
+    const segments = rel.split("/");
+    if (segments[0] === UNPACKED_DIR || segments.some((seg) => seg.endsWith(".tmp"))) continue;
     yield { abs, rel };
   }
 }

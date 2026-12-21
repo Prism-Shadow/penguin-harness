@@ -13,7 +13,7 @@ try {
   const body = path.join(temp, "image.gz");
   const result = spawnSync(
     process.execPath,
-    ["scripts/deploy.mjs", "--out", body, "--skip-web-build"],
+    ["scripts/deploy.mjs", "--out", body, "--skip-web-build", "--skip-app-plugins"],
     { stdio: "inherit" },
   );
   if (result.status !== 0) throw new Error(`image pack failed: ${result.status}`);

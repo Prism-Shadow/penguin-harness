@@ -10,6 +10,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Instance } from "@prismshadow/penguin-core/kernel";
 import { HmrHost, hmrMain, type Hmr } from "@prismshadow/penguin-hmr";
 import type { Auth } from "@prismshadow/penguin-library-auth";
@@ -39,6 +40,49 @@ import type { StartProgress } from "./start-progress.js";
 const EXIT_LAYOUT_MIGRATION = 4;
 
 const SHUTTING_DOWN = Symbol("shutting-down");
+const RESIDENT_IDENTITY_FILE = ".install-identity.json";
+
+/**
+ * Binds this process once at startup to the verified manifest installation it actually booted
+ * from: both `process.execPath` (`<install>/node/bin/node`) and this module
+ * (`<install>/lib/node_modules/@prismshadow/penguin-server/dist/...`) must resolve into the same
+ * install dir, with a non-symlinked `lib/.install-identity.json` stamp. Fails closed (`null`).
+ */
+function resolveResidentIdentity(): { runtime: string; host: string } | null {
+  try {
+    const realExec = fs.realpathSync(process.execPath);
+    if (realExec.split(path.sep).slice(-3).join("/") !== "node/bin/node") return null;
+    const installDir = path.resolve(realExec, "../../..");
+    const realSelf = fs.realpathSync(fileURLToPath(import.meta.url));
+    const serverDist = path.join(
+      installDir,
+      "lib",
+      "node_modules",
+      "@prismshadow",
+      "penguin-server",
+      "dist",
+    );
+    const relSelf = path.relative(serverDist, realSelf);
+    if (
+      !relSelf ||
+      relSelf === ".." ||
+      relSelf.startsWith(`..${path.sep}`) ||
+      path.isAbsolute(relSelf)
+    ) {
+      return null;
+    }
+    const libDir = path.join(installDir, "lib");
+    if (!fs.lstatSync(libDir).isDirectory()) return null;
+    const stampPath = path.join(libDir, RESIDENT_IDENTITY_FILE);
+    if (!fs.lstatSync(stampPath).isFile()) return null;
+    const parsed: unknown = JSON.parse(fs.readFileSync(stampPath, "utf8"));
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+    const { runtime, host } = parsed as Record<string, unknown>;
+    return typeof runtime === "string" && typeof host === "string" ? { runtime, host } : null;
+  } catch {
+    return null;
+  }
+}
 
 export interface ProductShutdownBridge {
   setShutdown(fn: (signal: string, exitCode?: number) => Promise<void>): void;
@@ -77,6 +121,7 @@ class PenguinProduct {
   private host: ServerHmrHost | undefined;
   private deps: ServerBoot | undefined;
   private auth: (() => Auth) | undefined;
+  private readonly residentIdentity = resolveResidentIdentity();
   private activeStartup: Promise<void> | undefined;
 
   constructor(
@@ -130,7 +175,11 @@ class PenguinProduct {
   }
 
   private async startPlatform(): Promise<void> {
-    const host = new HmrHost<PlatformApi>(this.config.root, packagedPlatform);
+    const host = new HmrHost<PlatformApi>(
+      this.config.root,
+      packagedPlatform,
+      this.residentIdentity,
+    );
     this.host = host;
     try {
       await this.runTracked(async () => {

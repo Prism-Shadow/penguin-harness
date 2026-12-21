@@ -25,7 +25,11 @@ export default defineConfig({
   // piece of a plugin package that is code the CLI runs: it is bundled, so the artifact carries
   // the commands it ships and never imports plugin code at runtime — the same as the push's
   // compile, which inlines everything.
-  noExternal: ["@prismshadow/penguin-core", /^@penguinharness\/[^/]+\/cli$/],
+  noExternal: [
+    "@prismshadow/penguin-core",
+    /^@prismshadow\/penguin-library-bootstrap(?:\/.*)?$/,
+    /^@penguinharness\/[^/]+\/cli$/,
+  ],
   banner: { js: "#!/usr/bin/env node" },
   define: buildGitDefine(),
 });
