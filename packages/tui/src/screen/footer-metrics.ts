@@ -47,6 +47,8 @@ const SPEED_STATS_SLOT_W =
 const CTX_FULL_NOMINAL_W = 16;
 const CTX_COMPACT_SLOT_W = 8;
 const COST_SLOT_W = 8;
+const MICRO_RIGHT_SLOT_W = CTX_COMPACT_SLOT_W + PIPE_SEP_WIDTH + COST_SLOT_W;
+const MICRO_FIXED_MIN_INNER_W = TPS_SLOT_W + 1 + MICRO_RIGHT_SLOT_W;
 
 const EMPTY_CHUNK: StyledChunk = { plain: "", styled: "", width: 0 };
 
@@ -356,7 +358,7 @@ function placeCompactClusters(
 function renderEmptyMetricsRow(innerWidth: number, theme: ScreenTheme): string {
   const ctx = unknownChunk(`ctx${UNKNOWN_MARK}`, theme);
   const cost = unknownChunk(`$${UNKNOWN_MARK}`, theme);
-  if (innerWidth >= METRICS_NARROW_MIN_COLS - 4) {
+  if (innerWidth >= MICRO_FIXED_MIN_INNER_W) {
     const aligned = joinPipe([ctx, padLeftChunk(cost, COST_SLOT_W)], theme);
     if (aligned.width <= innerWidth) {
       return `${" ".repeat(innerWidth - aligned.width)}${aligned.styled}`;
@@ -402,6 +404,44 @@ function admitMicroItems(
   return chosen;
 }
 
+function renderFixedMicroMetricsRow(
+  innerWidth: number,
+  usage: FormattedUsage,
+  theme: ScreenTheme,
+): string | null {
+  if (innerWidth < MICRO_FIXED_MIN_INNER_W) return null;
+
+  const ctxSlot = usage.context?.compact
+    ? padLeftChunk(usage.context.compact, CTX_COMPACT_SLOT_W)
+    : undefined;
+  const costSlot = usage.cost ? padLeftChunk(usage.cost, COST_SLOT_W) : undefined;
+  const right =
+    ctxSlot && costSlot
+      ? joinPipe([ctxSlot, costSlot], theme)
+      : (ctxSlot ?? costSlot ?? EMPTY_CHUNK);
+  const gapW = right.width > 0 ? 1 : 0;
+
+  let left = EMPTY_CHUNK;
+  if (usage.tps) {
+    const includeTtft =
+      usage.ttft !== undefined &&
+      Math.max(TPS_SLOT_W, usage.tps.width) +
+        PIPE_SEP_WIDTH +
+        Math.max(TTFT_SLOT_W, usage.ttft.width) +
+        gapW +
+        right.width <=
+        innerWidth;
+    left = formatCenterCluster(usage, false, includeTtft, false, theme, false);
+  } else if (usage.ttft) {
+    left = padRightChunk(usage.ttft, TTFT_SLOT_W);
+  } else if (usage.cacheHit) {
+    left = padRightChunk(usage.cacheHit, CH_COMPACT_SLOT_W);
+  }
+
+  if (left.width === 0 && right.width === 0) return null;
+  return placeCompactClusters(innerWidth, left, EMPTY_CHUNK, right);
+}
+
 function renderMicroMetricsRow(
   innerWidth: number,
   usage: FormattedUsage,
@@ -410,6 +450,9 @@ function renderMicroMetricsRow(
   if (!usage.hasMetrics && !usage.hasSpeedOrTiming) {
     return renderEmptyMetricsRow(innerWidth, theme);
   }
+
+  const fixed = renderFixedMicroMetricsRow(innerWidth, usage, theme);
+  if (fixed !== null) return fixed;
 
   // Admit present metrics by priority (cost & ctx first, then speed/TTFT/CH), keeping visual order.
   const ranked: MicroItem[] = [];
@@ -596,7 +639,7 @@ function buildStepDownSpecs(base: TierSpec): readonly TierSpec[] {
  * - `100..119`: `↑/↓ | CH`   `tok/s spark | TTFT`   `ctx | $`
  * - `80..99`: `↑/↓ | CH`   `tok/s | TTFT`   `ctx | $`
  * - `48..79`: `CH`   `tok/s [| TTFT >=58]`   `ctx% | $`
- * - `< 48`: progressive compact fallback retaining ` | ` where feasible.
+ * - `< 48`: fixed-budget `tok/s [| TTFT]` + `ctx% | $` when slots fit, else progressive compact fallback.
  */
 export function renderMetricsRow(
   safeWidth: number,

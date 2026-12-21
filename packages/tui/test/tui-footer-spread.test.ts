@@ -396,7 +396,7 @@ describe("footer metrics 3-cluster fixed-anchor spread", () => {
   });
 
   it("avoids a sea of dashes when no metrics or timing data exist at all and aligns empty ctx right edge with active ctx", () => {
-    for (const width of [16, 32, 47, 48, 80, 100, 120, 160, 220] as const) {
+    for (const width of [16, 32, 34, 35, 47, 48, 80, 100, 120, 160, 220] as const) {
       const line = renderPlain(undefined, width, "en");
       expect(line.trim().length).toBeGreaterThan(0);
       expect(line.trim()).toMatch(/^ctx— \| +\$—$/);
@@ -412,7 +412,7 @@ describe("footer metrics 3-cluster fixed-anchor spread", () => {
       expect(visibleWidth(line)).toBe(width - 2);
       expect(line.endsWith("$—")).toBe(true);
 
-      if (width >= 48) {
+      if (width >= 35) {
         const active = renderPlain(mockUsageN8, width, "en");
         expect(rightCol(line, /ctx—/)).toBe(rightCol(active, /ctx~?[^\s]+(?: \d+%)?/));
       } else {
@@ -473,14 +473,16 @@ describe("footer metrics 3-cluster fixed-anchor spread", () => {
       costLabel: "~$0.03+",
       contextStale: true,
     };
-    for (const width of [47, 40, 32, 24, 18, 16, 12, 8, 6, 4, 2, 1] as const) {
+    for (const width of [47, 40, 35, 34, 32, 24, 18, 16, 12, 8, 6, 4, 2, 1] as const) {
       const line = renderPlain(partialUsage, width, "en");
       expect(visibleWidth(line)).toBeLessThanOrEqual(width);
       if (width >= 12) {
         expect(line).toContain("~$0.03+");
         expect(line.endsWith("~$0.03+")).toBe(true);
       }
-      if (width >= 24) {
+      if (width >= 35) {
+        expect(line).toContain("ctx~7% |  ~$0.03+");
+      } else if (width >= 24) {
         expect(line).toContain("ctx~7% | ~$0.03+");
       }
       if (width >= 18) {
