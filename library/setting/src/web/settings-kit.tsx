@@ -164,7 +164,7 @@ const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
   backup: { icon: DatabaseIcon, color: "#3B82F6" },
   developer: { icon: CodeIcon, color: "#06B6D4" },
   about: { icon: InfoIcon, color: "#64748B" },
-    // Registry names a contributed page may carry
+  // Registry names a contributed page may carry
   hardDrive: { icon: HardDriveIcon, color: "#64748B" },
   globe: { icon: GlobeIcon, color: "#14B8A6" },
   appWindow: { icon: AppWindowIcon, color: "#6366F1" },
@@ -1243,7 +1243,12 @@ export function SettingsRow({
       size="sm"
       data-settings-anchor={anchor}
       data-disabled={disabled || undefined}
-      className={cn("scroll-mt-6", LIT, disabled && "*:data-[slot=item-content]:opacity-50", className)}
+      className={cn(
+        "scroll-mt-6",
+        LIT,
+        disabled && "*:data-[slot=item-content]:opacity-50",
+        className,
+      )}
     >
       {shown(media) && <ItemMedia>{media}</ItemMedia>}
       <ItemContent>
@@ -1449,4 +1454,18 @@ export function SettingsFormFooter({
       </Button>
     </InsetGroupFooter>
   );
+}
+
+/**
+ * Footnote sentences joined into one paragraph: a space after a Latin sentence, none after a
+ * Chinese full-width one.
+ */
+export function sentences(...parts: ReadonlyArray<string | undefined | false>): string {
+  return parts
+    .filter((p): p is string => typeof p === "string" && p !== "")
+    .reduce(
+      (text, part) =>
+        text === "" ? part : /[　-〿＀-￯]$/.test(text) ? text + part : `${text} ${part}`,
+      "",
+    );
 }

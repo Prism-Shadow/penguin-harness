@@ -685,6 +685,13 @@ export const en: Strings = {
     signedInAs: (name: string): string => `Signed in as ${name}`,
     /** Conversations: the Trace import's file row. */
     traceFile: "Trace file",
+    permission: "System permission",
+    permissionGranted: "Allowed",
+    permissionDenied: "Denied",
+    permissionDefault: "Not asked yet",
+    permissionUnsupported: "Not supported",
+    permissionFootnote: "The permission belongs to the browser or desktop app on this device; each device asks once.",
+    chatCard: "Chats",
     categories: {
       account: {
         title: "Account",
@@ -1133,7 +1140,7 @@ export const en: Strings = {
     companyModeTitle: "Company mode",
     companyModePersonal: "Company mode",
     companyModePersonalInfo:
-      "Off only hides your own mode switch; organizations keep running. The admin master switch sits under Server.",
+      "Decides only whether company mode is in your sidebar; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
     companyModeServer: "Enable company mode",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "Turn off company mode",

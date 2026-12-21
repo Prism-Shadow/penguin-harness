@@ -806,6 +806,15 @@ export const zh = {
     signedInAs: (name: string): string => `已登录：${name}`,
     /** Conversations: the Trace import's file row. */
     traceFile: "Trace 文件",
+    /** Notifications: what this device lets the app do. */
+    permission: "系统权限",
+    permissionGranted: "已允许",
+    permissionDenied: "已拒绝",
+    permissionDefault: "未询问",
+    permissionUnsupported: "不支持",
+    permissionFootnote: "权限属于这台设备上的浏览器或桌面应用，每台设备各自询问一次。",
+    /** General: the chat card's caption. */
+    chatCard: "对话",
     categories: {
       account: {
         title: "账户",
@@ -1260,7 +1269,7 @@ export const zh = {
     companyModeTitle: "公司模式",
     companyModePersonal: "公司模式",
     companyModePersonalInfo:
-      "关闭只隐藏本人的模式切换，组织照常运转；管理员的总开关在「服务端」分组。",
+      "只决定你的侧栏是否出现公司模式；关闭后组织照常运转。管理员在「用户与组织」中为整个服务端开放公司模式。",
     companyModeServer: "启用公司模式",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "关闭公司模式",

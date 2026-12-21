@@ -12,7 +12,8 @@ import { S, settingsRequestPath } from "@prismshadow/penguin-web/internal";
 import { AccountPage } from "./account-page";
 import { UsagePage } from "./usage-page";
 import { ConversationsPage } from "./conversations-page";
-import { GeneralSection } from "./general-section";
+import { GeneralPage } from "./general-page";
+import { NotificationsPage } from "./notifications-page";
 import { AppearanceSection } from "./appearance-section";
 import { ShortcutsSection } from "./shortcuts-section";
 import { ArchivedSessionsSection } from "./archived-sessions-section";
@@ -76,8 +77,9 @@ export function CategoryBody({
     case "usage":
       return page(<UsagePage />);
     case "general":
+      return page(<GeneralPage />);
     case "notifications":
-      return page(<GeneralSection />);
+      return page(<NotificationsPage />);
     case "conversations":
       if (sub[0] === "archived") {
         return (

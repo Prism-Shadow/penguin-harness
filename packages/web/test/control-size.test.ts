@@ -188,6 +188,8 @@ const DIALOG_BODY_MODULES = new Set([
   "library/setting/src/web/account-page.tsx",
   "library/setting/src/web/usage-page.tsx",
   "library/setting/src/web/conversations-page.tsx",
+  "library/setting/src/web/general-page.tsx",
+  "library/setting/src/web/notifications-page.tsx",
   "library/setting/src/web/agent-api-section.tsx",
   "library/setting/src/web/archived-sessions-section.tsx",
   "library/setting/src/web/profile-section.tsx",
