@@ -8,8 +8,10 @@ import type { SettingsCategoryKey } from "@prismshadow/penguin-web/internal";
 import { AdminUsersSection } from "@prismshadow/penguin-web/internal-hub";
 import { ResourceLimitsSection } from "@prismshadow/penguin-library-sandbox/web";
 import { useNavigate } from "react-router";
-import { settingsRequestPath } from "@prismshadow/penguin-web/internal";
+import { S, settingsRequestPath } from "@prismshadow/penguin-web/internal";
 import { AccountPage } from "./account-page";
+import { UsagePage } from "./usage-page";
+import { ConversationsPage } from "./conversations-page";
 import { GeneralSection } from "./general-section";
 import { AppearanceSection } from "./appearance-section";
 import { ShortcutsSection } from "./shortcuts-section";
@@ -22,6 +24,19 @@ import { PluginsSection } from "./plugins-section";
 import { ModuleRequestsPage } from "./module-requests-page";
 import { contributedIn, type SettingsModel } from "./settings-model";
 import { CategoryHero } from "./settings-heroes";
+
+/**
+ * Whether a page is a browser of its own that fills the pane (its list scrolls inside it, under
+ * its toolbar), rather than a column of cards the page scrolls.
+ */
+export function fillsPane(category: SettingsCategoryKey, sub: readonly string[]): boolean {
+  return category === "conversations" && sub[0] === "archived";
+}
+
+/** A filling sub-page's title, where a hero would be. */
+function SubPageTitle({ children }: { children: ReactNode }) {
+  return <h1 className="shrink-0 font-heading text-lg font-semibold">{children}</h1>;
+}
 
 /** The contributed pages that join `category`, each under its anchor (its key). */
 function Contributed({ category, model }: { category: string; model: SettingsModel }) {
@@ -59,11 +74,20 @@ export function CategoryBody({
     case "account":
       return page(<AccountPage />);
     case "usage":
+      return page(<UsagePage />);
     case "general":
     case "notifications":
       return page(<GeneralSection />);
     case "conversations":
-      return page(<ArchivedSessionsSection />);
+      if (sub[0] === "archived") {
+        return (
+          <>
+            <SubPageTitle>{S.settings.archivedTitle}</SubPageTitle>
+            <ArchivedSessionsSection />
+          </>
+        );
+      }
+      return page(<ConversationsPage />);
     case "appearance":
     case "device":
       return page(<AppearanceSection />);

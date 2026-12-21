@@ -19,8 +19,9 @@ import {
   type SettingsCategoryKey,
   type SettingsViewer,
   type Strings,
+  en,
+  zh,
 } from "@prismshadow/penguin-web/internal";
-import { en, zh } from "@prismshadow/penguin-web/internal";
 
 /** Who is searching: the viewer and the categories they have. */
 export interface SearchContext {
