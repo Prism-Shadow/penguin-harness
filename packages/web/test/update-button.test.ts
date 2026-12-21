@@ -89,11 +89,16 @@ function settingsRequests(m: Modules): string[] {
   return seen;
 }
 
-// The first load transforms the whole update flow (the panel, the shell, the stores), which on a
-// cold, busy machine outlasts a test's 15s; warm it once, untimed by any test.
+/**
+ * Each test imports the app's modules afresh (`load`, after `vi.resetModules`), so module state
+ * does not leak between them. The first import of that graph transforms it, which takes tens of
+ * seconds on a loaded machine: inside a test it ran out the test's timeout, and the act() it left
+ * pending broke every test after it. One import here, with a deadline of its own, warms the
+ * transform cache; each test's own import then only evaluates the modules.
+ */
 beforeAll(async () => {
   await load();
-}, 120_000);
+}, 180_000);
 
 afterEach(async () => {
   await unmountAll();
