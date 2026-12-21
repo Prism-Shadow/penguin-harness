@@ -140,7 +140,7 @@ describe("recent searches", () => {
 
 describe("the sessions batch, in runs the server takes", () => {
   it("asks a Project of more Agents than one batch holds in several batches, none over the cap", async () => {
-    const { chunks, BATCH_MAX } = await import("../src/web-app/palette/shell-palette");
+    const { chunks, BATCH_MAX } = await import("../src/lib/palette/palette-match");
     const ids = Array.from({ length: 600 }, (_, i) => `agent_${i}`);
     const runs = chunks(ids, BATCH_MAX);
     expect(runs.map((r) => r.length)).toEqual([256, 256, 88]);

@@ -85,3 +85,13 @@ export function matchRanges(title: string, text: string): Array<[number, number]
   }
   return merged;
 }
+
+/** The most entries the sessions batch takes (MAX_BATCH_REQUESTS in the server's route). */
+export const BATCH_MAX = 256;
+
+/** `list` in runs of at most `size`. */
+export function chunks<T>(list: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}

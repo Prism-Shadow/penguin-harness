@@ -42,7 +42,7 @@ import { PaletteDialog, type PalettePlacePicker } from "../../components/palette
 import { LineIcon } from "../../components/ui/group-list";
 import { agentSettingsPath } from "../../lib/agent-location";
 import { isConversationAgent } from "../../lib/builtin-agents";
-import { matchItems } from "../../lib/palette/palette-match";
+import { BATCH_MAX, chunks, matchItems } from "../../lib/palette/palette-match";
 import {
   openPalette,
   useAddedPaletteSources,
@@ -235,16 +235,6 @@ const LOCAL_ROWS = 60;
 function rowDetail(s: SessionInfo, agentName: (id: string) => string): string {
   const agent = agentName(s.agentId);
   return isTempWorkspace(s.workspace) ? agent : `${agent} ${workspaceLabel(s.workspace)}`;
-}
-
-/** The most entries the sessions batch takes (MAX_BATCH_REQUESTS in the server's route). */
-export const BATCH_MAX = 256;
-
-/** `list` in runs of at most `size`. */
-export function chunks<T>(list: readonly T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
-  return out;
 }
 
 /** How many conversations a server search asks each Agent for. */
