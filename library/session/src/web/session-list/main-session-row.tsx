@@ -18,6 +18,9 @@
  *   relayed to a messaging channel, scheduled to run on its own, work still running in the
  *   background. Each names itself in a tooltip and in visually hidden text.
  *
+ * In workspace and time modes the Agent's avatar leads the title, revealed only on hover, keyboard
+ * focus or an open menu, in a slot that stays reserved so the title never shifts.
+ *
  * A row with nothing to mark keeps no box for one: the title takes the width, and a title that is
  * still cut ends in an ellipsis and says itself whole in the button's title (the kit's
  * `SidebarMenuButton` sets it while the label is cut). Nothing scrolls on hover.
@@ -253,7 +256,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   lastActive: string;
   /** The interface language: it sets how wide the time's column is. */
   locale: "zh" | "en";
-  /** Agent display name; when set (workspace and time modes) a small avatar keeps the Agent visible on the row, else the row keeps an empty slot of its width. */
+  /** Agent display name; when set (workspace and time modes) the row's lead slot holds the Agent's avatar, shown on hover and keyboard focus; else the slot stays empty. */
   agentHint?: string;
   /** Manual sort: the row can be drag-reordered (the sidebar wires the handlers below). */
   draggable?: boolean;
@@ -409,10 +412,17 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
             }
           >
             {/* Workspace and time modes: the Agent's avatar leads, since the group no longer
-                names it. Agent mode keeps the slot empty, so every title starts where its
-                group head's name does. */}
+                names it. It shows only while the row is hovered, focused from the keyboard or
+                holding its menu open, and fades in its own slot, which stays reserved at rest so
+                the title never moves; on touch, where nothing hovers, it stays hidden. Agent mode
+                keeps the slot empty, so every title starts where its group head's name does. */}
             {agentHint !== undefined ? (
-              <span role="img" aria-label={agentHint} className="flex shrink-0">
+              <span
+                role="img"
+                aria-label={agentHint}
+                data-row-part="avatar"
+                className="flex shrink-0 opacity-0 transition-opacity group-hover/menu-item:opacity-100 group-has-focus-visible/menu-item:opacity-100 group-data-menu-open/menu-item:opacity-100"
+              >
                 <AgentAvatar
                   id={s.agentId}
                   src={avatarSrc(s.agentId, machineForSession(s.sessionId))}
