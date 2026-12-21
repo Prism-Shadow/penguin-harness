@@ -33,6 +33,7 @@ vi.mock("../src/state/project", () => {
     useProject: project,
     useProjectIfAny: project,
     agentDisplayName: (a: { name: string }) => a.name,
+    projectDisplayName: (p: { name?: string; projectId: string }) => p.name ?? p.projectId,
   };
 });
 vi.mock("../src/state/sessions", () => ({

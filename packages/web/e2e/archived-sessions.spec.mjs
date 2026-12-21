@@ -91,14 +91,10 @@ test("archived chats live on the Settings page, and an archived URL shows its st
 
   // Archive a conversation from its row.
   const archiveRow = async (title) => {
-    const row = sidebar.locator("li", { hasText: title });
+    const row = sidebar.locator('[data-sidebar="menu-item"]', { hasText: title });
     await row.hover();
     await row.getByRole("button", { name: "更多操作" }).click();
-    // The menu's item carries its word; the row's own hover button only an aria-label.
-    await page
-      .getByRole("button", { name: "归档", exact: true })
-      .filter({ hasText: "归档" })
-      .click();
+    await page.getByRole("menuitem", { name: "归档", exact: true }).click();
     await expect(sidebar.getByText(title)).toHaveCount(0);
   };
   await archiveRow("Quarterly report");
@@ -112,12 +108,10 @@ test("archived chats live on the Settings page, and an archived URL shows its st
     page.getByText("这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。"),
   ).toHaveCount(0);
 
-  // Settings › 已归档对话.
-  // The account menu (the Project switcher beside it carries the same name, and no popup).
-  await sidebar.getByRole("button", { name: new RegExp(U), expanded: false }).click();
-  await page.getByRole("menuitem", { name: "设置", exact: true }).click();
-  await page.getByRole("button", { name: "已归档对话" }).click();
-  const dialog = page.getByRole("dialog");
+  // Settings › 已归档对话, from the sidebar foot's archive button.
+  await sidebar.getByRole("button", { name: "已归档对话", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/conversations\/archived/);
+  const dialog = page.locator('[data-slot="sidebar-inset"]');
   for (const title of [
     "Quarterly report",
     "Scratch notes",
@@ -130,10 +124,14 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await expect(dialog.getByText("Release checklist")).toHaveCount(0);
   // Every row names its source in a pill: a program's Session, and a person's conversation too.
   await expect(
-    dialog.locator("li", { hasText: "Nightly batch" }).getByText("CLI", { exact: true }),
+    dialog
+      .locator('[data-slot="item"]', { hasText: "Nightly batch" })
+      .getByText("CLI", { exact: true }),
   ).toBeVisible();
   await expect(
-    dialog.locator("li", { hasText: "Quarterly report" }).getByText("用户", { exact: true }),
+    dialog
+      .locator('[data-slot="item"]', { hasText: "Quarterly report" })
+      .getByText("用户", { exact: true }),
   ).toBeVisible();
 
   // A row's box shows while its row is hovered, and only then — not after it was ticked and
@@ -149,10 +147,10 @@ test("archived chats live on the Settings page, and an archived URL shows its st
         }).length,
     );
   const nightlyBox = dialog.getByRole("checkbox", { name: "选择「Nightly batch」" });
-  await dialog.locator("li", { hasText: "Nightly batch" }).hover();
+  await dialog.locator('[data-slot="item"]', { hasText: "Nightly batch" }).hover();
   await nightlyBox.check();
   await nightlyBox.uncheck();
-  await dialog.locator("li", { hasText: "Weekly digest" }).hover();
+  await dialog.locator('[data-slot="item"]', { hasText: "Weekly digest" }).hover();
   await expect.poll(paintedBoxes).toBe(1);
   await page.mouse.move(0, 0);
   await expect.poll(paintedBoxes).toBe(0);
@@ -172,7 +170,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await expect(dialog.getByText("Nightly batch", { exact: true })).toBeVisible();
 
   // Unarchive one of the program's Sessions: it joins the sidebar, with its CLI mark.
-  const rebuild = dialog.locator("li", { hasText: "Index rebuild" });
+  const rebuild = dialog.locator('[data-slot="item"]', { hasText: "Index rebuild" });
   await rebuild.getByRole("button", { name: "取消归档" }).click();
   await expect(dialog.getByText("Index rebuild", { exact: true })).toHaveCount(0);
   await expect(sidebar.getByText("Index rebuild")).toBeVisible();
@@ -240,7 +238,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
 
   // Its last row deleted, the second page is gone: back on the first, with no pager.
   await dialog
-    .locator("li", { hasText: "Backfill 01" })
+    .locator('[data-slot="item"]', { hasText: "Backfill 01" })
     .getByRole("button", { name: /^删除/ })
     .click();
   const confirmOne = page.getByRole("dialog").filter({ hasText: "确定删除「Backfill 01」" });

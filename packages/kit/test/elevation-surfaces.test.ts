@@ -54,9 +54,9 @@ describe("surface levels", () => {
     expect(shadows(rule(".pk-card"))).toEqual([])
   })
 
-  it("the sidebar's current item and the segmented thumb are at control elevation", () => {
-    expect(rule(".pk-sidebar-menu-button")).toContain("data-active:shadow-2")
-    expect(rule(".pk-sidebar-menu-sub-button")).toContain("data-active:shadow-2")
+  it("the segmented thumb is at control elevation; the sidebar's current item is a fill, not a lift", () => {
+    for (const sel of [".pk-sidebar-menu-button", ".pk-sidebar-menu-sub-button"])
+      expect(rule(sel).filter((c) => /shadow/.test(c))).toEqual([])
     // The chip that slides to the chosen option, and the option's own chip before it is placed.
     expect(rule(".pk-segmented-indicator")).toContain("shadow-2")
   })

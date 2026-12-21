@@ -1,7 +1,7 @@
 /**
- * The list's pinned heads. The list's own head (its label, search, list options and the create
- * button) sticks to the top of the sidebar's scroller, and each group's head sticks under it, so
- * a long list never scrolls its search and its "which workspace is this" away.
+ * The list's pinned heads. The section headings (the first holding the list's search, options
+ * and create button) stick to the top of the sidebar's scroller, and each group's row sticks
+ * under them, so a long list never scrolls its "which machine, which folder" away.
  *
  * Sticking is CSS (`position: sticky`, the classes below). What CSS cannot say is whether a head
  * is pinned right now, and the rule under a pinned head belongs to the lowest one only: a rule
@@ -16,18 +16,19 @@ const EDGE =
   "after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-px after:bg-sidebar-border after:opacity-0 after:transition-opacity data-stuck-edge:after:opacity-100";
 
 /**
- * The list head's sticking: at the scroller's top, on the sidebar's fill, bled to the sidebar's
- * edges (the scroller pads its sides by 2) so the rule under it runs the column's width. The head
- * is one row plus the ring's room (`h-9 pt-1`), so a focused search field's ring is never clipped
- * by the scroller's top edge, at rest or stuck.
+ * A section heading's sticking: at the scroller's top, on the sidebar's fill, bled to the
+ * sidebar's edges (the scroller pads its sides by 2) so the rule under it runs the column's width.
+ * The heading is a compact row plus the ring's room (`h-8 pt-1`), so a focused search field's ring is
+ * never clipped by the scroller's top edge, at rest or stuck. Each heading sticks within its own
+ * section's box, so a later machine's heading pushes the one before it out.
  */
-export const LIST_HEAD_STICKY = `sticky top-0 z-sticky-head -mx-2 bg-sidebar px-4 ${EDGE}`;
+export const LIST_HEAD_STICKY = `sticky top-0 z-sticky-head -mx-2 bg-sidebar px-2 ${EDGE}`;
 
 /**
- * A group head's sticking: under the list head (one row plus the ring's room, `h-9`), bled past
- * the group's and the scroller's side padding (2 + 2) for the same full-width rule.
+ * A group's row sticking: under the section heading (`h-8`), bled past the scroller's side padding
+ * (2) for the same full-width rule.
  */
-export const GROUP_HEAD_STICKY = `sticky top-9 z-sticky -mx-4 bg-sidebar px-4 ${EDGE}`;
+export const GROUP_HEAD_STICKY = `sticky top-8 z-sticky -mx-2 bg-sidebar px-2 ${EDGE}`;
 
 const HEADS = "[data-session-list-head], [data-session-group-head]";
 
@@ -41,11 +42,15 @@ function naturalTop(head: HTMLElement): number {
   if (inset === undefined) {
     const style = getComputedStyle(parent);
     inset =
-      (Number.parseFloat(style.borderTopWidth) || 0) +
-      (Number.parseFloat(style.paddingTop) || 0);
+      (Number.parseFloat(style.borderTopWidth) || 0) + (Number.parseFloat(style.paddingTop) || 0);
     parentInsetCache.set(parent, inset);
   }
   return parent.getBoundingClientRect().top + inset;
+}
+
+/** The line a head sticks at, below the scroller's top edge (its `top`, which follows the text size). */
+function stickyTop(head: HTMLElement): number {
+  return Number.parseFloat(getComputedStyle(head).top) || 0;
 }
 
 /** Marks the pinned heads of the list it is rendered in. Draws nothing. */
@@ -74,9 +79,15 @@ export function StickyHeads() {
       const results: { head: HTMLElement; stuck: boolean; bottom: number }[] = [];
       let edge: HTMLElement | null = null;
       let edgeBottom = -Infinity;
+      const scrollerTop = scroller.getBoundingClientRect().top;
       for (const head of heads) {
         const box = head.getBoundingClientRect();
-        const stuck = box.height > 0 && box.top - naturalTop(head) > 0.5;
+        // Pinned: moved down from where it would sit, and still at its sticky line. A head its
+        // section box is pushing out has left that line: it paints clear as it goes, or its fill
+        // over the window material would flash as a light band under the nav.
+        const pinnedAt = scrollerTop + stickyTop(head);
+        const stuck =
+          box.height > 0 && box.top - naturalTop(head) > 0.5 && box.top >= pinnedAt - 0.5;
         results.push({ head, stuck, bottom: box.bottom });
         if (stuck && box.bottom > edgeBottom) {
           edge = head;

@@ -71,11 +71,16 @@ async function load() {
 
 /** Opens the account menu from the sidebar's account row; resolves to its rows' names. */
 async function openAccountMenu(): Promise<string[]> {
+  // The footer's account row: the menu button that names the account (after the Project).
   const trigger = Array.from(
     document.querySelectorAll<HTMLButtonElement>(
-      '[data-slot="sidebar"] button[aria-haspopup="menu"]',
+      '[data-slot="sidebar"] [data-sidebar="footer"] button[aria-haspopup="menu"]',
     ),
-  ).find((button) => button.textContent?.includes(ADMIN_ME.user.userId));
+  ).find((button) =>
+    (button.getAttribute("aria-label") ?? button.textContent ?? "").includes(
+      ADMIN_ME.user.displayName ?? ADMIN_ME.user.userId,
+    ),
+  );
   if (trigger === undefined) throw new Error("no account row in the sidebar");
   await click(trigger);
   await waitFor(() => document.querySelector('[role="menuitem"]') !== null);
