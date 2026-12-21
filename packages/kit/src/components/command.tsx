@@ -97,6 +97,9 @@ function hasCommandRoot(children: React.ReactNode): boolean {
   })
 }
 
+const searchField = () =>
+  document.querySelector<HTMLElement>("[data-slot=dialog-content][data-variant=search] [cmdk-input]")
+
 /**
  * A command palette in a dialog. Put `CommandInput` and `CommandList` straight inside it, as in
  * shadcn/ui: it renders its own `<Command>` root. A `<Command>` child (to pass `filter`, `value`
@@ -132,6 +135,8 @@ function CommandDialog({
         )}
         showCloseButton={showCloseButton}
         data-variant={variant}
+        // A search overlay opens on its field, without walking the panel for the first control.
+        {...(variant === "search" ? { initialFocus: searchField } : {})}
       >
         {/* Inside the popup, so a closed palette puts no heading in the page. */}
         <DialogHeader className="sr-only">
