@@ -11,16 +11,9 @@ import { InfoPopover } from "./info-popover"
 import { useKitStrings } from "./kit-provider"
 import { Label } from "./label"
 import { Separator } from "./separator"
+import { part } from "../lib/part"
 
-function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
-  return (
-    <fieldset
-      data-slot="field-set"
-      className={cn("pk-field-set flex flex-col", className)}
-      {...props}
-    />
-  )
-}
+const FieldSet = part("fieldset", "field-set", "flex flex-col")
 
 function FieldOptional() {
   const t = useKitStrings()
@@ -55,18 +48,7 @@ function FieldLegend({
   )
 }
 
-function FieldGroup({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="field-group"
-      className={cn(
-        "pk-field-group group/field-group @container/field-group flex w-full flex-col",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const FieldGroup = part("div", "field-group", "group/field-group @container/field-group flex w-full flex-col")
 
 const fieldVariants = cva("pk-field group/field flex w-full", {
   variants: {
@@ -124,18 +106,7 @@ function Field(allProps: React.ComponentProps<"div"> & VariantProps<typeof field
   )
 }
 
-function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="field-content"
-      className={cn(
-        "pk-field-content group/field-content flex flex-1 flex-col leading-snug",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const FieldContent = part("div", "field-content", "group/field-content flex flex-1 flex-col leading-snug")
 
 /**
  * The field's label. With `info`, a circled "?" follows it ({@link InfoPopover}): it sits beside

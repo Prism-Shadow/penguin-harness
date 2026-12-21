@@ -10,27 +10,12 @@ import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
 import { Button } from "./button"
+import { part } from "../lib/part"
 
 /** A command's output, a job's log or a terminal transcript: a surface with an optional header. */
-function LogView({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="log-view"
-      className={cn("pk-log-view group/log-view relative flex w-full min-w-0 flex-col overflow-hidden", className)}
-      {...props}
-    />
-  )
-}
+const LogView = part("div", "log-view", "group/log-view relative flex w-full min-w-0 flex-col overflow-hidden")
 
-function LogViewHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="log-view-header"
-      className={cn("pk-log-view-header flex min-w-0 shrink-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const LogViewHeader = part("div", "log-view-header", "flex min-w-0 shrink-0 items-center")
 
 function LogViewTitle({ className, ref, children, ...props }: React.ComponentProps<"div">) {
   const path = usePathTitle(children)
@@ -48,15 +33,7 @@ function LogViewTitle({ className, ref, children, ...props }: React.ComponentPro
   )
 }
 
-function LogViewActions({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="log-view-actions"
-      className={cn("pk-log-view-actions ms-auto flex shrink-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const LogViewActions = part("div", "log-view-actions", "ms-auto flex shrink-0 items-center")
 
 type Token = { content: string; color?: string; fontStyle?: number }
 type Ansi = { tokenize: (code: string) => Token[][] }

@@ -6,6 +6,7 @@ import { hasChildElement, incrementFlag } from "../lib/dom-flag"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
+import { part } from "../lib/part"
 
 // A stat is a size container (it steps its value down when narrow), and a size container has no
 // intrinsic width: in a shrink-to-fit parent (a flex row, an auto grid track, a popover) it would
@@ -122,30 +123,12 @@ function StatLabel({ className, children, ...props }: React.ComponentProps<"div"
  * The value. Put a `StatUnit` after the number for a smaller unit or suffix. A number never wraps
  * inside itself: it steps down a size in a narrow stat, and the unit moves to the next line whole.
  */
-function StatValue({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="stat-value"
-      className={cn("pk-stat-value flex min-w-0 flex-wrap items-baseline whitespace-nowrap", className)}
-      {...props}
-    />
-  )
-}
+const StatValue = part("div", "stat-value", "flex min-w-0 flex-wrap items-baseline whitespace-nowrap")
 
-function StatUnit({ className, ...props }: React.ComponentProps<"span">) {
-  return <span data-slot="stat-unit" className={cn("pk-stat-unit min-w-0 whitespace-normal wrap-anywhere", className)} {...props} />
-}
+const StatUnit = part("span", "stat-unit", "min-w-0 whitespace-normal wrap-anywhere")
 
 /** One quiet line under the value: what the number is measured against, or how it moved. */
-function StatDescription({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="stat-description"
-      className={cn("pk-stat-description wrap-break-word", className)}
-      {...props}
-    />
-  )
-}
+const StatDescription = part("div", "stat-description", "wrap-break-word")
 
 /**
  * A badge or a button at the top-right of a stat, beside its label: a trend (`+12.5%`) or a link

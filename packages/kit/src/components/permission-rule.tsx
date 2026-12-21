@@ -8,6 +8,7 @@ import { cn } from "../lib/utils"
 
 import { Badge } from "./badge"
 import { useKitStrings } from "./kit-provider"
+import { part } from "../lib/part"
 
 type PermissionEffect = "allow" | "ask" | "deny"
 
@@ -162,37 +163,13 @@ function PermissionRulePattern({ className, title, children, ...props }: React.C
 }
 
 /** Where the rule lives and when it was added: "Project · added today". Muted. */
-function PermissionRuleMeta({ className, ...props }: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="permission-rule-meta"
-      className={cn("pk-permission-rule-meta min-w-0", className)}
-      {...props}
-    />
-  )
-}
+const PermissionRuleMeta = part("span", "permission-rule-meta", "min-w-0")
 
 /** The rule's buttons, at the row's trailing edge. */
-function PermissionRuleActions({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="permission-rule-actions"
-      className={cn("pk-permission-rule-actions ms-auto flex shrink-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const PermissionRuleActions = part("div", "permission-rule-actions", "ms-auto flex shrink-0 items-center")
 
 /** Sample commands under a rule, each marked as matched or not, so the reach is visible. */
-function PermissionRuleExamples({ className, ...props }: React.ComponentProps<"ul">) {
-  return (
-    <ul
-      data-slot="permission-rule-examples"
-      className={cn("pk-permission-rule-examples flex w-full min-w-0 flex-col", className)}
-      {...props}
-    />
-  )
-}
+const PermissionRuleExamples = part("ul", "permission-rule-examples", "flex w-full min-w-0 flex-col")
 
 /** One sample. `matched` puts a check (it would match) or a cross before it, and says so. */
 function PermissionRuleExample({

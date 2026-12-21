@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
+import { part } from "../lib/part"
 
 /**
  * The bar over a conversation: what it is (an avatar, a title, a line under it) on the start
@@ -10,26 +11,10 @@ import { cn } from "../lib/utils"
  * bar on a phone. Its height is the pane-header height (`--pane-header-height`, 48px), whatever it
  * holds, so its rule meets the rule of the header of the pane beside it (a dock, a sidebar).
  */
-function ChatHeader({ className, ...props }: React.ComponentProps<"header">) {
-  return (
-    <header
-      data-slot="chat-header"
-      className={cn("pk-chat-header box-border flex w-full min-w-0 shrink-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const ChatHeader = part("header", "chat-header", "box-border flex w-full min-w-0 shrink-0 items-center")
 
 /** The title and description, stacked; leads with whatever comes before it (a back button, an avatar). */
-function ChatHeaderContent({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="chat-header-content"
-      className={cn("pk-chat-header-content flex min-w-0 flex-1 flex-col", className)}
-      {...props}
-    />
-  )
-}
+const ChatHeaderContent = part("div", "chat-header-content", "flex min-w-0 flex-1 flex-col")
 
 function ChatHeaderTitle({ className, ref, ...props }: React.ComponentProps<"h2">) {
   const titleRef = useOverflowTitle<HTMLHeadingElement>({ title: props.title })
@@ -57,14 +42,6 @@ function ChatHeaderDescription({ className, ref, ...props }: React.ComponentProp
   )
 }
 
-function ChatHeaderActions({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="chat-header-actions"
-      className={cn("pk-chat-header-actions ms-auto flex shrink-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const ChatHeaderActions = part("div", "chat-header-actions", "ms-auto flex shrink-0 items-center")
 
 export { ChatHeader, ChatHeaderContent, ChatHeaderTitle, ChatHeaderDescription, ChatHeaderActions }

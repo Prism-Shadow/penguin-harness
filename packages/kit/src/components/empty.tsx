@@ -1,31 +1,10 @@
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "../lib/utils"
+import { part } from "../lib/part"
 
-function Empty({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="empty"
-      className={cn(
-        "pk-empty flex w-full min-w-0 flex-1 flex-col items-center justify-center text-center text-balance",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const Empty = part("div", "empty", "flex w-full min-w-0 flex-1 flex-col items-center justify-center text-center text-balance")
 
-function EmptyHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="empty-header"
-      className={cn(
-        "pk-empty-header flex max-w-sm flex-col items-center",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const EmptyHeader = part("div", "empty-header", "flex max-w-sm flex-col items-center")
 
 const emptyMediaVariants = cva(
   "pk-empty-media flex shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0",
@@ -57,15 +36,7 @@ function EmptyMedia({
   )
 }
 
-function EmptyTitle({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="empty-title"
-      className={cn("pk-empty-title pk-font-heading", className)}
-      {...props}
-    />
-  )
-}
+const EmptyTitle = part("div", "empty-title", "pk-font-heading")
 
 function EmptyDescription({ className, ...props }: React.ComponentProps<"p">) {
   return (
@@ -80,18 +51,7 @@ function EmptyDescription({ className, ...props }: React.ComponentProps<"p">) {
   )
 }
 
-function EmptyContent({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="empty-content"
-      className={cn(
-        "pk-empty-content flex w-full max-w-sm min-w-0 flex-col items-center text-balance",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const EmptyContent = part("div", "empty-content", "flex w-full max-w-sm min-w-0 flex-col items-center text-balance")
 
 export {
   Empty,

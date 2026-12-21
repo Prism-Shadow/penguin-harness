@@ -19,6 +19,7 @@ import {
   TraceTitle,
   useTraceStickyHead,
 } from "./trace"
+import { part } from "../lib/part"
 
 const PlanContext = React.createContext<{ isStreaming: boolean }>({ isStreaming: false })
 
@@ -105,15 +106,7 @@ function PlanHeader({
 }
 
 /** Controls beside the plan's line (a button that runs or edits it). Put it inside PlanHeader. */
-function PlanAction({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="plan-action"
-      className={cn("pk-plan-action flex shrink-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const PlanAction = part("div", "plan-action", "flex shrink-0 items-center")
 
 /**
  * Inside a PlanHeader it renders only its children: the whole line already opens the plan, where
@@ -185,15 +178,7 @@ function PlanDescription({ className, ...props }: React.ComponentProps<"p">) {
 }
 
 /** A row under the plan, shown open or closed: a note, or buttons that act on the whole plan. */
-function PlanFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="plan-footer"
-      className={cn("pk-plan-footer flex min-w-0 flex-wrap items-center", className)}
-      {...props}
-    />
-  )
-}
+const PlanFooter = part("div", "plan-footer", "flex min-w-0 flex-wrap items-center")
 
 /**
  * The steps, in order. A step inserted, removed or moved slides the others into place

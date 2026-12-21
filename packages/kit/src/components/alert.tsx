@@ -6,6 +6,7 @@ import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import { useComposedRefs } from "../lib/text"
 import { useStackWhenWide } from "../lib/stack-when-wide"
 import { cn } from "../lib/utils"
+import { part } from "../lib/part"
 
 const alertVariants = cva("pk-alert group/alert relative w-full", {
   variants: {
@@ -93,34 +94,9 @@ function AlertBanner(allProps: React.ComponentProps<"div"> & VariantProps<typeof
   )
 }
 
-function AlertTitle({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="alert-title"
-      className={cn(
-        "pk-alert-title [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const AlertTitle = part("div", "alert-title", "[&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground")
 
-function AlertDescription({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="alert-description"
-      className={cn(
-        "pk-alert-description [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const AlertDescription = part("div", "alert-description", "[&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground")
 
 /**
  * The alert's own buttons, one row beside the title while that row fits half the alert and the title

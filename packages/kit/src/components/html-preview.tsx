@@ -10,6 +10,7 @@ import { useKitLocale, useKitStrings } from "./kit-provider"
 
 import { CodeBlockContent, CodeBlockLine } from "./code-block"
 import { ToggleGroup, ToggleGroupItem } from "./toggle-group"
+import { part } from "../lib/part"
 
 type Mode = "preview" | "source"
 
@@ -58,15 +59,7 @@ function HtmlPreview({
   )
 }
 
-function HtmlPreviewHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="html-preview-header"
-      className={cn("pk-html-preview-header flex min-w-0 shrink-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const HtmlPreviewHeader = part("div", "html-preview-header", "flex min-w-0 shrink-0 items-center")
 
 function HtmlPreviewTitle({ className, ref, children, ...props }: React.ComponentProps<"div">) {
   const path = usePathTitle(children)
@@ -84,15 +77,7 @@ function HtmlPreviewTitle({ className, ref, children, ...props }: React.Componen
   )
 }
 
-function HtmlPreviewActions({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="html-preview-actions"
-      className={cn("pk-html-preview-actions ms-auto flex shrink-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const HtmlPreviewActions = part("div", "html-preview-actions", "ms-auto flex shrink-0 items-center")
 
 /** Preview and Source, as a two-item ToggleGroup. */
 function HtmlPreviewToggle({ className, ...props }: Omit<React.ComponentProps<typeof ToggleGroup>, "value" | "onValueChange">) {

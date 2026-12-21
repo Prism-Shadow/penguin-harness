@@ -4,6 +4,7 @@ import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
+import { part } from "../lib/part"
 
 /* MARK: Timeline: events in order */
 
@@ -11,19 +12,9 @@ import { cn } from "../lib/utils"
  * Events in order, each on a rail: what happened in a session, a release's history, a day's
  * agenda. An ordered list; each `TimelineItem` is one event.
  */
-function Timeline({ className, ...props }: React.ComponentProps<"ol">) {
-  return <ol data-slot="timeline" className={cn("pk-timeline flex flex-col", className)} {...props} />
-}
+const Timeline = part("ol", "timeline", "flex flex-col")
 
-function TimelineItem({ className, ...props }: React.ComponentProps<"li">) {
-  return (
-    <li
-      data-slot="timeline-item"
-      className={cn("pk-timeline-item group/timeline-item relative grid grid-cols-[auto_minmax(0,1fr)]", className)}
-      {...props}
-    />
-  )
-}
+const TimelineItem = part("li", "timeline-item", "group/timeline-item relative grid grid-cols-[auto_minmax(0,1fr)]")
 
 /**
  * The event's mark on the rail: a dot by default, or an icon (or an avatar) as its child. The rail
@@ -40,36 +31,16 @@ function TimelineIndicator({ className, ...props }: React.ComponentProps<"div">)
   )
 }
 
-function TimelineContent({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div data-slot="timeline-content" className={cn("pk-timeline-content flex min-w-0 flex-col", className)} {...props} />
-  )
-}
+const TimelineContent = part("div", "timeline-content", "flex min-w-0 flex-col")
 
 /** A row for the title and its time: the time sits at the end and wraps under a long title. */
-function TimelineHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="timeline-header"
-      className={cn("pk-timeline-header flex min-w-0 flex-wrap items-baseline justify-between", className)}
-      {...props}
-    />
-  )
-}
+const TimelineHeader = part("div", "timeline-header", "flex min-w-0 flex-wrap items-baseline justify-between")
 
-function TimelineTitle({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="timeline-title" className={cn("pk-timeline-title min-w-0 wrap-break-word", className)} {...props} />
-}
+const TimelineTitle = part("div", "timeline-title", "min-w-0 wrap-break-word")
 
-function TimelineTime({ className, ...props }: React.ComponentProps<"time">) {
-  return <time data-slot="timeline-time" className={cn("pk-timeline-time shrink-0", className)} {...props} />
-}
+const TimelineTime = part("time", "timeline-time", "shrink-0")
 
-function TimelineDescription({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div data-slot="timeline-description" className={cn("pk-timeline-description wrap-break-word", className)} {...props} />
-  )
-}
+const TimelineDescription = part("div", "timeline-description", "wrap-break-word")
 
 /* MARK: Timeline lanes: spans on a time axis */
 
@@ -130,15 +101,7 @@ function TimelineLaneLabel({ className, children, title, ref, ...props }: React.
 }
 
 /** The lane's track, where its bars sit. With no label before it, it is an axis for `TimelineTick`s. */
-function TimelineLaneTrack({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="timeline-lane-track"
-      className={cn("pk-timeline-lane-track relative min-w-(--timeline-width,0px) flex-1 self-stretch transition-none", className)}
-      {...props}
-    />
-  )
-}
+const TimelineLaneTrack = part("div", "timeline-lane-track", "relative min-w-(--timeline-width,0px) flex-1 self-stretch transition-none")
 
 const timelineBarVariants = cva("pk-timeline-bar absolute inset-y-0 min-w-0.5", {
   variants: {

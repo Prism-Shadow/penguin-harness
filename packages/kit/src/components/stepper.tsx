@@ -5,6 +5,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { CheckIcon, XIcon } from "lucide-react"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
+import { part } from "../lib/part"
 
 type StepStatus = "complete" | "current" | "upcoming" | "error"
 
@@ -118,19 +119,11 @@ function StepperIndicator({ className, children, ...props }: React.ComponentProp
   )
 }
 
-function StepperContent({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="stepper-content" className={cn("pk-stepper-content flex min-w-0 flex-col", className)} {...props} />
-}
+const StepperContent = part("div", "stepper-content", "flex min-w-0 flex-col")
 
-function StepperTitle({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="stepper-title" className={cn("pk-stepper-title wrap-break-word", className)} {...props} />
-}
+const StepperTitle = part("div", "stepper-title", "wrap-break-word")
 
-function StepperDescription({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div data-slot="stepper-description" className={cn("pk-stepper-description wrap-break-word", className)} {...props} />
-  )
-}
+const StepperDescription = part("div", "stepper-description", "wrap-break-word")
 
 export {
   Stepper,

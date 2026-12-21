@@ -9,6 +9,7 @@ import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { useKitStrings } from "./kit-provider"
+import { part } from "../lib/part"
 
 type SubagentChipStatus = "running" | "waiting" | "done" | "error"
 
@@ -108,15 +109,7 @@ function SubagentChipName({ className, ref, ...props }: React.ComponentProps<"sp
 }
 
 /** A short id after the name (the child session's), in the code face. */
-function SubagentChipTag({ className, ...props }: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="subagent-chip-tag"
-      className={cn("pk-subagent-chip-tag shrink-0 font-mono", className)}
-      {...props}
-    />
-  )
-}
+const SubagentChipTag = part("span", "subagent-chip-tag", "shrink-0 font-mono")
 
 /**
  * A short line of what the child is doing now, muted and cut to the row. In a chip under 22rem it
@@ -139,15 +132,7 @@ function SubagentChipDescription({ className, ref, ...props }: React.ComponentPr
  * Figures at the chip's end, before the status: how long the child ran, what it cost. Tabular and
  * never cut; put it anywhere among the chip's children.
  */
-function SubagentChipMeta({ className, ...props }: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="subagent-chip-meta"
-      className={cn("pk-subagent-chip-meta shrink-0 whitespace-nowrap tabular-nums", className)}
-      {...props}
-    />
-  )
-}
+const SubagentChipMeta = part("span", "subagent-chip-meta", "shrink-0 whitespace-nowrap tabular-nums")
 
 export {
   SubagentChip,

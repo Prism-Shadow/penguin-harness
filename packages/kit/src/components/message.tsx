@@ -2,16 +2,9 @@ import * as React from "react"
 import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
+import { part } from "../lib/part"
 
-function MessageGroup({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="message-group"
-      className={cn("pk-message-group flex min-w-0 flex-col", className)}
-      {...props}
-    />
-  )
-}
+const MessageGroup = part("div", "message-group", "flex min-w-0 flex-col")
 
 function Message({
   className,
@@ -42,44 +35,11 @@ function Message({
   )
 }
 
-function MessageAvatar({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="message-avatar"
-      className={cn(
-        "pk-message-avatar flex w-fit shrink-0 items-center justify-center self-end",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const MessageAvatar = part("div", "message-avatar", "flex w-fit shrink-0 items-center justify-center self-end")
 
-function MessageContent({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="message-content"
-      className={cn(
-        "pk-message-content flex w-full min-w-0 flex-col wrap-break-word",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const MessageContent = part("div", "message-content", "flex w-full min-w-0 flex-col wrap-break-word")
 
-function MessageHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="message-header"
-      className={cn(
-        "pk-message-header flex max-w-full min-w-0 items-center",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const MessageHeader = part("div", "message-header", "flex max-w-full min-w-0 items-center")
 
 function MessageFooter({ className, ref, ...props }: React.ComponentProps<"div">) {
   const localRef = React.useRef<HTMLDivElement>(null)
