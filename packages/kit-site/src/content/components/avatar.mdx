@@ -132,13 +132,9 @@ Set `size` to `"sm"`, `"default"` (the default), `"lg"` or a number of pixels. N
 
 <ComponentPreview name="avatar-agent" />
 
-## Entity Icon
+## App icon
 
-`EntityIcon` is the default icon of a model provider (`kind="provider"`) or a website (`kind="site"`) without a mark of its own: its kind’s glyph on a square tile, never a letter. The tile is 32 pixels; size it with a `size-*` class, and the glyph follows. `icon` swaps the glyph.
-
-An app or a plugin is an [App Icon](/docs/components/app-icon), with its own full-colour drawing or the default app icon.
-
-<ComponentPreview name="avatar-entity-icon" />
+An app or a plugin is an [App Icon](/docs/components/app-icon): its own full-colour drawing, else the default app icon, never a letter from its name.
 
 ## API Reference
 
@@ -196,14 +192,3 @@ The avatars not shown, such as +3.
 | `className` | `string` | -       |
 
 For more information about Base UI Avatar props, see the [Base UI documentation](https://base-ui.com/react/components/avatar#api-reference).
-
-### EntityIcon
-
-Takes every `span` prop.
-
-| Prop        | Type                            | Default | Description                                                        |
-| ----------- | ------------------------------- | ------- | ------------------------------------------------------------------ |
-| `kind`      | `"app" \| "provider" \| "site"` | `"app"` | Which default to draw.                                             |
-| `icon`      | `ComponentType<SVGProps>`       | -       | A Lucide drawing in place of the kind's glyph.                     |
-| `children`  | `ReactNode`                     | -       | Replaces the glyph.                                                |
-| `className` | `string`                        | -       | A `size-*` class sets the tile's size.                             |

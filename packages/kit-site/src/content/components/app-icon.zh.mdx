@@ -6,11 +6,11 @@ base: base
 component: true
 ---
 
-{/* en: sha256:93bc37ae145c */}
+{/* en: sha256:7a3b7558795f */}
 
 <ComponentPreview name="app-icon-demo" />
 
-PenguinHarness 自带的每个应用和插件都有自己的图形，就像手机主屏幕。颜色属于图标本身，在浅色、深色和每个主题包下都一样；主题只决定圆角和阴影。
+PenguinHarness 自带的每个应用和插件都有自己的图形，就像手机主屏幕。颜色和 22% 圆角属于图标本身，在浅色、深色和每个主题包下都一样；主题只决定阴影。文件到来之前，底块先以自己的颜色呈现。
 
 ## 安装 \{#installation\}
 
@@ -34,7 +34,7 @@ import { AppIcon } from "@prismshadow/penguin-kit"
 
 ## 尺寸 \{#sizes\}
 
-28px 及以下，以及 `disc` 形状，会换成更简单的图形：细节省去，物件不投阴影。
+28px 以下图形保持完整，只去掉物件的阴影。`disc` 是行内名称旁的小圆标：更简单的图形，省去细节。
 
 <ComponentPreview name="app-icon-sizes" />
 
@@ -55,4 +55,4 @@ import { AppIcon } from "@prismshadow/penguin-kit"
 | `shape` | `"tile" \| "disc"` | `"tile"` |
 | `className` | `string` | - |
 
-`app` 是应用 id：系统页面的 key（`models`）、会话工具（`terminal`）或 `<plugin>/<workbench>`。`plugin` 是我们插件的包名，带 scope 或不带都可以；其他 scope 的插件不会借用我们的图形。
+`app` 是应用 id：系统页面的 key（`models`）、会话工具（`terminal`）或 `<plugin>/<workbench>`。`plugin` 是我们插件带 scope 的包名（`@penguinharness/goal`）；其他 scope 的插件不会借用我们的图形。

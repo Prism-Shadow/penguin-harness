@@ -4,7 +4,6 @@ import { createRoot, type Root } from "react-dom/client"
 import { HandIcon } from "lucide-react"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import { AgentAvatar, Avatar, AvatarBadge, AvatarFallback } from "../src/components/avatar"
-import { EntityIcon } from "../src/components/entity-icon"
 import { ModelSelectorLogo } from "../src/components/model-selector"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "../src/components/dropdown-menu"
 import { Status, StatusIcon, StatusLabel } from "../src/components/status"
@@ -59,7 +58,7 @@ it("keeps an Agent's color on image failure, then tries the next revision", () =
   expect(mascot()!.outerHTML).not.toBe(identity)
 })
 
-it("draws a glyph, never a letter, for a person, a group, a provider and an app with no image", () => {
+it("draws a glyph, never a letter, for a person, a group and a provider with no image", () => {
   show(
     <>
       <Avatar><AvatarFallback /></Avatar>
@@ -67,9 +66,6 @@ it("draws a glyph, never a letter, for a person, a group, a provider and an app 
       <Avatar><AvatarFallback><HandIcon /></AvatarFallback></Avatar>
       <ModelSelectorLogo provider="OpenAI" />
       <ModelSelectorLogo provider="Acme"><svg data-own="" /></ModelSelectorLogo>
-      <EntityIcon />
-      <EntityIcon kind="site" />
-      <EntityIcon kind="provider" />
     </>
   )
   expect(host.textContent).toBe("")
@@ -82,17 +78,6 @@ it("draws a glyph, never a letter, for a person, a group, a provider and an app 
   expect(logos[0]!.querySelector('[data-slot="model-selector-logo-glyph"]')).toBeTruthy()
   expect(logos[1]!.querySelector('[data-slot="model-selector-logo-glyph"]')).toBeNull()
   expect(logos[1]!.querySelector("[data-own]")).toBeTruthy()
-  const icons = [...host.querySelectorAll<HTMLElement>('[data-slot="entity-icon"]')]
-  expect(icons[0]!.querySelector("svg")!.classList.contains("lucide-app-window")).toBe(true)
-  expect(icons[1]!.querySelector("svg")!.classList.contains("lucide-globe")).toBe(true)
-  expect(icons[2]!.querySelector("svg")!.classList.contains("lucide-box")).toBe(true)
-})
-
-it("draws a chosen icon in place of the kind's glyph", () => {
-  show(<EntityIcon kind="site" icon={HandIcon} />)
-  const glyph = host.querySelector('[data-slot="entity-icon-glyph"]')!
-  expect(glyph.classList.contains("lucide-hand")).toBe(true)
-  expect(glyph.classList.contains("pk-entity-icon-glyph")).toBe(true)
 })
 
 it("keeps a custom status glyph in the surrounding status tone", () => {

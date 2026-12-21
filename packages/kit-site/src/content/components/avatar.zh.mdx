@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/avatar#api-reference
 ---
 
-{/* en: sha256:7176a5eecda7 */}
+{/* en: sha256:87049ee0098b */}
 
 <ComponentPreview
   name="avatar-demo"
@@ -134,13 +134,9 @@ AvatarGroup
 
 <ComponentPreview name="avatar-agent" />
 
-## 实体图标 \{#entity-icon\}
+## 应用图标 \{#app-icon\}
 
-`EntityIcon` 是没有自己标志的模型 Provider（`kind="provider"`）或网站（`kind="site"`）的默认图标：方形底块上画该类别的图形，从不用名字的首字母。底块为 32 像素，用 `size-*` 类调整大小，图形随之缩放。`icon` 可以换掉图形。
-
-应用或插件用[应用图标](/docs/components/app-icon) App Icon：画它自己的全彩图形，没有就画默认应用图标。
-
-<ComponentPreview name="avatar-entity-icon" />
+应用或插件用[应用图标](/docs/components/app-icon) App Icon：画它自己的全彩图形，没有就画默认应用图标，从不用名字的首字母。
 
 ## API 参考 \{#api-reference\}
 
@@ -198,14 +194,3 @@ AvatarGroup
 | `className` | `string` | - |
 
 Base UI Avatar 的属性见 [Base UI 文档](https://base-ui.com/react/components/avatar#api-reference)。
-
-### EntityIcon \{#entityicon\}
-
-接受 `span` 的全部属性。
-
-| 属性 | 类型 | 默认值 | 说明 |
-| ----------- | ------------------------------- | ------- | ------------------------------ |
-| `kind` | `"app" \| "provider" \| "site"` | `"app"` | 绘制哪一种默认图标。 |
-| `icon` | `ComponentType<SVGProps>` | - | 代替该类别图形的 Lucide 图形。 |
-| `children` | `ReactNode` | - | 替换图形。 |
-| `className` | `string` | - | 用 `size-*` 类设置底块大小。 |

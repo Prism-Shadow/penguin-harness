@@ -100,7 +100,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 - 不用全大写标签，不用拉宽字距的眉标，除代码、路径或 ID 外一律不用等宽字体。
 
 ## 形状
-<!-- en: "Shape" sha256:06fd546f69cf -->
+<!-- en: "Shape" sha256:e7b0bf8d6c9b -->
 
 `--radius` 为 `0.625rem`（10px），采用 shadcn/ui 的阶梯：`radius-sm` 6、`radius-md` 8、`radius-lg` 10、`radius-xl` 14、`radius-2xl` 18、`radius-4xl` 26。
 
@@ -120,7 +120,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 | 文档页上的推荐/避免框 | `radius-xl` |
 | 代码底槽（CodeBlock；文档站的代码） | `radius-2xl`（18px）；嵌在工具调用或审批中时用 `radius-xl` |
 | 徽标、人的头像、开关、滑块滑钮 | 全圆（胶囊） |
-| Agent 头像、应用图标（`AppIcon`）、厂商标志底板（`EntityIcon`） | 圆角方形（应用图标为底板边长的 22%），绝不是圆盘：靠形状把 Agent 和应用同人区分开 |
+| Agent 头像、应用图标（`AppIcon`）、厂商标志底板 | 代表其本身时是圆角方形，绝不是圆盘：靠形状把 Agent 和应用同人区分开。应用图标的圆角在每个主题包下都固定为 22%，像头像一样是身份；唯一的圆盘是 `AppIcon shape="disc"`，即 main 画圆盘的地方（侧边栏应用行）名称旁的小圆标 |
 | 对话中的胶囊与操作：建议、审批、重放、提问的「跳过」和「继续」；输入框工具栏的控件 | 全圆（胶囊），14px/500，内边距 0 12px |
 
 一组相连的控件（ButtonGroup、间距为 0 的 ToggleGroup）两端使用同一个圆角，即其中控件的圆角。
@@ -381,15 +381,15 @@ CSS 在合成器线程上运行，不消耗 JavaScript。Base UI 已经为每个
 - **减弱动效**（`prefers-reduced-motion: reduce`）把动效变为瞬间变化：每个 CSS 动画都直接跳到终态，只跳一次；过渡则根本不会创建（时长 0s 的过渡就是没有过渡，样式变化不产生任何过渡对象或事件），浮层除外：它们去掉缩放或滑动，只以 `effects.fast` 淡变；`motion` 组件使用零时长过渡，所以一行离开后其余各行立即合拢。循环动画在一次迭代后停止（骨架屏是静态的）；加载指示器是唯一表示「仍在处理」的循环，它改为在 2s 内以不透明度呼吸，而不是旋转。
 
 ## 图标
-<!-- en: "Iconography" sha256:d451df2df03d -->
+<!-- en: "Iconography" sha256:e6aed9494808 -->
 
 - 控件中使用 16px 的 Lucide 图标，密集行中使用 14px，尺寸允许时描边为 1.75。
 - 图标与标签相伴。仅有图标的控件要有工具提示和可访问名称。
 - **一个组件只用一套图标。** 一个完整组件里的所有图标（侧边栏连同它的头部、底部和折叠按钮；一条工具栏；一个菜单）来自同一套图标库，不在一个组件里混用。
 - **PenguinHarness 自己的侧边栏用 [Kubai Icons](https://icons.kubai.design/icons/)**（`kubai-icons-react`，MIT），用它的两种风格。去处（会话、Agent、机器、设置……）用 Kubai 的分层彩色风格，各有自己的强调色，一眼就能分开。控件（箭头、更多、添加、侧边栏开关、加载）用 Kubai 的线性风格，跟随文字颜色，尺寸和描边与 Lucide 相同：单色的分层图标会糊成一团。`NavIcon` 负责选风格和强调色。按上一条，这个侧边栏里的所有图标都是 Kubai。
-- **应用图标是全彩的，颜色属于图标自己**（负责人 2026-12-22，恢复上游 main 的图标）。PenguinHarness 自带的每个应用和插件都用 main 唯一注册表里精心绘制的图形（`packages/ui/src/components/icons/app-tile-icon/`：一个物件，光从上方来，放在白色或饱和色底块上），由 kit 的 `AppIcon` 绘制；图形是 `scripts/gen-app-icons.mjs` 生成的静态 SVG 文件，首次使用时才加载，从不打进 kit 的脚本。颜色属于图标，在每个主题和明暗模式下都一样，像手机图标；主题只给圆角（22%）和阴影。不是我们出品的应用，用它的全彩图片，其次是单色标记（清单里的 Lucide `icon` 或单色 SVG）白色画在饱和色底块上，再其次是默认应用图标，一个应用窗口。这也厘清了之前侧边栏的规则：侧边栏的去处保留 Kubai 彩色样式、控件用线条样式，而应用（是身份，像头像，不受「一套图标」限制）出现在哪里都是它的 `AppIcon`。应用怎样声明图标：[应用图标](/design/app-icons)。
+- **应用图标是全彩的，颜色属于图标自己**（负责人 2026-12-22，恢复上游 main 的图标）。PenguinHarness 自带的每个应用和插件都用 main 唯一注册表里精心绘制的图形（`packages/ui/src/components/icons/app-tile-icon/`：一个物件，光从上方来，放在白色或饱和色底块上），由 kit 的 `AppIcon` 绘制；图形是 `scripts/gen-app-icons.mjs` 生成的静态 SVG 文件，首次使用时才加载，从不打进 kit 的脚本；文件到来之前，底块先以自己的颜色呈现。颜色和圆角（固定 22%，方角主题包也一样）属于图标，在每个主题和明暗模式下都一样，像手机图标：应用图标像头像一样是身份。主题只给阴影。形态与 main 一致：28px 及以上是带物件柔和阴影的底块，28px 以下是同一图形去掉阴影，圆盘（图形的简化标记）只用在 main 画圆盘的地方。不是我们出品的应用，用它的全彩图片，其次是单色标记（清单里的 Lucide `icon` 或单色 SVG）白色画在饱和色底块上，再其次是默认应用图标，一个应用窗口。这也厘清了之前侧边栏的规则：侧边栏的去处保留 Kubai 彩色样式、控件用线条样式，而应用（是身份，像头像，不受「一套图标」限制）出现在哪里都是它的 `AppIcon`。应用怎样声明图标：[应用图标](/design/app-icons)。
 - **厂商和品牌标志来自 [Simple Icons](https://simpleicons.org)**（`simple-icons`，CC0）：模型厂商、GitHub、操作系统。不要手绘品牌标志，也不要从别的图标库取。PenguinHarness 自己的标志可以随产品提供。标志用 Simple Icons 给的品牌色；品牌色接近纯黑或纯白的（Anthropic、GitHub、Apple、Ollama）改用文字颜色，两种主题下都看得见。品牌标志是内容，像头像一样，不算界面图标，所以不受「一套图标」的限制。
-- **没有图片的东西，绝不用名字里的字来画。** 任何组件都不把首字母、第一个字或字母组合画成图标或头像。每一类只有一个设计好的默认图形：人是 muted 圆盘上的人形图标（不带子元素的 `AvatarFallback`），群组或「所有人」是多人图标（`AvatarFallback kind="group"`），Agent 是它生成的企鹅（`AgentAvatar`），Simple Icons 没有标志的厂商或模型（比如 OpenAI）是盒子图标（没有标志的 `ModelSelectorLogo`），应用或工作台是默认应用图标（什么都不画的 `AppIcon`），网站是它的 Simple Icons 标志或地球图标（`EntityIcon kind="site"`）。默认图形占头像的一半、`EntityIcon` 底板的 55%。计数（`AvatarGroupCount`，「+3」）是数字，不是占位，保留。
+- **没有图片的东西，绝不用名字里的字来画。** 任何组件都不把首字母、第一个字或字母组合画成图标或头像。每一类只有一个设计好的默认图形：人是 muted 圆盘上的人形图标（不带子元素的 `AvatarFallback`），群组或「所有人」是多人图标（`AvatarFallback kind="group"`），Agent 是它生成的企鹅（`AgentAvatar`），Simple Icons 没有标志的厂商或模型（比如 OpenAI）是盒子图标（没有标志的 `ModelSelectorLogo`），应用或工作台是默认应用图标（什么都不画的 `AppIcon`），网站是它的 Simple Icons 标志或地球图标。默认图形占头像的一半。计数（`AvatarGroupCount`，「+3」）是数字，不是占位，保留。
 
 ## 语气
 <!-- en: "Voice" sha256:6cae21aa40bf -->

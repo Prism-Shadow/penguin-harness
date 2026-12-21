@@ -2,10 +2,11 @@ import * as React from "react"
 import { cn } from "../lib/utils"
 
 // An app's icon: the full-colour crafted drawing every app and plugin we ship wears (upstream
-// main's registry, `scripts/gen-app-icons.mjs`), on its tile. The drawings are static SVG files
-// loaded with an <img> when an icon is first drawn, never code in the kit's bundle; their colours
-// are the app's own, the same in every theme and mode, like a phone's icons. The theme gives the
-// corner and the shadow only.
+// main's registry, written as files by `scripts/gen-app-icons.mjs`), on its tile. The drawings are
+// static SVG files loaded with an <img>, never code in the kit's bundle; until one arrives its tile
+// stands in its own colour (`--app-tile-<hue>`), so a late drawing fills its tile rather than
+// appearing out of a grey hole. Colours are the app's own, the same in every theme and mode, and
+// so is the corner (22%): an app icon is an identity, like an avatar. The theme gives the shadow.
 //
 // What it draws, first that applies:
 // 1. `app` (an app id: a system page key such as `models`, a session tool's kind such as
@@ -17,8 +18,9 @@ import { cn } from "../lib/utils"
 //    (`currentColor`) on the saturated tile `hue` (blue when absent).
 // 4. The default app icon: an app's window on the white tile. Never a letter.
 //
-// Under 28px, and as a `disc`, the small drawing is used: the finishing details drop out and the
-// object casts no shadow.
+// Its forms are main's: from 28px up the tile with the object's soft shadow; under 28px the same
+// drawing flat (no shadow, a tighter edge); `shape="disc"` the round mark a row wears, the
+// drawing's simpler `mark` (or its layers without the fine ones) in a circle.
 
 type Glyph = React.ComponentType<React.ComponentProps<"svg">>
 
@@ -26,21 +28,19 @@ type Glyph = React.ComponentType<React.ComponentProps<"svg">>
 type AppIconHue = "blue" | "sky" | "green" | "teal" | "orange" | "red" | "purple" | "graphite"
 
 type Glob = (pattern: string, options: { eager: true; query: string; import: string }) => Record<string, string>
-let files: Record<string, string> | undefined
 
-/** The URL of an artwork file, or undefined when there is none (or no bundler emitted them). */
-function asset(name: string): string | undefined {
-  if (!files)
-    try {
-      files = (import.meta as ImportMeta & { glob: Glob }).glob("../assets/app-icons/*.svg", {
-        eager: true,
-        query: "?url&no-inline",
-        import: "default",
-      })
-    } catch {
-      files = {}
-    }
-  return files[`../assets/app-icons/${name}.svg`]
+// Every drawing by its stem and form (`models`, `modelsflat`, `@penguinharness--goal`): its URL
+// and its tile,
+// which the file's name carries (`<stem>.<tile>[.<form>].svg`).
+const ART: Record<string, [url: string, tile: string]> = {}
+const files = (import.meta as ImportMeta & { glob: Glob }).glob("../assets/app-icons/*.svg", {
+  eager: true,
+  query: "?url&no-inline",
+  import: "default",
+})
+for (const path in files) {
+  const [stem, tile, form = ""] = path.slice(20, -4).split(".")
+  ART[stem + form] = [files[path], tile]
 }
 
 function AppIcon({
@@ -50,7 +50,7 @@ function AppIcon({
   mark,
   hue = "blue",
   size = 48,
-  shape = "tile",
+  shape,
   className,
   style,
   ...props
@@ -64,37 +64,23 @@ function AppIcon({
   shape?: "tile" | "disc"
 }) {
   const [failed, setFailed] = React.useState<string>()
-  const small = shape === "disc" || size < 28
+  const form = shape === "disc" ? "disc" : size < 28 ? "flat" : ""
   // Another scope's plugin, or an app we do not ship, names no file, so it has no drawing.
-  const art = [app && `app-${app.replaceAll("/", "--")}`, plugin && `plugin-${plugin.replace("@penguinharness/", "")}`].find(
-    (stem) => stem && asset(stem)
-  )
-  const picture = !art && image !== undefined && image !== failed ? image : undefined
-  const marked = !art && !picture && mark !== undefined
-  const tile = marked ? hue : undefined
-  const src = picture ?? asset(marked ? `tile-${tile}` : `${art ?? "default"}${small ? ".sm" : ""}`)
+  const art = ART[(app ?? plugin)?.replaceAll("/", "--") + form]
+  const picture = !art && image !== failed && image
+  const marked = !art && !picture && mark
+  // A picture sits on the white tile, a mark on its hue's.
+  const [src, tile] = picture ? [picture, "white"] : marked ? [, hue] : art || ART["default" + form]
   return (
     <span
       data-slot="app-icon"
-      data-shape={shape}
-      data-hue={tile}
+      data-form={form || undefined}
       aria-hidden="true"
-      className={cn("pk-app-icon relative flex shrink-0 items-center justify-center overflow-hidden bg-muted", className)}
-      style={{ width: size, height: size, ...style }}
+      className={cn("pk-app-icon", className)}
+      style={{ width: size, height: size, background: `var(--app-tile-${tile})`, ...style }}
       {...props}
     >
-      {src && (
-        <img
-          key={src}
-          src={src}
-          alt=""
-          className="absolute size-full"
-          draggable={false}
-          decoding="async"
-          onError={picture ? () => setFailed(picture) : undefined}
-        />
-      )}
-      {marked && React.createElement(mark!, { className: "relative", style: { width: "58%", height: "58%" } })}
+      {marked ? React.createElement(marked) : <img key={src} src={src} alt="" onError={() => setFailed(image)} />}
     </span>
   )
 }

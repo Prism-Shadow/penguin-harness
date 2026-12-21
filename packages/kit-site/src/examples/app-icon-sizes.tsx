@@ -1,6 +1,6 @@
 import { AppIcon } from "@prismshadow/penguin-kit"
 
-/** One icon at the sizes it is drawn at; from 28px down, and as a disc, the small drawing. */
+/** One icon at the sizes it is drawn at: under 28px the same drawing without its shadow; last, the disc a row wears. */
 export function AppIconSizes() {
   return (
     <div className="flex flex-wrap items-end justify-center gap-5">

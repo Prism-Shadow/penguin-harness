@@ -8,7 +8,7 @@ component: true
 
 <ComponentPreview name="app-icon-demo" />
 
-Every app and plugin PenguinHarness ships has its own drawing, like a phone’s home screen. The colours belong to the icon and stay the same in light, dark and every theme pack; the theme gives only the corner and the shadow.
+Every app and plugin PenguinHarness ships has its own drawing, like a phone’s home screen. The colours and the 22% corner belong to the icon and stay the same in light, dark and every theme pack; the theme gives only the shadow. Until its file arrives, a tile stands in its own colour.
 
 ## Installation
 
@@ -32,7 +32,7 @@ A third party’s app wears its own full-colour `image` when it has one. A monoc
 
 ## Sizes
 
-From 28px down, and as a `disc`, the icon switches to a simpler drawing: fine details drop out and the object casts no shadow.
+Under 28px the drawing stays whole and drops the object’s shadow. A `disc` is the small round mark a row wears beside a name: a simpler drawing, fine details left out.
 
 <ComponentPreview name="app-icon-sizes" />
 
@@ -53,4 +53,4 @@ The drawings are SVG files loaded when an icon is first drawn, so they never wei
 | `shape`     | `"tile" \| "disc"`                                                                 | `"tile"` |
 | `className` | `string`                                                                           | -        |
 
-`app` is an app id: a system page key (`models`), a session tool (`terminal`) or `<plugin>/<workbench>`. `plugin` is our plugin’s package name, scoped or short; another scope never borrows our drawing.
+`app` is an app id: a system page key (`models`), a session tool (`terminal`) or `<plugin>/<workbench>`. `plugin` is our plugin’s scoped package name (`@penguinharness/goal`); another scope never borrows our drawing.

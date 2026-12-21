@@ -44,16 +44,19 @@ it("draws our apps and plugins with their own drawing, as a lazy asset, small un
       <AppIcon app="models" />
       <AppIcon app="use-bento-slides/slides" />
       <AppIcon plugin="@penguinharness/goal" />
-      <AppIcon plugin="goal" size={20} />
+      <AppIcon plugin="@penguinharness/goal" size={20} />
       <AppIcon app="models" shape="disc" />
     </>
   )
   const [models, slides, goal, goalSmall, disc] = icons()
-  expect(src(models!)).toMatch(/app-models\.svg/)
-  expect(src(slides!)).toMatch(/app-use-bento-slides--slides\.svg/)
-  expect(src(goal!)).toMatch(/plugin-goal\.svg/)
-  expect(src(goalSmall!)).toMatch(/plugin-goal\.sm\.svg/)
-  expect(src(disc!)).toMatch(/app-models\.sm\.svg/)
+  expect(src(models!)).toMatch(/models\.purple\.svg/)
+  expect(src(slides!)).toMatch(/use-bento-slides--slides\.orange\.svg/)
+  expect(src(goal!)).toMatch(/@penguinharness--goal\.\w+\.svg/)
+  // Under 28px: main's same drawing, flat; the disc is the simpler round mark.
+  expect(src(goalSmall!)).toMatch(/@penguinharness--goal\.\w+\.flat\.svg/)
+  expect(src(disc!)).toMatch(/models\.purple\.disc\.svg/)
+  // While the drawing loads, the tile stands in its own colour.
+  expect(models!.style.background).toBe("var(--app-tile-purple)")
   expect(models!.style.width).toBe("48px")
   expect(host.textContent).toBe("")
 })
@@ -66,7 +69,7 @@ it("never borrows our drawing for another scope, and falls back to the default a
       <AppIcon />
     </>
   )
-  for (const icon of icons()) expect(src(icon)).toMatch(/default\.svg/)
+  for (const icon of icons()) expect(src(icon)).toMatch(/default\.white\.svg/)
 })
 
 it("draws a third party's mark white on its tile, and its picture until it fails", () => {
@@ -79,18 +82,24 @@ it("draws a third party's mark white on its tile, and its picture until it fails
     </>
   )
   const [a, b, teal, picture] = icons()
-  expect(a!.dataset.hue).toBe("blue")
-  expect(src(b!)).toMatch(/tile-blue\.svg/)
+  // A mark is the glyph alone on its tile's colour: no picture.
+  expect(a!.style.background).toBe("var(--app-tile-blue)")
+  expect(b!.outerHTML).toBe(a!.outerHTML)
+  expect(src(a!)).toBeNull()
   expect(a!.querySelector("svg")!.classList.contains("lucide-hand")).toBe(true)
-  expect(src(teal!)).toMatch(/tile-teal\.svg/)
+  expect(teal!.style.background).toBe("var(--app-tile-teal)")
+  // A picture sits on the white tile; when it fails, the mark on its own tile takes its place.
   expect(src(picture!)).toBe("/colour.png")
+  expect(picture!.style.background).toBe("var(--app-tile-white)")
   act(() => {
     picture!.querySelector("img")!.dispatchEvent(new Event("error"))
   })
-  expect(src(picture!)).toMatch(/tile-red\.svg/)
+  expect(src(picture!)).toBeNull()
+  expect(picture!.style.background).toBe("var(--app-tile-red)")
+  expect(picture!.querySelector("svg")).not.toBeNull()
   // Our own drawing wins over anything a manifest brings.
   show(<AppIcon app="models" image="/colour.png" mark={HandIcon} />)
-  expect(src(icons()[0]!)).toMatch(/app-models\.svg/)
+  expect(src(icons()[0]!)).toMatch(/models\.purple\.svg/)
 })
 
 it("lays destination cards in a list, marks a drag, and opens on a press", () => {
@@ -118,7 +127,7 @@ it("lays destination cards in a list, marks a drag, and opens on a press", () =>
   const list = host.querySelector("ul")!
   expect(list.dataset.slot).toBe("destination-grid")
   expect(list.children).toHaveLength(2)
-  const [button, link] = [...host.querySelectorAll<HTMLElement>('[data-slot="destination-card"]')]
+  const [button, link] = [...host.querySelectorAll<HTMLElement>(".pk-destination-card")]
   expect(button!.tagName).toBe("BUTTON")
   expect(button!.getAttribute("type")).toBe("button")
   expect(button!.classList.contains("pk-destination-card")).toBe(true)
