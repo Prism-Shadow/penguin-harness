@@ -668,7 +668,12 @@
   }
 }
 
-/* Reduced motion: every animation and transition jumps to its end state, once. A looping
+/* Reduced motion: every animation and transition jumps to its end state, once. A transition takes
+   0s, which creates none at all: at 0.01ms every style change (an inherited font-weight or
+   scrollbar colour passing through a revealed subtree included) became a transition object with
+   its own run and end events, hundreds of them on one conversation switch. Code that waits for a
+   transition's end falls back to getAnimations() or a timer. An animation keeps 0.01ms, so its
+   end event still fires. A looping
    animation compressed to 0.01ms would repaint at a random phase every frame (a jittering
    spinner, a flickering skeleton), so loops run a single iteration and stop. A spinner is
    the one loop that carries meaning ("still working"), so it swaps rotation for a slow
@@ -687,7 +692,7 @@
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
   }
   :is([class~="animate-in"], [class~="animate-out"], [class*=":animate-in"], [class*=":animate-out"]) {
     --tw-enter-translate-x: 0 !important;
