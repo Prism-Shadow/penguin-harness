@@ -168,7 +168,7 @@
     "./web": "./src/web/index.ts",
     "./web/advanced-fold": "./src/web/advanced-fold.tsx",
     "./web/agent-api-section": "./src/web/agent-api-section.tsx",
-    "./web/appearance-section": "./src/web/appearance-section.tsx",
+    "./web/appearance-page": "./src/web/appearance-page.tsx",
     "./web/archived-sessions-paging": "./src/web/archived-sessions-paging.ts",
     "./web/archived-sessions-section": "./src/web/archived-sessions-section.tsx",
     "./web/archived-sessions-state": "./src/web/archived-sessions-state.ts",

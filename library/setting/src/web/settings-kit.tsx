@@ -1306,6 +1306,7 @@ export function SettingsSwitchRow({
 
 /** A choice among labelled options: the row and a plain Select (⌃⌄), which commits on choice. */
 export function SettingsSelectRow<T extends string>({
+  id: givenId,
   label,
   value,
   options,
@@ -1323,8 +1324,11 @@ export function SettingsSelectRow<T extends string>({
   description?: ReactNode;
   error?: ReactNode;
   anchor?: string;
+  /** The select's id, which the label points at; generated when omitted. */
+  id?: string;
 }) {
-  const id = useId();
+  const fallbackId = useId();
+  const id = givenId ?? fallbackId;
   return (
     <SettingsRow
       label={label}

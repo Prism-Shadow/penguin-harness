@@ -48,7 +48,7 @@ import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
 import { mayNamePluginPage, pluginPageTarget, pluginPages } from "./lib/plugin-pages";
 import { ProfileSection } from "./profile-section";
 import { GeneralSection } from "./general-section";
-import { AppearanceSection } from "./appearance-section";
+import { AppearancePage as AppearanceSection } from "./appearance-page";
 import { ShortcutsSection } from "./shortcuts-section";
 import { ArchivedSessionsSection } from "./archived-sessions-section";
 import { AccountSection } from "./account-section";

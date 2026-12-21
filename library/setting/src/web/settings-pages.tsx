@@ -14,7 +14,7 @@ import { UsagePage } from "./usage-page";
 import { ConversationsPage } from "./conversations-page";
 import { GeneralPage } from "./general-page";
 import { NotificationsPage } from "./notifications-page";
-import { AppearanceSection } from "./appearance-section";
+import { AppearancePage } from "./appearance-page";
 import { ShortcutsSection } from "./shortcuts-section";
 import { ArchivedSessionsSection } from "./archived-sessions-section";
 import { ProxySection } from "./proxy-section";
@@ -91,8 +91,9 @@ export function CategoryBody({
       }
       return page(<ConversationsPage />);
     case "appearance":
+      return page(<AppearancePage />);
     case "device":
-      return page(<AppearanceSection />);
+      return page(null);
     case "keyboard":
       return page(<ShortcutsSection />);
     case "users":

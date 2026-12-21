@@ -193,7 +193,7 @@ const DIALOG_BODY_MODULES = new Set([
   "library/setting/src/web/agent-api-section.tsx",
   "library/setting/src/web/archived-sessions-section.tsx",
   "library/setting/src/web/profile-section.tsx",
-  "library/setting/src/web/appearance-section.tsx",
+  "library/setting/src/web/appearance-page.tsx",
   "library/setting/src/web/background-controls.tsx",
   "plugins/backup/src/web/backup-section.tsx",
   "plugins/backup/src/web/restore-dialog.tsx",
