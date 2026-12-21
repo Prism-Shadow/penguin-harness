@@ -211,7 +211,7 @@ BubbleGroup
 
 A message field with attachments and a toolbar, whose send button turns into stop.
 
-- Exports: `PromptInput`, `PromptInputTray`, `PromptInputTrayBar`, `PromptInputHeader`, `PromptInputBody`, `PromptInputTextarea`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`, `PromptInputAttachments`, `PromptInputAttachment`, `PromptInputActionMenu`, `PromptInputActionMenuTrigger`, `PromptInputActionMenuContent`, `PromptInputActionMenuItem`, `PromptInputActionAddAttachments`, `PromptInputSelect`, `PromptInputSelectTrigger`, `PromptInputSelectContent`, `PromptInputSelectItem`, `PromptInputSelectValue`, `PromptInputSpeechButton`, `PromptInputMicrophoneMeter`, `usePromptInput`
+- Exports: `PromptInput`, `PromptInputTray`, `PromptInputTrayBar`, `PromptInputStack`, `PromptInputPills`, `PromptInputPill`, `PromptInputExtras`, `PromptInputHeader`, `PromptInputBody`, `PromptInputTextarea`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`, `PromptInputAttachments`, `PromptInputAttachment`, `PromptInputActionMenu`, `PromptInputActionMenuTrigger`, `PromptInputActionMenuContent`, `PromptInputActionMenuItem`, `PromptInputActionAddAttachments`, `PromptInputSelect`, `PromptInputSelectTrigger`, `PromptInputSelectContent`, `PromptInputSelectItem`, `PromptInputSelectValue`, `PromptInputSpeechButton`, `PromptInputMicrophoneMeter`, `usePromptInput`
 - Types: `PromptInputFile`, `PromptInputMessage`, `PromptInputStatus`, `PromptInputSpeechStatus`
 - Full page, every example's source inline: `/docs/components/prompt-input.md` on the kit site
 
@@ -266,6 +266,22 @@ PromptInput
     ├── Context
     ├── PromptInputSpeechButton
     └── PromptInputSubmit
+```
+
+For a conversation’s composer, stack floating pills over the card:
+
+```text
+PromptInputStack
+├── PromptInputPills
+│   ├── Button (one per picker)
+│   ├── PromptInputPill (a fact)
+│   └── Context
+└── PromptInput variant="raised"
+    └── PromptInputFooter
+        ├── PromptInputTools
+        │   ├── PromptInputActionMenu
+        │   └── PromptInputExtras
+        └── PromptInputSubmit
 ```
 
 For the two-layer composer, wrap the form in a tray:
