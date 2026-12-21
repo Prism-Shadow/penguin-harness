@@ -153,6 +153,10 @@ test("Collapsing the sidebar releases space for the conversation", async ({ page
     return width;
   });
   for (const el of [drawer, gap]) await expect(el).toHaveCSS("width", rail);
-  await page.getByRole("button", { name: "Expand sidebar" }).click();
+  // The rail's own toggle: the column's pane may still be fading out beside it, inert.
+  await page
+    .locator('[data-sidebar-layout="icon"]')
+    .getByRole("button", { name: "Expand sidebar" })
+    .click();
   for (const el of [drawer, gap]) await expect(el).toHaveCSS("width", expanded + "px");
 });
