@@ -83,7 +83,7 @@ describe("InsetGroup", () => {
     const root = doc(html).querySelector("[data-slot=inset-group]")!
     const card = root.querySelector("[data-slot=inset-group-content]")!
     expect([...card.children].map((row) => row.getAttribute("data-slot"))).toEqual(["item", "item"])
-    expect(root.querySelector("h3")?.textContent).toBe("Only you")
+    expect(root.querySelector("h2")?.textContent).toBe("Only you")
     expect([...root.children].map((el) => el.getAttribute("data-slot"))).toEqual([
       "inset-group-label",
       "inset-group-description",

@@ -1397,6 +1397,7 @@
   }
 
   .pk-inset-group-content {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -1426,6 +1427,11 @@
     @apply flex flex-wrap items-center justify-end gap-2 px-4 py-2.5;
   }
 
+  /* Closed, it stays hidden without a reset stylesheet's [hidden] rule too. */
+  .pk-inset-group-footer[hidden] {
+    display: none;
+  }
+
   /* Rows are Items, flush with the card: no edge or radius of their own, a 44px floor. A link
      row keeps the hover wash; its focus ring is drawn inset, where the card's clip cannot cut it.
      The icon sits in a soft tile centred on the name and its line, and the line is never cut. */
@@ -1446,6 +1452,20 @@
 
   .pk-inset-group-content .pk-item-actions {
     @apply max-w-full flex-wrap justify-end;
+  }
+
+  /* A narrow card (a phone, a squeezed pane) puts a row's control on its own line under the text,
+     at the text's start, so a wide control never squeezes the name and its line to a glyph a line.
+     A lone switch is narrow enough to stay beside the text. */
+  @container (width < 28rem) {
+    .pk-inset-group-content .pk-item-actions:not(:has(> .pk-switch:only-child)) {
+      flex-basis: 100%;
+      justify-content: flex-start;
+    }
+
+    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:not(:has(> .pk-switch:only-child)) {
+      margin-inline-start: calc(var(--spacing) * 11);
+    }
   }
 
   /* MARK: Kbd */
@@ -2061,13 +2081,13 @@
   }
 
   /* The current item of a settings list: a soft grey fill, flat, its label and icon in the
-     sidebar's own ink. The fill is the hover wash laid twice (its fill and a full inset shadow of
-     it), so it is a step past hover and takes the pack's own wash, never a pack's coloured edge.
-     Rows at rest and under the pointer are as the default variant. */
+     sidebar's own ink. The fill is the sidebar's ink at 8% (the reference's soft highlight: about
+     224 on a 241 field in light), a step past the hover wash, in the pack's own ink, never a
+     pack's coloured edge. Rows at rest and under the pointer are as the default variant. */
   :is(.pk-sidebar-menu-button-variant-filled[data-active], .pk-sidebar-menu-indicator) {
     @apply rounded-md;
-    background: var(--sidebar-accent);
-    box-shadow: inset 0 0 0 99px var(--sidebar-accent);
+    background: color-mix(in oklab, var(--sidebar-foreground) 8%, transparent);
+    box-shadow: none;
     color: var(--sidebar-foreground);
   }
 
@@ -2077,9 +2097,9 @@
     @apply motion-indicator;
   }
 
-  [data-indicator] > li > .pk-sidebar-menu-button-variant-filled[data-active] {
+  /* Under the pointer the current row lays the hover wash over the pill, so hover still shows. */
+  [data-indicator] > li > .pk-sidebar-menu-button-variant-filled[data-active]:not(:hover) {
     background: none;
-    box-shadow: none;
   }
 
   .pk-sidebar-menu-button-size-default {

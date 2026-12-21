@@ -5,8 +5,8 @@ import { cn } from "../lib/utils"
 /** A settings section: its heading and line, a rounded card of Item rows with hairlines, a footnote. */
 const InsetGroup = part("div", "inset-group")
 
-/** The section's heading over the card. */
-const InsetGroupLabel = part("h3", "inset-group-label")
+/** The section's heading over the card: an h2, the level under a settings page's h1 title. */
+const InsetGroupLabel = part("h2", "inset-group-label")
 
 /** One line under the heading: what the section holds, or who it applies to. */
 const InsetGroupDescription = part("p", "inset-group-description")

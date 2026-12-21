@@ -108,9 +108,9 @@ const text = () => document.body.textContent ?? "";
 const buttons = (name: string) =>
   [...document.querySelectorAll("button")].filter((b) => b.textContent?.trim() === name);
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-check="${id}"]`)!;
-/** A part of the page by its title: a settings section (InsetGroup) under its `h3`. */
+/** A part of the page by its title: a settings section (InsetGroup) under its heading. */
 const heading = (name: string) =>
-  [...document.querySelectorAll("h3")]
+  [...document.querySelectorAll('[data-slot="inset-group-label"]')]
     .find((e) => e.textContent?.includes(name))!
     .closest('[data-slot="inset-group"]')!;
 
