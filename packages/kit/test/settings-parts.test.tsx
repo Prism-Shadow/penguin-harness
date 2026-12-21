@@ -12,7 +12,7 @@
  *   trigger keeps the single chevron.
  * - Given a filled sidebar row, the variant's recipe is on the button.
  * - Given a menu with `indicator`, it holds one hidden fill before its rows and no other
- *   change; without it, no fill.
+ *   change; without it, no fill. With `indicator="soft"` the fill says it is soft.
  */
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
@@ -132,7 +132,7 @@ describe("SidebarMenuButton filled", () => {
 })
 
 describe("SidebarMenu indicator", () => {
-  const menu = (indicator: boolean) =>
+  const menu = (indicator: boolean | "soft") =>
     doc(
       renderToStaticMarkup(
         <SidebarProvider>
@@ -155,5 +155,10 @@ describe("SidebarMenu indicator", () => {
 
   it("draws no fill without it", () => {
     expect(menu(false).querySelector(".pk-sidebar-menu-indicator")).toBeNull()
+  })
+
+  it("marks the fill soft for the default rows' soft fill, and only then", () => {
+    expect(menu("soft").firstElementChild!.hasAttribute("data-soft")).toBe(true)
+    expect(menu(true).firstElementChild!.hasAttribute("data-soft")).toBe(false)
   })
 })
