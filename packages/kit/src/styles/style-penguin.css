@@ -337,6 +337,12 @@
      wraps there, so the button grows taller (sizes set a minimum height, not a height). */
   .pk-button {
     @apply text-center text-pretty wrap-break-word focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive rounded-lg border border-transparent bg-clip-padding text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),border-color_var(--duration-state)_var(--ease-out),box-shadow_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] [&:active:not(:focus-visible)]:not-aria-[haspopup]:scale-[0.98] focus-visible:border-transparent [&_svg:not([class*='size-'])]:size-4;
+
+    /* The keyboard focus ring (a box-shadow) appears at once: it is not in the list while the
+       button is focus-visible. A keyboard press never scales, so the press lane goes too. */
+    &:focus-visible {
+      transition-property: background-color, color, border-color, opacity;
+    }
   }
 
   .pk-button-variant-default {
@@ -2212,7 +2218,7 @@
 
   /* MARK: Toggle */
   .pk-toggle {
-    @apply hover:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive data-[state=on]:bg-accent data-[state=on]:text-foreground gap-1 rounded-lg text-sm font-medium transition-[color,background-color,border-color,box-shadow] [&_svg:not([class*='size-'])]:size-4;
+    @apply hover:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive data-[state=on]:bg-accent data-[state=on]:text-foreground gap-1 rounded-lg text-sm font-medium transition-[color,background-color,border-color,box-shadow] focus-visible:transition-[color,background-color,border-color] [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-toggle-variant-default {
