@@ -109,7 +109,14 @@ export function GroupBlock({
         </span>
       )}
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      <span className="flex w-5 shrink-0 items-center justify-center text-muted-foreground transition-opacity md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:opacity-0">
+      <span
+        className={cn(
+          "flex w-5 shrink-0 items-center justify-center text-muted-foreground transition-opacity",
+          // It gives way to the "more" button, where the group has one.
+          menu !== undefined &&
+            "md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:opacity-0",
+        )}
+      >
         {pinned || !foldCue ? (
           <FadeMark show={pinned} className="flex items-center">
             <LineIcon icon={PinIcon} box={14} />
