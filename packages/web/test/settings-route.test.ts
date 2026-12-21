@@ -35,6 +35,7 @@ import { settingsRequestPath } from "../src/lib/settings-categories";
 import { SettingsRoutePage } from "@prismshadow/penguin-library-setting/web/settings-route";
 import { SettingsRuntime } from "@prismshadow/penguin-library-setting/web/settings-runtime";
 import { setContributedSections } from "@prismshadow/penguin-library-setting/web/contributed-sections";
+import { setRunningServerModules, setServerModuleGates } from "../src/lib/module-gate";
 import { AuthProvider } from "../src/state/auth";
 import { LocaleProvider } from "../src/state/locale";
 import { ADMIN_ME, adminSettingsServer } from "./helpers/admin-settings";
@@ -91,9 +92,10 @@ async function open(path: string, from = "/chat/abc") {
 const here = () => `${router!.state.location.pathname}${router!.state.location.hash}`;
 const go = (to: string) => run(() => void router!.navigate(to));
 const heroTitle = () => document.querySelector("h1")?.textContent ?? "";
+/** The link rows' names: each row's title, without its value or its "Configure". */
 const rows = () =>
   [...document.querySelectorAll('[data-slot="inset-group-content"] a')].map(
-    (a) => a.textContent ?? "",
+    (a) => a.querySelector('[data-slot="item-title"]')?.textContent ?? "",
   );
 const partHeadings = () =>
   [...document.querySelectorAll('[data-slot="page-part"] h3, section h3')].map(
@@ -281,6 +283,35 @@ describe("Settings as a route", () => {
     expect(here()).toBe("/chat/abc");
   });
 
+  it("holds a direct visit to a category a plugin brings until the running list is in", async () => {
+    setServerModuleGates(new Map([["BackupWeb", ["backup"]]]));
+    setContributedSections([
+      {
+        from: "BackupWeb",
+        data: {
+          key: "backup",
+          group: "server",
+          category: "backup",
+          visibility: "admin",
+          icon: "database",
+          order: 0,
+        },
+        code: { label: () => "Backup", Body: Body("Back up by part") },
+      },
+    ]);
+    server(ADMIN_ME);
+    await open("/settings/backup");
+    // Not known yet: no landing on Account, nothing drawn.
+    expect(here()).toBe("/settings/backup");
+    expect(document.body.textContent).not.toContain("Back up by part");
+    await run(() => setRunningServerModules(["backup"]));
+    await waitFor(() => document.body.textContent?.includes("Back up by part") === true);
+    expect(here()).toBe("/settings/backup");
+    await run(() => setRunningServerModules(null));
+    setServerModuleGates(new Map());
+    setContributedSections([]);
+  });
+
   it("lands a member asking for a server category on their first category", async () => {
     server(MEMBER_ME);
     await open("/settings/network");
@@ -292,12 +323,7 @@ describe("Settings as a route", () => {
     server(ADMIN_ME, { requests: WAITING });
     await open("/settings/plugins");
     await waitFor(() => rows().some((r) => r.includes("Acme Helper")));
-    expect(rows().map((r) => r.replace(/v1\.2\.3$/, ""))).toEqual([
-      "Plugin sources",
-      "Module requests1",
-      "Acme Browser",
-      "Acme Helper",
-    ]);
+    expect(rows()).toEqual(["Plugin sources", "Module requests", "Acme Browser", "Acme Helper"]);
     expect(document.querySelector('a[aria-label="Module requests, 1 waiting"]')).not.toBeNull();
   });
 
@@ -306,7 +332,7 @@ describe("Settings as a route", () => {
     const { fetch } = server(MEMBER_ME);
     await open("/settings/plugins");
     await waitFor(() => rows().length > 0);
-    expect(rows().map((r) => r.replace(/v1\.2\.3$/, ""))).toEqual(["Acme Browser"]);
+    expect(rows()).toEqual(["Acme Browser"]);
     expect(fetch.requests.some((r) => r.path === "/api/admin/plugin-config")).toBe(false);
   });
 

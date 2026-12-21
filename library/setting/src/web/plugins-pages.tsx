@@ -32,7 +32,8 @@ import { usePluginPagesIndex } from "./plugin-pages-index";
 import { ModuleRequestsPage, useModuleRequestsWaiting } from "./module-requests-page";
 import { PluginPageBody, PluginPageIcon, PluginRailIcon, pluginVersionLabel } from "./plugin-page";
 import { PluginsSection } from "./plugins-section";
-import { PageIconMark, SettingsCard, SettingsLinkRow } from "./settings-kit";
+import { HandIcon, PackageIcon } from "kubai-icons-react/line";
+import { PageIconMark, SettingsCard, SettingsLinkRow, pageIcon } from "./settings-kit";
 import { contributedVisible, type SettingsModel } from "./settings-model";
 import { SubPageHero } from "./settings-heroes";
 import { settingsReturnPath } from "./settings-runtime";
@@ -70,7 +71,7 @@ function PluginHero({ page }: { page: Page }) {
   const version = pluginVersionLabel(page);
   return (
     <SubPageHero
-      media={<PluginPageIcon page={page} size={56} />}
+      media={<PluginPageIcon page={page} size={40} />}
       title={page.title}
       description={about}
     >
@@ -109,7 +110,7 @@ function ContributedSubPage({ sectionKey, model }: { sectionKey: string; model: 
   return (
     <>
       <SubPageHero
-        media={<PageIconMark name={section.data.icon} box={56} />}
+        media={<PageIconMark name={section.data.icon} box={40} />}
         title={section.code.label()}
         description={section.code.info?.()}
       />
@@ -141,7 +142,7 @@ export function PluginsDirectory({
     return (
       <>
         <SubPageHero
-          media={<PageIconMark name="plugins" box={56} />}
+          media={<PageIconMark name="plugins" box={40} />}
           title={S.settings.pluginsTitle}
           description={S.settings.pluginsInfo}
         />
@@ -153,7 +154,7 @@ export function PluginsDirectory({
     return (
       <>
         <SubPageHero
-          media={<PageIconMark name="moduleRequests" box={56} />}
+          media={<PageIconMark name="moduleRequests" box={40} />}
           title={S.settings.moduleRequests.title}
           description={S.settings.moduleRequests.info}
         />
@@ -183,17 +184,19 @@ export function PluginsDirectory({
     <>
       {hero}
       {isAdmin && (
-        <SettingsCard footnote={S.settings.pluginsInfo}>
+        <SettingsCard title={S.settingsPage.sections.installRun}>
           <SettingsLinkRow
             anchor="plugin-sources"
+            icon={PackageIcon}
             label={S.settings.pluginsTitle}
-            media={<PageIconMark name="plugins" />}
+            description={S.settings.pluginsInfo}
             to={settingsPath({ category: "plugins", sub: ["sources"] })}
           />
           <SettingsLinkRow
             anchor="module-requests"
+            icon={HandIcon}
             label={S.settings.moduleRequests.title}
-            media={<PageIconMark name="moduleRequests" />}
+            description={S.settings.moduleRequests.info}
             to={settingsPath({ category: "plugins", sub: ["requests"] })}
             {...(waiting > 0
               ? {
@@ -212,7 +215,7 @@ export function PluginsDirectory({
         <Waiting />
       ) : (
         (listed.length > 0 || standalone.length > 0) && (
-          <SettingsCard label={S.settings.groupPlugins}>
+          <SettingsCard title={S.settings.groupPlugins}>
             {listed.map((page) => (
               <SettingsLinkRow
                 key={page.key}
@@ -226,7 +229,7 @@ export function PluginsDirectory({
               <SettingsLinkRow
                 key={data.key}
                 label={code.label()}
-                media={<PageIconMark name={data.icon} />}
+                icon={pageIcon(data.icon).line}
                 to={settingsPath({ category: "plugins", sub: [data.key] })}
               />
             ))}
@@ -274,7 +277,7 @@ export function SandboxPages({
         }}
       />
       {backends.length > 0 && (
-        <SettingsCard label={S.settingsPage.sandboxBackends}>
+        <SettingsCard title={S.settingsPage.sandboxBackends}>
           {backends.map((page) => (
             <SettingsLinkRow
               key={page.key}

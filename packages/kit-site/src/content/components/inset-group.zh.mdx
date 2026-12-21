@@ -1,16 +1,16 @@
 ---
 title: Inset Group
-description: A settings list in one rounded card, its rows divided by inset hairlines.
-descriptionZh: "放在一张圆角卡片里的设置列表，行与行之间用内缩的细线隔开。"
+description: A settings section, its heading over one rounded card of rows divided by inset hairlines.
+descriptionZh: "一个设置分区：标题下是一张圆角卡片，卡片里的行用内缩的细线隔开。"
 base: base
 component: true
 ---
 
-{/* en: sha256:d1852b3b1546 */}
+{/* en: sha256:bf00bb3cd441 */}
 
 <ComponentPreview name="inset-group-demo" />
 
-每一行是一个列表项 [Item](/docs/components/item)：名称在行首，控件在行尾。设置的说明写在卡片下方的脚注里，不写进行内。
+每一行是一个列表项 [Item](/docs/components/item)：柔和方块里的图标，名称和紧贴其下的设置含义，以及行尾的控件。
 
 ## 安装 \{#installation\}
 
@@ -22,10 +22,12 @@ component: true
 import {
   InsetGroup,
   InsetGroupContent,
-  InsetGroupFootnote,
+  InsetGroupLabel,
   Item,
   ItemActions,
   ItemContent,
+  ItemDescription,
+  ItemMedia,
   ItemTitle,
   Switch,
 } from "@prismshadow/penguin-kit"
@@ -33,17 +35,21 @@ import {
 
 ```tsx showLineNumbers
 <InsetGroup>
+  <InsetGroupLabel>Chats</InsetGroupLabel>
   <InsetGroupContent>
     <Item>
+      <ItemMedia variant="icon">
+        <BotIcon />
+      </ItemMedia>
       <ItemContent>
         <ItemTitle id="show-model">Show the model on replies</ItemTitle>
+        <ItemDescription>Each reply names the model that wrote it.</ItemDescription>
       </ItemContent>
       <ItemActions>
         <Switch aria-labelledby="show-model" />
       </ItemActions>
     </Item>
   </InsetGroupContent>
-  <InsetGroupFootnote>…</InsetGroupFootnote>
 </InsetGroup>
 ```
 
@@ -52,6 +58,7 @@ import {
 ```text
 InsetGroup
 ├── InsetGroupLabel
+├── InsetGroupDescription
 ├── InsetGroupContent
 │   ├── Item
 │   ├── Item
@@ -63,7 +70,7 @@ InsetGroup
 
 ### 适用范围 \{#scope\}
 
-`InsetGroupLabel` 写明这一组对谁生效，行里就不必再说。
+标题下的 `InsetGroupDescription` 写明这个分区对谁生效，行里就不必再说。
 
 <ComponentPreview name="inset-group-scope" />
 
@@ -81,7 +88,11 @@ InsetGroup
 
 ### InsetGroupLabel
 
-卡片上方的标题，渲染为 `h3`。
+卡片上方的分区标题，渲染为 `h2`（在页面的 `h1` 之下）。
+
+### InsetGroupDescription
+
+标题下的一行弱化文字。
 
 ### InsetGroupContent
 
@@ -89,7 +100,7 @@ InsetGroup
 
 ### InsetGroupFootnote
 
-卡片下方的一段弱化文字。
+卡片下方的一段弱化文字，只用于针对整张卡片的说明。
 
 ### InsetGroupFooter
 
@@ -97,4 +108,4 @@ InsetGroup
 | ------ | --------- | ------- |
 | `open` | `boolean` | `true`  |
 
-`open` 为 false 时，这一行收起且不可交互。
+`open` 为 false 时，这一行隐藏且不可交互。

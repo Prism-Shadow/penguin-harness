@@ -190,6 +190,15 @@ function useTrafficLightsOn(ref: React.RefObject<HTMLElement | null>, bridge: Wi
   }, [ref, bridge]);
 }
 
+/**
+ * WindowNav's buttons given back to the pointer: a no-drag strip over them, rendered as the
+ * shell's last child so it comes after every drag region (window-chrome.css says why). Mounted
+ * wherever WindowNav is.
+ */
+export function WindowNavHole() {
+  return <div aria-hidden="true" data-slot="window-nav-hole" className="window-nav-hole" />;
+}
+
 export function WindowNav() {
   const bridge = windowBridge();
   const navigate = useNavigate();

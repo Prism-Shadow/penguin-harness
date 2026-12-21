@@ -11,11 +11,18 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type { ServerSettingsResponse } from "@prismshadow/penguin-server/api";
-import { Alert, AlertDescription, FieldGroup } from "@prismshadow/penguin-kit";
+import {
+  Alert,
+  AlertDescription,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupLabel,
+} from "@prismshadow/penguin-kit";
+import { PlugZapIcon } from "kubai-icons-react/line";
 import * as api from "./api";
 import { S } from "./strings";
 import { failureNode, toastApiError } from "@prismshadow/penguin-web-plugin";
-import { ConfirmDialog, SwitchField } from "./browser-kit";
+import { ConfirmDialog, SwitchRow } from "./browser-kit";
 
 /** Turns the switch off on the server. Reached only through the confirm. */
 const switchOffExtensions = (): Promise<ServerSettingsResponse> => api.putExtensionsSwitch(false);
@@ -110,22 +117,28 @@ export function ChromeExtensionSection() {
 
   return (
     <section className="flex flex-col gap-6">
-      <FieldGroup>
-        <SwitchField
-          label={S.browserSettings.allow}
-          checked={enabled}
-          onChange={(next) => {
-            if (next) turnOn();
-            else setConfirmOff(true);
-          }}
-          disabled={stored === null || busy}
-        />
-        {error !== undefined && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-      </FieldGroup>
+      <InsetGroup>
+        <InsetGroupLabel>{S.settings.chromeExtensionTitle}</InsetGroupLabel>
+        <InsetGroupContent>
+          <SwitchRow
+            anchor="chrome-extension"
+            icon={PlugZapIcon}
+            label={S.browserSettings.allow}
+            description={S.settings.chromeExtensionInfo}
+            checked={enabled}
+            onChange={(next) => {
+              if (next) turnOn();
+              else setConfirmOff(true);
+            }}
+            disabled={stored === null || busy}
+          />
+        </InsetGroupContent>
+      </InsetGroup>
+      {error !== undefined && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
       <ExtensionsOffConfirm
         open={confirmOff}
         onClose={() => setConfirmOff(false)}

@@ -1,7 +1,7 @@
 /**
  * Settings › Personal › Storage: what the data root holds, and the cleanup of what can be
  * regenerated. A member sees the Projects they can open; an admin (the answer carries `server`)
- * the whole data root. Kit Sections, ruled under their titles, top to bottom:
+ * the whole data root. Inset groups, a heading over each card, top to bottom:
  *
  * - This server (My Projects for a member): the space used in a large figure and beside it when
  *   it was measured (the exact time in its tooltip) — or, while a measurement runs, a spinner and
@@ -29,17 +29,15 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupLabel,
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemGroup,
+  ItemMedia,
   ItemTitle,
-  Section,
-  SectionAction,
-  SectionContent,
-  SectionHeader,
-  SectionTitle,
   Spinner,
   Tooltip,
   TooltipContent,
@@ -50,6 +48,13 @@ import {
   useSwapAnimation,
 } from "@prismshadow/penguin-kit";
 import { RefreshCwIcon } from "lucide-react";
+import type { KubaiIconComponent } from "kubai-icons-react";
+import {
+  ArchiveIcon,
+  BroomSparklesIcon,
+  HistoryIcon,
+  MessageSquareTextIcon,
+} from "kubai-icons-react/line";
 import {
   formatDateTime,
   formatRelativeLong,
@@ -147,6 +152,7 @@ export function StorageSection({ openPage }: SettingsPageProps) {
 
   const actions: ReadonlyArray<{
     key: string;
+    icon: KubaiIconComponent;
     title: string;
     hint?: string;
     label: string;
@@ -154,6 +160,7 @@ export function StorageSection({ openPage }: SettingsPageProps) {
   }> = [
     {
       key: "temp",
+      icon: BroomSparklesIcon,
       title: S.storage.cleanTemp,
       hint: S.storage.cleanTempHint,
       label: S.storage.review,
@@ -161,6 +168,7 @@ export function StorageSection({ openPage }: SettingsPageProps) {
     },
     {
       key: "old",
+      icon: HistoryIcon,
       title: S.storage.cleanOld,
       hint: S.storage.cleanOldHint,
       label: S.storage.review,
@@ -168,6 +176,7 @@ export function StorageSection({ openPage }: SettingsPageProps) {
     },
     {
       key: "all",
+      icon: MessageSquareTextIcon,
       title: S.storage.manageSessions,
       hint: S.storage.manageSessionsHint,
       label: S.storage.review,
@@ -175,6 +184,7 @@ export function StorageSection({ openPage }: SettingsPageProps) {
     },
     {
       key: "archived",
+      icon: ArchiveIcon,
       title: S.storage.archived,
       label: S.storage.open,
       run: () => openPage("archived"),
@@ -204,7 +214,7 @@ export function StorageSection({ openPage }: SettingsPageProps) {
         </div>
       )}
       {/* The page stays mounted under a review, hidden, so what was opened on it is still open. */}
-      <div ref={root} hidden={flow !== null} className="flex flex-col gap-10">
+      <div ref={root} hidden={flow !== null} className="flex flex-col gap-6">
         {usage.measuredAt === null ? (
           <FirstMeasurement
             error={
@@ -229,33 +239,38 @@ export function StorageSection({ openPage }: SettingsPageProps) {
             />
           </>
         )}
-        <Section>
-          <SectionHeader>
-            <SectionTitle render={<h3 />}>{S.storage.cleanup}</SectionTitle>
-          </SectionHeader>
-          <SectionContent>
-            <ItemGroup>
-              {actions.map((action) => (
-                <Item key={action.key} size="sm" className="px-0">
-                  <ItemContent>
-                    <ItemTitle>{action.title}</ItemTitle>
-                    {action.hint !== undefined && <ItemDescription>{action.hint}</ItemDescription>}
-                  </ItemContent>
-                  <ItemActions>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      data-storage-action={action.key}
-                      onClick={action.run}
-                    >
-                      {action.label}
-                    </Button>
-                  </ItemActions>
-                </Item>
-              ))}
-            </ItemGroup>
-          </SectionContent>
-        </Section>
+        <InsetGroup>
+          <InsetGroupLabel>{S.storage.cleanup}</InsetGroupLabel>
+          <InsetGroupContent>
+            {actions.map((action) => (
+              <Item key={action.key} size="sm">
+                <ItemMedia variant="icon">
+                  <action.icon
+                    aria-hidden
+                    size={18}
+                    strokeWidth={1.75 / (18 / 16)}
+                    style={{ margin: -1 }}
+                    trigger="none"
+                  />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle className="font-normal">{action.title}</ItemTitle>
+                  {action.hint !== undefined && <ItemDescription>{action.hint}</ItemDescription>}
+                </ItemContent>
+                <ItemActions>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    data-storage-action={action.key}
+                    onClick={action.run}
+                  >
+                    {action.label}
+                  </Button>
+                </ItemActions>
+              </Item>
+            ))}
+          </InsetGroupContent>
+        </InsetGroup>
       </div>
     </div>
   );
@@ -302,37 +317,38 @@ function UsageOverview({
   const bytes = server?.bytes ?? usage.bytes;
   const categories = server?.categories ?? usage.categories;
   return (
-    <Section>
-      <SectionHeader>
-        <SectionTitle render={<h3 />}>
-          {server !== undefined ? S.storage.thisServer : S.storage.myProjects}
-        </SectionTitle>
-        <SectionAction>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={refreshing || usage.measuring}
-            onClick={onRefresh}
-          >
-            <RefreshCwIcon data-icon="inline-start" />
-            {S.storage.refresh}
-          </Button>
-        </SectionAction>
-      </SectionHeader>
-      <SectionContent className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p className="text-2xl font-semibold tabular-nums">{S.storage.used(formatSize(bytes))}</p>
-          <MeasureStatus usage={usage} />
+    <InsetGroup>
+      <InsetGroupLabel>
+        {server !== undefined ? S.storage.thisServer : S.storage.myProjects}
+      </InsetGroupLabel>
+      <InsetGroupContent>
+        <div className="flex flex-col gap-3 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-2xl font-semibold tabular-nums">
+              {S.storage.used(formatSize(bytes))}
+            </p>
+            <MeasureStatus usage={usage} />
+            <Button
+              size="sm"
+              variant="outline"
+              className="ms-auto"
+              disabled={refreshing || usage.measuring}
+              onClick={onRefresh}
+            >
+              <RefreshCwIcon data-icon="inline-start" />
+              {S.storage.refresh}
+            </Button>
+          </div>
+          <UsageBar items={categorySegments(categories)} label={S.storage.usageLabel}>
+            <UsageBarTrack />
+            <UsageBarLegend />
+          </UsageBar>
+          {usage.error !== undefined && (
+            <p className="text-sm text-muted-foreground">{S.storage.measureFailed(usage.error)}</p>
+          )}
         </div>
-        <UsageBar items={categorySegments(categories)} label={S.storage.usageLabel}>
-          <UsageBarTrack />
-          <UsageBarLegend />
-        </UsageBar>
-        {usage.error !== undefined && (
-          <p className="text-sm text-muted-foreground">{S.storage.measureFailed(usage.error)}</p>
-        )}
-      </SectionContent>
-    </Section>
+      </InsetGroupContent>
+    </InsetGroup>
   );
 }
 

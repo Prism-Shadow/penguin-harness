@@ -24,14 +24,12 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
   CopyButton,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupLabel,
   Item,
   ItemActions,
   ItemContent,
-  ItemGroup,
-  Section,
-  SectionContent,
-  SectionHeader,
-  SectionTitle,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -105,69 +103,69 @@ export function ProjectBreakdown({ usage }: { usage: StorageUsage }) {
   const others = usage.server?.otherProjects;
   const scale = Math.max(0, ...projects.map((p) => p.bytes));
   return (
-    <Section>
-      <SectionHeader>
-        <SectionTitle render={<h3 />}>{S.storage.byProject}</SectionTitle>
-      </SectionHeader>
-      <SectionContent className="flex flex-col">
-        {projects.length === 0 && (others?.count ?? 0) === 0 && (
-          <p className="py-2 text-sm text-muted-foreground">{S.storage.noProjects}</p>
-        )}
-        {projects.map((project) => {
-          const bar = (
-            <UsageBar
-              items={categorySegments(project.categories)}
-              size="sm"
-              max={scale}
-              label={project.name}
-              className={BAR}
-            />
-          );
-          const size = <span className={SIZE}>{formatSize(project.bytes)}</span>;
-          if (project.agents.length === 0) {
-            return (
-              <div key={project.projectId} className={ROW}>
-                <RowName>{project.name}</RowName>
-                {bar}
-                {size}
-              </div>
+    <InsetGroup>
+      <InsetGroupLabel>{S.storage.byProject}</InsetGroupLabel>
+      <InsetGroupContent>
+        <div className="flex flex-col px-4 py-2">
+          {projects.length === 0 && (others?.count ?? 0) === 0 && (
+            <p className="py-2 text-sm text-muted-foreground">{S.storage.noProjects}</p>
+          )}
+          {projects.map((project) => {
+            const bar = (
+              <UsageBar
+                items={categorySegments(project.categories)}
+                size="sm"
+                max={scale}
+                label={project.name}
+                className={BAR}
+              />
             );
-          }
-          return (
-            <Collapsible key={project.projectId}>
-              <div className={ROW}>
-                <RowTrigger>
-                  <Truncate className="min-w-0">{project.name}</Truncate>
-                </RowTrigger>
-                {bar}
-                {size}
-              </div>
-              <CollapsibleContent>
-                {[...project.agents].sort(bySize).map((agent) => (
-                  <div key={agent.agentId} className={`${ROW} text-muted-foreground`}>
-                    <RowName className={CHILD}>{agent.name}</RowName>
-                    <UsageBar
-                      items={categorySegments(agent.categories)}
-                      size="sm"
-                      max={scale}
-                      label={agent.name}
-                      className={BAR}
-                    />
-                    <span className={SIZE}>{formatSize(agent.bytes)}</span>
-                  </div>
-                ))}
-              </CollapsibleContent>
-            </Collapsible>
-          );
-        })}
-        {others !== undefined && others.count > 0 && (
-          <div className={ROW}>
-            <RowName className="sm:col-span-2">{S.storage.otherProjects(others.count)}</RowName>
-            <span className={SIZE}>{formatSize(others.bytes)}</span>
-          </div>
-        )}
-      </SectionContent>
-    </Section>
+            const size = <span className={SIZE}>{formatSize(project.bytes)}</span>;
+            if (project.agents.length === 0) {
+              return (
+                <div key={project.projectId} className={ROW}>
+                  <RowName>{project.name}</RowName>
+                  {bar}
+                  {size}
+                </div>
+              );
+            }
+            return (
+              <Collapsible key={project.projectId}>
+                <div className={ROW}>
+                  <RowTrigger>
+                    <Truncate className="min-w-0">{project.name}</Truncate>
+                  </RowTrigger>
+                  {bar}
+                  {size}
+                </div>
+                <CollapsibleContent>
+                  {[...project.agents].sort(bySize).map((agent) => (
+                    <div key={agent.agentId} className={`${ROW} text-muted-foreground`}>
+                      <RowName className={CHILD}>{agent.name}</RowName>
+                      <UsageBar
+                        items={categorySegments(agent.categories)}
+                        size="sm"
+                        max={scale}
+                        label={agent.name}
+                        className={BAR}
+                      />
+                      <span className={SIZE}>{formatSize(agent.bytes)}</span>
+                    </div>
+                  ))}
+                </CollapsibleContent>
+              </Collapsible>
+            );
+          })}
+          {others !== undefined && others.count > 0 && (
+            <div className={ROW}>
+              <RowName className="sm:col-span-2">{S.storage.otherProjects(others.count)}</RowName>
+              <span className={SIZE}>{formatSize(others.bytes)}</span>
+            </div>
+          )}
+        </div>
+      </InsetGroupContent>
+    </InsetGroup>
   );
 }
 
@@ -192,50 +190,46 @@ export function FolderBreakdown({
           reveal: { projectId: project.projectId },
         }));
   return (
-    <Section>
-      <SectionHeader>
-        <SectionTitle render={<h3 />}>{S.storage.byFolder}</SectionTitle>
-      </SectionHeader>
-      <SectionContent className="flex flex-col">
-        <ItemGroup>
-          {folders.map((folder) => (
-            <Item key={folder.key} size="xs" className="px-0">
-              <ItemContent className="min-w-0">
-                <Truncate position="middle" className="min-w-0 font-mono text-sm">
-                  {folder.path}
-                </Truncate>
-              </ItemContent>
-              <ItemActions>
-                <CopyButton value={folder.path} aria-label={S.storage.copyPath} />
-                <span className="w-18 text-end text-sm tabular-nums">
-                  {formatSize(folder.bytes)}
-                </span>
-                {canReveal && (
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={S.storage.reveal}
-                          onClick={() => onReveal(folder.reveal)}
-                        />
-                      }
-                    >
-                      <FolderOpenIcon />
-                    </TooltipTrigger>
-                    <TooltipContent>{S.storage.reveal}</TooltipContent>
-                  </Tooltip>
-                )}
-              </ItemActions>
-            </Item>
-          ))}
-        </ItemGroup>
+    <InsetGroup>
+      <InsetGroupLabel>{S.storage.byFolder}</InsetGroupLabel>
+      <InsetGroupContent>
+        {folders.map((folder) => (
+          <Item key={folder.key} size="xs">
+            <ItemContent className="min-w-0">
+              <Truncate position="middle" className="min-w-0 font-mono text-sm">
+                {folder.path}
+              </Truncate>
+            </ItemContent>
+            <ItemActions>
+              <CopyButton value={folder.path} aria-label={S.storage.copyPath} />
+              <span className="w-18 text-end text-sm tabular-nums">{formatSize(folder.bytes)}</span>
+              {canReveal && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={S.storage.reveal}
+                        onClick={() => onReveal(folder.reveal)}
+                      />
+                    }
+                  >
+                    <FolderOpenIcon />
+                  </TooltipTrigger>
+                  <TooltipContent>{S.storage.reveal}</TooltipContent>
+                </Tooltip>
+              )}
+            </ItemActions>
+          </Item>
+        ))}
         {server !== undefined && server.entries.length > 0 && (
-          <ServerFiles entries={server.entries} />
+          <div className="px-4 py-2">
+            <ServerFiles entries={server.entries} />
+          </div>
         )}
-      </SectionContent>
-    </Section>
+      </InsetGroupContent>
+    </InsetGroup>
   );
 }
 

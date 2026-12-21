@@ -34,6 +34,7 @@ import {
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { SettingsCard, SettingsRow, SettingsSelectRow } from "./settings-kit";
+import { BotIcon, FileTextIcon, FolderIcon } from "kubai-icons-react/line";
 
 /** Client-side pre-check before reading the picked file (the same cap as the server's import route). */
 const MAX_TRACE_BYTES = 14 * 1024 * 1024;
@@ -149,11 +150,13 @@ export function TraceImportCard() {
   return (
     <SettingsCard
       anchor="import-trace"
-      label={S.settings.importTrace}
-      footnote={S.settings.importTraceInfo}
+      title={S.settings.importTrace}
+      description={S.settings.importTraceInfo}
     >
       <SettingsSelectRow
+        icon={FolderIcon}
         label={S.settings.importTraceProject}
+        description={S.settingsPage.hints.traceProject}
         value={projectId}
         disabled={importing}
         options={ownedProjects.map((p) => ({ value: p.projectId, label: projectDisplayName(p) }))}
@@ -164,14 +167,21 @@ export function TraceImportCard() {
         }}
       />
       <SettingsSelectRow
+        icon={BotIcon}
         label={S.settings.importTraceAgent}
+        description={S.settingsPage.hints.traceAgent}
         value={agentId}
         disabled={busy}
         options={agents.map((a) => ({ value: a.agentId, label: agentDisplayName(a) }))}
         onChange={setPickedAgent}
       />
       {/* The file pick doubles as the confirm action: each pick is imported at once. */}
-      <SettingsRow label={S.settingsPage.traceFile} labelId={labelId}>
+      <SettingsRow
+        icon={FileTextIcon}
+        label={S.settingsPage.traceFile}
+        labelId={labelId}
+        description={S.settingsPage.hints.traceFile}
+      >
         <FileUpload
           accept=".jsonl"
           maxSize={MAX_TRACE_BYTES}

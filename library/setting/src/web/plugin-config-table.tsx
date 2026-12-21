@@ -111,11 +111,14 @@ export function ConfigTable({
   errors,
   disabled,
   locale,
+  bare = false,
 }: {
   entry: PluginConfigEntry;
   name: string;
   field: PluginConfigField;
   table: TableDraft;
+  /** The settings row above names the table and says what it means: draw the table alone. */
+  bare?: boolean;
   onChange: (next: TableDraft) => void;
   /** The row the table's single choice (`rowChoice`) holds, as drafted. */
   choice?: unknown;
@@ -287,11 +290,13 @@ export function ConfigTable({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="inline-flex items-center gap-1 text-sm font-medium">
-        {label}
-        {info !== undefined && <InfoPopover subject={label}>{info}</InfoPopover>}
-      </p>
-      {field.hint !== undefined && (
+      {!bare && (
+        <p className="inline-flex items-center gap-1 text-sm font-medium">
+          {label}
+          {info !== undefined && <InfoPopover subject={label}>{info}</InfoPopover>}
+        </p>
+      )}
+      {!bare && field.hint !== undefined && (
         <FieldDescription>{localized(field.hint, field.hintZh)}</FieldDescription>
       )}
       <Table className={`w-full ${TABLE_MIN} table-fixed border-collapse text-sm`}>
@@ -454,9 +459,7 @@ export function ConfigTable({
         </Button>
       )}
       {errors.map((text, i) => (
-        <FieldError key={i}>
-          {text}
-        </FieldError>
+        <FieldError key={i}>{text}</FieldError>
       ))}
     </div>
   );

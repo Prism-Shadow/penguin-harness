@@ -8,14 +8,12 @@ import type { BrowserBackend, BrowserBackendResponse } from "@prismshadow/pengui
 import {
   InsetGroup,
   InsetGroupContent,
-  InsetGroupFootnote,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemTitle,
+  InsetGroupLabel,
   Segmented,
   SegmentedItem,
 } from "@prismshadow/penguin-kit";
+import { AppWindowIcon } from "kubai-icons-react/line";
+import { SettingRow } from "./browser-kit";
 import * as api from "./api";
 import { S } from "./strings";
 import { switchBrowserBackend } from "./browser-actions";
@@ -36,29 +34,28 @@ export function BrowserBackendSection() {
   if (!choosable) return null;
   return (
     <InsetGroup>
+      <InsetGroupLabel>{S.settings.browserTitle}</InsetGroupLabel>
       <InsetGroupContent>
-        <Item size="sm" data-settings-anchor="agent-browser">
-          <ItemContent>
-            <ItemTitle id="agent-browser-label" className="font-normal">
-              {S.browserSettings.backend}
-            </ItemTitle>
-          </ItemContent>
-          <ItemActions>
-            <Segmented
-              size="sm"
-              aria-labelledby="agent-browser-label"
-              value={choice.backend}
-              onValueChange={(next) => {
-                if (next !== choice.backend) void switchBrowserBackend(next as BrowserBackend);
-              }}
-            >
-              <SegmentedItem value="builtin">{S.builtinBrowser.backendBuiltin}</SegmentedItem>
-              <SegmentedItem value="chrome">{S.builtinBrowser.backendChrome}</SegmentedItem>
-            </Segmented>
-          </ItemActions>
-        </Item>
+        <SettingRow
+          anchor="agent-browser"
+          icon={AppWindowIcon}
+          label={S.browserSettings.backend}
+          labelId="agent-browser-label"
+          description={S.browserSettings.backendInfo}
+        >
+          <Segmented
+            size="sm"
+            aria-labelledby="agent-browser-label"
+            value={choice.backend}
+            onValueChange={(next) => {
+              if (next !== choice.backend) void switchBrowserBackend(next as BrowserBackend);
+            }}
+          >
+            <SegmentedItem value="builtin">{S.builtinBrowser.backendBuiltin}</SegmentedItem>
+            <SegmentedItem value="chrome">{S.builtinBrowser.backendChrome}</SegmentedItem>
+          </Segmented>
+        </SettingRow>
       </InsetGroupContent>
-      <InsetGroupFootnote>{S.browserSettings.backendInfo}</InsetGroupFootnote>
     </InsetGroup>
   );
 }

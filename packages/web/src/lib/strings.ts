@@ -793,8 +793,17 @@ export const zh = {
     title: "设置",
     nav: "设置分类",
     /** Leaves Settings for the page it was opened from. */
-    exit: "返回",
-    exitHint: "返回（Esc）",
+    exit: "返回应用",
+    exitHint: "返回应用（Esc）",
+    /** The sidebar's group headings; About's one row has none. */
+    groups: {
+      account: "账户",
+      app: "应用",
+      admin: "管理",
+      extend: "扩展与开发",
+    },
+    /** A row's button to its sub-page. */
+    configure: "设置",
     back: "后退",
     forward: "前进",
     /** The account row's second line. */
@@ -824,6 +833,50 @@ export const zh = {
     permissionDefault: "未询问",
     permissionUnsupported: "不支持",
     permissionFootnote: "权限属于这台设备上的浏览器或桌面应用，每台设备各自询问一次。",
+    /** Section headings the pages share. */
+    sections: {
+      interface: "界面",
+      costs: "费用",
+      conversations: "对话",
+      text: "文字",
+      terminal: "终端",
+      profile: "个人资料",
+      signIn: "登录",
+      agentApi: "Agent API",
+      installRun: "安装与运行",
+      links: "链接",
+      status: "状态",
+    },
+    /** What a row means, under its name, where no older string says it. */
+    hints: {
+      nickname: "侧栏和对话里显示的名字；留空时显示用户名。",
+      password: "修改后，下次登录要用新密码。",
+      signOut: "退出后，要用用户名和密码重新登录。",
+      language: "界面文字的语言；跟随系统时用浏览器或系统的语言。",
+      colorMode: "跟随系统时随系统的浅色或深色外观切换。",
+      textSize: "整个界面的文字一起放大或缩小。",
+      fontLatin: "英文字母和数字使用的字体。",
+      fontCjk: "中文使用的字体。",
+      terminalTheme: "跟随主题时随应用的明暗变化；也可以固定为浅色或深色。",
+      proxyAddress: "形如 http://127.0.0.1:7890；留空则跟随系统代理。",
+      proxyForApp: "服务端自己的出站请求走代理，例如调用模型和下载插件。",
+      proxyForAgent: "Agent 运行的命令会带上 HTTP(S)_PROXY 环境变量。",
+      traceProject: "只列出你拥有的 Project。",
+      traceAgent: "导入的对话归到这个 Agent 名下。",
+      traceFile: "一个 .jsonl 文件，选好就开始导入。",
+      createUser: "你为新成员设置初始密码，对方登录后可以自己修改。",
+      cli: "装好后可以在终端里用 penguin 命令操作这台服务端。",
+      costCenter: "查看用量和费用的明细。",
+    },
+    /** Keyboard: what a command does, where its name alone does not say. */
+    commandHints: {
+      "palette.toggle": "搜索并运行任意命令，或跳到一个页面。",
+      "sessions.search": "在你所有的对话里查找。",
+      "find.open": "在你正在使用的区域里查找文字。",
+      "find.all": "同时在页面的每个区域里查找文字。",
+    } as Partial<Record<string, string>>,
+    /** A row's button to a screen outside Settings. */
+    open: "打开",
     /** General: the chat card's caption. */
     chatCard: "对话",
     /** This device: what the tray icon's own menu holds, which this page cannot set. */
@@ -1706,7 +1759,6 @@ export const zh = {
   },
   /** The App info dialog, opened from the avatar menu: identity, links, update, release notes, credits. */
   appInfo: {
-    title: "应用信息",
     /** The avatar-menu row. */
     menuEntry: "应用信息",
     /** The muted labels before the two addresses the identity block links to. */
@@ -1800,8 +1852,6 @@ export const zh = {
     restartNow: "重启并更新",
     /** The desktop window's restart step: the shell installs the downloaded build, then reopens. */
     installAndRestart: "安装并重启",
-    /** The update dialog's title once a release waits for its restart. */
-    readyTitle: (v: string | null) => (v !== null ? `新版本 v${v} 已准备就绪` : "新版本已准备就绪"),
     // —— the one-time notice after the app runs a newer version ——
     noticeTitle: (v: string) => `已更新到 v${v}`,
     noticeBody: "新版本已安装完成。",

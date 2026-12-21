@@ -289,7 +289,9 @@
 }
 
 /* The active navigation row is a crisp white sticker pill with a caramel-cocoa ring and bottom
-   lip on the butter-biscuit sidebar pad. */
+   lip on the butter-biscuit sidebar pad. A settings sidebar's current row takes no sticker: its
+   fill is the one pill that slides between rows (the kit's soft fill of the sidebar's ink), and a
+   sticker on the row would cover it. */
 :root[data-theme="doodle"]
   :is(.ui-shell, .ui-glass[role="dialog"])
   :is(a, button)[aria-current="page"]:not([data-session-id]),
@@ -299,7 +301,11 @@
 }
 :root[data-theme="doodle"]
   .ui-shell:not([data-wallpaper])
-  :is(a, button)[aria-current="page"]:not([data-session-id], .ui-action),
+  :is(a, button)[aria-current="page"]:not(
+    [data-session-id],
+    .ui-action,
+    .pk-sidebar-menu-button-variant-filled
+  ),
 :root[data-theme="doodle"] .ui-shell:not([data-wallpaper]) [data-active-session-row] {
   background-color: var(--_nav-active);
 }

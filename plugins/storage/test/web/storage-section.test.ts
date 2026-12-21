@@ -35,6 +35,9 @@ import {
   type FakeFetch,
 } from "@prismshadow/penguin-web/test-helpers/fetch";
 
+/** A settings section's heading (the kit's InsetGroupLabel), whatever its level. */
+const SECTION_HEADING = '[data-slot="inset-group-label"]';
+
 const GB = 1024 ** 3;
 const ZERO = {
   traces: 0,
@@ -91,12 +94,12 @@ async function open(usage: StorageUsage, sessionVia = "password") {
   const { container } = await mount(
     h(LocaleProvider, null, h(StorageSection, { openPage: (key: string) => handed.push(key) })),
   );
-  await waitFor(() => container.querySelector("h3") !== null);
+  await waitFor(() => container.querySelector(SECTION_HEADING) !== null);
   return { container, handed };
 }
 
 const headings = (container: HTMLElement) =>
-  [...container.querySelectorAll("h3")].map((x) => x.textContent);
+  [...container.querySelectorAll(SECTION_HEADING)].map((x) => x.textContent);
 
 const text = (container: HTMLElement) => container.textContent ?? "";
 
