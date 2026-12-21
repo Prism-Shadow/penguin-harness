@@ -9,7 +9,7 @@ import {
 } from "react";
 import { layer } from "@prismshadow/penguin-ui";
 import { useDockBounds, sessionAppPair, slotDomId, contextualDockPage } from "./session-app-dock";
-import { PaneFocus, PageIdentity } from "./page-focus";
+import { PaneFocus, PageArrival, PageIdentity } from "./page-focus";
 import { usePageWorkspace } from "./page-workspace-context";
 import { leaveInPlace, springMs } from "./swap-fade";
 
@@ -95,9 +95,12 @@ export function PageSlot({
   }, []);
   const [lingering, setLingering] = useState(false);
   const [wasShown, setWasShown] = useState(shown);
+  // Each return to the front, counted: one that lands mid-fade finds the Activity still visible.
+  const [arrival, setArrival] = useState(0);
   if (wasShown !== shown) {
     setWasShown(shown);
     setLingering(!shown);
+    if (shown) setArrival((n) => n + 1);
   }
   useLayoutEffect(() => {
     if (!lingering) return;
@@ -174,11 +177,13 @@ export function PageSlot({
     >
       <PageIdentity.Provider value={page}>
         <PaneFocus.Provider value={focused}>
-          {keepRunning ? (
-            children
-          ) : (
-            <Activity mode={shown || lingering ? "visible" : "hidden"}>{children}</Activity>
-          )}
+          <PageArrival.Provider value={arrival}>
+            {keepRunning ? (
+              children
+            ) : (
+              <Activity mode={shown || lingering ? "visible" : "hidden"}>{children}</Activity>
+            )}
+          </PageArrival.Provider>
         </PaneFocus.Provider>
       </PageIdentity.Provider>
     </div>

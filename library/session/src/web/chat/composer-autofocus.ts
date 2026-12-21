@@ -9,7 +9,9 @@
  * the workspace keeps alive is hidden the same way (page-slot.tsx). A hidden mount does not
  * focus, and revealing the subtree does not replay `autoFocus`, so every opened Session's
  * composer sat without focus and typing went nowhere. An Activity does replay its effects on
- * every reveal, and that reveal is the moment wanted here.
+ * every reveal, and that reveal is the moment wanted here. A page brought back while its leave
+ * fade still runs never hid, so nothing is revealed: its return to the front is counted
+ * (`usePageArrival`) and counts as coming on screen too.
  *
  * It never takes the keyboard from someone using it, and does nothing on a touch-first device
  * (composer-focus-rule.ts).
@@ -19,13 +21,15 @@ import { hasEscLayers } from "@prismshadow/penguin-ui";
 import {
   COARSE_POINTER_QUERY,
   kitLayerOpen,
+  usePageArrival,
   usePaneFocus,
 } from "@prismshadow/penguin-web/internal";
 import { composerMayTakeFocus, focusHolder, type FocusMoment } from "./composer-focus-rule";
 
 /**
  * Focuses `ref`'s text box, caret at the end, whenever the calling component comes on screen
- * (its mount, and each reveal of an `<Activity>` around it), if {@link composerMayTakeFocus}
+ * (its mount, each reveal of an `<Activity>` around it, and each return of its page to the
+ * front), if {@link composerMayTakeFocus}
  * allows it at that moment. Off when `enabled` is false.
  */
 export function useComposerAutoFocus(
@@ -37,6 +41,7 @@ export function useComposerAutoFocus(
   // pane beside to the front is the user choosing where to click, not an arrival.
   const paneRef = useRef(paneFocused);
   paneRef.current = paneFocused;
+  const arrival = usePageArrival();
   useEffect(() => {
     if (!enabled) return;
     // One frame later: the route's own effects (a dialog opened on arrival) have run, and a
@@ -56,5 +61,6 @@ export function useComposerAutoFocus(
       el.setSelectionRange(end, end);
     });
     return () => cancelAnimationFrame(frame);
-  }, [ref, enabled]);
+    // `arrival` is no value read here: it reruns the effect when the page comes back to the front.
+  }, [ref, enabled, arrival]);
 }
