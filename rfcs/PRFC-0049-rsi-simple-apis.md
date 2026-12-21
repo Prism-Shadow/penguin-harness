@@ -164,8 +164,10 @@ list.
 
 > An approval requires complete matrices, one published benchmark on both sides, symmetric runs of at least two, intact evaluation IDs, complete per-case evidence on both sides, and the gate policy satisfied or a complete user override that acknowledges every regression it waives; every approval is sealed by a proof whose integrity hash covers all of its other fields.
 
-The gate is the only path that moves the tree's current pointer, and the proof is the
-auditable record of why it moved. If the gate were advisory or the proof mutable, a loop
+The gate is the only path that promotes a challenger to current, and the proof is the
+auditable record of why it moved. A rollback only retreats the pointer to the root or to a
+version carrying a complete evaluation; it can never activate a candidate that was never
+measured. If the gate were advisory or the proof mutable, a loop
 could promote a regression and still present a clean history.
 
 ### One seed, one trajectory, both SDKs
