@@ -407,12 +407,12 @@ function PromptInputPills({ className, ref, children, ...props }: React.Componen
   const composedRef = useComposedRefs(ref, fadeRef)
   if (!mounted) return null
   return (
-    <div ref={presenceRef} data-slot="prompt-input-pills-frame" className="pk-prompt-input-pills-frame min-w-0">
+    <div ref={presenceRef} data-slot="prompt-input-pills-frame" className="pk-prompt-input-pills-frame min-w-0 pb-1">
       <div
         ref={composedRef}
         data-slot="prompt-input-pills"
         className={cn(
-          "pk-prompt-input-pills flex min-w-0 items-center overflow-x-auto scrollbar-none scroll-fade-x",
+          "pk-prompt-input-pills -mx-1 flex min-w-0 items-center gap-1.5 overflow-x-auto p-1 scrollbar-none scroll-fade-x",
           className
         )}
         {...props}
@@ -428,7 +428,7 @@ function PromptInputExtras({ className, ...props }: React.ComponentProps<"div">)
   return (
     <div
       data-slot="prompt-input-extras"
-      className={cn("pk-prompt-input-extras flex min-w-0 items-center", className)}
+      className={cn("pk-prompt-input-extras flex min-w-0 items-center gap-2", className)}
       {...props}
     />
   )
