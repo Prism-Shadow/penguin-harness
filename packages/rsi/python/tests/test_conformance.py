@@ -8,7 +8,7 @@
 - Given the summation-parity recipe, When evaluate aggregates 10 identical runs, Then the
   full record equals the freeze (left-to-right floats, not compensated sums).
 - Given the behavior recipes, When each gate/tree/seed scenario replays, Then reasons,
-  failure codes, tie-breaks and draws equal the freeze.
+  failure codes, tie-breaks, rollback scope and draws equal the freeze.
 """
 
 import json
@@ -292,6 +292,23 @@ class TestFrozenBehavior(unittest.IsolatedAsyncioTestCase):
             tree, VECTORS["benchmark"], {**base, "per_case": []}, challenger, self.runtime
         )
         self.assertEqual(result["reasons"], s["expected_reasons"])
+
+    async def test_rollback_scope_root_and_approved_only(self):
+        s = self.b["rollback_scope"]
+        tree = CandidateTree({"AGENTS.md": ""})
+        base = await eval_root(tree)
+        challenger = await eval_content(tree, s["approved_content"])
+        result = await update(tree, VECTORS["benchmark"], base, challenger, self.runtime)
+        self.assertTrue(result["approved"])
+        await eval_content(tree, s["evaluated_only_content"])
+        with self.assertRaises(ValueError) as caught:
+            tree.rollback_to(3)
+        self.assertEqual(str(caught.exception), s["expected_refusal"])
+        self.assertEqual(tree.current()["version"], s["expected_current_after_refusal"])
+        tree.rollback_to(1)
+        self.assertEqual(tree.current()["version"], s["expected_current_at_root"])
+        tree.rollback_to(2)
+        self.assertEqual(tree.current()["version"], s["expected_current_at_approved"])
 
 
 if __name__ == "__main__":

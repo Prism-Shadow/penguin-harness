@@ -8,13 +8,26 @@ import type { Candidate, EvaluationRecord } from "./types.js";
 export interface CandidateTreeJson {
   next_version: number;
   current_version: number;
+  effective_versions: number[];
   candidates: Candidate[];
   evaluations: Record<string, EvaluationRecord>;
+}
+
+// The gate's promotion path lives outside the class so no public method can advance the
+// pointer; the closure registered at construction is the only writer of current/effective.
+const gateAccess = new WeakMap<CandidateTree, (version: number) => void>();
+
+/** Package-internal: update() promotes the approved challenger. Not part of the public API. */
+export function promoteApproved(tree: CandidateTree, version: number): void {
+  const candidate = tree.get(version);
+  if (candidate.status === "rejected") throw new Error(`v${version} is rejected`);
+  gateAccess.get(tree)!(version);
 }
 
 export class CandidateTree {
   private readonly candidates = new Map<number, Candidate>();
   private readonly evaluations = new Map<string, EvaluationRecord>();
+  private readonly effective = new Set<number>([1]);
   private nextVersion: number;
   private currentVersion: number;
 
@@ -29,6 +42,10 @@ export class CandidateTree {
       status: "committed",
       note,
       reject_reason: null,
+    });
+    gateAccess.set(this, (version) => {
+      this.currentVersion = version;
+      this.effective.add(version);
     });
   }
 
@@ -55,29 +72,27 @@ export class CandidateTree {
     candidate.status = "rejected";
     candidate.reject_reason = reason;
     if (this.currentVersion === version) {
-      const parent = candidate.parent_version;
+      let parent = candidate.parent_version;
+      while (
+        parent !== null &&
+        (!this.effective.has(parent) || this.get(parent).status === "rejected")
+      ) {
+        parent = this.get(parent).parent_version;
+      }
       if (parent === null) throw new Error("cannot reject the root while it is current");
       this.currentVersion = parent;
     }
   }
 
-  /** The gate's promotion path: points `current` at the approved challenger. */
-  promote(version: number): void {
-    const candidate = this.get(version);
-    if (candidate.status === "rejected") throw new Error(`v${version} is rejected`);
-    this.currentVersion = version;
-  }
-
   /**
-   * Retreats `current` to the root or a version with a complete evaluation. A candidate
-   * that never passed evaluation cannot become current this way: only the gate promotes.
+   * Retreats `current` to the root or a version the gate previously approved. A complete
+   * evaluation alone is not enough: a measured candidate the gate never approved must not
+   * become current either.
    */
   rollbackTo(version: number): void {
     const candidate = this.get(version);
     if (candidate.status === "rejected") throw new Error(`v${version} is rejected`);
-    if (version !== 1 && !this.evaluations.get(candidate.agent_state_version)?.metrics) {
-      throw new Error(`v${version} has no complete evaluation`);
-    }
+    if (!this.effective.has(version)) throw new Error(`v${version} was never approved`);
     this.currentVersion = version;
   }
 
@@ -143,6 +158,7 @@ export class CandidateTree {
     return {
       next_version: this.nextVersion,
       current_version: this.currentVersion,
+      effective_versions: [...this.effective].sort((a, b) => a - b),
       candidates: [...this.candidates.values()],
       evaluations: Object.fromEntries(this.evaluations),
     };
@@ -175,9 +191,20 @@ export class CandidateTree {
     }
     // A persisted next_version below the highest born version would reuse a version.
     tree.nextVersion = Math.max(json.next_version, maxVersion + 1);
+    tree.effective.clear();
+    for (const version of json.effective_versions) {
+      if (!tree.candidates.has(version)) {
+        throw new Error(`approved version v${version} is not in the tree`);
+      }
+      tree.effective.add(version);
+    }
+    if (!tree.effective.has(1)) throw new Error("the root is always approved");
     tree.currentVersion = json.current_version;
     if (tree.get(tree.currentVersion).status === "rejected") {
       throw new Error("the current version is rejected");
+    }
+    if (!tree.effective.has(tree.currentVersion)) {
+      throw new Error("the current version was never approved");
     }
     for (const [key, record] of Object.entries(json.evaluations)) {
       tree.versionOf(key);

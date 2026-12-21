@@ -528,6 +528,7 @@
     "expected_tree": {
       "next_version": 8,
       "current_version": 4,
+      "effective_versions": [1, 2, 4],
       "candidates": [
         {
           "version": 1,
@@ -935,7 +936,7 @@
     }
   },
   "behavior": {
-    "note": "Recipes, all on vectors.benchmark with synthetic_harness and opro_trajectory.runtime, runs_per_case 2 unless stated, each starting a fresh tree with root files {AGENTS.md: ''}. unknown_version/malformed_version: baseline = evaluate(root v1); challenger = baseline copy with agent_state_version replaced; update. rejected_version: baseline = evaluate(root v1); commit v2 content 'RSI-GOOD-A RSI-GOOD-B', evaluate, attach; tree.reject(2, 'test'); update. override_*: baseline = evaluate(v2, content 'RSI-OK'); challenger = evaluate(v3, content ''); update with override = override_base plus acknowledged_regressions. runs_*: evaluate(root v1) with the given runs_per_case. best_tie_shuffled: commit and evaluate v2 then v3, both content 'RSI-OK'; toJSON, reverse the candidates array, fromJSON, best(). rng_fractional_seed: mulberry32(seed), 8 draws. rubric_isolation: evaluate the given benchmark (CASE-001 carries an extra rubric field) on root v1 with files {AGENTS.md: 'RSI-OK'}; collect every rollout input case keyed by id. incomplete_evidence: baseline = evaluate(v2, 'RSI-OK'); challenger = evaluate(v3, 'RSI-GOOD-A RSI-OK'); update must refuse for each challenger mutation (per_case emptied, first entry duplicated over the second, every scores list cut to one) and for the baseline with per_case emptied.",
+    "note": "Recipes, all on vectors.benchmark with synthetic_harness and opro_trajectory.runtime, runs_per_case 2 unless stated, each starting a fresh tree with root files {AGENTS.md: ''}. unknown_version/malformed_version: baseline = evaluate(root v1); challenger = baseline copy with agent_state_version replaced; update. rejected_version: baseline = evaluate(root v1); commit v2 content 'RSI-GOOD-A RSI-GOOD-B', evaluate, attach; tree.reject(2, 'test'); update. override_*: baseline = evaluate(v2, content 'RSI-OK'); challenger = evaluate(v3, content ''); update with override = override_base plus acknowledged_regressions. runs_*: evaluate(root v1) with the given runs_per_case. best_tie_shuffled: commit and evaluate v2 then v3, both content 'RSI-OK'; toJSON, reverse the candidates array, fromJSON, best(). rng_fractional_seed: mulberry32(seed), 8 draws. rubric_isolation: evaluate the given benchmark (CASE-001 carries an extra rubric field) on root v1 with files {AGENTS.md: 'RSI-OK'}; collect every rollout input case keyed by id. incomplete_evidence: baseline = evaluate(v2, 'RSI-OK'); challenger = evaluate(v3, 'RSI-GOOD-A RSI-OK'); update must refuse for each challenger mutation (per_case emptied, first entry duplicated over the second, every scores list cut to one) and for the baseline with per_case emptied. rollback_scope: baseline = evaluate(root v1); challenger = evaluate(v2, approved_content); update approves; evaluate and attach v3 (evaluated_only_content) without approval; rollbackTo(3) must throw expected_refusal and leave current at expected_current_after_refusal; rollbackTo(1) then rollbackTo(2) succeed with the frozen current versions.",
     "override_base": {
       "approved_by": "ada",
       "approved_at": "2026-12-21T00:00:00.000Z",
@@ -1027,6 +1028,14 @@
       "challenger_content": "RSI-GOOD-A RSI-OK",
       "expected_reasons": ["incomplete_evidence"],
       "expected_approved": false
+    },
+    "rollback_scope": {
+      "approved_content": "RSI-GOOD-A RSI-GOOD-B",
+      "evaluated_only_content": "RSI-OK",
+      "expected_refusal": "v3 was never approved",
+      "expected_current_after_refusal": 2,
+      "expected_current_at_root": 1,
+      "expected_current_at_approved": 2
     }
   }
 }

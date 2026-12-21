@@ -9,7 +9,7 @@
  * - Given the summation-parity recipe, When evaluate aggregates 10 identical runs, Then the
  *   full record equals the freeze (left-to-right floats, not compensated sums).
  * - Given the behavior recipes, When each gate/tree/seed scenario replays, Then reasons,
- *   failure codes, tie-breaks and draws equal the freeze.
+ *   failure codes, tie-breaks, rollback scope and draws equal the freeze.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -119,6 +119,14 @@ interface Vectors {
       challenger_content: string;
       expected_reasons: string[];
       expected_approved: boolean;
+    };
+    rollback_scope: {
+      approved_content: string;
+      evaluated_only_content: string;
+      expected_refusal: string;
+      expected_current_after_refusal: number;
+      expected_current_at_root: number;
+      expected_current_at_approved: number;
     };
   };
 }
@@ -430,5 +438,27 @@ describe("frozen gate behavior", () => {
       runtime,
     });
     expect(result.reasons).toEqual(s.expected_reasons);
+  });
+
+  it("rolls back only to the root or a gate-approved version, never an evaluated candidate", async () => {
+    const s = b.rollback_scope;
+    const tree = new CandidateTree({ "AGENTS.md": "" });
+    const base = await evalRoot(tree);
+    const challenger = await evalContent(tree, s.approved_content);
+    const result = await update({
+      tree,
+      benchmark: vectors.benchmark,
+      baseline: base,
+      challenger,
+      runtime,
+    });
+    expect(result.approved).toBe(true);
+    await evalContent(tree, s.evaluated_only_content);
+    expect(() => tree.rollbackTo(3)).toThrow(s.expected_refusal);
+    expect(tree.current().version).toBe(s.expected_current_after_refusal);
+    tree.rollbackTo(1);
+    expect(tree.current().version).toBe(s.expected_current_at_root);
+    tree.rollbackTo(2);
+    expect(tree.current().version).toBe(s.expected_current_at_approved);
   });
 });

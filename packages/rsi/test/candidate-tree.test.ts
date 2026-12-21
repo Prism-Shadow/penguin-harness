@@ -4,17 +4,21 @@
  * - Given a root, When children are committed, Then versions are monotonic; When a version
  *   is rejected or rolled back, Then its number is never handed out again.
  * - Given a chain, When lineage is asked, Then it reads root-first; When the current version
- *   is rejected, Then current falls back to its parent.
- * - Given a committed but unevaluated (or void-evaluated) candidate, When rollback is asked,
- *   Then it is refused and current stays put; only the root or a complete evaluation rolls back.
+ *   is rejected, Then current falls back to the nearest gate-approved ancestor.
+ * - Given a candidate the gate never approved, When rollback is asked, Then it is refused
+ *   even with a complete evaluation attached; only the root and approved versions roll back,
+ *   and no public method promotes a version to current.
  * - Given evaluations attached, When best is asked, Then the highest complete committed
  *   score wins, ties go to the older version, and rejected versions never win.
- * - Given a persisted tree, When restored, Then versions, current and evaluations survive
- *   and a stale next_version is raised above every born version.
+ * - Given a persisted tree, When restored, Then versions, current, approvals and evaluations
+ *   survive and a stale next_version is raised above every born version.
  */
 import { describe, expect, it } from "vitest";
-import { CandidateTree } from "../src/index.js";
-import type { EvaluationRecord } from "../src/index.js";
+import { CandidateTree, evaluate, update } from "../src/index.js";
+import type { Candidate, EvaluationRecord, Runtime } from "../src/index.js";
+import { syntheticBenchmark, syntheticEvaluator, syntheticRollout } from "./synthetic.js";
+
+const runtime: Runtime = { provider: "custom", model_id: "claude-4-8" };
 
 function record(version: number, score: number | null): EvaluationRecord {
   return {
@@ -32,6 +36,40 @@ function record(version: number, score: number | null): EvaluationRecord {
     failure_code: score === null ? "evaluation_failed" : null,
     failed_runs: [],
   };
+}
+
+async function evaluateCandidate(
+  tree: CandidateTree,
+  candidate: Candidate,
+): Promise<EvaluationRecord> {
+  return evaluate({
+    benchmark: syntheticBenchmark,
+    candidate,
+    rollout: syntheticRollout(),
+    evaluator: syntheticEvaluator(),
+    runs_per_case: 2,
+  });
+}
+
+/** The only promotion path: a real gate approval over the synthetic harness. */
+async function gateApprove(
+  tree: CandidateTree,
+  parentVersion: number,
+  content: string,
+): Promise<number> {
+  const baseline = await evaluateCandidate(tree, tree.get(parentVersion));
+  const candidate = tree.commit(parentVersion, { "AGENTS.md": content });
+  const challenger = await evaluateCandidate(tree, candidate);
+  tree.attachEvaluation(challenger);
+  const result = await update({
+    tree,
+    benchmark: syntheticBenchmark,
+    baseline,
+    challenger,
+    runtime,
+  });
+  if (!result.approved) throw new Error(`gate refused: ${result.reasons.join(", ")}`);
+  return candidate.version;
 }
 
 describe("versions", () => {
@@ -56,30 +94,55 @@ describe("versions", () => {
     expect(() => tree.rollbackTo(2)).toThrow(/rejected/);
   });
 
-  it("falls back to the parent when the current version is rejected", () => {
-    const tree = new CandidateTree({});
-    const v2 = tree.commit(1, {});
-    tree.attachEvaluation(record(2, 50));
-    tree.rollbackTo(2);
-    tree.reject(2, "no");
+  it("falls back to the parent when the current version is rejected", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "RSI-OK" });
+    const v2 = await gateApprove(tree, 1, "RSI-GOOD-A RSI-GOOD-B");
+    tree.reject(v2, "no");
     expect(tree.current().version).toBe(1);
     expect(() => tree.reject(1, "no")).toThrow(/root/);
-    expect(v2.parent_version).toBe(1);
+    expect(tree.get(v2).parent_version).toBe(1);
   });
 
-  it("refuses to activate a candidate that never passed evaluation", () => {
+  it("falls back past never-approved ancestors to the nearest approved version", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "RSI-OK" });
+    const v2 = tree.commit(1, { "AGENTS.md": "RSI-OK" });
+    const v3 = await gateApprove(tree, v2.version, "RSI-GOOD-A RSI-GOOD-B");
+    expect(tree.current().version).toBe(v3);
+    tree.reject(v3, "no");
+    expect(tree.current().version).toBe(1);
+  });
+
+  it("falls back past rejected ancestors to the nearest approved version", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "RSI-OK" });
+    const v2 = await gateApprove(tree, 1, "RSI-GOOD-A RSI-OK");
+    const v3 = await gateApprove(tree, v2, "RSI-GOOD-A RSI-GOOD-B");
+    tree.reject(v2, "superseded");
+    tree.reject(v3, "no");
+    expect(tree.current().version).toBe(1);
+  });
+
+  it("refuses rollback to a candidate the gate never approved, even fully evaluated", () => {
     const tree = new CandidateTree({});
     tree.commit(1, {});
-    expect(() => tree.rollbackTo(2)).toThrow(/complete evaluation/);
-    expect(tree.current().version).toBe(1);
-    tree.attachEvaluation(record(2, null));
-    expect(() => tree.rollbackTo(2)).toThrow(/complete evaluation/);
+    expect((tree as unknown as Record<string, unknown>).promote).toBeUndefined();
+    expect(() => tree.rollbackTo(2)).toThrow(/never approved/);
     expect(tree.current().version).toBe(1);
     tree.attachEvaluation(record(2, 60));
-    tree.rollbackTo(2);
-    expect(tree.current().version).toBe(2);
+    expect(() => tree.rollbackTo(2)).toThrow(/never approved/);
+    expect(tree.current().version).toBe(1);
+  });
+
+  it("rolls back to the root and to gate-approved versions only", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "RSI-OK" });
+    const v2 = await gateApprove(tree, 1, "RSI-GOOD-A RSI-GOOD-B");
     tree.rollbackTo(1);
     expect(tree.current().version).toBe(1);
+    tree.rollbackTo(v2);
+    expect(tree.current().version).toBe(v2);
+    const v3 = tree.commit(v2, { "AGENTS.md": "RSI-OK" });
+    tree.attachEvaluation(record(3, 90));
+    expect(() => tree.rollbackTo(v3.version)).toThrow(/never approved/);
+    expect(tree.current().version).toBe(v2);
   });
 });
 
@@ -108,19 +171,26 @@ describe("lineage and best", () => {
 });
 
 describe("persistence", () => {
-  it("round-trips versions, current and evaluations, and raises a stale next_version", () => {
-    const tree = new CandidateTree({ "AGENTS.md": "root" });
-    tree.commit(1, { "AGENTS.md": "two" });
-    tree.attachEvaluation(record(2, 75));
-    tree.rollbackTo(2);
+  it("round-trips versions, current, approvals and evaluations, and raises a stale next_version", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "RSI-OK" });
+    await gateApprove(tree, 1, "RSI-GOOD-A RSI-GOOD-B");
     const restored = CandidateTree.fromJSON(JSON.parse(JSON.stringify(tree.toJSON())));
     expect(restored.current().version).toBe(2);
-    expect(restored.evaluationOf(2)?.metrics?.score).toBe(75);
+    expect(restored.evaluationOf(2)?.metrics?.score).toBe(100);
+    restored.rollbackTo(1);
+    restored.rollbackTo(2);
     expect(restored.commit(2, {}).version).toBe(3);
+    const v3 = restored.commit(2, {});
+    restored.attachEvaluation(record(3, 90));
+    expect(() => restored.rollbackTo(v3.version)).toThrow(/never approved/);
 
     const stale = tree.toJSON();
     stale.next_version = 1;
     const guarded = CandidateTree.fromJSON(stale);
     expect(guarded.commit(1, {}).version).toBe(3);
+
+    const unapproved = tree.toJSON();
+    unapproved.effective_versions = [1];
+    expect(() => CandidateTree.fromJSON(unapproved)).toThrow(/never approved/);
   });
 });

@@ -1,8 +1,9 @@
 """Primitive behavior of the Python SDK, mirroring the TypeScript suite's scenarios.
 
 - Given children committed and rejected, Then versions are never reused.
-- Given a committed but unevaluated (or void-evaluated) candidate, When rollback is asked,
-  Then it is refused and current stays put; only the root or a complete evaluation rolls back.
+- Given a candidate the gate never approved, When rollback is asked, Then it is refused
+  even with a complete evaluation attached; only the root and approved versions roll back,
+  and no public method promotes a version to current.
 - Given a complete matrix, Then metrics aggregate and an evaluation id is sealed; Given a
   missing cell, Then metrics and id are null with a failure code.
 - Given two records, Then the gate approves a real improvement with a verifiable proof,
@@ -10,6 +11,7 @@
 - Given identical lesson content, Then the bank stores it once.
 """
 
+import json
 import unittest
 
 from rsi_simple import (
@@ -84,41 +86,113 @@ class TestTree(unittest.IsolatedAsyncioTestCase):
         restored = CandidateTree.from_json(json)
         self.assertEqual(restored.commit(1, {})["version"], 3)
 
-    async def test_refuses_rollback_to_a_candidate_that_never_passed_evaluation(self):
+    async def test_refuses_rollback_to_a_candidate_the_gate_never_approved(self):
         tree = CandidateTree({"AGENTS.md": "root"})
         tree.commit(1, {"AGENTS.md": "two"})
+        self.assertFalse(hasattr(tree, "promote"))
         with self.assertRaises(ValueError):
             tree.rollback_to(2)
         self.assertEqual(tree.current()["version"], 1)
         record = {
-            "evaluation_id": None,
+            "evaluation_id": "e" * 64,
             "benchmark_id": "b",
             "benchmark_content_sha256": "b" * 64,
             "agent_state_version": "v2",
             "bundle_sha256": "absent",
             "runs_per_case": 2,
-            "metrics": None,
+            "metrics": {
+                "score": 60,
+                "cost_usd": 0,
+                "duration_ms": 0,
+                "tokens": {"input": 0, "output": 0},
+            },
             "per_case": [],
-            "failure_code": "evaluation_failed",
+            "failure_code": None,
             "failed_runs": [],
         }
         tree.attach_evaluation(record)
         with self.assertRaises(ValueError):
             tree.rollback_to(2)
         self.assertEqual(tree.current()["version"], 1)
-        record["evaluation_id"] = "e" * 64
-        record["metrics"] = {
-            "score": 60,
-            "cost_usd": 0,
-            "duration_ms": 0,
-            "tokens": {"input": 0, "output": 0},
-        }
-        record["failure_code"] = None
-        tree.attach_evaluation(record)
-        tree.rollback_to(2)
-        self.assertEqual(tree.current()["version"], 2)
+
+    async def test_rolls_back_to_the_root_and_gate_approved_versions_only(self):
+        tree = CandidateTree({"AGENTS.md": "RSI-OK"})
+        base = await evaluate(BENCHMARK, tree.current(), Rollout(), Evaluator(), runs_per_case=2)
+        challenger_candidate = tree.commit(1, {"AGENTS.md": "RSI-GOOD-A RSI-GOOD-B"})
+        challenger = await evaluate(
+            BENCHMARK, challenger_candidate, Rollout(), Evaluator(), runs_per_case=2
+        )
+        tree.attach_evaluation(challenger)
+        result = await update(tree, BENCHMARK, base, challenger, RUNTIME)
+        self.assertTrue(result["approved"])
         tree.rollback_to(1)
         self.assertEqual(tree.current()["version"], 1)
+        tree.rollback_to(2)
+        self.assertEqual(tree.current()["version"], 2)
+        v3 = tree.commit(2, {"AGENTS.md": "RSI-OK"})
+        record = await evaluate(BENCHMARK, v3, Rollout(), Evaluator(), runs_per_case=2)
+        tree.attach_evaluation(record)
+        with self.assertRaises(ValueError):
+            tree.rollback_to(3)
+        self.assertEqual(tree.current()["version"], 2)
+
+    async def test_reject_falls_back_past_never_approved_ancestors(self):
+        tree = CandidateTree({"AGENTS.md": "RSI-OK"})
+        v2 = tree.commit(1, {"AGENTS.md": "RSI-OK"})
+        base = await evaluate(BENCHMARK, v2, Rollout(), Evaluator(), runs_per_case=2)
+        challenger_candidate = tree.commit(2, {"AGENTS.md": "RSI-GOOD-A RSI-GOOD-B"})
+        challenger = await evaluate(
+            BENCHMARK, challenger_candidate, Rollout(), Evaluator(), runs_per_case=2
+        )
+        tree.attach_evaluation(challenger)
+        result = await update(tree, BENCHMARK, base, challenger, RUNTIME)
+        self.assertTrue(result["approved"])
+        self.assertEqual(tree.current()["version"], 3)
+        tree.reject(3, "no")
+        self.assertEqual(tree.current()["version"], 1)
+
+    async def test_reject_falls_back_past_rejected_ancestors(self):
+        tree = CandidateTree({"AGENTS.md": "RSI-OK"})
+        base = await evaluate(BENCHMARK, tree.current(), Rollout(), Evaluator(), runs_per_case=2)
+        v2 = tree.commit(1, {"AGENTS.md": "RSI-GOOD-A RSI-OK"})
+        challenger = await evaluate(BENCHMARK, v2, Rollout(), Evaluator(), runs_per_case=2)
+        tree.attach_evaluation(challenger)
+        result = await update(tree, BENCHMARK, base, challenger, RUNTIME)
+        self.assertTrue(result["approved"])
+        base = await evaluate(BENCHMARK, tree.get(2), Rollout(), Evaluator(), runs_per_case=2)
+        v3 = tree.commit(2, {"AGENTS.md": "RSI-GOOD-A RSI-GOOD-B"})
+        challenger = await evaluate(BENCHMARK, v3, Rollout(), Evaluator(), runs_per_case=2)
+        tree.attach_evaluation(challenger)
+        result = await update(tree, BENCHMARK, base, challenger, RUNTIME)
+        self.assertTrue(result["approved"])
+        self.assertEqual(tree.current()["version"], 3)
+        tree.reject(2, "superseded")
+        tree.reject(3, "no")
+        self.assertEqual(tree.current()["version"], 1)
+
+    async def test_json_round_trip_preserves_approvals(self):
+        tree = CandidateTree({"AGENTS.md": "RSI-OK"})
+        base = await evaluate(BENCHMARK, tree.current(), Rollout(), Evaluator(), runs_per_case=2)
+        challenger_candidate = tree.commit(1, {"AGENTS.md": "RSI-GOOD-A RSI-GOOD-B"})
+        challenger = await evaluate(
+            BENCHMARK, challenger_candidate, Rollout(), Evaluator(), runs_per_case=2
+        )
+        tree.attach_evaluation(challenger)
+        result = await update(tree, BENCHMARK, base, challenger, RUNTIME)
+        self.assertTrue(result["approved"])
+        restored = CandidateTree.from_json(json.loads(json.dumps(tree.to_json())))
+        restored.rollback_to(1)
+        restored.rollback_to(2)
+        self.assertEqual(restored.current()["version"], 2)
+        v3 = restored.commit(2, {})
+        record = await evaluate(BENCHMARK, v3, Rollout(), Evaluator(), runs_per_case=2)
+        restored.attach_evaluation(record)
+        with self.assertRaises(ValueError):
+            restored.rollback_to(3)
+        tampered = tree.to_json()
+        tampered["effective_versions"] = [1]
+        with self.assertRaises(ValueError):
+            CandidateTree.from_json(tampered)
 
 
 class TestEvaluate(unittest.IsolatedAsyncioTestCase):

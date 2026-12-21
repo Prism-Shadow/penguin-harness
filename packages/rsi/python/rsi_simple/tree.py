@@ -26,6 +26,7 @@ class CandidateTree:
             }
         }
         self._evaluations = {}
+        self._effective = {1}
         self._next_version = 2
         self._current_version = 1
 
@@ -51,26 +52,32 @@ class CandidateTree:
         candidate["reject_reason"] = reason
         if self._current_version == version:
             parent = candidate["parent_version"]
+            while parent is not None and (
+                parent not in self._effective
+                or self.get(parent)["status"] == "rejected"
+            ):
+                parent = self.get(parent)["parent_version"]
             if parent is None:
                 raise ValueError("cannot reject the root while it is current")
             self._current_version = parent
 
-    def promote(self, version: int) -> None:
-        """The gate's promotion path: points current at the approved challenger."""
+    def _promote(self, version: int) -> None:
+        # Internal to the gate: update() calls this after a verified approval. No public
+        # method advances the current pointer.
         candidate = self.get(version)
         if candidate["status"] == "rejected":
             raise ValueError("v%d is rejected" % version)
         self._current_version = version
+        self._effective.add(version)
 
     def rollback_to(self, version: int) -> None:
-        # Retreats to the root or a version with a complete evaluation; a candidate
-        # that never passed evaluation cannot become current this way.
+        # Retreats to the root or a version the gate previously approved; a complete
+        # evaluation alone is not enough.
         candidate = self.get(version)
         if candidate["status"] == "rejected":
             raise ValueError("v%d is rejected" % version)
-        record = self._evaluations.get(candidate["agent_state_version"])
-        if version != 1 and not (record and record["metrics"]):
-            raise ValueError("v%d has no complete evaluation" % version)
+        if version not in self._effective:
+            raise ValueError("v%d was never approved" % version)
         self._current_version = version
 
     def get(self, version: int) -> dict:
@@ -123,6 +130,7 @@ class CandidateTree:
         return {
             "next_version": self._next_version,
             "current_version": self._current_version,
+            "effective_versions": sorted(self._effective),
             "candidates": [self._candidates[v] for v in sorted(self._candidates)],
             "evaluations": dict(self._evaluations),
         }
@@ -157,9 +165,18 @@ class CandidateTree:
             ):
                 raise ValueError("v%d has no parent in the tree" % candidate["version"])
         tree._next_version = max(json["next_version"], max_version + 1)
+        tree._effective = set()
+        for version in json["effective_versions"]:
+            if version not in tree._candidates:
+                raise ValueError("approved version v%d is not in the tree" % version)
+            tree._effective.add(version)
+        if 1 not in tree._effective:
+            raise ValueError("the root is always approved")
         tree._current_version = json["current_version"]
         if tree.get(tree._current_version)["status"] == "rejected":
             raise ValueError("the current version is rejected")
+        if tree._current_version not in tree._effective:
+            raise ValueError("the current version was never approved")
         for key, record in json["evaluations"].items():
             tree._version_of(key)
             if not _is_integer(record["runs_per_case"]):

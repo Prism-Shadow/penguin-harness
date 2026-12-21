@@ -5,7 +5,7 @@
  * tree forward and seals a VerificationProof. All three are pure over their ports.
  */
 import { benchmarkContentSha256, evaluationId, proofSha256 } from "./canonical.js";
-import type { CandidateTree } from "./candidate-tree.js";
+import { promoteApproved, type CandidateTree } from "./candidate-tree.js";
 import type { ExperienceBank } from "./experience-bank.js";
 import type { EvaluatorPort, MutationPort, RolloutPort } from "./ports.js";
 import { mulberry32 } from "./rng.js";
@@ -359,7 +359,7 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
   }
   if (decision === "rejected") return refuse(reasons, regressions);
 
-  tree.promote(challengerVersion);
+  promoteApproved(tree, challengerVersion);
   const side = (record: EvaluationRecord): VerificationProof["baseline"] => ({
     evaluation_id: record.evaluation_id!,
     agent_state_version: record.agent_state_version,
