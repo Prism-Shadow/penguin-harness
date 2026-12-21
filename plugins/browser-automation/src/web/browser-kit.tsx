@@ -98,8 +98,11 @@ export function SwitchField({
   checked,
   onChange,
   disabled,
+  className,
 }: {
   label: string;
+  /** The row's own classes (its padding as a row of an inset card). */
+  className?: string;
   /** A line that stays on screen: a consequence or a state, never what the switch shows. */
   description?: ReactNode;
   /** What the setting means, behind a "?" after the label. */
@@ -110,7 +113,7 @@ export function SwitchField({
 }) {
   const id = useId();
   return (
-    <Field orientation="horizontal" data-disabled={disabled || undefined}>
+    <Field orientation="horizontal" data-disabled={disabled || undefined} className={className}>
       <FieldContent>
         <FieldLabel htmlFor={id} info={info}>
           {label}

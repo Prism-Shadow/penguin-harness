@@ -1,5 +1,5 @@
 /**
- * Company mode (admin only, server-global): one switch that applies the moment it is flipped —
+ * Settings › Users & organization, the company-mode card (admin only, server-global): one switch that applies the moment it is flipped —
  * a single PUT to /api/admin/settings, no Save button, and so no draft state to lose. The switch
  * is off on a server nobody has turned it on, which is why the pre-hydration state below is off
  * rather than on; it stays disabled until the stored value arrives and again while a write is in
@@ -14,11 +14,11 @@
  * server at once — and the knob stays on until the answer is yes; turning it on does not ask.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { Alert, AlertDescription, FieldGroup } from "@prismshadow/penguin-kit";
+import { Alert, AlertDescription } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, useAuth, toastApiError, failureNode } from "@prismshadow/penguin-web/internal";
 import { writeCompanyMode } from "./company-mode-write";
-import { ConfirmDialog, SettingsSection, SwitchField } from "./settings-kit";
+import { ConfirmDialog, SettingsCard, SettingsSwitchRow, sentences } from "./settings-kit";
 
 export function CompanySection() {
   const { refresh } = useAuth();
@@ -75,12 +75,15 @@ export function CompanySection() {
 
   const hydrated = stored !== null;
   return (
-    <SettingsSection>
-      <FieldGroup>
-        {/* The mode is a beta, and this switch signs a whole server up for it: the warning
-            stands under it unconditionally, as the field's description, rather than behind the
-            page's "?", which is a click away and is read once. */}
-        <SwitchField
+    <>
+      <SettingsCard
+        label={`${S.settings.companyModeTitle} · ${S.settingsPage.scopeServer}`}
+        footnote={sentences(S.settings.companyModeServerInfo, S.settingsPage.companyPersonalNote)}
+      >
+        {/* The mode is a beta, and this switch signs a whole server up for it: the caution
+            stands under it unconditionally, as its status line. */}
+        <SettingsSwitchRow
+          anchor="company"
           label={S.settings.companyModeServer}
           description={S.company.betaNotice}
           checked={companyMode}
@@ -90,13 +93,13 @@ export function CompanySection() {
           }}
           disabled={!hydrated || busy}
         />
-        {/* The reason the switch went back, under the switch it went back on. */}
-        {error !== undefined && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-      </FieldGroup>
+      </SettingsCard>
+      {/* The reason the switch went back, under the card it went back in. */}
+      {error !== undefined && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
       <ConfirmDialog
         open={confirmOff}
         title={S.settings.companyModeOffTitle}
@@ -110,6 +113,6 @@ export function CompanySection() {
       >
         {S.settings.companyModeOffBody}
       </ConfirmDialog>
-    </SettingsSection>
+    </>
   );
 }

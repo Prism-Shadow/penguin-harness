@@ -6,10 +6,9 @@
  * shell's snapshot and its check / download / install commands.
  *
  * - The button appears only while the update has something to do or something moving, says where
- *   it stands, and opens a dialog whose one button is the next step.
- * - "Install and restart" in that dialog sends the shell's install command (the same one the App
- *   info dialog sends, so the shell's pre-install sweep still runs); a failed final check closes
- *   the dialog and drops the button.
+ *   it stands, and opens Settings › About at its update card, whose one button is the next step.
+ * - "Install and restart" there sends the shell's install command (so the shell's pre-install
+ *   sweep still runs); a failed final check drops the button.
  * - On a server, a member who cannot run the update sees no button; an administrator does.
  * - After a newer version starts, each account is told once; a fresh account, the same version and
  *   a downgrade only record what ran.
@@ -46,7 +45,8 @@ async function load() {
   const { AuthProvider } = await import("../src/state/auth");
   const { LocaleProvider } = await import("../src/state/locale");
   const { AppInfoDialog } = await import("../src/components/account/app-info-dialog");
-  const { UpdateDialog } = await import("../src/components/account/update-dialog");
+  const { AppInfoPanel } = await import("../src/components/account/app-info-dialog");
+  const { onSettingsRequest } = await import("../src/lib/settings-request");
   const { UpdateNotice } = await import("../src/components/account/update-notice");
   const { SidebarUpdate } = await import("../src/web-app/sidebar/update-button");
   const { useVersionInfo } = await import("../src/lib/use-version-info");
@@ -62,7 +62,8 @@ async function load() {
     AuthProvider,
     LocaleProvider,
     AppInfoDialog,
-    UpdateDialog,
+    AppInfoPanel,
+    onSettingsRequest,
     UpdateNotice,
     SidebarUpdate,
     VersionOwner,
@@ -72,9 +73,16 @@ async function load() {
   };
 }
 
-/** The sidebar's button with the two dialogs the app layout mounts beside it. */
+/** The sidebar's button, the update flow's owner the app layout mounts, and Settings › About. */
 const shell = (m: Modules) =>
-  h("div", null, h(m.SidebarUpdate), h(m.AppInfoDialog), h(m.UpdateDialog), h(m.VersionOwner));
+  h("div", null, h(m.SidebarUpdate), h(m.AppInfoDialog), h(m.AppInfoPanel), h(m.VersionOwner));
+
+/** Where Settings was asked to open, in order. */
+function settingsRequests(m: Modules): string[] {
+  const seen: string[] = [];
+  m.onSettingsRequest((path) => seen.push(path));
+  return seen;
+}
 
 afterEach(async () => {
   await unmountAll();
@@ -100,9 +108,11 @@ describe("the update button in the desktop window", () => {
     const m = await load();
     await render(shell, m);
     await waitFor(() => updateButton() !== null);
+    const requests = settingsRequests(m);
     return {
       m,
       fetch,
+      requests,
       set: async (next: DesktopUpdateStatus) => {
         status = next;
         await act(async () => {
@@ -113,7 +123,7 @@ describe("the update button in the desktop window", () => {
     };
   }
 
-  it("asks to restart once a release is downloaded, and installs through the shell from its dialog", async () => {
+  it("asks to restart once a release is downloaded, and installs through the shell from About", async () => {
     const f = await desktopFixture({
       appVersion: "0.2.16",
       state: "downloaded",
@@ -126,10 +136,7 @@ describe("the update button in the desktop window", () => {
     expect(updateButton()!.hasAttribute("data-tooltip")).toBe(false);
 
     await act(async () => updateButton()!.click());
-    expect(dialogTitle()).toBe("New version v99.0.0 is ready");
-    expect(document.body.textContent).toContain(
-      "The app closes while it updates and opens again when it is done.",
-    );
+    expect(f.requests).toEqual(["/settings/about#updates"]);
 
     await act(async () => button("Install and restart").click());
     await settle();
@@ -138,11 +145,10 @@ describe("the update button in the desktop window", () => {
     );
     expect(updateButton()!.textContent).toContain("Restarting…");
 
-    // The shell's final check refuses the build: the restart wait ends, the dialog closes
-    // itself and the button goes — the failure is the App info dialog's (and a toast's) to tell.
+    // The shell's final check refuses the build: the restart wait ends and the button goes —
+    // the failure is About's update card's to tell.
     await f.set({ appVersion: "0.2.16", state: "error", message: "verification failed", seq: 4 });
     expect(updateButton()).toBeNull();
-    expect(dialogTitle()).toBeNull();
   });
 
   it("offers a release, downloads it only when asked, and shows the progress on the button", async () => {
@@ -156,7 +162,7 @@ describe("the update button in the desktop window", () => {
     expect(f.fetch.requests.some((r) => r.path === "/api/desktop/update/download")).toBe(false);
 
     await act(async () => updateButton()!.click());
-    expect(dialogTitle()).toBe("New version v99.0.0 available");
+    expect(f.requests).toEqual(["/settings/about#updates"]);
     await act(async () => button("Download and update").click());
     await settle();
     expect(f.fetch.requests.filter((r) => r.path === "/api/desktop/update/download")).toHaveLength(
@@ -170,7 +176,6 @@ describe("the update button in the desktop window", () => {
       seq: 2,
     });
     expect(updateButton()!.textContent).toContain("Downloading 42%");
-    expect(dialogTitle()).toBe("Downloading v99.0.0…");
     expect(hasButton("Download and update")).toBe(false);
   });
 
@@ -266,11 +271,10 @@ describe("the notice after an update", () => {
     // Recorded as it shows: closing the window now still counts as told.
     expect(f.writes()).toEqual([{ lastSeenVersion: "0.3.1" }]);
 
-    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+    const requests = settingsRequests(f.m);
     await act(async () => button("See what's new").click());
     await settle();
-    expect(dialogTitle()).toBe("About PenguinHarness");
-    expect(scrolled).toHaveBeenCalled();
+    expect(requests).toEqual(["/settings/about#release-notes"]);
   });
 
   it("says nothing on a fresh account and only records the running version", async () => {

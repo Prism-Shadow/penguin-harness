@@ -66,7 +66,6 @@ import {
 import { ConfigField } from "./plugin-config-field";
 import { ConfigHeading } from "./plugin-config-heading";
 import { PluginGroupPage } from "./plugin-group-page";
-import { SettingsSection } from "./settings-kit";
 
 /** A card's draft: each member entry's typed fields, and the secrets the next Save clears. */
 export interface CardDraft {
@@ -400,11 +399,7 @@ export function PluginCard({
       >
         {S.common.reset}
       </Button>
-      <Button
-        size="sm"
-        disabled={!form.dirty || busy !== null}
-        onClick={() => void save()}
-      >
+      <Button size="sm" disabled={!form.dirty || busy !== null} onClick={() => void save()}>
         {busy === card.name && <Spinner />}
         {busy === card.name ? S.common.saving : S.common.save}
       </Button>
@@ -427,16 +422,16 @@ export function PluginCard({
         after={
           <>
             {nested.length > 0 && <FieldGroup>{nested}</FieldGroup>}
-            {/* Among several groups each ends with its own Reset and Save. */}
-            {typed && titled && (
+            {/* Each group ends with its own Reset and Save, shown only while it has unsaved
+                edits (or its save is in flight), as an inset card's footer is. */}
+            {typed && (form.dirty || busy === card.name) && (
               <div className="flex flex-wrap justify-end gap-2 border-t pt-4">{actions}</div>
             )}
           </>
         }
       />
     );
-    // The page's one group saves from the dialog's fixed action row.
-    return typed && !titled ? <SettingsSection actions={actions}>{page}</SettingsSection> : page;
+    return page;
   }
 
   return (

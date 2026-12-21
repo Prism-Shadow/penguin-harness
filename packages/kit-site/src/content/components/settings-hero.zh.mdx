@@ -1,0 +1,66 @@
+---
+title: Settings Hero
+description: The centred card at the top of a settings page, with a large icon and the page title.
+descriptionZh: "设置页顶部居中的卡片，放一个大图标和页面标题。"
+base: base
+component: true
+---
+
+{/* en: sha256:3e79505d5988 */}
+
+<ComponentPreview name="settings-hero-demo" />
+
+描述只写状态，例如静音到几点、登录的是谁；没有状态就不加。具体设置放在下方的分组列表 [Inset Group](/docs/components/inset-group) 里。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { BellIcon } from "lucide-react"
+import {
+  SettingsHero,
+  SettingsHeroDescription,
+  SettingsHeroMedia,
+  SettingsHeroTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<SettingsHero>
+  <SettingsHeroMedia>
+    <BellIcon />
+  </SettingsHeroMedia>
+  <SettingsHeroTitle>Notifications</SettingsHeroTitle>
+  <SettingsHeroDescription>Muted until 9:00</SettingsHeroDescription>
+</SettingsHero>
+```
+
+## 组合 \{#composition\}
+
+```text
+SettingsHero
+├── SettingsHeroMedia
+├── SettingsHeroTitle
+└── SettingsHeroDescription
+```
+
+## API 参考 \{#api-reference\}
+
+### SettingsHero
+
+接受 `div` 的 props。
+
+### SettingsHeroMedia
+
+图标，以 56px 绘制。
+
+### SettingsHeroTitle
+
+页面标题，渲染为 `h1`。
+
+### SettingsHeroDescription
+
+标题下的一行弱化文字。

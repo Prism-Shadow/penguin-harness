@@ -186,6 +186,7 @@ import {
   toastFailure,
   failureOf,
   toldFailure,
+  requestSettings,
 } from "@prismshadow/penguin-web/internal";
 import { PackageUpdateDialog, packageUpdate, type PackageUpdate } from "./plugin-package-update";
 import { usePluginRepair } from "./plugin-repair";
@@ -199,7 +200,6 @@ import {
   rowTargets,
 } from "./market-rows";
 import { viewedMachine } from "./viewed-machine";
-import { SettingsDialog } from "@prismshadow/penguin-library-setting/web";
 import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import { ModuleApplyBody, PluginCard, libraryQuickStart } from "./plugin-card";
 import type { InstallTarget, PluginCardProps, QuietWrite } from "./plugin-card";
@@ -504,10 +504,7 @@ export function PluginsPage() {
   const serverUninstallReload = useRef<(() => void) | null>(null);
   const isAdmin = user?.isAdmin === true;
   const isOwner = currentProject?.role === "owner";
-  const [settingsOpen, setSettingsOpen] = useState(false);
   /** The Settings page the dialog opens on: plugin sources from the header, the requests from their notice. */
-  const [settingsSection, setSettingsSection] = useState<"plugins" | "moduleRequests">("plugins");
-  const [settingsMachine, setSettingsMachine] = useState<string | null>(null);
   /** The administrator's requests to run plugins' server modules on this server, for the notice. */
   const moduleRequests = usePluginModuleRequests(null, isAdmin);
   /** The import dialog (admin) is open. */
@@ -1441,9 +1438,7 @@ export function PluginsPage() {
   );
   const view = useMemo(
     () =>
-      allMachines
-        ? ({ all: true } as const)
-        : ({ all: false, machineId: viewMachine } as const),
+      allMachines ? ({ all: true } as const) : ({ all: false, machineId: viewMachine } as const),
     [allMachines, viewMachine],
   );
   const { allRows, compatibleRows, excludedRows, hiddenIncompatible, rows } = useMemo(() => {
@@ -1517,10 +1512,12 @@ export function PluginsPage() {
         row,
         usages.get(row.key) ?? null,
         row.library?.modules === true
-          ? ((row.origin === undefined
-              ? deployment
-              : (machineMarkets.find((m) => m.machineId === row.origin!.machineId)?.running ?? null)
-            )?.modules ?? []
+          ? (
+              (row.origin === undefined
+                ? deployment
+                : (machineMarkets.find((m) => m.machineId === row.origin!.machineId)?.running ??
+                  null)
+              )?.modules ?? []
             ).find((m) => m.plugin === row.library!.name)
           : undefined,
       );
@@ -1599,9 +1596,7 @@ export function PluginsPage() {
   const openVisibleIndex =
     openRow === undefined
       ? -1
-      : visible.findIndex(
-          (row) => row === openRow || rowStableKey(row) === rowStableKey(openRow),
-        );
+      : visible.findIndex((row) => row === openRow || rowStableKey(row) === rowStableKey(openRow));
   const openVisibleRow = openVisibleIndex === -1 ? undefined : visible[openVisibleIndex];
 
   const cardProps = (row: PluginRow): PluginCardProps => {
@@ -1706,10 +1701,7 @@ export function PluginsPage() {
       onDismissFailure: () => {
         if (row.module !== undefined) failInstall(row.module.specifier, null);
       },
-      onOpenSources: () => {
-        setSettingsSection("plugins");
-        setSettingsOpen(true);
-      },
+      onOpenSources: () => requestSettings({ section: "plugins" }),
       onConfigureWithAi: () => {
         const spec = row.module?.specifier ?? row.name;
         const fail = row.module !== undefined ? installFailures.get(row.module.specifier) : null;
@@ -1921,10 +1913,7 @@ export function PluginsPage() {
                   />
                 ) : null
               }
-              onOpenSettings={() => {
-                setSettingsSection("plugins");
-                setSettingsOpen(true);
-              }}
+              onOpenSettings={() => requestSettings({ section: "plugins" })}
               onImport={() => setImportOpen(true)}
             />
           </PageHeaderActions>
@@ -1985,21 +1974,9 @@ export function PluginsPage() {
           <IncompatibleNotice unsatisfied={unsatisfiedCount} />
           <ModuleRequestsNotice
             waiting={isAdmin ? (moduleRequests.value?.pending ?? 0) : 0}
-            onView={() => {
-              setSettingsSection("moduleRequests");
-              setSettingsOpen(true);
-            }}
+            onView={() => requestSettings({ section: "moduleRequests" })}
           />
         </div>
-        <SettingsDialog
-          open={settingsOpen}
-          onClose={() => {
-            setSettingsOpen(false);
-            setSettingsMachine(null);
-          }}
-          section={settingsSection}
-          pluginMachine={settingsMachine}
-        />
         {isAdmin && projectId !== null && (
           // The import goes into the library of the machine in view; "All machines" and "This
           // server" are this server's own library.
@@ -2280,7 +2257,11 @@ export function PluginsPage() {
 
         {/* The plugin a link names, when its card is not in the grid: its dialogs alone. */}
         {openRow !== undefined && openVisibleRow === undefined && (
-          <PluginCard key={`open:${rowStableKey(openRow)}`} {...cardProps(openRow)} surface="none" />
+          <PluginCard
+            key={`open:${rowStableKey(openRow)}`}
+            {...cardProps(openRow)}
+            surface="none"
+          />
         )}
 
         {/* A server module change: what it does is said before it runs, and what it costs in
@@ -2458,12 +2439,12 @@ export function PluginsPage() {
             }}
             onOpenSources={(failed) => {
               const failedMachine = failed.find((f) => f.machineId !== undefined)?.machineId;
-              setSettingsMachine(
-                failedMachine !== undefined && failedMachine !== selfId ? failedMachine : null,
-              );
               setBatchModal(null);
-              setSettingsSection("plugins");
-              setSettingsOpen(true);
+              requestSettings({
+                section: "plugins",
+                machine:
+                  failedMachine !== undefined && failedMachine !== selfId ? failedMachine : null,
+              });
             }}
             onConfigureWithAi={(failed) => {
               if (configureSourcesWithAi(failed)) {
@@ -2573,10 +2554,7 @@ export function PluginsPage() {
   );
 }
 
-function sameTargetList(
-  a: readonly InstallTarget[],
-  b: readonly InstallTarget[],
-): boolean {
+function sameTargetList(a: readonly InstallTarget[], b: readonly InstallTarget[]): boolean {
   if (a === b) return true;
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
@@ -2631,12 +2609,7 @@ function samePluginCardDataProps(a: PluginCardProps, b: PluginCardProps): boolea
       return false;
     }
     if (key === "targets") {
-      if (
-        sameTargetList(
-          va as readonly InstallTarget[],
-          vb as readonly InstallTarget[],
-        )
-      ) {
+      if (sameTargetList(va as readonly InstallTarget[], vb as readonly InstallTarget[])) {
         continue;
       }
       return false;
@@ -2677,9 +2650,8 @@ function forwardPluginCardProps(
       const ba = val as NonNullable<PluginCardProps["blankAgent"]>;
       out[key] = {
         library: ba.library,
-        onCreated: (
-          ...args: Parameters<NonNullable<PluginCardProps["blankAgent"]>["onCreated"]>
-        ) => getLatest().blankAgent!.onCreated(...args),
+        onCreated: (...args: Parameters<NonNullable<PluginCardProps["blankAgent"]>["onCreated"]>) =>
+          getLatest().blankAgent!.onCreated(...args),
         ...(ba.onDeleted !== undefined
           ? {
               onDeleted: (
@@ -2693,9 +2665,8 @@ function forwardPluginCardProps(
     } else if (key === "libraryRemoval" && val != null) {
       out[key] = {
         holders: () => getLatest().libraryRemoval!.holders(),
-        steps: (
-          ...args: Parameters<NonNullable<PluginCardProps["libraryRemoval"]>["steps"]>
-        ) => getLatest().libraryRemoval!.steps(...args),
+        steps: (...args: Parameters<NonNullable<PluginCardProps["libraryRemoval"]>["steps"]>) =>
+          getLatest().libraryRemoval!.steps(...args),
       };
     } else {
       out[key] = val;
@@ -2723,8 +2694,7 @@ const MemoPluginCardRow = memo(
     );
     return <PluginCard {...forwarded} />;
   },
-  (prev, next) =>
-    prev.slotKey === next.slotKey && samePluginCardDataProps(prev.props, next.props),
+  (prev, next) => prev.slotKey === next.slotKey && samePluginCardDataProps(prev.props, next.props),
 );
 
 /** How many listed plugins cannot run on this version of the host. */

@@ -76,7 +76,7 @@ function useIndicator(
       watch()
       update(false)
     })
-    mo.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-checked", "aria-selected"] })
+    mo.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-checked", "aria-selected", "data-active"] })
     return () => {
       ro?.disconnect()
       mo.disconnect()

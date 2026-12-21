@@ -9,6 +9,7 @@ import { MotionChildren } from "../lib/motion-children"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
+import { part } from "../lib/part"
 
 const attachmentVariants = cva(
   "pk-attachment group/attachment relative flex max-w-full min-w-0 shrink-0 flex-wrap border bg-card text-card-foreground transition-colors has-[>a,>button]:hover:bg-muted/50 data-[state=idle]:border-dashed",
@@ -94,21 +95,7 @@ function AttachmentMedia({
   )
 }
 
-function AttachmentContent({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="attachment-content"
-      className={cn(
-        "pk-attachment-content max-w-full min-w-0 flex-1",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const AttachmentContent = part("div", "attachment-content", "max-w-full min-w-0 flex-1")
 
 function AttachmentTitle({
   className,
@@ -151,21 +138,7 @@ function AttachmentDescription({
   )
 }
 
-function AttachmentActions({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="attachment-actions"
-      className={cn(
-        "pk-attachment-actions flex shrink-0 items-center",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const AttachmentActions = part("div", "attachment-actions", "flex shrink-0 items-center")
 
 function AttachmentAction({
   className,

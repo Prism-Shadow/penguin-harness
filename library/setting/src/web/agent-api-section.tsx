@@ -10,10 +10,10 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type { ServerSettingsResponse } from "@prismshadow/penguin-server/api";
-import { Alert, AlertDescription, FieldGroup } from "@prismshadow/penguin-kit";
+import { Alert, AlertDescription } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError, failureNode } from "@prismshadow/penguin-web/internal";
-import { ConfirmDialog, SettingsSection, SwitchField } from "./settings-kit";
+import { ConfirmDialog, SettingsCard, SettingsSwitchRow, sentences } from "./settings-kit";
 
 /** Turns the switch off on the server. Reached only through the confirm. */
 const switchOffAgentApiServer = (): Promise<ServerSettingsResponse> =>
@@ -106,9 +106,13 @@ export function AgentApiSection() {
   };
 
   return (
-    <SettingsSection>
-      <FieldGroup>
-        <SwitchField
+    <>
+      <SettingsCard
+        label={S.settingsPage.scopeServer}
+        footnote={sentences(S.settings.agentApiHint, S.settingsPage.agentApiPerAgent)}
+      >
+        <SettingsSwitchRow
+          anchor="agent-api"
           label={S.settings.agentApiToggle}
           checked={enabled}
           onChange={(next) => {
@@ -117,12 +121,12 @@ export function AgentApiSection() {
           }}
           disabled={stored === null || busy}
         />
-        {error !== undefined && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-      </FieldGroup>
+      </SettingsCard>
+      {error !== undefined && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
       <AgentApiServerOffConfirm
         open={confirmOff}
         onClose={() => setConfirmOff(false)}
@@ -133,6 +137,6 @@ export function AgentApiSection() {
         }}
         onSettled={(outcome) => settle(outcome, stored ?? true)}
       />
-    </SettingsSection>
+    </>
   );
 }

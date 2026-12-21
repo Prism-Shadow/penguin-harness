@@ -1,5 +1,5 @@
 /**
- * The Shortcuts settings page (features/settings/shortcuts-section.tsx), rendered to static
+ * The Keyboard settings page (library/setting/src/web/keyboard-page.tsx), rendered to static
  * markup against an injected keymap.
  *
  * - Every command is listed under its group, in either language.
@@ -13,7 +13,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ShortcutsSection } from "@prismshadow/penguin-library-setting/web/shortcuts-section";
+import { KeyboardPage as ShortcutsSection } from "@prismshadow/penguin-library-setting/web/keyboard-page";
 import { S, setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { parseChord } from "../src/lib/shortcuts/chord";
@@ -80,7 +80,9 @@ describe("ShortcutsSection", () => {
   it("offers the per-row reset only on an overridden row, and Reset all only when something is", () => {
     const clean = render();
     expect(count(clean, `aria-label="${S.shortcuts.resetRow}: `)).toBe(0);
-    const resetAll = new RegExp(`<button[^>]* disabled=""[^>]*>[^<]*${S.shortcuts.resetAll}`);
+    const resetAll = new RegExp(
+      `<button(?=[^>]* disabled="")[^>]* aria-label="${S.shortcuts.resetAll}"`,
+    );
     expect(clean).toMatch(resetAll);
 
     configureKeybindingsStoreForTests({

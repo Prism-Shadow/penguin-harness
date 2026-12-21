@@ -124,6 +124,12 @@ export interface SettingsSectionData {
   icon: string;
   /** Its place in the rail among every page, the Web App's own included, ascending; in a plugin's page, its place there. */
   order: number;
+  /**
+   * The Settings category whose page it joins, drawn after that page's own cards (`device`,
+   * `conversations`, `backup`…). Without one, a `personal` or `server` page is a page of its own
+   * in Settings › Plugins, and a `plugin` page joins its plugin's page.
+   */
+  category?: string;
 }
 
 /** What the Settings dialog hands a contributed page. */

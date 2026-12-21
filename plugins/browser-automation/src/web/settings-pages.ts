@@ -7,6 +7,7 @@ import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
 import { BrowserSection } from "./browser-section";
 import { ChromeExtensionSection } from "./chrome-extension-section";
 import { S } from "./strings";
+import { BrowserBackendSection } from "./browser-backend-section";
 
 export const browserSettingsPage: SettingsSectionCode = {
   label: () => S.settings.browserTitle,
@@ -17,4 +18,10 @@ export const chromeExtensionSettingsPage: SettingsSectionCode = {
   label: () => S.settings.chromeExtensionTitle,
   info: () => S.settings.chromeExtensionInfo,
   Body: ChromeExtensionSection,
+};
+
+/** Settings › This device: which browser the Agents drive (the desktop app only). */
+export const browserBackendSettingsPage: SettingsSectionCode = {
+  label: () => S.browserSettings.backend,
+  Body: BrowserBackendSection,
 };

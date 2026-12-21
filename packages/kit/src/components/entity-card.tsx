@@ -4,6 +4,7 @@ import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { textOf, truncateText } from "../lib/text"
 import { cn } from "../lib/utils"
+import { part } from "../lib/part"
 
 const entityCardVariants = cva("pk-entity-card group/entity-card @container/entity-card relative flex min-w-0", {
   variants: {
@@ -62,11 +63,7 @@ function EntityCardMedia({
   )
 }
 
-function EntityCardContent({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div data-slot="entity-card-content" className={cn("pk-entity-card-content flex flex-1 flex-col", className)} {...props} />
-  )
-}
+const EntityCardContent = part("div", "entity-card-content", "flex flex-1 flex-col")
 
 /**
  * The name, on one line with its full text as a title when cut. Render it as the card's link or
@@ -104,22 +101,10 @@ function EntityCardDescription({ className, ...props }: React.ComponentProps<"p"
 }
 
 /** A row under the description for facts (`MetaLine`), tags (`Badge`s) or a note. */
-function EntityCardFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div data-slot="entity-card-footer" className={cn("pk-entity-card-footer flex min-w-0 flex-wrap items-center", className)} {...props} />
-  )
-}
+const EntityCardFooter = part("div", "entity-card-footer", "flex min-w-0 flex-wrap items-center")
 
 /** The card's own controls. They sit above the stretched title, so a press is theirs alone. */
-function EntityCardActions({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="entity-card-actions"
-      className={cn("pk-entity-card-actions relative z-10 flex shrink-0 flex-wrap items-center", className)}
-      {...props}
-    />
-  )
-}
+const EntityCardActions = part("div", "entity-card-actions", "relative z-10 flex shrink-0 flex-wrap items-center")
 
 export {
   EntityCard,

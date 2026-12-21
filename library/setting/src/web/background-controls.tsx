@@ -6,14 +6,7 @@
  * was there and says so under the label.
  */
 import { useState } from "react";
-import {
-  Button,
-  FieldGroup,
-  FileUpload,
-  FileUploadTrigger,
-  Slider,
-  Spinner,
-} from "@prismshadow/penguin-kit";
+import { Button, FileUpload, FileUploadTrigger, Slider, Spinner } from "@prismshadow/penguin-kit";
 import {
   S,
   BACKGROUND_MODES,
@@ -26,7 +19,13 @@ import {
   BACKGROUND_MAX_BYTES,
   backgroundImageFromFile,
 } from "./lib/background-image";
-import { ChoiceSelect, SettingRow } from "./settings-kit";
+import {
+  SettingsBlock,
+  SettingsCard,
+  SettingsRow,
+  SettingsSelectRow,
+  sentences,
+} from "./settings-kit";
 
 export function BackgroundControls() {
   const { image, settings, setImage, setSettings } = useBackground();
@@ -61,6 +60,7 @@ export function BackgroundControls() {
   }
 
   return (
+    // The whole card takes a dropped picture, as the button does.
     <FileUpload
       value={[]}
       accept={BACKGROUND_FILE_TYPES.join(",")}
@@ -72,42 +72,37 @@ export function BackgroundControls() {
       }}
       // The kit refuses a wrong type or an oversized file before it is read; same words.
       onFileReject={() => setError(words.fileError)}
-      className="flex flex-col gap-4"
     >
-      <SettingRow
-        inline
-        label={words.title}
-        info={words.info}
-        description={words.formats}
-        error={error ?? undefined}
-      >
+      <SettingsCard footnote={sentences(words.info, words.formats)}>
+        <SettingsRow anchor="background" label={words.title} error={error ?? undefined}>
+          {image !== null && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => commit(() => setImage(null))}
+            >
+              {words.remove}
+            </Button>
+          )}
+          <FileUploadTrigger render={<Button size="sm" variant="outline" />}>
+            {busy && <Spinner />}
+            {busy ? words.loading : image === null ? words.choose : words.replace}
+          </FileUploadTrigger>
+        </SettingsRow>
         {image !== null && (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={busy}
-            onClick={() => commit(() => setImage(null))}
-          >
-            {words.remove}
-          </Button>
+          <SettingsBlock>
+            <div
+              role="img"
+              aria-label={words.preview}
+              className="relative h-28 overflow-hidden rounded-lg border bg-background"
+            >
+              <div className="absolute inset-0" style={backgroundStyle(image, settings)} />
+            </div>
+          </SettingsBlock>
         )}
-        <FileUploadTrigger render={<Button size="sm" variant="outline" />}>
-          {busy && <Spinner />}
-          {busy ? words.loading : image === null ? words.choose : words.replace}
-        </FileUploadTrigger>
-      </SettingRow>
-      {image !== null && (
-        <div
-          role="img"
-          aria-label={words.preview}
-          className="relative h-28 overflow-hidden rounded-lg border bg-background"
-        >
-          <div className="absolute inset-0" style={backgroundStyle(image, settings)} />
-        </div>
-      )}
-      {image !== null && (
-        <FieldGroup className="background-settings-details gap-4 border-s ps-4">
-          <SettingRow label={words.transparency} labelId="background-transparency">
+        {image !== null && (
+          <SettingsRow label={words.transparency} labelId="background-transparency">
             <div className="flex w-56 max-w-full min-w-0 items-center gap-3">
               <Slider
                 className="min-w-0 flex-1"
@@ -125,38 +120,34 @@ export function BackgroundControls() {
                   }
                 }}
               />
-              <span className="w-10 shrink-0 text-end text-sm text-muted-foreground tabular-nums">
+              <span className="w-10 shrink-0 text-end text-sm tabular-nums">
                 {settings.transparency}%
               </span>
             </div>
-          </SettingRow>
-          <SettingRow label={words.mode} htmlFor="background-mode">
-            <ChoiceSelect
-              id="background-mode"
-              aria-label={words.mode}
-              className="w-56 max-w-full"
-              value={settings.mode}
-              disabled={busy}
-              options={BACKGROUND_MODES.map((value) => ({ value, label: words.modes[value] }))}
-              onChange={(mode) => commit(() => setSettings({ ...settings, mode }))}
-            />
-          </SettingRow>
-          <SettingRow label={words.position} htmlFor="background-position">
-            <ChoiceSelect
-              id="background-position"
-              aria-label={words.position}
-              className="w-56 max-w-full"
-              value={settings.position}
-              disabled={busy}
-              options={BACKGROUND_POSITIONS.map((value) => ({
-                value,
-                label: words.positions[value],
-              }))}
-              onChange={(position) => commit(() => setSettings({ ...settings, position }))}
-            />
-          </SettingRow>
-        </FieldGroup>
-      )}
+          </SettingsRow>
+        )}
+        {image !== null && (
+          <SettingsSelectRow
+            label={words.mode}
+            value={settings.mode}
+            disabled={busy}
+            options={BACKGROUND_MODES.map((value) => ({ value, label: words.modes[value] }))}
+            onChange={(mode) => commit(() => setSettings({ ...settings, mode }))}
+          />
+        )}
+        {image !== null && (
+          <SettingsSelectRow
+            label={words.position}
+            value={settings.position}
+            disabled={busy}
+            options={BACKGROUND_POSITIONS.map((value) => ({
+              value,
+              label: words.positions[value],
+            }))}
+            onChange={(position) => commit(() => setSettings({ ...settings, position }))}
+          />
+        )}
+      </SettingsCard>
     </FileUpload>
   );
 }

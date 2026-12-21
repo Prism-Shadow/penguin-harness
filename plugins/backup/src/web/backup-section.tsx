@@ -17,13 +17,16 @@ import { useState, type ReactNode } from "react";
 import { useStore } from "zustand/react";
 import {
   Button,
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldGroup,
-  FieldTitle,
   FileUpload,
   FileUploadTrigger,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupFootnote,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
 } from "@prismshadow/penguin-kit";
 import {
   formatBytes,
@@ -54,21 +57,25 @@ export function BackupSection({ openPage }: SettingsPageProps) {
 
   return (
     <>
-      <FieldGroup>
-        {ROWS.map((scope) => (
-          <BackupRow
-            key={scope}
-            scope={scope}
-            download={started[scope] ?? null}
-            restoring={busy}
-            onPick={(file) => void store.getState().open(scope, file)}
-          >
-            {state.results[scope] !== undefined && (
-              <ResultLine line={state.results[scope]} openPage={openPage} />
-            )}
-          </BackupRow>
-        ))}
-      </FieldGroup>
+      {/* One inset card, a row per part; what a backup holds and leaves out is its footnote. */}
+      <InsetGroup>
+        <InsetGroupContent>
+          {ROWS.map((scope) => (
+            <BackupRow
+              key={scope}
+              scope={scope}
+              download={started[scope] ?? null}
+              restoring={busy}
+              onPick={(file) => void store.getState().open(scope, file)}
+            >
+              {state.results[scope] !== undefined && (
+                <ResultLine line={state.results[scope]} openPage={openPage} />
+              )}
+            </BackupRow>
+          ))}
+        </InsetGroupContent>
+        <InsetGroupFootnote>{S.backup.info}</InsetGroupFootnote>
+      </InsetGroup>
       {state.run !== null && <RestoreDialog store={store} />}
     </>
   );
@@ -94,24 +101,20 @@ function BackupRow({
   return (
     // The row as the Settings pages draw a setting: its title and line at the start, its two
     // buttons at the end edge (under them on a narrow page), and its lines under the title.
-    <Field
-      data-backup-row={scope}
-      orientation="responsive"
-      className="gap-x-4 @md/field-group:flex-wrap @md/field-group:gap-y-2"
-    >
-      <FieldContent className="min-w-32">
-        <FieldTitle>{S.backup.rows[scope].title}</FieldTitle>
-        <FieldDescription>{S.backup.rows[scope].hint}</FieldDescription>
+    <Item data-backup-row={scope} data-settings-anchor={`backup-${scope}`} size="sm">
+      <ItemContent>
+        <ItemTitle className="font-normal">{S.backup.rows[scope].title}</ItemTitle>
+        <ItemDescription>{S.backup.rows[scope].hint}</ItemDescription>
         {download !== null && view !== null && <BackupLine id={download} view={view} />}
         {children}
-      </FieldContent>
-      <div className="flex max-w-full min-w-0 flex-wrap items-center justify-start gap-2 self-start @md/field-group:ms-auto @md/field-group:justify-end">
-        <Button variant="outline" disabled={packing} onClick={() => void backUp(scope)}>
+      </ItemContent>
+      <ItemActions>
+        <Button size="sm" variant="outline" disabled={packing} onClick={() => void backUp(scope)}>
           {S.backup.backUp}
         </Button>
         <RestorePicker disabled={restoring} onPick={onPick} />
-      </div>
-    </Field>
+      </ItemActions>
+    </Item>
   );
 }
 
@@ -181,7 +184,7 @@ function RestorePicker({ disabled, onPick }: { disabled: boolean; onPick: (file:
         if (file !== undefined) onPick(file);
       }}
     >
-      <FileUploadTrigger render={<Button variant="outline" />}>
+      <FileUploadTrigger render={<Button size="sm" variant="outline" />}>
         {S.backup.restore}
       </FileUploadTrigger>
     </FileUpload>

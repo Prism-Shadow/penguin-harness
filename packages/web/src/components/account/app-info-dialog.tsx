@@ -76,6 +76,7 @@ import {
   downloadUpdate,
   installUpdate,
   retryDesktopLink,
+  useAboutOpen,
   useUpdateFlow,
   useUpdateFlowOwner,
 } from "../../lib/use-update-flow";
@@ -89,6 +90,17 @@ import { toldNode } from "../../lib/failure";
 const HOMEPAGE_URL = "https://penguin.ooo/";
 const REPOSITORY_URL = "https://github.com/Prism-Shadow/penguin-harness";
 const RELEASES_URL = "https://github.com/Prism-Shadow/penguin-harness/releases";
+
+/**
+ * Settings › About: what the App info dialog held — the app and its version, the update flow,
+ * the release notes and the credits — as the page's body. While it is on screen the update
+ * outcomes render here rather than toasting.
+ */
+export function AppInfoPanel() {
+  useAboutOpen();
+  const { mode, flow, currentVersion } = useUpdateFlow();
+  return <AppInfoContent mode={mode} flow={flow} currentVersion={currentVersion} section="top" />;
+}
 
 export function AppInfoDialog() {
   useUpdateFlowOwner();
@@ -190,8 +202,14 @@ export function AppInfoBody(props: AppInfoBodyProps) {
   const { mode, flow, currentVersion } = props;
   return (
     <div className="flex flex-col gap-6">
-      <Identity currentVersion={currentVersion} buildDate={props.buildDate} locale={props.locale} />
-      <Section>
+      <div data-settings-anchor="version">
+        <Identity
+          currentVersion={currentVersion}
+          buildDate={props.buildDate}
+          locale={props.locale}
+        />
+      </div>
+      <Section data-settings-anchor="updates">
         <SectionHeader>
           <SectionTitle render={<h3 />}>{S.update.title}</SectionTitle>
         </SectionHeader>
@@ -200,7 +218,7 @@ export function AppInfoBody(props: AppInfoBodyProps) {
           <p className="mt-2 text-xs text-muted-foreground">{S.update.unresponsiveHint}</p>
         </SectionContent>
       </Section>
-      <div ref={props.notesRef} className="scroll-mt-4">
+      <div ref={props.notesRef} data-settings-anchor="release-notes" className="scroll-mt-4">
         <ReleaseNotesList
           currentVersion={currentVersion}
           locale={props.locale}
@@ -516,7 +534,7 @@ function Credits({
   panelId: string;
 }) {
   return (
-    <Section>
+    <Section data-settings-anchor="licenses">
       <SectionHeader>
         <SectionTitle render={<h3 />}>{S.appInfo.credits}</SectionTitle>
       </SectionHeader>

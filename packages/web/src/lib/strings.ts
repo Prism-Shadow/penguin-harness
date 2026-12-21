@@ -569,6 +569,7 @@ export const zh = {
       "terminal.new": "新建终端",
       "terminal.close": "关闭当前终端",
       "editor.save": "保存",
+      "settings.open": "打开设置",
     },
     groups: {
       general: "通用",
@@ -596,7 +597,8 @@ export const zh = {
     browserReserved: "浏览器保留了这个组合，只在桌面应用里生效",
     browserCommon: "浏览器本身也用这个组合，在浏览器里会取代它的那个功能",
     /** Said once above the list, beside the mark the rows it applies to carry. */
-    browserCommonLegend: "带这个标记的组合浏览器自己也在用：在浏览器标签页里按下，执行的是这里的命令。",
+    browserCommonLegend:
+      "带这个标记的组合浏览器自己也在用：在浏览器标签页里按下，执行的是这里的命令。",
     desktopMenuReserved: "会覆盖桌面应用菜单里使用同一组合的快捷键",
     saveFailed: "快捷键未能保存到账号",
   },
@@ -775,6 +777,118 @@ export const zh = {
     loadFailed: "Trace 加载失败",
   },
 
+  /** Settings as a route (`/settings/<category>`): its sidebar, its pages' heroes, its search. */
+  settingsPage: {
+    /** The sidebar's name, and the page title while no category is chosen (a phone). */
+    title: "设置",
+    nav: "设置分类",
+    /** Leaves Settings for the page it was opened from. */
+    exit: "返回",
+    exitHint: "返回（Esc）",
+    back: "后退",
+    forward: "前进",
+    /** The account row's second line. */
+    account: "账户",
+    searchPlaceholder: "搜索",
+    searchLabel: "搜索设置",
+    searchResults: "搜索结果",
+    noResults: (q: string): string => `没有找到“${q}”`,
+    /** A result that opens a screen of its own, outside Settings. */
+    opensElsewhere: "在其页面中打开",
+    /** A mixed card's caption: who its settings apply to. */
+    scopeYou: "只对你",
+    scopeServer: "对本服务端的所有用户",
+    scopeDevice: "只对这台设备",
+    /** This device: the `penguin` command. */
+    cli: "命令行工具",
+    /** About: the update flow's card. */
+    updates: "软件更新",
+    /** Account: the row beside Sign out. */
+    signedInAs: (name: string): string => `已登录：${name}`,
+    /** Conversations: the Trace import's file row. */
+    traceFile: "Trace 文件",
+    /** Notifications: what this device lets the app do. */
+    permission: "系统权限",
+    permissionGranted: "已允许",
+    permissionDenied: "已拒绝",
+    permissionDefault: "未询问",
+    permissionUnsupported: "不支持",
+    permissionFootnote: "权限属于这台设备上的浏览器或桌面应用，每台设备各自询问一次。",
+    /** General: the chat card's caption. */
+    chatCard: "对话",
+    /** This device: what the tray icon's own menu holds, which this page cannot set. */
+    closeToTrayNote: "关窗后是否继续在托盘中运行，在托盘图标的菜单里切换。",
+    desktopCard: "桌面应用",
+    /** Developer: where each Agent's own API is switched. */
+    agentApiPerAgent: "每个 Agent 的 API 在该 Agent 设置的「API」中单独开启。",
+    /** Agent sandbox: the card of backend pages. */
+    sandboxBackends: "沙箱后端",
+    /** Users & organization: where each person turns company mode on for themselves. */
+    companyPersonalNote: "开放后，每个人在「通用」里决定自己的侧栏是否出现公司模式。",
+    categories: {
+      account: {
+        title: "账户",
+        description: "头像、昵称和登录密码，跟随账号同步到所有设备。",
+      },
+      usage: {
+        title: "用量与费用",
+        description: "价格用哪种币种显示，以及去哪里看用了多少。",
+      },
+      conversations: {
+        title: "对话与存储",
+        description: "不在侧栏的对话、它们在服务端占的空间，以及导入 Trace。",
+      },
+      general: {
+        title: "通用",
+        description: "界面语言、对话的显示方式，以及侧栏是否出现公司模式。",
+      },
+      appearance: {
+        title: "外观",
+        description: "主题、明暗、背景和文字，只改变界面的样子。",
+      },
+      notifications: {
+        title: "通知",
+        description: "任务完成时是否提醒你，以及这台设备是否允许弹出通知。",
+      },
+      keyboard: {
+        title: "快捷键",
+        description: "每个命令的快捷键，跟随账号在所有设备上生效。",
+      },
+      device: {
+        title: "本机",
+        description: "只对这台电脑上的桌面应用生效，不随账号同步。",
+      },
+      users: {
+        title: "用户与组织",
+        description: "这台服务端上的账号，以及是否为所有人开放公司模式。",
+      },
+      sandbox: {
+        title: "Agent 运行沙箱",
+        description: "Agent 运行命令时能读写哪些文件、访问哪些网络。",
+      },
+      network: {
+        title: "网络与限制",
+        description: "代理、上传大小，以及每人可开的终端和浏览器页数。",
+      },
+      backup: {
+        title: "备份与迁移",
+        description: "把这台服务端的数据备份成文件，或从文件恢复。",
+      },
+      plugins: {
+        title: "插件",
+        description: "插件从哪里安装、等待批准的模块请求，以及每个插件的设置。",
+      },
+      developer: {
+        title: "开发者",
+        description: "是否允许通过 API 调用 Agent。",
+      },
+      about: {
+        title: "关于",
+        description: "版本、软件更新与版权信息。",
+      },
+    },
+  },
+
   settings: {
     language: "语言",
     /** Sidebar user-menu row opening the Settings dialog, and that dialog's title. */
@@ -854,8 +968,7 @@ export const zh = {
     pluginsTitle: "插件源",
     /** The Plugins group's second page (admin, server-global): the sandbox Agents run in. */
     sandboxTitle: "Agent 运行沙箱",
-    sandboxInfo:
-      "对之后新建的会话生效，已有会话保留创建时的沙箱。",
+    sandboxInfo: "对之后新建的会话生效，已有会话保留创建时的沙箱。",
     /** An enum option this machine cannot honour, listed greyed out. */
     pluginOptionUnavailable: (title: string, reason: string) => `${title}（不支持：${reason}）`,
     /** A switch one of whose positions this machine cannot honour, under the switch. */
@@ -863,8 +976,7 @@ export const zh = {
       `本机不支持${position}：${reason}`,
     pluginPositionOn: "开启",
     pluginPositionOff: "关闭",
-    pluginsInfo:
-      "与插件本身一样是服务端全局的，保存即生效，无需重启。",
+    pluginsInfo: "与插件本身一样是服务端全局的，保存即生效，无需重启。",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */
@@ -912,8 +1024,7 @@ export const zh = {
      */
     moduleRequests: {
       title: "模块请求",
-      info:
-        "成员为本服务端未运行的插件服务端模块提交的请求。启用会重新装载服务端插件，正在运行的 Agent 不受影响。",
+      info: "成员为本服务端未运行的插件服务端模块提交的请求。启用会重新装载服务端插件，正在运行的 Agent 不受影响。",
       empty: "没有等待处理的请求。",
       /** The rail row's accessible name while requests wait: its name and the count beside it. */
       waitingCount: (n: number) => `模块请求，${n} 个待处理`,
@@ -1132,11 +1243,9 @@ export const zh = {
     fontFollowTheme: "随主题",
     fontSystem: "系统字体",
     accent: "强调色",
-    accentInfo:
-      "每个主题有自己的一组强调色；换主题后，新主题没有的颜色暂时按「随主题」显示。",
+    accentInfo: "每个主题有自己的一组强调色；换主题后，新主题没有的颜色暂时按「随主题」显示。",
     launcher: "快捷方式悬浮球",
-    launcherInfo:
-      "对话右缘的圆形按钮，提供各面板和终端的快捷入口。",
+    launcherInfo: "对话右缘的圆形按钮，提供各面板和终端的快捷入口。",
     toolAliases: "工具短名",
     activityDisplayMode: "思考显示方式",
     activityDisplayModeInfo:
@@ -1165,7 +1274,7 @@ export const zh = {
     companyModeTitle: "公司模式",
     companyModePersonal: "公司模式",
     companyModePersonalInfo:
-      "关闭只隐藏本人的模式切换，组织照常运转；管理员的总开关在「服务端」分组。",
+      "只决定你的侧栏是否出现公司模式；关闭后组织照常运转。管理员在「用户与组织」中为整个服务端开放公司模式。",
     companyModeServer: "启用公司模式",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "关闭公司模式",
@@ -2239,14 +2348,12 @@ export const zh = {
     createPlugins: "插件",
     createPluginsPlaceholder: "未选择插件",
     createPluginsPicked: (n: number): string => `已选 ${n} 个插件`,
-    createPluginsHint:
-      "随 Agent 一起安装；之后可在它的「插件」页增删",
+    createPluginsHint: "随 Agent 一起安装；之后可在它的「插件」页增删",
     createPluginsEmpty: "插件库暂无可安装的插件",
     /** Where the new Agent is created (shown once a machine is connected), and its "?". */
     createLocation: "位置",
     createLocationHere: "本机",
-    createLocationInfo:
-      "建在机器上的 Agent 归那台机器所有：插件、设置和对话都在那台机器上。",
+    createLocationInfo: "建在机器上的 Agent 归那台机器所有：插件、设置和对话都在那台机器上。",
     /** The confirmation a picked plugin's stdio MCP server asks for before the Agent is created: the question; the commands follow it. */
     createStdioQuestion: (agent: string): string => `创建 ${agent}？`,
     /** The directory-skills picker's trigger (the field's own label is createDirSkills). */
@@ -2268,8 +2375,7 @@ export const zh = {
      * other agent touched, the id reported at the end.
      */
     aiCreateTitle: "用 AI 创建 Agent",
-    aiCreateIntro:
-      "描述这个 Agent 要做什么、面向谁、产出什么。",
+    aiCreateIntro: "描述这个 Agent 要做什么、面向谁、产出什么。",
     aiCreatePlaceholder: "例如：创建一个把会议录音整理成待办清单的 Agent…",
     aiExamples: [
       {
@@ -2401,15 +2507,13 @@ export const zh = {
     maxRoundsInvalid: "必须是 ≥ 0 的整数",
     compactionReminder: "每轮提醒",
     compactionReminderInfo: "生成摘要期间，每个工具轮之后附在工具输出后面发给模型的一行。",
-    compactionReminderHint:
-      "留空则不发提醒",
+    compactionReminderHint: "留空则不发提醒",
     insertPlaceholderHere: "插入到光标处",
     placeholderChips: "占位符",
     compactionHandoffNote: "交接说明",
     compactionHandoffNoteInfo:
       "取不到摘要时，下一个上下文以这段说明开头：harness 从 Trace 文件填入占位符，不再请求模型。",
-    compactionHandoffNoteHint:
-      "留空则只留引述的内容",
+    compactionHandoffNoteHint: "留空则只留引述的内容",
     numberInvalid: "必须是 > 0 的整数或 -1",
     numberCannotClear: "已保存的值不能清空：请填写数值，或点「重置」还原",
     toolFieldInvalid: (name: string, field: string) => `${name}: ${field} 必须是 > 0 的整数或 -1`,
@@ -2463,8 +2567,7 @@ export const zh = {
       "该 Server 的全部工具一律视为只读，无论其自身声明。审批模式为「只读」时自动放行。",
     mcpPermissionReadWriteDescription:
       "该 Server 的全部工具一律视为读写，无论其自身声明。审批模式为「只读」时需人工确认。",
-    mcpPermissionHint:
-      "只有「只读」审批模式会读这个等级；它不限制 Server 本身能做什么。",
+    mcpPermissionHint: "只有「只读」审批模式会读这个等级；它不限制 Server 本身能做什么。",
     mcpPermissionDocs: "审批模式如何使用它",
     mcpConnectTimeout: "连接超时（毫秒）",
     mcpBudgetsHint:
@@ -4456,14 +4559,10 @@ export const zh = {
     },
     /** Each sub-page's fold: what it holds and what its actions do. */
     desc: {
-      plugins:
-        "安装插件会加入它的技能、钩子、MCP Server 和工作台；卸载会一并移除。",
-      skills:
-        "包括插件带来的技能和你自己的技能。卸载会删除技能目录。",
-      hooks:
-        "Harness 在钩子点运行的脚本，例如每个任务结束后。卸载会删除整个钩子包。",
-      workbenches:
-        "关闭工作台会保留它的数据。「展示到应用中心」把它作为应用放到应用中心。",
+      plugins: "安装插件会加入它的技能、钩子、MCP Server 和工作台；卸载会一并移除。",
+      skills: "包括插件带来的技能和你自己的技能。卸载会删除技能目录。",
+      hooks: "Harness 在钩子点运行的脚本，例如每个任务结束后。卸载会删除整个钩子包。",
+      workbenches: "关闭工作台会保留它的数据。「展示到应用中心」把它作为应用放到应用中心。",
     },
     /** The fold's second paragraph for a member: what only the owner can do on that sub-page. */
     readOnly: {
@@ -6710,8 +6809,7 @@ export const zh = {
     zoomReset: "显示整轮",
     zoomOut: "缩小",
     zoomIn: "放大",
-    linkHint:
-      "在时间轴上拖选可放大，点击时间线段跳到对应消息。",
+    linkHint: "在时间轴上拖选可放大，点击时间线段跳到对应消息。",
     /** The Trace file picker's panel: its title, and how many files it lists. */
     filesTitle: "Trace 文件",
     fileCount: (n: number) => `${n} 个文件`,
@@ -7403,7 +7501,8 @@ export const zh = {
       orgBudget: "组织预算（CEO）",
       kpiEmployees: "员工",
       budgetsSet: (n: number): string => `${n} 人设了预算`,
-      thresholds: (warn: string, pause: string): string => cjk`达到 ${warn} 告警，达到 ${pause} 暂停`,
+      thresholds: (warn: string, pause: string): string =>
+        cjk`达到 ${warn} 告警，达到 ${pause} 暂停`,
       kpiAlerts: "告警与暂停",
       alertsSummary: (warned: number, paused: number): string => `${warned} 告警 · ${paused} 暂停`,
       /** Column header explanations, and the tree's root mark. */
@@ -7487,10 +7586,8 @@ export const zh = {
       notMemberNotice: "你还不是这个频道的成员。加入后才能发言。",
       channelLoadFailed: "频道加载失败",
       /** The "?" beside the channel name, in its two kinds. */
-      allHandsInfo:
-        "组织里的每个人都在这里，不能退出，也不能归档。",
-      channelInfo:
-        "受邀频道：员工由成员邀请加入；人可以自行加入并阅读任何频道。",
+      allHandsInfo: "组织里的每个人都在这里，不能退出，也不能归档。",
+      channelInfo: "受邀频道：员工由成员邀请加入；人可以自行加入并阅读任何频道。",
       /** Why the all-hands channel's menu has no archive row; what that channel IS stays in the "?" above. */
       allHandsNoArchive: "全员频道不可归档",
       /** The new-channel dialog. */

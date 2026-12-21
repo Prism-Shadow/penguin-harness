@@ -38,6 +38,8 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "react-router";
+import { ChevronRightIcon } from "lucide-react";
 import { hasEscLayers } from "@prismshadow/penguin-ui";
 import { hasNativeResizeObserver } from "@prismshadow/penguin-web/internal";
 import { fadeIn, fadeOut, observeFillFade, warmSwapTokens } from "./lib/swap-fade";
@@ -62,6 +64,17 @@ import {
   FoldContent,
   FoldTrigger,
   InfoPopover,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupFooter,
+  InsetGroupFootnote,
+  InsetGroupLabel,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
   Section,
   SectionAction,
   SectionContent,
@@ -83,14 +96,19 @@ import type { KubaiIconComponent } from "kubai-icons-react";
 import {
   AppWindowIcon,
   ArchiveIcon,
+  BellIcon,
   BuildingIcon,
   CloudUploadIcon,
   CodeIcon,
   CpuIcon,
+  DatabaseIcon,
+  GaugeIcon,
   GlobeIcon,
   HandIcon,
   HardDriveIcon,
+  InfoIcon,
   KeyboardIcon,
+  LaptopIcon,
   PaletteIcon,
   PlugIcon,
   PuzzleIcon,
@@ -136,6 +154,16 @@ const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
   moduleRequests: { icon: HandIcon, color: "#F97316" },
   sandbox: { icon: ShieldIcon, color: "#22C55E" },
   users: { icon: UsersIcon, color: "#8B5CF6" },
+  // Settings categories (the route's sidebar) not named above
+  usage: { icon: GaugeIcon, color: "#0EA5E9" },
+  conversations: { icon: ArchiveIcon, color: "#F97316" },
+  notifications: { icon: BellIcon, color: "#EF4444" },
+  keyboard: { icon: KeyboardIcon, color: "#6366F1" },
+  device: { icon: LaptopIcon, color: "#64748B" },
+  network: { icon: GlobeIcon, color: "#14B8A6" },
+  backup: { icon: DatabaseIcon, color: "#3B82F6" },
+  developer: { icon: CodeIcon, color: "#06B6D4" },
+  about: { icon: InfoIcon, color: "#64748B" },
   // Registry names a contributed page may carry
   hardDrive: { icon: HardDriveIcon, color: "#64748B" },
   globe: { icon: GlobeIcon, color: "#14B8A6" },
@@ -160,12 +188,30 @@ export function pageIcon(name: string | undefined): PageIcon {
 }
 
 /** A rail icon: the page's drawing in its accent, at the nav row's 16px. */
-export function PageIconMark({ name, box = 16 }: { name: string | undefined; box?: number }) {
-  const { icon: Icon, color } = pageIcon(name);
+export function PageIconMark({
+  name,
+  box = 16,
+  ink = false,
+}: {
+  name: string | undefined;
+  box?: number;
+  /** Drawn in the text's colour instead of its accent: on a filled pill. */
+  ink?: boolean;
+}) {
+  const { icon: Icon, color: accent } = pageIcon(name);
+  const color = ink ? undefined : accent;
   const style: CSSProperties = { width: box, height: box, flexShrink: 0 };
   // No Kubai hover motion (ML6): its tween runs outside the kit's motion tokens. The row's own
   // fill fades on effects.fast instead.
-  return <Icon aria-hidden size={box} color={color} style={style} trigger="none" />;
+  return (
+    <Icon
+      aria-hidden
+      size={box}
+      {...(color !== undefined ? { color } : {})}
+      style={style}
+      trigger="none"
+    />
+  );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1025,6 +1071,7 @@ export function ChoiceSelect<T extends string>({
   onChange,
   "aria-label": ariaLabel,
   size = "default",
+  variant = "default",
   disabled,
   className,
   id,
@@ -1034,6 +1081,8 @@ export function ChoiceSelect<T extends string>({
   onChange: (next: T) => void;
   "aria-label": string;
   size?: "sm" | "default";
+  /** `plain`: a settings row's compact trigger (no edge, ⌃⌄ at the end). */
+  variant?: "default" | "plain";
   disabled?: boolean;
   className?: string;
   id?: string;
@@ -1050,6 +1099,7 @@ export function ChoiceSelect<T extends string>({
     >
       <SelectTrigger
         size={size}
+        variant={variant}
         aria-label={ariaLabel}
         className={cn("min-w-0", className)}
         {...(id !== undefined ? { id } : {})}
@@ -1104,4 +1154,312 @@ export function IconAction({
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The Settings route's inset lists (the kit's InsetGroup, macOS System Settings style): a card per
+// group of settings with a row per setting, its name at the start and its control at the end, and
+// what the settings mean as the card's footnote. A row or a card named by `anchor` is where a
+// search result or an old page key lands (`/settings/<category>#<anchor>`): it scrolls into view
+// and is lit for a moment (settings-anchor.ts).
+
+/** What a landed-on row or card draws while it is lit: the focus ring's colour, inset. */
+const LIT = "data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset";
+
+/**
+ * One card of settings: an optional caption over it (a mixed page's scope: "Only you" / "Everyone on
+ * this server"), the rows, an optional footer (a typed form's Reset and Save, `SettingsFormFooter`)
+ * and the footnote under it.
+ */
+export function SettingsCard({
+  anchor,
+  label,
+  footnote,
+  footer,
+  className,
+  children,
+}: {
+  anchor?: string;
+  label?: ReactNode;
+  footnote?: ReactNode;
+  footer?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false;
+  return (
+    <InsetGroup className={cn("scroll-mt-6", className)}>
+      {shown(label) && <InsetGroupLabel>{label}</InsetGroupLabel>}
+      <InsetGroupContent data-settings-anchor={anchor} className={LIT}>
+        {children}
+        {footer}
+      </InsetGroupContent>
+      {shown(footnote) && <InsetGroupFootnote>{footnote}</InsetGroupFootnote>}
+    </InsetGroup>
+  );
+}
+
+/**
+ * One setting in a card: its name (pointing at the control by `labelFor`, or naming a group by
+ * `labelId`), a status line when it has one, an error, and the control at the end edge.
+ */
+export function SettingsRow({
+  label,
+  labelFor,
+  labelId,
+  description,
+  error,
+  anchor,
+  disabled,
+  media,
+  className,
+  children,
+}: {
+  label: ReactNode;
+  labelFor?: string;
+  labelId?: string;
+  /** A line under the name for the setting's state or a caution; what it means goes in the footnote. */
+  description?: ReactNode;
+  error?: ReactNode;
+  anchor?: string;
+  disabled?: boolean | undefined;
+  media?: ReactNode;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false;
+  const name =
+    labelFor !== undefined ? (
+      <label htmlFor={labelFor} className="min-w-0 text-pretty">
+        {label}
+      </label>
+    ) : (
+      <span {...(labelId !== undefined ? { id: labelId } : {})} className="min-w-0 text-pretty">
+        {label}
+      </span>
+    );
+  return (
+    <Item
+      size="sm"
+      data-settings-anchor={anchor}
+      data-disabled={disabled || undefined}
+      className={cn(
+        "scroll-mt-6",
+        LIT,
+        disabled && "*:data-[slot=item-content]:opacity-50",
+        className,
+      )}
+    >
+      {shown(media) && <ItemMedia>{media}</ItemMedia>}
+      <ItemContent>
+        <ItemTitle className="font-normal">{name}</ItemTitle>
+        {shown(description) && <ItemDescription>{description}</ItemDescription>}
+        {shown(error) && (
+          <p role="alert" className="text-xs text-destructive break-keep">
+            {error}
+          </p>
+        )}
+      </ItemContent>
+      {children !== undefined && children !== null && <ItemActions>{children}</ItemActions>}
+    </Item>
+  );
+}
+
+/** An on/off setting: the row and its Switch, which commits when flipped. */
+export function SettingsSwitchRow({
+  id,
+  label,
+  description,
+  checked,
+  onChange,
+  disabled,
+  anchor,
+}: {
+  id?: string;
+  label: string;
+  /** The switch's current condition (why it is held, what it uses now), never what it means. */
+  description?: ReactNode;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+  anchor?: string;
+}) {
+  const fallbackId = useId();
+  const switchId = id ?? fallbackId;
+  return (
+    <SettingsRow
+      label={label}
+      labelFor={switchId}
+      description={description}
+      disabled={disabled}
+      {...(anchor !== undefined ? { anchor } : {})}
+    >
+      <Switch
+        id={switchId}
+        checked={checked}
+        onCheckedChange={(next) => onChange(next)}
+        disabled={disabled}
+        aria-label={label}
+      />
+    </SettingsRow>
+  );
+}
+
+/** A choice among labelled options: the row and a plain Select (⌃⌄), which commits on choice. */
+export function SettingsSelectRow<T extends string>({
+  id: givenId,
+  label,
+  value,
+  options,
+  onChange,
+  disabled,
+  description,
+  error,
+  anchor,
+}: {
+  label: string;
+  value: T;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  onChange: (next: T) => void;
+  disabled?: boolean;
+  description?: ReactNode;
+  error?: ReactNode;
+  anchor?: string;
+  /** The select's id, which the label points at; generated when omitted. */
+  id?: string;
+}) {
+  const fallbackId = useId();
+  const id = givenId ?? fallbackId;
+  return (
+    <SettingsRow
+      label={label}
+      labelFor={id}
+      description={description}
+      error={error}
+      disabled={disabled}
+      {...(anchor !== undefined ? { anchor } : {})}
+    >
+      <ChoiceSelect
+        id={id}
+        variant="plain"
+        aria-label={label}
+        value={value}
+        options={options}
+        onChange={onChange}
+        {...(disabled !== undefined ? { disabled } : {})}
+      />
+    </SettingsRow>
+  );
+}
+
+/** A row that opens a sub-page or another screen (`to`, an address in the app); its value or count sits before the chevron. */
+export function SettingsLinkRow({
+  label,
+  to,
+  value,
+  media,
+  description,
+  anchor,
+  ariaLabel,
+}: {
+  label: ReactNode;
+  to: string;
+  value?: ReactNode;
+  media?: ReactNode;
+  description?: ReactNode;
+  anchor?: string;
+  ariaLabel?: string;
+}) {
+  const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false;
+  const render = <Link to={to} {...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {})} />;
+  return (
+    <Item
+      size="sm"
+      render={render}
+      data-settings-anchor={anchor}
+      className={cn("scroll-mt-6 text-start", LIT)}
+    >
+      {shown(media) && <ItemMedia>{media}</ItemMedia>}
+      <ItemContent>
+        <ItemTitle className="font-normal">
+          <span className="min-w-0 text-pretty">{label}</span>
+        </ItemTitle>
+        {shown(description) && <ItemDescription>{description}</ItemDescription>}
+      </ItemContent>
+      <ItemActions>
+        {value}
+        <ChevronRightIcon aria-hidden className="text-muted-foreground" />
+      </ItemActions>
+    </Item>
+  );
+}
+
+/** A row holding a whole control of its own (a list, a table, a picker) across the card's width. */
+export function SettingsBlock({
+  anchor,
+  className,
+  children,
+}: {
+  anchor?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div data-settings-anchor={anchor} className={cn("scroll-mt-6 px-4 py-3", LIT, className)}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A typed form's Reset and Save, the card's last row: it unfolds while the form has unsaved edits
+ * (or its save is in flight) and folds away once they are saved or reset.
+ */
+export function SettingsFormFooter({
+  dirty,
+  busy = false,
+  onReset,
+  onSave,
+  saveLabel,
+  resetLabel,
+  extra,
+  open = false,
+}: {
+  dirty: boolean;
+  busy?: boolean;
+  onReset: () => void;
+  onSave: () => void;
+  saveLabel: string;
+  resetLabel: string;
+  /** Another action of the form (restore defaults), drawn before Reset. */
+  extra?: ReactNode;
+  /** Keeps the row open when clean too: while `extra` has something to do. */
+  open?: boolean;
+}) {
+  return (
+    <InsetGroupFooter open={open || dirty || busy}>
+      {extra}
+      <Button size="sm" variant="ghost" disabled={!dirty || busy} onClick={onReset}>
+        {resetLabel}
+      </Button>
+      <Button size="sm" disabled={!dirty || busy} onClick={onSave}>
+        {busy && <Spinner />}
+        {saveLabel}
+      </Button>
+    </InsetGroupFooter>
+  );
+}
+
+/**
+ * Footnote sentences joined into one paragraph: a space after a Latin sentence, none after a
+ * Chinese full-width one.
+ */
+export function sentences(...parts: ReadonlyArray<string | undefined | false>): string {
+  return parts
+    .filter((p): p is string => typeof p === "string" && p !== "")
+    .reduce(
+      (text, part) =>
+        text === "" ? part : /[　-〿＀-￯]$/.test(text) ? text + part : `${text} ${part}`,
+      "",
+    );
 }

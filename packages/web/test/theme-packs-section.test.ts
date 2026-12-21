@@ -24,7 +24,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { MeResponse, ThemePackDto } from "@prismshadow/penguin-server/api";
 import { BUILTIN_PACKS, builtinPack, toastStore, type ThemeId } from "@prismshadow/penguin-ui";
 import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-ui/boot";
-import { AppearanceSection } from "@prismshadow/penguin-library-setting/web/appearance-section";
+import { AppearancePage as AppearanceSection } from "@prismshadow/penguin-library-setting/web/appearance-page";
 import { ThemePacksSection } from "@prismshadow/penguin-library-setting/web/theme-packs-section";
 import { publishUserEvent } from "../src/lib/amsp/user-events";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -323,7 +323,7 @@ describe("the theme-pack group on the Appearance page", () => {
   it("keeps the rows as they are while the list is read again, and a page opened meanwhile joins the read", async () => {
     const s = await openPage();
     const reads = listReads(s);
-    const rows = watchText("section");
+    const rows = watchText('[data-slot="inset-group"]');
     s.hold();
     await run(() => publishUserEvent({ type: "themes_changed" }));
     expect(listReads(s)).toBe(reads + 1);

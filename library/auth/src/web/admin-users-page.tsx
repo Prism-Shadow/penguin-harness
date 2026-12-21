@@ -17,6 +17,9 @@ import { EllipsisIcon } from "lucide-react";
 import {
   Alert,
   AlertDescription,
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
   AlertDialog,
   AlertDialogCancel,
   AlertDialogContent,
@@ -42,15 +45,17 @@ import {
   FieldGroup,
   FieldLabel,
   Input,
+  InsetGroup,
+  InsetGroupContent,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
   PasswordInput,
   Skeleton,
   Spinner,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
 } from "@prismshadow/penguin-kit";
 import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -99,110 +104,79 @@ export function AdminUsersSection() {
   if (user && !user.isAdmin) return null;
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex justify-end">
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          {S.admin.createUser}
-        </Button>
-      </div>
-
-      {users === null ? (
-        <div aria-busy className="flex flex-col gap-2">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-9 w-full" />
-          ))}
-        </div>
-      ) : (
-        // The role and the actions are as wide as their content; the username takes the rest and
-        // wraps anywhere, so a long name never pushes the actions out of the dialog and the
-        // created line has the room it needs.
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-full">{S.common.username}</TableHead>
-              <TableHead className="w-px">{S.common.role}</TableHead>
-              {/* The head's end padding is the small ghost button's own inset (its padding and
-                  its 1px border), and the actions cell has none: the last label then ends on
-                  the head text's end edge with nothing passing the cell, so the table never
-                  scrolls sideways by a hair (which armed the container's end fade). */}
-              <TableHead className="w-px text-right sm:pe-[calc(var(--spacing)*2.5+1px)]">
-                <span className="max-sm:sr-only">{S.common.actions}</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {users.map((u) => (
-              <TableRow key={u.userId}>
-                <TableCell className="font-medium whitespace-normal wrap-anywhere">
-                  <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="min-w-0">{u.userId}</span>
-                    {u.passwordIsInitial && (
-                      <Badge variant="outline">{S.admin.initialPasswordFlag}</Badge>
-                    )}
-                  </span>
-                  {/* The nickname under the id, not instead of it: every other control on the
-                        row acts on the id, and a list that showed only the chosen name would
-                        leave an admin guessing which account they are resetting. */}
-                  {u.displayName !== undefined && (
-                    <p className="text-xs font-normal text-muted-foreground">{u.displayName}</p>
-                  )}
-                  {/* The creation date under the name: a column of its own left the name too
-                      little room in the dialog. */}
-                  <p className="text-xs font-normal text-muted-foreground tabular-nums">
-                    {S.common.created} {formatDateTime(u.createdAt)}
-                  </p>
-                </TableCell>
-                <TableCell>
-                  <Badge variant="secondary">
-                    {u.isAdmin ? S.admin.roleAdmin : S.admin.roleUser}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-right sm:pe-0">
-                  {/* At phone width the two actions fold into the row's menu. */}
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={S.admin.rowActions(u.userId)}
-                          className="sm:hidden"
-                        />
-                      }
-                    >
-                      <EllipsisIcon />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => setResetting(u)}>
-                        {S.admin.resetPassword}
-                      </DropdownMenuItem>
-                      {!u.isAdmin && (
-                        <DropdownMenuItem variant="destructive" onClick={() => setDeleting(u)}>
-                          {S.common.delete}
+    <div className="flex flex-col gap-6">
+      {/* One row per account, the macOS way: who it is at the start, its role and its menu at
+          the end; adding an account is the card's last row. */}
+      <InsetGroup>
+        <InsetGroupContent data-settings-anchor="users">
+          {users === null
+            ? [0, 1, 2].map((i) => (
+                <Item key={i} size="sm" aria-busy>
+                  <Skeleton className="h-9 w-full" />
+                </Item>
+              ))
+            : users.map((u) => (
+                <Item key={u.userId} size="sm">
+                  <ItemMedia>
+                    <Avatar aria-hidden className="size-8">
+                      {u.avatar !== undefined && <AvatarImage src={u.avatar} alt="" />}
+                      <AvatarFallback />
+                    </Avatar>
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle className="flex-wrap font-normal">
+                      <span className="min-w-0 wrap-anywhere">{u.userId}</span>
+                      {u.passwordIsInitial && (
+                        <Badge variant="outline">{S.admin.initialPasswordFlag}</Badge>
+                      )}
+                    </ItemTitle>
+                    {/* The nickname beside the id, not instead of it: every action acts on the
+                        id. The creation date follows. */}
+                    <ItemDescription className="tabular-nums">
+                      {u.displayName !== undefined ? `${u.displayName} · ` : ""}
+                      {S.common.created} {formatDateTime(u.createdAt)}
+                    </ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    <Badge variant="secondary">
+                      {u.isAdmin ? S.admin.roleAdmin : S.admin.roleUser}
+                    </Badge>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={S.admin.rowActions(u.userId)}
+                          />
+                        }
+                      >
+                        <EllipsisIcon />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => setResetting(u)}>
+                          {S.admin.resetPassword}
                         </DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  <div className="flex min-w-max justify-end gap-1 max-sm:hidden">
-                    <Button size="sm" variant="ghost" onClick={() => setResetting(u)}>
-                      {S.admin.resetPassword}
-                    </Button>
-                    {/* Delete keeps its slot on rows that cannot be deleted (as Project members), so
-                        Reset password sits at one x on every row. */}
-                    <span className="flex w-16 justify-end">
-                      {!u.isAdmin && (
-                        <Button size="sm" variant="ghost" onClick={() => setDeleting(u)}>
-                          {S.common.delete}
-                        </Button>
-                      )}
-                    </span>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
+                        {!u.isAdmin && (
+                          <DropdownMenuItem variant="destructive" onClick={() => setDeleting(u)}>
+                            {S.common.delete}
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </ItemActions>
+                </Item>
+              ))}
+          <Item size="sm">
+            <ItemContent />
+            <ItemActions>
+              <Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}>
+                {S.admin.createUser}
+              </Button>
+            </ItemActions>
+          </Item>
+        </InsetGroupContent>
+      </InsetGroup>
       {listError && <ErrorNote>{listError}</ErrorNote>}
 
       <CreateUserDialog

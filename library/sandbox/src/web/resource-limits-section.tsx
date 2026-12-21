@@ -9,22 +9,20 @@ import {
   AlertAction,
   AlertDescription,
   Button,
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
   NumberInput,
   NumberInputDecrement,
   NumberInputGroup,
   NumberInputIncrement,
   NumberInputInput,
-  Spinner,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
 // The app's toasts still render through the UI package's toaster (p4.md).
 import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
-import { SettingsSection } from "@prismshadow/penguin-library-setting/web/settings-kit";
+import {
+  SettingsCard,
+  SettingsFormFooter,
+  SettingsRow,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import {
   S,
   SETTINGS_SCOPE,
@@ -126,41 +124,11 @@ export function ResourceLimitsSection() {
   // it, and the actions in the dialog's fixed row: Restore defaults (the factory values, still
   // to be saved) at the start, then Reset (the stored values back) and Save. A failed read is an
   // Alert with its retry, not a stray button among the actions.
+  const atDefaults = fields.every(
+    (field) => positiveInteger(form.draft[field]) === defaults[field],
+  );
   return (
-    <SettingsSection
-      actions={
-        <>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="me-auto"
-            disabled={
-              !stored ||
-              busy ||
-              fields.every((field) => positiveInteger(form.draft[field]) === defaults[field])
-            }
-            onClick={() => form.patch(asText(defaults))}
-          >
-            {words.restore}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!form.dirty || busy}
-            onClick={() => {
-              form.reset();
-              setSubmitted(false);
-            }}
-          >
-            {S.common.reset}
-          </Button>
-          <Button size="sm" disabled={!stored || !form.dirty || busy} onClick={() => void save()}>
-            {busy && <Spinner />}
-            {S.common.save}
-          </Button>
-        </>
-      }
-    >
+    <>
       {failed && (
         <Alert variant="destructive">
           <TriangleAlertIcon />
@@ -172,18 +140,52 @@ export function ResourceLimitsSection() {
           </AlertAction>
         </Alert>
       )}
-      <FieldGroup>
+      <SettingsCard
+        anchor="limits"
+        label={words.title}
+        footnote={words.info}
+        footer={
+          <SettingsFormFooter
+            dirty={form.dirty}
+            busy={busy}
+            open={stored !== null && !atDefaults}
+            extra={
+              <Button
+                size="sm"
+                variant="ghost"
+                className="me-auto"
+                disabled={!stored || busy || atDefaults}
+                onClick={() => form.patch(asText(defaults))}
+              >
+                {words.restore}
+              </Button>
+            }
+            onReset={() => {
+              form.reset();
+              setSubmitted(false);
+            }}
+            onSave={() => void save()}
+            saveLabel={S.common.save}
+            resetLabel={S.common.reset}
+          />
+        }
+      >
         {fields.map((field) => {
           const id = `resource-limit-${field}`;
           const invalid =
             submitted && stored !== null && positiveInteger(form.draft[field]) === null;
           return (
-            <Field key={field} data-invalid={invalid || undefined} className="max-w-sm">
-              <FieldLabel htmlFor={id}>{words[field]}</FieldLabel>
-              {/* The draft stays text, so a value the box cannot hold (0, 1.5, past the safe
-                  integers) is said under it rather than silently clamped. */}
+            // The draft stays text, so a value the box cannot hold (0, 1.5, past the safe
+            // integers) is said under the name rather than silently clamped.
+            <SettingsRow
+              key={field}
+              label={words[field]}
+              labelFor={id}
+              description={words.range}
+              error={invalid ? words.invalid : undefined}
+            >
               <NumberInput
-                className="max-w-48"
+                className="w-40"
                 value={draftNumber(form.draft[field])}
                 onValueChange={(value) =>
                   form.patch({ [field]: value === null ? "" : String(value) })
@@ -194,23 +196,14 @@ export function ResourceLimitsSection() {
               >
                 <NumberInputGroup>
                   <NumberInputDecrement />
-                  <NumberInputInput
-                    id={id}
-                    aria-invalid={invalid || undefined}
-                    aria-describedby={`${id}-under`}
-                  />
+                  <NumberInputInput id={id} aria-invalid={invalid || undefined} />
                   <NumberInputIncrement />
                 </NumberInputGroup>
               </NumberInput>
-              {invalid ? (
-                <FieldError id={`${id}-under`}>{words.invalid}</FieldError>
-              ) : (
-                <FieldDescription id={`${id}-under`}>{words.range}</FieldDescription>
-              )}
-            </Field>
+            </SettingsRow>
           );
         })}
-      </FieldGroup>
-    </SettingsSection>
+      </SettingsCard>
+    </>
   );
 }

@@ -9,6 +9,7 @@ import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag
 import { useScrollFade } from "../lib/scroll"
 import { truncateText, useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
+import { useIndicator } from "../lib/indicator"
 import { useKitStrings } from "./kit-provider"
 
 import { useIsMobile } from "../hooks/use-mobile"
@@ -574,7 +575,27 @@ function SidebarGroupContent({
   )
 }
 
-function SidebarMenu({ className, ...props }: React.ComponentProps<"ul">) {
+/**
+ * `indicator`: the current item's fill is one pill that slides between rows (a settings list with
+ * `variant="filled"` rows), as Segmented's chip does.
+ */
+function SidebarMenu({ indicator, ...props }: React.ComponentProps<"ul"> & { indicator?: boolean }) {
+  return indicator ? <SidebarIndicatorMenu {...props} /> : <SidebarMenuList {...props} />
+}
+
+function SidebarIndicatorMenu({ className, ref, children, ...props }: React.ComponentProps<"ul">) {
+  const root = React.useRef<HTMLUListElement>(null)
+  const fill = React.useRef<HTMLLIElement>(null)
+  useIndicator(root, fill, "[data-active]")
+  return (
+    <SidebarMenuList ref={useComposedRefs(ref, root)} className={cn("relative isolate", className)} {...props}>
+      <li ref={fill} role="none" aria-hidden className="pk-sidebar-menu-indicator" />
+      {children}
+    </SidebarMenuList>
+  )
+}
+
+function SidebarMenuList({ className, ...props }: React.ComponentProps<"ul">) {
   return (
     <ul
       data-slot="sidebar-menu"
@@ -610,6 +631,7 @@ const sidebarMenuButtonVariants = cva(
       variant: {
         default: "pk-sidebar-menu-button-variant-default",
         outline: "pk-sidebar-menu-button-variant-outline",
+        filled: "pk-sidebar-menu-button-variant-filled",
       },
       size: {
         default: "pk-sidebar-menu-button-size-default",

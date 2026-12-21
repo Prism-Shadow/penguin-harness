@@ -1,17 +1,7 @@
 import { cn } from "../lib/utils"
+import { part } from "../lib/part"
 
-function Kbd({ className, ...props }: React.ComponentProps<"kbd">) {
-  return (
-    <kbd
-      data-slot="kbd"
-      className={cn(
-        "pk-kbd pointer-events-none inline-flex items-center justify-center select-none",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const Kbd = part("kbd", "kbd", "pointer-events-none inline-flex items-center justify-center select-none")
 
 function KbdGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (

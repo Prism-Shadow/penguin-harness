@@ -50,6 +50,7 @@ import {
 import { useAuth } from "../state/auth";
 import { toldFailure } from "./failure";
 import { toastApiError, toastFailure } from "./toast-api-error";
+import { requestSettings } from "./settings-request";
 
 /** How often the running self-update job is asked where it is. */
 const JOB_POLL_MS = 1_000;
@@ -75,6 +76,8 @@ interface FlowState extends FlowLocal {
    * button does, so an outcome outside them (a failure) still toasts and closes it.
    */
   updateDialogOpen: boolean;
+  /** Settings › About is on screen: outcomes render in its update card instead of toasting. */
+  aboutOpen: boolean;
   /** The server's self-update job as last polled (release mode). */
   job: UpdateJobStatus | null;
   /** Snapshot at a client install click; identity also fences late HTTP failures. */
@@ -87,6 +90,7 @@ const store = createStore<FlowState>(() => ({
   modalOpen: false,
   appInfoSection: "top",
   updateDialogOpen: false,
+  aboutOpen: false,
   checking: false,
   downloadRequested: false,
   restart: "none",
@@ -112,23 +116,35 @@ function currentFlow(): UpdateFlow {
 
 /** Outcomes that land while the dialog is closed are toasted; open, the dialog shows them. */
 function quiet(): boolean {
-  return store.getState().modalOpen;
+  const s = store.getState();
+  return s.modalOpen || s.aboutOpen;
 }
 
 /** Where the App info dialog opens: its top, or scrolled to the release notes. */
 export type AppInfoSection = "top" | "notes";
 
 /**
- * Opens the App info dialog — at its top, or at the release notes (the post-update notice's
- * "See what's new"). No check starts: the update section shows what is already known.
+ * Opens Settings › About, which holds what the App info dialog did — at its top, or at the
+ * release notes (the post-update notice's "See what's new"). No check starts: the update card
+ * shows what is already known.
  */
 export function openAppInfo(section: AppInfoSection = "top"): void {
-  store.setState({ modalOpen: true, appInfoSection: section });
+  requestSettings(
+    section === "notes" ? { section: "about", anchor: "release-notes" } : { section: "about" },
+  );
 }
 
-/** Opens the update dialog behind the update button. */
+/** The update button: Settings › About, at the update card (it absorbed the update dialog). */
 export function openUpdateDialog(): void {
-  store.setState({ updateDialogOpen: true });
+  requestSettings({ section: "about", anchor: "updates" });
+}
+
+/** While Settings › About is mounted: its update card shows outcomes, and the shell is polled. */
+export function useAboutOpen(): void {
+  useEffect(() => {
+    store.setState({ aboutOpen: true });
+    return () => store.setState({ aboutOpen: false });
+  }, []);
 }
 
 /** Closing never cancels anything, as with the App info dialog. */
@@ -311,7 +327,10 @@ export function useUpdateFlowOwner(): void {
   // a release offered or downloaded before this page opened.
   const { status } = useDesktopUpdate(
     mode === "client",
-    state.modalOpen || state.updateDialogOpen || state.clientInstallRequest !== null,
+    state.modalOpen ||
+      state.updateDialogOpen ||
+      state.aboutOpen ||
+      state.clientInstallRequest !== null,
   );
   useEffect(() => {
     if (mode === "client") refreshDesktopUpdate();

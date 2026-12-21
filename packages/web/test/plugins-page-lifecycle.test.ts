@@ -52,9 +52,6 @@ vi.mock("../src/lib/use-update-badges", () => ({
 vi.mock("@prismshadow/penguin-library-plugin/web/plugin-repair", () => ({
   usePluginRepair: () => ({ repair: vi.fn(), modal: null }),
 }));
-vi.mock("@prismshadow/penguin-library-setting/web/settings-dialog", () => ({
-  SettingsDialog: () => null,
-}));
 vi.mock("@prismshadow/penguin-library-plugin/web/plugin-import-modal", () => ({
   ImportPluginModal: () => null,
 }));

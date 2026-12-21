@@ -25,14 +25,8 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemGroup,
   ItemMedia,
   ItemTitle,
-  Section,
-  SectionAction,
-  SectionDescription,
-  SectionHeader,
-  SectionTitle,
   Spinner,
   Tooltip,
   TooltipContent,
@@ -56,7 +50,7 @@ import {
   themeName,
   type ThemeEntry,
 } from "@prismshadow/penguin-web/internal";
-import { ConfirmDialog, IconAction } from "./settings-kit";
+import { ConfirmDialog, IconAction, SettingsCard, SettingsRow } from "./settings-kit";
 
 /** The server's own cap on an uploaded pack (PRFC-0026): a bigger file is refused before it goes. */
 const MAX_PACK_BYTES = 16 * 1024 * 1024;
@@ -199,96 +193,87 @@ export function ThemePacksSection() {
   };
 
   const T = S.settings.themePacks;
-  const header = (
-    <SectionHeader>
-      <SectionTitle render={<h3 />}>{T.title}</SectionTitle>
-      <SectionDescription>{admin ? T.importHint : T.adminOnly}</SectionDescription>
+  const rows = themeEntries(installed).map((entry) => {
+    const name = nameOf(entry);
+    const base = baseOf(entry);
+    return (
+      <Item
+        key={entry.id}
+        size="sm"
+        className="@container/pack @max-xs/pack:grid @max-xs/pack:grid-cols-[minmax(0,1fr)_auto]"
+      >
+        <ItemMedia className="@max-xs/pack:justify-self-start">
+          <PackSwatches entry={entry} inDark={dark} />
+        </ItemMedia>
+        <ItemContent className="@max-xs/pack:col-span-full @max-xs/pack:row-start-2">
+          <ItemTitle className="flex-wrap font-normal">
+            <span
+              data-pack-id={entry.id}
+              className={cn("min-w-0 wrap-anywhere", !entry.loadable && "text-muted-foreground")}
+            >
+              {name}
+            </span>
+            <Badge variant="secondary">{T.versionLabel(entry.version)}</Badge>
+            <HintBadge hint={T.baseHint[base]}>{T.base[base]}</HintBadge>
+            {!entry.loadable && (
+              <HintBadge hint={T.newerApiHint} variant="warning">
+                {T.newerApi}
+              </HintBadge>
+            )}
+          </ItemTitle>
+          <ItemDescription className="break-all font-mono text-xs">{entry.id}</ItemDescription>
+        </ItemContent>
+        <ItemActions className="@max-xs/pack:col-start-2 @max-xs/pack:row-start-1">
+          <IconAction label={T.exportLabel(name)} onClick={() => void exportPack(entry)}>
+            <DownloadIcon />
+          </IconAction>
+          {admin && !entry.builtin && (
+            <IconAction label={T.removeLabel(name)} onClick={() => setRemoving(entry)}>
+              <Trash2Icon />
+            </IconAction>
+          )}
+        </ItemActions>
+      </Item>
+    );
+  });
+  // Every account picks from these; only an admin imports or removes one, for the whole server.
+  const card = (
+    <SettingsCard
+      anchor="theme-packs"
+      label={`${T.title} · ${S.settingsPage.scopeServer}`}
+      footnote={admin ? T.importHint : T.adminOnly}
+    >
+      {rows}
       {admin && (
-        <SectionAction>
+        <SettingsRow label={T.importPick}>
           <FileUploadTrigger render={<Button size="sm" variant="outline" />}>
             {importing ? <Spinner /> : <UploadIcon />}
             {importing ? T.importing : T.importPick}
           </FileUploadTrigger>
-        </SectionAction>
+        </SettingsRow>
       )}
-    </SectionHeader>
-  );
-  const rows = (
-    <ItemGroup className="@container/pack-list mt-3">
-      {themeEntries(installed).map((entry) => {
-        const name = nameOf(entry);
-        const base = baseOf(entry);
-        return (
-          <Item
-            key={entry.id}
-            size="sm"
-            className="px-0 @max-xs/pack-list:grid @max-xs/pack-list:grid-cols-[minmax(0,1fr)_auto]"
-          >
-            <ItemMedia className="@max-xs/pack-list:justify-self-start">
-              <PackSwatches entry={entry} inDark={dark} />
-            </ItemMedia>
-            <ItemContent className="@max-xs/pack-list:col-span-full @max-xs/pack-list:row-start-2">
-              <ItemTitle className="flex-wrap font-normal">
-                <span
-                  data-pack-id={entry.id}
-                  className={cn(
-                    "min-w-0 wrap-anywhere",
-                    !entry.loadable && "text-muted-foreground",
-                  )}
-                >
-                  {name}
-                </span>
-                <Badge variant="secondary">{T.versionLabel(entry.version)}</Badge>
-                <HintBadge hint={T.baseHint[base]}>{T.base[base]}</HintBadge>
-                {!entry.loadable && (
-                  <HintBadge hint={T.newerApiHint} variant="warning">
-                    {T.newerApi}
-                  </HintBadge>
-                )}
-              </ItemTitle>
-              <ItemDescription className="break-all font-mono text-xs">{entry.id}</ItemDescription>
-            </ItemContent>
-            <ItemActions className="@max-xs/pack-list:col-start-2 @max-xs/pack-list:row-start-1">
-              <IconAction label={T.exportLabel(name)} onClick={() => void exportPack(entry)}>
-                <DownloadIcon />
-              </IconAction>
-              {admin && !entry.builtin && (
-                <IconAction label={T.removeLabel(name)} onClick={() => setRemoving(entry)}>
-                  <Trash2Icon />
-                </IconAction>
-              )}
-            </ItemActions>
-          </Item>
-        );
-      })}
-    </ItemGroup>
+    </SettingsCard>
   );
   return (
     <>
-      <Section>
-        {admin ? (
-          // The whole group is the drop target; the title row's Import browses.
-          <FileUpload
-            value={[]}
-            accept=".zip"
-            maxSize={MAX_PACK_BYTES}
-            disabled={importing}
-            aria-label={T.importPick}
-            onValueChange={onPick}
-            onFileReject={(_file, reason) =>
-              toastError(reason === "size" ? T.tooLarge : T.importHint)
-            }
-          >
-            {header}
-            {rows}
-          </FileUpload>
-        ) : (
-          <>
-            {header}
-            {rows}
-          </>
-        )}
-      </Section>
+      {admin ? (
+        // The whole card is the drop target; its Import row browses.
+        <FileUpload
+          value={[]}
+          accept=".zip"
+          maxSize={MAX_PACK_BYTES}
+          disabled={importing}
+          aria-label={T.importPick}
+          onValueChange={onPick}
+          onFileReject={(_file, reason) =>
+            toastError(reason === "size" ? T.tooLarge : T.importHint)
+          }
+        >
+          {card}
+        </FileUpload>
+      ) : (
+        card
+      )}
       <ConfirmDialog
         open={replacing !== null}
         title={replacing !== null ? T.replaceTitle(replacing.name) : ""}

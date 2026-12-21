@@ -1,51 +1,52 @@
 /**
- * Opening the Settings dialog: the account menu's Settings row, and anything outside it — a host
- * that frames the app on a settings page, a future command.
+ * Opening Settings from anywhere: the account menu's row, ⌘,, a page that links to a setting
+ * (the composer's sandbox link, the Plugins page), a plugin asking through the plugin face.
  *
- * The dialog and its open state belong to the settings module's layer (features/settings/
- * settings-layer.tsx), mounted once beside every page, so a caller asks through here rather than
- * reaching for that state. A request made before the layer has mounted (the app is still signing
- * in, the layout is not up) is kept and delivered the moment it subscribes, so "open Settings on
- * Appearance" is honoured however early it is asked.
+ * Settings is a route (lib/settings-categories.ts), so a request is a navigation to the place it
+ * names, made by the settings module's runtime (mounted once inside the router). A request made
+ * before it has mounted (the app is still signing in) is kept and delivered the moment it
+ * subscribes, so "open Settings on Appearance" is honoured however early it is asked. Every old
+ * page key still opens its new place (LEGACY_SETTINGS_KEYS).
  */
-import type { ContributedSettingsKey, SettingsSectionKey } from "./settings-sections";
+import { settingsRequestPath, type SettingsRequestOptions } from "./settings-categories";
 
-export interface SettingsRequest {
-  /** The page to open on; absent opens the viewer's first page, as the menu row does. */
-  section?: SettingsSectionKey;
+export interface SettingsRequest extends SettingsRequestOptions {
+  /**
+   * The page to open on: a category (`appearance`), an old page key (`proxy`), a plugin page
+   * (`plugin:<package>`) or a contributed page's key. Absent: the last category of this visit,
+   * else the first.
+   */
+  section?: string;
 }
 
-type Listener = (request: SettingsRequest) => void;
+type Listener = (path: string) => void;
 
 let listener: Listener | null = null;
-let pending: SettingsRequest | null = null;
+let pending: string | null = null;
 
-/** Asks the mounted layer to open Settings; kept until it mounts if it has not. */
+/** Opens Settings at the place `request` names; kept until the runtime mounts if it has not. */
 export function requestSettings(request: SettingsRequest = {}): void {
-  if (listener) listener(request);
-  else pending = request;
+  const { section, ...options } = request;
+  const path = settingsRequestPath(section, options);
+  if (listener) listener(path);
+  else pending = path;
 }
 
-/**
- * The same for a page named by a key the app's code does not know — a contributed page, as the
- * plugin face asks for it. An unknown key opens the viewer's first page, as any other does.
- */
+/** The same, for the plugin face's `requestSettings`, which names a page by any key. */
 export function requestSettingsPage(request: { section?: string } = {}): void {
-  requestSettings(
-    request.section === undefined ? {} : { section: request.section as ContributedSettingsKey },
-  );
+  requestSettings(request.section === undefined ? {} : { section: request.section });
 }
 
 /**
- * The layer's side: answers requests for as long as it is mounted, and takes a request made
- * before it mounted at once. One listener at a time — the layout mounts one layer.
+ * The runtime's side: navigates to each requested address for as long as it is mounted, and takes
+ * a request made before it mounted at once. One listener at a time.
  */
 export function onSettingsRequest(next: Listener): () => void {
   listener = next;
-  if (pending) {
-    const request = pending;
+  if (pending !== null) {
+    const path = pending;
     pending = null;
-    next(request);
+    next(path);
   }
   return () => {
     if (listener === next) listener = null;
