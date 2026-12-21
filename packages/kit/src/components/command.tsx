@@ -101,6 +101,9 @@ function hasCommandRoot(children: React.ReactNode): boolean {
  * A command palette in a dialog. Put `CommandInput` and `CommandList` straight inside it, as in
  * shadcn/ui: it renders its own `<Command>` root. A `<Command>` child (to pass `filter`, `value`
  * or `loop`) is used as the root instead, so both forms work.
+ *
+ * `variant="search"` is a search overlay (an app's search palette): its field is a plain row over
+ * a hairline instead of a well, and its scrim may blur the page (`--overlay-backdrop-blur`).
  */
 function CommandDialog({
   title,
@@ -108,12 +111,14 @@ function CommandDialog({
   children,
   className,
   showCloseButton = false,
+  variant,
   ...props
 }: Omit<React.ComponentProps<typeof Dialog>, "children"> & {
   title?: string
   description?: string
   className?: string
   showCloseButton?: boolean
+  variant?: "default" | "search"
   children: React.ReactNode
 }) {
   const t = useKitStrings()
@@ -126,6 +131,7 @@ function CommandDialog({
           className
         )}
         showCloseButton={showCloseButton}
+        data-variant={variant}
       >
         {/* Inside the popup, so a closed palette puts no heading in the page. */}
         <DialogHeader className="sr-only">

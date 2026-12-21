@@ -710,6 +710,30 @@
     @apply p-1 pb-0;
   }
 
+  /* A search overlay (CommandDialog variant="search", an app's search palette): its field is a
+     plain row over a hairline, as a search panel's, and its scrim softly blurs the page behind.
+     The blur is a backdrop filter on the scrim alone, which fades with it; reduced transparency
+     drops it to the plain dim. */
+  [data-variant=search] .pk-command {
+    @apply p-0;
+  }
+
+  [data-variant=search] .pk-command-input-wrapper {
+    @apply border-border border-b p-0;
+  }
+
+  [data-variant=search] .pk-command-input-group {
+    @apply h-12! rounded-none! border-0! bg-transparent! ring-0! *:data-[slot=input-group-addon]:pl-4!;
+  }
+
+  .pk-dialog-overlay[data-command-dialog=search] {
+    --overlay-backdrop-blur: --spacing(1.5);
+    backdrop-filter: blur(var(--overlay-backdrop-blur));
+    @media (prefers-reduced-transparency: reduce) {
+      backdrop-filter: none;
+    }
+  }
+
   /* The palette's search field is a quiet well, not a bordered control: the control-edge token
      would make it read as a disabled field. */
   .pk-command-input-group {

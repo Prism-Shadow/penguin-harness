@@ -68,7 +68,10 @@ function DialogContent(
   const composedRef = useComposedRefs(popupRef, ref, blockScrollRef, modalStackRef)
   return (
     <DialogPortal>
-      <DialogOverlay ref={overlayRef} data-command-dialog={isCommand ? "" : undefined} />
+      <DialogOverlay
+        ref={overlayRef}
+        data-command-dialog={isCommand ? ((props as { "data-variant"?: string })["data-variant"] ?? "") : undefined}
+      />
       <DialogPrimitive.Popup
         ref={composedRef}
         tabIndex={showCloseButton ? -1 : undefined}
