@@ -70,11 +70,11 @@ import {
   presetPick,
   presetsOf,
   readOnlyApprovalGuidance,
+  requestSettings,
   sandboxSwitchOff,
   useAuth,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
-import { SettingsDialog } from "@prismshadow/penguin-web/internal-hub";
 import type {
   PermissionLevel,
   PermissionPick,
@@ -198,7 +198,6 @@ export function PermissionSelect({
   const [pending, setPending] = useState<PermissionPick | null>(null);
   const approvalMode = pending?.approvalMode ?? savedApprovalMode;
   const sandbox: SessionSandbox = { ...savedSandbox, ...pending?.sandbox };
-  const [settingsOpen, setSettingsOpen] = useState(false);
   // The Agent sandbox page is an administrator's alone.
   const isAdmin = useAuth().user?.isAdmin === true;
   const { locale } = useLocale();
@@ -456,7 +455,7 @@ export function PermissionSelect({
               <DropdownMenuItem
                 onClick={() => {
                   setOpen(false);
-                  setSettingsOpen(true);
+                  requestSettings({ section: "sandbox", machine: machineId });
                 }}
               >
                 <SettingsIcon className="text-muted-foreground" />
@@ -470,14 +469,6 @@ export function PermissionSelect({
         <span id={triggerHintId} className="sr-only">
           {readOnlyHint}
         </span>
-      )}
-      {isAdmin && (
-        <SettingsDialog
-          open={settingsOpen}
-          onClose={() => setSettingsOpen(false)}
-          section="sandbox"
-          pluginMachine={machineId}
-        />
       )}
     </>
   );

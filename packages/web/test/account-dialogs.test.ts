@@ -141,14 +141,14 @@ describe("changing one's password", () => {
  * buttons are pulled past the cell, which overflowed the TableContainer by 4px and armed its full
  * end fade over 'Delete'. The phone's ⋯ cell keeps the kit's cell padding.
  */
-describe("the users table's actions column", () => {
+describe("the users list", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   afterEach(async () => {
     await unmountAll();
   });
 
-  it("ends the last label on the head's edge inside the cell, with nothing pulled past it", async () => {
+  it("gives every account a row with its role and a menu of what can be done to it", async () => {
     stubFetch((request) => {
       if (request.path === "/api/me") return json(ADMIN_ME);
       if (request.path === "/api/admin/users") {
@@ -162,16 +162,11 @@ describe("the users table's actions column", () => {
       return apiError(404, "not_found");
     });
     await mount(h(AuthProvider, null, h(AdminUsersSection), h(UnsavedPrompt)));
-    await waitFor(() => document.querySelectorAll("tbody tr").length === 2);
-    const inset = "pe-[calc(var(--spacing)*2.5+1px)]";
-    const head = [...document.querySelectorAll("th")].at(-1)!;
-    expect(head.className).toContain(`sm:${inset}`);
-    for (const row of document.querySelectorAll("tbody tr")) {
-      const cell = row.querySelector("td:last-child")!;
-      expect(cell.className).toContain("sm:pe-0");
-      // No descendant is pulled out of the cell by a negative end margin.
-      expect(cell.innerHTML).not.toMatch(/-me-\[/);
-    }
+    await waitFor(() => hasButton(en.admin.rowActions("alice")));
+    expect(hasButton(en.admin.rowActions("admin"))).toBe(true);
+    expect(document.body.textContent).toContain(en.admin.roleAdmin);
+    expect(document.body.textContent).toContain(en.admin.roleUser);
+    expect(hasButton(en.admin.createUser)).toBe(true);
   });
 });
 

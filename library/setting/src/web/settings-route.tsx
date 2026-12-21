@@ -36,6 +36,7 @@ import {
   settingsPath,
   settingsRequestPath,
   settingsTargetFor,
+  useAuth,
   type SettingsCategoryKey,
 } from "@prismshadow/penguin-web/internal";
 import { SettingsNavigationProvider, type SettingsNavigation } from "./settings-navigation";
@@ -65,6 +66,7 @@ function contributedPlace(key: string, model: SettingsModel): string | null {
 
 export function SettingsRoutePage() {
   const location = useLocation();
+  const { user } = useAuth();
   const model = useSettingsModel();
   const { isMobile } = useSidebar();
   const parsed = parseSettingsPath(location.pathname);
@@ -80,7 +82,9 @@ export function SettingsRoutePage() {
     if (category !== null) rememberSettingsCategory(category);
   }, [category]);
 
-  if (parsed === null) return null;
+  // Who is looking decides which categories exist: resolve nothing until that is known, or a deep
+  // link to an admin's page would be sent to a member's first while the session loads.
+  if (parsed === null || user === undefined || user === null) return null;
   if (section !== null) {
     query.delete("section");
     const rest = query.toString();
@@ -100,9 +104,7 @@ export function SettingsRoutePage() {
   if (category !== parsed.category) {
     return <Navigate replace to={settingsPath({ category })} />;
   }
-  return (
-    <SettingsFrame model={model} category={category} sub={parsed.sub} machine={machine} />
-  );
+  return <SettingsFrame model={model} category={category} sub={parsed.sub} machine={machine} />;
 }
 
 /** The category list as a page of its own: a phone's `/settings`. */
@@ -185,7 +187,11 @@ function SettingsFrame({
             />
           }
         >
-          {back ? <ChevronLeftIcon className="pk-rtl-flip" /> : <ChevronRightIcon className="pk-rtl-flip" />}
+          {back ? (
+            <ChevronLeftIcon className="pk-rtl-flip" />
+          ) : (
+            <ChevronRightIcon className="pk-rtl-flip" />
+          )}
         </TooltipTrigger>
         <TooltipContent side="bottom">{label}</TooltipContent>
       </Tooltip>

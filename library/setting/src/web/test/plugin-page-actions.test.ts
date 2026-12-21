@@ -13,16 +13,17 @@
  *   that machine's groups for this plugin.
  * - A picked machine that marks no group with its plugin is not said to have no options: the page
  *   points to the plugin sources page, where a machine on an older build lists them.
- * - A plugin only the machine has gets its own page in the Settings dialog once the machine
- *   answers (after this server has), named by the machine's answer and opening on that machine;
- *   switched to this server, it says the plugin is not installed here.
+ * - A plugin only the machine has gets its own row under Settings › Plugins once the machine
+ *   answers (after this server has), named by the machine's answer; its page opens on that
+ *   machine, and switched to this server it says the plugin is not installed here.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, createElement as h, type ComponentType } from "react";
 import type { PluginConfigEntry } from "@prismshadow/penguin-server/api";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { PluginsSection } from "@prismshadow/penguin-library-setting/web/plugins-section";
-import { SettingsDialog } from "@prismshadow/penguin-library-setting/web/settings-dialog";
+import { SettingsRoutePage } from "@prismshadow/penguin-library-setting/web/settings-route";
+import { SidebarProvider } from "@prismshadow/penguin-kit";
 import {
   MACHINE,
   draftWorld,
@@ -195,11 +196,15 @@ describe("a plugin's page with a connected machine", () => {
     const { fetch } = world([
       { ...FAILED, pluginTitle: "Acme Remote Helper", configuration: { properties: {} } },
     ]);
-    await mountInWorld(h(SettingsDialog, { open: true, onClose: () => {} }));
-    await waitFor(() => hasButton("Acme Remote Helper"), 40);
+    await mountInWorld(h(SidebarProvider, null, h(SettingsRoutePage)), "/settings/plugins");
+    const row = () =>
+      [...document.querySelectorAll("a")].find((a) =>
+        a.textContent?.includes("Acme Remote Helper"),
+      );
+    await waitFor(() => row() !== undefined, 40);
     const reads = fetch.requests.filter(isConfig).map((r) => r.machine);
     expect(reads.indexOf(null)).toBeLessThan(reads.indexOf(MACHINE));
-    await click(button("Acme Remote Helper"));
+    await click(row()!);
     await waitFor(() => document.querySelector('[data-plugin-config="acme-helper"]') !== null, 40);
     expect(button("Machine").textContent).toContain("lab");
     await click(button("Machine"));

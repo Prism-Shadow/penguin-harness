@@ -402,7 +402,6 @@ export * from "./lib/reader-find";
 export * from "./lib/settings-request";
 export * from "./lib/settings-categories";
 export * from "./lib/route-sidebar";
-export * from "./lib/settings-sections";
 export * from "./lib/shortcuts/format";
 export * from "./lib/shortcuts/registry";
 export * from "./lib/shortcuts/reserved";

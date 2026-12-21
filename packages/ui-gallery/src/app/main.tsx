@@ -23,8 +23,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "../../../web/src/app";
 import { bootWeb } from "../../../web/src/web-root";
 import { dismissOnboarding } from "../../../web/src/lib/model-onboarding";
-import { requestSettings, requestSettingsPage } from "../../../web/src/lib/settings-request";
-import type { HostSettingsSectionKey } from "../../../web/src/lib/settings-sections";
+import { requestSettings } from "../../../web/src/lib/settings-request";
 import "./app.css";
 import { DEMO_TAKEN_OVER, parseFrameParams } from "./frame";
 import { installGuestFrame } from "./guest-frame";
@@ -36,25 +35,6 @@ import { IDS } from "./mock/ids";
 import { isDemoLink } from "./mock/remote-machine";
 import { rsiPrompt } from "./mock/rsi-transcript";
 import { installEvolutionAutoplay } from "./evolution-autoplay";
-
-/** The dialog's own pages, as `open=settings.<page>` may name them. */
-const SETTINGS_PAGES = [
-  "profile",
-  "general",
-  "appearance",
-  "account",
-  "proxy",
-  "uploads",
-  "company",
-  "plugins",
-  "users",
-] as const satisfies readonly HostSettingsSectionKey[];
-
-/** The pages a shipped plugin contributes, as the same parameter may name them. */
-const CONTRIBUTED_SETTINGS_PAGES: readonly string[] = ["storage"];
-
-const isSettingsPage = (value: string): value is HostSettingsSectionKey =>
-  (SETTINGS_PAGES as readonly string[]).includes(value);
 
 const params = parseFrameParams(window.location.search);
 const store = getStore({
@@ -110,9 +90,9 @@ void bootWeb().then((Root) => {
   );
 
   if (params.open === "settings" || params.open?.startsWith("settings.")) {
+    // A category, an old page key or a contributed page's key: Settings places each.
     const page = params.open.slice("settings.".length);
-    if (CONTRIBUTED_SETTINGS_PAGES.includes(page)) requestSettingsPage({ section: page });
-    else requestSettings(isSettingsPage(page) ? { section: page } : {});
+    requestSettings(page === "" ? {} : { section: page });
   }
 
   // What the screenshot script waits for: the app mounted and its fonts loaded.

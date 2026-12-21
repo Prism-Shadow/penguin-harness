@@ -186,6 +186,7 @@ import {
   toastFailure,
   failureOf,
   toldFailure,
+  requestSettings,
 } from "@prismshadow/penguin-web/internal";
 import { PackageUpdateDialog, packageUpdate, type PackageUpdate } from "./plugin-package-update";
 import { usePluginRepair } from "./plugin-repair";
@@ -199,7 +200,6 @@ import {
   rowTargets,
 } from "./market-rows";
 import { viewedMachine } from "./viewed-machine";
-import { SettingsDialog } from "@prismshadow/penguin-library-setting/web";
 import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import { ModuleApplyBody, PluginCard, libraryQuickStart } from "./plugin-card";
 import type { InstallTarget, PluginCardProps, QuietWrite } from "./plugin-card";
@@ -504,10 +504,7 @@ export function PluginsPage() {
   const serverUninstallReload = useRef<(() => void) | null>(null);
   const isAdmin = user?.isAdmin === true;
   const isOwner = currentProject?.role === "owner";
-  const [settingsOpen, setSettingsOpen] = useState(false);
   /** The Settings page the dialog opens on: plugin sources from the header, the requests from their notice. */
-  const [settingsSection, setSettingsSection] = useState<"plugins" | "moduleRequests">("plugins");
-  const [settingsMachine, setSettingsMachine] = useState<string | null>(null);
   /** The administrator's requests to run plugins' server modules on this server, for the notice. */
   const moduleRequests = usePluginModuleRequests(null, isAdmin);
   /** The import dialog (admin) is open. */
@@ -1706,10 +1703,7 @@ export function PluginsPage() {
       onDismissFailure: () => {
         if (row.module !== undefined) failInstall(row.module.specifier, null);
       },
-      onOpenSources: () => {
-        setSettingsSection("plugins");
-        setSettingsOpen(true);
-      },
+      onOpenSources: () => requestSettings({ section: "plugins" }),
       onConfigureWithAi: () => {
         const spec = row.module?.specifier ?? row.name;
         const fail = row.module !== undefined ? installFailures.get(row.module.specifier) : null;
@@ -1921,10 +1915,7 @@ export function PluginsPage() {
                   />
                 ) : null
               }
-              onOpenSettings={() => {
-                setSettingsSection("plugins");
-                setSettingsOpen(true);
-              }}
+              onOpenSettings={() => requestSettings({ section: "plugins" })}
               onImport={() => setImportOpen(true)}
             />
           </PageHeaderActions>
@@ -1985,21 +1976,9 @@ export function PluginsPage() {
           <IncompatibleNotice unsatisfied={unsatisfiedCount} />
           <ModuleRequestsNotice
             waiting={isAdmin ? (moduleRequests.value?.pending ?? 0) : 0}
-            onView={() => {
-              setSettingsSection("moduleRequests");
-              setSettingsOpen(true);
-            }}
+            onView={() => requestSettings({ section: "moduleRequests" })}
           />
         </div>
-        <SettingsDialog
-          open={settingsOpen}
-          onClose={() => {
-            setSettingsOpen(false);
-            setSettingsMachine(null);
-          }}
-          section={settingsSection}
-          pluginMachine={settingsMachine}
-        />
         {isAdmin && projectId !== null && (
           // The import goes into the library of the machine in view; "All machines" and "This
           // server" are this server's own library.
@@ -2459,12 +2438,12 @@ export function PluginsPage() {
             }}
             onOpenSources={(failed) => {
               const failedMachine = failed.find((f) => f.machineId !== undefined)?.machineId;
-              setSettingsMachine(
-                failedMachine !== undefined && failedMachine !== selfId ? failedMachine : null,
-              );
               setBatchModal(null);
-              setSettingsSection("plugins");
-              setSettingsOpen(true);
+              requestSettings({
+                section: "plugins",
+                machine:
+                  failedMachine !== undefined && failedMachine !== selfId ? failedMachine : null,
+              });
             }}
             onConfigureWithAi={(failed) => {
               if (configureSourcesWithAi(failed)) {

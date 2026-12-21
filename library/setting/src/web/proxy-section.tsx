@@ -273,6 +273,7 @@ export function ProxySection() {
           <div className="w-72 max-w-full">
             <Input
               id={addressId}
+              aria-label={S.settings.proxyAddress}
               value={address.draft}
               placeholder={S.settings.proxyAddressPlaceholder}
               disabled={!hydrated}

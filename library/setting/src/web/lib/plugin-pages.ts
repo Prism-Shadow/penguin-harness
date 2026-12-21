@@ -31,7 +31,6 @@ import type {
 } from "@prismshadow/penguin-library-plugin/types";
 import type { SettingsSectionData } from "@prismshadow/penguin-web-plugin";
 import { apiUrl, localizedText } from "@prismshadow/penguin-web/internal";
-import type { ContributedSettingsKey } from "@prismshadow/penguin-web/internal";
 
 /** What a plugin page needs of a contributed Settings page: its data, and its name. */
 export interface PluginSectionRef<C extends { label: () => string }> {
@@ -62,6 +61,9 @@ export interface PluginPage<C extends { label: () => string }> {
   /** The names of this server's settings groups the page draws (admins only). */
   groups: string[];
 }
+
+/** A plugin page's key: `plugin:<package>`, what an old request for the page names. */
+type ContributedSettingsKey = string;
 
 export const PLUGIN_PAGE_PREFIX = "plugin:";
 

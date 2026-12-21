@@ -116,7 +116,7 @@ export function BackgroundControls() {
                 max={100}
                 step={1}
                 value={[settings.transparency]}
-                aria-labelledby="background-transparency"
+                aria-label={words.transparency}
                 aria-valuetext={`${settings.transparency}%`}
                 disabled={busy}
                 onValueChange={(value) => {
