@@ -17,7 +17,10 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import zlib from "node:zlib";
-import { isStrippedCarriedImage } from "@prismshadow/penguin-library-bootstrap/carried-store";
+import {
+  resolveCarriedExportAppPlugins,
+  type CarriedAssetEntry,
+} from "@prismshadow/penguin-library-bootstrap/carried-store";
 import { MATERIALIZED } from "./manifest.js";
 import { UNPACKED_DIR } from "./asset-archives.js";
 
@@ -40,9 +43,12 @@ export interface PushedBuild {
  * available" — while the same build pushed by deploy.mjs worked. Exec bits come from the
  * files' modes, which the receiving host restores from the `exec` list.
  */
-export function readPushedBuild(dataRoot: string): Buffer | null {
+export function readPushedBuild(
+  dataRoot: string,
+  argv1: string | undefined = process.argv[1],
+): Buffer | null {
   try {
-    const parts = pushedBuildParts(dataRoot);
+    const parts = pushedBuildParts(dataRoot, argv1);
     if (parts === null) return null;
     const platform = fs.readFileSync(parts.platform, "utf8");
     const cli = fs.readFileSync(parts.cli, "utf8");
@@ -51,7 +57,10 @@ export function readPushedBuild(dataRoot: string): Buffer | null {
     const web = JSON.parse(zlib.gunzipSync(fs.readFileSync(parts.web)).toString("utf8")) as {
       files: Record<string, string>;
     };
-    const assets = parts.assets !== null ? readAssets(parts.assets) : undefined;
+    const assets =
+      parts.assets !== null || parts.extraAssets.length > 0
+        ? readAssets(parts.assets, parts.extraAssets)
+        : undefined;
     return zlib.gzipSync(
       Buffer.from(
         JSON.stringify({
@@ -82,10 +91,14 @@ export function readPushedBuild(dataRoot: string): Buffer | null {
  * nothing left at `file`, when nothing has been pushed here or the store is partial or
  * damaged.
  */
-export async function writePushedBuildFile(dataRoot: string, file: string): Promise<boolean> {
+export async function writePushedBuildFile(
+  dataRoot: string,
+  file: string,
+  argv1: string | undefined = process.argv[1],
+): Promise<boolean> {
   let parts: PushedBuildParts | null;
   try {
-    parts = pushedBuildParts(dataRoot);
+    parts = pushedBuildParts(dataRoot, argv1);
   } catch {
     return false;
   }
@@ -100,20 +113,27 @@ export async function writePushedBuildFile(dataRoot: string, file: string): Prom
     for await (const chunk of fs.createReadStream(found.web).pipe(zlib.createGunzip())) {
       yield chunk as Buffer;
     }
-    if (found.assets !== null) {
+    if (found.assets !== null || found.extraAssets.length > 0) {
       const exec: string[] = [];
       let first = true;
       yield `,"assets":{"files":{`;
-      for (const { abs, rel } of assetFiles(found.assets)) {
-        yield `${first ? "" : ","}${JSON.stringify(rel)}:"`;
-        first = false;
-        // Base64 of each chunk joins into the base64 of the whole only when every chunk but
-        // the last is a multiple of 3 bytes long.
-        for await (const chunk of fs.createReadStream(abs, { highWaterMark: 3 * 64 * 1024 })) {
-          yield (chunk as Buffer).toString("base64");
+      if (found.assets !== null) {
+        for (const { abs, rel } of assetFiles(found.assets)) {
+          yield `${first ? "" : ","}${JSON.stringify(rel)}:"`;
+          first = false;
+          // Base64 of each chunk joins into the base64 of the whole only when every chunk but
+          // the last is a multiple of 3 bytes long.
+          for await (const chunk of fs.createReadStream(abs, { highWaterMark: 3 * 64 * 1024 })) {
+            yield (chunk as Buffer).toString("base64");
+          }
+          yield `"`;
+          if (isExecutable(abs, rel)) exec.push(rel);
         }
-        yield `"`;
-        if (isExecutable(abs, rel)) exec.push(rel);
+      }
+      for (const extra of found.extraAssets) {
+        yield `${first ? "" : ","}${JSON.stringify(extra.rel)}:"${extra.bytes.toString("base64")}"`;
+        first = false;
+        if (extra.exec) exec.push(extra.rel);
       }
       yield `},"exec":${JSON.stringify(exec)}}`;
     }
@@ -152,11 +172,15 @@ interface PushedBuildParts {
   cli: string;
   web: string;
   assets: string | null;
+  extraAssets: readonly CarriedAssetEntry[];
   source: { repo: string; revision: string } | undefined;
 }
 
 /** The parts harness.json names, or null when it names no complete build. Throws on damage. */
-function pushedBuildParts(dataRoot: string): PushedBuildParts | null {
+function pushedBuildParts(
+  dataRoot: string,
+  argv1: string | undefined = process.argv[1],
+): PushedBuildParts | null {
   const hmrDir = path.join(dataRoot, "hmr");
   const manifest = JSON.parse(fs.readFileSync(path.join(hmrDir, "harness.json"), "utf8")) as {
     platform?: { bundle?: string };
@@ -174,13 +198,14 @@ function pushedBuildParts(dataRoot: string): PushedBuildParts | null {
   }
   const assets =
     typeof manifest.assets?.dir === "string" ? path.join(hmrDir, manifest.assets.dir) : null;
-  // Refuse pre-M5 stripped carried images rather than silently exporting without required app-plugins.
-  if (isStrippedCarriedImage(manifest, assets)) return null;
+  const resolvedAppPlugins = resolveCarriedExportAppPlugins(hmrDir, assets, manifest, argv1);
+  if (!resolvedAppPlugins.ok) return null;
   return {
     platform: path.join(hmrDir, manifest.platform.bundle),
     cli: path.join(hmrDir, manifest.cli.bundle),
     web: path.join(hmrDir, manifest.web.manifest),
     assets,
+    extraAssets: resolvedAppPlugins.assets,
     source:
       typeof manifest.source?.repo === "string" && typeof manifest.source.revision === "string"
         ? { repo: manifest.source.repo, revision: manifest.source.revision }
@@ -189,12 +214,21 @@ function pushedBuildParts(dataRoot: string): PushedBuildParts | null {
 }
 
 /** A materialized assets directory back into the shape it was pushed as. */
-function readAssets(dir: string): { files: Record<string, string>; exec: string[] } {
+function readAssets(
+  dir: string | null,
+  extraAssets: readonly CarriedAssetEntry[],
+): { files: Record<string, string>; exec: string[] } {
   const files: Record<string, string> = {};
   const exec: string[] = [];
-  for (const { abs, rel } of assetFiles(dir)) {
-    files[rel] = fs.readFileSync(abs).toString("base64");
-    if (isExecutable(abs, rel)) exec.push(rel);
+  if (dir !== null) {
+    for (const { abs, rel } of assetFiles(dir)) {
+      files[rel] = fs.readFileSync(abs).toString("base64");
+      if (isExecutable(abs, rel)) exec.push(rel);
+    }
+  }
+  for (const extra of extraAssets) {
+    files[extra.rel] = extra.bytes.toString("base64");
+    if (extra.exec) exec.push(extra.rel);
   }
   return { files, exec };
 }
@@ -202,7 +236,7 @@ function readAssets(dir: string): { files: Record<string, string>; exec: string[
 /** The files of a materialized assets directory that belong to the build, in directory order. */
 function* assetFiles(dir: string): Generator<{ abs: string; rel: string }> {
   for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile() || entry.name === MATERIALIZED) continue;
+    if (!entry.isFile() || entry.name === MATERIALIZED || entry.name === ".manifest.json") continue;
     const abs = path.join(entry.parentPath, entry.name);
     const rel = path.relative(dir, abs).split(path.sep).join("/");
     // What this machine unpacked from the archives is not part of the build: the machine

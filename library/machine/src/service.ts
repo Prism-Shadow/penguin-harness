@@ -95,10 +95,12 @@ import {
   detectRemote,
   hmrStateBytes,
   installOnRemote,
+  planAssetsKey,
+  planMatchesHarness,
   resolvePushPlan,
   runningBuild,
+  runningBuildAssetsKey,
   runsPlan,
-  sameBuild,
   shippedImage,
   transferBudgetMs,
 } from "./install-server.js";
@@ -486,6 +488,10 @@ interface Incompatible {
   local: string;
   /** What the machine answered it runs, or null when that could not be read. */
   remote: string | null;
+  /** Assets identity of this hub's plan, distinguishing Setting-only updates sharing `local`. */
+  localAssets: string | null;
+  /** Assets identity reported by the remote, or null when absent. */
+  remoteAssets: string | null;
   detail: string;
 }
 
@@ -1456,7 +1462,7 @@ export class MachinesService {
     if (plan.harness === null) return true;
     const answer = await this.#effects.runOn(target, posixProbe(this.#layout));
     const identity = answer.code === 0 ? parseProbeOutput(answer.stdout) : null;
-    return identity === null || sameBuild(identity.harness, plan.harness);
+    return identity === null || planMatchesHarness(plan, identity.harness);
   }
 
   /**
@@ -1472,7 +1478,7 @@ export class MachinesService {
     return (
       identity !== null &&
       identity.installedVersion === plan.baseVersion &&
-      sameBuild(identity.harness, plan.harness)
+      planMatchesHarness(plan, identity.harness)
     );
   }
 
@@ -2500,8 +2506,16 @@ export class MachinesService {
     // installing would wait for the same ssh, and the caller's own probe says what happened.
     if (asked.kind === "failed") return { kind: "unanswered" };
     // The same pair, still unrepairable since the last run: no second install on its own.
+    const planAssets = planAssetsKey(plan);
+    const firstAssets = first.build === null ? null : runningBuildAssetsKey(first.build);
     const held = this.#incompatible.get(address);
-    if (held !== undefined && held.local === plan.version && held.remote === first.version) {
+    if (
+      held !== undefined &&
+      held.local === plan.version &&
+      held.remote === first.version &&
+      held.localAssets === planAssets &&
+      held.remoteAssets === firstAssets
+    ) {
       return { kind: "incompatible", record: held };
     }
 
@@ -2558,6 +2572,7 @@ export class MachinesService {
         plan,
         first.version,
         `it could not be installed again: ${installed.detail}`,
+        first.build,
       );
     }
     this.#record(address, { platform: installed.identity.platform });
@@ -2575,6 +2590,7 @@ export class MachinesService {
         plan,
         first.version,
         `the install landed but its server did not come back: ${restarted.detail}`,
+        first.build,
       );
     }
 
@@ -2587,7 +2603,7 @@ export class MachinesService {
       this.#inLineRow(address, plan.version);
       return { kind: "settled" };
     }
-    return this.#signOff(address, plan, second.version, second.detail);
+    return this.#signOff(address, plan, second.version, second.detail, second.build);
   }
 
   /**
@@ -2666,8 +2682,20 @@ export class MachinesService {
   }
 
   /** Records a pair this hub could not bring onto one build, and answers with the verdict. */
-  #signOff(address: string, plan: PushPlan, remote: string | null, detail: string): SettleOutcome {
-    const record: Incompatible = { local: plan.version, remote, detail };
+  #signOff(
+    address: string,
+    plan: PushPlan,
+    remote: string | null,
+    detail: string,
+    remoteBuild: RunningBuild | null = null,
+  ): SettleOutcome {
+    const record: Incompatible = {
+      local: plan.version,
+      remote,
+      localAssets: planAssetsKey(plan),
+      remoteAssets: remoteBuild === null ? null : runningBuildAssetsKey(remoteBuild),
+      detail,
+    };
     this.#incompatible.set(address, record);
     console.log(`[machines] ${address} ended incompatible: ${detail}`);
     this.#changed();
