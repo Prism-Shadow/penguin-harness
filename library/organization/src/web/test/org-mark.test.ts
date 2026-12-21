@@ -13,7 +13,7 @@ const mark = (orgKey: string | null) => {
   const html = renderToStaticMarkup(h(OrgMark, { orgKey }));
   return new DOMParser()
     .parseFromString(html, "text/html")
-    .querySelector<HTMLElement>('[data-slot="app-icon"]')!;
+    .querySelector<HTMLElement>('.pk-app-icon')!;
 };
 
 it("draws each organization's building on a tile its key picks, never a seed attribute", () => {

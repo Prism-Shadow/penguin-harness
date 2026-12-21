@@ -35,7 +35,7 @@ function show(node: ReactNode) {
   act(() => root.render(node))
 }
 
-const icons = () => [...host.querySelectorAll<HTMLElement>('[data-slot="app-icon"]')]
+const icons = () => [...host.querySelectorAll<HTMLElement>('.pk-app-icon')]
 const src = (icon: HTMLElement) => icon.querySelector("img")?.getAttribute("src") ?? null
 
 it("draws our apps and plugins with their own drawing, as a lazy asset, small under 28px", () => {

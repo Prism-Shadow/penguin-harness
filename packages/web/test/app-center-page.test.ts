@@ -333,7 +333,7 @@ it("draws a declared Lucide icon white on its hue's tile, and the default app ic
     workbench("mono", { icon: { url: "/api/icon.svg?rev=1", tint: true } }),
     workbench("plain"),
   ]);
-  const tile = (id: string) => item(key(id)).querySelector<HTMLElement>('[data-slot="app-icon"]')!;
+  const tile = (id: string) => item(key(id)).querySelector<HTMLElement>('.pk-app-icon')!;
   const art = (id: string) => tile(id).querySelector("img")?.getAttribute("src") ?? "";
   await until(() => tile("board").querySelector("svg") !== null);
   expect(tile("board").querySelector("svg")!.classList.contains("lucide-square-kanban")).toBe(true);

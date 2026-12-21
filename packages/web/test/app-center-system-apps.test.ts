@@ -229,7 +229,7 @@ it("draws each system app with its crafted drawing, a module's page by its icon 
     sessionTabs: [],
   };
   await open({ pages: pageTableFor(SYSTEM_APP_PAGES, answer) });
-  const icon = (key: string) => tile(key).querySelector<HTMLElement>('[data-slot="app-icon"]')!;
+  const icon = (key: string) => tile(key).querySelector<HTMLElement>('.pk-app-icon')!;
   const art = (key: string) => icon(key).querySelector("img")!.getAttribute("src")!;
   // Our system apps wear upstream main's drawings, by page key.
   expect(art(system("models"))).toMatch(/\/models\.purple\.svg/);

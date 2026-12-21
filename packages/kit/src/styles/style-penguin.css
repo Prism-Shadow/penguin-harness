@@ -256,7 +256,7 @@
     box-shadow: 0 0 0 1px var(--edge-soft), var(--shadow-2);
   }
 
-  .pk-app-icon[data-form] {
+  .pk-app-icon:not([data-form=""]) {
     box-shadow: 0 0 0 1px var(--edge-soft);
   }
 

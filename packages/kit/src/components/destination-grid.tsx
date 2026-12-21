@@ -11,12 +11,12 @@ import { cn } from "../lib/utils"
 // one being dragged. The caller runs the drag (HTML drag and drop, a sortable list) and only sets
 // these, so nothing moves while a drag is under way.
 
-const DestinationGrid = part("ul", "destination-grid")
-const DestinationItem = part("li", "destination-item")
-const DestinationCardTitle = part("span", "destination-card-title")
-const DestinationCardIcon = part("span", "destination-card-icon")
+const DestinationGrid = part("ul", "pk-destination-grid")
+const DestinationItem = part("li", "pk-destination-item")
+const DestinationCardTitle = part("span", "pk-destination-card-title")
+const DestinationCardIcon = part("span", "pk-destination-card-icon")
 /** The card's top-end corner: an update dot, a state mark. */
-const DestinationCardBadge = part("span", "destination-card-badge")
+const DestinationCardBadge = part("span", "pk-destination-card-badge")
 
 /** The card: a button, or what `render` gives (a link). */
 function DestinationCard({ render, className, ...props }: useRender.ComponentProps<"button">) {

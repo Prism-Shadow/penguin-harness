@@ -330,12 +330,12 @@ it("leaves installed workbenches out of Apps until this window opens them", asyn
 it("marks an app's row with its App Center tile and drawing: the default app icon for an app with none", async () => {
   await open([workbench("board")], { at: "/apps" });
   const tileIcon = () =>
-    document.querySelector<HTMLElement>(`li[data-app="${key("board")}"] [data-slot="app-icon"]`);
+    document.querySelector<HTMLElement>(`li[data-app="${key("board")}"] .pk-app-icon`);
   await until(() => tileIcon() !== null);
   const tile = tileIcon()!;
   await launch(key("board"));
   await until(() => row(key("board")) !== null);
-  const mark = row(key("board"))!.querySelector<HTMLElement>('[data-slot="app-icon"]')!;
+  const mark = row(key("board"))!.querySelector<HTMLElement>('.pk-app-icon')!;
   const art = (el: Element) => el.querySelector("img")?.getAttribute("src") ?? "";
 
   // A third party's app with no icon of its own wears the default app icon, never a letter: the
@@ -628,12 +628,12 @@ it("draws each row's icon as the App Center does: a declared Lucide icon, a nati
   await launch(key("board"));
   await until(() => frameOf("Board") !== null);
   const glyph = (appKey: string) =>
-    row(appKey)?.querySelector('[data-slot="app-icon"] svg') ?? null;
+    row(appKey)?.querySelector('.pk-app-icon svg') ?? null;
   await until(() => glyph(key("board")) !== null);
   expect(glyph(key("board"))!.classList.contains("lucide-square-kanban")).toBe(true);
   await run(() => router.navigate("/usage"));
   expect(
-    row("system_agent/usage")!.querySelector('[data-slot="app-icon"] img')!.getAttribute("src"),
+    row("system_agent/usage")!.querySelector('.pk-app-icon img')!.getAttribute("src"),
   ).toMatch(/\/usage\.\w+\.flat\.svg/);
 });
 

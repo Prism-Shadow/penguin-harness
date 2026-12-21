@@ -66,21 +66,20 @@ function AppIcon({
   const [failed, setFailed] = React.useState<string>()
   const form = shape === "disc" ? "disc" : size < 28 ? "flat" : ""
   // Another scope's plugin, or an app we do not ship, names no file, so it has no drawing.
-  const art = ART[(app ?? plugin)?.replaceAll("/", "--") + form]
+  const art = ART[(app ?? plugin)?.replace("/", "--") + form]
   const picture = !art && image !== failed && image
   const marked = !art && !picture && mark
   // A picture sits on the white tile, a mark on its hue's.
   const [src, tile] = picture ? [picture, "white"] : marked ? [, hue] : art || ART["default" + form]
   return (
     <span
-      data-slot="app-icon"
-      data-form={form || undefined}
+      data-form={form}
       aria-hidden="true"
       className={cn("pk-app-icon", className)}
       style={{ width: size, height: size, background: `var(--app-tile-${tile})`, ...style }}
       {...props}
     >
-      {marked ? React.createElement(marked) : <img key={src} src={src} alt="" onError={() => setFailed(image)} />}
+      {marked ? React.createElement(marked) : <img src={src} alt="" onError={() => setFailed(image)} />}
     </span>
   )
 }
