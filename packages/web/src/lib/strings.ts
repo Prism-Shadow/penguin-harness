@@ -112,11 +112,19 @@ export const zh = {
     // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
     lastConversation: "最近一次对话",
     // The rail avatar's tooltip says what the control does; who is signed in stays in its accessible name.
-    userSettings: "用户设置",
+    userSettings: "账号与项目",
     collapseSidebar: "收起侧栏",
     expandSidebar: "展开侧栏",
     /** The handle on the pinned sidebar's edge: its accessible name and tooltip. */
     /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
+    /** The column's Search row: opens the command palette. */
+    search: "搜索",
+    /** The column's footer: the help menu and its rows, and the archived chats' button. */
+    help: "帮助",
+    docs: "使用文档",
+    shortcuts: "键盘快捷键",
+    releaseNotes: "更新日志",
+    archivedChats: "已归档对话",
     mainNav: "主导航",
     resizeSidebar: "调整侧栏宽度",
     /** The desktop window's title band: back and forward through the pages visited. */

@@ -1,6 +1,5 @@
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { Link } from "react-router";
-import { ChevronsUpDownIcon } from "kubai-icons-react/line";
 import {
   SidebarMenuBadge,
   SidebarMenuButton,
@@ -13,17 +12,15 @@ import {
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
 import { marksFor } from "../../lib/sidebar-modes";
-import { S } from "../../lib/strings";
 import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
 
 import { APP_CENTER_PATH } from "../../lib/app-center-path";
 import { isPlainClick } from "../../lib/shortcuts/plain-click";
 import { pageTitle } from "../index";
-import { UserMenu } from "./user-menu";
 import { isCurrentPath } from "./router-link";
-import { AccountAvatar, UpdateDot } from "./account-avatar";
-import { ControlIcon, DestinationIcon } from "./nav-icon";
-import { SidebarUpdate } from "./update-button";
+import { UpdateDot } from "./account-avatar";
+import { DestinationIcon } from "./nav-icon";
+import { projectDisplayName } from "../../state/project";
 import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
 
 /** One page entry as the nav draws it, in either mode. */
@@ -212,58 +209,31 @@ export function createMainSidebarNavigation(
   };
 
   /**
-   * The account row at the column's foot, the sidebar block's NavUser: the avatar, the name and
-   * under it the id (once a nickname stands in for it) and the role, and the chevrons that say it
-   * opens a menu (user-menu.tsx, the one the collapsed rail opens too). A note a plugin
-   * contributed for the account is named on the trigger (hint and accessible name). At its right
-   * the update button, shown only while the software update has something to do or something
-   * moving: the update's one prompt, so the avatar carries no dot for it.
+   * The column's foot (account-footer.tsx): the account's avatar and the current Project's name,
+   * opening the account menu, then help, the archived chats and Settings. In company mode the
+   * Project rows are not in the menu (the organization switcher heads the column), so the row
+   * names the account instead. A note a plugin contributed for the account is named on the
+   * anchor (hint and accessible name).
    */
   const accountNote = notes.get("account") ?? null;
   const accountName = user?.displayName ?? user?.userId ?? "";
-  const accountDetail = [
-    user?.displayName !== undefined ? user.userId : null,
-    user?.isAdmin ? S.auth.admin : null,
-  ]
-    .filter((part) => part !== null)
-    .join(" · ");
-  const accountRow = (
-    <div className="flex min-w-0 items-center gap-1">
-      <div className="min-w-0 flex-1">
-        <UserMenu
-          trigger={({ open }) => (
-            <SidebarMenuButton
-              size="lg"
-              isActive={open}
-              {...(accountNote !== null ? { "aria-label": `${accountName} · ${accountNote}` } : {})}
-            />
-          )}
-          {...(accountNote !== null ? { tooltip: accountNote } : {})}
-        >
-          <AccountAvatar user={user} size="default" />
-          <span className="grid min-w-0 flex-1 text-start leading-tight">
-            <span className="truncate font-medium">{accountName}</span>
-            {accountDetail !== "" && (
-              <span className="truncate text-xs text-muted-foreground">{accountDetail}</span>
-            )}
-          </span>
-          {marksFor(slotBadges, "account").map(({ id, Mark }) => (
-            <Mark key={id} />
-          ))}
-          <span className="ms-auto flex">
-            <ControlIcon icon={ChevronsUpDownIcon} />
-          </span>
-        </UserMenu>
-      </div>
-      {/* Its own control beside the trigger; an open account menu closes on the click outside it. */}
-      <SidebarUpdate />
-    </div>
-  );
+  const footerLabel =
+    currentMode < 0 && scope.currentProject
+      ? projectDisplayName(scope.currentProject)
+      : accountName;
+  const accountMarks = marksFor(slotBadges, "account").map(({ id, Mark }) => <Mark key={id} />);
+  const footer = {
+    user,
+    label: footerLabel,
+    accountName,
+    note: accountNote,
+    marks: accountMarks.length > 0 ? accountMarks : undefined,
+  };
   return {
     ...scope,
     navEntries,
     renderNavEntry,
-    accountRow,
+    footer,
   };
 }
 export type MainSidebarView = ReturnType<typeof createMainSidebarNavigation>;

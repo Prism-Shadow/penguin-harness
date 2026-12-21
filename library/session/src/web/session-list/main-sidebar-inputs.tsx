@@ -61,7 +61,7 @@ export function useMainSidebarInputs(
   const modeKey = currentMode < 0 ? "dev" : modes[currentMode]!.key;
   const notes = useNotes();
   const offeredModes = modes.filter((_, i) => modeStates[i]!.available);
-  const renderSections = (place: "header" | "body") =>
+  const renderSections = (place: "header" | "body" | "menu") =>
     sectionsIn(sections, modeKey, place).map(({ id, section: { Full } }) => (
       <Full key={id} {...(onNavigate ? { onNavigate } : {})} />
     ));
