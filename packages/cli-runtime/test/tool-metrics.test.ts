@@ -1030,7 +1030,12 @@ describe("tool-metrics — replay, reconnect catch-up guard, and terminal dedupl
 
     // Live delta arriving after replay resumes real rate measurement.
     mono = 5_200;
-    tr.handle(partialToolCallOutput({ eventType: "delta", output: "live!", toolCallId: "j1" }));
+    tr.handle(
+      at(
+        "2026-12-16T00:01:16.200Z",
+        partialToolCallOutput({ eventType: "delta", output: "live!", toolCallId: "j1" }),
+      ),
+    );
     expect(tr.getToolMetrics("j1")).toMatchObject({
       phase: "running",
       fromReplay: false,
@@ -1045,7 +1050,10 @@ describe("tool-metrics — replay, reconnect catch-up guard, and terminal dedupl
     tr.onReconnect();
     mono = 6_050;
     tr.handle(
-      partialToolCallOutput({ eventType: "delta", output: "B".repeat(8192), toolCallId: "j1" }),
+      at(
+        "2026-12-16T00:01:17.050Z",
+        partialToolCallOutput({ eventType: "delta", output: "B".repeat(8192), toolCallId: "j1" }),
+      ),
     );
     expect(tr.getToolMetrics("j1")).toMatchObject({
       phase: "running",
@@ -1056,7 +1064,12 @@ describe("tool-metrics — replay, reconnect catch-up guard, and terminal dedupl
 
     // After guard window (6_000 + 250 = 6_250), fresh live deltas measure rate cleanly.
     mono = 6_300;
-    tr.handle(partialToolCallOutput({ eventType: "delta", output: "fresh", toolCallId: "j1" }));
+    tr.handle(
+      at(
+        "2026-12-16T00:01:17.300Z",
+        partialToolCallOutput({ eventType: "delta", output: "fresh", toolCallId: "j1" }),
+      ),
+    );
     expect(tr.getToolMetrics("j1")).toMatchObject({
       outputState: "streaming",
       lastOutputAgeMs: 0,
