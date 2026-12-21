@@ -1,0 +1,84 @@
+---
+title: Destination Grid
+description: Large cards for the places a person goes to, an app library’s grid.
+descriptionZh: "用大卡片列出可前往的地方，像应用库的网格。"
+base: base
+component: true
+---
+
+<ComponentPreview name="destination-grid-demo" />
+
+Each card holds the name at the top-left and an [App Icon](/docs/components/app-icon) at the bottom-left, on a soft fill with no edge. The grid keeps two columns on a phone and adds one for every 10rem of width.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import {
+  AppIcon,
+  DestinationCard,
+  DestinationCardIcon,
+  DestinationCardTitle,
+  DestinationGrid,
+  DestinationItem,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<DestinationGrid aria-label="Apps">
+  <DestinationItem>
+    <DestinationCard render={<a href="/models" />}>
+      <DestinationCardTitle>Models</DestinationCardTitle>
+      <DestinationCardIcon>
+        <AppIcon app="models" size={40} />
+      </DestinationCardIcon>
+    </DestinationCard>
+  </DestinationItem>
+</DestinationGrid>
+```
+
+## Composition
+
+```text
+DestinationGrid
+└── DestinationItem
+    └── DestinationCard
+        ├── DestinationCardTitle
+        ├── DestinationCardIcon
+        └── DestinationCardBadge
+```
+
+Use it where every item is a place to open, named in a few words. A list with descriptions, figures or actions on each row is an [Item](/docs/components/item) list or an [Entity Card](/docs/components/entity-card) grid instead.
+
+## Badge
+
+`DestinationCardBadge` sits in the card’s top-end corner: an update dot or a state mark. Say what it means in the card’s accessible name too.
+
+## Drag to reorder
+
+The grid draws a drag; your code runs it. Set `data-drop="before"` or `"after"` on an item for a line in the gap beside it, `"into"` for a ring round its card, and `data-lifted` on the item being dragged.
+
+<ComponentPreview name="destination-grid-drag" />
+
+## API Reference
+
+### DestinationCard
+
+A `button`; pass `render={<a href="…" />}` for a link. Takes every button prop.
+
+| Prop        | Type           | Default |
+| ----------- | -------------- | ------- |
+| `render`    | `ReactElement` | -       |
+| `className` | `string`       | -       |
+
+### DestinationItem
+
+| Prop           | Type                              | Default |
+| -------------- | --------------------------------- | ------- |
+| `data-drop`    | `"before" \| "after" \| "into"`   | -       |
+| `data-lifted`  | `boolean`                         | -       |
+
+`DestinationGrid`, `DestinationCardTitle`, `DestinationCardIcon` and `DestinationCardBadge` take their element’s props.

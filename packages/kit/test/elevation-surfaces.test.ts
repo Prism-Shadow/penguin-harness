@@ -20,12 +20,8 @@ describe("surface levels", () => {
   it.each([
     ".pk-popover-content",
     ".pk-hover-card-content",
-    ".pk-dropdown-menu-content",
-    ".pk-dropdown-menu-sub-content",
-    ".pk-context-menu-content",
-    ".pk-context-menu-sub-content",
-    ".pk-menubar-content",
-    ".pk-menubar-sub-content",
+    // The menus share one surface rule: context, dropdown and menubar menus and their submenus.
+    ".pk-context-menu-content, .pk-context-menu-sub-content, .pk-dropdown-menu-content, .pk-dropdown-menu-sub-content, .pk-menubar-content, .pk-menubar-sub-content",
     ".pk-select-content",
     ".pk-combobox-content",
   ])("%s is a flyout at shadow-16", (selector) => {

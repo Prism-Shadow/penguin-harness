@@ -134,13 +134,9 @@ Set `size` to `"sm"`, `"default"` (the default), `"lg"` or a number of pixels. N
 
 ## Entity Icon
 
-`EntityIcon` is the default icon of a thing that isn't a person or an Agent and has no image of its own. An app gets one of eight drawings on a tinted tile; pass its id as `seed`, and the same id always gets the same icon.
+`EntityIcon` is the default icon of a model provider (`kind="provider"`) or a website (`kind="site"`) without a mark of its own: its kind’s glyph on a square tile, never a letter. The tile is 32 pixels; size it with a `size-*` class, and the glyph follows. `icon` swaps the glyph.
 
-`kind="provider"` is the mark of a model provider without a logo, and `kind="site"` is a website without one. The tile is 32 pixels; size it with a `size-*` class, and the glyph follows.
-
-An app whose drawing should say what it is, such as a built-in app, takes a Lucide `icon` and a `tone` instead of a seed. It gets the same tile and glyph scale, so chosen and seeded icons sit in one grid as one family.
-
-The tones are the seven hues a seed can land on: `red`, `amber`, `green`, `teal`, `blue`, `violet` and `pink`. How an app picks its icon and tone: [App icons](/design/app-icons).
+An app or a plugin is an [App Icon](/docs/components/app-icon), with its own full-colour drawing or the default app icon.
 
 <ComponentPreview name="avatar-entity-icon" />
 
@@ -208,8 +204,6 @@ Takes every `span` prop.
 | Prop        | Type                            | Default | Description                                                        |
 | ----------- | ------------------------------- | ------- | ------------------------------------------------------------------ |
 | `kind`      | `"app" \| "provider" \| "site"` | `"app"` | Which default to draw.                                             |
-| `seed`      | `string`                        | -       | An app's stable id. Picks its drawing and tint.                    |
-| `icon`      | `ComponentType<SVGProps>`       | -       | A chosen Lucide drawing in place of the seeded one.                |
-| `tone`      | `"red" \| "amber" \| "green" \| "teal" \| "blue" \| "violet" \| "pink"` | - | A chosen tint of the tile in place of the seeded one. |
+| `icon`      | `ComponentType<SVGProps>`       | -       | A Lucide drawing in place of the kind's glyph.                     |
 | `children`  | `ReactNode`                     | -       | Replaces the glyph.                                                |
 | `className` | `string`                        | -       | A `size-*` class sets the tile's size.                             |

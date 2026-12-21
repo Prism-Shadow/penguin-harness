@@ -215,6 +215,7 @@
 @source inline("bottom-0");
 @source inline("bottom-3");
 @source inline("box-border");
+@source inline("break-keep");
 @source inline("col-span-3");
 @source inline("col-span-full");
 @source inline("col-start-1");
@@ -836,6 +837,7 @@
 @source inline("text-accent-foreground");
 @source inline("text-background");
 @source inline("text-balance");
+@source inline("text-base");
 @source inline("text-card-foreground");
 @source inline("text-center");
 @source inline("text-current");
@@ -855,6 +857,7 @@
 @source inline("top-0");
 @source inline("top-1/2");
 @source inline("top-1/3");
+@source inline("top-3");
 @source inline("top-[60%]");
 @source inline("top-full");
 @source inline("touch-manipulation");
