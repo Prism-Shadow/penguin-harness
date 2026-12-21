@@ -7,6 +7,7 @@
  * --check only verifies the committed artifact. Both paths emit dist for consumers and check:limits.
  */
 
+import { missingKeyframes } from "./check-keyframes.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -139,6 +140,14 @@ async function compilePrebuiltCss() {
   const { code: selected } = optimizeBlinkSelectors(minified);
   // A declaration the same block repeats or always overrides later does nothing.
   const { code } = dropDeadDeclarations(selected);
+
+  const missing = missingKeyframes(code);
+  if (missing.length > 0) {
+    throw new Error(
+      `Compiled dist/prebuilt.css names animations with no @keyframes: ${missing.join(", ")}. ` +
+        "Keyframes must sit at a stylesheet's top level.",
+    );
+  }
 
   if (/(?:^|[{;}\s])@(?:tailwind|apply|source|theme|reference)\b/.test(code)) {
     throw new Error("Compiled dist/prebuilt.css contains unresolved Tailwind directives.");

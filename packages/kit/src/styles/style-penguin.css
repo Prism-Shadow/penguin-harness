@@ -869,11 +869,6 @@
       animation: none;
     }
   }
-  @keyframes pk-search-scrim-blur {
-    from {
-      backdrop-filter: blur(0);
-    }
-  }
 
 
   /* The palette's search field is a quiet well, not a bordered control: the control-edge token
@@ -6690,6 +6685,15 @@
      paragraph ends on one character ("…状/态。") or one short word. */
   :is(.pk-card-description, .pk-dialog-description, .pk-sheet-description, .pk-drawer-description, .pk-empty-description, .pk-field-description, .pk-item-description, .pk-popover-description, .pk-attachment-description, .pk-confirmation-description, .pk-plan-description, .pk-chat-header-description, .pk-page-header-description, .pk-section-description, .pk-stat-description, .pk-timeline-description, .pk-entity-card-description, .pk-stepper-description, .pk-citation-description, .pk-questionnaire-choice-description, .pk-floating-panel-description, .pk-reasoning-content) {
     @apply text-pretty;
+  }
+}
+
+/* The search overlay's scrim (MARK: Command): its blur steps in from none over the scrim's fade.
+   At the top level, as every keyframes rule must be: one nested in a layer block does not survive
+   the build (scripts/build-css.mjs checks every animation name has its keyframes). */
+@keyframes pk-search-scrim-blur {
+  from {
+    backdrop-filter: blur(0);
   }
 }
 
