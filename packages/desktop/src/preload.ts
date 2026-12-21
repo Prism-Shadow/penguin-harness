@@ -8,6 +8,8 @@
  * - `placeWindowButtons(centerY)`: where the page's top row is centred, for the traffic lights;
  * - `setVibrancy(on)`, `isVibrant()` and `onVibrancyChange(listener)`: the macOS material behind
  *   the page's clear parts, which its theme asks for and the shell grants (window-material.ts);
+ * - `gpuCompositing()` and `onGpuCompositingChange(listener)`: whether Chromium composites on the
+ *   GPU, so the page can keep its backdrop blurs off where the CPU would redraw them;
  * - `downloads`: hand the shell a URL on the page's own origin to download, hear each download's
  *   state as it changes, list them, and cancel, retry, open, show in the file manager or forget
  *   one by the id it was reported under (shell-downloads.ts).
@@ -67,6 +69,11 @@ ipcRenderer.invoke(WINDOW_MATERIAL_CHANNEL.isVibrant).then(
   () => undefined,
 );
 
+const gpuListeners = new Set<(on: boolean) => void>();
+ipcRenderer.on(WINDOW_MATERIAL_CHANNEL.gpuCompositingChanged, (_event, value: unknown) => {
+  for (const listener of gpuListeners) listener(value !== false);
+});
+
 const send = (action: WindowControlAction) => (): void =>
   ipcRenderer.send(WINDOW_CONTROL_CHANNEL[action]);
 
@@ -99,6 +106,16 @@ contextBridge.exposeInMainWorld("penguinWindow", {
     vibrancyListeners.add(listener);
     return () => {
       vibrancyListeners.delete(listener);
+    };
+  },
+  gpuCompositing: (): Promise<boolean> =>
+    ipcRenderer
+      .invoke(WINDOW_MATERIAL_CHANNEL.gpuCompositing)
+      .then((value: unknown) => value !== false),
+  onGpuCompositingChange: (listener: (on: boolean) => void): (() => void) => {
+    gpuListeners.add(listener);
+    return () => {
+      gpuListeners.delete(listener);
     };
   },
   downloads: {
