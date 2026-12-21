@@ -41,7 +41,6 @@ function DraftsGroup({ scope }: { scope: MainSidebarState }) {
       onToggle={() => toggleGroup(DRAFTS_GROUP_KEY)}
       icon={<LineIcon icon={SquarePenIcon} />}
       label={S.chat.draftGroup}
-      count={drafts.length}
     >
       {() => (
         <SidebarMenu className="relative">

@@ -214,7 +214,9 @@ function AppsGroup({
       inert={leaving}
       render={<nav aria-label={S.sidebarApps.title} />}
     >
-      <SidebarGroup className="py-1">
+      {/* No side padding of its own: its label and rows line up with the session list's
+          headings and rows below, on the scroller's own inset. */}
+      <SidebarGroup className="px-0 py-1">
         <div className="flex h-8 min-w-0 items-center gap-1">
           {/* The label and the search field trade places in one spot, cross-fading. */}
           <CrossFade

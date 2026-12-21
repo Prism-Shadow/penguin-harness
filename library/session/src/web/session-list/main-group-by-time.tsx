@@ -64,7 +64,6 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
               open={!collapsed}
               onToggle={() => toggleGroup(group.key)}
               label={S.chat.timeGroups[group.bucket]}
-              count={group.sessions.length}
             >
               {() => renderRows(rows, true, dragCtx)}
             </GroupBlock>

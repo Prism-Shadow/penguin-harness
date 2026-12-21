@@ -1,7 +1,7 @@
 /**
- * The list's pinned heads. The list's own head (its label, search, list options and the create
- * button) sticks to the top of the sidebar's scroller, and each group's head sticks under it, so
- * a long list never scrolls its search and its "which workspace is this" away.
+ * The list's pinned heads. The section headings (the first holding the list's search, options
+ * and create button) stick to the top of the sidebar's scroller, and each group's row sticks
+ * under them, so a long list never scrolls its "which machine, which folder" away.
  *
  * Sticking is CSS (`position: sticky`, the classes below). What CSS cannot say is whether a head
  * is pinned right now, and the rule under a pinned head belongs to the lowest one only: a rule
@@ -16,18 +16,19 @@ const EDGE =
   "after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-px after:bg-sidebar-border after:opacity-0 after:transition-opacity data-stuck-edge:after:opacity-100";
 
 /**
- * The list head's sticking: at the scroller's top, on the sidebar's fill, bled to the sidebar's
- * edges (the scroller pads its sides by 2) so the rule under it runs the column's width. The head
- * is one row plus the ring's room (`h-9 pt-1`), so a focused search field's ring is never clipped
- * by the scroller's top edge, at rest or stuck.
+ * A section heading's sticking: at the scroller's top, on the sidebar's fill, bled to the
+ * sidebar's edges (the scroller pads its sides by 2) so the rule under it runs the column's width.
+ * The heading is one row plus the ring's room (`h-9 pt-1`), so a focused search field's ring is
+ * never clipped by the scroller's top edge, at rest or stuck. Every heading sticks at the top, so
+ * a later section's heading slides over the one before it as its folders arrive.
  */
-export const LIST_HEAD_STICKY = `sticky top-0 z-sticky-head -mx-2 bg-sidebar px-4 ${EDGE}`;
+export const LIST_HEAD_STICKY = `sticky top-0 z-sticky-head -mx-2 bg-sidebar px-2 ${EDGE}`;
 
 /**
- * A group head's sticking: under the list head (one row plus the ring's room, `h-9`), bled past
- * the group's and the scroller's side padding (2 + 2) for the same full-width rule.
+ * A group's row sticking: under the section heading (one row plus the ring's room, `h-9`), bled
+ * past the scroller's side padding (2) for the same full-width rule.
  */
-export const GROUP_HEAD_STICKY = `sticky top-9 z-sticky -mx-4 bg-sidebar px-4 ${EDGE}`;
+export const GROUP_HEAD_STICKY = `sticky top-9 z-sticky -mx-2 bg-sidebar px-2 ${EDGE}`;
 
 const HEADS = "[data-session-list-head], [data-session-group-head]";
 
@@ -41,8 +42,7 @@ function naturalTop(head: HTMLElement): number {
   if (inset === undefined) {
     const style = getComputedStyle(parent);
     inset =
-      (Number.parseFloat(style.borderTopWidth) || 0) +
-      (Number.parseFloat(style.paddingTop) || 0);
+      (Number.parseFloat(style.borderTopWidth) || 0) + (Number.parseFloat(style.paddingTop) || 0);
     parentInsetCache.set(parent, inset);
   }
   return parent.getBoundingClientRect().top + inset;

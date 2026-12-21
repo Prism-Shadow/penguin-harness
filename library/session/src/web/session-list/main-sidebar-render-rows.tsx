@@ -11,7 +11,6 @@ import {
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   SESSION_DRAG_MIME,
-  formatRelativeShort,
   sessionBackgroundTasks,
   sessionRowActivity,
 } from "@prismshadow/penguin-web/internal";
@@ -56,15 +55,12 @@ interface DragRowScope {
 }
 
 function rowSessionIdOf(e: ReactDragEvent): string | null {
-  return (
-    e.currentTarget.querySelector<HTMLElement>("[data-session-id]")?.dataset.sessionId ?? null
-  );
+  return e.currentTarget.querySelector<HTMLElement>("[data-session-id]")?.dataset.sessionId ?? null;
 }
 
 /** Consecutive live main statements 135..135, called once in original hook order. */
 export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebarAgentNameById>) {
   const {
-    locale,
     activeSessionStore,
     sessionSeen,
     pinnedSessions,
@@ -98,10 +94,7 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
     (x: SessionInfo) => setMessagingSession(x),
     [setMessagingSession],
   );
-  const handleDelete = useCallback(
-    (x: SessionInfo) => setDeletingSession(x),
-    [setDeletingSession],
-  );
+  const handleDelete = useCallback((x: SessionInfo) => setDeletingSession(x), [setDeletingSession]);
   const handleArchive = useCallback((x: SessionInfo) => void archiveSession(x), [archiveSession]);
 
   // Keep manual-sort drag state and per-row scope lookup in refs so drag event callbacks
@@ -145,8 +138,11 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
     const id = rowSessionIdOf(e);
     if (!id) return;
     const ctx = dragScopeByRowRef.current.get(id);
-    const { dragSession: curDrag, pinnedSessions: pinned, setDropHint: setHint } =
-      dragLatestRef.current;
+    const {
+      dragSession: curDrag,
+      pinnedSessions: pinned,
+      setDropHint: setHint,
+    } = dragLatestRef.current;
     if (!ctx || curDrag?.scope !== ctx.scope || curDrag.id === id) return;
     if (pinned.has(curDrag.id) !== pinned.has(id)) return;
     e.preventDefault();
@@ -189,7 +185,7 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
     setHint(null);
   }, []);
 
-  /** Session rows shared by every mode; withAgentHint leads each row with a small Agent avatar (workspace and time modes, where the group does not name the Agent), else an empty slot of its width. */
+  /** Session rows shared by every mode; withAgentHint names each row's Agent in its accessible name (workspace and time modes, where the group does not name the Agent). */
   const renderRows = (
     rows: SessionInfo[],
     withAgentHint: boolean,
@@ -236,13 +232,6 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
                 s={s}
                 background={sessionBackgroundTasks(s)}
                 pinned={pinnedSessions.has(s.sessionId)}
-                // Last ACTIVITY, not creation: the server stamps lastActiveAt when a run
-                // starts and again when it ends, so a running row shows its run-start time
-                // (it recedes while the run continues — the hourglass beside it is what says
-                // "active right now"). CLI-adopted and subagent rows are not
-                // driven by this server, so theirs stays at createdAt.
-                lastActive={formatRelativeShort(s.lastActiveAt, locale)}
-                locale={locale}
                 {...(withAgentHint ? { agentHint: agentNameById.get(s.agentId) ?? s.agentId } : {})}
                 {...(dragCtx !== undefined
                   ? {

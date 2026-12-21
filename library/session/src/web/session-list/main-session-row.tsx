@@ -1,38 +1,26 @@
 /**
- * A conversation's row in the sidebar's list, as the kit's session-list block draws it: a
- * `SidebarMenuItem` whose `SidebarMenuButton` carries the title, the marks, the state and the
- * last-activity time. The same menu opens from the row's "more" button, at the pointer on a
- * right-click, from the keyboard with Shift+F10, and on touch with a long press (the kit's
+ * A conversation's row in the sidebar's list: a plain indented line, the kit's `SidebarMenuItem`
+ * whose `SidebarMenuButton` carries the title and, at its end, at most one mark (row-glyph.ts:
+ * approvals waiting, running, compacting, an unread reply, then the standing facts). The current
+ * row is the kit's soft fill. The same menu opens from the row's "more" button, at the pointer on
+ * a right-click, from the keyboard with Shift+F10, and on touch with a long press (the kit's
  * `ContextMenu`).
  *
- * The row reads in columns from its end, so a glance down the list answers "what is running, what
- * waits for me, how old is it":
+ * The mark and the "more" button share one box at the row's end: on hover, keyboard focus or an
+ * open menu the button shows there and the mark fades, so nothing in the row moves. On a phone,
+ * where the button always shows and keeps its own gutter, the mark stands just before it. The box
+ * is kept on every row, so the titles end on one column and a mark arriving never rewraps one.
  *
- * - the time, in a box of one width at the row's edge, its figures tabular and end-aligned. On
- *   hover or focus the "more" button (`SidebarMenuAction`) shows in that same box and the time
- *   fades, so nothing in the row moves and no gutter is kept for the button;
- * - the state, in one box left of the time: running is quiet (a spinner in the text ink),
- *   compacting a mark, an unread reply a dot. Approvals waiting on the person stand left of it, in
- *   the warning ink with their count;
- * - the standing marks before those, always in one order: the program that opened it, pinned,
- *   relayed to a messaging channel, scheduled to run on its own, work still running in the
- *   background. Each names itself in a tooltip and in visually hidden text.
- *
- * In workspace and time modes the Agent's avatar leads the title, revealed only on hover, keyboard
- * focus or an open menu, in a slot that stays reserved so the title never shifts.
- *
- * A row with nothing to mark keeps no box for one: the title takes the width, and a title that is
- * still cut ends in an ellipsis and says itself whole in the button's title (the kit's
- * `SidebarMenuButton` sets it while the label is cut). Nothing scrolls on hover.
+ * The title starts one icon in, under its folder's name. A cut title ends in an ellipsis and says
+ * itself whole on hover (the kit's `SidebarMenuButton` sets its title while the label is cut). The
+ * Agent is not drawn: the row's accessible name says it after the title.
  */
 import {
   memo,
   useCallback,
   useContext,
-  useRef,
   useState,
   type DragEvent as ReactDragEvent,
-  type ReactNode,
   type Ref,
 } from "react";
 import {
@@ -45,7 +33,6 @@ import {
   SendIcon,
 } from "kubai-icons-react/line";
 import {
-  AgentAvatar,
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,
@@ -70,10 +57,8 @@ import {
   S,
   backgroundSourceMark,
   getLatestPageWorkspace,
-  machineForSession,
   sessionActivityLabel,
   sessionRowActions,
-  useAgentAvatarSrc,
   writeClipboard,
 } from "@prismshadow/penguin-web/internal";
 import type {
@@ -85,129 +70,102 @@ import type {
 
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 
-import { CrossFade, useFadePresence } from "./list-motion";
+import { CrossFade } from "./list-motion";
+import { ICON_BOX } from "./list-parts";
+import { rowGlyph, type RowGlyph } from "./row-glyph";
 
-/**
- * A mark after the title: its icon, its tooltip, and its words for a screen reader. The words are
- * the mark's own name (`role="img"`), not hidden text: the row's button says its cut title whole
- * from the first span that overflows, and a visually hidden span always does.
- */
-function RowMark({
-  show = true,
-  label,
-  children,
-}: {
-  /** Whether the mark is on: it fades in and out instead of popping. */
-  show?: boolean;
-  label: string;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLSpanElement>(null);
-  // The words it last said, so a leaving mark fades out still saying them.
-  const [said, setSaid] = useState(label);
-  if (show && label !== said) setSaid(label);
-  const mounted = useFadePresence(ref, show);
-  if (!mounted) return null;
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            ref={ref}
-            role="img"
-            aria-label={said}
-            data-row-part="mark"
-            className="flex shrink-0 items-center text-muted-foreground"
-          />
-        }
-      >
-        {children}
-      </TooltipTrigger>
-      <TooltipContent>{said}</TooltipContent>
-    </Tooltip>
-  );
+/** What a mark says, for its tooltip and a screen reader. */
+export function glyphLabel(glyph: RowGlyph): string {
+  switch (glyph.kind) {
+    case "approvals":
+      return S.chat.pendingApprovals(glyph.count);
+    case "running":
+    case "compacting":
+      return sessionActivityLabel(glyph.kind);
+    case "unread":
+      return sessionActivityLabel("completedUnread");
+    case "background":
+      return S.chat.backgroundTasks(glyph.count);
+    case "pinned":
+      return S.chat.pinnedSession;
+    default:
+      return glyph.label;
+  }
+}
+
+/** The mark's drawing: a spinner for live work, a dot for an unread reply, else a line icon. */
+function GlyphMark({ glyph }: { glyph: RowGlyph }) {
+  switch (glyph.kind) {
+    case "approvals":
+      // The warning tone mixed halfway to the ink (the kit's warning badge mixes its text so): a
+      // pack's warning is a fill-grade tone, under 3:1 on a light sidebar alone; half holds
+      // 3.5:1 on the selected fill in every pack.
+      return (
+        <LineIcon
+          icon={HourglassIcon}
+          box={14}
+          className="text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))]"
+        />
+      );
+    case "running":
+      return <Spinner aria-hidden className="size-3.5 text-muted-foreground" />;
+    case "compacting":
+      return <LineIcon icon={ChevronsDownUpIcon} box={14} className="text-muted-foreground" />;
+    case "unread":
+      return <span aria-hidden className="size-2 rounded-full bg-info" />;
+    case "scheduled":
+      return <LineIcon icon={AlarmClockIcon} box={14} className="text-muted-foreground" />;
+    case "background":
+      return <LineIcon icon={ActivityIcon} box={14} className="text-muted-foreground" />;
+    case "relay":
+      return <LineIcon icon={SendIcon} box={14} className="text-muted-foreground" />;
+    case "pinned":
+      return <LineIcon icon={PinIcon} box={14} className="text-muted-foreground" />;
+    case "source":
+      return (
+        <span className="flex text-muted-foreground">
+          <GlyphPath d={glyph.glyph} size={14} />
+        </span>
+      );
+  }
 }
 
 /**
- * The state's box, the column left of the time: one width whatever it holds. While there is
- * nothing to say it closes to no width (the row's gap with it) and fades, so the title takes the
- * room back by gliding instead of jumping, and a state arriving opens it the same way. It stays
- * mounted, so a run starting and ending never pops a node in or out of the row.
+ * The row's end box: the mark, named by its tooltip and its `aria-label` (`role="img"`, so the
+ * button's cut-title hint never reads it as the title), or nothing. One mark turning into another
+ * (running, then an unread reply) cross-fades in place. It fades while the "more" button stands
+ * in the same box.
  */
-function LiveMark({ activity }: { activity: SessionActivity }) {
-  // The last state it said, so the box can close still saying it.
-  const [said, setSaid] = useState(activity);
-  if (activity !== null && activity !== said) setSaid(activity);
-  const shown = activity ?? said;
-  const idle = activity === null;
+function TrailingGlyph({ glyph }: { glyph: RowGlyph | null }) {
+  const label = glyph === null ? "" : glyphLabel(glyph);
   return (
     <span
-      data-row-part="state"
-      {...(idle ? { "aria-hidden": true } : { "data-activity": activity })}
-      {...(idle || activity === "running"
-        ? {}
-        : { role: "img", "aria-label": sessionActivityLabel(activity) })}
-      className={cn(
-        "flex h-4 w-4 shrink-0 items-center justify-center overflow-hidden [transition:width_var(--duration-spring-spatial-fast)_var(--ease-spring-spatial-fast),margin_var(--duration-spring-spatial-fast)_var(--ease-spring-spatial-fast),opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast)]",
-        // No width and no gap: the row lays out as if the box were not there. The spinner it
-        // last held stops turning.
-        idle && "-ms-2 w-0 opacity-0 [&_*]:[animation-play-state:paused]",
-      )}
+      data-row-part="glyph"
+      {...(glyph === null ? { "aria-hidden": true } : { "data-glyph": glyph.kind })}
+      className="flex w-5 shrink-0 items-center justify-center transition-opacity md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-data-menu-open/menu-item:opacity-0"
     >
-      {/* One state turning into another (running, then an unread reply) cross-fades. */}
-      {shown !== null && (
-        <CrossFade
-          inline
-          swapKey={shown}
-          className="size-4 shrink-0"
-          layerClassName="flex items-center justify-center"
-        >
-          {shown === "running" ? (
-            <Spinner aria-label={sessionActivityLabel(shown)} className="size-3.5" />
-          ) : shown === "compacting" ? (
-            <LineIcon icon={ChevronsDownUpIcon} box={14} className="text-muted-foreground" />
-          ) : (
-            <span aria-hidden className="size-2 rounded-full bg-info" />
-          )}
-        </CrossFade>
-      )}
+      <CrossFade
+        inline
+        swapKey={glyph === null ? "" : `${glyph.kind}:${label}`}
+        className="size-4 shrink-0"
+        layerClassName="flex items-center justify-center"
+      >
+        {glyph !== null && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <span role="img" aria-label={label} className="flex items-center justify-center" />
+              }
+            >
+              <GlyphMark glyph={glyph} />
+            </TooltipTrigger>
+            <TooltipContent>{label}</TooltipContent>
+          </Tooltip>
+        )}
+      </CrossFade>
     </span>
   );
 }
-
-/** The waiting approvals, in the warning ink with their count: fades in and out like the marks. */
-function ApprovalsMark({ count }: { count: number }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const [said, setSaid] = useState(count);
-  if (count > 0 && count !== said) setSaid(count);
-  const mounted = useFadePresence(ref, count > 0);
-  if (!mounted || said <= 0) return null;
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            ref={ref}
-            role="img"
-            aria-label={S.chat.pendingApprovals(said)}
-            data-row-part="approvals"
-            className="flex shrink-0 items-center gap-1 text-xs font-medium text-warning tabular-nums"
-          />
-        }
-      >
-        <LineIcon icon={HourglassIcon} box={14} />
-        <span aria-hidden>{said}</span>
-      </TooltipTrigger>
-      <TooltipContent>{S.chat.pendingApprovals(said)}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-/**
- * The time column's width, in the time's own em so it follows the text size: the longest age each
- * language writes (`formatRelativeShort`: "59 分钟前", "12月31日"; "59m", "Dec 31") and no more.
- */
-const TIME_COLUMN: Record<"zh" | "en", string> = { zh: "w-[4.75em]", en: "w-[3.5em]" };
 
 const EMPTY_MENU: readonly RowActionItem[] = [];
 
@@ -219,8 +177,6 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   activity,
   background,
   pinned,
-  lastActive,
-  locale,
   agentHint,
   draggable = false,
   dropEdge = null,
@@ -250,13 +206,9 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   activity: SessionActivity;
   /** Background tasks the Session still owns (sessionBackgroundTasks); 0 draws no mark. */
   background: number;
-  /** Row is pinned (bubbled to its group's top; a pin mark after the title). */
+  /** Row is pinned (bubbled to its group's top; the pin is its mark when it has nothing else to say). */
   pinned: boolean;
-  /** Compact last-active time in the interface language. */
-  lastActive: string;
-  /** The interface language: it sets how wide the time's column is. */
-  locale: "zh" | "en";
-  /** Agent display name; when set (workspace and time modes) the row's lead slot holds the Agent's avatar, shown on hover and keyboard focus; else the slot stays empty. */
+  /** Agent display name, where the group does not name it (workspace and time modes): the row's accessible name says it after the title. */
   agentHint?: string;
   /** Manual sort: the row can be drag-reordered (the sidebar wires the handlers below). */
   draggable?: boolean;
@@ -292,14 +244,13 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
     handler[action](s);
   };
   // (rowState built lazily inside buildMenu)
-  const avatarSrc = useAgentAvatarSrc();
   const extensions = useContext(MainRowExtensions);
   if (extensions === null) throw new Error("Session row mounted outside contributed list");
   const { rows } = extensions;
   const contributedMarks = extensions.marks(s);
   const [openEntry, setOpenEntry] = useState<string | null>(null);
   // The context menu counts as open until its exit ends: focus comes back to the row only then,
-  // so the time would otherwise fade back in for that moment and straight out again.
+  // so the mark would otherwise fade back in for that moment and straight out again.
   // Keep Base UI ContextMenu mounted (touch long-press, edge flip, keyboard Shift+F10/ContextMenu)
   // and lazy-mount only ContextMenuContent while open or exiting.
   const [menuShown, setMenuShown] = useState(false);
@@ -342,23 +293,32 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
     }
     return items;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pinned, rows.sessionEntries, s, onNavigate, onTogglePin, onRename, onMessaging, onDelete, onArchive]);
+  }, [
+    pinned,
+    rows.sessionEntries,
+    s,
+    onNavigate,
+    onTogglePin,
+    onRename,
+    onMessaging,
+    onDelete,
+    onArchive,
+  ]);
   const contextItems = menuShown ? buildMenu() : EMPTY_MENU;
   const title = s.title ?? S.chat.defaultSessionTitle;
-  const timeColumn = TIME_COLUMN[locale];
-  const source = backgroundSourceMark(s);
-  const approvals = s.pendingApprovalCount;
-  // Any mark or state after the title: on a phone, where the "more" button is always shown and
-  // keeps its own gutter, the time then gives up its room to the title, and the states of every
-  // row still stand in one column, at the gutter's edge.
-  const marked =
-    activity !== null ||
-    source !== null ||
-    pinned ||
-    Boolean(contributedMarks.relay) ||
-    Boolean(contributedMarks.scheduled) ||
-    background > 0 ||
-    approvals > 0;
+  const glyph = rowGlyph({
+    approvals: s.pendingApprovalCount,
+    activity,
+    scheduled: contributedMarks.scheduled,
+    relay: contributedMarks.relay,
+    background,
+    pinned,
+    source: backgroundSourceMark(s),
+  });
+  // The visible title first, then what the eye gets elsewhere: the Agent, and the mark's words.
+  const name = [title, agentHint, glyph === null ? undefined : glyphLabel(glyph)]
+    .filter(Boolean)
+    .join(", ");
   return (
     <>
       {EntryDialog && <EntryDialog session={s} onClose={() => setOpenEntry(null)} />}
@@ -404,84 +364,20 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
                 data-session-id={s.sessionId}
                 aria-current={active ? "page" : undefined}
                 onClick={() => onOpen(s)}
-                // No gutter for the "more" button where it shows on hover: it takes the time's box.
-                // A marked row in a narrow list has no time box (below), so there it keeps the
-                // kit's gutter and the button never lands on the state.
-                className={marked ? "md:@min-[17rem]/session-list:pe-2" : "md:pe-2"}
+                aria-label={name}
+                // The "more" button takes the mark's box at the row's end, so the row keeps no
+                // gutter for it; on a phone it always shows, so the row keeps a gutter for it
+                // and the mark stands just before it.
+                className="max-md:pe-7 md:pe-1"
               />
             }
           >
-            {/* Workspace and time modes: the Agent's avatar leads, since the group no longer
-                names it. It shows only while the row is hovered, focused from the keyboard or
-                holding its menu open, and fades in its own slot, which stays reserved at rest so
-                the title never moves; on touch, where nothing hovers, it stays hidden. Agent mode
-                keeps the slot empty, so every title starts where its group head's name does. */}
-            {agentHint !== undefined ? (
-              <span
-                role="img"
-                aria-label={agentHint}
-                data-row-part="avatar"
-                className="flex shrink-0 opacity-0 transition-opacity group-hover/menu-item:opacity-100 group-has-focus-visible/menu-item:opacity-100 group-data-menu-open/menu-item:opacity-100"
-              >
-                <AgentAvatar
-                  id={s.agentId}
-                  src={avatarSrc(s.agentId, machineForSession(s.sessionId))}
-                  size={16}
-                />
-              </span>
-            ) : (
-              // The avatar's own 16px, so the titles of every mode start on one line.
-              <span aria-hidden className="shrink-0" style={{ width: 16 }} />
-            )}
-            {/* A floor for the title: the marks, the time and the phone's always-shown ⋯ would
-                otherwise squeeze it to a character or two. */}
-            <span
-              data-row-part="title"
-              className="min-w-16 flex-1 truncate @max-[17rem]/session-list:min-w-12"
-            >
+            {/* One icon in, so the title starts under its folder's name. */}
+            <span aria-hidden className="shrink-0" style={ICON_BOX} />
+            <span data-row-part="title" className="min-w-0 flex-1 truncate">
               {title}
             </span>
-            {source !== null && (
-              <RowMark label={source.sourceLabel}>
-                <GlyphPath d={source.sourceGlyph} size={14} />
-              </RowMark>
-            )}
-            <RowMark show={pinned} label={S.chat.pinnedSession}>
-              <LineIcon icon={PinIcon} box={14} />
-            </RowMark>
-            <RowMark show={Boolean(contributedMarks.relay)} label={contributedMarks.relay || ""}>
-              <LineIcon icon={SendIcon} box={14} />
-            </RowMark>
-            <RowMark
-              show={Boolean(contributedMarks.scheduled)}
-              label={contributedMarks.scheduled || ""}
-            >
-              <LineIcon icon={AlarmClockIcon} box={14} />
-            </RowMark>
-            <RowMark show={background > 0} label={S.chat.backgroundTasks(background)}>
-              <LineIcon icon={ActivityIcon} box={14} />
-            </RowMark>
-            {/* Approvals wait on the person: the one colour on the row, with its count. */}
-            <ApprovalsMark count={approvals} />
-            <LiveMark activity={activity} />
-            {/* The time's column: one width for every row (the longest age the language writes),
-                end-aligned at the row's edge, so the states left of it line up too. On hover or
-                focus the menu button shows in this box and the time fades. On a phone, and in a
-                list narrower than 17rem (the sidebar dragged toward its minimum), a marked row
-                drops it, so the title, the marks and the state keep their room and nothing is
-                cut by the row's edge. */}
-            {lastActive && (
-              <span
-                data-row-part="time"
-                className={cn(
-                  "shrink-0 text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums transition-opacity md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-data-menu-open/menu-item:opacity-0",
-                  timeColumn,
-                  marked && "max-md:hidden @max-[17rem]/session-list:hidden",
-                )}
-              >
-                {lastActive}
-              </span>
-            )}
+            <TrailingGlyph glyph={glyph} />
           </ContextMenuTrigger>
           <RowActionsMenu getItems={buildMenu} onOpenChange={setActionsMenuOpen} />
         </MotionItem>

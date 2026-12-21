@@ -1,10 +1,10 @@
-import { PlusIcon, SettingsIcon } from "kubai-icons-react/line";
+import { SettingsIcon } from "kubai-icons-react/line";
 import { AgentAvatar } from "@prismshadow/penguin-kit";
-import { LineIcon, ListIconButton, S, agentDisplayName } from "@prismshadow/penguin-web/internal";
+import { LineIcon, S, agentDisplayName } from "@prismshadow/penguin-web/internal";
 import { employmentsOf } from "@prismshadow/penguin-web/internal-hub";
 
 import { GroupBlock } from "./main-group-block";
-import { GroupMenu, groupPinItem } from "./main-group-overflow-menu";
+import { GroupMenu, groupNewChatItem, groupPinItem } from "./main-group-overflow-menu";
 import { ListWaiting } from "./list-parts";
 import type { MainSidebarState } from "./main-sidebar-controller";
 
@@ -52,43 +52,30 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
             key={agent.agentId}
             open={!collapsed}
             onToggle={() => toggleGroup(agent.agentId)}
-            icon={
-              <AgentAvatar id={agent.agentId} src={avatarSrc(agent.agentId)} size={16} />
-            }
+            icon={<AgentAvatar id={agent.agentId} src={avatarSrc(agent.agentId)} size={16} />}
             label={name}
-            // The group's conversations, as a workspace head counts them: the server's share,
-            // loaded rows win a disagreement; while searching, the matches.
-            count={
-              searching
-                ? groupRows.length
-                : Math.max(countsByAgent.get(agent.agentId)?.active ?? 0, groupRows.length)
-            }
             pinned={pinned}
             {...(employeeNote === null ? {} : { title: employeeNote })}
             header={drag.header}
             dropEdge={drag.dropEdge}
-            actions={
-              <>
-                {/* New chat: enters the draft with this group's Agent (every option lives on the draft card). */}
-                <ListIconButton
-                  label={S.chat.newSessionMenu}
-                  onClick={() => newChat({ agentId: agent.agentId })}
-                >
-                  <LineIcon icon={PlusIcon} />
-                </ListIconButton>
-                <GroupMenu
-                  label={S.chat.moreActions}
-                  items={[
-                    groupPinItem(pinned, () => togglePin(agent.agentId)),
-                    {
-                      id: "settings",
-                      label: S.agent.settings,
-                      icon: <LineIcon icon={SettingsIcon} />,
-                      onSelect: () => go(`/agents/${agent.agentId}`),
-                    },
-                  ]}
-                />
-              </>
+            menu={
+              <GroupMenu
+                label={S.chat.moreActions}
+                items={[
+                  // New chat: enters the draft with this group's Agent (every option lives on the
+                  // draft card).
+                  groupNewChatItem(S.chat.newSessionMenu, () =>
+                    newChat({ agentId: agent.agentId }),
+                  ),
+                  groupPinItem(pinned, () => togglePin(agent.agentId)),
+                  {
+                    id: "settings",
+                    label: S.agent.settings,
+                    icon: <LineIcon icon={SettingsIcon} />,
+                    onSelect: () => go(`/agents/${agent.agentId}`),
+                  },
+                ]}
+              />
             }
           >
             {() =>
