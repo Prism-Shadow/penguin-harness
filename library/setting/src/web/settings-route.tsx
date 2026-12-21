@@ -46,7 +46,7 @@ import {
   useSettingsHistory,
 } from "./settings-runtime";
 import { SettingsNavList, useLeaveSettings } from "./settings-sidebar";
-import { CategoryBody } from "./settings-pages";
+import { CategoryBody, fillsPane } from "./settings-pages";
 import { useSettingsAnchor } from "./settings-anchor";
 
 /** Where a contributed page's key lands, once the contributions are known; null for none. */
@@ -201,9 +201,18 @@ function SettingsFrame({
             {historyButton("forward")}
           </ButtonGroup>
         </div>
-        <PageFrame ref={root} contentClassName="max-w-2xl gap-6 pt-2">
-          <CategoryBody category={category} sub={sub} machine={machine} model={model} />
-        </PageFrame>
+        {fillsPane(category, sub) ? (
+          <div
+            ref={root}
+            className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 px-4 pb-4 md:px-6"
+          >
+            <CategoryBody category={category} sub={sub} machine={machine} model={model} />
+          </div>
+        ) : (
+          <PageFrame ref={root} contentClassName="max-w-2xl gap-6 pt-2">
+            <CategoryBody category={category} sub={sub} machine={machine} model={model} />
+          </PageFrame>
+        )}
       </div>
     </SettingsNavigationProvider>
   );

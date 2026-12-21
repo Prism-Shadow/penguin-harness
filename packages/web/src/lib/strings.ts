@@ -804,6 +804,8 @@ export const zh = {
     updates: "软件更新",
     /** Account: the row beside Sign out. */
     signedInAs: (name: string): string => `已登录：${name}`,
+    /** Conversations: the Trace import's file row. */
+    traceFile: "Trace 文件",
     categories: {
       account: {
         title: "账户",

@@ -32,7 +32,6 @@ import {
   type Currency,
 } from "@prismshadow/penguin-web/internal";
 
-import { TraceImportRow } from "./trace-import-row";
 import { SettingRow, SettingsSection, SwitchField } from "./settings-kit";
 
 export function GeneralSection() {
@@ -144,7 +143,6 @@ export function GeneralSection() {
             onChange={setPersonalEnabled}
           />
         )}
-        <TraceImportRow />
       </FieldGroup>
     </SettingsSection>
   );

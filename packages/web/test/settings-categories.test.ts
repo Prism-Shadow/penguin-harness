@@ -92,7 +92,7 @@ describe("where an old Settings page key lands", () => {
     general: "/settings/general",
     appearance: "/settings/appearance",
     shortcuts: "/settings/keyboard",
-    archived: "/settings/conversations#archived",
+    archived: "/settings/conversations/archived",
     proxy: "/settings/network#proxy",
     uploads: "/settings/network#uploads",
     resourceLimits: "/settings/network#limits",

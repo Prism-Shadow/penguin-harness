@@ -181,7 +181,7 @@ export const LEGACY_SETTINGS_KEYS = {
   general: { category: "general" },
   appearance: { category: "appearance" },
   shortcuts: { category: "keyboard" },
-  archived: { category: "conversations", anchor: "archived" },
+  archived: { category: "conversations", sub: ["archived"] },
   proxy: { category: "network", anchor: "proxy" },
   uploads: { category: "network", anchor: "uploads" },
   resourceLimits: { category: "network", anchor: "limits" },

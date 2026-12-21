@@ -683,6 +683,8 @@ export const en: Strings = {
     updates: "Software update",
     /** Account: the row beside Sign out. */
     signedInAs: (name: string): string => `Signed in as ${name}`,
+    /** Conversations: the Trace import's file row. */
+    traceFile: "Trace file",
     categories: {
       account: {
         title: "Account",

@@ -1,6 +1,7 @@
 /**
- * Trace import (Settings → General): a `.jsonl` Trace exported from another install
- * becomes a conversation of the chosen Agent.
+ * Trace import (Settings › Conversations & storage): a `.jsonl` Trace exported from another
+ * install becomes a conversation of the chosen Agent. One card: the destination's Project and
+ * Agent as two rows, then the file pick that runs the import.
  *
  * Both halves of the destination are picked here, Project included. The endpoint is
  * per-Agent and a Trace file cannot name one: its `session_meta` carries an `agent_state`
@@ -21,8 +22,6 @@ import { useEffect, useId, useState } from "react";
 import type { AgentSummary, ProjectSummary } from "@prismshadow/penguin-server/api";
 import {
   Button,
-  Field,
-  FieldLabel,
   FileUpload,
   FileUploadTrigger,
   Spinner,
@@ -39,7 +38,7 @@ import {
   useSessions,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
-import { ChoiceSelect } from "./settings-kit";
+import { SettingsCard, SettingsRow, SettingsSelectRow } from "./settings-kit";
 
 /** Client-side pre-check before reading the picked file (the same cap as the server's import route). */
 const MAX_TRACE_BYTES = 14 * 1024 * 1024;
@@ -69,7 +68,7 @@ export function traceImportTargets(
   return { projects: owned, projectId };
 }
 
-export function TraceImportRow() {
+export function TraceImportCard() {
   const { projects, currentProject } = useProject();
   const { reload } = useSessions();
   /** Explicit picks; "" means "not chosen yet", which resolves to the defaults below. */
@@ -153,34 +152,31 @@ export function TraceImportRow() {
   if (ownedProjects.length === 0) return null;
 
   return (
-    // A field of the General page: the destination's two halves, then the file pick that runs it.
-    <Field>
-      <FieldLabel id={labelId} info={S.settings.importTraceInfo}>
-        {S.settings.importTrace}
-      </FieldLabel>
-      <div role="group" aria-labelledby={labelId} className="flex flex-wrap items-center gap-2">
-        <ChoiceSelect
-          aria-label={S.settings.importTraceProject}
-          className="w-full sm:w-44"
-          value={projectId}
-          disabled={importing}
-          options={ownedProjects.map((p) => ({ value: p.projectId, label: projectDisplayName(p) }))}
-          onChange={(next) => {
-            setPickedProject(next);
-            // The new Project decides the Agent; `agentId` falls back until a pick lands in it.
-            setPickedAgent("");
-          }}
-        />
-        <ChoiceSelect
-          aria-label={S.settings.importTraceAgent}
-          className="w-full sm:w-44"
-          value={agentId}
-          disabled={busy}
-          options={agents.map((a) => ({ value: a.agentId, label: agentDisplayName(a) }))}
-          onChange={setPickedAgent}
-        />
-        {/* The file pick doubles as the confirm action: the button opens the native picker, and
-            the picker holds nothing — each pick is imported at once. */}
+    <SettingsCard
+      anchor="import-trace"
+      label={S.settings.importTrace}
+      footnote={S.settings.importTraceInfo}
+    >
+      <SettingsSelectRow
+        label={S.settings.importTraceProject}
+        value={projectId}
+        disabled={importing}
+        options={ownedProjects.map((p) => ({ value: p.projectId, label: projectDisplayName(p) }))}
+        onChange={(next) => {
+          setPickedProject(next);
+          // The new Project decides the Agent; `agentId` falls back until a pick lands in it.
+          setPickedAgent("");
+        }}
+      />
+      <SettingsSelectRow
+        label={S.settings.importTraceAgent}
+        value={agentId}
+        disabled={busy}
+        options={agents.map((a) => ({ value: a.agentId, label: agentDisplayName(a) }))}
+        onChange={setPickedAgent}
+      />
+      {/* The file pick doubles as the confirm action: each pick is imported at once. */}
+      <SettingsRow label={S.settingsPage.traceFile} labelId={labelId}>
         <FileUpload
           accept=".jsonl"
           maxSize={MAX_TRACE_BYTES}
@@ -191,12 +187,14 @@ export function TraceImportRow() {
             toastError(reason === "size" ? S.settings.importTraceTooLarge : S.common.unknownError)
           }
         >
-          <FileUploadTrigger render={<Button variant="outline" />}>
+          <FileUploadTrigger
+            render={<Button size="sm" variant="outline" aria-labelledby={labelId} />}
+          >
             {importing ? <Spinner /> : <UploadIcon />}
             {importing ? S.settings.importTraceRunning : S.settings.importTracePick}
           </FileUploadTrigger>
         </FileUpload>
-      </div>
-    </Field>
+      </SettingsRow>
+    </SettingsCard>
   );
 }
