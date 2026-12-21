@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:e291276b73c4 */}
+{/* en: sha256:6f1fad6c282e */}
 
 <ComponentPreview
   name="prompt-input-demo"
@@ -77,8 +77,8 @@ PromptInput
 ```text
 PromptInputStack
 ├── PromptInputPills
-│   ├── Button（每个选择器一个）
-│   ├── span（只读信息）
+│   ├── span（只读信息：安静的文字）
+│   ├── Button 或 Toggle（胶囊）
 │   └── Context
 └── PromptInput variant="raised"
     └── PromptInputFooter
@@ -128,9 +128,9 @@ PromptInputStack
 
 ### 浮动输入框 \{#floating-stack\}
 
-对话用的输入框。胶囊浮在卡片上方：消息发往哪里，上下文用了多少。卡片里放文字、“+”、运行设置和发送。
+对话用的输入框。卡片上方一行安静的文字说明消息发往哪里；其中可以点的东西（文件浏览、上下文用量）浮成胶囊。卡片里放文字、“+”、运行设置和发送。
 
-`collapsed` 让它收成一条低矮的横条：“+”、一行文字和发送。读者往上翻看历史、输入框为空且没有焦点时收起。胶囊和 `PromptInputExtras` 随之折叠，展开时一起回来。
+`collapsed` 让它收成一条低矮的横条：“+”、一行文字和发送。读者往上翻看历史、输入框为空时收起，光标留在里面也一样。那一行和 `PromptInputExtras` 随之折叠，展开时回来。
 
 <ComponentPreview
   name="prompt-input-stack"
@@ -193,7 +193,7 @@ PromptInputStack
 
 ### PromptInputPills
 
-其中的 `Button`、`Toggle`、`Context` 触发器和普通 `span`（只读信息）都画成浮动胶囊，`Context` 触发器排在行尾。输入框较窄时这一行横向滚动。接受 `div` 的 props。
+其中的普通 `span` 是只读信息，画成安静的文字；`Button`、`Toggle`、`Context` 触发器浮成胶囊，`Context` 触发器排在行尾。输入框较窄时这一行横向滚动。接受 `div` 的 props。
 
 ### PromptInputExtras
 

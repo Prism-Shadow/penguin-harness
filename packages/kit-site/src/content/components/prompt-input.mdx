@@ -75,8 +75,8 @@ For a conversation's composer, stack floating pills over the card:
 ```text
 PromptInputStack
 ├── PromptInputPills
-│   ├── Button (one per picker)
-│   ├── span (a fact)
+│   ├── span (a fact: quiet text)
+│   ├── Button or Toggle (a capsule)
 │   └── Context
 └── PromptInput variant="raised"
     └── PromptInputFooter
@@ -126,9 +126,9 @@ Pass `PromptInputSubmit` the `status` from the AI SDK's `useChat`. While `submit
 
 ### Floating Stack
 
-The composer for a conversation. The pills float over the card: where the message goes, and how full the context is. The card holds the text, the "+", the run settings and send.
+The composer for a conversation. A quiet line over the card says where the message goes; what can be pressed there (Files, the context gauge) floats as a capsule. The card holds the text, the "+", the run settings and send.
 
-`collapsed` rests it as one low bar: the "+", one line of text and send. Collapse it while the reader scrolls back through history and the composer is empty and unfocused. The pills and `PromptInputExtras` fold away, and both come back when it opens.
+`collapsed` rests it as one low bar: the "+", one line of text and send. Collapse it while the reader scrolls back through history and the composer is empty, even with the caret still in it. The line and `PromptInputExtras` fold away, and come back when it opens.
 
 <ComponentPreview
   name="prompt-input-stack"
@@ -191,7 +191,7 @@ The floating composer: `PromptInputPills` over a `PromptInput variant="raised"`.
 
 ### PromptInputPills
 
-Every `Button`, `Toggle`, `Context` trigger or plain `span` (a fact) in it is a floating capsule, the `Context` trigger at the row's far end. On a narrow composer the row scrolls sideways. Takes the props of a `div`.
+A plain `span` in it is a fact, drawn as quiet text; every `Button`, `Toggle` or `Context` trigger floats as a capsule, the `Context` trigger at the row's far end. On a narrow composer the row scrolls sideways. Takes the props of a `div`.
 
 ### PromptInputExtras
 

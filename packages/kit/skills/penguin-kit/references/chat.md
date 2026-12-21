@@ -273,8 +273,8 @@ For a conversation’s composer, stack floating pills over the card:
 ```text
 PromptInputStack
 ├── PromptInputPills
-│   ├── Button (one per picker)
-│   ├── span (a fact)
+│   ├── span (a fact: quiet text)
+│   ├── Button or Toggle (a capsule)
 │   └── Context
 └── PromptInput variant="raised"
     └── PromptInputFooter
