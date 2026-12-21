@@ -4,7 +4,7 @@ import * as React from "react"
 import { ArrowUpIcon, CheckIcon, FileTextIcon, Loader2Icon, MicIcon, PaperclipIcon, PlusIcon, SquareIcon, XIcon } from "lucide-react"
 import { useScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
-import { usePresence } from "../lib/presence"
+import { holdClip, prefersReducedMotion, timingOf, usePresence } from "../lib/presence"
 import { cn } from "../lib/utils"
 
 import {
@@ -66,6 +66,113 @@ const PromptInputContext = React.createContext<PromptInputContextValue | null>(n
 /** The composer's surface (the rounded InputGroup): the footprint of its toolbar's popups on a phone. */
 const PromptInputSurfaceContext = React.createContext<React.RefObject<HTMLDivElement | null> | null>(null)
 
+/** Whether a `PromptInputStack` rests as its low bar: read by the card and the floating pills. */
+const PromptInputStackContext = React.createContext<{ collapsed: boolean; animate: boolean } | null>(null)
+
+/*
+ * The collapse is a layout change, so it moves through the layout springs (DESIGN.md §Motion):
+ * the card's height runs from where it is to its new height, and the text body, laid out at its
+ * destination from the first frame (so nothing rewraps), glides there from where it was drawn.
+ * The card stands on its bottom edge, so the toolbar row, the "+" and send stay where they are and
+ * only the text and the card's top edge travel. Opening takes spatial.default, folding
+ * spatial.fast (closing is the quicker of the two). The toolbar's extras fade in on
+ * effects.default once the text has half left their row. Measured where everything is drawn now,
+ * so turning back mid-flight retargets from the current frame. Reduced motion changes it at once.
+ */
+function useCollapseMotion(
+  formRef: React.RefObject<HTMLFormElement | null>,
+  surfaceRef: React.RefObject<HTMLDivElement | null>,
+  textareaRef: React.RefObject<HTMLTextAreaElement | null>,
+  collapsed: boolean,
+  animate: boolean
+) {
+  const running = React.useRef<Animation[]>([])
+  const painted = React.useRef(false)
+  React.useLayoutEffect(() => {
+    // The first render never animates: a composer that mounts collapsed is drawn collapsed.
+    const first = !painted.current
+    painted.current = true
+    const form = formRef.current
+    if (!form || form.hasAttribute("data-collapsed") === collapsed) return
+    const group = surfaceRef.current
+    const text = textareaRef.current
+    const animates =
+      !first &&
+      animate &&
+      group !== null &&
+      text !== null &&
+      typeof group.animate === "function" &&
+      form.isConnected &&
+      group.getClientRects().length > 0 &&
+      !prefersReducedMotion(form)
+    if (!animates) {
+      for (const a of running.current) a.cancel()
+      running.current = []
+      form.toggleAttribute("data-collapsed", collapsed)
+      return
+    }
+    // The first line's origin (the text's top-left inside its insets), from the card's
+    // bottom-left corner, which does not move.
+    const origin = () => {
+      const box = group.getBoundingClientRect()
+      const r = text.getBoundingClientRect()
+      const cs = getComputedStyle(text)
+      return {
+        height: box.height,
+        x: r.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft) - box.left,
+        y: r.top + parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop) - box.bottom,
+      }
+    }
+    const before = origin()
+    for (const a of running.current) a.cancel()
+    running.current = []
+    form.toggleAttribute("data-collapsed", collapsed)
+    const after = origin()
+    const timing = timingOf(form, collapsed ? "spatial-fast" : "spatial-default")
+    if (!timing.duration) return
+    const anims: Animation[] = []
+    if (Math.abs(before.height - after.height) > 0.5) {
+      const release = holdClip(group)
+      const grow = group.animate({ height: [`${before.height}px`, `${after.height}px`] }, timing)
+      grow.addEventListener("finish", release)
+      grow.addEventListener("cancel", release)
+      anims.push(grow)
+    }
+    const dx = before.x - after.x
+    const dy = before.y - after.y
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+      anims.push(text.animate({ translate: [`${dx}px ${dy}px`, "0px 0px"] }, timing))
+    }
+    if (!collapsed) {
+      const fade = timingOf(form, "effects-default")
+      const lead = timingOf(form, "effects-fast")
+      for (const extra of form.querySelectorAll<HTMLElement>('[data-slot="prompt-input-extras"]')) {
+        anims.push(
+          extra.animate([{ opacity: 0, offset: 0 }], {
+            ...fade,
+            delay: Number(lead.duration ?? 0) / 2,
+            fill: "backwards",
+          })
+        )
+      }
+    }
+    running.current = anims
+    for (const a of anims) {
+      a.addEventListener("finish", () => {
+        running.current = running.current.filter((r) => r !== a)
+      })
+    }
+    // `animate` is read when `collapsed` changes, not watched: it says how that change is drawn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [collapsed, formRef, surfaceRef, textareaRef])
+  React.useEffect(
+    () => () => {
+      for (const a of running.current) a.cancel()
+    },
+    []
+  )
+}
+
 /** The composer's state, for a part of your own: the staged files and the file dialog. */
 function usePromptInput() {
   const context = React.useContext(PromptInputContext)
@@ -109,9 +216,19 @@ function PromptInput({
   defaultFiles,
   globalDrop = false,
   variant = "filled",
+  collapsed: collapsedProp,
+  animate: animateProp,
   ref,
   ...props
 }: Omit<React.ComponentProps<"form">, "onSubmit"> & {
+  /**
+   * Rest as one low bar: the text on a single line between the "+" and send, everything in a
+   * `PromptInputExtras` folded away. The change animates its height and the text's place.
+   * Inside a `PromptInputStack` it follows the stack's `collapsed`.
+   */
+  collapsed?: boolean
+  /** `false` applies the next change of `collapsed` at once (a state restored on load). */
+  animate?: boolean
   /**
    * `filled` (the default): a soft filled field, its toolbar controls outlined pills. `raised`:
    * a card lifted off the page (the card fill, Fluent shadow-4, shadow-8 while the text has
@@ -232,6 +349,14 @@ function PromptInput({
   }, [globalDrop, addFiles])
 
   const surfaceRef = React.useRef<HTMLDivElement>(null)
+  const formRef = React.useRef<HTMLFormElement>(null)
+  const composedFormRef = useComposedRefs(ref, formRef)
+  const stack = React.useContext(PromptInputStackContext)
+  const collapsed = collapsedProp ?? stack?.collapsed ?? false
+  const animate = animateProp ?? stack?.animate ?? true
+  // `data-collapsed` is set by the motion hook, not rendered: it has to measure the old layout
+  // before the attribute moves anything.
+  useCollapseMotion(formRef, surfaceRef, textareaRef, collapsed, animate)
   const context = React.useMemo<PromptInputContextValue>(
     () => ({
       files,
@@ -270,7 +395,7 @@ function PromptInput({
     <PromptInputContext.Provider value={context}>
       <PromptInputSurfaceContext.Provider value={surfaceRef}>
       <form
-        ref={ref}
+        ref={composedFormRef}
         data-slot="prompt-input"
         data-variant={variant}
         data-dragging={dragging || undefined}
@@ -347,6 +472,92 @@ function PromptInputTrayBar({ className, ref, ...props }: React.ComponentProps<"
         "pk-prompt-input-tray-bar flex min-w-0 items-center overflow-x-auto scrollbar-none scroll-fade-x",
         className
       )}
+      {...props}
+    />
+  )
+}
+
+/**
+ * The floating composer: a row of `PromptInputPills` over a `PromptInput variant="raised"`, with
+ * no plane under them. `collapsed` rests it as one low bar (a conversation read away from its
+ * end): the pills fold away and the card shrinks to the bar, and both come back with motion.
+ */
+function PromptInputStack({
+  collapsed = false,
+  animate = true,
+  className,
+  ...props
+}: React.ComponentProps<"div"> & {
+  collapsed?: boolean
+  /** `false` applies the next change of `collapsed` at once (a state restored on load). */
+  animate?: boolean
+}) {
+  const value = React.useMemo(() => ({ collapsed, animate }), [collapsed, animate])
+  return (
+    <PromptInputStackContext.Provider value={value}>
+      <div
+        data-slot="prompt-input-stack"
+        className={cn("pk-prompt-input-stack flex w-full min-w-0 flex-col", className)}
+        {...props}
+      />
+    </PromptInputStackContext.Provider>
+  )
+}
+
+/**
+ * The capsules floating over the card: where the message goes (an Agent, a workspace, a machine)
+ * and how full the context is. A `Button`, `Toggle`, `PromptInputPill` or `Context` trigger in it
+ * is drawn as a floating capsule. While the stack is collapsed the row folds away (its height and
+ * a fade); on a narrow composer it scrolls sideways, its cut edge fading.
+ */
+function PromptInputPills({ className, ref, children, ...props }: React.ComponentProps<"div">) {
+  const stack = React.useContext(PromptInputStackContext)
+  const presenceRef = React.useRef<HTMLDivElement>(null)
+  const mounted = usePresence(presenceRef, !stack?.collapsed, {
+    height: true,
+    instantWhenReduced: true,
+    instant: stack?.animate === false,
+  })
+  const fadeRef = useScrollFade<HTMLDivElement>("x")
+  const composedRef = useComposedRefs(ref, fadeRef)
+  if (!mounted) return null
+  return (
+    <div ref={presenceRef} data-slot="prompt-input-pills-frame" className="pk-prompt-input-pills-frame min-w-0">
+      <div
+        ref={composedRef}
+        data-slot="prompt-input-pills"
+        className={cn(
+          "pk-prompt-input-pills flex min-w-0 items-center overflow-x-auto scrollbar-none scroll-fade-x",
+          className
+        )}
+        {...props}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/** A read-only capsule among the pills: a fact with no menu behind it (an open conversation's Agent). */
+function PromptInputPill({ className, ...props }: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="prompt-input-pill"
+      className={cn("pk-prompt-input-pill inline-flex min-w-0 shrink-0 items-center", className)}
+      {...props}
+    />
+  )
+}
+
+/**
+ * Toolbar controls a collapsed composer folds away (the pickers, the model), leaving the "+" and
+ * send. They fade back in when it opens. Place it in the footer's start or end cluster.
+ */
+function PromptInputExtras({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="prompt-input-extras"
+      className={cn("pk-prompt-input-extras flex min-w-0 items-center", className)}
       {...props}
     />
   )
@@ -870,6 +1081,10 @@ export {
   PromptInput,
   PromptInputTray,
   PromptInputTrayBar,
+  PromptInputStack,
+  PromptInputPills,
+  PromptInputPill,
+  PromptInputExtras,
   PromptInputHeader,
   PromptInputBody,
   PromptInputTextarea,

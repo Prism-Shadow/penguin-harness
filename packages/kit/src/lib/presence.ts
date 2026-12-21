@@ -226,9 +226,15 @@ function heightTween(el: HTMLElement, out: boolean) {
 // when `open` turns true and fades out on effects.fast before it unmounts; with `height`, it also
 // opens and closes on its height so the content around it glides instead of jumping. Turning
 // `open` back on mid-exit cancels the exit.
-function usePresence(ref: React.RefObject<HTMLElement | null>, open: boolean, o: Opts = {}) {
+function usePresence(
+  ref: React.RefObject<HTMLElement | null>,
+  open: boolean,
+  o: Opts & { instantWhenReduced?: boolean; instant?: boolean } = {}
+) {
   // The first render never animates: nothing animates on load.
-  const { height = false } = o
+  const { height = false, instantWhenReduced = false, instant = false } = o
+  const instantRef = React.useRef(instant)
+  instantRef.current = instant
   const [mounted, setMounted] = React.useState(open)
   const first = React.useRef(true)
   const running = React.useRef<Animation[]>([])
@@ -242,7 +248,15 @@ function usePresence(ref: React.RefObject<HTMLElement | null>, open: boolean, o:
     leaving.current = false
     for (const a of running.current) a.cancel()
     running.current = []
-    if (!el || typeof el.animate !== "function") {
+    // `instantWhenReduced`: under reduced motion the element comes and goes at once, without the
+    // fade the default keeps (a part that folds with a layout change, which reduced motion jumps).
+    // `instant`: this change is a state restored, not an event, and is not animated at all.
+    if (
+      !el ||
+      typeof el.animate !== "function" ||
+      instantRef.current ||
+      (instantWhenReduced && prefersReducedMotion(el))
+    ) {
       if (!open && mounted) setMounted(false)
       return
     }
@@ -272,7 +286,7 @@ function usePresence(ref: React.RefObject<HTMLElement | null>, open: boolean, o:
     return () => {
       cancelled = true
     }
-  }, [open, mounted, height])
+  }, [open, mounted, height, instantWhenReduced])
   return mounted
 }
 
@@ -318,4 +332,4 @@ function useOpenAfterMount(open: boolean | undefined) {
   return ready || !open ? open : false
 }
 
-export { holdClip, useOpenAfterMount, useSwapAnimation, usePresence, useLeavePlace, timingOf, fadeIn, fadeOut, panelFadeThrough }
+export { holdClip, prefersReducedMotion, useOpenAfterMount, useSwapAnimation, usePresence, useLeavePlace, timingOf, fadeIn, fadeOut, panelFadeThrough }
