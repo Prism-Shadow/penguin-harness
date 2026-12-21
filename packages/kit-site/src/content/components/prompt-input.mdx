@@ -86,15 +86,6 @@ PromptInputStack
         └── PromptInputSubmit
 ```
 
-For the two-layer composer, wrap the form in a tray:
-
-```text
-PromptInputTray
-├── PromptInputTrayBar
-│   └── Button (one per picker)
-└── PromptInput variant="raised"
-```
-
 ## Coming From AI SDK Elements
 
 The parts keep AI SDK Elements' names and props. The differences:
@@ -146,21 +137,6 @@ The composer for a conversation. The pills float over the card: where the messag
 
 The card keeps its bottom edge and its corners. Only its top edge and the text move, on the layout springs. With reduced motion, or `animate={false}` for a state restored on load, it changes at once.
 
-### Tray
-
-A two-layer composer. The tray's bar holds where the message goes: the agent, the workspace, the machine. The raised card on it holds what is said and how it runs.
-
-The card takes `shadow-4`, and `shadow-8` while its text has focus. Its toolbar controls become ghost buttons, so send is the one filled control. A `Button` or `Toggle` in the bar becomes a quiet text picker, and the bar scrolls sideways when the composer is narrow, its cut edge fading.
-
-On a narrow tray, show the pickers' marks alone and keep their names as accessible names, as the demo does below 26rem of bar: the workspace name truncates first, and the machine keeps its mark and status dot.
-
-<ComponentPreview
-  name="prompt-input-tray"
-  previewClassName="h-auto"
-/>
-
-The bar can come after the card instead of before it. `variant="raised"` also works without a tray, as a card lifted off the page.
-
 ### Dictation
 
 `PromptInputSpeechButton` shows a microphone when `idle`, a check while `recording` (press it to finish), and a spinner while `waiting` for the microphone or the transcript. While recording, show `PromptInputMicrophoneMeter` in place of the tools.
@@ -202,7 +178,7 @@ The form. Accepts every `<form>` prop except `onSubmit`, which takes the message
 | `defaultFiles` | `File[]` | - | Files staged when the composer mounts. |
 | `onFilesRejected` | `(files: File[]) => void` | - | Files that were offered but not staged. |
 | `globalDrop` | `boolean` | `false` | Accept files dropped anywhere on the page. |
-| `variant` | `"filled" \| "raised"` | `"filled"` | `filled` is a soft filled field with outlined toolbar pills. `raised` is a card lifted off the page or a tray, with ghost toolbar controls. |
+| `variant` | `"filled" \| "raised"` | `"filled"` | `filled` is a soft filled field with outlined toolbar pills. `raised` is a card lifted off the page, with ghost toolbar controls: the card of a `PromptInputStack`. |
 
 ### PromptInputStack
 
@@ -220,14 +196,6 @@ Every `Button`, `Toggle`, `Context` trigger or plain `span` (a fact) in it is a 
 ### PromptInputExtras
 
 Toolbar controls that fold away while the stack is collapsed. Takes the props of a `div`.
-
-### PromptInputTray
-
-The two-layer composer's base: a recessed plane that holds a `PromptInputTrayBar` and a `PromptInput variant="raised"`. Its radius is the card's plus the gap between them, so the corners stay concentric. Takes the props of a `div`.
-
-### PromptInputTrayBar
-
-The tray's row of pickers. Every `Button` or `Toggle` in it is drawn as muted text with no edge, filled only while hovered, open or pressed. Takes the props of a `div`.
 
 ### PromptInputTextarea
 

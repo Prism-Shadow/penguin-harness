@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { Item } from "../src/components/item"
 import { ModelSelectorBadges, ModelSelectorName } from "../src/components/model-selector"
-import { PromptInputTrayBar } from "../src/components/prompt-input"
+import { PromptInputPills } from "../src/components/prompt-input"
 
 const read = (p: string) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), "utf8")
 const css = read("../src/styles/style-penguin.css")
@@ -73,9 +73,9 @@ describe("select over its trigger (d7 K1-04)", () => {
   })
 })
 
-describe("tray bar (d7 K1-05)", () => {
+describe("composer pills row (d7 K1-05, on the stack since the tray's retirement)", () => {
   it("fades its cut edge", () => {
-    expect(renderToStaticMarkup(<PromptInputTrayBar />)).toContain("scroll-fade-x")
+    expect(renderToStaticMarkup(<PromptInputPills />)).toContain("scroll-fade-x")
   })
 })
 

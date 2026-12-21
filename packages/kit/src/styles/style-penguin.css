@@ -3500,9 +3500,8 @@
     @apply border-transparent bg-transparent shadow-none font-medium text-muted-foreground dark:bg-transparent hover:bg-muted hover:text-foreground dark:hover:bg-muted aria-expanded:bg-muted aria-expanded:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground;
   }
 
-  /* variant="raised": a filled card on the page or on a tray (DESIGN.md §Elevation, the composer
-     card): the card fill, Fluent shadow-4 and the soft edge at rest, shadow-8 while the text has
-     focus (the focus ring then takes the edge's place), none while disabled. It is a field, not a
+  /* variant="raised": a filled card lifted off the page, the floating composer's card: the card
+     fill, Fluent shadow-4 and the soft edge at rest, shadow-8 while the text has focus (the focus ring then takes the edge's place), none while disabled. It is a field, not a
      button, so hovering changes nothing; the lift is instant, as Fluent's Card. The 1px transparent border stays for the drag state. */
   .pk-prompt-input[data-variant="raised"] > .pk-prompt-input-group {
     @apply bg-card shadow-4 ring-1 ring-edge-soft has-[textarea:focus-visible]:shadow-8 data-[control-disabled]:shadow-none;
@@ -3512,26 +3511,6 @@
      open (the accent wash), regular weight, muted ink. Send stays the one filled control. */
   .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer :is(.pk-prompt-input-button, .pk-prompt-input-select-trigger, .pk-model-selector-trigger, .pk-prompt-input-speech-button, .pk-context-trigger, .pk-button:not(.pk-prompt-input-submit), .pk-select-trigger) {
     @apply border-transparent bg-transparent font-normal hover:bg-accent aria-expanded:bg-accent data-popup-open:bg-accent;
-  }
-
-  /* The tray: the recessed plane (Fluent Background3) under the card, with the soft edge and no
-     shadow. Its radius is the card's plus the inset between them, so the two corners are
-     concentric (DESIGN.md §Shape). The card sits 1 unit in; the bar's pickers keep the card's
-     text inset. */
-  .pk-prompt-input-tray {
-    @apply bg-surface ring-1 ring-edge-soft rounded-[calc(var(--radius-2xl)+var(--spacing))] p-1;
-  }
-
-  /* The bar's own type is the pickers', so read-only text in it (where a chat runs, once it
-     started) reads as they do. */
-  .pk-prompt-input-tray-bar {
-    @apply min-h-9 gap-0.5 px-1 py-0.5 -my-px text-[0.8125rem] text-muted-foreground;
-  }
-
-  /* A picker in the tray reads as text with a chevron: 28px, regular weight, muted until hovered,
-     open or pressed (the accent wash). A separator glyph between two pickers is muted too. */
-  .pk-prompt-input-tray-bar :is(.pk-button, .pk-toggle) {
-    @apply h-7 min-h-7 shrink-0 border-transparent bg-transparent px-2 text-[0.8125rem] font-normal text-muted-foreground shadow-none hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground [&_svg:not([class*='size-'])]:size-3.5;
   }
 
   /* MARK: Prompt Input Stack
