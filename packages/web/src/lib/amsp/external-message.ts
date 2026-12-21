@@ -148,11 +148,7 @@ function parseAttachment(
 
   if (kind === "voice") {
     const transcript = raw.transcript;
-    if (
-      transcript !== "platform_asr" &&
-      transcript !== "asr" &&
-      transcript !== "unavailable"
-    ) {
+    if (transcript !== "platform_asr" && transcript !== "asr" && transcript !== "unavailable") {
       return null;
     }
     if (raw.note !== undefined && typeof raw.note !== "string") return null;
@@ -160,9 +156,7 @@ function parseAttachment(
       return { kind: "voice", label: "语音 · 未提供转写", unavailable: true };
     }
     const asrLabel =
-      platform === "qq"
-        ? "语音 · QQ 参考转写"
-        : `语音 · ${PLATFORM_LABELS[platform]}参考转写`;
+      platform === "qq" ? "语音 · QQ 参考转写" : `语音 · ${PLATFORM_LABELS[platform]}参考转写`;
     return { kind: "voice", label: asrLabel, text: content };
   }
 

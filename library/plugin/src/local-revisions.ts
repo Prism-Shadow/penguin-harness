@@ -96,7 +96,9 @@ async function readManifestSummary(
       files?: unknown;
     };
     const files = Array.isArray(raw.files)
-      ? raw.files.filter((entry): entry is string => typeof entry === "string" && entry.trim() !== "")
+      ? raw.files.filter(
+          (entry): entry is string => typeof entry === "string" && entry.trim() !== "",
+        )
       : undefined;
     return {
       name: typeof raw.name === "string" ? raw.name : null,
@@ -128,7 +130,10 @@ async function readRawIndex(indexPath: string): Promise<PluginRevision[]> {
   }
 }
 
-async function writeIndexAtomically(indexPath: string, revisions: readonly PluginRevision[]): Promise<void> {
+async function writeIndexAtomically(
+  indexPath: string,
+  revisions: readonly PluginRevision[],
+): Promise<void> {
   const tmpPath = `${indexPath}.${randomUUID()}.tmp`;
   await fs.writeFile(tmpPath, `${JSON.stringify(revisions, null, 2)}\n`, "utf8");
   await renameWithRetry(tmpPath, indexPath);

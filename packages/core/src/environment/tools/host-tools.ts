@@ -27,8 +27,7 @@ export interface HostToolGuardInput {
 }
 
 export type HostToolGuardDecision =
-  | { allow: true }
-  | { allow: false; reason: string; code?: string };
+  { allow: true } | { allow: false; reason: string; code?: string };
 
 export type HostToolGuard = (
   input: HostToolGuardInput,

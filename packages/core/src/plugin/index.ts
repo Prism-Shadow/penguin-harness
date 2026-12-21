@@ -91,11 +91,7 @@ export type {
   HostToolGuardInput,
   HostToolsProvider,
 } from "../environment/tools/host-tools.js";
-export type {
-  BuiltinTool,
-  ToolExecutionContext,
-  ToolResult,
-} from "../environment/tools/types.js";
+export type { BuiltinTool, ToolExecutionContext, ToolResult } from "../environment/tools/types.js";
 
 export type * from "./sandbox.js";
 export type * from "./agent-state.js";

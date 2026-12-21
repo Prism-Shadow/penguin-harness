@@ -89,7 +89,9 @@ export function SessionWorkGroup({
     if (item.kind !== "tool_call" || !item.outputComplete) return [];
     const renderer = getToolInlineCard(item.name);
     if (!renderer) return [];
-    const output = stripAnsi(elidedPreview(item.output, item.elidedOutput, "payload.output", "\n…\n"));
+    const output = stripAnsi(
+      elidedPreview(item.output, item.elidedOutput, "payload.output", "\n…\n"),
+    );
     const node = renderer({
       toolCallId: item.toolCallId,
       toolName: item.name,

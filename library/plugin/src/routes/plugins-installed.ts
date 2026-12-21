@@ -1537,7 +1537,10 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
             fs.realpath(devDir).catch(() => devDir),
             fs.realpath(target.dir).catch(() => target.dir),
           ]);
-          if (path.resolve(realDev) !== path.resolve(realTarget) && vetPluginDirectory(realDev).ok) {
+          if (
+            path.resolve(realDev) !== path.resolve(realTarget) &&
+            vetPluginDirectory(realDev).ok
+          ) {
             copySource = realDev;
           }
         }
@@ -1547,9 +1550,10 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     const result = await withPrefixLock(pluginsPrefix(deps.root), async () => {
       let snapshot: PluginRevision | null = null;
       if (target.exists) {
-        const hasManifest = await fs
-          .access(path.join(target.dir, "package.json"))
-          .then(() => true, () => false);
+        const hasManifest = await fs.access(path.join(target.dir, "package.json")).then(
+          () => true,
+          () => false,
+        );
         if (hasManifest) {
           snapshot = await snapshotPluginPackage(
             deps.root,

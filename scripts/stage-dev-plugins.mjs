@@ -131,11 +131,7 @@ function checkoutCodePlugins() {
         continue;
       }
       const candidate = inspectPluginDir(resolvedDir, { external: true });
-      if (
-        candidate !== null &&
-        !builtinNames.has(candidate.name) &&
-        !byName.has(candidate.name)
-      ) {
+      if (candidate !== null && !builtinNames.has(candidate.name) && !byName.has(candidate.name)) {
         byName.set(candidate.name, candidate);
       }
     }

@@ -178,7 +178,7 @@ describe("registerHostToolGuard (core zero-coupling security seam)", () => {
         name: "test_symbol_tool",
         definition: {
           name: "test_symbol_tool",
-          permission: "ro",
+          permission: "r",
           description: "v1 tool",
           parameters: { type: "object", properties: {} },
         },
@@ -197,7 +197,7 @@ describe("registerHostToolGuard (core zero-coupling security seam)", () => {
         name: "test_symbol_tool",
         definition: {
           name: "test_symbol_tool",
-          permission: "ro",
+          permission: "r",
           description: "v2 tool",
           parameters: { type: "object", properties: {} },
         },

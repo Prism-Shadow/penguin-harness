@@ -292,9 +292,7 @@ export async function discoverBuiltinPlugins(bases: readonly PluginBase[]): Prom
  * in-process local hot-reload or rollback to guarantee Node's ESM module cache is bypassed
  * even when two writes share an `mtimeMs` tick or a restored tarball carries an older mtime.
  */
-const RELOAD_GENERATIONS_KEY = Symbol.for(
-  "@prismshadow/penguin-library-plugin#reload-generations",
-);
+const RELOAD_GENERATIONS_KEY = Symbol.for("@prismshadow/penguin-library-plugin#reload-generations");
 type ReloadGenerationsHolder = {
   [RELOAD_GENERATIONS_KEY]?: Map<string, number>;
 };

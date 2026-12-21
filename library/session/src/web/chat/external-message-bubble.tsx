@@ -33,7 +33,7 @@ export function ExternalMessageBubble({
         data-external-platform={entry.platform}
       >
         <span
-          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none ${PLATFORM_BADGE_CLASS[entry.platform]}`}
+          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium leading-none ${PLATFORM_BADGE_CLASS[entry.platform]}`}
         >
           {entry.platformLabel}
         </span>
@@ -41,7 +41,7 @@ export function ExternalMessageBubble({
           {entry.headerLabel}
         </span>
         {entry.chatKind === "group" && entry.mentioned && (
-          <span className="inline-flex items-center rounded-full border border-line bg-surface-subtle px-1.5 py-0.5 text-[10px] text-fg-muted">
+          <span className="inline-flex items-center rounded-full border border-line bg-surface-subtle px-1.5 py-0.5 text-xs text-fg-muted">
             @ 提及
           </span>
         )}

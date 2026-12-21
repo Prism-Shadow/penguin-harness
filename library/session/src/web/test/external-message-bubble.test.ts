@@ -112,11 +112,7 @@ describe("external IM message bubble", () => {
     expect(stoppedTurnMessage([extItem, stop], 1)).toBeNull();
     expect(
       stoppedTurnMessage(
-        [
-          extItem,
-          { kind: "user_image", id: 2, imageUrl: "data:image/png;base64,AA==" },
-          stop,
-        ],
+        [extItem, { kind: "user_image", id: 2, imageUrl: "data:image/png;base64,AA==" }, stop],
         2,
       ),
     ).toBeNull();

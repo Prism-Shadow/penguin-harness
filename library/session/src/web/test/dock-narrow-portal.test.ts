@@ -146,7 +146,10 @@ function ResponsiveDockHarness({ sessionId }: { sessionId: string }) {
   );
 }
 
-function assertPanelVisiblyInOpenDock(id: string, expectedPosition: "right" | "bottom"): HTMLElement {
+function assertPanelVisiblyInOpenDock(
+  id: string,
+  expectedPosition: "right" | "bottom",
+): HTMLElement {
   const body = document.querySelector<HTMLElement>(`[data-testid="native-body-${id}"]`);
   expect(body).not.toBeNull();
   // Must NEVER be stranded inside the hidden parking div or any hidden tab wrapper.

@@ -86,10 +86,7 @@ export type { UsageStore, UsageQueries } from "@prismshadow/penguin-library-obse
 export type { AgentService } from "../services/agent-service.js";
 export type { AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 export type { AgentConfigService } from "../services/agent-config-service.js";
-export {
-  registerHostToolGuard,
-  registerHostToolsProvider,
-} from "@prismshadow/penguin-core";
+export { registerHostToolGuard, registerHostToolsProvider } from "@prismshadow/penguin-core/plugin";
 export type {
   BuiltinTool,
   HostToolContext,
@@ -99,7 +96,7 @@ export type {
   HostToolsProvider,
   ToolExecutionContext,
   ToolResult,
-} from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/plugin";
 export type {
   PluginConfig,
   PluginConfigField,

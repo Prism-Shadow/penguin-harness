@@ -120,10 +120,7 @@ export {
   refusalHandoff,
 } from "./lib/amsp/compaction-summary";
 export { handoverNoteText } from "./lib/amsp/context-opening";
-export {
-  externalMessageSummaryText,
-  parseExternalMessage,
-} from "./lib/amsp/external-message";
+export { externalMessageSummaryText, parseExternalMessage } from "./lib/amsp/external-message";
 export type {
   ExternalMessageAttachment,
   ExternalMessageMeta,

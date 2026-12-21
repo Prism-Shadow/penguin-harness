@@ -22,7 +22,11 @@ import {
   safePluginRevisionSpec,
   snapshotPluginPackage,
 } from "../src/local-revisions.js";
-import { bindPluginPlatformPorts, type PluginPlatformPorts, type ReassemblyChange } from "../src/ports.js";
+import {
+  bindPluginPlatformPorts,
+  type PluginPlatformPorts,
+  type ReassemblyChange,
+} from "../src/ports.js";
 import { installedPluginRoutes } from "../src/routes/plugins-installed.js";
 import { decorators, lower } from "./fixtures/plugin-fixtures.js";
 
@@ -72,11 +76,7 @@ async function writeHotPlugin(
     ),
     "utf8",
   );
-  await fs.writeFile(
-    path.join(dir, "README.md"),
-    `# ${name} (${opts.tag})\n`,
-    "utf8",
-  );
+  await fs.writeFile(path.join(dir, "README.md"), `# ${name} (${opts.tag})\n`, "utf8");
   await fs.writeFile(
     path.join(dir, "skills", "demo", "SKILL.md"),
     `---\nname: demo\ndescription: tag ${opts.tag}\n---\n\nBody for ${opts.tag}\n`,
@@ -454,7 +454,9 @@ describe("in-process plugin hot-reload & rollback routes", () => {
     // Non-admin is refused with 403 on all three endpoints.
     isAdminUser = false;
     for (const req of [
-      app.request(`/api/projects/p1/plugins/installed/revisions?specifier=${encodeURIComponent(SPEC)}`),
+      app.request(
+        `/api/projects/p1/plugins/installed/revisions?specifier=${encodeURIComponent(SPEC)}`,
+      ),
       app.request("/api/projects/p1/plugins/installed/local-reload", {
         method: "POST",
         headers: { "content-type": "application/json" },

@@ -601,13 +601,7 @@ function parsePromptHooks(body: Record<string, unknown>): string[] {
 export function sessionDeletionDeps(
   deps: Pick<
     SessionsRouteDeps,
-    | "config"
-    | "manager"
-    | "traceService"
-    | "sessionsRepo"
-    | "sessionSources"
-    | "drafts"
-    | "errors"
+    "config" | "manager" | "traceService" | "sessionsRepo" | "sessionSources" | "drafts" | "errors"
   >,
 ): SessionDeletionDeps {
   return {

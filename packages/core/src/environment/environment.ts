@@ -204,8 +204,7 @@ export class Environment implements EnvironmentInterface {
   private readonly services: EnvironmentServices;
   /** The Session's coordinates for dynamic host tool providers, when provided. */
   private readonly sessionContext:
-    | { projectId?: string; agentId?: string; sessionId?: string }
-    | undefined;
+    { projectId?: string; agentId?: string; sessionId?: string } | undefined;
   /** The Session's scratchpad, writable beside the Workspace under a workspace-write policy. */
   private readonly sessionScratchpadDir: string | null;
   /** The Session's confiner getter (see EnvironmentConfig.confineSpawn), for the stdio MCP servers and the file helper this Environment starts; commands take it through their session manager. */

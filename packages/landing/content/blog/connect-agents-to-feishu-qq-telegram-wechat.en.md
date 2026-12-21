@@ -154,4 +154,4 @@ A bound conversation comes with a few fixed rules.
 
 ## Wrap-up
 
-You bound a conversation to WeChat, sent it a Task from your phone, and saw the reply come back to the chat and into the Web App. Feishu, Telegram and QQ use the same dialog, each with its own credentials. For every field and switch in the dialog, see the [Remote control documentation](https://penguin.ooo/docs/remote-control).
+You bound a conversation to WeChat, sent it a Task from your phone, and saw the reply come back to the chat and into the Web App. Feishu, Telegram and QQ use the same dialog, each with its own credentials. For plugin-based remote control integration details, see the [Plugins documentation](https://penguin.ooo/docs/plugins).
