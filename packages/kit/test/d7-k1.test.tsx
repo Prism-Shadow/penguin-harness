@@ -91,10 +91,13 @@ describe("interactive cards (d7 K1-06, DM)", () => {
   })
 })
 
-describe("sidebar current item in dark (d7 K1-07)", () => {
-  it("raises the current item to the selected fill, above the hover wash", () => {
+describe("sidebar current item (d7 K1-07, then the owner's reference sidebar)", () => {
+  it("is the soft fill, the sidebar's ink at 8%, in both modes, with no lift", () => {
     const n = css.match(/\.pk-sidebar-menu-button \{[\s\S]*?@apply ([^;]+);/)![1]!.split(/\s+/)
     const s = css.match(/\.pk-sidebar-menu-sub-button \{[\s\S]*?@apply ([^;]+);/)![1]!.split(/\s+/)
-    for (const c of [n, s]) expect(c).toEqual(expect.arrayContaining(["data-active:bg-background", "dark:data-active:bg-muted"]))
+    for (const c of [n, s]) {
+      expect(c).toContain("data-active:bg-sidebar-foreground/8")
+      expect(c.filter((x) => /^(dark:)?data-active:(bg-background|bg-muted|shadow|inset-ring)/.test(x))).toEqual([])
+    }
   })
 })
