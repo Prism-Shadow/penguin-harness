@@ -74,6 +74,8 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,
+  DestinationGrid,
+  DestinationItem,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -184,9 +186,6 @@ const APP_SKILLS = ["web-design", "penguin-plugin"];
 /** The query that names the open folder. */
 const FOLDER_PARAM = "folder";
 
-/** Three tiles a row on a phone, as a home screen has; as many as fit from `sm` up. */
-const GRID = "grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))]";
-
 function aiExamples(): AiExample[] {
   return Object.entries(S.appCenter.aiCreateExamples).map(([key, ex]) => ({
     key,
@@ -241,9 +240,6 @@ export function AppCenterPage() {
   const navigate = useNavigate();
   const workspace = usePageWorkspace();
   const docked = workspace != null && sessionAppPair(workspace.layout)?.app.kind === "catalog";
-  const gridClass = docked
-    ? "grid grid-cols-[repeat(auto-fill,minmax(min(100%,5.5rem),1fr))] gap-1 @md/page-frame:gap-2"
-    : GRID;
   const [params, setParams] = useSearchParams();
   /** The Agent list as a value: a new array with the same Agents does not read again. */
   const agentIds = agents.map((agent) => agent.agentId).join("\n");
@@ -754,21 +750,20 @@ export function AppCenterPage() {
               {matches.length === 0 ? (
                 <p className="py-6 text-sm text-muted-foreground">{S.appCenter.searchEmpty}</p>
               ) : (
-                <ul className={gridClass} aria-label={S.appCenter.searchResults}>
+                <DestinationGrid aria-label={S.appCenter.searchResults}>
                   {matches.map((app) => appTile(app, false))}
-                </ul>
+                </DestinationGrid>
               )}
             </Section>
           ) : grid === null ? (
             error === null && (
-              <ul className={gridClass} aria-busy aria-label={S.appCenter.loading}>
+              <DestinationGrid aria-busy aria-label={S.appCenter.loading}>
                 {[0, 1, 2, 3].map((i) => (
-                  <li key={i} className="flex flex-col items-center gap-2 p-2">
-                    <Skeleton className="size-12 rounded-xl" />
-                    <Skeleton className="h-3 w-16" />
-                  </li>
+                  <DestinationItem key={i}>
+                    <Skeleton className="aspect-4/3 rounded-3xl" />
+                  </DestinationItem>
                 ))}
-              </ul>
+              </DestinationGrid>
             )
           ) : grid.length === 0 ? (
             emptyState(S.appCenter.emptyTitle)
@@ -777,7 +772,6 @@ export function AppCenterPage() {
               {recentApps.length > 0 && (
                 <RecentRow
                   items={recentApps}
-                  gridClass={gridClass}
                   tile={(app) => appTile(app, false, false, true)}
                 />
               )}
@@ -788,7 +782,7 @@ export function AppCenterPage() {
                     render={<div {...drag.areaProps({ kind: "end" }, () => true)} />}
                     className="relative flex flex-1 flex-col gap-6 pb-6"
                   >
-                    <ul className={gridClass} aria-label={S.appCenter.title}>
+                    <DestinationGrid aria-label={S.appCenter.title}>
                       {grid.map((item) =>
                         item.type === "app" ? (
                           appTile(item, null)
@@ -838,7 +832,13 @@ export function AppCenterPage() {
                           tile={(app) => appTile(app, false, true)}
                         />
                       )}
-                    </ul>
+                    </DestinationGrid>
+                    {/* The gestures a card does not show, once there is something to arrange. */}
+                    {grid.length > 1 && (
+                      <p className="text-center text-sm text-muted-foreground text-pretty">
+                        {S.appCenter.arrangeHint}
+                      </p>
+                    )}
                     {!hasWorkbench &&
                       error === null &&
                       emptyState(S.appCenter.workbenchesEmptyTitle)}

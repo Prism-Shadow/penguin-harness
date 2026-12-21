@@ -2,7 +2,8 @@
  * The App Center's "Recently used" section: the kit's section header, the one every section of a
  * page wears, over one row of the apps opened last.
  *
- * The row lays its tiles on the grid's own columns, so they line up with the apps below, and it
+ * The row lays its cards on the grid's own columns (the kit's DestinationGrid, as the grid below
+ * is), so they line up with the apps below, and it
  * stays one row: it holds as many tiles as the grid has columns at the current width and leaves
  * the rest out (the newest come first, so what is left out is the oldest), rather than wrapping
  * onto a second row or scrolling sideways. The columns are read off the laid-out grid before the
@@ -12,7 +13,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { Section, SectionHeader, SectionTitle } from "@prismshadow/penguin-kit";
+import { DestinationGrid, Section, SectionHeader, SectionTitle } from "@prismshadow/penguin-kit";
 import { S, hasNativeResizeObserver } from "@prismshadow/penguin-web/internal";
 
 /** How many columns the laid-out grid has, or null where it is not laid out. */
@@ -23,13 +24,10 @@ function columnsOf(list: HTMLElement): number | null {
 
 export function RecentRow<T>({
   items,
-  gridClass,
   tile,
 }: {
   /** The apps opened last, newest first. */
   items: readonly T[];
-  /** The grid's own classes: its columns and gaps. */
-  gridClass: string;
   tile: (item: T) => ReactNode;
 }) {
   const list = useRef<HTMLUListElement>(null);
@@ -66,9 +64,9 @@ export function RecentRow<T>({
       <SectionHeader>
         <SectionTitle>{S.appCenter.recent}</SectionTitle>
       </SectionHeader>
-      <ul ref={list} className={gridClass} aria-label={S.appCenter.recent}>
+      <DestinationGrid ref={list} aria-label={S.appCenter.recent}>
         {shown.map(tile)}
-      </ul>
+      </DestinationGrid>
     </Section>
   );
 }

@@ -12,7 +12,9 @@
  * tile. A drop on a tile inside the panel never gets that far: the panel stops it.
  */
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { DestinationGrid } from "@prismshadow/penguin-kit";
 import type { GridFolder } from "./arrangement";
+import { PANEL_COLUMNS } from "./app-tile";
 
 export function FolderPanel({
   folder,
@@ -51,19 +53,19 @@ export function FolderPanel({
   }, [draggingOut]);
 
   return (
-    <ul
+    <DestinationGrid
       ref={panel}
       aria-label={folder.name}
       // Its own context-menu target, so a right-click on its empty space is not the grid's.
       data-context-menu
       // Fixed-width columns, as many as the apps up to three: the popover (w-auto) takes its width
-      // from them and stays centred on the folder tile. minmax(0, …) lets them give way on a phone.
-      className="grid grid-cols-[repeat(var(--cols),minmax(0,--spacing(25)))] gap-1"
+      // from them and stays centred on the folder card.
+      className={PANEL_COLUMNS}
       style={{ "--cols": Math.max(1, Math.min(folder.apps.length, 3)) } as CSSProperties}
       onDragOver={(event) => event.stopPropagation()}
       onDrop={(event) => event.stopPropagation()}
     >
       {children}
-    </ul>
+    </DestinationGrid>
   );
 }

@@ -330,22 +330,18 @@ it("leaves installed workbenches out of Apps until this window opens them", asyn
 it("marks an app's row with its App Center tile and drawing: the default app icon for an app with none", async () => {
   await open([workbench("board")], { at: "/apps" });
   const tileIcon = () =>
-    document.querySelector<HTMLElement>(`li[data-app="${key("board")}"] [data-slot="entity-icon"]`);
+    document.querySelector<HTMLElement>(`li[data-app="${key("board")}"] [data-slot="app-icon"]`);
   await until(() => tileIcon() !== null);
   const tile = tileIcon()!;
   await launch(key("board"));
   await until(() => row(key("board")) !== null);
-  const mark = row(key("board"))!.querySelector<HTMLElement>('[data-slot="entity-icon"]')!;
-  // The drawing: a Lucide glyph, the same one on the tile and on the row.
-  const glyph = (el: Element) => el.querySelector("svg")?.getAttribute("class");
+  const mark = row(key("board"))!.querySelector<HTMLElement>('[data-slot="app-icon"]')!;
+  const art = (el: Element) => el.querySelector("img")?.getAttribute("src") ?? "";
 
   // A third party's app with no icon of its own wears the default app icon, never a letter: the
-  // tile and the row's mark draw the same seeded drawing in the same hue.
-  expect(glyph(tile)).toBeTruthy();
-  expect(glyph(mark)).toBe(glyph(tile));
-  expect(mark.style.getPropertyValue("--pk-entity-hue")).toBe(
-    tile.style.getPropertyValue("--pk-entity-hue"),
-  );
+  // card and the row draw the same drawing, the row in its small form.
+  expect(art(tile)).toMatch(/default\.svg/);
+  expect(art(mark)).toMatch(/default\.sm\.svg/);
   expect(mark.textContent).toBe("");
 });
 
@@ -625,20 +621,20 @@ it("lists each opened native app once in Apps and restores its last address", as
   expect(document.querySelector(`li[data-app="${app}"]`)).not.toBeNull();
 });
 
-it("draws each row's tile as the App Center does: a declared Lucide icon, a native app's chosen one", async () => {
+it("draws each row's icon as the App Center does: a declared Lucide icon, a native app's drawing", async () => {
   const { router } = await open([
     workbench("board", { lucide: { name: "square-kanban", hue: "amber" } }),
   ]);
   await launch(key("board"));
   await until(() => frameOf("Board") !== null);
   const glyph = (appKey: string) =>
-    row(appKey)?.querySelector('[data-slot="entity-icon"] svg') ?? null;
+    row(appKey)?.querySelector('[data-slot="app-icon"] svg') ?? null;
   await until(() => glyph(key("board")) !== null);
   expect(glyph(key("board"))!.classList.contains("lucide-square-kanban")).toBe(true);
   await run(() => router.navigate("/usage"));
-  expect(glyph("system_agent/usage")!.classList.contains("lucide-chart-column")).toBe(true);
-  // The sidebar's destinations keep their own drawings: no app row draws an image.
-  expect(group()!.querySelector("img")).toBeNull();
+  expect(
+    row("system_agent/usage")!.querySelector('[data-slot="app-icon"] img')!.getAttribute("src"),
+  ).toMatch(/app-usage\.sm\.svg/);
 });
 
 it("limits native Apps rows to the viewer's released pages even on direct navigation", async () => {

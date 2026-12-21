@@ -1611,6 +1611,8 @@ export const zh = {
     recent: "最近使用",
     /** The grid's own section, under the recent row. */
     allApps: "全部应用",
+    /** Under the grid: the gestures a card does not show. */
+    arrangeHint: "拖动应用可调整顺序，拖到另一个应用上即可分组；右键查看更多操作",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) => `暂时无法连接：${names}。已缓存的内容仍可查看。`,
     /**

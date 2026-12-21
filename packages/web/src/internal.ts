@@ -86,6 +86,7 @@ export * from "./lib/status-tone";
 export * from "./lib/strings";
 export * from "./lib/system-app-notes";
 export * from "./lib/system-apps";
+export { LucideByName } from "./lib/lucide-mark";
 export * from "./lib/todo-dismissals";
 export * from "./lib/toast-api-error";
 export * from "./lib/deletion-leftovers";

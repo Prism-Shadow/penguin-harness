@@ -209,7 +209,7 @@ it("lists a server module's titled app page as a tile, and not one without a tit
   expect(warn).toHaveBeenCalledTimes(1);
 });
 
-it("draws each system app as a tinted Lucide icon chosen for it, a module's by its page's icon name", async () => {
+it("draws each system app with its crafted drawing, a module's page by its icon name white on a tile", async () => {
   const page = (key: string, icon: string) => ({
     id: `backup.${key}`,
     from: "BackupModule",
@@ -229,15 +229,18 @@ it("draws each system app as a tinted Lucide icon chosen for it, a module's by i
     sessionTabs: [],
   };
   await open({ pages: pageTableFor(SYSTEM_APP_PAGES, answer) });
-  const icon = (key: string) => tile(key).querySelector<HTMLElement>('[data-slot="entity-icon"]')!;
-  const models = icon(system("models"));
-  expect(models.querySelector("svg")!.classList.contains("lucide-brain-circuit")).toBe(true);
-  expect(models.style.getPropertyValue("--pk-entity-hue")).toBe("295");
-  expect(icon(system("usage")).querySelector("svg")!.classList.contains("lucide-chart-column")).toBe(true);
+  const icon = (key: string) => tile(key).querySelector<HTMLElement>('[data-slot="app-icon"]')!;
+  const art = (key: string) => icon(key).querySelector("img")!.getAttribute("src")!;
+  // Our system apps wear upstream main's drawings, by page key.
+  expect(art(system("models"))).toMatch(/app-models\.svg/);
+  expect(art(system("usage"))).toMatch(/app-usage\.svg/);
+  expect(icon(system("models")).querySelector("svg")).toBeNull();
+  // A module's page has no drawing of ours: its registry glyph, white on a saturated tile.
   expect(icon(system("backups")).querySelector("svg")!.classList.contains("lucide-server")).toBe(true);
-  // A name with no meaning: the seeded drawing, still a tinted tile.
-  expect(icon(system("oddity")).hasAttribute("data-tinted")).toBe(true);
-  expect(icon(system("oddity")).querySelector('svg[data-slot="entity-icon-glyph"]')).not.toBeNull();
+  expect(art(system("backups"))).toMatch(/tile-[a-z]+\.svg/);
+  // A name with no meaning: the default app icon, never a letter.
+  expect(art(system("oddity"))).toMatch(/default\.svg/);
+  expect(icon(system("oddity")).textContent).toBe("");
 });
 
 it("never takes a system app from a machine's tiles", async () => {
