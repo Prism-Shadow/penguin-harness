@@ -57,20 +57,32 @@ function place(container: HTMLElement, slot: HTMLElement) {
   else slot.appendChild(container);
 }
 
-export function NativePanelSlot({ id }: { id: string }) {
+export function NativePanelSlot({ id, active = true }: { id: string; active?: boolean }) {
   const pool = useContext(Containers);
   const container = pool?.nodes.get(id);
+  const slotRef = useRef<HTMLDivElement | null>(null);
   const attach = useCallback(
     (slot: HTMLDivElement | null) => {
+      slotRef.current = slot;
       if (!slot || !pool || !container) return;
-      place(container, slot);
+      if (active || !container.isConnected || container.parentNode === pool.parking.current) {
+        place(container, slot);
+      }
       return () => {
+        if (slotRef.current === slot) slotRef.current = null;
         if (container.parentNode === slot && pool.parking.current)
           place(container, pool.parking.current);
       };
     },
-    [container, pool],
+    [container, pool, active],
   );
+  useLayoutEffect(() => {
+    const slot = slotRef.current;
+    if (!slot || !pool || !container || !active) return;
+    if (container.parentNode !== slot) {
+      place(container, slot);
+    }
+  }, [active, container, pool]);
   return <div ref={attach} className="flex h-full min-h-0 flex-col" />;
 }
 
@@ -126,7 +138,8 @@ export function DockPanelArea({
     for (const [id, body] of last.current)
       placements.set(id, { ...body, active: false, fullscreen: false });
   }
-  for (const { view, open } of owns ? mounts : []) {
+  const orderedMounts = owns ? [...mounts].sort((a, b) => Number(a.open) - Number(b.open)) : [];
+  for (const { view, open } of orderedMounts) {
     if (!view) continue;
     for (const { panel } of view.tabs) {
       const id = borrowedDockPanel(panel) ?? panel;

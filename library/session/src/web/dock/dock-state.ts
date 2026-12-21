@@ -569,8 +569,10 @@ if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
   narrow = query.matches;
   query.addEventListener("change", (event) => {
     narrow = event.matches;
-    // The surfaces are re-cut at the breakpoint (two docks ↔ one merged view), so the surface
-    // that was fullscreen no longer exists as such; the user re-enters on the new one if wanted.
+    // The surfaces are re-cut at the breakpoint (two docks ↔ one merged view), so apply the
+    // switch immediately without a 200ms linger that would leave two slots competing for the
+    // same portaled panel body, and clear fullscreen because the previous surface no longer exists.
+    instant += 1;
     fullscreenByLayout = new WeakMap();
     notify();
   });
