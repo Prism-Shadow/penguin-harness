@@ -13,9 +13,9 @@ import { Button } from "./button"
 import { part } from "../lib/part"
 
 /** A command's output, a job's log or a terminal transcript: a surface with an optional header. */
-const LogView = part("div", "log-view", "group/log-view relative flex w-full min-w-0 flex-col overflow-hidden")
+const LogView = part("div", "pk-log-view", "group/log-view relative flex w-full min-w-0 flex-col overflow-hidden")
 
-const LogViewHeader = part("div", "log-view-header", "flex min-w-0 shrink-0 items-center")
+const LogViewHeader = part("div", "pk-log-view-header", "flex min-w-0 shrink-0 items-center")
 
 function LogViewTitle({ className, ref, children, ...props }: React.ComponentProps<"div">) {
   const path = usePathTitle(children)
@@ -33,7 +33,7 @@ function LogViewTitle({ className, ref, children, ...props }: React.ComponentPro
   )
 }
 
-const LogViewActions = part("div", "log-view-actions", "ms-auto flex shrink-0 items-center")
+const LogViewActions = part("div", "pk-log-view-actions", "ms-auto flex shrink-0 items-center")
 
 type Token = { content: string; color?: string; fontStyle?: number }
 type Ansi = { tokenize: (code: string) => Token[][] }
