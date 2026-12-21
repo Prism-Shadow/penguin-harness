@@ -13,12 +13,13 @@ const RSI = "@penguinharness/rsi-workbench";
 const WEB = "@prismshadow/penguin-web";
 const SERVER = "@prismshadow/penguin-server";
 const HMR = "@prismshadow/penguin-hmr";
+const RT = "@prismshadow/penguin-runtime-node-";
 const PACKAGES = [
   { role: "plugin", name: RSI, version: "0.2.1" },
   { role: "library", name: SETTING, version: "0.2.23" },
   { role: "web", name: WEB, version: "0.2.23" },
   { role: "host", name: SERVER, version: "0.2.23" },
-  { role: "runtime", name: "@prismshadow/penguin-runtime-node-linux-x64", version: "24.14.1" },
+  { role: "runtime", name: `${RT}linux-x64`, version: "24.14.1" },
 ];
 const INDEX = [
   ...PACKAGES.map(({ name, version }) => ({ name, version, integrity: sri(`${name}@${version}`) })),
@@ -94,4 +95,52 @@ it("rejects invalid main or digests and publishes immutable manifest.json", () =
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
+});
+
+it("composes matched concrete targets and rejects target/runtime/host mismatches", () => {
+  const HOST = "@prismshadow/penguin-host-";
+  const row = (name, v = "24.14.1") => ({ name, version: v, integrity: sri(`${name}@${v}`) });
+  const withRt = (rt, target, host = SERVER) => ({
+    ...(target === undefined ? RELEASE : { ...RELEASE, target }),
+    packages: PACKAGES.map((p) => ({ ...p, name: { runtime: rt, host }[p.role] ?? p.name })),
+  });
+  for (const target of ["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "win32-x64"]) {
+    const name = `${RT}${target}`;
+    const idx = target === "linux-x64" ? INDEX : [...INDEX, row(name)];
+    const explicit = composeManifest(withRt(name, target), idx);
+    assert.equal(composeManifest(withRt(name), idx), explicit);
+    const doc = JSON.parse(explicit);
+    assert.equal(doc.target, target);
+    assert.equal(doc.packages[0].name, name);
+  }
+  const darwinRt = `${RT}darwin-arm64`;
+  const extraIdx = [
+    ...INDEX,
+    row(`${RT}universal`),
+    row("@evil/penguin-runtime-node-linux-x64"),
+    row(darwinRt),
+    row(`${HOST}linux-x64`, "0.2.23"),
+    row(`${HOST}darwin-arm64`, "0.2.23"),
+  ];
+  const qualified = JSON.parse(
+    composeManifest(withRt(darwinRt, undefined, `${HOST}darwin-arm64`), extraIdx),
+  );
+  assert.equal(qualified.target, "darwin-arm64");
+  assert.equal(qualified.packages[1].name, `${HOST}darwin-arm64`);
+  for (const target of ["darwin-arm64", undefined]) {
+    assert.throws(
+      () => composeManifest(withRt(darwinRt, target, `${HOST}linux-x64`), extraIdx),
+      /host .* does not match target darwin-arm64/,
+    );
+  }
+  assert.throws(() => composeManifest({ ...RELEASE, target: "darwin-arm64" }, INDEX), /match/);
+  for (const target of ["universal", "darwin-universal", "linux-x64-extra"]) {
+    assert.throws(() => composeManifest({ ...RELEASE, target }, INDEX), /target/);
+  }
+  for (const bad of [`${RT}universal`, "@evil/penguin-runtime-node-linux-x64"]) {
+    assert.throws(() => composeManifest(withRt(bad), extraIdx), /runtime role/);
+  }
+  const disguised = [...PACKAGES, { role: "plugin", name: darwinRt, version: "24.14.1" }];
+  assert.throws(() => composeManifest({ ...RELEASE, packages: disguised }, extraIdx), /runtime/);
+  assert.throws(() => composeManifest(withRt(`${RT}win32-x64`, "win32-x64"), INDEX), /not found/);
 });

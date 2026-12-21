@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Compose an immutable Linux x64 release `manifest.json` from `RELEASE.json` and `INDEX.json`.
+ * Compose an immutable release `manifest.json` from `RELEASE.json` and `INDEX.json`.
  * Usage: node scripts/pack-harness-release.mjs RELEASE.json INDEX.json OUT_DIR
  */
 import fs from "node:fs";
@@ -8,8 +8,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const USAGE = "usage: node scripts/pack-harness-release.mjs RELEASE.json INDEX.json OUT_DIR";
-const TARGET = "linux-x64";
-const RUNTIME_PKG = "@prismshadow/penguin-runtime-node-linux-x64";
+const RUNTIME_PREFIX = "@prismshadow/penguin-runtime-node-";
+const HOST_PREFIX = "@prismshadow/penguin-host-";
 const HMR_PKG = "@prismshadow/penguin-hmr";
 const LIBRARY_PREFIX = "@prismshadow/penguin-library-";
 const SINGLETON_ROLES = ["runtime", "host", "web"];
@@ -19,12 +19,20 @@ const SEMVER_RE =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const INTEGRITY_RE = /^sha512-([A-Za-z0-9+/]{86}==)$/;
 const PKG_RE = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
+const TARGET_RE = /^[a-z][a-z0-9]*-[a-z][a-z0-9]*$/;
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isSemver = (v) => typeof v === "string" && SEMVER_RE.test(v);
 const isPkgName = (n) =>
   typeof n === "string" && n.length > 0 && n.length <= 214 && !n.includes("..") && PKG_RE.test(n);
+const isTarget = (v) =>
+  typeof v === "string" && TARGET_RE.test(v) && !v.split("-").includes("universal");
+const runtimeTarget = (n) => {
+  if (!n.startsWith(RUNTIME_PREFIX)) return null;
+  const t = n.slice(RUNTIME_PREFIX.length);
+  return isTarget(t) ? t : null;
+};
 
 function check(cond, msg) {
   if (!cond) throw new Error(msg);
@@ -44,7 +52,10 @@ export function composeManifest(release, index) {
     release.schemaVersion === undefined || release.schemaVersion === 1,
     "schemaVersion must be 1",
   );
-  check(release.target === undefined || release.target === TARGET, `target must be ${TARGET}`);
+  check(
+    release.target === undefined || isTarget(release.target),
+    `RELEASE.json target must be <os>-<arch>: ${JSON.stringify(release.target)}`,
+  );
   check(isSemver(release.version), `RELEASE.json version must be exact semver: ${release.version}`);
   check(isPkgName(release.main), "RELEASE.json main must be a bare package name");
   check(release.main !== HMR_PKG, `RELEASE.json main cannot be resident HMR package ${HMR_PKG}`);
@@ -58,7 +69,7 @@ export function composeManifest(release, index) {
   }
 
   const seen = new Set();
-  const singletons = new Set();
+  const singletons = new Map();
   const packages = [];
   for (const [i, sel] of release.packages.entries()) {
     check(isObj(sel), `RELEASE.json packages[${i}] must be a JSON object`);
@@ -70,10 +81,10 @@ export function composeManifest(release, index) {
       integrity === undefined || isCanonicalSha512(integrity),
       `packages[${i}]: non-canonical sha512 for ${name}@${version}`,
     );
-    if (role === "runtime" || name === RUNTIME_PKG) {
+    if (role === "runtime" || name.startsWith(RUNTIME_PREFIX)) {
       check(
-        role === "runtime" && name === RUNTIME_PKG,
-        `packages[${i}]: runtime role must select ${RUNTIME_PKG}`,
+        role === "runtime" && runtimeTarget(name) !== null,
+        `packages[${i}]: runtime role requires ${RUNTIME_PREFIX}<os>-<arch>`,
       );
     }
     if (role === "library" || name.startsWith(LIBRARY_PREFIX)) {
@@ -86,7 +97,7 @@ export function composeManifest(release, index) {
     }
     if (SINGLETON_ROLES.includes(role)) {
       check(!singletons.has(role), `duplicate ${role} role`);
-      singletons.add(role);
+      singletons.set(role, name);
     }
     check(!seen.has(name), `duplicate package ${name}`);
     seen.add(name);
@@ -117,6 +128,19 @@ export function composeManifest(release, index) {
   for (const role of SINGLETON_ROLES) {
     check(singletons.has(role), `RELEASE.json missing required ${role} package`);
   }
+  const runtimeName = singletons.get("runtime");
+  const target = runtimeTarget(runtimeName);
+  check(
+    release.target === undefined || release.target === target,
+    `RELEASE.json runtime ${runtimeName} does not match target ${release.target}`,
+  );
+  const hostName = singletons.get("host");
+  if (hostName.startsWith(HOST_PREFIX)) {
+    check(
+      hostName === `${HOST_PREFIX}${target}`,
+      `RELEASE.json host ${hostName} does not match target ${target}`,
+    );
+  }
   const mainPkg = packages.find((p) => p.name === release.main);
   check(mainPkg, `RELEASE.json main package ${release.main} is not listed in packages`);
   check(
@@ -126,7 +150,7 @@ export function composeManifest(release, index) {
 
   packages.sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role) || cmp(a.name, b.name));
   return `${JSON.stringify(
-    { schemaVersion: 1, version: release.version, target: TARGET, main: release.main, packages },
+    { schemaVersion: 1, version: release.version, target, main: release.main, packages },
     null,
     2,
   )}\n`;
@@ -145,7 +169,7 @@ function sameManifest(manifestPath, expected) {
   return true;
 }
 
-/** Compose and atomically publish immutable `OUT_DIR/manifest.json` for a Linux x64 release. */
+/** Compose and atomically publish immutable `OUT_DIR/manifest.json` for a release. */
 export function packHarnessRelease({ releasePath, indexPath, outDir }) {
   const release = JSON.parse(fs.readFileSync(path.resolve(releasePath), "utf8"));
   const index = JSON.parse(fs.readFileSync(path.resolve(indexPath), "utf8"));
