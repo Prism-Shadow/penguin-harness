@@ -1411,8 +1411,9 @@
     @apply min-h-11 rounded-none border-0 px-4 py-2 focus-visible:ring-inset focus-visible:ring-offset-0 [button]:hover:bg-accent [button]:active:bg-accent-pressed;
   }
 
+  /* A value at the row's end is muted; a control there keeps its own ink. */
   .pk-inset-group-content .pk-item-actions {
-    @apply text-muted-foreground max-w-full flex-wrap justify-end;
+    @apply text-muted-foreground max-w-full flex-wrap justify-end [&_:is(input,textarea)]:text-foreground;
   }
 
   /* MARK: Kbd */
