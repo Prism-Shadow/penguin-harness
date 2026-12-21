@@ -250,6 +250,49 @@ class TestFrozenBehavior(unittest.IsolatedAsyncioTestCase):
         rng = mulberry32(Decimal("7"))
         self.assertEqual([rng() for _ in VECTORS["rng"]["values"]], VECTORS["rng"]["values"])
 
+    async def test_extra_case_fields_never_reach_the_rollout(self):
+        s = self.b["rubric_isolation"]
+        seen = {}
+
+        class CapturingRollout:
+            async def run(self, input):
+                seen[input["case"]["id"]] = input["case"]
+                output = input["files"].get("AGENTS.md", "")
+                return {
+                    "output": output,
+                    "cost_usd": 0.001 * len(output),
+                    "duration_ms": 10,
+                    "tokens": {"input": 100, "output": 20},
+                }
+
+        tree = CandidateTree({"AGENTS.md": "RSI-OK"})
+        await evaluate(s["benchmark"], tree.get(1), CapturingRollout(), Evaluator(), runs_per_case=2)
+        self.assertEqual(seen, s["expected_case_inputs"])
+
+    async def test_incomplete_per_case_evidence_refuses(self):
+        s = self.b["incomplete_evidence"]
+        mutations = [
+            lambda r: {**r, "per_case": []},
+            lambda r: {**r, "per_case": [r["per_case"][0], r["per_case"][0]]},
+            lambda r: {**r, "per_case": [{**e, "scores": e["scores"][:1]} for e in r["per_case"]]},
+        ]
+        for mutate in mutations:
+            tree = CandidateTree({"AGENTS.md": ""})
+            base = await eval_content(tree, s["baseline_content"])
+            challenger = await eval_content(tree, s["challenger_content"])
+            result = await update(
+                tree, VECTORS["benchmark"], base, mutate(challenger), self.runtime
+            )
+            self.assertEqual(result["reasons"], s["expected_reasons"])
+            self.assertEqual(result["approved"], s["expected_approved"])
+        tree = CandidateTree({"AGENTS.md": ""})
+        base = await eval_content(tree, s["baseline_content"])
+        challenger = await eval_content(tree, s["challenger_content"])
+        result = await update(
+            tree, VECTORS["benchmark"], {**base, "per_case": []}, challenger, self.runtime
+        )
+        self.assertEqual(result["reasons"], s["expected_reasons"])
+
 
 if __name__ == "__main__":
     unittest.main()

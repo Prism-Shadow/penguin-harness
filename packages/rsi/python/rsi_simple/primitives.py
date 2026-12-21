@@ -125,7 +125,9 @@ async def evaluate(
                 {
                     "files": candidate["files"],
                     "agent_state_version": candidate["agent_state_version"],
-                    "case": case,
+                    # Only id and prompt cross the boundary: extra fields a caller
+                    # attached to a case (a rubric, say) never reach the rollout port.
+                    "case": {"id": case["id"], "prompt": case["prompt"]},
                     "run_index": run_index,
                 }
             )
@@ -263,6 +265,23 @@ async def update(
             reasons.append("evaluation_id_mismatch")
     if reasons:
         return refuse(reasons)
+
+    # The evaluation ID seals the metrics, not the per-case evidence: a record with
+    # intact metrics but missing, duplicated or short per_case entries must not pass.
+    expected_ids = [c["id"] for c in benchmark["cases"]]
+    for record in (baseline, challenger):
+        ids = [entry["case_id"] for entry in record["per_case"]]
+        if (
+            len(ids) != len(expected_ids)
+            or len(set(ids)) != len(ids)
+            or any(case_id not in ids for case_id in expected_ids)
+            or any(
+                not isinstance(entry.get("scores"), list)
+                or len(entry["scores"]) != record["runs_per_case"]
+                for entry in record["per_case"]
+            )
+        ):
+            return refuse(["incomplete_evidence"])
 
     challenger_cases = {entry["case_id"]: entry for entry in challenger["per_case"]}
     regressions = []

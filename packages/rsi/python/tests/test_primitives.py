@@ -111,6 +111,24 @@ class TestEvaluate(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(record["failed_runs"]), 1)
         self.assertEqual(record["failed_runs"][0]["reason"], "session crashed")
 
+    async def test_extra_case_fields_never_reach_the_rollout(self):
+        tree = CandidateTree({"AGENTS.md": "RSI-OK"})
+        benchmark = {
+            **BENCHMARK,
+            "cases": [{**c, "rubric": "the secret rubric"} for c in BENCHMARK["cases"]],
+        }
+        inner = Rollout()
+
+        class Capturing:
+            async def run(self, input):
+                return await inner.run(input)
+
+        record = await evaluate(benchmark, tree.current(), Capturing(), Evaluator(), runs_per_case=2)
+        self.assertIsNone(record["failure_code"])
+        self.assertEqual(len(inner.inputs), 2 * len(BENCHMARK["cases"]))
+        for i in inner.inputs:
+            self.assertEqual(sorted(i["case"].keys()), ["id", "prompt"])
+
 
 class TestUpdate(unittest.IsolatedAsyncioTestCase):
     async def test_approves_improvement_with_verifiable_proof(self):
@@ -173,6 +191,30 @@ class TestUpdate(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["approved"])
         self.assertEqual(result["proof"]["gate_decision"], "override_by_user")
         self.assertTrue(verify_proof_integrity(result["proof"]))
+
+    async def test_refuses_missing_duplicated_or_short_per_case_evidence(self):
+        mutations = [
+            lambda r: {**r, "per_case": []},
+            lambda r: {**r, "per_case": [r["per_case"][0], r["per_case"][0]]},
+            lambda r: {**r, "per_case": [{**e, "scores": e["scores"][:1]} for e in r["per_case"]]},
+        ]
+        for mutate in mutations:
+            tree = CandidateTree({"AGENTS.md": ""})
+            _, base = await evaluated(tree, "RSI-OK")
+            _, challenger = await evaluated(tree, "RSI-GOOD-A RSI-OK")
+            result = await update(tree, BENCHMARK, base, mutate(challenger), RUNTIME)
+            self.assertFalse(result["approved"])
+            self.assertEqual(result["reasons"], ["incomplete_evidence"])
+        tree = CandidateTree({"AGENTS.md": ""})
+        _, base = await evaluated(tree, "RSI-OK")
+        _, challenger = await evaluated(tree, "RSI-GOOD-A RSI-OK")
+        result = await update(tree, BENCHMARK, {**base, "per_case": []}, challenger, RUNTIME)
+        self.assertEqual(result["reasons"], ["incomplete_evidence"])
+        honest_tree = CandidateTree({"AGENTS.md": ""})
+        _, honest_base = await evaluated(honest_tree, "RSI-OK")
+        _, honest_challenger = await evaluated(honest_tree, "RSI-GOOD-A RSI-OK")
+        honest = await update(honest_tree, BENCHMARK, honest_base, honest_challenger, RUNTIME)
+        self.assertTrue(honest["approved"])
 
 
 class TestSampleAndBank(unittest.IsolatedAsyncioTestCase):

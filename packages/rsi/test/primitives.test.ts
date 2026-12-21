@@ -197,6 +197,35 @@ describe("evaluate", () => {
     });
     expect(zeroRuns.failure_code).toBe("invalid_request");
   });
+
+  it("keeps extra case fields away from the rollout port", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "RSI-OK" });
+    const seen: Array<{ id: string; prompt: string }> = [];
+    const benchmark = {
+      ...syntheticBenchmark,
+      cases: syntheticBenchmark.cases.map((c) => ({ ...c, rubric: "the secret rubric" })),
+    };
+    const record = await evaluate({
+      benchmark,
+      candidate: tree.current(),
+      rollout: {
+        async run(input) {
+          seen.push(input.case);
+          return syntheticRollout().run(input);
+        },
+      },
+      evaluator: syntheticEvaluator(),
+      runs_per_case: 2,
+    });
+    expect(record.failure_code).toBeNull();
+    expect(seen).toHaveLength(2 * syntheticBenchmark.cases.length);
+    for (const inputCase of seen) {
+      expect(Object.keys(inputCase).sort()).toEqual(["id", "prompt"]);
+    }
+    expect(seen.map((c) => c.id).sort()).toEqual(
+      syntheticBenchmark.cases.flatMap((c) => [c.id, c.id]).sort(),
+    );
+  });
 });
 
 describe("update", () => {
@@ -379,5 +408,50 @@ describe("update", () => {
     });
     expect(incomplete.approved).toBe(false);
     expect(incomplete.reasons).toContain("override_incomplete");
+  });
+
+  it("refuses records whose per-case evidence is missing, duplicated or short", async () => {
+    const mutations: Array<(r: EvaluationRecord) => EvaluationRecord> = [
+      (r) => ({ ...r, per_case: [] }),
+      (r) => ({ ...r, per_case: [...r.per_case.slice(0, 1), ...r.per_case.slice(0, 1)] }),
+      (r) => ({ ...r, per_case: r.per_case.map((e) => ({ ...e, scores: e.scores.slice(0, 1) })) }),
+    ];
+    for (const mutate of mutations) {
+      const tree = new CandidateTree({ "AGENTS.md": "" });
+      const base = await evaluated(tree, "RSI-OK");
+      const challenger = await evaluated(tree, "RSI-GOOD-A RSI-OK");
+      const result = await update({
+        tree,
+        benchmark: syntheticBenchmark,
+        baseline: base.record,
+        challenger: mutate(challenger.record),
+        runtime,
+      });
+      expect(result.approved).toBe(false);
+      expect(result.reasons).toEqual(["incomplete_evidence"]);
+    }
+    const tree = new CandidateTree({ "AGENTS.md": "" });
+    const base = await evaluated(tree, "RSI-OK");
+    const challenger = await evaluated(tree, "RSI-GOOD-A RSI-OK");
+    const missingBaseline = await update({
+      tree,
+      benchmark: syntheticBenchmark,
+      baseline: { ...base.record, per_case: [] },
+      challenger: challenger.record,
+      runtime,
+    });
+    expect(missingBaseline.reasons).toEqual(["incomplete_evidence"]);
+
+    const honestTree = new CandidateTree({ "AGENTS.md": "" });
+    const honestBase = await evaluated(honestTree, "RSI-OK");
+    const honestChallenger = await evaluated(honestTree, "RSI-GOOD-A RSI-OK");
+    const honest = await update({
+      tree: honestTree,
+      benchmark: syntheticBenchmark,
+      baseline: honestBase.record,
+      challenger: honestChallenger.record,
+      runtime,
+    });
+    expect(honest.approved).toBe(true);
   });
 });

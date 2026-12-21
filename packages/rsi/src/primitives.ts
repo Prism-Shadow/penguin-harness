@@ -153,7 +153,9 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
         const rollout = await options.rollout.run({
           files: candidate.files,
           agent_state_version: candidate.agent_state_version,
-          case: case_,
+          // Only id and prompt cross the boundary: extra fields a caller attached
+          // to a case (a rubric, say) must never reach the rollout port.
+          case: { id: case_.id, prompt: case_.prompt },
           run_index,
         });
         const { score } = await options.evaluator.judge({
@@ -299,6 +301,23 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
     if (recomputed !== record.evaluation_id) reasons.push("evaluation_id_mismatch");
   }
   if (reasons.length > 0) return refuse(reasons);
+
+  // The evaluation ID seals the metrics, not the per-case evidence: a record with
+  // intact metrics but missing, duplicated or short per_case entries must not pass.
+  const expectedIds = benchmark.cases.map((c) => c.id);
+  for (const record of [baseline, challenger]) {
+    const ids = record.per_case.map((entry) => entry.case_id);
+    if (
+      ids.length !== expectedIds.length ||
+      new Set(ids).size !== ids.length ||
+      expectedIds.some((id) => !ids.includes(id)) ||
+      record.per_case.some(
+        (entry) => !Array.isArray(entry.scores) || entry.scores.length !== record.runs_per_case,
+      )
+    ) {
+      return refuse(["incomplete_evidence"]);
+    }
+  }
 
   const challengerCases = new Map(challenger.per_case.map((entry) => [entry.case_id, entry]));
   const regressions: Regression[] = baseline.per_case.flatMap((entry) => {

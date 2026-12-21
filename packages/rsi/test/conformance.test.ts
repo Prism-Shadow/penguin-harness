@@ -110,6 +110,16 @@ interface Vectors {
     };
     best_tie_shuffled: { expected_best_version: number };
     rng_fractional_seed: { seed: number; values: number[] };
+    rubric_isolation: {
+      benchmark: Benchmark;
+      expected_case_inputs: Record<string, { id: string; prompt: string }>;
+    };
+    incomplete_evidence: {
+      baseline_content: string;
+      challenger_content: string;
+      expected_reasons: string[];
+      expected_approved: boolean;
+    };
   };
 }
 
@@ -358,5 +368,67 @@ describe("frozen gate behavior", () => {
   it("truncates a fractional seed the way ToUint32 does", () => {
     const rng = mulberry32(b.rng_fractional_seed.seed);
     expect(b.rng_fractional_seed.values.map(() => rng())).toEqual(b.rng_fractional_seed.values);
+  });
+
+  it("keeps extra case fields away from the rollout port", async () => {
+    const s = b.rubric_isolation;
+    const seen: Record<string, { id: string; prompt: string }> = {};
+    const tree = new CandidateTree({ "AGENTS.md": "RSI-OK" });
+    await evaluate({
+      benchmark: s.benchmark,
+      candidate: tree.get(1),
+      rollout: {
+        async run(input) {
+          seen[input.case.id] = input.case;
+          const output = input.files["AGENTS.md"] ?? "";
+          return {
+            output,
+            cost_usd: 0.001 * output.length,
+            duration_ms: 10,
+            tokens: { input: 100, output: 20 },
+          };
+        },
+      },
+      evaluator: syntheticPorts().evaluator,
+      runs_per_case: 2,
+    });
+    expect(seen).toEqual(s.expected_case_inputs);
+  });
+
+  it("refuses incomplete per-case evidence even when metrics and ids are intact", async () => {
+    const s = b.incomplete_evidence;
+    const mutations: Array<(r: EvaluationRecord) => EvaluationRecord> = [
+      (r) => ({ ...r, per_case: [] }),
+      (r) => ({ ...r, per_case: [...r.per_case.slice(0, 1), ...r.per_case.slice(0, 1)] }),
+      (r) => ({
+        ...r,
+        per_case: r.per_case.map((e) => ({ ...e, scores: e.scores.slice(0, 1) })),
+      }),
+    ];
+    for (const mutate of mutations) {
+      const tree = new CandidateTree({ "AGENTS.md": "" });
+      const base = await evalContent(tree, s.baseline_content);
+      const challenger = await evalContent(tree, s.challenger_content);
+      const result = await update({
+        tree,
+        benchmark: vectors.benchmark,
+        baseline: base,
+        challenger: mutate(challenger),
+        runtime,
+      });
+      expect(result.reasons).toEqual(s.expected_reasons);
+      expect(result.approved).toBe(s.expected_approved);
+    }
+    const tree = new CandidateTree({ "AGENTS.md": "" });
+    const base = await evalContent(tree, s.baseline_content);
+    const challenger = await evalContent(tree, s.challenger_content);
+    const result = await update({
+      tree,
+      benchmark: vectors.benchmark,
+      baseline: { ...base, per_case: [] },
+      challenger,
+      runtime,
+    });
+    expect(result.reasons).toEqual(s.expected_reasons);
   });
 });

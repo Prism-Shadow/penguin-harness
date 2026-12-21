@@ -935,7 +935,7 @@
     }
   },
   "behavior": {
-    "note": "Recipes, all on vectors.benchmark with synthetic_harness and opro_trajectory.runtime, runs_per_case 2 unless stated, each starting a fresh tree with root files {AGENTS.md: ''}. unknown_version/malformed_version: baseline = evaluate(root v1); challenger = baseline copy with agent_state_version replaced; update. rejected_version: baseline = evaluate(root v1); commit v2 content 'RSI-GOOD-A RSI-GOOD-B', evaluate, attach; tree.reject(2, 'test'); update. override_*: baseline = evaluate(v2, content 'RSI-OK'); challenger = evaluate(v3, content ''); update with override = override_base plus acknowledged_regressions. runs_*: evaluate(root v1) with the given runs_per_case. best_tie_shuffled: commit and evaluate v2 then v3, both content 'RSI-OK'; toJSON, reverse the candidates array, fromJSON, best(). rng_fractional_seed: mulberry32(seed), 8 draws.",
+    "note": "Recipes, all on vectors.benchmark with synthetic_harness and opro_trajectory.runtime, runs_per_case 2 unless stated, each starting a fresh tree with root files {AGENTS.md: ''}. unknown_version/malformed_version: baseline = evaluate(root v1); challenger = baseline copy with agent_state_version replaced; update. rejected_version: baseline = evaluate(root v1); commit v2 content 'RSI-GOOD-A RSI-GOOD-B', evaluate, attach; tree.reject(2, 'test'); update. override_*: baseline = evaluate(v2, content 'RSI-OK'); challenger = evaluate(v3, content ''); update with override = override_base plus acknowledged_regressions. runs_*: evaluate(root v1) with the given runs_per_case. best_tie_shuffled: commit and evaluate v2 then v3, both content 'RSI-OK'; toJSON, reverse the candidates array, fromJSON, best(). rng_fractional_seed: mulberry32(seed), 8 draws. rubric_isolation: evaluate the given benchmark (CASE-001 carries an extra rubric field) on root v1 with files {AGENTS.md: 'RSI-OK'}; collect every rollout input case keyed by id. incomplete_evidence: baseline = evaluate(v2, 'RSI-OK'); challenger = evaluate(v3, 'RSI-GOOD-A RSI-OK'); update must refuse for each challenger mutation (per_case emptied, first entry duplicated over the second, every scores list cut to one) and for the baseline with per_case emptied.",
     "override_base": {
       "approved_by": "ada",
       "approved_at": "2026-12-21T00:00:00.000Z",
@@ -994,6 +994,39 @@
         0.011704753153026104, 0.06195825757458806, 0.97690763277933, 0.6990287057124078,
         0.5214452685322613, 0.4055216880515218, 0.4662326325196773, 0.23992518591694534
       ]
+    },
+    "rubric_isolation": {
+      "benchmark": {
+        "id": "rubric-isolation",
+        "status": "published",
+        "cases": [
+          {
+            "id": "CASE-001",
+            "prompt": "Write the alpha report.",
+            "rubric": "grade against the secret rubric"
+          },
+          {
+            "id": "CASE-002",
+            "prompt": "Write the beta report."
+          }
+        ]
+      },
+      "expected_case_inputs": {
+        "CASE-001": {
+          "id": "CASE-001",
+          "prompt": "Write the alpha report."
+        },
+        "CASE-002": {
+          "id": "CASE-002",
+          "prompt": "Write the beta report."
+        }
+      }
+    },
+    "incomplete_evidence": {
+      "baseline_content": "RSI-OK",
+      "challenger_content": "RSI-GOOD-A RSI-OK",
+      "expected_reasons": ["incomplete_evidence"],
+      "expected_approved": false
     }
   }
 }
