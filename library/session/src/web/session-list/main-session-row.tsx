@@ -99,7 +99,7 @@ function GlyphMark({ glyph }: { glyph: RowGlyph }) {
     case "approvals":
       // The warning tone mixed halfway to the ink (the kit's warning badge mixes its text so): a
       // pack's warning is a fill-grade tone, under 3:1 on a light sidebar alone; half holds
-      // 3.5:1 on the selected fill in every pack.
+      // 3.2:1 on the selected fill in every pack.
       return (
         <LineIcon
           icon={HourglassIcon}

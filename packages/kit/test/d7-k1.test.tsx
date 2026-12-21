@@ -92,11 +92,11 @@ describe("interactive cards (d7 K1-06, DM)", () => {
 })
 
 describe("sidebar current item (d7 K1-07, then the owner's reference sidebar)", () => {
-  it("is the soft fill, the sidebar's ink at 8%, in both modes, with no lift", () => {
+  it("is the soft fill, the sidebar's ink at 12%, in both modes, with no lift", () => {
     const n = css.match(/\.pk-sidebar-menu-button \{[\s\S]*?@apply ([^;]+);/)![1]!.split(/\s+/)
     const s = css.match(/\.pk-sidebar-menu-sub-button \{[\s\S]*?@apply ([^;]+);/)![1]!.split(/\s+/)
     for (const c of [n, s]) {
-      expect(c).toContain("data-active:bg-sidebar-foreground/8")
+      expect(c).toContain("data-active:bg-sidebar-foreground/12")
       expect(c.filter((x) => /^(dark:)?data-active:(bg-background|bg-muted|shadow|inset-ring)/.test(x))).toEqual([])
     }
   })
