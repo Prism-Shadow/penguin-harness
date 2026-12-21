@@ -11,6 +11,8 @@
  * - Given a plain trigger, it says it is plain and draws the up-and-down chevrons; a default
  *   trigger keeps the single chevron.
  * - Given a filled sidebar row, the variant's recipe is on the button.
+ * - Given a menu with `indicator`, it holds one hidden fill before its rows and no other
+ *   change; without it, no fill.
  */
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
@@ -29,7 +31,13 @@ import {
   SettingsHeroTitle,
 } from "../src/components/settings-hero"
 import { Select, SelectTrigger, SelectValue } from "../src/components/select"
-import { sidebarMenuButtonVariants } from "../src/components/sidebar"
+import {
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  sidebarMenuButtonVariants,
+} from "../src/components/sidebar"
 
 function doc(html: string) {
   const host = document.createElement("div")
@@ -120,5 +128,32 @@ describe("SidebarMenuButton filled", () => {
   it("adds the filled recipe", () => {
     expect(sidebarMenuButtonVariants({ variant: "filled" })).toContain("pk-sidebar-menu-button-variant-filled")
     expect(sidebarMenuButtonVariants({})).not.toContain("filled")
+  })
+})
+
+describe("SidebarMenu indicator", () => {
+  const menu = (indicator: boolean) =>
+    doc(
+      renderToStaticMarkup(
+        <SidebarProvider>
+          <SidebarMenu indicator={indicator}>
+            <SidebarMenuItem>
+              <SidebarMenuButton variant="filled" isActive>General</SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarProvider>,
+      ),
+    ).querySelector("[data-slot=sidebar-menu]")!
+
+  it("puts one hidden fill before the rows", () => {
+    const list = menu(true)
+    const fill = list.firstElementChild!
+    expect(fill.className).toContain("pk-sidebar-menu-indicator")
+    expect(fill.getAttribute("aria-hidden")).toBe("true")
+    expect(list.querySelectorAll(".pk-sidebar-menu-indicator")).toHaveLength(1)
+  })
+
+  it("draws no fill without it", () => {
+    expect(menu(false).querySelector(".pk-sidebar-menu-indicator")).toBeNull()
   })
 })

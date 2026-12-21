@@ -1403,7 +1403,7 @@
     background: var(--border);
   }
 
-  .pk-inset-group-content > .pk-inset-group-footer:not([data-open])::before {
+  .pk-inset-group-footer:not([data-open])::before {
     display: none;
   }
 
@@ -1429,19 +1429,13 @@
   /* Rows are Items, flush with the card: no edge or radius of their own, a 44px floor, the
      content at the start and ItemActions at the end. A link row keeps the hover wash; its focus
      ring is drawn inset, where the card's clip cannot cut it. */
-  .pk-inset-group-content > .pk-item,
-  .pk-inset-group-content > [data-slot=item-listitem] > .pk-item {
+  .pk-inset-group-content > * > .pk-item, .pk-inset-group-content > .pk-item {
     @apply min-h-11 rounded-none border-0 px-4 py-2 focus-visible:ring-inset focus-visible:ring-offset-0 [button]:hover:bg-accent [button]:active:bg-accent-pressed;
   }
 
-  /* A horizontal Field is a row too (a switch beside its label), padded as an Item row. A card
-     with no rows yet (its settings still loading) is not drawn. */
+  /* A horizontal Field is a row too (a switch beside its label), padded as an Item row. */
   .pk-inset-group-content > .pk-field {
     @apply min-h-11 justify-center px-4 py-2;
-  }
-
-  .pk-inset-group:has(> .pk-inset-group-content:empty) {
-    display: none;
   }
 
   /* A value at the row's end is muted; a control there keeps its own ink. */
@@ -2063,7 +2057,12 @@
      `primary` fill with its foreground, flat, and its icon takes the foreground too. Rows at rest
      and under the pointer are as the default variant. */
   .pk-sidebar-menu-button-variant-filled {
-    @apply hover:not-data-active:bg-sidebar-accent data-active:bg-primary dark:data-active:bg-primary data-active:text-primary-foreground hover:data-active:text-primary-foreground data-active:shadow-none dark:data-active:inset-ring-0;
+    @apply hover:not-data-active:bg-sidebar-accent data-active:bg-primary dark:data-active:bg-primary data-active:text-primary-foreground hover:data-active:text-primary-foreground data-active:shadow-none dark:data-active:inset-ring-0 in-data-indicator:bg-transparent!;
+  }
+
+  /* With `indicator` the pill is one fill that slides to the current row (lib/indicator.ts). */
+  .pk-sidebar-menu-indicator {
+    @apply motion-indicator rounded-md bg-primary;
   }
 
   .pk-sidebar-menu-button-size-default {

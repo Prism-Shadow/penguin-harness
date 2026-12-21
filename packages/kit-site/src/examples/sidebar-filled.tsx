@@ -34,7 +34,7 @@ export function SidebarFilled() {
         <SidebarContent>
           <SidebarGroup>
             <SidebarGroupContent>
-              <SidebarMenu>
+              <SidebarMenu indicator>
                 {sections.map((section) => (
                   <SidebarMenuItem key={section.name}>
                     <SidebarMenuButton

@@ -238,7 +238,8 @@ export function BrowserSection() {
   return (
     <div className="flex flex-col gap-6">
       <InsetGroup>
-        <InsetGroupContent>
+        {/* Not drawn while it holds no row yet (the switch is still being read). */}
+        <InsetGroupContent className="empty:hidden">
           {linksChoosable && (
             <Field orientation="horizontal">
               <FieldContent>
