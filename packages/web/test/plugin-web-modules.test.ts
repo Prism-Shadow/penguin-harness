@@ -67,7 +67,7 @@ import {
 } from "@prismshadow/penguin-library-session/web/session-list/row-actions";
 import { pageTableOf } from "../src/web-app/page-table";
 import { setRunningServerModules } from "../src/lib/module-gate";
-import { visibleSettingsSections } from "../src/lib/settings-sections";
+import { visibleSettingsCategories } from "../src/lib/settings-categories";
 import {
   dockPanelDefinition,
   dockPanels,
@@ -219,12 +219,14 @@ function fixtureLayer(): string {
   return renderToStaticMarkup(createElement(mounted!.Component));
 }
 
-/** The rail a signed-in non-admin gets, with the contributed pages drawn now. */
+/** The Settings pages a signed-in non-admin gets drawn now: the categories, then contributed pages. */
 function railKeys(): string[] {
-  return visibleSettingsSections(
-    { isAdmin: false, sessionVia: "password" },
-    shownSections().map((c) => c.data),
-  ).map((section) => section.key);
+  return [
+    ...visibleSettingsCategories({ isAdmin: false, sessionVia: "password" }),
+    ...shownSections()
+      .filter((c) => c.data.visibility !== "admin")
+      .map((c) => c.data.key),
+  ];
 }
 
 describe("a plugin's web half in the booted tree", () => {
@@ -293,9 +295,7 @@ describe("a plugin's web half in the booted tree", () => {
     // A plain click on the link goes to it first, and it opened the link.
     expect(openLinkByContributor(HREF)).toBe(true);
     expect(seen.opened).toEqual([HREF]);
-    // By its order (75): after the account page (60).
-    const keys = railKeys();
-    expect(keys.slice(keys.indexOf("account"))).toEqual(["account", "fixtureBoard"]);
+    expect(railKeys()).toContain("fixtureBoard");
 
     setRunningServerModules([]);
     expect(dockPanelDefinition("fixture.board")).toBeUndefined();

@@ -8,6 +8,7 @@ import { useScrollFocusable } from "../lib/scroll"
 import { pathTitleRow, usePathTitle } from "../lib/path-title"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
+import { part } from "../lib/part"
 
 type Token = { content: string; color?: string; fontStyle?: number }
 
@@ -83,15 +84,7 @@ function Diff({
   )
 }
 
-function DiffHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="diff-header"
-      className={cn("pk-diff-header flex min-w-0 shrink-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const DiffHeader = part("div", "diff-header", "flex min-w-0 shrink-0 items-center")
 
 /** The file's path or a label. It truncates, with the full text as a title. */
 function DiffTitle({ className, ref, children, ...props }: React.ComponentProps<"div">) {
@@ -110,15 +103,7 @@ function DiffTitle({ className, ref, children, ...props }: React.ComponentProps<
   )
 }
 
-function DiffActions({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="diff-actions"
-      className={cn("pk-diff-actions ms-auto flex shrink-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const DiffActions = part("div", "diff-actions", "ms-auto flex shrink-0 items-center")
 
 /** Lines added and removed: `+12 −3`. Inside `Diff` it counts its diff; outside, pass the counts. */
 function DiffStat({

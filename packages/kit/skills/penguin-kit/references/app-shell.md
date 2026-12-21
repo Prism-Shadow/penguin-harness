@@ -210,6 +210,94 @@ Section
 └── SectionContent
 ```
 
+## Inset Group
+
+A settings list in one rounded card, its rows divided by inset hairlines.
+
+- Exports: `InsetGroup`, `InsetGroupLabel`, `InsetGroupContent`, `InsetGroupFootnote`, `InsetGroupFooter`
+- Full page, every example's source inline: `/docs/components/inset-group.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupFootnote,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemTitle,
+  Switch,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<InsetGroup>
+  <InsetGroupContent>
+    <Item>
+      <ItemContent>
+        <ItemTitle id="show-model">Show the model on replies</ItemTitle>
+      </ItemContent>
+      <ItemActions>
+        <Switch aria-labelledby="show-model" />
+      </ItemActions>
+    </Item>
+  </InsetGroupContent>
+  <InsetGroupFootnote>…</InsetGroupFootnote>
+</InsetGroup>
+```
+
+### Composition
+
+```text
+InsetGroup
+├── InsetGroupLabel
+├── InsetGroupContent
+│   ├── Item
+│   ├── Item
+│   └── InsetGroupFooter
+└── InsetGroupFootnote
+```
+
+## Settings Hero
+
+The centred card at the top of a settings page, with a large icon and the page title.
+
+- Exports: `SettingsHero`, `SettingsHeroMedia`, `SettingsHeroTitle`, `SettingsHeroDescription`
+- Full page, every example's source inline: `/docs/components/settings-hero.md` on the kit site
+
+### Usage
+
+```tsx
+import { BellIcon } from "lucide-react"
+import {
+  SettingsHero,
+  SettingsHeroDescription,
+  SettingsHeroMedia,
+  SettingsHeroTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<SettingsHero>
+  <SettingsHeroMedia>
+    <BellIcon />
+  </SettingsHeroMedia>
+  <SettingsHeroTitle>Notifications</SettingsHeroTitle>
+  <SettingsHeroDescription>Muted until 9:00</SettingsHeroDescription>
+</SettingsHero>
+```
+
+### Composition
+
+```text
+SettingsHero
+├── SettingsHeroMedia
+├── SettingsHeroTitle
+└── SettingsHeroDescription
+```
+
 ## Dock
 
 A panel at the bottom or end of the page, with closable tabs and a size people drag.

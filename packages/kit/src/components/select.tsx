@@ -1,6 +1,6 @@
 "use client"
 
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
+import { CheckIcon, ChevronDownIcon, ChevronsUpDownIcon, ChevronUpIcon } from "lucide-react"
 import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
@@ -35,18 +35,23 @@ function SelectValue({ className, ref, ...props }: SelectPrimitive.Value.Props) 
   )
 }
 
+/** `variant="plain"`: a settings row's trigger, no edge, the value and ⌃⌄ at the end. */
 function SelectTrigger({
   className,
   size = "default",
+  variant = "default",
   children,
   ...props
 }: SelectPrimitive.Trigger.Props & {
   size?: "sm" | "default"
+  variant?: "default" | "plain"
 }) {
+  const Icon = variant === "plain" ? ChevronsUpDownIcon : ChevronDownIcon
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       data-size={size}
+      data-variant={variant}
       className={cn(
         "pk-select-trigger flex w-fit items-center justify-between whitespace-nowrap outline-none disabled:cursor-not-allowed disabled:opacity-50 *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className
@@ -56,7 +61,7 @@ function SelectTrigger({
       {children}
       <SelectPrimitive.Icon
         render={
-          <ChevronDownIcon className="pk-select-trigger-icon pointer-events-none" />
+          <Icon className="pk-select-trigger-icon pointer-events-none" />
         }
       />
     </SelectPrimitive.Trigger>

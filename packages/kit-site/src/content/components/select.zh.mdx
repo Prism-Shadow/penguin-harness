@@ -10,7 +10,7 @@ links:
   api: https://base-ui.com/react/components/select#api-reference
 ---
 
-{/* en: sha256:7fc6548a2326 */}
+{/* en: sha256:db60e9cffe4f */}
 
 <ComponentPreview name="select-demo" />
 
@@ -94,6 +94,12 @@ Select
 
 <ComponentPreview name="select-scrollable" />
 
+## 无边框 \{#plain\}
+
+在设置行里用 `variant="plain"`：去掉边框，把值和上下箭头放在行尾。
+
+<ComponentPreview name="select-plain" />
+
 ## 禁用 \{#disabled\}
 
 <ComponentPreview name="select-disabled" />
@@ -116,3 +122,12 @@ Select
 ## API 参考 \{#api-reference\}
 
 见 [Base UI Select](https://base-ui.com/react/components/select#api-reference) 文档。
+
+### SelectTrigger
+
+| 属性      | 类型                   | 默认值      |
+| --------- | ---------------------- | ----------- |
+| `size`    | `"sm" \| "default"`    | `"default"` |
+| `variant` | `"default" \| "plain"` | `"default"` |
+
+`plain` 用作分组列表 [Inset Group](/docs/components/inset-group) 里设置行的触发器。

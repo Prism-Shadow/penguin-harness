@@ -9,6 +9,7 @@ import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
 import { Button } from "./button"
+import { part } from "../lib/part"
 
 /**
  * A panel that floats in a corner of the viewport beside the page rather than over it: a side
@@ -176,15 +177,7 @@ function FloatingPanelResizeGrip({
   )
 }
 
-function FloatingPanelHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="floating-panel-header"
-      className={cn("pk-floating-panel-header flex shrink-0 flex-col", className)}
-      {...props}
-    />
-  )
-}
+const FloatingPanelHeader = part("div", "floating-panel-header", "flex shrink-0 flex-col")
 
 function FloatingPanelTitle({ className, ...props }: FloatingPanelPrimitive.Title.Props) {
   return (
@@ -221,15 +214,7 @@ function FloatingPanelBody({ className, ref, ...props }: React.ComponentProps<"d
   )
 }
 
-function FloatingPanelFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="floating-panel-footer"
-      className={cn("pk-floating-panel-footer flex shrink-0 flex-wrap items-center", className)}
-      {...props}
-    />
-  )
-}
+const FloatingPanelFooter = part("div", "floating-panel-footer", "flex shrink-0 flex-wrap items-center")
 
 export {
   FloatingPanel,

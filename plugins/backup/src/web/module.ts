@@ -21,6 +21,8 @@ import { backupSettingsPage } from "./settings-page";
         icon: "database",
         // After Users (170): the last page of the group.
         order: 180,
+        // Settings › Backup & move, a category of its own while this plugin is installed.
+        category: "backup",
       },
     ],
   },

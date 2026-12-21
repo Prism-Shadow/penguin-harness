@@ -1,6 +1,7 @@
 import type * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "../lib/utils"
+import { part } from "../lib/part"
 
 const descriptionListVariants = cva("pk-description-list grid min-w-0 content-start", {
   variants: {
@@ -48,36 +49,12 @@ function DescriptionList({
 }
 
 /** One pair. A `<div>` is the one wrapper HTML allows around a `<dt>` and its `<dd>`. */
-function DescriptionListItem({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="description-list-item"
-      className={cn("pk-description-list-item col-span-full grid min-w-0 grid-cols-subgrid", className)}
-      {...props}
-    />
-  )
-}
+const DescriptionListItem = part("div", "description-list-item", "col-span-full grid min-w-0 grid-cols-subgrid")
 
-function DescriptionListTerm({ className, ...props }: React.ComponentProps<"dt">) {
-  return (
-    <dt
-      data-slot="description-list-term"
-      className={cn("pk-description-list-term min-w-0 wrap-break-word", className)}
-      {...props}
-    />
-  )
-}
+const DescriptionListTerm = part("dt", "description-list-term", "min-w-0 wrap-break-word")
 
 /** The value. It breaks long words (paths, hashes, emails) instead of widening the list. */
-function DescriptionListDetails({ className, ...props }: React.ComponentProps<"dd">) {
-  return (
-    <dd
-      data-slot="description-list-details"
-      className={cn("pk-description-list-details min-w-0 wrap-anywhere", className)}
-      {...props}
-    />
-  )
-}
+const DescriptionListDetails = part("dd", "description-list-details", "min-w-0 wrap-anywhere")
 
 export {
   DescriptionList,

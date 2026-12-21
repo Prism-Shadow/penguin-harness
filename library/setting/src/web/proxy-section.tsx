@@ -50,17 +50,11 @@ import type {
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   Button,
-  Field,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
   Input,
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemGroup,
-  ItemSeparator,
   ItemTitle,
   Spinner,
 } from "@prismshadow/penguin-kit";
@@ -74,7 +68,7 @@ import {
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
-import { SettingsGroup, SettingsSection, SwitchField } from "./settings-kit";
+import { SettingsCard, SettingsFormFooter, SettingsRow, SettingsSwitchRow } from "./settings-kit";
 
 /** Brand names: identical in every locale, so they are keyed off the server's provider id rather than doubled into both dictionaries. */
 const PROVIDER_LABEL: Record<ProxyProbeProvider, string> = {
@@ -252,72 +246,109 @@ export function ProxySection() {
   const heldHint = address.dirty ? S.settings.saveProxyAddressFirst : undefined;
 
   return (
-    <SettingsSection
-      actions={
-        <>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!address.dirty || busy}
-            onClick={() => {
+    <>
+      <SettingsCard
+        anchor="proxy"
+        label={S.settings.proxyTitle}
+        footnote={S.settings.proxyInfo}
+        footer={
+          <SettingsFormFooter
+            dirty={address.dirty}
+            busy={busy}
+            onReset={() => {
               address.reset();
               setAddressError(null);
             }}
-          >
-            {S.common.reset}
-          </Button>
-          <Button
-            size="sm"
-            disabled={!hydrated || !address.dirty || busy}
-            onClick={() => void save()}
-          >
-            {busy && <Spinner />}
-            {S.common.save}
-          </Button>
-        </>
-      }
-    >
-      <FieldGroup>
-        <Field data-invalid={addressError !== null || undefined}>
-          <FieldLabel htmlFor={addressId}>{S.settings.proxyAddress}</FieldLabel>
-          <Input
-            id={addressId}
-            aria-label={S.settings.proxyAddress}
-            className="sm:max-w-sm"
-            value={address.draft}
-            placeholder={S.settings.proxyAddressPlaceholder}
-            disabled={!hydrated}
-            aria-invalid={addressError !== null || undefined}
-            {...(addressError !== null ? { "aria-describedby": `${addressId}-error` } : {})}
-            onChange={(e) => {
-              address.setDraft(e.target.value);
-              if (addressError !== null) setAddressError(null);
-            }}
+            onSave={() => void save()}
+            saveLabel={S.common.save}
+            resetLabel={S.common.reset}
           />
-          {addressError !== null && (
-            <FieldError id={`${addressId}-error`}>{addressError}</FieldError>
-          )}
-        </Field>
-        <SwitchField
+        }
+      >
+        <SettingsRow
+          label={S.settings.proxyAddress}
+          labelFor={addressId}
+          error={addressError ?? undefined}
+        >
+          <div className="w-72 max-w-full">
+            <Input
+              id={addressId}
+              aria-label={S.settings.proxyAddress}
+              value={address.draft}
+              placeholder={S.settings.proxyAddressPlaceholder}
+              disabled={!hydrated}
+              aria-invalid={addressError !== null || undefined}
+              onChange={(e) => {
+                address.setDraft(e.target.value);
+                if (addressError !== null) setAddressError(null);
+              }}
+            />
+          </div>
+        </SettingsRow>
+        {/* The switches act on the saved address: with edits pending they wait for Save. */}
+        <SettingsSwitchRow
+          anchor="proxy-app"
           label={S.settings.proxyForApp}
           description={heldHint}
           checked={forApp.value}
           onChange={(next) => void forApp.set(next)}
           disabled={switchesHeld}
         />
-        <SwitchField
+        <SettingsSwitchRow
+          anchor="proxy-agent"
           label={S.settings.proxyForAgent}
           description={heldHint}
           checked={forAgent.value}
           onChange={(next) => void forAgent.set(next)}
           disabled={switchesHeld}
         />
-      </FieldGroup>
+      </SettingsCard>
 
-      {/* The test measures the SAVED configuration, so it reads after the form and its Save. */}
-      <SettingsGroup
-        title={S.settings.proxyProbe}
-        action={
+      {/* The test measures the SAVED configuration, so it follows the form and its Save. */}
+      <SettingsCard anchor="proxy-probe" label={S.settings.proxyProbe}>
+        {(targets ?? []).map((t) => {
+          // This row's own answer, shown the moment it exists; the rows still waiting say so.
+          const probe = results?.get(t.provider);
+          const outcomeText =
+            probe !== undefined
+              ? probe.outcome === "reachable"
+                ? S.settings.proxyProbeLatency(probe.ms)
+                : S.settings.proxyProbeFailure[probe.outcome]
+              : probing
+                ? S.settings.proxyProbeRunning
+                : S.settings.proxyProbeIdle;
+          const reachable = probe !== undefined && probe.outcome === "reachable";
+          return (
+            <Item key={t.provider} size="sm">
+              <ItemContent className="min-w-0">
+                <ItemTitle className="font-normal">{PROVIDER_LABEL[t.provider]}</ItemTitle>
+                {/* The whole URL, since it is what the probe requests. */}
+                <ItemDescription className="font-mono wrap-break-word">
+                  {breakableUrl(t.url)}
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <span
+                  className={`text-sm tabular-nums transition-colors ${
+                    probe === undefined
+                      ? // No verdict yet: secondary text, not a status tone.
+                        "text-muted-foreground"
+                      : reachable
+                        ? "text-success"
+                        : "text-destructive"
+                  }`}
+                >
+                  {outcomeText}
+                  {/* A bare number does not say "reachable"; the word travels with it. */}
+                  {reachable && (
+                    <span className="sr-only"> · {S.settings.proxyProbeReachableState}</span>
+                  )}
+                </span>
+              </ItemActions>
+            </Item>
+          );
+        })}
+        <SettingsRow label={S.settings.proxyProbe}>
           <Button
             size="sm"
             variant="outline"
@@ -328,61 +359,8 @@ export function ProxySection() {
             {probing && <Spinner />}
             {probing ? S.settings.proxyProbeRunning : S.settings.proxyProbeRun}
           </Button>
-        }
-      >
-        <ItemGroup>
-          {(targets ?? []).map((t, i) => {
-            // This row's own answer, shown the moment it exists — the rows still waiting keep
-            // saying so beside it. Checked on `probe.outcome` itself rather than through a
-            // boolean, so the failure branch narrows to the kinds the dictionary has a word for.
-            const probe = results?.get(t.provider);
-            const outcomeText =
-              probe !== undefined
-                ? probe.outcome === "reachable"
-                  ? S.settings.proxyProbeLatency(probe.ms)
-                  : S.settings.proxyProbeFailure[probe.outcome]
-                : probing
-                  ? S.settings.proxyProbeRunning
-                  : S.settings.proxyProbeIdle;
-            const reachable = probe !== undefined && probe.outcome === "reachable";
-            return (
-              <Fragment key={t.provider}>
-                {i > 0 && <ItemSeparator />}
-                <Item size="xs" className="px-0">
-                  <ItemContent className="min-w-0">
-                    <ItemTitle>{PROVIDER_LABEL[t.provider]}</ItemTitle>
-                    {/* The whole URL, since it is what the probe requests; on a narrow page it
-                        wraps after a slash or a dot, never inside a word. */}
-                    <ItemDescription className="font-mono wrap-break-word">
-                      {breakableUrl(t.url)}
-                    </ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    <span
-                      className={`text-sm tabular-nums transition-colors ${
-                        probe === undefined
-                          ? // No verdict yet: secondary text, not a status tone — an absence
-                            // is not a judgement about the target.
-                            "text-muted-foreground"
-                          : reachable
-                            ? "text-success"
-                            : "text-destructive"
-                      }`}
-                    >
-                      {outcomeText}
-                      {/* A bare number does not say "reachable"; the word travels with it for
-                        anyone who cannot see the colour. */}
-                      {reachable && (
-                        <span className="sr-only"> · {S.settings.proxyProbeReachableState}</span>
-                      )}
-                    </span>
-                  </ItemActions>
-                </Item>
-              </Fragment>
-            );
-          })}
-        </ItemGroup>
-      </SettingsGroup>
-    </SettingsSection>
+        </SettingsRow>
+      </SettingsCard>
+    </>
   );
 }

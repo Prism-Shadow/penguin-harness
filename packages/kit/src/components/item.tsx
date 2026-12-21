@@ -7,6 +7,7 @@ import { textOf, truncateText, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { Separator } from "./separator"
+import { part } from "../lib/part"
 
 /** True inside an ItemGroup, whose role="list" needs its Items to be list items. */
 const ItemGroupContext = React.createContext(false)
@@ -180,18 +181,7 @@ function ItemMedia({
   )
 }
 
-function ItemContent({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="item-content"
-      className={cn(
-        "pk-item-content flex min-w-0 flex-1 flex-col [&+[data-slot=item-content]]:flex-none",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const ItemContent = part("div", "item-content", "flex min-w-0 flex-1 flex-col [&+[data-slot=item-content]]:flex-none")
 
 function ItemTitle({ className, children, ...props }: React.ComponentProps<"div">) {
   return (
@@ -227,41 +217,11 @@ function ItemDescription({ className, ref, ...props }: React.ComponentProps<"p">
   )
 }
 
-function ItemActions({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="item-actions"
-      className={cn("pk-item-actions flex items-center", className)}
-      {...props}
-    />
-  )
-}
+const ItemActions = part("div", "item-actions", "flex items-center")
 
-function ItemHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="item-header"
-      className={cn(
-        "pk-item-header flex basis-full items-center justify-between",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const ItemHeader = part("div", "item-header", "flex basis-full items-center justify-between")
 
-function ItemFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="item-footer"
-      className={cn(
-        "pk-item-footer flex basis-full items-center justify-between",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const ItemFooter = part("div", "item-footer", "flex basis-full items-center justify-between")
 
 export {
   Item,

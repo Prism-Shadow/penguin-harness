@@ -1,0 +1,98 @@
+---
+title: Inset Group
+description: A settings list in one rounded card, its rows divided by inset hairlines.
+descriptionZh: "放在一张圆角卡片里的设置列表，行与行之间用内缩的细线隔开。"
+base: base
+component: true
+---
+
+<ComponentPreview name="inset-group-demo" />
+
+Each row is an [Item](/docs/components/item): the name at the start, its control at the end. Explain a setting in the footnote under the card, not in the row.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupFootnote,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemTitle,
+  Switch,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<InsetGroup>
+  <InsetGroupContent>
+    <Item>
+      <ItemContent>
+        <ItemTitle id="show-model">Show the model on replies</ItemTitle>
+      </ItemContent>
+      <ItemActions>
+        <Switch aria-labelledby="show-model" />
+      </ItemActions>
+    </Item>
+  </InsetGroupContent>
+  <InsetGroupFootnote>…</InsetGroupFootnote>
+</InsetGroup>
+```
+
+## Composition
+
+```text
+InsetGroup
+├── InsetGroupLabel
+├── InsetGroupContent
+│   ├── Item
+│   ├── Item
+│   └── InsetGroupFooter
+└── InsetGroupFootnote
+```
+
+## Examples
+
+### Scope
+
+`InsetGroupLabel` names who a group applies to, so the rows need not say it.
+
+<ComponentPreview name="inset-group-scope" />
+
+### Save and Reset
+
+A group of typed fields saves together. `InsetGroupFooter` shows Reset and Save once a value changes, and is gone again when they match what is saved.
+
+<ComponentPreview name="inset-group-form" />
+
+## API Reference
+
+### InsetGroup
+
+Takes the props of a `div`.
+
+### InsetGroupLabel
+
+The caption over the card, an `h3`.
+
+### InsetGroupContent
+
+The card. Its children are rows, with a hairline between each two.
+
+### InsetGroupFootnote
+
+A muted paragraph under the card.
+
+### InsetGroupFooter
+
+| Prop   | Type      | Default |
+| ------ | --------- | ------- |
+| `open` | `boolean` | `true`  |
+
+While `open` is false the footer is folded and inert.

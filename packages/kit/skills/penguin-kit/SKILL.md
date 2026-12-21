@@ -379,6 +379,8 @@ Reference: [references/app-shell.md](references/app-shell.md)
 - **Title Bar** ([title-bar](references/app-shell.md#title-bar)): A desktop window’s own title bar, which drags the window and holds the app’s controls.
 - **Page Header** ([page-header](references/app-shell.md#page-header)): A page’s title, description and actions.
 - **Section** ([section](references/app-shell.md#section)): A titled part of a page, with a rule under its title instead of a box around it.
+- **Inset Group** ([inset-group](references/app-shell.md#inset-group)): A settings list in one rounded card, its rows divided by inset hairlines.
+- **Settings Hero** ([settings-hero](references/app-shell.md#settings-hero)): The centred card at the top of a settings page, with a large icon and the page title.
 - **Dock** ([dock](references/app-shell.md#dock)): A panel at the bottom or end of the page, with closable tabs and a size people drag.
 - **Tab Bar** ([tab-bar](references/app-shell.md#tab-bar)): The phone’s bottom tab bar: three to five destinations, each an icon over a short label.
 - **Floating Panel** ([floating-panel](references/app-shell.md#floating-panel)): A panel in a corner of the window that leaves the page usable.

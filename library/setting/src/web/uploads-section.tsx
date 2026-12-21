@@ -21,18 +21,11 @@
 import { useEffect, useId, useState } from "react";
 import type { ServerSettings } from "@prismshadow/penguin-server/api";
 import {
-  Button,
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
   NumberInput,
   NumberInputDecrement,
   NumberInputGroup,
   NumberInputIncrement,
   NumberInputInput,
-  Spinner,
 } from "@prismshadow/penguin-kit";
 import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -44,7 +37,7 @@ import {
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
-import { SettingsSection } from "./settings-kit";
+import { SettingsCard, SettingsFormFooter, SettingsRow } from "./settings-kit";
 
 /**
  * One whole-MB box: its label, the box, and under it the error when it is at fault or else the
@@ -69,15 +62,12 @@ function LimitField({
   invalid?: boolean;
   onChange: (value: string) => void;
 }) {
-  const under = `${id}-under`;
   const bad = invalid === true || error !== undefined;
   return (
-    <Field data-invalid={bad || undefined}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      {/* The kit's number field at the width the Limits page uses. The range is checked on Save
-          and said under the box, not clamped on blur, so no min or max goes to the field. */}
+    // The range is checked on Save and said under the name, not clamped on blur.
+    <SettingsRow label={label} labelFor={id} description={hint} error={error}>
       <NumberInput
-        className="max-w-48"
+        className="w-40"
         value={draftNumber(value)}
         onValueChange={(next) => onChange(next === null ? "" : String(next))}
         step={1}
@@ -86,16 +76,11 @@ function LimitField({
       >
         <NumberInputGroup>
           <NumberInputDecrement />
-          <NumberInputInput id={id} aria-invalid={bad || undefined} aria-describedby={under} />
+          <NumberInputInput id={id} aria-invalid={bad || undefined} />
           <NumberInputIncrement />
         </NumberInputGroup>
       </NumberInput>
-      {error !== undefined ? (
-        <FieldError id={under}>{error}</FieldError>
-      ) : (
-        <FieldDescription id={under}>{hint}</FieldDescription>
-      )}
-    </Field>
+    </SettingsRow>
   );
 }
 
@@ -231,66 +216,61 @@ export function UploadsSection() {
 
   const hydrated = settings !== null;
   return (
-    <SettingsSection
-      actions={
-        <>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!form.dirty || busy}
-            onClick={() => {
-              form.reset();
-              setRangeError(null);
-              setSubmitted(false);
-            }}
-          >
-            {S.common.reset}
-          </Button>
-          <Button size="sm" disabled={!hydrated || !form.dirty || busy} onClick={() => void save()}>
-            {busy && <Spinner />}
-            {S.common.save}
-          </Button>
-        </>
+    <SettingsCard
+      anchor="uploads"
+      label={S.settings.uploadLimitsTitle}
+      // What these two numbers do not govern: fixed limits, said where the others are set.
+      footnote={S.settings.uploadLimitsInfo(
+        uploadLimits.attachmentMaxCount,
+        uploadLimits.imageMaxMb,
+      )}
+      footer={
+        <SettingsFormFooter
+          dirty={form.dirty}
+          busy={busy}
+          onReset={() => {
+            form.reset();
+            setRangeError(null);
+            setSubmitted(false);
+          }}
+          onSave={() => void save()}
+          saveLabel={S.common.save}
+          resetLabel={S.common.reset}
+        />
       }
     >
-      <FieldGroup className="gap-4">
-        <LimitField
-          id={maxId}
-          label={S.settings.attachmentMaxMb}
-          hint={S.settings.attachmentMaxMbHint(
-            uploadLimits.attachmentLimitMinMb,
-            uploadLimits.attachmentLimitMaxMb,
-          )}
-          value={form.draft.max}
-          disabled={!hydrated}
-          error={shown.max}
-          onChange={(value) => {
-            form.patch({ max: value });
-            setRangeError(null);
-          }}
-        />
-        <LimitField
-          id={totalId}
-          label={S.settings.attachmentTotalMb}
-          hint={S.settings.attachmentTotalMbHint(
-            uploadLimits.attachmentLimitMinMb,
-            uploadLimits.attachmentLimitMaxMb,
-          )}
-          value={form.draft.total}
-          disabled={!hydrated}
-          // The server's refusal is said once, under the first box; the second is marked.
-          error={shown.total}
-          invalid={shown.totalMarked === true}
-          onChange={(value) => {
-            form.patch({ total: value });
-            setRangeError(null);
-          }}
-        />
-        {/* What these two numbers do not govern: fixed limits, said where the others are set. */}
-        <FieldDescription>
-          {S.settings.uploadLimitsInfo(uploadLimits.attachmentMaxCount, uploadLimits.imageMaxMb)}
-        </FieldDescription>
-      </FieldGroup>
-    </SettingsSection>
+      <LimitField
+        id={maxId}
+        label={S.settings.attachmentMaxMb}
+        hint={S.settings.attachmentMaxMbHint(
+          uploadLimits.attachmentLimitMinMb,
+          uploadLimits.attachmentLimitMaxMb,
+        )}
+        value={form.draft.max}
+        disabled={!hydrated}
+        error={shown.max}
+        onChange={(value) => {
+          form.patch({ max: value });
+          setRangeError(null);
+        }}
+      />
+      <LimitField
+        id={totalId}
+        label={S.settings.attachmentTotalMb}
+        hint={S.settings.attachmentTotalMbHint(
+          uploadLimits.attachmentLimitMinMb,
+          uploadLimits.attachmentLimitMaxMb,
+        )}
+        value={form.draft.total}
+        disabled={!hydrated}
+        // The server's refusal is said once, under the first box; the second is marked.
+        error={shown.total}
+        invalid={shown.totalMarked === true}
+        onChange={(value) => {
+          form.patch({ total: value });
+          setRangeError(null);
+        }}
+      />
+    </SettingsCard>
   );
 }

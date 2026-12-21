@@ -10,53 +10,22 @@ import { cn } from "../lib/utils"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./collapsible"
 import { useKitStrings } from "./kit-provider"
 import { Truncate } from "./truncate"
+import { part } from "../lib/part"
 
 /**
  * The card at the foot of a task that lists the files it touched: a header naming them,
  * counted, then one row per file. Past `foldAt` rows (on `ChangesList`) the list folds behind a
  * "Show 4 more" row.
  */
-function Changes({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="changes"
-      className={cn("pk-changes flex w-full min-w-0 flex-col overflow-hidden", className)}
-      {...props}
-    />
-  )
-}
+const Changes = part("div", "changes", "flex w-full min-w-0 flex-col overflow-hidden")
 
-function ChangesHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="changes-header"
-      className={cn("pk-changes-header flex min-w-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const ChangesHeader = part("div", "changes-header", "flex min-w-0 items-center")
 
 /** What the rows are, counted ("3 files changed"). */
-function ChangesTitle({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="changes-title"
-      className={cn("pk-changes-title min-w-0 flex-1 truncate", className)}
-      {...props}
-    />
-  )
-}
+const ChangesTitle = part("div", "changes-title", "min-w-0 flex-1 truncate")
 
 /** A text action at the header's end ("Review", "Undo all"). */
-function ChangesAction({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="changes-action"
-      className={cn("pk-changes-action flex shrink-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const ChangesAction = part("div", "changes-action", "flex shrink-0 items-center")
 
 /** The rows. With `foldAt`, rows past it hide behind a toggle row. */
 function ChangesList({

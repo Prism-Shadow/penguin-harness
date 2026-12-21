@@ -4,6 +4,7 @@ import { useRender } from "@base-ui/react/use-render"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
+import { part } from "../lib/part"
 
 /**
  * The frame of a top-level page: the page's scroller and, inside it, one centred column. Every
@@ -91,26 +92,10 @@ function PageHeader({
 }
 
 /** The mark of the one thing the page is about: an Avatar, a logo, an icon tile. */
-function PageHeaderMedia({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="page-header-media"
-      className={cn("pk-page-header-media flex shrink-0 items-center self-start", className)}
-      {...props}
-    />
-  )
-}
+const PageHeaderMedia = part("div", "page-header-media", "flex shrink-0 items-center self-start")
 
 /** The title and the line under it. */
-function PageHeaderContent({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="page-header-content"
-      className={cn("pk-page-header-content flex min-w-0 grow flex-col", className)}
-      {...props}
-    />
-  )
-}
+const PageHeaderContent = part("div", "page-header-content", "flex min-w-0 grow flex-col")
 
 /**
  * The page's name, an `h1` by default (`render={<h2 />}` in a dialog). Facts that sit on the
@@ -134,15 +119,7 @@ function PageHeaderTitle({ className, render, ...props }: useRender.ComponentPro
 }
 
 /** One line under the title: what the page holds, or the entity's id. */
-function PageHeaderDescription({ className, ...props }: React.ComponentProps<"p">) {
-  return (
-    <p
-      data-slot="page-header-description"
-      className={cn("pk-page-header-description", className)}
-      {...props}
-    />
-  )
-}
+const PageHeaderDescription = part("p", "page-header-description")
 
 /**
  * The page's own controls (search, filters, create), at the end of the title row. In a narrow
@@ -152,28 +129,16 @@ function PageHeaderDescription({ className, ...props }: React.ComponentProps<"p"
  * go away, and `PageHeaderMore` (a menu of those same actions) takes their place, so one primary
  * action and one more button are what stay.
  */
-function PageHeaderActions({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="page-header-actions"
-      className={cn("pk-page-header-actions flex max-w-full min-w-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const PageHeaderActions = part("div", "page-header-actions", "flex max-w-full min-w-0 items-center")
 
 /** Actions shown beside the title on a wide page and folded away on a narrow one. */
-function PageHeaderSecondary({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="page-header-secondary" className={cn("pk-page-header-secondary", className)} {...props} />
-}
+const PageHeaderSecondary = part("div", "page-header-secondary")
 
 /**
  * Shown only where PageHeaderSecondary is folded: hold a "more" menu here (a DropdownMenu on an
  * icon button) that lists the same actions.
  */
-function PageHeaderMore({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="page-header-more" className={cn("pk-page-header-more", className)} {...props} />
-}
+const PageHeaderMore = part("div", "page-header-more")
 
 export {
   PageFrame,

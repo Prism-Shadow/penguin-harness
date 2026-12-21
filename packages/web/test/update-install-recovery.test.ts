@@ -57,11 +57,18 @@ async function fixture(withSeq = true) {
   });
   const { AuthProvider } = await import("../src/state/auth");
   const { LocaleProvider } = await import("../src/state/locale");
-  const { AppInfoDialog } = await import("../src/components/account/app-info-dialog");
+  const { AppInfoDialog, AppInfoPanel } = await import("../src/components/account/app-info-dialog");
   const actions = await import("../src/lib/use-update-flow");
   const desktop = await import("../src/lib/use-desktop-update");
   vi.useFakeTimers();
-  await mount(h(LocaleProvider, null, h(AuthProvider, null, h(AppInfoDialog))));
+  // Settings › About: the update flow's owner beside the page that shows it.
+  await mount(
+    h(
+      LocaleProvider,
+      null,
+      h(AuthProvider, null, h("div", null, h(AppInfoDialog), h(AppInfoPanel))),
+    ),
+  );
   await act(async () => {
     actions.openAppInfo();
     await vi.advanceTimersByTimeAsync(0);

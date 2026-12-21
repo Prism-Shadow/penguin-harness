@@ -10,12 +10,13 @@
  *   server, the create still goes out, naming the pin.
  * - Given a draft that moved from a machine to this server while the machine's defaults were
  *   still on their way, the machine's late answer changes neither the button nor the create.
- * - Given a draft on a machine, the permission menu's More… opens that machine's Sandbox settings.
+ * - Given a draft on a machine, the permission menu's More… opens Settings › Agent sandbox on that
+ *   machine.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toastStore } from "@prismshadow/penguin-ui";
 import type { ChatDefaultsDto } from "@prismshadow/penguin-server/api";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, onSettingsRequest } from "@prismshadow/penguin-web/internal";
 import { draftKey, saveDraft } from "@prismshadow/penguin-library-session/web";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { whereIs } from "@prismshadow/penguin-web/test-helpers/agent-app";
@@ -142,12 +143,12 @@ describe("a new conversation's approval mode", () => {
     });
     await draftOnMachine();
     await waitFor(() => !held());
+    const requested: string[] = [];
+    const stop = onSettingsRequest((path) => requested.push(path));
 
     await click(permission());
     await click(menuItem(S.chat.permission.more));
-    // The page's machine switch names the machine whose settings it shows ("lab" is its alias).
-    await waitFor(() => hasButton(S.settings.pluginConfigMachine));
-    const shown = button(S.settings.pluginConfigMachine).querySelector('[data-slot="select-value"]');
-    expect(shown?.textContent).toBe("lab");
+    stop();
+    expect(requested).toEqual([`/settings/sandbox?machine=${MACHINE}`]);
   });
 });

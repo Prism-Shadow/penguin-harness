@@ -485,6 +485,7 @@ export const en: Strings = {
       "terminal.new": "New terminal",
       "terminal.close": "Close the focused terminal",
       "editor.save": "Save",
+      "settings.open": "Open Settings",
     },
     groups: {
       general: "General",
@@ -660,6 +661,115 @@ export const en: Strings = {
     loadFailed: "Failed to load traces",
   },
 
+  settingsPage: {
+    title: "Settings",
+    nav: "Settings categories",
+    exit: "Back",
+    exitHint: "Back (Esc)",
+    back: "Back",
+    forward: "Forward",
+    account: "Account",
+    searchPlaceholder: "Search",
+    searchLabel: "Search settings",
+    searchResults: "Search results",
+    noResults: (q: string): string => `No results for “${q}”`,
+    opensElsewhere: "Opens its own page",
+    scopeYou: "Only you",
+    scopeServer: "Everyone on this server",
+    scopeDevice: "Only this device",
+    /** This device: the `penguin` command. */
+    cli: "Command-line tool",
+    /** About: the update flow's card. */
+    updates: "Software update",
+    /** Account: the row beside Sign out. */
+    signedInAs: (name: string): string => `Signed in as ${name}`,
+    /** Conversations: the Trace import's file row. */
+    traceFile: "Trace file",
+    permission: "System permission",
+    permissionGranted: "Allowed",
+    permissionDenied: "Denied",
+    permissionDefault: "Not asked yet",
+    permissionUnsupported: "Not supported",
+    permissionFootnote:
+      "The permission belongs to the browser or desktop app on this device; each device asks once.",
+    chatCard: "Chats",
+    closeToTrayNote:
+      "Whether the app keeps running in the tray when the window closes is set from the tray icon’s menu.",
+    desktopCard: "Desktop app",
+    agentApiPerAgent: "Each Agent’s own API is turned on in that Agent’s settings, under API.",
+    sandboxBackends: "Sandbox backends",
+    companyPersonalNote:
+      "Once it is open, each person decides under General whether company mode is in their sidebar.",
+    categories: {
+      account: {
+        title: "Account",
+        description: "Your avatar, nickname and password, synced to every device you sign in on.",
+      },
+      usage: {
+        title: "Usage & costs",
+        description: "The currency prices show in, and where to see what you’ve used.",
+      },
+      conversations: {
+        title: "Conversations & storage",
+        description:
+          "Chats not in the sidebar, the space they take on the server, and Trace import.",
+      },
+      general: {
+        title: "General",
+        description:
+          "The app’s language, how chats show their work, and whether company mode is in your sidebar.",
+      },
+      appearance: {
+        title: "Appearance",
+        description:
+          "Theme, light or dark, background and text. They change only how the app looks.",
+      },
+      notifications: {
+        title: "Notifications",
+        description:
+          "Whether you’re told when a task finishes, and whether this device lets the app notify you.",
+      },
+      keyboard: {
+        title: "Keyboard",
+        description: "A shortcut for each command, on every device you sign in on.",
+      },
+      device: {
+        title: "This device",
+        description: "Only for the desktop app on this computer; not synced with your account.",
+      },
+      users: {
+        title: "Users & organization",
+        description: "The accounts on this server, and whether company mode is open to everyone.",
+      },
+      sandbox: {
+        title: "Agent sandbox",
+        description: "Which files and networks Agents can reach when they run commands.",
+      },
+      network: {
+        title: "Network & limits",
+        description:
+          "The proxy, upload sizes, and how many terminals and browser pages each person may open.",
+      },
+      backup: {
+        title: "Backup & move",
+        description: "Back up this server’s data to a file, or restore it from one.",
+      },
+      plugins: {
+        title: "Plugins",
+        description:
+          "Where plugins install from, module requests waiting for approval, and each plugin’s settings.",
+      },
+      developer: {
+        title: "Developer",
+        description: "Whether Agents can be called through their API.",
+      },
+      about: {
+        title: "About",
+        description: "Version, software updates and licenses.",
+      },
+    },
+  },
+
   settings: {
     language: "Language",
     /** Sidebar user-menu row opening the Settings dialog, and that dialog's title. */
@@ -752,8 +862,7 @@ export const en: Strings = {
     pluginListAdd: "Add",
     pluginPositionOn: "On",
     pluginPositionOff: "Off",
-    pluginsInfo:
-      "Server-global, like the plugins themselves; a save applies at once, no restart.",
+    pluginsInfo: "Server-global, like the plugins themselves; a save applies at once, no restart.",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */
@@ -802,8 +911,7 @@ export const en: Strings = {
      */
     moduleRequests: {
       title: "Module requests",
-      info:
-        "Requests from members for a plugin’s server module that this server does not run. Enabling reloads the server’s plugins; running Agents are not affected.",
+      info: "Requests from members for a plugin’s server module that this server does not run. Enabling reloads the server’s plugins; running Agents are not affected.",
       empty: "No requests are waiting.",
       /** The rail row's accessible name while requests wait: its name and the count beside it. */
       waitingCount: (n: number) => `Module requests, ${n} waiting`,
@@ -1044,7 +1152,7 @@ export const en: Strings = {
     companyModeTitle: "Company mode",
     companyModePersonal: "Company mode",
     companyModePersonalInfo:
-      "Off only hides your own mode switch; organizations keep running. The admin master switch sits under Server.",
+      "Decides only whether company mode is in your sidebar; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
     companyModeServer: "Enable company mode",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "Turn off company mode",
@@ -1207,7 +1315,8 @@ export const en: Strings = {
     importSourceHint:
       "A web page / GitHub repo or directory / local path / an install command from another ecosystem / a description",
     /** Under an empty source, after Open chat. */
-    importSourceRequired: "Enter where the workbench comes from: a link, a repository, a path or a description.",
+    importSourceRequired:
+      "Enter where the workbench comes from: a link, a repository, a path or a description.",
     importSourcePlaceholder: "https://…, a git repo, /path/to/workbench, or a description",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<source>",
@@ -2092,8 +2201,7 @@ export const en: Strings = {
     createPlugins: "Plugins",
     createPluginsPlaceholder: "No plugins selected",
     createPluginsPicked: (n: number): string => `${n} plugin${n === 1 ? "" : "s"} selected`,
-    createPluginsHint:
-      "Installed with the Agent; change them later in its Plugins tab.",
+    createPluginsHint: "Installed with the Agent; change them later in its Plugins tab.",
     createPluginsEmpty: "The plugin library has nothing to install.",
     createLocation: "Location",
     createLocationHere: "This machine",
@@ -2105,16 +2213,14 @@ export const en: Strings = {
     createSkillsPicked: (n: number): string => `${n} skill${n === 1 ? "" : "s"} selected`,
     createDirSkills: "Import Skills from a project directory",
     createDirSkillsPick: "No directory selected",
-    createDirSkillsHint:
-      "Reads the Skills under its .agents/skills and .claude/skills",
+    createDirSkillsHint: "Reads the Skills under its .agents/skills and .claude/skills",
     createDirSkillsEmpty: "This directory carries no installable Skills",
     createDirSkillsFound: (n: number): string =>
       `${n} skill${n === 1 ? "" : "s"} found in this directory`,
     createDirSkillsClear: "Don't import from a directory",
     createFromFileHint: "Creating an Agent from an exported file?",
     aiCreateTitle: "Create an Agent with AI",
-    aiCreateIntro:
-      "Describe what the Agent does, for whom, and what it produces.",
+    aiCreateIntro: "Describe what the Agent does, for whom, and what it produces.",
     aiCreatePlaceholder: "e.g. Create an Agent that turns my meeting recordings into to-do lists…",
     aiExamples: [
       {
@@ -2261,15 +2367,13 @@ export const en: Strings = {
     compactionReminder: "Per-round reminder",
     compactionReminderInfo:
       "The line sent to the model after the tool outputs of each tool round while it writes the summary.",
-    compactionReminderHint:
-      "Leave blank to send none",
+    compactionReminderHint: "Leave blank to send none",
     insertPlaceholderHere: "Insert at the cursor",
     placeholderChips: "Placeholders",
     compactionHandoffNote: "Hand-off note",
     compactionHandoffNoteInfo:
       "When no summary could be had, the next context opens with this note: the harness fills its placeholders from the Trace file, without asking the model.",
-    compactionHandoffNoteHint:
-      "Leave blank for the quoted data alone",
+    compactionHandoffNoteHint: "Leave blank for the quoted data alone",
     numberInvalid: "Must be a positive integer or -1",
     numberCannotClear: "A saved value can't be cleared: enter a number, or use Reset to restore it",
     toolFieldInvalid: (name: string, field: string) =>
@@ -2615,7 +2719,8 @@ export const en: Strings = {
     groupImportSelectNone: "Select none",
     groupImportFilter: "Filter by model id",
     groupImportNeedUrl: "Fill in a valid base URL first (http/https)",
-    groupImportUrlHint: "The endpoint's base URL. Then press Detect, or pick the protocol at the end of the field.",
+    groupImportUrlHint:
+      "The endpoint's base URL. Then press Detect, or pick the protocol at the end of the field.",
     groupImportProtocolRequired: "Press Detect, or pick the protocol at the end of the field.",
     groupImportKeyHint: "The endpoint's API key (required unless the URL is the vendor's own)",
     groupImportListing: "Fetching model list…",
@@ -4082,7 +4187,8 @@ export const en: Strings = {
     importNpmLabel: "npm package name",
     /** Under an empty npm or link field, after Install. */
     importNpmRequired: "Enter an npm package name, such as @acme/notes.",
-    importLinkRequired: "Enter a repository or tarball link, such as https://github.com/acme/notes.",
+    importLinkRequired:
+      "Enter a repository or tarball link, such as https://github.com/acme/notes.",
     importNpmPlaceholder: "@scope/name or name@1.2.0",
     importNpmInvalid: "Enter an npm package name. Use Link for URLs or Agent for other sources.",
     /** The link tab: an https link npm fetches, from wherever the server's network reaches. */
@@ -4103,7 +4209,8 @@ export const en: Strings = {
       "The Agent reviews the source, converts it if needed, and installs it with penguin plugin install. Codex and Claude Code plugins are supported.",
     importSourceLabel: "Plugin source",
     /** Under an empty source, after Open chat. */
-    importSourceRequired: "Enter where the plugin comes from: a link, a local path or a description.",
+    importSourceRequired:
+      "Enter where the plugin comes from: a link, a local path or a description.",
     importSourcePlaceholder: "Link, local path, or description",
     importSourceToken: "<plugin source>",
     /** The prompt's first sentence, by what kind of source was pasted (plugin-import-prompt.ts). */
@@ -4236,8 +4343,7 @@ export const en: Strings = {
     desc: {
       plugins:
         "Installing a plugin adds its skills, hooks, MCP servers and workbenches; uninstalling removes them all.",
-      skills:
-        "Skills from plugins and your own. Uninstalling deletes a skill's directory.",
+      skills: "Skills from plugins and your own. Uninstalling deletes a skill's directory.",
       hooks:
         "Scripts the harness runs at hook points, such as after each task. Uninstalling deletes the package.",
       workbenches:
@@ -4416,7 +4522,8 @@ export const en: Strings = {
     importSourceHint:
       "A URL, a GitHub repository, a local path, a description, or another tool's hook config (such as the hooks block of a Claude Code settings.json)",
     /** Under an empty source, after Open chat. */
-    importSourceRequired: "Enter where the hook comes from: a link, a repository, a path or a description.",
+    importSourceRequired:
+      "Enter where the hook comes from: a link, a repository, a path or a description.",
     importSourcePlaceholder:
       'https://…, /path/to/hooks, or "write a stop hook that runs after every task…"',
     /** Preview placeholder shown in the generated prompt before a source is entered. */
@@ -4508,7 +4615,8 @@ export const en: Strings = {
     importSourceHint:
       "A web page / GitHub repo or directory / local path / an install command from another ecosystem",
     /** Under an empty source, after Open chat. */
-    importSourceRequired: "Enter where the skill comes from: a link, a repository, a path or an install command.",
+    importSourceRequired:
+      "Enter where the skill comes from: a link, a repository, a path or an install command.",
     importSourcePlaceholder: "https://…, a git repo, /path/to/skill, or npx skills add <name>",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<source>",
@@ -6323,7 +6431,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     legendHitRate: "Cache hit rate",
     empty: "No usage records",
     emptyRangeTitle: "No usage in this range",
-    emptyRangeBody: "No requests match this range and these filters. Pick another range, or clear the agent and model filters.",
+    emptyRangeBody:
+      "No requests match this range and these filters. Pick another range, or clear the agent and model filters.",
     errors: "Errors",
     errorsTotal: "Total",
     errorsUnexpected: "Unexpected",
@@ -6331,7 +6440,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     errorsTopCode: "Most common",
     errorsAllModels: "Not filtered by model",
     unexpectedErrorsProject: (n: number) =>
-      n === 1 ? "1 unexpected error across the Project" : `${n} unexpected errors across the Project`,
+      n === 1
+        ? "1 unexpected error across the Project"
+        : `${n} unexpected errors across the Project`,
     errorsColCode: "Source · code",
     errorsColKind: "Type",
     errorsColMessage: "Message",
@@ -6389,8 +6500,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     zoomReset: "Fit the whole turn",
     zoomOut: "Zoom out",
     zoomIn: "Zoom in",
-    linkHint:
-      "Drag across the time axis to zoom in; click a segment to open its message.",
+    linkHint: "Drag across the time axis to zoom in; click a segment to open its message.",
     /** The Trace file picker's panel: its title, and how many files it lists. */
     filesTitle: "Trace files",
     fileCount: (n: number) => (n === 1 ? "1 file" : `${n} files`),
@@ -6892,7 +7002,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       moreEventsExpand: (n: number): string => `${n} more, expand`,
       /** A month cell on a phone: the day and how many events it holds; pressing it opens the day. */
       dayEvents: (day: string, n: number): string =>
-        n === 0 ? `${day}, no events, open day` : `${day}, ${n} ${n === 1 ? "event" : "events"}, open day`,
+        n === 0
+          ? `${day}, no events, open day`
+          : `${day}, ${n} ${n === 1 ? "event" : "events"}, open day`,
       openDay: "Open the day",
       weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as readonly string[],
       allDay: "All day",
@@ -6927,7 +7039,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
         invalid: "Invalid period",
       },
       /** A legend entry: the event and its schedule, and what parts two entries. */
-      legendEntry: (title: string, cadence: string): string => `${title} (${cadence.toLowerCase()})`,
+      legendEntry: (title: string, cadence: string): string =>
+        `${title} (${cadence.toLowerCase()})`,
       legendSeparator: ", ",
       legendEmpty: "No events yet",
       legendFilter: (name: string): string => `Show only ${name}'s events`,
@@ -7184,8 +7297,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       archivedNotice: "This channel is archived and read-only. Unarchive it to post again.",
       notMemberNotice: "You are not in this channel yet. Join it to post.",
       channelLoadFailed: "Could not load the channel",
-      allHandsInfo:
-        "Everyone in the organization is in it; it can’t be left or archived.",
+      allHandsInfo: "Everyone in the organization is in it; it can’t be left or archived.",
       channelInfo:
         "Invitation-only: an employee joins when a member invites it. People can join and read any channel.",
       allHandsNoArchive: "The all-hands channel cannot be archived",

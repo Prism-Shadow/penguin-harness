@@ -12,6 +12,7 @@ import { Kbd } from "./kbd"
 import { useKitStrings } from "./kit-provider"
 import { RadioGroup, RadioGroupItem } from "./radio-group"
 import type { ToolState } from "./tool"
+import { part } from "../lib/part"
 
 /** The AI SDK's approval record on a tool part. */
 type ConfirmationApproval = {
@@ -146,15 +147,7 @@ function Confirmation({
  * A small line over the title naming the tool that asks ("Run command", "Push"). The title then
  * says what is being approved in the person's terms, not the tool's name a second time.
  */
-function ConfirmationCaption({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="confirmation-caption"
-      className={cn("pk-confirmation-caption min-w-0 wrap-break-word", className)}
-      {...props}
-    />
-  )
-}
+const ConfirmationCaption = part("div", "confirmation-caption", "min-w-0 wrap-break-word")
 
 /**
  * The question, with a shield mark while it waits: what is being approved ("Publish to npm"),
@@ -179,15 +172,7 @@ function ConfirmationTitle({ className, children, ...props }: React.ComponentPro
  * Why the call asks when the person's approval mode would not have (a project rule), or any
  * other line of context. Muted, under the title.
  */
-function ConfirmationDescription({ className, ...props }: React.ComponentProps<"p">) {
-  return (
-    <p
-      data-slot="confirmation-description"
-      className={cn("pk-confirmation-description wrap-break-word", className)}
-      {...props}
-    />
-  )
-}
+const ConfirmationDescription = part("p", "confirmation-description", "wrap-break-word")
 
 /** Shown only while the call waits: the command or the payload to read before deciding. */
 function ConfirmationRequest({ className, ...props }: React.ComponentProps<"div">) {

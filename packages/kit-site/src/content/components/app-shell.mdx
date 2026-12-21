@@ -101,7 +101,9 @@ A desktop window can leave out the `TitleBar` and use the top row of its panes i
 
 ### Window material
 
-On a desktop window with a material of its own behind it, such as macOS vibrancy, set `data-vibrancy` on the root once the window reports that the material is there. The page then clears down to the shell, which lays `--sidebar-vibrant` over the material, and the sidebar paints nothing of its own. The main column, the dock and every overlay keep their opaque fills. Set it only while the theme gives `--sidebar-vibrant` a colour. The rules do not apply under "Reduce transparency" (`prefers-reduced-transparency`).
+On a desktop window with a material of its own behind it, such as macOS vibrancy, set `data-vibrancy` on the root once the window reports that the material is there. The page then clears down to the shell, which lays `--sidebar-vibrant` over the material, and the sidebar paints nothing of its own.
+
+The main column, the dock and every overlay keep their opaque fills. Set it only while the theme gives `--sidebar-vibrant` a colour. The rules do not apply under "Reduce transparency" (`prefers-reduced-transparency`).
 
 ## API Reference
 
