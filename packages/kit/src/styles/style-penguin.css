@@ -3610,8 +3610,9 @@
   }
 
   /* MARK: Prompt Input Stack
-     The floating composer: a quiet line of where the message goes over the raised card, with no
-     plane under them. The card's corner is half the collapsed bar (11 units and its 1px edges),
+     The floating composer (PromptInputStack): a line over the raised card (PromptInputPills) of
+     where the message goes, its facts quiet text and what can be pressed floating capsules, with
+     no plane under them. The card's corner is half the collapsed bar (11 units and its 1px edges),
      so the bar is a stadium and the card that grows out of it keeps the same corners, concentric
      with the 32px toolbar pills 1.5 units in. A pack with a smaller radius scales it down, a
      square pack squares it. Written as plain declarations: Tailwind's ring, shadow and variant
@@ -3680,9 +3681,17 @@
         box-shadow: 0 0 0 1px var(--edge-soft), var(--shadow-2);
       }
 
-      &:is(:hover, [aria-expanded="true"], [aria-pressed="true"]) {
+      /* Hover only where a pointer hovers: a tap would leave it filled on a touch screen. */
+      &:is([aria-expanded="true"], [aria-pressed="true"]) {
         background: var(--muted);
         color: var(--foreground);
+      }
+
+      @media (hover: hover) {
+        &:hover {
+          background: var(--muted);
+          color: var(--foreground);
+        }
       }
 
       /* A capsule showing a mark alone is round (one that hides its words on a narrow row says so

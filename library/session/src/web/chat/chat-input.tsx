@@ -1296,8 +1296,9 @@ export function ChatInput({
   pills?: ReactNode;
   /**
    * The transcript this composer sits under. While the reader has scrolled it away from its end,
-   * an empty composer without focus rests as a low bar (transcript-away.ts); it opens again at
-   * the end, on focus, or once it holds anything. Without it the composer always stands open.
+   * an empty composer rests as a low bar (transcript-away.ts), the caret kept in it; it opens
+   * again at the end, on input typed into it, a press on its text, a Tab into it, or once it holds
+   * anything. Without it the composer always stands open.
    */
   restAgainst?: RefObject<HTMLElement | null>;
   /** Something in the conversation waits on the reader (a pending approval): the composer stays open. */

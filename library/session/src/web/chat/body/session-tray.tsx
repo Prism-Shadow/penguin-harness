@@ -1,11 +1,9 @@
 /**
- * Where an open conversation runs, as the composer's floating capsules: the home's capsules
- * (draft-view.tsx), the same places, as facts — a Session's Agent, Workspace and machine are fixed
- * when it starts, so each is a plain span, which the pills row draws as a read-only capsule. The
- * Agent and its avatar, the Workspace's folder (the whole path on hover), the Files panel's
- * toggle (it works here as on the home), and the machine with its connection. The
- * capsules keep the pickers' shape and height, so the row reads the same before and after the
- * first message; only the chevrons, which mean "you can change this", are gone.
+ * Where an open conversation runs, as the quiet line over the composer: the home's pickers
+ * (draft-view.tsx) become facts once a Session starts (its Agent, Workspace and machine are fixed),
+ * each a plain span the line draws as muted text with its mark. The Agent and its avatar, the
+ * Workspace's folder (the whole path on hover), the Files panel's toggle (a floating capsule,
+ * since it can be pressed, as on the home), and the machine with its connection.
  */
 import { AgentAvatar, StatusDot } from "@prismshadow/penguin-kit";
 import { FolderIcon, MonitorIcon } from "lucide-react";
