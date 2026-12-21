@@ -1,6 +1,9 @@
 /**
  * The composer's attachment tray: what happens to a batch of picked images and files.
  *
+ * Given a recorded or picked clip, it can be played before sending and leaves the tray on removal.
+ * Given a recalled clip, a restored message places it before newer clips, including in a goal draft.
+ * Given a discarded draft, its audio URLs are released and nothing remains to be sent.
  * Given a batch of photos, when they are picked, then every one is a tile at once — before any of
  *   them is decoded — and no more than two are ever being decoded at the same time, so the page
  *   never holds a batch's worth of full-size bitmaps or blocks typing on them.
@@ -8,6 +11,8 @@
  *   with one refusal naming the cap, and the rest are taken.
  * Given an original past the source ceiling, when it is picked, then it is refused by name and
  *   never opened.
+ * Given "Upload original images" on when a batch is picked, then its images are prepared at
+ *   original quality; a batch picked with it off is normalized, whatever is picked after it.
  * Given images that upload, when the message is built for the server they were uploaded to, then
  *   it names them by upload id; for another server (a hand-off, a moved draft), it carries them
  *   inline.
@@ -25,7 +30,12 @@
 import { describe, expect, it } from "vitest";
 import { AttachmentTray, StageError } from "../src/lib/attachment-tray";
 import { UnreadableImage } from "../src/lib/attachment-tray/image-process";
-import type { IntakeContext, IntakeRefusal, TrayPorts } from "../src/lib/attachment-tray";
+import type {
+  ImageQuality,
+  IntakeContext,
+  IntakeRefusal,
+  TrayPorts,
+} from "../src/lib/attachment-tray";
 import type { UploadLimits } from "@prismshadow/penguin-server/api";
 
 const LIMITS: UploadLimits = {
@@ -64,7 +74,11 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
  * wraps one exactly as prepare-image.ts does.
  */
 function fakePorts() {
-  const prepares: { name: string; done: ReturnType<typeof deferred<void>> }[] = [];
+  const prepares: {
+    name: string;
+    quality: ImageQuality;
+    done: ReturnType<typeof deferred<void>>;
+  }[] = [];
   const stages: {
     name: string;
     server: string | null;
@@ -77,13 +91,13 @@ function fakePorts() {
   let maxPreparing = 0;
   let waiting: (() => void)[] = [];
   const ports: TrayPorts = {
-    async prepare(source) {
+    async prepare(source, quality) {
       // The same two-slot rule the browser module applies.
       while (preparing >= 2) await new Promise<void>((r) => waiting.push(r));
       preparing++;
       maxPreparing = Math.max(maxPreparing, preparing);
       const done = deferred<void>();
-      prepares.push({ name: (source as File).name, done });
+      prepares.push({ name: (source as File).name, quality, done });
       try {
         await done.promise;
       } finally {
@@ -198,6 +212,22 @@ describe("attachment tray", () => {
     await flush();
     expect(refusals).toEqual([{ kind: "too_large", name: "huge.png", limitMb: 50 }]);
     expect(fake.prepares.map((p) => p.name)).toEqual(["ok.jpg"]);
+  });
+
+  it("prepares a batch picked with Upload original images on at original quality, and only that batch", async () => {
+    const fake = fakePorts();
+    const tray = new AttachmentTray(fake.ports);
+    const { ctx } = context();
+
+    tray.addImages([photo("before.jpg")], ctx);
+    tray.addImages([photo("on.jpg")], { ...ctx, quality: "original" });
+    tray.addImages([photo("after.jpg")], { ...ctx, quality: "normalized" });
+    await decodeAll(fake);
+    expect(fake.prepares.map((p) => [p.name, p.quality])).toEqual([
+      ["before.jpg", "normalized"],
+      ["on.jpg", "original"],
+      ["after.jpg", "normalized"],
+    ]);
   });
 
   it("names uploaded images by id for their own server and inlines them for another", async () => {
@@ -383,5 +413,65 @@ describe("attachment tray", () => {
     tray.remove(tray.getSnapshot().images[0]!.id);
     expect(fake.unstaged).toEqual(["up-gone"]);
     expect(tray.isEmpty).toBe(true);
+  });
+});
+
+describe("audio in the attachment tray", () => {
+  function audioTray() {
+    const { ports, stages } = fakePorts();
+    const released: string[] = [];
+    ports.revoke = (url) => {
+      released.push(url);
+      URL.revokeObjectURL(url);
+    };
+    ports.readDataUrl = async (blob) =>
+      `data:${blob.type};base64,${Buffer.from(await blob.arrayBuffer()).toString("base64")}`;
+    return { tray: new AttachmentTray(ports), released, stages };
+  }
+
+  it("previews a picked clip and sends it once with its normalized type", async () => {
+    const { tray, released, stages } = audioTray();
+    tray.addAudio(new File(["ID3"], "sample.mp3", { type: "audio/mp3" }), "audio/mpeg");
+    const clip = tray.getSnapshot().audio[0]!;
+    expect(clip.name).toBe("sample.mp3");
+    expect(clip.src).toMatch(/^blob:/);
+    expect(tray.isEmpty).toBe(false);
+    expect(stages).toHaveLength(0);
+    expect(await tray.fileParts(null)).toEqual([]);
+    expect(await tray.audioParts()).toEqual(["data:audio/mpeg;base64,SUQz"]);
+    tray.remove(clip.id);
+    expect(released).toEqual([clip.src]);
+    expect(tray.isEmpty).toBe(true);
+    expect(await tray.audioParts()).toEqual([]);
+  });
+
+  it("keeps recalled audio before a recording when a goal drops ordinary files", async () => {
+    const { tray, released } = audioTray();
+    const earlier = "data:audio/mp3;base64,SUQz";
+    tray.addAudio(new File(["RIFF"], "recording.wav"), "audio/wav");
+    tray.restore({
+      images: [],
+      audio: [earlier],
+      files: [{ fileName: "test.txt", dataUrl: "data:text/plain;base64,QQ==" }],
+    });
+    tray.removeFiles();
+    expect(tray.getSnapshot().audio.map((clip) => clip.name)).toEqual([
+      "audio-1.mp3",
+      "recording.wav",
+    ]);
+    expect(await tray.audioParts()).toEqual([earlier, "data:audio/wav;base64,UklGRg=="]);
+    const src = tray.getSnapshot().audio[1]!.src;
+    tray.clear({ consumedOn: null });
+    expect(released).toEqual([src]);
+    expect(tray.isEmpty).toBe(true);
+  });
+
+  it("drops the recording and releases its preview on discard", async () => {
+    const { tray, released } = audioTray();
+    tray.addAudio(new File(["RIFF"], "clip.wav"), "audio/wav");
+    const src = tray.getSnapshot().audio[0]!.src;
+    tray.dispose();
+    expect(released).toEqual([src]);
+    expect(await tray.audioParts()).toEqual([]);
   });
 });

@@ -1,5 +1,6 @@
 /**
  * Given a plugin with a workbench, installing on any Agent copies its runnable source and Skill.
+ * Given image and audio assets, install and update preserve their bytes without treating them as text.
  * Given an installed copy, updating removes retired source but preserves state, history and user files.
  * Given an installed copy, an update rewrites only the files that changed, and a reinstall of the same
  * version rewrites none.
@@ -170,6 +171,50 @@ it("rewrites only the source files that changed, and nothing on a reinstall of t
     version: "2026.10.14.2",
   });
 });
+it("restores binary media on a same-version reinstall and retires them on update", async () => {
+  const pkg = path.join(root, "penguin-support");
+  const image = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff]);
+  const audio = Buffer.from([0xff, 0xfb, 0x90, 0x64, 0, 0x80]);
+  const picture = "ui/art/room.png";
+  const music = "ui/music.mp3";
+  const source = path.join(pkg, "workbenches/support");
+  await writeFiles(source, { [picture]: image, [music]: audio });
+
+  // The earlier installer copied only the text and recorded the current version.
+  await installPlugin(root, project, agent, plugin());
+  await fs.writeFile(path.join(dir(), "state.json"), '{"score":42}');
+  const current = readLibraryPackage(pkg);
+  expect(current.workbenches![0]!.files).toEqual(SUPPORT_APP);
+  await installPlugin(root, project, agent, current);
+  const read = (rel: string) => fs.readFile(path.join(dir(), rel));
+  expect(await read(picture)).toEqual(image);
+  expect(await read(music)).toEqual(audio);
+  const receipt = async () => JSON.parse((await read(".plugin.json")).toString());
+  expect((await receipt()).files).toEqual(expect.arrayContaining([picture, music]));
+  const inode = async () => (await fs.stat(path.join(dir(), picture), { bigint: true })).ino;
+  const before = await inode();
+  await installPlugin(root, project, agent, current);
+  expect(await inode()).toBe(before);
+
+  const replacement = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xfe]);
+  await fs.writeFile(path.join(source, picture), replacement);
+  await fs.rm(path.join(source, music));
+  await installPlugin(root, project, agent, readLibraryPackage(pkg));
+  expect(await read(picture)).toEqual(replacement);
+  await expect(read(music)).rejects.toMatchObject({ code: "ENOENT" });
+  expect((await receipt()).files).not.toContain(music);
+  expect((await read("state.json")).toString()).toBe('{"score":42}');
+});
+
+it("rejects unsafe binary paths and collisions with text files before writing anything", async () => {
+  for (const file of ["ui/../state.json", "state.json", "ui/.hidden", "ui/app.js"]) {
+    const unsafe = plugin();
+    unsafe.workbenches![0]!.assets = { [file]: Uint8Array.of(255) };
+    await expect(installPlugin(root, project, agent, unsafe)).rejects.toThrow("Invalid workbench");
+  }
+  await expect(fs.stat(dir())).rejects.toMatchObject({ code: "ENOENT" });
+});
+
 it("refuses a manual workbench before installing any Skill", async () => {
   await fs.mkdir(dir(), { recursive: true });
   await fs.writeFile(path.join(dir(), "package.json"), "{}");

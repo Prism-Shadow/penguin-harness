@@ -4,9 +4,12 @@
  * (features/chat/use-memory-listing.ts), its Agent's Skills (features/chat/use-agent-skills.ts)
  * and the models a Session there can take (lib/machine-models.ts).
  *
+ * - While a listing for newer changes loads, the previous listing stays on screen but is not
+ *   settled, so it cannot mark the new rows deleted; one request asks for the changed scope.
  * - Given a Session on a machine, its memory listing is read from that machine and nothing is
  *   asked of this server; the same Agent id on this server is another Agent, so its listing never
  *   stands in for the machine's while the page moves between them.
+ * - Opening a Session takes one listing request. Switching Sessions clears the previous listing.
  * - Given a Session on a machine, the Skills its composer offers are read from that machine and
  *   nothing is asked of this server.
  * - Given the page moving between a Session here and one on a machine, the Skills shown are
@@ -52,19 +55,14 @@ describe("a Session's memory on a machine", () => {
     const answer = (request: FetchRequest) => {
       const where = request.machine ?? "here";
       const base = `/api/projects/${PROJECT}/agents/${AGENT}/memory`;
-      if (request.path === base) {
-        return json({
-          enabled: true,
-          templateHasMemory: true,
-          memoryDir: `/data/${where}/memory`,
-          scopes: [{ scopeKey: "user", kind: "user", fileCount: 1, hasIndex: true }],
-        });
-      }
-      if (request.path === `${base}/scopes/user/files`) {
-        return json({
-          scopeKey: "user",
-          files: [{ name: `${where}-note.md`, description: "", type: "user", size: 1 }],
-        });
+      if (request.path.startsWith(base + "/sessions/")) {
+        return json([
+          {
+            info: { scopeKey: "user", kind: "user" },
+            files: [{ name: `${where}-${request.path.split("/").at(-1)}.md` }],
+            orphanFiles: [],
+          },
+        ]);
       }
       return apiError(404, "not_found");
     };
@@ -88,8 +86,15 @@ describe("a Session's memory on a machine", () => {
   }
 
   async function visit(listing: Listing, machineId: string | null) {
-    function Probe({ machine }: { machine: string | null }) {
-      const { scopes } = listing.useMemoryListing(PROJECT, AGENT, machine, true, NO_CHANGES);
+    function Probe({ machine, session = "note" }: { machine: string | null; session?: string }) {
+      const { scopes } = listing.useMemoryListing(
+        PROJECT,
+        AGENT,
+        machine,
+        true,
+        NO_CHANGES,
+        session,
+      );
       return h(
         "p",
         null,
@@ -105,12 +110,49 @@ describe("a Session's memory on a machine", () => {
     await settle();
     return {
       text: () => mounted.container.textContent,
-      move: async (machine: string | null) => {
-        await mounted.rerender(h(Probe, { machine }));
+      move: async (machine: string | null, session = "note") => {
+        await mounted.rerender(h(Probe, { machine, session }));
         await settle();
       },
     };
   }
+
+  it("refreshes once for a changed scope, keeping the last listing but never settling on it", async () => {
+    const server = memoryServer();
+    const { useMemoryListing } =
+      await import("@prismshadow/penguin-library-session/web/chat/use-memory-listing");
+    const changes = ["one.md", "two.md"].map((file) => ({
+      scope: "workspace" as const,
+      scopeKey: "old",
+      op: "edit" as const,
+      file,
+    }));
+    function Probe({ changed }: { changed: boolean }) {
+      const { scopes, settled } = useMemoryListing(
+        PROJECT,
+        AGENT,
+        null,
+        true,
+        changed ? changes : NO_CHANGES,
+        "note",
+      );
+      return h(
+        "p",
+        null,
+        `${scopes === null ? "pending" : "loaded"}/${settled ? "settled" : "stale"}`,
+      );
+    }
+    const mounted = await mount(h(Probe, { changed: false }));
+    await settle();
+    expect(mounted.container.textContent).toBe("loaded/settled");
+    server.hold();
+    await mounted.rerender(h(Probe, { changed: true }));
+    // The panel keeps its rows, but the old listing cannot mark the new changes deleted.
+    expect(mounted.container.textContent).toBe("loaded/stale");
+    await server.release();
+    expect(server.fetch.requests.at(-1)?.query.getAll("scope")).toEqual(["old"]);
+    expect(mounted.container.textContent).toBe("loaded/settled");
+  });
 
   it("reads the memory of the machine the Session is on, and never stands one server's in for the other's", async () => {
     const server = memoryServer();
@@ -118,6 +160,7 @@ describe("a Session's memory on a machine", () => {
       await import("@prismshadow/penguin-library-session/web/chat/use-memory-listing");
     const page = await visit(listing, MACHINE);
     expect(page.text()).toBe(`${MACHINE}-note.md`);
+    expect(server.fetch.requests).toHaveLength(1);
     expect(server.fetch.requests.every((r) => r.machine === MACHINE)).toBe(true);
 
     // The same Agent id on this server is another Agent: while its listing is on the way, the
@@ -127,6 +170,11 @@ describe("a Session's memory on a machine", () => {
     expect(page.text()).toBe("—");
     await server.release();
     expect(page.text()).toBe("here-note.md");
+    server.hold();
+    await page.move(null, "other");
+    expect(page.text()).toBe("—");
+    await server.release();
+    expect(page.text()).toBe("here-other.md");
   });
 });
 

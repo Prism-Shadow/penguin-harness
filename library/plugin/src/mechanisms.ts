@@ -10,6 +10,11 @@ import type {
 import type { InstalledPackage } from "./install.js";
 import type { IndexChannel } from "./registry.js";
 
+/** Byte counts for tarballs downloaded by the server itself. npm owns its own transfers. */
+export interface PackageDownloadOptions {
+  onProgress?: (received: number, total: number | null) => void;
+}
+
 /**
  * PluginPackages: how plugin packages reach and leave the data root's npm prefix, as
  * NpmPluginPackages implements it (plugin/packages.ts) — with npm, or without it for a package
@@ -19,11 +24,16 @@ import type { IndexChannel } from "./registry.js";
 export abstract class PluginPackages {
   /**
    * Asks the registry whether it has a name (`name`, `name@range`) before it is installed, within
-   * a short window; throws npm's failure.
+   * a short window. Returns a fallback registry only for this install, or throws npm's failure.
    */
-  abstract check(root: string, spec: string): Promise<void>;
+  abstract check(root: string, spec: string): Promise<string | void>;
   /** A registry name (`name`, `name@range`) or a link npm fetches; answers which package that was. */
-  abstract install(root: string, source: string): Promise<InstalledPackage>;
+  abstract install(
+    root: string,
+    source: string,
+    registry?: string,
+    opts?: PackageDownloadOptions,
+  ): Promise<InstalledPackage>;
   /** An uploaded package's files, relative path → bytes (checked by the caller). */
   abstract installFiles(root: string, files: Record<string, Uint8Array>): Promise<InstalledPackage>;
   /** A package tarball already on this machine, verified by the caller (an offline archive). */
@@ -32,7 +42,7 @@ export abstract class PluginPackages {
   abstract installChannel(
     root: string,
     channel: IndexChannel,
-    opts?: { onProgress?: (received: number, total: number | null) => void },
+    opts?: PackageDownloadOptions,
   ): Promise<InstalledPackage>;
   abstract remove(root: string, name: string): Promise<void>;
 }
@@ -95,6 +105,8 @@ export abstract class PluginModules {
    * (PRFC-0030) lists it in this server's own table of every Project again, whatever Project
    * its row names.
    */
+  /** Lists a verified built-in server plugin package on this server and hot-swaps if not loaded yet. */
+  abstract enableBuiltinPackage(pkg: string): Promise<boolean>;
   abstract decide(
     pkg: string,
     decision: "enable" | "decline",

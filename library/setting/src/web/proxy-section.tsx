@@ -208,7 +208,7 @@ export function ProxySection() {
   const hydrated = settings !== null;
   // The switches act on the saved address: with edits pending they wait for Save.
   const switchesHeld = !hydrated || address.dirty || forApp.busy || forAgent.busy;
-  const heldHint = address.dirty ? { hint: S.settings.saveProxyAddressFirst } : {};
+  const heldStatus = address.dirty ? { status: S.settings.saveProxyAddressFirst } : {};
 
   return (
     <>
@@ -239,14 +239,14 @@ export function ProxySection() {
         <SettingsGroup>
           <ToggleRow
             label={S.settings.proxyForApp}
-            {...heldHint}
+            {...heldStatus}
             checked={forApp.value}
             onChange={(next) => void forApp.set(next)}
             disabled={switchesHeld}
           />
           <ToggleRow
             label={S.settings.proxyForAgent}
-            {...heldHint}
+            {...heldStatus}
             checked={forAgent.value}
             onChange={(next) => void forAgent.set(next)}
             disabled={switchesHeld}

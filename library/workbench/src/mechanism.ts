@@ -302,6 +302,15 @@ export abstract class Workbenches {
     workbenchId: string,
   ): Promise<Opaque<"IconImage", IconImage> | null>;
   /**
+   * The colour icon a workbench's App Center declaration names, read and checked again; null when
+   * the workbench is unknown, its declaration or colour icon does not hold up, or it names none.
+   */
+  abstract appCenterColorIcon(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+  ): Promise<Opaque<"IconImage", IconImage> | null>;
+  /**
    * The rows of one Agent's sidebar list: the App Center's reading with the sidebar's filter, a
    * shortcut for every workbench that runs, has a tab and carries no `.hidden-from-sidebar`
    * marker, by title. Nothing is loaded or compiled; the Agent's folder is watched from then on.
@@ -341,4 +350,16 @@ export abstract class Workbenches {
    * instead of watching or loading the directory being replaced.
    */
   abstract whileReleased<T>(projectId: string, agentId: string, work: () => Promise<T>): Promise<T>;
+  /**
+   * Serializes a single workbench's source replacement (`write`) against its in-flight loads and
+   * pending debounced reloads, then reloads it if enabled — leaving the Agent's watcher and all
+   * other workbenches undisturbed.
+   */
+  abstract replaceSource(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+    write: () => Promise<void>,
+    by?: VersionAuthor,
+  ): Promise<WorkbenchInfo>;
 }

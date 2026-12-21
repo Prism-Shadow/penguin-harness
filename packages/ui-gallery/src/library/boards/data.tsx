@@ -554,6 +554,16 @@ export function DataBoard() {
               ...(i === 2 ? { detail: t.stepFailed } : {}),
             }))}
           />
+          {/* A run cancelled at its second step: what it had done is undone, so the rest is
+              pending again, and the step it stopped at carries the quiet stop mark. */}
+          <StepLine
+            label={t.steps}
+            steps={t.stepNames.map((name, i) => ({
+              key: String(i),
+              name,
+              state: i === 1 ? "stopped" : "pending",
+            }))}
+          />
           <LogFold
             lines={LOG}
             running

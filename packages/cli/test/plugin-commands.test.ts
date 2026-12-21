@@ -4,6 +4,9 @@
  * - `install` asks the Project's server to install the specifier, with the local API token,
  *   and says what landed — a plugin of Skills goes to the library, server modules are loaded.
  * - The server's refusal reaches the caller as it said it, with a failing exit code.
+ * - Ctrl-C during an install asks the server to cancel the run the install named: once the
+ *   server has rolled it back the CLI says it was cancelled and exits 130; an install already
+ *   past its commit point is said to be finishing, and its answer is waited for.
  * - `remove` drops the plugin; `list` shows the server modules the Project lists, with their
  *   state, and the packages of Skills or hooks installed on the server.
  * - A local package directory is read with the plugin library's reader, zipped under one
@@ -135,6 +138,72 @@ describe("penguin plugin install", () => {
     });
     expect(await cli(["plugin", "install", "@acme/notes"])).not.toBe(0);
     expect(stderr.join("")).toContain("Only an admin can perform this operation.");
+  });
+});
+
+describe("penguin plugin install, interrupted with Ctrl-C", () => {
+  /** Holds the install's answer open until the test hands one over. */
+  const heldInstall = () => {
+    let answer!: (a: { status?: number; body: unknown }) => void;
+    server.plugins.install = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    return (a: { status?: number; body: unknown }) => answer(a);
+  };
+
+  /** Starts the install and answers the SIGINT handler it registered. */
+  const startInstall = async () => {
+    const before = new Set(process.listeners("SIGINT"));
+    const command = cli(["plugin", "install", "@acme/notes"]);
+    await vi.waitFor(() => expect(server.requests.some((r) => r.method === "POST")).toBe(true));
+    const onSigint = process.listeners("SIGINT").find((l) => !before.has(l))!;
+    return { command, interrupt: () => onSigint("SIGINT") };
+  };
+
+  it("cancels the run on the server, says so once it is rolled back, and exits 130", async () => {
+    const answer = heldInstall();
+    const cancelled: string[] = [];
+    server.plugins.cancelRun = (run) => {
+      cancelled.push(run);
+      // The server stops the install and rolls it back: the install's own answer says so.
+      answer({
+        status: 409,
+        body: {
+          error: {
+            code: "install_cancelled",
+            message: "The install was cancelled; the plugin library is as it was before it.",
+          },
+        },
+      });
+      return { status: 202, body: { state: "cancelling" } };
+    };
+    const { command, interrupt } = await startInstall();
+    interrupt();
+    expect(await command).toBe(130);
+    const post = server.requests.find((r) => r.method === "POST")!;
+    const run = (post.body as { run: string }).run;
+    expect(run).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+    expect(cancelled).toEqual([run]);
+    expect(stderr.join("")).toContain(t.plugin.cancelling());
+    expect(stderr.join("")).toContain(t.plugin.cancelled());
+    expect(out()).not.toContain(t.plugin.installed("@acme/notes", "1.0.0"));
+  });
+
+  it("says an install past its commit point is finishing, and reports it once it lands", async () => {
+    const answer = heldInstall();
+    server.plugins.cancelRun = () => ({
+      status: 409,
+      body: { error: { code: "install_committing", message: "It is finishing." } },
+    });
+    const { command, interrupt } = await startInstall();
+    interrupt();
+    await vi.waitFor(() => expect(stderr.join("")).toContain(t.plugin.finishing()));
+    answer({
+      body: { installed: { name: "@acme/notes", version: "1.0.0", library: true, modules: false } },
+    });
+    expect(await command).toBe(0);
+    expect(out()).toContain(t.plugin.installed("@acme/notes", "1.0.0"));
   });
 });
 

@@ -7,7 +7,7 @@
  * price of one billed tool call. A table written before the modality tables existed has none of
  * them and reads as text prices throughout — the same three-bucket cost it always had, so no file
  * on disk is rewritten (compatibility kept until 1.0, see
- * changelog/unreleased/2026-12-09-backward-compatibility.md; the reading is the format itself, so
+ * changelog/0.2.23/2026-12-09-backward-compatibility.md; the reading is the format itself, so
  * there is nothing to remove then but this note).
  * Design: specs/05-ARCHITECTURE.md § "模型价格"; docs: /docs/configuration.
  */

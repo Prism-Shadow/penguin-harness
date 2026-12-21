@@ -59,10 +59,12 @@
  */
 import {
   isEventMessage,
+  isImageFileReference,
   isModelMessage,
   isPartialPayload,
   isTaskRecord,
   normalizeSessionSource,
+  taskRunState,
   updatedModel,
 } from "@prismshadow/amsp";
 import { parseBackgroundTaskDoneMessage, parseUserSteeringText } from "@prismshadow/amsp/markers";
@@ -136,11 +138,11 @@ export interface UserSteeringItem {
   id: number;
   text: string;
   /**
-   * Images sent with this steering message: core delivers them as ordinary user image
-   * messages right behind the text, and they are folded in here rather than rendered as
-   * standalone bubbles — they are part of the same message and must not start a Task.
-   * (Without vision the images arrive as `[attached image: …]` lines inside `text` instead,
-   * which the bubble restores at render time like any user message.)
+   * Images sent with this steering message: on a vision model core delivers them as user
+   * image messages right behind the text, and they are folded in here rather than rendered as
+   * standalone bubbles — they are part of the same message and must not start a Task. Every
+   * image is also named by an `[attached image: …]` line inside `text` (a Trace written before
+   * that: only without vision), which the bubble restores at render time like any user message.
    */
   images?: string[];
   /** Message timestamp (milliseconds): shown on footer hover. */
@@ -716,6 +718,12 @@ export interface StreamModel {
   /** Direct child Session id → nested model. */
   subagents: Map<string, StreamModel>;
   /**
+   * This Session's own Task-boundary records (`task_begin`, `task_end`, `abort`), live and from
+   * history alike: all `sessionRunning` reads. A child's land on its nested model, so a
+   * subagent's running state is its own records', never a guess from the parent's notes.
+   */
+  taskRecords: AmspRecord[];
+  /**
    * Direct children bound before their opening prompt arrived, by position alone: the prompt
    * names the call that spawned them, and may still move them onto its card (see
    * moveToSpawningCard).
@@ -864,6 +872,7 @@ function newModel(
     openSteering: null,
     toolCards: new Map(),
     subagents: new Map(),
+    taskRecords: [],
     unconfirmedSubagents: new Set(),
     detachedChildren: new Set(),
     localDecisions,
@@ -904,8 +913,12 @@ function nextId(model: StreamModel): number {
 /** Feed in one AmspRecord in order (history or live); nowMs is used for the Task's live timing (injectable for tests). */
 export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number = Date.now()): void {
   // Task records: no item, no Task change, no timestamp — checked before the origin routing so a
-  // child's own pair leaves the parent's timing alone too.
-  if (isTaskRecord(msg)) return;
+  // child's own pair leaves the parent's timing alone too. They are kept on the model of the
+  // Session that wrote them, where sessionRunning reads them.
+  if (isTaskRecord(msg)) {
+    noteTaskRecord(model, msg);
+    return;
+  }
   const tsMs = tsOf(msg.timestamp);
   if (!model.nested && tsMs !== undefined) observeServerTime(model.workClock, tsMs, nowMs);
   if (msg.origin && msg.origin.length > 0) {
@@ -915,6 +928,7 @@ export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number =
     routeNested(model, msg, nowMs);
     return;
   }
+  if (isEventMessage(msg) && msg.payload.type === "abort") model.taskRecords.push(msg);
   // A steering message's images arrive as user image messages directly behind its text, with
   // nothing interleaved (core delivers the batch in one go) — so anything else on this session
   // closes the collection window opened by the steering text (see openSteering). Subagent messages
@@ -2617,6 +2631,33 @@ function routeNested(model: StreamModel, msg: AmspRecord, nowMs: number): void {
 }
 
 /**
+ * Files a Task record on the model of the Session that wrote it: this one, or the nested model
+ * its origin names. A child with no nested model yet (its session_meta, which comes first, was
+ * never seen) keeps none: nothing on the page shows it.
+ */
+function noteTaskRecord(model: StreamModel, msg: AmspRecord): void {
+  let target: StreamModel | undefined = model;
+  for (const hop of msg.origin ?? []) {
+    if (target.detachedChildren.has(hop)) return;
+    target = target.subagents.get(hop);
+    if (target === undefined) return;
+  }
+  // Filed as the Session's own record, as routeNested hands a child its records.
+  const { origin: _origin, ...own } = msg;
+  target.taskRecords.push(own);
+}
+
+/**
+ * Whether the Session a model holds is running, by its own records: its last `task_begin` has
+ * no `task_end` or `abort` behind it (amsp `taskRunState`, the rule the server's subagent
+ * listing and the CLI read too). A subagent's chip, its node in the call graph and its panel
+ * entry all read this.
+ */
+export function sessionRunning(model: StreamModel): boolean {
+  return taskRunState(model.taskRecords).running;
+}
+
+/**
  * Binding rule: bind to the most recent allowed
  * (decision=allow) and not-yet-complete (output not yet complete)
  * run_subagent tool card that hasn't been bound to an origin yet; append a standalone SubagentItem if none is found.
@@ -2822,9 +2863,10 @@ function callArguments(argumentsText: string): Record<string, unknown> | null {
 const IMAGE_IN_KEY = "<image>";
 
 /**
- * An image slot's value as the dedup key sees it: inline bytes (`data:`) and a history page's
- * reference to the same Trace record (`/api/sessions/<id>/trace-image?…`) are one image; any
- * other address (a web URL) is kept, since it is the same string in both copies anyway.
+ * An image slot's value as the dedup key sees it: inline bytes (`data:`), a history page's
+ * reference to the same Trace record (`/api/sessions/<id>/trace-image?…`) and the live stream's
+ * link to it (`/api/sessions/<id>/stream-image/<sha256>`) are one image; any other address (a web
+ * URL) is kept, since it is the same string in both copies anyway.
  */
 function imageInKey(value: unknown): unknown {
   if (typeof value !== "string") return value;
@@ -2832,7 +2874,9 @@ function imageInKey(value: unknown): unknown {
   // carried by reference, so its large image is elided whole): the same picture as its bytes.
   return value === "" ||
     value.startsWith("data:") ||
-    /^\/api\/sessions\/[^/?#]+\/trace-image\?/.test(value)
+    isImageFileReference(value) ||
+    /^\/api\/sessions\/[^/?#]+\/trace-image\?/.test(value) ||
+    /^\/api\/sessions\/[^/?#]+\/stream-image\/[0-9a-f]{64}$/.test(value)
     ? IMAGE_IN_KEY
     : value;
 }
@@ -2846,7 +2890,8 @@ const KEY_SOURCE = { agentId: "", sessionId: "", fileIndex: 0, ordinal: 0 };
  * new, and neither may a value's form:
  *
  * - An image: a windowed history page carries a user `image_url` and a tool output's `images` by
- *   reference while the stream carries the bytes, and an SSE copy that escaped the overlap dedup
+ *   reference while the stream carries the bytes (or, for a user image, the `penguin-file:`
+ *   scratchpad reference the Session recorded), and an SSE copy that escaped the overlap dedup
  *   would draw the person's image twice. Every form stands in as one token, before anything is
  *   folded: the bytes, the reference, and the empty string a window leaves where it folded an
  *   image away — a child's record has no Trace position to carry its image by reference, so a

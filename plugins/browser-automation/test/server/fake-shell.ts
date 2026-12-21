@@ -3,7 +3,8 @@
  * packages/server/test/helpers/fake-shell-port.ts), and a fake shell behind it that speaks the
  * desktop-browser protocol the way the desktop shell's builtin-browser.ts does — one reply per
  * command, tab events pushed as its guests change. Its CDP answers come from a handler each test
- * supplies. The host's App-booting browser suites hand its port to a test app through
+ * supplies, except the two the driver makes its isolated world with (`worldAnswer`), which every
+ * page gives alike. The host's App-booting browser suites hand its port to a test app through
  * `browserPlugin(port)` (packages/server/test/builtin-browser/plugin.ts).
  */
 import type {
@@ -50,6 +51,8 @@ export class FakeShell {
   throttles = true;
   /** Answers `cdp`; throw to make the shell refuse the command with that message. */
   cdp: CdpHandler = () => ({});
+  /** False hands the isolated world's commands (`worldAnswer`) to `cdp` too. */
+  answersWorlds = true;
 
   constructor() {
     this.port.onPost = (message) => void this.handle(message);
@@ -125,7 +128,8 @@ export class FakeShell {
           return;
         }
         try {
-          const result = await this.cdp(command.tabId, command.method, command.params);
+          const world = this.answersWorlds ? worldAnswer(command.method) : undefined;
+          const result = world ?? (await this.cdp(command.tabId, command.method, command.params));
           this.reply(msg.id, { ok: true, result });
         } catch (err) {
           this.reply(msg.id, {
@@ -155,6 +159,20 @@ export class FakeShell {
         return;
     }
   }
+}
+
+let lastContextId = 100;
+
+/**
+ * A page's answer to the two commands the driver makes its isolated world with: its main frame,
+ * and a new world in it. Undefined for any other command.
+ */
+export function worldAnswer(method: string): unknown {
+  if (method === "Page.getFrameTree") {
+    return { frameTree: { frame: { id: "main-frame", loaderId: "loader", url: "" } } };
+  }
+  if (method === "Page.createIsolatedWorld") return { executionContextId: ++lastContextId };
+  return undefined;
 }
 
 /** A Runtime.evaluate answer carrying `value`, as CDP returns one by value. */

@@ -163,9 +163,9 @@ win:
     - from: build/minigit
       to: git
 
-# One hook, two platform steps: on macOS the Agent State Git plugin's own-architecture Git is
-# unpacked so the signing pass below reaches it (build/mac-native-git.cjs); on Windows the
-# uninstaller's list of program files is written (build/windows-program-inventory.cjs).
+# One hook, two steps: sync each platform/arch's PRFC-0027 conditional plugin deps in plugins/
+# before signing (build/plugin-deps.cjs); on Windows write the uninstaller's list of program
+# files (build/windows-program-inventory.cjs).
 afterPack: build/after-pack.cjs
 
 nsis:

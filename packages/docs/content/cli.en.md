@@ -28,8 +28,8 @@ A few writes take a person's sign-in instead, such as those that change an agent
 
 - Model references: a model's identity is always the `(provider, model_id)` pair. `--model-id` takes the upstream model id and `--provider` the group it belongs to. The CLI never infers, guesses or defaults the provider. On `run`, `chat` and `tui` the pair as a whole is optional: pass both to pick a model, or neither to use the Project's default model. Passing only one is an error.
 - Project and agent defaults: `--project-id` falls back to `PENGUIN_PROJECT_ID`, then `default_project`. `--agent-id` falls back to `PENGUIN_AGENT_ID`, then `default_agent`. Inside a server-driven session, those variables name the session's own Project and agent.
-- Session references: wherever a command takes a session id (`session log`, `session input`, `session rename`, `run --session`, `chat --resume`, `tui --resume`), the full id or any unique fragment works, and an id that matches a Session exactly wins over longer ids containing it. The 8-hex tail that `penguin session ls` prints is the intended shorthand. An ambiguous fragment is an error that lists the candidates.
-- Latest-session default: where the session id is optional (`session log`, `session input`, `chat --resume`, `tui --resume`), omitting it means the agent's most recently active Session, and `--agent-id` picks the agent. Subagent and company Sessions are never picked. (`session rename` takes the calling Session first; see [penguin session rename](#penguin-session-rename).) `session log` and `session input` name the Session they picked in a dim `[latest]` line on stderr, so the target is always clear and `--json` output on stdout stays parseable. When the agent has no Session at all, they print one line pointing at `penguin run` / `penguin chat` and exit non-zero.
+- Session references: wherever a command takes a session id (`session log`, `session input`, `session rename`, `session subagents`, `run --session`, `chat --resume`, `tui --resume`), the full id or any unique fragment works, and an id that matches a Session exactly wins over longer ids containing it. The 8-hex tail that `penguin session ls` prints is the intended shorthand. An ambiguous fragment is an error that lists the candidates.
+- Latest-session default: where the session id is optional (`session log`, `session input`, `chat --resume`, `tui --resume`), omitting it means the agent's most recently active Session, and `--agent-id` picks the agent. Subagent and company Sessions are never picked. (`session rename` and `session subagents` take the calling Session first; see [penguin session rename](#penguin-session-rename).) `session log` and `session input` name the Session they picked in a dim `[latest]` line on stderr, so the target is always clear and `--json` output on stdout stays parseable. When the agent has no Session at all, they print one line pointing at `penguin run` / `penguin chat` and exit non-zero.
 - JSON output: `--json` prints raw JSON instead of rendered or tabular output.
 - Target server: `--server <url>` targets a specific server. See [Server connection](#server-connection).
 - Caller-context defaults: inside a harness agent (`PENGUIN_SESSION_ID` is set), a Session created by `run` or `chat` takes each unspecified field from the calling Session's live values: the Workspace, the model pair, the approval mode and the thinking level. `run_subagent` applies the same inheritance to the children it spawns, so both surfaces follow one convention. For each field, an explicit flag wins over the caller's value, which wins over the plain fallback. A failed lookup prints a dim warning and uses the plain fallback. Outside an agent nothing changes, and `--project-id` / `--agent-id` keep their environment-variable defaults.
@@ -60,14 +60,16 @@ penguin run -m <message> [options]
 | `--background` | POSTs the Task and exits immediately, printing the session id (`{"sessionId"}` under `--json`). The Task keeps running on the server; follow it with `penguin session log -f`. | — |
 | `--timeout <duration>` | Soft-yield wait budget; see [Global conventions](#global-conventions). Cannot be combined with `--background`. | Wait indefinitely |
 | `--goal [budget]` | Goal mode: the message is the objective, and the server loops until the goal reaches a terminal state. The optional value is a token budget, such as `500k`. | — |
-| `--json` | Prints a final `{sessionId, status, text}` object instead of the rendered stream. `status` is `completed`, `aborted` or `failed`; a failed Task adds `error: {code, message}` from the record that ended it. `text` joins the main Session's assistant text messages, a compaction's summary excluded. | — |
+| `--json` | Prints a final `{sessionId, status, text}` object instead of the rendered stream. `status` is `completed`, `aborted` or `failed`; a failed Task adds `error: {code, message}` from the record that ended it. `text` joins the main Session's assistant text messages, a compaction's summary excluded; when the run went on to a background report's Task, `text` is that last Task's. | — |
 | `--server <url>` | Target server; see [Server connection](#server-connection). | — |
 
 Every Session `run` creates is a CLI Session (`source: "cli"`), which is archived by rule: the Web App lists it under [Settings › Archived chats](/settings#archived-chats) rather than among the agent's conversations, and unarchiving it there keeps it in the sidebar. `penguin session ls` likewise shows it only with `-a` until it is unarchived. `penguin chat` creates ordinary conversations. The `--source benchmark` that older evaluation skills pass is accepted and ignored, with a note.
 
 When `--timeout` expires, `run` prints what has rendered so far and a dim still-running line with the session id, then exits 0 without aborting the Task. Under `--json` it prints `{sessionId, status: "running", text}`. `--timeout 0` returns right after the POST, and under `--json` prints `{sessionId, status: "running"}` with no `text`. For a goal run, the `status` in the final JSON object is the goal outcome.
 
-Ctrl-C at an approval prompt denies that tool call. At any other time it aborts the Task on the server.
+`run` returns the agent's final answer. When the Task completes while a command or subagent the agent started with `run_in_background` still owes its report, `run` keeps waiting. The report starts the Session's next Task, which `run` renders too, and `run` exits once the Session owes nothing more. Its exit code and `--json` status are the last Task's. Work that never reports, such as a dev server left running past its yield window, does not hold `run`. A server older than this behaviour does not say whether reports are owed; `run` then exits when the first Task ends, as before.
+
+Ctrl-C at an approval prompt denies that tool call. While `run` waits for owed background reports, no Task is running: Ctrl-C ends the wait at once with the answer so far, the last Task's, and exits as that Task did. The background work keeps running, and its report later arrives in the Session as a new Task. At any other time Ctrl-C aborts the Task on the server.
 
 ```bash
 penguin run -m "Summarize the code structure of this directory"
@@ -268,13 +270,14 @@ penguin chat --tui --server http://127.0.0.1:7364 # open the same TUI via chat -
 
 ## penguin session
 
-Works with the Project's Sessions from the terminal: `ls` lists them, `log` renders one's history, `input` sends one a message or polls its last answer, and `rename` sets its title.
+Works with the Project's Sessions from the terminal: `ls` lists them, `log` renders one's history, `input` sends one a message or polls its last answer, `rename` sets its title, and `subagents` lists its subagents and whether each is running.
 
 ```bash
 penguin session ls [options]
 penguin session log [session_id] [options]
 penguin session input [session_id] [options]
 penguin session rename [session_id] -t <title> [options]
+penguin session subagents [session_id] [options]
 ```
 
 ### penguin session ls
@@ -313,7 +316,7 @@ penguin session log [session_id] [options]
 | `--timeout <duration>` | Stops following after this long (soft yield, exit 0). Only meaningful with `-f`. | — |
 | `--project-id <id>` | Scope of the fragment search. | `PENGUIN_PROJECT_ID`, else `default_project` |
 | `--agent-id <id>` | The agent whose most recent Session an omitted session id means. | `PENGUIN_AGENT_ID`, else `default_agent` |
-| `--json` / `--server <url>` | `--json` prints the raw message array, and with `-f` one JSON message per line as messages arrive. | — |
+| `--json` / `--server <url>` | `--json` prints the raw message array, and with `-f` one JSON message per line as messages arrive. A followed message carries its images as links to the server (`/api/sessions/<id>/stream-image/<sha256>`, see [Server API](/server-api#wire-format)), not as `data:` URLs. | — |
 
 ```bash
 penguin session log                    # the agent's most recent session
@@ -337,9 +340,9 @@ penguin session input [session_id] [options]
 | `--agent-id <id>` | The agent whose most recent Session an omitted session id means. | `PENGUIN_AGENT_ID`, else `default_agent` |
 | `--json` / `--server <url>` | See [Global conventions](#global-conventions) and the JSON shapes below. | — |
 
-With `-m`, the message goes in one request whatever the Session is doing: an idle Session starts a new Task, a running one receives the text as steering, delivered between turns, and one that is compacting or between runs queues it behind the run under way. By default the command waits and renders until the turn completes; for a queued message that is the run it starts, and Ctrl+C while it is still queued withdraws it instead of stopping the run ahead. A message withdrawn from the queue, by Ctrl+C or from another client, reports `aborted`. A turn that is aborted or fails exits 1.
+With `-m`, the message goes in one request whatever the Session is doing: an idle Session starts a new Task, a running one receives the text as steering, delivered between turns, and one that is compacting or between runs queues it behind the run under way. By default the command waits and renders until the turn completes; for a queued message that is the run it starts, and Ctrl+C while it is still queued withdraws it instead of stopping the run ahead. A message withdrawn from the queue, by Ctrl+C or from another client, reports `aborted`. A turn that is aborted or fails exits 1. Like `run`, the command waits out background reports the turn still owes, renders the Tasks they start and reports the last one; Ctrl+C during that wait ends it with the answer so far and stops nothing.
 
-Without `-m`, the command is a poll that mirrors `input_subagent`'s empty-prompt semantics. It prints the Session's most recent complete assistant text, an idempotent snapshot of the last answer taken from the end of the history. Thinking, tool output and compaction summaries are skipped, and nothing is queued or steered. If the Session is running, the command first waits silently, up to `--timeout` when given (`--timeout 0` takes the snapshot immediately). If the Session is still running at expiry, the command prints the latest text with the still-running note and exits 0.
+Without `-m`, the command is a poll that mirrors `input_subagent`'s empty-prompt semantics. It prints the Session's most recent complete assistant text, an idempotent snapshot of the last answer taken from the end of the history. Thinking, tool output and compaction summaries are skipped, and nothing is queued or steered. If the Session is running, the command first waits silently, up to `--timeout` when given (`--timeout 0` takes the snapshot immediately), including any background reports the turn still owes when it ends. If the Session is still running at expiry, the command prints the latest text with the still-running note and exits 0.
 
 Under `--json`:
 
@@ -376,6 +379,31 @@ An explicit `session_id` always wins. When you omit it inside a Session, the com
 penguin session rename -t "Q3 release prep"              # inside a session: renames it
 penguin session rename 402a2e24 -t "Q3 release prep"     # by fragment, from outside
 penguin session rename 402a2e24 -t "Q3 release prep" --json
+```
+
+### penguin session subagents
+
+Lists a Session's subagents, newest first, and whether each is running. Subagent Sessions never appear in `session ls`; this is where you see them from the terminal, and how an agent checks from its shell whether its own subagents are still running. The listing is the one the Web App's Agent panel reads (`GET /api/sessions/<id>/subagents`), and a subagent is running when its own Trace ends in a Task that has begun and not yet ended. A Task left open by a server crash is closed when the server next loads it, so a subagent cut off that way reads as idle.
+
+```bash
+penguin session subagents [session_id] [options]
+```
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--running` | Lists only the running subagents. | — |
+| `--project-id <id>` | Scope of the fragment search. A full session id needs none. | `PENGUIN_PROJECT_ID`, else `default_project` |
+| `--agent-id <id>` | The agent whose most recent Session an omitted session id means. | `PENGUIN_AGENT_ID`, else `default_agent` |
+| `--json` / `--server <url>` | See [Global conventions](#global-conventions) and the JSON shape below. | — |
+
+The session id works as for `session rename`: an explicit one always wins, and when you omit it inside a Session, the command lists the calling Session's subagents (`PENGUIN_SESSION_ID`). Only when `PENGUIN_SESSION_ID` is unset does it fall back to the agent's most recent Session, named on a dim `[latest]` line on stderr.
+
+Columns: `SUBAGENT_ID` (the `subagent_id` the parent was handed, which `input_subagent` takes; the 8-hex tail of the subagent's Session id when the server names none), agent, title, running/idle, and when its latest Task started and ended. Under `--json` the command prints an array of `{sessionId, subagentId, agentId, title, running, taskBeganAt?, lastTaskEnd?}`, where `sessionId` is the full id and a running subagent has no `lastTaskEnd`. A Session with no subagents prints one line and exits 0.
+
+```bash
+penguin session subagents                    # inside a session: its own subagents
+penguin session subagents --running --json   # just the running ones, for a script
+penguin session subagents 402a2e24           # another session's, by fragment
 ```
 
 ## penguin agent
@@ -720,11 +748,11 @@ penguin browser tabs                                     # id (* = active), titl
 penguin browser open <url> [--new-tab]                   # in the active tab (a new one when none is open), or a new tab
 penguin browser switch <tab-id>
 penguin browser close [<tab-id>]                         # default: the active tab
-penguin browser scan [--text] [--max-chars <n>]          # the page as simplified HTML, or text
+penguin browser scan [--text] [--full | --within <@ref|selector>] [--max-chars <n>]   # the viewport as simplified HTML, or text
 penguin browser exec [<script> | -] [--file <f>] [--save <f>] [--no-monitor] [--timeout <s>] [--accept-dialogs]
-penguin browser click <selector> [--index <n>] | --at <x>,<y> [--accept-dialogs]
-penguin browser type <text> [--selector <css>] [--submit] [--accept-dialogs]
-penguin browser wait <selector> [--index <n>] | --text <text> | --gone <selector> [--timeout <s>]
+penguin browser click <@ref|selector> [--index <n>] | --at <x>,<y> [--accept-dialogs]
+penguin browser type [<@ref>] <text> [--selector <css|@ref>] [--submit] [--accept-dialogs]
+penguin browser wait <@ref|selector> [--index <n>] | --text <text> | --gone <@ref|selector> [--timeout <s>]
 penguin browser screenshot [-o <file.png>] [--full-page]
 penguin browser cdp <Domain.method> [--params '<json>']
 penguin browser resize [<w>x<h>] [--scale <n>] | --fit   # the tab's page size
@@ -781,9 +809,14 @@ tab 12 · Your Orders · https://www.amazon.com/your-orders/orders
 tabs: *12 Your Orders | 15 Google
 ---
 <simplified HTML, or text with --text>
+… 37 more interactive elements below the viewport, 4 above: scroll to them, or scan --full
 ```
 
-The first line names the tab, the second lists every tab with the active one starred, and the page follows the rule. Simplifying drops hidden, floating and covered elements, keeps a short list of attributes and shortens long `src` and `href` values. A long list is cut to three items plus `[FAKE ELEMENT] N more items hidden, selector: "…"`, whose selector reaches the rest from `exec`. The body stops at `--max-chars`, 35,000 characters by default; `--text` gets a third of it, as GenericAgent's `web_scan` does.
+The first line names the tab, the second lists every tab with the active one starred, and the page follows the rule. Simplifying drops hidden, floating and covered elements, keeps a short list of attributes and shortens long `src` and `href` values. A closed menu or dialog is kept as one element marked `hidden`, its text naming its first items.
+
+- **Element refs.** Every interactive element (links, buttons, fields, controls) and every landmark (navigation, forms, dialogs, menus, frames) is marked with a short ref, `<button>[@12]Search</button>` or `[@13]<input …>`; with `--text` a field's ref leads its marker, `[@13] [INPUT #q …]`. `click`, `type`, `wait` and `scan --within` take a ref wherever they take a selector. A ref keeps naming its element across scans for as long as the element is on the page, however the page re-renders around it, and is never given to another element. Once the element is gone, or the page has navigated, the ref fails with `ref_stale`: scan again.
+- **Scope.** By default `scan` reads the viewport: what lies wholly above or below it is left out, and a last line counts the interactive elements there. `--full` reads the whole page; a long list is then cut to three items plus `[FAKE ELEMENT] N more items hidden, selector: "…"`, whose selector reaches the rest from `exec` (the viewport's lists are cut only when the viewport is over its budget). `--within <@ref|selector>` reads one element and everything in it.
+- **Budget.** The body stops at `--max-chars`: 12,000 characters by default for the viewport, 35,000 with `--full` or `--within`; `--text` gets a third of it, as GenericAgent's `web_scan` does.
 
 ### exec
 
@@ -875,6 +908,21 @@ penguin storage clean [--older-than <days>] [--all] [--yes]  # review what can b
 - `clean` is a dry run unless `--yes`. It prints the review the page shows and marks with `x` what a removal would take: what the page ticks to begin with (scratchpads of deleted chats, orphaned temporary workspaces, server caches), or with `--all` every item, the scratchpads of idle chats and the agents' tool environments included. `--older-than` is the idle age, 1–3650 days, 7 by default.
 - With `--yes` each item is checked again as it is removed, as on the page, and the last line says how many went, how much space they freed, and how many were skipped because they were in use or gone. A removal takes a person's sign-in: the local API token an agent's shell holds is refused with `human_required`, so sign in with [`penguin auth login`](#penguin-auth-login) first, or clean up on the page.
 - `--json` prints the response as one line of JSON (with `clean`'s dry run, the review plus `chosen`, the ids `--yes` would remove), and `--server` works as everywhere. When no Project on the server runs the plugin's module, both fail with `storage_unavailable`.
+
+## penguin backup
+
+[Settings › Backup & move](/settings) in the shell, a thin client over the server's `/api/admin/backup` routes: an admin's, and a person's. The preinstalled `backup` plugin carries the command with the page.
+
+```bash
+penguin backup projects|plugins|agent-state|traces|all [--out <folder or file>]  # download one part's backup, or all four in one file
+penguin backup restore <part>|all <file> [--replace] [--yes]                     # print what a restore would do; --yes restores
+```
+
+- A backup is saved under the server's name for it (`PenguinHarness-<part>-<date>-<time>.tar.gz`) in the current folder, or in `--out`'s folder, or as `--out`'s file, readable by you alone. The command reads it back once saved: it prints the counts, and the Agents left out because their package exceeds the caps or cannot be read. A file that does not read back whole is removed, with `backup_incomplete`.
+- No backup holds accounts and sign-ins, API keys and vault values, messaging bots, Workspace folders or usage history. A backup file holds conversations: keep it as private as they are.
+- `restore` reads the whole file first, and refuses one that is not a backup, is damaged or cut short, was made by a newer format, or lacks the part. It prints who made the backup and when, one line per part, and the skipped items by name with why, then stops: it is a dry run unless `--yes`. `restore all` restores every part the file holds; a part's name restores that part of any file that holds it.
+- What is already here is kept unless `--replace`: a Project's models and settings are then replaced, keeping the API keys entered here, and an Agent's State is replaced after a snapshot. Restored conversations go to Archived chats, scheduled tasks arrive switched off, and the last lines say what is left to do: keys to enter, vault values, tasks to turn on. Ctrl-C stops after the item under way; what was restored stays, and running the restore again skips it. A failure or a stop exits 1.
+- Both take a person's sign-in: the local API token is refused with `human_required`, so sign in with [`penguin auth login`](#penguin-auth-login) first. `--server` works as everywhere; a server that runs no backup module fails with `backup_unavailable`.
 
 ## Approval modes (--approve)
 

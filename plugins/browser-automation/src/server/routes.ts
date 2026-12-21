@@ -22,7 +22,9 @@
  *                                      the token); 409 not_driven when no agent holds the tab
  *   POST   /tabs/:tab/navigate|scan|exec|click|type|wait|screenshot|cdp   the agent's actions; click,
  *                                      type and wait name their element as {selector, index?},
- *                                      {ref} (a scan's `@12`) or, for click, {x, y} (target.ts)
+ *                                      {ref} (a scan's `@12`) or, for click, {x, y} (target.ts);
+ *                                      scan reads the viewport, the whole page with {full: true},
+ *                                      or one element's subtree with {within: selector | "@12"}
  *   POST   /tabs/:tab/viewport         the page size: {width, height, scale?} fixes it, {fit: true}
  *                                      fits the panel again, {} reads it (viewport.ts); the
  *                                      user's from the panel, or an agent's
@@ -596,6 +598,8 @@ export function builtinBrowserRoutes(
     const textOnly = optBool(body, "textOnly");
     const maxChars = optInt(body, "maxChars", 500, 2_000_000);
     const instruction = optString(body, "instruction");
+    const full = optBool(body, "full");
+    const within = targetFrom({ selector: optString(body, "within") });
     const result = await browser.scan(
       bodyActor(c, body),
       c.req.param("tab"),
@@ -603,6 +607,8 @@ export function builtinBrowserRoutes(
         ...(textOnly !== undefined ? { textOnly } : {}),
         ...(maxChars !== undefined ? { maxChars } : {}),
         ...(instruction !== undefined ? { instruction } : {}),
+        ...(full !== undefined ? { full } : {}),
+        ...(within !== undefined ? { within } : {}),
       },
       sessionIdOf(body) ?? sessionIdQuery(c),
     );

@@ -141,7 +141,7 @@ describe("steers not delivered yet", () => {
   const interrupt = vi.fn((_id: string) => {});
   const recall = vi.fn((_id: string) => {});
   const WAITING = [
-    { id: "st-1", text: "Hold on,\n\nskip the tests.", images: 2, files: 1 },
+    { id: "st-1", text: "Hold on,\n\nskip the tests.", images: 2, audio: 1, files: 1 },
     { id: "st-2", text: "And summarize.", images: 0, files: 0 },
   ];
 
@@ -167,7 +167,7 @@ describe("steers not delivered yet", () => {
     expect(rows.map((r) => r.textContent)).toEqual([
       expect.stringMatching(
         new RegExp(
-          `^${S.chat.steerQueued}Hold on, skip the tests\\.${S.chat.imagesInMessage(2)} · ${S.chat.filesInMessage(1)}${S.chat.interruptQueued}`,
+          `^${S.chat.steerQueued}Hold on, skip the tests\\.${S.chat.imagesInMessage(2)} · ${S.chat.audioInMessage(1)} · ${S.chat.filesInMessage(1)}${S.chat.interruptQueued}`,
         ),
       ),
       expect.stringMatching(

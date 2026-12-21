@@ -42,14 +42,21 @@ import type {
   TraceIndexStore,
   Traces,
   OwnedSubagent,
+  UnsettledSubagent,
 } from "./trace.js";
+import { noteNamesChild, type SubagentNote } from "./subagent-notes.js";
+import { lastRoundOutcome } from "./subagent-outcome.js";
+import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { createInterface } from "node:readline";
 import {
+  abortEvent,
   attachedFileLine,
   attachedImageLine,
   formatTraceFileName,
+  imageFileReference,
   isSessionMeta,
   isSteeredBackgroundNotice,
   isTaskBegin,
@@ -61,9 +68,12 @@ import {
   parseInPlaceModelSwitch,
   parseTraceLines,
   parseUserSteeringText,
+  readImageReference,
   readTraceTolerant,
   resumeTrace,
   scratchpadDir,
+  taskEnd,
+  taskRunState,
   tracesDir,
   updatedModel,
 } from "@prismshadow/penguin-core";
@@ -71,6 +81,7 @@ import type {
   AmspRecord,
   CompactionEndPayload,
   CompactionMode,
+  TaskRunState,
   TokenModalities,
 } from "@prismshadow/penguin-core";
 import { promptLabel } from "./trace-prompt-label.js";
@@ -111,7 +122,11 @@ import { TraceIndexService, traceFilePath } from "./trace-index.js";
 import { TraceLineIndex } from "./trace-line-index.js";
 import type { TraceLineIndexEntry } from "./trace-line-index.js";
 import { fileIdentityOf } from "./history-wire.js";
-import { traceRecordImage, withImagesByReference } from "./trace-images.js";
+import {
+  traceRecordImage,
+  traceRecordImageByDigest,
+  withImagesByReference,
+} from "./trace-images.js";
 import { SubtreeFacts } from "./subtree-facts.js";
 import type { ServedForm, SubtreeFact } from "./subtree-facts.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
@@ -442,6 +457,12 @@ export class TraceService implements Traces {
   historyMaxBytes = HISTORY_RESPONSE_MAX_BYTES;
   /** What subagent subtrees add up to, across reads (subtree-facts.ts). */
   private readonly subtreeFacts = new SubtreeFacts();
+  /** When this service started: a Task a Trace opened before it belongs to no runtime of this process (see sealInterruptedTask). */
+  private readonly startedAtMs = Date.now();
+  /** Sessions sealInterruptedTask has checked in this process. */
+  private readonly sealChecked = new Set<string>();
+  /** Sessions whose children sealInterruptedTasks has checked in this process. */
+  private readonly sealedTrees = new Set<string>();
   /**
    * Test observability: every byte range the line index reads from a Trace file (a scan, or a
    * page of records). Production wiring leaves it unset.
@@ -629,6 +650,138 @@ export class TraceService implements Traces {
     }
     for (const [alias, child] of resolved) if (child) child.alias = alias;
     return ordered;
+  }
+
+  /**
+   * The direct children this Session still believes running: the parent's latest harness word
+   * on the child's handle (a run_subagent / input_subagent note, or a `[background_task_done]`
+   * notice — see subagent-notes.ts) says "running". Each comes with the handle the model holds
+   * and how the child's latest round ended by its own Trace (see subagent-outcome.ts). The host
+   * filters out children that really are running and reports the rest: their completion report
+   * lived only in the memory of a runtime that is gone.
+   */
+  async unsettledSubagents(parent: {
+    projectId: string;
+    agentId: string;
+    sessionId: string;
+    createdAt: string;
+  }): Promise<UnsettledSubagent[]> {
+    const owned = await this.ownedSubagents(parent);
+    if (owned.length === 0) return [];
+    const notes: SubagentNote[] = [];
+    for (const file of await this.locateAll(parent.projectId, parent.agentId, parent.sessionId)) {
+      notes.push(...(await this.lineIndex.ensure(file.path)).subagentNotes);
+    }
+    const out: UnsettledSubagent[] = [];
+    for (const child of owned) {
+      let last: SubagentNote | undefined;
+      for (const note of notes) if (noteNamesChild(note.handle, child)) last = note;
+      if (last?.state !== "running") continue;
+      const records = child.agentId
+        ? await this.lastRoundRecords(parent.projectId, child.agentId, child.sessionId)
+        : [];
+      out.push({
+        sessionId: child.sessionId,
+        agentId: child.agentId,
+        handle: last.handle,
+        ...lastRoundOutcome(records),
+      });
+    }
+    return out;
+  }
+
+  /** A Session's records from the file holding its latest main-layer `task_begin` to the end (all files when none has one). */
+  private async lastRoundRecords(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+  ): Promise<AmspRecord[]> {
+    const files = await this.locateAll(projectId, agentId, sessionId);
+    let records: AmspRecord[] = [];
+    for (let i = files.length - 1; i >= 0; i--) {
+      const shard = await this.readShard(files[i]!.path);
+      records = [...shard, ...records];
+      if (shard.some((r) => !r.origin?.length && isTaskBegin(r))) break;
+    }
+    return records;
+  }
+
+  /**
+   * Whether a Session runs, by its own Trace alone (amsp `taskRunState`: its last `task_begin`
+   * has no `task_end` or `abort` behind it). Reads only the line index's Task-boundary records,
+   * newest file first, back to the file holding the last `task_begin`.
+   */
+  async taskRunState(projectId: string, agentId: string, sessionId: string): Promise<TaskRunState> {
+    const files = await this.locateAll(projectId, agentId, sessionId);
+    let records: AmspRecord[] = [];
+    for (let i = files.length - 1; i >= 0; i--) {
+      const shard = (await this.lineIndex.ensure(files[i]!.path)).taskRecords.map((t) => t.record);
+      records = [...shard, ...records];
+      if (shard.some(isTaskBegin)) break;
+    }
+    return taskRunState(records);
+  }
+
+  /**
+   * Closes the Task a process exit left open in this Session's Trace: when its last Task began
+   * before this service started, no runtime of this process runs it, and nothing else ever
+   * will. The close is what a shutdown writes (`abort` with `server_shutdown`, then `task_end`),
+   * appended to the Session's newest file, so every reader of the Trace — the running state,
+   * the transcript, a recovered report — sees the Task end where it stopped. Checked once per
+   * Session per process; true when this call wrote the close.
+   */
+  async sealInterruptedTask(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+  ): Promise<boolean> {
+    if (this.sealChecked.has(sessionId)) return false;
+    this.sealChecked.add(sessionId);
+    const state = await this.taskRunState(projectId, agentId, sessionId);
+    if (!state.running || !(Date.parse(state.taskBeganAt ?? "") < this.startedAtMs)) return false;
+    const files = await this.locateAll(projectId, agentId, sessionId);
+    const last = files.at(-1);
+    if (!last) return false;
+    // A crash can leave the last line torn (no newline): the close starts on a line of its own.
+    const handle = await fs.open(last.path, "r");
+    let torn = false;
+    try {
+      const { size } = await handle.stat();
+      if (size > 0) {
+        const byte = Buffer.alloc(1);
+        await handle.read(byte, 0, 1, size - 1);
+        torn = byte[0] !== 0x0a;
+      }
+    } finally {
+      await handle.close();
+    }
+    const close = [abortEvent("server_shutdown"), taskEnd()]
+      .map((record) => JSON.stringify(record))
+      .join("\n");
+    await fs.appendFile(last.path, `${torn ? "\n" : ""}${close}\n`);
+    return true;
+  }
+
+  /**
+   * `sealInterruptedTask` for a Session and each of its direct subagent children: what a host
+   * runs before it serves or loads the Session after a restart, so the children's running
+   * state and transcripts read from Traces that say how they ended.
+   */
+  async sealInterruptedTasks(session: {
+    projectId: string;
+    agentId: string;
+    sessionId: string;
+    createdAt: string;
+  }): Promise<void> {
+    // Once per Session per process: a child spawned after this service started has no Task a
+    // process exit could have left open.
+    if (this.sealedTrees.has(session.sessionId)) return;
+    await this.sealInterruptedTask(session.projectId, session.agentId, session.sessionId);
+    for (const child of await this.ownedSubagents(session)) {
+      if (child.agentId)
+        await this.sealInterruptedTask(session.projectId, child.agentId, child.sessionId);
+    }
+    this.sealedTrees.add(session.sessionId);
   }
 
   /**
@@ -1724,7 +1877,96 @@ export class TraceService implements Traces {
     const { events } = await this.lineIndex.readRange(file.path, ordinal, 1);
     const image = events[0] !== undefined ? traceRecordImage(events[0], slot) : null;
     if (image === null) throw notFound();
-    return image;
+    if (!("file" in image)) return image;
+    return this.readReference(projectId, agentId, sessionId, image.file, notFound);
+  }
+
+  async readScratchpadImage(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    name: string,
+  ): Promise<{ mime: string; bytes: Buffer }> {
+    const notFound = () =>
+      new HttpError(404, "trace_image_not_found", "This Session holds no such image.");
+    // Only a bare file name names a scratchpad file; anything else names nothing.
+    let reference: string;
+    try {
+      reference = imageFileReference(name);
+    } catch {
+      throw notFound();
+    }
+    return this.readReference(projectId, agentId, sessionId, reference, notFound);
+  }
+
+  /**
+   * A `penguin-file:` reference read from this Session's own scratchpad, contained there (a
+   * reference that resolves anywhere else, a symlink out included, is the same 404), and only
+   * when its bytes are a raster image the route serves.
+   */
+  private async readReference(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    reference: string,
+    notFound: () => HttpError,
+  ): Promise<{ mime: string; bytes: Buffer }> {
+    const scratchpad = path.join(scratchpadDir(this.root, projectId, agentId), sessionId);
+    const read = await readImageReference(scratchpad, reference);
+    if (read === null) throw notFound();
+    return read;
+  }
+
+  /**
+   * The image a link on `sessionId`'s live stream names, once the channel has let its bytes go
+   * (the session library's stream-images.ts): the record of `hint.sessionId` — the stream's own
+   * Session, or a subagent's of the same Project — stamped `hint.timestamp` whose `image_url`, or
+   * one of whose tool output's `images`, is the data URL with `digest`. Files are read newest first,
+   * line by line as text, and only a line that carries the timestamp is parsed. Null when no record
+   * holds it — a model without vision keeps an input image in the scratchpad instead.
+   */
+  async findStreamImage(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    hint: { sessionId: string; timestamp: string },
+    digest: string,
+  ): Promise<{ mime: string; bytes: Buffer } | null> {
+    const { timestamp } = hint;
+    // A subagent's record: its Trace is found by the Project's own index, never outside it.
+    const owner =
+      hint.sessionId === sessionId
+        ? agentId
+        : await this.resolveChildAgent(projectId, hint.sessionId, { projectScanned: false });
+    if (owner === null) return null;
+    const files = await this.locateAll(projectId, owner, hint.sessionId);
+    // The timestamp as a line spells it: a JSON string.
+    const needle = JSON.stringify(timestamp);
+    for (const file of [...files].sort((a, b) => b.index - a.index)) {
+      const lines = createInterface({
+        input: createReadStream(file.path, { encoding: "utf8" }),
+        crlfDelay: Infinity,
+      });
+      try {
+        for await (const line of lines) {
+          if (!line.includes(needle)) continue;
+          let record: AmspRecord;
+          try {
+            record = JSON.parse(line) as AmspRecord;
+          } catch {
+            continue; // A torn or malformed line is no record (readTraceTolerant's rule).
+          }
+          if (record.timestamp !== timestamp) continue;
+          const image = traceRecordImageByDigest(record, digest);
+          if (image !== null) return image;
+        }
+      } catch {
+        // Gone mid-walk: an older file may still hold it.
+      } finally {
+        lines.close();
+      }
+    }
+    return null;
   }
 
   /**

@@ -81,6 +81,7 @@ import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import { A2uiStreamFilter } from "./a2ui-stream.js";
 import { renderFileToolApprovalPayload, renderPartialToolCall } from "./tool-render.js";
 import { ToolOutputCollapser, collapseLines } from "./output-collapse.js";
+import { ImagePlaceholders } from "./image-placeholders.js";
 import type { SessionRenderer } from "./transcript/port.js";
 import {
   CompactionSpanTracker,
@@ -218,6 +219,8 @@ export function renderHistory(
   // events and the generated opening, before the first real input. Read boundaries even
   // before --tail's display cutoff, so a tail beginning inside a span inherits its state.
   const compactions = new CompactionSpanTracker();
+  // Per conversation (the parent's, each subagent's): an image its user text names by a line.
+  const placeholders = new Map<string, ImagePlaceholders>();
   for (const [index, msg] of messages.entries()) {
     const origin = originKey(msg.origin);
     if (msg.type === "session_meta") {
@@ -236,6 +239,9 @@ export function renderHistory(
       continue;
     }
     if (!isModelMessage(msg) || compactions.isActive(msg.origin)) continue;
+    let images = placeholders.get(origin);
+    if (images === undefined) placeholders.set(origin, (images = new ImagePlaceholders()));
+    const unnamedImage = images.next(msg);
     const opening = compactions.consumeOpening(msg.origin);
     if (index < first) continue;
     const p = msg.payload as {
@@ -276,7 +282,8 @@ export function renderHistory(
         }
         break;
       case "image_url":
-        out.write(`\n> ${dim("[image]", c)}\n`);
+        // An image its text names by an `[attached image: …]` line is shown by that line.
+        if (unnamedImage) out.write(`\n> ${dim("[image]", c)}\n`);
         break;
       case "thinking":
         out.write(`${dim(p.thinking ?? "", c)}\n`);
@@ -363,6 +370,8 @@ export class StreamRenderer implements SessionRenderer {
   private readonly hideInput?: () => (() => void) | undefined;
   /** The message this screen just sent, whose echoed input is not printed again (expectInput). */
   private expectedInput: string | null = null;
+  /** The parent conversation's images its user text already names (see image-placeholders.ts). */
+  private readonly imagePlaceholders = new ImagePlaceholders();
   /** Per-stream collapse state (keyed by tool_call_id), created lazily on the first output delta; settled and dropped at the stream's stop (endTask settles leftovers of aborted streams). */
   private readonly toolOutCollapsers = new Map<string, ToolOutputCollapser>();
 
@@ -757,6 +766,7 @@ export class StreamRenderer implements SessionRenderer {
     }
     if (isModelMessage(msg)) {
       const payload = msg.payload;
+      const unnamedImage = this.imagePlaceholders.next(msg);
       switch (payload.type) {
         case "partial_text":
           this.handlePartialText(payload as PartialTextPayload);
@@ -811,7 +821,8 @@ export class StreamRenderer implements SessionRenderer {
           return;
         }
         case "image_url":
-          if (this.echoInput && (payload as { role?: string }).role === "user") {
+          // An image its text names by an `[attached image: …]` line is shown by that line.
+          if (this.echoInput && unnamedImage) {
             this.finishLine();
             this.out.write(`\n> ${dim("[image]", this.c)}\n`);
             this.lastLineKey = null;

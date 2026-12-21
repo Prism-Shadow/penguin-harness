@@ -39,6 +39,7 @@ export {
   PluginTag,
   pluginTags,
   rowBuiltin,
+  rowColorIcon,
   rowIcon,
   rowInstalledOnServer,
   rowShortDescription,

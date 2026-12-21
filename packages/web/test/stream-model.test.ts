@@ -3667,6 +3667,38 @@ describe("overlap dedup (contract §7.2)", () => {
     const page = buildDedupIndex([pageImage, pageShot]);
     expect(isDuplicate(page, userImage)).toBe(true);
     expect(isDuplicate(page, shot)).toBe(true);
+    // A user image the Session recorded as a scratchpad reference is the same record too.
+    const recorded = at(
+      imageUrlMessage("penguin-file:upload-0a1b2c3d.png"),
+      "2026-07-05T00:00:00.000Z",
+    );
+    expect(isDuplicate(page, recorded)).toBe(true);
+  });
+
+  it("an image the stream carries by link matches the history's copy of the same record, inline or by reference", () => {
+    const bytes = "data:image/png;base64,iVBORw0KGgo=";
+    const link = `/api/sessions/s1/stream-image/${"ab".repeat(32)}`;
+    const sent = at(imageUrlMessage(bytes), "2026-07-05T00:00:00.000Z");
+    const shot = at(
+      toolCallOutput({ output: "a shot", toolCallId: "c1", images: [bytes], status: "completed" }),
+      "2026-07-05T00:00:04.000Z",
+    );
+    // The stream's copies: the same records, each image written as its link.
+    const streamed = { ...sent, payload: { ...sent.payload, image_url: link } };
+    const streamedShot = { ...shot, payload: { ...shot.payload, images: [link] } };
+    const pageRef = {
+      ...sent,
+      payload: { ...sent.payload, image_url: "/api/sessions/s1/trace-image?file=1&ordinal=4" },
+      tracePosition: { fileIndex: 1, ordinal: 4 },
+    };
+
+    expect(isDuplicate(buildDedupIndex([sent, shot]), streamed)).toBe(true);
+    expect(isDuplicate(buildDedupIndex([sent, shot]), streamedShot)).toBe(true);
+    expect(isDuplicate(buildDedupIndex([pageRef]), streamed)).toBe(true);
+    // The same picture sent again later is still a new message.
+    expect(
+      isDuplicate(buildDedupIndex([sent]), { ...streamed, timestamp: "2026-07-05T00:01:00.000Z" }),
+    ).toBe(false);
   });
 
   it("an image the history does not hold is never taken for one it does", () => {

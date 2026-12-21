@@ -21,6 +21,7 @@
  *   GET    /:id/app-center/icon    the image its App Center declaration names, re-checked and
  *                                  served as icons are (the http icon-response module); 404
  *                                  `icon_not_found` when it names none that reads clean
+ *   GET    /:id/app-center/color-icon  the same for its declaration's colour icon
  *   DELETE /:id                    remove the folder and its state; its history is no longer listed
  *   GET    /:id/ui/*               a file of the workbench's `ui/` (the pages its tabs name), or
  *                                  the `.js` a TSX page compiled to (see compile-ui.ts)
@@ -63,7 +64,6 @@ import type {
 } from "./api-types.js";
 import type { AppCenterUnavailable, WorkbenchRequest, WorkbenchResponse } from "./workbench.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
-import type { Paths } from "@prismshadow/penguin-library-http/host-ports";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
@@ -92,7 +92,8 @@ import {
   workbenchArchiveName,
   writeWorkbenchSource,
 } from "./archive.js";
-import { migrateWorkbenches } from "./migrate.js";
+import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
+import type { AgentStateEngines } from "./engines.js";
 import { withUiRuntime } from "./page-html.js";
 import { etagMatches, isPageSdkName, PAGE_SDK_CONTENT_TYPE, pageSdkFile } from "./page-sdk.js";
 import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
@@ -112,6 +113,7 @@ const MIME: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".gif": "image/gif",
   ".webp": "image/webp",
+  ".mp3": "audio/mpeg",
   ".ico": "image/x-icon",
   ".txt": "text/plain; charset=utf-8",
   ".map": "application/json; charset=utf-8",
@@ -291,6 +293,8 @@ export interface WorkbenchRouteDeps {
   /** The archive routes write and read the folders themselves, under this data root. */
   root: string;
   agentConfig: Pick<AgentConfig, "requireExists">;
+  /** Which engine records Agent State versions, once an older layout has moved into it. */
+  engines: Pick<AgentStateEngines, "current">;
 }
 
 /**
@@ -503,27 +507,19 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
    * The folders these routes touch, once an older layout has been converted: a write that came
    * first would take the place the conversion publishes into, and stop it.
    */
-  const folders = async (projectId: string, agentId: string): Promise<string> => {
-    await migrateWorkbenches(agentDir(deps.root, projectId, agentId));
-    return workbenchesDir(deps.root, projectId, agentId);
+  const folders = async (
+    projectId: string,
+    agentId: string,
+  ): Promise<{ base: string; pending: string[] }> => {
+    const pending = await migrateWorkbenches(agentDir(deps.root, projectId, agentId), () =>
+      deps.engines.current(),
+    );
+    return { base: workbenchesDir(deps.root, projectId, agentId), pending };
   };
 
-  /**
-   * Imports into one Agent run one at a time: which folder an id lands in, whether it is taken
-   * and what is written there are decided together, or two uploads of one id would both find it
-   * free and write into each other.
-   */
-  const importing = new Map<string, Promise<unknown>>();
-  const oneAtATime = <T>(key: string, run: () => Promise<T>): Promise<T> => {
-    const next = (importing.get(key) ?? Promise.resolve()).catch(() => undefined).then(run);
-    importing.set(key, next);
-    void next
-      .finally(() => {
-        if (importing.get(key) === next) importing.delete(key);
-      })
-      .catch(() => undefined);
-    return next;
-  };
+  /** Serializes uploads, rollbacks, deletes, and Agent archive overwrites per Agent directory. */
+  const oneAtATime = <T>(projectId: string, agentId: string, run: () => Promise<T>): Promise<T> =>
+    serializeAgentWorkbenches(agentDir(deps.root, projectId, agentId), run);
 
   // Import one workbench from an uploaded zip (member-level, like the Skills archive route). Its
   // source is written and loaded at once, so the answer carries what the load came to.
@@ -539,8 +535,15 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
       throw badRequest("The zip archive exceeds the 14MB limit.");
     }
     const parsed = parseWorkbenchArchive(archive);
-    const workbench = await oneAtATime(`${projectId}/${agentId}`, async () => {
-      const base = await folders(projectId, agentId);
+    const workbench = await oneAtATime(projectId, agentId, async () => {
+      const { base, pending } = await folders(projectId, agentId);
+      if (pending.some((p) => p.toLowerCase() === parsed.id.toLowerCase())) {
+        throw new HttpError(
+          503,
+          "workbench_migration_pending",
+          `Workbench ${parsed.id} is awaiting migration; please retry shortly.`,
+        );
+      }
       // An id that differs from a folder's only in letter case is that folder.
       const id = await folderNameFor(base, parsed.id);
       const dir = path.join(base, id);
@@ -550,8 +553,9 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
           workbenchId: id,
         });
       }
-      await writeWorkbenchSource(dir, parsed.files);
-      return deps.workbenches.reloadIfEnabled(projectId, agentId, id, by(c)).catch(notFound);
+      return deps.workbenches
+        .replaceSource(projectId, agentId, id, () => writeWorkbenchSource(dir, parsed.files), by(c))
+        .catch(notFound);
     });
     return c.json({ workbench } satisfies WorkbenchArchiveInstallResponse, 201);
   });
@@ -561,9 +565,18 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
   app.get("/:id/archive", async (c) => {
     const { projectId, agentId } = scope(c);
     const id = c.req.param("id");
-    const folder = isWorkbenchId(id)
-      ? await readFolder(path.join(await folders(projectId, agentId), id), id)
-      : null;
+    let folder = null;
+    if (isWorkbenchId(id)) {
+      const { base, pending } = await folders(projectId, agentId);
+      if (pending.some((p) => p.toLowerCase() === id.toLowerCase())) {
+        throw new HttpError(
+          503,
+          "workbench_migration_pending",
+          `Workbench ${id} is awaiting migration; retry once the Git engine is ready.`,
+        );
+      }
+      folder = await readFolder(path.join(base, id), id);
+    }
     if (folder === null) throw new HttpError(404, "not_found", `No such workbench: ${id}`);
     const zip = zipSync(await collectWorkbenchArchive(folder));
     return new Response(new Uint8Array(zip), {
@@ -592,12 +605,19 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
 
   app.post("/:id/rollback", async (c) => {
     const { projectId, agentId } = scope(c);
-    const body = (await c.req.json().catch(() => ({}))) as { revision?: unknown };
+    const raw = await c.req.json().catch(() => null);
+    const body = raw !== null && typeof raw === "object" ? (raw as { revision?: unknown }) : {};
     if (typeof body.revision !== "string")
       throw new HttpError(400, "bad_request", "revision is required");
-    const workbench = await deps.workbenches
-      .rollback(projectId, agentId, c.req.param("id"), body.revision, by(c))
-      .catch(notFound);
+    const workbench = await oneAtATime(projectId, agentId, () =>
+      deps.workbenches.rollback(
+        projectId,
+        agentId,
+        c.req.param("id"),
+        body.revision as string,
+        by(c),
+      ),
+    ).catch(notFound);
     return c.json({ workbench });
   });
 
@@ -631,10 +651,18 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const icon = await deps.workbenches.appCenterIcon(projectId, agentId, c.req.param("id"));
     return iconResponse(icon ?? undefined);
   });
+  app.get("/:id/app-center/color-icon", async (c) => {
+    const { projectId, agentId } = scope(c);
+    const id = c.req.param("id");
+    const icon = await deps.workbenches.appCenterColorIcon(projectId, agentId, id);
+    return iconResponse(icon ?? undefined);
+  });
 
   app.delete("/:id", async (c) => {
     const { projectId, agentId } = scope(c);
-    await deps.workbenches.remove(projectId, agentId, c.req.param("id"), by(c)).catch(notFound);
+    await oneAtATime(projectId, agentId, () =>
+      deps.workbenches.remove(projectId, agentId, c.req.param("id"), by(c)),
+    ).catch(notFound);
     return c.body(null, 204);
   });
 

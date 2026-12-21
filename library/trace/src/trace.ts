@@ -17,7 +17,7 @@ export type {
   SessionContextParts,
   TracePosition,
 } from "@prismshadow/penguin-library-session/contract";
-import type { CompactionMode } from "@prismshadow/amsp";
+import type { CompactionMode, TaskRunState } from "@prismshadow/amsp";
 import type { ElidedBody } from "@prismshadow/penguin-core/interfaces";
 
 import { Interface } from "@prismshadow/penguin-core/kernel";
@@ -27,6 +27,7 @@ import type { ErrorDetails } from "@prismshadow/penguin-library-http/errors";
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
+import type { SubagentRoundOutcome } from "./subagent-outcome.js";
 import type {
   AbortPayload,
   ApprovalDecisionPayload,
@@ -453,11 +454,12 @@ export interface MessagesResponse {
   /**
    * On windowed requests, images are served by reference: in every record that carries a
    * `tracePosition`, an inline PNG / JPEG / GIF / WebP `data:` URL — a user `image_url`, or
-   * an entry of a tool output's `images` — is replaced by
+   * an entry of a tool output's `images` — and a user `image_url`'s scratchpad reference
+   * (`penguin-file:<name>`) are replaced by
    * `/api/sessions/<sessionId>/trace-image?file=<fileIndex>&ordinal=<ordinal>[&i=<k>]`
    * (`i` = the index into `images`), an immutable, access-checked image response. Expanded
    * subagent messages, held inputs not yet in the Trace, other image types and the
-   * parameterless full read keep their data URLs.
+   * parameterless full read keep their values as recorded.
    */
   messages: HistoryMessage[];
   /**
@@ -992,6 +994,14 @@ export interface OwnedSubagent {
   title: string | null;
 }
 
+/** A direct child its parent still believes running (see TraceService.unsettledSubagents). */
+export interface UnsettledSubagent extends SubagentRoundOutcome {
+  sessionId: string;
+  agentId: string | null;
+  /** The handle the parent's latest note names: what the model holds as `subagent_id`. */
+  handle: string;
+}
+
 /** Traces: the mechanism TraceService implements. */
 @Interface()
 export abstract class Traces {
@@ -1002,6 +1012,25 @@ export abstract class Traces {
     sessionId: string;
     createdAt: string;
   }): Promise<OwnedSubagent[]>;
+  abstract unsettledSubagents(parent: {
+    projectId: string;
+    agentId: string;
+    sessionId: string;
+    createdAt: string;
+  }): Promise<UnsettledSubagent[]>;
+  /** Whether a Session runs, by its own Trace (amsp `taskRunState`). */
+  abstract taskRunState(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+  ): Promise<TaskRunState>;
+  /** Closes, once per process, the Task a process exit left open in a Session's Trace and its direct children's. */
+  abstract sealInterruptedTasks(session: {
+    projectId: string;
+    agentId: string;
+    sessionId: string;
+    createdAt: string;
+  }): Promise<void>;
   abstract subagentChildren(
     projectId: string,
     agentId: string,
@@ -1068,6 +1097,20 @@ export abstract class Traces {
     ordinal: number,
     slot: number | undefined,
   ): Promise<{ mime: string; bytes: Buffer }>;
+  /** A user image the Session recorded by reference, by its scratchpad file name (`trace-image?name=`). */
+  abstract readScratchpadImage(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    name: string,
+  ): Promise<{ mime: string; bytes: Buffer }>;
+  abstract findStreamImage(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    hint: { sessionId: string; timestamp: string },
+    digest: string,
+  ): Promise<{ mime: string; bytes: Buffer } | null>;
   abstract analyze(
     projectId: string,
     agentId: string,

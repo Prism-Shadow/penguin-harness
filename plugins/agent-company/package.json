@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/agent-company",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "description": "Run a Project's agents as a company: an organization set up one question at a time, the protocol every desk and ticket session follows, the CEO, HR and finance playbooks, a research loop with adversarial review, and digital twins that relay between real people.",
   "keywords": [
     "penguin-plugin",

@@ -45,24 +45,26 @@ export const zh = {
     /** The toolbar's button to the homepage, beside reload; shown only while one is set. */
     home: "主页",
     /**
-     * The driving bar (and the Chrome view's mark) while an agent's command runs; `action` is one of `actions`.
+     * The operation bar (and the Chrome view's mark) while an agent's command runs; `action` is one of `actions`.
      * Every bar line calls the agent "Agent", by name, as its hand-back button does. The bar is one line
-     * (driving-bar.tsx), so each line with its button fits whole in the dock of a 1024 px window, in both
-     * languages; longer copy is cut with an ellipsis there.
+     * (driving-bar.tsx), so each line with its button and close cross fits whole in the dock of a 1024 px
+     * window, in both languages; longer copy is cut with an ellipsis there.
      */
     agentBusy: (action: string): string => `Agent 正在${action}`,
-    /** The driving bar between the agent's commands, and a busy tab's tooltip in the strip after its title. */
+    /** The operation bar between the agent's commands, and a busy tab's tooltip in the strip after its title. */
     agentBusyTab: "Agent 正在使用此标签页",
-    /** Taking the page from the agent while its turn blocks the user's input (the driving bar's and the Chrome card's button), and the card's tooltip. */
+    /** Taking the page from the agent while its turn blocks the user's input (the operation bar's and the Chrome card's button), and the card's tooltip. */
     takeControl: "接管",
     takeControlHint: "暂停 Agent 的浏览器操作，由你来操作页面",
     /** Who the cursor drawn over the page belongs to, before what it is doing (`actions`). */
     cursorName: "Agent",
-    /** Handing the page back once the user holds it (the driving bar's and the Chrome card's button), and the card's tooltip. */
+    /** Handing the page back once the user holds it (the operation bar's and the Chrome card's button), and the card's tooltip. */
     handBack: "交还给 Agent",
     handBackHint: "让 Agent 继续操作浏览器",
-    /** The driving bar's and the Chrome card's line while the user holds the tab. */
+    /** The operation bar's and the Chrome card's line while the user holds the tab. */
     userHoldsTab: "由你操作，Agent 正在等待",
+    /** The operation bar's close cross: it hides the bar for this turn, the page stays as locked as it was. */
+    hideBar: "隐藏提示条",
     controlFailed: (reason: string): string => `无法切换操作权：${reason}`,
     actions: {
       navigate: "打开网页",
@@ -433,7 +435,8 @@ export const en: BrowserStrings = {
     cursorName: "Agent",
     handBack: "Hand back to Agent",
     handBackHint: "Let Agent carry on in the browser",
-    userHoldsTab: "Agent is waiting for you",
+    userHoldsTab: "Agent is waiting",
+    hideBar: "Hide this bar",
     controlFailed: (reason: string): string => `Could not switch control: ${reason}`,
     actions: {
       navigate: "opening a page",

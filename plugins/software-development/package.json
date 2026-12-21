@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/software-development",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "description": "Software development end to end: engineering practice for real tasks, plus a design workflow for web pages and app UIs.",
   "keywords": [
     "penguin-plugin",

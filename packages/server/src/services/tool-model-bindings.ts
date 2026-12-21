@@ -101,14 +101,18 @@ export class ToolModelBindingsProvider {
       );
     };
     this.toolModelBindings = toolModelBindingsOver(this.projectConfig, declared);
+    const changed = (projectId: string) => {
+      this.projectEvents.notifyProjectUsers(projectId, {
+        type: "tool_bindings_changed",
+        projectId,
+      });
+    };
+    this.projectConfig.setConnectToolBindings({ declared, changed });
     this.routes = toolModelBindingRoutes({
       bindings: this.toolModelBindings,
       access: this.access,
       changed: (projectId) => {
-        this.projectEvents.notifyProjectUsers(projectId, {
-          type: "tool_bindings_changed",
-          projectId,
-        });
+        changed(projectId);
         // The machines this Project uses run its tools against their own copy of the table.
         void this.machines.syncConfigEverywhere(projectId);
       },

@@ -31,7 +31,7 @@
  *
  * BACKWARD COMPATIBILITY. Kept until 1.0. Whoever prepares 1.0 removes this file, its call in the
  * server's Startup (platform.ts), the THINKING_LEVEL_MIGRATION line in ProjectServiceProvider and
- * test/thinking-level-migration.test.ts; see changelog/unreleased/2026-12-14-backward-compatibility.md.
+ * test/thinking-level-migration.test.ts; see changelog/0.2.23/2026-12-14-backward-compatibility.md.
  */
 import fs from "node:fs/promises";
 import { parseDocument } from "yaml";

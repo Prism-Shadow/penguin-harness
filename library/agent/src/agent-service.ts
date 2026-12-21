@@ -48,6 +48,7 @@ import {
   pluginContentVersion,
   listInstalledWorkbenches,
   workbenchesDir,
+  isMergedWorktreeScope,
 } from "@prismshadow/penguin-core";
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import { isNewSemanticId, NEW_ID_RULE, SEMANTIC_ID_RULE } from "./ids.js";
@@ -343,7 +344,7 @@ export class AgentService implements AgentLifecycle {
    * migration), so what is counted, listed or installed here is what the Agent has, and an
    * install cannot take an id ahead of the move: the old folder would then be left where it is.
    */
-  private migrateWorkbenches(projectId: string, agentId: string): Promise<void> {
+  private migrateWorkbenches(projectId: string, agentId: string): Promise<string[]> {
     return this.workbenches.migrate(agentDir(this.root, projectId, agentId));
   }
 
@@ -578,10 +579,19 @@ export class AgentService implements AgentLifecycle {
    */
   async updatePlugin(projectId: string, agentId: string, pluginName: string): Promise<void> {
     const plugins = this.library.resolve([pluginName]);
-    await this.migrateWorkbenches(projectId, agentId);
-    for (const plugin of plugins) {
-      await this.pluginInstaller.installBare(this.root, projectId, agentId, plugin);
-    }
+    await this.workbenches.serialize(agentDir(this.root, projectId, agentId), async () => {
+      const pending = await this.migrateWorkbenches(projectId, agentId);
+      if (pending.length > 0) {
+        throw new HttpError(
+          503,
+          "workbench_migration_pending",
+          `Workbenches awaiting migration before plugin update: ${pending.join(", ")}`,
+        );
+      }
+      for (const plugin of plugins) {
+        await this.pluginInstaller.installBare(this.root, projectId, agentId, plugin);
+      }
+    });
   }
 
   /** Number of memory topic files: regular `*.md` files (minus each scope's MEMORY.md index) summed over the scope directories under memory/ (0 if the directory doesn't exist). */
@@ -597,6 +607,8 @@ export class AgentService implements AgentLifecycle {
       scopes
         .filter((d) => d.isDirectory())
         .map(async (d) => {
+          // A worktree scope merged into its main checkout's would count its memories twice.
+          if (await isMergedWorktreeScope(path.join(base, d.name))) return 0;
           try {
             const files = await fs.readdir(path.join(base, d.name), { withFileTypes: true });
             return files.filter((f) => f.isFile() && isTopicFileName(f.name)).length;
