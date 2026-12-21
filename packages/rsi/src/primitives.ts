@@ -238,6 +238,12 @@ function completeOverride(override: GateOverride | null | undefined): override i
   );
 }
 
+/** The version a record's agent_state_version names, or null when it names none. */
+function recordVersion(agentStateVersion: string): number | null {
+  const match = /^v(\d+)$/.exec(agentStateVersion);
+  return match ? Number(match[1]) : null;
+}
+
 /**
  * The deterministic gate (PRFC-0028's checklist, reduced to what a direct rollout has):
  * complete matrices, one published benchmark on both sides, symmetric runs_per_case >= 2,
@@ -248,9 +254,15 @@ function completeOverride(override: GateOverride | null | undefined): override i
 export async function update(options: UpdateOptions): Promise<UpdateResult> {
   const { tree, benchmark, baseline, challenger } = options;
   const policy = options.gate_policy ?? "score_strict";
-  const challengerVersion = Number(challenger.agent_state_version.slice(1));
+  const challengerVersion = recordVersion(challenger.agent_state_version);
+  if (challengerVersion === null || !tree.has(challengerVersion)) {
+    return { approved: false, proof: null, regressions: [], reasons: ["unknown_version"] };
+  }
+  if (tree.get(challengerVersion).status === "rejected") {
+    return { approved: false, proof: null, regressions: [], reasons: ["version_rejected"] };
+  }
   const refuse = (reasons: string[], regressions: Regression[] = []): UpdateResult => {
-    if (tree.has(challengerVersion) && tree.get(challengerVersion).status !== "rejected") {
+    if (tree.get(challengerVersion).status !== "rejected") {
       tree.reject(challengerVersion, reasons.join("; "));
     }
     return { approved: false, proof: null, regressions, reasons };
@@ -311,6 +323,11 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
   let decision: VerificationProof["gate_decision"];
   if (options.override) {
     if (!completeOverride(options.override)) return refuse(["override_incomplete"], regressions);
+    // An override speaks for the regressions it acknowledges; unlisted ones are not waived.
+    const acknowledged = new Set(options.override.acknowledged_regressions);
+    if (regressions.some((r) => !acknowledged.has(r.case_id))) {
+      return refuse(["override_unacknowledged"], regressions);
+    }
     decision = "override_by_user";
   } else if (policy === "score_strict") {
     if (delta.score <= 0) reasons.push("score_did_not_improve");

@@ -6,6 +6,10 @@
  *   the proof integrity hash.
  * - Given the frozen synthetic OPRO trajectory, When the search replays from the vectors'
  *   own benchmark, script and seed, Then the report and the tree match the freeze exactly.
+ * - Given the summation-parity recipe, When evaluate aggregates 10 identical runs, Then the
+ *   full record equals the freeze (left-to-right floats, not compensated sums).
+ * - Given the behavior recipes, When each gate/tree/seed scenario replays, Then reasons,
+ *   failure codes, tie-breaks and draws equal the freeze.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -14,13 +18,21 @@ import {
   ExperienceBank,
   canonicalize,
   domainHash,
+  evaluate,
   evaluationId,
   mulberry32,
   oproSearch,
   proofSha256,
   sha256Hex,
+  update,
 } from "../src/index.js";
-import type { Benchmark, MutationPort, Runtime } from "../src/index.js";
+import type {
+  Benchmark,
+  Candidate,
+  EvaluationRecord,
+  MutationPort,
+  Runtime,
+} from "../src/index.js";
 
 interface Vectors {
   benchmark: Benchmark;
@@ -44,6 +56,60 @@ interface Vectors {
     runtime: Runtime;
     expected_report: unknown;
     expected_tree: unknown;
+  };
+  summation_parity: {
+    benchmark: Benchmark;
+    candidate: Candidate;
+    runs_per_case: number;
+    rollout_result: {
+      output: string;
+      cost_usd: number;
+      duration_ms: number;
+      tokens: { input: number; output: number };
+    };
+    judge_score: number;
+    expected_record: EvaluationRecord;
+  };
+  behavior: {
+    note: string;
+    override_base: { approved_by: string; approved_at: string; reason: string };
+    unknown_version: {
+      challenger_agent_state_version: string;
+      expected_reasons: string[];
+      expected_approved: boolean;
+    };
+    malformed_version: {
+      challenger_agent_state_version: string;
+      expected_reasons: string[];
+      expected_approved: boolean;
+    };
+    rejected_version: { expected_reasons: string[]; expected_approved: boolean };
+    override_empty_ack: {
+      acknowledged_regressions: string[];
+      expected_reasons: string[];
+      expected_approved: boolean;
+      expected_regression_count: number;
+    };
+    override_partial_ack: {
+      acknowledged_regressions: string[];
+      expected_reasons: string[];
+      expected_approved: boolean;
+      expected_regression_count: number;
+    };
+    override_full_ack: {
+      acknowledged_regressions: string[];
+      expected_approved: boolean;
+      expected_gate_decision: string;
+    };
+    runs_bool: { runs_per_case: boolean; expected_failure_code: string };
+    runs_fraction: { runs_per_case: number; expected_failure_code: string };
+    runs_float_integer: {
+      runs_per_case: number;
+      expected_runs_per_case: number;
+      expected_evaluation_id: string;
+    };
+    best_tie_shuffled: { expected_best_version: number };
+    rng_fractional_seed: { seed: number; values: number[] };
   };
 }
 
@@ -109,5 +175,188 @@ describe("frozen OPRO trajectory", () => {
     });
     expect(report).toEqual(t.expected_report);
     expect(tree.toJSON()).toEqual(t.expected_tree);
+  });
+});
+
+function syntheticPorts() {
+  return {
+    rollout: {
+      async run(input: { files: Record<string, string> }) {
+        const output = input.files["AGENTS.md"] ?? "";
+        return {
+          output,
+          cost_usd: 0.001 * output.length,
+          duration_ms: 10,
+          tokens: { input: 100, output: 20 },
+        };
+      },
+    },
+    evaluator: {
+      async judge(input: { case_id: string; output: string }) {
+        const good = input.case_id === "CASE-001" ? "RSI-GOOD-A" : "RSI-GOOD-B";
+        return {
+          score: input.output.includes(good) ? 100 : input.output.includes("RSI-OK") ? 50 : 0,
+        };
+      },
+    },
+  };
+}
+
+async function evalRoot(tree: CandidateTree): Promise<EvaluationRecord> {
+  return evaluate({
+    benchmark: vectors.benchmark,
+    candidate: tree.get(1),
+    ...syntheticPorts(),
+    runs_per_case: 2,
+  });
+}
+
+async function evalContent(tree: CandidateTree, content: string): Promise<EvaluationRecord> {
+  const candidate = tree.commit(tree.current().version, { "AGENTS.md": content });
+  const record = await evaluate({
+    benchmark: vectors.benchmark,
+    candidate,
+    ...syntheticPorts(),
+    runs_per_case: 2,
+  });
+  tree.attachEvaluation(record);
+  return record;
+}
+
+describe("frozen summation parity", () => {
+  it("aggregates 10 identical runs with left-to-right floats, not compensated sums", async () => {
+    const s = vectors.summation_parity;
+    const record = await evaluate({
+      benchmark: s.benchmark,
+      candidate: s.candidate,
+      rollout: {
+        async run() {
+          return { ...s.rollout_result, tokens: { ...s.rollout_result.tokens } };
+        },
+      },
+      evaluator: {
+        async judge() {
+          return { score: s.judge_score };
+        },
+      },
+      runs_per_case: s.runs_per_case,
+    });
+    expect(record).toEqual(s.expected_record);
+  });
+});
+
+describe("frozen gate behavior", () => {
+  const b = vectors.behavior;
+  const runtime = vectors.opro_trajectory.runtime;
+
+  it("refuses an unknown or malformed challenger version without touching the tree", async () => {
+    for (const scenario of [b.unknown_version, b.malformed_version]) {
+      const tree = new CandidateTree({ "AGENTS.md": "" });
+      const base = await evalRoot(tree);
+      const result = await update({
+        tree,
+        benchmark: vectors.benchmark,
+        baseline: base,
+        challenger: { ...base, agent_state_version: scenario.challenger_agent_state_version },
+        runtime,
+      });
+      expect(result.reasons).toEqual(scenario.expected_reasons);
+      expect(result.approved).toBe(scenario.expected_approved);
+      expect(tree.get(1).status).toBe("committed");
+    }
+  });
+
+  it("refuses a rejected challenger version with a structured reason", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "" });
+    const base = await evalRoot(tree);
+    const challenger = await evalContent(tree, "RSI-GOOD-A RSI-GOOD-B");
+    tree.reject(2, "test");
+    const result = await update({
+      tree,
+      benchmark: vectors.benchmark,
+      baseline: base,
+      challenger,
+      runtime,
+    });
+    expect(result.reasons).toEqual(b.rejected_version.expected_reasons);
+    expect(result.approved).toBe(b.rejected_version.expected_approved);
+  });
+
+  it("requires an override to acknowledge every regression it waives", async () => {
+    for (const scenario of [b.override_empty_ack, b.override_partial_ack]) {
+      const tree = new CandidateTree({ "AGENTS.md": "" });
+      const base = await evalContent(tree, "RSI-OK");
+      const challenger = await evalContent(tree, "");
+      const result = await update({
+        tree,
+        benchmark: vectors.benchmark,
+        baseline: base,
+        challenger,
+        runtime,
+        override: {
+          ...b.override_base,
+          acknowledged_regressions: scenario.acknowledged_regressions,
+        },
+      });
+      expect(result.reasons).toEqual(scenario.expected_reasons);
+      expect(result.approved).toBe(scenario.expected_approved);
+      expect(result.regressions).toHaveLength(scenario.expected_regression_count);
+    }
+    const tree = new CandidateTree({ "AGENTS.md": "" });
+    const base = await evalContent(tree, "RSI-OK");
+    const challenger = await evalContent(tree, "");
+    const full = await update({
+      tree,
+      benchmark: vectors.benchmark,
+      baseline: base,
+      challenger,
+      runtime,
+      override: {
+        ...b.override_base,
+        acknowledged_regressions: b.override_full_ack.acknowledged_regressions,
+      },
+    });
+    expect(full.approved).toBe(b.override_full_ack.expected_approved);
+    expect(full.proof?.gate_decision).toBe(b.override_full_ack.expected_gate_decision);
+  });
+
+  it("rejects boolean and fractional runs but accepts an integer-valued float", async () => {
+    for (const scenario of [b.runs_bool, b.runs_fraction]) {
+      const tree = new CandidateTree({ "AGENTS.md": "" });
+      const record = await evaluate({
+        benchmark: vectors.benchmark,
+        candidate: tree.get(1),
+        ...syntheticPorts(),
+        runs_per_case: scenario.runs_per_case as number,
+      });
+      expect(record.failure_code).toBe(scenario.expected_failure_code);
+      expect(record.metrics).toBeNull();
+      expect(record.evaluation_id).toBeNull();
+    }
+    const tree = new CandidateTree({ "AGENTS.md": "" });
+    const record = await evaluate({
+      benchmark: vectors.benchmark,
+      candidate: tree.get(1),
+      ...syntheticPorts(),
+      runs_per_case: b.runs_float_integer.runs_per_case,
+    });
+    expect(record.runs_per_case).toBe(b.runs_float_integer.expected_runs_per_case);
+    expect(record.evaluation_id).toBe(b.runs_float_integer.expected_evaluation_id);
+  });
+
+  it("tie-breaks to the older version even after a shuffled restore", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "" });
+    await evalContent(tree, "RSI-OK");
+    await evalContent(tree, "RSI-OK");
+    const json = tree.toJSON();
+    json.candidates.reverse();
+    const restored = CandidateTree.fromJSON(json);
+    expect(restored.best()?.version).toBe(b.best_tie_shuffled.expected_best_version);
+    expect(tree.best()?.version).toBe(b.best_tie_shuffled.expected_best_version);
+  });
+
+  it("truncates a fractional seed the way ToUint32 does", () => {
+    const rng = mulberry32(b.rng_fractional_seed.seed);
+    expect(b.rng_fractional_seed.values.map(() => rng())).toEqual(b.rng_fractional_seed.values);
   });
 });

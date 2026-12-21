@@ -143,6 +143,8 @@ class TestUpdate(unittest.IsolatedAsyncioTestCase):
             tree, BENCHMARK, {**base, "runs_per_case": 1}, challenger, RUNTIME
         )
         self.assertIn("runs_asymmetry", asymmetric["reasons"])
+        # The first refusal rejected that version for good; tampering needs a fresh challenger.
+        _, challenger = await evaluated(tree, "RSI-GOOD-A RSI-GOOD-B")
         challenger["metrics"]["score"] += 1
         tampered = await update(tree, BENCHMARK, base, challenger, RUNTIME)
         self.assertIn("evaluation_id_mismatch", tampered["reasons"])

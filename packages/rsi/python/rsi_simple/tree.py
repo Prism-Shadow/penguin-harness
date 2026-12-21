@@ -1,5 +1,16 @@
 """The candidate tree: monotonic versions that are never reused (PRFC-0019)."""
 
+import math
+
+
+def _is_integer(value) -> bool:
+    # Mirrors JS Number.isInteger: integer-valued floats count, booleans do not.
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return True
+    return isinstance(value, float) and math.isfinite(value) and value.is_integer()
+
 
 class CandidateTree:
     def __init__(self, root_files: dict, note: str = "root"):
@@ -73,6 +84,8 @@ class CandidateTree:
 
     def attach_evaluation(self, record: dict) -> None:
         self._version_of(record["agent_state_version"])
+        if not _is_integer(record["runs_per_case"]):
+            raise ValueError("runs_per_case must be an integer")
         self._evaluations[record["agent_state_version"]] = record
 
     def evaluation_of(self, version: int):
@@ -108,23 +121,46 @@ class CandidateTree:
         tree._candidates = {}
         max_version = 0
         for candidate in json["candidates"]:
+            version = candidate["version"]
+            if not _is_integer(version) or version < 1:
+                raise ValueError("not a candidate version: %s" % version)
+            version = int(version)
+            if candidate["agent_state_version"] != "v%d" % version:
+                raise ValueError(
+                    "v%d names %s" % (version, candidate["agent_state_version"])
+                )
             copied = dict(candidate)
             copied["files"] = dict(candidate["files"])
-            tree._candidates[candidate["version"]] = copied
-            max_version = max(max_version, candidate["version"])
+            tree._candidates[version] = copied
+            max_version = max(max_version, version)
         if 1 not in tree._candidates:
             raise ValueError("a tree must carry its root v1")
+        for candidate in tree._candidates.values():
+            if candidate["version"] == 1:
+                if candidate["parent_version"] is not None:
+                    raise ValueError("the root has no parent")
+            elif (
+                candidate["parent_version"] is None
+                or candidate["parent_version"] not in tree._candidates
+            ):
+                raise ValueError("v%d has no parent in the tree" % candidate["version"])
         tree._next_version = max(json["next_version"], max_version + 1)
         tree._current_version = json["current_version"]
-        tree.get(tree._current_version)
+        if tree.get(tree._current_version)["status"] == "rejected":
+            raise ValueError("the current version is rejected")
         for key, record in json["evaluations"].items():
             tree._version_of(key)
+            if not _is_integer(record["runs_per_case"]):
+                raise ValueError("runs_per_case must be an integer")
             tree._evaluations[key] = record
         return tree
 
     def _version_of(self, agent_state_version: str) -> int:
-        if not agent_state_version.startswith("v"):
+        if not isinstance(agent_state_version, str) or not agent_state_version.startswith("v"):
             raise ValueError("not an agent_state_version: %s" % agent_state_version)
-        version = int(agent_state_version[1:])
+        digits = agent_state_version[1:]
+        if not digits or not digits.isascii() or not digits.isdigit():
+            raise ValueError("not an agent_state_version: %s" % agent_state_version)
+        version = int(digits)
         self.get(version)
         return version

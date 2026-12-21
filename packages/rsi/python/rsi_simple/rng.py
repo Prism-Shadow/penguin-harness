@@ -1,8 +1,9 @@
 """mulberry32: bit-for-bit the TypeScript SDK's seeded stream (32-bit ops only)."""
 
 
-def mulberry32(seed: int):
-    a = seed & 0xFFFFFFFF
+def mulberry32(seed):
+    # int() truncates toward zero like JS ToUint32, so Decimal and float seeds work too.
+    a = int(seed) & 0xFFFFFFFF
 
     def next_float() -> float:
         nonlocal a

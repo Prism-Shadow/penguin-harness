@@ -63,8 +63,17 @@ async def sample(
     return [tree.commit(parent["version"], files, "round %d" % round) for files in proposals]
 
 
+def _sum(values):
+    # Left-to-right accumulation, exactly the TypeScript reduce: Python 3.12+ sum()
+    # uses Neumaier compensation and would produce different floats (and digests).
+    total = 0.0
+    for value in values:
+        total += value
+    return total
+
+
 def _stddev(values, mean):
-    return math.sqrt(sum((v - mean) ** 2 for v in values) / len(values))
+    return math.sqrt(_sum((v - mean) ** 2 for v in values) / len(values))
 
 
 async def evaluate(
@@ -77,6 +86,9 @@ async def evaluate(
     bundle_sha256: str = "absent",
 ) -> dict:
     runs = runs_per_case
+    # JS numbers do not distinguish 2.0 from 2; normalize so records and digests match.
+    if isinstance(runs, float) and math.isfinite(runs) and runs.is_integer():
+        runs = int(runs)
     benchmark_sha = benchmark_content_sha256(benchmark)
     base = {
         "evaluation_id": None,
@@ -96,7 +108,13 @@ async def evaluate(
         or any(not c["id"] or not c["prompt"] for c in benchmark["cases"])
     ):
         return {**base, "failure_code": "benchmark_invalid"}
-    if not isinstance(runs, int) or runs < 1:
+    if (
+        isinstance(runs, bool)
+        or not isinstance(runs, (int, float))
+        or not math.isfinite(runs)
+        or int(runs) != runs
+        or runs < 1
+    ):
         return {**base, "failure_code": "invalid_request"}
 
     cells = [(case, run_index) for case in benchmark["cases"] for run_index in range(runs)]
@@ -148,7 +166,7 @@ async def evaluate(
                 key=lambda o: o["run_index"],
             )
         ]
-        mean = sum(scores) / len(scores)
+        mean = _sum(scores) / len(scores)
         per_case.append(
             {
                 "case_id": case["id"],
@@ -160,12 +178,12 @@ async def evaluate(
             }
         )
     metrics = {
-        "score": sum(c["mean"] for c in per_case) / len(per_case),
-        "cost_usd": sum(o["rollout"]["cost_usd"] for o in scored),
-        "duration_ms": sum(o["rollout"]["duration_ms"] for o in scored),
+        "score": _sum(c["mean"] for c in per_case) / len(per_case),
+        "cost_usd": _sum(o["rollout"]["cost_usd"] for o in scored),
+        "duration_ms": _sum(o["rollout"]["duration_ms"] for o in scored),
         "tokens": {
-            "input": sum(o["rollout"]["tokens"]["input"] for o in scored),
-            "output": sum(o["rollout"]["tokens"]["output"] for o in scored),
+            "input": _sum(o["rollout"]["tokens"]["input"] for o in scored),
+            "output": _sum(o["rollout"]["tokens"]["output"] for o in scored),
         },
     }
     record_id = evaluation_id(benchmark_sha, bundle_sha256, candidate["agent_state_version"], runs, metrics)
@@ -182,6 +200,17 @@ def _complete_override(override) -> bool:
     )
 
 
+def _record_version(agent_state_version):
+    if not isinstance(agent_state_version, str):
+        return None
+    if not agent_state_version.startswith("v"):
+        return None
+    digits = agent_state_version[1:]
+    if not digits or not digits.isascii() or not digits.isdigit():
+        return None
+    return int(digits)
+
+
 async def update(
     tree,
     benchmark,
@@ -191,10 +220,14 @@ async def update(
     gate_policy: str = "score_strict",
     override=None,
 ) -> dict:
-    challenger_version = int(challenger["agent_state_version"][1:])
+    challenger_version = _record_version(challenger["agent_state_version"])
+    if challenger_version is None or not tree.has(challenger_version):
+        return {"approved": False, "proof": None, "regressions": [], "reasons": ["unknown_version"]}
+    if tree.get(challenger_version)["status"] == "rejected":
+        return {"approved": False, "proof": None, "regressions": [], "reasons": ["version_rejected"]}
 
     def refuse(reasons, regressions=None):
-        if tree.has(challenger_version) and tree.get(challenger_version)["status"] != "rejected":
+        if tree.get(challenger_version)["status"] != "rejected":
             tree.reject(challenger_version, "; ".join(reasons))
         return {"approved": False, "proof": None, "regressions": regressions or [], "reasons": reasons}
 
@@ -257,6 +290,10 @@ async def update(
     if override is not None:
         if not _complete_override(override):
             return refuse(["override_incomplete"], regressions)
+        # An override speaks for the regressions it acknowledges; unlisted ones are not waived.
+        acknowledged = set(override["acknowledged_regressions"])
+        if any(r["case_id"] not in acknowledged for r in regressions):
+            return refuse(["override_unacknowledged"], regressions)
         decision = "override_by_user"
     elif gate_policy == "score_strict":
         if delta["score"] <= 0:

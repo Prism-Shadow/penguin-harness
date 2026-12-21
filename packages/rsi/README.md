@@ -38,14 +38,19 @@ Design rules the package holds:
   or rolled-back version stays in the tree and its number is never issued again.
 - **The gate is deterministic.** `update` checks complete matrices, one published benchmark
   on both sides, symmetric `runs_per_case >= 2`, intact evaluation IDs, then `score_strict`
-  or `pareto` — or a complete user override. Approval rolls the tree forward and seals a
+  or `pareto` — or a complete user override that acknowledges every regression it waives.
+  Refusals carry structured reasons (`unknown_version`, `version_rejected`,
+  `override_unacknowledged`, ...). Approval rolls the tree forward and seals a
   `VerificationProof`.
 
 Evaluation records, metrics and proofs use the field names and canonical-hash formulas of
 PRFC-0028 (UEP): RFC 8785 JCS, domain-separated SHA-256 (`rsi-eval-v1`, `rsi-proof-v1`, plus
-`rsi-benchmark-v1`, `rsi-state-v1`, `rsi-experience-v1`). The proof is the subset a direct
-rollout can attest to — it carries no session-coverage domains. The frozen cross-SDK test
-vectors in [`test/vectors.json`](test/vectors.json) pin the hashes and one full OPRO
-trajectory for both SDKs.
+`rsi-benchmark-cases-v1`, `rsi-state-v1`, `rsi-experience-v1`). `rsi-benchmark-cases-v1` is
+deliberately distinct from PRFC-0028's `rsi-benchmark-v1`, which hashes a benchmark file
+tree; this package hashes the JCS of `{id, cases}`, and one domain must never name two
+incompatible payloads. The proof is the subset a direct rollout can attest to — it carries
+no session-coverage domains. The frozen cross-SDK test vectors in
+[`test/vectors.json`](test/vectors.json) pin the hashes, one full OPRO trajectory, a
+compensated-sum divergence record and the gate/tree/seed behavior outcomes for both SDKs.
 
 Apache-2.0.

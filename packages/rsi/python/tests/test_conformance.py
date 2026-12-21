@@ -5,10 +5,15 @@
   ID and the proof hash.
 - Given the frozen synthetic OPRO trajectory, When replayed, Then the report and tree equal
   the freeze exactly.
+- Given the summation-parity recipe, When evaluate aggregates 10 identical runs, Then the
+  full record equals the freeze (left-to-right floats, not compensated sums).
+- Given the behavior recipes, When each gate/tree/seed scenario replays, Then reasons,
+  failure codes, tie-breaks and draws equal the freeze.
 """
 
 import json
 import unittest
+from decimal import Decimal
 from pathlib import Path
 
 from rsi_simple import (
@@ -16,11 +21,13 @@ from rsi_simple import (
     ExperienceBank,
     canonicalize,
     domain_hash,
+    evaluate,
     evaluation_id,
     mulberry32,
     opro_search,
     proof_sha256,
     sha256_hex,
+    update,
 )
 
 VECTORS = json.loads(
@@ -106,6 +113,142 @@ class TestFrozenOproTrajectory(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(report, t["expected_report"])
         self.assertEqual(tree.to_json(), t["expected_tree"])
+
+
+class Rollout:
+    async def run(self, input):
+        output = input["files"].get("AGENTS.md", "")
+        return {
+            "output": output,
+            "cost_usd": 0.001 * len(output),
+            "duration_ms": 10,
+            "tokens": {"input": 100, "output": 20},
+        }
+
+
+class Evaluator:
+    async def judge(self, input):
+        good = "RSI-GOOD-A" if input["case_id"] == "CASE-001" else "RSI-GOOD-B"
+        score = 100 if good in input["output"] else 50 if "RSI-OK" in input["output"] else 0
+        return {"score": score}
+
+
+async def eval_root(tree):
+    return await evaluate(VECTORS["benchmark"], tree.get(1), Rollout(), Evaluator(), runs_per_case=2)
+
+
+async def eval_content(tree, content):
+    candidate = tree.commit(tree.current()["version"], {"AGENTS.md": content})
+    record = await evaluate(VECTORS["benchmark"], candidate, Rollout(), Evaluator(), runs_per_case=2)
+    tree.attach_evaluation(record)
+    return record
+
+
+class TestSummationParity(unittest.IsolatedAsyncioTestCase):
+    async def test_ten_identical_runs_keep_the_uncompensated_floats(self):
+        s = VECTORS["summation_parity"]
+
+        class ConstantRollout:
+            async def run(self, input):
+                return {**s["rollout_result"], "tokens": dict(s["rollout_result"]["tokens"])}
+
+        class ConstantEvaluator:
+            async def judge(self, input):
+                return {"score": s["judge_score"]}
+
+        record = await evaluate(
+            s["benchmark"], s["candidate"], ConstantRollout(), ConstantEvaluator(),
+            runs_per_case=s["runs_per_case"],
+        )
+        self.assertEqual(record, s["expected_record"])
+
+
+class TestFrozenBehavior(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.b = VECTORS["behavior"]
+        self.runtime = VECTORS["opro_trajectory"]["runtime"]
+
+    async def test_unknown_and_malformed_version_leave_the_tree_alone(self):
+        for scenario in (self.b["unknown_version"], self.b["malformed_version"]):
+            tree = CandidateTree({"AGENTS.md": ""})
+            base = await eval_root(tree)
+            result = await update(
+                tree, VECTORS["benchmark"], base,
+                {**base, "agent_state_version": scenario["challenger_agent_state_version"]},
+                self.runtime,
+            )
+            self.assertEqual(result["reasons"], scenario["expected_reasons"])
+            self.assertEqual(result["approved"], scenario["expected_approved"])
+            self.assertEqual(tree.get(1)["status"], "committed")
+
+    async def test_rejected_version_refuses_with_a_structured_reason(self):
+        tree = CandidateTree({"AGENTS.md": ""})
+        base = await eval_root(tree)
+        challenger = await eval_content(tree, "RSI-GOOD-A RSI-GOOD-B")
+        tree.reject(2, "test")
+        result = await update(tree, VECTORS["benchmark"], base, challenger, self.runtime)
+        self.assertEqual(result["reasons"], self.b["rejected_version"]["expected_reasons"])
+        self.assertEqual(result["approved"], self.b["rejected_version"]["expected_approved"])
+
+    async def test_override_must_acknowledge_every_regression(self):
+        for scenario in (self.b["override_empty_ack"], self.b["override_partial_ack"]):
+            tree = CandidateTree({"AGENTS.md": ""})
+            base = await eval_content(tree, "RSI-OK")
+            challenger = await eval_content(tree, "")
+            result = await update(
+                tree, VECTORS["benchmark"], base, challenger, self.runtime,
+                override={**self.b["override_base"], "acknowledged_regressions": scenario["acknowledged_regressions"]},
+            )
+            self.assertEqual(result["reasons"], scenario["expected_reasons"])
+            self.assertEqual(result["approved"], scenario["expected_approved"])
+            self.assertEqual(len(result["regressions"]), scenario["expected_regression_count"])
+        tree = CandidateTree({"AGENTS.md": ""})
+        base = await eval_content(tree, "RSI-OK")
+        challenger = await eval_content(tree, "")
+        full = await update(
+            tree, VECTORS["benchmark"], base, challenger, self.runtime,
+            override={**self.b["override_base"], "acknowledged_regressions": self.b["override_full_ack"]["acknowledged_regressions"]},
+        )
+        self.assertEqual(full["approved"], self.b["override_full_ack"]["expected_approved"])
+        self.assertEqual(full["proof"]["gate_decision"], self.b["override_full_ack"]["expected_gate_decision"])
+
+    async def test_runs_reject_bool_and_fraction_but_accept_integer_float(self):
+        for scenario in (self.b["runs_bool"], self.b["runs_fraction"]):
+            tree = CandidateTree({"AGENTS.md": ""})
+            record = await evaluate(
+                VECTORS["benchmark"], tree.get(1), Rollout(), Evaluator(),
+                runs_per_case=scenario["runs_per_case"],
+            )
+            self.assertEqual(record["failure_code"], scenario["expected_failure_code"])
+            self.assertIsNone(record["metrics"])
+            self.assertIsNone(record["evaluation_id"])
+        tree = CandidateTree({"AGENTS.md": ""})
+        record = await evaluate(
+            VECTORS["benchmark"], tree.get(1), Rollout(), Evaluator(),
+            runs_per_case=self.b["runs_float_integer"]["runs_per_case"],
+        )
+        self.assertEqual(record["runs_per_case"], self.b["runs_float_integer"]["expected_runs_per_case"])
+        self.assertEqual(record["evaluation_id"], self.b["runs_float_integer"]["expected_evaluation_id"])
+
+    async def test_best_tie_breaks_to_older_after_shuffled_restore(self):
+        tree = CandidateTree({"AGENTS.md": ""})
+        await eval_content(tree, "RSI-OK")
+        await eval_content(tree, "RSI-OK")
+        json_tree = tree.to_json()
+        json_tree["candidates"].reverse()
+        restored = CandidateTree.from_json(json_tree)
+        expected = self.b["best_tie_shuffled"]["expected_best_version"]
+        self.assertEqual(restored.best()["version"], expected)
+        self.assertEqual(tree.best()["version"], expected)
+
+    async def test_fractional_seed_truncates_like_touint32(self):
+        case = self.b["rng_fractional_seed"]
+        rng = mulberry32(case["seed"])
+        self.assertEqual([rng() for _ in case["values"]], case["values"])
+
+    async def test_decimal_seed_matches_the_integer_stream(self):
+        rng = mulberry32(Decimal("7"))
+        self.assertEqual([rng() for _ in VECTORS["rng"]["values"]], VECTORS["rng"]["values"])
 
 
 if __name__ == "__main__":

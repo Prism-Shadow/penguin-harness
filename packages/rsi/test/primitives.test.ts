@@ -267,19 +267,22 @@ describe("update", () => {
       runtime,
     });
     expect(asymmetric.reasons).toContain("runs_asymmetry");
+    // The first refusal rejected that version for good; each scenario needs a fresh challenger.
+    const draftChallenger = await evaluated(tree, "RSI-GOOD-A RSI-GOOD-B");
     const draft = await update({
       tree,
       benchmark: { ...syntheticBenchmark, status: "draft" },
       baseline: base.record,
-      challenger: challenger.record,
+      challenger: draftChallenger.record,
       runtime,
     });
     expect(draft.reasons).toContain("benchmark_not_published");
+    const mismatchChallenger = await evaluated(tree, "RSI-GOOD-A RSI-GOOD-B");
     const mismatched = await update({
       tree,
       benchmark: syntheticBenchmark,
       baseline: { ...base.record, benchmark_content_sha256: "f".repeat(64) },
-      challenger: challenger.record,
+      challenger: mismatchChallenger.record,
       runtime,
     });
     expect(mismatched.reasons).toContain("benchmark_mismatch");

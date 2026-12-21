@@ -95,6 +95,9 @@ export class CandidateTree {
 
   attachEvaluation(record: EvaluationRecord): void {
     this.versionOf(record.agent_state_version);
+    if (!Number.isInteger(record.runs_per_case)) {
+      throw new Error("runs_per_case must be an integer");
+    }
     this.evaluations.set(record.agent_state_version, record);
   }
 
@@ -104,12 +107,14 @@ export class CandidateTree {
 
   /**
    * The committed version with the highest complete score; ties go to the older version.
+   * Iterates in version order so a restored tree tie-breaks like a live one.
    * Null until some version has a complete evaluation.
    */
   best(): Candidate | null {
     let best: Candidate | null = null;
     let bestScore = -Infinity;
-    for (const candidate of this.candidates.values()) {
+    for (const version of [...this.candidates.keys()].sort((a, b) => a - b)) {
+      const candidate = this.candidates.get(version)!;
       if (candidate.status !== "committed") continue;
       const metrics = this.evaluations.get(candidate.agent_state_version)?.metrics;
       if (!metrics) continue;
@@ -135,26 +140,46 @@ export class CandidateTree {
     tree.candidates.clear();
     let maxVersion = 0;
     for (const candidate of json.candidates) {
+      if (!Number.isInteger(candidate.version) || candidate.version < 1) {
+        throw new Error(`not a candidate version: ${candidate.version}`);
+      }
+      if (candidate.agent_state_version !== `v${candidate.version}`) {
+        throw new Error(`v${candidate.version} names ${candidate.agent_state_version}`);
+      }
       tree.candidates.set(candidate.version, { ...candidate, files: { ...candidate.files } });
       maxVersion = Math.max(maxVersion, candidate.version);
     }
     if (!tree.candidates.has(1)) throw new Error("a tree must carry its root v1");
+    for (const candidate of tree.candidates.values()) {
+      if (candidate.version === 1) {
+        if (candidate.parent_version !== null) throw new Error("the root has no parent");
+      } else if (
+        candidate.parent_version === null ||
+        !tree.candidates.has(candidate.parent_version)
+      ) {
+        throw new Error(`v${candidate.version} has no parent in the tree`);
+      }
+    }
     // A persisted next_version below the highest born version would reuse a version.
     tree.nextVersion = Math.max(json.next_version, maxVersion + 1);
     tree.currentVersion = json.current_version;
-    tree.get(tree.currentVersion);
+    if (tree.get(tree.currentVersion).status === "rejected") {
+      throw new Error("the current version is rejected");
+    }
     for (const [key, record] of Object.entries(json.evaluations)) {
       tree.versionOf(key);
+      if (!Number.isInteger(record.runs_per_case)) {
+        throw new Error("runs_per_case must be an integer");
+      }
       tree.evaluations.set(key, record);
     }
     return tree;
   }
 
   private versionOf(agentStateVersion: string): number {
-    const version = Number(agentStateVersion.slice(1));
-    if (!agentStateVersion.startsWith("v") || !Number.isInteger(version)) {
-      throw new Error(`not an agent_state_version: ${agentStateVersion}`);
-    }
+    const match = /^v(\d+)$/.exec(agentStateVersion);
+    if (!match) throw new Error(`not an agent_state_version: ${agentStateVersion}`);
+    const version = Number(match[1]);
     this.get(version);
     return version;
   }

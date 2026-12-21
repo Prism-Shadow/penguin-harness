@@ -98,8 +98,10 @@ def domain_hash(domain: str, payload: str) -> str:
 
 
 def benchmark_content_sha256(benchmark: dict) -> str:
+    # A distinct domain from PRFC-0028's rsi-benchmark-v1 (a benchmark file-tree hash):
+    # this payload is the JCS of {id, cases}, and one domain must never name two payloads.
     return domain_hash(
-        "rsi-benchmark-v1",
+        "rsi-benchmark-cases-v1",
         canonicalize({"id": benchmark["id"], "cases": benchmark["cases"]}),
     )
 

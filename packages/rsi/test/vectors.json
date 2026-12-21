@@ -1,5 +1,5 @@
 {
-  "note": "Frozen cross-SDK conformance vectors, generated from the TypeScript reference. The Python SDK must reproduce every digest and the full OPRO trajectory.",
+  "note": "Frozen cross-SDK conformance vectors, generated from the TypeScript reference. The Python SDK must reproduce every digest, the full OPRO trajectory, the summation-parity record and every behavior outcome.",
   "synthetic_harness": {
     "rollout": "output = files['AGENTS.md']; cost_usd = 0.001 * len(output); duration_ms = 10; tokens = {input: 100, output: 20}",
     "judge": "CASE-001: output contains RSI-GOOD-A -> 100, else RSI-OK -> 50, else 0. CASE-002: RSI-GOOD-B -> 100, else RSI-OK -> 50, else 0.",
@@ -19,7 +19,7 @@
       }
     ]
   },
-  "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+  "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
   "canonical": [
     {
       "value": {
@@ -97,6 +97,11 @@
       "domain": "rsi-state-v1",
       "payload": "{\"AGENTS.md\":\"root\"}",
       "hex": "8f4af68817974b46977d819fbff7a63e62985f002977c186b45c6ad553d65ddb"
+    },
+    {
+      "domain": "rsi-benchmark-cases-v1",
+      "payload": "{\"cases\":[{\"id\":\"CASE-001\",\"prompt\":\"Write the alpha report.\"},{\"id\":\"CASE-002\",\"prompt\":\"Write the beta report.\"}],\"id\":\"synthetic-report\"}",
+      "hex": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef"
     }
   ],
   "rng": {
@@ -108,7 +113,7 @@
   },
   "evaluation_id": {
     "input": {
-      "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+      "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
       "bundle_sha256": "absent",
       "agent_state_version": "v2",
       "runs_per_case": 2,
@@ -122,13 +127,13 @@
         }
       }
     },
-    "hex": "136db62cf28a11c964c744bf1cc5103bd8abb609ca1856f9df0ef6ce4122f107"
+    "hex": "6048730df3f1ab213b160c403cf20cea3e79b825eb22d50e89256cde06de9235"
   },
   "proof": {
     "unsigned": {
       "proof_version": "1",
       "benchmark_id": "synthetic-report",
-      "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+      "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
       "benchmark_status": "published",
       "comparison_basis": "same_model_same_runs",
       "runtime": {
@@ -138,7 +143,7 @@
       "baseline": {
         "evaluation_id": "1111111111111111111111111111111111111111111111111111111111111111",
         "agent_state_version": "v1",
-        "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+        "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
         "bundle_sha256": "absent",
         "metrics": {
           "score": 62.5,
@@ -154,7 +159,7 @@
       "candidate": {
         "evaluation_id": "2222222222222222222222222222222222222222222222222222222222222222",
         "agent_state_version": "v2",
-        "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+        "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
         "bundle_sha256": "absent",
         "metrics": {
           "score": 81,
@@ -178,7 +183,7 @@
       "gate_decision": "approved",
       "override": null
     },
-    "hex": "6683eef50d880247c5fbc30068a7c04f67bb161f8544c02796e0632e4fd89834"
+    "hex": "06cb735ceb45f04bb9c913f5526b3e966d2e2ecd4748a13fcd24f2d80999dea0"
   },
   "opro_trajectory": {
     "options": {
@@ -204,9 +209,9 @@
       "algorithm": "opro",
       "seed": 7,
       "baseline": {
-        "evaluation_id": "b20d74c08e6e21b4b1434e4a1741086457f67c5fa29463507eb77188970d0c46",
+        "evaluation_id": "b3b5b0201e0e40348890123578cbe211c2e5a7654276a19b75dbb3adae255ea9",
         "benchmark_id": "synthetic-report",
-        "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+        "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
         "agent_state_version": "v1",
         "bundle_sha256": "absent",
         "runs_per_case": 2,
@@ -247,9 +252,9 @@
             {
               "version": 2,
               "evaluation": {
-                "evaluation_id": "52882978baa2f11b9486286a6b910e2a339717073adead1b7b0254991550c81b",
+                "evaluation_id": "80f58199ee586b68c06cac3574d5789e83a8c3300aaa833cb59db0693a352929",
                 "benchmark_id": "synthetic-report",
-                "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+                "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
                 "agent_state_version": "v2",
                 "bundle_sha256": "absent",
                 "runs_per_case": 2,
@@ -289,9 +294,9 @@
             {
               "version": 3,
               "evaluation": {
-                "evaluation_id": "f5c38a08abb941556af1f339cf4296a5c674eb3d14c201860a574e1d413c2cb1",
+                "evaluation_id": "2cc5183e691e6269409d3eea782b4d3d3f11820e14cedbc2e535c4e7e4aecae9",
                 "benchmark_id": "synthetic-report",
-                "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+                "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
                 "agent_state_version": "v3",
                 "bundle_sha256": "absent",
                 "runs_per_case": 2,
@@ -336,9 +341,9 @@
             {
               "version": 4,
               "evaluation": {
-                "evaluation_id": "58b37f7350c469a5a035d133895c30457355694b4baaa9bca56666f6fcbadb3b",
+                "evaluation_id": "c1483aa8ae9720226c6c6aab90bed859ea6a112c1f2656984ab7f8b8df119732",
                 "benchmark_id": "synthetic-report",
-                "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+                "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
                 "agent_state_version": "v4",
                 "bundle_sha256": "absent",
                 "runs_per_case": 2,
@@ -378,9 +383,9 @@
             {
               "version": 5,
               "evaluation": {
-                "evaluation_id": "b127d0e6ca020f5c42290a29a48a21c29acc782c84dd72d085422153d3737429",
+                "evaluation_id": "4700c7faa8a341afed3bcae2279b2caeb32855f4e619ce7da97d189e59aaed29",
                 "benchmark_id": "synthetic-report",
-                "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+                "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
                 "agent_state_version": "v5",
                 "bundle_sha256": "absent",
                 "runs_per_case": 2,
@@ -425,9 +430,9 @@
             {
               "version": 6,
               "evaluation": {
-                "evaluation_id": "100fb0c8504c6b5c6c047d30f5dc7d8cbae60c6dfe9e094f3998129bbebef010",
+                "evaluation_id": "5f91f859e80db2e450319539c066cedbc30418370ed80b96924a104b2ab663d2",
                 "benchmark_id": "synthetic-report",
-                "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+                "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
                 "agent_state_version": "v6",
                 "bundle_sha256": "absent",
                 "runs_per_case": 2,
@@ -467,9 +472,9 @@
             {
               "version": 7,
               "evaluation": {
-                "evaluation_id": "683b2528baa7e7bb6447ec7ff0e46355ede879bbe2091e22764b8a7cf2446089",
+                "evaluation_id": "0517cdc784a140b1619a28b12f8213ab7f9b67c5c0e8d683d22d735354427a3f",
                 "benchmark_id": "synthetic-report",
-                "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+                "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
                 "agent_state_version": "v7",
                 "bundle_sha256": "absent",
                 "runs_per_case": 2,
@@ -604,9 +609,9 @@
       ],
       "evaluations": {
         "v1": {
-          "evaluation_id": "b20d74c08e6e21b4b1434e4a1741086457f67c5fa29463507eb77188970d0c46",
+          "evaluation_id": "b3b5b0201e0e40348890123578cbe211c2e5a7654276a19b75dbb3adae255ea9",
           "benchmark_id": "synthetic-report",
-          "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+          "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
           "agent_state_version": "v1",
           "bundle_sha256": "absent",
           "runs_per_case": 2,
@@ -641,9 +646,9 @@
           "failure_code": null
         },
         "v2": {
-          "evaluation_id": "52882978baa2f11b9486286a6b910e2a339717073adead1b7b0254991550c81b",
+          "evaluation_id": "80f58199ee586b68c06cac3574d5789e83a8c3300aaa833cb59db0693a352929",
           "benchmark_id": "synthetic-report",
-          "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+          "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
           "agent_state_version": "v2",
           "bundle_sha256": "absent",
           "runs_per_case": 2,
@@ -678,9 +683,9 @@
           "failure_code": null
         },
         "v3": {
-          "evaluation_id": "f5c38a08abb941556af1f339cf4296a5c674eb3d14c201860a574e1d413c2cb1",
+          "evaluation_id": "2cc5183e691e6269409d3eea782b4d3d3f11820e14cedbc2e535c4e7e4aecae9",
           "benchmark_id": "synthetic-report",
-          "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+          "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
           "agent_state_version": "v3",
           "bundle_sha256": "absent",
           "runs_per_case": 2,
@@ -715,9 +720,9 @@
           "failure_code": null
         },
         "v4": {
-          "evaluation_id": "58b37f7350c469a5a035d133895c30457355694b4baaa9bca56666f6fcbadb3b",
+          "evaluation_id": "c1483aa8ae9720226c6c6aab90bed859ea6a112c1f2656984ab7f8b8df119732",
           "benchmark_id": "synthetic-report",
-          "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+          "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
           "agent_state_version": "v4",
           "bundle_sha256": "absent",
           "runs_per_case": 2,
@@ -752,9 +757,9 @@
           "failure_code": null
         },
         "v5": {
-          "evaluation_id": "b127d0e6ca020f5c42290a29a48a21c29acc782c84dd72d085422153d3737429",
+          "evaluation_id": "4700c7faa8a341afed3bcae2279b2caeb32855f4e619ce7da97d189e59aaed29",
           "benchmark_id": "synthetic-report",
-          "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+          "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
           "agent_state_version": "v5",
           "bundle_sha256": "absent",
           "runs_per_case": 2,
@@ -789,9 +794,9 @@
           "failure_code": null
         },
         "v6": {
-          "evaluation_id": "100fb0c8504c6b5c6c047d30f5dc7d8cbae60c6dfe9e094f3998129bbebef010",
+          "evaluation_id": "5f91f859e80db2e450319539c066cedbc30418370ed80b96924a104b2ab663d2",
           "benchmark_id": "synthetic-report",
-          "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+          "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
           "agent_state_version": "v6",
           "bundle_sha256": "absent",
           "runs_per_case": 2,
@@ -826,9 +831,9 @@
           "failure_code": null
         },
         "v7": {
-          "evaluation_id": "683b2528baa7e7bb6447ec7ff0e46355ede879bbe2091e22764b8a7cf2446089",
+          "evaluation_id": "0517cdc784a140b1619a28b12f8213ab7f9b67c5c0e8d683d22d735354427a3f",
           "benchmark_id": "synthetic-report",
-          "benchmark_content_sha256": "7ea32a4221545d0fe27b0254d0d0f684b3c6eaefdf4e80c15893882400b54222",
+          "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
           "agent_state_version": "v7",
           "bundle_sha256": "absent",
           "runs_per_case": 2,
@@ -863,6 +868,132 @@
           "failure_code": null
         }
       }
+    }
+  },
+  "summation_parity": {
+    "note": "10 runs of one case, judge score 80.1, cost_usd 0.1 and duration_ms 0.1 per run. The frozen record holds the left-to-right (uncompensated) floats; Python 3.12+ built-in sum() would give 80.1 and 1.0 and fail this vector.",
+    "benchmark": {
+      "id": "sum-parity",
+      "status": "published",
+      "cases": [
+        {
+          "id": "CASE-001",
+          "prompt": "Sum parity probe."
+        }
+      ]
+    },
+    "candidate": {
+      "version": 1,
+      "parent_version": null,
+      "agent_state_version": "v1",
+      "files": {
+        "AGENTS.md": "x"
+      },
+      "status": "committed",
+      "note": "root",
+      "reject_reason": null
+    },
+    "runs_per_case": 10,
+    "rollout_result": {
+      "output": "x",
+      "cost_usd": 0.1,
+      "duration_ms": 0.1,
+      "tokens": {
+        "input": 1,
+        "output": 1
+      }
+    },
+    "judge_score": 80.1,
+    "expected_record": {
+      "evaluation_id": "a46a8ba50a8e952f217bddc69636c0524df0beb91978338829f9189a0fac7955",
+      "benchmark_id": "sum-parity",
+      "benchmark_content_sha256": "c9c13d1333c1518e4943dd27c370db83c240714c68f0f35b48152472651454e4",
+      "agent_state_version": "v1",
+      "bundle_sha256": "absent",
+      "runs_per_case": 10,
+      "metrics": {
+        "score": 80.10000000000001,
+        "cost_usd": 0.9999999999999999,
+        "duration_ms": 0.9999999999999999,
+        "tokens": {
+          "input": 10,
+          "output": 10
+        }
+      },
+      "per_case": [
+        {
+          "case_id": "CASE-001",
+          "scores": [80.1, 80.1, 80.1, 80.1, 80.1, 80.1, 80.1, 80.1, 80.1, 80.1],
+          "mean": 80.10000000000001,
+          "stddev": 1.4210854715202004e-14,
+          "min": 80.1,
+          "max": 80.1
+        }
+      ],
+      "failed_runs": [],
+      "failure_code": null
+    }
+  },
+  "behavior": {
+    "note": "Recipes, all on vectors.benchmark with synthetic_harness and opro_trajectory.runtime, runs_per_case 2 unless stated, each starting a fresh tree with root files {AGENTS.md: ''}. unknown_version/malformed_version: baseline = evaluate(root v1); challenger = baseline copy with agent_state_version replaced; update. rejected_version: baseline = evaluate(root v1); commit v2 content 'RSI-GOOD-A RSI-GOOD-B', evaluate, attach; tree.reject(2, 'test'); update. override_*: baseline = evaluate(v2, content 'RSI-OK'); challenger = evaluate(v3, content ''); update with override = override_base plus acknowledged_regressions. runs_*: evaluate(root v1) with the given runs_per_case. best_tie_shuffled: commit and evaluate v2 then v3, both content 'RSI-OK'; toJSON, reverse the candidates array, fromJSON, best(). rng_fractional_seed: mulberry32(seed), 8 draws.",
+    "override_base": {
+      "approved_by": "ada",
+      "approved_at": "2026-12-21T00:00:00.000Z",
+      "reason": "shipping the simpler prompt"
+    },
+    "unknown_version": {
+      "challenger_agent_state_version": "v99",
+      "expected_reasons": ["unknown_version"],
+      "expected_approved": false
+    },
+    "malformed_version": {
+      "challenger_agent_state_version": "banana",
+      "expected_reasons": ["unknown_version"],
+      "expected_approved": false
+    },
+    "rejected_version": {
+      "expected_reasons": ["version_rejected"],
+      "expected_approved": false
+    },
+    "override_empty_ack": {
+      "acknowledged_regressions": [],
+      "expected_reasons": ["override_unacknowledged"],
+      "expected_approved": false,
+      "expected_regression_count": 2
+    },
+    "override_partial_ack": {
+      "acknowledged_regressions": ["CASE-001"],
+      "expected_reasons": ["override_unacknowledged"],
+      "expected_approved": false,
+      "expected_regression_count": 2
+    },
+    "override_full_ack": {
+      "acknowledged_regressions": ["CASE-001", "CASE-002"],
+      "expected_approved": true,
+      "expected_gate_decision": "override_by_user"
+    },
+    "runs_bool": {
+      "runs_per_case": true,
+      "expected_failure_code": "invalid_request"
+    },
+    "runs_fraction": {
+      "runs_per_case": 0.5,
+      "expected_failure_code": "invalid_request"
+    },
+    "runs_float_integer": {
+      "runs_per_case": 2,
+      "expected_runs_per_case": 2,
+      "expected_evaluation_id": "b3b5b0201e0e40348890123578cbe211c2e5a7654276a19b75dbb3adae255ea9"
+    },
+    "best_tie_shuffled": {
+      "expected_best_version": 2
+    },
+    "rng_fractional_seed": {
+      "seed": 7.9,
+      "values": [
+        0.011704753153026104, 0.06195825757458806, 0.97690763277933, 0.6990287057124078,
+        0.5214452685322613, 0.4055216880515218, 0.4662326325196773, 0.23992518591694534
+      ]
     }
   }
 }

@@ -52,9 +52,17 @@ export async function domainHash(domain: string, payload: string): Promise<strin
   return sha256Hex(`${domain}\u0000${payload}`);
 }
 
-/** The benchmark's content hash: id and cases only, so publishing never changes it. */
+/**
+ * The benchmark's content hash: id and cases only, so publishing never changes it.
+ * A distinct domain from PRFC-0028's rsi-benchmark-v1, which hashes a benchmark file
+ * tree (benchmark_config.toml + CASE-* files); this payload is the JCS of {id, cases},
+ * and one domain must never name two incompatible payloads.
+ */
 export async function benchmarkContentSha256(benchmark: Benchmark): Promise<string> {
-  return domainHash("rsi-benchmark-v1", canonicalize({ id: benchmark.id, cases: benchmark.cases }));
+  return domainHash(
+    "rsi-benchmark-cases-v1",
+    canonicalize({ id: benchmark.id, cases: benchmark.cases }),
+  );
 }
 
 /** The hash of one candidate's file set, under the Simple APIs' own domain. */
