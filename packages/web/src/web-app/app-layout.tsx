@@ -67,7 +67,7 @@ import { FindBar } from "../components/find/find-bar";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { windowBridge } from "../lib/window-bridge";
 import { fadeIn, leaveInPlace, springMs, usePresence } from "../lib/swap-fade";
-import { WindowNav } from "./window-chrome";
+import { WindowNav, WindowNavHole } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
 import { UpdateDot } from "./sidebar/account-avatar";
 import { ControlIcon } from "./sidebar/nav-icon";
@@ -525,6 +525,8 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             mounted once here, outside every page, so navigating never remounts or re-parents
             one — a terminal would reconnect, a built-in browser's webview would reload. */}
         {layers.map(({ id, Component, area }) => area === "shell" && <Component key={id} />)}
+        {/* Last, after every drag region of the shell, so WindowNav's buttons stay clickable. */}
+        {band && !fullScreen && <WindowNavHole />}
       </AppShell>
     </SidebarProvider>
   );
