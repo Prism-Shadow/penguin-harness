@@ -92,6 +92,12 @@ Past about ten options the list scrolls, with arrows at its edges.
 
 <ComponentPreview name="select-scrollable" />
 
+## Plain
+
+In a settings row, `variant="plain"` drops the edge and puts the value and its up-and-down chevrons at the end of the row.
+
+<ComponentPreview name="select-plain" />
+
 ## Disabled
 
 <ComponentPreview name="select-disabled" />
@@ -114,3 +120,12 @@ Add the `data-invalid` attribute to the `Field` component and the `aria-invalid`
 ## API Reference
 
 See the [Base UI Select](https://base-ui.com/react/components/select#api-reference) documentation.
+
+### SelectTrigger
+
+| Prop      | Type                   | Default     |
+| --------- | ---------------------- | ----------- |
+| `size`    | `"sm" \| "default"`    | `"default"` |
+| `variant` | `"default" \| "plain"` | `"default"` |
+
+`plain` is the trigger of a settings row in an [Inset Group](/docs/components/inset-group).

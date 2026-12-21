@@ -1,0 +1,64 @@
+---
+title: Settings Hero
+description: The centred card at the top of a settings page, with a large icon and the page title.
+descriptionZh: "设置页顶部居中的卡片，放一个大图标和页面标题。"
+base: base
+component: true
+---
+
+<ComponentPreview name="settings-hero-demo" />
+
+Give the hero a description only when it carries state, such as what is muted or who is signed in. The settings follow in [Inset Groups](/docs/components/inset-group).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { BellIcon } from "lucide-react"
+import {
+  SettingsHero,
+  SettingsHeroDescription,
+  SettingsHeroMedia,
+  SettingsHeroTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<SettingsHero>
+  <SettingsHeroMedia>
+    <BellIcon />
+  </SettingsHeroMedia>
+  <SettingsHeroTitle>Notifications</SettingsHeroTitle>
+  <SettingsHeroDescription>Muted until 9:00</SettingsHeroDescription>
+</SettingsHero>
+```
+
+## Composition
+
+```text
+SettingsHero
+├── SettingsHeroMedia
+├── SettingsHeroTitle
+└── SettingsHeroDescription
+```
+
+## API Reference
+
+### SettingsHero
+
+Takes the props of a `div`.
+
+### SettingsHeroMedia
+
+The icon, drawn at 56px.
+
+### SettingsHeroTitle
+
+The page title, an `h1`.
+
+### SettingsHeroDescription
+
+A muted line under the title.
