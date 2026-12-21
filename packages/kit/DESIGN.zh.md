@@ -100,7 +100,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 - 不用全大写标签，不用拉宽字距的眉标，除代码、路径或 ID 外一律不用等宽字体。
 
 ## 形状
-<!-- en: "Shape" sha256:e7b0bf8d6c9b -->
+<!-- en: "Shape" sha256:8410061a606e -->
 
 `--radius` 为 `0.625rem`（10px），采用 shadcn/ui 的阶梯：`radius-sm` 6、`radius-md` 8、`radius-lg` 10、`radius-xl` 14、`radius-2xl` 18、`radius-4xl` 26。
 
