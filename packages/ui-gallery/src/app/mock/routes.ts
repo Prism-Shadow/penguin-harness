@@ -131,10 +131,6 @@ import type {
   SshHostsResponse,
 } from "@prismshadow/penguin-library-machine/contract";
 import type {
-  MessagingAccountHoldersResponse,
-  MessagingBindingsResponse,
-} from "@prismshadow/penguin-library-messaging/vocabulary";
-import type {
   OrganizationsResponse,
   SemanticIdSuggestResponse,
 } from "@prismshadow/penguin-library-organization/types";
@@ -178,7 +174,6 @@ import { catalogEntryFor, providerInfo } from "../../../../server/dist/model-cat
 import { agentPluginGroups } from "@prismshadow/penguin-library-plugin/web/agent-plugin-groups";
 import { declaredServerModules } from "../../../../web/src/lib/module-gate";
 import { benchmarkWorkbenchRoutes } from "./benchmark-workbench";
-import { MESSAGING_CHANNELS } from "@prismshadow/penguin-library-messaging/web/channels/channel-ids";
 import { READ_ONLY } from "./errors";
 import { amspTryStream, dayKey, effectiveOf } from "./fixtures";
 // The AMSP wire types, by path: the gallery reads them as types only and takes no dependency.
@@ -1579,42 +1574,6 @@ router
   .get("/api/me/tasks", ({ store }): TaskTreeResponse => taskTree(store))
   .post("/api/me/tasks/sessions/:sessionId/kill", () => empty())
   .post("/api/me/tasks/sessions/:sessionId/processes/:processId/signal", () => empty());
-
-// ---------------------------------------------------------------------------------------------
-// Messaging bindings: nothing bound in the demo; every write needs a platform behind it
-// ---------------------------------------------------------------------------------------------
-
-router.get("/api/sessions/:sessionId/messaging", (): MessagingBindingsResponse => ({
-  bindings: [],
-}));
-for (const channel of MESSAGING_CHANNELS) {
-  router
-    .put(`/api/sessions/:sessionId/messaging/${channel}`, () =>
-      readOnly("save a messaging binding"),
-    )
-    .post(`/api/sessions/:sessionId/messaging/${channel}/test`, () =>
-      readOnly("test a messaging binding"),
-    );
-}
-router
-  .post("/api/sessions/:sessionId/messaging/:channel/state", () =>
-    readOnly("connect a messaging channel"),
-  )
-  .post("/api/sessions/:sessionId/messaging/:channel/test-message", () =>
-    readOnly("send a test message"),
-  )
-  .post("/api/sessions/:sessionId/messaging/qq/scan", () => readOnly("start a QQ scan"))
-  .post("/api/sessions/:sessionId/messaging/qq/scan/poll", () => readOnly("poll a QQ scan"))
-  .post("/api/sessions/:sessionId/messaging/qq/scan/cancel", () => empty())
-  .post("/api/sessions/:sessionId/messaging/wechat/scan", () => readOnly("start a WeChat scan"))
-  .post("/api/sessions/:sessionId/messaging/wechat/scan/poll", () => readOnly("poll a WeChat scan"))
-  .post("/api/sessions/:sessionId/messaging/wechat/scan/verify", () => empty())
-  .post("/api/sessions/:sessionId/messaging/wechat/scan/cancel", () => empty());
-// Nothing in the demo holds a bot, and the demo's machines have nothing to be asked.
-router.get(
-  "/api/projects/:projectId/messaging/account-holders",
-  (): MessagingAccountHoldersResponse => ({ holders: [], unreachable: [] }),
-);
 
 // ---------------------------------------------------------------------------------------------
 // Messages, tasks, approvals, the run

@@ -247,7 +247,7 @@ Such a mission puts the CEO on the `company-mirror` Skill instead of the standar
 
 - **The roster comes from you.** The CEO's initialization run asks the board for the real org chart: each person's name, title, reporting line, and which bot will be theirs. When you answer, the CEO proposes a roster. Only after you confirm it does the CEO hire one twin per person, with `--reports-to` mirroring the real reporting line, and write each twin's brief. Nothing imports a directory or an HR system.
 - **Nothing recurring drives it.** There are no calendar events, no tickets and no per-stream channels. A twin runs only when its own person writes to it through the bound bot, or when another twin mentions it.
-- **Binding is the last setup step, and a person does it.** Bind each twin's desk session to that colleague's bot in the desk session's **Remote control** panel (Feishu, Telegram, QQ or WeChat; see [Remote control](/remote-control)). `penguin org desk show <agent_id>` prints the desk session id. An unbound twin can neither hear its person nor answer them.
+- **Binding is the last setup step, and a person does it.** Bind each twin's desk session to that colleague's bot through a messaging plugin. `penguin org desk show <agent_id>` prints the desk session id. An unbound twin can neither hear its person nor answer them.
 - **Relay, then write it down.** A twin answers from the handbook when it can. Otherwise it relays the question to the right colleague's twin, which asks its own person and passes the answer back. Everything that comes back is written into the handbook (`people/<name>.md`, `faq.md`), so the next time the same question is answered without a relay.
 
 Know the limits before you rely on a mirror organization:

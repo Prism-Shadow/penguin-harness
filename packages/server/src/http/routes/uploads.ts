@@ -1,7 +1,7 @@
 /**
  * The composer's upload staging, under the current user (`/api/me/uploads`): each image or file
  * goes up on its own as raw bytes before the message that names it by `uploadId`
- * (@prismshadow/penguin-library-messaging/upload-staging says why and how long it is kept).
+ * (../upload-staging.ts says why and how long it is kept).
  *
  *   POST   /?kind=image|file&name=<file name>&type=<media type>   body: the bytes
  *          (`application/octet-stream`) → 201 { uploadId, size }
@@ -15,10 +15,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { toAttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
-import type {
-  UploadKind,
-  UploadStaging,
-} from "@prismshadow/penguin-library-messaging/upload-staging";
+import type { UploadKind, UploadStaging } from "../upload-staging.js";
 import { badRequest } from "../validate.js";
 
 /** What this route group reaches — bound by its module (routes/sessions.ts SessionApiRoutes). */

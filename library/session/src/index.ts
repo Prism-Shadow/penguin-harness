@@ -7,7 +7,7 @@
  * @prismshadow/penguin-library-db.
  *
  * Subpaths:
- * - `.` - the mechanism contracts plus ApprovalMode, MessagingChannel and SessionInfo.
+ * - `.` - the mechanism contracts plus ApprovalMode and SessionInfo.
  * - `./session` - the contracts module on its own.
  * - `./ports` - the service-facing ports (the server's assembly binds them structurally).
  * - `./session-service`, `./session-deletion`, `./archived-sessions-service` - the services
@@ -24,7 +24,7 @@ export {
   AgentState,
   Scheduling,
 } from "./session.js";
-export type { MessagingChannel, ModelRefDto, SessionInfo } from "./session.js";
+export type { ModelRefDto, SessionInfo } from "./session.js";
 export type {
   ApprovalMode,
   RunStarter,

@@ -111,7 +111,6 @@ import {
 import type { ServerConfig } from "../../config.js";
 import { normalizePenguinGoOrigin } from "../../config.js";
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
-import type { MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
 import type {
   SessionManager,
   RecallStore,
@@ -130,7 +129,6 @@ export interface SessionsRouteDeps {
   channels: ChannelHub;
   config: ServerConfig;
   manager: SessionManager;
-  messaging: MessagingBridge;
   previewTokens: PreviewTokenSigner;
   projectConfigService: ProjectConfigStore;
   access: Access;
@@ -163,9 +161,9 @@ import {
   parseAttachmentPart,
   readRecalledFiles,
   removeAttachments,
-} from "@prismshadow/penguin-library-messaging/task-attachments";
-import type { TaskAttachment } from "@prismshadow/penguin-library-messaging/task-attachments";
-import { UploadStaging } from "@prismshadow/penguin-library-messaging/upload-staging";
+} from "../task-attachments.js";
+import type { TaskAttachment } from "../task-attachments.js";
+import { UploadStaging } from "../upload-staging.js";
 import {
   INLINE_IMAGE_MAX_BYTES,
   INLINE_IMAGE_MAX_MB,
@@ -179,7 +177,6 @@ import {
   Sessions as ManagerIface,
   SessionServiceIface,
 } from "@prismshadow/penguin-library-platform/session-manager";
-import { Messaging } from "@prismshadow/penguin-library-messaging/bridge";
 
 import {
   agentDeletionsRoutes,
@@ -604,14 +601,7 @@ function parsePromptHooks(body: Record<string, unknown>): string[] {
 export function sessionDeletionDeps(
   deps: Pick<
     SessionsRouteDeps,
-    | "config"
-    | "manager"
-    | "traceService"
-    | "sessionsRepo"
-    | "messaging"
-    | "sessionSources"
-    | "drafts"
-    | "errors"
+    "config" | "manager" | "traceService" | "sessionsRepo" | "sessionSources" | "drafts" | "errors"
   >,
 ): SessionDeletionDeps {
   return {
@@ -620,7 +610,6 @@ export function sessionDeletionDeps(
     manager: deps.manager,
     traces: deps.traceService,
     sessions: deps.sessionsRepo,
-    unbindMessaging: (sessionId) => deps.messaging.unbindSession(sessionId),
     sources: deps.sessionSources,
     drafts: deps.drafts,
   };
@@ -2119,7 +2108,6 @@ export class SessionApiRoutes {
   @Use() private readonly sessionService!: SessionServiceIface;
   @Use() private readonly agentConfig!: AgentConfig;
   @Use() private readonly agents!: AgentLifecycle;
-  @Use() private readonly messaging!: Messaging;
   @Use() private readonly schedulesRepo!: Schedules;
   @Use() private readonly access!: Access;
   @Use() private readonly projectEvents!: ProjectEvents;
@@ -2181,7 +2169,6 @@ export class SessionApiRoutes {
       channels,
       config: this.config,
       manager,
-      messaging: this.messaging as MessagingBridge,
       previewTokens: this.previewTokens as PreviewTokenSigner,
       projectConfigService,
       access,

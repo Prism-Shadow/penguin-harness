@@ -109,6 +109,11 @@ import {
 } from "./memory-changes";
 import { compactionDegraded } from "./compaction-summary";
 import { contextOpeningOf, type ContextOpening } from "./context-opening";
+import {
+  externalMessageSummaryText,
+  parseExternalMessage,
+  type ExternalMessageMeta,
+} from "./external-message";
 
 // ---------------------------------------------------------------------------
 // View model types
@@ -123,6 +128,8 @@ export interface UserTextItem {
   text: string;
   /** Set for a harness-injected input (a stop hook's continue, the goal plugin's round protocol): rendered with an origin caption, skipped by input history and the outline. */
   sender?: "harness";
+  /** Structured external IM envelope (QQ / Feishu / Telegram / Discord), parsed once at ingest for rich bubble rendering, skipped by input history and non-editable on stopped turns. */
+  externalMessage?: ExternalMessageMeta;
   /** Message timestamp (milliseconds): shown on footer hover. History and real time share the same source — this message's own timestamp. */
   atMs?: number;
 }
@@ -1671,10 +1678,12 @@ function handleComplete(
         // A complete text message on the main session's user side: starts a new Task.
         startTask(model, timestamp, nowMs);
         const atMs = tsOf(timestamp);
+        const externalMessage = parseExternalMessage(model, p);
         model.items.push({
           kind: "user_text",
           id: nextId(model),
-          text: p.text,
+          text: externalMessage ? externalMessageSummaryText(externalMessage) : p.text,
+          ...(externalMessage ? { externalMessage } : {}),
           ...(p.sender === "harness" ? { sender: "harness" as const } : {}),
           ...(atMs !== undefined ? { atMs } : {}),
         });

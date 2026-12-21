@@ -178,6 +178,42 @@ export interface LinkAction {
   open?(href: string): boolean;
 }
 
+// ------------------------------------------------------------------ SessionListModule
+
+/** Minimal Session metadata passed to `SessionListModule.rowActions` contributors. */
+export interface SessionRowSessionInfo {
+  sessionId: string;
+  projectId: string;
+  agentId: string;
+  title?: string | null;
+}
+
+/** The row marks a contribution can raise on a sidebar Session row. */
+export type SessionRowMarkKind = "relay" | "scheduled";
+
+/** An entry in a conversation row's menu that opens a dialog on that conversation. */
+export interface SessionRowEntry {
+  id: string;
+  label(): string;
+  /** A name in the UI package's icon registry (`ICONS`). */
+  icon: string;
+  /** Mounted while open, beside the list's other dialogs; it closes itself through `onClose`. */
+  Dialog: ComponentType<{ session: SessionRowSessionInfo; onClose: () => void }>;
+}
+
+/** A mark on conversation rows in the sidebar session list. */
+export interface SessionRowMark {
+  kind: SessionRowMarkKind;
+  /** A React hook called once per list render: what the mark says on a row, or null for none. */
+  useLabel(): (session: SessionRowSessionInfo) => string | null;
+}
+
+/** `SessionListModule.rowActions`, code half: conversation row menu entry and/or row mark. */
+export interface SessionRowActionContribution {
+  sessionEntry?: SessionRowEntry;
+  sessionMark?: SessionRowMark;
+}
+
 // ------------------------------------------------------------------ SessionsModule
 
 /** `SessionsModule.userEvents`, code half: a feature's share of the user event stream. */

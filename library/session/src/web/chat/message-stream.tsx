@@ -179,6 +179,7 @@ export interface StreamRenderContext {
 function takesImages(item: ChatItem): boolean {
   if (item.kind === "user_image") return true;
   if (item.kind !== "user_text" || item.sender === "harness") return false;
+  if (item.externalMessage !== undefined) return true;
   const body = parseUserMessageBody(item.text);
   return body !== null && body.backgroundDone !== true;
 }

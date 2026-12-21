@@ -22,6 +22,7 @@
  * ones it does not own. A pushed bundle therefore replaces the business wholesale:
  * adding or changing an endpoint or a service needs no runtime change.
  */
+import path from "node:path";
 import type { WebSocket } from "ws";
 import type {
   Impl,
@@ -93,6 +94,7 @@ import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rs
 import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-requests";
 import {
   LayoutMigrationError,
+  useBuiltinPluginPrefixes,
   useInstalledPluginPrefix,
   useLibraryHost,
   usePushedPluginLibrary,
@@ -479,6 +481,11 @@ async function createInner(
     }
     useInstalledPluginPrefix(pluginsPrefix(caps.config.root));
   }
+  useBuiltinPluginPrefixes(
+    pluginBases(caps?.config.root, caps?.hmr.assetsDir() ?? null)
+      .filter((base) => base.builtin)
+      .map((base) => path.dirname(base.file)),
+  );
 
   // A Project may list a plugin for one machine only (`[plugins.<machineId>]`); this server's
   // own id says which of those tables are its own.

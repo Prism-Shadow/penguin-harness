@@ -35,14 +35,14 @@ const session = (sessionId: string) => ({ sessionId }) as SessionInfo;
 describe("rowExtensionsOf", () => {
   it("splits the contributions by what they add, in order", () => {
     const browse = { id: "browse", label: () => "", icon: "", run: () => undefined };
-    const relay = { kind: "relay" as const, useLabel: () => () => null };
+    const scheduled = { kind: "scheduled" as const, useLabel: () => () => null };
     const rows = rowExtensionsOf([
       contributed("late", 20, { sessionEntry: entry("late") }),
-      contributed("both", 10, { sessionEntry: entry("early"), sessionMark: relay }),
+      contributed("both", 10, { sessionEntry: entry("early"), sessionMark: scheduled }),
       contributed("dock", 10, { workspaceEntry: browse }),
     ]);
     expect(rows.sessionEntries.map((e) => e.id)).toEqual(["early", "late"]);
-    expect(rows.marks).toEqual([relay]);
+    expect(rows.marks).toEqual([scheduled]);
     expect(rows.workspaceEntries).toEqual([browse]);
   });
 });
@@ -50,10 +50,10 @@ describe("rowExtensionsOf", () => {
 describe("withEntries", () => {
   it("puts the contributed entries right after rename", () => {
     const builtIn = ["pin", "rename", "archive", "copy", "delete"].map(item);
-    expect(withEntries(builtIn, [item("messaging")]).map((i) => i.id)).toEqual([
+    expect(withEntries(builtIn, [item("extra")]).map((i) => i.id)).toEqual([
       "pin",
       "rename",
-      "messaging",
+      "extra",
       "archive",
       "copy",
       "delete",
@@ -69,10 +69,9 @@ describe("composeMarks", () => {
   it("each kind says the first non-null label of its contributions", () => {
     const marksOf = composeMarks([
       { kind: "scheduled", useLabel: () => (s) => (s.sessionId === "a" ? "alarm" : null) },
-      { kind: "relay", useLabel: () => () => null },
-      { kind: "relay", useLabel: () => (s) => `via ${s.sessionId}` },
+      { kind: "scheduled", useLabel: () => (s) => `fallback ${s.sessionId}` },
     ])();
-    expect(marksOf(session("a"))).toEqual({ scheduled: "alarm", relay: "via a" });
-    expect(marksOf(session("b"))).toEqual({ relay: "via b" });
+    expect(marksOf(session("a"))).toEqual({ scheduled: "alarm" });
+    expect(marksOf(session("b"))).toEqual({ scheduled: "fallback b" });
   });
 });

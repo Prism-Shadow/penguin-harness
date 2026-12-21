@@ -4,7 +4,7 @@
  * what it does around one metaphor (`app-art.ts` for the system; the brief of each is the line
  * above it). As on a phone's home screen, about half sit on a saturated tile with a white object
  * — Agents blue, the plugin market green, memory and the models purple, the cost centre yellow,
- * the slides orange, messaging sky, traces teal, the terminal graphite — and half on the white
+ * the slides orange, remote control sky, traces teal, the terminal graphite — and half on the white
  * tile with a vivid object, so the grid reads varied and every app its own.
  */
 import { circle, ellipse, poly, polyline, rect, spark } from "./art-shapes";
@@ -131,8 +131,8 @@ export const TRACE_ART: AppArt = {
   ],
 };
 
-/** Messaging — the channels an Agent talks on: a white paper plane, its folded wing in shade. */
-export const MESSAGING_ART: AppArt = {
+/** Remote control — external IM channels an Agent talks on: a white paper plane, its folded wing in shade. */
+export const REMOTE_CONTROL_ART: AppArt = {
   tile: "sky",
   hue: "sky",
   glyph: ICONS.paperPlane,

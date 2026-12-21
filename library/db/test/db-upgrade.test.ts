@@ -16,17 +16,14 @@
  * Scenarios:
  * - Given a web.db formed before a column existed, when it is opened, the column is added, the
  *   old rows read back with the grandfathered value, and the column takes writes at once
- *   (sessions' client / has_trace; each messaging_bindings column added since 0.2.5, with
- *   render_markdown the one that starts ON).
+ *   (sessions' client / has_trace).
  * - Given a database this build already formed, a reopen changes nothing.
  * - Given sessions formed before last_active_at, the open backfills it once from the last
  *   request (else created_at); a later open neither re-runs the backfill nor rewrites a row.
  * - Given a stamp, a write never moves it backwards, and a write for one Session touches no
  *   other row; both insert paths store a cell even when the caller leaves it out.
- * - Given a database formed before messaging_bindings existed, the open creates it and its
- *   index and keeps the rows already there.
- * - Given the retired unique account index, the open drops it, so one bot account can be saved
- *   on two Sessions, and an enabled binding still holds its account afterwards.
+ * - Given a legacy database with retired messaging tables, the open drops them while keeping
+ *   existing sessions rows.
  * - Given a database from a newer build, unknown tables, columns and indexes survive the open;
  *   a defaultless NOT NULL column or a new unique index still breaks this build's writes.
  */
@@ -37,7 +34,6 @@ import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { openDatabase } from "../src/index.js";
 import { SCHEMA_SQL } from "../src/schema.js";
-import { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-bindings";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { wire } from "@prismshadow/penguin-core/kernel";
@@ -178,46 +174,6 @@ describe("openDatabase column upgrade", () => {
       ]);
       repo.markHasTrace("session-legacy");
       expect(repo.findById("session-legacy")!.hasTrace).toBe(true);
-    } finally {
-      db.close();
-    }
-  });
-
-  it("adds last_inbound_message_id to a messaging_bindings table formed before it existed", () => {
-    const dbPath = path.join(dir, "web.db");
-    // A database formed by 0.2.7 or earlier: messaging_bindings exists (it shipped in 0.2.5)
-    // but has no redelivery watermark. Derived from the real SCHEMA_SQL, then the one column
-    // this change adds is dropped back off, so the fixture cannot fork from the schema.
-    seedDatabase(dbPath, (old) => {
-      old.exec(SCHEMA_SQL);
-      old.exec("ALTER TABLE messaging_bindings DROP COLUMN last_inbound_message_id");
-      old
-        .prepare(
-          `INSERT INTO messaging_bindings
-             (session_id, channel, account_id, config_json, enabled, last_chat_id,
-              last_chat_is_direct, created_at, updated_at)
-           VALUES ('session-legacy-binding', 'feishu', 'cli_app', '{}', 1, 'oc_old', 1, ?, ?)`,
-        )
-        .run("2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
-    });
-
-    const db = openDatabase(dbPath);
-    try {
-      const repo = wire(MessagingBindingsRepo, { db: db });
-      // The pre-existing binding survives with its credentials, its intent and its reply
-      // target; only the watermark is new, and it grandfathers in as null — the honest value
-      // for a binding whose past messages this build never saw an id for.
-      const legacy = repo.find("session-legacy-binding", "feishu");
-      expect(legacy?.lastChatId).toBe("oc_old");
-      expect(legacy?.enabled).toBe(true);
-      expect(legacy?.lastInboundMessageId).toBeNull();
-      // And the upgraded table takes the new write, which is the half a created-but-unused
-      // column would pass silently.
-      repo.recordChat("session-legacy-binding", "feishu", "oc_new", true);
-      repo.recordInboundWatermark("session-legacy-binding", "feishu", "om_first_after_upgrade");
-      expect(repo.find("session-legacy-binding", "feishu")?.lastInboundMessageId).toBe(
-        "om_first_after_upgrade",
-      );
     } finally {
       db.close();
     }
@@ -380,353 +336,51 @@ describe("SessionsRepo last_active_at writes", () => {
   });
 });
 
-/**
- * A table added to the schema after a web.db was formed. CREATE TABLE IF NOT EXISTS is the
- * whole mechanism — it creates the missing table and skips every table already there — so the
- * property to hold is that the new table (and its unique index) arrive on open while the rows
- * that were already on disk are untouched. `messaging_bindings` is the real instance: it
- * shipped in 0.2.5, so every database formed by 0.2.4 or earlier meets this path.
- */
-describe("openDatabase table and index upgrades", () => {
-  /**
-   * Seeds a database in the shape it had **before** messaging_bindings existed, derived from
-   * the real SCHEMA_SQL rather than a hand-copied DDL replica: create today's schema, then
-   * drop exactly what that change introduced (dropping the table takes its index with it).
-   */
-  function seedPreMessagingDb(dbPath: string, seed: (db: DatabaseSync) => void): void {
-    seedDatabase(dbPath, (db) => {
-      db.exec(SCHEMA_SQL);
-      db.exec("DROP TABLE messaging_bindings");
-      seed(db);
-    });
-  }
-
-  it("creates messaging_bindings on a database formed before it existed, keeping existing rows", () => {
+describe("openDatabase retires legacy messaging tables", () => {
+  it("drops messaging_bindings, its indexes, and messaging_conversations while keeping existing sessions", () => {
     const dbPath = path.join(dir, "web.db");
-    seedPreMessagingDb(dbPath, (old) => {
+    seedDatabase(dbPath, (old) => {
+      old.exec(SCHEMA_SQL);
+      old.exec(`
+        CREATE TABLE messaging_bindings (
+          session_id TEXT NOT NULL,
+          channel TEXT NOT NULL,
+          account_id TEXT NOT NULL,
+          config_json TEXT NOT NULL,
+          enabled INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (session_id, channel)
+        );
+        CREATE UNIQUE INDEX idx_messaging_account ON messaging_bindings(channel, account_id);
+        CREATE INDEX idx_messaging_by_account ON messaging_bindings(channel, account_id);
+        CREATE TABLE messaging_conversations (
+          channel TEXT NOT NULL,
+          account_id TEXT NOT NULL,
+          chat_id TEXT NOT NULL,
+          state_json TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (channel, account_id, chat_id)
+        );
+      `);
       old
         .prepare(
           `INSERT INTO sessions (session_id, project_id, agent_id, provider, model_id, workspace, created_at)
-           VALUES ('session-pre-messaging', 'p1', 'a1', 'custom', 'm1', '/w', '2026-01-01T00:00:00.000Z')`,
+           VALUES ('session-kept', 'p1', 'a1', 'custom', 'm1', '/w', '2026-01-01T00:00:00.000Z')`,
         )
         .run();
     });
-    // Read the pre-state and close before asserting on it: a failed expect between open and
-    // close leaks the handle, which is exactly what afterEach's rm cannot survive on Windows.
-    const beforeTables = new sqlite.DatabaseSync(dbPath);
-    let tablesBefore: unknown[];
-    try {
-      tablesBefore = beforeTables
-        .prepare(
-          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'messaging_bindings'",
-        )
-        .all();
-    } finally {
-      beforeTables.close();
-    }
-    expect(tablesBefore).toEqual([]);
 
     const db = openDatabase(dbPath);
     try {
-      // The table and its by-account lookup index both arrive; the pre-existing Session is
-      // still there, which is what makes this an upgrade rather than a reset.
       expect(
         db
           .prepare(
-            "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_messaging_by_account'",
-          )
-          .all(),
-      ).toHaveLength(1);
-      expect(wire(SessionsRepo, { db: db }).findById("session-pre-messaging")).not.toBeNull();
-      // And it is immediately writable — a newly created table with no rows would look
-      // identical to one the upgrade forgot to create until something tries to use it.
-      const repo = wire(MessagingBindingsRepo, { db: db });
-      expect(
-        repo.upsert({
-          sessionId: "session-pre-messaging",
-          channel: "telegram",
-          accountId: "12345",
-          config: { botToken: "t" },
-        }).accountId,
-      ).toBe("12345");
-      expect(repo.find("session-pre-messaging", "telegram")?.accountId).toBe("12345");
-    } finally {
-      db.close();
-    }
-  });
-
-  /**
-   * Seeds a database in the shape it had before one of messaging_bindings' delivery-preference
-   * columns existed: today's schema with that column dropped. Same derivation rule as the
-   * helpers around it — a hand-copied DDL replica forks silently from the schema it imitates.
-   */
-  function seedPreDeliveryColumnDb(
-    dbPath: string,
-    column: string,
-    seed: (db: DatabaseSync) => void,
-  ): void {
-    seedDatabase(dbPath, (db) => {
-      db.exec(SCHEMA_SQL);
-      db.exec(`ALTER TABLE messaging_bindings DROP COLUMN ${column}`);
-      seed(db);
-    });
-  }
-
-  it("adds render_markdown to a messaging_bindings formed before it, existing rows ON", () => {
-    const dbPath = path.join(dir, "web-md.db");
-    const ts = "2026-01-01T00:00:00.000Z";
-    seedPreDeliveryColumnDb(dbPath, "render_markdown", (old) => {
-      old
-        .prepare(
-          `INSERT INTO messaging_bindings
-             (session_id, channel, account_id, config_json, enabled, created_at, updated_at)
-           VALUES ('session-old', 'feishu', 'cli_x', '{"appId":"cli_x"}', 1, ?, ?)`,
-        )
-        .run(ts, ts);
-    });
-    const before = new sqlite.DatabaseSync(dbPath);
-    try {
-      const columns = before.prepare("PRAGMA table_info(messaging_bindings)").all() as {
-        name: string;
-      }[];
-      expect(columns.map((c) => c.name)).not.toContain("render_markdown");
-    } finally {
-      before.close();
-    }
-
-    const db = openDatabase(dbPath);
-    try {
-      const repo = wire(MessagingBindingsRepo, { db: db });
-      const row = repo.find("session-old", "feishu");
-      // ON, unlike every other added flag: this column's default is the CORRECTED behaviour
-      // rather than the previous one, so an existing binding starts rendering Markdown after
-      // the upgrade. That is a visible change to every relayed message and is deliberate —
-      // relaying the model's Markdown as characters was the defect.
-      expect(row?.renderMarkdown).toBe(true);
-      // Nothing else about the row moved.
-      expect(row?.enabled).toBe(true);
-      expect(row?.config.appId).toBe("cli_x");
-      // And it is writable immediately, in the direction a user would actually want.
-      expect(
-        repo.upsert({
-          sessionId: "session-old",
-          channel: "feishu",
-          accountId: "cli_x",
-          config: { appId: "cli_x" },
-          renderMarkdown: false,
-        }).renderMarkdown,
-      ).toBe(false);
-    } finally {
-      db.close();
-    }
-  });
-
-  it("adds line_per_message to a messaging_bindings formed before it, existing rows off", () => {
-    const dbPath = path.join(dir, "web.db");
-    const ts = "2026-01-01T00:00:00.000Z";
-    seedPreDeliveryColumnDb(dbPath, "line_per_message", (old) => {
-      old
-        .prepare(
-          `INSERT INTO messaging_bindings
-             (session_id, channel, account_id, config_json, enabled, created_at, updated_at)
-           VALUES ('session-old', 'telegram', '12345', '{"botToken":"t"}', 1, ?, ?)`,
-        )
-        .run(ts, ts);
-    });
-    const before = new sqlite.DatabaseSync(dbPath);
-    let columnsBefore: { name: string }[];
-    try {
-      columnsBefore = before.prepare("PRAGMA table_info(messaging_bindings)").all() as {
-        name: string;
-      }[];
-    } finally {
-      before.close();
-    }
-    expect(columnsBefore.map((c) => c.name)).not.toContain("line_per_message");
-
-    const db = openDatabase(dbPath);
-    try {
-      const repo = wire(MessagingBindingsRepo, { db: db });
-      const row = repo.find("session-old", "telegram");
-      // The column arrives with a default that reproduces the behaviour the row already had —
-      // one message per reply — so the upgrade cannot change how an existing binding delivers.
-      expect(row?.linePerMessage).toBe(false);
-      // And the rest of the row is untouched, including the connection intent.
-      expect(row?.enabled).toBe(true);
-      expect(row?.config.botToken).toBe("t");
-      // It is writable immediately: an ALTERed column with no backing code path would look
-      // identical until something tried to set it.
-      expect(
-        repo.upsert({
-          sessionId: "session-old",
-          channel: "telegram",
-          accountId: "12345",
-          config: { botToken: "t" },
-          linePerMessage: true,
-        }).linePerMessage,
-      ).toBe(true);
-    } finally {
-      db.close();
-    }
-  });
-
-  it("adds final_reply_only to a messaging_bindings formed before it, existing rows off", () => {
-    const dbPath = path.join(dir, "web.db");
-    const ts = "2026-01-01T00:00:00.000Z";
-    seedPreDeliveryColumnDb(dbPath, "final_reply_only", (old) => {
-      old
-        .prepare(
-          `INSERT INTO messaging_bindings
-             (session_id, channel, account_id, config_json, enabled, line_per_message, created_at, updated_at)
-           VALUES ('session-old', 'telegram', '12345', '{"botToken":"t"}', 1, 1, ?, ?)`,
-        )
-        .run(ts, ts);
-    });
-
-    const db = openDatabase(dbPath);
-    try {
-      const repo = wire(MessagingBindingsRepo, { db: db });
-      const row = repo.find("session-old", "telegram");
-      // The default reproduces the delivery the row already had — every completed message
-      // mirrored as it completed — so the upgrade cannot change how a binding behaves.
-      expect(row?.finalReplyOnly).toBe(false);
-      // The rest of the row is untouched, the OTHER delivery preference included: the two
-      // are separate columns, and reading a new one must not reset the one beside it.
-      expect(row?.linePerMessage).toBe(true);
-      expect(row?.enabled).toBe(true);
-      expect(row?.config.botToken).toBe("t");
-      // Writable immediately: an ALTERed column with no backing code path would look
-      // identical until something tried to set it.
-      expect(
-        repo.upsert({
-          sessionId: "session-old",
-          channel: "telegram",
-          accountId: "12345",
-          config: { botToken: "t" },
-          finalReplyOnly: true,
-        }).finalReplyOnly,
-      ).toBe(true);
-    } finally {
-      db.close();
-    }
-  });
-
-  /**
-   * Seeds a database in the shape it had while a bot account belonged to ONE Session forever:
-   * today's schema with the by-account index swapped back to the UNIQUE one it used to be.
-   * Same derivation rule as the helper above — a hand-copied DDL replica forks silently from
-   * the schema it is imitating.
-   */
-  function seedUniqueAccountIndexDb(dbPath: string, seed: (db: DatabaseSync) => void): void {
-    seedDatabase(dbPath, (db) => {
-      db.exec(SCHEMA_SQL);
-      db.exec("DROP INDEX idx_messaging_by_account");
-      db.exec(
-        "CREATE UNIQUE INDEX idx_messaging_account ON messaging_bindings(channel, account_id)",
-      );
-      seed(db);
-    });
-  }
-
-  it("drops the retired unique account index, so one bot account fits on two Sessions", () => {
-    const dbPath = path.join(dir, "web.db");
-    const ts = "2026-01-01T00:00:00.000Z";
-    seedUniqueAccountIndexDb(dbPath, (old) => {
-      old
-        .prepare(
-          `INSERT INTO messaging_bindings
-             (session_id, channel, account_id, config_json, created_at, updated_at)
-           VALUES ('session-a', 'telegram', '12345', '{"botToken":"t"}', ?, ?)`,
-        )
-        .run(ts, ts);
-    });
-    // Read the pre-state and close before asserting on it, for the same reason the sibling
-    // test does: a failed expect between open and close leaks the handle.
-    const before = new sqlite.DatabaseSync(dbPath);
-    let indexBefore: unknown[];
-    try {
-      indexBefore = before
-        .prepare(
-          "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_messaging_account'",
-        )
-        .all();
-    } finally {
-      before.close();
-    }
-    expect(indexBefore).toHaveLength(1);
-
-    const db = openDatabase(dbPath);
-    try {
-      // The unique index is gone and the plain lookup index over the same columns is there.
-      expect(
-        db
-          .prepare(
-            "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_messaging_account'",
+            "SELECT name FROM sqlite_master WHERE name IN ('messaging_bindings', 'messaging_conversations', 'idx_messaging_account', 'idx_messaging_by_account')",
           )
           .all(),
       ).toEqual([]);
-      expect(
-        db
-          .prepare(
-            "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_messaging_by_account'",
-          )
-          .all(),
-      ).toHaveLength(1);
-      // The row written under the old rule survived, and a second Session may now keep the
-      // same account saved beside it — the write the unique index used to reject.
-      const repo = wire(MessagingBindingsRepo, { db: db });
-      expect(repo.find("session-a", "telegram")?.accountId).toBe("12345");
-      expect(
-        repo.upsert({
-          sessionId: "session-b",
-          channel: "telegram",
-          accountId: "12345",
-          config: { botToken: "t2" },
-        }).sessionId,
-      ).toBe("session-b");
-      expect(
-        db
-          .prepare(
-            "SELECT COUNT(*) AS n FROM messaging_bindings WHERE channel = 'telegram' AND account_id = '12345'",
-          )
-          .get(),
-      ).toEqual({ n: 2 });
-      // Neither row is enabled, so the lookup the enable guard reads still finds nobody:
-      // saving is not binding, and only an enabled row can hold the account.
-      expect(repo.findEnabledByAccount("telegram", "12345")).toBeNull();
-      // The drop is ONE-WAY, which is the cost of it: an older build recreates the unique
-      // index on open, and over these two rows that statement — its own SCHEMA_SQL, verbatim
-      // — fails, so the older build cannot open this database at all.
-      expect(() =>
-        db.exec(
-          "CREATE UNIQUE INDEX IF NOT EXISTS idx_messaging_account ON messaging_bindings(channel, account_id)",
-        ),
-      ).toThrow(/UNIQUE constraint failed/);
-    } finally {
-      db.close();
-    }
-  });
-
-  it("an already-enabled binding survives the upgrade and still holds its account", () => {
-    const dbPath = path.join(dir, "web.db");
-    const ts = "2026-01-01T00:00:00.000Z";
-    // The upgrade that actually happens to a user: not a dormant row, but a live connection
-    // they left switched on. It must come back enabled, and it must still be the holder the
-    // enable guard refuses a second Session against.
-    seedUniqueAccountIndexDb(dbPath, (old) => {
-      old
-        .prepare(
-          `INSERT INTO messaging_bindings
-             (session_id, channel, account_id, config_json, enabled, created_at, updated_at)
-           VALUES ('session-a', 'telegram', '99999', '{"botToken":"t"}', 1, ?, ?)`,
-        )
-        .run(ts, ts);
-    });
-    const db = openDatabase(dbPath);
-    try {
-      const repo = wire(MessagingBindingsRepo, { db: db });
-      expect(repo.find("session-a", "telegram")?.enabled).toBe(true);
-      expect(repo.findEnabledByAccount("telegram", "99999")?.sessionId).toBe("session-a");
+      expect(wire(SessionsRepo, { db }).findById("session-kept")).not.toBeNull();
     } finally {
       db.close();
     }

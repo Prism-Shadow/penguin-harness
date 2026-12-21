@@ -19,6 +19,7 @@ export default defineConfig({
     "src/library-host.ts",
     "src/library-module.ts",
     "src/loader.ts",
+    "src/local-revisions.ts",
     "src/market.ts",
     "src/market-pictures.ts",
     "src/mechanisms.ts",

@@ -32,18 +32,6 @@ import {
 } from "./hmr/capabilities.js";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
 import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
-import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
-import {
-  DefaultMessagingTuning,
-  MessagingAccountsModule,
-  MessagingModule,
-} from "./runtime/messaging/module.js";
-import { FeishuSdkProvider } from "@prismshadow/penguin-library-messaging/feishu-connector";
-import { TelegramTransportProvider } from "@prismshadow/penguin-library-messaging/telegram-connector";
-import { QQTransportProvider } from "@prismshadow/penguin-library-messaging/qq-connector";
-import { QQScanTransportProvider } from "@prismshadow/penguin-library-messaging/qq-scan";
-import { WeChatTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-connector";
-import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import { PluginConfig, PluginConfigProvider } from "@prismshadow/penguin-library-plugin/config";
 import {
   PluginConfigAdmin,
@@ -93,8 +81,6 @@ import { AgentsRepo } from "@prismshadow/penguin-library-project/repos/agents";
 import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
-import { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-bindings";
-import { MessagingConversationsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-conversations";
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
 import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
@@ -176,6 +162,7 @@ import {
   configurePluginLibraryHost,
 } from "@prismshadow/penguin-library-plugin/library-module";
 import { serverPackageDir } from "./plugin/library-host.js";
+import { pluginBases } from "./plugin/loader.js";
 import { pushedLibraryDir, unpackedAssetsDir } from "./hmr/asset-archives.js";
 import { listProjectDirs, setRipgrepAssetsSource } from "@prismshadow/penguin-core";
 import { createRequire } from "node:module";
@@ -261,7 +248,6 @@ import {
   BackgroundImageStore,
   UserDraftsStore,
 } from "@prismshadow/penguin-library-auth";
-import { MessagingBindings } from "@prismshadow/penguin-library-messaging";
 import { OrgCache } from "@prismshadow/penguin-library-organization";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule } from "./http/app.js";
@@ -492,7 +478,6 @@ export class ProjectsModule {}
     SessionActivity,
     ScheduleTaskRunner,
     ScheduleSessionCreator,
-    MessagingTaskRunner,
     OrgRuns,
     OrgSessions,
     ProjectRuns,
@@ -605,25 +590,6 @@ export class AgentsModule {}
   exports: [WorkspaceFiles, FileReveal, PreviewTokens],
 })
 export class WorkspaceModule {}
-
-/** External messaging connectors (Feishu, Telegram, QQ, WeChat), account stores, and message routing. */
-@Module({
-  children: [
-    FeishuSdkProvider,
-    TelegramTransportProvider,
-    QQTransportProvider,
-    QQScanTransportProvider,
-    WeChatTransportProvider,
-    WeChatScanTransportProvider,
-    DefaultMessagingTuning,
-    MessagingBindingsRepo,
-    MessagingConversationsRepo,
-    MessagingModule,
-    MessagingAccountsModule,
-  ],
-  exports: [Messaging, MessagingBindings],
-})
-export class MessagingHubModule {}
 
 /**
  * Company mode: the organization runtime, its routes and the caches they project into.
@@ -741,7 +707,6 @@ export class PluginModulesModule {}
     AgentsModule,
     AgentStateHistoryModule,
     WorkspaceModule,
-    MessagingHubModule,
     CompanyModule,
     ApiModule,
     PluginLibraryModule,
@@ -791,6 +756,9 @@ export function platformDef(
     pushed: pushedLibraryDir(caps.hmr.assetsDir()),
     host: serverPackageDir(),
     installedPrefix: pluginsPrefix(caps.config.root),
+    builtinPrefixes: pluginBases(caps.config.root, caps.hmr.assetsDir())
+      .filter((base) => base.builtin)
+      .map((base) => path.dirname(base.file)),
   });
   setRipgrepAssetsSource(() => {
     const pushed = caps.hmr.assetsDir() ?? null;

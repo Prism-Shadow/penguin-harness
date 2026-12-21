@@ -24,6 +24,7 @@ export {
   isTabShown,
   navigate,
   openPanel,
+  registerToolInlineCard,
   requestSettings,
   retryDownload,
   revealDownload,
@@ -46,6 +47,8 @@ export type {
   DownloadView,
   FailureContext,
   Tone,
+  ToolInlineCardContext,
+  ToolInlineCardRenderer,
   UserChannelEvent,
 } from "./bridge";
 export { defineStrings, webLocale } from "./strings";
@@ -63,6 +66,11 @@ export type {
   Ordered,
   ServerModuleData,
   SessionHandover,
+  SessionRowActionContribution,
+  SessionRowEntry,
+  SessionRowMark,
+  SessionRowMarkKind,
+  SessionRowSessionInfo,
   SettingsPageProps,
   SettingsSectionCode,
   SettingsSectionData,

@@ -47,8 +47,6 @@ function openWithRows(): DatabaseSync {
       VALUES ('p1', 'owner', '2026-09-20T00:00:00.000Z');
     INSERT INTO model_promotions (project_id, provider, model_id, discount, updated_at)
       VALUES ('p1', 'tokendance', 'm1', 0.5, '2026-09-20T00:00:00.000Z');
-    INSERT INTO messaging_bindings (session_id, channel, account_id, config_json, created_at, updated_at, render_markdown)
-      VALUES ('s1', 'telegram', 'a1', '{}', '2026-09-20T00:00:00.000Z', '2026-09-20T00:00:00.000Z', 0);
     INSERT INTO org_channel_reads (project_id, org_id, channel_id, user_id, last_read_id)
       VALUES ('p1', 'acme', 'default_channel', 'owner', 'msg-1');
     INSERT INTO machines (address, machine_id, session_pid, platform)
@@ -191,10 +189,19 @@ describe("the ledger", () => {
 
 describe("every migration is re-runnable", () => {
   it("running any migration's `up` again changes neither the shape nor a single row", () => {
+    // Frozen historical messaging migrations whose tables were later retired by
+    // 2026-12-21-drop-messaging: re-running them individually recreates the dropped tables until
+    // the drop runs (which the full-list adoption test below verifies end-to-end).
+    const retiredByLaterContract = new Set([
+      "2026-08-31-messaging-bindings",
+      "2026-08-31-messaging-delivery-flags",
+      "2026-10-12-messaging-conversations",
+    ]);
     const db = openWithRows();
     try {
       const before = { shape: shape(db), contents: contents(db) };
       for (const m of MIGRATIONS) {
+        if (retiredByLaterContract.has(m.name)) continue;
         m.up(db);
         expect({ shape: shape(db), contents: contents(db) }, m.name).toEqual(before);
       }
@@ -220,7 +227,9 @@ describe("every migration is re-runnable", () => {
 });
 
 describe("the swap path applies every expand migration and leaves contracts pending", () => {
-  it("adopts a numbered root while a pushed platform boots, leaving 2026-09-02-drop-goal-state for the runtime", () => {
+  const contracts = ["2026-09-02-drop-goal-state", "2026-12-21-drop-messaging"];
+
+  it("adopts a numbered root while a pushed platform boots, leaving contracts for the runtime", () => {
     const db = openFresh();
     const fresh = openFresh();
     try {
@@ -231,15 +240,15 @@ describe("the swap path applies every expand migration and leaves contracts pend
       );
       const r = migrate(db, { swapPath: true });
       expect(r.adopted).toBe(true);
-      expect(r.applied).toEqual(namesAfter(null).filter((n) => n !== "2026-09-02-drop-goal-state"));
-      expect(r.deferred).toEqual(["2026-09-02-drop-goal-state"]);
-      expect(shape(db)).toBe(shape(fresh));
-      // The runtime's next open records it, as the no-op it is here.
+      expect(r.applied).toEqual(namesAfter(null).filter((n) => !contracts.includes(n)));
+      expect(r.deferred).toEqual(contracts);
+      // The runtime's next open applies the deferred contracts, landing on the fresh shape.
       expect(migrate(db)).toEqual({
         adopted: false,
-        applied: ["2026-09-02-drop-goal-state"],
+        applied: contracts,
         deferred: [],
       });
+      expect(shape(db)).toBe(shape(fresh));
     } finally {
       db.close();
       fresh.close();
@@ -250,18 +259,21 @@ describe("the swap path applies every expand migration and leaves contracts pend
     const db = open024();
     try {
       const r = migrate(db, { swapPath: true });
-      expect(r.deferred).toEqual(["2026-09-02-drop-goal-state"]);
-      expect(r.applied).toEqual(namesAfter(null).filter((n) => n !== "2026-09-02-drop-goal-state"));
+      expect(r.deferred).toEqual(contracts);
+      expect(r.applied).toEqual(namesAfter(null).filter((n) => !contracts.includes(n)));
       expect(hasTable(db, "goal_state")).toBe(true);
-      // A second push leaves it pending again, and still boots.
+      expect(hasTable(db, "messaging_bindings")).toBe(true);
+      // A second push leaves them pending again, and still boots.
       expect(migrate(db, { swapPath: true })).toEqual({
         adopted: false,
         applied: [],
-        deferred: ["2026-09-02-drop-goal-state"],
+        deferred: contracts,
       });
-      // The runtime's own open, which owns the process, applies it.
-      expect(migrate(db).applied).toEqual(["2026-09-02-drop-goal-state"]);
+      // The runtime's own open, which owns the process, applies them.
+      expect(migrate(db).applied).toEqual(contracts);
       expect(hasTable(db, "goal_state")).toBe(false);
+      expect(hasTable(db, "messaging_bindings")).toBe(false);
+      expect(hasTable(db, "messaging_conversations")).toBe(false);
     } finally {
       db.close();
     }
@@ -400,7 +412,7 @@ describe("2026-10-12-messaging-conversations on a named-migration root", () => {
     const db = openFresh();
     try {
       migrate(db);
-      db.exec("DROP TABLE messaging_conversations");
+      db.exec("DROP TABLE IF EXISTS messaging_conversations");
       db.exec("DELETE FROM schema_migrations WHERE name = '2026-10-12-messaging-conversations'");
       // The migration applied just before the re-applied one on this root: rolling back to it
       // undoes exactly that one, whatever the later migrations' downs would do.

@@ -310,6 +310,8 @@ export interface BackgroundTaskDoneEvent {
 export interface EnvironmentConfig {
   workspaceDir: string;
   toolConfig: ToolConfig;
+  /** Optional Session coordinates forwarded to registered host tool providers. */
+  sessionContext?: { projectId?: string; agentId?: string; sessionId?: string };
   /**
    * This Session's private scratchpad directory (`scratchpad/<sessionId>`), the generic
    * Session-scoped storage root for Environment by-products. Currently it backs

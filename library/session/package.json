@@ -104,6 +104,10 @@
       "types": "./dist/session-id.d.ts",
       "import": "./dist/session-id.js"
     },
+    "./recall": {
+      "types": "./dist/recall.d.ts",
+      "import": "./dist/recall.js"
+    },
     "./trace-file-path": {
       "types": "./dist/trace-file-path.d.ts",
       "import": "./dist/trace-file-path.js"

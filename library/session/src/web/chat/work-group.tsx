@@ -13,12 +13,13 @@
  * - The group clock runs only while thinking, generating tool arguments or executing a tool.
  * - The last step of a settled Task carries how the Task ended, which the title reports.
  */
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, elidedPreview, stripAnsi } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
 import { MessageItem } from "./message-item";
 import type { StreamRenderContext } from "./message-stream";
 import { SessionStepGroup, stepActive, type StepGroupHead } from "./step-group";
+import { getToolInlineCard, WorkGroupInlineCardsContext } from "./tool-inline-cards";
 import { summarizeWork } from "./work-summary";
 
 /**
@@ -84,12 +85,44 @@ export function SessionWorkGroup({
   /** Whether this group is the last segment of the message stream (current turn still in progress): decides the default expanded/collapsed state. */
   isLast: boolean;
 }) {
-  return (
+  const inlineCards = items.flatMap((item) => {
+    if (item.kind !== "tool_call" || !item.outputComplete) return [];
+    const renderer = getToolInlineCard(item.name);
+    if (!renderer) return [];
+    const output = stripAnsi(
+      elidedPreview(item.output, item.elidedOutput, "payload.output", "\n…\n"),
+    );
+    const node = renderer({
+      toolCallId: item.toolCallId,
+      toolName: item.name,
+      argumentsText: item.argumentsText,
+      output,
+      outputComplete: item.outputComplete,
+    });
+    return node ? [{ key: item.id, node }] : [];
+  });
+
+  const group = (
     <SessionStepGroup
       head={runHead(items, ctx, isLast)}
       steps={items}
       ctx={ctx}
       renderStep={(item) => <MessageItem item={item} ctx={ctx} />}
     />
+  );
+
+  if (inlineCards.length === 0) return group;
+
+  return (
+    <div>
+      <WorkGroupInlineCardsContext.Provider value={true}>
+        {group}
+      </WorkGroupInlineCardsContext.Provider>
+      <div className="mt-2 space-y-2">
+        {inlineCards.map((entry) => (
+          <div key={entry.key}>{entry.node}</div>
+        ))}
+      </div>
+    </div>
   );
 }

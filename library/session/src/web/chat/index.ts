@@ -62,3 +62,5 @@ export type { MachineCoverReading } from "./machine-cover";
 export { machineAway } from "./machine-away";
 export { useMachineReach } from "./machine-reach";
 export type { MachineReach } from "./machine-reach";
+export { getToolInlineCard, registerToolInlineCard } from "./tool-inline-cards";
+export type { ToolInlineCardContext, ToolInlineCardRenderer } from "./tool-inline-cards";

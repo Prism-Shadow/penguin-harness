@@ -2661,7 +2661,6 @@ export class OrganizationService {
       // The ledger still names a Session that is gone (see employeeItems): not a desk anyone
       // can open, so not a row — until the pass opens a new one.
       if (row === null) continue;
-      const messagingChannel = this.deps.messagingChannel(desk.sessionId);
       desks.push({
         agentId: e.agentId,
         name: names.get(e.agentId) ?? e.agentId,
@@ -2670,7 +2669,6 @@ export class OrganizationService {
         status: this.deps.runner.statusOf(desk.sessionId),
         workspace: desk.workspace,
         ...(row.lastActiveAt ? { lastActiveAt: row.lastActiveAt } : {}),
-        ...(messagingChannel !== null ? { messagingChannel } : {}),
       });
     }
     const ticketGroups: OrgSessionsResponse["tickets"] = [];

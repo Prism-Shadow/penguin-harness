@@ -638,7 +638,7 @@ export function DockPanel({
                   bodies gate their polling and their reload-on-return on this, and a
                   collapsed dock should cost nothing while it is away. */}
               {nativeSlots && !native.startsWith(":") ? (
-                <NativePanelSlot id={native} />
+                <NativePanelSlot id={native} active={active && open} />
               ) : (
                 <PanelBody
                   id={tab.panel}

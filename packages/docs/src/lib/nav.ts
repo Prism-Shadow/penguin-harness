@@ -51,7 +51,6 @@ export const DOCS_NAV: DocsSectionDef[] = [
       "builtin-browser",
       "computer-use",
       "schedules",
-      "remote-control",
       "agents",
       "skills",
       "plugins",

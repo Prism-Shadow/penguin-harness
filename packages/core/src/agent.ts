@@ -1558,6 +1558,11 @@ export class Agent {
     const environment = new Environment({
       workspaceDir,
       toolConfig: initial.toolConfig,
+      sessionContext: {
+        projectId: this.state.projectId,
+        agentId: this.state.agentId,
+        sessionId,
+      },
       // The Session's generic scratchpad root; Environment derives its truncated-tool-output
       // recovery directory from it.
       sessionScratchpadDir: sessionScratchpadDir(

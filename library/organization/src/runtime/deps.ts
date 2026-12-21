@@ -18,7 +18,6 @@ import type {
 } from "@prismshadow/penguin-library-project";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
 import type { OrgCache } from "../organization.js";
 import type { OrgStore } from "../store.js";
 import type { ErrorSink } from "@prismshadow/penguin-library-observability";
@@ -200,12 +199,6 @@ export interface OrgDeps {
     acceptsNew(id: string): boolean;
   };
   usage: OrgUsageGateway;
-  /**
-   * The channel of a Session's ENABLED messaging binding, or null when none is enabled — the
-   * same reading behind `SessionInfo.messagingChannel`, so the company sidebar's desk row can
-   * carry the development row's mark without the development list holding the desk.
-   */
-  messagingChannel: (sessionId: string) => MessagingChannel | null;
   errors: ErrorSink;
   /** Company-mode notifications go to the Project's owner and members (app.ts binds the user channels). */
   notifyProject: (projectId: string, event: ServerEvent) => void;

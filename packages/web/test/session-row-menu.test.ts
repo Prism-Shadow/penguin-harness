@@ -16,7 +16,7 @@ import { en } from "../src/lib/strings-en";
 afterEach(() => setActiveStrings(zh));
 
 const RESTING = { pinned: false };
-const ALL: SessionRowAction[] = ["pin", "rename", "messaging", "archive", "copy", "delete"];
+const ALL: SessionRowAction[] = ["pin", "rename", "archive", "copy", "delete"];
 
 describe("sessionRowMenuItem", () => {
   it("gives every action a label, a glyph, and only delete the destructive treatment", () => {
@@ -43,7 +43,7 @@ describe("sessionRowMenuItem", () => {
 
   it("names every action in English once the locale is English", () => {
     setActiveStrings(en);
-    const zhLabels = new Set([...Object.values(zh.chat), ...Object.values(zh.messaging)]);
+    const zhLabels = new Set(Object.values(zh.chat));
     for (const action of ALL) {
       expect(zhLabels.has(sessionRowMenuItem(action, RESTING).label)).toBe(false);
     }

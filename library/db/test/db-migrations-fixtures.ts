@@ -63,6 +63,45 @@ export const GOAL_STATE_DDL = `
   CREATE INDEX idx_goal_session ON goal_state(session_id);
 `;
 
+/**
+ * The messaging_bindings table as it stood from 2026-08-31-messaging-delivery-flags until
+ * 2026-12-21-drop-messaging (frozen: SCHEMA_SQL no longer has it).
+ */
+export const MESSAGING_BINDINGS_DDL = `
+  CREATE TABLE messaging_bindings (
+    session_id       TEXT NOT NULL,
+    channel          TEXT NOT NULL,
+    account_id       TEXT NOT NULL,
+    config_json      TEXT NOT NULL,
+    enabled          INTEGER NOT NULL DEFAULT 0,
+    line_per_message INTEGER NOT NULL DEFAULT 0,
+    final_reply_only INTEGER NOT NULL DEFAULT 0,
+    render_markdown  INTEGER NOT NULL DEFAULT 1,
+    last_chat_id     TEXT,
+    last_chat_is_direct INTEGER NOT NULL DEFAULT 1,
+    last_inbound_message_id TEXT,
+    created_at       TEXT NOT NULL,
+    updated_at       TEXT NOT NULL,
+    PRIMARY KEY (session_id, channel)
+  );
+  CREATE INDEX idx_messaging_by_account ON messaging_bindings(channel, account_id);
+`;
+
+/**
+ * The messaging_conversations table as it stood from 2026-10-12-messaging-conversations until
+ * 2026-12-21-drop-messaging (frozen: SCHEMA_SQL no longer has it).
+ */
+export const MESSAGING_CONVERSATIONS_DDL = `
+  CREATE TABLE messaging_conversations (
+    channel    TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    chat_id    TEXT NOT NULL,
+    state_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (channel, account_id, chat_id)
+  );
+`;
+
 /** Every company-mode table the migrations add: a database from before them had none. */
 export function dropCompanyTables(db: DatabaseSync): void {
   db.exec(`
@@ -130,7 +169,6 @@ export function open024(): DatabaseSync {
   dropBrowserExtensions(db);
   db.exec("DROP TABLE IF EXISTS model_promotions");
   dropCompanyTables(db);
-  db.exec("DROP TABLE messaging_bindings");
   db.exec("DROP INDEX IF EXISTS idx_auth_sessions_expires");
   db.exec("DROP INDEX IF EXISTS idx_auth_sessions_user");
   dropProfileColumns(db);
@@ -145,6 +183,7 @@ export function open029(): DatabaseSync {
   dropBrowserExtensions(db);
   db.exec("DROP TABLE IF EXISTS model_promotions");
   dropCompanyTables(db);
+  db.exec(MESSAGING_BINDINGS_DDL);
   db.exec(GOAL_STATE_DDL);
   // No machines tables (the machines migration adds them) and no profile columns.
   db.exec("DROP TABLE machine_project; DROP TABLE machines; DROP TABLE machine;");
@@ -161,6 +200,7 @@ export function openPreProfile(): DatabaseSync {
   db.exec("DROP TABLE IF EXISTS model_promotions");
   dropProfileColumns(db);
   dropCompanyTables(db);
+  db.exec(MESSAGING_BINDINGS_DDL);
   stampThrough(db, "2026-09-04-machines");
   return db;
 }
@@ -195,6 +235,7 @@ export function openOrgCaches(): DatabaseSync {
   db.exec("DROP TABLE IF EXISTS model_provider_auth_tokens");
   dropBrowserExtensions(db);
   db.exec("DROP TABLE IF EXISTS model_promotions");
+  db.exec(MESSAGING_BINDINGS_DDL);
   db.exec(PRE_CHANNEL_CHAT_DDL);
   db.exec("DROP TABLE IF EXISTS org_desk_notices");
   stampThrough(db, "2026-09-16-company-mode-org-caches");
@@ -208,6 +249,7 @@ export function openChannels(): DatabaseSync {
   db.exec("DROP TABLE IF EXISTS model_provider_auth_tokens");
   dropBrowserExtensions(db);
   db.exec("DROP TABLE IF EXISTS model_promotions");
+  db.exec(MESSAGING_BINDINGS_DDL);
   stampThrough(db, "2026-09-16-company-mode-channels");
   return db;
 }
@@ -218,6 +260,7 @@ export function openDeskNotices(): DatabaseSync {
   db.exec("DROP TABLE IF EXISTS model_provider_auth_tokens");
   dropBrowserExtensions(db);
   db.exec("DROP TABLE IF EXISTS model_promotions");
+  db.exec(MESSAGING_BINDINGS_DDL);
   stampThrough(db, "2026-09-16-company-mode-desk-notices");
   return db;
 }
@@ -227,6 +270,7 @@ export function openPromotions(): DatabaseSync {
   const db = openFresh();
   db.exec("DROP TABLE IF EXISTS model_provider_auth_tokens");
   dropBrowserExtensions(db);
+  db.exec(MESSAGING_BINDINGS_DDL);
   stampThrough(db, "2026-09-17-model-promotions");
   return db;
 }
@@ -235,6 +279,7 @@ export function openPromotions(): DatabaseSync {
 export function openMachinesColumns(): DatabaseSync {
   const db = openFresh();
   dropBrowserExtensions(db);
+  db.exec(MESSAGING_BINDINGS_DDL);
   stampThrough(db, "2026-09-23-machines-columns");
   return db;
 }

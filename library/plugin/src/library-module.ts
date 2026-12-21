@@ -18,6 +18,7 @@ import {
   loadDefaultInstallPlugins,
   loadPluginGroups,
   loadPreinstalledPlugins,
+  useBuiltinPluginPrefixes,
   useInstalledPluginPrefix,
   useLibraryHost,
   usePushedPluginLibrary,
@@ -111,6 +112,8 @@ export interface PluginLibraryHostConfig {
   host: string | null;
   /** The npm prefix the operator's installed plugins live in; null when there is none. */
   installedPrefix: string | null;
+  /** Builtin plugin prefixes staged alongside the build (e.g. `<installation>/plugins`). */
+  builtinPrefixes?: readonly string[];
 }
 
 /**
@@ -118,12 +121,13 @@ export interface PluginLibraryHostConfig {
  * that bundles this package ships its own copy of core, so the reader's state is this copy's:
  * without this call it reads the default places, not the pushed library, the host package and
  * the install prefix the program named on its own copy at boot. The server calls it from its
- * platform definition with the same three values its boot named.
+ * platform definition with the same values its boot named.
  */
 export function configurePluginLibraryHost(config: PluginLibraryHostConfig): void {
   usePushedPluginLibrary(config.pushed);
   useLibraryHost(config.host);
   useInstalledPluginPrefix(config.installedPrefix);
+  useBuiltinPluginPrefixes(config.builtinPrefixes ?? []);
 }
 
 const said = new Set<string>();

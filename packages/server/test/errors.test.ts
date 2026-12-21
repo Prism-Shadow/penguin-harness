@@ -12,8 +12,7 @@
  * - Past its cap the log evicts its oldest rows by count, never misled by id gaps.
  *
  * The recorder (ErrorRecorder):
- * - An HttpError is expected; any other failure is unexpected, an explicit kind wins over both,
- *   and a gateway close is filed by its own verdict.
+ * - An HttpError is expected; any other failure is unexpected, and an explicit kind wins over both.
  * - A non-Error is stringified and an overlong message truncated; the recorder never throws.
  * - The same error for the same Project persists once per short window, then resumes; source,
  *   code and Project each keep their own window; a full dedup table still records every
@@ -76,8 +75,6 @@ import {
   ErrorRecorder,
   MESSAGE_MAX,
 } from "@prismshadow/penguin-library-observability/error-recorder";
-import { messagingErrorKind } from "@prismshadow/penguin-library-messaging/error-kind";
-import { MessagingConnectionClosedError } from "@prismshadow/penguin-library-messaging/connector";
 import { StreamErrorWatcher } from "@prismshadow/penguin-library-session/runtime/stream-error-watcher";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -341,34 +338,6 @@ describe("error-recorder", () => {
     const rows = db.prepare("SELECT kind, source, status FROM error_records ORDER BY id").all();
     expect(rows[0]).toMatchObject({ kind: "expected", source: "llm", status: null });
     expect(rows[1]).toMatchObject({ kind: "unexpected", source: "llm", status: null });
-  });
-
-  it("a gateway close is filed by its own verdict: the routine one leaves the count alone", () => {
-    // The path the messaging bridge takes for a dropped connection: the connector's typed
-    // close, classified by messagingErrorKind, persisted under `messaging_connect_failed`.
-    // Both rows land — the log keeps everything — but only the one a person has to act on
-    // reaches the unexpected count the cost center highlights.
-    const rec = wire(ErrorRecorder, { errors: repo, clock: { now: now } });
-    const closed = (message: string, code: number, recovers: boolean) =>
-      new MessagingConnectionClosedError(message, code, recovers);
-    for (const err of [
-      closed("gateway connection closed (code 4009)", 4009, true),
-      closed("gateway connection closed (code 4004)", 4004, false),
-    ]) {
-      rec.record({
-        source: "messaging",
-        err,
-        code: "messaging_connect_failed",
-        kind: messagingErrorKind(err, "messaging_connect_failed"),
-        // Distinct Projects so the recorder's short-window dedup does not swallow the second.
-        ctx: { projectId: err.recovers ? "p-routine" : "p-fault" },
-      });
-    }
-    const rows = db.prepare("SELECT kind, code, message FROM error_records ORDER BY id").all();
-    expect(rows[0]).toMatchObject({ kind: "expected", code: "messaging_connect_failed" });
-    expect(rows[1]).toMatchObject({ kind: "unexpected", code: "messaging_connect_failed" });
-    expect(repo.summary("p-routine")).toEqual({ total: 1, unexpected: 0 });
-    expect(repo.summary("p-fault")).toEqual({ total: 1, unexpected: 1 });
   });
 
   // —— Short-window dedup (the first line of defense against error storms) ——

@@ -5,12 +5,10 @@
  * module owns which actions belong to each so the two cannot drift:
  *
  * - Hovering a row reveals archive as a direct icon button plus an ellipsis "more"
- *   button that opens the context menu anchored at itself. The menu grew configuration
- *   actions (messaging binding) that right-click alone left undiscoverable, so the
- *   pointer entry is the ellipsis; delete moved inside the menu with them (still
- *   danger-styled there), keeping the hover surface to one safe direct action.
+ *   button that opens the context menu anchored at itself. Delete moved inside the menu
+ *   (still danger-styled there), keeping the hover surface to one safe direct action.
  * - Right-clicking a row (or holding it on touch, Shift+F10 on the keyboard, or clicking
- *   the ellipsis) opens the whole set — pin, rename, messaging, archive, copy id, delete —
+ *   the ellipsis) opens the whole set — pin, rename, archive, copy id, delete —
  *   as a labelled menu.
  *
  * Rename therefore keeps a home: every Session must stay renamable, archivable and
@@ -31,7 +29,7 @@ import {
 import { S } from "../../lib/strings";
 
 /** One thing a Session row can do to its Session. */
-export type SessionRowAction = "pin" | "rename" | "copy" | "messaging" | "archive" | "delete";
+export type SessionRowAction = "pin" | "rename" | "copy" | "archive" | "delete";
 
 /**
  * Row state the labels and glyphs read (the pin toggle flips on it). A row the sidebar draws is
@@ -44,14 +42,12 @@ export interface SessionRowState {
 
 /**
  * The context menu's actions. The order runs from the actions that change the Session to the
- * one that ends it: pin, rename and the messaging binding first, then archive, then copying
- * the id — the one row that changes nothing, kept between archive and delete — and delete
- * last.
+ * one that ends it: pin and rename first, then archive, then copying the id — the one row that
+ * changes nothing, kept between archive and delete — and delete last.
  */
 export const CONTEXT_MENU_ACTIONS = [
   "pin",
   "rename",
-  "messaging",
   "archive",
   "copy",
   "delete",
@@ -69,9 +65,9 @@ export const HOVER_ROW_ACTIONS: readonly (typeof CONTEXT_MENU_ACTIONS)[number][]
  * A company desk row's menu (library/organization/src/web/company/org-session-groups.tsx). A desk's title and its
  * lifecycle belong to the organization — the employee names it, hiring and firing open and
  * close it — so rename, archive, delete and pin are not its reader's to run. What is left is
- * which Session this is and what it is bound to.
+ * copying which Session this is.
  */
-export const DESK_ROW_ACTIONS: readonly SessionRowAction[] = ["copy", "messaging"];
+export const DESK_ROW_ACTIONS: readonly SessionRowAction[] = ["copy"];
 
 export interface SessionRowMenuItem {
   /** Label in the action's current state, and the icon-only buttons' accessible name. */
@@ -99,11 +95,6 @@ export function sessionRowMenuItem(
       // The same glyph and label the details card's Session id row carries: one copy
       // affordance for one value, wherever the reader meets it.
       return { label: S.chat.copySessionId, icon: ICONS.copy, danger: false };
-    case "messaging":
-      // Same paper plane the session row flies when it is actually relaying: the menu entry
-      // and the mark it produces are one feature, and a reader should not have to learn two
-      // shapes for it.
-      return { label: S.messaging.bindAction, icon: ICONS.paperPlane, danger: false };
     case "archive":
       return { label: S.chat.archiveSession, icon: ICONS.archive, danger: false };
     case "delete":

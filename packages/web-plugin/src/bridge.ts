@@ -101,6 +101,18 @@ export interface DownloadView {
   readonly revealable: boolean;
 }
 
+/** Context passed to a plugin-contributed chat-inline tool card renderer. */
+export interface ToolInlineCardContext {
+  toolCallId: string;
+  toolName: string;
+  argumentsText: string;
+  output: string;
+  outputComplete: boolean;
+}
+
+/** Renders an interactive card directly inside the chat stream for a completed tool call. */
+export type ToolInlineCardRenderer = (ctx: ToolInlineCardContext) => ReactNode | null;
+
 /** What the Web App hands over. */
 export interface WebHost {
   ApiError: ApiErrorClass;
@@ -146,6 +158,8 @@ export interface WebHost {
   retryDownload(id: string): Promise<void>;
   /** The download panel's Show in folder for that download (the desktop app's only). */
   revealDownload(id: string): void;
+  /** Registers an inline card renderer for a completed tool call in the chat stream; returns an unregister callback. */
+  registerToolInlineCard(toolName: string, renderer: ToolInlineCardRenderer): () => void;
   toneInk: Readonly<Record<Tone, string>>;
   toneSurface: Readonly<Record<Tone, string>>;
   toneDot: Readonly<Record<Tone, string>>;
@@ -281,4 +295,11 @@ export function retryDownload(id: string): Promise<void> {
 
 export function revealDownload(id: string): void {
   need("revealDownload")(id);
+}
+
+export function registerToolInlineCard(
+  toolName: string,
+  renderer: ToolInlineCardRenderer,
+): () => void {
+  return need("registerToolInlineCard")(toolName, renderer);
 }

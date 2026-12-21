@@ -13,6 +13,7 @@ import { deep, gloss, lit, porcelain, t, W } from "./art-paints";
 import {
   BENCHMARK_ART,
   BROWSER_ART,
+  REMOTE_CONTROL_ART,
   SLIDES_ART,
   STORAGE_ART,
   SUPPORT_ART,
@@ -391,6 +392,7 @@ export const PLUGIN_ART: ReadonlyMap<string, AppArt> = new Map<string, AppArt>([
   ["rsi-workbench", BENCHMARK_ART],
   ["skill-porting", SKILL_PORTING_ART],
   ["use-firecrawl", FIRECRAWL_ART],
+  ["world", REMOTE_CONTROL_ART],
   // The RSI toolkits, one colour per algorithm.
   ["default-rsi-toolkit", toolkitArt("red")],
   ["ace-rsi-toolkit", toolkitArt("blue")],

@@ -17,7 +17,7 @@
  * then shows that instead. An approval never shows a folded value: its block reads the call the
  * pending approval carries, which the server always sends whole.
  */
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import { Link } from "react-router";
 import { DETACHED_TOOL_NOTE_PREFIX } from "@prismshadow/penguin-core/interfaces";
 import { ToolCallCard, useElapsedPast } from "@prismshadow/penguin-ui";
@@ -38,6 +38,7 @@ import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 import { agentIdFromRunSubagentArgs, childRunning } from "./agent-topology";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
 import { toolActivity } from "./tool-activity";
+import { getToolInlineCard, WorkGroupInlineCardsContext } from "./tool-inline-cards";
 import { SessionSubagentChip } from "./subagent-chip";
 import type { StreamRenderContext } from "./message-stream";
 
@@ -375,6 +376,29 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   );
   const { state, stateLabel, duration } = toolActivity(item, !!pending);
   const sendToBackground = ctx.onSendToBackground;
+  const hoistedByWorkGroup = useContext(WorkGroupInlineCardsContext);
+  const inlineCardRenderer =
+    !hoistedByWorkGroup && item.outputComplete ? getToolInlineCard(item.name) : undefined;
+  const inlineCard = useMemo(
+    () =>
+      inlineCardRenderer
+        ? inlineCardRenderer({
+            toolCallId: item.toolCallId,
+            toolName: item.name,
+            argumentsText: item.argumentsText,
+            output,
+            outputComplete: item.outputComplete,
+          })
+        : null,
+    [
+      inlineCardRenderer,
+      item.toolCallId,
+      item.name,
+      item.argumentsText,
+      output,
+      item.outputComplete,
+    ],
+  );
 
   return (
     <ToolCallCard
@@ -463,20 +487,25 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
             agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
             ctx={ctx}
           />
-        ) : outputSessionIds.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5">
-            {outputSessionIds.map((sid) => (
-              // The Router's own link: an internal navigation with the history entry and the
-              // unsaved-form guard; a modified or middle click keeps the browser's default.
-              <Link
-                key={sid}
-                to={`/chat/${sid}`}
-                className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-raised px-2.5 py-1 font-mono text-xs text-fg transition-colors hover:bg-surface-hover"
-              >
-                <span>↗</span>
-                <span>{sid}</span>
-              </Link>
-            ))}
+        ) : outputSessionIds.length > 0 || inlineCard ? (
+          <div className="space-y-2">
+            {inlineCard}
+            {outputSessionIds.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {outputSessionIds.map((sid) => (
+                  // The Router's own link: an internal navigation with the history entry and the
+                  // unsaved-form guard; a modified or middle click keeps the browser's default.
+                  <Link
+                    key={sid}
+                    to={`/chat/${sid}`}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-raised px-2.5 py-1 font-mono text-xs text-fg transition-colors hover:bg-surface-hover"
+                  >
+                    <span>↗</span>
+                    <span>{sid}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
         ) : undefined
       }

@@ -2,7 +2,6 @@ import { mainPanelDefinition as mainAgents } from "@prismshadow/penguin-library-
 import { mainPanelDefinition as mainMemory } from "@prismshadow/penguin-library-session/web/chat/main-memory-panel";
 import { mainPanelDefinition as mainWorkspace } from "@prismshadow/penguin-library-workspace/web/main-dock-panel";
 import { mainPanelDefinition as mainTrace } from "@prismshadow/penguin-library-trace/web/traces/main-dock-panel";
-import { mainPanelDefinition as mainMessaging } from "@prismshadow/penguin-library-messaging/web/main-dock-panel";
 import { mainPanelDefinition as mainSchedules } from "@prismshadow/penguin-library-session/web/schedules/main-dock-panel";
 import { mainPanelDefinition as mainBrowser } from "../../../plugins/browser-automation/src/web/main-dock-panel";
 import {
@@ -44,10 +43,10 @@ const mainTerminal = new TerminalModule().panel.mainDefinitions[0]!;
  *   company's mode with its switcher, channels, roadmaps and desks, the to-do dots on the
  *   anchors that still have a row (Agents, the App Center, the account and the drawer button; the
  *   system apps' trails ride on the App Center's) and the balance on the account, and no retired
- *   proposals badge; the session list receives the messaging binding, the scheduled mark and
+ *   proposals badge; the session list receives the scheduled mark and
  *   the dock's "Browse files".
- * - The dock receives the nine panels in their menu order — agents and memory from chat, the
- *   files from workspace, the cited-file preview from company, the trace, messaging, schedules,
+ * - The dock receives the eight panels in their menu order — agents and memory from chat, the
+ *   files from workspace, the cited-file preview from company, the trace, schedules,
  *   the built-in browser and the terminal from theirs — with the names the dictionary held and a
  *   glyph in the icon registry, which the dock
  *   module registers in its panel registry at boot.
@@ -111,7 +110,6 @@ import {
   companyMode,
   companySwitcher,
 } from "@prismshadow/penguin-library-organization/web/company/sidebar-mode";
-import { messagingRowAction } from "@prismshadow/penguin-library-messaging/web/session-row-action";
 import { scheduledRowMark } from "@prismshadow/penguin-library-session/web/schedules/session-row-mark";
 import { browseFilesAction } from "@prismshadow/penguin-library-session/web/dock/browse-files";
 import type { UserEventHandler } from "../src/state/user-events";
@@ -389,15 +387,15 @@ describe("the booted sidebar slots", () => {
     ).toEqual([]);
   });
 
-  it("gives the session list the binding entry, the two marks and Browse files", () => {
-    expect(rows?.sessionEntries).toEqual([messagingRowAction.sessionEntry]);
-    expect(rows?.marks).toEqual([messagingRowAction.sessionMark, scheduledRowMark.sessionMark]);
+  it("gives the session list the scheduled mark and Browse files", () => {
+    expect(rows?.sessionEntries).toEqual([]);
+    expect(rows?.marks).toEqual([scheduledRowMark.sessionMark]);
     expect(rows?.workspaceEntries).toEqual([browseFilesAction.workspaceEntry]);
   });
 });
 
 describe("the booted dock slot", () => {
-  it("registers the nine main panel definitions from their owners without a retired ports panel", () => {
+  it("registers the eight main panel definitions from their owners without a retired ports panel", () => {
     // The browser's is a plugin's, registered while its server module runs.
     setRunningServerModules(["BuiltinBrowserModule"]);
     const definitions = dockPanels
@@ -412,7 +410,6 @@ describe("the booted dock slot", () => {
       mainCitedFile,
       mainMemory,
       mainTrace,
-      mainMessaging,
       mainSchedules,
       mainBrowser,
     ];
@@ -424,7 +421,6 @@ describe("the booted dock slot", () => {
       "cited-file",
       "memory",
       "trace",
-      "messaging",
       "schedules",
       "builtin-browser",
     ]);
@@ -440,7 +436,6 @@ describe("the booted dock slot", () => {
       workspace: "WorkspaceModule",
       "cited-file": "CompanyModule",
       trace: "TracesWebModule",
-      messaging: "MessagingModule",
       schedules: "SchedulesModule",
       "builtin-browser": "BuiltinBrowserModule",
       terminal: "TerminalModule",

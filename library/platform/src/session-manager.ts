@@ -189,9 +189,7 @@ import type {
   Traces,
 } from "@prismshadow/penguin-library-trace";
 import type { Settings } from "@prismshadow/penguin-library-setting";
-import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
-import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
 import { supportsChatAudio } from "@prismshadow/penguin-library-model/model-modalities";
 import { MODELSCOPE_PROVIDER_ID } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 
@@ -589,15 +587,14 @@ function followUpInfo(f: QueuedFollowUp): PendingFollowUpInfo {
 }
 
 /**
- * The recall store derived from an input's plain user text and inline images (services+http+
- * cli restack S8): it moved to @prismshadow/penguin-library-messaging's recall module,
- * which builds on it when a caller wrote file attachments. Re-exported so the session
- * runtime's callers keep their spelling.
+ * The recall store derived from an input's plain user text and inline images: lives in
+ * @prismshadow/penguin-library-session/recall and is re-exported so the session runtime's
+ * callers keep their spelling.
  */
 import {
   isPlainText,
   recallStoreOf as _recallStoreOf,
-} from "@prismshadow/penguin-library-messaging/recall";
+} from "@prismshadow/penguin-library-session/recall";
 export const recallStoreOf = _recallStoreOf;
 
 /** If msg is a run_subagent tool call carrying a `prompt`, return its id and prompt (for use as the subagent's title); otherwise null. */
@@ -4742,7 +4739,6 @@ export class SessionsModule {
   /** The Sandbox card's presets live in the sandbox's settings group. */
   @Use() private readonly pluginConfig!: PluginConfig;
   @Use() private readonly projectEvents!: ProjectEvents;
-  @Use() private readonly messagingRepo!: MessagingBindings;
   /** Company-mode caches: which organization owns a Session (read at every command spawn). */
   @Use() private readonly orgCache!: OrgCache;
   @Provide() manager!: Sessions;
@@ -4900,7 +4896,6 @@ export class SessionsModule {
       proxyEnv: env.proxyEnv,
       controlEnv: env.controlEnv,
       notifyProjectUsers,
-      messagingChannel: (sessionId) => enabledMessagingChannel(this.messagingRepo, sessionId),
       // Company mode: which organization owns a Session, so development mode's list can hide
       // organization sessions and the company sidebar can group its own. The caches are a
       // projection of the organization's files, rebuilt every reconcile pass, so a row that

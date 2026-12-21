@@ -1,3 +1,4 @@
+import path from "node:path";
 import { defineConfig } from "tsup";
 // Inlines this checkout's git identity into the artifact — see the helper's module doc:
 // the penguin binary bundles core, and a shipped bundle has no path back to the checkout it came from.
@@ -26,6 +27,15 @@ export default defineConfig({
   // the commands it ships and never imports plugin code at runtime — the same as the push's
   // compile, which inlines everything.
   noExternal: ["@prismshadow/penguin-core", /^@penguinharness\/[^/]+\/cli$/],
+  esbuildOptions(options) {
+    if (process.env.PENGUIN_DEV_PLUGINS) {
+      options.nodePaths = [
+        ...(options.nodePaths ?? []),
+        path.resolve("node_modules"),
+        path.resolve("../../node_modules"),
+      ];
+    }
+  },
   banner: { js: "#!/usr/bin/env node" },
   define: buildGitDefine(),
 });

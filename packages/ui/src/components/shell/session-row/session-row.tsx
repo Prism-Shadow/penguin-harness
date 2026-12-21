@@ -11,7 +11,7 @@
  *
  * Every mark after the title names itself, in a hint and in visually hidden text, which is what
  * lets the standing ones recede to the subtle ink: the program that opened it (its source),
- * pinned, relayed to a messaging channel, scheduled to run on its own, and work still running in
+ * pinned, scheduled to run on its own, and work still running in
  * the background. The live state (a turning hourglass, the compress mark, the unread dot) has one
  * reserved box, kept empty when there is nothing to show, so the title never re-flows as a run
  * starts, finishes and is read.
@@ -175,7 +175,7 @@ export interface SessionRowProps {
   sourceLabel?: string;
   /** Pinned to the top of its list: the pin mark, named by this. */
   pinnedLabel?: string;
-  /** Relayed to a messaging channel: the paper plane, named by this (the channel's name). */
+  /** Relayed to an external IM channel: the paper plane, named by this. */
   relayLabel?: string;
   /** A scheduled task will run it: the alarm clock, named by this. */
   scheduledLabel?: string;

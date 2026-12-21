@@ -397,7 +397,7 @@ describe("every drawn slot of a gated module", () => {
           {
             sessionEntry: { id: "pin", label: () => "Pin", icon: "pin", Dialog: Part },
             workspaceEntry: { id: "board", label: () => "Board", icon: "pin", run: () => {} },
-            sessionMark: { kind: "relay", useLabel: () => () => "on the board" },
+            sessionMark: { kind: "scheduled", useLabel: () => () => "on the board" },
           },
         ),
         contributed(

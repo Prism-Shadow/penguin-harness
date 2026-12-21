@@ -338,12 +338,6 @@ export interface ModelRefDto {
   modelId: string;
 }
 
-/**
- * The chat channels a Session can be bound to. The definition lives with the session contract
- * (SessionInfo names it); the messaging domain re-exports it unchanged.
- */
-export type MessagingChannel = "feishu" | "telegram" | "qq" | "wechat";
-
 /** From packages/server (api/types.ts): one Session as the list and the single GET serve it. The contract names it, so the type lives with the contract. */
 export interface SessionInfo {
   sessionId: string;
@@ -429,8 +423,6 @@ export interface SessionInfo {
    * history itself when it needs it.
    */
   tracePath?: string;
-  /** Present when the Session has an ENABLED messaging binding: its channel (the sidebar row's per-channel indicator). */
-  messagingChannel?: MessagingChannel;
   /**
    * Company mode: the organization that owns this Session — a desk session of one of its
    * employees, or a session contributing to one of its tickets — read from the organization

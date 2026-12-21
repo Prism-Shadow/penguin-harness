@@ -25,7 +25,6 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
     setRenamingSession,
     setRenameText,
     setRenameError,
-    setMessagingSession,
     toggleSessionPin,
     commitManualDrop,
     archiveSession,
@@ -131,7 +130,6 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
               setRenameError(null);
               setRenamingSession(x);
             }}
-            onMessaging={(x) => setMessagingSession(x)}
             onDelete={(x) => setDeletingSession(x)}
             onArchive={(x) => void archiveSession(x)}
           />

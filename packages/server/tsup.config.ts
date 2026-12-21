@@ -85,7 +85,6 @@ export default defineConfig({
     "@prismshadow/penguin-library-trace",
     "@prismshadow/penguin-library-project",
     "@prismshadow/penguin-library-session",
-    "@prismshadow/penguin-library-messaging",
     "@prismshadow/penguin-library-organization",
     "@prismshadow/penguin-library-platform",
     "@prismshadow/penguin-library-plugin",

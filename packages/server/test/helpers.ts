@@ -39,9 +39,6 @@ import type { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-
 import type { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
 import type { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import type { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
-import type { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-bindings";
-import type { MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
-import type { QQScanTransport } from "@prismshadow/penguin-library-messaging/qq-scan";
 import type { Scheduler } from "@prismshadow/penguin-library-platform/scheduler";
 import type { OrganizationService } from "@prismshadow/penguin-library-organization/runtime/service";
 import type { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
@@ -77,18 +74,6 @@ import { UpdateCheckService } from "../src/services/update-check-service.js";
 import { RevealService } from "../src/services/reveal-path.js";
 import { NpmPluginPackages } from "@prismshadow/penguin-library-plugin/packages";
 import type { PluginPackages } from "@prismshadow/penguin-library-plugin/mechanisms";
-import { DefaultMessagingTuning } from "../src/runtime/messaging/module.js";
-import { FeishuSdkProvider } from "@prismshadow/penguin-library-messaging/feishu-connector";
-import type { FeishuSdk } from "@prismshadow/penguin-library-messaging/feishu-sdk";
-import { TelegramTransportProvider } from "@prismshadow/penguin-library-messaging/telegram-connector";
-import type { TelegramTransport } from "@prismshadow/penguin-library-messaging/telegram-api";
-import { QQTransportProvider } from "@prismshadow/penguin-library-messaging/qq-connector";
-import type { QQTransport } from "@prismshadow/penguin-library-messaging/qq-api";
-import { QQScanTransportProvider } from "@prismshadow/penguin-library-messaging/qq-scan";
-import { WeChatTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-connector";
-import type { WeChatTransport } from "@prismshadow/penguin-library-messaging/wechat-api";
-import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-scan";
-import type { WeChatScanTransport } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import { MachinesModule, machinesServerProxyRoutes } from "../src/machines/service.js";
 import type { GitEngine } from "@prismshadow/penguin-core/plugin";
 import { gitclGitEngine, probeGit } from "@penguinharness/agent-state-gitcl";
@@ -262,8 +247,6 @@ export interface TestDeps {
   snapshots: SnapshotService;
   schedulesRepo: SchedulesRepo;
   errorsRepo: ErrorsRepo;
-  messagingRepo: MessagingBindingsRepo;
-  messaging: MessagingBridge;
   scheduler: Scheduler;
   /** Company mode: the organization runtime and its caches. */
   orgService: OrganizationService;
@@ -309,8 +292,6 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     snapshots: api("AgentsModule", "Snapshots"),
     schedulesRepo: api("SessionRuntimeModule", "Schedules"),
     errorsRepo: api("ObservabilityModule", "ErrorLog"),
-    messagingRepo: api("MessagingHubModule", "MessagingBindings"),
-    messaging: api("MessagingHubModule", "Messaging"),
     scheduler: api("SessionRuntimeModule", "Scheduling"),
     orgService: api("CompanyModule", "OrgService"),
     orgCacheRepo: api("CompanyModule", "OrgCache"),
@@ -346,34 +327,6 @@ export interface TestAppOptions {
    * fails as unreachable without leaving the process: no test reaches GitHub's API.
    */
   updateCheck?: UpdateCheckService;
-  /** Test double: the Feishu connector's SDK (avoids real Lark network / long connections). */
-  feishuSdk?: FeishuSdk;
-  /** Test double: the Telegram connector's Bot API transport. */
-  telegramTransport?: TelegramTransport;
-  /** Test hook: the Telegram connector's poll backoff (tests collapse it to zero). */
-  telegramRetryDelayMs?: (failures: number) => number;
-  /** Test double: the QQ connector's OpenAPI + gateway transport. */
-  qqTransport?: QQTransport;
-  /** Test hook: how long the QQ connector withholds its coalesced tail. */
-  qqTailFlushMs?: number;
-  /** Test hook: the bridge's pace between a per-line reply's messages. */
-  messagingLineDelayMs?: number;
-  /** Test hook: one binding's inbound image budget. */
-  messagingInboundImageBudgetBytes?: number;
-  /**
-   * Test hook: how long an attachment on its own waits for the rest of its message. Zero unless
-   * a case asks: a positive wait would stall every attachment case on a real timer, and the
-   * composing suites set their own.
-   */
-  messagingInboundQuietMs?: number;
-  /** Test double: the QQ scan-to-connect transport. */
-  qqScanTransport?: QQScanTransport;
-  /** Test double: the WeChat connector's long-poll + CDN transport. */
-  wechatTransport?: WeChatTransport;
-  /** Test double: the WeChat scan-to-connect transport. */
-  wechatScanTransport?: WeChatScanTransport;
-  /** Test hook: the WeChat poll loop's backoff (tests collapse it to zero). */
-  wechatRetryDelayMs?: (failures: number) => number;
   /** Test double: machines service whose ssh effects are faked. */
   machines?: MachinesService;
   /** Test double: company mode's organization service, for the route suite (its semantics have their own suites). */
@@ -462,31 +415,6 @@ export function replacementsFor(
   if (o.reveal) out.push([RevealService, { reveal: o.reveal }]);
   if (o.pluginPackages) out.push([NpmPluginPackages, o.pluginPackages]);
   for (const node of o.nodes ?? []) out.push(node);
-  if (o.feishuSdk) out.push([FeishuSdkProvider, { feishuSdk: { sdk: o.feishuSdk } }]);
-  if (o.telegramTransport)
-    out.push([
-      TelegramTransportProvider,
-      { telegramTransport: { transport: o.telegramTransport } },
-    ]);
-  if (o.qqTransport) out.push([QQTransportProvider, { qqTransport: { transport: o.qqTransport } }]);
-  if (o.qqScanTransport)
-    out.push([QQScanTransportProvider, { qqScanTransport: { transport: o.qqScanTransport } }]);
-  if (o.wechatTransport)
-    out.push([WeChatTransportProvider, { wechatTransport: { transport: o.wechatTransport } }]);
-  if (o.wechatScanTransport)
-    out.push([
-      WeChatScanTransportProvider,
-      { wechatScanTransport: { transport: o.wechatScanTransport } },
-    ]);
-  const tuning: Record<string, unknown> = {};
-  if (o.messagingLineDelayMs !== undefined) tuning.lineDelayMs = o.messagingLineDelayMs;
-  if (o.messagingInboundImageBudgetBytes !== undefined)
-    tuning.inboundImageBudgetBytes = o.messagingInboundImageBudgetBytes;
-  if (o.qqTailFlushMs !== undefined) tuning.qqTailFlushMs = o.qqTailFlushMs;
-  tuning.inboundQuietMs = o.messagingInboundQuietMs ?? 0;
-  if (o.telegramRetryDelayMs) tuning.retryDelayMs = o.telegramRetryDelayMs;
-  if (o.wechatRetryDelayMs) tuning.retryDelayMs = o.wechatRetryDelayMs;
-  if (Object.keys(tuning).length > 0) out.push([DefaultMessagingTuning, tuning]);
   if (o.orgService) {
     // The whole node stands in: the module provides the service and its scheduler together,
     // and a suite that fakes the service wants no pass running against the real files.
@@ -593,9 +521,6 @@ async function bootTestApp(
       {
         log: () => {},
         passwordHashCost: TEST_PASSWORD_HASH_COST,
-        // The bridge's per-line pace is a real wait in production; every test but the one
-        // about the pacing itself collapses it to nothing.
-        messagingLineDelayMs: 0,
         ...overrides,
       },
       config.root,
