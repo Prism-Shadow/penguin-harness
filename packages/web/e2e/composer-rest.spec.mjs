@@ -1,0 +1,210 @@
+/**
+ * The conversation's composer rests as one low bar while the reader reads history, and opens
+ * again when they come back (chat-input.tsx, transcript-away.ts, the kit's PromptInputStack).
+ *
+ * - Given a conversation just sent from (the composer holds the keyboard), when the reader wheels
+ *   up into history, the composer folds to the bar and keeps the keyboard; the first key typed
+ *   opens it, and deleting that text again leaves it open.
+ * - Given the folded bar, when the reader presses "jump to latest", the composer opens with
+ *   motion (its card and its line animate).
+ * - Given a fold in flight, when the reader turns back to the end, the stack turns around from
+ *   the frame it is drawn at: no frame jumps.
+ * - Given a folded composer, when the reader opens another conversation that ends on screen, that
+ *   conversation's composer is drawn open, with no motion.
+ * - Under reduced motion the fold and the opening change at once.
+ */
+import { test, expect } from "@playwright/test";
+import { provisionAndLogin } from "./auth.mjs";
+
+const BASE = process.env.BASE_URL;
+const MOCK = process.env.MOCK_URL;
+const P = "password123";
+
+/** Parts of the page in front (a hidden page keeps its own, without `data-pane`). */
+const PANE = "[data-pane]";
+const TEXT = `${PANE} [data-slot="composer"] textarea`;
+const FORM = `${PANE} [data-slot="prompt-input"]`;
+const STACK = `${PANE} [data-slot="prompt-input-stack"]`;
+const TRANSCRIPT = `${PANE} [data-find-region]`;
+
+async function setUp(page, userId) {
+  await provisionAndLogin(page.request, userId, P);
+  const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const projectId = projects.projects[0].projectId;
+  const put = await page.request.put(`${BASE}/api/projects/${projectId}/models`, {
+    data: {
+      defaultModel: { provider: "custom", modelId: "claude-4-8" },
+      models: [
+        { provider: "custom", modelId: "claude-4-8", apiKey: "sk-mock", baseUrl: MOCK, contextWindow: 200000 },
+      ],
+    },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
+  return projectId;
+}
+
+/** A finished one-message Session under a title of its own, so its sidebar row is unambiguous. */
+async function shortSession(page, projectId, title) {
+  const created = await page.request.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {
+    data: { provider: "custom", modelId: "claude-4-8" },
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const sessionId = (await created.json()).session.sessionId;
+  const task = await page.request.post(`${BASE}/api/sessions/${sessionId}/tasks`, {
+    data: { input: [{ type: "text", text: "hello" }] },
+  });
+  expect(task.ok(), await task.text()).toBeTruthy();
+  await page.request.patch(`${BASE}/api/sessions/${sessionId}`, { data: { title } });
+  return sessionId;
+}
+
+/** Sends from the home composer a message whose reply is long, and waits for the run to end. */
+async function longConversation(page) {
+  await page.goto("/chat/new");
+  await expect(page.locator(TEXT)).toBeFocused();
+  await page.keyboard.type("scroll bounce test");
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/chat\/session-/);
+  // The reply streams for some seconds; wait for its last paragraphs and the end of the run.
+  await expect(page.locator(PANE).getByText(/^Paragraph 40\./)).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(`${PANE} .pk-prompt-input-submit[data-status="streaming"]`)).toHaveCount(0, {
+    timeout: 30_000,
+  });
+  return page.url().split("/chat/")[1];
+}
+
+const folded = (page) => page.locator(FORM).evaluate((el) => el.hasAttribute("data-collapsed"));
+
+async function wheelUp(page, times = 10) {
+  const box = await page.locator(TRANSCRIPT).boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < times; i++) {
+    await page.mouse.wheel(0, -300);
+    await page.waitForTimeout(40);
+  }
+}
+
+/**
+ * Counts the Web Animations the fold itself starts from now on: the card's height, the text's
+ * glide and the line over the card (a content swap inside, such as the model picker fading in
+ * as the models load, is not the fold).
+ */
+async function countMotion(page) {
+  await page.evaluate(() => {
+    window.__composerMotion = 0;
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      if (["prompt-input-group", "prompt-input-textarea", "prompt-input-pills-frame"].includes(this.dataset?.slot)) {
+        window.__composerMotion++;
+        (window.__composerMotionWhat ??= []).push(`${this.closest("[data-pane]") ? "front" : "hidden"} ${this.dataset.slot ?? this.tagName}:${JSON.stringify(args[0]).slice(0, 60)}`);
+      }
+      return animate.apply(this, args);
+    };
+  });
+}
+const motionSeen = (page) => page.evaluate(() => window.__composerMotion);
+
+test.use({ viewport: { width: 1440, height: 900 } });
+
+test("scrolling up folds the focused, empty composer; a key opens it and keeps it open", async ({ page }) => {
+  await setUp(page, "composerrest");
+  await longConversation(page);
+  await expect(page.locator(TEXT)).toBeFocused();
+  expect(await folded(page)).toBe(false);
+
+  await wheelUp(page);
+  await expect.poll(() => folded(page)).toBe(true);
+  // The bar keeps the keyboard: nothing has to be clicked to type.
+  await expect(page.locator(TEXT)).toBeFocused();
+  await expect(page.locator(`${PANE} [data-slot="prompt-input-pills"]`)).toHaveCount(0);
+
+  await page.keyboard.type("x");
+  await expect.poll(() => folded(page)).toBe(false);
+  await page.keyboard.press("Backspace");
+  await page.waitForTimeout(500);
+  expect(await folded(page)).toBe(false);
+
+  // Text keeps it open while the reader scrolls on.
+  await page.keyboard.type("draft");
+  await wheelUp(page, 4);
+  await page.waitForTimeout(500);
+  expect(await folded(page)).toBe(false);
+});
+
+test("jump to latest opens the folded composer with motion", async ({ page }) => {
+  await setUp(page, "composerjump");
+  await longConversation(page);
+  await wheelUp(page);
+  await expect.poll(() => folded(page)).toBe(true);
+
+  await countMotion(page);
+  await page.locator(PANE).getByRole("button", { name: "回到最新消息" }).click();
+  await expect.poll(() => folded(page)).toBe(false);
+  expect(await motionSeen(page)).toBeGreaterThan(0);
+});
+
+test("turning back mid-fold moves the stack from where it is drawn", async ({ page }) => {
+  await setUp(page, "composerturn");
+  await longConversation(page);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Animation.enable");
+  await cdp.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
+  await page.evaluate((stack) => {
+    window.__heights = [];
+    const el = document.querySelector(stack);
+    const t0 = performance.now();
+    const tick = () => {
+      window.__heights.push(el.getBoundingClientRect().height);
+      if (performance.now() - t0 < 6000) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, STACK);
+
+  await wheelUp(page);
+  await expect.poll(() => folded(page)).toBe(true);
+  await page.waitForTimeout(600);
+  // Back to the end while the fold is still running at a tenth of its speed.
+  const box = await page.locator(TRANSCRIPT).boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 2000);
+  await expect.poll(() => folded(page)).toBe(false);
+  await page.waitForTimeout(5000);
+
+  const heights = await page.evaluate(() => window.__heights);
+  const steps = heights.slice(1).map((h, i) => Math.abs(h - heights[i]));
+  // At a tenth of the speed the stack moves under a few pixels a frame; the old turn-around
+  // jumped some 40px in one.
+  expect(Math.max(...steps)).toBeLessThan(8);
+  expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(20);
+});
+
+test("opening another conversation from the folded composer draws its composer as it stands", async ({ page }) => {
+  const projectId = await setUp(page, "composerswitch");
+  await shortSession(page, projectId, "Rest target");
+  await longConversation(page);
+  await wheelUp(page);
+  await expect.poll(() => folded(page)).toBe(true);
+
+  await countMotion(page);
+  await page.getByRole("complementary").getByText("Rest target", { exact: true }).first().click();
+  await page.waitForURL(/\/chat\/session-/);
+  await expect(page.getByText("hello", { exact: true })).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(await folded(page)).toBe(false);
+  expect(await motionSeen(page), JSON.stringify(await page.evaluate(() => window.__composerMotionWhat))).toBe(0);
+});
+
+test.describe("under reduced motion", () => {
+  test("folds and opens at once", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await setUp(page, "composerreduced");
+    await longConversation(page);
+    expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
+    await countMotion(page);
+    await wheelUp(page);
+    await expect.poll(() => folded(page)).toBe(true);
+    await page.locator(TEXT).click();
+    await expect.poll(() => folded(page)).toBe(false);
+    expect(await motionSeen(page), JSON.stringify(await page.evaluate(() => window.__composerMotionWhat))).toBe(0);
+  });
+});
