@@ -1,4 +1,6 @@
 // app shell build-out
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { AppShellSkipLink } from "../src/components/app-shell"
@@ -49,7 +51,10 @@ describe("Dock in a narrow window", () => {
         </DockTabList>
       </Dock>
     )
-    const root = html.match(/<div[^>]*data-slot="dock"[^>]*>/)?.[0] ?? ""
+    // The dock's layout lives in its `.pk-dock` recipe.
+    expect(html.match(/<div[^>]*data-slot="dock"[^>]*>/)?.[0]).toContain("pk-dock")
+    const css = readFileSync(fileURLToPath(new URL("../src/styles/style-penguin.css", import.meta.url)), "utf8")
+    const root = css.match(/\n {2}\.pk-dock \{[^}]*\}/)?.[0] ?? ""
     expect(root).toContain("max-[38rem]:data-[side=right]:absolute")
     expect(root).toContain("max-[38rem]:data-[side=right]:end-0")
     expect(root).toContain("max-[38rem]:data-[side=right]:max-w-full")

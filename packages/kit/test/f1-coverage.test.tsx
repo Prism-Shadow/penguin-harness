@@ -321,16 +321,34 @@ describe("GlideHighlight", () => {
     const [a, b] = el.querySelectorAll("a")
     // React listens for pointerover as mouseover-like bubbling events; pointerleave via pointerout.
     const over = (t: Element) => act(() => void t.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })))
-    expect(fill.getAttribute("aria-hidden")).toBe("true")
-    expect(fill.hasAttribute("data-visible")).toBe(false)
-    over(b)
-    expect(fill.hasAttribute("data-visible")).toBe(true)
-    // The first item it reaches it enters in place; only moves between items glide.
-    expect(fill.hasAttribute("data-instant")).toBe(true)
-    over(a)
-    expect(fill.hasAttribute("data-instant")).toBe(false)
-    act(() => void box.dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body })))
-    expect(fill.hasAttribute("data-visible")).toBe(false)
+    // jsdom lays nothing out: give the links a box, B to the right of A.
+    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth")!
+    const rect = Element.prototype.getBoundingClientRect
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get: () => 40 })
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      const x = this.textContent === "B" ? 48 : 0
+      return { x, y: 0, left: x, top: 0, right: x + 40, bottom: 40, width: 40, height: 40, toJSON() {} } as DOMRect
+    }
+    const snaps = new MutationObserver(() => {})
+    snaps.observe(fill, { attributes: true, attributeFilter: ["data-snap"] })
+    try {
+      expect(fill.getAttribute("aria-hidden")).toBe("true")
+      expect(box.hasAttribute("data-indicator")).toBe(false)
+      over(b)
+      expect(box.hasAttribute("data-indicator")).toBe(true)
+      expect(fill.style.getPropertyValue("--indicator-x")).toBe("48px")
+      // The first item it reaches it enters in place (a snap); only moves between items glide.
+      expect(snaps.takeRecords().length).toBeGreaterThan(0)
+      over(a)
+      expect(fill.style.getPropertyValue("--indicator-x")).toBe("0px")
+      expect(snaps.takeRecords()).toHaveLength(0)
+      act(() => void box.dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body })))
+      expect(box.hasAttribute("data-indicator")).toBe(false)
+    } finally {
+      snaps.disconnect()
+      Object.defineProperty(HTMLElement.prototype, "offsetWidth", width)
+      Element.prototype.getBoundingClientRect = rect
+    }
   })
 })
 

@@ -122,20 +122,23 @@ const details = () =>
       null,
   );
 
-/** The header's list / cards switch: its button for a layout. */
-const layoutButton = (label: string) => button(label);
+/** The header's list / cards switch (a Segmented): its option for a layout. */
+const layoutButton = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+    (el) => el.getAttribute("aria-label") === label,
+  )!;
 
 describe("the catalogue layout", () => {
   it("opens on the list, and the cards chosen beside the search keep the tab and detail and are remembered", async () => {
     const router = await open("/plugins?tab=data");
     await waitFor(() => cards().length === 1, 40);
     expect(document.querySelector('[role="list"] [data-plugin="charts"]')).not.toBeNull();
-    expect(layoutButton(en.plugins.listLayout).getAttribute("aria-pressed")).toBe("true");
+    expect(layoutButton(en.plugins.listLayout).getAttribute("aria-checked")).toBe("true");
     expect(document.querySelector(`[aria-label="${en.plugins.sortLabel}"]`)).toBeNull();
     expect(document.querySelector(`[aria-label="${en.plugins.groupByLabel}"]`)).toBeNull();
 
     await click(layoutButton(en.plugins.cardsLayout));
-    expect(layoutButton(en.plugins.cardsLayout).getAttribute("aria-pressed")).toBe("true");
+    expect(layoutButton(en.plugins.cardsLayout).getAttribute("aria-checked")).toBe("true");
     expect(cards()).toEqual(["charts"]);
     const card = document.querySelector('[data-slot="entity-card"][data-plugin="charts"]')!;
     expect(card).not.toBeNull();
@@ -169,7 +172,7 @@ describe("the catalogue layout", () => {
     await vi.waitFor(() => {
       expect(server.requests().some((r) => r.path === "/api/me/prefs")).toBe(true);
     });
-    expect(layoutButton(en.plugins.listLayout).getAttribute("aria-pressed")).toBe("true");
+    expect(layoutButton(en.plugins.listLayout).getAttribute("aria-checked")).toBe("true");
     expect(document.querySelector('[role="list"] [data-plugin="charts"]')).not.toBeNull();
     expect(document.querySelector('[data-slot="entity-card"][data-plugin]')).toBeNull();
   });
@@ -179,7 +182,7 @@ describe("the catalogue layout", () => {
     const first = serve(undefined, { lang: "en" });
     await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins" });
     await waitFor(() => cards().length === 2, 40);
-    expect(layoutButton(en.plugins.listLayout).getAttribute("aria-pressed")).toBe("true");
+    expect(layoutButton(en.plugins.listLayout).getAttribute("aria-checked")).toBe("true");
 
     await click(layoutButton(en.plugins.cardsLayout));
     // The choice reaches the account after the sync's short debounce.
@@ -199,7 +202,7 @@ describe("the catalogue layout", () => {
     serve(undefined, account);
     await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins" });
     await waitFor(() => cards().length === 2, 40);
-    expect(layoutButton(en.plugins.cardsLayout).getAttribute("aria-pressed")).toBe("true");
+    expect(layoutButton(en.plugins.cardsLayout).getAttribute("aria-checked")).toBe("true");
     expect(document.querySelector('[data-slot="entity-card"][data-plugin="charts"]')).not.toBeNull();
   });
 });
