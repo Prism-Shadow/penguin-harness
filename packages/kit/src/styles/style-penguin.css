@@ -3452,7 +3452,7 @@
      conversation chips' 0 12px. One that opens something takes the muted fill while hovered or
      open (opaque, so the capsule stays solid on the page). */
   .pk-prompt-input-pills :is(.pk-prompt-input-pill, .pk-button, .pk-toggle) {
-    @apply h-8 min-h-8 shrink-0 gap-1.5 rounded-full border border-transparent bg-card px-3 text-sm font-normal text-muted-foreground shadow-2 ring-1 ring-edge-soft [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:shrink-0;
+    @apply h-8 min-h-8 shrink-0 gap-1.5 rounded-full border border-transparent bg-card bg-clip-border px-3 text-sm font-normal text-muted-foreground shadow-2 ring-1 ring-edge-soft [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:shrink-0;
   }
 
   .pk-prompt-input-pills :is(.pk-button, .pk-toggle) {
