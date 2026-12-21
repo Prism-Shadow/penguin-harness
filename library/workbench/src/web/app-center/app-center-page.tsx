@@ -343,8 +343,11 @@ export function AppCenterPage() {
           ),
     [shortcuts, error, layout, systemShortcuts, awaitedApp],
   );
-  /** The grid shows once the icons in it have loaded, or after a short cap (use-images-settled.ts). */
-  const iconsSettled = useImagesSettled(gridRoot, grid !== null);
+  /**
+   * The grid shows once the icons in it have loaded, or after 1s (use-images-settled.ts); the
+   * app icons are fetched as the shell starts (icon-warmup.tsx), so the wait is usually none.
+   */
+  const iconsSettled = useImagesSettled(gridRoot, grid !== null, 1000);
   const lastPrune = useRef<{ attempt: string; removed: string[] } | null>(null);
   useEffect(() => {
     if (!layout || !shortcuts || error || !projectId) return;

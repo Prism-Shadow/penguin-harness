@@ -85,4 +85,6 @@ function AppIcon({
   )
 }
 
-export { AppIcon, type AppIconHue }
+// The drawings by key (`models`, `modelsflat`, `@penguinharness--goal`): a page may warm the
+// files it will draw soon, the App Center its apps' tiles.
+export { AppIcon, ART as APP_ICON_FILES, type AppIconHue }
