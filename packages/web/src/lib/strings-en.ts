@@ -101,7 +101,8 @@ export const en: Strings = {
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
     /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
-    /** The column's Search row: opens the command palette. */
+    mainNav: "Main navigation",
+    /** The column's Search row: opens the search palette. */
     search: "Search",
     /** The column's footer: the help menu and its rows, and the archived chats' button. */
     help: "Help",
@@ -109,7 +110,8 @@ export const en: Strings = {
     shortcuts: "Keyboard shortcuts",
     releaseNotes: "Release notes",
     archivedChats: "Archived chats",
-    mainNav: "Main navigation",
+    /** The rail avatar's tooltip in a mode whose account menu holds no Projects (company mode). */
+    account: "Account",
     resizeSidebar: "Resize sidebar",
     back: "Back",
     forward: "Forward",

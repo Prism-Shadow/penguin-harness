@@ -119,7 +119,7 @@ export function createMainSidebarNavigation(
     if (to === null) {
       return (
         <SidebarMenuItem key={key}>
-          <SidebarMenuButton disabled>
+          <SidebarMenuButton size="compact" disabled>
             <DestinationIcon name={icon} />
             <span>{label}</span>
           </SidebarMenuButton>
@@ -143,6 +143,7 @@ export function createMainSidebarNavigation(
     };
     const button = (
       <SidebarMenuButton
+        size="compact"
         isActive={active}
         render={<Link to={to} aria-current={active ? "page" : undefined} />}
         onClick={handleNavClick}
@@ -165,6 +166,7 @@ export function createMainSidebarNavigation(
           </Tooltip>
         ) : (
           <SidebarMenuButton
+            size="compact"
             isActive={active}
             render={<Link to={to} aria-current={active ? "page" : undefined} />}
             onClick={handleNavClick}

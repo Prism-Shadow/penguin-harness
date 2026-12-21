@@ -117,7 +117,8 @@ export const zh = {
     expandSidebar: "展开侧栏",
     /** The handle on the pinned sidebar's edge: its accessible name and tooltip. */
     /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
-    /** The column's Search row: opens the command palette. */
+    mainNav: "主导航",
+    /** The column's Search row: opens the search palette. */
     search: "搜索",
     /** The column's footer: the help menu and its rows, and the archived chats' button. */
     help: "帮助",
@@ -125,7 +126,8 @@ export const zh = {
     shortcuts: "键盘快捷键",
     releaseNotes: "更新日志",
     archivedChats: "已归档对话",
-    mainNav: "主导航",
+    /** The rail avatar's tooltip in a mode whose account menu holds no Projects (company mode). */
+    account: "账号",
     resizeSidebar: "调整侧栏宽度",
     /** The desktop window's title band: back and forward through the pages visited. */
     back: "后退",

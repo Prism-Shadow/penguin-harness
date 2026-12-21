@@ -11,7 +11,7 @@
  * set). Each icon button names itself in a tooltip and its accessible name, the words it does not
  * show.
  */
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import {
   Button,
   DropdownMenu,
@@ -84,13 +84,25 @@ function FooterButton({
   );
 }
 
-/** Help: where to read more, the shortcuts, what changed, and what is running. */
-function HelpMenu() {
+/**
+ * Help: where to read more, the shortcuts, what changed, and what is running. `trigger` is the
+ * anchor's element (the footer's icon button, the rail's row), rendered as the menu's trigger.
+ */
+export function HelpMenu({ trigger }: { trigger?: ReactElement }) {
   const { isMobile } = useSidebar();
   const { currentVersion } = useUpdateFlow();
   return (
     <DropdownMenu>
-      <FooterButton label={S.nav.help} icon={CircleHelpIcon} menu />
+      {trigger === undefined ? (
+        <FooterButton label={S.nav.help} icon={CircleHelpIcon} menu />
+      ) : (
+        <Tooltip>
+          <TooltipTrigger render={<DropdownMenuTrigger render={trigger} />}>
+            <ControlIcon icon={CircleHelpIcon} />
+          </TooltipTrigger>
+          <TooltipContent side="right">{S.nav.help}</TooltipContent>
+        </Tooltip>
+      )}
       <DropdownMenuContent side={isMobile ? "top" : "right"} align="end" className="min-w-56">
         <DropdownMenuGroup>
           <DropdownMenuItem render={<a href={DOCS_URL} target="_blank" rel="noreferrer" />}>

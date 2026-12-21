@@ -41,7 +41,7 @@ import {
 } from "@prismshadow/penguin-library-session/web";
 import { sectionsIn } from "../../lib/sidebar-modes";
 import { S } from "../../lib/strings";
-import { runCommand } from "../../lib/shortcuts/dispatcher";
+import { SIDEBAR_SEARCH_COMMAND, openSidebarSearch } from "../../lib/sidebar-search";
 import type { MainSidebarView } from "./main-navigation";
 import { ControlIcon } from "./nav-icon";
 import { CommandKbd } from "../../components/ui/chord-kbd";
@@ -112,6 +112,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
         <TooltipTrigger
           render={
             <SidebarMenuButton
+              size="compact"
               isActive={active}
               aria-current={active ? "page" : undefined}
               onClick={onClick}
@@ -130,13 +131,13 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
 
   /**
    * The fixed block, one `nav` that never scrolls: New chat (lit while the draft is the page on
-   * screen), the main nav's pages, then Search, which opens the command palette. Company mode has
+   * screen), the main nav's pages, then Search, which opens the search palette on All. Company mode has
    * none (its rows scroll with its lists).
    */
   const fixedNav: ReactNode | undefined = inCompany ? undefined : (
     <SidebarGroup className="pb-0">
       <nav aria-label={S.nav.mainNav}>
-        <SidebarMenu indicator="soft">
+        <SidebarMenu indicator="soft" compact>
           {controlRow(
             "new-chat",
             SquarePenIcon,
@@ -150,9 +151,9 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
             "search",
             SearchIcon,
             S.nav.search,
-            <CommandKbd id="palette.toggle" />,
+            <CommandKbd id={SIDEBAR_SEARCH_COMMAND} />,
             () => {
-              runCommand("palette.toggle");
+              openSidebarSearch();
               onNavigate?.();
             },
           )}
@@ -218,7 +219,9 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
             channel list: plain rows that scroll with the lists under them. */}
         {inCompany && navEntries.length > 0 && (
           <nav aria-label={S.nav.mainNav} className="pt-2">
-            <SidebarMenu indicator="soft">{navEntries.map(renderNavEntry)}</SidebarMenu>
+            <SidebarMenu indicator="soft" compact>
+              {navEntries.map(renderNavEntry)}
+            </SidebarMenu>
           </nav>
         )}
         {inCompany ? (

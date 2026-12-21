@@ -12,7 +12,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@prismshadow/penguin-kit";
-import { HistoryIcon, SettingsIcon, SquarePenIcon } from "kubai-icons-react/line";
+import { ArchiveIcon, HistoryIcon, SettingsIcon, SquarePenIcon } from "kubai-icons-react/line";
 
 import { S } from "../../lib/strings";
 import { CommandKbd } from "../../components/ui/chord-kbd";
@@ -31,6 +31,7 @@ import { isCurrentPath } from "./router-link";
 import { AccountAvatar, UpdateDot } from "./account-avatar";
 import { ControlIcon, DestinationIcon } from "./nav-icon";
 import { RailUpdate } from "./update-button";
+import { HelpMenu } from "./account-footer";
 import { SidebarToggle } from "../window-chrome";
 import { DRAFT_SESSION_ID, useNewChat } from "@prismshadow/penguin-library-session/web";
 
@@ -151,10 +152,13 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
     (notes.get("account") ?? null) !== null
       ? `${accountName ?? ""} · ${notes.get("account") ?? null}`
       : (accountName ?? S.auth.admin);
+  // What the avatar opens: the account and its Projects, or (company mode, whose menu has no
+  // Project rows) the account alone.
+  const avatarSays = inCompany ? S.nav.account : S.nav.userSettings;
   const avatarTooltip =
     (notes.get("account") ?? null) !== null
-      ? `${S.nav.userSettings} · ${notes.get("account") ?? null}`
-      : S.nav.userSettings;
+      ? `${avatarSays} · ${notes.get("account") ?? null}`
+      : avatarSays;
 
   return (
     <>
@@ -272,8 +276,23 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
           {/* The software update's one prompt, above the avatar it sits beside in the pinned
               sidebar; there only while the update has something to do or something moving. */}
           <RailUpdate className={RAIL_ITEM} />
-          {/* Settings, the pinned footer's gear: the rail keeps it, since the account menu does
-              not hold it. Help and the archived chats are reached from Settings. */}
+          {/* The pinned footer's three buttons, one per row: help (its menu holds About), the
+              archived chats and Settings, since the account menu holds none of them. */}
+          <SidebarMenuItem>
+            <HelpMenu
+              trigger={<SidebarMenuButton aria-label={S.nav.help} className={RAIL_ITEM} />}
+            />
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              aria-label={S.nav.archivedChats}
+              tooltip={S.nav.archivedChats}
+              className={RAIL_ITEM}
+              onClick={() => requestSettings({ section: "archived" })}
+            >
+              <ControlIcon icon={ArchiveIcon} />
+            </SidebarMenuButton>
+          </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
               aria-label={S.settings.title}
