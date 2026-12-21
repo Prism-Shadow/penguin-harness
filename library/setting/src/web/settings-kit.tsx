@@ -1436,6 +1436,7 @@ export function SettingsFormFooter({
   saveLabel,
   resetLabel,
   extra,
+  open = false,
 }: {
   dirty: boolean;
   busy?: boolean;
@@ -1445,9 +1446,11 @@ export function SettingsFormFooter({
   resetLabel: string;
   /** Another action of the form (restore defaults), drawn before Reset. */
   extra?: ReactNode;
+  /** Keeps the row open when clean too: while `extra` has something to do. */
+  open?: boolean;
 }) {
   return (
-    <InsetGroupFooter open={dirty || busy}>
+    <InsetGroupFooter open={open || dirty || busy}>
       {extra}
       <Button size="sm" variant="ghost" disabled={!dirty || busy} onClick={onReset}>
         {resetLabel}
