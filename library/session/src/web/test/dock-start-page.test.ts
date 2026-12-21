@@ -9,8 +9,8 @@
  * - Given a dock showing one tab while the person types elsewhere, when that tab is closed by
  *   something other than its ×, then the start page appears and the focus stays where it was.
  * - Given a Session tool among the choices (the terminal), when the start page shows, then its
- *   tile draws the same glyph as its "+" row does, bare — no app tile and no colour behind it —
- *   like every other tile: only the App Center draws an app on its tile.
+ *   card wears the tool's full-colour icon by its kind, as the App Center draws it; a choice with
+ *   no drawing of ours wears its "+" row's glyph, white on a tile.
  */
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createElement as h, useSyncExternalStore } from "react";
@@ -104,7 +104,7 @@ it("closing the last tab leaves the dock open on its start page, which the dock'
   expect(dock.isDockVisible("right")).toBe(false);
 });
 
-it("a Session tool's tile draws its \"+\" row's glyph bare, with no app tile behind it", async () => {
+it("a Session tool's card wears its full-colour icon; another choice its \"+\" row's glyph", async () => {
   unregister.push(
     registerDockPanel({
       id: "terminal",
@@ -120,16 +120,18 @@ it("a Session tool's tile draws its \"+\" row's glyph bare, with no app tile beh
   await waitFor(() => document.querySelector('[data-testid="dock-picker"]') !== null);
 
   const picker = document.querySelector('[data-testid="dock-picker"]')!;
-  expect(picker.querySelector("[data-app-tile], [data-app-icon-shape]")).toBeNull();
+  const icon = (key: string) =>
+    picker.querySelector(`[data-launch-key="${key}"] [data-slot="app-icon"]`)!;
+  expect(tileKeys()).toContain("terminal");
+  expect(icon("terminal").querySelector("img")!.getAttribute("src")).toMatch(/app-terminal\.svg/);
+  expect(icon("terminal").querySelector("svg")).toBeNull();
   await click(document.querySelector('[data-testid="dock-add"]')!);
-  for (const key of tileKeys()) {
-    const tile = picker.querySelector(`[data-launch-key="${key}"]`)!;
+  for (const key of tileKeys().filter((k) => k !== "terminal")) {
     const row = document.querySelector(`[data-testid="dock-add-${key}"]`)!;
-    expect(tile.querySelector("svg path")?.getAttribute("d")).toBe(
+    expect(icon(key).querySelector("svg path")?.getAttribute("d")).toBe(
       row.querySelector("svg path")?.getAttribute("d"),
     );
   }
-  expect(tileKeys()).toContain("terminal");
 });
 
 it("a tab closed from elsewhere leaves the focus where the person was typing", async () => {
