@@ -363,7 +363,7 @@ The list of items inside a group.
 
 The clickable row of a menu item. It renders a button; pass a `Link` or an `a` through `render` to navigate, and set `isActive` on the current page's item.
 
-The current item takes the soft fill, the sidebar's ink at 12%, and medium weight. Hover is a lighter tint. Give its `SidebarMenu` `indicator="soft"` and the fill slides between rows.
+The current item takes the soft fill, the sidebar's ink at 14%; hover is the same ink at 4%. Give its `SidebarMenu` `indicator="soft"` and the fill slides between rows. For a dense list, `size="compact"` keeps the body text on 26px rows.
 
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>
@@ -376,7 +376,7 @@ The current item takes the soft fill, the sidebar's ink at 12%, and medium weigh
 | ---------- | ----------------------------------- | ----------- |
 | `isActive` | `boolean`                           | `false`     |
 | `variant`  | `"default" \| "outline" \| "filled"` | `"default"` |
-| `size`     | `"default" \| "sm" \| "lg"`          | `"default"` |
+| `size`     | `"default" \| "sm" \| "compact" \| "lg"` | `"default"` |
 | `tooltip`  | `string \| TooltipContent props`     | —           |
 
 ### Filled

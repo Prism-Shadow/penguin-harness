@@ -46,13 +46,14 @@ function place(root: HTMLElement, fill: HTMLElement, item: HTMLElement, snap: bo
 
 /**
  * Keeps `fill` on the item of `root` that `selected` matches (the item is the root's child that
- * holds the match): it snaps there on mount and whenever the items resize, and glides there when
- * the selection changes, from a click and from the arrow keys alike.
+ * holds the match; with `exact`, the match itself): it snaps there on mount and whenever the items
+ * resize, and glides there when the selection changes, from a click and from the arrow keys alike.
  */
 function useIndicator(
   root: React.RefObject<HTMLElement | null>,
   fill: React.RefObject<HTMLElement | null>,
-  selected: string
+  selected: string,
+  exact = false
 ) {
   React.useLayoutEffect(() => {
     const el = root.current
@@ -60,7 +61,7 @@ function useIndicator(
     if (!el || !f) return
     const update = (snap: boolean) => {
       let item = el.querySelector<HTMLElement>(selected)
-      while (item && item.parentElement !== el) item = item.parentElement
+      while (!exact && item && item.parentElement !== el) item = item.parentElement
       if (item) place(el, f, item, snap)
       else el.removeAttribute("data-indicator")
     }
@@ -81,7 +82,7 @@ function useIndicator(
       ro?.disconnect()
       mo.disconnect()
     }
-  }, [root, fill, selected])
+  }, [root, fill, selected, exact])
 }
 
 export { place, useIndicator }

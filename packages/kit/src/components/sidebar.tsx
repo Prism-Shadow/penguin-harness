@@ -578,16 +578,22 @@ function SidebarGroupContent({
 /**
  * `indicator`: the current item's fill is one pill that slides between rows, as Segmented's chip
  * does: `true` for a settings list's `variant="filled"` rows, `"soft"` for the default rows' soft
- * fill. It stands on a row's own button, never on a sub-item under it.
+ * fill. It stands on a row's own button, never on a sub-item under it. `compact`: the rows of a
+ * dense list (`SidebarMenuButton size="compact"`) stand half a unit apart.
  */
-function SidebarMenu({ indicator, ...props }: React.ComponentProps<"ul"> & { indicator?: boolean | "soft" }) {
-  return indicator ? <SidebarIndicatorMenu soft={indicator === "soft"} {...props} /> : <SidebarMenuList {...props} />
+function SidebarMenu({
+  indicator,
+  compact,
+  ...props
+}: React.ComponentProps<"ul"> & { indicator?: boolean | "soft"; compact?: boolean }) {
+  const list = { ...props, "data-compact": compact || undefined }
+  return indicator ? <SidebarIndicatorMenu soft={indicator === "soft"} {...list} /> : <SidebarMenuList {...list} />
 }
 
 function SidebarIndicatorMenu({ className, ref, children, soft, ...props }: React.ComponentProps<"ul"> & { soft: boolean }) {
   const root = React.useRef<HTMLUListElement>(null)
   const fill = React.useRef<HTMLLIElement>(null)
-  useIndicator(root, fill, ":scope>li>[data-active]")
+  useIndicator(root, fill, ":scope>li>[data-active]", true)
   return (
     <SidebarMenuList ref={useComposedRefs(ref, root)} className={cn("relative isolate", className)} {...props}>
       <li ref={fill} role="none" aria-hidden data-soft={soft || undefined} className="pk-sidebar-menu-indicator" />
@@ -637,6 +643,7 @@ const sidebarMenuButtonVariants = cva(
       size: {
         default: "pk-sidebar-menu-button-size-default",
         sm: "pk-sidebar-menu-button-size-sm",
+        compact: "pk-sidebar-menu-button-size-compact",
         lg: "pk-sidebar-menu-button-size-lg",
       },
     },

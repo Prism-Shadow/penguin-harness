@@ -125,7 +125,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 一组相连的控件（ButtonGroup、间距为 0 的 ToggleGroup）两端使用同一个圆角，即其中控件的圆角。
 
 ## 层级
-<!-- en: "Elevation" sha256:f3aceae2fefe -->
+<!-- en: "Elevation" sha256:4ca83818f13e -->
 
 深度遵循 Microsoft Fluent 2。两个概念分开看：
 
@@ -148,7 +148,7 @@ Tailwind 的名字保留为指向这条阶梯的别名（`shadow-xs` → 2、`sh
 
 | 表面 | 填充 | 阴影 | 边缘 |
 |---|---|---|---|
-| 窗口框架、侧边栏项 | `chrome`；项在悬停时用 `accent`，当前项用柔和底色，即 12% 的 `sidebar-foreground`（设置页侧边栏的当前项用 `primary`） | 无 | 无 |
+| 窗口框架、侧边栏项 | `chrome`；项在悬停时用 4% 的 `sidebar-foreground`，当前项用 14% 的柔和底色（设置页侧边栏的当前项用 `primary`） | 无 | 无 |
 | 主面板 | `background` | `shadow-sheet` | `ring-1 ring-edge-soft` |
 | 画布、行内内容、输入框、描边按钮 | — | 无（任何控件都没有阴影） | 字段自己的边缘 |
 | 平面卡片（统计、Changes、设置分组） | `card` | 无 | `ring-1 ring-foreground/10` |
@@ -253,7 +253,7 @@ Kit 自己的 Token 就是默认主题。宿主可以在它上面加载主题包
 - 简短的中文状态、错误或描述行（FieldError、被阻止或被允许的结果、确认描述）不能在行尾把一个词拆开（未询/问你）。给它加 `break-keep`，让它只在空格和标点处换行，或者改写句子，让换行落在逗号处。
 
 ## 焦点与状态
-<!-- en: "Focus and state" sha256:5969e67d60e0 -->
+<!-- en: "Focus and state" sha256:c8a9c086752c -->
 
 - 焦点是一个 2px 的冰川蓝色环，偏移 2px，仅在键盘聚焦时可见（`:focus-visible`）。
   所有可聚焦控件都使用同一套写法（`ring-2 ring-ring ring-offset-2 ring-offset-background`），文本输入框除外。
@@ -267,7 +267,7 @@ Kit 自己的 Token 就是默认主题。宿主可以在它上面加载主题包
 - 按下状态的 Toggle 或 ToggleGroup 条目使用 `accent` 填充和墨色文字；悬停在未按下的条目上时使用 `muted` 填充和 `muted-foreground` 文字，因此在两种模式下，「开启」与「悬停」都靠文字区分。滑块的拇指在两种模式下都是白色（shadcn/ui），静止时带 `control-edge` 边；glacier 只以焦点环的形式出现在它上面。
 - 开关的滑钮在两种状态、两种模式下都是浅色，变的只有轨道。关：`control-edge` 边线里是 `input` 填充，深色模式下滑钮暗到 `muted-foreground`。开：实心轨道，没有边线，浅色模式用 `primary`，深色模式用一个中等偏亮的中性色（`foreground` 以 58% 混入 `background`），亮到能看出是开着的，又暗到浅色滑钮能在上面站住。深色模式的轨道绝不用 `primary` 配深色滑钮：在主题包下 `primary` 接近白色，白色轨道看起来像关着。两种状态下滑钮四边都在轨道内 2px；轨道的尺寸由滑钮推出（宽为滑钮的两倍加内缩，高为滑钮加内缩），所以在任何间距单位下两者都对得上。
 - 按压时控件在 100ms 内缩放到 0.98，仅限指针按压。键盘激活不做动画。
-- 选中的导航项（文档的行、树形行）使用 `accent` 填充和中等字重（500）。侧边栏的行改用柔和底色，即侧边栏文字色的 12%：和各层薄层一样半透明，所以在每个主题包和窗口材质上都看得出，比主题包的悬停薄层深一级，再加中等字重；在每个主题包里，弱化的图标对它保持 3:1、文字保持 7:1；`SidebarMenu indicator="soft"` 让这层底色在行间滑动。设置页侧边栏（`SidebarMenuButton variant="filled"`）是例外，见下条。不加任何颜色的前置竖条、色条、下划线或标记。目录用 `foreground` 文字和中等字重标出当前链接，其他链接用 `muted-foreground`，没有导轨。页头导航只用 `foreground` 文字标出当前页面。标签栏用 `foreground` 图标和标签标出活动项。
+- 选中的导航项（文档的行、树形行）使用 `accent` 填充和中等字重（500）。侧边栏的行改用侧边栏自己的文字色：悬停时 4%，当前项是 14% 的柔和底色，两者都半透明，所以在每个主题包和窗口材质上都看得出。在每个主题包的浅色和深色下，当前底色与悬停底色至少相差 1.15:1，因此不再加粗，和参考侧边栏一样保持常规字重；弱化的图标对它保持 3:1、文字保持 7:1。`SidebarMenu indicator="soft"` 让这层底色在行间滑动，落在当前行自己的按钮上。密集的列表（应用侧边栏的导航和对话）用 `SidebarMenuButton size="compact"`：正文字号，高 6.5 个单位、间隔 0.5，标准单位下行距 28px（默认的 `modern` 主题包下约 31px）。设置页侧边栏（`SidebarMenuButton variant="filled"`）是例外，见下条。不加任何颜色的前置竖条、色条、下划线或标记。目录用 `foreground` 文字和中等字重标出当前链接，其他链接用 `muted-foreground`，没有导轨。页头导航只用 `foreground` 文字标出当前页面。标签栏用 `foreground` 图标和标签标出活动项。
 - 设置页侧边栏的当前项是唯一使用实心胶囊的地方：实心的 `primary` 填充，标签和图标用 `primary-foreground`，不加阴影（`SidebarMenuButton variant="filled"`，同 macOS 系统设置）。
 - 菜单、select、combobox 或 command 列表中高亮的条目使用 `accent` 填充，与选中行相同。
 - 禁用状态为 50% 不透明度，且不响应指针事件。Field 自己的控件（直接放在它里面的复选框、开关、单选、输入框或多行输入框）禁用时，它的标签和说明文字随控件一起变淡，只变淡一次。
