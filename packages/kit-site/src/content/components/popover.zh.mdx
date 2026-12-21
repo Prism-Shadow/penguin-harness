@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/popover#api-reference
 ---
 
-{/* en: sha256:79b216bb98be */}
+{/* en: sha256:ed334039c70d */}
 
 <ComponentPreview name="popover-demo" />
 
@@ -79,6 +79,10 @@ Popover
 
 **这里与 shadcn/ui 不同**：内含 `Calendar` 的弹出层打开时，焦点落在选中的日期上，没有选中则落在今天，方向键马上就能用。其他弹出层聚焦第一个控件。要聚焦别的元素，给 `initialFocus` 传一个 ref；传 `false` 则焦点留在触发按钮上。
 
+## 尺寸变化 \{#changing-size\}
+
+弹出层打开期间内容变高或变矮（展开一段设置、换一个步骤）时，可以滑到新高度，而不是跳过去：给 `PopoverContent` 设置 `animateSize`。内容立即按最终尺寸排版，只有外框在动。
+
 ## API 参考 \{#api-reference\}
 
-见 [Base UI Popover](https://base-ui.com/react/components/popover#api-reference) 文档。
+`PopoverContent` 多一个 `animateSize`（`boolean`，默认 `false`）：打开期间滑到新高度。其余见 [Base UI Popover](https://base-ui.com/react/components/popover#api-reference) 文档。

@@ -322,6 +322,7 @@ CSS runs on the compositor and costs no JavaScript. Base UI already gives every 
 | Segmented, pill tabs, dock tabs | One chip slides to the chosen option, from a click and from the arrow keys alike; the labels change ink on the same spring | `useIndicator` measures the chosen item and a CSS transition on `spatial.fast` moves the chip (`motion-indicator`); first paint, a resize and a font load snap it |
 | `AnimatedNumber` | Counts to a new value; a new value mid-count carries the speed | A JS spring on `effects.default` |
 | Drawer | Follows the finger; opens, settles and closes on a spring | Base UI's swipe and CSS (below) |
+| Tabs; a popover with `animateSize` | The box glides to the new panel's (the new content's) height, so a dialog or popover around it follows; the panels fade through | `useSwapAnimation` (Tabs) or `useHeightTween` (popover): height on `spatial.default` with the overflow clipped, the content laid out at its final size; none under reduced motion |
 | Accordion, Collapsible, Reasoning, Tool, Plan, the Changes fold | The panel grows to its height as its contents fade in | `motion-panel`: height on `spatial.default`, opacity on `effects.default`; closing on the `fast` pair |
 | Disclosure chevrons | Turn with the panel | `motion-chevron`: `rotate` on `spatial.fast` |
 | Switch | The thumb slides | `translate` on `spatial.fast` |

@@ -273,7 +273,7 @@ Kit 自己的 Token 就是默认主题。宿主可以在它上面加载主题包
 - 状态文本不是控件，因此永远不会像禁用那样变暗。禁用的 InputGroup 会逐个让其控件和附加件变暗，但报告状态的附加件（内含 Spinner 或其他 `role="status"` 元素，如“Validating…”）保持完整对比度。
 
 ## 动效
-<!-- en: "Motion" sha256:2d7710c7a02a -->
+<!-- en: "Motion" sha256:06554ed6cd91 -->
 
 产品界面里的动效是**生产型**的（Carbon 的说法）：快、安静，作用是让人不迷失方向，从不为了表演。**表现型**动效（看得见的回弹、更长的位移）只用于落地页和首次启动的那一刻，绝不用于每天都会用到的控件。
 
@@ -333,7 +333,7 @@ CSS 在合成器线程上运行，不消耗 JavaScript。Base UI 已经为每个
 | 分段控件、胶囊标签页、Dock 标签页 | 一块底片滑到选中的选项，点击和方向键都一样；各标签的文字颜色用同一个弹簧变化 | `useIndicator` 测量选中项，底片用 `spatial.fast` 的 CSS 过渡移动（`motion-indicator`）；首次绘制、尺寸变化和字体加载时直接就位 |
 | `AnimatedNumber` | 滚动到新值；滚动途中来了新值会延续当前速度 | JS 弹簧，用 `effects.default` |
 | 抽屉 | 跟随手指；打开、稳定和关闭都用弹簧 | Base UI 的滑动手势加 CSS（见下文） |
-| Accordion、Collapsible、Reasoning、Tool、Plan、Changes 折叠区 | 面板长到自身高度，同时内容淡入 | `motion-panel`：高度用 `spatial.default`，不透明度用 `effects.default`；收起时用 `fast` 这一对 |
+| Tabs；设置了 `animateSize` 的弹出层 | 外框滑到新面板（新内容）的高度，外面的对话框或弹出层随之变化；面板先淡出再淡入 | `useSwapAnimation`（Tabs）或 `useHeightTween`（弹出层）：高度用 `spatial.default`，期间裁掉溢出，内容按最终尺寸排版；减弱动效时不做 | 面板长到自身高度，同时内容淡入 | `motion-panel`：高度用 `spatial.default`，不透明度用 `effects.default`；收起时用 `fast` 这一对 |
 | 展开/收起的 V 形箭头 | 随面板一起转动 | `motion-chevron`：`rotate` 用 `spatial.fast` |
 | Switch | 滑块滑动 | `translate` 用 `spatial.fast` |
 | Checkbox、radio | 勾号画出来；单选圆点从一半大小长大 | `spatial.fast`；勾号以 `effects.fast` 淡出，旧的单选项立即清空 |

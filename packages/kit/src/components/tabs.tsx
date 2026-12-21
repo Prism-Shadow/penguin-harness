@@ -4,19 +4,37 @@ import * as React from "react"
 import { hasNativeRO } from "../lib/env"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { cva, type VariantProps } from "class-variance-authority"
-import { panelFadeThrough, useLeavePlace } from "../lib/presence"
+import { panelFadeThrough, useLeavePlace, useSwapAnimation } from "../lib/presence"
 import { useIndicator } from "../lib/indicator"
 import { useScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
+/**
+ * When another tab is chosen, the box glides to the new panel's height on spatial.default instead
+ * of jumping (a dialog or popover around it follows), while the panels fade through.
+ */
 function Tabs({
   className,
   orientation = "horizontal",
+  value,
+  defaultValue,
+  onValueChange,
+  ref,
   ...props
 }: TabsPrimitive.Root.Props) {
+  const root = React.useRef<HTMLDivElement>(null)
+  const [own, setOwn] = React.useState(defaultValue)
+  useSwapAnimation(root, value === undefined ? own : value, { height: true, fade: false })
   return (
     <TabsPrimitive.Root
+      ref={useComposedRefs(ref, root)}
+      value={value}
+      defaultValue={defaultValue}
+      onValueChange={(next, details) => {
+        setOwn(next)
+        onValueChange?.(next, details)
+      }}
       data-slot="tabs"
       data-orientation={orientation}
       className={cn(

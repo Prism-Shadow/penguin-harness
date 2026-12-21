@@ -29,6 +29,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@prismshadow/penguin-k
 </Tabs>
 ```
 
+Switching tabs fades the panels through, and the box glides to the new panel’s height, so a dialog or popover around the tabs grows and shrinks instead of jumping. The pill and the underline slide to the chosen tab.
+
 ### Composition
 
 Use the following composition to build `Tabs`:
