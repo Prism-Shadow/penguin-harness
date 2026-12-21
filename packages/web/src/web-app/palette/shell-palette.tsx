@@ -9,7 +9,7 @@
  * pages, file names in a folder) joins after a pause in typing, cancelled by the next keystroke.
  * Nothing here is read before the panel opens: a source runs only while it is on screen.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import type { AgentSummary, SessionInfo } from "@prismshadow/penguin-server/api";
 import {
@@ -22,7 +22,6 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@prismshadow/penguin-kit";
 import {
   ChevronDownIcon,
@@ -607,6 +606,68 @@ function usePages(actions: ShellActions): PaletteItem[] {
 // ---------------------------------------------------------------------------------------------
 // The place picker
 
+/**
+ * The picker's button, and its menu while open. The menu (Base UI's floating, focus and portal
+ * machinery) mounts only while it is open, anchored to the button, which itself never changes:
+ * the panel opens many times a day, this menu rarely.
+ */
+function PlaceMenu({
+  open,
+  onOpenChange,
+  triggerProps,
+  face,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  triggerProps: Record<string, unknown>;
+  face: ReactNode;
+  /** The menu's content, anchored to the button. */
+  children: (anchor: React.RefObject<HTMLButtonElement | null>) => ReactNode;
+}) {
+  const button = useRef<HTMLButtonElement | null>(null);
+  /** A press that began while the menu was open closes it (as an outside press): not again open. */
+  const pressedOpen = useRef(false);
+  /** Mounted from its opening until its close has finished (its exit and its focus handling). */
+  const [shown, setShown] = useState(open);
+  if (open && !shown) setShown(true);
+  return (
+    <>
+      <Button
+        {...triggerProps}
+        ref={button}
+        aria-expanded={open}
+        onPointerDown={() => {
+          pressedOpen.current = open;
+        }}
+        onClick={() => {
+          if (!open && !pressedOpen.current) onOpenChange(true);
+          pressedOpen.current = false;
+        }}
+      >
+        {face}
+      </Button>
+      {shown && (
+        <DropdownMenu
+          open={open}
+          onOpenChange={onOpenChange}
+          // Once closed (its own focus handling done), the caret goes back to the panel's field.
+          onOpenChangeComplete={(isOpen: boolean) => {
+            if (isOpen) return;
+            setShown(false);
+            button.current
+              ?.closest("[cmdk-root]")
+              ?.querySelector<HTMLInputElement>("[cmdk-input]")
+              ?.focus();
+          }}
+        >
+          {children(button)}
+        </DropdownMenu>
+      )}
+    </>
+  );
+}
+
 /** The radio value standing for "this computer" (a machine id is never empty). */
 const HERE = "";
 /** The radio value standing for every Project (a Project id is never empty). */
@@ -663,62 +724,57 @@ function usePlacePicker(place: PalettePlace, setPlace: (place: PalettePlace) => 
           <LineIcon icon={FolderIcon} box={14} />
           <span className="truncate">{label}</span>
         </span>
-      ) : !open ? (
-        // The menu and its floating, focus and portal machinery mount only when it opens: the
-        // panel opens many times a day and this menu rarely.
-        <Button {...triggerProps} onClick={() => onOpenChange(true)}>
-          {face}
-        </Button>
       ) : (
-        <DropdownMenu open onOpenChange={onOpenChange}>
-          <DropdownMenuTrigger render={<Button {...triggerProps} />}>{face}</DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-52">
-            {projects.length > 1 && (
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>{S.commandPalette.placeProjects}</DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  value={place.projectId ?? EVERY}
-                  onValueChange={(id: string) =>
-                    setPlace({ ...place, projectId: id === EVERY ? null : id })
-                  }
-                >
-                  <DropdownMenuRadioItem value={EVERY}>
-                    {S.commandPalette.allProjects}
-                  </DropdownMenuRadioItem>
-                  {projects.map((p) => (
-                    <DropdownMenuRadioItem key={p.projectId} value={p.projectId}>
-                      {projectDisplayName(p)}
+        <PlaceMenu open={open} onOpenChange={onOpenChange} triggerProps={triggerProps} face={face}>
+          {(anchor) => (
+            <DropdownMenuContent anchor={anchor} align="end" className="min-w-52">
+              {projects.length > 1 && (
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>{S.commandPalette.placeProjects}</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={place.projectId ?? EVERY}
+                    onValueChange={(id: string) =>
+                      setPlace({ ...place, projectId: id === EVERY ? null : id })
+                    }
+                  >
+                    <DropdownMenuRadioItem closeOnClick value={EVERY}>
+                      {S.commandPalette.allProjects}
                     </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuGroup>
-            )}
-            {projects.length > 1 && machineIds.length > 0 && <DropdownMenuSeparator />}
-            {machineIds.length > 0 && (
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>{S.commandPalette.placeMachines}</DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  value={place.machine === null ? HERE : place.machine}
-                  onValueChange={(value: string) =>
-                    setPlace({ ...place, machine: value === HERE ? null : value })
-                  }
-                >
-                  <DropdownMenuRadioItem value="all">
-                    {S.commandPalette.allMachines}
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value={HERE}>
-                    {S.commandPalette.thisComputer}
-                  </DropdownMenuRadioItem>
-                  {machineIds.map((id) => (
-                    <DropdownMenuRadioItem key={id} value={id}>
-                      {machineName(id)}
+                    {projects.map((p) => (
+                      <DropdownMenuRadioItem closeOnClick key={p.projectId} value={p.projectId}>
+                        {projectDisplayName(p)}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuGroup>
+              )}
+              {projects.length > 1 && machineIds.length > 0 && <DropdownMenuSeparator />}
+              {machineIds.length > 0 && (
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>{S.commandPalette.placeMachines}</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={place.machine === null ? HERE : place.machine}
+                    onValueChange={(value: string) =>
+                      setPlace({ ...place, machine: value === HERE ? null : value })
+                    }
+                  >
+                    <DropdownMenuRadioItem closeOnClick value="all">
+                      {S.commandPalette.allMachines}
                     </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuGroup>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+                    <DropdownMenuRadioItem closeOnClick value={HERE}>
+                      {S.commandPalette.thisComputer}
+                    </DropdownMenuRadioItem>
+                    {machineIds.map((id) => (
+                      <DropdownMenuRadioItem closeOnClick key={id} value={id}>
+                        {machineName(id)}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuGroup>
+              )}
+            </DropdownMenuContent>
+          )}
+        </PlaceMenu>
       ),
   };
   return picker;

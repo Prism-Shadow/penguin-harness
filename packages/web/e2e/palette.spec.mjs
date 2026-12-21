@@ -222,7 +222,11 @@ test.describe("search palette", () => {
     const blur = await page.evaluate(
       () => getComputedStyle(document.querySelector("[data-command-dialog=search]")).backdropFilter,
     );
-    expect(blur).toMatch(/blur\(\d/);
+    // Headless Chromium composites in software: there the scrim keeps the plain dim.
+    const software = await page.evaluate(() =>
+      document.documentElement.hasAttribute("data-software-compositing"),
+    );
+    expect(blur).toMatch(software ? /^none$/ : /blur\(\d/);
     const picker = panel(page).getByRole("button", { name: /搜索范围/ });
     await expect(picker).toContainText("所有位置");
     await field(page).pressSequentially("far lamp");
@@ -256,11 +260,18 @@ test.describe("search palette", () => {
     await expect(row(page, "Polish the far lamp")).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem("penguin.lastProjectId"))).toBe(current);
     expect(await page.evaluate(() => window.__sawFarLamp)).toBe(false);
-    await page.keyboard.press("Escape");
 
-    // Back on all places, the other Project's row opens in its Project.
-    await openPalette(page);
-    await field(page).pressSequentially("far lamp");
+    // Back on all places, the other Project's row comes back, and opens in its Project.
+    await picker.click();
+    await page.getByRole("menuitemradio", { name: "所有项目" }).click();
+    await expect(field(page)).toBeFocused();
+    await expect(row(page, "Polish the far lamp")).toBeVisible();
+    for (
+      let i = 0;
+      i < 10 && (await row(page, "Polish the far lamp").getAttribute("aria-selected")) !== "true";
+      i++
+    )
+      await page.keyboard.press("ArrowDown");
     await expect(row(page, "Polish the far lamp")).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/chat\//);
@@ -276,12 +287,15 @@ test.describe("search palette", () => {
     await composer.click();
     await openPalette(page);
     await field(page).pressSequentially(FOLDER_NAME);
-    const folder = panel(page)
-      .getByRole("option")
-      .filter({ hasText: FOLDER_NAME })
-      .filter({ hasNotText: ".ts" })
-      .first();
-    await folder.hover();
+    // The folder's own row: a conversation's row names the folder too, in its detail.
+    const folder = panel(page).locator('[cmdk-item][data-value^="folder:"]').first();
+    await expect(folder).toBeVisible();
+    // The server's conversation search lands after a pause: let every row arrive, then move to
+    // the folder by keyboard, so no row slides in under the highlight.
+    await expect(panel(page).getByText("正在搜索…")).toHaveCount(0);
+    await page.waitForTimeout(500);
+    for (let i = 0; i < 10 && (await folder.getAttribute("aria-selected")) !== "true"; i++)
+      await page.keyboard.press("ArrowDown");
     await expect(folder).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("ControlOrMeta+Enter");
     await expect(pressedTab(page)).toHaveText("对话");
@@ -302,7 +316,10 @@ test.describe("search palette", () => {
       .locator("[data-sidebar=sidebar] nav")
       .first()
       .getByRole("button", { name: /^搜索/ });
-    await expect(searchRow).toContainText(/K/);
+    await searchRow.hover();
+    await expect(page.locator("[data-slot=tooltip-content], [role=tooltip]").first()).toContainText(
+      /K/,
+    );
     await searchRow.click();
     await expect(field(page)).toBeFocused();
     await expect(pressedTab(page)).toHaveText("全部");

@@ -99,7 +99,10 @@ const PREFIXES: Readonly<Record<string, PaletteTab>> = {
 };
 
 export interface PalettePlacePicker {
-  /** The picker's trigger and menu, drawn by the host that knows the Projects and machines. */
+  /**
+   * The picker's trigger and menu, drawn by the host that knows the Projects and machines. The
+   * menu mounts only while it is open: opening the panel mounts a plain button.
+   */
   render: (props: { open: boolean; onOpenChange: (open: boolean) => void }) => ReactNode;
 }
 
