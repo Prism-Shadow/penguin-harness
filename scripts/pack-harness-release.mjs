@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Compose an immutable Linux x64 release `manifest.tsv` from `RELEASE.json` and `INDEX.json`.
+ * Compose an immutable Linux x64 release `manifest.json` from `RELEASE.json` and `INDEX.json`.
  * Usage: node scripts/pack-harness-release.mjs RELEASE.json INDEX.json OUT_DIR
  */
 import fs from "node:fs";
@@ -10,8 +10,10 @@ import { fileURLToPath } from "node:url";
 const USAGE = "usage: node scripts/pack-harness-release.mjs RELEASE.json INDEX.json OUT_DIR";
 const TARGET = "linux-x64";
 const RUNTIME_PKG = "@prismshadow/penguin-runtime-node-linux-x64";
+const HMR_PKG = "@prismshadow/penguin-hmr";
 const LIBRARY_PREFIX = "@prismshadow/penguin-library-";
 const SINGLETON_ROLES = ["runtime", "host", "web"];
+const MAIN_ROLES = ["host", "plugin", "library"];
 const ROLES = ["runtime", "host", "web", "library", "plugin", "asset"];
 const SEMVER_RE =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
@@ -35,11 +37,17 @@ function isCanonicalSha512(value) {
   return digest.length === 64 && digest.toString("base64") === b64;
 }
 
-/** Resolve exact `RELEASE.json` selections against local `INDEX.json` into manifest v1. */
+/** Resolve exact `RELEASE.json` selections against local `INDEX.json` into manifest.json v1. */
 export function composeManifest(release, index) {
   check(isObj(release), "RELEASE.json must be a JSON object");
+  check(
+    release.schemaVersion === undefined || release.schemaVersion === 1,
+    "schemaVersion must be 1",
+  );
   check(release.target === undefined || release.target === TARGET, `target must be ${TARGET}`);
   check(isSemver(release.version), `RELEASE.json version must be exact semver: ${release.version}`);
+  check(isPkgName(release.main), "RELEASE.json main must be a bare package name");
+  check(release.main !== HMR_PKG, `RELEASE.json main cannot be resident HMR package ${HMR_PKG}`);
   check(Array.isArray(release.packages), "RELEASE.json packages must be an array");
   check(Array.isArray(index), "INDEX.json must be a JSON array");
   for (const [i, entry] of index.entries()) {
@@ -51,7 +59,7 @@ export function composeManifest(release, index) {
 
   const seen = new Set();
   const singletons = new Set();
-  const rows = [];
+  const packages = [];
   for (const [i, sel] of release.packages.entries()) {
     check(isObj(sel), `RELEASE.json packages[${i}] must be a JSON object`);
     const { role, name, version, integrity } = sel;
@@ -104,15 +112,24 @@ export function composeManifest(release, index) {
     } else {
       check(digests.size === 1, `${name}@${version}: ambiguous (${digests.size} distinct digests)`);
     }
-    rows.push({ role, name, version, integrity: integrity ?? [...digests][0] });
+    packages.push({ role, name, version, integrity: integrity ?? [...digests][0] });
   }
   for (const role of SINGLETON_ROLES) {
     check(singletons.has(role), `RELEASE.json missing required ${role} package`);
   }
+  const mainPkg = packages.find((p) => p.name === release.main);
+  check(mainPkg, `RELEASE.json main package ${release.main} is not listed in packages`);
+  check(
+    MAIN_ROLES.includes(mainPkg.role),
+    `RELEASE.json main package ${release.main} has disallowed role ${mainPkg.role}`,
+  );
 
-  rows.sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role) || cmp(a.name, b.name));
-  const lines = rows.map((r) => `${r.role}\t${r.name}\t${r.version}\t${r.integrity}`);
-  return `penguin-harness\t1\t${release.version}\t${TARGET}\n${lines.join("\n")}\n`;
+  packages.sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role) || cmp(a.name, b.name));
+  return `${JSON.stringify(
+    { schemaVersion: 1, version: release.version, target: TARGET, main: release.main, packages },
+    null,
+    2,
+  )}\n`;
 }
 
 function sameManifest(manifestPath, expected) {
@@ -128,19 +145,19 @@ function sameManifest(manifestPath, expected) {
   return true;
 }
 
-/** Compose and atomically publish immutable `OUT_DIR/manifest.tsv` for a Linux x64 release. */
+/** Compose and atomically publish immutable `OUT_DIR/manifest.json` for a Linux x64 release. */
 export function packHarnessRelease({ releasePath, indexPath, outDir }) {
   const release = JSON.parse(fs.readFileSync(path.resolve(releasePath), "utf8"));
   const index = JSON.parse(fs.readFileSync(path.resolve(indexPath), "utf8"));
   const expected = Buffer.from(composeManifest(release, index), "utf8");
   const dir = path.resolve(outDir);
-  const manifestPath = path.join(dir, "manifest.tsv");
+  const manifestPath = path.join(dir, "manifest.json");
   fs.mkdirSync(dir, { recursive: true });
   if (sameManifest(manifestPath, expected)) return manifestPath;
 
   const tmpDir = fs.mkdtempSync(path.join(dir, ".manifest-"));
   try {
-    const tmpPath = path.join(tmpDir, "manifest.tsv");
+    const tmpPath = path.join(tmpDir, "manifest.json");
     fs.writeFileSync(tmpPath, expected, { mode: 0o644 });
     try {
       fs.linkSync(tmpPath, manifestPath);
