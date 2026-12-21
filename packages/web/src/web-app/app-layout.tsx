@@ -527,8 +527,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
  * row is followed; from `md` up the pinned column, or the rail while folded.
  *
  * Folding keeps the column on screen until the container's width has closed over it, and the
- * column keeps its full width meanwhile, so it is clipped by the closing edge rather than
- * emptied first and squeezed (p4-r1-motion-002). Then the rail fades in where the column's
+ * column keeps its full width and its expanded layout meanwhile, so it is clipped by the closing
+ * edge rather than emptied first and squeezed (p4-r1-motion-002), and no button in it turns into
+ * a rail icon under the closing edge. Then the rail fades in where the column's
  * leading edge fades out. Unfolding shows the column at once, revealed as the width grows, while
  * the rail fades out over its leading edge. Every fade is opacity only, on the kit's effects.fast
  * spring (the UI package's `anim-fade` / `anim-fade-out`, which stay fades under reduced motion).
@@ -551,6 +552,7 @@ function SidebarColumn({
   return (
     <>
       <FoldPane
+        layout="expanded"
         shown={!folded}
         className="flex min-h-0 w-(--sidebar-width) flex-1 shrink-0 flex-col"
         leavingClassName="anim-fade-out pointer-events-none absolute inset-y-0 start-0 flex min-h-0 w-(--sidebar-width) flex-col"
@@ -561,6 +563,7 @@ function SidebarColumn({
         />
       </FoldPane>
       <FoldPane
+        layout="icon"
         shown={folded}
         className="anim-fade flex min-h-0 flex-1 flex-col"
         leavingClassName="anim-fade-out pointer-events-none absolute inset-y-0 start-0 flex w-(--sidebar-width-icon) min-w-0! flex-col bg-sidebar"
@@ -578,11 +581,19 @@ function SidebarColumn({
  * settled. Its state is its own, so removing it re-renders only this box.
  */
 function FoldPane({
+  layout,
   shown,
   className,
   leavingClassName,
   children,
 }: {
+  /**
+   * The layout its parts keep whatever the sidebar's state: the column stays laid out expanded
+   * while the width closes over it, and the rail stays a rail while the width opens past it, so
+   * nothing inside either one shrinks, grows or moves when the state flips (the kit's
+   * `data-sidebar-layout`).
+   */
+  layout: "expanded" | "icon";
   shown: boolean;
   className: string;
   leavingClassName: string;
@@ -612,6 +623,7 @@ function FoldPane({
   return (
     <div
       ref={ref}
+      data-sidebar-layout={layout}
       inert={!shown}
       className={shown ? (returned ? `anim-fade ${className}` : className) : leavingClassName}
     >

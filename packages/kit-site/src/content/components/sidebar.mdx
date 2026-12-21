@@ -556,3 +556,14 @@ Style by state with these selectors. The first hides a group when the sidebar co
   <SidebarMenuAction className="peer-data-[active=true]/menu-button:opacity-100" />
 </SidebarMenuItem>
 ```
+
+### Folding without reflow
+
+The kit's own parts take their icon layout from the `sidebar-icon` variant: inside a sidebar collapsed to icons, or inside a box marked `data-sidebar-layout="icon"`. A box marked `data-sidebar-layout="expanded"` keeps the expanded layout inside a collapsed sidebar. An app that shows its full column and its icon rail at once while the width moves marks each one, so neither changes size as the state flips.
+
+```tsx
+<Sidebar collapsible="icon">
+  <div data-sidebar-layout="expanded">{/* the column, clipped as the width closes */}</div>
+  <div data-sidebar-layout="icon">{/* the rail */}</div>
+</Sidebar>
+```

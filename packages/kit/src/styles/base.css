@@ -26,6 +26,18 @@
 }
 
 /* Custom variants */
+/* A sidebar part laid out for the icon rail: inside a Sidebar collapsed to icons, or inside a box
+   marked data-sidebar-layout="icon" whatever the state. A box marked
+   data-sidebar-layout="expanded" keeps the expanded layout inside a collapsed Sidebar. An app
+   that shows its column and its rail at once while the sidebar folds (each fading over the other
+   as the width moves) marks each, so neither re-lays itself out when the state flips. */
+@custom-variant sidebar-icon {
+  &:where(.group[data-collapsible="icon"] *):not(:where([data-sidebar-layout="expanded"] *)),
+  &:where([data-sidebar-layout="icon"] *) {
+    @slot;
+  }
+}
+
 @custom-variant data-open {
   &:where([data-state="open"]),
   &:where([data-open]:not([data-open="false"])) {

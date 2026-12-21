@@ -558,3 +558,14 @@ export function AppSidebar() {
   <SidebarMenuAction className="peer-data-[active=true]/menu-button:opacity-100" />
 </SidebarMenuItem>
 ```
+
+### 折叠时不重排 \{#folding-without-reflow\}
+
+套件自带的部件通过 `sidebar-icon` 变体取得图标布局：在收起为图标的侧边栏里，或在标了 `data-sidebar-layout="icon"` 的容器里。标了 `data-sidebar-layout="expanded"` 的容器，即使侧边栏已收起，也保持展开布局。应用若在宽度变化期间同时显示完整的侧栏和图标栏，就分别标注两者，状态切换时两边都不会改变尺寸。
+
+```tsx
+<Sidebar collapsible="icon">
+  <div data-sidebar-layout="expanded">{/* 侧栏，随宽度收拢被裁切 */}</div>
+  <div data-sidebar-layout="icon">{/* 图标栏 */}</div>
+</Sidebar>
+```
