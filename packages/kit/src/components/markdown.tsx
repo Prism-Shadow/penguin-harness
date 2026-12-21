@@ -467,97 +467,120 @@ const KIT_COMPONENTS: Components = {
   ),
 }
 
+const BLANK_LINE = /^[ \t]*$/
+const NON_BLANK_BLOCK = /[^ \t\r\n]/
+const LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/
+const REF_DEF = /^[ \t]*(?:(?:>|[-*+]|\d{1,9}[.)])[ \t]*)*\[[^\]]+\]:/
+const MULTI_LINE_DEF_END = /^[^\[]*\]:(?:[ \t]|$)/
+const RAW_HTML_BLOCK = /^ {0,3}(?:<!--|<\?|<!\[CDATA\[|<![A-Za-z]|<(?:pre|script|style|textarea)(?:[ \t>]|$))/i
+const CONT_INDENT = /^(?:\t| {2,})[^ \t]/
+const TOP_FENCE_OPEN = /^ {0,3}(?:(`{3,})[^`]*$|(~{3,}))/
+const LIST_FENCE_OPEN = /^[ \t]*(?:(`{3,})[^`]*$|(~{3,}))/
+const DOLLAR_MATH_OPEN = /^[ \t]*\$\$/
+const BRACKET_MATH_OPEN = /^[ \t]*\\\[/
+
+function isFenceClosingLine(line: string, char: string, minLen: number, inList: boolean): boolean {
+  let i = 0
+  if (inList) {
+    while (i < line.length && (line[i] === " " || line[i] === "\t")) i++
+  } else {
+    while (i < 3 && i < line.length && line[i] === " ") i++
+  }
+  const start = i
+  while (i < line.length && line[i] === char) i++
+  if (i - start < minLen) return false
+  while (i < line.length && (line[i] === " " || line[i] === "\t")) i++
+  return i === line.length
+}
+
 /**
  * A top-level split of the source into blocks: paragraphs, lists, fences, tables. A message that
  * streams re-renders only its last block, so a long reply costs the same per delta as a short one.
- * Fences and `$$` blocks are never split; a blank line followed by an indented line or the next item
- * of a list stays in the same block. A document with reference definitions (`[id]: url`, `[^1]: …`)
- * is one block, since a reference can point anywhere in it.
+ * Fences, `$$` / `\[...\]` display math, and CommonMark HTML type 1-5 blocks are never split; a
+ * blank line followed by an indented line or the next item of a list stays in the same block. A
+ * document with reference or footnote definitions (`[id]: url`, `[^1]: …`) anywhere — including
+ * inside blockquotes or indented inside nested lists — is one block, since a reference can point
+ * anywhere in it.
  */
-interface MarkdownSourceBlock {
-  text: string
-  start: number
-  end: number
-}
-
-function splitBlocks(source: string): MarkdownSourceBlock[] {
-  if (/^ {0,3}\[[^\]]+\]:/m.test(source)) return [{ text: source, start: 0, end: source.length }]
+function splitBlocks(source: string): [number, number][] {
   const lines = source.split("\n")
-  const blocks: MarkdownSourceBlock[] = []
+  const blocks: [number, number][] = []
+  const stripCr = (line: string) => (line.endsWith("\r") ? line.slice(0, -1) : line)
   let blockStart = -1
   let blockEnd = 0
-  let firstLine = ""
-  let fence: string | null = null
-  let math = false
-  let bracketMath = false
-  const listItem = /^ {0,3}([-*+]|\d{1,9}[.)])\s/
+  let inList = false
+  let fenceChar = ""
+  let fenceLen = 0
+  let fenceInList = false
+  let closingMath: "$$" | "\\]" | null = null
+
   const flush = () => {
-    if (blockStart !== -1 && blockEnd > blockStart) {
-      const text = source.slice(blockStart, blockEnd)
-      if (text.trim() !== "") blocks.push({ text, start: blockStart, end: blockEnd })
+    // CommonMark blank lines consist solely of ASCII space/tab (plus line endings), never Unicode
+    // spaces such as U+3000 or U+00A0 which form real paragraph content.
+    if (blockStart >= 0 && blockEnd > blockStart && NON_BLANK_BLOCK.test(source.slice(blockStart, blockEnd))) {
+      blocks.push([blockStart, blockEnd])
     }
     blockStart = -1
     blockEnd = 0
-    firstLine = ""
+    inList = false
   }
-  const pushLine = (line: string, lineStart: number, lineEnd: number) => {
-    if (blockStart === -1) {
-      blockStart = lineStart
-      firstLine = line
-    }
-    if (line !== "") blockEnd = lineEnd
-  }
-  let offset = 0
-  for (let i = 0; i < lines.length; i++) {
+
+  for (let i = 0, offset = 0; i < lines.length; i++) {
     const line = lines[i]!
-    const lineStart = offset
-    const lineEnd = lineStart + line.length
-    offset = lineEnd + 1
-    if (fence !== null) {
-      pushLine(line, lineStart, lineEnd)
-      if (line.trimStart().startsWith(fence) && line.trim().replace(/[`~]/g, "") === "") fence = null
-      continue
-    }
-    if (math) {
-      pushLine(line, lineStart, lineEnd)
-      if (line.trim() === "$$") math = false
-      continue
-    }
-    if (bracketMath) {
-      pushLine(line, lineStart, lineEnd)
-      if (/\\\]\s*$/.test(line)) bracketMath = false
-      continue
-    }
-    const open = /^ {0,3}(`{3,}|~{3,})/.exec(line)
-    if (open) {
-      fence = open[1]!
-      pushLine(line, lineStart, lineEnd)
-      continue
-    }
-    if (line.trim() === "$$") {
-      math = true
-      pushLine(line, lineStart, lineEnd)
-      continue
-    }
-    if (/^\s*\\\[/.test(line) && !/\\\]\s*$/.test(line)) {
-      bracketMath = true
-      pushLine(line, lineStart, lineEnd)
-      continue
-    }
-    if (line.trim() === "") {
-      // Look past the blank lines: a continuation keeps the block together.
-      let next = i + 1
-      while (next < lines.length && lines[next]!.trim() === "") next++
-      const following = lines[next]
-      const inList = blockStart !== -1 && listItem.test(firstLine)
-      if (following !== undefined && (/^\s{2,}\S/.test(following) || (inList && listItem.test(following)))) {
-        pushLine(line, lineStart, lineEnd)
-        continue
+    const cleanLine = stripCr(line)
+    const lineEnd = offset + line.length
+    if (!fenceChar && !closingMath) {
+      // Reference/footnote definitions anywhere (including inside nested lists or blockquotes)
+      // and unfenced CommonMark HTML type 1-5 blocks (which react-markdown emits as bare root
+      // text nodes) fall back to whole-document parsing so the DOM matches byte-for-byte.
+      if (
+        REF_DEF.test(cleanLine) ||
+        (blockStart >= 0 && MULTI_LINE_DEF_END.test(cleanLine)) ||
+        RAW_HTML_BLOCK.test(cleanLine) ||
+        (offset > 0 && cleanLine.startsWith("\uFEFF"))
+      ) {
+        return [[0, source.length]]
       }
-      flush()
-      continue
+      if (BLANK_LINE.test(cleanLine)) {
+        // Look past the blank lines: a continuation keeps the block together.
+        let next = i + 1
+        while (next < lines.length && BLANK_LINE.test(stripCr(lines[next]!))) next++
+        const following = lines[next] !== undefined ? stripCr(lines[next]!) : undefined
+        if (
+          following === undefined ||
+          !(CONT_INDENT.test(following) || (inList && LIST_ITEM.test(following)))
+        ) {
+          flush()
+          offset = lineEnd + 1
+          continue
+        }
+      } else {
+        const fenceMatch = (inList ? LIST_FENCE_OPEN : TOP_FENCE_OPEN).exec(cleanLine)
+        if (fenceMatch) {
+          const fence = fenceMatch[1] || fenceMatch[2]!
+          fenceChar = fence[0]!
+          fenceLen = fence.length
+          fenceInList = inList
+        } else if (DOLLAR_MATH_OPEN.test(cleanLine)) {
+          if (cleanLine.indexOf("$$", cleanLine.indexOf("$$") + 2) < 0) closingMath = "$$"
+        } else if (BRACKET_MATH_OPEN.test(cleanLine)) {
+          if (cleanLine.indexOf("\\]", cleanLine.indexOf("\\[") + 2) < 0) closingMath = "\\]"
+        }
+      }
+    } else if (fenceChar) {
+      if (isFenceClosingLine(cleanLine, fenceChar, fenceLen, fenceInList)) {
+        fenceChar = ""
+        fenceLen = 0
+      }
+    } else if (closingMath && cleanLine.includes(closingMath)) {
+      closingMath = null
     }
-    pushLine(line, lineStart, lineEnd)
+    if (blockStart < 0) blockStart = offset
+    if (cleanLine) {
+      blockEnd = lineEnd
+      if (LIST_ITEM.test(cleanLine)) inList = true
+    }
+    offset = lineEnd + 1
   }
   flush()
   return blocks
@@ -577,6 +600,47 @@ function repairTail(block: string) {
   if ((inline.match(/`/g) ?? []).length % 2 === 1) text += "`"
   if ((inline.match(/\*\*/g) ?? []).length % 2 === 1) text += "**"
   return text
+}
+
+/**
+ * Assign stable React keys to streaming `[data-arrive]` spans so expiring the oldest arrival
+ * unmounts only that span instead of shifting `data-arrive` and text across every surviving span.
+ */
+function stabilizeArrivalChildren(node: React.ReactNode): React.ReactNode {
+  if (Array.isArray(node)) {
+    let counts: Map<string, number> | null = null
+    let changed = false
+    const next = node.map((child) => {
+      if (!React.isValidElement<{ "data-arrive"?: unknown; children?: React.ReactNode }>(child)) {
+        return child
+      }
+      const arrive = child.type === "span" ? child.props["data-arrive"] : undefined
+      if (typeof arrive === "string") {
+        counts ??= new Map()
+        const seq = counts.get(arrive) ?? 0
+        counts.set(arrive, seq + 1)
+        changed = true
+        return React.cloneElement(child, { key: `a-${arrive}-${seq}` })
+      }
+      const inner = child.props.children
+      if (inner === undefined) return child
+      const nextInner = stabilizeArrivalChildren(inner)
+      if (nextInner === inner) return child
+      changed = true
+      return React.cloneElement(child, { children: nextInner })
+    })
+    return changed ? next : node
+  }
+  if (!React.isValidElement<{ "data-arrive"?: unknown; children?: React.ReactNode }>(node)) {
+    return node
+  }
+  if (node.type === "span" && typeof node.props["data-arrive"] === "string") {
+    return React.cloneElement(node, { key: `a-${node.props["data-arrive"]}-0` })
+  }
+  const inner = node.props.children
+  if (inner === undefined) return node
+  const nextInner = stabilizeArrivalChildren(inner)
+  return nextInner === inner ? node : React.cloneElement(node, { children: nextInner })
 }
 
 const MarkdownBlock = React.memo(function MarkdownBlock({
@@ -611,15 +675,15 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
         : rehypePlugins,
     [rehypePlugins, extraRehypePlugins]
   )
+  const content = ReactMarkdown({
+    remarkPlugins,
+    rehypePlugins: mergedRehype,
+    components,
+    children: source,
+  })
   return (
     <BlockContext.Provider value={state}>
-      <ReactMarkdown
-        remarkPlugins={remarkPlugins}
-        rehypePlugins={mergedRehype}
-        components={components}
-      >
-        {source}
-      </ReactMarkdown>
+      {extraRehypePlugins?.length ? stabilizeArrivalChildren(content) : content}
     </BlockContext.Provider>
   )
 })
@@ -660,8 +724,12 @@ function Markdown({
   }) {
   const inherited = React.useContext(MarkdownOptionsContext)
   const pipeline = grammar ?? inherited.pipeline
-  // Split blocks only while actively streaming (so settled replies render whole, matching history).
-  const shouldSplit = !pipeline || (pipeline.splitBlocks === true && streaming)
+  // Split pipeline replies only once they have streamed (keeping blocks mounted across settle so
+  // leading blocks never unmount/remount). At rest (history replies, file reader) a pipeline
+  // renders as one whole document, identical to plain ReactMarkdown including root text nodes.
+  const [everStreamed, setEverStreamed] = React.useState(streaming)
+  if (streaming && !everStreamed) setEverStreamed(true)
+  const shouldSplit = !pipeline || (Boolean(pipeline.splitBlocks) && everStreamed)
   const merged = React.useMemo(
     () =>
       pipeline?.components || inherited.components || components
@@ -701,8 +769,8 @@ function Markdown({
   )
   const blockRehype = blockRehypePlugins ?? inherited.blockRehypePlugins
   const source = children ?? ""
-  const blocks = React.useMemo<MarkdownSourceBlock[]>(
-    () => (shouldSplit ? splitBlocks(source) : [{ text: source, start: 0, end: source.length }]),
+  const blocks = React.useMemo<[number, number][]>(
+    () => (shouldSplit ? splitBlocks(source) : [[0, source.length]]),
     [source, shouldSplit]
   )
 
@@ -714,21 +782,24 @@ function Markdown({
       className={cn("pk-markdown", className)}
       {...props}
     >
-      {blocks.map((block, index) => {
+      {blocks.map(([start, end], index) => {
         const tail = streaming && index === blocks.length - 1
+        const raw = source.slice(start, tail && pipeline && source[end] === "\n" ? end + 1 : end)
         return (
-          <MarkdownBlock
-            key={index}
-            source={tail && !pipeline ? repairTail(block.text) : block.text}
-            renderFence={renderFence ?? inherited.renderFence}
-            streaming={tail}
-            components={merged}
-            remarkPlugins={remark}
-            rehypePlugins={tail ? streamingRehype : settledRehype}
-            extraRehypePlugins={blockRehype?.(block.start, block.end)}
-            citations={cited}
-            blockTrailer={blockTrailer ?? inherited.blockTrailer}
-          />
+          <React.Fragment key={index}>
+            {pipeline && index > 0 ? "\n" : null}
+            <MarkdownBlock
+              source={tail && !pipeline ? repairTail(raw) : raw}
+              renderFence={renderFence ?? inherited.renderFence}
+              streaming={tail}
+              components={merged}
+              remarkPlugins={remark}
+              rehypePlugins={tail ? streamingRehype : settledRehype}
+              extraRehypePlugins={blockRehype?.(start, end)}
+              citations={cited}
+              blockTrailer={blockTrailer ?? inherited.blockTrailer}
+            />
+          </React.Fragment>
         )
       })}
       {after}
