@@ -1,9 +1,9 @@
 /**
- * A group's "more" menu on its header (the kit's `DropdownMenu` from a ghost icon button): pin
- * or unpin the group first, then what the group's kind offers — an Agent's settings; a
- * Workspace's contributed entries (browse its files), rename and delete. One menu instead of a
- * row of buttons, so the header keeps its room for the name; a pinned group says so on its
- * header with a mark.
+ * A group's "more" menu at the end of its row (the kit's `DropdownMenu` from the row's
+ * `SidebarMenuAction`, shown on hover and focus): a new chat in the group first, then pin or
+ * unpin, then what the group's kind offers — an Agent's settings; a Workspace's contributed
+ * entries (browse its files), rename and delete. One menu instead of a row of buttons, so the row
+ * keeps its room for the name; a pinned group says so at the row's end with a mark.
  */
 import { useContext } from "react";
 import {
@@ -11,16 +11,16 @@ import {
   PencilIcon,
   PinIcon,
   PinOffIcon,
+  SquarePenIcon,
   TrashIcon,
 } from "kubai-icons-react/line";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@prismshadow/penguin-kit";
 import {
-  LineIcon,
-  ListIconButton,
-  RegistryIcon,
-  RowMenuItems,
-  S,
-} from "@prismshadow/penguin-web/internal";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  SidebarMenuAction,
+} from "@prismshadow/penguin-kit";
+import { LineIcon, RegistryIcon, RowMenuItems, S } from "@prismshadow/penguin-web/internal";
 import type {
   RowActionItem,
   WorkspaceEntryHost,
@@ -29,7 +29,12 @@ import type {
 
 import { MainRowExtensions } from "./index";
 
-/** The pin toggle every group's menu leads with. */
+/** The new chat a group's menu leads with: in its Workspace, or with its Agent. */
+export function groupNewChatItem(label: string, onSelect: () => void): RowActionItem {
+  return { id: "new-chat", label, icon: <LineIcon icon={SquarePenIcon} />, onSelect };
+}
+
+/** The pin toggle of every group's menu. */
 export function groupPinItem(pinned: boolean, onToggle: () => void): RowActionItem {
   return {
     id: "pin",
@@ -49,7 +54,7 @@ export function GroupMenu({
 }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<ListIconButton label={label} />}>
+      <DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={label} />}>
         <LineIcon icon={MoreHorizontalIcon} />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="right" align="start" className="min-w-40">
@@ -60,11 +65,12 @@ export function GroupMenu({
 }
 
 /**
- * A Workspace group's menu: pin, the contributed entries (browse its files), rename (naming an
+ * A Workspace group's menu: a new chat in it, pin, the contributed entries (browse its files), rename (naming an
  * unregistered group registers it) and delete (which archives its active conversations), last
- * and apart. The merged temporary group is no one directory, so it offers pin alone.
+ * and apart. The merged temporary group is no one directory, so it offers the new chat and pin alone.
  */
 export function WorkspaceGroupMenu({
+  onNewChat,
   pinned,
   onTogglePin,
   target,
@@ -72,6 +78,8 @@ export function WorkspaceGroupMenu({
   onRename,
   onDelete,
 }: {
+  /** A new chat in this Workspace, on its machine. */
+  onNewChat: () => void;
   pinned: boolean;
   onTogglePin: () => void;
   /** Null for the merged temporary group. */
@@ -82,7 +90,10 @@ export function WorkspaceGroupMenu({
 }) {
   const extensions = useContext(MainRowExtensions);
   if (extensions === null) throw new Error("Workspace menu mounted outside contributed list");
-  const items: RowActionItem[] = [groupPinItem(pinned, onTogglePin)];
+  const items: RowActionItem[] = [
+    groupNewChatItem(S.chat.newSessionInWorkspace, onNewChat),
+    groupPinItem(pinned, onTogglePin),
+  ];
   if (target !== null) {
     items.push(
       ...extensions.rows.workspaceEntries.map((entry, i) => ({

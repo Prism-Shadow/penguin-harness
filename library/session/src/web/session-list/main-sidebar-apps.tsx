@@ -214,7 +214,9 @@ function AppsGroup({
       inert={leaving}
       render={<nav aria-label={S.sidebarApps.title} />}
     >
-      <SidebarGroup className="py-1">
+      {/* No side padding of its own: its label and rows line up with the session list's
+          headings and rows below, on the scroller's own inset. */}
+      <SidebarGroup className="px-0 py-1">
         <div className="flex h-8 min-w-0 items-center gap-1">
           {/* The label and the search field trade places in one spot, cross-fading. */}
           <CrossFade
@@ -290,7 +292,7 @@ function AppsGroup({
             {visible.length === 0 && <ListNote>{S.sidebarApps.noMatches}</ListNote>}
             {/* An app opening adds its row: it fades in where it lands, and the rows below make
                 room; one closing fades out while they close up. A search filters at once. */}
-            <SidebarMenu aria-label={S.sidebarApps.title} className="relative">
+            <SidebarMenu aria-label={S.sidebarApps.title} compact className="relative">
               <MotionList animate={query === ""}>
                 {visible.map((row) => {
                   const audio = audioOf(row.key);
@@ -303,8 +305,7 @@ function AppsGroup({
                       menu={menuOf(row)}
                       audio={projectId === null ? null : audio}
                       onToggleAudio={() => {
-                        if (projectId !== null)
-                          setAppMuted(projectId, row.key, audio !== "muted");
+                        if (projectId !== null) setAppMuted(projectId, row.key, audio !== "muted");
                       }}
                       canReorder={sort === "default"}
                       onOpen={() => open(row)}
@@ -378,6 +379,7 @@ function AppMenuRow({
   };
   const button = (
     <SidebarMenuButton
+      size="compact"
       isActive={active}
       // Room for the ×, the speaker and "more" (the kit's own padding fits one action).
       className={audio !== null ? "pr-19" : "pr-13"}

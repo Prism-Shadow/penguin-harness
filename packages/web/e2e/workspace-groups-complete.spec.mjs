@@ -30,9 +30,15 @@ const WORKSPACES = 15;
 const PER_WORKSPACE = 3;
 const GROUP_PAGE = 10; // SIDEBAR_GROUP_PAGE_SIZE
 
+/** One group's block in the sidebar (the kit's sidebar group), located by its folder row's label. */
+const groupBlock = (sidebar, label) =>
+  sidebar
+    .locator('[data-sidebar="group"]')
+    .filter({ has: sidebar.page().locator("[data-session-group-head]", { hasText: label }) });
+
 /** Conversation rows inside one group's block, located by the group's label. */
 const groupRows = (sidebar, label) =>
-  sidebar.locator('div[class*="relative pt-2.5"]').filter({ hasText: label }).locator("li");
+  groupBlock(sidebar, label).locator('[data-testid="session-row"]');
 
 const name = (i) => `ws-${String(i).padStart(2, "0")}`;
 

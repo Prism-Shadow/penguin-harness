@@ -3,8 +3,12 @@ export const DEFAULT_MODE = "dev";
 export interface SidebarSectionData {
   /** The work mode it belongs to: `"dev"` (the default) or a contributed mode's key. */
   mode: string;
-  /** `header`: the switcher row above the nav. `body`: the scroll area, below the page nav. */
-  place: "header" | "body";
+  /**
+   * `header`: the switcher row above the nav. `body`: the scroll area, below the page nav.
+   * `menu`: a group of rows in the account menu the column's foot opens (the Project rows), so
+   * its `Full` renders a `DropdownMenuGroup`.
+   */
+  place: "header" | "body" | "menu";
   /** Its place among the sections of the same mode and place, ascending. */
   order: number;
 }

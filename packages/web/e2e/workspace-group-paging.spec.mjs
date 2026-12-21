@@ -31,9 +31,15 @@ const PAGE = 10; // SIDEBAR_PAGE_SIZE
 const ALPHA = 8; // under one page: this group must open complete
 const BETA = 14; // over one page: this group must open at exactly one page
 
+/** One group's block in the sidebar (the kit's sidebar group), located by its folder row's label. */
+const groupBlock = (sidebar, label) =>
+  sidebar
+    .locator('[data-sidebar="group"]')
+    .filter({ has: sidebar.page().locator("[data-session-group-head]", { hasText: label }) });
+
 /** Conversation rows inside one group's block, located by the group's label. */
 const groupRows = (sidebar, label) =>
-  sidebar.locator('div[class*="relative pt-2.5"]').filter({ hasText: label }).locator("li");
+  groupBlock(sidebar, label).locator('[data-testid="session-row"]');
 
 test("each Workspace group opens on its own page, and revealing one leaves the others alone", async ({
   page,
