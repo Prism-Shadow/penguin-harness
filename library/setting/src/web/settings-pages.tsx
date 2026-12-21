@@ -16,6 +16,7 @@ import { GeneralPage } from "./general-page";
 import { NotificationsPage } from "./notifications-page";
 import { AppearancePage } from "./appearance-page";
 import { KeyboardPage } from "./keyboard-page";
+import { DevicePage } from "./device-page";
 import { ArchivedSessionsSection } from "./archived-sessions-section";
 import { ProxySection } from "./proxy-section";
 import { UploadsSection } from "./uploads-section";
@@ -93,7 +94,7 @@ export function CategoryBody({
     case "appearance":
       return page(<AppearancePage />);
     case "device":
-      return page(null);
+      return page(<DevicePage />);
     case "keyboard":
       return page(<KeyboardPage />);
     case "users":

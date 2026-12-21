@@ -815,6 +815,9 @@ export const zh = {
     permissionFootnote: "权限属于这台设备上的浏览器或桌面应用，每台设备各自询问一次。",
     /** General: the chat card's caption. */
     chatCard: "对话",
+    /** This device: what the tray icon's own menu holds, which this page cannot set. */
+    closeToTrayNote: "关窗后是否继续在托盘中运行，在托盘图标的菜单里切换。",
+    desktopCard: "桌面应用",
     categories: {
       account: {
         title: "账户",

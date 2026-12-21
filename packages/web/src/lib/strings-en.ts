@@ -692,6 +692,8 @@ export const en: Strings = {
     permissionUnsupported: "Not supported",
     permissionFootnote: "The permission belongs to the browser or desktop app on this device; each device asks once.",
     chatCard: "Chats",
+    closeToTrayNote: "Whether the app keeps running in the tray when the window closes is set from the tray icon’s menu.",
+    desktopCard: "Desktop app",
     categories: {
       account: {
         title: "Account",
