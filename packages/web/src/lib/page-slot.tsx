@@ -56,7 +56,7 @@ export function useNarrow() {
  * this off meanwhile), so the two never fade the same page twice.
  */
 const SLOT_FADE =
-  "transition-[opacity,visibility] duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) motion-reduce:duration-(--duration-spring-effects-fast)! motion-reduce:ease-(--ease-spring-effects-fast)! starting:opacity-0";
+  "transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) motion-reduce:duration-(--duration-spring-effects-fast)! motion-reduce:ease-(--ease-spring-effects-fast)! starting:opacity-0";
 
 /** Positioned siblings keep their React and iframe instances when they change sides. */
 export function PageSlot({
@@ -147,6 +147,7 @@ export function PageSlot({
           zIndex: layer("raised"),
         }
       : {};
+  const hidden = !shown && !lingering;
   if (veiled) style.opacity = 0;
   const activate = () => {
     if (page && shown && !focused) workspace.focus(page);
@@ -157,7 +158,7 @@ export function PageSlot({
       data-workspace-page={id}
       data-pane={shown ? (pair ? (docked ? "right" : "left") : "full") : undefined}
       ref={slotRef}
-      className={`absolute inset-0 min-w-0 ${SLOT_FADE} ${shown ? "" : "pointer-events-none invisible opacity-0"}`}
+      className={`absolute inset-0 min-w-0 ${SLOT_FADE} ${shown ? "" : hidden ? "pointer-events-none invisible opacity-0" : "pointer-events-none opacity-0"}`}
       inert={!shown}
       style={style}
       onTransitionEnd={(event) => {

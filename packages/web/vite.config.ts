@@ -21,6 +21,7 @@
  */
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -31,7 +32,7 @@ import { dropNonWoff2FontSources, penguinUi } from "../ui/src/vite-plugin";
 import { WEB_APP_CSP } from "../../library/http/src/page-csp";
 import { penguinManifest } from "./scripts/penguin-manifest";
 import { penguinSharedRuntime } from "./scripts/plugin-shared-runtime";
-import { optimizeWebCss } from "./scripts/optimize-web-css.mjs";
+import { optimizeWebCss, verifyKitExtraCascade } from "./scripts/optimize-web-css.mjs";
 
 /**
  * Resolves the `/api` proxy target: PENGUIN_API_PROXY replaces it outright, otherwise the
@@ -1092,32 +1093,94 @@ function __addSharedWinBlur(win, fn) {
   };
 }
 
+function isShikiDataChunk(moduleIds: readonly string[]): boolean {
+  if (moduleIds.length === 0) return false;
+  return moduleIds.every((id) =>
+    /(?:@shikijs\/(?:langs|themes)|\/shiki\/dist\/(?:langs|themes))\//.test(id),
+  );
+}
+
 function optimizeBlinkCss(): Plugin {
   return {
     name: "penguin:optimize-blink-css",
     enforce: "post",
     generateBundle(_options, bundle) {
-      let bundleText = "";
+      const jsChunks: string[] = [];
+      const htmlTexts: string[] = [];
+
       for (const item of Object.values(bundle)) {
         if (item.type === "chunk" && typeof item.code === "string") {
-          bundleText += "\n" + item.code;
+          if (isShikiDataChunk(item.moduleIds)) continue;
+          jsChunks.push(item.code);
         } else if (
           item.type === "asset" &&
-          (item.fileName.endsWith(".html") || item.fileName.endsWith(".js")) &&
+          item.fileName.endsWith(".js") &&
           typeof item.source === "string"
         ) {
-          bundleText += "\n" + item.source;
+          jsChunks.push(item.source);
+        } else if (
+          item.type === "asset" &&
+          item.fileName.endsWith(".html") &&
+          typeof item.source === "string"
+        ) {
+          htmlTexts.push(item.source);
         }
       }
+
+      let kitExtraHref: string | null = null;
       for (const item of Object.values(bundle)) {
         if (item.type !== "asset" || !item.fileName.endsWith(".css")) continue;
         if (typeof item.source !== "string") continue;
-        const { code, stats } = optimizeWebCss(item.source, bundleText);
+        const isIndex = item.fileName.includes("index-");
+        const rawCss = item.source;
+        const { code, kitExtraCss, stats } = optimizeWebCss(rawCss, "", {
+          jsChunks,
+          htmlTexts,
+          emitKitExtra: isIndex,
+        });
         item.source = code;
-        if (item.fileName.includes("index-")) {
+        if (isIndex) {
+          if (kitExtraCss.length > 0) {
+            const report = verifyKitExtraCascade(code, kitExtraCss, {
+              jsChunks,
+              htmlTexts,
+              unprunedCss: rawCss,
+            });
+            const hash = createHash("sha256").update(kitExtraCss).digest("hex").slice(0, 8);
+            const kitExtraFileName = `assets/kit-extra-${hash}.css`;
+            this.emitFile({ type: "asset", fileName: kitExtraFileName, source: kitExtraCss });
+            kitExtraHref = `/${kitExtraFileName}`;
+            console.log(
+              `[optimize-web-css] ${kitExtraFileName}: ${(stats.kitExtraBytes / 1024).toFixed(1)} KB` +
+                ` (rules=${report.checkedExtraRules}, branches=${report.checkedExtraBranches}, kf=${stats.kitExtraKeyframes}, prop=${stats.kitExtraProperties}, layers=[${report.layers.join(",")}], cascade=OK)`,
+            );
+          }
           console.log(
-            `[optimize-web-css] ${item.fileName}: ${(stats.originalBytes / 1024).toFixed(1)} KB -> ${(stats.finalBytes / 1024).toFixed(1)} KB (prunedRules=${stats.prunedRules}, prunedSelectors=${stats.prunedSelectors}, unwrappedSupports=${stats.unwrappedSupports}, strippedStylePenguin=${stats.strippedStylePenguin}, merged=${stats.mergedRules}, blinkRewritten=${stats.rewrittenBlinkRules})`,
+            `[optimize-web-css] ${item.fileName}: ${(stats.originalBytes / 1024).toFixed(1)} KB -> ${(stats.finalBytes / 1024).toFixed(1)} KB` +
+              ` (prunedRules=${stats.prunedRules}, prunedSel=${stats.prunedSelectors}, flatIs=${stats.flattenedIs}, debucket=${stats.debucketedUniversal}, coalescedAt=${stats.coalescedAtBlocks}, merged=${stats.mergedRules}+${stats.mergedBodies}, blinkRewritten=${stats.rewrittenBlinkRules})`,
           );
+        }
+      }
+
+      if (kitExtraHref !== null) {
+        const htmlAsset = Object.values(bundle).find(
+          (item) =>
+            item.type === "asset" &&
+            item.fileName === "index.html" &&
+            typeof item.source === "string",
+        );
+        if (!htmlAsset || htmlAsset.type !== "asset" || typeof htmlAsset.source !== "string") {
+          throw new Error(
+            "[optimize-web-css] Could not find index.html asset to record penguin-kit-extra-css metadata",
+          );
+        }
+        const metaTag = `    <meta name="penguin-kit-extra-css" content="${kitExtraHref}" />\n  </head>`;
+        if (htmlAsset.source.includes("  </head>")) {
+          htmlAsset.source = htmlAsset.source.replace("  </head>", metaTag);
+        } else if (htmlAsset.source.includes("</head>")) {
+          htmlAsset.source = htmlAsset.source.replace("</head>", metaTag);
+        } else {
+          throw new Error("[optimize-web-css] index.html is missing </head>");
         }
       }
     },
