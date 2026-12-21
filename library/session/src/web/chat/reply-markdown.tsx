@@ -1,4 +1,12 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Markdown, type MarkdownOptions } from "@prismshadow/penguin-kit";
 import {
   pinArrivals,
@@ -7,6 +15,11 @@ import {
   useStreamStyle,
 } from "@prismshadow/penguin-ui";
 import { documentGrammar, renderDocumentFence } from "@prismshadow/penguin-web/internal";
+
+type BlockPluginsCache = Map<
+  number,
+  { end: number; sig: string; plugins: NonNullable<MarkdownOptions["rehypePlugins"]> }
+>;
 
 /** Keep the reading surface stable while the theme reveals deltas and the last runs fade. */
 export const ReplyMarkdown = memo(function ReplyMarkdown({
@@ -28,32 +41,119 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
     setWasLive(live);
     setSettling(!live);
   }
+  // Pin newly added or changed `[data-arrive]` elements via `MutationObserver` before paint,
+  // setting exact `animation.startTime = at` without scanning untouched elements each frame.
+  // Also re-runs synchronously before paint on `<Activity mode="hidden" -> "visible">` reveal
+  // (draining ancestor display mutations and re-pinning every active arrival before frame 0),
+  // and calls `pinArrivals` once when `arrivals` clears so observers/listeners disconnect (D4).
+  const hadArrivalsRef = useRef(false);
   useLayoutEffect(() => {
-    if (host.current && arrivals.length) pinArrivals(host.current);
-  }, [arrivals, revealed]);
+    const el = host.current;
+    if (!el) return;
+    if (arrivals.length > 0) {
+      hadArrivalsRef.current = true;
+      pinArrivals(el);
+    } else if (hadArrivalsRef.current && !live) {
+      hadArrivalsRef.current = false;
+      pinArrivals(el);
+    }
+  }, [arrivals, revealed, live]);
+  // If unmounted mid-stream while arrivals are still live, disconnect observers once React
+  // finishes detaching the host from the document.
   useLayoutEffect(() => {
+    const el = host.current;
+    return () => {
+      if (el && hadArrivalsRef.current) {
+        queueMicrotask(() => {
+          if (!el.isConnected) pinArrivals(el);
+        });
+      }
+    };
+  }, []);
+  // Hold `data-settling` until the `--pk-stream-veil` reverse transition finishes. Do NOT clear on
+  // `transitioncancel`: a short reply (< 232ms) interrupts the 0->1 veil transition and starts the
+  // reverse transition, firing `transitioncancel` for the old forward transition while the reverse
+  // one is still running.
+  useEffect(() => {
     if (!settling) return;
-    const veil = host.current
-      ?.getAnimations?.()
-      .find(
-        (animation) =>
-          "transitionProperty" in animation && animation.transitionProperty === "--pk-stream-veil",
-      );
-    if (!veil) {
+    const el = host.current;
+    if (!el || reveal !== "fade") {
       setSettling(false);
       return;
     }
-    let watching = true;
-    const finish = () => {
-      if (watching) setSettling(false);
+    const reduced =
+      document.documentElement.getAttribute("data-motion") === "reduced" ||
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setSettling(false);
+      return;
+    }
+    let active = true;
+    const done = () => {
+      if (active) setSettling(false);
     };
-    void veil.finished.then(finish, finish);
+    const onEnd = (event: TransitionEvent) => {
+      if (event.target === el && event.propertyName === "--pk-stream-veil") done();
+    };
+    el.addEventListener("transitionend", onEnd);
+    const timer = window.setTimeout(done, 450);
     return () => {
-      watching = false;
+      active = false;
+      el.removeEventListener("transitionend", onEnd);
+      window.clearTimeout(timer);
     };
-  }, [settling]);
-  const rehypePlugins = useMemo<MarkdownOptions["rehypePlugins"]>(
-    () => (arrivals.length ? [[rehypeStreamArrivals, { arrivals }]] : undefined),
+  }, [settling, reveal]);
+  // Scope `rehypeStreamArrivals` to the 1-2 blocks that overlap active arrival offsets, keeping a
+  // stable plugin-array identity per block so settled blocks bail out of React.memo every frame.
+  // Keyed on block `start` (not `${start}:${end}`) and pruned as arrivals advance so the map stays
+  // bounded to O(active arriving blocks) instead of growing on every stream frame.
+  const blockCacheRef = useRef<BlockPluginsCache>(new Map());
+  if (arrivals.length === 0) {
+    if (blockCacheRef.current.size > 0) blockCacheRef.current.clear();
+  } else {
+    const oldestStart = arrivals[0]!.start;
+    for (const [blockStart, entry] of blockCacheRef.current) {
+      if (entry.end <= oldestStart) blockCacheRef.current.delete(blockStart);
+    }
+  }
+  const blockRehypePlugins = useCallback<NonNullable<MarkdownOptions["blockRehypePlugins"]>>(
+    (start, end) => {
+      if (arrivals.length === 0 || arrivals[0]!.start >= end) {
+        blockCacheRef.current.delete(start);
+        return undefined;
+      }
+      const local: Array<{ start: number; at: number }> = [];
+      let ownerAt: number | null = null;
+      for (let i = 0; i < arrivals.length; i++) {
+        const a = arrivals[i]!;
+        if (a.start >= end) break;
+        if (a.start <= start) {
+          ownerAt = a.at;
+        } else {
+          if (ownerAt !== null) {
+            local.push({ start: 0, at: ownerAt });
+            ownerAt = null;
+          }
+          local.push({ start: a.start - start, at: a.at });
+        }
+      }
+      if (ownerAt !== null) local.push({ start: 0, at: ownerAt });
+      if (local.length === 0) {
+        blockCacheRef.current.delete(start);
+        return undefined;
+      }
+      let sig = "";
+      for (let i = 0; i < local.length; i++) {
+        sig += `${local[i]!.start}:${local[i]!.at};`;
+      }
+      const prev = blockCacheRef.current.get(start);
+      if (prev !== undefined && prev.end === end && prev.sig === sig) return prev.plugins;
+      const plugins: NonNullable<MarkdownOptions["rehypePlugins"]> = [
+        [rehypeStreamArrivals, { arrivals: local }],
+      ];
+      blockCacheRef.current.set(start, { end, sig, plugins });
+      return plugins;
+    },
     [arrivals],
   );
   return (
@@ -66,7 +166,7 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
       streaming={live || arrivals.length > 0}
       pipeline={documentGrammar}
       renderFence={renderDocumentFence}
-      rehypePlugins={rehypePlugins}
+      blockRehypePlugins={arrivals.length > 0 ? blockRehypePlugins : undefined}
       after={
         live ? (
           <span data-slot="caret" aria-hidden="true" className="text-muted-foreground">

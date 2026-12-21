@@ -151,7 +151,23 @@ function FloatingLauncher({
   // the column is narrower than the ball and its gap, the ball waits tucked, as on a phone.
   const crowded = useColumnCrowding(wrapRef, ball.side);
   // A leaving ball fades out where it is: its area keeps the size it had, so the column a dock is
-  // narrowing does not slide the ball (and start motion of its own) under the fade.
+  // narrowing does not slide the ball (and start motion of its own) under the fade. Track the
+  // resting size passively via ResizeObserver so locking it on leave never forces a sync layout.
+  const areaSizeRef = useRef<{ width: number; height: number } | null>(null);
+  useEffect(() => {
+    const area = wrapRef.current?.firstElementChild;
+    if (!(area instanceof HTMLElement) || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const box = entry.borderBoxSize?.[0];
+      const width = box ? box.inlineSize : entry.contentRect.width;
+      const height = box ? box.blockSize : entry.contentRect.height;
+      if (width > 0 && height > 0) areaSizeRef.current = { width, height };
+    });
+    ro.observe(area);
+    return () => ro.disconnect();
+  }, [wrapRef]);
   const prevLeavingRef = useRef(leaving);
   useLayoutEffect(() => {
     const area = wrapRef.current?.firstElementChild;
@@ -165,7 +181,8 @@ function FloatingLauncher({
       }
       return;
     }
-    const { width, height } = area.getBoundingClientRect();
+    const tracked = areaSizeRef.current;
+    const { width, height } = tracked ?? area.getBoundingClientRect();
     area.style.width = `${width}px`;
     area.style.height = `${height}px`;
   }, [leaving, wrapRef]);

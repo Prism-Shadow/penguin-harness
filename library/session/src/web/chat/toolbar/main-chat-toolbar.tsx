@@ -30,6 +30,7 @@ function ToolbarTitle({ title }: { title: string | null | undefined }) {
 }
 
 const phoneBarCounts = new WeakMap<HTMLElement, number>();
+const phoneBarPendingFlush = new WeakSet<HTMLElement>();
 
 /** Mirrors this header's phone-bar presence onto the enclosing SidebarInset so CSS avoids :has(). */
 function PhoneBarHeader(props: ComponentProps<typeof ChatHeader>) {
@@ -39,12 +40,26 @@ function PhoneBarHeader(props: ComponentProps<typeof ChatHeader>) {
     if (!inset) return;
     const next = (phoneBarCounts.get(inset) ?? 0) + 1;
     phoneBarCounts.set(inset, next);
-    inset.setAttribute("data-has-phone-bar", "");
+    if (!inset.hasAttribute("data-has-phone-bar")) {
+      inset.setAttribute("data-has-phone-bar", "");
+    }
     return () => {
       const remaining = (phoneBarCounts.get(inset) ?? 1) - 1;
       if (remaining <= 0) {
         phoneBarCounts.delete(inset);
-        inset.removeAttribute("data-has-phone-bar");
+        // Defer attribute removal by a microtask so switching between two conversations
+        // (1 -> 0 -> 1 in the same commit) never toggles an attribute on SidebarInset and
+        // never triggers a full-subtree style recalculation. Navigating to a page without a
+        // phone bar still removes it before paint in the same frame.
+        if (!phoneBarPendingFlush.has(inset)) {
+          phoneBarPendingFlush.add(inset);
+          queueMicrotask(() => {
+            phoneBarPendingFlush.delete(inset);
+            if ((phoneBarCounts.get(inset) ?? 0) <= 0) {
+              inset.removeAttribute("data-has-phone-bar");
+            }
+          });
+        }
       } else {
         phoneBarCounts.set(inset, remaining);
       }

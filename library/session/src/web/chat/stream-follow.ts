@@ -83,7 +83,7 @@ export function createStreamFollow(beforeInput?: () => boolean): StreamFollow {
     lastHeight = m.clientHeight;
     lastDist = dist;
     if (prev === null) {
-      stick = dist < 80;
+      if (!beforeInput?.()) stick = dist < 80;
       return;
     }
     if (m.scrollTop < prev && dist > 1) {

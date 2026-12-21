@@ -10,6 +10,8 @@
  */
 import { useLayoutEffect, useState } from "react";
 import type { RefObject } from "react";
+import { flushSync } from "react-dom";
+import { hasNativeRO } from "../../../lib/native-env";
 
 export function useMeasuredWidth(ref: RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0);
@@ -22,9 +24,18 @@ export function useMeasuredWidth(ref: RefObject<HTMLElement | null>): number {
   useLayoutEffect(() => {
     if (element === null) return;
     const measure = () => setWidth(Math.round(element.getBoundingClientRect().width));
-    measure();
+    if (!hasNativeRO()) measure();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
+    let first = true;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      const w = entry?.borderBoxSize?.[0]?.inlineSize ?? entry?.contentRect.width;
+      const apply = () => (w !== undefined ? setWidth(Math.round(w)) : measure());
+      // The first size lands before the first paint, so nothing paints at width 0.
+      if (first) flushSync(apply);
+      else apply();
+      first = false;
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, [element]);

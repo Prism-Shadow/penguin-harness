@@ -49,3 +49,8 @@ export function useDockPanel(): DockPanelHandle {
   }
   return handle;
 }
+
+/** Optional dock panel handle (returns null when a component renders outside a dock, e.g. on a page). */
+export function useOptionalDockPanel(): DockPanelHandle | null {
+  return useContext(DockPanelContext);
+}

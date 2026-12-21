@@ -11,6 +11,7 @@
  * a measurement either.
  */
 import { useSyncExternalStore } from "react";
+import { hasNativeResizeObserver } from "@prismshadow/penguin-web/internal";
 import { DOCK_MIN_HEIGHT_PX } from "./bottom-dock-size";
 
 let height = 0;
@@ -38,13 +39,18 @@ export function useComposerHeight(): number {
  */
 export function measureComposer(element: HTMLElement | null): (() => void) | undefined {
   if (element === null) return undefined;
-  const measure = () => {
-    const next = Math.ceil(element.getBoundingClientRect().height);
+  const update = (raw: number) => {
+    const next = Math.ceil(raw);
     if (next === 0 || next === height) return;
     height = next;
     for (const listener of listeners) listener();
   };
-  measure();
+  const measure = (entries?: ResizeObserverEntry[]) => {
+    const entry = entries?.[0];
+    const block = entry?.borderBoxSize?.[0]?.blockSize;
+    update(block !== undefined ? block : element.getBoundingClientRect().height);
+  };
+  if (!hasNativeResizeObserver()) measure();
   const observer = new ResizeObserver(measure);
   observer.observe(element);
   return () => observer.disconnect();
@@ -141,7 +147,7 @@ export function measureMergedComposer(element: HTMLElement | null): (() => void)
       keepEditingLine(editor, oldTop, oldHeight);
     if (resized || document.activeElement === editor) showEditor();
   };
-  fit();
+  if (!hasNativeResizeObserver()) fit();
   const observer = new ResizeObserver(fit);
   for (const node of [area, chat, content, editor]) observer.observe(node);
   viewport?.addEventListener("resize", fit);

@@ -270,6 +270,7 @@
   transition-duration: var(--duration-spring-effects-fast), var(--duration-spring-spatial-fast);
   transition-timing-function: var(--ease-spring-effects-fast), var(--ease-spring-spatial-fast);
   &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
+    will-change: opacity, scale;
     opacity: 0;
     scale: var(--motion-from-scale, 0.96);
   }
@@ -297,6 +298,7 @@
   transition-duration: var(--duration-spring-effects-default), var(--duration-spring-spatial-default);
   transition-timing-function: var(--ease-spring-effects-default), var(--ease-spring-spatial-default);
   &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
+    will-change: opacity, scale;
     opacity: 0;
     scale: var(--motion-from-scale, 0.96);
   }
@@ -318,6 +320,7 @@
   transition-duration: var(--duration-spring-effects-default);
   transition-timing-function: var(--ease-spring-effects-default);
   &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
+    will-change: opacity;
     opacity: 0;
   }
   &:is([data-ending-style], [data-exiting]) {
@@ -338,6 +341,7 @@
   transition-duration: var(--duration-spring-spatial-default);
   transition-timing-function: var(--ease-spring-spatial-default);
   &:is([data-starting-style], [data-ending-style]) {
+    will-change: translate;
     translate: var(--motion-sheet-from);
   }
   &[data-ending-style] {

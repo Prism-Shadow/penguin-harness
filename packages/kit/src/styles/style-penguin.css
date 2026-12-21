@@ -801,22 +801,26 @@
 
   /* A dialog under a dialog (Base UI marks the parent `data-nested-dialog-open`): the child draws
      no scrim of its own, so the parent steps back instead. It reads as an empty card: its surface
-     dims to the tone of the scrimmed page and its contents fade out (`--pk-step-back`, read by
-     the direct children), so nothing legible of it shows around a narrower child, and only the
-     child reads as active. Both fade with the child's entrance and come back when it closes. */
+     dims to the tone of the scrimmed page and its direct children fade out on the compositor, so
+     nothing legible of it shows around a narrower child, and only the child reads as active. Both
+     fade with the child's entrance and come back when it closes. */
   .pk-dialog-content,
   .pk-alert-dialog-content {
-    transition-property: opacity, scale, filter, --pk-step-back;
+    transition-property: opacity, scale, filter;
   }
 
-  :is(.pk-dialog-content, .pk-alert-dialog-content, .pk-sheet-content) > * {
-    opacity: var(--pk-step-back, 1);
+  /* Zero-specificity :where() lets direct children that define their own transitions (such as
+     .pk-dialog-close / .pk-sheet-close buttons, which already transition opacity alongside hover
+     colours) keep their own transitions untouched while ordinary children fade on the compositor. */
+  :where(.pk-dialog-content, .pk-alert-dialog-content, .pk-sheet-content) > * {
+    transition-property: opacity;
+    transition-duration: var(--duration-spring-effects-default);
+    transition-timing-function: var(--ease-spring-effects-default);
   }
 
   .pk-dialog-content[data-nested-dialog-open],
   .pk-alert-dialog-content[data-nested-dialog-open],
   .pk-sheet-content[data-nested-dialog-open] {
-    --pk-step-back: 0;
     filter: brightness(var(--dialog-nested-dim, 0.7));
     @apply dark:[--dialog-nested-dim:0.55];
   }
@@ -827,9 +831,12 @@
      dim, and the later one draws no scrim of its own over it; the scrim still takes the pointer.
      The command palette keeps its own layering. */
   :is(.pk-dialog-content, .pk-alert-dialog-content, .pk-sheet-content)[data-nested-behind]:not(.pk-command-dialog) {
-    --pk-step-back: 0;
     filter: brightness(var(--dialog-nested-dim, 0.7));
     @apply dark:[--dialog-nested-dim:0.55];
+  }
+
+  :is(.pk-dialog-content, .pk-alert-dialog-content, .pk-sheet-content):is([data-nested-dialog-open], [data-nested-behind]:not(.pk-command-dialog)) > * {
+    opacity: 0;
   }
 
   :is(.pk-dialog-overlay, .pk-alert-dialog-overlay, .pk-sheet-overlay)[data-nested-overlay] {
@@ -1804,7 +1811,7 @@
 
   /* Under a dialog opened from it the sheet steps back, as a dialog does (MARK: Dialog). */
   .pk-sheet-content {
-    transition-property: translate, filter, --pk-step-back;
+    transition-property: translate, filter;
   }
 
   .pk-sheet-close {
@@ -2826,8 +2833,7 @@
      scroll-driven reveal cannot shrink it. At the end of the transcript the button goes and the
      band with it: the last line is whole. (`black` is the opaque stop, not a drawn colour.) */
   .pk-message-scroller[data-has-end-button] > .pk-message-scroller-viewport {
-    --_message-scroller-band: linear-gradient(to top, transparent --spacing(9), black --spacing(13));
-    mask-image: var(--scroll-fade-mask, var(--scroll-fade-block, linear-gradient(black, black))), var(--_message-scroller-band) !important;
+    mask-image: var(--scroll-fade-mask, var(--scroll-fade-block, linear-gradient(black, black))), linear-gradient(to top, transparent --spacing(9), black --spacing(13)) !important;
     mask-composite: intersect !important;
     mask-repeat: no-repeat !important;
     mask-size: 100% 100% !important;

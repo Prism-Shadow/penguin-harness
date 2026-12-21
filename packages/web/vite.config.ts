@@ -21,6 +21,8 @@
  */
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,7 +32,7 @@ import { dropNonWoff2FontSources, penguinUi } from "../ui/src/vite-plugin";
 import { WEB_APP_CSP } from "../../library/http/src/page-csp";
 import { penguinManifest } from "./scripts/penguin-manifest";
 import { penguinSharedRuntime } from "./scripts/plugin-shared-runtime";
-import { optimizeWebCss } from "./scripts/optimize-web-css.mjs";
+import { optimizeWebCss, verifyKitExtraCascade } from "./scripts/optimize-web-css.mjs";
 
 /**
  * Resolves the `/api` proxy target: PENGUIN_API_PROXY replaces it outright, otherwise the
@@ -238,12 +240,66 @@ export const libraryWebAliases = [
   ...kitAliases,
 ];
 
-function patchBaseUiPerf(): Plugin {
+function findEnclosingPackageJson(fileId: string, expectedName: string): { name: string; version: string } {
+  const cleanId = fileId.split("?")[0]!;
+  let dir = path.dirname(cleanId);
+  for (let i = 0; i < 12; i++) {
+    const candidate = path.join(dir, "package.json");
+    try {
+      const pkg = JSON.parse(readFileSync(candidate, "utf8")) as { name?: string; version?: string };
+      if (pkg.name === expectedName && typeof pkg.version === "string") {
+        return { name: pkg.name, version: pkg.version };
+      }
+    } catch {
+      // keep walking up
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  throw new Error(
+    `[penguin:patch-base-ui-perf] Could not locate package.json for ${expectedName} above ${cleanId}`,
+  );
+}
+
+function assertPatchedPackageVersion(fileId: string, expectedName: string, expectedVersion: string): void {
+  const pkg = findEnclosingPackageJson(fileId, expectedName);
+  if (pkg.version !== expectedVersion) {
+    throw new Error(
+      `[penguin:patch-base-ui-perf] Expected ${expectedName}@${expectedVersion} for ${fileId}, found ${pkg.version}. Update or remove the patch in packages/web/vite.config.ts.`,
+    );
+  }
+}
+
+function replaceExact(code: string, needle: string, replacement: string, label: string): string {
+  if (!code.includes(needle)) {
+    throw new Error(
+      `[penguin:patch-base-ui-perf] Patch needle missed for ${label}. Update or remove the patch in packages/web/vite.config.ts.`,
+    );
+  }
+  return code.replace(needle, replacement);
+}
+
+export function patchBaseUiPerf(): Plugin {
+  const verifiedVersions = new Set<string>();
+  const ensureVersion = (id: string, pkgName: string, version: string) => {
+    const key = `${pkgName}@${version}:${id}`;
+    if (verifiedVersions.has(key)) return;
+    assertPatchedPackageVersion(id, pkgName, version);
+    verifiedVersions.add(key);
+  };
   return {
     name: "penguin:patch-base-ui-perf",
     enforce: "pre",
     transform(code, id) {
       if (id.includes("@base-ui/react") && id.endsWith("/utils/InternalBackdrop.mjs")) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
+        const needle = `export const InternalBackdrop = /*#__PURE__*/React.forwardRef(function InternalBackdrop(props, ref) {`;
+        if (!code.includes(needle) || !code.includes("cutout.getBoundingClientRect()")) {
+          throw new Error(
+            `[penguin:patch-base-ui-perf] Patch needle missed for InternalBackdrop.mjs (${id}).`,
+          );
+        }
         const next = `import * as React from 'react';
 import { jsx as _jsx } from "react/jsx-runtime";
 export const InternalBackdrop = /*#__PURE__*/React.forwardRef(function InternalBackdrop(props, ref) {
@@ -285,31 +341,511 @@ if (process.env.NODE_ENV !== "production") InternalBackdrop.displayName = "Inter
         return { code: next, map: null };
       }
       if (
+        id.includes("@base-ui/utils") &&
+        id.endsWith("/store/ReactStore.mjs")
+      ) {
+        ensureVersion(id, "@base-ui/utils", "0.5.0");
+        const needle = `  useContextCallback(key, fn) {
+    React.useDebugValue(key);
+    const stableFunction = useStableCallback(fn ?? NOOP);
+    this.context[key] = stableFunction;
+  }`;
+        const next = replaceExact(
+          code,
+          needle,
+          `  useContextCallback(key, fn) {
+    React.useDebugValue(key);
+    const stableFunction = useStableCallback(fn ?? NOOP);
+    stableFunction.__hasFn = fn != null;
+    this.context[key] = stableFunction;
+  }`,
+          "ReactStore.mjs useContextCallback",
+        );
+        return { code: next, map: null };
+      }
+      if (
+        id.includes("@base-ui/react") &&
+        (id.endsWith("/dialog/popup/DialogPopup.mjs") ||
+          id.endsWith("/menu/popup/MenuPopup.mjs") ||
+          id.endsWith("/popover/popup/PopoverPopup.mjs") ||
+          id.endsWith("/select/popup/SelectPopup.mjs"))
+      ) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
+        const needle = `  useOpenChangeComplete({
+    open,
+    ref: store.context.popupRef,`;
+        const next = replaceExact(
+          code,
+          needle,
+          `  useOpenChangeComplete({
+    enabled: open && Boolean(store.context.onOpenChangeComplete?.__hasFn),
+    open,
+    ref: store.context.popupRef,`,
+          `${path.basename(id)} useOpenChangeComplete`,
+        );
+        return { code: next, map: null };
+      }
+      if (
+        id.includes("@base-ui/react") &&
+        id.endsWith("/floating-ui-react/components/FloatingFocusManager.mjs")
+      ) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
+        // For modal popups, FloatingPortal renders no outside focus guards at all: publish the
+        // modal flag synchronously via portalContext._setModal (without a setState re-render) so
+        // FloatingPortal never attaches non-modal focusin/focusout tabbability toggling to modal
+        // dialogs/menus. Non-modal popups keep Base UI's synchronous useIsoLayoutEffect
+        // setFocusManagerState so outside guards and reopen enableFocusInside run on Frame 1.
+        const next = replaceExact(
+          code,
+          `  useIsoLayoutEffect(() => {
+    if (disabled || !portalContext) {
+      return undefined;
+    }
+    portalContext.setFocusManagerState({
+      modal,
+      closeOnFocusOut,
+      open,
+      onOpenChange: store.setOpen,
+      domReference
+    });
+    return () => {
+      portalContext.setFocusManagerState(null);
+    };
+  }, [disabled, portalContext, modal, open, store, closeOnFocusOut, domReference]);`,
+          `  useIsoLayoutEffect(() => {
+    if (disabled || !portalContext) {
+      return undefined;
+    }
+    if (modal) {
+      portalContext._setModal?.(true);
+      return () => {
+        portalContext._setModal?.(false);
+      };
+    }
+    portalContext._setModal?.(false);
+    portalContext.setFocusManagerState({
+      modal,
+      closeOnFocusOut,
+      open,
+      onOpenChange: store.setOpen,
+      domReference
+    });
+    return () => {
+      portalContext.setFocusManagerState(null);
+    };
+  }, [disabled, portalContext, modal, open, store, closeOnFocusOut, domReference]);`,
+          "FloatingFocusManager.mjs modal ref sync without setState",
+        );
+        return { code: next, map: null };
+      }
+      if (
+        id.includes("@base-ui/utils") &&
+        id.endsWith("/useScrollLock.mjs")
+      ) {
+        ensureVersion(id, "@base-ui/utils", "0.5.0");
+        const needle = `    // The page is already locked, either by the site author or by a non-Base UI overlay that`;
+        const next = replaceExact(
+          code,
+          needle,
+          `    // Skip mutating html/body overflow when the document viewport has no scroll overflow
+    // (e.g. an h-full app shell whose panes scroll internally): avoids a full-document style
+    // recalc on every overlay open/close while staying inactive in jsdom (clientHeight === 0).
+    if (
+      html.clientHeight > 0 &&
+      html.scrollHeight <= html.clientHeight &&
+      html.scrollWidth <= html.clientWidth &&
+      body.scrollHeight <= body.clientHeight &&
+      body.scrollWidth <= body.clientWidth
+    ) {
+      this.restore = () => {};
+      return;
+    }
+    // The page is already locked, either by the site author or by a non-Base UI overlay that`,
+          "useScrollLock.mjs non-scrollable viewport skip",
+        );
+        return { code: next, map: null };
+      }
+      if (
+        id.includes("@base-ui/react") &&
+        id.endsWith("/floating-ui-react/hooks/useClick.mjs")
+      ) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
+        let next = replaceExact(
+          code,
+          `  const frame = useAnimationFrame();
+  const touchOpenTimeout = useTimeout();`,
+          `  const frame = useAnimationFrame();
+  const mousedownTimeout = useTimeout();
+  const touchOpenTimeout = useTimeout();`,
+          "useClick.mjs mousedownTimeout",
+        );
+        next = replaceExact(
+          next,
+          `        // Wait until focus is set on the element. This is an alternative to
+        // \`event.preventDefault()\` to avoid :focus-visible from appearing when using a pointer.
+        frame.request(() => {
+          setOpenWithTouchDelay(nextOpen, nativeEvent, eventCurrentTarget, pointerType);
+        });`,
+          `        // Wait until the browser's default mousedown focus settles (same frame macrotask
+        // instead of waiting an entire vsync via rAF) so :focus-visible stays suppressed on
+        // mouse press without paying an extra frame before opening.
+        mousedownTimeout.start(0, () => {
+          setOpenWithTouchDelay(nextOpen, nativeEvent, eventCurrentTarget, pointerType);
+        });`,
+          "useClick.mjs mousedown macrotask",
+        );
+        next = replaceExact(
+          next,
+          `  }, [dataRef, eventOption, ignoreMouse, reason, store, stickIfOpen, toggle, frame, touchOpenTimeout, touchOpenDelay]);`,
+          `  }, [dataRef, eventOption, ignoreMouse, reason, store, stickIfOpen, toggle, frame, mousedownTimeout, touchOpenTimeout, touchOpenDelay]);`,
+          "useClick.mjs deps",
+        );
+        return { code: next, map: null };
+      }
+      if (
         id.includes("@base-ui/react") &&
         id.endsWith("/floating-ui-react/components/FloatingPortal.mjs")
       ) {
-        const needle = `  const [containerElement, setContainerElement] = React.useState(null);
-  const [portalNode, setPortalNode] = React.useState(null);`;
-        const refNeedle = `  const containerRef = React.useRef(null);`;
-        if (code.includes(needle) && code.includes(refNeedle)) {
-          const next = code
-            .replace(
-              needle,
-              `  const initialContainer = (containerProp === null || typeof document === 'undefined') ? null : (containerProp === undefined ? (parentPortalNode ?? document.body) : (isNode(containerProp) ? containerProp : containerProp.current) ?? null);
-  const [containerElement, setContainerElement] = React.useState(initialContainer);
-  const [portalNode, setPortalNode] = React.useState(null);`,
-            )
-            .replace(refNeedle, `  const containerRef = React.useRef(initialContainer);`);
-          return { code: next, map: null };
+        ensureVersion(id, "@base-ui/react", "1.9.0");
+        // Single-pass portal mount: instead of committing an empty <div data-base-ui-portal>
+        // first, firing setPortalNode(div), and re-rendering to create a second portal for the
+        // children, clone children directly into portalElement inside one createPortal call and
+        // expose portalNode via a live getter on PortalContext (with a lazy subscriber fallback
+        // only when a nested FloatingPortal mounts in the exact same commit as its parent).
+        const needle = `export function useFloatingPortalNode(props = {}) {`;
+        if (!code.includes(needle) || !code.includes("export const FloatingPortal =")) {
+          throw new Error(
+            `[penguin:patch-base-ui-perf] Patch needle missed for FloatingPortal.mjs (${id}).`,
+          );
         }
+        const next = `'use client';
+
+import * as React from 'react';
+import * as ReactDOM from 'react-dom';
+import { isNode } from '@floating-ui/utils/dom';
+import { addEventListener } from '@base-ui/utils/addEventListener';
+import { mergeCleanups } from '@base-ui/utils/mergeCleanups';
+import { useId } from '@base-ui/utils/useId';
+import { useIsoLayoutEffect } from '@base-ui/utils/useIsoLayoutEffect';
+import { useStableCallback } from '@base-ui/utils/useStableCallback';
+import { EMPTY_OBJECT } from '@base-ui/utils/empty';
+import { FocusGuard } from "../../utils/FocusGuard.mjs";
+import { enableFocusInside, disableFocusInside, getPreviousTabbable, getNextTabbable, isOutsideEvent } from "../utils/tabbable.mjs";
+import { createChangeEventDetails } from "../../internals/createBaseUIEventDetails.mjs";
+import { REASONS } from "../../internals/reasons.mjs";
+import { createAttribute } from "../utils/createAttribute.mjs";
+import { useRenderElement } from "../../internals/useRenderElement.mjs";
+import { ownerVisuallyHidden } from "../../internals/constants.mjs";
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+const PortalContext = /*#__PURE__*/React.createContext(null);
+if (process.env.NODE_ENV !== "production") PortalContext.displayName = "PortalContext";
+export const usePortalContext = () => React.useContext(PortalContext);
+const attr = createAttribute('portal');
+export function useFloatingPortalNode(props = {}) {
+  const {
+    ref,
+    container: containerProp,
+    componentProps = EMPTY_OBJECT,
+    elementProps,
+    singlePass = false
+  } = props;
+  const uniqueId = useId();
+  const portalContext = usePortalContext();
+  const parentPortalNode = portalContext?.portalNode ?? null;
+  const initialContainer =
+    containerProp === null || typeof document === 'undefined'
+      ? null
+      : containerProp === undefined
+        ? (portalContext ? parentPortalNode : document.body)
+        : ((isNode(containerProp) ? containerProp : containerProp.current) ?? null);
+  const [containerElement, setContainerElement] = React.useState(initialContainer);
+  const portalNodeRef = React.useRef(null);
+  const listenersRef = React.useRef(null);
+  const subscribePortalNode = React.useCallback(fn => {
+    if (!listenersRef.current) {
+      listenersRef.current = new Set();
+    }
+    listenersRef.current.add(fn);
+    return () => {
+      listenersRef.current?.delete(fn);
+    };
+  }, []);
+  const setPortalNodeRef = useStableCallback(node => {
+    portalNodeRef.current = node;
+    if (node !== null && listenersRef.current && listenersRef.current.size > 0) {
+      for (const fn of listenersRef.current) {
+        fn(node);
+      }
+    }
+  });
+  const containerRef = React.useRef(initialContainer);
+  useIsoLayoutEffect(() => {
+    if (containerProp === null) {
+      if (containerRef.current) {
+        containerRef.current = null;
+        portalNodeRef.current = null;
+        setContainerElement(null);
+      }
+      return undefined;
+    }
+    const sync = () => {
+      const resolvedContainer =
+        (containerProp && (isNode(containerProp) ? containerProp : containerProp.current)) ??
+        portalContext?.portalNode ??
+        (portalContext ? null : document.body);
+      if (resolvedContainer == null) {
+        if (containerRef.current) {
+          containerRef.current = null;
+          portalNodeRef.current = null;
+          setContainerElement(null);
+        }
+        return;
+      }
+      if (containerRef.current !== resolvedContainer) {
+        containerRef.current = resolvedContainer;
+        portalNodeRef.current = null;
+        setContainerElement(resolvedContainer);
+      }
+    };
+    sync();
+    if (
+      containerProp === undefined &&
+      portalContext &&
+      !portalContext.portalNode &&
+      typeof portalContext._subscribePortalNode === 'function'
+    ) {
+      return portalContext._subscribePortalNode(sync);
+    }
+    return undefined;
+  }, [containerProp, portalContext, parentPortalNode]);
+  const portalElement = useRenderElement('div', componentProps, {
+    ref: [ref, setPortalNodeRef],
+    props: [{
+      id: uniqueId,
+      [attr]: ''
+    }, elementProps]
+  });
+  const portalSubtree =
+    !singlePass && containerElement && portalElement
+      ? /*#__PURE__*/ReactDOM.createPortal(portalElement, containerElement)
+      : null;
+  return {
+    node: portalNodeRef.current,
+    nodeRef: portalNodeRef,
+    containerElement,
+    element: portalElement,
+    subscribePortalNode,
+    nodeId: /*#__PURE__*/React.isValidElement(portalElement) ? portalElement.props.id : undefined,
+    subtree: portalSubtree
+  };
+}
+export const FloatingPortal = /*#__PURE__*/React.forwardRef(function FloatingPortal(componentProps, forwardedRef) {
+  const {
+    render,
+    className,
+    style,
+    children,
+    container,
+    portalOwnerRole,
+    ...elementProps
+  } = componentProps;
+  const {
+    nodeRef: portalNodeRef,
+    containerElement,
+    element: portalElement,
+    subscribePortalNode,
+    nodeId: portalNodeId
+  } = useFloatingPortalNode({
+    container,
+    ref: forwardedRef,
+    componentProps,
+    elementProps,
+    singlePass: true
+  });
+  const beforeOutsideRef = React.useRef(null);
+  const afterOutsideRef = React.useRef(null);
+  const beforeInsideRef = React.useRef(null);
+  const afterInsideRef = React.useRef(null);
+  const [focusManagerState, setFocusManagerState] = React.useState(null);
+  const focusInsideDisabledRef = React.useRef(false);
+  const modalRef = React.useRef(false);
+  const setModalFlag = React.useCallback((nextModal) => {
+    modalRef.current = nextModal;
+    if (nextModal && focusInsideDisabledRef.current && portalNodeRef.current) {
+      enableFocusInside(portalNodeRef.current);
+      focusInsideDisabledRef.current = false;
+    }
+  }, [portalNodeRef]);
+  const modal = focusManagerState?.modal;
+  const open = focusManagerState?.open;
+  const shouldRenderGuards =
+    !!focusManagerState && !focusManagerState.modal && focusManagerState.open && !!portalNodeRef.current;
+
+  React.useEffect(() => {
+    const portalNode = portalNodeRef.current;
+    if (!portalNode || modal || modalRef.current) {
+      return undefined;
+    }
+    function onFocus(event) {
+      if (modalRef.current) {
+        return;
+      }
+      const currentNode = portalNodeRef.current;
+      if (currentNode && event.relatedTarget && isOutsideEvent(event)) {
+        if (event.type === 'focusin') {
+          if (focusInsideDisabledRef.current) {
+            enableFocusInside(currentNode);
+            focusInsideDisabledRef.current = false;
+          }
+        } else {
+          disableFocusInside(currentNode);
+          focusInsideDisabledRef.current = true;
+        }
+      }
+    }
+    return mergeCleanups(
+      addEventListener(portalNode, 'focusin', onFocus, true),
+      addEventListener(portalNode, 'focusout', onFocus, true)
+    );
+  }, [containerElement, modal, portalNodeRef]);
+  useIsoLayoutEffect(() => {
+    const portalNode = portalNodeRef.current;
+    if (!portalNode || open !== true || !focusInsideDisabledRef.current) {
+      return;
+    }
+    enableFocusInside(portalNode);
+    focusInsideDisabledRef.current = false;
+  }, [open, containerElement, portalNodeRef]);
+  const portalContextValue = React.useMemo(() => ({
+    beforeOutsideRef,
+    afterOutsideRef,
+    beforeInsideRef,
+    afterInsideRef,
+    get portalNode() {
+      return portalNodeRef.current;
+    },
+    _subscribePortalNode: subscribePortalNode,
+    _setModal: setModalFlag,
+    setFocusManagerState
+  }), [portalNodeRef, subscribePortalNode, setModalFlag]);
+  const wrappedPortalElement =
+    containerElement && portalElement
+      ? /*#__PURE__*/ReactDOM.createPortal(
+          /*#__PURE__*/React.isValidElement(portalElement)
+            ? /*#__PURE__*/React.cloneElement(
+                portalElement,
+                undefined,
+                /*#__PURE__*/_jsx(PortalContext.Provider, {
+                  value: portalContextValue,
+                  children
+                })
+              )
+            : portalElement,
+          containerElement
+        )
+      : null;
+  return /*#__PURE__*/_jsxs(React.Fragment, {
+    children: [
+      shouldRenderGuards && /*#__PURE__*/_jsx(FocusGuard, {
+        "data-type": "outside",
+        ref: beforeOutsideRef,
+        onFocus: event => {
+          const portalNode = portalNodeRef.current;
+          if (portalNode && isOutsideEvent(event, portalNode)) {
+            beforeInsideRef.current?.focus();
+          } else {
+            const domReference = focusManagerState ? focusManagerState.domReference : null;
+            const prevTabbable = getPreviousTabbable(domReference);
+            prevTabbable?.focus();
+          }
+        }
+      }),
+      shouldRenderGuards && /*#__PURE__*/_jsx("span", {
+        role: portalOwnerRole,
+        "aria-owns": portalNodeId,
+        style: ownerVisuallyHidden
+      }),
+      wrappedPortalElement,
+      shouldRenderGuards && /*#__PURE__*/_jsx(FocusGuard, {
+        "data-type": "outside",
+        ref: afterOutsideRef,
+        onFocus: event => {
+          const portalNode = portalNodeRef.current;
+          if (portalNode && isOutsideEvent(event, portalNode)) {
+            afterInsideRef.current?.focus();
+          } else {
+            const domReference = focusManagerState ? focusManagerState.domReference : null;
+            const nextTabbable = getNextTabbable(domReference);
+            nextTabbable?.focus();
+            if (focusManagerState?.closeOnFocusOut) {
+              focusManagerState?.onOpenChange(false, createChangeEventDetails(REASONS.focusOut, event.nativeEvent));
+            }
+          }
+        }
+      })
+    ]
+  });
+});
+if (process.env.NODE_ENV !== "production") FloatingPortal.displayName = "FloatingPortal";
+`;
+        return { code: next, map: null };
+      }
+      if (
+        id.includes("@base-ui/react") &&
+        id.endsWith("/utils/FloatingPortalLite.mjs")
+      ) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
+        const needle = `export const FloatingPortalLite = /*#__PURE__*/React.forwardRef(function FloatingPortalLite(componentProps, forwardedRef) {`;
+        if (!code.includes(needle)) {
+          throw new Error(
+            `[penguin:patch-base-ui-perf] Patch needle missed for FloatingPortalLite.mjs (${id}).`,
+          );
+        }
+        const next = `'use client';
+
+import * as React from 'react';
+import * as ReactDOM from 'react-dom';
+import { useFloatingPortalNode } from "../floating-ui-react/components/FloatingPortal.mjs";
+export const FloatingPortalLite = /*#__PURE__*/React.forwardRef(function FloatingPortalLite(componentProps, forwardedRef) {
+  const {
+    children,
+    container,
+    className,
+    render,
+    style,
+    ...elementProps
+  } = componentProps;
+  const {
+    containerElement,
+    element: portalElement
+  } = useFloatingPortalNode({
+    container,
+    ref: forwardedRef,
+    componentProps,
+    elementProps,
+    singlePass: true
+  });
+  if (!containerElement || !portalElement) {
+    return null;
+  }
+  return /*#__PURE__*/ReactDOM.createPortal(
+    /*#__PURE__*/React.isValidElement(portalElement)
+      ? /*#__PURE__*/React.cloneElement(portalElement, undefined, children)
+      : portalElement,
+    containerElement
+  );
+});
+if (process.env.NODE_ENV !== "production") FloatingPortalLite.displayName = "FloatingPortalLite";
+`;
+        return { code: next, map: null };
       }
       if (
         id.includes("@base-ui/react") &&
         id.endsWith("/floating-ui-react/hooks/useFocus.mjs")
       ) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
         const needle = `return mergeCleanups(addEventListener(win, 'blur', onBlur),`;
-        if (code.includes(needle)) {
-          const helper = `const __sharedWinBlur = new WeakMap();
+        const helper = `const __sharedWinBlur = new WeakMap();
 function __addSharedWinBlur(win, fn) {
   let entry = __sharedWinBlur.get(win);
   if (!entry) {
@@ -326,31 +862,242 @@ function __addSharedWinBlur(win, fn) {
   };
 }
 `;
-          const next = code
-            .replace("const isMacSafari =", helper + "const isMacSafari =")
-            .replace(needle, `return mergeCleanups(__addSharedWinBlur(win, onBlur),`);
-          return { code: next, map: null };
-        }
+        let next = replaceExact(
+          code,
+          "const isMacSafari =",
+          helper + "const isMacSafari =",
+          "useFocus.mjs helper anchor",
+        );
+        next = replaceExact(
+          next,
+          needle,
+          `return mergeCleanups(__addSharedWinBlur(win, onBlur),`,
+          "useFocus.mjs blur listener",
+        );
+        return { code: next, map: null };
       }
       if (
         id.includes("@base-ui/react") &&
         id.endsWith("/collapsible/panel/useCollapsiblePanel.mjs")
       ) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
         const needle = `    const animationType = getAnimationType(panel, shouldPreventOpenAnimation);`;
-        if (code.includes(needle)) {
-          const next = code.replace(
-            needle,
-            `    if ((!open && !mounted && transitionStatus !== 'ending') || (open && transitionStatus === 'idle')) {
+        const next = replaceExact(
+          code,
+          needle,
+          `    if ((!open && !mounted && transitionStatus !== 'ending') || (open && transitionStatus === 'idle')) {
       return undefined;
     }
     const animationType = getAnimationType(panel, shouldPreventOpenAnimation);`,
+          "useCollapsiblePanel.mjs animationType",
+        );
+        return { code: next, map: null };
+      }
+      if (
+        id.includes("@base-ui/react") &&
+        id.endsWith("/tabs/indicator/TabsIndicator.mjs")
+      ) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
+        const startNeedle = `  const rerender = useForcedRerendering();`;
+        const endNeedle = `  const activeTabPosition = isTabSelected ? {`;
+        const startIdx = code.indexOf(startNeedle);
+        const endIdx = code.indexOf(endNeedle);
+        if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
+          throw new Error(
+            `[penguin:patch-base-ui-perf] Patch needle missed for TabsIndicator.mjs (${id}).`,
           );
-          return { code: next, map: null };
         }
+        const replacement = `  const [measured, setMeasured] = React.useState({
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    width: 0,
+    height: 0,
+    isTabSelected: false,
+  });
+  const measureRef = React.useRef(() => {});
+  measureRef.current = () => {
+    let left = 0;
+    let right = 0;
+    let top = 0;
+    let bottom = 0;
+    let width = 0;
+    let height = 0;
+    let isTabSelected = false;
+    if (value != null && tabsListElement != null && tabsListElement.isConnected) {
+      const activeTab = getTabElementBySelectedValue(value);
+      if (activeTab != null && activeTab.isConnected) {
+        isTabSelected = true;
+        const { width: computedWidth, height: computedHeight } = getCssDimensions(activeTab);
+        const { width: tabListWidth, height: tabListHeight } = getCssDimensions(tabsListElement);
+        const tabRect = activeTab.getBoundingClientRect();
+        const tabsListRect = tabsListElement.getBoundingClientRect();
+        const scaleX = tabListWidth > 0 ? tabsListRect.width / tabListWidth : 1;
+        const scaleY = tabListHeight > 0 ? tabsListRect.height / tabListHeight : 1;
+        const layoutOffset = getLayoutOffset(activeTab, tabsListElement);
+        left = layoutOffset.left;
+        top = layoutOffset.top;
+        const rectLeft = (tabRect.left - tabsListRect.left) / scaleX + tabsListElement.scrollLeft - tabsListElement.clientLeft;
+        const rectTop = (tabRect.top - tabsListRect.top) / scaleY + tabsListElement.scrollTop - tabsListElement.clientTop;
+        const tabTranslation = getActiveTabTranslation(activeTab);
+        if (Math.abs(rectLeft - tabTranslation.x - left) <= MAX_LAYOUT_ROUNDING_ERROR && Math.abs(rectTop - tabTranslation.y - top) <= MAX_LAYOUT_ROUNDING_ERROR) {
+          left = rectLeft;
+          top = rectTop;
+        }
+        width = computedWidth;
+        height = computedHeight;
+        right = tabsListElement.scrollWidth - left - width;
+        bottom = tabsListElement.scrollHeight - top - height;
+      }
+    }
+    setMeasured((prev) =>
+      prev.isTabSelected === isTabSelected &&
+      prev.left === left &&
+      prev.right === right &&
+      prev.top === top &&
+      prev.bottom === bottom &&
+      prev.width === width &&
+      prev.height === height
+        ? prev
+        : { left, right, top, bottom, width, height, isTabSelected },
+    );
+  };
+  const rafRef = React.useRef(0);
+  const scheduleMeasure = React.useCallback(() => {
+    if (rafRef.current) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0;
+      measureRef.current();
+    });
+  }, []);
+  const useIsoLayoutEffect = typeof window === 'undefined' ? React.useEffect : React.useLayoutEffect;
+  // Measure synchronously before Frame 1 paints on mount, Activity reveal, and tab value changes;
+  // rAF only for resize updates.
+  useIsoLayoutEffect(() => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+    measureRef.current();
+  }, [value, tabsListElement]);
+  React.useEffect(() => {
+    const off = registerIndicatorUpdateListener(scheduleMeasure);
+    return () => {
+      off();
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
+    };
+  }, [registerIndicatorUpdateListener, scheduleMeasure]);
+  const { left, right, top, bottom, width, height, isTabSelected } = measured;
+`;
+        return {
+          code: code.slice(0, startIdx) + replacement + code.slice(endIdx),
+          map: null,
+        };
+      }
+      if (
+        id.includes("framer-motion") &&
+        id.endsWith("/motion/features/layout/MeasureLayout.mjs")
+      ) {
+        ensureVersion(id, "framer-motion", "15.0.2");
+        const snapNeedle = `        if (drag ||
+            prevProps.layoutDependency !== layoutDependency ||
+            layoutDependency === undefined ||
+            prevProps.isPresent !== isPresent) {
+            projection.willUpdate();
+        }
+        else {
+            this.safeToRemove();
+        }`;
+        const didNeedle = `        if (projection) {
+            this.takeOver?.();
+            projection.root.didUpdate();
+            microtask.postRender(() => {`;
+        let next = replaceExact(
+          code,
+          snapNeedle,
+          `        if (drag ||
+            prevProps.layoutDependency !== layoutDependency ||
+            layoutDependency === undefined ||
+            prevProps.isPresent !== isPresent) {
+            this._willUpdate = true;
+            projection.willUpdate();
+        }
+        else {
+            this._willUpdate = prevProps.layoutId !== layoutId;
+            this.safeToRemove();
+        }`,
+          "MeasureLayout.mjs getSnapshotBeforeUpdate",
+        );
+        next = replaceExact(
+          next,
+          didNeedle,
+          `        if (projection) {
+            this.takeOver?.();
+            if (this._willUpdate) {
+                this._willUpdate = false;
+                projection.root.didUpdate();
+            }
+            if (!this.props.isPresent) microtask.postRender(() => {`,
+          "MeasureLayout.mjs componentDidUpdate",
+        );
+        return { code: next, map: null };
+      }
+      if (id.includes("react-resizable-panels/dist/react-resizable-panels.js")) {
+        ensureVersion(id, "react-resizable-panels", "4.27.4");
+        const needle = `function Tt(e, t) {
+  return Array.from(t).sort((n, o) => {
+    const r = e === "horizontal" ? yc(n, o) : vc(n, o);
+    return r !== 0 ? r : sr(n.element, o.element);
+  });
+}`;
+        const next = replaceExact(
+          code,
+          needle,
+          `function Tt(e, t) {
+  const arr = Array.from(t);
+  if (arr.length <= 1) return arr;
+  const parent = arr[0].element?.parentElement;
+  let useDomOrder = false;
+  if (parent && typeof getComputedStyle === "function") {
+    const ps = getComputedStyle(parent);
+    const reversed = ps.flexDirection === "row-reverse" || ps.flexDirection === "column-reverse";
+    const rtl = e === "horizontal" && ps.direction === "rtl";
+    if (!reversed && !rtl) {
+      let hasCustomOrder = false;
+      for (let i = 0; i < arr.length; i++) {
+        const ord = getComputedStyle(arr[i].element).order;
+        if (ord !== "" && ord !== "0") {
+          hasCustomOrder = true;
+          break;
+        }
+      }
+      if (!hasCustomOrder) useDomOrder = true;
+    }
+  }
+  return arr.sort((n, o) => {
+    if (useDomOrder) return sr(n.element, o.element);
+    const r = e === "horizontal" ? yc(n, o) : vc(n, o);
+    return r !== 0 ? r : sr(n.element, o.element);
+  });
+}`,
+          "react-resizable-panels.js Tt sort",
+        );
+        return { code: next, map: null };
       }
       return null;
     },
   };
+}
+
+function isShikiDataChunk(moduleIds: readonly string[]): boolean {
+  if (moduleIds.length === 0) return false;
+  return moduleIds.every((id) =>
+    /(?:@shikijs\/(?:langs|themes)|\/shiki\/dist\/(?:langs|themes))\//.test(id),
+  );
 }
 
 function optimizeBlinkCss(): Plugin {
@@ -358,27 +1105,82 @@ function optimizeBlinkCss(): Plugin {
     name: "penguin:optimize-blink-css",
     enforce: "post",
     generateBundle(_options, bundle) {
-      let bundleText = "";
+      const jsChunks: string[] = [];
+      const htmlTexts: string[] = [];
+
       for (const item of Object.values(bundle)) {
         if (item.type === "chunk" && typeof item.code === "string") {
-          bundleText += "\n" + item.code;
+          if (isShikiDataChunk(item.moduleIds)) continue;
+          jsChunks.push(item.code);
         } else if (
           item.type === "asset" &&
-          (item.fileName.endsWith(".html") || item.fileName.endsWith(".js")) &&
+          item.fileName.endsWith(".js") &&
           typeof item.source === "string"
         ) {
-          bundleText += "\n" + item.source;
+          jsChunks.push(item.source);
+        } else if (
+          item.type === "asset" &&
+          item.fileName.endsWith(".html") &&
+          typeof item.source === "string"
+        ) {
+          htmlTexts.push(item.source);
         }
       }
+
+      let kitExtraHref: string | null = null;
       for (const item of Object.values(bundle)) {
         if (item.type !== "asset" || !item.fileName.endsWith(".css")) continue;
         if (typeof item.source !== "string") continue;
-        const { code, stats } = optimizeWebCss(item.source, bundleText);
+        const isIndex = item.fileName.includes("index-");
+        const rawCss = item.source;
+        const { code, kitExtraCss, stats } = optimizeWebCss(rawCss, "", {
+          jsChunks,
+          htmlTexts,
+          emitKitExtra: isIndex,
+        });
         item.source = code;
-        if (item.fileName.includes("index-")) {
+        if (isIndex) {
+          if (kitExtraCss.length > 0) {
+            const report = verifyKitExtraCascade(code, kitExtraCss, {
+              jsChunks,
+              htmlTexts,
+              unprunedCss: rawCss,
+            });
+            const hash = createHash("sha256").update(kitExtraCss).digest("hex").slice(0, 8);
+            const kitExtraFileName = `assets/kit-extra-${hash}.css`;
+            this.emitFile({ type: "asset", fileName: kitExtraFileName, source: kitExtraCss });
+            kitExtraHref = `/${kitExtraFileName}`;
+            console.log(
+              `[optimize-web-css] ${kitExtraFileName}: ${(stats.kitExtraBytes / 1024).toFixed(1)} KB` +
+                ` (rules=${report.checkedExtraRules}, branches=${report.checkedExtraBranches}, kf=${stats.kitExtraKeyframes}, prop=${stats.kitExtraProperties}, layers=[${report.layers.join(",")}], cascade=OK)`,
+            );
+          }
           console.log(
-            `[optimize-web-css] ${item.fileName}: ${(stats.originalBytes / 1024).toFixed(1)} KB -> ${(stats.finalBytes / 1024).toFixed(1)} KB (prunedRules=${stats.prunedRules}, prunedSelectors=${stats.prunedSelectors}, unwrappedSupports=${stats.unwrappedSupports}, strippedStylePenguin=${stats.strippedStylePenguin}, merged=${stats.mergedRules}, blinkRewritten=${stats.rewrittenBlinkRules})`,
+            `[optimize-web-css] ${item.fileName}: ${(stats.originalBytes / 1024).toFixed(1)} KB -> ${(stats.finalBytes / 1024).toFixed(1)} KB` +
+              ` (prunedRules=${stats.prunedRules}, prunedSel=${stats.prunedSelectors}, flatIs=${stats.flattenedIs}, debucket=${stats.debucketedUniversal}, coalescedAt=${stats.coalescedAtBlocks}, merged=${stats.mergedRules}+${stats.mergedBodies}, blinkRewritten=${stats.rewrittenBlinkRules})`,
           );
+        }
+      }
+
+      if (kitExtraHref !== null) {
+        const htmlAsset = Object.values(bundle).find(
+          (item) =>
+            item.type === "asset" &&
+            item.fileName === "index.html" &&
+            typeof item.source === "string",
+        );
+        if (!htmlAsset || htmlAsset.type !== "asset" || typeof htmlAsset.source !== "string") {
+          throw new Error(
+            "[optimize-web-css] Could not find index.html asset to record penguin-kit-extra-css metadata",
+          );
+        }
+        const metaTag = `    <meta name="penguin-kit-extra-css" content="${kitExtraHref}" />\n  </head>`;
+        if (htmlAsset.source.includes("  </head>")) {
+          htmlAsset.source = htmlAsset.source.replace("  </head>", metaTag);
+        } else if (htmlAsset.source.includes("</head>")) {
+          htmlAsset.source = htmlAsset.source.replace("</head>", metaTag);
+        } else {
+          throw new Error("[optimize-web-css] index.html is missing </head>");
         }
       }
     },

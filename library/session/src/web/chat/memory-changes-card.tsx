@@ -13,6 +13,7 @@
  * filtered out (deletedKeys) — the row disappears here just as it does from the panel's list;
  * the whole card hides when nothing survives.
  */
+import { useState } from "react";
 import {
   Button,
   Changes,
@@ -30,6 +31,11 @@ import { S, memoryRowKey, orderUnderTopics } from "@prismshadow/penguin-web/inte
 import type { MemoryChangeRow } from "@prismshadow/penguin-web/internal";
 
 import { scopeTitle } from "./memory-view";
+import {
+  readRowDisclosure,
+  useSessionUiContext,
+  writeRowDisclosure,
+} from "./session-ui-state";
 
 /** A memory's scope as its mark, named (the person's own, or a Workspace's). */
 function ScopeMark({ scope, scopeKey }: { scope: "user" | "workspace"; scopeKey?: string }) {
@@ -46,6 +52,7 @@ export function MemoryChangesCard({
   deletedKeys,
   onLocateChange,
   onOpenPanel,
+  persistKey,
 }: {
   rows: MemoryChangeRow[];
   /** Keys (memoryRowKey) of changed files that no longer exist: those rows are filtered out. Absent = the listing hasn't loaded, which must not read as deleted — everything shows. */
@@ -54,7 +61,11 @@ export function MemoryChangesCard({
   onLocateChange?: (row: MemoryChangeRow) => void;
   /** Header text action: open the Memory panel on its list; the action doesn't render if this isn't wired up. */
   onOpenPanel?: () => void;
+  persistKey?: string;
 }) {
+  const uiCtx = useSessionUiContext();
+  const [initialExpanded] = useState(() => readRowDisclosure(uiCtx, persistKey) ?? false);
+  const [expanded, setExpanded] = useState(initialExpanded);
   const alive = orderUnderTopics(
     deletedKeys ? rows.filter((row) => !deletedKeys.has(memoryRowKey(row))) : rows,
   );
@@ -73,7 +84,17 @@ export function MemoryChangesCard({
           </ChangesAction>
         )}
       </ChangesHeader>
-      <ChangesList foldAt={3}>
+      <ChangesList
+        foldAt={3}
+        defaultOpen={initialExpanded}
+        onClickCapture={(e) => {
+          if ((e.target as Element | null)?.closest('[data-slot="changes-toggle"]')) {
+            const next = !expanded;
+            setExpanded(next);
+            writeRowDisclosure(uiCtx, persistKey, next);
+          }
+        }}
+      >
         {alive.map((row) => {
           const op = row.op === "write" ? S.chat.memoryOpWrite : S.chat.memoryOpEdit;
           const parts = (

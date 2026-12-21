@@ -222,6 +222,7 @@ export function CompactionBanner({
   item: CompactionItem;
   ctx: StreamRenderContext;
 }) {
+  const originPrefix = ctx.origin.length > 0 ? `${ctx.origin.join("/")}:` : "";
   return (
     <SessionStepGroup
       head={compactionHead(item)}
@@ -229,6 +230,7 @@ export function CompactionBanner({
       ctx={ctx}
       renderStep={(step) => compactionStep(step, ctx)}
       after={compactionOutcomeRows(item)}
+      persistKey={`${originPrefix}compaction-${item.id}`}
       // The chevron is stable for the whole life of a summarize compaction: present from the
       // start (before the first token arrives the body is simply empty, as a thinking block's
       // is) rather than appearing mid-stream and shifting the row.

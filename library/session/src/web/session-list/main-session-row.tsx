@@ -262,7 +262,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   onDragStart?: (e: ReactDragEvent) => void;
   onDragEnd?: () => void;
   onDragOver?: (e: ReactDragEvent) => void;
-  onDragLeave?: () => void;
+  onDragLeave?: (e: ReactDragEvent) => void;
   onDrop?: (e: ReactDragEvent) => void;
   onOpen: (s: SessionInfo) => void;
   onNavigate?: () => void;
@@ -297,6 +297,8 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   const [openEntry, setOpenEntry] = useState<string | null>(null);
   // The context menu counts as open until its exit ends: focus comes back to the row only then,
   // so the time would otherwise fade back in for that moment and straight out again.
+  // Keep Base UI ContextMenu mounted (touch long-press, edge flip, keyboard Shift+F10/ContextMenu)
+  // and lazy-mount only ContextMenuContent while open or exiting.
   const [menuShown, setMenuShown] = useState(false);
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const selectedEntry = rows.sessionEntries.find((entry) => entry.id === openEntry);
@@ -357,12 +359,16 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   return (
     <>
       {EntryDialog && <EntryDialog session={s} onClose={() => setOpenEntry(null)} />}
+      {/* The row's place in the list's MotionList: it fades in where it lands, out as it
+          leaves, and glides when the order changes. */}
       <ContextMenu
-        onOpenChange={(open) => open && setMenuShown(true)}
-        onOpenChangeComplete={(open) => !open && setMenuShown(false)}
+        onOpenChange={(open) => {
+          if (open) setMenuShown(true);
+        }}
+        onOpenChangeComplete={(open) => {
+          if (!open) setMenuShown(false);
+        }}
       >
-        {/* The row's place in the list's MotionList: it fades in where it lands, out as it
-            leaves, and glides when the order changes. */}
         <MotionItem
           ref={ref}
           // motion's own prop, passed through to the row's motion element.
@@ -469,9 +475,11 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
           </ContextMenuTrigger>
           <RowActionsMenu getItems={buildMenu} onOpenChange={setActionsMenuOpen} />
         </MotionItem>
-        <ContextMenuContent className="min-w-40">
-          <RowMenuItems items={contextItems} kind="context" />
-        </ContextMenuContent>
+        {menuShown && (
+          <ContextMenuContent className="min-w-40">
+            <RowMenuItems items={contextItems} kind="context" />
+          </ContextMenuContent>
+        )}
       </ContextMenu>
     </>
   );

@@ -14,6 +14,7 @@
  */
 import { useEffect, useState } from "react";
 import type { RefObject } from "react";
+import { hasNativeResizeObserver } from "./defer-after-paint";
 
 /**
  * The corner column's place when it is lifted: its distance from the window's bottom edge and
@@ -70,7 +71,18 @@ export function cornerPlaceClearOf(
 
 const surfaces = new Set<HTMLElement>();
 const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((listener) => listener());
+let notifyFrame = 0;
+const flushNotify = () => {
+  notifyFrame = 0;
+  listeners.forEach((listener) => listener());
+};
+const notify = () => {
+  if (!hasNativeResizeObserver() || typeof requestAnimationFrame !== "function") {
+    flushNotify();
+    return;
+  }
+  if (notifyFrame === 0) notifyFrame = requestAnimationFrame(flushNotify);
+};
 
 /** Keeps the corner column off `ref`'s element for as long as the caller is mounted. */
 export function useKeepCornerClear(ref: RefObject<HTMLElement | null>): void {
@@ -96,6 +108,7 @@ export function useKeepCornerClear(ref: RefObject<HTMLElement | null>): void {
 }
 
 function measure(): CornerPlace | null {
+  if (surfaces.size === 0) return null;
   const root = document.documentElement;
   const style = getComputedStyle(root);
   const rem = Number.parseFloat(style.fontSize) || 16;

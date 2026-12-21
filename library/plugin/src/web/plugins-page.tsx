@@ -50,7 +50,16 @@
  * failed, or a machine dropped out of reach. Until this server has answered at least once, the
  * card's status and "used by" are placeholders (plugin-card.tsx).
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type {
@@ -316,6 +325,45 @@ export function pluginUpdatePlan(
 const rowIdentity = (row: PluginRow) =>
   row.origin === undefined ? row.name : `${row.origin.machineId}/${row.name}`;
 
+/**
+ * Stable row key distinguishing packages that share a plugin name on the same machine while
+ * surviving the market -> library transition for the same package.
+ */
+const rowStableKey = (row: PluginRow) =>
+  `${row.origin?.machineId ?? ""}\0${row.name}\0${row.library?.package ?? row.module?.specifier ?? row.key}`;
+
+function DeferredPluginSearch({
+  value,
+  placeholder,
+  onCommit,
+}: {
+  value: string;
+  placeholder: string;
+  onCommit: (next: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [prevValue, setPrevValue] = useState(value);
+  const [isPending, startSearchTransition] = useTransition();
+  if (value !== prevValue) {
+    setPrevValue(value);
+    if (!isPending) setDraft(value);
+  }
+  return (
+    <SearchInput
+      size="sm"
+      className="min-w-0 flex-1 sm:basis-56"
+      value={draft}
+      placeholder={placeholder}
+      aria-label={placeholder}
+      onValueChange={(next) => {
+        setDraft(next);
+        startSearchTransition(() => onCommit(next));
+      }}
+    />
+  );
+}
+
+/** The market page: tabs, filter bar, plugin list/grid, dialogs. */
 export function PluginsPage() {
   useDocumentTitle(S.nav.plugins);
   const navigate = useNavigate();
@@ -495,15 +543,17 @@ export function PluginsPage() {
   const selectTab = (key: string) =>
     setParams(withParam(TAB_PARAM, key === ALL_TAB ? null : key), { replace: true });
   /** A machine's card opens its detail with the machine named beside the plugin. */
-  const openDetail = (row: PluginRow) =>
+  const openDetail = (row: PluginRow) => {
+    const stableKey = rowStableKey(row);
     setParams(
       (prev) =>
         withParam(
           DETAIL_MACHINE_PARAM,
           row.origin?.machineId ?? null,
         )(withParam(PLUGIN_PARAM, row.name)(prev)),
-      { state: { pluginDetail: true } },
+      { state: { pluginDetail: true, pluginDetailKey: stableKey } },
     );
+  };
   const closeDetail = () => {
     if (openedHere) void navigate(-1);
     else
@@ -1385,40 +1435,61 @@ export function PluginsPage() {
 
   // The rows for the header's choice, and where each one's actions go (market-rows.ts).
   const penguinVersion = registry.value?.penguinVersion ?? library.value?.penguinVersion;
-  const here = { groups: groups ?? [], tables: deployment, index: index ?? [], penguinVersion };
-  const view = allMachines
-    ? ({ all: true } as const)
-    : ({ all: false, machineId: viewMachine } as const);
-  const allRows: PluginRow[] = marketRows(view, here, machineMarkets, fallback.value);
-  const compatibleRows: PluginRow[] = marketRows(view, here, machineMarkets, fallback.value, {
-    compatibleOnly: true,
-  });
-  const compatibleKeys = new Set(compatibleRows.map((r) => r.key));
-  const excludedRows = allRows.filter((r) => !compatibleKeys.has(r.key));
-  const hiddenIncompatible = excludedRows.length;
-  const rows: PluginRow[] = compatibleOnly ? compatibleRows : allRows;
-  const categories = pluginCategories(
-    [...(groups ?? []), ...machineMarkets.flatMap((m) => m.library ?? [])],
-    locale,
+  const here = useMemo(
+    () => ({ groups: groups ?? [], tables: deployment, index: index ?? [], penguinVersion }),
+    [groups, deployment, index, penguinVersion],
+  );
+  const view = useMemo(
+    () =>
+      allMachines
+        ? ({ all: true } as const)
+        : ({ all: false, machineId: viewMachine } as const),
+    [allMachines, viewMachine],
+  );
+  const { allRows, compatibleRows, excludedRows, hiddenIncompatible, rows } = useMemo(() => {
+    const all = marketRows(view, here, machineMarkets, fallback.value);
+    const compat = marketRows(view, here, machineMarkets, fallback.value, {
+      compatibleOnly: true,
+    });
+    const compatKeys = new Set(compat.map((r) => r.key));
+    const excluded = all.filter((r) => !compatKeys.has(r.key));
+    return {
+      allRows: all,
+      compatibleRows: compat,
+      excludedRows: excluded,
+      hiddenIncompatible: excluded.length,
+      rows: compatibleOnly ? compat : all,
+    };
+  }, [view, here, machineMarkets, fallback.value, compatibleOnly]);
+  const categories = useMemo(
+    () =>
+      pluginCategories(
+        [...(groups ?? []), ...machineMarkets.flatMap((m) => m.library ?? [])],
+        locale,
+      ),
+    [groups, machineMarkets, locale],
   );
   const targetsFor = (row: PluginRow) => rowTargets(row, targets);
-  const usages = new Map<string, LibraryUsage>();
-  for (const row of [...allRows, ...compatibleRows]) {
-    if (row.library !== undefined && !usages.has(row.key)) {
-      usages.set(
-        row.key,
-        libraryUsage(
-          row.library,
-          targetsFor(row).map((t) => ({
-            agentId: t.key,
-            pluginUpdates: t.agent.pluginUpdates,
-            lastSeen: t.machine !== null && t.machine.live === false,
-          })),
-          installed,
-        ),
-      );
+  const usages = useMemo(() => {
+    const map = new Map<string, LibraryUsage>();
+    for (const row of [...allRows, ...compatibleRows]) {
+      if (row.library !== undefined && !map.has(row.key)) {
+        map.set(
+          row.key,
+          libraryUsage(
+            row.library,
+            rowTargets(row, targets).map((t) => ({
+              agentId: t.key,
+              pluginUpdates: t.agent.pluginUpdates,
+              lastSeen: t.machine !== null && t.machine.live === false,
+            })),
+            installed,
+          ),
+        );
+      }
     }
-  }
+    return map;
+  }, [allRows, compatibleRows, targets, installed]);
   /** How the library's server modules stand on the server a row comes from: its own answer says. */
   const moduleStatesOf = (row: PluginRow) =>
     (row.origin === undefined
@@ -1433,22 +1504,41 @@ export function PluginsPage() {
         ? moduleStatesOf(row).find((m) => m.plugin === row.library!.name)
         : undefined,
     );
-  const unsatisfiedCount = rows.filter((row) => row.module?.unsatisfied !== undefined).length;
+  const unsatisfiedCount = useMemo(
+    () => rows.filter((row) => row.module?.unsatisfied !== undefined).length,
+    [rows],
+  );
   const searching = query.trim() !== "";
   // The tabs come from the whole list, not the search's matches, so typing never moves them.
   // One control picks what shows: the category tabs (06 「插件库页」, 2026-12-08).
-  const sections = groupRows(rows, statusOf, "category", categories);
-  const tab = tabRows(sections, tabParam, rows, query);
+  const { sections, tab, sortedTabRows } = useMemo(() => {
+    const statusFor = (row: PluginRow): PluginStatus =>
+      pluginStatus(
+        row,
+        usages.get(row.key) ?? null,
+        row.library?.modules === true
+          ? ((row.origin === undefined
+              ? deployment
+              : (machineMarkets.find((m) => m.machineId === row.origin!.machineId)?.running ?? null)
+            )?.modules ?? []
+            ).find((m) => m.plugin === row.library!.name)
+          : undefined,
+      );
+    const nextSections = groupRows(rows, statusFor, "category", categories);
+    const nextTab = tabRows(nextSections, tabParam, rows, query);
+    const nextSorted = sortRows(nextTab.rows, "featured", {
+      title: (row) => rowTitle(row, locale),
+      selected: market?.selected ?? [],
+      usedBy: (row) => usages.get(row.key)?.usedBy.length ?? 0,
+    });
+    return { sections: nextSections, tab: nextTab, sortedTabRows: nextSorted };
+  }, [rows, usages, deployment, machineMarkets, categories, tabParam, query, locale, market]);
   const activeTab = tab.active;
   // The curation's order: the selected plugins first, the rest by name — decided when the list
   // first shows and when the reader changes the tab, the search or the filter; rows that arrive
   // later join at the end, so nothing moves under the reader (stable-order.ts).
   const visible = useStableOrder(
-    sortRows(tab.rows, "featured", {
-      title: (row) => rowTitle(row, locale),
-      selected: market?.selected ?? [],
-      usedBy: (row) => usages.get(row.key)?.usedBy.length ?? 0,
-    }),
+    sortedTabRows,
     rowIdentity,
     `${activeTab}\n${query.trim()}\n${compatibleOnly}\n${allMachines ? "*" : viewMachine}\n${locale}`,
   );
@@ -1466,24 +1556,53 @@ export function PluginsPage() {
       : 0;
   const categoryTitle = (id: string) => categories.find((c) => c.id === id)?.title ?? id;
   /**
-   * The row a link's `?plugin=` names; its detail opens even when its card is not in the grid.
-   * With `machine=`, that machine's row of the name; a machine no longer listed, or one that
-   * has no such row, opens this server's.
+   * The row a link's `?plugin=` (or pending optimistic open) names; its detail opens even when
+   * its card is not in the grid. Matches visible rows by stable identity first so a connected
+   * machine's card or a duplicate-name card never mounts a second fallback sheet alongside it.
    */
   const detailMachine = params.get(DETAIL_MACHINE_PARAM);
   const detailMarket = machineMarkets.find((m) => m.machineId === detailMachine);
+  const openDetailKey =
+    (location.state as { pluginDetailKey?: string } | null)?.pluginDetailKey ?? null;
+  const findByStableKey = (key: string) =>
+    visible.find((row) => rowStableKey(row) === key) ??
+    rows.find((row) => rowStableKey(row) === key) ??
+    allRows.find((row) => rowStableKey(row) === key);
+  const findByNameAndMachine = (name: string, machineId: string | undefined) => {
+    if (machineId !== undefined) {
+      return (
+        visible.find((row) => row.name === name && row.origin?.machineId === machineId) ??
+        rows.find((row) => row.name === name && row.origin?.machineId === machineId) ??
+        allRows.find((row) => row.name === name && row.origin?.machineId === machineId) ??
+        marketRows({ all: false, machineId }, here, machineMarkets, null).find(
+          (row) => row.name === name,
+        )
+      );
+    }
+    return (
+      visible.find((row) => row.name === name && row.origin === undefined) ??
+      rows.find((row) => row.name === name && row.origin === undefined) ??
+      allRows.find((row) => row.name === name && row.origin === undefined) ??
+      visible.find((row) => row.name === name) ??
+      rows.find((row) => row.name === name) ??
+      allRows.find((row) => row.name === name)
+    );
+  };
   const openRow =
     openName === null
       ? undefined
-      : ((detailMarket === undefined
-          ? undefined
-          : marketRows(
-              { all: false, machineId: detailMarket.machineId },
-              here,
-              machineMarkets,
-              null,
-            ).find((row) => row.name === openName)) ??
-        allRows.find((row) => row.name === openName));
+      : ((openDetailKey !== null ? findByStableKey(openDetailKey) : undefined) ??
+        (detailMarket !== undefined
+          ? findByNameAndMachine(openName, detailMarket.machineId)
+          : undefined) ??
+        findByNameAndMachine(openName, undefined));
+  const openVisibleIndex =
+    openRow === undefined
+      ? -1
+      : visible.findIndex(
+          (row) => row === openRow || rowStableKey(row) === rowStableKey(openRow),
+        );
+  const openVisibleRow = openVisibleIndex === -1 ? undefined : visible[openVisibleIndex];
 
   const cardProps = (row: PluginRow): PluginCardProps => {
     const choices = targetsFor(row);
@@ -1498,8 +1617,8 @@ export function PluginsPage() {
       marketCard: true,
       layout: layout === "list" ? "row" : "cover",
       currentAgentId: current?.key,
-      // The first row of that name, should two packages share one: one detail at a time.
-      detailOpen: row === openRow,
+      // Matched against the single resolved visible row so at most one sheet ever opens.
+      detailOpen: openVisibleRow !== undefined ? row === openVisibleRow : row === openRow,
       onDetailOpenChange: (open) => (open ? openDetail(row) : closeDetail()),
       art: artOf(market, row),
       selected: isSelected(market, row),
@@ -1698,6 +1817,11 @@ export function PluginsPage() {
     r.module.state === "none" &&
     r.library === undefined &&
     moduleTarget(r, viewMachine) !== undefined;
+  const latestRowPropsRef = useRef(new Map<string, PluginCardProps>());
+  const nextRowPropsByKey = new Map<string, PluginCardProps>();
+  useLayoutEffect(() => {
+    latestRowPropsRef.current = nextRowPropsByKey;
+  });
   // Keyed by the plugin, not the row: a market row becomes a library row once the server has it
   // and a market row again once it leaves, and the card — with its open detail and the install or
   // uninstall dialog over it — must stay mounted through both, or the detail mounts again on top
@@ -1709,7 +1833,17 @@ export function PluginsPage() {
       const id = rowIdentity(row);
       const n = seen.get(id) ?? 0;
       seen.set(id, n + 1);
-      return <PluginCard key={n === 0 ? id : `${id}#${n}`} {...cardProps(row)} />;
+      const slotKey = n === 0 ? id : `${id}#${n}`;
+      const rowProps = cardProps(row);
+      nextRowPropsByKey.set(slotKey, rowProps);
+      return (
+        <MemoPluginCardRow
+          key={slotKey}
+          slotKey={slotKey}
+          props={rowProps}
+          latestRowPropsRef={latestRowPropsRef}
+        />
+      );
     });
   };
   /** Some row can be downloaded in a batch (an admin's server package not here yet). */
@@ -1910,13 +2044,10 @@ export function PluginsPage() {
           {/* The bar: search and layout toggle first, then how the results are grouped and sorted;
               on a phone the grouping and sort selects wrap to a full line underneath. */}
           <div className="flex flex-wrap items-center gap-2">
-            <SearchInput
-              size="sm"
-              className="min-w-0 flex-1 sm:basis-56"
+            <DeferredPluginSearch
               value={query}
               placeholder={S.plugins.searchPlaceholder}
-              aria-label={S.plugins.searchPlaceholder}
-              onValueChange={setQuery}
+              onCommit={setQuery}
             />
             <ToggleGroup
               className="shrink-0"
@@ -2149,8 +2280,8 @@ export function PluginsPage() {
         </div>
 
         {/* The plugin a link names, when its card is not in the grid: its dialogs alone. */}
-        {openRow !== undefined && !visible.includes(openRow) && (
-          <PluginCard key={`open:${openRow.key}`} {...cardProps(openRow)} surface="none" />
+        {openRow !== undefined && openVisibleRow === undefined && (
+          <PluginCard key={`open:${rowStableKey(openRow)}`} {...cardProps(openRow)} surface="none" />
         )}
 
         {/* A server module change: what it does is said before it runs, and what it costs in
@@ -2442,6 +2573,160 @@ export function PluginsPage() {
     </PageFrame>
   );
 }
+
+function sameTargetList(
+  a: readonly InstallTarget[],
+  b: readonly InstallTarget[],
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!;
+    const y = b[i]!;
+    if (x === y) continue;
+    if (
+      x.key !== y.key ||
+      x.agent !== y.agent ||
+      x.machine?.machineId !== y.machine?.machineId ||
+      x.machine?.label !== y.machine?.label ||
+      x.machine?.live !== y.machine?.live ||
+      x.machine?.reason !== y.machine?.reason
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Shallow-compares every computed prop of `PluginCardProps` without a hand-written dependency
+ * list: every data prop is compared dynamically (so no input can go stale), while function props
+ * and callback bundles only require matching presence because `forwardPluginCardProps` invokes
+ * the latest committed closures via `latestRowPropsRef`.
+ */
+function samePluginCardDataProps(a: PluginCardProps, b: PluginCardProps): boolean {
+  const keysA = Object.keys(a) as Array<keyof PluginCardProps>;
+  const keysB = Object.keys(b) as Array<keyof PluginCardProps>;
+  if (keysA.length !== keysB.length) return false;
+  for (let i = 0; i < keysA.length; i++) {
+    const key = keysA[i]!;
+    if (!Object.prototype.hasOwnProperty.call(b, key)) return false;
+    const va = a[key];
+    const vb = b[key];
+    if (Object.is(va, vb)) continue;
+    if (typeof va === "function" && typeof vb === "function") continue;
+    if (key === "blankAgent") {
+      const ba = va as PluginCardProps["blankAgent"];
+      const bb = vb as PluginCardProps["blankAgent"];
+      if (
+        (ba != null) === (bb != null) &&
+        ba?.library === bb?.library &&
+        (ba?.onDeleted != null) === (bb?.onDeleted != null)
+      ) {
+        continue;
+      }
+      return false;
+    }
+    if (key === "libraryRemoval") {
+      if ((va != null) === (vb != null)) continue;
+      return false;
+    }
+    if (key === "targets") {
+      if (
+        sameTargetList(
+          va as readonly InstallTarget[],
+          vb as readonly InstallTarget[],
+        )
+      ) {
+        continue;
+      }
+      return false;
+    }
+    if (key === "serverRun") {
+      const ra = va as PluginCardProps["serverRun"];
+      const rb = vb as PluginCardProps["serverRun"];
+      if (ra && rb && ra.cancellable === rb.cancellable) continue;
+      return false;
+    }
+    if (key === "serverLog") {
+      const la = va as PluginCardProps["serverLog"];
+      const lb = vb as PluginCardProps["serverLog"];
+      if (la && lb && la.length === 0 && lb.length === 0) continue;
+      return false;
+    }
+    return false;
+  }
+  return true;
+}
+
+function forwardPluginCardProps(
+  props: PluginCardProps,
+  getLatest: () => PluginCardProps,
+): PluginCardProps {
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(props) as Array<keyof PluginCardProps>) {
+    const val = props[key];
+    if (typeof val === "function") {
+      out[key] = (...args: unknown[]) => {
+        const fn = getLatest()[key];
+        if (typeof fn === "function") {
+          return (fn as (...a: unknown[]) => unknown)(...args);
+        }
+        return undefined;
+      };
+    } else if (key === "blankAgent" && val != null) {
+      const ba = val as NonNullable<PluginCardProps["blankAgent"]>;
+      out[key] = {
+        library: ba.library,
+        onCreated: (
+          ...args: Parameters<NonNullable<PluginCardProps["blankAgent"]>["onCreated"]>
+        ) => getLatest().blankAgent!.onCreated(...args),
+        ...(ba.onDeleted !== undefined
+          ? {
+              onDeleted: (
+                ...args: Parameters<
+                  NonNullable<NonNullable<PluginCardProps["blankAgent"]>["onDeleted"]>
+                >
+              ) => getLatest().blankAgent!.onDeleted?.(...args),
+            }
+          : {}),
+      };
+    } else if (key === "libraryRemoval" && val != null) {
+      out[key] = {
+        holders: () => getLatest().libraryRemoval!.holders(),
+        steps: (
+          ...args: Parameters<NonNullable<PluginCardProps["libraryRemoval"]>["steps"]>
+        ) => getLatest().libraryRemoval!.steps(...args),
+      };
+    } else {
+      out[key] = val;
+    }
+  }
+  return out as unknown as PluginCardProps;
+}
+
+/** Memoized row wrapper comparing computed props directly and forwarding callbacks through latest refs. */
+const MemoPluginCardRow = memo(
+  function MemoPluginCardRow({
+    slotKey,
+    props,
+    latestRowPropsRef,
+  }: {
+    slotKey: string;
+    props: PluginCardProps;
+    latestRowPropsRef: { current: Map<string, PluginCardProps> };
+  }) {
+    const fallbackRef = useRef(props);
+    fallbackRef.current = props;
+    const forwarded = forwardPluginCardProps(
+      props,
+      () => latestRowPropsRef.current.get(slotKey) ?? fallbackRef.current,
+    );
+    return <PluginCard {...forwarded} />;
+  },
+  (prev, next) =>
+    prev.slotKey === next.slotKey && samePluginCardDataProps(prev.props, next.props),
+);
 
 /** How many listed plugins cannot run on this version of the host. */
 export function IncompatibleNotice({ unsatisfied }: { unsatisfied: number }) {

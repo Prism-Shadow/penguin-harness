@@ -528,18 +528,9 @@ export function DockPanel({
 
   // ------------------------------------------------------------------------------- render
 
-  // The box mounts at size 0 and `entered` flips before the first paint: the layout effect reads
-  // the box at 0 (so the browser has a style to transition from), then the re-render, still in
-  // the same frame, sets the target size and the expand starts with the mount rather than frames
-  // later — a node that MOUNTS at its target size has no transition to run. An instant mount
-  // (scope switch, a moved tab's target dock) starts entered and paints at full size at once.
-  const [entered, setEntered] = useState(!animateEntrance);
-  useLayoutEffect(() => {
-    if (entered) return;
-    rootRef.current?.getBoundingClientRect();
-    setEntered(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Entrance expansion runs via CSS `@starting-style` on `DockFrame` (starting from 0 on initial
+  // mount when `animateEntrance` is true), avoiding a synchronous `getBoundingClientRect()`
+  // forced layout and a double React render on dock open.
 
   // Suppress motion for an instant scope change or cross-dock move, including the first
   // host measurement when the destination mounts. Restore motion after the new size paints.
@@ -811,10 +802,10 @@ export function DockPanel({
     <DockFrame
       position={horizontal ? "bottom" : "right"}
       open={open}
-      // Collapsed to 0 while closing or entering.
-      size={open && entered ? settledSize : 0}
+      size={open ? settledSize : 0}
       contentSize={settledSize}
       animate={!resizing && !snap}
+      animateEntrance={animateEntrance}
       value={tabs.length > 0 ? activeKey : null}
       onHide={hide}
       onValueChange={(key) => {

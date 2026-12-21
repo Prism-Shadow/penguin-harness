@@ -15,24 +15,69 @@
  * never animates: nothing animates on load.
  */
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { hasNativeResizeObserver } from "@prismshadow/penguin-web/internal";
 
 type Spring = "effects-fast" | "effects-default" | "spatial-default";
 type Box = HTMLElement | SVGElement;
 
+const tokenCache = new Map<string, string>();
+let tokenWatching = false;
+let reducedQuery: MediaQueryList | null = null;
+let reducedMatchMedia: typeof window.matchMedia | null = null;
+
+function watchTokens(): void {
+  if (tokenWatching || typeof document === "undefined" || typeof MutationObserver === "undefined") {
+    return;
+  }
+  tokenWatching = true;
+  const clear = () => tokenCache.clear();
+  new MutationObserver(clear).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme", "data-motion", "class", "style"],
+  });
+  new MutationObserver((records) => {
+    for (const r of records) {
+      for (const n of [...r.addedNodes, ...r.removedNodes]) {
+        if (
+          n instanceof HTMLStyleElement ||
+          (n instanceof HTMLLinkElement && n.rel === "stylesheet")
+        ) {
+          clear();
+          return;
+        }
+      }
+    }
+  }).observe(document.head, { childList: true });
+}
+
+function readToken(name: string): string {
+  if (typeof document === "undefined") return "";
+  watchTokens();
+  const cached = tokenCache.get(name);
+  if (cached !== undefined) return cached;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  if (tokenWatching) tokenCache.set(name, value);
+  return value;
+}
+
 /** A spring token's duration and easing, read from the live theme (0ms when the theme has none). */
 export function timing(spring: Spring): KeyframeAnimationOptions {
-  const root = getComputedStyle(document.documentElement);
-  const raw = root.getPropertyValue(`--duration-spring-${spring}`).trim();
+  const raw = readToken(`--duration-spring-${spring}`);
   const value = parseFloat(raw);
   const duration = Number.isFinite(value) ? (raw.endsWith("ms") ? value : value * 1000) : 0;
   return {
     duration,
-    easing: root.getPropertyValue(`--ease-spring-${spring}`).trim() || "ease-out",
+    easing: readToken(`--ease-spring-${spring}`) || "ease-out",
   };
 }
 
 export function reducedMotion(): boolean {
-  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  if (reducedMatchMedia !== window.matchMedia) {
+    reducedMatchMedia = window.matchMedia;
+    reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  }
+  return reducedQuery?.matches === true;
 }
 
 /** A view transition already moves the whole page: a second fade under it would double it. */
@@ -239,26 +284,27 @@ function ghost(el: HTMLElement, parent: HTMLElement, box: DOMRect): void {
  */
 export function useChildPresence(ref: RefObject<HTMLElement | null>, mounted = true): void {
   const boxes = useRef(new WeakMap<Element, DOMRect>());
-  // After every commit: where each child is drawn now, for the one a later commit removes.
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (el === null) return;
-    for (const child of el.children) {
-      if (!ghosts.has(child)) boxes.current.set(child, child.getBoundingClientRect());
-    }
-  });
   useLayoutEffect(() => {
     const el = ref.current;
     if (el === null || typeof MutationObserver === "undefined") return;
+    let raf = 0;
     const measure = () => {
+      raf = 0;
       for (const child of el.children) {
         if (!ghosts.has(child)) boxes.current.set(child, child.getBoundingClientRect());
       }
     };
+    const scheduleMeasure = () => {
+      if (raf === 0) raf = requestAnimationFrame(measure);
+    };
+    if (!hasNativeResizeObserver()) measure();
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     resize?.observe(el);
     const observer = new MutationObserver((records) => {
-      if (inViewTransition()) return;
+      if (inViewTransition()) {
+        scheduleMeasure();
+        return;
+      }
       for (const record of records) {
         for (const node of record.addedNodes) {
           if (node instanceof HTMLElement && !ghosts.has(node)) fade(node, true);
@@ -269,9 +315,11 @@ export function useChildPresence(ref: RefObject<HTMLElement | null>, mounted = t
           if (box !== undefined) ghost(node, el, box);
         }
       }
+      scheduleMeasure();
     });
     observer.observe(el, { childList: true });
     return () => {
+      if (raf !== 0) cancelAnimationFrame(raf);
       observer.disconnect();
       resize?.disconnect();
     };

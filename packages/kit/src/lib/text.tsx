@@ -1,4 +1,5 @@
 import * as React from "react"
+import { hasNativeRO } from "./env"
 
 /** The plain text of `children` when it is only strings and numbers, for a `title`; otherwise undefined. */
 export function textOf(children: React.ReactNode): string | undefined {
@@ -94,13 +95,35 @@ function checkOverflow(el: HTMLElement, entry: OverflowEntry) {
   }
 }
 
-function onOverflowCheck(event: Event) {
-  let node = event.target instanceof HTMLElement ? event.target : null
+const overflowPending = new Set<HTMLElement>()
+let overflowRaf = 0
+
+function flushOverflowTarget(target: HTMLElement | null) {
+  let node = target
   while (node) {
     const entry = overflowTargets.get(node)
     if (entry) checkOverflow(node, entry)
     node = node.parentElement
   }
+}
+
+function onOverflowCheck(event: Event) {
+  const target = event.target instanceof HTMLElement ? event.target : null
+  if (!target) return
+  if (!hasNativeRO()) {
+    flushOverflowTarget(target)
+    return
+  }
+  overflowPending.add(target)
+  if (overflowRaf) return
+  overflowRaf = requestAnimationFrame(() => {
+    overflowRaf = 0
+    const batch = Array.from(overflowPending)
+    overflowPending.clear()
+    for (const next of batch) {
+      if (next.isConnected) flushOverflowTarget(next)
+    }
+  })
 }
 
 function ensureOverflowListeners() {

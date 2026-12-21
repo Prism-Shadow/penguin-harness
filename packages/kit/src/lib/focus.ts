@@ -14,36 +14,53 @@ const TABBABLE =
 export function initialFocusOutsideFooter(popup: HTMLElement | null): HTMLElement | true {
   if (!popup) return true
   const all = popup.querySelectorAll<HTMLElement>(TABBABLE)
-  const visible = new WeakMap<HTMLElement, boolean>()
-  const isVisible = (el: HTMLElement) => {
-    let v = visible.get(el)
-    if (v === undefined) {
-      v = !el.hidden && !el.closest("[inert]") && el.getClientRects().length > 0
-      visible.set(el, v)
-    }
-    return v
-  }
-  const outside: HTMLElement[] = []
-  let firstCloseDirect: HTMLElement | null = null
-  let firstCloseAny: HTMLElement | null = null
+  const isVisible = (el: HTMLElement) =>
+    !el.hidden && !el.closest("[inert]") && el.getClientRects().length > 0
+  const containers: HTMLElement[] = []
+  const navs: HTMLElement[] = []
+  const closes: HTMLElement[] = []
   for (let i = 0; i < all.length; i++) {
     const el = all[i]!
     if (el.closest('[data-slot$="-footer"]')) continue
     if (el.matches('[data-slot$="-close"]')) {
-      if (!firstCloseDirect && el.parentElement === popup && isVisible(el)) firstCloseDirect = el
-      else if (!firstCloseAny && isVisible(el)) firstCloseAny = el
+      closes.push(el)
+      continue
+    }
+    if (el.closest("nav")) {
+      navs.push(el)
       continue
     }
     if (!isVisible(el)) continue
-    outside.push(el)
-    if (!el.closest("nav") && !el.querySelector(TABBABLE)) return el
+    if (!el.querySelector(TABBABLE)) return el
+    containers.push(el)
   }
-  const control = outside.find(
-    (el) => !el.closest("nav") && !outside.some((other) => other !== el && el.contains(other))
-  )
-  if (control) return control
-  if (outside[0]) return outside[0]
-  return firstCloseDirect ?? firstCloseAny ?? true
+  if (containers.length > 0) {
+    const visibleNavs = navs.filter(isVisible)
+    const leaf = containers.find(
+      (el) =>
+        !containers.some((other) => other !== el && el.contains(other)) &&
+        !visibleNavs.some((other) => el.contains(other))
+    )
+    if (leaf) return leaf
+    const firstNav = visibleNavs[0]
+    if (
+      firstNav &&
+      Boolean(firstNav.compareDocumentPosition(containers[0]!) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ) {
+      return firstNav
+    }
+    return containers[0]!
+  }
+  const nav = navs.find(isVisible)
+  if (nav) return nav
+  let fallbackClose: HTMLElement | null = null
+  for (let i = 0; i < closes.length; i++) {
+    const el = closes[i]!
+    if (!isVisible(el)) continue
+    if (el.parentElement === popup) return el
+    if (!fallbackClose) fallbackClose = el
+  }
+  return fallbackClose ?? true
 }
 
 /**

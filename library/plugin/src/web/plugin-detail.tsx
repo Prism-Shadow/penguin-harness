@@ -23,7 +23,9 @@
  * Plugins page's status, or an Agent's own): the detail only places it.
  */
 import {
+  createContext,
   Fragment,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -412,6 +414,9 @@ function DetailSection({
  * and the body — Overview, and Files (`files`, the browser) as a second tab for a plugin that
  * installs any. Rendered without the sheet too, so it reads the same wherever it is drawn.
  */
+/** True once the detail's Files tab has been opened: lets PluginFiles prefetch without mounting ResizablePanelGroup while hidden. */
+const FilesTabVisitedContext = createContext(false);
+
 export function PluginDetailSections({
   row,
   head,
@@ -449,6 +454,7 @@ export function PluginDetailSections({
       </Badge>
     )),
   ];
+  const [filesVisited, setFilesVisited] = useState(false);
   const overview = (
     <PluginOverview
       row={row}
@@ -514,18 +520,29 @@ export function PluginDetailSections({
       {files === null ? (
         <SheetBody className="py-4">{overview}</SheetBody>
       ) : (
-        <Tabs defaultValue="overview" className="flex min-h-0 flex-1 flex-col gap-0">
+        <Tabs
+          defaultValue="overview"
+          onValueChange={(value) => {
+            if (value === "files") setFilesVisited(true);
+          }}
+          className="flex min-h-0 flex-1 flex-col gap-0"
+        >
           <TabsList variant="line" className="w-full justify-start border-b px-4">
             <TabsTrigger value="overview">{S.plugins.detailOverview}</TabsTrigger>
             <TabsTrigger value="files">{S.plugins.detailFiles}</TabsTrigger>
           </TabsList>
           <TabsContent value="overview" className="flex min-h-0 flex-col">
-            <SheetBody className="py-4">{overview}</SheetBody>
+            <SheetBody className="py-4" style={{ contain: "strict" }}>
+              {overview}
+            </SheetBody>
           </TabsContent>
           {/* Mounted while hidden: the listing is one request, read once, and a file chosen
-              there is still open on coming back. */}
+              there is still open on coming back. PluginFiles skips mounting ResizablePanelGroup
+              until the Files tab is visited while still prefetching the listing. */}
           <TabsContent value="files" keepMounted className="min-h-0 data-hidden:hidden">
-            {files}
+            <FilesTabVisitedContext.Provider value={filesVisited}>
+              {files}
+            </FilesTabVisitedContext.Provider>
           </TabsContent>
         </Tabs>
       )}
@@ -1253,12 +1270,9 @@ function treeItems(nodes: readonly TreeNode[]): ReactNode {
  * else is source, with a copy button.
  */
 function PluginFiles({ plugin, machineId }: { plugin: PluginItem; machineId: string | null }) {
+  const visited = useContext(FilesTabVisitedContext);
   const [files, setFiles] = useState<Record<string, string> | null>(null);
   const [error, setError] = useState<Failure | null>(null);
-  /** Collapsed directories: every one starts open, so the whole plugin is in view at once. */
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  const [selected, setSelected] = useState<string | null>(null);
-  const isMobile = useIsMobile();
 
   useEffect(() => {
     let cancelled = false;
@@ -1274,6 +1288,24 @@ function PluginFiles({ plugin, machineId }: { plugin: PluginItem; machineId: str
       cancelled = true;
     };
   }, [plugin.name, machineId]);
+
+  if (!visited) return null;
+  return <PluginFilesBody plugin={plugin} files={files} error={error} />;
+}
+
+function PluginFilesBody({
+  plugin,
+  files,
+  error,
+}: {
+  plugin: PluginItem;
+  files: Record<string, string> | null;
+  error: Failure | null;
+}) {
+  /** Collapsed directories: every one starts open, so the whole plugin is in view at once. */
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [selected, setSelected] = useState<string | null>(null);
+  const isMobile = useIsMobile();
 
   const groups =
     files === null

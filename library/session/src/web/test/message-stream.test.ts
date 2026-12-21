@@ -52,7 +52,7 @@
  *   language, it shows the same answers.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement, type ComponentProps, type MouseEvent } from "react";
+import { Activity, act, createElement, useState, type ComponentProps, type MouseEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, useLocation } from "react-router";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
@@ -708,5 +708,258 @@ describe("MessageStream answered A2UI blocks", () => {
     expect(tags(html, "input", 'value="billing-api"', 'disabled=""')).toHaveLength(1);
     expect(tags(html, "input", 'value="5"')).toHaveLength(1);
     expect(tags(html, "button", 'role="switch"', 'aria-checked="false"')).toHaveLength(1);
+  });
+});
+
+describe("MessageStream Activity reveal follow", () => {
+  it("lands at the bottom without the jump button when revealed from <Activity mode='hidden'> after prior input", async () => {
+    const scrollElRef = { current: null as HTMLDivElement | null };
+    const items: ChatItem[] = [
+      { kind: "user_text", id: 1, text: "First prompt" },
+      { kind: "assistant_text", id: 2, text: "Final reply at the bottom", streaming: false },
+    ];
+    const ctx: StreamRenderContext = {
+      pendingApprovals: new Map(),
+      onApprove: async () => {},
+      origin: [],
+      taskRunning: false,
+    };
+    let setMode: ((mode: "visible" | "hidden") => void) | null = null;
+    function Harness() {
+      const [mode, update] = useState<"visible" | "hidden">("visible");
+      setMode = update;
+      return createElement(
+        LocaleProvider,
+        null,
+        createElement(
+          MemoryRouter,
+          { initialEntries: ["/chat/s-1"] },
+          createElement(Activity, {
+            mode,
+            children: createElement(MessageStream, {
+              items,
+              version: 1,
+              ctx,
+              scrollElRef,
+              onAddExcerpt: () => {},
+            }),
+          }),
+        ),
+      );
+    }
+    await mount(createElement(Harness));
+    try {
+      const el = scrollElRef.current!;
+      let scrollHeight = 2000;
+      let clientHeight = 460;
+      let top = 0;
+      Object.defineProperties(el, {
+        scrollHeight: { configurable: true, get: () => scrollHeight },
+        clientHeight: { configurable: true, get: () => clientHeight },
+        scrollTop: {
+          configurable: true,
+          get: () => top,
+          set: (v: number) => {
+            top = Math.max(0, Math.min(v, scrollHeight - clientHeight));
+          },
+        },
+      });
+      // Seed at bottom on first visit, then simulate clicking another session in the sidebar.
+      top = 1540;
+      el.dispatchEvent(new Event("scroll"));
+      document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+
+      // Hide in <Activity>, then simulate browser clamping scrollTop during hide/reveal reflow.
+      await act(async () => {
+        setMode?.("hidden");
+      });
+      top = 1450;
+      await act(async () => {
+        setMode?.("visible");
+      });
+      await act(async () => {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      });
+
+      expect(top).toBe(1540);
+      expect(document.querySelector(`[aria-label="${S.chat.jumpToLatest}"]`)).toBeNull();
+
+      // Post-reveal composer/table reflow clamps scrollTop before any new user input: still following.
+      clientHeight = 550;
+      scrollHeight = 2089;
+      top = 1450;
+      await act(async () => {
+        el.dispatchEvent(new Event("scroll"));
+      });
+      expect(document.querySelector(`[aria-label="${S.chat.jumpToLatest}"]`)).toBeNull();
+    } finally {
+      await unmountAll();
+    }
+  });
+
+  it("preserves scroll position and stays unfollowed when the user had scrolled up before <Activity> hide", async () => {
+    const scrollElRef = { current: null as HTMLDivElement | null };
+    const items: ChatItem[] = [
+      { kind: "user_text", id: 1, text: "First prompt" },
+      { kind: "assistant_text", id: 2, text: "Final reply at the bottom", streaming: false },
+    ];
+    const ctx: StreamRenderContext = {
+      pendingApprovals: new Map(),
+      onApprove: async () => {},
+      origin: [],
+      taskRunning: false,
+    };
+    let setMode: ((mode: "visible" | "hidden") => void) | null = null;
+    function Harness() {
+      const [mode, update] = useState<"visible" | "hidden">("visible");
+      setMode = update;
+      return createElement(
+        LocaleProvider,
+        null,
+        createElement(
+          MemoryRouter,
+          { initialEntries: ["/chat/s-2"] },
+          createElement(Activity, {
+            mode,
+            children: createElement(MessageStream, {
+              items,
+              version: 1,
+              ctx,
+              scrollElRef,
+              onAddExcerpt: () => {},
+            }),
+          }),
+        ),
+      );
+    }
+    await mount(createElement(Harness));
+    try {
+      const el = scrollElRef.current!;
+      const scrollHeight = 2000;
+      const clientHeight = 460;
+      let top = 1540;
+      Object.defineProperties(el, {
+        scrollHeight: { configurable: true, get: () => scrollHeight },
+        clientHeight: { configurable: true, get: () => clientHeight },
+        scrollTop: {
+          configurable: true,
+          get: () => top,
+          set: (v: number) => {
+            top = Math.max(0, Math.min(v, scrollHeight - clientHeight));
+          },
+        },
+      });
+      // Establish initial bottom position, then scroll upward via wheel + scroll event.
+      await act(async () => {
+        el.dispatchEvent(new Event("scroll"));
+        document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        el.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true }));
+        top = 420;
+        el.dispatchEvent(new Event("scroll"));
+      });
+      expect(document.querySelector(`[aria-label="${S.chat.jumpToLatest}"]`)).not.toBeNull();
+
+      // Switch away (<Activity mode="hidden">); browser clamps scrollTop to 0 while display:none.
+      await act(async () => {
+        setMode?.("hidden");
+      });
+      top = 0;
+
+      // Switch back (<Activity mode="visible">): must restore scrollTop=420 and keep follow OFF.
+      await act(async () => {
+        setMode?.("visible");
+      });
+      await act(async () => {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      });
+
+      expect(top).toBe(420);
+      expect(document.querySelector(`[aria-label="${S.chat.jumpToLatest}"]`)).not.toBeNull();
+    } finally {
+      await unmountAll();
+    }
+  });
+
+  it("renders enough trailing blocks while following to cover viewport + overscan even when blocks are short", async () => {
+    const scrollElRef = { current: null as HTMLDivElement | null };
+    const items: ChatItem[] = [];
+    for (let i = 1; i <= 30; i++) {
+      items.push({ kind: "user_text", id: i * 2 - 1, text: `Short prompt ${i}` });
+      items.push({
+        kind: "assistant_text",
+        id: i * 2,
+        text: `Short reply ${i}`,
+        streaming: false,
+      });
+    }
+    const ctx: StreamRenderContext = {
+      pendingApprovals: new Map(),
+      onApprove: async () => {},
+      origin: [],
+      taskRunning: false,
+    };
+    const origRO = globalThis.ResizeObserver;
+    const roInstances: Array<{ cb: ResizeObserverCallback; targets: Element[] }> = [];
+    globalThis.ResizeObserver = class MockRO {
+      cb: ResizeObserverCallback;
+      targets: Element[] = [];
+      constructor(cb: ResizeObserverCallback) {
+        this.cb = cb;
+        roInstances.push(this);
+      }
+      observe(target: Element) {
+        this.targets.push(target);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+
+    try {
+      await mount(
+        createElement(
+          LocaleProvider,
+          null,
+          createElement(
+            MemoryRouter,
+            { initialEntries: ["/chat/s-short"] },
+            createElement(MessageStream, {
+              items,
+              version: 1,
+              ctx,
+              scrollElRef,
+              onAddExcerpt: () => {},
+            }),
+          ),
+        ),
+      );
+      const el = scrollElRef.current!;
+      Object.defineProperty(el, "clientHeight", { configurable: true, get: () => 1200 });
+      // Report short 40px block heights to the item ResizeObserver: 12 * 40 = 480px < 1200 + 800 = 2000px.
+      await act(async () => {
+        for (const inst of roInstances) {
+          const itemTargets = inst.targets.filter((t) => t !== el && t !== el.firstElementChild);
+          if (itemTargets.length > 0) {
+            inst.cb(
+              itemTargets.map(
+                (target) =>
+                  ({
+                    target,
+                    borderBoxSize: [{ blockSize: 40, inlineSize: 600 }],
+                    contentRect: { height: 40, width: 600 },
+                  }) as unknown as ResizeObserverEntry,
+              ),
+              inst as unknown as ResizeObserver,
+            );
+          }
+        }
+      });
+      // Initially 12 blocks = 6 prompts + 6 replies. After reporting 40px block heights (12 * 40 =
+      // 480px < 1200 + 800 = 2000px), trailingStart must expand well past the initial 6 prompts.
+      const renderedPrompts = [...el.querySelectorAll("[data-outline-anchor]")].length;
+      expect(renderedPrompts).toBeGreaterThan(6);
+    } finally {
+      globalThis.ResizeObserver = origRO;
+      await unmountAll();
+    }
   });
 });

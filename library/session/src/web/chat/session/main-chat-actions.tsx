@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import {
   S,
@@ -23,6 +23,8 @@ import { DRAFT_SESSION_ID } from "../draft-sessions";
 
 import { openPanel } from "../../dock";
 import type { useMainChatControls } from "./main-chat-controls";
+
+const EMPTY_ORIGIN: string[] = [];
 
 /** Exact consecutive main ChatPage statements 159..164; called once, in original order. */
 export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>) {
@@ -124,50 +126,60 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   // price, so a promotion the models response reports for the Model comes off it here, as it
   // does on the recorded cost. A Task is priced on the model it ran on when its row names one
   // (a Session can switch models between Tasks), else on the Session's own.
-  const pricingOf = (ref: ModelRefDto | null) => turnPricing(models?.models, ref);
-  const modelPricing = pricingOf(activeModelRef);
-  const ctx: StreamRenderContext = {
-    pendingApprovals: stream.pendingApprovals,
-    bodies: stream.bodies,
-    onApprove,
-    onSendToBackground,
-    origin: [],
-    // Any non-idle state (running / compacting) counts as "not yet stopped": compaction can
-    // happen mid-turn, and if only running were checked, the trailing group would flash
-    // "finished running" during compaction before flipping back to "running".
-    taskRunning: stream.taskState !== "idle",
-    taskCost: (stats, model) =>
-      bucketCostUsd(stats.tokensByBucket, model ? pricingOf(model) : modelPricing),
-    // Reconnect countdown controls (live waiting state only): retry-now skips the
-    // remaining backoff server-side (benign no-op on timing races), give-up is the
-    // ordinary session abort — the engine's abort-during-backoff path ends the turn.
-    onRetryNow: () => {
-      if (selected) void api.postRetryNow(selected.sessionId).catch(() => undefined);
+  const pricingOf = useCallback(
+    (ref: ModelRefDto | null) => turnPricing(models?.models, ref),
+    [models?.models],
+  );
+  const modelPricing = useMemo(() => pricingOf(activeModelRef), [pricingOf, activeModelRef]);
+
+  // Ref-backed stable callbacks keep StreamRenderContext identity stable across unrelated
+  // ChatPage re-renders (dock opens, toolbar stats, usage fetches) so memoized transcript
+  // items and MessageStream do not re-render unnecessarily.
+  const actionRefs = useRef({
+    selected,
+    onStop,
+    pricingOf,
+    modelPricing,
+    setMemoryRequest,
+    setSubagentFocus,
+    setSubagentTaskScope,
+  });
+  actionRefs.current = {
+    selected,
+    onStop,
+    pricingOf,
+    modelPricing,
+    setMemoryRequest,
+    setSubagentFocus,
+    setSubagentTaskScope,
+  };
+  const taskCost = useCallback<NonNullable<StreamRenderContext["taskCost"]>>(
+    (stats, model) => {
+      const { pricingOf: price, modelPricing: fallback } = actionRefs.current;
+      return bucketCostUsd(stats.tokensByBucket, model ? price(model) : fallback);
     },
-    onGiveUp: () => {
-      void onStop();
-    },
-    // Retry after a failed run, and Edit beside it after a stopped one: offered only while the
-    // composer could send — a Session on screen with nothing running or compacting, the same
-    // state its Send requires.
-    ...(selected && stream.taskState === "idle" ? { onRetry, onEditStopped } : {}),
-    onShowFailure: setFailureShown,
-    onOpenFile: openWorkspaceFile,
-    onOpenSubagent: (sessionId, origin) => {
-      // Chip click: the agents tab focused on that child (the focus chain ends with the
-      // child's own id), with the graph pinned to this chip's Task.
-      openPanel("agents");
-      setSubagentTaskScope({ anchorSessionId: origin[0] ?? sessionId });
-      setSubagentFocus({ sessionId, origin: [...origin, sessionId] });
-    },
-    onOpenMemory: () => {
-      // The Memory tab on its list.
+    [],
+  );
+  const onRetryNow = useCallback(() => {
+    const sel = actionRefs.current.selected;
+    if (sel) void api.postRetryNow(sel.sessionId).catch(() => undefined);
+  }, []);
+  const onGiveUp = useCallback(() => {
+    void actionRefs.current.onStop();
+  }, []);
+  const onOpenSubagent = useCallback((sessionId: string, origin: string[]) => {
+    openPanel("agents");
+    actionRefs.current.setSubagentTaskScope({ anchorSessionId: origin[0] ?? sessionId });
+    actionRefs.current.setSubagentFocus({ sessionId, origin: [...origin, sessionId] });
+  }, []);
+  const onOpenMemory = useCallback(() => {
+    openPanel("memory");
+    actionRefs.current.setMemoryRequest({ target: null });
+  }, []);
+  const onLocateMemoryChange = useCallback<NonNullable<StreamRenderContext["onLocateMemoryChange"]>>(
+    (row) => {
       openPanel("memory");
-      setMemoryRequest({ target: null });
-    },
-    onLocateMemoryChange: (row) => {
-      openPanel("memory");
-      setMemoryRequest({
+      actionRefs.current.setMemoryRequest({
         target: {
           scope: row.scope,
           ...(row.scopeKey !== undefined ? { scopeKey: row.scopeKey } : {}),
@@ -175,12 +187,60 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
         },
       });
     },
-    ...(deletedMemoryKeys !== undefined ? { deletedMemoryKeys } : {}),
-    workspace: selected?.workspace ?? null,
-    statFiles,
-    onFork,
-    a2uiActions,
-  };
+    [],
+  );
+
+  const taskRunning = stream.taskState !== "idle";
+  const canRetry = Boolean(selected && !taskRunning);
+  const workspace = selected?.workspace ?? null;
+  const ctx = useMemo<StreamRenderContext>(
+    () => ({
+      pendingApprovals: stream.pendingApprovals,
+      bodies: stream.bodies,
+      onApprove,
+      onSendToBackground,
+      origin: EMPTY_ORIGIN,
+      taskRunning,
+      taskCost,
+      onRetryNow,
+      onGiveUp,
+      ...(canRetry ? { onRetry, onEditStopped } : {}),
+      onShowFailure: setFailureShown,
+      onOpenFile: openWorkspaceFile,
+      onOpenSubagent,
+      onOpenMemory,
+      onLocateMemoryChange,
+      ...(deletedMemoryKeys !== undefined ? { deletedMemoryKeys } : {}),
+      workspace,
+      statFiles,
+      onFork,
+      a2uiActions,
+    }),
+    [
+      stream.pendingApprovals,
+      stream.bodies,
+      onApprove,
+      onSendToBackground,
+      taskRunning,
+      taskCost,
+      onRetryNow,
+      onGiveUp,
+      canRetry,
+      onRetry,
+      onEditStopped,
+      openWorkspaceFile,
+      onOpenSubagent,
+      onOpenMemory,
+      onLocateMemoryChange,
+      deletedMemoryKeys,
+      workspace,
+      statFiles,
+      onFork,
+      a2uiActions,
+      pricingOf,
+      modelPricing,
+    ],
+  );
 
   // Any pending approval sitting inside a subagent (approvalKey = "originChain toolCallId";
   // main-session keys start with a space): surfaces an amber dot on the toolbar button so a

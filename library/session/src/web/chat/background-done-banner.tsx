@@ -13,7 +13,15 @@ import type { BackgroundTaskDone } from "./agent-handoff";
 import { ActivityGroup } from "./body/activity-card";
 import { LinkedText } from "./linked-text";
 
-export function BackgroundDoneBanner({ done, body }: { done: BackgroundTaskDone; body: string }) {
+export function BackgroundDoneBanner({
+  done,
+  body,
+  persistKey,
+}: {
+  done: BackgroundTaskDone;
+  body: string;
+  persistKey?: string;
+}) {
   const state =
     done.status === "completed" ? "done" : done.status === "stopped" ? "stopped" : "failed";
   return (
@@ -22,6 +30,7 @@ export function BackgroundDoneBanner({ done, body }: { done: BackgroundTaskDone;
       state={state}
       stateLabel={done.status}
       title={S.chat.backgroundDone(done.kind, done.status)}
+      persistKey={persistKey ?? `bg-${done.id}`}
     >
       <CodeBlock size="sm">
         <CodeBlockContent wrap className="max-h-72">

@@ -132,6 +132,7 @@ import {
   useLocale,
   agentDisplayName,
   toastApiError,
+  createDeferredAction,
   DEFAULT_AGENT_ID,
 } from "@prismshadow/penguin-web/internal";
 import { packageUpdate } from "./plugin-package-update";
@@ -152,7 +153,7 @@ import { UninstallRunDialog, type UninstallStep } from "./uninstall-run";
 import { KeptPluginData } from "./plugin-kept-data";
 import type { UninstallOutcome } from "./agent-plugin-writes";
 import { InstalledOnSection } from "./plugin-installed-on";
-import type { InstallStage } from "@prismshadow/penguin-web/internal";
+import type { DeferredActionController, InstallStage } from "@prismshadow/penguin-web/internal";
 import { InstallProgress } from "./install-bar";
 import { installPlan, installStepWords } from "./install-progress";
 import { InstallFailureNote, type InstallFailure, type ServerStep } from "./plugin-install-flow";
@@ -506,8 +507,28 @@ export function PluginCard(props: PluginCardProps) {
   const sharedId = useId();
   const plugin = row.library;
   const [ownDetailOpen, setOwnDetailOpen] = useState(false);
-  const detailOpen = props.detailOpen ?? ownDetailOpen;
+  const [closingDetail, setClosingDetail] = useState(false);
+  const detailCloseRef = useRef<DeferredActionController | null>(null);
+  const onDetailOpenChangeRef = useRef(props.onDetailOpenChange);
+  onDetailOpenChangeRef.current = props.onDetailOpenChange;
+  if (props.detailOpen !== true && closingDetail) setClosingDetail(false);
+  useEffect(() => {
+    if (props.detailOpen !== true) detailCloseRef.current?.cancel();
+  }, [props.detailOpen]);
+  useEffect(() => () => detailCloseRef.current?.cancel(), []);
+  const detailOpen = (props.detailOpen ?? ownDetailOpen) && !closingDetail;
   const setDetailOpen = (open: boolean) => {
+    if (!open && props.onDetailOpenChange !== undefined) {
+      setClosingDetail(true);
+      if (detailCloseRef.current === null) detailCloseRef.current = createDeferredAction();
+      detailCloseRef.current.schedule(() => {
+        onDetailOpenChangeRef.current?.(false);
+      });
+      if (props.detailOpen === undefined) setOwnDetailOpen(false);
+      return;
+    }
+    detailCloseRef.current?.cancel();
+    if (open && closingDetail) setClosingDetail(false);
     if (props.onDetailOpenChange !== undefined) props.onDetailOpenChange(open);
     if (props.detailOpen === undefined) setOwnDetailOpen(open);
   };
@@ -537,7 +558,10 @@ export function PluginCard(props: PluginCardProps) {
   const [alsoLibrary, setAlsoLibrary] = useState(false);
   /** The re-reads a library removal holds until the uninstall dialog closes. */
   const libraryReload = useRef<(() => void) | null>(null);
+  const prevPendingUninstallRef = useRef<string | null>(null);
   useEffect(() => {
+    if (pendingUninstall === null && prevPendingUninstallRef.current === null) return;
+    prevPendingUninstallRef.current = pendingUninstall;
     setKeptData(null);
     setDeleteData(false);
     setLibraryAllowed(false);
@@ -1089,55 +1113,61 @@ export function PluginCard(props: PluginCardProps) {
     return out;
   };
 
-  const cardActions = actions("card");
-  const heroActions = actions("hero");
-  const footerActions = actions("footer");
+  const surfaceNone = props.surface === "none";
+  const marketView = !surfaceNone && props.marketCard === true;
+
+  const cardActions = !surfaceNone && !marketView ? actions("card") : [];
   const selected = props.selected === true;
-  const tags = [
-    // The curation's pick, first: a plain tag, no colour of its own.
-    ...(selected ? [<PluginTag key="selected">{S.plugins.selected}</PluginTag>] : []),
-    ...pluginTags(row, {
-      categoryTitle: props.showCategory ? categoryTitle : undefined,
-      sharedTagId: `${sharedId}-tag`,
-    }),
-  ];
+  const tags =
+    !surfaceNone && !marketView
+      ? [
+          // The curation's pick, first: a plain tag, no colour of its own.
+          ...(selected ? [<PluginTag key="selected">{S.plugins.selected}</PluginTag>] : []),
+          ...pluginTags(row, {
+            categoryTitle: props.showCategory ? categoryTitle : undefined,
+            sharedTagId: `${sharedId}-tag`,
+          }),
+        ]
+      : [];
   const cover = props.layout === "cover";
   // What the build cannot run of a server module: the row card's note line. The cover card has
   // none, so there the status's hover sentence carries it after its own.
   const note = rowNote(row);
-  const meta = [
-    version !== undefined && (
-      <span key="version" className="font-mono">
-        v{version}
-      </span>
-    ),
-    props.pending === true ? (
-      <Skeleton key="status" className={`h-3 ${cover ? "w-4" : "w-16"}`} />
-    ) : cover ? (
-      // The cover card's facts share their line with its controls: the status is its glyph,
-      // its word and sentence on hover and for assistive technology.
-      <PluginStatusMark
-        key="status"
-        status={status}
-        hint={note === undefined ? hint : `${hint} ${note}`}
-        wordless
-      />
-    ) : (
-      <PluginStatusMark key="status" status={status} hint={hint} />
-    ),
-    usage !== null &&
-      (props.pending === true ? (
-        <Skeleton key="used-by" className={`h-3 ${cover ? "w-8" : "w-24"}`} />
-      ) : cover ? (
-        // Likewise the used-by count: the people glyph and the number, the sentence on hover.
-        <PluginUsedByMark key="used-by" count={usage.usedBy.length} />
-      ) : (
-        <span key="used-by" data-testid="plugin-used-by">
-          {S.plugins.usedByAgents(usage.usedBy.length)}
-        </span>
-      )),
-  ];
-  const quickStart = plugin === undefined ? null : libraryQuickStart(plugin);
+  const meta =
+    !surfaceNone && !marketView
+      ? [
+          version !== undefined && (
+            <span key="version" className="font-mono">
+              v{version}
+            </span>
+          ),
+          props.pending === true ? (
+            <Skeleton key="status" className={`h-3 ${cover ? "w-4" : "w-16"}`} />
+          ) : cover ? (
+            // The cover card's facts share their line with its controls: the status is its glyph,
+            // its word and sentence on hover and for assistive technology.
+            <PluginStatusMark
+              key="status"
+              status={status}
+              hint={note === undefined ? hint : `${hint} ${note}`}
+              wordless
+            />
+          ) : (
+            <PluginStatusMark key="status" status={status} hint={hint} />
+          ),
+          usage !== null &&
+            (props.pending === true ? (
+              <Skeleton key="used-by" className={`h-3 ${cover ? "w-8" : "w-24"}`} />
+            ) : cover ? (
+              // Likewise the used-by count: the people glyph and the number, the sentence on hover.
+              <PluginUsedByMark key="used-by" count={usage.usedBy.length} />
+            ) : (
+              <span key="used-by" data-testid="plugin-used-by">
+                {S.plugins.usedByAgents(usage.usedBy.length)}
+              </span>
+            )),
+        ]
+      : [];
   /**
    * Where the plugin stands, as a Badge beside its name (never as its install action's label):
    * incompatible in the warning tone; not on that machine, on N Agents, or on the server neutral.
@@ -1157,10 +1187,17 @@ export function PluginCard(props: PluginCardProps) {
             : serverInstalled
               ? { label: S.plugins.marketServerInstalled, tone: "secondary" }
               : null;
-  const publisher = rowDetails(row).author;
+  /**
+   * Whether the guide asks where to install: the plugin carries something for Agents, or nobody
+   * has read it yet — most market packages do, and skipping the question would leave a plugin
+   * with a workbench on the server and on no Agent, to be installed a second time.
+   */
+  const guideForAgents = agentContent || !contentsKnown;
+  const publisher = guideMounted ? rowDetails(row).author : undefined;
   /** What the guide's About page counts; unknown while a market package is not downloaded. */
-  const guideAdds: GuideAdds | null =
-    plugin !== undefined
+  const guideAdds: GuideAdds | null = !guideMounted
+    ? null
+    : plugin !== undefined
       ? {
           skills: plugin.skills.length,
           apps: plugin.workbenches?.length ?? 0,
@@ -1172,27 +1209,23 @@ export function PluginCard(props: PluginCardProps) {
       : contentsKnown && !preServerAgent
         ? { skills: 0, apps: 0, tools: 0, hooks: 0, module: row.module !== undefined }
         : null;
-  /**
-   * Whether the guide asks where to install: the plugin carries something for Agents, or nobody
-   * has read it yet — most market packages do, and skipping the question would leave a plugin
-   * with a workbench on the server and on no Agent, to be installed a second time.
-   */
-  const guideForAgents = agentContent || !contentsKnown;
   /** What the run's plan can know the package carries before it is downloaded. */
   const indexKeywords = row.module?.entry?.keywords ?? [];
-  const guideContents = {
-    modules:
-      plugin !== undefined
-        ? plugin.modules === true
-        : (row.module?.entry?.offline?.modules ??
-          (contentsKnown ? row.module !== undefined : null)),
-    workbench:
-      plugin !== undefined
-        ? (plugin.workbenches?.length ?? 0) > 0
-        : indexKeywords.includes("workbench") || indexKeywords.includes("workbenches")
-          ? true
-          : null,
-  };
+  const guideContents = !guideMounted
+    ? { modules: null, workbench: null }
+    : {
+        modules:
+          plugin !== undefined
+            ? plugin.modules === true
+            : (row.module?.entry?.offline?.modules ??
+              (contentsKnown ? row.module !== undefined : null)),
+        workbench:
+          plugin !== undefined
+            ? (plugin.workbenches?.length ?? 0) > 0
+            : indexKeywords.includes("workbench") || indexKeywords.includes("workbenches")
+              ? true
+              : null,
+      };
   /**
    * The location's 「新建空白 Agent」: the run creates it on this server, carrying the plugin, and
    * the page reads it into the list. Not for a plugin another machine installs, whose library
@@ -1200,7 +1233,7 @@ export function PluginCard(props: PluginCardProps) {
    */
   const blank = props.blankAgent;
   const newAgent =
-    blank != null && props.projectId !== null && props.remoteInstall !== true
+    guideMounted && blank != null && props.projectId !== null && props.remoteInstall !== true
       ? {
           name: title,
           create: async (): Promise<string> => {
@@ -1226,90 +1259,101 @@ export function PluginCard(props: PluginCardProps) {
         }
       : null;
   /** The guide's location: every Agent, whether it has the plugin, and why it may not. */
-  const guideTargets: GuideTarget[] = targets.map((t) => ({
-    key: t.key,
-    agentId: t.agent.agentId,
-    name: agentDisplayName(t.agent),
-    machine: t.machine?.label ?? null,
-    avatarSrc: avatarSrc(t.agent.agentId, t.machine?.machineId ?? null),
-    installed: usage?.usedBy.includes(t.key) ?? false,
-    held: heldRow(t, props.unknown, props.failed)?.reason ?? null,
-  }));
-  /** The detail's 「已安装到」 rows: the Agents that carry the plugin. */
-  const installedOnRows =
-    plugin === undefined
-      ? []
-      : targets
-          .filter((t) => usage?.usedBy.includes(t.key) === true)
-          .map((t) => ({
-            key: t.key,
-            agentId: t.agent.agentId,
-            name: agentDisplayName(t.agent),
-            machine: t.machine?.label ?? null,
-            avatarSrc: avatarSrc(t.agent.agentId, t.machine?.machineId ?? null),
-            outdated: behind.includes(t.key),
-            mcp: pluginMcpState(plugin, installed.get(t.key)),
-            held: heldRow(t, props.unknown, props.failed)?.reason ?? null,
-          }));
+  const guideTargets: GuideTarget[] = guideMounted
+    ? targets.map((t) => ({
+        key: t.key,
+        agentId: t.agent.agentId,
+        name: agentDisplayName(t.agent),
+        machine: t.machine?.label ?? null,
+        avatarSrc: avatarSrc(t.agent.agentId, t.machine?.machineId ?? null),
+        installed: usage?.usedBy.includes(t.key) ?? false,
+        held: heldRow(t, props.unknown, props.failed)?.reason ?? null,
+      }))
+    : [];
+  const sharedHintNode =
+    row.module?.shared === true ? (
+      <span id={`${sharedId}-hint`} className="sr-only">
+        {S.plugins.sharedHint}
+      </span>
+    ) : null;
+  // Keep every DialogPresence mounted from the card's first render so every dialog plays its
+  // enter transition on its very first open (DialogPresence renders null while idle, and all
+  // expensive detail/guide values stay computed lazily inside the render callbacks).
   const dialogs = (
     <>
-      {row.module?.shared === true && (
-        <span id={`${sharedId}-hint`} className="sr-only">
-          {S.plugins.sharedHint}
-        </span>
-      )}
+      {sharedHintNode}
 
       <DialogPresence when={detailOpen}>
-        {(_, presence) => (
-          <PluginDetailModal
-            {...presence}
-            machineId={row.origin?.machineId}
-            row={row}
-            head={{
-              // Said once: the badge beside the name, when it is the status's own word.
-              status:
-                stateBadge?.label === S.plugins.status[status] ? null : (
-                  <PluginStatusMark status={status} hint={hint} />
-                ),
-              // The count of Agents is the facts line's "used by"; the other states sit by the name.
-              ...(stateBadge !== null &&
-              stateBadge.label !== S.plugins.marketAgentInstalls(installCount)
-                ? { badge: <StateBadge {...stateBadge} /> }
-                : {}),
-              categoryTitle,
-              usedBy: usage === null ? null : usage.usedBy.length,
-            }}
-            art={props.art ?? null}
-            selected={selected}
-            {...(heroActions.length > 0 ? { actions: <>{heroActions}</> } : {})}
-            quickStart={
-              plugin === undefined || quickStart === null
-                ? null
-                : {
-                    item: quickStart,
-                    onStart: () => props.onQuickStart(plugin),
-                    disabled: !props.canQuickStart,
-                  }
-            }
-            openWorkbench={openWorkbench}
-            {...(plugin !== undefined && agentInstallable(plugin)
-              ? {
-                  afterAbout: (
-                    <InstalledOnSection
-                      rows={installedOnRows}
-                      isOwner={props.isOwner}
-                      {...(!props.blocked ? { onInstall: () => setInstallOpen(true) } : {})}
-                      onUpdate={(key) => setPendingUpdate([key])}
-                      onSetUp={(key) => setSetUpAgent(key)}
-                      onUninstall={(key) => setPendingUninstall(key)}
-                    />
+        {(_, presence) => {
+          const heroActions = actions("hero");
+          const footerActions = actions("footer");
+          const quickStart = plugin !== undefined ? libraryQuickStart(plugin) : null;
+          const installedOnRows =
+            plugin === undefined
+              ? []
+              : targets
+                  .filter((t) => usage?.usedBy.includes(t.key) === true)
+                  .map((t) => ({
+                    key: t.key,
+                    agentId: t.agent.agentId,
+                    name: agentDisplayName(t.agent),
+                    machine: t.machine?.label ?? null,
+                    avatarSrc: avatarSrc(t.agent.agentId, t.machine?.machineId ?? null),
+                    outdated: behind.includes(t.key),
+                    mcp: pluginMcpState(plugin, installed.get(t.key)),
+                    held: heldRow(t, props.unknown, props.failed)?.reason ?? null,
+                  }));
+          return (
+            <PluginDetailModal
+              {...presence}
+              machineId={row.origin?.machineId}
+              row={row}
+              head={{
+                // Said once: the badge beside the name, when it is the status's own word.
+                status:
+                  stateBadge?.label === S.plugins.status[status] ? null : (
+                    <PluginStatusMark status={status} hint={hint} />
                   ),
-                }
-              : {})}
-            footer={footerActions.length > 0 ? <>{footerActions}</> : null}
-            onClose={() => setDetailOpen(false)}
-          />
-        )}
+                // The count of Agents is the facts line's "used by"; the other states sit by the name.
+                ...(stateBadge !== null &&
+                stateBadge.label !== S.plugins.marketAgentInstalls(installCount)
+                  ? { badge: <StateBadge {...stateBadge} /> }
+                  : {}),
+                categoryTitle,
+                usedBy: usage === null ? null : usage.usedBy.length,
+              }}
+              art={props.art ?? null}
+              selected={selected}
+              {...(heroActions.length > 0 ? { actions: <>{heroActions}</> } : {})}
+              quickStart={
+                plugin === undefined || quickStart === null
+                  ? null
+                  : {
+                      item: quickStart,
+                      onStart: () => props.onQuickStart(plugin),
+                      disabled: !props.canQuickStart,
+                    }
+              }
+              openWorkbench={openWorkbench}
+              {...(plugin !== undefined && agentInstallable(plugin)
+                ? {
+                    afterAbout: (
+                      <InstalledOnSection
+                        rows={installedOnRows}
+                        isOwner={props.isOwner}
+                        {...(!props.blocked ? { onInstall: () => setInstallOpen(true) } : {})}
+                        onUpdate={(key) => setPendingUpdate([key])}
+                        onSetUp={(key) => setSetUpAgent(key)}
+                        onUninstall={(key) => setPendingUninstall(key)}
+                      />
+                    ),
+                  }
+                : {})}
+              footer={footerActions.length > 0 ? <>{footerActions}</> : null}
+              onClose={() => setDetailOpen(false)}
+            />
+          );
+        }}
       </DialogPresence>
       {guideMounted && (
         <InstallGuide
@@ -1626,8 +1670,8 @@ export function PluginCard(props: PluginCardProps) {
           {...(metaWords.length > 0 ? { meta: metaWords.join(" · ") } : {})}
           {...(note !== undefined ? { metaHint: note } : {})}
           detailsLabel={title}
-          cover={<PluginCover row={row} art={props.art ?? null} />}
-          icon={<PluginTile row={row} art={props.art ?? null} />}
+          cover={cover ? <PluginCover row={row} art={props.art ?? null} /> : null}
+          icon={cover ? null : <PluginTile row={row} art={props.art ?? null} />}
           onOpen={() => setDetailOpen(true)}
           action={
             state.kind === "pending" && !batch

@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { hasNativeRO } from "../lib/env"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { cva, type VariantProps } from "class-variance-authority"
 import { panelFadeThrough, useLeavePlace } from "../lib/presence"
@@ -67,10 +68,26 @@ function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
       list.scrollTo({ left: list.scrollLeft + delta, behavior: glide && !reduced ? "smooth" : "instant" })
     }
-    reveal(false)
-    const observer = new MutationObserver(() => reveal(true))
+    let raf = 0
+    const nativeRO = hasNativeRO()
+    const scheduleReveal = (glide: boolean) => {
+      if (!nativeRO) {
+        reveal(glide)
+        return
+      }
+      if (raf) cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        if (list.isConnected) reveal(glide)
+      })
+    }
+    scheduleReveal(false)
+    const observer = new MutationObserver(() => scheduleReveal(true))
     observer.observe(list, { attributes: true, attributeFilter: ["aria-selected"], subtree: true })
-    return () => observer.disconnect()
+    return () => {
+      if (raf) cancelAnimationFrame(raf)
+      observer.disconnect()
+    }
   }, [ref])
 }
 

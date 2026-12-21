@@ -54,7 +54,7 @@
  * one, that button moves to the header. The system apps show even when the server's list cannot
  * be read, since the App Center is the way to their pages.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
@@ -470,21 +470,23 @@ export function AppCenterPage() {
   };
   /** Opens an app in its window, or a system app that has none as its page. */
   const launch = (app: GridApp) => {
-    record(app.id);
     const isWindow = opensInWindow(app);
-    if (
-      workspace?.openFromAppCenter({
-        id: "app:" + app.id,
-        kind: isWindow ? "window" : "system",
-        title: titleOf(app.shortcut),
-        path: isWindow ? appWindowPath(app.id) : app.shortcut.path,
-      })
-    ) {
+    const opened = workspace?.openFromAppCenter({
+      id: "app:" + app.id,
+      kind: isWindow ? "window" : "system",
+      title: titleOf(app.shortcut),
+      path: isWindow ? appWindowPath(app.id) : app.shortcut.path,
+    });
+    if (opened) {
       if (isWindow && projectId) launchApp({ key: app.id, projectId, shortcut: app.shortcut });
-      return;
+    } else if (isWindow) {
+      openWindow(app);
+    } else {
+      void navigate(app.shortcut.path);
     }
-    if (isWindow) openWindow(app);
-    else void navigate(app.shortcut.path);
+    startTransition(() => {
+      record(app.id);
+    });
   };
 
   const actions: GridActions | null =
@@ -565,7 +567,7 @@ export function AppCenterPage() {
       mark={from === false ? null : markOf(drag.pending, app.id)}
       lifted={drag.dragged?.id === app.id}
       running={runningIds.has(app.id)}
-      menuItems={actions && <AppMenu app={app} actions={actions} arrangeable={from !== false} />}
+      renderMenu={() => actions && <AppMenu app={app} actions={actions} arrangeable={from !== false} />}
       onOpen={() => launch(app)}
       note={noteOf(app)}
     />
@@ -809,9 +811,11 @@ export function AppCenterPage() {
                             mark={markOf(drag.pending, item.id)}
                             lifted={drag.dragged?.id === item.id}
                             running={item.apps.filter((app) => runningIds.has(app.id)).length}
-                            menuItems={actions && <FolderMenu folder={item} actions={actions} />}
+                            renderMenu={() =>
+                              actions && <FolderMenu folder={item} actions={actions} />
+                            }
                             notes={item.apps.flatMap((app) => noteOf(app) ?? [])}
-                            panel={
+                            renderPanel={() => (
                               <FolderPanel
                                 folder={item}
                                 draggingOut={drag.dragged?.from === item.id}
@@ -819,7 +823,7 @@ export function AppCenterPage() {
                               >
                                 {item.apps.map((app) => appTile(app, item.id))}
                               </FolderPanel>
-                            }
+                            )}
                           />
                         ),
                       )}

@@ -57,7 +57,7 @@ function readFadeSnapshot(el: HTMLElement, axis: FadeAxis): FadeSnapshot {
 function writeFadeSnapshot(snap: FadeSnapshot) {
   let state = fadeStates.get(snap.el)
   if (!state) {
-    state = {}
+    state = { t: "0", b: "0", s: "0", e: "0" }
     fadeStates.set(snap.el, state)
   }
   const style = snap.el.style

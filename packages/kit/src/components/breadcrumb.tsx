@@ -1,5 +1,7 @@
 import { ChevronRightIcon, MoreHorizontalIcon } from "lucide-react"
 import * as React from "react"
+import { flushSync } from "react-dom"
+import { getStyleEpoch, hasNativeRO } from "../lib/env"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { textOf } from "../lib/text"
@@ -173,10 +175,18 @@ function BreadcrumbTrail({
     const root = nav.current
     const list = measure.current
     if (!root || !list) return
+    let cachedGap: number | null = null
+    let cachedEpoch = -1
     const update = () => {
       const available = root.clientWidth
+      if (available <= 0) return
       const width = (el: Element | null) => (el ? el.getBoundingClientRect().width : 0)
-      const gap = parseFloat(getComputedStyle(list).columnGap) || 0
+      const epoch = getStyleEpoch()
+      if (cachedGap === null || cachedEpoch !== epoch) {
+        cachedGap = parseFloat(getComputedStyle(list).columnGap) || 0
+        cachedEpoch = epoch
+      }
+      const gap = cachedGap
       const sep = width(list.querySelector("[data-measure=separator]"))
       const ellipsis = width(list.querySelector("[data-measure=ellipsis]"))
       const widths = [...list.querySelectorAll("[data-measure=item]")].map(width)
@@ -197,8 +207,15 @@ function BreadcrumbTrail({
       }
       setFold((prev) => (prev.start === next.start && prev.count === next.count ? prev : next))
     }
-    update()
-    const observer = new ResizeObserver(update)
+    if (!hasNativeRO()) update()
+    if (typeof ResizeObserver === "undefined") return
+    let first = true
+    // The first fold lands before the first paint, so a long trail never paints unfolded.
+    const observer = new ResizeObserver(() => {
+      if (first) flushSync(update)
+      else update()
+      first = false
+    })
     observer.observe(root)
     observer.observe(list)
     return () => observer.disconnect()

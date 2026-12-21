@@ -116,14 +116,22 @@ export function FileTree<Row extends FileTreeRow>({
 
   useEffect(() => {
     if (scrollTo === null) return;
-    const tree = treeRef.current;
-    if (scrollTo.path === "") {
-      tree?.closest<HTMLElement>("[data-tree-scroll]")?.scrollTo({ top: 0 });
+    const run = () => {
+      const tree = treeRef.current;
+      if (scrollTo.path === "") {
+        tree?.closest<HTMLElement>("[data-tree-scroll]")?.scrollTo({ top: 0 });
+        return;
+      }
+      tree
+        ?.querySelector<HTMLElement>(`[data-tree-path="${CSS.escape(scrollTo.path)}"]`)
+        ?.scrollIntoView({ block: "nearest" });
+    };
+    if (typeof requestAnimationFrame !== "function") {
+      run();
       return;
     }
-    tree
-      ?.querySelector<HTMLElement>(`[data-tree-path="${CSS.escape(scrollTo.path)}"]`)
-      ?.scrollIntoView({ block: "nearest" });
+    const frame = requestAnimationFrame(run);
+    return () => cancelAnimationFrame(frame);
   }, [scrollTo]);
 
   if (rows.length === 0) return <>{children}</>;

@@ -160,6 +160,12 @@ export interface StreamOptions {
    * the header; on any other it changes nothing.
    */
   flow?: boolean;
+  /**
+   * Resume a stream from this event id on its very first issue (`last-event-id` header): the
+   * server replays buffered events after it or emits `resync_required` if the id fell off the
+   * buffer. Used when re-subscribing a parked session controller so missed events are never lost.
+   */
+  lastEventId?: string | null;
 }
 
 type State = "closed" | "connecting" | "open" | "unavailable";
@@ -624,7 +630,7 @@ export class ApiSocket {
       handlers,
       id: null,
       openDeadline: null,
-      lastEventId: null,
+      lastEventId: options.lastEventId ?? null,
       retry: null,
       failures: 0,
       closed: false,

@@ -55,7 +55,13 @@ export function useRecentApps(
       } catch {
         // Storage refused: the row still follows in this page.
       }
-      setHeld({ key, list: next });
+      setHeld((prev) =>
+        prev.key === key &&
+        prev.list.length === next.length &&
+        prev.list.every((item, i) => item === next[i])
+          ? prev
+          : { key, list: next },
+      );
     },
     [key],
   );

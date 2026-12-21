@@ -11,7 +11,7 @@
  * has gets its page then. A machine never holds back this server's pages; one that fails or does
  * not answer adds nothing, and one that leaves the Project takes its pages with it.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PluginConfigEntry, PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
 
@@ -31,11 +31,15 @@ export function usePluginPagesIndex(
 ): PluginPagesIndex | null {
   const [local, setLocal] = useState<Omit<PluginPagesIndex, "machines"> | null>(null);
   const [answers, setAnswers] = useState<ReadonlyMap<string, PluginConfigEntry[]>>(new Map());
+  const localSnapRef = useRef<{ isAdmin: boolean; sig: string } | null>(null);
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    setLocal((prev) => (prev === null ? prev : null));
-    setAnswers((prev) => (prev.size === 0 ? prev : new Map()));
+    if (localSnapRef.current !== null && localSnapRef.current.isAdmin !== isAdmin) {
+      localSnapRef.current = null;
+      setLocal((prev) => (prev === null ? prev : null));
+      setAnswers((prev) => (prev.size === 0 ? prev : new Map()));
+    }
     const library = api.getPluginLibrary(null).then(
       (r) => r.groups.flatMap((g) => g.plugins),
       () => [],
@@ -47,7 +51,11 @@ export function usePluginPagesIndex(
         )
       : Promise.resolve([]);
     void Promise.all([library, entries]).then(([lib, ents]) => {
-      if (!cancelled) setLocal({ library: lib, entries: ents });
+      if (cancelled) return;
+      const sig = JSON.stringify([lib, ents]);
+      if (localSnapRef.current?.isAdmin === isAdmin && localSnapRef.current.sig === sig) return;
+      localSnapRef.current = { isAdmin, sig };
+      setLocal({ library: lib, entries: ents });
     });
     return () => {
       cancelled = true;
@@ -76,10 +84,13 @@ export function usePluginPagesIndex(
     };
   }, [open, isAdmin, localKnown, machinesKey]);
 
-  if (local === null) return null;
-  const machines = machineIds.flatMap((machine) => {
-    const entries = answers.get(machine);
-    return entries === undefined ? [] : [{ machine, entries }];
-  });
-  return { ...local, machines };
+  return useMemo(() => {
+    if (local === null) return null;
+    const ids = machinesKey === "" ? NO_MACHINES : machinesKey.split("\0");
+    const machines = ids.flatMap((machine) => {
+      const entries = answers.get(machine);
+      return entries === undefined ? [] : [{ machine, entries }];
+    });
+    return { ...local, machines };
+  }, [local, machinesKey, answers]);
 }

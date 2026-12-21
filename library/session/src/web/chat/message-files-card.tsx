@@ -24,6 +24,11 @@ import {
 } from "@prismshadow/penguin-kit";
 import { FileIcon, FilesIcon } from "lucide-react";
 import { S, isFilePathLike, toWorkspaceRelative } from "@prismshadow/penguin-web/internal";
+import {
+  readRowDisclosure,
+  useSessionUiContext,
+  writeRowDisclosure,
+} from "./session-ui-state";
 
 /** Extracts file paths from inline code in raw Markdown (deduplicated, preserving order of appearance). */
 export function extractFilePaths(markdown: string): string[] {
@@ -43,6 +48,7 @@ export function MessageFilesCard({
   workspace,
   statFiles,
   onOpenFile,
+  persistKey,
 }: {
   /** Raw Markdown from the assistant scope being summarized (a root Task or one nested message). */
   text: string;
@@ -51,7 +57,11 @@ export function MessageFilesCard({
   /** Batched existence check (provided by chat-page, with a session-level cache): returns the set of relative paths confirmed to exist. */
   statFiles: (paths: string[]) => Promise<ReadonlySet<string>>;
   onOpenFile: (path: string) => void;
+  persistKey?: string;
 }) {
+  const uiCtx = useSessionUiContext();
+  const [initialExpanded] = useState(() => readRowDisclosure(uiCtx, persistKey) ?? false);
+  const [expanded, setExpanded] = useState(initialExpanded);
   // Candidates: lexical extraction -> normalize to Workspace-relative paths (discard ones that
   // can't be normalized) -> deduplicate keyed by the normalized result (used for both display and onOpenFile).
   const candidates = useMemo(() => {
@@ -93,7 +103,17 @@ export function MessageFilesCard({
         <FilesIcon />
         <ChangesTitle>{S.chat.filesInMessage(paths.length)}</ChangesTitle>
       </ChangesHeader>
-      <ChangesList foldAt={3}>
+      <ChangesList
+        foldAt={3}
+        defaultOpen={initialExpanded}
+        onClickCapture={(e) => {
+          if ((e.target as Element | null)?.closest('[data-slot="changes-toggle"]')) {
+            const next = !expanded;
+            setExpanded(next);
+            writeRowDisclosure(uiCtx, persistKey, next);
+          }
+        }}
+      >
         {paths.map((path) => (
           <ChangesItem
             key={path}

@@ -25,7 +25,7 @@ function watchTokens(): void {
   const clear = () => tokenCache.clear();
   new MutationObserver(clear).observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ["data-theme", "class", "style"],
+    attributeFilter: ["data-theme", "data-motion", "class", "style"],
   });
   new MutationObserver((records) => {
     for (const r of records) {
@@ -73,6 +73,17 @@ function reduced(el: Element): boolean {
   );
 }
 
+const activeFades = new WeakMap<HTMLElement, Animation>();
+
+/** Pre-populates the spring token cache outside a commit so page swaps never force style recalc. */
+export function warmSwapTokens(): void {
+  if (typeof document === "undefined") return;
+  readToken(document.documentElement, "--duration-spring-effects-default");
+  readToken(document.documentElement, "--ease-spring-effects-default");
+  readToken(document.documentElement, "--duration-spring-effects-fast");
+  readToken(document.documentElement, "--ease-spring-effects-fast");
+}
+
 /** Fades `el` in from transparent on a kit effects spring; effects.fast under reduced motion. */
 export function fadeIn(el: HTMLElement, spring: Spring = "effects-default"): Animation | undefined {
   if (typeof el.animate !== "function") return undefined;
@@ -80,7 +91,14 @@ export function fadeIn(el: HTMLElement, spring: Spring = "effects-default"): Ani
   const duration = toMs(readToken(el, `--duration-spring-${name}`));
   if (!duration) return undefined;
   const easing = readToken(el, `--ease-spring-${name}`) || "ease-out";
-  return el.animate({ opacity: ["0", el.style.opacity || "1"] }, { duration, easing });
+  const anim = el.animate({ opacity: ["0", el.style.opacity || "1"] }, { duration, easing });
+  activeFades.set(el, anim);
+  const clear = () => {
+    if (activeFades.get(el) === anim) activeFades.delete(el);
+  };
+  anim.addEventListener("finish", clear);
+  anim.addEventListener("cancel", clear);
+  return anim;
 }
 
 /** The kit spring `family-speed` as Web Animations timing, from the CSS tokens. */
@@ -124,10 +142,7 @@ export function fadeOut(el: HTMLElement): Animation | undefined {
   const duration = toMs(readToken(el, "--duration-spring-effects-fast"));
   if (!duration) return undefined;
   const easing = readToken(el, "--ease-spring-effects-fast") || "ease-out";
-  return el.animate(
-    { opacity: [el.style.opacity || "1", "0"] },
-    { duration, easing, fill: "forwards" },
-  );
+  return el.animate({ opacity: "0" }, { duration, easing, fill: "forwards" });
 }
 
 /** Fades the boxes' new contents in whenever `key` changes (never on the first render). */
@@ -157,18 +172,28 @@ export function useSwapFade(
 export function observeFillFade(el: HTMLElement): () => void {
   if (typeof MutationObserver === "undefined") return () => {};
   let filled = el.childElementCount > 0;
+  let armed = typeof requestAnimationFrame !== "function";
+  let armFrame = 0;
+  if (!armed) {
+    armFrame = requestAnimationFrame(() => {
+      armFrame = 0;
+      armed = true;
+      filled = el.childElementCount > 0;
+    });
+  }
   const observer = new MutationObserver(() => {
     const now = el.childElementCount > 0;
-    if (now && !filled) {
-      const fading =
-        typeof el.getAnimations === "function" &&
-        el.getAnimations().some((a) => a.playState === "running");
+    if (armed && now && !filled) {
+      const fading = activeFades.get(el)?.playState === "running";
       if (!fading) fadeIn(el);
     }
     filled = now;
   });
   observer.observe(el, { childList: true });
-  return () => observer.disconnect();
+  return () => {
+    if (armFrame) cancelAnimationFrame(armFrame);
+    observer.disconnect();
+  };
 }
 
 /**

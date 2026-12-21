@@ -9,6 +9,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 
 import { deleteWorkspaceGroup, isOutdatedMachine } from "./delete-workspace";
+import { releaseSessionCache } from "../lib/session-cache-release";
 import {
   registerWorkspace,
   saveWorkspaceRegistry,
@@ -117,6 +118,11 @@ export function useMainSidebarApplyRegistryChange(
         archive: (group, machineId) =>
           api.archiveWorkspaceSessions(projectId, group, machineId).then((r) => r.done),
         leaveIfOpenIn: (key) => {
+          for (const s of sessions) {
+            if (workspaceGroupKey(s.workspace, machineForSession(s.sessionId)) === key) {
+              releaseSessionCache(s.sessionId);
+            }
+          }
           const open = sessions.find((s) => s.sessionId === activeSessionId);
           if (
             open &&

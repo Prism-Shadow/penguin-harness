@@ -62,6 +62,7 @@ import type {
   WheelEvent as ReactWheelEvent,
 } from "react";
 import type { Components } from "react-markdown";
+import { hasNativeRAF } from "../../../lib/native-env";
 import { ICON_SIZE } from "../../../icon-scale";
 import { useUiStrings } from "../../../strings";
 import { filesActionClass } from "../../files/files-frame/files-frame";
@@ -239,6 +240,10 @@ export function useMarkdownReader({
       setActive(pinnedRef.current);
       return;
     }
+    if (outlineRef.current.elements.length === 0) {
+      setActive(-1);
+      return;
+    }
     const tops = outlineRef.current.elements.map((el) => offsetIn(box, el));
     setActive(
       activeEntry(tops, {
@@ -253,8 +258,16 @@ export function useMarkdownReader({
     frameRef.current = requestAnimationFrame(updateActive);
   };
   // A new outline, or a new width (which reflows the text), moves the headings.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(updateActive, [outline, width]);
+  // On native browsers, defer the initial getBoundingClientRect scan to rAF so mounting a
+  // markdown document does not force a synchronous layout pass before first paint.
+  useEffect(() => {
+    if (hasNativeRAF()) {
+      scheduleActive();
+    } else {
+      updateActive();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [outline, width]);
   useEffect(() => () => cancelAnimationFrame(frameRef.current), []);
 
   /** Releases a chosen row: the reader is being scrolled by hand. */

@@ -33,6 +33,7 @@ function DraftsGroup({ scope }: { scope: MainSidebarState }) {
   const mounted = useFadePresence(ref, shownDrafts.length > 0);
   const drafts = shownDrafts.length > 0 ? shownDrafts : lastDrafts;
   if (!mounted || drafts.length === 0) return null;
+  const draftSet = drafts.map((entry) => entry.id).join("\0");
   return (
     <GroupBlock
       ref={ref}
@@ -48,6 +49,7 @@ function DraftsGroup({ scope }: { scope: MainSidebarState }) {
             {drafts.map((entry) => (
               <DraftRow
                 key={entry.id}
+                layoutDependency={draftSet}
                 entry={entry}
                 active={entry.id === activeSessionId}
                 onOpen={() => go(`/chat/${entry.id}`)}

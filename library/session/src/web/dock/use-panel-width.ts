@@ -68,6 +68,43 @@ export function rightDockCrowdsChat(hostWidth: number): boolean {
 }
 
 /**
+ * Computes the first-frame content width (px) of a docked panel body using the exact same
+ * `dockWidthFor(panelWidth(), hostWidth)` logic that `DockPanel` and `DockPanelArea` apply.
+ *
+ * Covers right dock, bottom dock (full host width or beside an open right dock), fullscreen
+ * dock, and the live shared panel-width store (`panelWidth()`). Returns 0 when the host area
+ * has not yet been measured or when opening a right dock will step the sidebar down to its
+ * rail (`rightDockCrowdsChat`), letting `ResizeObserver` + `flushSync` measure post-layout.
+ */
+export function dockBodyWidthFor(input: {
+  position: "right" | "bottom";
+  merged: boolean;
+  fullscreen: boolean;
+  hostWidth: number | null;
+  preferredWidth?: number;
+  rightDockVisible?: boolean;
+  crowdsChat?: boolean;
+}): number {
+  const { position, merged, fullscreen, hostWidth } = input;
+  if (hostWidth === null || hostWidth <= 0) return 0;
+  const preferred = input.preferredWidth ?? panelWidth();
+  const rightWidth = dockWidthFor(preferred, hostWidth);
+  if (position === "right") {
+    if (fullscreen) return hostWidth;
+    const crowds = input.crowdsChat ?? rightDockCrowdsChat(hostWidth);
+    if (crowds) return 0;
+    return rightWidth;
+  }
+  // Bottom dock (including narrow merged dock) fills `[data-dock-bottom-area]`, which spans the
+  // full host unless an unmerged right dock sits beside it.
+  const rightVisible = input.rightDockVisible ?? isDockVisible("right");
+  if (!merged && rightVisible) {
+    return Math.max(0, hostWidth - rightWidth);
+  }
+  return hostWidth;
+}
+
+/**
  * Default width ≈ 40% of the window, clamped within the min/max bounds. Deliberately wider than
  * the old ~1/3: one panel now serves both the file tree and the subagent transcript, and the
  * transcript is the demanding tenant — a third of the window renders it as a narrow column of
