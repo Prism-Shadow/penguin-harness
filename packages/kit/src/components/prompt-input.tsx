@@ -4,7 +4,8 @@ import * as React from "react"
 import { ArrowUpIcon, CheckIcon, FileTextIcon, Loader2Icon, MicIcon, PaperclipIcon, PlusIcon, SquareIcon, XIcon } from "lucide-react"
 import { useScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
-import { holdClip, laneTiming, usePresence } from "../lib/presence"
+import { getReducedMotionQuery } from "../lib/env"
+import { holdClip, laneTiming, prefersReducedMotion, usePresence } from "../lib/presence"
 import { cn } from "../lib/utils"
 
 import {
@@ -69,9 +70,9 @@ const PromptInputSurfaceContext = React.createContext<React.RefObject<HTMLDivEle
 const PromptInputStackContext = React.createContext<{ collapsed: boolean; animate: boolean } | null>(null)
 
 /*
- * The collapse is a layout change (DESIGN.md §Motion): the card's height runs from where it is
- * drawn to its new height, and the text body, laid out at its destination from the first frame
- * (nothing rewraps), is carried there from where it was drawn by `translate`. The card stands on
+ * The collapse is a layout change, so it moves rather than jumps: the card's height runs from
+ * where it is drawn to its new height, and the text body, laid out at its destination from the
+ * first frame (nothing rewraps), is carried there from where it was drawn by `translate`. The card stands on
  * its bottom edge, so the toolbar row, the "+" and send stay put. Opening takes the theme pack's
  * layout lane (spatial.default in the stock theme), folding its exit lane (spatial.fast). Measured
  * as drawn, so turning back mid-flight retargets from the current frame. The first render, a
@@ -91,7 +92,7 @@ function useCollapseMotion(
     const form = formRef.current!
     const box = group.current!
     const text = textRef.current
-    const moves = painted.current && animate && text && box.getClientRects().length > 0 && !matchMedia("(prefers-reduced-motion: reduce)").matches
+    const moves = painted.current && animate && text && box.getClientRects().length > 0 && !prefersReducedMotion(form)
     painted.current = true
     if (form.hasAttribute("data-collapsed") === collapsed) return
     // The first line's origin inside its insets, from the card's bottom-left corner.
@@ -371,6 +372,7 @@ function PromptInput({
   )
 }
 
+/** Where the message goes over a raised card; `collapsed` rests it as one low bar. */
 function PromptInputStack({
   collapsed = false,
   animate = true,
@@ -392,12 +394,14 @@ function PromptInputStack({
   )
 }
 
+/** The line over the card: plain spans are facts, controls float as capsules; folds while collapsed. */
 function PromptInputPills({ className, ref, children, ...props }: React.ComponentProps<"div">) {
   const stack = React.useContext(PromptInputStackContext)
   const presenceRef = React.useRef<HTMLDivElement>(null)
   const mounted = usePresence(presenceRef, !stack?.collapsed, {
     height: true,
-    instant: stack?.animate === false,
+    // A restored state, and reduced motion, change at once: the line folds with the card.
+    instant: stack?.animate === false || !!getReducedMotionQuery()?.matches,
   })
   const fadeRef = useScrollFade<HTMLDivElement>("x")
   const composedRef = useComposedRefs(ref, fadeRef)
@@ -419,6 +423,7 @@ function PromptInputPills({ className, ref, children, ...props }: React.Componen
   )
 }
 
+/** Toolbar controls that fold away while collapsed. */
 function PromptInputExtras({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div

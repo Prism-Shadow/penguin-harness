@@ -3514,13 +3514,13 @@
   }
 
   /* MARK: Prompt Input Stack
-     The floating composer (DESIGN.md §Elevation, the composer's pills and card): no plane under
-     it. The card is the raised one; its corner is the half-height of the collapsed bar, so the bar
-     is a stadium and the card that grows out of it keeps the same corners (concentric with the
-     32px toolbar pills, 1.5 units in). A pack with a smaller radius scales it down, a square pack
-     squares it. */
+     The floating composer: a quiet line of where the message goes over the raised card, with no
+     plane under them. The card's corner is half the collapsed bar (11 units and its 1px edges),
+     so the bar is a stadium and the card that grows out of it keeps the same corners, concentric
+     with the 32px toolbar pills 1.5 units in. A pack with a smaller radius scales it down, a
+     square pack squares it. */
   .pk-prompt-input-stack {
-    --prompt-input-stack-radius: min(calc(var(--spacing) * 5.5), calc(var(--radius) * 2.2));
+    --prompt-input-stack-radius: min(calc(var(--spacing) * 5.5 + 1px), calc(var(--radius) * 2.3));
   }
 
   .pk-prompt-input-stack .pk-prompt-input > .pk-prompt-input-group {
@@ -3537,9 +3537,9 @@
     @apply px-1.5 pt-1 pb-1.5;
   }
 
-  /* The pills' row and the gap under it fold together, so the card never jumps. The row scrolls
+  /* The row and the gap under it fold together, so the card never jumps. The row scrolls
      sideways, which clips both axes: it is padded by a capsule's shadow and focus ring (1 unit)
-     and pulled back by as much at the sides, so nothing is cut and the pills line up with the
+     and pulled back by as much at the sides, so nothing is cut and the row lines up with the
      card's edge. */
   .pk-prompt-input-pills-frame {
     @apply pb-1;
@@ -3549,22 +3549,30 @@
     @apply -mx-1 gap-1.5 p-1 scroll-px-1;
   }
 
-  /* A floating capsule, any control or plain span (a read-only fact) in the row: the card fill,
-     Fluent shadow-2 (a pill's level), the 1px edge every elevated surface keeps and the
-     transparent border for forced colours. Muted ink, 32px, the
-     conversation chips' 0 12px. One that opens something takes the muted fill while hovered or
-     open (opaque, so the capsule stays solid on the page). */
-  .pk-prompt-input-pills > :is(span, .pk-button, .pk-toggle) {
-    @apply h-8 min-h-8 shrink-0 gap-1.5 rounded-full border border-transparent bg-card bg-clip-border px-3 text-sm font-normal text-muted-foreground shadow-2 ring-1 ring-edge-soft [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:shrink-0;
+  /* A plain span is a read-only fact (where a conversation runs, fixed once it started): muted
+     text with its mark, no surface, so it never reads as something to press. */
+  .pk-prompt-input-pills > span {
+    @apply inline-flex h-8 shrink-0 items-center gap-1.5 px-1 text-sm text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0;
   }
 
+  /* What the row lets you press floats as a capsule: the card fill, Fluent shadow-2 (a pill's
+     level), the 1px edge every elevated surface keeps and the transparent border for forced
+     colours; muted ink, 32px, the conversation chips' 0 12px. Hovered or open it takes the opaque
+     muted fill, so the capsule stays solid on the page. */
   .pk-prompt-input-pills > :is(.pk-button, .pk-toggle) {
-    @apply hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground dark:hover:bg-muted;
+    @apply h-8 min-h-8 shrink-0 gap-1.5 rounded-full border border-transparent bg-card bg-clip-border px-3 text-sm font-normal text-muted-foreground shadow-2 ring-1 ring-edge-soft [&_svg:not([class*='size-'])]:size-3.5 hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground;
   }
 
-  /* A capsule holding a mark alone (the Files toggle, a gauge with its share hidden) is round. */
+  /* A capsule showing a mark alone is round: one with no words, or one whose words a narrow row
+     (the `tray` container) hides. */
   .pk-prompt-input-pills > :is(.pk-button, .pk-toggle):not(:has(> :not(svg, .sr-only, [aria-hidden=true]))) {
     @apply w-8 px-0;
+  }
+
+  @container tray (width < 26rem) {
+    .pk-prompt-input-pills > :is(.pk-button, .pk-toggle):not(:has(> :not(svg, .sr-only, [aria-hidden=true], [class*="tray:hidden"]))) {
+      @apply w-8 px-0;
+    }
   }
 
   /* The context gauge closes the row, at its far end. */
