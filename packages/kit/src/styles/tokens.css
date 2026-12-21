@@ -263,6 +263,12 @@
  * data-instant (a menu opened from the keyboard, closed with Escape, or switched to from a
  * neighbour in a menubar; a tooltip whose neighbour was already open) skips the transition.
  * Under reduced motion nothing scales or slides: the overlay only fades, on effects.fast.
+ *
+ * A host theme pack retimes them (theme-pack.css; DESIGN.md §Theme packs) through three pairs it
+ * may set: --motion-enter-duration/-ease (an overlay arriving), --motion-exit-duration/-ease (an
+ * overlay leaving, a disclosure closing) and --motion-layout-duration/-ease (a disclosure opening,
+ * base.css). Each covers both lanes. The stock theme sets none of them, so every lane falls back
+ * to its own spring below, unchanged.
  */
 
 /* Anchored popups: popover, menus and submenus, select and combobox lists, hover card, tooltip.
@@ -270,16 +276,16 @@
 @utility motion-popup {
   transform-origin: var(--transform-origin, center);
   transition-property: opacity, scale;
-  transition-duration: var(--duration-spring-effects-fast), var(--duration-spring-spatial-fast);
-  transition-timing-function: var(--ease-spring-effects-fast), var(--ease-spring-spatial-fast);
+  transition-duration: var(--motion-enter-duration, var(--duration-spring-effects-fast)), var(--motion-enter-duration, var(--duration-spring-spatial-fast));
+  transition-timing-function: var(--motion-enter-ease, var(--ease-spring-effects-fast)), var(--motion-enter-ease, var(--ease-spring-spatial-fast));
   &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
     will-change: opacity, scale;
     opacity: 0;
     scale: var(--motion-from-scale, 0.96);
   }
   &:is([data-ending-style], [data-exiting]) {
-    transition-duration: var(--duration-spring-effects-fast);
-    transition-timing-function: var(--ease-spring-effects-fast);
+    transition-duration: var(--motion-exit-duration, var(--duration-spring-effects-fast));
+    transition-timing-function: var(--motion-exit-ease, var(--ease-spring-effects-fast));
   }
   &[data-instant] {
     transition-property: none;
@@ -298,16 +304,16 @@
 /* Centred modals: dialog, alert dialog, the lightbox. A larger surface, so the default springs in. */
 @utility motion-modal {
   transition-property: opacity, scale;
-  transition-duration: var(--duration-spring-effects-default), var(--duration-spring-spatial-default);
-  transition-timing-function: var(--ease-spring-effects-default), var(--ease-spring-spatial-default);
+  transition-duration: var(--motion-enter-duration, var(--duration-spring-effects-default)), var(--motion-enter-duration, var(--duration-spring-spatial-default));
+  transition-timing-function: var(--motion-enter-ease, var(--ease-spring-effects-default)), var(--motion-enter-ease, var(--ease-spring-spatial-default));
   &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
     will-change: opacity, scale;
     opacity: 0;
     scale: var(--motion-from-scale, 0.96);
   }
   &:is([data-ending-style], [data-exiting]) {
-    transition-duration: var(--duration-spring-effects-fast), var(--duration-spring-spatial-fast);
-    transition-timing-function: var(--ease-spring-effects-fast), var(--ease-spring-spatial-fast);
+    transition-duration: var(--motion-exit-duration, var(--duration-spring-effects-fast)), var(--motion-exit-duration, var(--duration-spring-spatial-fast));
+    transition-timing-function: var(--motion-exit-ease, var(--ease-spring-effects-fast)), var(--motion-exit-ease, var(--ease-spring-spatial-fast));
   }
   @media (prefers-reduced-motion: reduce) {
     --motion-from-scale: 1;
@@ -320,15 +326,15 @@
 /* The scrim behind a modal, sheet or drawer: opacity only. */
 @utility motion-scrim {
   transition-property: opacity;
-  transition-duration: var(--duration-spring-effects-default);
-  transition-timing-function: var(--ease-spring-effects-default);
+  transition-duration: var(--motion-enter-duration, var(--duration-spring-effects-default));
+  transition-timing-function: var(--motion-enter-ease, var(--ease-spring-effects-default));
   &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
     will-change: opacity;
     opacity: 0;
   }
   &:is([data-ending-style], [data-exiting]) {
-    transition-duration: var(--duration-spring-effects-fast);
-    transition-timing-function: var(--ease-spring-effects-fast);
+    transition-duration: var(--motion-exit-duration, var(--duration-spring-effects-fast));
+    transition-timing-function: var(--motion-exit-ease, var(--ease-spring-effects-fast));
   }
   @media (prefers-reduced-motion: reduce) {
     transition-duration: var(--duration-spring-effects-fast) !important;
@@ -341,15 +347,15 @@
    --motion-sheet-from per side. */
 @utility motion-sheet {
   transition-property: translate;
-  transition-duration: var(--duration-spring-spatial-default);
-  transition-timing-function: var(--ease-spring-spatial-default);
+  transition-duration: var(--motion-enter-duration, var(--duration-spring-spatial-default));
+  transition-timing-function: var(--motion-enter-ease, var(--ease-spring-spatial-default));
   &:is([data-starting-style], [data-ending-style]) {
     will-change: translate;
     translate: var(--motion-sheet-from);
   }
   &[data-ending-style] {
-    transition-duration: var(--duration-spring-spatial-fast);
-    transition-timing-function: var(--ease-spring-spatial-fast);
+    transition-duration: var(--motion-exit-duration, var(--duration-spring-spatial-fast));
+    transition-timing-function: var(--motion-exit-ease, var(--ease-spring-spatial-fast));
   }
   @media (prefers-reduced-motion: reduce) {
     transition-property: opacity !important;
