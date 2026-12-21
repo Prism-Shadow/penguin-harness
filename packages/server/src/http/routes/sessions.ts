@@ -574,6 +574,7 @@ interface BatchPage {
   workspaceGroup?: string;
   withCounts?: true;
   excludeOrg?: true;
+  search?: string;
 }
 
 /**
@@ -640,9 +641,15 @@ function batchPage(entry: unknown, i: number): BatchPage {
       throw badRequest(`${at}.${flag} must be a boolean.`);
     }
   }
+  if (item.search !== undefined && typeof item.search !== "string") {
+    throw badRequest(`${at}.search must be a string.`);
+  }
   return {
     agentId: item.agentId,
     paging,
+    ...(typeof item.search === "string" && item.search.trim() !== ""
+      ? { search: item.search }
+      : {}),
     order,
     ...(item.category !== undefined ? { category: item.category as SessionCategory } : {}),
     ...(item.workspaceGroup !== undefined ? { workspaceGroup: item.workspaceGroup as string } : {}),
