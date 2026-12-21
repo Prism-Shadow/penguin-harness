@@ -95,6 +95,10 @@ On a narrower window the column fills the screen. A dock sits inside the sheet.
 
 The main column paints over the sidebar beside it, so a sheet's shadow falls on the sidebar along its start edge as it does on the chrome around its other three.
 
+### Without a title bar
+
+A desktop window can leave out the `TitleBar` and use the top row of its panes instead, as Codex and Linear do: the window's controls sit over the sidebar's top row, and the main column's header drags the window. Mark a box `data-window-drag` to make it drag the window; the buttons, links and fields inside it stay clickable.
+
 ## API Reference
 
 ### AppShell

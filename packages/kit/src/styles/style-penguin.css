@@ -4051,7 +4051,14 @@
     app-region: drag;
   }
 
-  .pk-title-bar :is(button, a, input, select, textarea, [role="button"], [role="tab"], [role="separator"], [tabindex], [data-no-drag]) {
+  /* A box of the app's own that drags the window, in a window with no TitleBar (the top row of the
+     panes): the same rule as the bar's. */
+  [data-window-drag] {
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+
+  :is(.pk-title-bar, [data-window-drag]) :is(button, a, input, select, textarea, [role="button"], [role="tab"], [role="separator"], [tabindex], [data-no-drag]) {
     -webkit-app-region: no-drag;
     app-region: no-drag;
   }
@@ -4166,6 +4173,32 @@
 
   .pk-app-shell-header {
     @apply bg-background h-12 gap-2 border-b px-3;
+  }
+
+  /* Without a title bar: a desktop window whose own controls (traffic lights, a sidebar toggle,
+     caption buttons) lie over the top row of its panes. The app sets `data-window-controls` on
+     the root and writes how far the controls reach over the main column's top row from its start
+     and from its end (--window-row-inset-start / -end); the column's top bar (a ChatHeader, or the
+     PageHeader that opens a PageFrame) keeps that much clear, and its start moves on the sidebar's
+     own spring as the sidebar folds, so its title travels with the fold. `!` because a bar's
+     padding is otherwise its call site's utility. --window-row-pad is the bar's own start
+     padding past the inset. */
+  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] .pk-chat-header:not(.pk-dock *) {
+    padding-inline-start: calc(var(--window-row-inset-start, 0px) + var(--window-row-pad, --spacing(4))) !important;
+    padding-inline-end: calc(var(--window-row-inset-end, 0px) + --spacing(4)) !important;
+    transition: padding-inline-start var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+  }
+
+  /* A page's header sits in the frame's centred column: it moves over only by what the controls
+     reach past that column's start (the frame's side padding, and half of what the frame has
+     beyond its 64rem column). */
+  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] .pk-page-frame-content > .pk-page-header:first-child {
+    padding-inline-start: max(0px, var(--window-row-inset-start, 0px) - max(0px, (100cqw - 64rem) / 2) - --spacing(4));
+    transition: padding-inline-start var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+  }
+
+  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] .pk-page-frame[data-width="full"] > .pk-page-frame-content > .pk-page-header:first-child {
+    padding-inline-start: max(0px, var(--window-row-inset-start, 0px) - --spacing(4));
   }
 
   /* variant="sheet" (DESIGN.md §Elevation): the window is the chrome plane, the title bar and the

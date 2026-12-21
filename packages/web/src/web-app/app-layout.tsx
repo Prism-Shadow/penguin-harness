@@ -4,7 +4,7 @@ import { backgroundStyle, useBackground } from "../state/background";
  *
  *   SidebarProvider
  *   └── AppShell
- *       ├── TitleBar             (the desktop window only: window-chrome.tsx)
+ *       ├── WindowNav            (the desktop window only: window-chrome.tsx)
  *       └── AppShellBody
  *           ├── Sidebar collapsible="icon" + SidebarResizeHandle
  *           │     the pinned column, or the rail while folded; on a phone, the kit's sheet
@@ -13,8 +13,11 @@ import { backgroundStyle, useBackground } from "../state/background";
  *               ├── AlertBanner                (the initial-password notice)
  *               └── the page
  *
- * The sidebar's one fold control is the kit's `SidebarTrigger`: in the window's title band, else
- * at the top of the column (and of the rail). The app's keymap owns its shortcut.
+ * The desktop window has no title band: its top row is the sidebar's top row (the traffic
+ * lights, the fold control, back and forward: `WindowNav`, pinned over it) beside the content
+ * pane's header, which drags the window. The sidebar's one fold control is the kit's
+ * `SidebarTrigger`: in that row in the desktop window, else at the top of the column (and of the
+ * rail). The app's keymap owns its shortcut.
  */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Location } from "react-router";
@@ -64,7 +67,7 @@ import { FindBar } from "../components/find/find-bar";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { windowBridge } from "../lib/window-bridge";
 import { fadeIn, leaveInPlace, springMs, usePresence } from "../lib/swap-fade";
-import { AppTitleBar } from "./window-chrome";
+import { WindowNav } from "./window-chrome";
 import { UpdateDot } from "./sidebar/account-avatar";
 import { ControlIcon } from "./sidebar/nav-icon";
 
@@ -310,7 +313,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
     setOpenSearchOnExpand(false);
     toggleShown();
   };
-  // In the desktop window the band's toggle is the one fold button: the column offers none.
+  // In the desktop window the top row's toggle is the one fold button: the column offers none.
   const band = windowBridge() !== null;
   const menuName = column.listName;
   // Unfolding mounts the whole column (the session list) in the commit that opens the sidebar. Its
@@ -409,7 +412,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             style={backgroundStyle(background.image, background.settings)}
           />
         )}
-        {band && !fullScreen && <AppTitleBar />}
+        {band && !fullScreen && <WindowNav />}
         <AppShellBody>
           {!fullScreen && (
             <KitSidebar collapsible="icon">
@@ -549,7 +552,7 @@ function SidebarColumn({
   const { isMobile, setOpenMobile } = useSidebar();
   const folded = useFoldedOnceClosed(collapsed);
   if (isMobile) return <sidebar.Column onNavigate={() => setOpenMobile(false)} />;
-  return (
+  const panes = (
     <>
       <FoldPane
         layout="expanded"
@@ -570,6 +573,16 @@ function SidebarColumn({
       >
         <sidebar.Rail {...(band ? {} : { onExpand: onFold })} />
       </FoldPane>
+    </>
+  );
+  if (!band) return panes;
+  // The desktop window's top row over the column: it drags the window and keeps the room the
+  // window's own controls sit in (`WindowNav`, pinned over it), so the column and the rail start
+  // under it alike, and a pane leaving across the fold is pinned inside the box below it.
+  return (
+    <>
+      <div data-window-drag aria-hidden="true" className="h-(--window-top-row) shrink-0" />
+      <div className="relative flex min-h-0 flex-1 flex-col">{panes}</div>
     </>
   );
 }

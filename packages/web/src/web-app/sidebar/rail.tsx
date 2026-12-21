@@ -41,8 +41,8 @@ import { DRAFT_SESSION_ID, useNewChat } from "@prismshadow/penguin-library-sessi
 const RAIL_ITEM = "justify-center";
 
 /**
- * The folded navigation column: the unfold button on top (in the desktop window it is the title
- * band's sidebar toggle instead, and the rail has none); below it, in product-specified order,
+ * The folded navigation column: the unfold button on top (in the desktop window it is the top
+ * row's sidebar toggle instead, and the rail has none); below it, in product-specified order,
  * last conversation / new chat / Agents / App Center (the system apps are the App Center's tiles,
  * and its entry is lit on their pages); the user avatar at the bottom, opening the same account
  * menu the pinned sidebar's avatar does, with the update button above it while the software

@@ -4,7 +4,8 @@
  *
  * - `minimize()`, `toggleMaximize()` and `close()`;
  * - `isMaximized()` and `onMaximizedChange(listener)`, which returns its own unsubscribe;
- * - `platform` and `bandHeight`, the title band's height in CSS pixels;
+ * - `platform` and `bandHeight`, the fallback band's height in CSS pixels;
+ * - `placeWindowButtons(centerY)`: where the page's top row is centred, for the traffic lights;
  * - `downloads`: hand the shell a URL on the page's own origin to download, hear each download's
  *   state as it changes, list them, and cancel, retry, open, show in the file manager or forget
  *   one by the id it was reported under (shell-downloads.ts).
@@ -25,6 +26,7 @@ import { contextBridge, ipcRenderer, webFrame } from "electron";
 import { FALLBACK_BAND_ATTRIBUTE, TITLE_BAR_HEIGHT, fallbackBand } from "./title-bar.js";
 import type { WindowControlAction } from "./title-bar.js";
 import { WINDOW_CONTROL_CHANNEL } from "./window-controls.js";
+import { WINDOW_MATERIAL_CHANNEL } from "./window-material.js";
 import { DOWNLOAD_CHANNEL } from "./download-channel.js";
 import type { ShellDownload, ShellDownloadAction } from "./download-channel.js";
 
@@ -67,6 +69,10 @@ contextBridge.exposeInMainWorld("penguinWindow", {
   minimize: send("minimize"),
   toggleMaximize: send("toggleMaximize"),
   close: send("close"),
+  placeWindowButtons: (centerY: number): void => {
+    if (typeof centerY === "number")
+      ipcRenderer.send(WINDOW_MATERIAL_CHANNEL.placeButtons, centerY);
+  },
   downloads: {
     list: (): Promise<ShellDownload[]> => ipcRenderer.invoke(DOWNLOAD_CHANNEL.list),
     onUpdate: (listener: (download: ShellDownload) => void): (() => void) => {

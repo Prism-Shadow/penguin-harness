@@ -1,11 +1,12 @@
 /**
- * The desktop shell's window-controls bridge, and what the title band reads besides it.
+ * The desktop shell's window-controls bridge, and what the window's top row reads besides it.
  *
  * The shell's main window carries a preload that hands the page `window.penguinWindow`: minimize,
  * maximize or restore and close, whether the window is maximized and when that changes, the
- * platform, and the title band's height. Nothing else crosses it. A browser has no such object,
- * and neither has a window of an older desktop shell, so every reader here answers "no bridge"
- * and the page lays out exactly as it does without one.
+ * platform, and where the traffic lights go. Nothing else crosses it. The last is newer than the
+ * rest, so an older shell may lack it. A browser has no such object, and neither has a window of
+ * an older desktop shell, so every reader here answers "no bridge" and the page lays out exactly
+ * as it does without one.
  */
 import { useCallback, useSyncExternalStore } from "react";
 
@@ -13,7 +14,7 @@ import { useCallback, useSyncExternalStore } from "react";
 export interface WindowBridge {
   /** `darwin`, `win32` or `linux`: macOS draws its own window buttons, the others do not. */
   readonly platform: string;
-  /** The title band's height in CSS pixels. */
+  /** The fallback band's height in CSS pixels (the shell's, for a page with no top row). */
   readonly bandHeight: number;
   isMaximized(): boolean;
   /** Calls `listener` with the new state each time the window is maximized or restored. */
@@ -21,6 +22,8 @@ export interface WindowBridge {
   minimize(): void;
   toggleMaximize(): void;
   close(): void;
+  /** macOS: centres the traffic lights on a top row centred `centerY` px from the window's top. */
+  placeWindowButtons?(centerY: number): void;
 }
 
 /** The bridge, when the page runs in the desktop shell's main window; null anywhere else. */
