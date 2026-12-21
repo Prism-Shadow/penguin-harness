@@ -1,0 +1,12 @@
+# RSI Simple APIs: `sample`/`evaluate`/`update` primitives with a TS/Python dual SDK
+
+- **Date:** 2026-12-21
+- **Type:** feature
+- **Scope:** `rsi`, `server`
+- **Issue:** Community [#95](https://github.com/Prism-Shadow/penguin-harness-community/issues/95)
+
+[中文版](2026-12-21-rsi-simple-apis.zh.md)
+
+A new zero-dependency package, `@prismshadow/rsi`, lets a host run a recursive self-improvement loop in-process — the model stays fixed and the harness evolves. `sample` proposes candidate file sets through a host mutation port and commits them to a versioned candidate tree; `evaluate` runs the full case-by-runs matrix through host rollout and evaluator ports and returns aggregated metrics, per-case spread and a canonical evaluation ID, or a void record with a failure code when any cell is missing; `update` gates a challenger against a baseline under `score_strict` or `pareto`, rolls the tree forward and seals a verifiable `VerificationProof` on approval, and marks the challenger's version rejected on refusal. The rubric lives only in the evaluator port: benchmark cases carry just an id and a prompt, so mutation and rollout inputs never contain what they are graded on. Version numbers are never reused — not after rejection, rollback or restore — and the tree plus an append-only, content-deduplicated experience bank persist as plain JSON. Proposals run in an ordered pool (default concurrency 4, maximum 8) with versions assigned in proposal order, so one seed names one trajectory.
+
+Two reference algorithms compose the primitives: an OPRO-style score-history search and a Reflexion-style lesson loop. A pure-stdlib Python SDK under `packages/rsi/python` implements the same wire vocabulary — RFC 8785 canonical JSON, the PRFC-0028 domain-separated hash formulas, a bit-identical seeded mulberry32 — and both SDKs replay the same frozen conformance vectors, one full search trajectory included. The server package gains an end-to-end test that wires the ports to real Sessions against a loopback mock model: one Reflexion round takes a report-writing Agent from 0 to 100 through its own AGENTS.md, the gate seals a proof that verifies, and a refused candidate's version is never issued again. The design RFC is PRFC-0033, shipped in its own PR.
