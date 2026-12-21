@@ -410,6 +410,39 @@ describe("terminal connection", () => {
     expect(h.statuses.at(-1)?.status).toBe("reconnecting");
   });
 
+  it("does not count another wake as a reply to an outstanding probe", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    h.connection.start();
+    await settle();
+    const socket = h.sockets[0] as FakeSocket;
+    socket.open();
+    socket.deliver(TerminalOpcode.Pong);
+
+    h.connection.wake();
+    await vi.advanceTimersByTimeAsync(3_000);
+    h.connection.wake();
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(socket.closed).toBe(true);
+  });
+
+  it("accepts a wake reply in the same clock tick as the probe", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    h.connection.start();
+    await settle();
+    const socket = h.sockets[0] as FakeSocket;
+    socket.open();
+    socket.deliver(TerminalOpcode.Pong);
+
+    h.connection.wake();
+    socket.deliver(TerminalOpcode.Pong);
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(socket.closed).toBe(false);
+  });
+
   it("keeps a socket that answers the wake-up probe", async () => {
     vi.useFakeTimers();
     const h = harness();
