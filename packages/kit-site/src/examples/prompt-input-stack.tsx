@@ -40,7 +40,7 @@ const permissions = [
 ]
 
 export function PromptInputStackDemo() {
-  const [state, setState] = React.useState("open")
+  const [state, setState] = React.useState("expanded")
   const [permission, setPermission] = React.useState("workspace")
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 py-6">
@@ -51,7 +51,7 @@ export function PromptInputStackDemo() {
         aria-label="Composer"
         className="self-center"
       >
-        <SegmentedItem value="open">Open</SegmentedItem>
+        <SegmentedItem value="expanded">Expanded</SegmentedItem>
         <SegmentedItem value="resting">Resting</SegmentedItem>
       </Segmented>
       {/* The stage keeps the open composer's height, so switching moves nothing above it. */}

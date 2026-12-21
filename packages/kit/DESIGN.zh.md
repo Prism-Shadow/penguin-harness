@@ -100,7 +100,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 - 不用全大写标签，不用拉宽字距的眉标，除代码、路径或 ID 外一律不用等宽字体。
 
 ## 形状
-<!-- en: "Shape" sha256:154293ee705f -->
+<!-- en: "Shape" sha256:7362aa19f1eb -->
 
 `--radius` 为 `0.625rem`（10px），采用 shadcn/ui 的阶梯：`radius-sm` 6、`radius-md` 8、`radius-lg` 10、`radius-xl` 14、`radius-2xl` 18、`radius-4xl` 26。
 
@@ -121,11 +121,13 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 | 徽标、人的头像、开关、滑块滑钮 | 全圆（胶囊） |
 | Agent 头像、应用图标底板（`EntityIcon`）、厂商标志底板 | 圆角方形（应用图标为底板边长的 22%），绝不是圆盘：靠形状把 Agent 和应用同人区分开 |
 | 对话中的胶囊与操作：建议、审批、重放、提问的「跳过」和「继续」；输入框工具栏的控件 | 全圆（胶囊），14px/500，内边距 0 12px |
+| 浮动输入框的卡片和它收起后的横条（`PromptInputStack`） | 横条高度的一半（5.5 个单位，22px），上限 `radius` × 2.2：横条是体育场形，从它长出的卡片保持同样的圆角，与内缩 1.5 个单位的 32px 工具栏胶囊同心。方角主题包两者都是方角 |
+| 浮动输入框的胶囊 | 全圆（胶囊），32px，14px/400 弱化文字，内边距 0 12px；只有图标的胶囊是圆形 |
 
 一组相连的控件（ButtonGroup、间距为 0 的 ToggleGroup）两端使用同一个圆角，即其中控件的圆角。
 
 ## 层级
-<!-- en: "Elevation" sha256:082247a6820a -->
+<!-- en: "Elevation" sha256:2fd4a560380d -->
 
 深度遵循 Microsoft Fluent 2。两个概念分开看：
 
@@ -154,7 +156,8 @@ Tailwind 的名字保留为指向这条阶梯的别名（`shadow-xs` → 2、`sh
 | 平面卡片（统计、Changes、设置分组） | `card` | 无 | `ring-1 ring-foreground/10` |
 | 可操作或突出的卡片（Agent 卡片、快速开始、继续上次的那一行；标题铺满整张卡的 EntityCard、`interactive` 的 Item） | `card` | `shadow-4`，悬停时 `shadow-8`，按下时回到 4 | 外环 |
 | 输入框托盘 | `surface` | 无 | `ring-1 ring-edge-soft` |
-| 托盘上的输入卡片 | `card` | `shadow-4` | 外环 |
+| 托盘上的输入卡片，以及浮动输入框的卡片（`PromptInputStack`），展开或收成横条时都一样 | `card` | `shadow-4` | 外环 |
+| 浮动输入框的胶囊：消息发往哪里、上下文用量 | `card` | `shadow-2`（胶囊的层级，比卡片低一级） | `ring-edge-soft` + 透明边框；悬停和展开时用不透明的 `muted` 填充 |
 | 分段控件滑块、标签页的激活胶囊、开关滑钮 | `background` / `card` | `shadow-2` | 无 |
 | 工具提示、Toast | `popover` | `shadow-8` | 外环 + `border border-transparent` |
 | 弹出层、菜单、选择与组合框列表、悬停卡片、图表工具提示、拖动中的项 | `popover`；深色模式下用 `--flyout`，比卡片和对话框高一级 | `shadow-16` | 外环 + 透明边框 |
@@ -274,7 +277,7 @@ Kit 自己的 Token 就是默认主题。宿主可以在它上面加载主题包
 - 状态文本不是控件，因此永远不会像禁用那样变暗。禁用的 InputGroup 会逐个让其控件和附加件变暗，但报告状态的附加件（内含 Spinner 或其他 `role="status"` 元素，如“Validating…”）保持完整对比度。
 
 ## 动效
-<!-- en: "Motion" sha256:946bdd682e37 -->
+<!-- en: "Motion" sha256:389a425d36a6 -->
 
 产品界面里的动效是**生产型**的（Carbon 的说法）：快、安静，作用是让人不迷失方向，从不为了表演。**表现型**动效（看得见的回弹、更长的位移）只用于落地页和首次启动的那一刻，绝不用于每天都会用到的控件。
 
@@ -343,6 +346,7 @@ CSS 在合成器线程上运行，不消耗 JavaScript。Base UI 已经为每个
 | 侧边栏、Dock | 打开和关闭 | 宽度（Dock 为高度）用 `spatial.default`；Dock 关闭用 `spatial.fast`；拖动边缘不做动画 |
 | 树 | 分支的子项长出并淡入；收起时先折叠淡出，再卸载 | 带高度的 `usePresence`：高度用 `spatial.default`，不透明度用 `effects.default`；收起时用 `fast` 这一对；V 形箭头随之转动 |
 | 命令面板、模型选择器对话框 | 打开和关闭 | 只做不透明度，进出都用 `effects.fast`，遮罩同步；不缩放，不位移 |
+| 浮动输入框（`PromptInputStack collapsed`） | 横条展开成卡片，再收回横条 | 卡片高度从当前画出的位置开始变化，展开走主题包的布局通道（`--motion-layout-*`；默认主题为 `spatial.default`），收起走退出通道（`--motion-exit-*`；`spatial.fast`），底边和圆角不动；文字一开始就按终点排版，由 `translate`（FLIP）带过去，从不重新换行；胶囊行随高度和淡入淡出一起展开收起，用同样的通道（`usePresence` 的 `fold`）；工具栏的附加控件在布局通道上晚半个退出时长淡入（只在有过移动的切换之后，加载时不动），退出时走退出通道。加载时恢复的状态（`animate={false}`）和减弱动态效果时直接切换 |
 
 ### 规则
 
