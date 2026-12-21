@@ -236,7 +236,9 @@ it("draws each system app with its crafted drawing, a module's page by its icon 
   expect(art(system("usage"))).toMatch(/app-usage\.svg/);
   expect(icon(system("models")).querySelector("svg")).toBeNull();
   // A module's page has no drawing of ours: its registry glyph, white on a saturated tile.
-  expect(icon(system("backups")).querySelector("svg")!.classList.contains("lucide-server")).toBe(true);
+  expect(icon(system("backups")).querySelector("svg")!.classList.contains("lucide-server")).toBe(
+    true,
+  );
   expect(art(system("backups"))).toMatch(/tile-[a-z]+\.svg/);
   // A name with no meaning: the default app icon, never a letter.
   expect(art(system("oddity"))).toMatch(/default\.svg/);

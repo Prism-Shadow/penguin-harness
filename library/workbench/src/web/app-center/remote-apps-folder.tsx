@@ -42,7 +42,6 @@ import type { MachineApps } from "./use-app-center";
  */
 export const REMOTE_FOLDER_ID = "~remote";
 
-
 /** One machine's section: its alias, then its apps or the one line that says why there are none. */
 function MachineSection({
   machine,

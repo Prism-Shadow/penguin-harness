@@ -34,7 +34,16 @@ import { marketIcons, rowPackage } from "./plugin-market";
 type Glyph = ComponentType<ComponentProps<"svg">>;
 
 /** The tiles a monochrome mark may wear, picked by the package name (main's `markTileOf` order). */
-const MARK_HUES: readonly AppIconHue[] = ["blue", "sky", "green", "teal", "orange", "red", "purple", "graphite"];
+const MARK_HUES: readonly AppIconHue[] = [
+  "blue",
+  "sky",
+  "green",
+  "teal",
+  "orange",
+  "red",
+  "purple",
+  "graphite",
+];
 
 function markHueOf(key: string): AppIconHue {
   let h = 0x811c9dc5;

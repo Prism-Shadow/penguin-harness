@@ -32,7 +32,13 @@
  * The Agent that owns the app, shown only where two Agents have an app of one id, is a small Agent
  * avatar on the icon's bottom-right corner.
  */
-import { useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import {
+  useRef,
+  useState,
+  type DragEvent as ReactDragEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import {
   AgentAvatar,
   AppIcon,

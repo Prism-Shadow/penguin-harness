@@ -41,7 +41,16 @@ import {
 } from "@prismshadow/penguin-kit";
 
 /** The tiles a glyph may wear, picked by the choice's key (main's `markTileOf` order). */
-const HUES: readonly AppIconHue[] = ["blue", "sky", "green", "teal", "orange", "red", "purple", "graphite"];
+const HUES: readonly AppIconHue[] = [
+  "blue",
+  "sky",
+  "green",
+  "teal",
+  "orange",
+  "red",
+  "purple",
+  "graphite",
+];
 
 function hueOf(key: string): AppIconHue {
   let hash = 0x811c9dc5;

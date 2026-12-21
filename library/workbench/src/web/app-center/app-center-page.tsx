@@ -563,7 +563,9 @@ export function AppCenterPage() {
       mark={from === false ? null : markOf(drag.pending, app.id)}
       lifted={drag.dragged?.id === app.id}
       running={runningIds.has(app.id)}
-      renderMenu={() => actions && <AppMenu app={app} actions={actions} arrangeable={from !== false} />}
+      renderMenu={() =>
+        actions && <AppMenu app={app} actions={actions} arrangeable={from !== false} />
+      }
       onOpen={() => launch(app)}
       note={noteOf(app)}
     />
@@ -770,10 +772,7 @@ export function AppCenterPage() {
           ) : (
             <>
               {recentApps.length > 0 && (
-                <RecentRow
-                  items={recentApps}
-                  tile={(app) => appTile(app, false, false, true)}
-                />
+                <RecentRow items={recentApps} tile={(app) => appTile(app, false, false, true)} />
               )}
               <AllAppsSection titled={recentApps.length > 0}>
                 <ContextMenu>

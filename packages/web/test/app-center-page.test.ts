@@ -244,7 +244,9 @@ async function pressOn(target: HTMLElement): Promise<void> {
 async function pressEscape(): Promise<void> {
   const target = (document.activeElement as HTMLElement | null) ?? document.body;
   await act(async () => {
-    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
   });
   await settle();
 }
@@ -343,7 +345,9 @@ it("draws a declared Lucide icon white on its hue's tile, and the default app ic
   expect(tile("ghost").querySelector("svg")!.classList.contains("lucide-app-window")).toBe(true);
   expect(art("ghost")).toMatch(/tile-[a-z]+\.svg/);
   // A monochrome SVG is its mark, white on a tile; a raster icon and none wear the default app icon.
-  expect(tile("mono").querySelector<HTMLElement>("span.bg-current")!.style.mask).toContain("/api/icon.svg");
+  expect(tile("mono").querySelector<HTMLElement>("span.bg-current")!.style.mask).toContain(
+    "/api/icon.svg",
+  );
   for (const id of ["photo", "plain"]) expect(art(id)).toMatch(/default\.svg/);
   // Never the app's own raster, never a letter.
   expect(document.querySelector('img[src*="icon.png"]')).toBeNull();
@@ -708,7 +712,9 @@ it("opens a second folder directly and leaves focus in the newly opened group", 
   const second = folderButton("Study");
   expect(second.getAttribute("aria-expanded")).toBe("true");
   expect(
-    document.getElementById(second.getAttribute("aria-controls")!)?.contains(document.activeElement),
+    document
+      .getElementById(second.getAttribute("aria-controls")!)
+      ?.contains(document.activeElement),
   ).toBe(true);
   // The focused tile's hint closes first, then the folder, handing focus to its tile.
   await pressEscape();
