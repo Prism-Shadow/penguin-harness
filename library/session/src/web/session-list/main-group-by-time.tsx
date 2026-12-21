@@ -64,6 +64,7 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
               open={!collapsed}
               onToggle={() => toggleGroup(group.key)}
               label={S.chat.timeGroups[group.bucket]}
+              foldCue
             >
               {() => renderRows(rows, true, dragCtx)}
             </GroupBlock>

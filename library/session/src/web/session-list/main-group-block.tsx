@@ -2,19 +2,20 @@
  * One group of the sidebar's list (a Workspace folder, an Agent, a time bucket, the drafts), drawn
  * as a plain row: the kit's `SidebarMenuButton` as the fold's `CollapsibleTrigger`, holding the
  * leading icon (the folder, open while the group is; an Agent's avatar) and the name, with no
- * chevron and no count. Its conversations follow as plain rows one icon in, rendered only while
- * the group is open or closing (`CollapsibleContent`).
+ * count. Its conversations follow as plain rows one icon in, rendered only while the group is open
+ * or closing (`CollapsibleContent`).
  *
- * The row's end works as a conversation's does: a pinned group shows its pin there at rest, and on
- * hover, keyboard focus or an open menu the group's "more" button (`menu`, a `SidebarMenuAction`)
- * takes that box.
+ * The row's end box shows a pinned group's pin at rest, else for a group whose leading visual does
+ * not fold (an Agent, a time bucket, the drafts) a small chevron that turns with the fold; on
+ * hover, keyboard focus or an open menu the group's "more" button (`menu`, a
+ * `SidebarMenuAction`) takes that box.
  *
  * The row sticks under the list's heading while its conversations scroll past (sticky-heads.tsx),
  * so the rows on screen always say which group they belong to. It doubles as the drag handle when
  * the caller makes it draggable (a manual group order), so the row costs no width.
  */
 import type { DragEvent as ReactDragEvent, ReactNode, Ref } from "react";
-import { PinIcon } from "kubai-icons-react/line";
+import { ChevronDownIcon, PinIcon } from "kubai-icons-react/line";
 import {
   Collapsible,
   CollapsibleContent,
@@ -61,6 +62,7 @@ export function GroupBlock({
   label,
   title,
   pinned = false,
+  foldCue = false,
   menu,
   header,
   dropEdge = null,
@@ -77,6 +79,12 @@ export function GroupBlock({
   title?: string;
   /** Pinned groups sort first and say so at the row's end. */
   pinned?: boolean;
+  /**
+   * A small chevron at the row's end that turns as the group folds, for a group whose leading
+   * visual does not change with the fold (an Agent's avatar, a time bucket with none); a
+   * Workspace folder's own icon opens and closes instead.
+   */
+  foldCue?: boolean;
   /** The group's "more" menu, on a `SidebarMenuAction` shown on hover and focus. */
   menu?: ReactNode;
   /** The header's drag wiring, under a manual group order. */
@@ -86,10 +94,11 @@ export function GroupBlock({
   /** The rows, rendered only while the group is open (and while it closes). */
   children: () => ReactNode;
 }) {
-  const trigger = (
-    <CollapsibleTrigger
-      // The "more" button takes the pin's box at the row's end (as on a conversation's row).
-      render={<SidebarMenuButton className={cn(menu !== undefined && "max-md:pe-7 md:pe-1")} />}
+  const button = (
+    <SidebarMenuButton
+      size="compact"
+      // The "more" button takes the end box (as on a conversation's row without a mark).
+      className={cn(menu !== undefined && "max-md:pe-7 md:pe-1")}
     />
   );
   const content = (
@@ -101,17 +110,25 @@ export function GroupBlock({
       )}
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <span className="flex w-5 shrink-0 items-center justify-center text-muted-foreground transition-opacity md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:opacity-0">
-        <FadeMark show={pinned} className="flex items-center">
-          <LineIcon icon={PinIcon} box={14} />
-          <span className="sr-only">{S.chat.pinnedSession}</span>
-        </FadeMark>
+        {pinned || !foldCue ? (
+          <FadeMark show={pinned} className="flex items-center">
+            <LineIcon icon={PinIcon} box={14} />
+            <span className="sr-only">{S.chat.pinnedSession}</span>
+          </FadeMark>
+        ) : (
+          <LineIcon
+            icon={ChevronDownIcon}
+            box={14}
+            className={cn("motion-chevron", !open && "-rotate-90")}
+          />
+        )}
       </span>
     </>
   );
   const draggable = header?.draggable === true;
   return (
     <Collapsible ref={ref} open={open} onOpenChange={() => onToggle()}>
-      <SidebarGroup className="relative p-0 pt-1">
+      <SidebarGroup className="relative p-0 pt-0.5">
         {dropEdge !== null && (
           <span
             aria-hidden
@@ -132,7 +149,9 @@ export function GroupBlock({
             <SidebarMenuItem>
               {title !== undefined ? (
                 <Tooltip>
-                  <TooltipTrigger render={trigger}>{content}</TooltipTrigger>
+                  <TooltipTrigger render={<CollapsibleTrigger render={button} />}>
+                    {content}
+                  </TooltipTrigger>
                   {/* Below the row, over the first conversation: to its right it would cover the
                       row's own "more" button, which shows on the same hover. */}
                   <TooltipContent side="bottom" align="start" className="max-w-80 break-all">
@@ -140,22 +159,14 @@ export function GroupBlock({
                   </TooltipContent>
                 </Tooltip>
               ) : (
-                <CollapsibleTrigger
-                  render={
-                    <SidebarMenuButton
-                      className={cn(menu !== undefined && "max-md:pe-7 md:pe-1")}
-                    />
-                  }
-                >
-                  {content}
-                </CollapsibleTrigger>
+                <CollapsibleTrigger render={button}>{content}</CollapsibleTrigger>
               )}
               {menu}
             </SidebarMenuItem>
           </SidebarMenu>
         </div>
         <CollapsibleContent>
-          <SidebarGroupContent className="pt-1">
+          <SidebarGroupContent className="pt-0.5">
             <GroupRows>{children}</GroupRows>
           </SidebarGroupContent>
         </CollapsibleContent>

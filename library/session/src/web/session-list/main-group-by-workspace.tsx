@@ -12,17 +12,15 @@ import { spansMachines, workspaceSections } from "./workspace-sections";
 /** One section of the list as the list draws it: its heading's words and its groups. */
 export interface ListSection {
   key: string;
-  /** Empty: a section with no heading (the temporary folders on one machine). */
+  /** The heading's words: what the list groups by, or on several machines the machine's name. */
   label: string;
-  title: string | null;
   body: ReactNode;
 }
 
 /**
- * The workspace list, cut into sections (workspace-sections.ts): by machine when the folders
- * live on more than one, else by the directory they live in. Each folder is a plain row (the
- * folder icon, open while the folder is, and its name), its conversations under it. While the
- * groups load, or with none, it is one section named for the grouping.
+ * The workspace list (workspace-sections.ts): on one machine, one flat run of folders under the
+ * list's heading; on several, a section per machine under its name. Each folder is a plain row
+ * (the folder icon, open while the folder is, and its name), its conversations under it.
  */
 export function renderMainGroupByWorkspace(scope: MainSidebarState): ListSection[] {
   const {
@@ -47,14 +45,14 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState): ListSection
     onNavigate,
   } = scope;
   const whole = (body: ReactNode): ListSection[] => [
-    { key: "workspaces", label: S.chat.sessionListByMode.workspace, title: null, body },
+    { key: "all", label: S.chat.sessionListByMode.workspace, body },
   ];
   if (loading && sessions.length === 0) return whole(<ListWaiting rows={5} />);
   if (orderedWorkspaceGroups.length === 0 && !searching)
     return whole(<ListNote>{S.chat.noSessions}</ListNote>);
   // Same search treatment as agent mode: paging bypassed, zero-match groups hidden, the rest
-  // forced open. The cut follows every group the list knows, not the page of them on screen, so
-  // paging never turns a machine heading into a directory heading.
+  // forced open. Whether to cut by machine follows every group the list knows, not the page of
+  // them on screen, so paging never adds or drops the machine headings.
   const shown = groupsOnPage(orderedWorkspaceGroups).filter(
     (group) => !searching || filterRows(group.sessions).length > 0,
   );
@@ -66,8 +64,7 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState): ListSection
   if (sections.length === 0) return whole(null);
   return sections.map((section) => ({
     key: section.key,
-    label: section.label,
-    title: section.title,
+    label: section.machine ?? S.chat.sessionListByMode.workspace,
     body: section.groups.map((group) => {
       const groupRows = filterRows(group.sessions);
       const collapsed = !searching && collapsedGroups.has(group.key);

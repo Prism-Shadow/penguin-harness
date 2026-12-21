@@ -1,60 +1,52 @@
 /**
- * The workspace list's sections (workspace-sections.ts): by machine when the folders span more
- * than one, this server first; else by the directory the folders live in, written from `~`, with
- * the temporary folders in a section with no heading. The list's order holds across the cuts.
+ * The workspace list's sections (workspace-sections.ts):
+ *
+ * - On one machine the list is one section, every folder in the list's own order (pinned or
+ *   recent first, the temporary folders where the list put them), under no machine name: no
+ *   per-directory heading, whatever directories the folders live in.
+ * - Folders on several machines are cut by machine, this server first and the others by name,
+ *   each keeping the list's order within it; a remote folder rising to the top of the list
+ *   (pinned, or a new chat) never reorders the headings.
  */
 import { describe, expect, it } from "vitest";
 import {
-  homeShort,
-  parentDir,
   spansMachines,
   workspaceSections,
 } from "@prismshadow/penguin-library-session/web/session-list/workspace-sections";
 
-const g = (fullPath: string | null, machineId: string | null = null) => ({
-  key: `${machineId ?? ""}|${fullPath ?? "temp"}`,
-  fullPath,
-  machineId,
-  temp: fullPath === null,
-});
+const g = (key: string, machineId: string | null = null) => ({ key, machineId });
 const label = (id: string | null) => id ?? "This machine";
 
-describe("parentDir and homeShort", () => {
-  it("cuts the last segment, keeping a root", () => {
-    expect(parentDir("/Users/me/Developer/app")).toBe("/Users/me/Developer");
-    expect(parentDir("/srv/app/")).toBe("/srv");
-    expect(parentDir("/app")).toBe("/");
-    expect(parentDir("C:\\proj")).toBe("C:\\");
-    expect(parentDir("D:\\work\\proj")).toBe("D:\\work");
-  });
-  it("writes a home directory as ~", () => {
-    expect(homeShort("/Users/me/Developer")).toBe("~/Developer");
-    expect(homeShort("/home/me")).toBe("~");
-    expect(homeShort("/Users/meadow-not-home")).toBe("~");
-    expect(homeShort("/srv")).toBe("/srv");
-    expect(homeShort("C:\\Users\\me\\code")).toBe("~\\code");
-  });
-});
-
 describe("workspaceSections", () => {
-  it("cuts one machine's folders by the directory they live in, in the list's order", () => {
-    const groups = [g("/Users/me/Developer/a"), g("/srv/b"), g("/Users/me/Developer/c"), g(null)];
+  it("keeps one machine's folders in one section, in the list's order, with no heading name", () => {
+    const groups = [g("/srv/app"), g("~/Developer/a"), g("~/notes"), g("/private/tmp"), g("temp")];
     expect(spansMachines(groups)).toBe(false);
     const sections = workspaceSections(groups, false, label);
-    expect(sections.map((s) => [s.label, s.title, s.groups.map((x) => x.fullPath)])).toEqual([
-      ["~/Developer", "/Users/me/Developer", ["/Users/me/Developer/a", "/Users/me/Developer/c"]],
-      ["/srv", null, ["/srv/b"]],
-      ["", null, [null]],
+    expect(sections).toHaveLength(1);
+    expect(sections[0]!.machine).toBeNull();
+    expect(sections[0]!.groups.map((x) => x.key)).toEqual([
+      "/srv/app",
+      "~/Developer/a",
+      "~/notes",
+      "/private/tmp",
+      "temp",
     ]);
   });
 
-  it("cuts folders on several machines by machine, this server first", () => {
-    const groups = [g("/a", "box"), g("/b"), g(null, "box"), g("/c")];
+  it("is one section on one remote machine too", () => {
+    const groups = [g("/a", "box"), g("/b", "box")];
+    expect(spansMachines(groups)).toBe(false);
+    expect(workspaceSections(groups, false, label)).toHaveLength(1);
+  });
+
+  it("cuts folders on several machines by machine, this server first, the others by name", () => {
+    const groups = [g("/a", "zeta"), g("/b"), g("temp", "zeta"), g("/c", "alpha"), g("/d")];
     expect(spansMachines(groups)).toBe(true);
     const sections = workspaceSections(groups, true, label);
-    expect(sections.map((s) => [s.label, s.groups.map((x) => x.key)])).toEqual([
-      ["This machine", ["|/b", "|/c"]],
-      ["box", ["box|/a", "box|temp"]],
+    expect(sections.map((s) => [s.machine, s.groups.map((x) => x.key)])).toEqual([
+      ["This machine", ["/b", "/d"]],
+      ["alpha", ["/c"]],
+      ["zeta", ["/a", "temp"]],
     ]);
   });
 });

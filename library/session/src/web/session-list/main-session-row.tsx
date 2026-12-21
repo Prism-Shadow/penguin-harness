@@ -6,10 +6,11 @@
  * a right-click, from the keyboard with Shift+F10, and on touch with a long press (the kit's
  * `ContextMenu`).
  *
- * The mark and the "more" button share one box at the row's end: on hover, keyboard focus or an
- * open menu the button shows there and the mark fades, so nothing in the row moves. On a phone,
- * where the button always shows and keeps its own gutter, the mark stands just before it. The box
- * is kept on every row, so the titles end on one column and a mark arriving never rewraps one.
+ * The mark stays on screen on hover, so its tooltip can say what it means. The "more" button,
+ * shown on hover, keyboard focus or an open menu, stands in a box before the mark, which a marked
+ * row keeps empty for it; on a row with no mark it takes the empty end box. Either way nothing in
+ * the row moves when it shows. On a phone, where the button always shows and keeps its own gutter,
+ * the mark stands just before it, and a row with no mark keeps no box for one.
  *
  * The title starts one icon in, under its folder's name. A cut title ends in an ellipsis and says
  * itself whole on hover (the kit's `SidebarMenuButton` sets its title while the label is cut). The
@@ -99,7 +100,7 @@ function GlyphMark({ glyph }: { glyph: RowGlyph }) {
     case "approvals":
       // The warning tone mixed halfway to the ink (the kit's warning badge mixes its text so): a
       // pack's warning is a fill-grade tone, under 3:1 on a light sidebar alone; half holds
-      // 3.2:1 on the selected fill in every pack.
+      // 3.1:1 on the selected fill in every pack.
       return (
         <LineIcon
           icon={HourglassIcon}
@@ -133,8 +134,10 @@ function GlyphMark({ glyph }: { glyph: RowGlyph }) {
 /**
  * The row's end box: the mark, named by its tooltip and its `aria-label` (`role="img"`, so the
  * button's cut-title hint never reads it as the title), or nothing. One mark turning into another
- * (running, then an unread reply) cross-fades in place. It fades while the "more" button stands
- * in the same box.
+ * (running, then an unread reply) cross-fades in place. It stays on screen while the row is
+ * hovered, so its tooltip can say what it means: the "more" button stands in the box before it
+ * (MARKED_ACTION). A row with no mark keeps the box empty for the "more" button, except on a
+ * phone, where the button keeps its own gutter and an empty box would only cost the title room.
  */
 function TrailingGlyph({ glyph }: { glyph: RowGlyph | null }) {
   const label = glyph === null ? "" : glyphLabel(glyph);
@@ -142,7 +145,10 @@ function TrailingGlyph({ glyph }: { glyph: RowGlyph | null }) {
     <span
       data-row-part="glyph"
       {...(glyph === null ? { "aria-hidden": true } : { "data-glyph": glyph.kind })}
-      className="flex w-5 shrink-0 items-center justify-center transition-opacity md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-data-menu-open/menu-item:opacity-0"
+      className={cn(
+        "flex w-5 shrink-0 items-center justify-center",
+        glyph === null && "max-md:hidden",
+      )}
     >
       <CrossFade
         inline
@@ -168,6 +174,14 @@ function TrailingGlyph({ glyph }: { glyph: RowGlyph | null }) {
 }
 
 const EMPTY_MENU: readonly RowActionItem[] = [];
+
+/**
+ * Where the "more" button stands on a row with a mark: in the box before the mark (the row's end
+ * padding, the mark's box and the gap: 1 + 5 + 2 units), which the row keeps empty for it from
+ * `md` up, so the title never moves when the button shows. On a phone it keeps the kit's place,
+ * after the mark, in the row's gutter.
+ */
+const MARKED_ACTION = "md:right-8";
 
 export const SidebarSessionRow = memo(function SidebarSessionRow({
   ref,
@@ -364,10 +378,11 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
                 data-session-id={s.sessionId}
                 aria-current={active ? "page" : undefined}
                 onClick={() => onOpen(s)}
+                size="compact"
                 aria-label={name}
-                // The "more" button takes the mark's box at the row's end, so the row keeps no
-                // gutter for it; on a phone it always shows, so the row keeps a gutter for it
-                // and the mark stands just before it.
+                // From `md` up the "more" button takes a box inside the row (the empty end box, or
+                // the one before the mark), so the row keeps no gutter for it; on a phone it always
+                // shows, so the row keeps a gutter for it and the mark stands just before it.
                 className="max-md:pe-7 md:pe-1"
               />
             }
@@ -377,9 +392,15 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
             <span data-row-part="title" className="min-w-0 flex-1 truncate">
               {title}
             </span>
+            {/* The "more" button's box, kept on a row with a mark (MARKED_ACTION). */}
+            {glyph !== null && <span aria-hidden className="w-5 shrink-0 max-md:hidden" />}
             <TrailingGlyph glyph={glyph} />
           </ContextMenuTrigger>
-          <RowActionsMenu getItems={buildMenu} onOpenChange={setActionsMenuOpen} />
+          <RowActionsMenu
+            getItems={buildMenu}
+            onOpenChange={setActionsMenuOpen}
+            {...(glyph !== null ? { className: MARKED_ACTION } : {})}
+          />
         </MotionItem>
         {menuShown && (
           <ContextMenuContent className="min-w-40">

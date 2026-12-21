@@ -6,10 +6,10 @@
  * - The row is a plain line: a reserved slot of one icon's width, so the title starts under its
  *   folder's name, then the title. No avatar and no time.
  * - At its end, one box: at most one mark, the most pressing one (approvals, running,
- *   compacting, unread, then the standing facts), named by its `aria-label` and tooltip. The box
- *   is kept on every row, so titles end on one column.
- * - The mark gives way to the "more" button on hover, keyboard focus or an open menu, through a
- *   bare `transition-opacity` (the theme's state timing), with no duration of its own.
+ *   compacting, unread, then the standing facts), named by its `aria-label` and tooltip.
+ * - The mark stays on screen on hover (its tooltip says what it means); the "more" button stands
+ *   in a box of its own before it, kept empty from `md` up, so the title never moves. On a phone a
+ *   row with no mark keeps no box for one.
  * - The row's accessible name starts with its title, then the Agent and the mark's words.
  */
 import { createElement as h } from "react";
@@ -106,14 +106,24 @@ describe("the session row", () => {
     );
   });
 
-  it("gives the mark's box to the more button on hover, focus or an open menu", async () => {
+  it("keeps a mark on screen on hover, with the more button in a box of its own before it", async () => {
     const row = await renderRow({ activity: "running" });
-    const cls = classesOf(row.querySelector('[data-row-part="glyph"]'));
-    expect(cls).toContain("md:group-hover/menu-item:opacity-0");
-    expect(cls).toContain("md:group-focus-within/menu-item:opacity-0");
-    expect(cls).toContain("md:group-data-menu-open/menu-item:opacity-0");
-    expect(cls).toContain("transition-opacity");
-    expect(cls.some((c) => /^duration-|^ease-|\d+m?s\b/.test(c))).toBe(false);
+    const box = row.querySelector('[data-row-part="glyph"]')!;
+    // Never faded on hover or focus: its tooltip has to be reachable.
+    expect(classesOf(box).some((c) => c.includes("opacity-0"))).toBe(false);
+    // The empty box before it, kept from md up, is the "more" button's place.
+    const slot = box.previousElementSibling!;
+    expect(slot.getAttribute("aria-hidden")).toBe("true");
+    expect(classesOf(slot)).toEqual(expect.arrayContaining(["w-5", "max-md:hidden"]));
+    const more = row.parentElement!.querySelector('[data-sidebar="menu-action"]')!;
+    expect(classesOf(more)).toContain("md:right-8");
+  });
+
+  it("keeps no mark box on a phone when there is nothing to say", async () => {
+    const row = await renderRow({});
+    expect(classesOf(row.querySelector('[data-row-part="glyph"]'))).toContain("max-md:hidden");
+    const more = row.parentElement!.querySelector('[data-sidebar="menu-action"]')!;
+    expect(classesOf(more)).not.toContain("md:right-8");
   });
 
   it("names itself by its title first, then the Agent and the mark", async () => {

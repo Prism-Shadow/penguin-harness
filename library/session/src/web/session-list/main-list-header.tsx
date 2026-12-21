@@ -1,6 +1,6 @@
 /**
- * The list's first section heading, on the kit's sidebar group label: what the first section is
- * (its machine, the directory its folders live in, or what the list groups by), and after it the
+ * The list's first heading, on the kit's sidebar group label: what the list groups by (on several
+ * machines, the first machine's name, which is always this server's while it has folders), then the
  * list's two quiet controls — the mode's create button (a new folder, by default) and the list
  * options (a `DropdownMenu`: search the chats, then the grouping and the sort as radio groups).
  * The later sections' headings are the same label with no controls (SectionHeading).
@@ -33,9 +33,6 @@ import {
   DropdownMenuTrigger,
   SearchInput,
   SidebarGroupLabel,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
 import {
@@ -53,43 +50,28 @@ import type { MainSidebarState } from "./main-sidebar-controller";
 import { LIST_HEAD_STICKY } from "./sticky-heads";
 import { CrossFade } from "./list-motion";
 
-/** What a section heading names: its label, and its whole value when the label shortens it. */
-export interface HeadingText {
-  label: string;
-  title: string | null;
-}
-
-/** A section's label, muted and small; the whole value it shortens shows on hover. */
-function HeadingLabel({ label, title }: HeadingText) {
-  const text = (
-    <SidebarGroupLabel render={<h2 />} className="min-w-0 flex-1">
+/** A section's label, muted and small. */
+function HeadingLabel({ label }: { label: string }) {
+  return (
+    <SidebarGroupLabel render={<h2 />} className="h-7 min-w-0 flex-1">
       {label}
     </SidebarGroupLabel>
   );
-  if (title === null) return text;
-  return (
-    <Tooltip>
-      <TooltipTrigger render={text} />
-      <TooltipContent side="bottom" align="start" className="max-w-80 break-all">
-        {title}
-      </TooltipContent>
-    </Tooltip>
-  );
 }
 
-/** A later section's heading: the label alone. */
-export function SectionHeading(text: HeadingText) {
+/** A later section's heading (a machine's name): the label alone. */
+export function SectionHeading({ label }: { label: string }) {
   return (
     <div
       data-session-list-head
-      className={cn("flex h-9 min-w-0 items-center pt-1", LIST_HEAD_STICKY)}
+      className={cn("flex h-8 min-w-0 items-center pt-1", LIST_HEAD_STICKY)}
     >
-      <HeadingLabel {...text} />
+      <HeadingLabel label={label} />
     </div>
   );
 }
 
-export function renderMainListHeader(scope: MainSidebarState, heading: HeadingText) {
+export function renderMainListHeader(scope: MainSidebarState, label: string) {
   const {
     navigate,
     currentProjectId,
@@ -152,11 +134,11 @@ export function renderMainListHeader(scope: MainSidebarState, heading: HeadingTe
       />
     );
   return (
-    // h-9 pt-1: the controls sit in the lower row (h-8) and the 1 unit above holds the search
+    // h-8 pt-1: the controls sit in the lower row (h-7, a compact row) and the 1 unit above holds the search
     // field's focus ring, which the sidebar's scroller would otherwise clip at its top edge.
     <div
       data-session-list-head
-      className={cn("flex h-9 min-w-0 items-center gap-1 pt-1", LIST_HEAD_STICKY)}
+      className={cn("flex h-8 min-w-0 items-center gap-1 pt-1", LIST_HEAD_STICKY)}
     >
       {/* The label and the search field trade places in one spot, cross-fading. */}
       <CrossFade
@@ -186,7 +168,7 @@ export function renderMainListHeader(scope: MainSidebarState, heading: HeadingTe
             aria-label={S.chat.searchSessions}
           />
         ) : (
-          <HeadingLabel {...heading} />
+          <HeadingLabel label={label} />
         )}
       </CrossFade>
       {create}

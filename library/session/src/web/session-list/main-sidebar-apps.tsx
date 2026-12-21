@@ -292,7 +292,7 @@ function AppsGroup({
             {visible.length === 0 && <ListNote>{S.sidebarApps.noMatches}</ListNote>}
             {/* An app opening adds its row: it fades in where it lands, and the rows below make
                 room; one closing fades out while they close up. A search filters at once. */}
-            <SidebarMenu aria-label={S.sidebarApps.title} className="relative">
+            <SidebarMenu aria-label={S.sidebarApps.title} compact className="relative">
               <MotionList animate={query === ""}>
                 {visible.map((row) => {
                   const audio = audioOf(row.key);
@@ -379,6 +379,7 @@ function AppMenuRow({
   };
   const button = (
     <SidebarMenuButton
+      size="compact"
       isActive={active}
       // Room for the ×, the speaker and "more" (the kit's own padding fits one action).
       className={audio !== null ? "pr-19" : "pr-13"}

@@ -40,6 +40,7 @@ export function DraftRow({
       render={<SidebarMenuItem />}
     >
       <SidebarMenuButton
+        size="compact"
         isActive={active}
         aria-current={active ? "page" : undefined}
         onClick={onOpen}

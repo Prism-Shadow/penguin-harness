@@ -11,11 +11,11 @@ import { renderMainGroupByWorkspace, type ListSection } from "./main-group-by-wo
 import { renderMainGroupByTime } from "./main-group-by-time";
 
 /**
- * The session list: sections under quiet headings. The first heading carries the list's controls
- * (main-list-header.tsx) and the parked drafts sit right under it; the later sections' headings
- * are labels alone. Workspace grouping cuts the folders by machine or by the directory they live
- * in (main-group-by-workspace.tsx); the Agent and time groupings are one section named for the
- * grouping.
+ * The session list under quiet headings. The first heading carries the list's controls
+ * (main-list-header.tsx) and the parked drafts sit right under it. On one machine the folders are
+ * one flat run under that heading; on several, each machine gets a section and a heading with
+ * its name (main-group-by-workspace.tsx). The Agent and time groupings are one section named for
+ * the grouping.
  */
 export function renderMainSessionList(scope: MainSidebarState) {
   const { groupMode, groupPagerRow, searching, hasSearchMatches } = scope;
@@ -24,7 +24,7 @@ export function renderMainSessionList(scope: MainSidebarState) {
   const waiting =
     scope.loading && (groupMode === "agent" ? scope.agents.length : scope.sessions.length) === 0;
   const one = (body: ListSection["body"]): ListSection[] => [
-    { key: groupMode, label: S.chat.sessionListByMode[groupMode], title: null, body },
+    { key: groupMode, label: S.chat.sessionListByMode[groupMode], body },
   ];
   const sections: ListSection[] =
     groupMode === "workspace"
@@ -49,7 +49,7 @@ export function renderMainSessionList(scope: MainSidebarState) {
           other). The space between sections is the box's padding, not the heading's margin, so
           a heading at rest sits where its box starts. */}
       <div>
-        {renderMainListHeader(scope, { label: first?.label ?? "", title: first?.title ?? null })}
+        {renderMainListHeader(scope, first?.label || S.chat.sessionListByMode[groupMode])}
         {/* Parked draft conversations (unsent new chats, newest first): above every grouping —
             they belong to no Agent or Workspace until sent. Hidden entirely while there are
             none; the search filter applies to their titles too. */}
@@ -58,7 +58,7 @@ export function renderMainSessionList(scope: MainSidebarState) {
       </div>
       {rest.map((section) => (
         <div key={section.key} className="pt-3">
-          {section.label !== "" && <SectionHeading label={section.label} title={section.title} />}
+          <SectionHeading label={section.label} />
           <CrossFade swapKey={swapKey}>{section.body}</CrossFade>
         </div>
       ))}

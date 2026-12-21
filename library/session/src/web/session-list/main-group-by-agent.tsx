@@ -54,6 +54,7 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
             onToggle={() => toggleGroup(agent.agentId)}
             icon={<AgentAvatar id={agent.agentId} src={avatarSrc(agent.agentId)} size={16} />}
             label={name}
+            foldCue
             pinned={pinned}
             {...(employeeNote === null ? {} : { title: employeeNote })}
             header={drag.header}

@@ -286,7 +286,7 @@ export class GlidingRows extends Component<{ order: readonly string[]; children:
 
   override render() {
     return (
-      <SidebarMenu ref={this.list} className="relative">
+      <SidebarMenu ref={this.list} compact className="relative">
         {this.props.children}
       </SidebarMenu>
     );

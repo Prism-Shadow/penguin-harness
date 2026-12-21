@@ -41,9 +41,10 @@ function DraftsGroup({ scope }: { scope: MainSidebarState }) {
       onToggle={() => toggleGroup(DRAFTS_GROUP_KEY)}
       icon={<LineIcon icon={SquarePenIcon} />}
       label={S.chat.draftGroup}
+      foldCue
     >
       {() => (
-        <SidebarMenu className="relative">
+        <SidebarMenu compact className="relative">
           <MotionList animate={!searching}>
             {drafts.map((entry) => (
               <DraftRow
