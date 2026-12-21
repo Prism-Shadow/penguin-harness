@@ -169,6 +169,9 @@
   --duration-press: 100ms;
   --duration-enter: 200ms;
   --duration-exit: 150ms;
+  /* How far a surface that leaves in place shrinks as it fades (a popup, a toast closed behind the
+     front one): a hint of going, smaller than the entrance's --motion-from-scale (0.96). */
+  --motion-exit-scale: 0.99;
   /* A drawer dismissed by a swipe leaves on the iOS sheet curve (Vaul's), which starts at speed so
      the drawer carries on at the finger's pace, scaled by the swipe's strength. */
   --duration-drawer-exit: 250ms;

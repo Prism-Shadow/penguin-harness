@@ -85,7 +85,6 @@
 @source inline("[&>svg]:w-2.5");
 @source inline("[&>svg]:w-3");
 @source inline("[&[aria-orientation=horizontal]>div]:rotate-90");
-@source inline("[&[data-ending-style]:not([data-limited]):not([data-swipe-direction])]:[transform:translateY(var(--enter-y))]");
 @source inline("[&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50");
 @source inline("[&_.recharts-curve.recharts-tooltip-cursor]:stroke-border");
 @source inline("[&_.recharts-dot[stroke='#fff']]:stroke-transparent");
@@ -112,14 +111,7 @@
 @source inline("[&_svg]:size-4");
 @source inline("[--bleed:3rem]");
 @source inline("[--drawer-content-height:var(--drawer-height,auto)]");
-@source inline("[--enter-y:calc(var(--toast-sign,-1)*-150%)]");
-@source inline("[--gap:0.75rem]");
-@source inline("[--height:var(--toast-frontmost-height,var(--toast-height))]");
-@source inline("[--offset-y:calc(var(--toast-sign,-1)*(var(--toast-offset-y)+var(--toast-index)*var(--gap))+var(--toast-swipe-movement-y))]");
-@source inline("[--peek:0.75rem]");
 @source inline("[--peek:1rem]");
-@source inline("[--scale:calc(max(0,1-(var(--toast-index)*0.1)))]");
-@source inline("[--shrink:calc(1-var(--scale))]");
 @source inline("[--stack-height:var(--drawer-frontmost-height,var(--drawer-height,0px))]");
 @source inline("[--stack-peek-offset:max(0px,calc((var(--nested-drawers)-var(--stack-progress))*var(--peek)))]");
 @source inline("[--stack-progress:clamp(0,var(--drawer-swipe-progress),1)]");
@@ -145,8 +137,6 @@
 @source inline("[grid-area:1/1]");
 @source inline("[interpolate-size:allow-keywords]");
 @source inline("[scrollbar-gutter:stable]");
-@source inline("[transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)+var(--toast-sign,-1)*(var(--toast-index)*var(--peek)+var(--shrink)*var(--height))))_scale(var(--scale))]");
-@source inline("[transition:transform_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),opacity_var(--duration-spring-effects-default)_var(--ease-spring-effects-default),height_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default)]");
 @source inline("absolute");
 @source inline("active:cursor-grabbing");
 @source inline("after:-inset-2");
@@ -358,11 +348,6 @@
 @source inline("data-disabled:cursor-not-allowed");
 @source inline("data-disabled:opacity-50");
 @source inline("data-disabled:pointer-events-none");
-@source inline("data-ending-style:[transition:transform_var(--duration-spring-spatial-fast)_var(--ease-spring-spatial-fast),opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast)]");
-@source inline("data-ending-style:data-[swipe-direction=down]:[transform:translateY(calc(var(--toast-swipe-movement-y)+150%))]");
-@source inline("data-ending-style:data-[swipe-direction=left]:[transform:translateX(calc(var(--toast-swipe-movement-x)-150%))_translateY(var(--offset-y))]");
-@source inline("data-ending-style:data-[swipe-direction=right]:[transform:translateX(calc(var(--toast-swipe-movement-x)+150%))_translateY(var(--offset-y))]");
-@source inline("data-ending-style:data-[swipe-direction=up]:[transform:translateY(calc(var(--toast-swipe-movement-y)-150%))]");
 @source inline("data-ending-style:data-nested-drawer-swiping:duration-[calc(var(--drawer-swipe-strength)*var(--duration-drawer-exit))]");
 @source inline("data-ending-style:data-nested-drawer-swiping:ease-(--ease-drawer)");
 @source inline("data-ending-style:data-swiping:duration-[calc(var(--drawer-swipe-strength)*var(--duration-drawer-exit))]");
@@ -376,12 +361,6 @@
 @source inline("data-ending-style:opacity-[0.9999]");
 @source inline("data-ending-style:pointer-events-none");
 @source inline("data-ending-style:transform-(--closed-transform)");
-@source inline("data-expanded:[transform:translateX(var(--toast-swipe-movement-x))_translateY(var(--offset-y))]");
-@source inline("data-expanded:data-ending-style:data-[swipe-direction=down]:[transform:translateY(calc(var(--toast-swipe-movement-y)+150%))]");
-@source inline("data-expanded:data-ending-style:data-[swipe-direction=left]:[transform:translateX(calc(var(--toast-swipe-movement-x)-150%))_translateY(var(--offset-y))]");
-@source inline("data-expanded:data-ending-style:data-[swipe-direction=right]:[transform:translateX(calc(var(--toast-swipe-movement-x)+150%))_translateY(var(--offset-y))]");
-@source inline("data-expanded:data-ending-style:data-[swipe-direction=up]:[transform:translateY(calc(var(--toast-swipe-movement-y)-150%))]");
-@source inline("data-expanded:h-(--toast-height)");
 @source inline("data-expanded:opacity-100");
 @source inline("data-fresh:[content-visibility:visible]");
 @source inline("data-hidden:hidden");
@@ -392,7 +371,6 @@
 @source inline("data-horizontal:w-auto");
 @source inline("data-horizontal:w-full");
 @source inline("data-initial:transition-none");
-@source inline("data-limited:opacity-0");
 @source inline("data-nested-drawer-open:brightness-95");
 @source inline("data-nested-drawer-open:overflow-hidden");
 @source inline("data-nested-drawer-swiping:duration-0");
@@ -402,7 +380,6 @@
 @source inline("data-pressed:bg-transparent");
 @source inline("data-readonly:pointer-events-none");
 @source inline("data-snap-points:[--drawer-overlay-min-opacity:0.5]");
-@source inline("data-starting-style:[transform:translateY(var(--enter-y))]");
 @source inline("data-starting-style:opacity-0");
 @source inline("data-starting-style:transform-(--closed-transform)");
 @source inline("data-swipe-dismiss:data-ending-style:duration-[calc(var(--drawer-swipe-strength)*var(--duration-drawer-exit))]");
@@ -578,7 +555,6 @@
 @source inline("grow-0");
 @source inline("h-(--cell-size)");
 @source inline("h-(--drawer-content-height)");
-@source inline("h-(--height)");
 @source inline("h-(--popup-height)");
 @source inline("h-(--positioner-height)");
 @source inline("h-(--title-bar-height)");

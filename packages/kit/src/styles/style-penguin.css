@@ -2065,8 +2065,78 @@
   }
 
   /* MARK: Toast */
+  /* The stack runs on Base UI's --toast-* variables: collapsed, each toast peeks --peek out from
+     behind the one in front, a tenth smaller per place; expanded, they stand --gap apart. Its one
+     transform is built from three parts (--tx, --ty, --ts) that each state sets, so every move,
+     entering, restacking or leaving, interpolates part by part on the springs below. */
   .pk-toast {
     @apply rounded-2xl;
+
+    --gap: 0.75rem;
+    --peek: 0.75rem;
+    --height: var(--toast-frontmost-height, var(--toast-height));
+    --scale: max(0, 1 - var(--toast-index) * 0.1);
+    --offset-y: calc(var(--toast-sign, -1) * (var(--toast-offset-y) + var(--toast-index) * var(--gap)) + var(--toast-swipe-movement-y));
+    --enter-y: calc(var(--toast-sign, -1) * -150%);
+    --rest-y: calc(var(--toast-swipe-movement-y) + var(--toast-sign, -1) * (var(--toast-index) * var(--peek) + (1 - var(--scale)) * var(--height)));
+    --rest-s: var(--scale);
+    --tx: var(--toast-swipe-movement-x);
+    --ty: var(--rest-y);
+    --ts: var(--rest-s);
+
+    height: var(--height);
+    transform: translateX(var(--tx)) translateY(var(--ty)) scale(var(--ts));
+    transition: transform var(--duration-spring-spatial-default) var(--ease-spring-spatial-default), opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default), height var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+
+    &[data-expanded] {
+      --rest-y: var(--offset-y);
+      --rest-s: 1;
+
+      height: var(--toast-height);
+    }
+
+    &[data-limited] {
+      opacity: 0;
+    }
+
+    &[data-starting-style] {
+      --tx: 0px;
+      --ty: var(--enter-y);
+      --ts: 1;
+    }
+
+    &[data-ending-style] {
+      transition: transform var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast), opacity var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
+    }
+
+    /* Closed without a swipe, the front toast (--front 1) leaves past the edge it came from. A
+       toast behind it (--front 0) fades where it stands and shrinks to --motion-exit-scale, rather
+       than sliding out under the front toast, while the others close the gap. */
+    &[data-ending-style]:not([data-limited], [data-swipe-direction]) {
+      --front: clamp(0, 1 - var(--toast-index), 1);
+      --ty: calc(var(--rest-y) + var(--front) * (var(--enter-y) - var(--rest-y)));
+      --ts: calc(var(--rest-s) * (1 - (1 - var(--front)) * (1 - var(--motion-exit-scale))));
+
+      opacity: var(--front);
+    }
+
+    &[data-ending-style][data-swipe-direction="down"] {
+      --ty: calc(var(--toast-swipe-movement-y) + 150%);
+    }
+
+    &[data-ending-style][data-swipe-direction="up"] {
+      --ty: calc(var(--toast-swipe-movement-y) - 150%);
+    }
+
+    &[data-ending-style][data-swipe-direction="left"] {
+      --tx: calc(var(--toast-swipe-movement-x) - 150%);
+      --ty: var(--offset-y);
+    }
+
+    &[data-ending-style][data-swipe-direction="right"] {
+      --tx: calc(var(--toast-swipe-movement-x) + 150%);
+      --ty: var(--offset-y);
+    }
   }
 
   /* MARK: Switch */
