@@ -762,7 +762,7 @@ export function AppCenterPage() {
               <DestinationGrid aria-busy aria-label={S.appCenter.loading}>
                 {[0, 1, 2, 3].map((i) => (
                   <DestinationItem key={i}>
-                    <Skeleton className="aspect-4/3 rounded-3xl" />
+                    <Skeleton className="aspect-3/2 rounded-3xl" />
                   </DestinationItem>
                 ))}
               </DestinationGrid>

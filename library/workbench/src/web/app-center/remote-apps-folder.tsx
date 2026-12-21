@@ -84,7 +84,7 @@ function MachineSection({
         <DestinationGrid aria-label={S.appCenter.loading} className={PANEL_COLUMNS}>
           {[0, 1, 2].map((i) => (
             <DestinationItem key={i}>
-              <Skeleton className="aspect-4/3 rounded-3xl" />
+              <Skeleton className="aspect-3/2 rounded-3xl" />
             </DestinationItem>
           ))}
         </DestinationGrid>

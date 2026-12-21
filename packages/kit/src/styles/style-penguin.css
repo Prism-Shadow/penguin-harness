@@ -296,7 +296,7 @@
     align-items: flex-start;
     gap: --spacing(3);
     width: 100%;
-    aspect-ratio: 4 / 3;
+    aspect-ratio: 3 / 2;
     padding: --spacing(4);
     background: var(--muted);
     text-align: start;
