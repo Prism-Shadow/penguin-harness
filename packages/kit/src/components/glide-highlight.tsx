@@ -3,9 +3,8 @@
 import * as React from "react"
 import { useRender } from "@base-ui/react/use-render"
 import { mergeProps } from "@base-ui/react/merge-props"
+import { place } from "../lib/indicator"
 import { cn } from "../lib/utils"
-
-type Box = { x: number; y: number; width: number; height: number }
 
 /**
  * One hover fill that glides from item to item instead of each item lighting up on its own: a
@@ -18,7 +17,8 @@ type Box = { x: number; y: number; width: number; height: number }
  * should have none of their own (a plain link, a ghost button without `hover:bg-*`).
  *
  * With `restSelector` the fill rests on the item it matches (the current page's link) while the
- * pointer is away, and glides back to it on leave, instead of fading out.
+ * pointer is away, glides back to it on leave, and follows it when it moves (a route change from
+ * the keyboard, Back, the command palette).
  */
 function GlideHighlight({
   className,
@@ -34,50 +34,39 @@ function GlideHighlight({
   restSelector?: string
 }) {
   const root = React.useRef<HTMLElement | null>(null)
-  const [box, setBox] = React.useState<Box | null>(null)
-  // The fill appears where it is first needed; only a move between items glides.
-  const [instant, setInstant] = React.useState(true)
+  const fill = React.useRef<HTMLSpanElement>(null)
+  // Whether the pointer or keyboard focus is on an item, so a moved rest item waits for it to leave.
+  const away = React.useRef(true)
 
   const moveTo = (target: EventTarget | null) => {
     const el = root.current
-    if (!el || !(target instanceof Element)) return
-    const item = target.closest(itemSelector)
-    if (!item || item === el || !el.contains(item)) return
-    const outer = el.getBoundingClientRect()
-    const inner = item.getBoundingClientRect()
-    setInstant(box === null)
-    setBox({
-      x: inner.left - outer.left + el.scrollLeft - el.clientLeft,
-      y: inner.top - outer.top + el.scrollTop - el.clientTop,
-      width: inner.width,
-      height: inner.height,
-    })
+    if (!el || !fill.current || !(target instanceof Element)) return
+    const item = target.closest<HTMLElement>(itemSelector)
+    if (item && item !== el && el.contains(item)) place(el, fill.current, item, false)
   }
   const leave = () => {
+    away.current = true
     const resting = restSelector ? root.current?.querySelector(restSelector) : null
     if (resting) return moveTo(resting)
-    setInstant(true)
-    setBox(null)
+    root.current?.removeAttribute("data-indicator")
   }
-  // Rest on the item from the start.
+  // Rest on the item from the start, and follow it when it changes.
   React.useEffect(() => {
-    const resting = restSelector ? root.current?.querySelector(restSelector) : null
-    if (resting) moveTo(resting)
+    const el = root.current
+    if (!el || !restSelector) return
+    leave()
+    const mo = new MutationObserver(() => away.current && leave())
+    mo.observe(el, { subtree: true, attributes: true, attributeFilter: ["aria-current", "data-active"] })
+    return () => mo.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restSelector])
 
   const highlight = (
     <span
+      ref={fill}
       aria-hidden
       data-slot="glide-highlight-fill"
-      data-instant={instant || undefined}
-      data-visible={box !== null || undefined}
-      className="pk-glide-highlight-fill pointer-events-none absolute top-0 left-0 -z-10"
-      style={
-        box
-          ? { translate: `${box.x}px ${box.y}px`, width: box.width, height: box.height }
-          : undefined
-      }
+      className="pk-glide-highlight-fill"
     />
   )
 
@@ -88,10 +77,16 @@ function GlideHighlight({
     props: mergeProps<"div">(
       {
         className: cn("pk-glide-highlight relative isolate", className),
-        onPointerOver: (event) => moveTo(event.target),
+        onPointerOver: (event) => {
+          away.current = false
+          moveTo(event.target)
+        },
         onPointerLeave: leave,
         onFocus: (event) => {
-          if ((event.target as Element).matches?.(":focus-visible")) moveTo(event.target)
+          if ((event.target as Element).matches?.(":focus-visible")) {
+            away.current = false
+            moveTo(event.target)
+          }
         },
         onBlur: (event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) leave()

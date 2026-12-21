@@ -721,30 +721,58 @@
 
 /* A disclosure panel opening and closing on its measured height (DESIGN.md §Motion): the height
    on the spatial spring, the contents fading on the effects spring, both quicker on the way out.
+   A theme pack retimes it with its layout timing (opening) and its exit timing (closing); see the
+   overlay utilities in tokens.css.
    The element sets its own height from Base UI's panel variable (`h-(--collapsible-panel-height)`
    or `h-(--accordion-panel-height)`); this adds the transitions and the closed state Base UI
    marks with `data-starting-style` / `data-ending-style`. A transition, not a keyframe, so a
    click mid-way reverses from where the panel is. */
 @utility motion-panel {
   transition-property: height, opacity;
-  transition-duration: var(--duration-spring-spatial-default), var(--duration-spring-effects-default);
-  transition-timing-function: var(--ease-spring-spatial-default), var(--ease-spring-effects-default);
+  transition-duration: var(--motion-layout-duration, var(--duration-spring-spatial-default)), var(--motion-layout-duration, var(--duration-spring-effects-default));
+  transition-timing-function: var(--motion-layout-ease, var(--ease-spring-spatial-default)), var(--motion-layout-ease, var(--ease-spring-effects-default));
   &[data-starting-style],
   &[data-ending-style] {
     height: 0;
     opacity: 0;
   }
   &[data-ending-style] {
-    transition-duration: var(--duration-spring-spatial-fast), var(--duration-spring-effects-fast);
-    transition-timing-function: var(--ease-spring-spatial-fast), var(--ease-spring-effects-fast);
+    transition-duration: var(--motion-exit-duration, var(--duration-spring-spatial-fast)), var(--motion-exit-duration, var(--duration-spring-effects-fast));
+    transition-timing-function: var(--motion-exit-ease, var(--ease-spring-spatial-fast)), var(--motion-exit-ease, var(--ease-spring-effects-fast));
   }
 }
 
-/* A chevron that turns with its panel: a small move, on the fast spatial spring. */
-@utility motion-chevron {
-  transition-property: rotate, transform;
+/* The one fill that moves to the chosen item (lib/indicator.ts): the segmented chip, the pill tab,
+   the dock's active tab. It sits under the items (the root is `isolate`) and travels on the fast
+   spatial spring, both ways; `data-snap` (first paint, a resize) lands it at once. Hidden until the
+   root marks it placed, so the first frame shows the item's own fill instead. Width and height are
+   layout, on one absolutely placed span nothing depends on (DESIGN.md §Motion exceptions). */
+@utility motion-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  pointer-events: none;
+  translate: var(--indicator-x) var(--indicator-y);
+  width: var(--indicator-w);
+  height: var(--indicator-h);
+  transition-property: translate, width, height;
   transition-duration: var(--duration-spring-spatial-fast);
   transition-timing-function: var(--ease-spring-spatial-fast);
+  &[data-snap] {
+    transition-property: none;
+  }
+  :not([data-indicator]) > & {
+    visibility: hidden;
+  }
+}
+
+/* A chevron that turns with its panel: a small move, on the fast spatial spring (a theme pack's
+   layout timing, when it sets one). */
+@utility motion-chevron {
+  transition-property: rotate, transform;
+  transition-duration: var(--motion-layout-duration, var(--duration-spring-spatial-fast));
+  transition-timing-function: var(--motion-layout-ease, var(--ease-spring-spatial-fast));
 }
 
 /* Self-only private (`--_*`) and Base UI-owned dynamic custom properties whose every reader is

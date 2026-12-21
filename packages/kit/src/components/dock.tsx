@@ -5,6 +5,7 @@ import * as React from "react"
 import { hasNativeRO } from "../lib/env"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { useAncestorFlag } from "../lib/dom-flag"
+import { useIndicator } from "../lib/indicator"
 import { holdClip, panelFadeThrough, timingOf, useLeavePlace } from "../lib/presence"
 import { useScrollFade } from "../lib/scroll"
 import { textOf, useComposedRefs } from "../lib/text"
@@ -89,7 +90,7 @@ function Dock({
         inert={!open}
         aria-hidden={open ? undefined : true}
         className={cn(
-          "pk-dock relative flex shrink-0 flex-col overflow-hidden data-[side=bottom]:h-(--dock-size) data-[side=bottom]:w-full data-[side=right]:h-full data-[side=right]:w-(--dock-size) data-[state=closed]:data-[side=bottom]:h-0 data-[state=closed]:data-[side=right]:w-0 max-[38rem]:data-[side=right]:absolute max-[38rem]:data-[side=right]:inset-y-0 max-[38rem]:data-[side=right]:end-0 max-[38rem]:data-[side=right]:z-20 max-[38rem]:data-[side=right]:max-w-full",
+          "pk-dock",
           className
         )}
         {...props}
@@ -98,7 +99,7 @@ function Dock({
             opens from, so its content is uncovered rather than reflowed. */}
         <div
           data-slot="dock-inner"
-          className="pk-dock-inner relative flex min-h-0 shrink-0 flex-col in-data-[side=bottom]:h-(--dock-size) in-data-[side=bottom]:w-full in-data-[side=right]:h-full in-data-[side=right]:w-(--dock-size)"
+          className="pk-dock-inner"
         >
           {children}
         </div>
@@ -138,8 +139,10 @@ function revealTab(list: HTMLElement, tab: HTMLElement, smooth: boolean) {
  * they can scroll toward. The shown tab is always scrolled into view: on mount, when another tab
  * is selected or added, and when the dock is resized.
  */
-function DockTabList({ className, ref, ...props }: TabsPrimitive.List.Props) {
+function DockTabList({ className, ref, children, ...props }: TabsPrimitive.List.Props) {
   const local = React.useRef<HTMLDivElement | null>(null)
+  const fill = React.useRef<HTMLSpanElement>(null)
+  useIndicator(local, fill, "[aria-selected=true]")
   const fadeRef = useScrollFade<HTMLDivElement>("x")
   const composedRef = useComposedRefs(ref, local, fadeRef)
   React.useEffect(() => {
@@ -172,11 +175,15 @@ function DockTabList({ className, ref, ...props }: TabsPrimitive.List.Props) {
       ref={composedRef}
       data-slot="dock-tab-list"
       className={cn(
-        "pk-dock-tab-list no-scrollbar flex min-w-0 flex-1 items-center overflow-x-auto scroll-fade-x",
+        "pk-dock-tab-list",
         className
       )}
       {...props}
-    />
+    >
+      {/* The active tab's fill: one indicator that slides along the row to it. */}
+      <span ref={fill} aria-hidden data-slot="dock-tab-indicator" className="pk-dock-tab-indicator" />
+      {children}
+    </TabsPrimitive.List>
   )
 }
 
@@ -276,14 +283,14 @@ function DockTab({
       ref={self}
       data-slot="dock-tab"
       data-closable={onClose ? "" : undefined}
-      className={cn("pk-dock-tab group/dock-tab relative flex shrink-0 items-center", className)}
+      className={cn("pk-dock-tab group/dock-tab", className)}
     >
       <TabsPrimitive.Tab
         data-slot="dock-tab-trigger"
         value={value}
         title={text}
         aria-keyshortcuts={onClose ? "Delete" : undefined}
-        className="pk-dock-tab-trigger flex h-full min-w-0 items-center outline-none [&_svg]:pointer-events-none [&_svg]:shrink-0"
+        className="pk-dock-tab-trigger"
         onKeyDown={(event) => {
           if (onClose && (event.key === "Delete" || event.key === "Backspace")) {
             event.preventDefault()
@@ -312,7 +319,7 @@ function DockTab({
           title={label}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => close(true)}
-          className="pk-dock-tab-close flex shrink-0 items-center justify-center"
+          className="pk-dock-tab-close"
         >
           <XIcon />
         </button>
@@ -449,8 +456,10 @@ function DockResizeHandle({
   const ref = React.useRef<HTMLDivElement>(null)
   const [size, setSize] = React.useState<number | null>(null)
   const dock = () => ref.current?.closest<HTMLElement>('[data-slot="dock"]') ?? null
+  // The inner part is laid out at the open size from the first frame; the dock's own box may still
+  // be growing (just reopened), and reading it then would size the dock to the box in flight.
   const measure = () => {
-    const box = dock()?.getBoundingClientRect()
+    const box = dock()?.querySelector('[data-slot="dock-inner"]')?.getBoundingClientRect()
     return box ? Math.round(side === "bottom" ? box.height : box.width) : min
   }
   const bound = (px: number) => {
@@ -496,7 +505,7 @@ function DockResizeHandle({
       aria-valuenow={size ?? undefined}
       data-slot="dock-resize-handle"
       className={cn(
-        "pk-dock-resize-handle absolute z-20 touch-none in-data-[side=bottom]:inset-x-0 in-data-[side=bottom]:top-0 in-data-[side=bottom]:h-1.5 in-data-[side=right]:inset-y-0 in-data-[side=right]:start-0 in-data-[side=right]:w-1.5",
+        "pk-dock-resize-handle",
         className
       )}
       onPointerDown={(event) => {
