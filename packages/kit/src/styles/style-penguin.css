@@ -4527,7 +4527,7 @@
   }
 
   .pk-settings-hero-media {
-    @apply mb-1 flex size-16 shrink-0 items-center justify-center [&_svg:not([class*='size-'])]:size-14;
+    @apply mb-1 flex size-16 shrink-0 items-center justify-center [&>svg:not([class*='size-'])]:size-14 [&>[data-slot=avatar]]:size-16;
   }
 
   .pk-settings-hero-title {
