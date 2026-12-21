@@ -3699,42 +3699,43 @@
     }
   }
 
-  /* The bar: one row, 11 units tall, the "+" and send in its corners 1.5 units in, the text on a
-     single line between them. Everything sits in one grid cell at the bottom, so while the card
-     folds the toolbar row stays where it is and only the text travels. `!important`: InputGroup
-     draws itself as a flex column with utilities, which outrank this layer. */
+  /* The bar: one row, 11 units tall: the footer's start (the "+") and end (the model label, the
+     mic, send) in its corners 1.5 units in, the text on a single line between them. Both ends sit
+     where the open card's toolbar row has them, so while the card folds only the text travels.
+     `!important`: InputGroup draws itself as a flex column with utilities, which outrank this
+     layer. */
   .pk-prompt-input[data-collapsed] {
     & > .pk-prompt-input-group {
       display: grid !important;
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-columns: auto minmax(0, 1fr) auto;
       align-content: end;
       align-items: center;
       min-height: calc(var(--spacing) * 11);
-
-      & > :not(input), & > .pk-prompt-input-body > * {
-        grid-area: 1 / 1;
-      }
+      padding-inline: calc(var(--spacing) * 1.5);
 
       & > .pk-prompt-input-header {
         display: none;
       }
 
-      /* The row lies over the text: a press between the controls reaches the text. */
       & > .pk-prompt-input-footer {
-        pointer-events: none;
-        padding-block: calc(var(--spacing) * 1.5);
+        display: contents;
 
-        & :is(button, a, [role="button"], [tabindex]) {
-          pointer-events: auto;
+        & > * {
+          grid-row: 1;
+        }
+
+        & > :last-child {
+          grid-column: 3;
         }
       }
     }
 
     & .pk-prompt-input-textarea {
+      grid-area: 1 / 2;
       min-height: 0 !important;
       overflow: hidden;
       border-top-width: 0;
-      padding: 0 calc(var(--spacing) * 11.5);
+      padding: 0 calc(var(--spacing) * 2);
       text-wrap: nowrap;
 
       &::placeholder {
