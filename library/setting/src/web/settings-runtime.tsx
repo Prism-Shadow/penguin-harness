@@ -29,6 +29,22 @@ const emit = () => {
   for (const fn of listeners) fn();
 };
 
+let entryPath: string | null = null;
+let entryKey = "";
+
+/**
+ * The history entry a page was entered by: the key of the entry where the pathname last changed.
+ * A move that keeps the pathname (a search result's jump to a row on the page on screen, a hash)
+ * keeps the entry, so the page's icon does not play again; leaving and coming back is a new one.
+ */
+export function pageEntry(pathname: string, key: string): string {
+  if (pathname !== entryPath) {
+    entryPath = pathname;
+    entryKey = key;
+  }
+  return entryKey;
+}
+
 /** Where leaving Settings goes: the last address outside it. */
 export function settingsReturnPath(): string {
   return returnPath;
@@ -74,11 +90,12 @@ export function SettingsRuntime() {
   const here = `${location.pathname}${location.search}${location.hash}`;
   useEffect(() => {
     if (!isSettingsPath(location.pathname)) returnPath = here;
+    pageEntry(location.pathname, location.key);
     const idx = historyIndex();
     historyAt = idx;
     // A new entry drops whatever was ahead of it; going back and forth keeps it.
     historyEnd = action === "PUSH" ? idx : Math.max(historyEnd, idx);
     emit();
-  }, [here, location.pathname, action]);
+  }, [here, location.pathname, location.key, action]);
   return null;
 }

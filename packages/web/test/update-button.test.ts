@@ -14,7 +14,7 @@
  *   a downgrade only record what ran.
  */
 import { act, createElement as h, type ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { DesktopUpdateStatus, MeResponse } from "@prismshadow/penguin-server/api";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { apiError, json, stubFetch, type FetchRequest } from "./helpers/fetch";
@@ -88,6 +88,12 @@ function settingsRequests(m: Modules): string[] {
   m.onSettingsRequest((path) => seen.push(path));
   return seen;
 }
+
+// The first load transforms the whole update flow (the panel, the shell, the stores), which on a
+// cold, busy machine outlasts a test's 15s; warm it once, untimed by any test.
+beforeAll(async () => {
+  await load();
+}, 120_000);
 
 afterEach(async () => {
   await unmountAll();

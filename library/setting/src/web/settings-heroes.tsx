@@ -12,6 +12,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import type { SettingsCategoryKey } from "@prismshadow/penguin-web/internal";
 import { PageIconHero } from "./settings-kit";
+import { pageEntry } from "./settings-runtime";
 import { categoryTitle } from "./settings-sidebar";
 
 /** The top of a category's own page: its icon and its name. */
@@ -23,11 +24,11 @@ export function CategoryHero({
   /** A control under the title (a machine picker). */
   children?: ReactNode;
 }) {
-  const { key } = useLocation();
+  const { key, pathname } = useLocation();
   return (
     <SettingsHero>
       <SettingsHeroMedia>
-        <PageIconHero name={category} entry={key} />
+        <PageIconHero name={category} entry={pageEntry(pathname, key)} />
       </SettingsHeroMedia>
       <SettingsHeroTitle>{categoryTitle(category)}</SettingsHeroTitle>
       {children !== undefined && <div className="col-start-2 pt-2">{children}</div>}
