@@ -17,13 +17,17 @@ import { useSettingsModel } from "./settings-model";
 import { settingsReturnPath } from "./settings-runtime";
 import { PageIconMark } from "./settings-kit";
 
-function useSettingsRows(text: string, onItsTab: boolean): { items: readonly PaletteItem[] } {
+function useSettingsRows(
+  text: string,
+  onItsTab: boolean,
+): { items: readonly PaletteItem[]; available: true } {
   const model = useSettingsModel();
   const navigate = useNavigate();
   return useMemo(() => {
     if (text === "") {
-      if (!onItsTab) return { items: [] };
+      if (!onItsTab) return { items: [], available: true };
       return {
+        available: true,
         items: model.categories.map((category): PaletteItem => ({
           id: `setting:category-${category}`,
           title: S.settingsPage.categories[category].title,
@@ -34,6 +38,7 @@ function useSettingsRows(text: string, onItsTab: boolean): { items: readonly Pal
     }
     const context = { viewer: model.viewer, categories: model.categories };
     return {
+      available: true,
       items: searchSettings(text, context, undefined, settingsReturnPath()).map(
         (result): PaletteItem => ({
           id: `setting:${result.row.id}`,

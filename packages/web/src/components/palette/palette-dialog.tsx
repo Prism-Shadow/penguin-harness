@@ -124,13 +124,15 @@ function PalettePanel({
   initialQuery,
 }: PaletteDialogProps & { initialTab: PaletteTab; initialQuery: string }) {
   /** The tabs that have a source; All only when more than one does. */
-  const tabs = useMemo(() => {
+  const allTabs = useMemo(() => {
     const present = new Set(sources.map((s) => s.tab));
     return PALETTE_TABS.filter((t) => (t === "all" ? present.size > 1 : present.has(t)));
   }, [sources]);
   const [tab, setTabState] = useState<PaletteTab>(() =>
-    tabs.includes(initialTab) ? initialTab : (tabs[0] ?? "all"),
+    allTabs.includes(initialTab) ? initialTab : (allTabs[0] ?? "all"),
   );
+  /** The sources that showed they have something to find, in this opening. */
+  const [withData, setWithData] = useState<ReadonlySet<string>>(() => new Set());
   const [text, setText] = useState(initialQuery);
   const [selected, setSelected] = useState("");
   const [placeOpen, setPlaceOpen] = useState(false);
@@ -180,8 +182,18 @@ function PalettePanel({
         return prev;
       return { ...prev, [id]: result };
     });
+    if (result.items.length > 0 || result.available === true)
+      setWithData((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
   }, []);
 
+  // A tab is offered while one of its sources has data, or has not answered yet; the tab on
+  // screen always stays. A source that answered with nothing (no workspace folder yet) is not.
+  const tabs = allTabs.filter(
+    (t) =>
+      t === "all" ||
+      t === tab ||
+      sources.some((s) => s.tab === t && (withData.has(s.id) || answers[s.id] === undefined)),
+  );
   const recent = query.text === "";
   const perGroup = tab === "all" ? (recent ? ALL_RECENT_ROWS : ALL_RESULT_ROWS) : TAB_ROWS;
   const groups = active

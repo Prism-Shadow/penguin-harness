@@ -69,6 +69,11 @@ export interface PaletteSourceResult {
   items: readonly PaletteItem[];
   /** An answer is on its way; the items shown are the last ones the source had. */
   pending?: boolean;
+  /**
+   * The source has things to find although it shows no rows now (Settings, whose rows appear
+   * only once something is typed). Without it, a source is offered only while it has rows.
+   */
+  available?: boolean;
 }
 
 /**

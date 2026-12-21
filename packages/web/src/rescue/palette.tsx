@@ -133,6 +133,10 @@ function useHistoryOpen(): boolean {
   );
 }
 
+/** The host's commands, read once per page load while an administrator is signed in. */
+let hostOffers: readonly HostCommandOffer[] | null = null;
+let hostOffersRead: Promise<readonly HostCommandOffer[]> | null = null;
+
 /** A command row's line glyph. */
 const glyph = (icon: KubaiIconComponent): ReactNode => <LineIcon icon={icon} />;
 
@@ -150,29 +154,33 @@ export function usePaletteCommands(extra: readonly PaletteAction[] = NO_EXTRA): 
   const isAdmin = user?.isAdmin === true;
   const { locale, setLang } = useLocale();
   const { mode, setMode } = useTheme();
-  const [offers, setOffers] = useState<HostCommandOffer[]>([]);
+  const [offers, setOffers] = useState<readonly HostCommandOffer[]>(() =>
+    isAdmin ? (hostOffers ?? []) : [],
+  );
   useEffect(() => {
     // The palette outlives a logout (the root host is mounted beside the route tree, not inside
     // RequireAuth), so a demotion has to drop the cached admin-only offers too — not just stop
     // refetching them — or the next non-admin session still lists them and eats a 403.
     if (!isAdmin) {
+      hostOffers = null;
+      hostOffersRead = null;
       setOffers([]);
       return;
     }
     let cancelled = false;
-    void api
-      .getHostCommands()
-      .then((res) => {
-        if (cancelled) return;
-        // A server older than `offers` answers with ids alone; this build has words for
-        // every command such a server's host can offer.
-        setOffers(
-          res.offers ?? res.commands.map((command) => ({ command, label: "", labelZh: "" })),
-        );
-      })
-      .catch(() => {
-        // An older server without the route: the host's commands simply stay out.
-      });
+    // One read per page load: the panel mounts its commands each time it opens.
+    hostOffersRead ??= api.getHostCommands().then(
+      // A server older than `offers` answers with ids alone; this build has words for every
+      // command such a server's host can offer.
+      (res) =>
+        (hostOffers =
+          res.offers ?? res.commands.map((command) => ({ command, label: "", labelZh: "" }))),
+      // An older server without the route: the host's commands simply stay out.
+      () => (hostOffers = []),
+    );
+    void hostOffersRead.then((list) => {
+      if (!cancelled) setOffers(list);
+    });
     return () => {
       cancelled = true;
     };
