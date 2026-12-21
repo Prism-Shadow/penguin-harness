@@ -82,11 +82,17 @@ describe("matchItems", () => {
 describe("the palette store", () => {
   afterEach(() => closePalette());
 
-  it("opens on the asked tab and text, starts over on a second opening, and toggles closed", () => {
+  it("opens on the asked tab and text, focuses on a bare second opening, and toggles closed", () => {
     openPalette({ scope: "agents", query: "code" });
     const first = paletteState();
     expect(first).toMatchObject({ open: true, tab: "agents", query: "code" });
+    // Asked again with nothing named (the sidebar's Search row): it stays as it is and the field
+    // takes the caret; it never closes.
     openPalette();
+    expect(paletteState()).toMatchObject({ open: true, tab: "agents", query: "code" });
+    expect(paletteState().opening).toBe(first.opening);
+    expect(paletteState().focus).toBe(first.focus + 1);
+    openPalette({ scope: "all" });
     expect(paletteState()).toMatchObject({ open: true, tab: "all", query: "" });
     expect(paletteState().opening).toBe(first.opening + 1);
     togglePalette();

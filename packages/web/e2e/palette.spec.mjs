@@ -73,8 +73,7 @@ async function seed(page) {
 
 const panel = (page) => page.getByRole("dialog");
 const field = (page) => panel(page).getByRole("combobox");
-const pressedTab = (page) =>
-  panel(page).locator("[data-slot=toggle-group-item][aria-pressed=true]");
+const pressedTab = (page) => panel(page).locator("[data-palette-tab][aria-pressed=true]");
 // Each test seeds the same titles again, so a row may be there more than once: take the first.
 const row = (page, text) =>
   panel(page)
@@ -229,8 +228,26 @@ test.describe("search palette", () => {
     await field(page).pressSequentially("far lamp");
     await expect(row(page, "Polish the far lamp")).toBeVisible();
 
-    // Narrowing to the current Project drops the other's row and keeps the app where it was.
+    // Narrowing to the current Project drops the other's row, in every frame from the pick on,
+    // and keeps the app where it was.
     await picker.click();
+    await page.evaluate(() => {
+      window.__sawFarLamp = false;
+      const watch = () => {
+        const rows = [...document.querySelectorAll("[role=dialog] [cmdk-item]")];
+        if (window.__watching && rows.some((r) => r.textContent.includes("Polish the far lamp")))
+          window.__sawFarLamp = true;
+        if (document.querySelector("[role=dialog]")) requestAnimationFrame(watch);
+      };
+      window.__watching = false;
+      requestAnimationFrame(watch);
+      // Watching starts once the pick has been made (the menu closes).
+      const menuGone = () =>
+        document.querySelector("[role=menu]")
+          ? requestAnimationFrame(menuGone)
+          : (window.__watching = true);
+      requestAnimationFrame(menuGone);
+    });
     await page
       .getByRole("menuitemradio")
       .filter({ hasNotText: /所有|这台电脑|Lighthouse keep/ })
@@ -238,5 +255,40 @@ test.describe("search palette", () => {
       .click();
     await expect(row(page, "Polish the far lamp")).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem("penguin.lastProjectId"))).toBe(current);
+    expect(await page.evaluate(() => window.__sawFarLamp)).toBe(false);
+    await page.keyboard.press("Escape");
+
+    // Back on all places, the other Project's row opens in its Project.
+    await openPalette(page);
+    await field(page).pressSequentially("far lamp");
+    await expect(row(page, "Polish the far lamp")).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/chat\//);
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("penguin.lastProjectId")))
+      .toBe(`${U}-keep`);
+  });
+
+  test("a folder's ⌘Enter shows its conversations, and Escape still returns focus", async ({
+    page,
+  }) => {
+    const composer = page.getByRole("textbox").last();
+    await composer.click();
+    await openPalette(page);
+    await field(page).pressSequentially(FOLDER_NAME);
+    const folder = panel(page)
+      .getByRole("option")
+      .filter({ hasText: FOLDER_NAME })
+      .filter({ hasNotText: ".ts" })
+      .first();
+    await folder.hover();
+    await expect(folder).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(pressedTab(page)).toHaveText("对话");
+    await expect(field(page)).toHaveValue(FOLDER_NAME);
+    await expect(row(page, "Chart the northern harbour")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toHaveCount(0);
+    await expect(composer).toBeFocused();
   });
 });

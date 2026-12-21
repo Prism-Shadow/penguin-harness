@@ -17,7 +17,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { mount, pressEscape, settle, type, unmountAll } from "./helpers/dom";
 import { PaletteDialog } from "../src/components/palette/palette-dialog";
-import { closePalette, openPalette, paletteState } from "../src/lib/palette/palette-store";
+import {
+  closePalette,
+  openPalette,
+  paletteState,
+  togglePalette,
+} from "../src/lib/palette/palette-store";
+import { onCommand } from "../src/lib/shortcuts/dispatcher";
 import { matchItems } from "../src/lib/palette/palette-match";
 import type { PaletteItem, PaletteSource } from "../src/lib/palette/palette-types";
 import { setPlatformForTests } from "../src/lib/shortcuts/platform";
@@ -63,9 +69,7 @@ const SOURCES = [
 
 const field = () => document.querySelector<HTMLInputElement>("[cmdk-input]")!;
 const pressedTab = () =>
-  [...document.querySelectorAll("[data-slot=toggle-group-item][aria-pressed=true]")].map(
-    (b) => b.textContent,
-  );
+  [...document.querySelectorAll("[data-palette-tab][aria-pressed=true]")].map((b) => b.textContent);
 const highlighted = () =>
   document.querySelector("[cmdk-item][data-selected=true]")?.getAttribute("data-value");
 
@@ -81,6 +85,7 @@ beforeEach(async () => {
   setPlatformForTests("mac");
   ran.length = 0;
   vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => setTimeout(() => fn(0), 0));
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
   await mount(
     createElement(PaletteDialog, {
       sources: SOURCES,
@@ -137,6 +142,7 @@ describe("the palette panel", () => {
       ["@", "agents", "agents:Researcher"],
       ["#", "conversations", "conversations:Fix the dock"],
     ] as const) {
+      await act(async () => closePalette());
       await open();
       await type(field(), prefix);
       expect(pressedTab()).toEqual([S.commandPalette.tabs[tab]]);
@@ -183,5 +189,89 @@ describe("the palette panel", () => {
     runs.clear();
     await type(field(), "r");
     expect(Object.fromEntries(runs)).toEqual({ conversations: 1, agents: 1, commands: 1 });
+  });
+
+  it("commits the results once per keystroke: the sources answer inside the one render", async () => {
+    await unmountAll();
+    let commits = 0;
+    await mount(
+      createElement(PaletteDialog, {
+        sources: SOURCES,
+        place: { projectId: null, machine: "all" },
+        userId: "u",
+        onResultsCommit: () => void commits++,
+      }),
+    );
+    await open({ scope: "commands" });
+    commits = 0;
+    await type(field(), "o");
+    await settle();
+    expect(commits).toBe(1);
+  });
+
+  it("names the tab and its count in one live region that outlives a tab switch", async () => {
+    await open();
+    const region = document.querySelector("[role=dialog] [role=status][aria-live=polite]")!;
+    expect(region.textContent).toBe(
+      // All shows a few of each source while the field is empty: 2 + 2 + 3.
+      `${S.commandPalette.tabs.all}, ${S.commandPalette.count(7)}`,
+    );
+    await key("Tab");
+    expect(document.querySelector("[role=dialog] [role=status][aria-live=polite]")).toBe(region);
+    expect(region.textContent).toBe(
+      `${S.commandPalette.tabs.conversations}, ${S.commandPalette.count(CONVERSATIONS.length)}`,
+    );
+    await type(field(), "dock");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    });
+    expect(region.textContent).toBe(S.commandPalette.count(1));
+  });
+
+  it("remembers a search a row was opened from, offers it again, and forgets it on Clear", async () => {
+    await open();
+    await type(field(), "dock");
+    await settle();
+    await key("Enter");
+    expect(ran).toEqual(["conversations:Fix the dock"]);
+    await open();
+    const recentRow = () => document.querySelector('[cmdk-item][data-value="recent-query:dock"]');
+    expect(recentRow()).not.toBeNull();
+    await act(async () => (recentRow() as HTMLElement).click());
+    await settle();
+    expect(field().value).toBe("dock");
+    await act(async () => closePalette());
+    await open();
+    await act(async () =>
+      (
+        document.querySelector('[cmdk-item][data-value="recent-query:clear"]') as HTMLElement
+      ).click(),
+    );
+    await settle();
+    expect(recentRow()).toBeNull();
+  });
+
+  it("asked to open while open, keeps its tab and text and takes the caret back", async () => {
+    await open({ scope: "agents" });
+    await type(field(), "co");
+    field().blur();
+    await act(async () => openPalette());
+    await settle();
+    expect(paletteState().open).toBe(true);
+    expect(pressedTab()).toEqual([S.commandPalette.tabs.agents]);
+    expect(field().value).toBe("co");
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("closes on Ctrl+K off macOS: cmdk's Ctrl+K/J/N/P keys are off", async () => {
+    setPlatformForTests("windows");
+    const off = onCommand("search.open", () => togglePalette());
+    try {
+      await open();
+      await key("k", { code: "KeyK", ctrlKey: true });
+      expect(paletteState().open).toBe(false);
+    } finally {
+      off();
+    }
   });
 });
