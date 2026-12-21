@@ -168,7 +168,9 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
       <SidebarHeader className="gap-2">
         {modeSwitch}
         <div className="flex min-w-0 items-center gap-1">
-          {onCollapse && <SidebarToggle side="right" />}
+          {/* Half a unit in, so its centre is the rail's centre line, where the rail's own
+              toggle stands: folding leaves the control in place. */}
+          {onCollapse && <SidebarToggle side="right" className="ms-0.5" />}
           {/* The Project switcher; the organization switcher in company mode. */}
           <div className="min-w-0 flex-1">{renderSections("header")}</div>
         </div>

@@ -476,7 +476,7 @@ function SidebarContent({ className, ref, ...props }: React.ComponentProps<"div"
       data-slot="sidebar-content"
       data-sidebar="content"
       className={cn(
-        "pk-sidebar-content flex min-h-0 flex-1 flex-col overflow-auto group-data-[collapsible=icon]:overflow-hidden",
+        "pk-sidebar-content flex min-h-0 flex-1 flex-col overflow-auto sidebar-icon:overflow-hidden",
         className
       )}
       {...props}
@@ -547,7 +547,7 @@ function SidebarGroupAction(
     props: mergeProps<"button">(
       {
         className: cn(
-          "pk-sidebar-group-action flex aspect-square items-center justify-center outline-hidden transition-transform group-data-[collapsible=icon]:hidden after:absolute after:-inset-2 md:after:hidden [&>svg]:shrink-0",
+          "pk-sidebar-group-action flex aspect-square items-center justify-center outline-hidden transition-transform sidebar-icon:hidden after:absolute after:-inset-2 md:after:hidden [&>svg]:shrink-0",
           className
         ),
       },
@@ -720,7 +720,7 @@ function SidebarMenuAction(
     props: mergeProps<"button">(
       {
         className: cn(
-          "pk-sidebar-menu-action flex items-center justify-center outline-hidden transition-transform group-data-[collapsible=icon]:hidden after:absolute after:-inset-2 md:after:hidden [&>svg]:shrink-0",
+          "pk-sidebar-menu-action flex items-center justify-center outline-hidden transition-transform sidebar-icon:hidden after:absolute after:-inset-2 md:after:hidden [&>svg]:shrink-0",
           showOnHover &&
             "group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 md:opacity-0",
           className
@@ -808,7 +808,7 @@ function SidebarMenuBadge(allProps: React.ComponentProps<"div">) {
       data-slot="sidebar-menu-badge"
       data-sidebar="menu-badge"
       className={cn(
-        "pk-sidebar-menu-badge flex items-center justify-center select-none group-data-[collapsible=icon]:hidden",
+        "pk-sidebar-menu-badge flex items-center justify-center select-none sidebar-icon:hidden",
         className
       )}
       {...props}
@@ -897,7 +897,7 @@ function SidebarMenuSubButton({
     props: mergeProps<"a">(
       {
         className: cn(
-          "pk-sidebar-menu-sub-button flex min-w-0 -translate-x-px items-center overflow-hidden outline-hidden group-data-[collapsible=icon]:hidden disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&>span:last-child]:truncate [&>svg]:shrink-0",
+          "pk-sidebar-menu-sub-button flex min-w-0 -translate-x-px items-center overflow-hidden outline-hidden sidebar-icon:hidden disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&>span:last-child]:truncate [&>svg]:shrink-0",
           className
         ),
       },

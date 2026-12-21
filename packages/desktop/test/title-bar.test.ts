@@ -2,8 +2,11 @@
  * The main window's title bar: which system chrome each platform keeps, and the band the shell
  * gives a page that draws none of its own.
  *
- * - Given macOS, when the window is built, the traffic lights stay, inset into the band, and the
- *   Window Controls Overlay is on at the band's height, so the page can read the band from it.
+ * - Given macOS, when the window is built, the traffic lights stay, placed vertically centred in
+ *   the page's default top row, and the Window Controls Overlay is on, so the page can read how
+ *   much of the row the lights take.
+ * - Given a top row centred at any height, the lights' top edge sits half their height above that
+ *   centre, never above the window, at the same distance from the window's left edge.
  * - Given Windows or Linux, when the window is built, the system draws no control and no overlay:
  *   the page draws minimize, maximize and close itself.
  * - Given Windows or Linux, a page whose root lacks `data-window-controls` is moved down by the
@@ -15,10 +18,12 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_TOP_ROW_HEIGHT,
   FALLBACK_BAND_ATTRIBUTE,
   TITLE_BAR_HEIGHT,
   fallbackBand,
   titleBarWindowOptions,
+  trafficLightPosition,
 } from "../src/title-bar.js";
 
 /** The fallback stylesheet's rules, as selector → declarations. */
@@ -35,11 +40,14 @@ function visibleRules(css: string) {
 }
 
 describe("titleBarWindowOptions", () => {
-  it("keeps the macOS traffic lights inset into the band, with the overlay at its height", () => {
-    expect(titleBarWindowOptions("darwin")).toEqual({
-      titleBarStyle: "hiddenInset",
-      titleBarOverlay: { height: TITLE_BAR_HEIGHT },
-    });
+  it("keeps the macOS traffic lights, centred in the page's default top row", () => {
+    const options = titleBarWindowOptions("darwin");
+    expect(options.titleBarStyle).toBe("hiddenInset");
+    if (options.titleBarStyle !== "hiddenInset") return;
+    expect(options.titleBarOverlay).toEqual({ height: DEFAULT_TOP_ROW_HEIGHT });
+    // 14px tall lights centred in the row: as much room above them as below.
+    const { y } = options.trafficLightPosition;
+    expect(y).toBe(DEFAULT_TOP_ROW_HEIGHT - (y + 14));
   });
 
   it.each(["win32", "linux"] as const)(
@@ -50,6 +58,17 @@ describe("titleBarWindowOptions", () => {
       expect(options).not.toHaveProperty("titleBarOverlay");
     },
   );
+});
+
+describe("trafficLightPosition", () => {
+  it("centres the lights on the row's centre, at one distance from the window's left", () => {
+    expect(trafficLightPosition(32)).toEqual({ x: trafficLightPosition(20).x, y: 25 });
+    expect(trafficLightPosition(40.6)).toEqual({ x: trafficLightPosition(20).x, y: 34 });
+  });
+
+  it("never puts the lights above the window's top", () => {
+    expect(trafficLightPosition(3).y).toBe(0);
+  });
 });
 
 describe("fallbackBand", () => {

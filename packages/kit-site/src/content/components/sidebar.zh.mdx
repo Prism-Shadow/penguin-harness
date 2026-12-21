@@ -553,6 +553,8 @@ export function AppSidebar() {
 }
 ```
 
+`--sidebar-vibrant` 是侧边栏铺在桌面窗口自身材质（如 macOS 的 vibrancy）上的填充色。默认值是 `none`，侧边栏保持不透明。主题给它一个半透明颜色即表示启用，见 [AppShell](/docs/components/app-shell#window-material)。
+
 ## 样式 \{#styling\}
 
 用这些选择器按状态设置样式。第一个在侧边栏收起为图标时隐藏一个分组；第二个让当前项的菜单操作保持可见。
@@ -570,4 +572,15 @@ export function AppSidebar() {
   <SidebarMenuButton />
   <SidebarMenuAction className="peer-data-[active=true]/menu-button:opacity-100" />
 </SidebarMenuItem>
+```
+
+### 折叠时不重排 \{#folding-without-reflow\}
+
+套件自带的部件通过 `sidebar-icon` 变体取得图标布局：在收起为图标的侧边栏里，或在标了 `data-sidebar-layout="icon"` 的容器里。标了 `data-sidebar-layout="expanded"` 的容器，即使侧边栏已收起，也保持展开布局。应用若在宽度变化期间同时显示完整的侧栏和图标栏，就分别标注两者，状态切换时两边都不会改变尺寸。
+
+```tsx
+<Sidebar collapsible="icon">
+  <div data-sidebar-layout="expanded">{/* 侧栏，随宽度收拢被裁切 */}</div>
+  <div data-sidebar-layout="icon">{/* 图标栏 */}</div>
+</Sidebar>
 ```

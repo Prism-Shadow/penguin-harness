@@ -1,33 +1,65 @@
 /**
- * The main window's title bar: the system's is hidden on every platform, and the page draws a
- * band across the window's top in its place. Pure — no Electron imports — so it unit-tests under
- * plain vitest, and the preload (preload.ts) bundles it.
+ * The main window's title bar: the system's is hidden on every platform, and there is no band
+ * across the window's top. The Web App's top row is the window's: the sidebar's top row holds the
+ * traffic lights' inset, the sidebar toggle and back and forward, and the content pane's header
+ * beside it drags the window. Pure — no Electron imports — so it unit-tests under plain vitest,
+ * and the preload (preload.ts) bundles it.
  *
- * - macOS keeps the traffic lights, inset into the band (`hiddenInset`). `titleBarOverlay` turns
- *   on the Window Controls Overlay there, whose `titlebar-area-*` CSS environment variables tell
- *   the page how tall the band is and how much of it the lights take.
+ * - macOS keeps the traffic lights (`hiddenInset`), placed in the page's top row: centred on the
+ *   row's default height here (`trafficLightPosition`), then wherever the page says the row's
+ *   centre is once it has laid it out (window-material.ts), since the row's height follows the
+ *   theme pack and the text size. `titleBarOverlay` turns on the Window Controls Overlay, whose
+ *   `titlebar-area-*` CSS environment variables tell the page how much of the row the lights take.
  * - Windows and Linux keep no system control at all (`hidden`, with no overlay): the page draws
- *   minimize, maximize and close itself and drives them through the window-controls bridge
- *   (preload.ts), which also tells it the band's height. Windows 11's snap layouts, which open from
- *   the system's own maximize button, go with that button; Win+Z still opens them.
+ *   minimize, maximize and close itself at the right end of its top row and drives them through
+ *   the window-controls bridge (preload.ts). Windows 11's snap layouts, which open from the
+ *   system's own maximize button, go with that button; Win+Z still opens them.
  *
- * The Web App reads the band's height from one CSS variable and says that it lays the band out
- * itself with `data-window-controls` on its root element. A page that does not — an older
- * server's Web App, which attach mode can load, or any page that is not the Web App — gets the
- * fallback band below, so the window can always be dragged, minimized and closed.
+ * The Web App says that it lays its top row out itself with `data-window-controls` on its root
+ * element. A page that does not — an older server's Web App, which attach mode can load, or any
+ * page that is not the Web App — gets the fallback band below, so the window can always be
+ * dragged, minimized and closed.
  */
 
-/** The band's height in CSS pixels. */
+/** The fallback band's height in CSS pixels, for a page that lays out no top row of its own. */
 export const TITLE_BAR_HEIGHT = 36;
+
+/**
+ * The page's top row before it has said otherwise: the window edge's 8px gap above the content
+ * pane plus a 48px pane header, the row's height at the stock spacing unit and text size.
+ */
+export const DEFAULT_TOP_ROW_HEIGHT = 56;
+
+/** The traffic lights' left edge, in CSS pixels from the window's left. */
+export const TRAFFIC_LIGHT_X = 16;
+
+/**
+ * Half the traffic lights' height: macOS positions the buttons by their top edge, and they are
+ * 14px tall, so a row centred at `y` puts their top at `y - 7`.
+ */
+const TRAFFIC_LIGHT_HALF = 7;
+
+/** Where the traffic lights go for a top row centred `centerY` pixels from the window's top. */
+export function trafficLightPosition(centerY: number): { x: number; y: number } {
+  return { x: TRAFFIC_LIGHT_X, y: Math.max(0, Math.round(centerY - TRAFFIC_LIGHT_HALF)) };
+}
 
 /** The constructor options that replace the system title bar on the main window. */
 export type TitleBarWindowOptions =
-  | { titleBarStyle: "hiddenInset"; titleBarOverlay: { height: number } }
+  | {
+      titleBarStyle: "hiddenInset";
+      titleBarOverlay: { height: number };
+      trafficLightPosition: { x: number; y: number };
+    }
   | { titleBarStyle: "hidden" };
 
 export function titleBarWindowOptions(platform: NodeJS.Platform): TitleBarWindowOptions {
   if (platform === "darwin") {
-    return { titleBarStyle: "hiddenInset", titleBarOverlay: { height: TITLE_BAR_HEIGHT } };
+    return {
+      titleBarStyle: "hiddenInset",
+      titleBarOverlay: { height: DEFAULT_TOP_ROW_HEIGHT },
+      trafficLightPosition: trafficLightPosition(DEFAULT_TOP_ROW_HEIGHT / 2),
+    };
   }
   return { titleBarStyle: "hidden" };
 }
@@ -56,7 +88,7 @@ export const FALLBACK_BAND_ATTRIBUTE = "data-penguin-window-band";
 /**
  * The fallback band for a platform. Its element is in every page, hidden; the stylesheet shows it,
  * and moves the body down by the band's height, only while the root element lacks
- * `data-window-controls` — so it gives way the moment the Web App draws its own band.
+ * `data-window-controls` — so it gives way the moment the Web App lays out its own top row.
  *
  * On macOS a page that declares `data-titlebar-area` is left alone as well: that is how a Web App
  * older than this shell says it reserves the Window Controls Overlay's band, and the overlay is

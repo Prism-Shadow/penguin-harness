@@ -365,9 +365,13 @@ export const TOKEN_GROUPS = [
     // The app window's own frame (the `ui-shell` hook): the field behind it — one flat colour,
     // never a gradient — the two columns' fills, the rule between them, and the main column's
     // inset, corner and shadow when it floats. Primer's values are today's rendering.
+    // `--ui-shell-nav-vibrant` is the field laid translucent over the desktop window's own
+    // material (macOS vibrancy) where the pack wants the material behind its navigation column,
+    // or `none` where the column stays opaque.
     names: [
       "--ui-shell-field",
       "--ui-shell-nav-bg",
+      "--ui-shell-nav-vibrant",
       "--ui-shell-main-bg",
       "--ui-shell-line",
       "--ui-shell-gap",

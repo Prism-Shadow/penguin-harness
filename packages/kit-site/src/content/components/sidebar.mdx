@@ -551,6 +551,8 @@ The sidebar reads these variables, and all but `--sidebar` default to a base tok
 }
 ```
 
+`--sidebar-vibrant` is the sidebar's fill over a desktop window's own material, such as macOS vibrancy. It is `none` by default, so the sidebar stays opaque. A theme that gives it a translucent colour opts in; see [AppShell](/docs/components/app-shell#window-material).
+
 ## Styling
 
 Style by state with these selectors. The first hides a group when the sidebar collapses to icons; the second keeps a menu action visible on the active item.
@@ -568,4 +570,15 @@ Style by state with these selectors. The first hides a group when the sidebar co
   <SidebarMenuButton />
   <SidebarMenuAction className="peer-data-[active=true]/menu-button:opacity-100" />
 </SidebarMenuItem>
+```
+
+### Folding without reflow
+
+The kit's own parts take their icon layout from the `sidebar-icon` variant: inside a sidebar collapsed to icons, or inside a box marked `data-sidebar-layout="icon"`. A box marked `data-sidebar-layout="expanded"` keeps the expanded layout inside a collapsed sidebar. An app that shows its full column and its icon rail at once while the width moves marks each one, so neither changes size as the state flips.
+
+```tsx
+<Sidebar collapsible="icon">
+  <div data-sidebar-layout="expanded">{/* the column, clipped as the width closes */}</div>
+  <div data-sidebar-layout="icon">{/* the rail */}</div>
+</Sidebar>
 ```

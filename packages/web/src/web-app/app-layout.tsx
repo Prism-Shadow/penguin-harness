@@ -4,7 +4,7 @@ import { backgroundStyle, useBackground } from "../state/background";
  *
  *   SidebarProvider
  *   └── AppShell
- *       ├── TitleBar             (the desktop window only: window-chrome.tsx)
+ *       ├── WindowNav            (the desktop window only: window-chrome.tsx)
  *       └── AppShellBody
  *           ├── Sidebar collapsible="icon" + SidebarResizeHandle
  *           │     the pinned column, or the rail while folded; on a phone, the kit's sheet
@@ -13,8 +13,11 @@ import { backgroundStyle, useBackground } from "../state/background";
  *               ├── AlertBanner                (the initial-password notice)
  *               └── the page
  *
- * The sidebar's one fold control is the kit's `SidebarTrigger`: in the window's title band, else
- * at the top of the column (and of the rail). The app's keymap owns its shortcut.
+ * The desktop window has no title band: its top row is the sidebar's top row (the traffic
+ * lights, the fold control, back and forward: `WindowNav`, pinned over it) beside the content
+ * pane's header, which drags the window. The sidebar's one fold control is the kit's
+ * `SidebarTrigger`: in that row in the desktop window, else at the top of the column (and of the
+ * rail). The app's keymap owns its shortcut.
  */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Location } from "react-router";
@@ -64,7 +67,8 @@ import { FindBar } from "../components/find/find-bar";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { windowBridge } from "../lib/window-bridge";
 import { fadeIn, leaveInPlace, springMs, usePresence } from "../lib/swap-fade";
-import { AppTitleBar } from "./window-chrome";
+import { WindowNav } from "./window-chrome";
+import { useWindowMaterial } from "./window-material";
 import { UpdateDot } from "./sidebar/account-avatar";
 import { ControlIcon } from "./sidebar/nav-icon";
 
@@ -310,8 +314,10 @@ function ShellLayout({ renderRoute }: LayoutProps) {
     setOpenSearchOnExpand(false);
     toggleShown();
   };
-  // In the desktop window the band's toggle is the one fold button: the column offers none.
+  // In the desktop window the top row's toggle is the one fold button: the column offers none.
   const band = windowBridge() !== null;
+  // The macOS material behind the sidebar, where the theme pack asks for it (window-material.ts).
+  useWindowMaterial(background.image === null && !fullScreen);
   const menuName = column.listName;
   // Unfolding mounts the whole column (the session list) in the commit that opens the sidebar. Its
   // width is a main-thread transition, so a long mount would eat its front-loaded part and the
@@ -386,7 +392,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             sidebarWidth.width === null
               ? DEFAULT_SIDEBAR_WIDTH
               : `${Math.max(SIDEBAR_MIN_WIDTH, sidebarWidth.width)}px`,
-          "--sidebar-width-icon": "calc(var(--spacing) * 12)",
+          // On macOS's desktop window the rail is at least the traffic lights' room
+          // (window-chrome.css), so the lights stay on it while the sidebar is folded.
+          "--sidebar-width-icon": "var(--window-rail-width, calc(var(--spacing) * 12))",
         } as CSSProperties
       }
     >
@@ -409,7 +417,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             style={backgroundStyle(background.image, background.settings)}
           />
         )}
-        {band && !fullScreen && <AppTitleBar />}
+        {band && !fullScreen && <WindowNav />}
         <AppShellBody>
           {!fullScreen && (
             <KitSidebar collapsible="icon">
@@ -527,8 +535,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
  * row is followed; from `md` up the pinned column, or the rail while folded.
  *
  * Folding keeps the column on screen until the container's width has closed over it, and the
- * column keeps its full width meanwhile, so it is clipped by the closing edge rather than
- * emptied first and squeezed (p4-r1-motion-002). Then the rail fades in where the column's
+ * column keeps its full width and its expanded layout meanwhile, so it is clipped by the closing
+ * edge rather than emptied first and squeezed (p4-r1-motion-002), and no button in it turns into
+ * a rail icon under the closing edge. Then the rail fades in where the column's
  * leading edge fades out. Unfolding shows the column at once, revealed as the width grows, while
  * the rail fades out over its leading edge. Every fade is opacity only, on the kit's effects.fast
  * spring (the UI package's `anim-fade` / `anim-fade-out`, which stay fades under reduced motion).
@@ -548,9 +557,10 @@ function SidebarColumn({
   const { isMobile, setOpenMobile } = useSidebar();
   const folded = useFoldedOnceClosed(collapsed);
   if (isMobile) return <sidebar.Column onNavigate={() => setOpenMobile(false)} />;
-  return (
+  const panes = (
     <>
       <FoldPane
+        layout="expanded"
         shown={!folded}
         className="flex min-h-0 w-(--sidebar-width) flex-1 shrink-0 flex-col"
         leavingClassName="anim-fade-out pointer-events-none absolute inset-y-0 start-0 flex min-h-0 w-(--sidebar-width) flex-col"
@@ -561,12 +571,23 @@ function SidebarColumn({
         />
       </FoldPane>
       <FoldPane
+        layout="icon"
         shown={folded}
         className="anim-fade flex min-h-0 flex-1 flex-col"
         leavingClassName="anim-fade-out pointer-events-none absolute inset-y-0 start-0 flex w-(--sidebar-width-icon) min-w-0! flex-col bg-sidebar"
       >
         <sidebar.Rail {...(band ? {} : { onExpand: onFold })} />
       </FoldPane>
+    </>
+  );
+  if (!band) return panes;
+  // The desktop window's top row over the column: it drags the window and keeps the room the
+  // window's own controls sit in (`WindowNav`, pinned over it), so the column and the rail start
+  // under it alike, and a pane leaving across the fold is pinned inside the box below it.
+  return (
+    <>
+      <div data-window-drag aria-hidden="true" className="h-(--window-top-row) shrink-0" />
+      <div className="relative flex min-h-0 flex-1 flex-col">{panes}</div>
     </>
   );
 }
@@ -578,11 +599,19 @@ function SidebarColumn({
  * settled. Its state is its own, so removing it re-renders only this box.
  */
 function FoldPane({
+  layout,
   shown,
   className,
   leavingClassName,
   children,
 }: {
+  /**
+   * The layout its parts keep whatever the sidebar's state: the column stays laid out expanded
+   * while the width closes over it, and the rail stays a rail while the width opens past it, so
+   * nothing inside either one shrinks, grows or moves when the state flips (the kit's
+   * `data-sidebar-layout`).
+   */
+  layout: "expanded" | "icon";
   shown: boolean;
   className: string;
   leavingClassName: string;
@@ -612,6 +641,7 @@ function FoldPane({
   return (
     <div
       ref={ref}
+      data-sidebar-layout={layout}
       inert={!shown}
       className={shown ? (returned ? `anim-fade ${className}` : className) : leavingClassName}
     >
