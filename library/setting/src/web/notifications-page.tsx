@@ -20,6 +20,7 @@ import {
   writeNotificationsEnabled,
   type NotificationAccess,
 } from "@prismshadow/penguin-web/internal";
+import { BellRingIcon, ShieldCheckIcon } from "kubai-icons-react/line";
 import { SettingsCard, SettingsRow, SettingsSwitchRow } from "./settings-kit";
 
 export function NotificationsPage() {
@@ -51,11 +52,13 @@ export function NotificationsPage() {
 
   return (
     <>
-      <SettingsCard footnote={S.settings.notificationsInfo}>
+      <SettingsCard>
         <SettingsSwitchRow
           anchor="notifications"
+          icon={BellRingIcon}
           label={S.settings.notifications}
-          description={status}
+          description={S.settings.notificationsInfo}
+          status={status}
           checked={notificationsOn && access === "granted"}
           disabled={access === "unsupported"}
           onChange={(on) => {
@@ -72,9 +75,14 @@ export function NotificationsPage() {
           }}
         />
       </SettingsCard>
-      <SettingsCard label={S.settingsPage.scopeDevice} footnote={S.settingsPage.permissionFootnote}>
-        <SettingsRow anchor="notification-permission" label={S.settingsPage.permission}>
-          {permission}
+      <SettingsCard title={S.settingsPage.scopeDevice}>
+        <SettingsRow
+          anchor="notification-permission"
+          icon={ShieldCheckIcon}
+          label={S.settingsPage.permission}
+          description={S.settingsPage.permissionFootnote}
+        >
+          <span className="text-sm text-muted-foreground">{permission}</span>
         </SettingsRow>
       </SettingsCard>
     </>

@@ -170,6 +170,15 @@ describe("the users list", () => {
   });
 });
 
+/** The open dialog's button named `name` (the page's own add row has a "Create" too). */
+function dialogButton(name: string): HTMLButtonElement {
+  const found = [...dialogs()[0]!.querySelectorAll("button")].find(
+    (b) => b.textContent?.trim() === name,
+  );
+  if (found === undefined) throw new Error(`no dialog button named ${JSON.stringify(name)}`);
+  return found;
+}
+
 describe("adding a user", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
@@ -183,8 +192,8 @@ describe("adding a user", () => {
     await waitFor(() => document.body.textContent?.includes("Add user") === true);
     await click(button("Add user"));
     expect(dialogs()).toHaveLength(1);
-    expect(button("Create").disabled).toBe(false);
-    await click(button("Create"));
+    expect(dialogButton("Create").disabled).toBe(false);
+    await click(dialogButton("Create"));
     expect(dialogs()[0]!.textContent).toContain(en.admin.usernameRequired);
     expect(dialogs()[0]!.textContent).toContain(en.admin.passwordRequired);
     expect(writes()).toEqual([]);
@@ -199,7 +208,7 @@ describe("adding a user", () => {
     await type(field("Username"), "Bad Name");
     await type(field("Initial password"), "s3cret-Pass");
     expect(field("Username").getAttribute("aria-invalid")).toBeNull();
-    await click(button("Create"));
+    await click(dialogButton("Create"));
     expect(field("Username").getAttribute("aria-invalid")).toBe("true");
     await type(field("Username"), "alice");
     expect(field("Username").getAttribute("aria-invalid")).toBeNull();

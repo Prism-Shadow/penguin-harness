@@ -68,7 +68,7 @@ export * from "./lib/model-group-order";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
-export { DestinationIcon } from "./web-app/sidebar/nav-icon";
+export { ControlIcon, DestinationIcon } from "./web-app/sidebar/nav-icon";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
 export * from "./lib/project-scope";
@@ -271,7 +271,7 @@ export {
   useModuleGates,
 } from "./lib/module-gate";
 export * from "./lib/page-agent";
-export { PageIdentity, usePaneFocus } from "./lib/page-focus";
+export { PageIdentity, usePageArrival, usePaneFocus } from "./lib/page-focus";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";

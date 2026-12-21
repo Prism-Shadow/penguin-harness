@@ -18,7 +18,8 @@ import { Alert, AlertDescription } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, useAuth, toastApiError, failureNode } from "@prismshadow/penguin-web/internal";
 import { writeCompanyMode } from "./company-mode-write";
-import { ConfirmDialog, SettingsCard, SettingsSwitchRow, sentences } from "./settings-kit";
+import { BuildingIcon } from "kubai-icons-react/line";
+import { ConfirmDialog, SettingsCard, SettingsSwitchRow } from "./settings-kit";
 
 export function CompanySection() {
   const { refresh } = useAuth();
@@ -77,15 +78,18 @@ export function CompanySection() {
   return (
     <>
       <SettingsCard
-        label={`${S.settings.companyModeTitle} · ${S.settingsPage.scopeServer}`}
-        footnote={sentences(S.settings.companyModeServerInfo, S.settingsPage.companyPersonalNote)}
+        title={S.settings.companyModeTitle}
+        description={S.settingsPage.scopeServer}
+        footnote={S.settingsPage.companyPersonalNote}
       >
         {/* The mode is a beta, and this switch signs a whole server up for it: the caution
-            stands under it unconditionally, as its status line. */}
+            stands under its description unconditionally, as its status line. */}
         <SettingsSwitchRow
           anchor="company"
+          icon={BuildingIcon}
           label={S.settings.companyModeServer}
-          description={S.company.betaNotice}
+          description={S.settings.companyModeServerInfo}
+          status={S.company.betaNotice}
           checked={companyMode}
           onChange={(next) => {
             if (next) switchOnCompanyMode();

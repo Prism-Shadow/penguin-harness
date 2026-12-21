@@ -22,12 +22,22 @@ import {
   InsetGroup,
   InsetGroupContent,
   InsetGroupFootnote,
+  InsetGroupLabel,
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
+  ItemMedia,
   ItemTitle,
 } from "@prismshadow/penguin-kit";
+import type { KubaiIconComponent } from "kubai-icons-react";
+import {
+  BotIcon,
+  DatabaseBackupIcon,
+  FolderIcon,
+  MessageSquareTextIcon,
+  PuzzleIcon,
+} from "kubai-icons-react/line";
 import {
   formatBytes,
   retryDownload,
@@ -49,6 +59,28 @@ import { S } from "./strings";
 
 const ROWS: readonly BackupScope[] = ["all", ...BACKUP_PARTS];
 
+/** Each row's line drawing, in the row's soft tile. */
+const ROW_ICONS: Record<BackupScope, KubaiIconComponent> = {
+  all: DatabaseBackupIcon,
+  projects: FolderIcon,
+  plugins: PuzzleIcon,
+  "agent-state": BotIcon,
+  traces: MessageSquareTextIcon,
+};
+
+/** A Settings row's icon: a Kubai line drawing at the nav icons' 18/16 scale and stroke. */
+function RowIcon({ icon: Icon }: { icon: KubaiIconComponent }) {
+  return (
+    <Icon
+      aria-hidden
+      size={18}
+      strokeWidth={1.75 / (18 / 16)}
+      style={{ margin: -1 }}
+      trigger="none"
+    />
+  );
+}
+
 export function BackupSection({ openPage }: SettingsPageProps) {
   const [store] = useState<BackupPageStore>(() => createBackupPageStore());
   const state = useStore(store);
@@ -57,8 +89,9 @@ export function BackupSection({ openPage }: SettingsPageProps) {
 
   return (
     <>
-      {/* One inset card, a row per part; what a backup holds and leaves out is its footnote. */}
+      {/* One section, a row per part; what any backup holds and leaves out is the card's note. */}
       <InsetGroup>
+        <InsetGroupLabel>{S.backup.partsTitle}</InsetGroupLabel>
         <InsetGroupContent>
           {ROWS.map((scope) => (
             <BackupRow
@@ -99,9 +132,12 @@ function BackupRow({
   const view = useDownload(download);
   const packing = view !== null && (view.state === "waiting" || view.state === "running");
   return (
-    // The row as the Settings pages draw a setting: its title and line at the start, its two
+    // The row as the Settings pages draw a setting: its icon, its title and line, its two
     // buttons at the end edge (under them on a narrow page), and its lines under the title.
     <Item data-backup-row={scope} data-settings-anchor={`backup-${scope}`} size="sm">
+      <ItemMedia variant="icon">
+        <RowIcon icon={ROW_ICONS[scope]} />
+      </ItemMedia>
       <ItemContent>
         <ItemTitle className="font-normal">{S.backup.rows[scope].title}</ItemTitle>
         <ItemDescription>{S.backup.rows[scope].hint}</ItemDescription>

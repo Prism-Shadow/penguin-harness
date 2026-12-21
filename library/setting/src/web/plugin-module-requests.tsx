@@ -27,7 +27,7 @@
  * in one line instead of an empty list. The page's heading names the list, so it draws no title
  * of its own.
  */
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type {
   PluginIndexEntry,
   PluginItem,
@@ -46,9 +46,9 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemGroup,
+  InsetGroup,
+  InsetGroupContent,
   ItemMedia,
-  ItemSeparator,
   ItemTitle,
   Skeleton,
   Spinner,
@@ -273,27 +273,31 @@ export function PluginModuleRequests({
           </EmptyHeader>
         </Empty>
       ) : (
-        <ItemGroup aria-label={words.title} aria-busy={loading || undefined}>
-          {loading ? (
-            <Item aria-hidden size="sm" className="px-0">
-              <ItemMedia>
-                <Skeleton className="size-8 rounded-lg" />
-              </ItemMedia>
-              <ItemContent className="gap-1.5">
-                <Skeleton className="h-4 w-40" />
-                <Skeleton className="h-3 w-56" />
-              </ItemContent>
-            </Item>
-          ) : (
-            rows.map((row, i) => {
-              const plugin = displayOf(row);
-              const state = stateOf(row);
-              const puzzle = <PageIconMark name="puzzle" box={16} />;
-              const actions = actionsOf(row);
-              return (
-                <Fragment key={row.package}>
-                  {i > 0 && <ItemSeparator />}
-                  <Item size="sm" className="flex-wrap px-0 sm:flex-nowrap">
+        <InsetGroup>
+          <InsetGroupContent role="list" aria-label={words.title} aria-busy={loading || undefined}>
+            {loading ? (
+              <Item aria-hidden size="sm">
+                <ItemMedia>
+                  <Skeleton className="size-8 rounded-lg" />
+                </ItemMedia>
+                <ItemContent className="gap-1.5">
+                  <Skeleton className="h-4 w-40" />
+                  <Skeleton className="h-3 w-56" />
+                </ItemContent>
+              </Item>
+            ) : (
+              rows.map((row) => {
+                const plugin = displayOf(row);
+                const state = stateOf(row);
+                const puzzle = <PageIconMark name="puzzle" box={16} />;
+                const actions = actionsOf(row);
+                return (
+                  <Item
+                    key={row.package}
+                    role="listitem"
+                    size="sm"
+                    className="flex-wrap sm:flex-nowrap"
+                  >
                     <ItemMedia variant="icon">
                       {plugin?.icon !== undefined && plugin.icon !== null ? (
                         <PluginImage icon={plugin.icon} size={16} fallback={puzzle} />
@@ -302,7 +306,7 @@ export function PluginModuleRequests({
                       )}
                     </ItemMedia>
                     <ItemContent className="min-w-0">
-                      <ItemTitle className="flex-wrap">
+                      <ItemTitle className="flex-wrap font-normal">
                         {titleOf(row)}
                         <StateMark status={state.status} label={state.label} hint={state.hint} />
                       </ItemTitle>
@@ -314,11 +318,11 @@ export function PluginModuleRequests({
                       </ItemActions>
                     )}
                   </Item>
-                </Fragment>
-              );
-            })
-          )}
-        </ItemGroup>
+                );
+              })
+            )}
+          </InsetGroupContent>
+        </InsetGroup>
       )}
       <ConfirmDialog
         open={stopping !== null}

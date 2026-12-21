@@ -1,19 +1,20 @@
 /**
- * One settings group on its plugin's page, drawn as a status page (the card's form, switches and
- * Save stay plugin-config-card.tsx's; this is only how they are laid out there):
+ * One settings group on its plugin's page, drawn as the Settings route's sections (the card's
+ * form, switches and Save stay plugin-config-card.tsx's; this is only how they are laid out):
  *
- * 1. the status strip — the version element of the program the plugin runs beside itself, the
- *    summary pill, and the plugin's primary actions (every action the report does not place);
- *    with no summary and no version there is no strip: the actions sit on the Options rule, or,
- *    with no options, each on a row that names it;
- * 2. the checks — every precondition in one list of items, the one "check again" at its heading's
- *    other end (when the report has checks; otherwise it is one of the primary actions), a row's
- *    own action on its row and, where it names another page of the dialog (a sandbox backend's
- *    plugin page), a link to it, details folded under it;
+ * 1. Status — a card of the summary (its dot in the row's tile, the plugin's primary actions —
+ *    every action the report does not place — at its end) and the version element of the program
+ *    the plugin runs beside itself; with no summary and no version there is no Status card: the
+ *    actions sit at the Options heading's end, or, with no options, each on a row that names it;
+ * 2. Checks — every precondition a row of one card, the one "check again" at its heading's other
+ *    end (when the report has checks; otherwise it is one of the primary actions), a row's own
+ *    action on its row and, where it names another page (a sandbox backend's plugin page), a link
+ *    to it, details folded under it;
  * 3. the group's notices, as the card draws them, for a plugin that has not moved to the report;
- * 4. the options: the switches and fields, those the group marks `security` under their own
- *    heading with a shield, the `advanced` ones in their fold; then what the card puts last
- *    (nested groups, Reset and Save).
+ * 4. Options — the switches and fields as rows, what the group is under its heading; those the
+ *    group marks `security` in a Security card, the `advanced` ones in a card in their fold; then
+ *    the nested groups' cards. The group's Reset and Save are the footer of its last card outside the fold, else they
+ *    follow everything.
  *
  * While the group's switch is off (as drafted) the page draws the switch alone: the status, the
  * checks and the notices concern the group in use. Every word a plugin sends comes in both
@@ -35,14 +36,11 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-  FieldGroup,
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemGroup,
   ItemMedia,
-  ItemSeparator,
   ItemTitle,
   Progress,
   StatusDot,
@@ -57,17 +55,16 @@ import {
   ChevronDownIcon,
   CircleHelpIcon,
   MinusIcon,
-  PackageIcon,
-  ShieldCheckIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { S, localizedText } from "@prismshadow/penguin-web/internal";
+import { PackageIcon as PackageLineIcon, PlayIcon } from "kubai-icons-react/line";
+import { ControlIcon, S, localizedText } from "@prismshadow/penguin-web/internal";
 import type { Locale } from "@prismshadow/penguin-web/internal";
 import { AdvancedFold } from "./advanced-fold";
 import { ConfigNotices } from "./plugin-config-heading";
-import { PagePart, StateMark } from "./plugin-config-parts";
+import { StateMark } from "./plugin-config-parts";
 import { useSettingsNavigation } from "./settings-navigation";
-import { SettingRow } from "./settings-kit";
+import { SettingsCard, SettingsRow } from "./settings-kit";
 
 /** The summary's dot: what the state means; the words part ready from work under way. */
 const SUMMARY_DOT: Readonly<Record<PluginStatusSummary["state"], RunStatus>> = {
@@ -129,12 +126,12 @@ function InstalledVersion({
   const hasDetails = details !== undefined && details !== "";
   return (
     <Collapsible>
-      <Item data-version-state={state} variant="outline" size="sm" className="flex-wrap">
+      <Item data-version-state={state} size="sm" className="flex-wrap">
         <ItemMedia variant="icon">
-          <PackageIcon />
+          <ControlIcon icon={PackageLineIcon} />
         </ItemMedia>
         <ItemContent className="min-w-0">
-          <ItemTitle className="flex-wrap">
+          <ItemTitle className="flex-wrap font-normal">
             {name}
             {version !== undefined && (
               <Badge variant="secondary" className="font-mono tabular-nums">
@@ -194,7 +191,7 @@ function DetailsTrigger({ label, name }: { label: string; name?: string }) {
 function DetailsPanel({ children }: { children: ReactNode }) {
   return (
     <CollapsibleContent keepMounted>
-      <pre className="mt-2 mb-1 overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
+      <pre className="mx-4 mb-3 overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
         {children}
       </pre>
     </CollapsibleContent>
@@ -230,8 +227,8 @@ function CheckRow({
   const hasDetails = details !== undefined && details !== "";
   return (
     <Collapsible data-check={id} data-state={state}>
-      <Item size="sm" className="flex-wrap px-0 sm:flex-nowrap">
-        <ItemMedia>
+      <Item size="sm" className="flex-wrap sm:flex-nowrap">
+        <ItemMedia variant="icon">
           <Tooltip>
             <TooltipTrigger
               render={
@@ -248,11 +245,11 @@ function CheckRow({
           </Tooltip>
         </ItemMedia>
         <ItemContent className="min-w-0">
-          <ItemTitle>{label}</ItemTitle>
+          <ItemTitle className="font-normal">{label}</ItemTitle>
           {text !== undefined && text !== "" && <ItemDescription>{text}</ItemDescription>}
         </ItemContent>
         {(hasDetails || action !== undefined) && (
-          <ItemActions className="max-sm:basis-full max-sm:ps-7">
+          <ItemActions className="max-sm:basis-full max-sm:ps-11">
             {hasDetails && <DetailsTrigger label={detailsLabel} name={detailsName} />}
             {action}
           </ItemActions>
@@ -291,7 +288,8 @@ export function PluginGroupPage({
   disabled,
   onAction,
   locale,
-  after,
+  nested,
+  footer,
 }: {
   entry: PluginConfigEntry;
   /** The group is in use: its switch, as drafted, is on (or it has none). */
@@ -305,8 +303,10 @@ export function PluginGroupPage({
   disabled: boolean;
   onAction: (action: string) => void;
   locale: Locale;
-  /** What follows the options: nested groups, then Reset and Save. */
-  after: ReactNode;
+  /** The nested groups' cards, after the options. */
+  nested: ReactNode;
+  /** The group's Reset and Save (an inset card's footer), or nothing when it has nothing typed. */
+  footer: ReactNode;
 }) {
   const localized = (en: string | undefined, zh: string | undefined) =>
     en === undefined ? undefined : localizedText(locale, en, zh);
@@ -380,72 +380,92 @@ export function PluginGroupPage({
   const strip = version !== undefined || summary !== undefined;
   const loose = strip ? [] : primary;
 
+  /** A heading with an action at its other end (the checks' recheck, the loose actions). */
+  const headed = (text: string, end: ReactNode) =>
+    end === undefined || end === null || (Array.isArray(end) && end.length === 0) ? (
+      text
+    ) : (
+      <span className="flex flex-wrap items-center justify-between gap-2">
+        {text}
+        <span className="flex flex-wrap gap-2 font-normal">{end}</span>
+      </span>
+    );
+  // The group's Reset and Save end its last card that is not folded away.
+  const footerOn: "options" | "security" | "loose" | "none" =
+    security.length > 0
+      ? "security"
+      : basic.length > 0
+        ? "options"
+        : loose.length > 0
+          ? "loose"
+          : "none";
+
   return (
     <div data-plugin-config={entry.name} className="flex flex-col gap-6">
-      {titled && <h3 className="text-sm font-medium">{title}</h3>}
+      {titled && <h2 className="text-lg font-semibold">{title}</h2>}
       {strip && (
-        // The status strip (the kit's status-page block): the summary as a badge with its dot,
-        // the program the plugin runs, and the primary actions held to the top of the other end.
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          {(summary !== undefined || version !== undefined) && (
-            <div className="flex min-w-0 flex-1 basis-72 flex-col gap-3">
-              {summary !== undefined && (
-                <SummaryBadge
-                  state={summary.state}
-                  text={say(summary.text, summary.textZh)}
-                  {...(summary.hint !== undefined
-                    ? { hint: say(summary.hint, summary.hintZh) }
-                    : {})}
-                />
-              )}
-              {version !== undefined && (
-                <InstalledVersion
-                  name={version.name}
-                  state={version.state}
-                  stateLabel={wordFor(words.versionState, version.state)}
-                  {...(version.version !== undefined ? { version: version.version } : {})}
-                  {...(version.platform !== undefined ? { platform: version.platform } : {})}
-                  {...(version.progress !== undefined ? { progress: version.progress } : {})}
-                  {...(version.text !== undefined
-                    ? { text: say(version.text, version.textZh) }
-                    : {})}
-                  {...(version.details !== undefined
-                    ? { details: say(version.details, version.detailsZh) }
-                    : {})}
-                  detailsLabel={words.details}
-                  action={button(version.action)}
-                />
-              )}
-            </div>
+        <SettingsCard title={S.settingsPage.sections.status}>
+          {summary !== undefined && (
+            <SettingsRow
+              media={
+                <span className="flex size-8 items-center justify-center rounded-md bg-muted">
+                  <StatusDot status={SUMMARY_DOT[summary.state] ?? "idle"} />
+                </span>
+              }
+              label={<SummaryText text={say(summary.text, summary.textZh)} />}
+              description={
+                summary.hint !== undefined ? say(summary.hint, summary.hintZh) : undefined
+              }
+            >
+              {primary.length > 0 ? primary.map((a) => button(a.id)) : undefined}
+            </SettingsRow>
           )}
-          {primary.length > 0 && (
-            <div className="flex flex-wrap gap-2">{primary.map((a) => button(a.id))}</div>
+          {version !== undefined && (
+            <InstalledVersion
+              name={version.name}
+              state={version.state}
+              stateLabel={wordFor(words.versionState, version.state)}
+              {...(version.version !== undefined ? { version: version.version } : {})}
+              {...(version.platform !== undefined ? { platform: version.platform } : {})}
+              {...(version.progress !== undefined ? { progress: version.progress } : {})}
+              {...(version.text !== undefined ? { text: say(version.text, version.textZh) } : {})}
+              {...(version.details !== undefined
+                ? { details: say(version.details, version.detailsZh) }
+                : {})}
+              detailsLabel={words.details}
+              action={
+                summary === undefined && primary.length > 0 ? (
+                  <>
+                    {button(version.action)}
+                    {primary.map((a) => button(a.id))}
+                  </>
+                ) : (
+                  button(version.action)
+                )
+              }
+            />
           )}
-        </div>
+        </SettingsCard>
       )}
       {checks.length > 0 && (
-        <PagePart title={words.checks} actions={button(report?.recheck)}>
-          <ItemGroup aria-label={words.checks}>
-            {checks.map((check, i) => (
-              <div key={check.id}>
-                {i > 0 && <ItemSeparator />}
-                <CheckRow
-                  id={check.id}
-                  label={say(check.label, check.labelZh)}
-                  state={check.state}
-                  stateLabel={wordFor(words.checkState, check.state)}
-                  {...(check.text !== undefined ? { text: say(check.text, check.textZh) } : {})}
-                  {...(check.details !== undefined
-                    ? { details: say(check.details, check.detailsZh) }
-                    : {})}
-                  detailsLabel={words.details}
-                  detailsName={words.detailsAbout(say(check.label, check.labelZh))}
-                  action={rowEnd(check.action, check.page)}
-                />
-              </div>
-            ))}
-          </ItemGroup>
-        </PagePart>
+        <SettingsCard title={headed(words.checks, button(report?.recheck))}>
+          {checks.map((check) => (
+            <CheckRow
+              key={check.id}
+              id={check.id}
+              label={say(check.label, check.labelZh)}
+              state={check.state}
+              stateLabel={wordFor(words.checkState, check.state)}
+              {...(check.text !== undefined ? { text: say(check.text, check.textZh) } : {})}
+              {...(check.details !== undefined
+                ? { details: say(check.details, check.detailsZh) }
+                : {})}
+              detailsLabel={words.details}
+              detailsName={words.detailsAbout(say(check.label, check.labelZh))}
+              action={rowEnd(check.action, check.page)}
+            />
+          ))}
+        </SettingsCard>
       )}
       {live && (entry.notices ?? []).length > 0 && (
         <div className="flex flex-col gap-2">
@@ -453,72 +473,59 @@ export function PluginGroupPage({
         </div>
       )}
       {loose.length > 0 && basic.length === 0 && (
-        <FieldGroup>
+        <SettingsCard
+          title={words.options}
+          description={description}
+          footer={footerOn === "loose" ? footer : undefined}
+        >
           {loose.map((a) => (
-            <SettingRow
+            <SettingsRow
               key={a.id}
+              icon={PlayIcon}
               label={say(a.title, a.titleZh)}
               description={localized(a.description, a.descriptionZh)}
-              inline
             >
-              <Button variant="outline" disabled={disabled} onClick={() => onAction(a.id)}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={disabled}
+                onClick={() => onAction(a.id)}
+              >
                 {say(a.title, a.titleZh)}
               </Button>
-            </SettingRow>
+            </SettingsRow>
           ))}
-        </FieldGroup>
+        </SettingsCard>
       )}
       {basic.length > 0 && (
-        <PagePart
-          title={words.options}
-          info={description}
-          {...(loose.length > 0 ? { actions: loose.map((a) => button(a.id)) } : {})}
+        <SettingsCard
+          title={headed(
+            words.options,
+            loose.length > 0 ? loose.map((a) => button(a.id)) : undefined,
+          )}
+          description={description}
+          footer={footerOn === "options" ? footer : undefined}
         >
-          <FieldGroup>{basic.map(([name, field]) => control(name, field))}</FieldGroup>
-        </PagePart>
+          {basic.map(([name, field]) => control(name, field))}
+        </SettingsCard>
       )}
       {security.length > 0 && (
-        <PagePart
-          infoSubject={words.security}
-          title={
-            <>
-              <ShieldCheckIcon aria-hidden className="size-4" />
-              {words.security}
-            </>
-          }
-        >
-          <FieldGroup>{security.map(([name, field]) => control(name, field))}</FieldGroup>
-        </PagePart>
+        <SettingsCard title={words.security} footer={footerOn === "security" ? footer : undefined}>
+          {security.map(([name, field]) => control(name, field))}
+        </SettingsCard>
       )}
       {advanced.length > 0 && (
-        <AdvancedFold>{advanced.map(([name, field]) => control(name, field))}</AdvancedFold>
+        <AdvancedFold>
+          <SettingsCard>{advanced.map(([name, field]) => control(name, field))}</SettingsCard>
+        </AdvancedFold>
       )}
-      {after}
+      {nested}
+      {footerOn === "none" && footer}
     </div>
   );
 }
 
-/** The summary in words, on an outline badge whose dot carries the colour; its hint on hover. */
-function SummaryBadge({
-  state,
-  text,
-  hint,
-}: {
-  state: PluginStatusSummary["state"];
-  text: string;
-  hint?: string;
-}) {
-  const badge = (
-    <Badge variant="outline" className="gap-1.5">
-      <StatusDot status={SUMMARY_DOT[state] ?? "idle"} />
-      {text}
-    </Badge>
-  );
-  if (hint === undefined) return badge;
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="inline-flex w-fit" />}>{badge}</TooltipTrigger>
-      <TooltipContent>{hint}</TooltipContent>
-    </Tooltip>
-  );
+/** The summary's words as the row's name. */
+function SummaryText({ text }: { text: string }) {
+  return <span data-slot="plugin-summary">{text}</span>;
 }

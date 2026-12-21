@@ -21,7 +21,8 @@ import {
   useInstantSetting,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
-import { SettingsCard, SettingsRow, SettingsSwitchRow, sentences } from "./settings-kit";
+import { DockIcon, TerminalIcon } from "kubai-icons-react/line";
+import { SettingsCard, SettingsRow, SettingsSwitchRow } from "./settings-kit";
 
 /** The host command that installs the `penguin` command. */
 const INSTALL_CLI = "install-cli";
@@ -59,21 +60,25 @@ export function DevicePage() {
 
   return (
     <>
-      <SettingsCard
-        label={S.settingsPage.desktopCard}
-        footnote={sentences(S.settings.trayIconInfo, S.settingsPage.closeToTrayNote)}
-      >
+      <SettingsCard title={S.settingsPage.desktopCard} footnote={S.settingsPage.closeToTrayNote}>
         <SettingsSwitchRow
           anchor="tray-icon"
+          icon={DockIcon}
           label={S.settings.trayIcon}
+          description={S.settings.trayIconInfo}
           checked={tray.value}
           onChange={(next) => void tray.set(next)}
           disabled={tray.busy}
         />
       </SettingsCard>
       {cli !== null && (
-        <SettingsCard>
-          <SettingsRow anchor="cli" label={S.settingsPage.cli}>
+        <SettingsCard title={S.settingsPage.cli}>
+          <SettingsRow
+            anchor="cli"
+            icon={TerminalIcon}
+            label={S.settingsPage.cli}
+            description={S.settingsPage.hints.cli}
+          >
             <Button
               size="sm"
               variant="outline"

@@ -36,11 +36,21 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { BackgroundControls } from "./background-controls";
 import { ThemePacksSection } from "./theme-packs-section";
-import { SettingsCard, SettingsRow, SettingsSelectRow, sentences } from "./settings-kit";
+import {
+  ContrastIcon,
+  DropletIcon,
+  SquareTerminalIcon,
+  SwatchBookIcon,
+  TextSizeIcon,
+  TypeIcon,
+  TypeSquareIcon,
+} from "kubai-icons-react/line";
+import { SettingsCard, SettingsRow, SettingsSelectRow } from "./settings-kit";
 
 /** A Segmented over labelled choices: one chip per option, named by the row it sits in. */
 function Choices<T extends string>({
   labelledBy,
+  describedBy,
   options,
   value,
   onChange,
@@ -48,6 +58,8 @@ function Choices<T extends string>({
 }: {
   /** The id of the Field's label, which names the group. */
   labelledBy: string;
+  /** The row's lines (`aria-describedby`), from SettingsRow's function child. */
+  describedBy: string | undefined;
   options: ReadonlyArray<{ value: T; label: string }>;
   value: T;
   onChange: (next: T) => void;
@@ -56,6 +68,7 @@ function Choices<T extends string>({
   return (
     <Segmented
       aria-labelledby={labelledBy}
+      {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
       className={longLabels ? "@max-[18rem]/field-group:grid-flow-row" : undefined}
       value={value}
       onValueChange={(next) => {
@@ -159,98 +172,141 @@ export function AppearancePage() {
 
   return (
     <>
-      <SettingsCard footnote={sentences(S.settings.themeInfo, S.settings.accentInfo)}>
+      <SettingsCard title={S.settings.theme}>
         {builtinOnly ? (
           <SettingsRow
             anchor="theme"
+            icon={SwatchBookIcon}
             label={S.settings.theme}
+            description={S.settings.themeInfo}
             labelId="appearance-theme"
             error={failedHint}
           >
-            <Choices
-              labelledBy="appearance-theme"
-              options={themeIdOptions}
-              value={themeId}
-              onChange={setThemeId}
-            />
+            {(describedBy) => (
+              <Choices
+                describedBy={describedBy}
+                labelledBy="appearance-theme"
+                options={themeIdOptions}
+                value={themeId}
+                onChange={setThemeId}
+              />
+            )}
           </SettingsRow>
         ) : (
           <SettingsSelectRow
             id="appearance-theme-select"
             anchor="theme"
+            icon={SwatchBookIcon}
             label={S.settings.theme}
+            description={S.settings.themeInfo}
             value={themeId}
             options={themeIdOptions}
             onChange={setThemeId}
             error={failedHint}
           />
         )}
-        <SettingsRow anchor="color-mode" label={S.settings.colorMode} labelId="appearance-mode">
-          <Choices
-            labelledBy="appearance-mode"
-            options={themeOptions}
-            value={mode}
-            onChange={setMode}
-          />
+        <SettingsRow
+          anchor="color-mode"
+          icon={ContrastIcon}
+          label={S.settings.colorMode}
+          description={S.settingsPage.hints.colorMode}
+          labelId="appearance-mode"
+        >
+          {(describedBy) => (
+            <Choices
+              describedBy={describedBy}
+              labelledBy="appearance-mode"
+              options={themeOptions}
+              value={mode}
+              onChange={setMode}
+            />
+          )}
         </SettingsRow>
         {/* The swatches are the active theme's own; a stored preset it does not list is shown
             as the theme's own accent, which is what the page paints. */}
-        <SettingsRow anchor="accent" label={S.settings.accent} labelId="appearance-accent">
-          <ColorSwatches
-            aria-labelledby="appearance-accent"
-            value={effectiveAccent(theme, accent)}
-            onValueChange={(next) => {
-              const hit = accentSwatches(theme, dark).find((swatch) => swatch.value === next);
-              if (hit !== undefined) setAccent(hit.value);
-            }}
-          >
-            {accentSwatches(theme, dark).map((swatch) => (
-              <ColorSwatch
-                key={swatch.value}
-                value={swatch.value}
-                color={swatch.color}
-                aria-label={S.settings.accentNames[swatch.value] ?? swatch.value}
-              />
-            ))}
-          </ColorSwatches>
+        <SettingsRow
+          anchor="accent"
+          icon={DropletIcon}
+          label={S.settings.accent}
+          description={S.settings.accentInfo}
+          labelId="appearance-accent"
+        >
+          {(describedBy) => (
+            <ColorSwatches
+              aria-labelledby="appearance-accent"
+              {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+              value={effectiveAccent(theme, accent)}
+              onValueChange={(next) => {
+                const hit = accentSwatches(theme, dark).find((swatch) => swatch.value === next);
+                if (hit !== undefined) setAccent(hit.value);
+              }}
+            >
+              {accentSwatches(theme, dark).map((swatch) => (
+                <ColorSwatch
+                  key={swatch.value}
+                  value={swatch.value}
+                  color={swatch.color}
+                  aria-label={S.settings.accentNames[swatch.value] ?? swatch.value}
+                />
+              ))}
+            </ColorSwatches>
+          )}
         </SettingsRow>
       </SettingsCard>
       <BackgroundControls />
-      <SettingsCard footnote={S.settings.fontsInfo}>
-        <SettingsRow anchor="text-size" label={S.settings.fontSize} labelId="appearance-size">
-          <Choices
-            labelledBy="appearance-size"
-            options={textSizeOptions}
-            value={textSize}
-            onChange={setTextSize}
-          />
+      <SettingsCard title={S.settingsPage.sections.text} description={S.settings.fontsInfo}>
+        <SettingsRow
+          anchor="text-size"
+          icon={TextSizeIcon}
+          label={S.settings.fontSize}
+          description={S.settingsPage.hints.textSize}
+          labelId="appearance-size"
+        >
+          {(describedBy) => (
+            <Choices
+              describedBy={describedBy}
+              labelledBy="appearance-size"
+              options={textSizeOptions}
+              value={textSize}
+              onChange={setTextSize}
+            />
+          )}
         </SettingsRow>
         <SettingsSelectRow<FontLatin>
           anchor="fonts"
+          icon={TypeIcon}
           label={`${S.settings.fonts} · ${S.settings.fontLatin}`}
+          description={S.settingsPage.hints.fontLatin}
           value={fontLatin}
           options={fontChoices(FONT_LATIN_OPTIONS)}
           onChange={setFontLatin}
         />
         <SettingsSelectRow<FontCjk>
+          icon={TypeSquareIcon}
           label={`${S.settings.fonts} · ${S.settings.fontCjk}`}
+          description={S.settingsPage.hints.fontCjk}
           value={fontCjk}
           options={fontChoices(FONT_CJK_OPTIONS)}
           onChange={setFontCjk}
         />
       </SettingsCard>
-      <SettingsCard>
+      <SettingsCard title={S.settingsPage.sections.terminal}>
         <SettingsRow
           anchor="terminal-theme"
+          icon={SquareTerminalIcon}
           label={S.settings.terminalTheme}
+          description={S.settingsPage.hints.terminalTheme}
           labelId="appearance-terminal"
         >
-          <Choices
-            labelledBy="appearance-terminal"
-            options={terminalThemeOptions}
-            value={terminalMode}
-            onChange={setTerminalMode}
-          />
+          {(describedBy) => (
+            <Choices
+              describedBy={describedBy}
+              labelledBy="appearance-terminal"
+              options={terminalThemeOptions}
+              value={terminalMode}
+              onChange={setTerminalMode}
+            />
+          )}
         </SettingsRow>
       </SettingsCard>
       <ThemePacksSection />

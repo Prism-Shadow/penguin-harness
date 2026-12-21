@@ -3,7 +3,7 @@
  * old page key lands, and how an address reads.
  *
  * - Given an admin in a browser, every category but This device is listed, in the sidebar's
- *   order and runs; Backup & move only while the backup plugin contributes it.
+ *   order and groups; Backup & move only while the backup plugin contributes it.
  * - Given a member, no server category is listed (users, sandbox, network, backup, developer), and
  *   Plugins only while a plugin has a part for every viewer.
  * - Given the desktop app's own window, This device is listed; in a browser it is not.
@@ -25,7 +25,7 @@ import {
   settingsPath,
   settingsRequestPath,
   visibleSettingsCategories,
-  visibleSettingsRuns,
+  visibleSettingsGroups,
   type SettingsContributions,
   type SettingsViewer,
 } from "../src/lib/settings-categories";
@@ -39,15 +39,13 @@ const withBackup: SettingsContributions = {
 };
 
 describe("the categories a viewer has", () => {
-  it("lists an admin's in sidebar order and runs, Backup & move only with its plugin", () => {
-    expect(visibleSettingsRuns(admin, withBackup)).toEqual([
-      ["account"],
-      ["usage", "conversations"],
-      ["general", "appearance", "notifications", "keyboard"],
-      ["users"],
-      ["sandbox", "network", "backup"],
-      ["plugins", "developer"],
-      ["about"],
+  it("lists an admin's in sidebar order and groups, Backup & move only with its plugin", () => {
+    expect(visibleSettingsGroups(admin, withBackup)).toEqual([
+      { key: "account", categories: ["account", "usage", "conversations"] },
+      { key: "app", categories: ["general", "appearance", "notifications", "keyboard"] },
+      { key: "admin", categories: ["users", "sandbox", "network", "backup"] },
+      { key: "extend", categories: ["plugins", "developer"] },
+      { key: "about", categories: ["about"] },
     ]);
     expect(visibleSettingsCategories(admin)).not.toContain("backup");
   });
@@ -72,7 +70,10 @@ describe("the categories a viewer has", () => {
   it("lists This device in the desktop app's own window only", () => {
     expect(categoryVisible("device", desktopAdmin)).toBe(true);
     expect(categoryVisible("device", admin)).toBe(false);
-    expect(visibleSettingsRuns(desktopAdmin)[3]).toEqual(["device", "users"]);
+    expect(visibleSettingsGroups(desktopAdmin)[1]).toEqual({
+      key: "app",
+      categories: ["general", "appearance", "notifications", "keyboard", "device"],
+    });
   });
 
   it("resolves a forbidden and an unknown category alike, to the viewer's first", () => {

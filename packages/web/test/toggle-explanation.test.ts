@@ -42,6 +42,9 @@ const TOGGLE_ROW_HOMES = new Set([
   "packages/ui/src/components/chat/menu-select/menu-toggle-row.tsx",
   // The rewrite's Settings toggle row (SwitchField): its label with the "?" (`info`), the switch.
   "library/setting/src/web/settings-kit.tsx",
+  // The browser plugin's copy of that row (SwitchRow), which a plugin cannot import: on the
+  // Settings route a row's meaning is its description under the name (owner, 2026-12-22).
+  "plugins/browser-automation/src/web/browser-kit.tsx",
 ]);
 
 /**

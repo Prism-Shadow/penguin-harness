@@ -7,7 +7,7 @@ import { useMemo } from "react";
 import {
   useAuth,
   useModuleGates,
-  visibleSettingsRuns,
+  visibleSettingsGroups,
   type SettingsCategoryKey,
   type SettingsContributions,
   type SettingsViewer,
@@ -18,8 +18,8 @@ export interface SettingsModel {
   viewer: SettingsViewer;
   /** The contributed pages drawn now (their module's server half runs). */
   contributed: readonly ContributedSection[];
-  /** This viewer's categories in sidebar runs, and flat. */
-  runs: ReadonlyArray<readonly SettingsCategoryKey[]>;
+  /** This viewer's categories in sidebar groups, and flat. */
+  groups: ReturnType<typeof visibleSettingsGroups>;
   categories: readonly SettingsCategoryKey[];
 }
 
@@ -62,7 +62,7 @@ export function useSettingsModel(): SettingsModel {
   const contributed = shownSections();
   return useMemo(() => {
     const viewer: SettingsViewer = { isAdmin, sessionVia };
-    const runs = visibleSettingsRuns(viewer, contributionsOf(contributed, viewer));
-    return { viewer, contributed, runs, categories: runs.flat() };
+    const groups = visibleSettingsGroups(viewer, contributionsOf(contributed, viewer));
+    return { viewer, contributed, groups, categories: groups.flatMap((g) => g.categories) };
   }, [isAdmin, sessionVia, contributed]);
 }

@@ -14,9 +14,9 @@ export const browserSettingsPage: SettingsSectionCode = {
   Body: BrowserSection,
 };
 
+/** What the switch means is its row's description, so the page carries no `info` line of its own. */
 export const chromeExtensionSettingsPage: SettingsSectionCode = {
   label: () => S.settings.chromeExtensionTitle,
-  info: () => S.settings.chromeExtensionInfo,
   Body: ChromeExtensionSection,
 };
 
