@@ -165,16 +165,19 @@ test("turning back mid-fold moves the stack from where it is drawn", async ({ pa
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Animation.enable");
   await cdp.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
-  await page.evaluate((stack) => {
+  await page.evaluate(([stack, text]) => {
     window.__heights = [];
+    window.__textX = [];
     const el = document.querySelector(stack);
+    const ta = document.querySelector(text);
     const t0 = performance.now();
     const tick = () => {
       window.__heights.push(el.getBoundingClientRect().height);
+      window.__textX.push(ta.getBoundingClientRect().left + parseFloat(getComputedStyle(ta).paddingLeft));
       if (performance.now() - t0 < 6000) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-  }, STACK);
+  }, [STACK, TEXT]);
 
   await wheelUp(page);
   await expect.poll(() => folded(page)).toBe(true);
@@ -192,6 +195,11 @@ test("turning back mid-fold moves the stack from where it is drawn", async ({ pa
   // jumped some 40px in one.
   expect(Math.max(...steps)).toBeLessThan(8);
   expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(20);
+  // The text glides between the card's first line and the bar's, never jumping sideways (the
+  // toolbar's extras once held their column through the fold, and the text snapped at its end).
+  const textX = await page.evaluate(() => window.__textX);
+  const glide = textX.slice(1).map((x, i) => Math.abs(x - textX[i]));
+  expect(Math.max(...glide)).toBeLessThan(8);
 });
 
 test("opening another conversation from the folded composer draws its composer as it stands", async ({ page }) => {
