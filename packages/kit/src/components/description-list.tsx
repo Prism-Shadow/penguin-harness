@@ -49,12 +49,12 @@ function DescriptionList({
 }
 
 /** One pair. A `<div>` is the one wrapper HTML allows around a `<dt>` and its `<dd>`. */
-const DescriptionListItem = part("div", "description-list-item", "col-span-full grid min-w-0 grid-cols-subgrid")
+const DescriptionListItem = part("div", "pk-description-list-item", "col-span-full grid min-w-0 grid-cols-subgrid")
 
-const DescriptionListTerm = part("dt", "description-list-term", "min-w-0 wrap-break-word")
+const DescriptionListTerm = part("dt", "pk-description-list-term", "min-w-0 wrap-break-word")
 
 /** The value. It breaks long words (paths, hashes, emails) instead of widening the list. */
-const DescriptionListDetails = part("dd", "description-list-details", "min-w-0 wrap-anywhere")
+const DescriptionListDetails = part("dd", "pk-description-list-details", "min-w-0 wrap-anywhere")
 
 export {
   DescriptionList,

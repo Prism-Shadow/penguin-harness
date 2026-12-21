@@ -11,10 +11,10 @@ import { part } from "../lib/part"
  * bar on a phone. Its height is the pane-header height (`--pane-header-height`, 48px), whatever it
  * holds, so its rule meets the rule of the header of the pane beside it (a dock, a sidebar).
  */
-const ChatHeader = part("header", "chat-header", "box-border flex w-full min-w-0 shrink-0 items-center")
+const ChatHeader = part("header", "pk-chat-header", "box-border flex w-full min-w-0 shrink-0 items-center")
 
 /** The title and description, stacked; leads with whatever comes before it (a back button, an avatar). */
-const ChatHeaderContent = part("div", "chat-header-content", "flex min-w-0 flex-1 flex-col")
+const ChatHeaderContent = part("div", "pk-chat-header-content", "flex min-w-0 flex-1 flex-col")
 
 function ChatHeaderTitle({ className, ref, ...props }: React.ComponentProps<"h2">) {
   const titleRef = useOverflowTitle<HTMLHeadingElement>({ title: props.title })
@@ -42,6 +42,6 @@ function ChatHeaderDescription({ className, ref, ...props }: React.ComponentProp
   )
 }
 
-const ChatHeaderActions = part("div", "chat-header-actions", "ms-auto flex shrink-0 items-center")
+const ChatHeaderActions = part("div", "pk-chat-header-actions", "ms-auto flex shrink-0 items-center")
 
 export { ChatHeader, ChatHeaderContent, ChatHeaderTitle, ChatHeaderDescription, ChatHeaderActions }

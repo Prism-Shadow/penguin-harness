@@ -177,7 +177,7 @@ function FloatingPanelResizeGrip({
   )
 }
 
-const FloatingPanelHeader = part("div", "floating-panel-header", "flex shrink-0 flex-col")
+const FloatingPanelHeader = part("div", "pk-floating-panel-header", "flex shrink-0 flex-col")
 
 function FloatingPanelTitle({ className, ...props }: FloatingPanelPrimitive.Title.Props) {
   return (
@@ -214,7 +214,7 @@ function FloatingPanelBody({ className, ref, ...props }: React.ComponentProps<"d
   )
 }
 
-const FloatingPanelFooter = part("div", "floating-panel-footer", "flex shrink-0 flex-wrap items-center")
+const FloatingPanelFooter = part("div", "pk-floating-panel-footer", "flex shrink-0 flex-wrap items-center")
 
 export {
   FloatingPanel,

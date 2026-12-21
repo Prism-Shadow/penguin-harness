@@ -92,10 +92,10 @@ function PageHeader({
 }
 
 /** The mark of the one thing the page is about: an Avatar, a logo, an icon tile. */
-const PageHeaderMedia = part("div", "page-header-media", "flex shrink-0 items-center self-start")
+const PageHeaderMedia = part("div", "pk-page-header-media", "flex shrink-0 items-center self-start")
 
 /** The title and the line under it. */
-const PageHeaderContent = part("div", "page-header-content", "flex min-w-0 grow flex-col")
+const PageHeaderContent = part("div", "pk-page-header-content", "flex min-w-0 grow flex-col")
 
 /**
  * The page's name, an `h1` by default (`render={<h2 />}` in a dialog). Facts that sit on the
@@ -119,7 +119,7 @@ function PageHeaderTitle({ className, render, ...props }: useRender.ComponentPro
 }
 
 /** One line under the title: what the page holds, or the entity's id. */
-const PageHeaderDescription = part("p", "page-header-description")
+const PageHeaderDescription = part("p", "pk-page-header-description")
 
 /**
  * The page's own controls (search, filters, create), at the end of the title row. In a narrow
@@ -129,16 +129,16 @@ const PageHeaderDescription = part("p", "page-header-description")
  * go away, and `PageHeaderMore` (a menu of those same actions) takes their place, so one primary
  * action and one more button are what stay.
  */
-const PageHeaderActions = part("div", "page-header-actions", "flex max-w-full min-w-0 items-center")
+const PageHeaderActions = part("div", "pk-page-header-actions", "flex max-w-full min-w-0 items-center")
 
 /** Actions shown beside the title on a wide page and folded away on a narrow one. */
-const PageHeaderSecondary = part("div", "page-header-secondary")
+const PageHeaderSecondary = part("div", "pk-page-header-secondary")
 
 /**
  * Shown only where PageHeaderSecondary is folded: hold a "more" menu here (a DropdownMenu on an
  * icon button) that lists the same actions.
  */
-const PageHeaderMore = part("div", "page-header-more")
+const PageHeaderMore = part("div", "pk-page-header-more")
 
 export {
   PageFrame,

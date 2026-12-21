@@ -181,7 +181,7 @@ function ItemMedia({
   )
 }
 
-const ItemContent = part("div", "item-content", "flex min-w-0 flex-1 flex-col [&+[data-slot=item-content]]:flex-none")
+const ItemContent = part("div", "pk-item-content", "flex min-w-0 flex-1 flex-col [&+[data-slot=item-content]]:flex-none")
 
 function ItemTitle({ className, children, ...props }: React.ComponentProps<"div">) {
   return (
@@ -217,11 +217,11 @@ function ItemDescription({ className, ref, ...props }: React.ComponentProps<"p">
   )
 }
 
-const ItemActions = part("div", "item-actions", "flex items-center")
+const ItemActions = part("div", "pk-item-actions", "flex items-center")
 
-const ItemHeader = part("div", "item-header", "flex basis-full items-center justify-between")
+const ItemHeader = part("div", "pk-item-header", "flex basis-full items-center justify-between")
 
-const ItemFooter = part("div", "item-footer", "flex basis-full items-center justify-between")
+const ItemFooter = part("div", "pk-item-footer", "flex basis-full items-center justify-between")
 
 export {
   Item,
