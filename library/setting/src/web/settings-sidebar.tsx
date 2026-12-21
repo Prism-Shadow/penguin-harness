@@ -15,7 +15,6 @@ import {
   AvatarImage,
   Button,
   SidebarContent,
-  SidebarGroup,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -93,37 +92,36 @@ export function SettingsNavList({
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
+  // One list, so the current row's pill is one fill that slides between rows; the runs are
+  // separated by whitespace, with no heading.
   return (
-    <nav aria-label={S.settingsPage.nav} className="flex flex-col gap-4">
-      {runs.map((run, i) => (
-        <SidebarGroup key={run.join()} className="py-0">
-          <SidebarMenu>
-            {run.map((category) =>
-              category === "account" && i === 0
-                ? row(
-                    category,
-                    <>
-                      <AccountPicture size="default" />
-                      <span className="grid min-w-0 flex-1 leading-tight">
-                        <span className="truncate font-medium">{name}</span>
-                        <span className="truncate text-xs opacity-80">
-                          {S.settingsPage.account}
-                        </span>
-                      </span>
-                    </>,
-                    "lg",
-                  )
-                : row(
-                    category,
-                    <>
-                      <PageIconMark name={category} ink={current === category} />
-                      <span>{categoryTitle(category)}</span>
-                    </>,
-                  ),
-            )}
-          </SidebarMenu>
-        </SidebarGroup>
-      ))}
+    <nav aria-label={S.settingsPage.nav} className="px-2">
+      <SidebarMenu indicator>
+        {runs.flatMap((run, i) => [
+          ...(i > 0 ? [<li key={`gap-${i}`} role="none" aria-hidden className="h-3" />] : []),
+          ...run.map((category) =>
+            category === "account" && i === 0
+              ? row(
+                  category,
+                  <>
+                    <AccountPicture size="default" />
+                    <span className="grid min-w-0 flex-1 leading-tight">
+                      <span className="truncate font-medium">{name}</span>
+                      <span className="truncate text-xs opacity-80">{S.settingsPage.account}</span>
+                    </span>
+                  </>,
+                  "lg",
+                )
+              : row(
+                  category,
+                  <>
+                    <PageIconMark name={category} ink={current === category} />
+                    <span>{categoryTitle(category)}</span>
+                  </>,
+                ),
+          ),
+        ])}
+      </SidebarMenu>
     </nav>
   );
 }
@@ -176,10 +174,7 @@ function SearchResults({
       >
         {results.map((result) => (
           <SidebarMenuItem key={result.row.id}>
-            <SidebarMenuButton
-              size="lg"
-              render={<Link to={result.to} onClick={onNavigate} />}
-            >
+            <SidebarMenuButton size="lg" render={<Link to={result.to} onClick={onNavigate} />}>
               {result.row.outside === undefined ? (
                 <PageIconMark name={result.row.category} />
               ) : (
@@ -265,7 +260,10 @@ export function SettingsSidebarColumn({ onNavigate, onCollapse }: SidebarColumnP
             {...(onNavigate !== undefined ? { onNavigate } : {})}
           />
         ) : (
-          <SettingsNavList current={current} {...(onNavigate !== undefined ? { onNavigate } : {})} />
+          <SettingsNavList
+            current={current}
+            {...(onNavigate !== undefined ? { onNavigate } : {})}
+          />
         )}
       </SidebarContent>
     </div>
@@ -295,32 +293,31 @@ export function SettingsSidebarRail({ onExpand }: SidebarRailProps) {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <nav aria-label={S.settingsPage.nav} className="flex flex-col gap-3">
-          {runs.map((run) => (
-            <SidebarGroup key={run.join()} className="py-0">
-              <SidebarMenu>
-                {run.map((category) => (
-                  <SidebarMenuItem key={category}>
-                    <SidebarMenuButton
-                      variant="filled"
-                      className="justify-center"
-                      isActive={current === category}
-                      aria-current={current === category ? "page" : undefined}
-                      tooltip={categoryTitle(category)}
-                      aria-label={categoryTitle(category)}
-                      render={<Link to={settingsPath({ category })} />}
-                    >
-                      {category === "account" ? (
-                        <AccountPicture size="sm" />
-                      ) : (
-                        <PageIconMark name={category} ink={current === category} />
-                      )}
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroup>
-          ))}
+        <nav aria-label={S.settingsPage.nav} className="px-2">
+          <SidebarMenu indicator>
+            {runs.flatMap((run, i) => [
+              ...(i > 0 ? [<li key={`gap-${i}`} role="none" aria-hidden className="h-2" />] : []),
+              ...run.map((category) => (
+                <SidebarMenuItem key={category}>
+                  <SidebarMenuButton
+                    variant="filled"
+                    className="justify-center"
+                    isActive={current === category}
+                    aria-current={current === category ? "page" : undefined}
+                    tooltip={categoryTitle(category)}
+                    aria-label={categoryTitle(category)}
+                    render={<Link to={settingsPath({ category })} />}
+                  >
+                    {category === "account" ? (
+                      <AccountPicture size="sm" />
+                    ) : (
+                      <PageIconMark name={category} ink={current === category} />
+                    )}
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )),
+            ])}
+          </SidebarMenu>
         </nav>
       </SidebarContent>
     </div>
