@@ -19,10 +19,10 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carriedStore } from "@prismshadow/penguin-library-bootstrap/carried-store";
 import * as tar from "tar";
 import { runInstallScriptCommand, unpackStoreCommand } from "./commands.js";
 import type { RemoteTarget } from "./commands.js";
@@ -486,22 +486,6 @@ export function resolvePushPlan(
   if (release === null || dataRoot === null) return null;
   const plan = planOver(release.version, path.join(dataRoot, "hmr"));
   return plan.harness === null ? null : plan;
-}
-
-/** The store carried by npm, release tarballs and container program layouts. */
-export function carriedStore(argv1: string | undefined = process.argv[1]): string | null {
-  if (!argv1 || path.basename(path.dirname(argv1)) !== "dist") return null;
-  const beside = path.join(path.dirname(argv1), "hmr");
-  if (fs.existsSync(path.join(beside, "harness.json"))) return beside;
-  // The server publishes import-only exports. Resolve the dependency's search roots
-  // rather than asking CommonJS resolution to select an entry it cannot import.
-  const search =
-    createRequire(path.resolve(argv1)).resolve.paths("@prismshadow/penguin-server") ?? [];
-  for (const modules of search) {
-    const dir = path.join(modules, "@prismshadow", "penguin-server", "dist", "hmr");
-    if (fs.existsSync(path.join(dir, "harness.json"))) return dir;
-  }
-  return null;
 }
 
 /** The install image a release build ships, in its program's `dist/` beside the entry. */

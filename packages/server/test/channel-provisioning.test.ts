@@ -1,11 +1,20 @@
 /** Carried-store lookup and reconciliation across npm, tarball and Docker layouts. */
+import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import zlib from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { readHarnessInfo } from "../src/hmr/manifest.js";
 import { readHarnessMeta } from "../src/harness-meta.js";
-import { carriedBody, syncCarriedImage } from "../src/carried-image.js";
+import {
+  activateCarriedImage,
+  carriedBody,
+  CLI_EXIT_UNCOMMITTED,
+  runCarriedImageCli,
+  syncCarriedImage,
+} from "../src/carried-image.js";
 import { writePushedBuild } from "../src/hmr/pushed-build.js";
 import type { PushedBuild } from "../src/hmr/pushed-build.js";
 import { ShippedImage } from "../src/machines/shipped-image.js";
@@ -82,12 +91,12 @@ const PACKAGED = {
 } as never;
 
 /** A hot push through the layer's own host: the provisioning every pushed root has run. */
-async function pushThroughHost(root: string, cli = CLI): Promise<void> {
+async function pushThroughHost(root: string, cli = CLI, persisted = true): Promise<void> {
   const { HmrHost } = await import("@prismshadow/penguin-hmr");
   const host = new HmrHost(root, PACKAGED);
   try {
     const outcome = await host.upgradeAll({ platform: PLATFORM_SOURCE, cli, web: WEB });
-    expect(outcome).toMatchObject({ status: "ok", persisted: true });
+    expect(outcome).toMatchObject({ status: "ok", persisted });
   } finally {
     host.dispose();
   }
@@ -190,7 +199,7 @@ describe("every channel's carried image provisions the root it serves", () => {
   }
 });
 
-describe("the reconciliation is idempotent and defers to a push", () => {
+describe("unified Home selection on ordinary launch", () => {
   it("a second start over the same root copies nothing", async () => {
     const dist = await tmp("penguin-sync-current-dist-");
     const body = await packImage(dist);
@@ -200,75 +209,86 @@ describe("the reconciliation is idempotent and defers to a push", () => {
     const record = path.join(root, "hmr", "harness.json");
     const before = await fs.stat(record);
     const bytes = await fs.readFile(record);
-    // Every start after the first: no record rewrite or artifact copy.
-    await expect(syncCarriedImage(root, body)).resolves.toMatchObject({ kind: "current" });
+    await expect(syncCarriedImage(root, body)).resolves.toMatchObject({
+      kind: "kept",
+      reason: "existing",
+    });
     expect(await fs.readFile(record)).toEqual(bytes);
     expect((await fs.stat(record)).mtimeMs).toBe(before.mtimeMs);
     await expectRecordAndAnswer(root);
   });
 
-  it("an upgraded installation copies its newer body over the older image's record", async () => {
-    const oldDist = await tmp("penguin-sync-upgrade-old-");
-    const oldBody = await packImage(oldDist);
-    const root = await tmp("penguin-sync-upgrade-root-");
-    await syncCarriedImage(root, oldBody);
+  it("ordinary launch keeps an existing selection even with a newer or older carrier", async () => {
+    const distA = await tmp("penguin-sync-keep-a-");
+    const bodyA = await packImage(distA);
+    const distB = await tmp("penguin-sync-keep-b-");
+    const bodyB = await packImage(distB, { ...BUILD, cli: CLI + "// v2\n" });
 
-    // The "new" program carries a changed CLI — a genuinely different build, so the
-    // record's bundle must rise to it.
-    const newDist = await tmp("penguin-sync-upgrade-new-");
-    const newerBody = await packImage(newDist, { ...BUILD, cli: CLI + "// v2\n" });
-    await expect(syncCarriedImage(root, newerBody)).resolves.toMatchObject({ kind: "copied" });
+    const rootA = await tmp("penguin-sync-keep-root-a-");
+    await expect(syncCarriedImage(rootA, bodyA)).resolves.toMatchObject({ kind: "copied" });
+    const bytesA = await fs.readFile(path.join(rootA, "hmr", "harness.json"));
+    await expect(syncCarriedImage(rootA, bodyB)).resolves.toMatchObject({
+      kind: "kept",
+      reason: "existing",
+    });
+    expect(await fs.readFile(path.join(rootA, "hmr", "harness.json"))).toEqual(bytesA);
 
-    const meta = await readHarnessMeta(root);
-    if (meta.kind === "meta") {
-      const bundle = await fs.readFile(path.join(root, "hmr", meta.manifest.cli!.bundle!), "utf8");
-      expect(bundle).toBe(CLI + "// v2\n");
-    }
+    const rootB = await tmp("penguin-sync-keep-root-b-");
+    await expect(syncCarriedImage(rootB, bodyB)).resolves.toMatchObject({ kind: "copied" });
+    const bytesB = await fs.readFile(path.join(rootB, "hmr", "harness.json"));
+    await expect(syncCarriedImage(rootB, bodyA)).resolves.toMatchObject({
+      kind: "kept",
+      reason: "existing",
+    });
+    expect(await fs.readFile(path.join(rootB, "hmr", "harness.json"))).toEqual(bytesB);
   });
 
-  // The mirror of the upgrade case, fixing the boundary the reconciliation lives
-  // under: the image follows whatever package started last, downgrades included —
-  // the content-hash id proves identity, not recency, so an older package started
-  // after a newer one lays its own image and the record follows it.
-  it("a downgraded installation copies its older body over the newer image's record", async () => {
-    const newDist = await tmp("penguin-sync-downgrade-new-");
-    const newerBody = await packImage(newDist, { ...BUILD, cli: CLI + "// v2\n" });
-    const root = await tmp("penguin-sync-downgrade-root-");
-    await syncCarriedImage(root, newerBody);
-
-    const oldDist = await tmp("penguin-sync-downgrade-old-");
-    const oldBody = await packImage(oldDist);
-    await expect(syncCarriedImage(root, oldBody)).resolves.toMatchObject({ kind: "copied" });
-
-    const meta = await readHarnessMeta(root);
-    if (meta.kind === "meta") {
-      const bundle = await fs.readFile(path.join(root, "hmr", meta.manifest.cli!.bundle!), "utf8");
-      expect(bundle).toBe(CLI);
-    }
-    await expectRecordAndAnswer(root);
-  });
-
-  // The same image id, but a record pointer outside that image's namespace: the check
-  // must treat this as incomplete. Mapping a prefix-mismatched pointer to an empty
-  // relative path would resolve to the store directory itself and let a start answer
-  // "current" while the CLI still resolves to a missing bundle.
-  it("a same-image record pointing outside its own namespace is repaired, not trusted", async () => {
-    const dist = await tmp("penguin-sync-namespace-dist-");
+  it("broken existing selection fails closed without overwriting (missing artifact or unreadable JSON)", async () => {
+    const dist = await tmp("penguin-sync-broken-dist-");
     const body = await packImage(dist);
-    const root = await tmp("penguin-sync-namespace-root-");
+    const root = await tmp("penguin-sync-broken-ptr-root-");
     await syncCarriedImage(root, body);
 
     const record = path.join(root, "hmr", "harness.json");
     const manifest = JSON.parse(await fs.readFile(record, "utf8")) as Manifest;
-    expect(manifest.source).toMatchObject({ image: expect.any(String) });
     manifest.cli!.bundle = "store/carried/foreign-image/cli/0123456789abcdef.mjs";
-    await fs.writeFile(record, JSON.stringify(manifest));
+    const brokenText = JSON.stringify(manifest);
+    await fs.writeFile(record, brokenText);
 
-    await expect(syncCarriedImage(root, body)).resolves.toMatchObject({ kind: "copied" });
-    await expectRecordAndAnswer(root);
+    await expect(syncCarriedImage(root, body)).resolves.toMatchObject({ kind: "broken" });
+    await expect(syncCarriedImage(root, null)).resolves.toMatchObject({ kind: "broken" });
+    expect(await fs.readFile(record, "utf8")).toBe(brokenText);
+
+    const corruptRoot = await tmp("penguin-sync-broken-json-root-");
+    await fs.mkdir(path.join(corruptRoot, "hmr"), { recursive: true });
+    await fs.writeFile(path.join(corruptRoot, "hmr", "harness.json"), "{ not json");
+    await expect(syncCarriedImage(corruptRoot, body)).resolves.toMatchObject({ kind: "broken" });
+    await expect(syncCarriedImage(corruptRoot, null)).resolves.toMatchObject({ kind: "broken" });
+    expect((await readHarnessMeta(corruptRoot)).kind).toBe("broken");
+    expect(await fs.readFile(path.join(corruptRoot, "hmr", "harness.json"), "utf8")).toBe(
+      "{ not json",
+    );
+
+    const emptyRoot = await tmp("penguin-sync-empty-root-");
+    await expect(syncCarriedImage(emptyRoot, null)).resolves.toMatchObject({
+      kind: "absent",
+      reason: "no-body",
+    });
   });
 
-  it("a hot-pushed root keeps its record: the copy never outlives a push", async () => {
+  it("rejects linked Home storage chains before reading or writing into another Home", async () => {
+    const dist = await tmp("penguin-sync-link-dist-");
+    const body = await packImage(dist);
+    const homeA = await tmp("penguin-sync-link-a-");
+    const homeB = await tmp("penguin-sync-link-b-");
+    await fs.mkdir(path.join(homeB, "hmr"), { recursive: true });
+    await fs.symlink(path.join(homeB, "hmr"), path.join(homeA, "hmr"));
+
+    await expect(syncCarriedImage(homeA, body)).resolves.toMatchObject({ kind: "broken" });
+    expect(await fs.readdir(path.join(homeB, "hmr"))).toEqual([]);
+  });
+
+  it("a hot-pushed root keeps its record on ordinary launch", async () => {
     const dist = await tmp("penguin-sync-pushed-dist-");
     const body = await packImage(dist);
     const root = await tmp("penguin-sync-pushed-root-");
@@ -280,37 +300,16 @@ describe("the reconciliation is idempotent and defers to a push", () => {
 
     await expect(syncCarriedImage(root, body)).resolves.toMatchObject({
       kind: "kept",
-      reason: "pushed",
+      reason: "existing",
     });
 
     const after = await readHarnessMeta(root);
     expect(after).toEqual(before);
     expect(await fs.readFile(path.join(root, "hmr", "harness.json"))).toEqual(bytes);
-    // And the pushed CLI, not the carried one, is what the record resolves.
     if (after.kind === "meta") {
       const bundle = await fs.readFile(path.join(root, "hmr", after.manifest.cli!.bundle!), "utf8");
       expect(bundle).toBe("export async function cli() { return 42; }\n");
     }
-  });
-
-  it("an unreadable record is left alone, and a start without a body does nothing", async () => {
-    const dist = await tmp("penguin-sync-broken-dist-");
-    const body = await packImage(dist);
-    const root = await tmp("penguin-sync-broken-root-");
-    await fs.mkdir(path.join(root, "hmr"), { recursive: true });
-    await fs.writeFile(path.join(root, "hmr", "harness.json"), "{ not json");
-
-    await expect(syncCarriedImage(root, body)).resolves.toMatchObject({
-      kind: "kept",
-      reason: "unreadable-record",
-    });
-    expect((await readHarnessMeta(root)).kind).toBe("broken");
-    expect(await fs.readFile(path.join(root, "hmr", "harness.json"), "utf8")).toBe("{ not json");
-
-    await expect(syncCarriedImage(root, null)).resolves.toMatchObject({
-      kind: "absent",
-      reason: "no-body",
-    });
   });
 
   it("a peer's copied state provisions the receiving root as-is, no copy of ours over it", async () => {
@@ -335,13 +334,11 @@ describe("the reconciliation is idempotent and defers to a push", () => {
       bundle: path.join(peerRoot, "hmr", peer.manifest.cli!.bundle!),
     });
 
-    // A start on the peer — if its program carries a body — defers: the sender's pushed
-    // record has no mark of ours.
     const bytes = await fs.readFile(path.join(peerRoot, "hmr", "harness.json"));
     const dist = await tmp("penguin-channel-peer-body-");
     await expect(syncCarriedImage(peerRoot, await packImage(dist))).resolves.toMatchObject({
       kind: "kept",
-      reason: "pushed",
+      reason: "existing",
     });
     expect(await fs.readFile(path.join(peerRoot, "hmr", "harness.json"))).toEqual(bytes);
   });
@@ -392,5 +389,292 @@ describe("store image consumers", () => {
     if (!ready.ok || ready.plan.hmrDir === null) return;
     await expectRecordAndAnswer(path.dirname(ready.plan.hmrDir));
     expect(await image.ready()).toEqual(ready);
+  });
+});
+
+async function holdRootOwnerInChild(root: string): Promise<() => Promise<void>> {
+  const nativeMod = createRequire(import.meta.url).resolve("fs-native-extensions");
+  await fs.mkdir(root, { recursive: true });
+  const script = String.raw`const fs = require("node:fs"); const { tryLock } = require(process.argv[1]); const fd = fs.openSync(process.argv[2], "a+"); if (!tryLock(fd)) process.exit(2); process.stdout.write("LOCKED\n"); process.stdin.resume(); process.stdin.on("end", () => { try { fs.closeSync(fd); } catch {} process.exit(0); });`;
+  const ownerPath = path.join(root, "server.owner");
+  const child = spawn(process.execPath, ["-e", script, nativeMod, ownerPath], {
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  await new Promise<void>((resolve, reject) => {
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (chunk: Buffer) => {
+      out += chunk.toString();
+      if (out.includes("LOCKED\n")) resolve();
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      err += chunk.toString();
+    });
+    child.once("exit", (code) => reject(new Error(`lock holder exited ${code}: ${err}`)));
+  });
+  return () =>
+    new Promise<void>((resolve) => {
+      if (child.exitCode !== null || child.signalCode !== null) return resolve();
+      child.once("exit", () => resolve());
+      child.stdin.end();
+    });
+}
+
+describe("explicit carried-image activation", () => {
+  it("keeps hot-upgraded selection B on ordinary launch, refuses live Home and broken bodies, and activates A when stopped", async () => {
+    const cliA = "export async function cli() { return 11; }\n";
+    const cliB = "export async function cli() { return 22; }\n";
+    const bodyA = await packImage(await tmp("penguin-activate-a-"), { ...BUILD, cli: cliA });
+    const root = await tmp("penguin-activate-root-");
+    const harnessFile = path.join(root, "hmr", "harness.json");
+
+    await pushThroughHost(root, cliB);
+    const beforeBytes = await fs.readFile(harnessFile);
+
+    // Ordinary launch with old carrier A keeps hot-upgraded selection B.
+    await expect(syncCarriedImage(root, bodyA)).resolves.toMatchObject({
+      kind: "kept",
+      reason: "existing",
+    });
+    expect(await fs.readFile(harnessFile)).toEqual(beforeBytes);
+
+    // Live Home refuses preflight and explicit activation, leaving B untouched.
+    const releaseOwner = await holdRootOwnerInChild(root);
+    try {
+      await expect(activateCarriedImage(root, bodyA)).resolves.toMatchObject({ kind: "busy" });
+      await expect(runCarriedImageCli(["check", root, bodyA])).resolves.toBe(1);
+      await expect(runCarriedImageCli(["activate", root, bodyA])).resolves.toBe(1);
+      expect(await fs.readFile(harnessFile)).toEqual(beforeBytes);
+    } finally {
+      await releaseOwner();
+    }
+
+    // Broken carried bodies (missing bundle, corrupt web archive, symlink) fail closed without disturbing B.
+    for (const sabotage of [
+      async (body: string) => {
+        await fs.rm(path.join(body, "store", "cli"), { recursive: true, force: true });
+      },
+      async (body: string) => {
+        const webDir = path.join(body, "store", "web");
+        const [first] = await fs.readdir(webDir);
+        await fs.writeFile(path.join(webDir, first!), "not-gzip");
+      },
+      async (body: string) => fs.symlink(root, path.join(body, "store", "escape-link")),
+    ]) {
+      const badBody = await packImage(await tmp("penguin-activate-bad-"), { ...BUILD, cli: cliA });
+      await sabotage(badBody);
+      await expect(activateCarriedImage(root, badBody)).resolves.toMatchObject({ kind: "broken" });
+      await expect(runCarriedImageCli(["check", root, badBody])).resolves.toBe(1);
+      expect(await fs.readFile(harnessFile)).toEqual(beforeBytes);
+    }
+
+    // Before switch: uncommitted with an activation id; missing id is refused.
+    await expect(runCarriedImageCli(["verify-committed", root, bodyA])).resolves.toBe(1);
+    await expect(runCarriedImageCli(["verify-committed", root, bodyA, "act-a"])).resolves.toBe(
+      CLI_EXIT_UNCOMMITTED,
+    );
+    await expect(runCarriedImageCli(["check", root, bodyA])).resolves.toBe(0);
+    expect(await fs.readFile(harnessFile)).toEqual(beforeBytes);
+
+    // Once stopped: explicit activation switches Home to A, writes commit marker, and verifies committed.
+    const commitMarker = path.join(await tmp("penguin-activate-marker-"), ".committed");
+    await expect(
+      runCarriedImageCli(["activate", root, bodyA, commitMarker, "act-a"]),
+    ).resolves.toBe(0);
+    await expect(fs.readFile(commitMarker, "utf8")).resolves.toBe("1\n");
+    await expect(runCarriedImageCli(["verify-committed", root, bodyA, "act-a"])).resolves.toBe(0);
+    const meta = await readHarnessMeta(root);
+    expect(meta.kind).toBe("meta");
+    if (meta.kind === "meta") {
+      expect(await fs.readFile(path.join(root, "hmr", meta.manifest.cli!.bundle!), "utf8")).toBe(
+        cliA,
+      );
+    }
+
+    // Simulate death before .committed: an unreadable harness.json must not be overwritten, and a
+    // subsequent legitimate hot push preserves the receipt without labeling the push as shipped.
+    await fs.rm(commitMarker);
+    if (process.platform !== "win32" && process.getuid?.() !== 0) {
+      const activatedBytes = await fs.readFile(harnessFile);
+      await fs.chmod(harnessFile, 0o000);
+      try {
+        await pushThroughHost(root, cliB, false);
+      } finally {
+        await fs.chmod(harnessFile, 0o644);
+      }
+      expect(await fs.readFile(harnessFile)).toEqual(activatedBytes);
+    }
+    await pushThroughHost(root, cliB);
+    const pushedMeta = await readHarnessMeta(root);
+    expect(pushedMeta.kind).toBe("meta");
+    if (pushedMeta.kind === "meta") {
+      expect(pushedMeta.manifest.source).toBeUndefined();
+      expect(
+        await fs.readFile(path.join(root, "hmr", pushedMeta.manifest.cli!.bundle!), "utf8"),
+      ).toBe(cliB);
+    }
+    await expect(runCarriedImageCli(["verify-committed", root, bodyA, "act-a"])).resolves.toBe(0);
+    await expect(runCarriedImageCli(["verify-committed", root, bodyA, "act-next"])).resolves.toBe(
+      CLI_EXIT_UNCOMMITTED,
+    );
+
+    // Ordinary startup keeps the existing selection without paying full web gzip decompression.
+    if (pushedMeta.kind === "meta") {
+      await fs.writeFile(path.join(root, "hmr", pushedMeta.manifest.web!.manifest!), "not-gzip");
+      await expect(syncCarriedImage(root, bodyA)).resolves.toMatchObject({
+        kind: "kept",
+        reason: "existing",
+      });
+    }
+  });
+
+  it("validates pre-existing carried namespaces, repairing corrupt files and rejecting symlinks", async () => {
+    const cliA = "export async function cli() { return 33; }\n";
+    const cliB = "export async function cli() { return 44; }\n";
+    const bodyA = await packImage(await tmp("penguin-repair-a-"), { ...BUILD, cli: cliA });
+    const root = await tmp("penguin-repair-root-");
+
+    const first = await activateCarriedImage(root, bodyA);
+    expect(first.kind).toBe("activated");
+    if (first.kind !== "activated") return;
+    const nsDir = path.join(root, "hmr", "store", "carried", first.source.image);
+
+    await pushThroughHost(root, cliB);
+    const webDir = path.join(nsDir, "web");
+    const [webName] = await fs.readdir(webDir);
+    const webFile = path.join(webDir, webName!);
+    await fs.writeFile(webFile, "corrupt-web-archive");
+
+    await expect(activateCarriedImage(root, bodyA)).resolves.toMatchObject({ kind: "activated" });
+    const decoded = JSON.parse(zlib.gunzipSync(await fs.readFile(webFile)).toString("utf8")) as {
+      files: Record<string, string>;
+    };
+    expect(typeof decoded.files["index.html"]).toBe("string");
+
+    await pushThroughHost(root, cliB);
+    const beforeB = await fs.readFile(path.join(root, "hmr", "harness.json"));
+    await fs.symlink(root, path.join(nsDir, "bad-link"));
+    await expect(activateCarriedImage(root, bodyA)).resolves.toMatchObject({ kind: "broken" });
+    expect(await fs.readFile(path.join(root, "hmr", "harness.json"))).toEqual(beforeB);
+  });
+
+  it("refuses symlinked Home paths without touching another Home or creating lock files", async () => {
+    const body = await packImage(await tmp("penguin-activate-link-dist-"));
+    const parent = await tmp("penguin-activate-link-parent-");
+    const homeB = await tmp("penguin-activate-link-b-");
+    await fs.mkdir(path.join(homeB, "hmr"), { recursive: true });
+
+    const linkedRoot = path.join(parent, "home-a-link");
+    await fs.symlink(homeB, linkedRoot);
+    await expect(activateCarriedImage(linkedRoot, body)).resolves.toMatchObject({ kind: "broken" });
+    await expect(syncCarriedImage(linkedRoot, body)).resolves.toMatchObject({ kind: "broken" });
+    await expect(runCarriedImageCli(["check", linkedRoot, body])).resolves.toBe(1);
+    await expect(runCarriedImageCli(["activate", linkedRoot, body])).resolves.toBe(1);
+    await expect(
+      runCarriedImageCli(["verify-committed", linkedRoot, body, "act-link"]),
+    ).resolves.toBe(1);
+    expect(await fs.readdir(path.join(homeB, "hmr"))).toEqual([]);
+    await expect(fs.lstat(path.join(homeB, "server.owner"))).rejects.toThrow();
+
+    // Preflight on a fresh unused Home succeeds without creating server.owner.
+    const unusedHome = await tmp("penguin-activate-unused-");
+    await expect(runCarriedImageCli(["check", unusedHome, body])).resolves.toBe(0);
+    await expect(fs.lstat(path.join(unusedHome, "server.owner"))).rejects.toThrow();
+  });
+
+  it("does not treat an existing same-image selection A as committed after a pre-commit refusal", async () => {
+    const bodyA = await packImage(await tmp("penguin-same-a-"));
+    const root = await tmp("penguin-same-root-");
+    const harnessFile = path.join(root, "hmr", "harness.json");
+    const markerDir = await tmp("penguin-same-markers-");
+    const marker1 = path.join(markerDir, "m1.committed");
+    const marker2 = path.join(markerDir, "m2.committed");
+    const cli = (...args: string[]) => runCarriedImageCli(args);
+
+    expect(await cli("activate", root, bodyA, marker1, "act-1")).toBe(0);
+    const beforeBytes = await fs.readFile(harnessFile);
+
+    // Same carried image A with a new activation id must stay uncommitted when Home becomes busy.
+    const releaseOwner = await holdRootOwnerInChild(root);
+    try {
+      expect(await cli("activate", root, bodyA, marker2, "act-2")).toBe(1);
+      expect(await cli("verify-committed", root, bodyA, "act-2")).toBe(CLI_EXIT_UNCOMMITTED);
+      await expect(fs.lstat(marker2)).rejects.toThrow();
+      expect(await fs.readFile(harnessFile)).toEqual(beforeBytes);
+    } finally {
+      await releaseOwner();
+    }
+
+    // Once stopped, same-image activation commits act-2 and supports post-commit recovery,
+    // while a subsequent uncommitted token still reports uncommitted.
+    expect(await cli("activate", root, bodyA, marker2, "act-2")).toBe(0);
+    await expect(fs.readFile(marker2, "utf8")).resolves.toBe("1\n");
+    expect(await cli("verify-committed", root, bodyA, "act-2")).toBe(0);
+    expect(await cli("verify-committed", root, bodyA, "act-3")).toBe(CLI_EXIT_UNCOMMITTED);
+    expect(await cli("verify-committed", root, bodyA)).toBe(1);
+  });
+
+  it("reports uncommitted over broken or symlinked old selections and retries cleanly without weakening post-commit protection", async () => {
+    const bodyA = await packImage(await tmp("penguin-broken-old-a-"));
+    const markerDir = await tmp("penguin-broken-old-markers-");
+    const cli = (...args: string[]) => runCarriedImageCli(args);
+
+    const runBrokenOldCase = async (
+      tag: string,
+      setup: (root: string) => Promise<() => Promise<void>>,
+    ): Promise<string> => {
+      const root = await tmp(`penguin-broken-old-${tag}-`);
+      const assertPreserved = await setup(root);
+      expect(await cli("check", root, bodyA)).toBe(0);
+      const release = await holdRootOwnerInChild(root);
+      try {
+        expect(
+          await cli("activate", root, bodyA, path.join(markerDir, `${tag}1`), `${tag}-1`),
+        ).toBe(1);
+        expect(await cli("verify-committed", root, bodyA, `${tag}-1`)).toBe(CLI_EXIT_UNCOMMITTED);
+        await assertPreserved();
+      } finally {
+        await release();
+      }
+      expect(await cli("activate", root, bodyA, path.join(markerDir, `${tag}2`), `${tag}-2`)).toBe(
+        0,
+      );
+      expect(await cli("verify-committed", root, bodyA, `${tag}-2`)).toBe(0);
+      return root;
+    };
+
+    const corruptRoot = await runBrokenOldCase("json", async (root) => {
+      await fs.mkdir(path.join(root, "hmr"), { recursive: true });
+      await fs.writeFile(path.join(root, "hmr", "harness.json"), "{ not json");
+      return async () => {
+        expect(await fs.readFile(path.join(root, "hmr", "harness.json"), "utf8")).toBe(
+          "{ not json",
+        );
+      };
+    });
+
+    await runBrokenOldCase("link", async (root) => {
+      await pushThroughHost(root);
+      const oldMeta = await readHarnessMeta(root);
+      expect(oldMeta.kind).toBe("meta");
+      const oldCliPath = path.join(
+        root,
+        "hmr",
+        oldMeta.kind === "meta" ? oldMeta.manifest.cli!.bundle! : "",
+      );
+      await fs.rm(oldCliPath);
+      await fs.symlink(path.join(bodyA, "harness.json"), oldCliPath);
+      return async () => {
+        expect((await fs.lstat(oldCliPath)).isSymbolicLink()).toBe(true);
+      };
+    });
+
+    // Post-commit damage to a committed activation stays indeterminate (1), never uncommitted (10).
+    const committedMeta = await readHarnessMeta(corruptRoot);
+    expect(committedMeta.kind).toBe("meta");
+    if (committedMeta.kind === "meta") {
+      await fs.rm(path.join(corruptRoot, "hmr", committedMeta.manifest.cli!.bundle!));
+      expect(await cli("verify-committed", corruptRoot, bodyA, "json-2")).toBe(1);
+    }
   });
 });

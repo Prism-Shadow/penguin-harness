@@ -20,7 +20,7 @@
  * the running program ships, so after an upgrade the new body names a new directory and the
  * old one is never read again — it is removed when the new one is laid down.
  */
-import { layCarriedStore } from "./carried-store.js";
+import { layCarriedStore } from "@prismshadow/penguin-library-bootstrap/carried-store";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";

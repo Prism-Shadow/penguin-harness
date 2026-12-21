@@ -7,7 +7,6 @@ export default defineConfig({
     "src/answer-decoding.ts",
     "src/answer-reason.ts",
     "src/answer.ts",
-    "src/carried-store.ts",
     "src/checkout-image.ts",
     "src/commands.ts",
     "src/contract.ts",

@@ -44,10 +44,6 @@
       "types": "./dist/answer-reason.d.ts",
       "import": "./dist/answer-reason.js"
     },
-    "./carried-store": {
-      "types": "./dist/carried-store.d.ts",
-      "import": "./dist/carried-store.js"
-    },
     "./checkout-image": {
       "types": "./dist/checkout-image.d.ts",
       "import": "./dist/checkout-image.js"
@@ -277,6 +273,7 @@
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
+    "@prismshadow/penguin-library-bootstrap": "workspace:*",
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",

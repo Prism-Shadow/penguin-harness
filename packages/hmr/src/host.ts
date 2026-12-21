@@ -728,10 +728,35 @@ export class HmrHost<Api extends Park = Park> {
 
   /** Writes and atomically replaces harness.json (the single commit point for a whole version). */
   private async commitManifest(next: () => Manifest): Promise<void> {
+    // Preserve any local install receipt without following symlinks; rethrow read failures so an
+    // unreadable harness.json is never overwritten in a writable directory.
+    let raw: string | null = null;
+    try {
+      if (!(await fsp.lstat(this.manifestPath)).isFile()) {
+        throw new Error("harness.json is not a regular file");
+      }
+      raw = await fsp.readFile(this.manifestPath, "utf8");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
+    let installActivation: Manifest["installActivation"];
+    if (raw !== null) {
+      try {
+        const act = (JSON.parse(raw) as Record<string, unknown> | null)?.installActivation as
+          Record<string, unknown> | undefined;
+        const image = act?.image;
+        const id = act?.id;
+        if (typeof image === "string" && image && typeof id === "string" && id) {
+          installActivation = { image, id };
+        }
+      } catch {
+        // Corrupt JSON holds no valid receipt and remains rewritable by a push (see restore()).
+      }
+    }
     await fsp.mkdir(this.hmrDir, { recursive: true });
-    const manifest = next();
+    const manifest: Manifest = installActivation ? { ...next(), installActivation } : next();
     const tmp = `${this.manifestPath}.${process.pid}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(manifest, null, 2));
+    await fsp.writeFile(tmp, JSON.stringify(manifest, null, 2), { flush: true });
     // Atomic within the same directory/filesystem (libuv maps this to
     // MoveFileEx REPLACE_EXISTING on Windows, rename(2) on POSIX).
     await fsp.rename(tmp, this.manifestPath);
