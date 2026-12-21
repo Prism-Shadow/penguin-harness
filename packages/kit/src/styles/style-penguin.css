@@ -1455,8 +1455,9 @@
   }
 
   /* A narrow card (a phone, a squeezed pane) puts a row's control on its own line under the text,
-     at the text's start, so a wide control never squeezes the name and its line to a glyph a line.
-     A lone switch is narrow enough to stay beside the text. */
+     at the text's start, so a wide control never squeezes the name and its line to a glyph a line,
+     and never runs past the card (the tile's room is taken off its width). A lone switch is not
+     moved: it wraps under the text only when the text needs the whole line. */
   @container (width < 28rem) {
     .pk-inset-group-content .pk-item-actions:not(:has(> .pk-switch:only-child)) {
       flex-basis: 100%;
@@ -1465,6 +1466,7 @@
 
     .pk-inset-group-content .pk-item-media ~ .pk-item-actions:not(:has(> .pk-switch:only-child)) {
       margin-inline-start: calc(var(--spacing) * 11);
+      max-width: calc(100% - var(--spacing) * 11);
     }
   }
 

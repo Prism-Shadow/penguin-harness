@@ -75,7 +75,9 @@ export function ConfigListEditor({
   };
   const cap = field.maxItems ?? Infinity;
   return (
-    <FieldSet data-invalid={error !== undefined || undefined} className="gap-2">
+    // min-w-0: a fieldset is as wide as its widest line by default, which ran a list of long
+    // choices past a narrow card.
+    <FieldSet data-invalid={error !== undefined || undefined} className="min-w-0 gap-2">
       {!bare && label !== "" && (
         <FieldLegend variant="label" optional={optional} className="flex items-center gap-2">
           {label}
