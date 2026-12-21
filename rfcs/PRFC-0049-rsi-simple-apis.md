@@ -68,8 +68,9 @@ fresh lesson — and a host can replace them with its own strategy without touch
 primitives.
 
 The candidate tree and the bank persist as plain JSON, so a loop can pause, resume, and be
-audited after the fact: every version, its parent, its rejection reason, its evaluation,
-and every lesson with the version and benchmark it was learned from.
+audited after the fact: every version, its parent, its rejection reason, its evaluation, the
+set of gate-approved versions, and every lesson with the version and benchmark it was
+learned from.
 
 ## Reference-level explanation
 [reference-level-explanation]: #reference-level-explanation
@@ -110,7 +111,9 @@ stricter than PRFC-0028's completeness-only rule by design: it must acknowledge 
 per-case regression it waives, or the gate refuses with `override_unacknowledged` — an
 override speaks only for the regressions it names. Approval rolls the tree's current
 pointer to the challenger and seals the proof; refusal marks the challenger's version
-rejected with the reasons.
+rejected with the reasons. Promotion is internal to that approval path: neither SDK
+exposes a public method that moves the current pointer, so no candidate becomes current
+without passing the gate.
 
 **Determinism.** Every random choice a loop makes comes from one seeded stream
 (mulberry32, implemented bit-for-bit in both SDKs; a fractional seed truncates toward zero
@@ -129,6 +132,19 @@ must reproduce all of them exactly.
 rubric is whatever the evaluator port was built with; it is not a field any other port
 receives. A mutation sees files, lessons and score history; a rollout sees files and the
 case; neither can read what it is graded on, because the data never reaches it.
+
+**Review and trace stay with the host.** Community #95 asks that evaluation pair benchmark
+judges with anti-reward-hacking reviewers and surface execution traces. The Simple APIs
+keep both in the ports, not in the primitives: the rollout port drives the real Session
+and therefore owns the execution Trace, and the evaluator port owns the rubric and the
+anti-cheat review of each output. The Trace is not copied into the evaluation record; the
+caller reads it from the host that ran the rollout, keyed by the Session — the server
+end-to-end test reads the messages back through the host's trace service. A review that
+fails must void the record (failure code, null metrics and evaluation ID) or reject the
+challenger's version before `update` runs; either way the gate refuses, so a failed review
+can never promote a candidate. The proof seals what was measured, not whether it was
+honestly earned — honesty is the reviewer's judgement, expressed through the records it
+allows to exist.
 
 ## Invariants
 [invariants]: #invariants
@@ -166,9 +182,10 @@ list.
 
 The gate is the only path that promotes a challenger to current, and the proof is the
 auditable record of why it moved. A rollback only retreats the pointer to the root or to a
-version carrying a complete evaluation; it can never activate a candidate that was never
-measured. If the gate were advisory or the proof mutable, a loop
-could promote a regression and still present a clean history.
+version the gate previously approved — a complete evaluation alone never qualifies a
+candidate — and the approved set persists with the tree, so a restore cannot widen it. If
+the gate were advisory or the proof mutable, a loop could promote a regression and still
+present a clean history.
 
 ### One seed, one trajectory, both SDKs
 
