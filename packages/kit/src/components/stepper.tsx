@@ -119,11 +119,11 @@ function StepperIndicator({ className, children, ...props }: React.ComponentProp
   )
 }
 
-const StepperContent = part("div", "stepper-content", "flex min-w-0 flex-col")
+const StepperContent = part("div", "pk-stepper-content", "flex min-w-0 flex-col")
 
-const StepperTitle = part("div", "stepper-title", "wrap-break-word")
+const StepperTitle = part("div", "pk-stepper-title", "wrap-break-word")
 
-const StepperDescription = part("div", "stepper-description", "wrap-break-word")
+const StepperDescription = part("div", "pk-stepper-description", "wrap-break-word")
 
 export {
   Stepper,

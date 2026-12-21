@@ -1,16 +1,41 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildUsedIndex,
   debucketUniversalSelector,
   flattenAncestorIs,
   flattenNestedIsAncestors,
   isMergeSafeSelector,
   optimizeWebCss,
+  scanBundleTokens,
   selectorSpecificity,
   unescapeCssIdent,
   verifyKitExtraCascade,
 } from "../scripts/optimize-web-css.mjs";
 
 describe("optimize-web-css", () => {
+  // The kit's part() takes its recipe class whole (`part("div", "pk-inset-group")`), so the scan
+  // sees the class. A bare "pk-" from a `pk-${name}` template is no prefix at all: it kept every
+  // kit recipe in the eager sheet.
+  it("keeps a part()'s recipe, ignores a bare pk- prefix, and drops a kit class nothing names", () => {
+    const chunk = [
+      "function part(t, r) { const s = r.slice(3); return (p) => h(t, { 'data-slot': s, className: cn(r, p.className) }); }",
+      'const InsetGroup = part("div", "pk-inset-group");',
+      "const legacy = (n) => cn(`pk-${n}`);",
+      "const tone = (t) => `pk-status-tone-${t}`;",
+      'const words = "suggestion";',
+    ].join("\n");
+    const scanned = scanBundleTokens({ jsChunks: [chunk] });
+    expect(scanned.pkPrefixes).not.toContain("pk-");
+    expect(scanned.pkPrefixes).toContain("pk-status-tone-");
+    const used = buildUsedIndex(scanned);
+    expect(used.isPkUsed("pk-inset-group")).toBe(true);
+    expect(used.isPkUsed("pk-status-tone-busy")).toBe(true);
+    expect(used.isPkUsed("pk-suggestion")).toBe(false);
+    expect(used.isPkUsed("pk-context-menu-checkbox-item")).toBe(false);
+    // The part's data-slot is derived from its recipe, so the recipe names the slot too.
+    expect(used.isSlotUsed("inset-group")).toBe(true);
+  });
+
   it("unescapes CSS identifiers including hex escapes and escaped backslashes in one pass", () => {
     expect(unescapeCssIdent("bg-muted\\/50")).toBe("bg-muted/50");
     expect(unescapeCssIdent("\\32 xl\\:grid-cols-2")).toBe("2xl:grid-cols-2");
@@ -78,7 +103,8 @@ describe("optimize-web-css", () => {
     expect(r2).toEqual([":where(:root)[data-theme=geek] .ui-frame>[data-slot=head]"]);
     expect(selectorSpecificity(r2[0]!)).toEqual(selectorSpecificity(s2));
 
-    const s3 = ".ui-shell[data-wallpaper] :where([data-wallpaper-surface=tone]:not(button,[role=dialog] *))";
+    const s3 =
+      ".ui-shell[data-wallpaper] :where([data-wallpaper-surface=tone]:not(button,[role=dialog] *))";
     const r3 = debucketUniversalSelector(s3, "ui-base");
     expect(r3).toEqual([
       ":where(.ui-shell)[data-wallpaper] [data-wallpaper-surface=tone]:where(:not(button,[role=dialog] *))",
@@ -132,8 +158,8 @@ describe("optimize-web-css", () => {
   it("emits pruned kit-owned recipes, slots, aria motion branches, keyframes, and @property into kitExtraCss in original layers and relative order while keeping pruned utilities dropped", () => {
     const css = [
       "@layer theme, base, components, utilities;",
-      "@property --pk-live-var{syntax:\"*\";inherits:false}",
-      "@property --pk-extra-var{syntax:\"<number>\";inherits:false;initial-value:0}",
+      '@property --pk-live-var{syntax:"*";inherits:false}',
+      '@property --pk-extra-var{syntax:"<number>";inherits:false;initial-value:0}',
       "@keyframes used-kf{from{opacity:0}to{opacity:1}}",
       "@keyframes pk-loading-dot{0%{--pk-extra-var:0;opacity:.3}to{--pk-extra-var:1;opacity:1}}",
       "@layer utilities{",
@@ -222,27 +248,19 @@ describe("optimize-web-css", () => {
 
     // 1. Same class/attribute token set in the same layer fails
     expect(() =>
-      verifyKitExtraCascade(
-        mainCss,
-        "@layer components.recipes{.pk-button{color:blue}}",
-      ),
+      verifyKitExtraCascade(mainCss, "@layer components.recipes{.pk-button{color:blue}}"),
     ).toThrow(/shares class\/attribute token set/);
 
     // 2. Live selector leaked into kit-extra fails when jsChunks are provided
     expect(() =>
-      verifyKitExtraCascade(
-        mainCss,
-        "@layer components.recipes{.pk-live-only{color:red}}",
-        { jsChunks: ['const x = "pk-button pk-live-only";'] },
-      ),
+      verifyKitExtraCascade(mainCss, "@layer components.recipes{.pk-live-only{color:red}}", {
+        jsChunks: ['const x = "pk-button pk-live-only";'],
+      }),
     ).toThrow(/is live in the host app bundle/);
 
     // 3. Unknown layer not in main fails
     expect(() =>
-      verifyKitExtraCascade(
-        mainCss,
-        "@layer components.invented{.pk-dead{color:red}}",
-      ),
+      verifyKitExtraCascade(mainCss, "@layer components.invented{.pk-dead{color:red}}"),
     ).toThrow(/absent from main sheet/);
 
     // 4. Subject-token equal-specificity order inversion relative to unprunedCss fails
