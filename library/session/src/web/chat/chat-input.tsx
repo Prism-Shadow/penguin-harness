@@ -1449,6 +1449,7 @@ export function ChatInput({
   // the bar keeps (the "+", the model label, send) just works that control, from the bar: opening
   // the card under the pointer would move the text over it before the click lands.
   const onRootPointerDown = (e: { target: EventTarget }) => {
+    // kit-native: a selector naming the kit's own menu rows (a press in a popup the bar opened), not a hand-built widget
     if (!(e.target instanceof Element) || !e.target.closest('button, a, [role="button"], [role="menuitem"]'))
       setEngaged(true);
   };
