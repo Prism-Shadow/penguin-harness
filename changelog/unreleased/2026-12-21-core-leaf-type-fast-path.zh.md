@@ -3,6 +3,7 @@
 - **Date:** 2026-12-21
 - **Type:** refactor
 - **Scope:** `core`
+- **PR:** [#2328](https://github.com/Prism-Shadow/penguin-harness/pull/2328)
 
 [English](2026-12-21-core-leaf-type-fast-path.md)
 
