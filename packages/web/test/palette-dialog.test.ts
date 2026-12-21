@@ -9,6 +9,7 @@
  * - `>`, `@` and `#` typed first narrow to Commands, Agents and Conversations;
  * - Enter runs the highlighted row and closes the panel; ⌘Enter runs its second action;
  * - a query nothing matches shows the empty state, and Escape closes the panel;
+ * - the panel draws once per keystroke: each source runs once for it;
  * - only a screenful of rows is drawn, and more as the highlight nears the last one drawn,
  *   while the count says how many there are.
  */
@@ -33,13 +34,17 @@ const items = (tab: string, titles: string[], secondary = false): PaletteItem[] 
       : {}),
   }));
 
+const runs = new Map<string, number>();
 function source(id: PaletteSource["tab"], order: number, list: PaletteItem[]): PaletteSource {
   return {
     id,
     tab: id,
     order,
     heading: () => id,
-    use: (q) => ({ items: matchItems(list, q.text) }),
+    use: (q) => {
+      runs.set(id, (runs.get(id) ?? 0) + 1);
+      return { items: matchItems(list, q.text) };
+    },
   };
 }
 
@@ -171,5 +176,12 @@ describe("the palette panel", () => {
     expect(document.body.textContent).toContain(S.commandPalette.count(COMMANDS.length));
     for (let i = 0; i < first; i++) await key("ArrowDown");
     expect(drawn()).toBeGreaterThan(first);
+  });
+
+  it("runs each source once per keystroke, so a keystroke draws the panel once", async () => {
+    await open();
+    runs.clear();
+    await type(field(), "r");
+    expect(Object.fromEntries(runs)).toEqual({ conversations: 1, agents: 1, commands: 1 });
   });
 });
