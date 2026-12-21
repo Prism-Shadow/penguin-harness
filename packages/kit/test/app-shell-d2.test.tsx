@@ -62,7 +62,7 @@ describe("Sidebar", () => {
     expect(part).not.toMatch(/class="[^"]*\bflex\b(?!-)/)
     const body = rule(".pk-sidebar-menu-sub")
     expect(body).toContain("@apply flex ")
-    expect(body).toContain("group-data-[collapsible=icon]:hidden")
+    expect(body).toContain("sidebar-icon:hidden")
   })
 
   it("keeps a header with a large button at one height in both states", () => {

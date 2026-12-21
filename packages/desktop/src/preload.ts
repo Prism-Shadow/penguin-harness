@@ -4,7 +4,10 @@
  *
  * - `minimize()`, `toggleMaximize()` and `close()`;
  * - `isMaximized()` and `onMaximizedChange(listener)`, which returns its own unsubscribe;
- * - `platform` and `bandHeight`, the title band's height in CSS pixels;
+ * - `platform` and `bandHeight`, the fallback band's height in CSS pixels;
+ * - `placeWindowButtons(centerY)`: where the page's top row is centred, for the traffic lights;
+ * - `setVibrancy(on)`, `isVibrant()` and `onVibrancyChange(listener)`: the macOS material behind
+ *   the page's clear parts, which its theme asks for and the shell grants (window-material.ts);
  * - `downloads`: hand the shell a URL on the page's own origin to download, hear each download's
  *   state as it changes, list them, and cancel, retry, open, show in the file manager or forget
  *   one by the id it was reported under (shell-downloads.ts).
@@ -25,6 +28,7 @@ import { contextBridge, ipcRenderer, webFrame } from "electron";
 import { FALLBACK_BAND_ATTRIBUTE, TITLE_BAR_HEIGHT, fallbackBand } from "./title-bar.js";
 import type { WindowControlAction } from "./title-bar.js";
 import { WINDOW_CONTROL_CHANNEL } from "./window-controls.js";
+import { WINDOW_MATERIAL_CHANNEL } from "./window-material.js";
 import { DOWNLOAD_CHANNEL } from "./download-channel.js";
 import type { ShellDownload, ShellDownloadAction } from "./download-channel.js";
 
@@ -43,6 +47,23 @@ ipcRenderer.on(WINDOW_CONTROL_CHANNEL.maximizedChanged, (_event, value: unknown)
 // A reload of a maximized window starts here, so the state is asked for once on every load.
 ipcRenderer.invoke(WINDOW_CONTROL_CHANNEL.isMaximized).then(
   (value: unknown) => adoptMaximized(value === true),
+  () => undefined,
+);
+
+let vibrant = false;
+const vibrancyListeners = new Set<(vibrant: boolean) => void>();
+
+function adoptVibrant(next: boolean): void {
+  if (next === vibrant) return;
+  vibrant = next;
+  for (const listener of vibrancyListeners) listener(next);
+}
+
+ipcRenderer.on(WINDOW_MATERIAL_CHANNEL.vibrancyChanged, (_event, value: unknown) =>
+  adoptVibrant(value === true),
+);
+ipcRenderer.invoke(WINDOW_MATERIAL_CHANNEL.isVibrant).then(
+  (value: unknown) => adoptVibrant(value === true),
   () => undefined,
 );
 
@@ -67,6 +88,19 @@ contextBridge.exposeInMainWorld("penguinWindow", {
   minimize: send("minimize"),
   toggleMaximize: send("toggleMaximize"),
   close: send("close"),
+  placeWindowButtons: (centerY: number): void => {
+    if (typeof centerY === "number")
+      ipcRenderer.send(WINDOW_MATERIAL_CHANNEL.placeButtons, centerY);
+  },
+  setVibrancy: (on: boolean): void =>
+    ipcRenderer.send(WINDOW_MATERIAL_CHANNEL.setVibrancy, on === true),
+  isVibrant: (): boolean => vibrant,
+  onVibrancyChange: (listener: (vibrant: boolean) => void): (() => void) => {
+    vibrancyListeners.add(listener);
+    return () => {
+      vibrancyListeners.delete(listener);
+    };
+  },
   downloads: {
     list: (): Promise<ShellDownload[]> => ipcRenderer.invoke(DOWNLOAD_CHANNEL.list),
     onUpdate: (listener: (download: ShellDownload) => void): (() => void) => {

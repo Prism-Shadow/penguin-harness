@@ -469,8 +469,6 @@
 @source inline("group-aria-expanded/trace-collapsible-trigger:rotate-90");
 @source inline("group-data-[align=end]/message:justify-end");
 @source inline("group-data-[checked=true]/command-item:opacity-100");
-@source inline("group-data-[collapsible=icon]:hidden");
-@source inline("group-data-[collapsible=icon]:overflow-hidden");
 @source inline("group-data-[collapsible=icon]:w-(--sidebar-width-icon)");
 @source inline("group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]");
 @source inline("group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]");
@@ -798,6 +796,8 @@
 @source inline("shrink");
 @source inline("shrink-0");
 @source inline("shrink-[0.01]");
+@source inline("sidebar-icon:hidden");
+@source inline("sidebar-icon:overflow-hidden");
 @source inline("size-(--cell-size)");
 @source inline("size-0");
 @source inline("size-2.5");
