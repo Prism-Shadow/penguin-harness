@@ -1,14 +1,14 @@
 ---
 title: Inset Group
-description: A settings list in one rounded card, its rows divided by inset hairlines.
-descriptionZh: "放在一张圆角卡片里的设置列表，行与行之间用内缩的细线隔开。"
+description: A settings section, its heading over one rounded card of rows divided by inset hairlines.
+descriptionZh: "一个设置分区：标题下是一张圆角卡片，卡片里的行用内缩的细线隔开。"
 base: base
 component: true
 ---
 
 <ComponentPreview name="inset-group-demo" />
 
-Each row is an [Item](/docs/components/item): the name at the start, its control at the end. Explain a setting in the footnote under the card, not in the row.
+Each row is an [Item](/docs/components/item): an icon in a soft tile, the name with what the setting means under it, and its control at the end.
 
 ## Installation
 
@@ -20,10 +20,12 @@ Each row is an [Item](/docs/components/item): the name at the start, its control
 import {
   InsetGroup,
   InsetGroupContent,
-  InsetGroupFootnote,
+  InsetGroupLabel,
   Item,
   ItemActions,
   ItemContent,
+  ItemDescription,
+  ItemMedia,
   ItemTitle,
   Switch,
 } from "@prismshadow/penguin-kit"
@@ -31,17 +33,21 @@ import {
 
 ```tsx showLineNumbers
 <InsetGroup>
+  <InsetGroupLabel>Chats</InsetGroupLabel>
   <InsetGroupContent>
     <Item>
+      <ItemMedia variant="icon">
+        <BotIcon />
+      </ItemMedia>
       <ItemContent>
         <ItemTitle id="show-model">Show the model on replies</ItemTitle>
+        <ItemDescription>Each reply names the model that wrote it.</ItemDescription>
       </ItemContent>
       <ItemActions>
         <Switch aria-labelledby="show-model" />
       </ItemActions>
     </Item>
   </InsetGroupContent>
-  <InsetGroupFootnote>…</InsetGroupFootnote>
 </InsetGroup>
 ```
 
@@ -50,6 +56,7 @@ import {
 ```text
 InsetGroup
 ├── InsetGroupLabel
+├── InsetGroupDescription
 ├── InsetGroupContent
 │   ├── Item
 │   ├── Item
@@ -61,7 +68,7 @@ InsetGroup
 
 ### Scope
 
-`InsetGroupLabel` names who a group applies to, so the rows need not say it.
+`InsetGroupDescription` under the heading says who a section applies to, so the rows need not say it.
 
 <ComponentPreview name="inset-group-scope" />
 
@@ -79,7 +86,11 @@ Takes the props of a `div`.
 
 ### InsetGroupLabel
 
-The caption over the card, an `h3`.
+The section's heading over the card, an `h3`.
+
+### InsetGroupDescription
+
+One muted line under the heading.
 
 ### InsetGroupContent
 
@@ -87,7 +98,7 @@ The card. Its children are rows, with a hairline between each two.
 
 ### InsetGroupFootnote
 
-A muted paragraph under the card.
+A muted paragraph under the card, for a note on the card as a whole.
 
 ### InsetGroupFooter
 
@@ -95,4 +106,4 @@ A muted paragraph under the card.
 | ------ | --------- | ------- |
 | `open` | `boolean` | `true`  |
 
-While `open` is false the footer is folded and inert.
+While `open` is false the footer is hidden and inert.

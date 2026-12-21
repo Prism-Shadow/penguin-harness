@@ -3,11 +3,13 @@
  * The settings parts: InsetGroup (card, rows, footnote, dirty footer), SettingsHero, the plain
  * Select trigger and the filled sidebar row.
  *
- * - Given a footer that is not open, its Reset and Save cannot be reached: the footer is inert and
- *   says it is closed; open, it is neither.
+ * - Given a footer that is not open, its Reset and Save cannot be reached or seen: the footer is
+ *   inert and hidden and says it is closed; open, it is none of these.
+ * - Given a heading and its line, both sit over the card, the line right under the heading.
  * - Given Item rows in the card, each row is a child of the card, so the hairline rule between
  *   rows applies to it, and the footnote sits outside the card.
- * - Given a hero, the title is the page's heading (an h1) and keeps the caller's class.
+ * - Given a hero, the title is the page's heading (an h1) in the page header's title recipe, its
+ *   line in the page header's description recipe, and the root keeps the caller's class.
  * - Given a plain trigger, it says it is plain and draws the up-and-down chevrons; a default
  *   trigger keeps the single chevron.
  * - Given a filled sidebar row, the variant's recipe is on the button.
@@ -19,6 +21,7 @@ import { describe, expect, it } from "vitest"
 import {
   InsetGroup,
   InsetGroupContent,
+  InsetGroupDescription,
   InsetGroupFooter,
   InsetGroupFootnote,
   InsetGroupLabel,
@@ -50,10 +53,12 @@ describe("InsetGroup", () => {
     const closed = doc(renderToStaticMarkup(<InsetGroupFooter open={false}><button>Save</button></InsetGroupFooter>))
     const footer = closed.querySelector("[data-slot=inset-group-footer]")!
     expect(footer.hasAttribute("inert")).toBe(true)
+    expect(footer.hasAttribute("hidden")).toBe(true)
     expect(footer.hasAttribute("data-open")).toBe(false)
     const open = doc(renderToStaticMarkup(<InsetGroupFooter><button>Save</button></InsetGroupFooter>))
     const shown = open.querySelector("[data-slot=inset-group-footer]")!
     expect(shown.hasAttribute("inert")).toBe(false)
+    expect(shown.hasAttribute("hidden")).toBe(false)
     expect(shown.hasAttribute("data-open")).toBe(true)
   })
 
@@ -61,6 +66,7 @@ describe("InsetGroup", () => {
     const html = renderToStaticMarkup(
       <InsetGroup>
         <InsetGroupLabel>Only you</InsetGroupLabel>
+        <InsetGroupDescription>Follows your account.</InsetGroupDescription>
         <InsetGroupContent>
           <Item>
             <ItemContent><ItemTitle>Language</ItemTitle></ItemContent>
@@ -78,6 +84,12 @@ describe("InsetGroup", () => {
     const card = root.querySelector("[data-slot=inset-group-content]")!
     expect([...card.children].map((row) => row.getAttribute("data-slot"))).toEqual(["item", "item"])
     expect(root.querySelector("h3")?.textContent).toBe("Only you")
+    expect([...root.children].map((el) => el.getAttribute("data-slot"))).toEqual([
+      "inset-group-label",
+      "inset-group-description",
+      "inset-group-content",
+      "inset-group-footnote",
+    ])
     expect(card.querySelector("[data-slot=inset-group-footnote]")).toBeNull()
     expect(root.lastElementChild?.getAttribute("data-slot")).toBe("inset-group-footnote")
   })
@@ -96,6 +108,8 @@ describe("SettingsHero", () => {
     expect(root.className).toContain("mt-2")
     expect(root.className).toContain("pk-settings-hero")
     expect(root.querySelector("h1")?.textContent).toBe("General")
+    expect(root.querySelector("h1")?.className).toContain("pk-page-header-title")
+    expect(root.querySelector("p")?.className).toContain("pk-page-header-description")
   })
 })
 

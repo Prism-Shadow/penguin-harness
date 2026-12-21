@@ -2,16 +2,19 @@ import * as React from "react"
 import { part } from "../lib/part"
 import { cn } from "../lib/utils"
 
-/** A grouped settings list: a caption, a rounded card of Item rows with hairlines, a footnote. */
+/** A settings section: its heading and line, a rounded card of Item rows with hairlines, a footnote. */
 const InsetGroup = part("div", "inset-group")
 
-/** The caption over the card: who it applies to, or its name. */
+/** The section's heading over the card. */
 const InsetGroupLabel = part("h3", "inset-group-label")
+
+/** One line under the heading: what the section holds, or who it applies to. */
+const InsetGroupDescription = part("p", "inset-group-description")
 
 /** The card. Each child is a row (an Item); a hairline runs between them. */
 const InsetGroupContent = part("div", "inset-group-content")
 
-/** What the settings above mean, under the card. */
+/** A note on the card as a whole, under it; what one row means is that row's description. */
 const InsetGroupFootnote = part("p", "inset-group-footnote")
 
 /** The card's Reset and Save row, drawn while `open` (unsaved edits). */
@@ -20,6 +23,7 @@ function InsetGroupFooter({ open = true, className, children, ...props }: React.
     <div
       data-slot="inset-group-footer"
       data-open={open ? "" : undefined}
+      hidden={!open}
       inert={!open}
       className={cn("pk-inset-group-footer", className)}
       {...props}
@@ -29,4 +33,4 @@ function InsetGroupFooter({ open = true, className, children, ...props }: React.
   )
 }
 
-export { InsetGroup, InsetGroupLabel, InsetGroupContent, InsetGroupFootnote, InsetGroupFooter }
+export { InsetGroup, InsetGroupLabel, InsetGroupDescription, InsetGroupContent, InsetGroupFootnote, InsetGroupFooter }
