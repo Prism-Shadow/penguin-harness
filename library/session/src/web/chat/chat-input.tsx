@@ -1442,10 +1442,15 @@ export function ChatInput({
     // the find bar closes) is none of them.
     if (readerJustTabbed()) setEngaged(true);
   };
-  // A press in it, or input typed into it (the first character typed into the folded bar, a
-  // composition starting, then deleting it again must not fold the bar under the reader's
-  // hands). Not any key: Escape, a modifier or a shortcut (⌘F) is no input.
-  const onRootPointerDown = () => setEngaged(true);
+  // A press on its text, or input typed into it (the first character typed into the folded bar,
+  // a composition starting, then deleting it again must not fold the bar under the reader's
+  // hands). Not any key: Escape, a modifier or a shortcut (⌘F) is no input. A press on a control
+  // the bar keeps (the "+", the model label, send) just works that control, from the bar: opening
+  // the card under the pointer would move the text over it before the click lands.
+  const onRootPointerDown = (e: { target: EventTarget }) => {
+    if (!(e.target instanceof Element) || !e.target.closest('button, a, [role="button"], [role="menuitem"]'))
+      setEngaged(true);
+  };
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;

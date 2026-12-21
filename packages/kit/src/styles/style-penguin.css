@@ -3707,7 +3707,7 @@
   .pk-prompt-input[data-collapsed] {
     & > .pk-prompt-input-group {
       display: grid !important;
-      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-columns: max-content minmax(0, 1fr) max-content;
       align-content: end;
       align-items: center;
       min-height: calc(var(--spacing) * 11);
@@ -3718,7 +3718,7 @@
       }
 
       & > .pk-prompt-input-footer {
-        display: contents;
+        display: contents !important;
 
         & > * {
           grid-row: 1;
@@ -3744,8 +3744,9 @@
       }
     }
 
+    /* `!important`: the part's own `flex` is a utility, which outranks this layer. */
     & .pk-prompt-input-extras {
-      display: none;
+      display: none !important;
       opacity: 0;
     }
   }

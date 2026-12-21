@@ -148,6 +148,8 @@ export function ModelCatalogSelect({
       <ModelSelectorContent
         title={title}
         side={form ? "bottom" : "top"}
+        // The plain label sits at the toolbar's end: its menu opens over it, from that edge.
+        {...(plain ? { align: "end" as const } : {})}
         // In the composer below sm the kit gives the popup the composer's width and edges (one
         // footprint for every footer popup), so the call site sets a width only from sm; a form
         // field's popup keeps its width everywhere (the kit caps it at the viewport less 2rem).
