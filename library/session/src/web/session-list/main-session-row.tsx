@@ -160,6 +160,7 @@ export function SidebarSessionRow({
         // live via session_background).
         {...(backgroundSourceMark(s) ?? {})}
         {...(pinned ? { pinnedLabel: S.chat.pinnedSession } : {})}
+        {...(contributedMarks.relay ? { relayLabel: contributedMarks.relay } : {})}
         {...(contributedMarks.scheduled ? { scheduledLabel: contributedMarks.scheduled } : {})}
         background={{ count: background, label: S.chat.backgroundTasks(background) }}
         activity={

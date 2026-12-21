@@ -175,6 +175,8 @@ export interface SessionRowProps {
   sourceLabel?: string;
   /** Pinned to the top of its list: the pin mark, named by this. */
   pinnedLabel?: string;
+  /** Relayed to an external IM channel: the paper plane, named by this. */
+  relayLabel?: string;
   /** A scheduled task will run it: the alarm clock, named by this. */
   scheduledLabel?: string;
   /** Background work it owns is still running: the pulse, named by `label`; none at a count of 0. */
@@ -218,6 +220,7 @@ export function SessionRow({
   sourceGlyph,
   sourceLabel,
   pinnedLabel,
+  relayLabel,
   scheduledLabel,
   background,
   activity = null,
@@ -327,6 +330,7 @@ export function SessionRow({
             <RowMark glyph={sourceGlyph} label={sourceLabel} />
           )}
           {pinnedLabel !== undefined && <RowMark glyph={ICONS.pin} label={pinnedLabel} />}
+          {relayLabel !== undefined && <RowMark glyph={ICONS.paperPlane} label={relayLabel} />}
           {scheduledLabel !== undefined && (
             <ScheduleMark label={scheduledLabel} size={ICON_SIZE.rowMark} />
           )}

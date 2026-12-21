@@ -63,6 +63,7 @@ describe("SessionRow", () => {
       sourceGlyph: ICONS.terminalPrompt,
       sourceLabel: "CLI",
       pinnedLabel: "已置顶",
+      relayLabel: "飞书远程控制",
       scheduledLabel: "定时任务",
       background: { count: 2, label: "2 个后台任务" },
       approvals: { count: 3, label: "3 个待审批" },
@@ -71,6 +72,7 @@ describe("SessionRow", () => {
     expect(markupStructure(html)).toContain('<span data-tooltip="CLI">');
     expect(html).toContain('<span class="sr-only">CLI</span>');
     expect(html).toContain('<span class="sr-only">已置顶</span>');
+    expect(html).toContain('<span class="sr-only">飞书远程控制</span>');
     expect(html).toContain('<span class="sr-only">Coder</span>');
     expect(html).toContain('role="img" aria-label="定时任务"');
     expect(html).toContain('role="img" aria-label="2 个后台任务"');
