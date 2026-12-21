@@ -33,12 +33,18 @@ export const FAILED_METRIC_PHASES = new Set<ToolCallMetrics["phase"]>([
 ]);
 
 export function toolSurfaceInset(width: number): number {
-  return width >= 4 ? 1 : 0;
+  return width >= 48 ? 2 : width >= 4 ? 1 : 0;
 }
 
 export function toolSurfaceInnerWidth(width: number): number {
   const safeWidth = Math.max(1, width);
   return Math.max(1, safeWidth - toolSurfaceInset(safeWidth) * 2);
+}
+
+export function hasToolSurfaceShading(
+  theme: Pick<ScreenTheme, "colorEnabled" | "colorDepth">,
+): boolean {
+  return theme.colorEnabled && (theme.colorDepth === "truecolor" || theme.colorDepth === "256");
 }
 
 export function resolveToolSurfaceTone(
@@ -73,7 +79,8 @@ export function shadeToolSurfaceBlock(
   theme: ScreenTheme,
 ): string[] {
   const safeWidth = Math.max(1, width);
-  const padLeft = toolSurfaceInset(safeWidth) > 0 ? " " : "";
+  const inset = toolSurfaceInset(safeWidth);
+  const padLeft = inset > 0 ? " ".repeat(inset) : "";
   return innerRows.map((row) =>
     theme.toolSurface.shadeRow(tone, row.length === 0 ? "" : `${padLeft}${row}`, safeWidth),
   );

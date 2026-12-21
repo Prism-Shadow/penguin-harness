@@ -62,6 +62,7 @@ import {
   formatFallbackToolStatus,
   formatOmissionLine,
   hasCollapsedPreviewOverflow,
+  hasToolSurfaceShading,
   isCommandHeaderTruncated,
   normalizeStatsRow,
   resolveToolSurfaceTone,
@@ -1429,13 +1430,12 @@ class ToolCallComponent implements Component {
       }
     }
 
-    const lines = shadeToolSurfaceBlock(innerRows, safeWidth, tone, theme);
-    if (this.trailingGap) {
-      lines.push("");
-    }
-    this.lastBudgetDegradedCount = budgetDegradedCount;
-    this.cachedLines = budgetDegradedCount > 0 ? null : lines;
-    return lines;
+    return this.finalizeToolLines(
+      shadeToolSurfaceBlock(innerRows, safeWidth, tone, theme),
+      safeWidth,
+      tone,
+      budgetDegradedCount,
+    );
   }
 
   private finalizeExpandedRender(
@@ -1497,6 +1497,25 @@ class ToolCallComponent implements Component {
       footerTarget.length > 0
         ? [...shadedBody, ...shadeToolSurfaceBlock(footerTarget, safeWidth, tone, theme)]
         : shadedBody.slice();
+    return this.finalizeToolLines(lines, safeWidth, tone, budgetDegradedCount);
+  }
+
+  private finalizeToolLines(
+    lines: string[],
+    safeWidth: number,
+    tone: ToolSurfaceTone,
+    budgetDegradedCount: number,
+  ): readonly string[] {
+    const { theme } = this.opts;
+    if (
+      lines.length > 0 &&
+      hasToolSurfaceShading(theme) &&
+      extractCommandText(this.header) !== undefined
+    ) {
+      const padRow = theme.toolSurface.shadeRow(tone, "", safeWidth);
+      lines.unshift(padRow);
+      lines.push(padRow);
+    }
     if (this.trailingGap) {
       lines.push("");
     }

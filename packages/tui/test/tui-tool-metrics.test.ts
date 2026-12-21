@@ -249,30 +249,30 @@ describe("TUI live per-tool metrics wiring", () => {
       return view.render(width).map(stripTerminalSequences);
     };
 
-    // Header `$ pnpm run typecheck` (20 cols) + gap 2 + active reserve 60 = 82 inner cols (width 84).
-    // At width 82 (inner 80), active ticks stay in fallback across no-output -> streaming -> quiet -> streaming.
-    const fb0 = syncAndRender(82);
+    // Header `$ pnpm run typecheck` (20 cols) + gap 2 + active reserve 60 = 82 inner cols (width 86).
+    // At width 84 (inner 80), active ticks stay in fallback across no-output -> streaming -> quiet -> streaming.
+    const fb0 = syncAndRender(84);
     expect(fb0[0]!.trim()).toBe("$ pnpm run typecheck");
     expect(fb0[1]).toContain("running");
 
     nowMono = 1_400;
     tr.handle(partialOut("c-stab", "delta", `${"a".repeat(2047)}\n`, 400));
-    const fb1 = syncAndRender(82);
+    const fb1 = syncAndRender(84);
     expect(fb1[0]!.trim()).toBe("$ pnpm run typecheck");
     expect(fb1[fb1.length - 2]).toContain("running");
 
     nowMono = 7_600;
-    const fb2 = view.render(82).map(stripTerminalSequences);
+    const fb2 = view.render(84).map(stripTerminalSequences);
     expect(fb2[0]!.trim()).toBe("$ pnpm run typecheck");
     expect(fb2[fb2.length - 2]).toContain("quiet");
     expect(fb2.length).toBe(fb1.length);
 
-    // At width 84 (inner 82), active ticks stay inline on row 0 across quiet and running updates.
-    const inQuiet = view.render(84).map(stripTerminalSequences);
+    // At width 86 (inner 82), active ticks stay inline on row 0 across quiet and running updates.
+    const inQuiet = view.render(86).map(stripTerminalSequences);
     expect(inQuiet[0]!.trim()).toMatch(/^\$ pnpm run typecheck\s{2,}quiet\s+/);
     nowMono = 8_000;
     tr.handle(partialOut("c-stab", "delta", `${"b".repeat(2047)}\n`, 7_000));
-    const inRun = syncAndRender(84);
+    const inRun = syncAndRender(86);
     expect(inRun[0]!.trim()).toMatch(/^\$ pnpm run typecheck\s{2,}running\s+/);
     expect(inRun.length).toBe(inQuiet.length);
   });

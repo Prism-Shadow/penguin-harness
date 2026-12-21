@@ -70,7 +70,7 @@ describe("read-only tool group summaries", () => {
       return (cut === -1 ? p : p.slice(0, cut)).join("\n");
     };
     const collapsed = body();
-    expect(collapsed).toMatch(/ Read src\/a\.ts, src\/b\.ts  Ctrl\+O\n Search render \(src\)/);
+    expect(collapsed).toMatch(/^  Read src\/a\.ts, src\/b\.ts  Ctrl\+O\n  Search render \(src\)/m);
     expect(count(collapsed, "src/a.ts")).toBe(1);
     expect(count(collapsed, "Ctrl+O")).toBe(1);
     expect(collapsed).not.toContain("alpha-body");
@@ -111,7 +111,7 @@ describe("read-only tool group summaries", () => {
     ]);
     const out = plain(v, 140);
     expect(out).toMatch(
-      / List packages\/cli\/src, \*\.test\.ts  Ctrl\+O\n Search a\\, say "hi"\n Read src\/x\.ts, src\/y\.ts/,
+      /^  List packages\/cli\/src, \*\.test\.ts  Ctrl\+O\n  Search a\\, say "hi"\n  Read src\/x\.ts, src\/y\.ts/m,
     );
     expect(out).not.toMatch(/wrong|inner/);
     v.setItems([t("e1", "list_dir", ""), t("e2", "list_dir", "({})")]);
@@ -185,7 +185,7 @@ describe("read-only tool group summaries", () => {
     expect(plain(v)).toMatch(/Read src\/b\.ts\n\s*running/);
     v.upsertItem(t("t2", "read_file", "src/b.ts", { output: "2" }));
     v.upsertItem(t("t3", "grep", "foo"));
-    expect(plain(v)).toMatch(/ Read src\/a\.ts, src\/b\.ts  Ctrl\+O\n Search foo/);
+    expect(plain(v)).toMatch(/^  Read src\/a\.ts, src\/b\.ts  Ctrl\+O\n  Search foo/m);
     v.upsertItem({ id: "a1", kind: "assistant", text: "Part 1", streaming: true });
     const f1 = v.render(80);
     v.upsertItem({ id: "a1", kind: "assistant", text: "Part 1 and 2", streaming: false });
