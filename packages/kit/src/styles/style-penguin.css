@@ -4142,9 +4142,13 @@
     @apply bg-sidebar text-foreground;
   }
 
-  /* The kit's sheet sits in the base layer, so overriding the container's own utilities takes `!`. */
+  /* The kit's sheet sits in the base layer, so overriding the container's own utilities takes `!`.
+     In the shell the sidebar sits beside the main column, never over it, so it takes no layer of
+     its own (the fixed sidebar's z-10): the main column, later in the row, then paints over it, and
+     a sheet's shadow falls on the sidebar along its start edge as it does on the chrome around its
+     other three. The resize handle keeps its own layer, so it still straddles the seam on top. */
   .pk-app-shell-body [data-slot="sidebar-container"] {
-    @apply absolute! h-auto!;
+    @apply absolute! h-auto! z-auto!;
   }
 
   .pk-app-shell-body > [data-slot="sidebar-inset"] {
