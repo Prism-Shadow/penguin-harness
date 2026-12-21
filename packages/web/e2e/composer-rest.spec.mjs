@@ -12,6 +12,10 @@
  *   the frame it is drawn at: no frame jumps.
  * - Given a folded composer, when the reader opens another conversation that ends on screen, that
  *   conversation's composer is drawn open, with no motion.
+ * - At 1280 and 1920, on home and in a conversation, open and folded, the composer's label shows
+ *   the model's name whole (the effort beside it never squeezes it away).
+ * - Given the folded bar, when the reader picks a model from the menu its label opens, the bar
+ *   stays folded: a press inside that menu is not a press on the composer.
  * - Under reduced motion the fold and the opening change at once.
  */
 import { test, expect } from "@playwright/test";
@@ -59,16 +63,26 @@ async function shortSession(page, projectId, title) {
   return sessionId;
 }
 
+/**
+ * Sends what the home composer holds with Enter and waits for the new Session's route. Send can
+ * be enabled before the draft knows its Agent, and an Enter then sends nothing (draft-view.tsx's
+ * onSend returns without a word), so Enter is pressed again until the route changes. A second
+ * Enter while the first send is in flight is ignored by the draft, so nothing is sent twice.
+ */
+async function sendFromHome(page) {
+  await expect(page.locator(`${PANE} .pk-prompt-input-submit`)).toBeEnabled();
+  await expect(async () => {
+    if (!/\/chat\/session-/.test(page.url())) await page.keyboard.press("Enter");
+    await page.waitForURL(/\/chat\/session-/, { timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+}
+
 /** Sends from the home composer a message whose reply is long, and waits for the run to end. */
 async function longConversation(page) {
   await page.goto("/chat/new");
   await expect(page.locator(TEXT)).toBeFocused();
   await page.keyboard.type("scroll bounce test");
-  // Send stays disabled for a moment after the home composer takes focus (its model and Agent
-  // settle); Enter before then sends nothing.
-  await expect(page.locator(`${PANE} .pk-prompt-input-submit`)).toBeEnabled();
-  await page.keyboard.press("Enter");
-  await page.waitForURL(/\/chat\/session-/);
+  await sendFromHome(page);
   // The reply streams for some seconds; wait for its last paragraphs and the end of the run.
   await expect(page.locator(PANE).getByText(/^Paragraph 40\./)).toBeVisible({ timeout: 30_000 });
   await expect(page.locator(`${PANE} .pk-prompt-input-submit[data-status="streaming"]`)).toHaveCount(0, {
@@ -215,6 +229,71 @@ test("opening another conversation from the folded composer draws its composer a
   await expect(page.getByText("hello", { exact: true })).toBeVisible();
   await page.waitForTimeout(800);
   expect(await folded(page)).toBe(false);
+  expect(await motionSeen(page), JSON.stringify(await page.evaluate(() => window.__composerMotionWhat))).toBe(0);
+});
+
+/** The model's name on the composer's label is on screen and whole, not truncated away. */
+async function expectModelNamed(page, why) {
+  const name = page.locator(`${PANE} [data-slot="prompt-input"] [data-slot="model-selector-name"]`);
+  await expect(name, why).toBeVisible();
+  await expect(name, why).toHaveText("claude-4-8");
+  const { width, whole } = await name.evaluate((el) => ({
+    width: el.getBoundingClientRect().width,
+    whole: el.scrollWidth <= el.clientWidth + 1,
+  }));
+  expect(width, why).toBeGreaterThan(40);
+  expect(whole, why).toBe(true);
+}
+
+test("the label names the model, on home and in a conversation, open and folded", async ({ page }) => {
+  await setUp(page, "composerlabel");
+  await page.goto("/chat/new");
+  for (const width of [1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectModelNamed(page, `home at ${width}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await longConversation(page);
+  for (const width of [1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectModelNamed(page, `conversation at ${width}`);
+  }
+  await wheelUp(page);
+  await expect.poll(() => folded(page)).toBe(true);
+  await expectModelNamed(page, "folded bar at 1920");
+});
+
+test("picking a model from the folded bar's menu keeps the bar folded", async ({ page }) => {
+  const projectId = await setUp(page, "composerpick");
+  const put = await page.request.put(`${BASE}/api/projects/${projectId}/models`, {
+    data: {
+      defaultModel: { provider: "custom", modelId: "claude-4-8" },
+      models: ["claude-4-8", "claude-4-8-lite"].map((modelId) => ({
+        provider: "custom",
+        modelId,
+        apiKey: "sk-mock",
+        baseUrl: MOCK,
+        contextWindow: 200000,
+      })),
+    },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
+  await longConversation(page);
+  await wheelUp(page);
+  await expect.poll(() => folded(page)).toBe(true);
+
+  await countMotion(page);
+  // The label works from the bar: its menu opens and the bar stays as it is.
+  await page.locator(`${PANE} [data-slot="prompt-input"] [data-slot="model-selector-trigger"]`).click();
+  const row = page.getByRole("option", { name: /claude-4-8-lite/ });
+  await expect(row).toBeVisible();
+  expect(await folded(page)).toBe(true);
+  // A press on a row of that menu (portaled outside the composer) is the menu's, not the
+  // composer's: the bar stays folded.
+  await row.click();
+  await expect(row).toBeHidden();
+  await page.waitForTimeout(500);
+  expect(await folded(page)).toBe(true);
   expect(await motionSeen(page), JSON.stringify(await page.evaluate(() => window.__composerMotionWhat))).toBe(0);
 });
 
