@@ -86,15 +86,22 @@ export function SettingsNavList({
 }) {
   const { groups } = useSettingsModel();
   // One list, so the current row's fill is one pill that slides between rows, groups included.
+  // Rows are the reference's density: about 30px a row, no gap between them.
   return (
     <nav aria-label={S.settingsPage.nav} className="px-2">
-      <SidebarMenu indicator>
+      <SidebarMenu indicator className="gap-0">
         {groups.flatMap((group, i) => [
           group.key === "about" ? (
             <li key="gap-about" role="none" aria-hidden className="h-3" />
           ) : (
             <li key={`group-${group.key}`} role="none" className={i > 0 ? "pt-3" : undefined}>
-              <SidebarGroupLabel render={<h2 />}>
+              {/* The heading's ink keeps 4.5:1 on every pack's sidebar, Frost's material included:
+                  the kit's 70% falls short in Doodle and over a dark wallpaper. */}
+              <SidebarGroupLabel
+                id={`settings-group-${group.key}`}
+                render={<h2 />}
+                className="h-7 text-sidebar-foreground/85"
+              >
                 {S.settingsPage.groups[group.key]}
               </SidebarGroupLabel>
             </li>
@@ -103,8 +110,12 @@ export function SettingsNavList({
             <SidebarMenuItem key={category}>
               <SidebarMenuButton
                 variant="filled"
+                className="h-7"
                 isActive={current === category}
                 aria-current={current === category ? "page" : undefined}
+                {...(group.key === "about"
+                  ? {}
+                  : { "aria-describedby": `settings-group-${group.key}` })}
                 render={<Link to={settingsPath({ category })} onClick={onNavigate} />}
               >
                 <PageIconMark name={category} line />
@@ -210,9 +221,7 @@ export function SettingsSidebarColumn({ onNavigate, onCollapse }: SidebarColumnP
                   }
                 >
                   <span className="flex rtl:-scale-x-100">
-                    <span className="flex rtl:-scale-x-100">
-                      <ControlIcon icon={ArrowLeftIcon} />
-                    </span>
+                    <ControlIcon icon={ArrowLeftIcon} />
                   </span>
                   <span>{S.settingsPage.exit}</span>
                 </TooltipTrigger>
