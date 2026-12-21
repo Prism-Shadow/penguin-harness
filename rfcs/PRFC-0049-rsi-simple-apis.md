@@ -100,7 +100,9 @@ tree: an unknown or malformed version refuses with `unknown_version`, an already
 version with `version_rejected`, neither touching the tree. Then it checks, in order: both
 records complete; one benchmark content hash on both sides, matching the published
 benchmark passed in; symmetric `runs_per_case >= 2`; both evaluation IDs intact under
-recomputation. Then the policy: `score_strict` requires a positive score delta and no
+recomputation; complete per-case evidence on both sides — every benchmark case present
+exactly once, one score per run — or the gate refuses with `incomplete_evidence`, since
+the evaluation ID seals the metrics, not the evidence. Then the policy: `score_strict` requires a positive score delta and no
 per-case regression; `pareto` requires no comparable metric to regress and at least one to
 strictly improve, again with no per-case regression; a complete user override (approver,
 time, reason, acknowledged regressions) decides instead of the policy. The override is
@@ -160,7 +162,7 @@ list.
 
 ### The gate is deterministic and sealed
 
-> An approval requires complete matrices, one published benchmark on both sides, symmetric runs of at least two, intact evaluation IDs, and the gate policy satisfied or a complete user override that acknowledges every regression it waives; every approval is sealed by a proof whose integrity hash covers all of its other fields.
+> An approval requires complete matrices, one published benchmark on both sides, symmetric runs of at least two, intact evaluation IDs, complete per-case evidence on both sides, and the gate policy satisfied or a complete user override that acknowledges every regression it waives; every approval is sealed by a proof whose integrity hash covers all of its other fields.
 
 The gate is the only path that moves the tree's current pointer, and the proof is the
 auditable record of why it moved. If the gate were advisory or the proof mutable, a loop
