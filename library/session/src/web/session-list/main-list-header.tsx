@@ -77,12 +77,12 @@ function HeadingLabel({ label, title }: HeadingText) {
   );
 }
 
-/** A later section's heading: the label alone, a little apart from the section above. */
+/** A later section's heading: the label alone. */
 export function SectionHeading(text: HeadingText) {
   return (
     <div
       data-session-list-head
-      className={cn("mt-3 flex h-9 min-w-0 items-center pt-1", LIST_HEAD_STICKY)}
+      className={cn("flex h-9 min-w-0 items-center pt-1", LIST_HEAD_STICKY)}
     >
       <HeadingLabel {...text} />
     </div>
