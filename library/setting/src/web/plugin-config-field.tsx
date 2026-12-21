@@ -37,7 +37,7 @@ function Named({ label, optional }: { label: string; optional: boolean }) {
   return (
     <>
       {label}{" "}
-      <span data-slot="field-optional" className="pk-field-optional">
+      <span data-slot="field-optional" className="text-muted-foreground">
         {t.optional}
       </span>
     </>
