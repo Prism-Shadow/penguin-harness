@@ -863,16 +863,15 @@ export function ShellPalette() {
         () => S.commandPalette.headings.commands,
         () => useShellCommands(useShellActions()),
       ),
-      {
-        ...listSource(
-          "pages",
-          "commands",
-          65,
-          () => S.commandPalette.headings.navigation,
-          () => usePages(useShellActions()),
-        ),
-        defer: true,
-      },
+      // The pages are a handful of rows from memory: they paint with the commands, so the
+      // Commands tab is whole in its first frame.
+      listSource(
+        "pages",
+        "commands",
+        65,
+        () => S.commandPalette.headings.navigation,
+        () => usePages(useShellActions()),
+      ),
       ...added,
     ],
     [added],

@@ -75,7 +75,7 @@ const ROW_STEP = 14;
  * screenful follows in the next frame, with the heavier sources, so opening costs no more than
  * the old palette's short list did.
  */
-const FIRST_FRAME_ROWS = 2;
+const FIRST_FRAME_ROWS = ROW_STEP;
 /** How long typing pauses before the new count is announced. */
 const ANNOUNCE_DELAY_MS = 600;
 
