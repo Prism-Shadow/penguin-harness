@@ -97,11 +97,21 @@ export const en: Strings = {
     // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
     lastConversation: "Last chat",
     // The rail avatar's tooltip says what the control does; who is signed in stays in its accessible name.
-    userSettings: "User settings",
+    userSettings: "Account and Projects",
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
     /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
     mainNav: "Main navigation",
+    /** The column's Search row: opens the search palette. */
+    search: "Search",
+    /** The column's footer: the help menu and its rows, and the archived chats' button. */
+    help: "Help",
+    docs: "Documentation",
+    shortcuts: "Keyboard shortcuts",
+    releaseNotes: "Release notes",
+    archivedChats: "Archived chats",
+    /** The rail avatar's tooltip in a mode whose account menu holds no Projects (company mode). */
+    account: "Account",
     resizeSidebar: "Resize sidebar",
     back: "Back",
     forward: "Forward",

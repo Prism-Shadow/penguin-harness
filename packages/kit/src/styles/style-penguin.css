@@ -2020,8 +2020,9 @@
     @apply p-2;
   }
 
+  /* `compact`: the rows of a dense list (size="compact") stand 0.5 units apart, 7 units a row. */
   .pk-sidebar-menu {
-    @apply gap-1;
+    @apply gap-1 data-compact:gap-0.5;
   }
 
   .pk-sidebar-group-content {
@@ -2037,15 +2038,15 @@
   }
 
   .pk-sidebar-menu-button {
-    /* Hover is the wash on the chrome, pressed the darker wash. The current item is raised off
-       the chrome: the sheet's fill at control elevation (shadow-2); in dark the selected fill (muted), so
-       it stays lighter than the hover wash in every pack, with the 1px edge, and
-       medium weight; no marker (DESIGN.md §Focus and state). */
-    @apply relative ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground data-active:bg-background dark:data-active:bg-muted data-active:shadow-2 dark:data-active:inset-ring dark:data-active:inset-ring-edge-soft data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2 data-active:font-medium;
+    /* Hover is the sidebar's ink at 4%, the current item the same ink at 14%, pressed the darker
+       wash. Both see-through, so they read on every pack and on the window material; the current
+       item stays at least 1.15:1 from the hover in every pack, and its label keeps its weight; no
+       marker (DESIGN.md §Focus and state). */
+    @apply relative ring-sidebar-ring hover:bg-sidebar-foreground/4 hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground data-active:bg-sidebar-foreground/14 data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-foreground/4 data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
   }
 
   .pk-sidebar-menu-button-variant-default {
-    @apply hover:not-data-active:bg-sidebar-accent hover:text-sidebar-accent-foreground;
+    @apply hover:not-data-active:bg-sidebar-foreground/4 hover:text-sidebar-accent-foreground;
   }
 
   .pk-sidebar-menu-button-variant-outline {
@@ -2059,14 +2060,16 @@
     background: var(--primary);
     color: var(--primary-foreground);
     box-shadow: none;
+    font-weight: 500;
   }
 
-  /* With `indicator` the pill is one fill that slides to the current row (lib/indicator.ts). */
+  /* With `indicator` the pill is one fill that slides to the current row (lib/indicator.ts):
+     the filled `primary` pill, or with `indicator="soft"` the soft fill. */
   .pk-sidebar-menu-indicator {
-    @apply motion-indicator rounded-md bg-primary;
+    @apply motion-indicator rounded-md bg-primary data-soft:bg-sidebar-foreground/14;
   }
 
-  [data-indicator] > li > .pk-sidebar-menu-button-variant-filled {
+  [data-indicator] > li > [data-active] {
     background: transparent;
   }
 
@@ -2078,19 +2081,25 @@
     @apply h-7 text-xs;
   }
 
+  /* A dense list of rows at the body size: the app sidebar's nav and conversations, 6.5 units
+     tall, 7 apart in a `compact` menu (28px at the stock unit, 31px under modern). */
+  .pk-sidebar-menu-button-size-compact {
+    @apply h-6.5 text-sm;
+  }
+
   .pk-sidebar-menu-button-size-lg {
     @apply h-12 text-sm sidebar-icon:p-0!;
   }
 
   .pk-sidebar-menu-action {
-    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 focus-visible:ring-2 [&>svg]:size-4;
+    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 focus-visible:ring-2 [&>svg]:size-4;
   }
 
   /* As wide as its count, never cut. SidebarMenuBadge writes its width to the menu item as
      --sidebar-menu-badge-width, and the menu button reserves that plus the badge's end inset and a
      unit of air (never less than the 8 units a two-digit badge needs), so the title truncates first. */
   .pk-sidebar-menu-badge {
-    @apply whitespace-nowrap tabular-nums text-sidebar-foreground peer-hover/menu-button:text-sidebar-accent-foreground peer-data-active/menu-button:text-sidebar-accent-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 rounded-md px-1 text-xs font-medium peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1;
+    @apply whitespace-nowrap tabular-nums text-sidebar-foreground peer-hover/menu-button:text-sidebar-accent-foreground peer-data-active/menu-button:text-sidebar-accent-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 rounded-md px-1 text-xs font-medium peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75;
   }
 
   .pk-sidebar-menu-skeleton {
@@ -2112,8 +2121,8 @@
   }
 
   .pk-sidebar-menu-sub-button {
-    /* Selected = raised off the chrome and medium weight, as .pk-sidebar-menu-button. */
-    @apply relative data-active:font-medium text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-background dark:data-active:bg-muted data-active:shadow-2 dark:data-active:inset-ring dark:data-active:inset-ring-edge-soft data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
+    /* Selected = the soft fill and medium weight, as .pk-sidebar-menu-button. */
+    @apply relative text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-foreground/4 hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-foreground/14 data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
   }
 
   /* MARK: Skeleton */

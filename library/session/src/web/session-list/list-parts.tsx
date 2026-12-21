@@ -16,6 +16,13 @@ import { S } from "@prismshadow/penguin-web/internal";
 
 import { CrossFade } from "./list-motion";
 
+/**
+ * The leading slot of a row with no icon of its own (a conversation, a draft, "Show more"): the
+ * width of a group row's icon, which is a fixed 16px line icon (not a spacing-scaled length), so
+ * the row's text starts exactly under its group's name under every theme pack.
+ */
+export const ICON_BOX = { width: 16 } as const;
+
 /** Skeleton rows that hold the list's place while its first page loads. */
 export function ListWaiting({ rows }: { rows: number }) {
   return (
@@ -65,6 +72,8 @@ export function ListMoreRow({
         onClick={onClick}
         className="text-muted-foreground"
       >
+        {/* One icon in, under the titles of the rows it reveals. */}
+        <span aria-hidden className="shrink-0" style={ICON_BOX} />
         {/* "Show 20 more" and its loading line cross-fade in place. */}
         <CrossFade
           inline
