@@ -305,8 +305,7 @@ function AppsGroup({
                       menu={menuOf(row)}
                       audio={projectId === null ? null : audio}
                       onToggleAudio={() => {
-                        if (projectId !== null)
-                          setAppMuted(projectId, row.key, audio !== "muted");
+                        if (projectId !== null) setAppMuted(projectId, row.key, audio !== "muted");
                       }}
                       canReorder={sort === "default"}
                       onOpen={() => open(row)}

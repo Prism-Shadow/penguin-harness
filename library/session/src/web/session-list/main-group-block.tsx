@@ -141,7 +141,11 @@ export function GroupBlock({
                 </Tooltip>
               ) : (
                 <CollapsibleTrigger
-                  render={<SidebarMenuButton className={cn(menu !== undefined && "max-md:pe-7 md:pe-1")} />}
+                  render={
+                    <SidebarMenuButton
+                      className={cn(menu !== undefined && "max-md:pe-7 md:pe-1")}
+                    />
+                  }
                 >
                   {content}
                 </CollapsibleTrigger>
