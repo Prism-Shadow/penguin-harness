@@ -14,7 +14,7 @@
  *   a downgrade only record what ran.
  */
 import { act, createElement as h, type ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { DesktopUpdateStatus, MeResponse } from "@prismshadow/penguin-server/api";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { apiError, json, stubFetch, type FetchRequest } from "./helpers/fetch";
@@ -83,6 +83,17 @@ function settingsRequests(m: Modules): string[] {
   m.onSettingsRequest((path) => seen.push(path));
   return seen;
 }
+
+/**
+ * Each test imports the app's modules afresh (`load`, after `vi.resetModules`), so module state
+ * does not leak between them. The first import of that graph transforms it, which takes tens of
+ * seconds on a loaded machine: inside a test it ran out the test's timeout, and the act() it left
+ * pending broke every test after it. One import here, with a deadline of its own, warms the
+ * transform cache; each test's own import then only evaluates the modules.
+ */
+beforeAll(async () => {
+  await load();
+}, 180_000);
 
 afterEach(async () => {
   await unmountAll();
