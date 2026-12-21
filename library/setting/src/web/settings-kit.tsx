@@ -1299,6 +1299,7 @@ export function SettingsSwitchRow({
         checked={checked}
         onCheckedChange={(next) => onChange(next)}
         disabled={disabled}
+        aria-label={label}
       />
     </SettingsRow>
   );
