@@ -456,7 +456,7 @@
 
   /* Planes, light (Fluent 2 layering): the window chrome (title bar and sidebar, the base layer)
      is grey96; the main pane sheet (the content layer), cards and every floating surface are
-     white, told apart by shadow. A recessed area (composer tray, code well) is grey96 again. */
+     white, told apart by shadow. A recessed area (a code well) is grey96 again. */
   --chrome: oklch(0.97 0 0);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -540,8 +540,8 @@
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
-  /* The recessed plane inside the content layer (Fluent Background3): the composer tray, code
-     wells, a dark field's well. */
+  /* The recessed plane inside the content layer (Fluent Background3): code wells, a dark
+     field's well. */
   --surface: oklch(0.97 0 0);
   --surface-foreground: var(--foreground);
   --code: var(--surface);
