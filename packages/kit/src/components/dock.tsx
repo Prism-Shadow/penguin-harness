@@ -456,8 +456,10 @@ function DockResizeHandle({
   const ref = React.useRef<HTMLDivElement>(null)
   const [size, setSize] = React.useState<number | null>(null)
   const dock = () => ref.current?.closest<HTMLElement>('[data-slot="dock"]') ?? null
+  // The inner part is laid out at the open size from the first frame; the dock's own box may still
+  // be growing (just reopened), and reading it then would size the dock to the box in flight.
   const measure = () => {
-    const box = dock()?.getBoundingClientRect()
+    const box = dock()?.querySelector('[data-slot="dock-inner"]')?.getBoundingClientRect()
     return box ? Math.round(side === "bottom" ? box.height : box.width) : min
   }
   const bound = (px: number) => {
