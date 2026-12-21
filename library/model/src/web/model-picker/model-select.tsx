@@ -5,7 +5,7 @@
  * composer, the Project settings' new-chat defaults, the schedule form, the default-models
  * dialog and the organization dialogs all pick a model through it.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ModelInfo, ModelRefDto } from "@prismshadow/penguin-server/api";
 import {
   ModelSelector,
@@ -29,8 +29,11 @@ export { modelLabel };
  * groups, key-configured-first listing, the marks — documented in model-picker-modal.tsx). A
  * pick closes it and reports `{ provider, modelId }` through `onChange`.
  *
- * Two trigger variants, one list:
+ * Three trigger variants, one list:
  * - "pill" (default): the composer's toolbar trigger (the kit's ghost one), opening upward;
+ * - "plain": the conversation composer's quiet label — the model's name and `suffix` (its
+ *   thinking level, muted) as text, no mark and no chevron — whose popup may lead with `header`
+ *   (the level's own control), so one menu holds both;
  * - "form": a form field (the kit's outline trigger, full width), opening downward. Opened from
  *   inside a dialog, Escape closes the list alone.
  *
@@ -51,6 +54,8 @@ export function ModelCatalogSelect({
   onClear,
   clearLabel,
   onOpenModels,
+  suffix,
+  header,
 }: {
   models: ModelInfo[];
   /** Currently selected (provider, modelId) pair; null = not yet chosen. */
@@ -58,8 +63,12 @@ export function ModelCatalogSelect({
   defaultModel?: ModelRefDto;
   onChange: (ref: ModelRefDto) => void;
   disabled: boolean;
-  /** Trigger style: the composer's toolbar pill (default), or a dialog form control. */
-  variant?: "pill" | "form";
+  /** Trigger style: the composer's toolbar pill (default), its plain label, or a dialog form control. */
+  variant?: "pill" | "plain" | "form";
+  /** "plain": what follows the name on the label, muted (the thinking level), and in its name. */
+  suffix?: string;
+  /** "plain": a control above the list (the thinking level's), given the popup's close. */
+  header?: (close: () => void) => ReactNode;
   /** What the trigger reads while nothing is picked, where "nothing" is itself a choice. */
   emptyLabel?: string;
   title?: string;
@@ -95,6 +104,7 @@ export function ModelCatalogSelect({
   const label = current ? modelLabel(current) : (value?.modelId ?? emptyLabel ?? "…");
   const provider = current?.provider ?? value?.provider ?? "custom";
   const form = variant === "form";
+  const plain = variant === "plain";
   return (
     <ModelSelector
       open={open}
@@ -112,15 +122,28 @@ export function ModelCatalogSelect({
         variant={form ? "outline" : "ghost"}
         size={form ? "default" : "sm"}
         disabled={disabled || !canOpen}
-        aria-label={`${label}, ${title}`}
+        aria-label={`${suffix ? `${label} ${suffix}` : label}, ${title}`}
         // A form field takes its row's width; the kit's outline trigger draws it as the select
         // beside it (regular weight, ink value, the select's chevron and inset).
-        className={form ? "w-full justify-start" : undefined}
+        className={
+          form
+            ? "w-full justify-start"
+            : plain
+              ? "gap-1 [&_[data-slot=model-selector-caret]]:hidden"
+              : undefined
+        }
       >
-        {!unset && <ProviderMark id={provider} label={providerInfo(provider)?.label ?? provider} />}
-        <ModelSelectorName className={unset ? "text-muted-foreground" : undefined}>
+        {!unset && !plain && (
+          <ProviderMark id={provider} label={providerInfo(provider)?.label ?? provider} />
+        )}
+        <ModelSelectorName
+          className={unset ? "text-muted-foreground" : plain ? "text-foreground" : undefined}
+        >
           {label}
         </ModelSelectorName>
+        {plain && suffix !== undefined && (
+          <span className="shrink-0 text-muted-foreground">{suffix}</span>
+        )}
       </ModelSelectorTrigger>
       <ModelSelectorContent
         title={title}
@@ -131,6 +154,7 @@ export function ModelCatalogSelect({
         className={form ? "w-96" : "sm:w-96"}
         commandProps={picker.commandProps}
       >
+        {plain && header?.(() => setOpen(false))}
         <ModelPickerBody
           picker={picker}
           value={value}
