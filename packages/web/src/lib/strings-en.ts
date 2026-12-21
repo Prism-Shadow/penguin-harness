@@ -485,6 +485,7 @@ export const en: Strings = {
       "terminal.new": "New terminal",
       "terminal.close": "Close the focused terminal",
       "editor.save": "Save",
+      "settings.open": "Open Settings",
     },
     groups: {
       general: "General",
@@ -658,6 +659,86 @@ export const en: Strings = {
     empty: "No traces yet",
     emptyHint: "This session has not produced a Trace file yet",
     loadFailed: "Failed to load traces",
+  },
+
+  settingsPage: {
+    title: "Settings",
+    nav: "Settings categories",
+    exit: "Back",
+    exitHint: "Back (Esc)",
+    back: "Back",
+    forward: "Forward",
+    account: "Account",
+    searchPlaceholder: "Search",
+    searchLabel: "Search settings",
+    searchResults: "Search results",
+    noResults: (q: string): string => `No results for “${q}”`,
+    opensElsewhere: "Opens its own page",
+    scopeYou: "Only you",
+    scopeServer: "Everyone on this server",
+    scopeDevice: "Only this device",
+    categories: {
+      account: {
+        title: "Account",
+        description: "Your avatar, nickname and password, synced to every device you sign in on.",
+      },
+      usage: {
+        title: "Usage & costs",
+        description: "The currency prices show in, and where to see what you’ve used.",
+      },
+      conversations: {
+        title: "Conversations & storage",
+        description: "Chats not in the sidebar, the space they take on the server, and Trace import.",
+      },
+      general: {
+        title: "General",
+        description: "The app’s language, how chats show their work, and whether company mode is in your sidebar.",
+      },
+      appearance: {
+        title: "Appearance",
+        description: "Theme, light or dark, background and text. They change only how the app looks.",
+      },
+      notifications: {
+        title: "Notifications",
+        description: "Whether you’re told when a task finishes, and whether this device lets the app notify you.",
+      },
+      keyboard: {
+        title: "Keyboard",
+        description: "A shortcut for each command, on every device you sign in on.",
+      },
+      device: {
+        title: "This device",
+        description: "Only for the desktop app on this computer; not synced with your account.",
+      },
+      users: {
+        title: "Users & organization",
+        description: "The accounts on this server, and whether company mode is open to everyone.",
+      },
+      sandbox: {
+        title: "Agent sandbox",
+        description: "Which files and networks Agents can reach when they run commands.",
+      },
+      network: {
+        title: "Network & limits",
+        description: "The proxy, upload sizes, and how many terminals and browser pages each person may open.",
+      },
+      backup: {
+        title: "Backup & move",
+        description: "Back up this server’s data to a file, or restore it from one.",
+      },
+      plugins: {
+        title: "Plugins",
+        description: "Where plugins install from, module requests waiting for approval, and each plugin’s settings.",
+      },
+      developer: {
+        title: "Developer",
+        description: "Whether Agents can be called through their API.",
+      },
+      about: {
+        title: "About",
+        description: "Version, software updates and licenses.",
+      },
+    },
   },
 
   settings: {

@@ -21,6 +21,8 @@ import { storageSettingsPage } from "./settings-page";
         icon: "hardDrive",
         // After Archived chats (50), before Account (60).
         order: 55,
+        // Settings › Conversations & storage: after the archived chats.
+        category: "conversations",
       },
     ],
   },

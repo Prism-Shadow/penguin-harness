@@ -29,7 +29,8 @@
  * browser chose to render.
  */
 import type { SettingsSectionData } from "@prismshadow/penguin-web-plugin";
-import { offersChangePassword, type AccountMenuSession } from "./account-menu";
+import { offersChangePassword } from "./account-menu";
+import type { SettingsViewer } from "./settings-categories";
 
 /**
  * A contributed page's key. Branded, so the app's own code still names only its own pages and a
@@ -74,10 +75,6 @@ const GROUP_ORDER: Readonly<Record<SettingsGroupKey, number>> = {
   plugin: 2,
 };
 
-/** Who is looking, and from where — the union of what the visibility rules consume. */
-export interface SettingsViewer extends AccountMenuSession {
-  readonly isAdmin: boolean;
-}
 
 type SectionRule = SettingsSection & { order: number; visible(viewer: SettingsViewer): boolean };
 

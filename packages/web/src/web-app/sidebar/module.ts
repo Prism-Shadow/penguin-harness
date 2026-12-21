@@ -13,6 +13,7 @@ import { badgesOf, composeModes, composeNotes, modesOf, sectionsOf } from "./mod
 import { gatedBadges, gatedModes, gatedSections } from "./gated";
 import { Sidebar as SidebarColumn } from "./sidebar";
 import { CollapsedRail } from "./rail";
+import { withRouteSidebar } from "../../lib/route-sidebar";
 
 @Module()
 export class SidebarModule {
@@ -30,8 +31,9 @@ export class SidebarModule {
       drafts: this.drafts,
     };
     this.sidebar = {
-      Column: sidebarDeps.provide(deps, SidebarColumn),
-      Rail: sidebarDeps.provide(deps, CollapsedRail),
+      // A route with its own sidebar (Settings) fills the column and the rail while it is open.
+      Column: withRouteSidebar(sidebarDeps.provide(deps, SidebarColumn), "Column"),
+      Rail: withRouteSidebar(sidebarDeps.provide(deps, CollapsedRail), "Rail"),
       useColumnState: () => useColumnStateOf(deps),
     };
   }

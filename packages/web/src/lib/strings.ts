@@ -569,6 +569,7 @@ export const zh = {
       "terminal.new": "新建终端",
       "terminal.close": "关闭当前终端",
       "editor.save": "保存",
+      "settings.open": "打开设置",
     },
     groups: {
       general: "通用",
@@ -773,6 +774,92 @@ export const zh = {
     empty: "暂无 Trace",
     emptyHint: "该会话还没有产生 Trace 文件",
     loadFailed: "Trace 加载失败",
+  },
+
+  /** Settings as a route (`/settings/<category>`): its sidebar, its pages' heroes, its search. */
+  settingsPage: {
+    /** The sidebar's name, and the page title while no category is chosen (a phone). */
+    title: "设置",
+    nav: "设置分类",
+    /** Leaves Settings for the page it was opened from. */
+    exit: "返回",
+    exitHint: "返回（Esc）",
+    back: "后退",
+    forward: "前进",
+    /** The account row's second line. */
+    account: "账户",
+    searchPlaceholder: "搜索",
+    searchLabel: "搜索设置",
+    searchResults: "搜索结果",
+    noResults: (q: string): string => `没有找到“${q}”`,
+    /** A result that opens a screen of its own, outside Settings. */
+    opensElsewhere: "在其页面中打开",
+    /** A mixed card's caption: who its settings apply to. */
+    scopeYou: "只对你",
+    scopeServer: "对本服务端的所有用户",
+    scopeDevice: "只对这台设备",
+    categories: {
+      account: {
+        title: "账户",
+        description: "头像、昵称和登录密码，跟随账号同步到所有设备。",
+      },
+      usage: {
+        title: "用量与费用",
+        description: "价格用哪种币种显示，以及去哪里看用了多少。",
+      },
+      conversations: {
+        title: "对话与存储",
+        description: "不在侧栏的对话、它们在服务端占的空间，以及导入 Trace。",
+      },
+      general: {
+        title: "通用",
+        description: "界面语言、对话的显示方式，以及侧栏是否出现公司模式。",
+      },
+      appearance: {
+        title: "外观",
+        description: "主题、明暗、背景和文字，只改变界面的样子。",
+      },
+      notifications: {
+        title: "通知",
+        description: "任务完成时是否提醒你，以及这台设备是否允许弹出通知。",
+      },
+      keyboard: {
+        title: "快捷键",
+        description: "每个命令的快捷键，跟随账号在所有设备上生效。",
+      },
+      device: {
+        title: "本机",
+        description: "只对这台电脑上的桌面应用生效，不随账号同步。",
+      },
+      users: {
+        title: "用户与组织",
+        description: "这台服务端上的账号，以及是否为所有人开放公司模式。",
+      },
+      sandbox: {
+        title: "Agent 运行沙箱",
+        description: "Agent 运行命令时能读写哪些文件、访问哪些网络。",
+      },
+      network: {
+        title: "网络与限制",
+        description: "代理、上传大小，以及每人可开的终端和浏览器页数。",
+      },
+      backup: {
+        title: "备份与迁移",
+        description: "把这台服务端的数据备份成文件，或从文件恢复。",
+      },
+      plugins: {
+        title: "插件",
+        description: "插件从哪里安装、等待批准的模块请求，以及每个插件的设置。",
+      },
+      developer: {
+        title: "开发者",
+        description: "是否允许通过 API 调用 Agent。",
+      },
+      about: {
+        title: "关于",
+        description: "版本、软件更新与版权信息。",
+      },
+    },
   },
 
   settings: {

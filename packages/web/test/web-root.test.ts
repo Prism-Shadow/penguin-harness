@@ -99,7 +99,7 @@ import { ShortcutRuntime } from "@prismshadow/penguin-library-setting/web/shortc
 import { BuiltinBrowserLayer } from "../../../plugins/browser-automation/src/web/browser-layer";
 import { builtinBrowserUserEvents } from "../../../plugins/browser-automation/src/web/browser-events";
 import { scheduleUserEvents } from "@prismshadow/penguin-library-session/web/schedules/schedule-store";
-import { SettingsLayer } from "@prismshadow/penguin-library-setting/web/settings-layer";
+import { SettingsRuntime } from "@prismshadow/penguin-library-setting/web/settings-runtime";
 import { DockScope } from "@prismshadow/penguin-library-session/web/dock/dock-scope";
 import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
 import { PinnedBalanceBadge } from "@prismshadow/penguin-library-model/web/models/group-balance";
@@ -328,7 +328,7 @@ describe("the booted shell slots", () => {
     expect(codeByOrder(layers.filter((layer) => layer.data.area !== "page"))).toEqual([
       TerminalDockRuntime,
       ShortcutRuntime,
-      SettingsLayer,
+      SettingsRuntime,
       ProjectSettingsLayer,
       DefaultModelsLayer,
       ProjectCreateLayer,
