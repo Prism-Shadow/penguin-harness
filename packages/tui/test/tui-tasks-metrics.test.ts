@@ -995,4 +995,124 @@ describe("enhanced subagent /tasks rows, details, metrics, and refresh", () => {
     await viewPreempted;
     expect(screen.hasOverlay()).toBe(false);
   });
+
+  it("returns from child detail to the same focused subagent on Esc, exits on Esc at the list, and never reopens when preempted in detail", async () => {
+    const tr = new Transcript({ sessionId: "sess-root" });
+    tr.onTaskState({
+      type: "task_state",
+      state: "running",
+      subagents: [
+        { sessionId: "child-first-1111", subagentId: "alpha", running: true },
+        { sessionId: "child-second-2222", subagentId: "beta", running: true },
+      ],
+    });
+    tr.handle(
+      withOrigin(
+        at(
+          1000,
+          toolCall({
+            toolCallId: "t-alpha",
+            name: "read_file",
+            arguments: JSON.stringify({ file_path: "alpha.ts" }),
+          }),
+        ),
+        "child-first-1111",
+      ),
+    );
+    tr.handle(
+      withOrigin(
+        at(
+          1000,
+          toolCall({
+            toolCallId: "t-beta",
+            name: "read_file",
+            arguments: JSON.stringify({ file_path: "beta.ts" }),
+          }),
+        ),
+        "child-second-2222",
+      ),
+    );
+
+    const term = new FakeTerminal(100, 24);
+    const screen = trackScreen(
+      createTuiScreen({ terminal: term, locale: "en", color: false, showHardwareCursor: false }),
+    );
+    screen.start();
+
+    let current = true;
+    const viewPromise = openTasksView({
+      locale: "en",
+      getScreen: () => screen,
+      getTranscript: () => tr,
+      getGeneration: () => 1,
+      guardOverlayAllowed: () => true,
+      nextOverlayToken: () => 1,
+      isOverlayCurrent: () => current,
+      nowMs: () => BASE_MS + 2000,
+      getColumns: () => term.columns,
+    });
+
+    // Move focus to the second subagent (`beta`) and enter its detail inspector.
+    term.send("\x1b[B"); // Down -> beta
+    term.send("\r");
+    await vi.waitFor(() => {
+      const frame = stripTerminalSequences(term.captureFrame(screen).join("\n"));
+      expect(frame).toContain("Enter refreshes");
+      expect(frame).toContain("child-second-2222");
+    });
+
+    // Esc in child detail returns one level to the list, still focused on `beta`.
+    term.send("\x1b");
+    await vi.waitFor(() =>
+      expect(stripTerminalSequences(term.captureFrame(screen).join("\n"))).toContain(
+        "Subagent tasks",
+      ),
+    );
+    expect(screen.hasOverlay()).toBe(true);
+
+    // Pressing Enter immediately re-opens `beta` (proving focus remained on the same row).
+    term.send("\r");
+    await vi.waitFor(() => {
+      const frame = stripTerminalSequences(term.captureFrame(screen).join("\n"));
+      expect(frame).toContain("Enter refreshes");
+      expect(frame).toContain("child-second-2222");
+    });
+
+    // Explicit `<- Back to subagents` still returns to the list focused on `beta`.
+    term.send("\x1b[A"); // Up -> wraps to __back__
+    term.send("\r");
+    await vi.waitFor(() =>
+      expect(stripTerminalSequences(term.captureFrame(screen).join("\n"))).toContain(
+        "Subagent tasks",
+      ),
+    );
+
+    // Esc at the list exits `/tasks` cleanly.
+    term.send("\x1b");
+    await viewPromise;
+    expect(screen.hasOverlay()).toBe(false);
+
+    // Preemption (approval / generation / leave) while child detail is open exits without reopening the list.
+    const preempted = openTasksView({
+      locale: "en",
+      getScreen: () => screen,
+      getTranscript: () => tr,
+      getGeneration: () => 1,
+      guardOverlayAllowed: () => true,
+      nextOverlayToken: () => 2,
+      isOverlayCurrent: () => current,
+      nowMs: () => BASE_MS + 2000,
+      getColumns: () => term.columns,
+    });
+    term.send("\r");
+    await vi.waitFor(() => {
+      const frame = stripTerminalSequences(term.captureFrame(screen).join("\n"));
+      expect(frame).toContain("Enter refreshes");
+      expect(frame).toContain("child-first-1111");
+    });
+    current = false;
+    screen.closeOverlay();
+    await preempted;
+    expect(screen.hasOverlay()).toBe(false);
+  });
 });

@@ -778,10 +778,15 @@ describe("/tasks subagent projection and read-only busy inspection", () => {
     expect(listFrame).toContain("idle");
     expect(listFrame).toContain("1.1k tokens");
 
-    // Enter inspects the active child read-only; Esc closes cleanly with zero extra HTTP requests.
+    // Enter inspects the active child read-only; first Esc returns to the focused list, second Esc closes cleanly.
     const markDetail = tui.term.mark();
     tui.term.send("\r");
     await vi.waitFor(() => expect(tui.term.outputSince(markDetail)).toContain("sub_live_bbbb2222"));
+    const markBackToList = tui.term.mark();
+    tui.term.send("\x1b");
+    await vi.waitFor(() =>
+      expect(tui.term.outputSince(markBackToList)).toContain("Subagent tasks"),
+    );
     await closeOverlayAndWait(tui.term);
 
     // Read-only invariant: zero new requests (no abort, no subagent message, no PATCH).

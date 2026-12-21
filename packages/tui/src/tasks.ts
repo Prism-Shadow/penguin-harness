@@ -190,7 +190,7 @@ const EN_TASKS_COPY: TasksCopy = {
   detailRecentReconnectLabel: "Reconnect",
   detailRecentReplyLabel: "Latest output",
   backLabel: "<- Back to subagents",
-  backDetail: "Return to the subagent list (Esc closes).",
+  backDetail: "Return to the subagent list (same as Esc).",
 };
 
 const ZH_TASKS_COPY: TasksCopy = {
@@ -242,7 +242,7 @@ const ZH_TASKS_COPY: TasksCopy = {
   detailRecentReconnectLabel: "重连记录",
   detailRecentReplyLabel: "最近输出",
   backLabel: "<- 返回子 Agent 列表",
-  backDetail: "返回任务列表（按 Esc 关闭）。",
+  backDetail: "返回任务列表（同 Esc）。",
 };
 
 function getTasksCopy(locale: ScreenLocale): TasksCopy {
@@ -1010,8 +1010,8 @@ export async function openTasksView(deps: TasksViewDeps): Promise<void> {
             compact: isCompact(),
           }),
         );
-        if (!detailPicked || !deps.isOverlayCurrent(gen, token)) return;
-        if (detailPicked.value === "back") break;
+        if (!deps.isOverlayCurrent(gen, token)) return;
+        if (!detailPicked || detailPicked.value === "back") break;
         focusedDetailId = detailPicked.id;
       }
     }
