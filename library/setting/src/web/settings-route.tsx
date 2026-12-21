@@ -188,9 +188,9 @@ function SettingsFrame({
           }
         >
           {back ? (
-            <ChevronLeftIcon className="pk-rtl-flip" />
+            <ChevronLeftIcon className="rtl:-scale-x-100" />
           ) : (
-            <ChevronRightIcon className="pk-rtl-flip" />
+            <ChevronRightIcon className="rtl:-scale-x-100" />
           )}
         </TooltipTrigger>
         <TooltipContent side="bottom">{label}</TooltipContent>

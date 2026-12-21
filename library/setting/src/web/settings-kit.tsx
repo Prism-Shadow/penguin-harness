@@ -1352,14 +1352,10 @@ export function SettingsSelectRow<T extends string>({
   );
 }
 
-/**
- * A row that opens something: a sub-page (`to`, an address in the app), another screen, or an
- * action (`onClick`). Its value or count sits before the chevron.
- */
+/** A row that opens a sub-page or another screen (`to`, an address in the app); its value or count sits before the chevron. */
 export function SettingsLinkRow({
   label,
   to,
-  onClick,
   value,
   media,
   description,
@@ -1367,8 +1363,7 @@ export function SettingsLinkRow({
   ariaLabel,
 }: {
   label: ReactNode;
-  to?: string;
-  onClick?: () => void;
+  to: string;
   value?: ReactNode;
   media?: ReactNode;
   description?: ReactNode;
@@ -1376,16 +1371,7 @@ export function SettingsLinkRow({
   ariaLabel?: string;
 }) {
   const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false;
-  const render =
-    to !== undefined ? (
-      <Link to={to} {...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {})} />
-    ) : (
-      <button
-        type="button"
-        onClick={onClick}
-        {...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {})}
-      />
-    );
+  const render = <Link to={to} {...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {})} />;
   return (
     <Item
       size="sm"

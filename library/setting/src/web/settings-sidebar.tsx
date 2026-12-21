@@ -219,7 +219,7 @@ export function SettingsSidebarColumn({ onNavigate, onCollapse }: SidebarColumnP
                 />
               }
             >
-              <ChevronLeftIcon aria-hidden className="pk-rtl-flip" />
+              <ChevronLeftIcon aria-hidden className="rtl:-scale-x-100" />
               {S.settingsPage.exit}
             </TooltipTrigger>
             <TooltipContent side="bottom">{S.settingsPage.exitHint}</TooltipContent>
