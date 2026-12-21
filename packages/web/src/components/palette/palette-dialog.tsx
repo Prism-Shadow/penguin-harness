@@ -14,7 +14,16 @@
  * without moving the panel, and an async source keeps its last rows until the next answer
  * replaces them. Only a screenful of rows is drawn.
  */
-import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  startTransition,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import {
   Command,
@@ -30,9 +39,8 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  Button,
   Kbd,
-  ToggleGroup,
-  ToggleGroupItem,
 } from "@prismshadow/penguin-kit";
 import { HistoryIcon, SearchIcon, XIcon } from "kubai-icons-react/line";
 import { LineIcon } from "../ui/group-list";
@@ -62,6 +70,26 @@ const ALL_RESULT_ROWS = 5;
 const TAB_ROWS = 50;
 /** Rows drawn at a time: a little more than the list area holds. */
 const ROW_STEP = 14;
+/**
+ * Rows drawn in the panel's first frame: what the field's first glance needs. The rest of the
+ * screenful follows in the next frame, with the heavier sources, so opening costs no more than
+ * the old palette's short list did.
+ */
+const FIRST_FRAME_ROWS = 2;
+/** How long typing pauses before the new count is announced. */
+const ANNOUNCE_DELAY_MS = 600;
+
+/** One key per source object: re-registering an id with another hook remounts the results. */
+const sourceKeys = new WeakMap<PaletteSource, number>();
+let nextSourceKey = 0;
+function sourceKey(source: PaletteSource): string {
+  let key = sourceKeys.get(source);
+  if (key === undefined) {
+    key = nextSourceKey++;
+    sourceKeys.set(source, key);
+  }
+  return `${source.id}#${key}`;
+}
 
 /** The scope prefixes, typed as the field's first character. */
 const PREFIXES: Readonly<Record<string, PaletteTab>> = {
@@ -81,6 +109,8 @@ export interface PaletteDialogProps {
   placePicker?: PalettePlacePicker | undefined;
   /** Whose recent searches to show and keep. */
   userId: string | null;
+  /** Hears each commit of the results themselves (a test counts them). */
+  onResultsCommit?: () => void;
 }
 
 /** The panel, mounted by a host; it draws nothing while the palette is closed. */
@@ -111,11 +141,19 @@ export function PaletteDialog(props: PaletteDialogProps) {
         key={state.opening}
         shouldFilter={false}
         loop
+        // cmdk's Ctrl+J/K/N/P would take Ctrl+K (the palette's own close off macOS) and move the
+        // highlight instead; the arrows already move it.
+        vimBindings={false}
         label={S.commandPalette.title}
         // The kit's root fills its box; here it is the panel's whole height, laid out by its parts.
         className="h-auto! min-h-0 bg-transparent"
       >
-        <PalettePanel {...props} initialTab={state.tab} initialQuery={state.query} />
+        <PalettePanel
+          {...props}
+          initialTab={state.tab}
+          initialQuery={state.query}
+          focusRequest={state.focus}
+        />
       </Command>
     </CommandDialog>
   );
@@ -141,7 +179,9 @@ function PalettePanel({
   userId,
   initialTab,
   initialQuery,
-}: PaletteDialogProps & { initialTab: PaletteTab; initialQuery: string }) {
+  focusRequest,
+  onResultsCommit,
+}: PaletteDialogProps & { initialTab: PaletteTab; initialQuery: string; focusRequest: number }) {
   /** The tabs that have a source; All only when more than one does. */
   const allTabs = useMemo(() => {
     const present = new Set(sources.map((s) => s.tab));
@@ -171,6 +211,16 @@ function PalettePanel({
       const field = inputRef.current;
       if (row?.id) field?.setAttribute("aria-activedescendant", row.id);
       else field?.removeAttribute("aria-activedescendant");
+      // The foot's "⌘Enter <second action>" follows the highlight, written in place: following
+      // the arrow keys renders nothing.
+      const id = row?.getAttribute("data-value");
+      const label = (id ? link.current?.rows.get(id)?.secondary?.label : undefined) ?? "";
+      const hint = root.querySelector<HTMLElement>("[data-palette-secondary]");
+      if (hint !== null) {
+        hint.hidden = label === "";
+        const text = hint.querySelector("[data-palette-secondary-label]");
+        if (text !== null && text.textContent !== label) text.textContent = label;
+      }
     };
     read();
     const observer = new MutationObserver(read);
@@ -182,10 +232,36 @@ function PalettePanel({
     () => ({ text: text.trim(), tab, place }),
     [text, tab, place],
   );
+  // The panel paints with the sources that answer from memory; the heavier ones (a server read,
+  // an App Center list, the Settings model, Agent avatars) join once that first frame is up, so
+  // the field and its first rows land in the frame the key was pressed in.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => startTransition(() => setSettled(true)), 0);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, []);
   const active = useMemo(
-    () => sources.filter((s) => tab === "all" || s.tab === tab).sort((a, b) => a.order - b.order),
-    [sources, tab],
+    () =>
+      sources
+        .filter((s) => (tab === "all" || s.tab === tab) && (settled || s.defer !== true))
+        .sort((a, b) => a.order - b.order),
+    [sources, tab, settled],
   );
+
+  // Asked to open while open (the sidebar's Search row again): the caret goes back in the field.
+  const firstFocus = useRef(focusRequest);
+  useEffect(() => {
+    if (focusRequest !== firstFocus.current) inputRef.current?.focus();
+  }, [focusRequest]);
+
+  /** The one live region: it outlives the results below, which a tab switch replaces. */
+  const live = useRef<HTMLDivElement | null>(null);
 
   const cycle = (step: 1 | -1) => {
     const tabs = link.current?.tabs ?? allTabs;
@@ -258,12 +334,18 @@ function PalettePanel({
         onKeyDown={onKeyDown}
         placeholder={S.commandPalette.placeholder[tab]}
         aria-label={S.commandPalette.title}
+        // The filter tabs move with these while the caret stays here.
+        aria-keyshortcuts="Tab Shift+Tab"
         className="text-sm"
       />
       {/* Keyed by the sources on screen: each runs as a hook in the results' own render, so the
           set is fixed for as long as one instance lives, and a new tab starts a new one. */}
+      <div ref={live} role="status" aria-live="polite" aria-atomic="true" className="sr-only" />
       <PaletteResults
-        key={`${tab}\n${active.map((s) => s.id).join(",")}`}
+        key={`${tab}\n${active.map(sourceKey).join(",")}`}
+        firstFrame={!settled}
+        onCommit={onResultsCommit}
+        live={live}
         active={active}
         sources={sources}
         allTabs={allTabs}
@@ -311,7 +393,13 @@ function PaletteResults({
   onTab,
   onQuery,
   placePicker,
+  live,
+  firstFrame,
+  onCommit,
 }: {
+  live: React.RefObject<HTMLDivElement | null>;
+  firstFrame: boolean;
+  onCommit?: (() => void) | undefined;
   active: readonly PaletteSource[];
   sources: readonly PaletteSource[];
   allTabs: readonly PaletteTab[];
@@ -340,7 +428,11 @@ function PaletteResults({
   // Only the rows that can be on screen are drawn: a screenful to start with, and another each
   // time the highlight or the scroll nears the last one drawn. New text starts over.
   const [budget, setBudget] = useState({ text: query.text, rows: ROW_STEP });
-  const rowsBudget = budget.text === query.text ? budget.rows : ROW_STEP;
+  const rowsBudget = firstFrame
+    ? FIRST_FRAME_ROWS
+    : budget.text === query.text
+      ? budget.rows
+      : ROW_STEP;
 
   // A tab is offered while one of its sources has data, or has not answered yet; the tab on
   // screen always stays. A source that answered with nothing (no workspace folder yet) is not.
@@ -399,13 +491,39 @@ function PaletteResults({
   // Until the reader moves the highlight it stays on the first row, however the rows arrive (a
   // later source's rows may land above the one cmdk lit first); and a highlight near the last
   // row drawn draws more. Both read the DOM, so neither renders anything when nothing changes.
-  const firstId = flat[0]?.id ?? "";
+  // Each commit of these results, for a listener that counts them (a test).
   useLayoutEffect(() => {
+    onCommit?.();
+  });
+
+  const firstId = flat[0]?.id ?? "";
+  const lastFirst = useRef("");
+  useLayoutEffect(() => {
+    if (firstId === lastFirst.current) return;
+    lastFirst.current = firstId;
     const root = inputRef.current?.closest("[cmdk-root]") ?? null;
     const id = highlightedRow(root)?.getAttribute("data-value") ?? "";
     if (!moved.current && firstId !== "" && id !== firstId)
       inputRef.current?.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
   });
+
+  // What a screen reader hears: the tab's name and its count as a tab opens, the count alone
+  // once typing pauses. Written straight into the panel's one live region.
+  useEffect(() => {
+    const region = live.current;
+    if (region === null || pending) return;
+    const say = S.commandPalette.count(count);
+    // The region remembers the tab it last named, across the results it outlives.
+    if (region.dataset.tab !== tab) {
+      region.dataset.tab = tab;
+      region.textContent = `${S.commandPalette.tabs[tab]}, ${say}`;
+      return;
+    }
+    const timer = setTimeout(() => {
+      region.textContent = say;
+    }, ANNOUNCE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [live, tab, count, pending]);
 
   return (
     <>
@@ -424,7 +542,7 @@ function PaletteResults({
             <Kbd>Enter</Kbd>
             <span>{S.commandPalette.keyOpen}</span>
           </span>
-          <span className="shrink-0 tabular-nums" role="status" aria-live="polite">
+          <span className="shrink-0 tabular-nums">
             {pending && count === 0 ? S.commandPalette.searching : S.commandPalette.count(count)}
           </span>
         </div>
@@ -478,27 +596,30 @@ function PaletteResults({
         ))}
       </CommandList>
       <div className="flex items-center gap-2 border-t border-border px-2 py-2">
-        <div className="no-scrollbar min-w-0 overflow-x-auto">
-          <ToggleGroup
-            size="sm"
-            value={[tab]}
-            onValueChange={(values: unknown[]) => {
-              const next = values[0];
-              if (typeof next === "string" && (tabs as readonly string[]).includes(next))
-                onTab(next as PaletteTab);
-              else onTab(tab);
-            }}
-            aria-label={S.commandPalette.tabsLabel}
-          >
+        {/* The edge fade only where the strip can scroll (a phone): it is a scroll-driven
+            animation, and the dialog waits out its running animations as it opens. */}
+        <div className="no-scrollbar max-sm:scroll-fade-x min-w-0 overflow-x-auto">
+          {/* Plain toggles, not a Base UI group: the caret stays in the field, so the strip needs
+              no roving focus of its own, and the panel opens many times a day. */}
+          <div role="group" aria-label={S.commandPalette.tabsLabel} className="flex gap-1">
             {tabs.map((t) => (
-              <ToggleGroupItem key={t} value={t} tabIndex={-1} className="font-normal">
+              <Button
+                key={t}
+                variant="ghost"
+                size="sm"
+                tabIndex={-1}
+                aria-pressed={t === tab}
+                data-palette-tab=""
+                className="font-normal text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+                onClick={() => onTab(t)}
+              >
                 {S.commandPalette.tabs[t]}
-              </ToggleGroupItem>
+              </Button>
             ))}
-          </ToggleGroup>
+          </div>
         </div>
         <div className="ml-auto hidden shrink-0 items-center gap-3 text-xs text-muted-foreground sm:flex">
-          <SecondaryHint link={link} inputRef={inputRef} />
+          <SecondaryHint />
           {tabs.length > 1 && (
             <span className="flex items-center gap-1" aria-hidden>
               <Kbd>Tab</Kbd>
@@ -511,33 +632,13 @@ function PaletteResults({
   );
 }
 
-/** "⌘Enter <second action>" while the highlighted row has one; it follows the highlight alone. */
-function SecondaryHint({
-  link,
-  inputRef,
-}: {
-  link: React.RefObject<PanelLink | null>;
-  inputRef: React.RefObject<HTMLInputElement | null>;
-}) {
-  const [label, setLabel] = useState<string | null>(null);
-  useLayoutEffect(() => {
-    const root = inputRef.current?.closest("[cmdk-root]") ?? null;
-    if (root === null) return;
-    const read = () => {
-      const id = highlightedRow(root)?.getAttribute("data-value");
-      setLabel((id ? link.current?.rows.get(id)?.secondary?.label : undefined) ?? null);
-    };
-    read();
-    const observer = new MutationObserver(read);
-    observer.observe(root, { subtree: true, attributes: true, attributeFilter: ["data-selected"] });
-    return () => observer.disconnect();
-  }, [link, inputRef]);
-  if (label === null) return null;
+/** "⌘Enter <second action>": shown and named by the panel's highlight reader, as the light moves. */
+function SecondaryHint() {
   return (
-    <span className="flex items-center gap-1" aria-hidden>
+    <span className="flex items-center gap-1" aria-hidden data-palette-secondary="" hidden>
       <Kbd>{currentPlatform() === "mac" ? "⌘" : "Ctrl"}</Kbd>
       <Kbd>Enter</Kbd>
-      <span>{label}</span>
+      <span data-palette-secondary-label="" />
     </span>
   );
 }
@@ -565,7 +666,8 @@ function PaletteRow({
     observer.observe(row, { attributes: true, attributeFilter: ["data-selected"] });
     return () => observer.disconnect();
   }, [onHighlight]);
-  const detailId = item.detail !== undefined ? `palette-detail-${item.id}` : undefined;
+  const id = useId();
+  const detailId = item.detail !== undefined ? `${id}-detail` : undefined;
   return (
     <CommandItem
       ref={ref}

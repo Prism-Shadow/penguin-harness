@@ -1367,15 +1367,12 @@ export const zh = {
     allProjects: "所有项目",
     allMachines: "所有机器",
     thisComputer: "这台电脑",
-    placeShortcut: "Alt+↓ 打开",
+    placeShortcut: (chord: string): string => `${chord} 打开`,
     clearRecentQueries: "清除最近搜索",
     /** What Enter does on a row whose meaning is not its title. */
     newChatHere: "在此文件夹中新建对话",
     showConversations: "显示其中的对话",
-    newChatWith: "新建对话",
     openAgentPage: "打开 Agent 页面",
-    revealFile: "在文件夹中显示",
-    openFile: "打开文件",
     /** Commands the palette offers on its own. */
     newChat: "新建对话",
     goTo: (page: string): string => `前往${page}`,
