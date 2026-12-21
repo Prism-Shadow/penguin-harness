@@ -24,7 +24,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 6. **这套 UI 由 Agent 编写。** 优先选择显而易见的组合方式，而非巧妙的那种。如果一个按 shadcn/ui 训练的 Agent 会换一种方式构建，就以 Agent 的方式为准，除非它违反了这里的某条规则。
 
 ## 颜色
-<!-- en: "Color" sha256:3c54e8680008 -->
+<!-- en: "Color" sha256:bc75cc194368 -->
 
 每个中性色都是无彩色的（chroma 0）。各个平面（窗口框架、主面板、凹陷区、浮起的表面）遵循 Fluent 2 的分层（见「层级」）；其余中性色阶沿用 shadcn/ui。颜色只留给状态、品牌标志和 PenguinHarness 侧边栏里各个去处的强调色。
 
@@ -125,7 +125,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 一组相连的控件（ButtonGroup、间距为 0 的 ToggleGroup）两端使用同一个圆角，即其中控件的圆角。
 
 ## 层级
-<!-- en: "Elevation" sha256:cd5de7fbeb71 -->
+<!-- en: "Elevation" sha256:b2d46ea87a00 -->
 
 深度遵循 Microsoft Fluent 2。两个概念分开看：
 
@@ -202,7 +202,7 @@ Changes 卡片是平面卡片：只有描边环，没有边框。描边样式的
 - 带状态切换器的文档演示区保持最高那个状态的高度，并把当前状态居中放在其中，与 shadcn/ui 的预览一致。切换器位于演示区顶部，所以切换时页面上什么都不会移动。
 
 ## 主题包
-<!-- en: "Theme packs" sha256:666e8b8e2219 -->
+<!-- en: "Theme packs" sha256:87754bc3ea22 -->
 
 Kit 自己的 Token 就是默认主题。宿主可以在它上面加载主题包：Web App 始终运行着一个（根元素上的 `data-theme`，默认是 `modern`；「设置」里可以选内置主题包和已安装的主题包），由 `src/styles/theme-pack.css` 桥接到 Kit 的 Token。所以应用的截图先对照本节检查；本文其他地方的默认数值，只用来检查主题包不能改的那些东西。
 
