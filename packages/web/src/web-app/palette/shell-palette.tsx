@@ -228,6 +228,15 @@ const OTHER_RECENT_PER_AGENT = 3;
 // ---------------------------------------------------------------------------------------------
 // Conversations
 
+/** How many of the loaded conversations become rows: more than any tab draws. */
+const LOCAL_ROWS = 60;
+
+/** What a conversation's detail is matched on: its Agent and its folder, as its row shows them. */
+function rowDetail(s: SessionInfo, agentName: (id: string) => string): string {
+  const agent = agentName(s.agentId);
+  return isTempWorkspace(s.workspace) ? agent : `${agent} ${workspaceLabel(s.workspace)}`;
+}
+
 /** How many conversations a server search asks each Agent for. */
 const SEARCH_PER_AGENT = 8;
 
@@ -315,10 +324,18 @@ function useConversations(query: PaletteQuery, actions: ShellActions) {
   const askedKey = asks.map((a) => a.projectId).join("\n");
   return useMemo(() => {
     const asked = new Set(askedKey.split("\n"));
+    // Only the rows the panel can show become items: matched on their bare title and detail
+    // first, so a Project of hundreds of conversations builds a few dozen rows, not all of them.
     const local = matchItems(
-      rows.map((s) => sessionItem(s, agentName, actions)),
+      rows.map((s) => ({
+        s,
+        title: s.title ?? S.chat.defaultSessionTitle,
+        detail: rowDetail(s, agentName),
+      })),
       text,
-    );
+    )
+      .slice(0, LOCAL_ROWS)
+      .map(({ s }) => sessionItem(s, agentName, actions));
     const seen = new Set(local.map((item) => item.id));
     const projectNames = new Map(others.map((p) => [p.projectId, p.name]));
     // Server rows join after the loaded ones, so the rows on screen keep their places.

@@ -729,10 +729,10 @@
   .pk-dialog-overlay[data-command-dialog=search] {
     --overlay-backdrop-blur: --spacing(1.5);
     backdrop-filter: blur(var(--overlay-backdrop-blur));
-    /* The blur grows in with the scrim's fade, from none in the opening frame (where the scrim
-       is still transparent and a full blur would cost that frame its time and show nothing). */
-    animation: pk-search-scrim-blur var(--duration-spring-effects-fast)
-      var(--ease-spring-effects-fast) both;
+    /* The blur grows in with the scrim's fade, in three steps from none: the opening frames
+       (where the scrim is still all but transparent, and a blur would cost them their time and
+       show nothing) draw no blur at all. */
+    animation: pk-search-scrim-blur var(--duration-spring-effects-fast) steps(3) both;
     /* Reduced transparency, and a host that composites in software (it sets
        data-software-compositing on the root), keep the plain dim: a blur redrawn on the CPU
        every frame costs more than it gives. */
