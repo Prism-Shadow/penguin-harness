@@ -56,7 +56,8 @@ async function openSession(page, user) {
 }
 
 /** The newest user bubble's text, as the transcript shows it. */
-const lastUserBubble = (page) => page.locator(".bg-accent-tint p").last();
+const lastUserBubble = (page) =>
+  page.locator('[data-pane] [data-slot="message"][data-align="end"] .pk-bubble-content').last();
 
 async function sendAndCheck(page, field, draft) {
   await expect(field).toHaveValue(draft);
