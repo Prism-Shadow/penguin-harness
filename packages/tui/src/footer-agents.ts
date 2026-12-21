@@ -337,13 +337,20 @@ function formatLiveTailDetail(child: Transcript, locale: ScreenLocale): string |
 export function projectFooterAgents(
   transcript: Transcript,
   locale: ScreenLocale,
+  options?: { readonly nowMs?: number },
 ): readonly FooterAgent[] {
   const cached = footerCaches.get(transcript);
-  if (cached && cached.version === transcript.version && cached.locale === locale) {
+  if (
+    options?.nowMs === undefined &&
+    cached &&
+    cached.version === transcript.version &&
+    cached.locale === locale
+  ) {
     return cached.result;
   }
 
-  const snapshots = collectSubagentSnapshots(transcript, { liveOnly: true });
+  const nowMs = options?.nowMs ?? Date.now();
+  const snapshots = collectSubagentSnapshots(transcript, { liveOnly: true, nowMs });
   const result: readonly FooterAgent[] =
     snapshots.length === 0
       ? EMPTY_AGENTS
@@ -359,6 +366,10 @@ export function projectFooterAgents(
                   : desc;
             }
           }
+          const task =
+            snap.firstUserText !== undefined
+              ? clipSingleLine(stripCallerAgentPreamble(snap.firstUserText) ?? "") || undefined
+              : undefined;
           const detail = waiting
             ? formatWaitingDetail(
                 snap.waitingApprovals[0]?.toolCall.payload.name ?? "",
@@ -367,23 +378,29 @@ export function projectFooterAgents(
               )
             : (activeToolDetail ??
               (snap.transcript ? formatLiveTailDetail(snap.transcript, locale) : undefined) ??
-              (snap.firstUserText !== undefined
-                ? clipSingleLine(stripCallerAgentPreamble(snap.firstUserText) ?? "") || undefined
-                : undefined));
+              task);
 
           const ownTokens = snap.tokens?.totalTokens;
           const tokens = ownTokens !== undefined && ownTokens > 0 ? ownTokens : undefined;
+          const startedAtMs =
+            snap.timing.elapsedMs !== undefined && Number.isFinite(snap.timing.elapsedMs)
+              ? nowMs - snap.timing.elapsedMs
+              : undefined;
 
           return {
             id: snap.sessionId,
             label: formatFooterLabel(snap.sessionId, snap.subagentId, locale),
+            ...(task !== undefined ? { task } : {}),
             ...(detail !== undefined ? { detail } : {}),
             ...(snap.toolCount > 0 ? { toolCount: snap.toolCount } : {}),
             ...(tokens !== undefined ? { tokens } : {}),
+            ...(startedAtMs !== undefined ? { startedAtMs } : {}),
             ...(waiting ? { waiting: true } : {}),
           };
         });
 
-  footerCaches.set(transcript, { version: transcript.version, locale, result });
+  if (options?.nowMs === undefined) {
+    footerCaches.set(transcript, { version: transcript.version, locale, result });
+  }
   return result;
 }

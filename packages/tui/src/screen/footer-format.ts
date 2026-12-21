@@ -660,7 +660,7 @@ export function buildFooterCacheKey(
   const agentsKey = (state?.agents ?? [])
     .map(
       (a) =>
-        `${a.id}\u001e${a.label}\u001e${a.detail ?? ""}\u001e${a.toolCount ?? ""}\u001e${a.tokens ?? ""}\u001e${a.waiting ? 1 : 0}`,
+        `${a.id}\u001e${a.label}\u001e${a.task ?? ""}\u001e${a.detail ?? ""}\u001e${a.toolCount ?? ""}\u001e${a.tokens ?? ""}\u001e${a.startedAtMs ?? ""}\u001e${a.waiting ? 1 : 0}`,
     )
     .join("\u001d");
   const stateKey = state

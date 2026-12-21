@@ -228,11 +228,19 @@ describe("TUI canonical child display IDs and footer fallback summaries", () => 
 
     // While streaming thinking/text, live tail action wins over the child's initial user prompt.
     const liveEn = projectFooterAgents(transcript, "en");
-    expect(liveEn[0]).toEqual({ id: CANONICAL_A, label: "b9fcda03", detail: "thinking" });
+    expect(liveEn[0]).toEqual({
+      id: CANONICAL_A,
+      label: "b9fcda03",
+      task: "Read only the file src/tui/tasks.ts",
+      detail: "thinking",
+      startedAtMs: expect.any(Number),
+    });
     expect(projectFooterAgents(transcript, "zh")[0]).toEqual({
       id: CANONICAL_A,
       label: "b9fcda03",
+      task: "Read only the file src/tui/tasks.ts",
       detail: "思考中",
+      startedAtMs: expect.any(Number),
     });
 
     // Fallback summaries drop only the leading Caller agent preamble; empty result omits detail.

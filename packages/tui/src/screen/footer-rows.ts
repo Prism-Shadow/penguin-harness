@@ -1,4 +1,5 @@
 import { visibleWidth } from "@earendil-works/pi-tui";
+import { formatElapsedSeconds } from "../elapsed.js";
 import type { ScreenCopy } from "./copy.js";
 import {
   RIGHT_GAP_WIDTH,
@@ -23,6 +24,10 @@ import type { ScreenTheme } from "./theme.js";
 import type { FooterAgent, FooterFlash, FooterState, ScreenLocale } from "./types.js";
 
 const AGENT_INDENT = "    ";
+const AGENT_LABEL_MAX_WIDTH = 24;
+const AGENT_MIN_DETAIL_WIDTH = 8;
+const WAITING_PREFIX_RE =
+  /^(?:waiting approval|awaiting approval|等待审批|待批准)(?:\b|[:：\s(（]|$)/i;
 const MIN_BOTH_GUTTERS_COLS = 12;
 const SEP_PLAIN = " · ";
 const SEP_WIDTH = 3;
@@ -86,6 +91,7 @@ const STRINGS = {
     agentsLead: (n: number) => (n === 1 ? "1 running agent" : `${n} running agents`),
     agentsCompact: (n: number) => (n === 1 ? "1 agent" : `${n} agents`),
     awaitingApproval: "awaiting approval",
+    awaitingApprovalWith: (detail: string) => `awaiting approval: ${detail}`,
     waitingCount: (n: number) => `${n} awaiting approval`,
     waitingCompact: (n: number) => `${n} waiting`,
     toolsCount: (n: number) => (n === 1 ? "1 tool" : `${n} tools`),
@@ -101,6 +107,7 @@ const STRINGS = {
     agentsLead: (n: number) => `${n} 个运行中代理`,
     agentsCompact: (n: number) => `${n} 个代理`,
     awaitingApproval: "待批准",
+    awaitingApprovalWith: (detail: string) => `待批准：${detail}`,
     waitingCount: (n: number) => `${n} 待批准`,
     waitingCompact: (n: number) => `${n} 待批`,
     toolsCount: (n: number) => `${n} 次工具`,
@@ -1038,53 +1045,158 @@ export function renderCompactRow(
   );
 }
 
+function resolveAgentLeftTexts(
+  agent: FooterAgent,
+  s: FooterStrings,
+): { readonly taskText: string; readonly actionText: string } {
+  const rawTask = agent.task ? sanitizeSingleLine(agent.task) : "";
+  const rawDetail = agent.detail ? sanitizeSingleLine(agent.detail) : "";
+  if (agent.waiting) {
+    const actionText =
+      rawDetail && rawDetail !== rawTask
+        ? WAITING_PREFIX_RE.test(rawDetail)
+          ? rawDetail
+          : s.awaitingApprovalWith(rawDetail)
+        : s.awaitingApproval;
+    return { taskText: rawTask, actionText };
+  }
+  return {
+    taskText: rawTask,
+    actionText: rawDetail && rawDetail !== rawTask ? rawDetail : "",
+  };
+}
+
+function collectRightAgentMetrics(
+  agent: FooterAgent,
+  s: FooterStrings,
+  theme: ScreenTheme,
+  nowMs: number,
+): StyledChunk[] {
+  const chunks: StyledChunk[] = [];
+  if (agent.startedAtMs !== undefined && Number.isFinite(agent.startedAtMs)) {
+    chunks.push(
+      makeChunk(formatElapsedSeconds((nowMs - agent.startedAtMs) / 1000), theme.footer.metric),
+    );
+  }
+  if (agent.toolCount !== undefined && Number.isFinite(agent.toolCount) && agent.toolCount > 0) {
+    chunks.push(makeChunk(s.toolsCount(Math.round(agent.toolCount)), theme.footer.metric));
+  }
+  if (agent.tokens !== undefined && Number.isFinite(agent.tokens) && agent.tokens > 0) {
+    chunks.push(makeChunk(`${formatCompactTokens(agent.tokens)} tok`, theme.footer.metric));
+  }
+  return chunks;
+}
+
+function appendAgentDetails(
+  leftChunks: StyledChunk[],
+  taskText: string,
+  actionText: string,
+  waiting: boolean,
+  contentRoom: number,
+  theme: ScreenTheme,
+): void {
+  if (contentRoom < 4 || (!taskText && !actionText)) return;
+  const actionStyle = waiting ? theme.footer.agentWaiting : theme.footer.metric;
+  if (!taskText) {
+    leftChunks.push(makeChunk(truncateProse(actionText, contentRoom), actionStyle));
+    return;
+  }
+  if (!actionText) {
+    leftChunks.push(makeChunk(truncateProse(taskText, contentRoom), theme.footer.metricStrong));
+    return;
+  }
+
+  const taskW = visibleWidth(taskText);
+  const actionW = visibleWidth(actionText);
+  const avail = contentRoom - SEP_WIDTH;
+  if (waiting) {
+    if (actionW + Math.min(taskW, AGENT_MIN_DETAIL_WIDTH) <= avail) {
+      leftChunks.push(
+        makeChunk(truncateProse(taskText, avail - actionW), theme.footer.metricStrong),
+        makeChunk(actionText, actionStyle),
+      );
+    } else {
+      leftChunks.push(makeChunk(truncateProse(actionText, contentRoom), actionStyle));
+    }
+    return;
+  }
+
+  if (
+    Math.min(taskW, AGENT_MIN_DETAIL_WIDTH) + Math.min(actionW, AGENT_MIN_DETAIL_WIDTH) <=
+    avail
+  ) {
+    const taskBudget = Math.min(taskW, Math.max(Math.ceil(avail / 2), avail - actionW));
+    const taskChunk = makeChunk(truncateProse(taskText, taskBudget), theme.footer.metricStrong);
+    leftChunks.push(
+      taskChunk,
+      makeChunk(truncateProse(actionText, avail - taskChunk.width), actionStyle),
+    );
+    return;
+  }
+  leftChunks.push(makeChunk(truncateProse(taskText, contentRoom), theme.footer.metricStrong));
+}
+
 function renderAgentRow(
   agent: FooterAgent,
   indent: string,
   maxWidth: number,
   s: FooterStrings,
   sep: string,
+  metricSep: string,
   theme: ScreenTheme,
+  nowMs: number,
 ): string {
   const labelText = sanitizeSingleLine(agent.label);
-  const detailText = agent.detail ? sanitizeSingleLine(agent.detail) : "";
-  const tailChunks: StyledChunk[] = [];
-  if (agent.waiting) {
-    tailChunks.push(makeChunk(s.awaitingApproval, theme.footer.agentWaiting));
-  } else {
-    if (agent.toolCount !== undefined && Number.isFinite(agent.toolCount) && agent.toolCount > 0) {
-      tailChunks.push(makeChunk(s.toolsCount(Math.round(agent.toolCount)), theme.footer.metric));
-    }
-    if (agent.tokens !== undefined && Number.isFinite(agent.tokens) && agent.tokens > 0) {
-      tailChunks.push(makeChunk(`${formatCompactTokens(agent.tokens)} tok`, theme.footer.metric));
+  const { taskText, actionText } = resolveAgentLeftTexts(agent, s);
+  const metricCandidates = collectRightAgentMetrics(agent, s, theme, nowMs);
+  const hasSecondary = Boolean(taskText || actionText || metricCandidates.length > 0);
+  const labelLimit = hasSecondary
+    ? Math.min(
+        maxWidth,
+        AGENT_LABEL_MAX_WIDTH,
+        Math.max(MIN_IDENTITY_WIDTH, Math.floor(maxWidth * 0.3)),
+      )
+    : maxWidth;
+  const labelChunk = makeChunk(truncateIdentity(labelText, labelLimit), theme.footer.agentLabel);
+
+  // Protect waiting approval text (highest priority) or a readable task/action snippet before right metrics.
+  const primaryText = agent.waiting ? actionText : taskText || actionText;
+  const primaryFloor = primaryText
+    ? SEP_WIDTH +
+      (agent.waiting
+        ? visibleWidth(primaryText)
+        : Math.min(visibleWidth(primaryText), MIN_IDENTITY_WIDTH))
+    : 0;
+  const maxRightBudget = Math.max(0, maxWidth - labelChunk.width - primaryFloor - RIGHT_GAP_WIDTH);
+  const keptMetrics: StyledChunk[] = [];
+  let rightWidth = 0;
+  for (const chunk of metricCandidates) {
+    const needed = keptMetrics.length > 0 ? METRIC_SEP_WIDTH + chunk.width : chunk.width;
+    if (rightWidth + needed <= maxRightBudget) {
+      keptMetrics.push(chunk);
+      rightWidth += needed;
     }
   }
 
-  const labelCap = Math.min(
-    visibleWidth(labelText),
-    maxWidth,
-    Math.max(8, Math.floor(maxWidth * 0.35)),
+  const leftBudget = rightWidth > 0 ? maxWidth - rightWidth - RIGHT_GAP_WIDTH : maxWidth;
+  const leftChunks: StyledChunk[] = [labelChunk];
+  appendAgentDetails(
+    leftChunks,
+    taskText,
+    actionText,
+    agent.waiting === true,
+    leftBudget - labelChunk.width - SEP_WIDTH,
+    theme,
   );
-  const labelClipped =
-    visibleWidth(labelText) > labelCap && (detailText || tailChunks.length > 0)
-      ? truncateIdentity(labelText, labelCap)
-      : truncateIdentity(labelText, maxWidth);
-  const labelChunk = makeChunk(labelClipped, theme.footer.agentLabel);
-
-  const keptTail: StyledChunk[] = [];
-  let used = labelChunk.width;
-  for (const chunk of tailChunks) {
-    if (used + SEP_WIDTH + chunk.width <= maxWidth) {
-      keptTail.push(chunk);
-      used += SEP_WIDTH + chunk.width;
-    }
-  }
-  const detailRoom = maxWidth - used - SEP_WIDTH;
-  const detailChunk =
-    detailText && detailRoom >= 4
-      ? makeChunk(truncateProse(detailText, detailRoom), theme.footer.metric)
-      : null;
-  return `${indent}${[labelChunk, ...(detailChunk ? [detailChunk] : []), ...keptTail].map((c) => c.styled).join(sep)}`;
+  const nonEmptyLeft = leftChunks.filter((c) => c.width > 0);
+  return alignLeftRight(
+    indent,
+    maxWidth,
+    nonEmptyLeft.map((c) => c.styled).join(sep),
+    measureList(nonEmptyLeft, SEP_WIDTH),
+    keptMetrics.map((c) => c.styled).join(metricSep),
+    rightWidth,
+  );
 }
 
 /** Renders the live running subagents group (header + up to `maxDetailRows` indented rows). */
@@ -1094,6 +1206,7 @@ export function renderAgentGroup(
   maxDetailRows: number,
   copy: ScreenCopy,
   theme: ScreenTheme,
+  nowMs = Date.now(),
 ): string[] {
   const active = activeAgentsOf(state);
   if (active.length === 0) return [];
@@ -1101,6 +1214,7 @@ export function renderAgentGroup(
   const s = STRINGS[copy.locale];
   const { prefix, innerWidth, rightGutter } = gutterFor(safeWidth);
   const sep = theme.footer.separator(SEP_PLAIN);
+  const metricSep = theme.footer.separator(METRIC_SEP_PLAIN);
   const waitingCount = active.filter((a) => a.waiting === true).length;
   const headerStyle = waitingCount > 0 ? theme.footer.agentWaiting : theme.footer.agentHeader;
 
@@ -1131,11 +1245,14 @@ export function renderAgentGroup(
   ];
   if (maxDetailRows <= 0) return lines;
 
-  const ordered = [...active.filter((a) => a.waiting), ...active.filter((a) => !a.waiting)];
+  const ordered =
+    waitingCount > 0
+      ? [...active.filter((a) => a.waiting === true), ...active.filter((a) => a.waiting !== true)]
+      : active;
   const rowIndent = safeWidth >= MIN_BOTH_GUTTERS_COLS ? AGENT_INDENT : prefix;
   const rowBudget = Math.max(1, safeWidth - rowIndent.length - rightGutter);
   for (const agent of ordered.slice(0, maxDetailRows)) {
-    lines.push(renderAgentRow(agent, rowIndent, rowBudget, s, sep, theme));
+    lines.push(renderAgentRow(agent, rowIndent, rowBudget, s, sep, metricSep, theme, nowMs));
   }
   return lines;
 }

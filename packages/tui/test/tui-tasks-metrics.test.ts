@@ -296,6 +296,7 @@ describe("enhanced subagent /tasks rows, details, metrics, and refresh", () => {
       label: "deployer",
       detail: "waiting approval: write_file (+1)",
       toolCount: 3,
+      startedAtMs: expect.any(Number),
       waiting: true,
     });
 

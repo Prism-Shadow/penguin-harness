@@ -654,8 +654,20 @@ describe("/tasks subagent projection and read-only busy inspection", () => {
     expect(taskB.taskPrompt).toBeUndefined();
     expect(taskB.action).toBe("Running read_file b.ts");
     expect(projectFooterAgents(transcript, "en")).toEqual([
-      { id: "child_a_001", label: "sub-a", detail: "Inspect auth middleware" },
-      { id: "child_b_002", label: "sub-b", detail: "read_file b.ts", toolCount: 1 },
+      {
+        id: "child_a_001",
+        label: "sub-a",
+        task: "Inspect auth middleware",
+        detail: "Inspect auth middleware",
+        startedAtMs: expect.any(Number),
+      },
+      {
+        id: "child_b_002",
+        label: "sub-b",
+        detail: "read_file b.ts",
+        toolCount: 1,
+        startedAtMs: expect.any(Number),
+      },
     ]);
 
     // Runtime marks child B running:false, then a later snapshot omits B while parent stays busy;
@@ -714,6 +726,7 @@ describe("/tasks subagent projection and read-only busy inspection", () => {
         label: "Subagent 002",
         detail: "waiting approval: exec_command",
         toolCount: 3,
+        startedAtMs: expect.any(Number),
         waiting: true,
       },
     ]);

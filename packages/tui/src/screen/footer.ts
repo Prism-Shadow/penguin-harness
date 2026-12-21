@@ -126,6 +126,17 @@ function resolveHeightTier(
   return rows < FOOTER_FULL_MIN_ROWS ? "short" : "full";
 }
 
+function hasTimedAgents(state: FooterState | null): boolean {
+  return (
+    state?.agents?.some(
+      (a) =>
+        a.startedAtMs !== undefined &&
+        Number.isFinite(a.startedAtMs) &&
+        stripTerminalSequences(a.label).trim().length > 0,
+    ) ?? false
+  );
+}
+
 export class FooterBar implements Component {
   private state: FooterState | null;
   private hintMode: FooterHintMode = "idle";
@@ -136,11 +147,14 @@ export class FooterBar implements Component {
   private readonly getTerminalRows: (() => number) | undefined;
   private readonly separateAgents: boolean;
   private lastStateKey: string;
+  private hasTimedAgents: boolean;
   private cachedWidth = -1;
   private cachedTier: HeightTier | null = null;
+  private cachedElapsedSec = -1;
   private cachedLines: readonly string[] | null = null;
   private cachedAgentsWidth = -1;
   private cachedAgentsTier: HeightTier | null = null;
+  private cachedAgentsElapsedSec = -1;
   private cachedAgentsLines: readonly string[] | null = null;
 
   constructor(
@@ -164,6 +178,7 @@ export class FooterBar implements Component {
       false,
       null,
     );
+    this.hasTimedAgents = hasTimedAgents(state);
   }
 
   update(
@@ -189,6 +204,7 @@ export class FooterBar implements Component {
     this.context = context;
     this.flash = flash;
     this.lastStateKey = nextKey;
+    this.hasTimedAgents = hasTimedAgents(state);
     this.cachedLines = null;
     this.cachedAgentsLines = null;
   }
@@ -198,38 +214,72 @@ export class FooterBar implements Component {
     this.cachedAgentsLines = null;
   }
 
-  renderAgents(width: number): readonly string[] {
-    const safeWidth = Math.max(1, Math.floor(Number.isFinite(width) ? width : 1));
-    const tier = resolveHeightTier(this.getTerminalRows, this.hintMode);
+  private hasLiveTimedAgents(tier: HeightTier, includeAgents: boolean): boolean {
+    return (
+      includeAgents &&
+      tier === "full" &&
+      (this.hintMode === "idle" || this.hintMode === "busy") &&
+      this.hasTimedAgents
+    );
+  }
+
+  private renderAgentsAt(
+    safeWidth: number,
+    tier: HeightTier,
+    nowMs: number,
+    elapsedSec: number,
+  ): readonly string[] {
     if (
       this.cachedAgentsLines !== null &&
       this.cachedAgentsWidth === safeWidth &&
-      this.cachedAgentsTier === tier
+      this.cachedAgentsTier === tier &&
+      this.cachedAgentsElapsedSec === elapsedSec
     ) {
       return this.cachedAgentsLines;
     }
     this.cachedAgentsWidth = safeWidth;
     this.cachedAgentsTier = tier;
-    if ((this.hintMode !== "idle" && this.hintMode !== "busy") || tier === "compact") {
+    this.cachedAgentsElapsedSec = elapsedSec;
+    const showGroup = (this.hintMode === "idle" || this.hintMode === "busy") && tier !== "compact";
+    if (!showGroup) {
       return (this.cachedAgentsLines = []);
     }
+    const maxDetailRows = tier === "full" ? MAX_VISIBLE_AGENT_ROWS : 0;
     return (this.cachedAgentsLines = renderAgentGroup(
       this.state,
       safeWidth,
-      tier === "full" ? MAX_VISIBLE_AGENT_ROWS : 0,
+      maxDetailRows,
       this.copy,
       this.theme,
+      nowMs,
     ));
+  }
+
+  renderAgents(width: number): readonly string[] {
+    const safeWidth = Math.max(1, Math.floor(Number.isFinite(width) ? width : 1));
+    const tier = resolveHeightTier(this.getTerminalRows, this.hintMode);
+    const timed = this.hasLiveTimedAgents(tier, true);
+    const nowMs = timed ? Date.now() : 0;
+    return this.renderAgentsAt(safeWidth, tier, nowMs, timed ? Math.floor(nowMs / 1000) : -1);
   }
 
   render(width: number): readonly string[] {
     const safeWidth = Math.max(1, Math.floor(Number.isFinite(width) ? width : 1));
     const tier = resolveHeightTier(this.getTerminalRows, this.hintMode);
-    if (this.cachedLines !== null && this.cachedWidth === safeWidth && this.cachedTier === tier) {
+    const timed = this.hasLiveTimedAgents(tier, !this.separateAgents);
+    const nowMs = timed ? Date.now() : 0;
+    const elapsedSec = timed ? Math.floor(nowMs / 1000) : -1;
+    if (
+      this.cachedLines !== null &&
+      this.cachedWidth === safeWidth &&
+      this.cachedTier === tier &&
+      this.cachedElapsedSec === elapsedSec
+    ) {
       return this.cachedLines;
     }
     this.cachedWidth = safeWidth;
     this.cachedTier = tier;
+    this.cachedElapsedSec = elapsedSec;
 
     if (this.hintMode === "exit-confirm") {
       const { prefix, innerWidth } = gutterFor(safeWidth);
@@ -281,7 +331,9 @@ export class FooterBar implements Component {
       ]);
     }
 
-    const out = this.separateAgents ? [] : [...this.renderAgents(safeWidth)];
+    const out = this.separateAgents
+      ? []
+      : [...this.renderAgentsAt(safeWidth, tier, nowMs, elapsedSec)];
     const id = extractIdentity(this.state);
     const showStatsRow = id.hasActiveModel || usage.hasMetrics || usage.hasSpeedOrTiming;
 

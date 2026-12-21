@@ -430,9 +430,11 @@ function sameFooterAgents(
     if (
       la.id !== rb.id ||
       la.label !== rb.label ||
+      la.task !== rb.task ||
       la.detail !== rb.detail ||
       la.toolCount !== rb.toolCount ||
       la.tokens !== rb.tokens ||
+      la.startedAtMs !== rb.startedAtMs ||
       la.waiting !== rb.waiting
     ) {
       return false;

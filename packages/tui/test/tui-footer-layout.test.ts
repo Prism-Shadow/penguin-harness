@@ -26,7 +26,10 @@
  *   FooterBar invalidates its render cache and reflects every change immediately.
  */
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
+import { toolCall, userText, withOrigin } from "@prismshadow/penguin-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Transcript } from "@prismshadow/penguin-cli-runtime/transcript";
+import { projectFooterAgents } from "../src/footer-agents.js";
 import { getScreenCopy } from "../src/screen/copy.js";
 import {
   FOOTER_FULL_MIN_ROWS,
@@ -41,6 +44,7 @@ const ANSI_SGR_RE = /\x1b\[[0-9;]*m/;
 const TREND_20 = Array.from({ length: 20 }, (_, i) => 220 + i * 10);
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
 });
 
@@ -574,6 +578,33 @@ describe("TUI semantic 3-row footer layout, telemetry, agents, themes, and cache
       {
         ...base,
         agents: [
+          {
+            id: "a1",
+            label: "worker",
+            task: "Audit auth",
+            detail: "read_file a.ts",
+            toolCount: 1,
+            tokens: 400,
+          },
+        ],
+      },
+      {
+        ...base,
+        agents: [
+          {
+            id: "a1",
+            label: "worker",
+            task: "Audit auth",
+            detail: "read_file a.ts",
+            toolCount: 1,
+            tokens: 400,
+            startedAtMs: Date.now() - 12_000,
+          },
+        ],
+      },
+      {
+        ...base,
+        agents: [
           { id: "a1", label: "worker", detail: "edit_file b.ts", toolCount: 2, waiting: true },
         ],
       },
@@ -595,5 +626,186 @@ describe("TUI semantic 3-row footer layout, telemetry, agents, themes, and cache
     rows = FOOTER_TWO_ROW_MIN_ROWS - 1;
     const resizedH = footer.render(80);
     expect(resizedH).toHaveLength(1);
+  });
+
+  it("renders task + action at left, right-aligned dim-piped live elapsed/tools/tokens, waiting priority, CJK widths, and live ticks without transcript changes", () => {
+    vi.useFakeTimers();
+    const baseMs = Date.parse("2026-12-16T00:00:00.000Z");
+    const skewNowMs = baseMs + 10 * 60 * 1000;
+    vi.setSystemTime(skewNowMs);
+
+    const en = getScreenCopy("en");
+    const zh = getScreenCopy("zh");
+    const colorTheme = createScreenTheme(true, { colorDepth: "truecolor", appearance: "dark" });
+    const plainTheme = createScreenTheme(false);
+
+    // 1. Wide layout with color: left = label · task · action; right = elapsed | tools | tokens with dim " | ".
+    const wideAgents: readonly FooterAgent[] = [
+      {
+        id: "a1",
+        label: "researcher",
+        task: "Audit auth middleware",
+        detail: "read_file src/auth.ts",
+        toolCount: 4,
+        tokens: 12_400,
+        startedAtMs: skewNowMs - 12_000,
+      },
+      {
+        id: "a2",
+        label: "deployer",
+        task: "Deploy staging release",
+        detail: "waiting approval: exec_command",
+        toolCount: 3,
+        tokens: 2_400,
+        startedAtMs: skewNowMs - 65_000,
+        waiting: true,
+      },
+    ];
+    const colorFooter = new FooterBar(
+      { agent: "default", model: "claude-opus-4", agents: wideAgents },
+      colorTheme,
+      en,
+      () => 24,
+      true,
+    );
+    const nonAgentBefore = colorFooter.render(100);
+    const wideRows = colorFooter.renderAgents(100);
+    expect(wideRows).toHaveLength(3);
+    expectWithinWidth(wideRows, 100);
+    // Waiting child sorts first, preserves task + waiting action, and right-aligns metrics flush to right gutter.
+    const waitPlain = stripTerminalSequences(wideRows[1]!);
+    const runPlain = stripTerminalSequences(wideRows[2]!);
+    expect(visibleWidth(waitPlain)).toBe(98);
+    expect(visibleWidth(runPlain)).toBe(98);
+    expect(waitPlain).toContain(
+      "deployer · Deploy staging release · waiting approval: exec_command",
+    );
+    expect(waitPlain.endsWith("1m5s | 3 tools | 2.4k tok")).toBe(true);
+    expect(runPlain).toContain("researcher · Audit auth middleware · read_file src/auth.ts");
+    expect(runPlain.endsWith("12s | 4 tools | 12.4k tok")).toBe(true);
+    expect(wideRows[1]).toContain("\x1b[2m | \x1b[0m");
+    expect(wideRows[2]).toContain("\x1b[2m | \x1b[0m");
+
+    // 2. Live elapsed tick WITHOUT update() or transcript changes: same-second stays cached, next second advances,
+    //    and non-agent footer rows stay completely cached when separateAgents=true.
+    vi.advanceTimersByTime(400);
+    expect(colorFooter.renderAgents(100)).toBe(wideRows);
+    vi.advanceTimersByTime(3_000);
+    const tickedRows = colorFooter.renderAgents(100);
+    expect(tickedRows).not.toBe(wideRows);
+    expect(stripTerminalSequences(tickedRows[1]!).endsWith("1m8s | 3 tools | 2.4k tok")).toBe(true);
+    expect(stripTerminalSequences(tickedRows[2]!).endsWith("15s | 4 tools | 12.4k tok")).toBe(true);
+    expect(colorFooter.render(100)).toBe(nonAgentBefore);
+
+    // 3. Narrow 48-col layout: full waiting approval action takes priority over task and metrics; 56 cols keeps elapsed.
+    const narrowWaitBar = new FooterBar(
+      { agent: "default", model: "claude-opus-4", agents: [wideAgents[1]!] },
+      plainTheme,
+      en,
+      () => 24,
+      true,
+    );
+    const narrowWaitRows = narrowWaitBar.renderAgents(48);
+    expectWithinWidth(narrowWaitRows, 48);
+    expect(narrowWaitRows[1]).toContain("deployer");
+    expect(narrowWaitRows[1]).toContain("waiting approval: exec_command");
+    expect(narrowWaitRows[1]).not.toContain("Deploy staging");
+    expect(narrowWaitRows[1]).not.toContain("1m8s");
+    const widerWaitRows = narrowWaitBar.renderAgents(56);
+    expectWithinWidth(widerWaitRows, 56);
+    expect(widerWaitRows[1]).toContain("waiting approval: exec_command");
+    expect(widerWaitRows[1]!.endsWith("1m8s")).toBe(true);
+
+    // 4. End-to-end transcript projection -> FooterBar tick under clock skew with zero transcript mutation.
+    const at = <M extends { timestamp: string }>(offsetMs: number, msg: M): M => ({
+      ...msg,
+      timestamp: new Date(baseMs + offsetMs).toISOString(),
+    });
+    const tr = new Transcript();
+    tr.handle(
+      withOrigin(
+        at(0, userText("Caller agent: default_agent. Inspect auth flow", "parent_agent")),
+        "sess-tick-1",
+      ),
+    );
+    tr.handle(
+      withOrigin(
+        at(
+          15_000,
+          toolCall({
+            name: "read_file",
+            arguments: JSON.stringify({ file_path: "src/auth.ts" }),
+            toolCallId: "tick-1",
+          }),
+        ),
+        "sess-tick-1",
+      ),
+    );
+    tr.onTaskState({
+      type: "task_state",
+      state: "idle",
+      subagents: [{ sessionId: "sess-tick-1", subagentId: "auditor", running: true }],
+    });
+    const projected = projectFooterAgents(tr, "en");
+    const embeddedFooter = new FooterBar(
+      { agent: "default", model: "claude-opus-4", agents: projected },
+      plainTheme,
+      en,
+      () => 24,
+    );
+    const beforeTick = embeddedFooter.render(90);
+    expect(beforeTick[1]).toContain("auditor · Inspect auth flow · read_file src/auth.ts");
+    expect(beforeTick[1]!.endsWith("15s | 1 tool")).toBe(true);
+    vi.advanceTimersByTime(4_000);
+    // No transcript mutation, no projectFooterAgents call, no footer.update() call -> elapsed ticks to 19s.
+    expect(projectFooterAgents(tr, "en")).toBe(projected);
+    const afterTick = embeddedFooter.render(90);
+    expect(afterTick[1]!.endsWith("19s | 1 tool")).toBe(true);
+
+    // 5. CJK widths, sanitization, waiting priority, and NO_COLOR across 48/60/80 cols.
+    const zhAgents: readonly FooterAgent[] = [
+      {
+        id: "zh-wait",
+        label: "安全审查",
+        task: "检查\x1b]0;PWN\x07鉴权中间件并补充测试\u202e",
+        detail: "等待审批：exec_command",
+        toolCount: 4,
+        tokens: 8_200,
+        startedAtMs: Date.now() - 25_000,
+        waiting: true,
+      },
+      {
+        id: "zh-run",
+        label: "代码分析",
+        task: "梳理底部状态栏与子代理布局逻辑",
+        detail: "思考中",
+        toolCount: 2,
+        tokens: 3_500,
+        startedAtMs: Date.now() - 9_000,
+      },
+    ];
+    const zhFooter = new FooterBar(
+      { agent: "default", model: "claude-opus-4", agents: zhAgents },
+      plainTheme,
+      zh,
+      () => 24,
+      true,
+    );
+    for (const width of [48, 60, 80] as const) {
+      const rowsZh = zhFooter.renderAgents(width);
+      expect(rowsZh).toHaveLength(3);
+      for (const line of rowsZh) {
+        expect(line).not.toMatch(ANSI_SGR_RE);
+        expect(line).not.toMatch(/PWN|\u202e/);
+        expect(visibleWidth(line)).toBeLessThanOrEqual(width - 2);
+      }
+      expect(rowsZh[1]).toContain("安全审查");
+      expect(rowsZh[1]).toContain("等待审批");
+      expect(rowsZh[2]).toContain("代码分析");
+    }
+    const zh80 = zhFooter.renderAgents(80);
+    expect(zh80[1]!.endsWith("25s | 4 次工具 | 8.2k tok")).toBe(true);
+    expect(zh80[2]).toContain("思考中");
+    expect(zh80[2]!.endsWith("9s | 2 次工具 | 3.5k tok")).toBe(true);
   });
 });

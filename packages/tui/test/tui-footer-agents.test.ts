@@ -168,6 +168,7 @@ describe("projectFooterAgents", () => {
         label: "subagent-bg",
         detail: "waiting approval: exec_command",
         toolCount: 1,
+        startedAtMs: expect.any(Number),
         waiting: true,
       },
     ]);
@@ -219,13 +220,21 @@ describe("projectFooterAgents", () => {
 
     const en = projectFooterAgents(transcript, "en");
     expect(en).toEqual([
-      { id: "sess-rev-101", label: "sub-1", detail: "Audit auth middleware" },
-      { id: "sess-exp-202", label: "Subagent 202" },
+      {
+        id: "sess-rev-101",
+        label: "sub-1",
+        task: "Audit auth middleware",
+        detail: "Audit auth middleware",
+        startedAtMs: expect.any(Number),
+      },
+      { id: "sess-exp-202", label: "Subagent 202", startedAtMs: expect.any(Number) },
       { id: "sess-anon-303", label: "Subagent 303" },
     ]);
     // Unknown optional fields are omitted (exactOptionalPropertyTypes).
+    expect("task" in en[2]!).toBe(false);
     expect("toolCount" in en[2]!).toBe(false);
     expect("tokens" in en[2]!).toBe(false);
+    expect("startedAtMs" in en[2]!).toBe(false);
     expect("waiting" in en[2]!).toBe(false);
     expect("detail" in en[2]!).toBe(false);
 
@@ -245,9 +254,15 @@ describe("projectFooterAgents", () => {
       subagents: [{ sessionId: "sess-a1", subagentId: "sub-a1", running: true }],
     });
 
-    // Active streaming text takes precedence over the child's user text when no tool is active.
+    // Active streaming text takes precedence over the child's user text in `detail` while keeping `task`.
     expect(projectFooterAgents(transcript, "en")).toEqual([
-      { id: "sess-a1", label: "sub-a1", detail: "responding" },
+      {
+        id: "sess-a1",
+        label: "sub-a1",
+        task: "Verify build",
+        detail: "responding",
+        startedAtMs: expect.any(Number),
+      },
     ]);
 
     // Streaming child without a spawn description shows localized live status.
@@ -264,11 +279,13 @@ describe("projectFooterAgents", () => {
       id: "sess-b2",
       label: "sub-b2",
       detail: "thinking",
+      startedAtMs: expect.any(Number),
     });
     expect(projectFooterAgents(transcript, "zh")[1]).toEqual({
       id: "sess-b2",
       label: "sub-b2",
       detail: "思考中",
+      startedAtMs: expect.any(Number),
     });
 
     // Active tool call and token usage surface on `sess-a1`; settling partial text does not double-count.
@@ -292,9 +309,11 @@ describe("projectFooterAgents", () => {
     expect(projectFooterAgents(transcript, "en")[0]).toEqual({
       id: "sess-a1",
       label: "sub-a1",
+      task: "Verify build",
       detail: "exec_command Run vitest ($ vitest run)",
       toolCount: 1,
       tokens: 650,
+      startedAtMs: expect.any(Number),
     });
 
     // Grandchild approval belongs strictly to the owning leaf (even when missing in runtime);
@@ -316,15 +335,18 @@ describe("projectFooterAgents", () => {
     expect(waitingEn[0]).toEqual({
       id: "sess-a1",
       label: "sub-a1",
+      task: "Verify build",
       detail: "exec_command Run vitest ($ vitest run)",
       toolCount: 1,
       tokens: 650,
+      startedAtMs: expect.any(Number),
     });
     expect(waitingEn[2]).toEqual({
       id: "sess-grand-9",
       label: "Subagent d-9",
       detail: "waiting approval: exec_command",
       toolCount: 1,
+      startedAtMs: expect.any(Number),
       waiting: true,
     });
     const waitingZh = projectFooterAgents(transcript, "zh");
@@ -332,15 +354,18 @@ describe("projectFooterAgents", () => {
     expect(waitingZh[0]).toEqual({
       id: "sess-a1",
       label: "sub-a1",
+      task: "Verify build",
       detail: "exec_command Run vitest ($ vitest run)",
       toolCount: 1,
       tokens: 650,
+      startedAtMs: expect.any(Number),
     });
     expect(waitingZh[2]).toEqual({
       id: "sess-grand-9",
       label: "子 Agent d-9",
       detail: "等待审批：exec_command",
       toolCount: 1,
+      startedAtMs: expect.any(Number),
       waiting: true,
     });
 
@@ -357,6 +382,7 @@ describe("projectFooterAgents", () => {
     const settled = projectFooterAgents(transcript, "en")[0]!;
     expect(settled.waiting).toBeUndefined();
     expect(settled.toolCount).toBe(1);
+    expect(settled.task).toBe("Verify build");
     expect(settled.detail).toBe("Verify build");
   });
 
@@ -382,6 +408,7 @@ describe("projectFooterAgents", () => {
         label: "Subagent 202",
         detail: "waiting approval: exec_command",
         toolCount: 1,
+        startedAtMs: expect.any(Number),
         waiting: true,
       },
     ]);
@@ -401,6 +428,7 @@ describe("projectFooterAgents", () => {
         label: "sub-b",
         detail: "waiting approval: exec_command",
         toolCount: 1,
+        startedAtMs: expect.any(Number),
         waiting: true,
       },
     ]);
@@ -425,12 +453,19 @@ describe("projectFooterAgents", () => {
       ],
     });
     expect(projectFooterAgents(transcript, "en")).toEqual([
-      { id: "sess-parent-101", label: "sub-a", detail: "Coordinate workers" },
+      {
+        id: "sess-parent-101",
+        label: "sub-a",
+        task: "Coordinate workers",
+        detail: "Coordinate workers",
+        startedAtMs: expect.any(Number),
+      },
       {
         id: "sess-leaf-202",
         label: "sub-b",
         detail: "waiting approval: exec_command",
         toolCount: 1,
+        startedAtMs: expect.any(Number),
         waiting: true,
       },
     ]);
@@ -460,6 +495,98 @@ describe("projectFooterAgents", () => {
 
     transcript.reset();
     expect(projectFooterAgents(transcript, "en")).toEqual([]);
+  });
+
+  it("projects stripped task alongside live action and clock-skew-safe startedAtMs without leaking grandchild tokens", () => {
+    const baseMs = Date.parse("2026-12-16T00:00:00.000Z");
+    const skewNowMs = baseMs + 10 * 60 * 1000;
+    const at = <M extends { timestamp: string }>(offsetMs: number, msg: M): M => ({
+      ...msg,
+      timestamp: new Date(baseMs + offsetMs).toISOString(),
+    });
+
+    const transcript = new Transcript();
+    transcript.handle(
+      withOrigin(
+        at(0, userText("Caller agent: default_agent. Audit auth middleware", "parent_agent")),
+        "sess-work-1",
+      ),
+    );
+    transcript.handle(
+      withOrigin(
+        at(
+          15_000,
+          toolCall({
+            name: "read_file",
+            arguments: JSON.stringify({ file_path: "src/auth.ts" }),
+            toolCallId: "rf-1",
+          }),
+        ),
+        "sess-work-1",
+      ),
+    );
+    // Child own tokens (1200) must stay isolated from nested grandchild tokens (800).
+    transcript.handle(
+      withOrigin(
+        at(
+          15_000,
+          tokenUsage(
+            { cache_read: 600, cache_write: 400, output: 200, total: 1200 },
+            { cache_read: 600, cache_write: 400, output: 200, total: 1200 },
+          ),
+        ),
+        "sess-work-1",
+      ),
+    );
+    transcript.handle(
+      withOrigin(
+        withOrigin(
+          at(
+            15_200,
+            tokenUsage(
+              { cache_read: 500, cache_write: 200, output: 100, total: 800 },
+              { cache_read: 500, cache_write: 200, output: 100, total: 800 },
+            ),
+          ),
+          "sess-grand-2",
+        ),
+        "sess-work-1",
+      ),
+    );
+    transcript.handle(
+      withOrigin(
+        at(1000, userText("Caller agent: default_agent.", "parent_agent")),
+        "sess-empty-1",
+      ),
+    );
+    transcript.onTaskState({
+      type: "task_state",
+      state: "running",
+      subagents: [
+        { sessionId: "sess-work-1", subagentId: "auditor", running: true },
+        { sessionId: "sess-empty-1", subagentId: "preamble-only", running: true },
+      ],
+    });
+
+    const agents = projectFooterAgents(transcript, "en", { nowMs: skewNowMs });
+    expect(agents).toEqual([
+      {
+        id: "sess-work-1",
+        label: "auditor",
+        task: "Audit auth middleware",
+        detail: "read_file src/auth.ts",
+        toolCount: 1,
+        tokens: 1200,
+        startedAtMs: skewNowMs - 15_000,
+      },
+      {
+        id: "sess-empty-1",
+        label: "preamble-only",
+        startedAtMs: skewNowMs,
+      },
+    ]);
+    expect("task" in agents[1]!).toBe(false);
+    expect("detail" in agents[1]!).toBe(false);
   });
 });
 

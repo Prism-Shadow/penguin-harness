@@ -112,9 +112,13 @@ export interface ScreenActivity {
 export interface FooterAgent {
   readonly id: string;
   readonly label: string;
+  /** Sanitized recognizable task summary (child's first user text without caller preamble). */
+  readonly task?: string;
   readonly detail?: string;
   readonly toolCount?: number;
   readonly tokens?: number;
+  /** Local-clock anchor (epoch ms) for live elapsed display; omitted when timing is unknown. */
+  readonly startedAtMs?: number;
   readonly waiting?: boolean;
 }
 
