@@ -3611,7 +3611,8 @@ export function ChatInput({
             swapKey={Boolean(
               models && (hasChangeModel || (hasPickSessionModel && variant === "session")),
             )}
-            className="flex min-w-0 shrink items-center"
+            // A phone's resting bar keeps its line for the text: the label waits in the card.
+            className="flex min-w-0 shrink items-center @max-[26rem]/prompt-input:in-data-collapsed:hidden"
           >
             {models && (hasChangeModel || (hasPickSessionModel && variant === "session")) ? (
               <ModelCatalogSelect

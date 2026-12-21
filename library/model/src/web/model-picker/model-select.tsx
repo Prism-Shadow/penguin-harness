@@ -129,7 +129,9 @@ export function ModelCatalogSelect({
           form
             ? "w-full justify-start"
             : plain
-              ? "gap-1 [&_[data-slot=model-selector-caret]]:hidden"
+              ? // On a narrow composer the label gives way before the text: the level leaves and
+                // the name truncates, whole in the menu it opens.
+                "max-w-[40%] gap-1 @max-[30rem]/prompt-input:max-w-28 [&_[data-slot=model-selector-caret]]:hidden"
               : undefined
         }
       >
@@ -142,7 +144,9 @@ export function ModelCatalogSelect({
           {label}
         </ModelSelectorName>
         {plain && suffix !== undefined && (
-          <span className="shrink-0 text-muted-foreground">{suffix}</span>
+          <span className="shrink-0 text-muted-foreground @max-[30rem]/prompt-input:hidden">
+            {suffix}
+          </span>
         )}
       </ModelSelectorTrigger>
       <ModelSelectorContent
