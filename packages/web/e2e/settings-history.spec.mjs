@@ -10,7 +10,10 @@
  *   them: in document order, a later region over an earlier one, whatever paints on top. A drag
  *   region laid out after WindowNav over its buttons (the sidebar's top row, a Settings page's bar)
  *   swallows a real click, which a synthetic click never shows; that is the bug this pins. Then
- *   WindowNav's back and forward walk Settings and leave it, with the sidebar open and folded.
+ *   WindowNav's back and forward walk Settings and leave it, with the sidebar open and folded, on
+ *   macOS and on Windows.
+ * - Given a link to a card under a card whose rows load late (the limits under the proxy probe),
+ *   the card is still on screen once the page has settled.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
@@ -20,9 +23,9 @@ const BASE = process.env.BASE_URL;
 test.use({ viewport: { width: 1280, height: 800 } });
 
 /** The desktop shell's window bridge (packages/desktop/src/preload.ts), as a page sees it. */
-function standInBridge() {
+function standInBridge(platform) {
   window.penguinWindow = {
-    platform: "darwin",
+    platform,
     bandHeight: 38,
     isMaximized: () => false,
     onMaximizedChange: () => () => {},
@@ -112,44 +115,64 @@ async function foldedRegions(page) {
   });
 }
 
-test("WindowNav's buttons are no-drag holes, and its back and forward walk Settings", async ({
-  page,
-}) => {
-  await page.addInitScript(standInBridge);
+// macOS places WindowNav after the traffic lights, Windows and Linux at the window's edge: the
+// hole follows `--window-nav-start` on each.
+for (const platform of ["darwin", "win32"]) {
+  test(`WindowNav's buttons are no-drag holes, and its back and forward walk Settings (${platform})`, async ({
+    page,
+  }) => {
+    await page.addInitScript(standInBridge, platform);
+    await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+    await page.goto(`${BASE}/agents`);
+    const nav = page.locator('[data-slot="window-nav"]');
+    await expect(nav).toBeVisible();
+    const back = nav.getByRole("button", { name: "后退" });
+    const forward = nav.getByRole("button", { name: "前进" });
+    const fold = nav.getByRole("button").first();
+
+    const allHoles = async () => {
+      for (const line of await foldedRegions(page)) expect(line).toMatch(/: no-drag$/);
+    };
+    await allHoles();
+
+    await openSettings(page);
+    await openCategory(page, "general");
+    await allHoles();
+
+    await back.click();
+    await expect(page).toHaveURL(/\/settings\/account$/);
+    await back.click();
+    await expect(page).toHaveURL(/\/agents$/);
+    await forward.click();
+    await expect(page).toHaveURL(/\/settings\/account$/);
+    await forward.click();
+    await expect(page).toHaveURL(/\/settings\/general$/);
+
+    // Folded, WindowNav lies over the content pane's top row, a Settings page's bar included.
+    await fold.click();
+    await expect(page.locator('[data-slot="sidebar"][data-state="collapsed"]')).toHaveCount(1);
+    await allHoles();
+    await back.click();
+    await expect(page).toHaveURL(/\/settings\/account$/);
+    await forward.click();
+    await expect(page).toHaveURL(/\/settings\/general$/);
+    await fold.click();
+    expect(path(page)).toBe("/settings/general");
+  });
+}
+
+/** The vertical centre of an element's box, against the viewport's height. */
+const inView = (page, selector) =>
+  page.evaluate((sel) => {
+    const r = document.querySelector(sel)?.getBoundingClientRect();
+    return r !== undefined && r.top >= 0 && r.bottom <= window.innerHeight;
+  }, selector);
+
+test("a link to a card under a card that loads late still lands on it", async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
-  await page.goto(`${BASE}/agents`);
-  const nav = page.locator('[data-slot="window-nav"]');
-  await expect(nav).toBeVisible();
-  const back = nav.getByRole("button", { name: "后退" });
-  const forward = nav.getByRole("button", { name: "前进" });
-  const fold = nav.getByRole("button").first();
-
-  const allHoles = async () => {
-    for (const line of await foldedRegions(page)) expect(line).toMatch(/: no-drag$/);
-  };
-  await allHoles();
-
-  await openSettings(page);
-  await openCategory(page, "general");
-  await allHoles();
-
-  await back.click();
-  await expect(page).toHaveURL(/\/settings\/account$/);
-  await back.click();
-  await expect(page).toHaveURL(/\/agents$/);
-  await forward.click();
-  await expect(page).toHaveURL(/\/settings\/account$/);
-  await forward.click();
-  await expect(page).toHaveURL(/\/settings\/general$/);
-
-  // Folded, WindowNav lies over the content pane's top row, a Settings page's bar included.
-  await fold.click();
-  await expect(page.locator('[data-slot="sidebar"][data-state="collapsed"]')).toHaveCount(1);
-  await allHoles();
-  await back.click();
-  await expect(page).toHaveURL(/\/settings\/account$/);
-  await forward.click();
-  await expect(page).toHaveURL(/\/settings\/general$/);
-  await fold.click();
-  expect(path(page)).toBe("/settings/general");
+  // The proxy probe's rows arrive after the page draws, above the limits card.
+  await page.goto(`${BASE}/settings/network#limits`);
+  await expect(page.locator('[data-settings-anchor="limits"]')).toBeVisible();
+  await page.waitForTimeout(2500);
+  expect(await inView(page, '[data-settings-anchor="limits"]')).toBe(true);
 });

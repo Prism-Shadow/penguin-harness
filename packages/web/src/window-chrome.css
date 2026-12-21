@@ -116,7 +116,8 @@
   position: fixed;
   top: var(--window-top-gap);
   inset-inline-start: var(--window-nav-start);
-  width: calc(var(--window-nav-width) - var(--window-nav-start));
+  /* The buttons alone: --window-nav-width also keeps the gap after the last one, which still drags. */
+  width: calc(var(--window-nav-width) - var(--window-nav-start) - var(--spacing) * 2);
   height: var(--pane-header-height);
   pointer-events: none;
   -webkit-app-region: no-drag;
