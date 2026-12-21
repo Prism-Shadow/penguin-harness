@@ -1387,7 +1387,6 @@
     font-size: var(--text-xs);
     line-height: 1.5;
     color: var(--muted-foreground);
-    text-wrap: pretty;
   }
 
   .pk-inset-group-label {
@@ -2060,22 +2059,26 @@
     @apply bg-background hover:bg-sidebar-accent hover:text-sidebar-accent-foreground shadow-[0_0_0_1px_var(--sidebar-border)] hover:shadow-[0_0_0_1px_var(--sidebar-accent)];
   }
 
-  /* The current item of a settings list: a soft grey fill, flat (the field edge's tone, opaque
-     in light, a white wash in dark, a step past the hover wash in both), its label and icon in the
-     sidebar's own ink. Rows at rest and under the pointer are as the default variant. */
+  /* The current item of a settings list: a soft grey fill, flat, its label and icon in the
+     sidebar's own ink. The fill is the hover wash laid twice (its fill and a full inset shadow of
+     it), so it is a step past hover and takes the pack's own wash, never a pack's coloured edge.
+     Rows at rest and under the pointer are as the default variant. */
   :is(.pk-sidebar-menu-button-variant-filled[data-active], .pk-sidebar-menu-indicator) {
-    background: var(--input);
+    @apply rounded-md;
+    background: var(--sidebar-accent);
+    box-shadow: inset 0 0 0 99px var(--sidebar-accent);
     color: var(--sidebar-foreground);
-    box-shadow: none;
   }
 
-  /* With `indicator` the pill is one fill that slides to the current row (lib/indicator.ts). */
+  /* With `indicator` the pill is one fill that slides to the current row (lib/indicator.ts), and
+     the current row draws none of its own. */
   .pk-sidebar-menu-indicator {
-    @apply motion-indicator rounded-md;
+    @apply motion-indicator;
   }
 
-  [data-indicator] > li > .pk-sidebar-menu-button-variant-filled {
-    background: transparent;
+  [data-indicator] > li > .pk-sidebar-menu-button-variant-filled[data-active] {
+    background: none;
+    box-shadow: none;
   }
 
   .pk-sidebar-menu-button-size-default {
