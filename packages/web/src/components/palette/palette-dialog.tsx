@@ -342,7 +342,7 @@ function PalettePanel({
         onPointerMove={() => {
           moved.current = true;
         }}
-        className="h-[min(26rem,calc(100dvh-16rem))] max-h-none! scroll-py-2 px-2 pb-2"
+        className="h-[min(26rem,calc(100dvh-16rem))] max-h-none! scroll-py-2 px-2 pb-2 data-empty:[&>[cmdk-list-sizer]]:h-full"
       >
         <CommandEmpty className="flex h-full items-center justify-center py-0!">
           <PaletteEmpty pending={pending} recent={recent} />
