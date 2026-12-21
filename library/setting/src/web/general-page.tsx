@@ -25,7 +25,14 @@ import {
   subscribeLauncherHidden,
   writeLauncherHidden,
 } from "@prismshadow/penguin-web/internal-hub";
-import { SettingsCard, SettingsSelectRow, SettingsSwitchRow, sentences } from "./settings-kit";
+import {
+  BuildingIcon,
+  CircleDotIcon,
+  LanguagesIcon,
+  ListTreeIcon,
+  WrenchIcon,
+} from "kubai-icons-react/line";
+import { SettingsCard, SettingsSelectRow, SettingsSwitchRow } from "./settings-kit";
 
 export function GeneralPage() {
   const { lang, locale, setLang } = useLocale();
@@ -43,10 +50,12 @@ export function GeneralPage() {
 
   return (
     <>
-      <SettingsCard>
+      <SettingsCard title={S.settingsPage.sections.interface}>
         <SettingsSelectRow<LangPref>
           anchor="language"
+          icon={LanguagesIcon}
           label={S.settings.language}
+          description={S.settingsPage.hints.language}
           value={lang}
           options={[
             { value: "zh", label: S.settings.langZh },
@@ -56,13 +65,12 @@ export function GeneralPage() {
           onChange={changeLang}
         />
       </SettingsCard>
-      <SettingsCard
-        label={S.settingsPage.chatCard}
-        footnote={sentences(S.settings.activityDisplayModeInfo, S.settings.toolAliasesInfo)}
-      >
+      <SettingsCard title={S.settingsPage.chatCard}>
         <SettingsSelectRow
           anchor="activity-display"
+          icon={ListTreeIcon}
           label={S.settings.activityDisplayMode}
+          description={S.settings.activityDisplayModeInfo}
           value={activityDisplayMode}
           options={[
             { value: "standard", label: S.settings.activityDisplayStandard },
@@ -73,24 +81,28 @@ export function GeneralPage() {
         />
         <SettingsSwitchRow
           anchor="tool-aliases"
+          icon={WrenchIcon}
           label={S.settings.toolAliases}
+          description={S.settings.toolAliasesInfo}
           checked={toolAliases}
           onChange={setToolAliases}
         />
-      </SettingsCard>
-      <SettingsCard footnote={S.settings.launcherInfo}>
         <SettingsSwitchRow
           anchor="launcher"
+          icon={CircleDotIcon}
           label={S.settings.launcher}
+          description={S.settings.launcherInfo}
           checked={launcherShown}
           onChange={(shown) => writeLauncherHidden(!shown)}
         />
       </SettingsCard>
       {serverEnabled && (
-        <SettingsCard footnote={S.settings.companyModePersonalInfo}>
+        <SettingsCard title={S.settings.companyModeTitle}>
           <SettingsSwitchRow
             anchor="company-mode"
+            icon={BuildingIcon}
             label={S.settings.companyModePersonal}
+            description={S.settings.companyModePersonalInfo}
             checked={personalEnabled}
             onChange={setPersonalEnabled}
           />

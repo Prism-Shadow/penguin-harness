@@ -4,10 +4,10 @@
  * curation opts into a screenshot cover (`art.coverShot`, one of its own screenshots) wears that
  * screenshot, its small rendition on a card and its full one on the detail. Otherwise — no
  * screenshot cover, or one that does not load — the generated cover: the neutral muted inset, a
- * faint motif, and the plugin's icon on a centred tile (the same sources the list and the detail
- * draw, plugin-market.ts `marketIcons`: its full-colour icon filling the tile when it has one, else
- * its icon; the puzzle piece for a plugin with none). One recipe wherever a plugin has no
- * screenshot cover, and one icon.
+ * faint motif, and the plugin's icon large in the middle (`PluginAppIcon`, the kit's `AppIcon`:
+ * ours wear upstream main's crafted drawing, another plugin its own icon from the sources the list
+ * and the detail draw, plugin-market.ts `marketIcons`, else the default app icon). One recipe
+ * wherever a plugin has no screenshot cover, and one icon.
  *
  * While a screenshot is on its way the box holds a flat field in the plugin's hue and the
  * picture fades in over it; the generated drawing is never shown first and then replaced. The box
@@ -17,41 +17,89 @@
  * The hues are content colour, as a plugin's own icon is: they tint the icon, and the flat field
  * that waits for a screenshot.
  */
-import { useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useState,
+  type ComponentProps,
+  type ComponentType,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { PuzzleIcon } from "lucide-react";
-import { cn, useColorMode } from "@prismshadow/penguin-kit";
+import { AppIcon, cn, useColorMode } from "@prismshadow/penguin-kit";
 import type { IconRef, PluginArt } from "@prismshadow/penguin-library-plugin/types";
-import { SkillTile, skillTileHue } from "@prismshadow/penguin-web/internal-hub";
+import { skillTileHue } from "@prismshadow/penguin-web/internal-hub";
+import { markHueOf } from "@prismshadow/penguin-web/internal";
 import type { PluginRow } from "./plugin-groups";
 import { marketIcons, rowPackage } from "./plugin-market";
 
+type Glyph = ComponentType<ComponentProps<"svg">>;
+
+const tintMarks = new Map<string, Glyph>();
+
+/** A monochrome SVG icon as a glyph in the text colour (white on its tile); one per URL. */
+function tintMark(icon: IconRef): Glyph {
+  let mark = tintMarks.get(icon.url);
+  if (mark === undefined) {
+    mark = ({ className, style }) => (
+      <span className={className} style={style}>
+        <PluginIconImage icon={icon} fallback={<PuzzleIcon className="size-full" />} />
+      </span>
+    );
+    tintMarks.set(icon.url, mark);
+  }
+  return mark;
+}
+
 /**
- * A plugin's icon on its tile (the Skills' tile, shared with the App Center): its full-colour
- * icon when it has one, else its icon, the puzzle piece without either.
+ * A plugin's icon (the kit's `AppIcon`, as the App Center draws apps): ours wear upstream main's
+ * crafted drawing by package name; another's wears one picture, its full-colour icon when it has
+ * one, else its raster icon; without a picture (or when it fails to load) its monochrome icon
+ * white on a tile its name picks, else the default app icon. A failed colour icon does not fall
+ * back to the raster one: a package ships one or the other.
  */
+function PluginAppIcon({
+  row,
+  art,
+  size,
+  style,
+}: {
+  row: PluginRow;
+  art: PluginArt | null;
+  size: number;
+  style?: CSSProperties;
+}) {
+  const { icon, colorIcon } = marketIcons(row, art);
+  const name = rowPackage(row) ?? row.name;
+  const image =
+    colorIcon !== undefined && !colorIcon.tint
+      ? colorIcon.url
+      : icon !== undefined && !icon.tint
+        ? icon.url
+        : undefined;
+  return (
+    <AppIcon
+      plugin={name}
+      size={size}
+      {...(image !== undefined && { image })}
+      {...(icon?.tint && { mark: tintMark(icon), hue: markHueOf(name) })}
+      {...(style !== undefined && { style })}
+    />
+  );
+}
+
+/** A plugin's icon in a row, a guide or an install flow: `PluginAppIcon` at `size`. */
 export function PluginTile({
   row,
   art = null,
   size = 36,
-  glyph = 20,
 }: {
   row: PluginRow;
   /** The curation's art for the row's package: the raster icon a remote row borrows. */
   art?: PluginArt | null;
   /** Box edge in px. */
   size?: number;
-  /** Icon edge in px. */
-  glyph?: number;
 }) {
-  return (
-    <SkillTile
-      {...marketIcons(row, art)}
-      name={rowPackage(row) ?? row.name}
-      fallback={PuzzleIcon}
-      size={size}
-      glyph={glyph}
-    />
-  );
+  return <PluginAppIcon row={row} art={art} size={size} />;
 }
 
 /** A screenshot cover: the full picture and its thumbnail when there is one. */
@@ -193,19 +241,9 @@ export function PluginIconImage({
 }
 
 /**
- * The generated cover's drawing: the motif, faint, and the plugin's icon on a centred tile (the
- * puzzle piece for a plugin without one, as its row's tile draws it). Nothing else: no second mark.
+ * The generated cover's drawing: the motif, faint, and the plugin's icon large in the middle.
  */
-function GeneratedArt({
-  seed,
-  icon,
-  colorIcon,
-}: {
-  seed: string;
-  icon?: IconRef | undefined;
-  colorIcon?: IconRef | undefined;
-}) {
-  const puzzle = <PuzzleIcon className="size-full" strokeWidth={1.7} />;
+function GeneratedArt({ row, art }: { row: PluginRow; art: PluginArt | null }) {
   return (
     <div aria-hidden className="absolute inset-0 grid place-items-center">
       <svg
@@ -215,27 +253,11 @@ function GeneratedArt({
         stroke="currentColor"
         strokeWidth={0.7}
       >
-        {MOTIF[motifOf(seed)]}
+        {MOTIF[motifOf(row.name)]}
       </svg>
-      <span
-        data-part="tile"
-        className="relative grid aspect-square w-[23cqw] place-items-center overflow-hidden rounded-[24%] bg-card ring-1 ring-foreground/10">
-        {colorIcon !== undefined ? (
-          // A full-colour icon fills the tile edge to edge; the tile rounds it.
-          <PluginIconImage
-            icon={colorIcon}
-            className="object-cover"
-            fallback={
-              <span className="block aspect-square w-[52%]">
-                <PluginIconImage icon={icon} fallback={puzzle} />
-              </span>
-            }
-          />
-        ) : (
-          <span className="block aspect-square w-[52%]">
-            <PluginIconImage icon={icon} fallback={puzzle} />
-          </span>
-        )}
+      {/* The plugin's icon, large: a quarter of the cover's width, whatever the cover's size. */}
+      <span data-part="tile" className="relative">
+        <PluginAppIcon row={row} art={art} size={64} style={{ width: "23cqw", height: "23cqw" }} />
       </span>
     </div>
   );
@@ -290,7 +312,7 @@ export function PluginCover({
       style={style}
       className={cn("@container relative block aspect-video w-full overflow-hidden", className)}
     >
-      {!pending && <GeneratedArt seed={row.name} {...icons} />}
+      {!pending && <GeneratedArt row={row} art={art} />}
       {pending && (
         <img
           key={url}

@@ -41,7 +41,9 @@ for (const locale of ["en", "zh"]) {
           category: e.group,
           version: e.version,
           label: capital(e.label),
-          tags: e.tags ?? [],
+          // A tag the label already holds adds nothing to a search (a label match finds the emoji
+          // anyway) and only weighs on the bundle: test/emoji-search-tags.test.ts.
+          tags: (e.tags ?? []).filter((t) => !e.label.toLowerCase().includes(t.toLowerCase())),
           ...(flags && e.subgroup === flags.order ? { countryFlag: true } : {}),
           ...(skins?.length ? { skins: Object.fromEntries(skins.map((s) => [tones[s.tone], s.emoji])) } : {}),
           ...(aliases?.length ? { aliases } : {}),

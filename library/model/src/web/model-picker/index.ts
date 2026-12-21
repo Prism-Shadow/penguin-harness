@@ -23,7 +23,9 @@ export {
 export type { StagedThinkingSwitch, ThinkingRow, ThinkingSwitchItem } from "./thinking-level";
 
 export {
+  ThinkingLevelChoices,
   ThinkingLevelSelect,
   thinkingLevelName,
+  thinkingLevelSuffix,
   thinkingOnOffNames,
 } from "./thinking-level-select";

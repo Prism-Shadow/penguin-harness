@@ -220,19 +220,25 @@ export async function pickFile(input: HTMLInputElement, file: File): Promise<voi
 }
 
 /** The button whose visible text or accessible name is `name`, anywhere in the document. */
+/** A button's names: its text, its `aria-label`, and the text its `aria-labelledby` points at. */
+function buttonNames(b: HTMLButtonElement): string[] {
+  const by = (b.getAttribute("aria-labelledby") ?? "")
+    .split(/\s+/)
+    .filter((id) => id !== "")
+    .map((id) => document.getElementById(id)?.textContent?.trim() ?? "")
+    .join(" ");
+  return [b.textContent?.trim() ?? "", b.getAttribute("aria-label") ?? "", by];
+}
+
 export function button(name: string): HTMLButtonElement {
-  const found = [...document.querySelectorAll("button")].find(
-    (b) => b.textContent?.trim() === name || b.getAttribute("aria-label") === name,
-  );
+  const found = [...document.querySelectorAll("button")].find((b) => buttonNames(b).includes(name));
   if (found === undefined) throw new Error(`no button named ${JSON.stringify(name)}`);
   return found;
 }
 
 /** Whether a button with that name is on screen. */
 export function hasButton(name: string): boolean {
-  return [...document.querySelectorAll("button")].some(
-    (b) => b.textContent?.trim() === name || b.getAttribute("aria-label") === name,
-  );
+  return [...document.querySelectorAll("button")].some((b) => buttonNames(b).includes(name));
 }
 
 /** The row of an open menu whose label (its own line, apart from any description) is `label`. */

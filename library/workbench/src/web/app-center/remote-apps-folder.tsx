@@ -14,7 +14,13 @@
  */
 import type { ReactNode } from "react";
 import {
+  AppIcon,
   Button,
+  DestinationCard,
+  DestinationCardIcon,
+  DestinationCardTitle,
+  DestinationGrid,
+  DestinationItem,
   Popover,
   PopoverContent,
   PopoverHeader,
@@ -25,7 +31,7 @@ import {
 import { ServerIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 
-import { folderPanelId, folderTriggerId, ICON_PX, TILE } from "./app-tile";
+import { folderPanelId, folderTriggerId, ICON_PX, PANEL_COLUMNS } from "./app-tile";
 import { PhraseText } from "./phrase-text";
 import { appKeyOf, type GridApp } from "./arrangement";
 import type { MachineApps } from "./use-app-center";
@@ -35,9 +41,6 @@ import type { MachineApps } from "./use-app-center";
  * hold (`[A-Za-z0-9_-]`), so it never names one of the viewer's folders.
  */
 export const REMOTE_FOLDER_ID = "~remote";
-
-/** Three tiles a row inside the folder, as an arranged folder holds them. */
-const MACHINE_GRID = "grid grid-cols-[repeat(3,minmax(0,--spacing(25)))] gap-1";
 
 /** One machine's section: its alias, then its apps or the one line that says why there are none. */
 function MachineSection({
@@ -78,21 +81,20 @@ function MachineSection({
         </p>
       )}
       {machine.state === "loading" ? (
-        <ul aria-label={S.appCenter.loading} className={MACHINE_GRID}>
+        <DestinationGrid aria-label={S.appCenter.loading} className={PANEL_COLUMNS}>
           {[0, 1, 2].map((i) => (
-            <li key={i} className="flex flex-col items-center gap-2 p-2">
-              <Skeleton className="size-12 rounded-xl" />
-              <Skeleton className="h-3 w-12" />
-            </li>
+            <DestinationItem key={i}>
+              <Skeleton className="aspect-3/2 rounded-3xl" />
+            </DestinationItem>
           ))}
-        </ul>
+        </DestinationGrid>
       ) : (
         machine.apps.length > 0 && (
-          <ul aria-label={machine.label} className={MACHINE_GRID}>
+          <DestinationGrid aria-label={machine.label} className={PANEL_COLUMNS}>
             {machine.apps.map((shortcut) =>
               tile({ type: "app", id: appKeyOf(shortcut), shortcut }),
             )}
-          </ul>
+          </DestinationGrid>
         )
       )}
     </section>
@@ -100,8 +102,8 @@ function MachineSection({
 }
 
 /**
- * The folder's tile and, open, its panel: a folder's square with the machines' glyph in it and its
- * name, opening a kit Popover with one section per machine.
+ * The folder's card and, open, its panel: its name over the Machines app's icon, opening a kit
+ * Popover with one section per machine.
  */
 export function RemoteAppsFolder({
   machines,
@@ -119,7 +121,7 @@ export function RemoteAppsFolder({
 }) {
   const name = S.appCenter.remoteFolder;
   return (
-    <li className="relative min-w-0" data-folder={REMOTE_FOLDER_ID}>
+    <DestinationItem data-folder={REMOTE_FOLDER_ID}>
       <Popover
         open={expanded}
         onOpenChange={(open, details) => {
@@ -137,24 +139,19 @@ export function RemoteAppsFolder({
       >
         <PopoverTrigger
           render={
-            // kit-native: a launcher tile is a plain button, as the kit's dock-start-page block draws it
-            <button
-              type="button"
+            <DestinationCard
               id={folderTriggerId(REMOTE_FOLDER_ID)}
               aria-label={S.appCenter.remoteFolderName(machines.length)}
-              className={TILE}
             />
           }
         >
-          <span
-            className="flex items-center justify-center rounded-[22%] border border-border text-muted-foreground"
-            style={{ width: ICON_PX, height: ICON_PX }}
-          >
-            <ServerIcon aria-hidden className="size-6" />
-          </span>
-          <span className="line-clamp-2 w-full text-sm leading-snug break-keep break-words">
+          <DestinationCardTitle>
             <PhraseText text={name} />
-          </span>
+          </DestinationCardTitle>
+          {/* The machines' own icon: the Machines app's drawing. */}
+          <DestinationCardIcon>
+            <AppIcon app="machines" size={ICON_PX} />
+          </DestinationCardIcon>
         </PopoverTrigger>
         <PopoverContent
           id={folderPanelId(REMOTE_FOLDER_ID)}
@@ -172,6 +169,6 @@ export function RemoteAppsFolder({
           </div>
         </PopoverContent>
       </Popover>
-    </li>
+    </DestinationItem>
   );
 }

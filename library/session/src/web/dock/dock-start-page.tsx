@@ -1,16 +1,62 @@
 /**
  * The dock's start page: the body of an open dock with no tabs, which a dock shows when it is
- * pulled open empty and when its last tab closes. It is the kit's "Start page of an empty Dock"
- * block: one launch tile per choice in the caller's order (the "+" menu's), a tall dock stacking
- * each icon over its name and the bottom band setting them side by side in rows. Each tile is the
- * kit's ghost `Button`, its icon on a card-coloured square.
+ * pulled open empty and when its last tab closes. One launch choice per entry in the caller's
+ * order (the "+" menu's). A tall dock lays them as the kit's destination cards (`DestinationGrid`,
+ * as the App Center does): the name at the top-left and the tool's full-colour icon at the
+ * bottom-left. The bottom band, a short strip, sets them side by side in rows of the kit's ghost
+ * `Button`, the same icon small before the name.
+ *
+ * The icon is the kit's `AppIcon` by the choice's key, a dock panel's kind, which is the tool's
+ * app id (main's naming: `terminal`, `workspace`, `builtin-browser`, `app-center`): a tool we
+ * ship wears its crafted drawing; one without a drawing (a plugin's panel) wears its own line
+ * glyph in white on a palette tile.
  *
  * The arrow keys, Home and End walk the tiles as they are laid out. Swapped into a dock already on
  * screen (its last tab just closed), the page fades in with the rest of the surface (dock-frame's
  * `swapKey`).
  */
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode, Ref } from "react";
-import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
+import {
+  useMemo,
+  useRef,
+  type ComponentProps,
+  type ComponentType,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
+import {
+  AppIcon,
+  Button,
+  DestinationCard,
+  DestinationCardIcon,
+  DestinationCardTitle,
+  DestinationGrid,
+  DestinationItem,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+} from "@prismshadow/penguin-kit";
+import { markHueOf, useImagesSettled } from "@prismshadow/penguin-web/internal";
+
+/** A choice's icon: its tool's drawing, else its line glyph white on a tile. */
+function ChoiceIcon({ choice, size }: { choice: DockStartChoice; size: number }) {
+  // One glyph component per choice (its icon is fresh JSX on every render, so it is read from a
+  // ref): a re-render redraws the mark but never remounts it.
+  const icon = useRef(choice.icon);
+  icon.current = choice.icon;
+  const mark = useMemo<ComponentType<ComponentProps<"svg">>>(
+    () => () => (
+      <span aria-hidden className="flex [&_svg]:size-full">
+        {icon.current}
+      </span>
+    ),
+    [],
+  );
+  return <AppIcon app={choice.key} mark={mark} hue={markHueOf(choice.key)} size={size} />;
+}
 
 export interface DockStartChoice {
   key: string;
@@ -67,6 +113,11 @@ export function DockStartPage({
   style?: CSSProperties;
   ref?: Ref<HTMLDivElement>;
 }) {
+  // The choices show once their icons have loaded (or after a short cap), so the cards and their
+  // pictures paint together; transparent meanwhile, never hidden, so the first card can take
+  // the focus the closed tab's × had.
+  const list = useRef<HTMLUListElement>(null);
+  const settled = useImagesSettled(list, true, 300);
   const onKeyDown = (event: ReactKeyboardEvent<HTMLUListElement>) => {
     const tiles = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-launch-key]")];
     const from = tiles.indexOf(document.activeElement as HTMLElement);
@@ -88,65 +139,71 @@ export function DockStartPage({
         leaving && "pointer-events-none absolute inset-x-0",
       )}
     >
-      <ul
-        aria-label={label}
-        onKeyDown={onKeyDown}
-        className={cn(
-          "m-auto grid w-full gap-1",
-          horizontal
-            ? "grid-cols-2 px-(--dock-gutter) py-3 sm:grid-cols-3"
-            : "max-w-80 grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] px-(--dock-gutter) py-6",
-        )}
-      >
-        {choices.map((choice) => {
-          const tile = (
-            <Button
-              variant="ghost"
-              data-launch-key={choice.key}
-              data-testid={`dock-pick-${choice.key}`}
-              onClick={choice.onLaunch}
-              className={cn(
-                "h-auto w-full font-normal whitespace-normal",
-                horizontal
-                  ? "justify-start gap-3 px-2 py-1.5 text-start"
-                  : "flex-col gap-2 px-1 py-2 text-center",
-              )}
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  "flex shrink-0 items-center justify-center border bg-card text-foreground",
-                  horizontal ? "size-8 rounded-lg [&_svg]:size-4" : "size-11 rounded-xl [&_svg]:size-5",
-                )}
-              >
-                {choice.icon}
-              </span>
-              <span
-                className={cn(
-                  "text-sm",
-                  horizontal
-                    ? "min-w-0 flex-1 truncate"
-                    : "line-clamp-2 w-full leading-snug wrap-break-word",
-                )}
-              >
-                {choice.name}
-              </span>
-            </Button>
-          );
-          return (
+      {horizontal ? (
+        <ul
+          ref={list}
+          aria-label={label}
+          onKeyDown={onKeyDown}
+          className={cn(
+            "m-auto grid w-full grid-cols-2 gap-1 px-(--dock-gutter) py-3 sm:grid-cols-3",
+            !settled && "opacity-0",
+          )}
+        >
+          {choices.map((choice) => (
             <li key={choice.key} className="min-w-0">
-              {choice.hint !== undefined ? (
-                <Tooltip>
-                  <TooltipTrigger render={tile} />
-                  <TooltipContent>{choice.hint}</TooltipContent>
-                </Tooltip>
-              ) : (
-                tile
+              {withHint(
+                choice,
+                <Button
+                  variant="ghost"
+                  data-launch-key={choice.key}
+                  data-testid={`dock-pick-${choice.key}`}
+                  onClick={choice.onLaunch}
+                  className="h-auto w-full justify-start gap-3 px-2 py-1.5 text-start font-normal whitespace-normal"
+                >
+                  <ChoiceIcon choice={choice} size={24} />
+                  <span className="min-w-0 flex-1 truncate text-sm">{choice.name}</span>
+                </Button>,
               )}
             </li>
-          );
-        })}
-      </ul>
+          ))}
+        </ul>
+      ) : (
+        <DestinationGrid
+          ref={list}
+          aria-label={label}
+          onKeyDown={onKeyDown}
+          className={cn("m-auto w-full px-(--dock-gutter) py-6", !settled && "opacity-0")}
+        >
+          {choices.map((choice) => (
+            <DestinationItem key={choice.key}>
+              {withHint(
+                choice,
+                <DestinationCard
+                  data-launch-key={choice.key}
+                  data-testid={`dock-pick-${choice.key}`}
+                  onClick={choice.onLaunch}
+                >
+                  <DestinationCardTitle>{choice.name}</DestinationCardTitle>
+                  <DestinationCardIcon>
+                    <ChoiceIcon choice={choice} size={40} />
+                  </DestinationCardIcon>
+                </DestinationCard>,
+              )}
+            </DestinationItem>
+          ))}
+        </DestinationGrid>
+      )}
     </div>
+  );
+}
+
+/** The choice's control, under the hint that names its shortcut when it has one. */
+function withHint(choice: DockStartChoice, control: ReactElement) {
+  if (choice.hint === undefined) return control;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={control as ReactElement} />
+      <TooltipContent>{choice.hint}</TooltipContent>
+    </Tooltip>
   );
 }

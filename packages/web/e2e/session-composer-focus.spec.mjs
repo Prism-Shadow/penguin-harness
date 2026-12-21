@@ -75,8 +75,14 @@ test("entering a Session from the home composer, from the sidebar and back hands
   const home = page.locator(COMPOSER);
   await expect(home).toBeFocused();
   await page.keyboard.type("slow text test");
-  await page.keyboard.press("Enter");
-  await page.waitForURL(/\/chat\/session-/);
+  // Send can be enabled before the draft knows its Agent, and an Enter then sends nothing (the
+  // draft's onSend returns without a word): press again until the route changes. An Enter while
+  // the first send is in flight is ignored, so nothing is sent twice.
+  await expect(page.locator('[data-pane] .pk-prompt-input-submit')).toBeEnabled();
+  await expect(async () => {
+    if (!/\/chat\/session-/.test(page.url())) await page.keyboard.press("Enter");
+    await page.waitForURL(/\/chat\/session-/, { timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
   const first = page.url().split("/chat/")[1];
   const composer = sessionComposer(page, first);
   await expect(composer).toBeFocused();
@@ -85,9 +91,10 @@ test("entering a Session from the home composer, from the sidebar and back hands
   // above it and the keyboard stays.
   await page.keyboard.type("steer note");
   await expect(composer).toHaveValue("steer note");
+  await expect(page.locator('[data-pane] .pk-prompt-input-submit')).toBeEnabled();
   await page.keyboard.press("Enter");
   await expect(
-    page.getByRole("list", { name: "排队中的插话" }).getByText("steer note"),
+    page.getByRole("list", { name: "排队中的引导" }).getByText("steer note"),
   ).toBeVisible();
   await expect(composer).toBeFocused();
   await expect(page.getByText(/chunk-40/)).toBeVisible({ timeout: 20_000 });

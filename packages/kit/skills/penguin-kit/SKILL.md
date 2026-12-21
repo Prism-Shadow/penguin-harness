@@ -269,6 +269,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Tree** ([tree](references/data-display.md#tree)): A hierarchy people expand and walk with the keyboard, such as a file tree.
 - **File Icon** ([file-icon](references/data-display.md#file-icon)): The icon of a file or folder, picked from its name.
 - **Icon** ([icon](references/data-display.md#icon)): Draws an icon by component, by name or from an image.
+- **App Icon** ([app-icon](references/data-display.md#app-icon)): An app’s or a plugin’s full-colour icon, the same in every theme.
 - **Timeline** ([timeline](references/data-display.md#timeline)): Events in order on a rail, and spans of time laid out in lanes.
 - **Entity Card** ([entity-card](references/data-display.md#entity-card)): A card for one plugin, model or agent in a grid.
 - **Image** ([image](references/data-display.md#image)): An image with a loading placeholder, a failed state and a lightbox.
@@ -325,6 +326,7 @@ Reference: [references/navigation.md](references/navigation.md)
 - **Stepper** ([stepper](references/navigation.md#stepper)): The steps of a process and where it stands.
 - **Toc** ([toc](references/navigation.md#toc)): A page’s table of contents that follows the section being read.
 - **Sortable List** ([sortable-list](references/navigation.md#sortable-list)): A list people put in order by dragging, or from the keyboard.
+- **Destination Grid** ([destination-grid](references/navigation.md#destination-grid)): Large cards for the places a person goes to, an app library’s grid.
 
 ### Content
 
@@ -379,8 +381,8 @@ Reference: [references/app-shell.md](references/app-shell.md)
 - **Title Bar** ([title-bar](references/app-shell.md#title-bar)): A desktop window’s own title bar, which drags the window and holds the app’s controls.
 - **Page Header** ([page-header](references/app-shell.md#page-header)): A page’s title, description and actions.
 - **Section** ([section](references/app-shell.md#section)): A titled part of a page, with a rule under its title instead of a box around it.
-- **Inset Group** ([inset-group](references/app-shell.md#inset-group)): A settings list in one rounded card, its rows divided by inset hairlines.
-- **Settings Hero** ([settings-hero](references/app-shell.md#settings-hero)): The centred card at the top of a settings page, with a large icon and the page title.
+- **Inset Group** ([inset-group](references/app-shell.md#inset-group)): A settings section, its heading over one rounded card of rows divided by inset hairlines.
+- **Settings Hero** ([settings-hero](references/app-shell.md#settings-hero)): The top of a settings page, its large icon beside the page title.
 - **Dock** ([dock](references/app-shell.md#dock)): A panel at the bottom or end of the page, with closable tabs and a size people drag.
 - **Tab Bar** ([tab-bar](references/app-shell.md#tab-bar)): The phone’s bottom tab bar: three to five destinations, each an icon over a short label.
 - **Floating Panel** ([floating-panel](references/app-shell.md#floating-panel)): A panel in a corner of the window that leaves the page usable.

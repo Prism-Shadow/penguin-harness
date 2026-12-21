@@ -617,12 +617,11 @@ export function DockPanel({
     if (tab) closeTab(tab);
   };
 
-  // An open dock with no tabs shows its start page: the "+" menu's choices as launch tiles, in
-  // its order (the terminal only with a Session to own its shells, the built-in browser only
-  // where it can be shown: the desktop app's own window). Every tile is the "+" row's glyph on
-  // the neutral tile, Session tools included: the start page is the dock's own chrome, drawn in
-  // one ink, while the App Center keeps each app's own mark. A tile whose panel names a command
-  // says that command's keys in its hint.
+  // An open dock with no tabs shows its start page: the "+" menu's choices as destination cards,
+  // in its order (the terminal only with a Session to own its shells, the built-in browser only
+  // where it can be shown: the desktop app's own window). Each wears its tool's full-colour icon,
+  // as the App Center draws it (dock-start-page.tsx). A card whose panel names a command says
+  // that command's keys in its hint.
   const startChoices: DockStartChoice[] = actions.map((action) => ({
     key: action.key,
     name: action.name,

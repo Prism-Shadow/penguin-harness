@@ -26,6 +26,7 @@ import {
   SettingsSelectRow,
   sentences,
 } from "./settings-kit";
+import { BlendIcon, CrosshairIcon, ExpandIcon, ImageIcon } from "kubai-icons-react/line";
 
 export function BackgroundControls() {
   const { image, settings, setImage, setSettings } = useBackground();
@@ -73,8 +74,14 @@ export function BackgroundControls() {
       // The kit refuses a wrong type or an oversized file before it is read; same words.
       onFileReject={() => setError(words.fileError)}
     >
-      <SettingsCard footnote={sentences(words.info, words.formats)}>
-        <SettingsRow anchor="background" label={words.title} error={error ?? undefined}>
+      <SettingsCard title={words.title}>
+        <SettingsRow
+          anchor="background"
+          icon={ImageIcon}
+          label={words.title}
+          description={sentences(words.info, words.formats)}
+          error={error ?? undefined}
+        >
           {image !== null && (
             <Button
               size="sm"
@@ -102,7 +109,11 @@ export function BackgroundControls() {
           </SettingsBlock>
         )}
         {image !== null && (
-          <SettingsRow label={words.transparency} labelId="background-transparency">
+          <SettingsRow
+            icon={BlendIcon}
+            label={words.transparency}
+            labelId="background-transparency"
+          >
             <div className="flex w-56 max-w-full min-w-0 items-center gap-3">
               <Slider
                 className="min-w-0 flex-1"
@@ -128,6 +139,7 @@ export function BackgroundControls() {
         )}
         {image !== null && (
           <SettingsSelectRow
+            icon={ExpandIcon}
             label={words.mode}
             value={settings.mode}
             disabled={busy}
@@ -137,6 +149,7 @@ export function BackgroundControls() {
         )}
         {image !== null && (
           <SettingsSelectRow
+            icon={CrosshairIcon}
             label={words.position}
             value={settings.position}
             disabled={busy}

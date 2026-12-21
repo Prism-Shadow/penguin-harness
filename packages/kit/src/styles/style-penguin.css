@@ -241,21 +241,145 @@
     @apply bg-muted text-muted-foreground h-8 min-w-8 px-1.5 rounded-full text-sm group-data-[has-lg]/avatar-group:h-10 group-data-[has-lg]/avatar-group:min-w-10 group-data-[has-sm]/avatar-group:h-6 group-data-[has-sm]/avatar-group:min-w-6 group-data-[has-sm]/avatar-group:px-1 group-data-[has-sm]/avatar-group:text-xs [&>svg]:size-4 group-data-[has-lg]/avatar-group:[&>svg]:size-5 group-data-[has-sm]/avatar-group:[&>svg]:size-3;
   }
 
-  /* Entity Icon (entity-icon.tsx): the default icon of an app, a provider or a site. */
-  .pk-entity-icon {
-    @apply size-8 rounded-[22%] bg-muted text-foreground;
+  /* App Icon (app-icon.tsx): the drawing's own colours and a fixed 22% corner, an identity like an
+     avatar's; the theme gives the shadow. Under 28px (`data-form="flat"`) and as a disc the shadow
+     tightens to the edge alone, as main's small tile does. */
+  .pk-app-icon {
+    position: relative;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: 22%;
+    color: white;
+    box-shadow: 0 0 0 1px var(--edge-soft), var(--shadow-2);
   }
 
-  .pk-entity-icon[data-tinted] {
-    @apply bg-[oklch(from_var(--primary)_0.95_0.04_var(--pk-entity-hue))] text-[oklch(from_var(--primary)_0.5_0.14_var(--pk-entity-hue))] dark:bg-[oklch(from_var(--primary)_0.3_0.05_var(--pk-entity-hue))] dark:text-[oklch(from_var(--primary)_0.82_0.11_var(--pk-entity-hue))];
+  .pk-app-icon:not([data-form=""]) {
+    box-shadow: 0 0 0 1px var(--edge-soft);
   }
 
-  /* 55% of the tile, snapped to 2px so the glyph centres on whole pixels; never under 10px. */
-  .pk-entity-icon-glyph {
-    width: max(55%, 0.625rem);
-    height: max(55%, 0.625rem);
-    width: max(round(55%, 2px), 0.625rem);
-    height: max(round(55%, 2px), 0.625rem);
+  .pk-app-icon[data-form=disc] {
+    border-radius: 50%;
+  }
+
+  /* The picture never takes a press or a drag: a drag starts from what holds the icon. */
+  .pk-app-icon > img {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  /* A third party's mark, white over its tile. */
+  .pk-app-icon > :not(img) {
+    position: relative;
+    width: 58%;
+    height: 58%;
+  }
+
+  /* MARK: Destination Grid (destination-grid.tsx): two columns at least, more from 10rem each. */
+  .pk-destination-grid {
+    display: grid;
+    gap: --spacing(3);
+    grid-template-columns: repeat(auto-fill, minmax(min(10rem, 50% - --spacing(1.5)), 1fr));
+  }
+
+  /* A grid of one cell, so its card stretches to the row's height (the tallest card's). */
+  .pk-destination-item {
+    position: relative;
+    display: grid;
+    min-width: 0;
+  }
+
+  .pk-destination-item[data-lifted] {
+    opacity: 0.4;
+  }
+
+  /* A drag's landing line, in the middle of the gap beside the item. */
+  .pk-destination-item:is([data-drop=before], [data-drop=after])::before {
+    content: "";
+    position: absolute;
+    inset-block: --spacing(4);
+    inset-inline-start: --spacing(-1.75);
+    width: 2px;
+    background: var(--primary);
+  }
+
+  .pk-destination-item[data-drop=after]::before {
+    inset-inline: auto --spacing(-1.75);
+  }
+
+  /* A soft raised fill and no edge (muted, a step toward the ink so it reads on a pack whose muted
+     is close to its canvas); hover and press lay the accent washes over it. The card stretches to
+     its row (its item is a one-cell grid) and keeps two lines for its name, so every icon in a
+     grid sits on one line; 3:2 is its least height, and a narrow card grows to its content. */
+  .pk-destination-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: --spacing(3);
+    width: 100%;
+    min-width: 0;
+    align-self: stretch;
+    aspect-ratio: 3 / 2;
+    padding: --spacing(4);
+    border-radius: var(--radius-3xl);
+    background: color-mix(in oklab, var(--muted), var(--foreground) 3%);
+    text-align: start;
+    outline: none;
+    transition: background-color var(--duration-state) var(--ease-out), scale var(--duration-press) var(--ease-out);
+  }
+
+  .pk-destination-card:hover {
+    background-image: linear-gradient(var(--accent), var(--accent));
+  }
+
+  .pk-destination-card:active:not(:focus-visible) {
+    background-image: linear-gradient(var(--accent-pressed), var(--accent-pressed));
+    scale: 0.98;
+  }
+
+  .pk-destination-card:focus-visible {
+    box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--ring);
+  }
+
+  [data-drop=into] > .pk-destination-card {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  .pk-destination-card-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    min-height: 2lh;
+    font-size: var(--text-base);
+    line-height: var(--leading-snug);
+    font-weight: var(--font-weight-medium);
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  /* Room for the corner's mark beside the name's first line. */
+  .pk-destination-card:has(> .pk-destination-card-badge:not(:empty)) .pk-destination-card-title {
+    padding-inline-end: --spacing(5);
+  }
+
+  .pk-destination-card-icon {
+    position: relative;
+    display: flex;
+    margin-top: auto;
+  }
+
+  .pk-destination-card-badge {
+    position: absolute;
+    inset-inline-end: --spacing(3);
+    top: --spacing(3);
+    display: flex;
   }
 
   /* MARK: Badge */
@@ -353,7 +477,7 @@
      DatePicker or Combobox trigger in a form) restates it for both modes: the same 1px destructive
      edge as an invalid Input. */
   .pk-button-variant-outline {
-    @apply border-input bg-background hover:bg-accent hover:text-foreground dark:bg-input-fill/30 dark:border-input dark:hover:bg-input-fill/50 aria-expanded:bg-muted aria-expanded:text-foreground aria-invalid:border-destructive dark:aria-invalid:border-destructive;
+    @apply border-input bg-background hover:bg-accent hover:text-foreground dark:bg-input-fill/30 dark:border-input dark:hover:bg-input-fill/50 aria-expanded:bg-muted aria-expanded:text-foreground dark:aria-invalid:border-destructive;
   }
 
   /* variant="field": a button that opens a picker in a form (a custom picker, a workspace field)
@@ -362,7 +486,7 @@
      field's type (16px under md, 14px from md, regular weight), start-aligned with pl-2.5 pr-2.
      A trailing icon (the `ChevronDownIcon`) sits at the far end in the muted ink. */
   .pk-button-variant-field {
-    @apply border-input bg-transparent text-foreground font-normal text-left pr-2 pl-2.5 text-base/5 md:text-sm dark:bg-input-fill/30 dark:hover:bg-input-fill/50 aria-invalid:border-destructive dark:aria-invalid:border-destructive [&>svg:last-child]:ms-auto [&>svg:last-child]:text-muted-foreground;
+    @apply border-input bg-transparent text-foreground font-normal text-left pr-2 pl-2.5 text-base/5 md:text-sm dark:bg-input-fill/30 dark:hover:bg-input-fill/50 [&>svg:last-child]:ms-auto [&>svg:last-child]:text-muted-foreground;
   }
 
   .pk-button-variant-secondary {
@@ -791,11 +915,16 @@
   }
 
   /* MARK: Context Menu */
+  /* The surface every menu shares: context, dropdown and menubar menus and their submenus. */
+  .pk-context-menu-content, .pk-context-menu-sub-content, .pk-dropdown-menu-content, .pk-dropdown-menu-sub-content, .pk-menubar-content, .pk-menubar-sub-content {
+    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground rounded-lg p-1 [--scroll-hint-pad:--spacing(1)] motion-popup;
+  }
+
   /* A right-click reaches Base UI as a click with no pointer detail, so it marks the menu
      data-instant="click" as if it came from the keyboard. The menu still grows from the pointer:
      only Escape (data-instant="dismiss") closes it at once. */
   .pk-context-menu-content {
-    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-44 rounded-lg p-1 [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply min-w-44;
     &[data-instant="click"] {
       transition-property: opacity, scale;
       @media (prefers-reduced-motion: reduce) {
@@ -835,7 +964,7 @@
   }
 
   .pk-context-menu-sub-content {
-    @apply bg-popover text-popover-foreground min-w-32 rounded-lg p-1 ring-1 ring-foreground/10 shadow-16 [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply min-w-32;
   }
 
   /* MARK: Dialog */
@@ -1068,8 +1197,6 @@
 
   /* MARK: Dropdown Menu */
   .pk-dropdown-menu-content {
-    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground rounded-lg p-1 shadow-16 [--scroll-hint-pad:--spacing(1)] motion-popup;
-
     /* At least 11rem, and never narrower than its trigger. */
     min-width: max(var(--anchor-width, 0px), calc(var(--spacing) * 44));
   }
@@ -1109,7 +1236,7 @@
   }
 
   .pk-dropdown-menu-sub-content {
-    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply min-w-[96px];
   }
 
   /* MARK: Empty */
@@ -1417,13 +1544,14 @@
   }
 
   /* MARK: Inset Group */
-  /* A settings list (macOS System Settings): a caption, one flat card of rows, a footnote. The
-     card is a flat card (DESIGN.md §Elevation): the card fill and its ring, no shadow. */
+  /* A settings section: a heading and its line, one flat card of rows (an icon tile, the name and
+     what it means under it, the control at the end), a footnote for the card as a whole. The card
+     is a flat card (DESIGN.md §Elevation): the card fill and its ring, no shadow. */
   .pk-inset-group {
-    @apply flex min-w-0 flex-col gap-1.5;
+    @apply flex min-w-0 flex-col gap-2;
   }
 
-  :is(.pk-inset-group-label, .pk-inset-group-footnote) {
+  :is(.pk-inset-group-label, .pk-inset-group-description, .pk-inset-group-footnote) {
     padding-inline: calc(var(--spacing) * 4);
     font-size: var(--text-xs);
     line-height: 1.5;
@@ -1432,11 +1560,13 @@
   }
 
   .pk-inset-group-label {
-    font-weight: var(--font-weight-medium);
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-semibold);
+    color: var(--foreground);
   }
 
-  /* The card and the hero: a flat card (the card fill and the 1px ring of foreground at 10%). */
-  :is(.pk-inset-group-content, .pk-settings-hero) {
+  .pk-inset-group-content {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -1460,26 +1590,54 @@
     background: var(--border);
   }
 
-
-  /* Reset and Save at the card's end edge, drawn only while the form has unsaved edits. */
+  /* Reset and Save at the card's end edge, drawn only while the form has unsaved edits (closed,
+     the footer is `hidden`). */
   .pk-inset-group-footer {
     @apply flex flex-wrap items-center justify-end gap-2 px-4 py-2.5;
   }
 
-  .pk-inset-group-footer:not([data-open]) {
+  /* Closed, it stays hidden without a reset stylesheet's [hidden] rule too. */
+  .pk-inset-group-footer[hidden] {
     display: none;
   }
 
-  /* Rows are Items, flush with the card: no edge or radius of their own, a 44px floor, the
-     content at the start and ItemActions at the end. A link row keeps the hover wash; its focus
-     ring is drawn inset, where the card's clip cannot cut it. */
+  /* Rows are Items, flush with the card: no edge or radius of their own, a 44px floor. A link
+     row keeps the hover wash; its focus ring is drawn inset, where the card's clip cannot cut it.
+     The icon sits in a soft tile centred on the name and its line, and the line is never cut. */
   .pk-inset-group-content > * > .pk-item, .pk-inset-group-content > .pk-item {
-    @apply min-h-11 rounded-none border-0 px-4 py-2 focus-visible:ring-inset focus-visible:ring-offset-0;
+    @apply min-h-11 gap-3 rounded-none border-0 px-4 py-3 focus-visible:ring-inset focus-visible:ring-offset-0;
   }
 
+  .pk-inset-group-content .pk-item-media-variant-icon {
+    @apply size-8 rounded-md bg-muted text-muted-foreground;
+    align-self: center;
+    translate: none;
+  }
+
+  .pk-inset-group-content .pk-item-description {
+    -webkit-line-clamp: unset !important;
+    font-size: var(--text-xs);
+  }
 
   .pk-inset-group-content .pk-item-actions {
     @apply max-w-full flex-wrap justify-end;
+  }
+
+  /* A narrow card (a phone, a squeezed pane) puts a row's control on its own line under the text,
+     at the text's start, so a wide control never squeezes the name and its line to a glyph a line,
+     and never runs past the card (the tile's room is taken off its width). A lone switch is not
+     moved: it wraps under the text only when the text needs the whole line. */
+  @container (width < 28rem) {
+    .pk-inset-group-content .pk-item-actions:not(:has(> .pk-switch:only-child)) {
+      flex-basis: 100%;
+      justify-content: flex-start;
+
+    }
+
+    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:not(:has(> .pk-switch:only-child)) {
+      margin-inline-start: calc(var(--spacing) * 11);
+      max-width: calc(100% - var(--spacing) * 11);
+    }
   }
 
   /* MARK: Kbd */
@@ -1514,7 +1672,7 @@
   }
 
   .pk-menubar-content {
-    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-44 rounded-lg p-1 [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply min-w-44;
   }
 
 
@@ -1555,7 +1713,7 @@
   }
 
   .pk-menubar-sub-content {
-    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply min-w-32;
   }
 
   /* MARK: Navigation Menu */
@@ -2088,35 +2246,39 @@
   }
 
   .pk-sidebar-menu-button-variant-default {
-    @apply hover:not-data-active:bg-sidebar-foreground/4 hover:text-sidebar-accent-foreground;
+    @apply hover:not-data-active:bg-sidebar-foreground/4;
   }
 
   .pk-sidebar-menu-button-variant-outline {
     @apply bg-background hover:bg-sidebar-accent hover:text-sidebar-accent-foreground shadow-[0_0_0_1px_var(--sidebar-border)] hover:shadow-[0_0_0_1px_var(--sidebar-accent)];
   }
 
-  /* The filled pill of a settings list (macOS System Settings): the current item is a solid
-     `primary` fill with its foreground, flat, and its icon takes the foreground too. Rows at rest
-     and under the pointer are as the default variant. */
-  .pk-sidebar-menu-button-variant-filled[data-active] {
-    background: var(--primary);
-    color: var(--primary-foreground);
+  /* The current item of a settings list: a soft grey fill, flat, its label and icon in the
+     sidebar's own ink. The fill is the sidebar's ink at 8% (the reference's soft highlight: about
+     224 on a 241 field in light), a step past the hover wash, in the pack's own ink, never a
+     pack's coloured edge. Rows at rest and under the pointer are as the default variant. */
+  :is(.pk-sidebar-menu-button-variant-filled[data-active], .pk-sidebar-menu-indicator) {
+    @apply rounded-md;
+    background: color-mix(in oklab, var(--sidebar-foreground) 8%, transparent);
     box-shadow: none;
-    font-weight: 500;
+    color: var(--sidebar-foreground);
   }
 
-  /* With `indicator` the pill is one fill that slides to the current row (lib/indicator.ts):
-     the filled `primary` pill, or with `indicator="soft"` the soft fill. */
+  /* With `indicator` the pill is one fill that slides to the current row (lib/indicator.ts): the
+     settings list's soft fill above, or with `indicator="soft"` the app sidebar's deeper soft fill. */
   .pk-sidebar-menu-indicator {
-    @apply motion-indicator rounded-md bg-primary data-soft:bg-sidebar-foreground/14;
+    @apply motion-indicator data-soft:bg-sidebar-foreground/14;
   }
 
-  [data-indicator] > li > [data-active] {
+  /* Under an indicator the current row draws no fill of its own; under the pointer a settings row
+     lays the hover wash over the pill, so hover still shows. */
+  [data-indicator] > li > [data-active]:not(.pk-sidebar-menu-button-variant-filled),
+  [data-indicator] > li > .pk-sidebar-menu-button-variant-filled[data-active]:not(:hover) {
     background: transparent;
   }
 
   .pk-sidebar-menu-button-size-default {
-    @apply h-8 text-sm;
+    @apply h-8;
   }
 
   .pk-sidebar-menu-button-size-sm {
@@ -2126,15 +2288,15 @@
   /* A dense list of rows at the body size: the app sidebar's nav and conversations, 6.5 units
      tall, 7 apart in a `compact` menu (28px at the stock unit, 31px under modern). */
   .pk-sidebar-menu-button-size-compact {
-    @apply h-6.5 text-sm;
+    @apply h-6.5;
   }
 
   .pk-sidebar-menu-button-size-lg {
-    @apply h-12 text-sm sidebar-icon:p-0!;
+    @apply h-12 sidebar-icon:p-0!;
   }
 
   .pk-sidebar-menu-action {
-    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 focus-visible:ring-2 [&>svg]:size-4;
+    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 focus-visible:ring-2 [&>svg]:size-4;
   }
 
   /* As wide as its count, never cut. SidebarMenuBadge writes its width to the menu item as
@@ -3647,9 +3809,8 @@
     @apply border-transparent bg-transparent shadow-none font-medium text-muted-foreground dark:bg-transparent hover:bg-muted hover:text-foreground dark:hover:bg-muted aria-expanded:bg-muted aria-expanded:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground;
   }
 
-  /* variant="raised": a filled card on the page or on a tray (DESIGN.md §Elevation, the composer
-     card): the card fill, Fluent shadow-4 and the soft edge at rest, shadow-8 while the text has
-     focus (the focus ring then takes the edge's place), none while disabled. It is a field, not a
+  /* variant="raised": a filled card lifted off the page, the floating composer's card: the card
+     fill, Fluent shadow-4 and the soft edge at rest, shadow-8 while the text has focus (the focus ring then takes the edge's place), none while disabled. It is a field, not a
      button, so hovering changes nothing; the lift is instant, as Fluent's Card. The 1px transparent border stays for the drag state. */
   .pk-prompt-input[data-variant="raised"] > .pk-prompt-input-group {
     @apply bg-card shadow-4 ring-1 ring-edge-soft has-[textarea:focus-visible]:shadow-8 data-[control-disabled]:shadow-none;
@@ -3661,24 +3822,140 @@
     @apply border-transparent bg-transparent font-normal hover:bg-accent aria-expanded:bg-accent data-popup-open:bg-accent;
   }
 
-  /* The tray: the recessed plane (Fluent Background3) under the card, with the soft edge and no
-     shadow. Its radius is the card's plus the inset between them, so the two corners are
-     concentric (DESIGN.md §Shape). The card sits 1 unit in; the bar's pickers keep the card's
-     text inset. */
-  .pk-prompt-input-tray {
-    @apply bg-surface ring-1 ring-edge-soft rounded-[calc(var(--radius-2xl)+var(--spacing))] p-1;
+  /* MARK: Prompt Input Stack
+     The floating composer (PromptInputStack): a line over the raised card (PromptInputPills) of
+     where the message goes, its facts quiet text and what can be pressed floating capsules, with
+     no plane under them. The card's corner is half the collapsed bar (11 units and its 1px edges),
+     so the bar is a stadium and the card that grows out of it keeps the same corners, concentric
+     with the 32px toolbar pills 1.5 units in. A pack with a smaller radius scales it down, a
+     square pack squares it. Written as plain declarations: Tailwind's ring, shadow and variant
+     stacks would cost the kit's CSS budget several times over. */
+  .pk-prompt-input-stack .pk-prompt-input-group {
+    border-radius: min(calc(var(--spacing) * 5.5 + 1px), calc(var(--radius) * 2.3));
+    justify-content: end !important;
   }
 
-  /* The bar's own type is the pickers', so read-only text in it (where a chat runs, once it
-     started) reads as they do. */
-  .pk-prompt-input-tray-bar {
-    @apply min-h-9 gap-0.5 px-1 py-0.5 -my-px text-[0.8125rem] text-muted-foreground;
+  /* While the card's height runs, its parts keep their own heights and the overflow is cut at
+     the top (the text body inside PromptInputBody's `display: contents` too). */
+  .pk-prompt-input-stack :is(.pk-prompt-input-group, .pk-prompt-input-body) > * {
+    flex: none !important;
   }
 
-  /* A picker in the tray reads as text with a chevron: 28px, regular weight, muted until hovered,
-     open or pressed (the accent wash). A separator glyph between two pickers is muted too. */
-  .pk-prompt-input-tray-bar :is(.pk-button, .pk-toggle) {
-    @apply h-7 min-h-7 shrink-0 border-transparent bg-transparent px-2 text-[0.8125rem] font-normal text-muted-foreground shadow-none hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground [&_svg:not([class*='size-'])]:size-3.5;
+  .pk-prompt-input-stack .pk-prompt-input-footer {
+    padding: var(--spacing) calc(var(--spacing) * 1.5) calc(var(--spacing) * 1.5);
+  }
+
+  /* The row and the gap under it (the frame's `pb-1`) fold together, so the card never jumps.
+     The row scrolls sideways, which clips both axes: it is padded by a capsule's shadow and focus
+     ring (`p-1`, 1 unit) and pulled back by as much at the sides (`-mx-1`), so nothing is cut and
+     the row lines up with the card's edge; a capsule scrolled to keeps that unit too. */
+  .pk-prompt-input-pills {
+    scroll-padding-inline: var(--spacing);
+
+    /* A plain span is a read-only fact (where a conversation runs, fixed once it started): muted
+       text with its mark, no surface, so it never reads as something to press. What the row lets
+       you press floats as a capsule: the card fill, Fluent shadow-2 (a pill's level), the 1px edge
+       every elevated surface keeps (outside the keyboard focus ring) and the transparent border
+       for forced colours; 32px, the conversation chips' 0 12px. Hovered or open it takes the
+       opaque muted fill, so the capsule stays solid on the page. The gauge closes the row. */
+    & > :is(span, button) {
+      display: inline-flex;
+      flex-shrink: 0;
+      align-items: center;
+      gap: calc(var(--spacing) * 1.5);
+      height: calc(var(--spacing) * 8);
+      padding-inline: var(--spacing);
+      font-size: var(--text-sm);
+      font-weight: 400;
+      color: var(--muted-foreground);
+    }
+
+    /* A class's weight (`:is` takes its heaviest), not the element's: the mark's size must
+       outrank the button's own. */
+    & > :is(*, .pk-button) svg:not([class*="size-"]) {
+      width: calc(var(--spacing) * 3.5);
+      height: calc(var(--spacing) * 3.5);
+    }
+
+    & > button {
+      min-height: 0;
+      padding-inline: calc(var(--spacing) * 3);
+      border: 1px solid transparent;
+      border-radius: 3.40282e38px;
+      background: var(--card);
+
+      &:not(:focus-visible) {
+        box-shadow: 0 0 0 1px var(--edge-soft), var(--shadow-2);
+      }
+
+      /* Hover only where a pointer hovers (Tailwind's `hover:`): a tap would leave it filled on a
+         touch screen. */
+      @apply hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground;
+
+      /* A capsule showing a mark alone is round (one that hides its words on a narrow row says so
+         itself, with the same width and no padding there). */
+      &:not(:has(> :not(svg, .sr-only, [aria-hidden="true"]))) {
+        width: calc(var(--spacing) * 8);
+        padding: 0;
+      }
+
+    }
+
+    & > .pk-context-trigger {
+      margin-inline-start: auto;
+    }
+  }
+
+  /* The bar: one row, 11 units tall: the footer's start (the "+") and end (the model label, the
+     mic, send) in its corners 1.5 units in, the text on a single line between them (placed in the
+     middle column, so the footer's two groups fall into the first and the last). Both ends sit
+     where the open card's toolbar row has them, so while the card folds only the text travels.
+     `!important`: InputGroup draws itself as a flex column with utilities, which outrank this
+     layer. */
+  .pk-prompt-input[data-collapsed] {
+    & > .pk-prompt-input-group {
+      display: grid !important;
+      grid-template-columns: max-content minmax(0, 1fr) max-content;
+      align-content: end;
+      align-items: center;
+      min-height: calc(var(--spacing) * 11);
+      padding-inline: calc(var(--spacing) * 1.5);
+
+      & .pk-prompt-input-footer {
+        display: contents !important;
+      }
+    }
+
+    & .pk-prompt-input-textarea {
+      grid-area: 1 / 2;
+      min-height: 0 !important;
+      overflow: hidden;
+      border-top: 0;
+      padding: 0 calc(var(--spacing) * 2);
+      text-wrap: nowrap;
+
+      /* The placeholder stops at the text box's edge (an ellipsis would not draw on a textarea). */
+      &::placeholder {
+        overflow: hidden;
+      }
+    }
+
+    /* `!important`: the part's own `flex` is a utility, which outranks this layer. */
+    & .pk-prompt-input-extras {
+      display: none !important;
+    }
+  }
+
+  /* Leaving, the extras go at once: held in their row for a fade they would push the text the
+     bar lays out beside the "+", which would then jump when they left. Coming back after a change
+     that moved (`data-moved`, never on load), they fade in on the layout lane, half an exit late,
+     once the text has left their row. */
+  .pk-prompt-input[data-moved]:not([data-collapsed]) .pk-prompt-input-extras {
+    transition: opacity var(--motion-layout-duration, var(--duration-spring-effects-default)) var(--motion-layout-ease, var(--ease-spring-effects-default)) calc(var(--motion-exit-duration, var(--duration-spring-effects-fast)) / 2);
+
+    @starting-style {
+      opacity: 0;
+    }
   }
 
   .pk-prompt-input-microphone-meter {
@@ -4783,28 +5060,22 @@
   }
 
   /* MARK: Settings Hero */
-  /* The top of a settings page: a flat card, centred, its icon large and its title a page title. */
+  /* The top of a settings page: the page's large icon beside its title, a line under the title.
+     The title and the line are a page header's (pk-page-header-title / -description). */
   .pk-settings-hero {
-    @apply items-center gap-1.5 p-6 text-center;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: calc(var(--spacing) * 3);
   }
 
+  /* The icon spans the title and its line and is centred on them; laid out at no height, it never
+     stretches the rows it spans, so a title alone stays on its centre line. */
   .pk-settings-hero-media {
-    @apply mb-1 flex size-16 items-center justify-center;
-  }
-
-  .pk-settings-hero-title {
-    font-size: var(--text-xl);
-    line-height: 1.25;
-    font-weight: var(--font-weight-semibold);
-    letter-spacing: var(--tracking-tight);
-    text-wrap: balance;
-  }
-
-  .pk-settings-hero-description {
-    max-width: var(--container-xl);
-    font-size: var(--text-sm);
-    color: var(--muted-foreground);
-    text-wrap: pretty;
+    grid-row: span 2;
+    height: 0;
+    display: flex;
+    align-items: center;
   }
 
   /* MARK: Section */

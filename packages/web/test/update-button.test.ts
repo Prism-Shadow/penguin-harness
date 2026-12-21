@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The update button beside the account, its update dialog and the one-time notice after an
+ * The update button beside the account, Settings › About's update card and the one-time notice after an
  * update, rendered for real; only HTTP is replaced. The desktop window's updater is faked at the
  * seam the page already talks to — the server's `/api/desktop/update` routes, which relay the
  * shell's snapshot and its check / download / install commands.
@@ -44,7 +44,6 @@ async function load() {
   localStorage.setItem("penguin.lang", "en");
   const { AuthProvider } = await import("../src/state/auth");
   const { LocaleProvider } = await import("../src/state/locale");
-  const { AppInfoDialog } = await import("../src/components/account/app-info-dialog");
   const { AppInfoPanel } = await import("../src/components/account/app-info-dialog");
   const { onSettingsRequest } = await import("../src/lib/settings-request");
   const { UpdateNotice } = await import("../src/components/account/update-notice");
@@ -61,7 +60,6 @@ async function load() {
   return {
     AuthProvider,
     LocaleProvider,
-    AppInfoDialog,
     AppInfoPanel,
     onSettingsRequest,
     UpdateNotice,
@@ -75,7 +73,14 @@ async function load() {
 
 /** The sidebar's button, the update flow's owner the app layout mounts, and Settings › About. */
 const shell = (m: Modules) =>
-  h("div", null, h(m.SidebarUpdate), h(m.AppInfoDialog), h(m.AppInfoPanel), h(m.VersionOwner));
+  h(
+    "div",
+    null,
+    h(m.SidebarUpdate),
+    h(m.actions.UpdateFlowOwner),
+    h(m.AppInfoPanel),
+    h(m.VersionOwner),
+  );
 
 /** Where Settings was asked to open, in order. */
 function settingsRequests(m: Modules): string[] {
@@ -261,7 +266,7 @@ describe("the notice after an update", () => {
     });
     const m = await load();
     await render(
-      (mm) => h("div", null, h(mm.UpdateNotice), h(mm.AppInfoDialog), h(mm.VersionOwner)),
+      (mm) => h("div", null, h(mm.UpdateNotice), h(mm.actions.UpdateFlowOwner), h(mm.VersionOwner)),
       m,
     );
     await settle();

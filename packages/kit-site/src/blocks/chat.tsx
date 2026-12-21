@@ -49,8 +49,8 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
-  PromptInputTray,
-  PromptInputTrayBar,
+  PromptInputPills,
+  PromptInputStack,
   Separator,
   Sidebar,
   SidebarContent,
@@ -268,33 +268,26 @@ function SessionList({ label, items, running, waiting }: { label: string; items:
   )
 }
 
-/** A read-only place on the tray: where this chat runs, fixed once it started. */
-const place = "flex h-7 min-w-0 shrink-0 items-center gap-1.5 px-2 [&_svg]:size-3.5 [&_svg]:shrink-0"
-
 function Composer({ t, onSend }: { t: (typeof copy)["en"]; onSend: (text: string) => void }) {
   return (
-    // The two-layer composer, as on the new-chat page: the tray holds where the chat runs (the
-    // Agent, the project, the machine), the raised card on it what is said and how.
-    <PromptInputTray>
-      <PromptInputTrayBar className="@container/tray">
-        <span className={place}>
+    // The floating composer, as in a conversation: where the chat runs (the Agent, the project,
+    // the machine) is a quiet line of facts over the card, which holds what is said and how.
+    <PromptInputStack>
+      <PromptInputPills className="@container/pills">
+        <span>
           <BotIcon aria-hidden />
-          <span className="min-w-0 truncate @max-[24rem]/tray:sr-only">{t.agent}</span>
+          <span className="min-w-0 truncate @max-[24rem]/pills:sr-only">{t.agent}</span>
         </span>
-        <span aria-hidden className="text-muted-foreground/60 shrink-0 px-0.5 text-xs">
-          /
-        </span>
-        <span className={`${place} shrink`}>
+        <span className="min-w-0 shrink">
           <FolderIcon aria-hidden />
           <span className="min-w-0 truncate">{chatSession.project}</span>
         </span>
-        <span aria-hidden className="min-w-2 flex-1" />
-        <span className={place}>
+        <span>
           <MonitorIcon aria-hidden />
-          <span className="min-w-0 truncate @max-[26rem]/tray:sr-only">{t.machine}</span>
+          <span className="min-w-0 truncate @max-[26rem]/pills:sr-only">{t.machine}</span>
           <StatusDot status="success" className="size-1.5" />
         </span>
-      </PromptInputTrayBar>
+      </PromptInputPills>
       <PromptInput variant="raised" className="w-full" onSubmit={({ text }) => {
           if (text.trim()) onSend(text.trim())
         }}>
@@ -325,7 +318,7 @@ function Composer({ t, onSend }: { t: (typeof copy)["en"]; onSend: (text: string
           <PromptInputSubmit />
         </PromptInputFooter>
       </PromptInput>
-    </PromptInputTray>
+    </PromptInputStack>
   )
 }
 

@@ -675,8 +675,15 @@ export const en: Strings = {
   settingsPage: {
     title: "Settings",
     nav: "Settings categories",
-    exit: "Back",
-    exitHint: "Back (Esc)",
+    exit: "Back to app",
+    exitHint: "Back to app (Esc)",
+    groups: {
+      account: "Account",
+      app: "App",
+      admin: "Administration",
+      extend: "Extensions & developer",
+    },
+    configure: "Configure",
     back: "Back",
     forward: "Forward",
     account: "Account",
@@ -703,6 +710,47 @@ export const en: Strings = {
     permissionUnsupported: "Not supported",
     permissionFootnote:
       "The permission belongs to the browser or desktop app on this device; each device asks once.",
+    sections: {
+      interface: "Interface",
+      costs: "Costs",
+      conversations: "Conversations",
+      text: "Text",
+      terminal: "Terminal",
+      profile: "Profile",
+      signIn: "Sign-in",
+      agentApi: "Agent API",
+      installRun: "Install & run",
+      links: "Links",
+      status: "Status",
+    },
+    hints: {
+      nickname: "The name the sidebar and chats show; blank shows your username.",
+      password: "After a change, you sign in with the new one.",
+      signOut: "To come back, you sign in again with your username and password.",
+      language: "The interface's language; Follow system uses your browser's or system's.",
+      colorMode: "Follow system switches with your system's light or dark appearance.",
+      textSize: "All the interface's text grows or shrinks together.",
+      fontLatin: "The face for Latin letters and digits.",
+      fontCjk: "The face for Chinese text.",
+      terminalTheme: "Follows the app's light or dark mode unless you pin one.",
+      proxyAddress: "Like http://127.0.0.1:7890; blank follows the system proxy.",
+      proxyForApp:
+        "The server's own outbound requests use it, such as model calls and plugin downloads.",
+      proxyForAgent: "Commands the Agents run get HTTP(S)_PROXY in their environment.",
+      traceProject: "Lists only the Projects you own.",
+      traceAgent: "The imported conversation belongs to this Agent.",
+      traceFile: "A .jsonl file; the import starts as soon as you pick it.",
+      createUser: "You set their initial password; they can change it once signed in.",
+      cli: "Lets you drive this server with the penguin command in a terminal.",
+      costCenter: "See usage and costs in detail.",
+    },
+    commandHints: {
+      "palette.toggle": "Search and run any command, or jump to a page.",
+      "sessions.search": "Find a conversation among all of yours.",
+      "find.open": "Find text in the area you are working in.",
+      "find.all": "Find text in every area of the page at once.",
+    } as Partial<Record<string, string>>,
+    open: "Open",
     chatCard: "Chats",
     closeToTrayNote:
       "Whether the app keeps running in the tray when the window closes is set from the tray icon’s menu.",
@@ -1552,6 +1600,9 @@ export const en: Strings = {
     recent: "Recently used",
     /** The grid's own section, under the recent row. */
     allApps: "All apps",
+    /** Under the grid: the gestures a card does not show, with a mouse and with a finger. */
+    arrangeHint: "Drag an app to reorder, or onto another to group them. Right-click for more.",
+    arrangeHintTouch: "Press and hold an app to reorder it or for more.",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) =>
       `Currently unreachable: ${names}. Cached items are still visible.`,
@@ -1635,7 +1686,6 @@ export const en: Strings = {
   },
   /** The App info dialog, opened from the avatar menu: identity, links, update, release notes, credits. */
   appInfo: {
-    title: "About PenguinHarness",
     /** The avatar-menu row. */
     menuEntry: "About",
     /** The muted labels before the two addresses the identity block links to. */
@@ -1734,9 +1784,6 @@ export const en: Strings = {
     restartNow: "Restart and update",
     /** The desktop window's restart step: the shell installs the downloaded build, then reopens. */
     installAndRestart: "Install and restart",
-    /** The update dialog's title once a release waits for its restart. */
-    readyTitle: (v: string | null) =>
-      v !== null ? `New version v${v} is ready` : "The new version is ready",
     // —— the one-time notice after the app runs a newer version ——
     noticeTitle: (v: string) => `Updated to v${v}`,
     noticeBody: "The new version is installed.",

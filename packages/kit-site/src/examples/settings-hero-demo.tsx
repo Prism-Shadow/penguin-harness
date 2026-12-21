@@ -19,7 +19,7 @@ export function SettingsHeroDemo() {
     <div className="flex w-full max-w-lg flex-col gap-4">
       <SettingsHero>
         <SettingsHeroMedia>
-          <BellIcon className="text-muted-foreground" strokeWidth={1.5} />
+          <BellIcon className="size-10 text-muted-foreground" strokeWidth={1.5} />
         </SettingsHeroMedia>
         <SettingsHeroTitle>Notifications</SettingsHeroTitle>
         <SettingsHeroDescription>Muted until 9:00</SettingsHeroDescription>
