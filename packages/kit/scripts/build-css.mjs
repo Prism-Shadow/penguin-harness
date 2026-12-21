@@ -12,6 +12,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { __unstable__loadDesignSystem, compile, optimize } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
+import { dropDeadDeclarations } from "./dedupe-declarations.mjs";
+import { withoutComments } from "./without-comments.mjs";
 import { optimizeBlinkSelectors } from "./optimize-selectors.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -70,12 +72,22 @@ function collectCandidates() {
     );
   }
 
-  const scanner = new Scanner({ sources });
-  const candidates = Array.from(new Set(scanner.scan())).sort();
-  return {
-    candidates,
-    fileCount: scanner.files?.length ?? 0,
-  };
+  // The files come from the globs; their candidates from the code alone. A class named in a
+  // comment or JSDoc (prose about a caller's `w-96`) is not one the kit renders, and would ship.
+  const lister = new Scanner({ sources });
+  lister.scan();
+  const files = lister.files ?? [];
+  const candidates = Array.from(
+    new Set(
+      new Scanner({}).scanFiles(
+        files.map((file) => ({
+          content: withoutComments(file, readFileSync(file, "utf8")),
+          extension: path.extname(file).slice(1),
+        })),
+      ),
+    ),
+  ).sort();
+  return { candidates, fileCount: files.length };
 }
 
 async function compileLayoutCss(candidates) {
@@ -124,7 +136,9 @@ async function compilePrebuiltCss() {
     file: "prebuilt.css",
     minify: true,
   });
-  const { code } = optimizeBlinkSelectors(minified);
+  const { code: selected } = optimizeBlinkSelectors(minified);
+  // A declaration the same block repeats or always overrides later does nothing.
+  const { code } = dropDeadDeclarations(selected);
 
   if (/(?:^|[{;}\s])@(?:tailwind|apply|source|theme|reference)\b/.test(code)) {
     throw new Error("Compiled dist/prebuilt.css contains unresolved Tailwind directives.");
