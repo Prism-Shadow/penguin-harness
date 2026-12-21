@@ -9,7 +9,6 @@ export const sessionWorkbenchEntries = {
   memory: false,
   workspace: true,
   trace: false,
-  world: false,
   schedules: false,
   terminal: true,
   "builtin-browser": true,
