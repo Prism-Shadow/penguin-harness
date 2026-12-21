@@ -1411,6 +1411,16 @@
     @apply min-h-11 rounded-none border-0 px-4 py-2 focus-visible:ring-inset focus-visible:ring-offset-0 [button]:hover:bg-accent [button]:active:bg-accent-pressed;
   }
 
+  /* A horizontal Field is a row too (a switch beside its label), padded as an Item row. A card
+     with no rows yet (its settings still loading) is not drawn. */
+  .pk-inset-group-content > .pk-field {
+    @apply min-h-11 justify-center px-4 py-2;
+  }
+
+  .pk-inset-group:has(> .pk-inset-group-content:empty) {
+    display: none;
+  }
+
   /* A value at the row's end is muted; a control there keeps its own ink. */
   .pk-inset-group-content .pk-item-actions {
     @apply text-muted-foreground max-w-full flex-wrap justify-end [&_:is(input,textarea)]:text-foreground;
