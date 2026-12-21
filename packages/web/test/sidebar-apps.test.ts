@@ -339,9 +339,9 @@ it("marks an app's row with its App Center tile and drawing: the default app ico
   const art = (el: Element) => el.querySelector("img")?.getAttribute("src") ?? "";
 
   // A third party's app with no icon of its own wears the default app icon, never a letter: the
-  // card and the row draw the same drawing, the row in its small form.
-  expect(art(tile)).toMatch(/default\.svg/);
-  expect(art(mark)).toMatch(/default\.sm\.svg/);
+  // card and the row draw the same drawing, the row in its small, flat form.
+  expect(art(tile)).toMatch(/default\.white\.svg/);
+  expect(art(mark)).toMatch(/default\.white\.flat\.svg/);
   expect(mark.textContent).toBe("");
 });
 
@@ -634,7 +634,7 @@ it("draws each row's icon as the App Center does: a declared Lucide icon, a nati
   await run(() => router.navigate("/usage"));
   expect(
     row("system_agent/usage")!.querySelector('[data-slot="app-icon"] img')!.getAttribute("src"),
-  ).toMatch(/app-usage\.sm\.svg/);
+  ).toMatch(/\/usage\.\w+\.flat\.svg/);
 });
 
 it("limits native Apps rows to the viewer's released pages even on direct navigation", async () => {

@@ -123,7 +123,7 @@ it("a Session tool's card wears its full-colour icon; another choice its \"+\" r
   const icon = (key: string) =>
     picker.querySelector(`[data-launch-key="${key}"] [data-slot="app-icon"]`)!;
   expect(tileKeys()).toContain("terminal");
-  expect(icon("terminal").querySelector("img")!.getAttribute("src")).toMatch(/app-terminal\.svg/);
+  expect(icon("terminal").querySelector("img")!.getAttribute("src")).toMatch(/\/terminal\.\w+\.svg/);
   expect(icon("terminal").querySelector("svg")).toBeNull();
   await click(document.querySelector('[data-testid="dock-add"]')!);
   for (const key of tileKeys().filter((k): k is string => k !== undefined && k !== "terminal")) {

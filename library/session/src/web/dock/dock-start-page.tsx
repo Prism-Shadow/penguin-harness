@@ -17,6 +17,7 @@
  */
 import {
   useMemo,
+  useRef,
   type ComponentProps,
   type ComponentType,
   type CSSProperties,
@@ -37,40 +38,24 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn,
-  type AppIconHue,
 } from "@prismshadow/penguin-kit";
-
-/** The tiles a glyph may wear, picked by the choice's key (main's `markTileOf` order). */
-const HUES: readonly AppIconHue[] = [
-  "blue",
-  "sky",
-  "green",
-  "teal",
-  "orange",
-  "red",
-  "purple",
-  "graphite",
-];
-
-function hueOf(key: string): AppIconHue {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 0x01000193);
-  return HUES[(hash >>> 0) % HUES.length]!;
-}
+import { markHueOf, useImagesSettled } from "@prismshadow/penguin-web/internal";
 
 /** A choice's icon: its tool's drawing, else its line glyph white on a tile. */
 function ChoiceIcon({ choice, size }: { choice: DockStartChoice; size: number }) {
-  // One glyph component per choice and icon, so a re-render never remounts the mark.
+  // One glyph component per choice (its icon is fresh JSX on every render, so it is read from a
+  // ref): a re-render redraws the mark but never remounts it.
+  const icon = useRef(choice.icon);
+  icon.current = choice.icon;
   const mark = useMemo<ComponentType<ComponentProps<"svg">>>(
-    () =>
-      ({ className, style }) => (
-        <span aria-hidden className={cn("flex [&_svg]:size-full", className)} style={style}>
-          {choice.icon}
-        </span>
-      ),
-    [choice.icon],
+    () => () => (
+      <span aria-hidden className="flex [&_svg]:size-full">
+        {icon.current}
+      </span>
+    ),
+    [],
   );
-  return <AppIcon app={choice.key} mark={mark} hue={hueOf(choice.key)} size={size} />;
+  return <AppIcon app={choice.key} mark={mark} hue={markHueOf(choice.key)} size={size} />;
 }
 
 export interface DockStartChoice {
@@ -128,6 +113,11 @@ export function DockStartPage({
   style?: CSSProperties;
   ref?: Ref<HTMLDivElement>;
 }) {
+  // The choices show once their icons have loaded (or after a short cap), so the cards and their
+  // pictures paint together; transparent meanwhile, never hidden, so the first card can take
+  // the focus the closed tab's × had.
+  const list = useRef<HTMLUListElement>(null);
+  const settled = useImagesSettled(list, true, 300);
   const onKeyDown = (event: ReactKeyboardEvent<HTMLUListElement>) => {
     const tiles = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-launch-key]")];
     const from = tiles.indexOf(document.activeElement as HTMLElement);
@@ -151,9 +141,13 @@ export function DockStartPage({
     >
       {horizontal ? (
         <ul
+          ref={list}
           aria-label={label}
           onKeyDown={onKeyDown}
-          className="m-auto grid w-full grid-cols-2 gap-1 px-(--dock-gutter) py-3 sm:grid-cols-3"
+          className={cn(
+            "m-auto grid w-full grid-cols-2 gap-1 px-(--dock-gutter) py-3 sm:grid-cols-3",
+            !settled && "opacity-0",
+          )}
         >
           {choices.map((choice) => (
             <li key={choice.key} className="min-w-0">
@@ -175,9 +169,10 @@ export function DockStartPage({
         </ul>
       ) : (
         <DestinationGrid
+          ref={list}
           aria-label={label}
           onKeyDown={onKeyDown}
-          className="m-auto w-full px-(--dock-gutter) py-6"
+          className={cn("m-auto w-full px-(--dock-gutter) py-6", !settled && "opacity-0")}
         >
           {choices.map((choice) => (
             <DestinationItem key={choice.key}>

@@ -100,6 +100,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
 } from "@prismshadow/penguin-kit";
 import {
   CircleAlertIcon,
@@ -132,12 +133,14 @@ import {
   useProject,
   useAgentAvatarSrc,
   useAuth,
+  useCoarsePointer,
+  useImagesSettled,
 } from "@prismshadow/penguin-web/internal";
 
 import { AiCreateButtons, AiCreateModal } from "@prismshadow/penguin-library-agent/web/ai-create";
 import type { AiExample } from "@prismshadow/penguin-library-agent/web/ai-create";
 
-import { appTriggerId, AppTile, FolderTile, type TileMark } from "./app-tile";
+import { appTriggerId, AppTile, FolderTile, TileIcon, type TileMark } from "./app-tile";
 import { AppWindow, WindowStack } from "../app-window";
 import {
   appKeyOf,
@@ -240,6 +243,8 @@ export function AppCenterPage() {
   const navigate = useNavigate();
   const workspace = usePageWorkspace();
   const docked = workspace != null && sessionAppPair(workspace.layout)?.app.kind === "catalog";
+  const coarse = useCoarsePointer();
+  const gridRoot = useRef<HTMLDivElement>(null);
   const [params, setParams] = useSearchParams();
   /** The Agent list as a value: a new array with the same Agents does not read again. */
   const agentIds = agents.map((agent) => agent.agentId).join("\n");
@@ -338,6 +343,8 @@ export function AppCenterPage() {
           ),
     [shortcuts, error, layout, systemShortcuts, awaitedApp],
   );
+  /** The grid shows once the icons in it have loaded, or after a short cap (use-images-settled.ts). */
+  const iconsSettled = useImagesSettled(gridRoot, grid !== null);
   const lastPrune = useRef<{ attempt: string; removed: string[] } | null>(null);
   useEffect(() => {
     if (!layout || !shortcuts || error || !projectId) return;
@@ -740,115 +747,132 @@ export function AppCenterPage() {
           {projectId !== null && (
             <LegacyBenchmarkOffer projectId={projectId} onInstalled={reload} />
           )}
-          {grid !== null && searching ? (
-            // The matches take the sections' place under the same section header.
-            <Section>
-              <SectionHeader>
-                <SectionTitle>
-                  {S.appCenter.searchResults}
-                  <span className="text-muted-foreground tabular-nums">{matches.length}</span>
-                </SectionTitle>
-              </SectionHeader>
-              {matches.length === 0 ? (
-                <p className="py-6 text-sm text-muted-foreground">{S.appCenter.searchEmpty}</p>
-              ) : (
-                <DestinationGrid aria-label={S.appCenter.searchResults}>
-                  {matches.map((app) => appTile(app, false))}
-                </DestinationGrid>
-              )}
-            </Section>
-          ) : grid === null ? (
-            error === null && (
-              <DestinationGrid aria-busy aria-label={S.appCenter.loading}>
-                {[0, 1, 2, 3].map((i) => (
-                  <DestinationItem key={i}>
-                    <Skeleton className="aspect-3/2 rounded-3xl" />
-                  </DestinationItem>
-                ))}
-              </DestinationGrid>
-            )
-          ) : grid.length === 0 ? (
-            emptyState(S.appCenter.emptyTitle)
-          ) : (
-            <>
-              {recentApps.length > 0 && (
-                <RecentRow items={recentApps} tile={(app) => appTile(app, false, false, true)} />
-              )}
-              <AllAppsSection titled={recentApps.length > 0}>
-                <ContextMenu>
-                  {/* The grid's empty space: its menu, and a drop there puts the item at the end. */}
-                  <ContextMenuTrigger
-                    render={<div {...drag.areaProps({ kind: "end" }, () => true)} />}
-                    className="relative flex flex-1 flex-col gap-6 pb-6"
-                  >
-                    <DestinationGrid aria-label={S.appCenter.title}>
-                      {grid.map((item) =>
-                        item.type === "app" ? (
-                          appTile(item, null)
-                        ) : (
-                          <FolderTile
-                            key={item.id}
-                            folder={item}
-                            expanded={openFolderId === item.id}
-                            onExpandedChange={(open) => {
-                              if (open) setOpenFolderId(item.id);
-                              else if (openFolderId === item.id) setOpenFolderId(null);
-                            }}
-                            ownerOf={ownerOf}
-                            drag={drag.tileProps({
-                              id: item.id,
-                              folder: true,
-                              from: null,
-                              canTakeInto: true,
-                            })}
-                            mark={markOf(drag.pending, item.id)}
-                            lifted={drag.dragged?.id === item.id}
-                            running={item.apps.filter((app) => runningIds.has(app.id)).length}
-                            renderMenu={() =>
-                              actions && <FolderMenu folder={item} actions={actions} />
-                            }
-                            notes={item.apps.flatMap((app) => noteOf(app) ?? [])}
-                            renderPanel={() => (
-                              <FolderPanel
-                                folder={item}
-                                draggingOut={drag.dragged?.from === item.id}
-                                onTakeOut={() => drag.dropNow({ kind: "outOfFolder" })}
-                              >
-                                {item.apps.map((app) => appTile(app, item.id))}
-                              </FolderPanel>
-                            )}
-                          />
-                        ),
-                      )}
-                      {machines.length > 0 && (
-                        <RemoteAppsFolder
-                          machines={machines}
-                          expanded={openFolderId === REMOTE_FOLDER_ID}
-                          onExpandedChange={(open) => {
-                            if (open) setOpenFolderId(REMOTE_FOLDER_ID);
-                            else if (openFolderId === REMOTE_FOLDER_ID) setOpenFolderId(null);
-                          }}
-                          tile={(app) => appTile(app, false, true)}
-                        />
-                      )}
-                    </DestinationGrid>
-                    {/* The gestures a card does not show, once there is something to arrange. */}
-                    {grid.length > 1 && (
-                      <p className="text-center text-sm text-muted-foreground text-pretty">
-                        {S.appCenter.arrangeHint}
-                      </p>
-                    )}
-                    {!hasWorkbench &&
-                      error === null &&
-                      emptyState(S.appCenter.workbenchesEmptyTitle)}
-                  </ContextMenuTrigger>
-                  <ContextMenuContent className="w-60">
-                    {actions && <GridMenu actions={actions} />}
-                  </ContextMenuContent>
-                </ContextMenu>
-              </AllAppsSection>
-            </>
+          {/* Placeholder cards while the list is read, or while the grid's icons arrive. */}
+          {(grid === null ? error === null : !iconsSettled) && (
+            <DestinationGrid aria-busy aria-label={S.appCenter.loading}>
+              {[0, 1, 2, 3].map((i) => (
+                <DestinationItem key={i}>
+                  <Skeleton className="aspect-3/2 rounded-3xl" />
+                </DestinationItem>
+              ))}
+            </DestinationGrid>
           )}
+          {/* While the list is read, the system apps' icons are fetched already (they are known
+              before the list is), so their cards arrive with their pictures. */}
+          {grid === null && (
+            <div hidden>
+              {systemShortcuts.map((shortcut) => (
+                <TileIcon key={shortcut.workbenchId} shortcut={shortcut} />
+              ))}
+            </div>
+          )}
+          {/* The grid waits, laid out but unseen, until the icons in it have loaded (or a short
+              cap has passed), so its cards and their pictures paint together. */}
+          <div
+            ref={gridRoot}
+            className={cn("flex flex-1 flex-col", !iconsSettled && "invisible h-0 overflow-hidden")}
+          >
+            {grid !== null && searching ? (
+              // The matches take the sections' place under the same section header.
+              <Section>
+                <SectionHeader>
+                  <SectionTitle>
+                    {S.appCenter.searchResults}
+                    <span className="text-muted-foreground tabular-nums">{matches.length}</span>
+                  </SectionTitle>
+                </SectionHeader>
+                {matches.length === 0 ? (
+                  <p className="py-6 text-sm text-muted-foreground">{S.appCenter.searchEmpty}</p>
+                ) : (
+                  <DestinationGrid aria-label={S.appCenter.searchResults}>
+                    {matches.map((app) => appTile(app, false))}
+                  </DestinationGrid>
+                )}
+              </Section>
+            ) : grid === null ? null : grid.length === 0 ? (
+              emptyState(S.appCenter.emptyTitle)
+            ) : (
+              <>
+                {recentApps.length > 0 && (
+                  <RecentRow items={recentApps} tile={(app) => appTile(app, false, false, true)} />
+                )}
+                <AllAppsSection titled={recentApps.length > 0}>
+                  <ContextMenu>
+                    {/* The grid's empty space: its menu, and a drop there puts the item at the end. */}
+                    <ContextMenuTrigger
+                      render={<div {...drag.areaProps({ kind: "end" }, () => true)} />}
+                      className="relative flex flex-1 flex-col gap-6 pb-6"
+                    >
+                      <DestinationGrid aria-label={S.appCenter.title}>
+                        {grid.map((item) =>
+                          item.type === "app" ? (
+                            appTile(item, null)
+                          ) : (
+                            <FolderTile
+                              key={item.id}
+                              folder={item}
+                              expanded={openFolderId === item.id}
+                              onExpandedChange={(open) => {
+                                if (open) setOpenFolderId(item.id);
+                                else if (openFolderId === item.id) setOpenFolderId(null);
+                              }}
+                              ownerOf={ownerOf}
+                              drag={drag.tileProps({
+                                id: item.id,
+                                folder: true,
+                                from: null,
+                                canTakeInto: true,
+                              })}
+                              mark={markOf(drag.pending, item.id)}
+                              lifted={drag.dragged?.id === item.id}
+                              running={item.apps.filter((app) => runningIds.has(app.id)).length}
+                              renderMenu={() =>
+                                actions && <FolderMenu folder={item} actions={actions} />
+                              }
+                              notes={item.apps.flatMap((app) => noteOf(app) ?? [])}
+                              renderPanel={() => (
+                                <FolderPanel
+                                  folder={item}
+                                  draggingOut={drag.dragged?.from === item.id}
+                                  onTakeOut={() => drag.dropNow({ kind: "outOfFolder" })}
+                                >
+                                  {item.apps.map((app) => appTile(app, item.id))}
+                                </FolderPanel>
+                              )}
+                            />
+                          ),
+                        )}
+                        {machines.length > 0 && (
+                          <RemoteAppsFolder
+                            machines={machines}
+                            expanded={openFolderId === REMOTE_FOLDER_ID}
+                            onExpandedChange={(open) => {
+                              if (open) setOpenFolderId(REMOTE_FOLDER_ID);
+                              else if (openFolderId === REMOTE_FOLDER_ID) setOpenFolderId(null);
+                            }}
+                            tile={(app) => appTile(app, false, true)}
+                          />
+                        )}
+                      </DestinationGrid>
+                      {/* The gestures a card does not show, once there is something to arrange: a
+                        drag and a right-click with a mouse, a long press with a finger. */}
+                      {grid.length > 1 && (
+                        <p className="text-center text-sm text-muted-foreground text-pretty">
+                          {coarse ? S.appCenter.arrangeHintTouch : S.appCenter.arrangeHint}
+                        </p>
+                      )}
+                      {!hasWorkbench &&
+                        error === null &&
+                        emptyState(S.appCenter.workbenchesEmptyTitle)}
+                    </ContextMenuTrigger>
+                    <ContextMenuContent className="w-60">
+                      {actions && <GridMenu actions={actions} />}
+                    </ContextMenuContent>
+                  </ContextMenu>
+                </AllAppsSection>
+              </>
+            )}
+          </div>
         </PageFrame>
       </AppWindow>
       <DialogPresence when={showHidden && projectId ? projectId : null}>

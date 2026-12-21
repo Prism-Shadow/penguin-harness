@@ -232,16 +232,16 @@ it("draws each system app with its crafted drawing, a module's page by its icon 
   const icon = (key: string) => tile(key).querySelector<HTMLElement>('[data-slot="app-icon"]')!;
   const art = (key: string) => icon(key).querySelector("img")!.getAttribute("src")!;
   // Our system apps wear upstream main's drawings, by page key.
-  expect(art(system("models"))).toMatch(/app-models\.svg/);
-  expect(art(system("usage"))).toMatch(/app-usage\.svg/);
+  expect(art(system("models"))).toMatch(/\/models\.purple\.svg/);
+  expect(art(system("usage"))).toMatch(/\/usage\.\w+\.svg/);
   expect(icon(system("models")).querySelector("svg")).toBeNull();
   // A module's page has no drawing of ours: its registry glyph, white on a saturated tile.
   expect(icon(system("backups")).querySelector("svg")!.classList.contains("lucide-server")).toBe(
     true,
   );
-  expect(art(system("backups"))).toMatch(/tile-[a-z]+\.svg/);
+  expect(icon(system("backups")).style.background).toMatch(/^var\(--app-tile-[a-z]+\)$/);
   // A name with no meaning: the default app icon, never a letter.
-  expect(art(system("oddity"))).toMatch(/default\.svg/);
+  expect(art(system("oddity"))).toMatch(/default\.white\.svg/);
   expect(icon(system("oddity")).textContent).toBe("");
 });
 

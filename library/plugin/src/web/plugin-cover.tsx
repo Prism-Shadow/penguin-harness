@@ -25,31 +25,14 @@ import {
   type ReactNode,
 } from "react";
 import { PuzzleIcon } from "lucide-react";
-import { AppIcon, cn, useColorMode, type AppIconHue } from "@prismshadow/penguin-kit";
+import { AppIcon, cn, useColorMode } from "@prismshadow/penguin-kit";
 import type { IconRef, PluginArt } from "@prismshadow/penguin-library-plugin/types";
 import { skillTileHue } from "@prismshadow/penguin-web/internal-hub";
+import { markHueOf } from "@prismshadow/penguin-web/internal";
 import type { PluginRow } from "./plugin-groups";
 import { marketIcons, rowPackage } from "./plugin-market";
 
 type Glyph = ComponentType<ComponentProps<"svg">>;
-
-/** The tiles a monochrome mark may wear, picked by the package name (main's `markTileOf` order). */
-const MARK_HUES: readonly AppIconHue[] = [
-  "blue",
-  "sky",
-  "green",
-  "teal",
-  "orange",
-  "red",
-  "purple",
-  "graphite",
-];
-
-function markHueOf(key: string): AppIconHue {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193);
-  return MARK_HUES[(h >>> 0) % MARK_HUES.length]!;
-}
 
 const tintMarks = new Map<string, Glyph>();
 
@@ -69,8 +52,10 @@ function tintMark(icon: IconRef): Glyph {
 
 /**
  * A plugin's icon (the kit's `AppIcon`, as the App Center draws apps): ours wear upstream main's
- * crafted drawing by package name; another's wears its full-colour icon, else its raster icon,
- * else its monochrome icon white on a tile its name picks, else the default app icon.
+ * crafted drawing by package name; another's wears one picture, its full-colour icon when it has
+ * one, else its raster icon; without a picture (or when it fails to load) its monochrome icon
+ * white on a tile its name picks, else the default app icon. A failed colour icon does not fall
+ * back to the raster one: a package ships one or the other.
  */
 function PluginAppIcon({
   row,
@@ -113,8 +98,6 @@ export function PluginTile({
   art?: PluginArt | null;
   /** Box edge in px. */
   size?: number;
-  /** Accepted for the callers that still pass it: the icon fills its tile. */
-  glyph?: number;
 }) {
   return <PluginAppIcon row={row} art={art} size={size} />;
 }

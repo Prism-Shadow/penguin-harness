@@ -26,7 +26,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  EntityIcon,
+  AppIcon,
   SidebarMenuButton,
   SidebarMenuSkeleton,
   Tooltip,
@@ -37,6 +37,7 @@ import { PlusIcon, SettingsIcon } from "lucide-react";
 import { BuildingIcon, ChevronsUpDownIcon } from "kubai-icons-react/line";
 import {
   S,
+  markHueOf,
   projectDisplayName,
   useProject,
   groupOrganizationsByProject,
@@ -54,16 +55,22 @@ import {
 import { OrgStatusDot, OrgStatusPill, orgStatusText } from "./shared";
 import { SidebarGlyph } from "./sidebar-glyph";
 
+/** The organization's glyph on its mark: Kubai's building, the sidebar's one icon set. */
+const OrgGlyph = () => <SidebarGlyph icon={BuildingIcon} box={14} />;
+
 /**
- * The organization's mark: a tile tinted by the organization's key, with a building drawn on it,
- * never a letter of its name (an organization has no picture of its own). With no organization
- * open the tile is the untinted one.
+ * The organization's mark: a building in white on a saturated tile its key picks (the kit's
+ * `AppIcon` mark, the tile a third party's app wears), never a letter of its name (an
+ * organization has no picture of its own). With no organization open the tile is graphite.
  */
 export function OrgMark({ orgKey: key }: { orgKey: string | null }) {
   return (
-    <EntityIcon {...(key !== null ? { seed: key } : {})} className="size-6">
-      <SidebarGlyph icon={BuildingIcon} box={14} />
-    </EntityIcon>
+    <AppIcon
+      mark={OrgGlyph}
+      hue={key === null ? "graphite" : markHueOf(key)}
+      size={24}
+      data-org-mark={key ?? undefined}
+    />
   );
 }
 
@@ -72,7 +79,13 @@ export function OrgMark({ orgKey: key }: { orgKey: string | null }) {
  * in a large row the way the account avatar sits at the rail's foot, opening the same menu off
  * the rail's outer edge; the name, the Project and the counts are words in its hint.
  */
-export function OrgSwitcher({ onNavigate, rail = false }: { onNavigate?: () => void; rail?: boolean }) {
+export function OrgSwitcher({
+  onNavigate,
+  rail = false,
+}: {
+  onNavigate?: () => void;
+  rail?: boolean;
+}) {
   const navigate = useNavigate();
   const company = useCompany();
   const onOrgCreated = useOrganizationCreated();

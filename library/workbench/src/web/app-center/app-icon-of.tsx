@@ -6,13 +6,16 @@
  * An entry is named by its app id (`appIdOf`), as main names it: a session tool by its dock
  * panel's kind (the Terminal card, `session-tools-terminal`, is `terminal`), a system app by its
  * page key, an installed workbench by `<plugin>/<workbench id>`, the plugin being the short name
- * that installed it. The kit holds the drawings and knows which ids have one.
+ * that installed it. The kit holds the drawings and knows which ids have one. Only system apps,
+ * session tools and plugins' workbenches are looked up: a workbench an Agent wrote is its own
+ * app, whatever its id (`TileIcon`).
  *
  * What an entry the drawings do not cover wears, first that applies (main's order, with the
  * manifest's Lucide icon that this branch added):
  * - a third party's full-colour icon (`colorIcon`), filling the tile;
  * - its manifest's Lucide icon (`lucide`), in white on a saturated tile: the hue it names, else
- *   one its id picks by a stable hash (main's `markTileOf`), so neighbours usually differ;
+ *   one its id picks by a stable hash (main's `markTileOf`, web's `markHueOf`), so neighbours
+ *   usually differ;
  * - its monochrome SVG icon (`icon` with `tint`), the same way;
  * - for a system page a server module contributes, its registry glyph, the same way;
  * - else the default app icon. Never a letter.
@@ -47,7 +50,9 @@ import {
   AppWindowIcon,
 } from "lucide-react";
 import type { AppIconHue as ManifestHue } from "@prismshadow/penguin-library-workbench";
-import { LucideByName } from "@prismshadow/penguin-web/internal";
+import { LucideByName, markHueOf } from "@prismshadow/penguin-web/internal";
+
+export { markHueOf };
 
 type Glyph = ComponentType<ComponentProps<"svg">>;
 
@@ -65,28 +70,6 @@ export function appIdOf(app: {
       ? app.workbenchId.slice(SESSION_TOOL_PREFIX.length)
       : app.workbenchId;
   return app.plugin === undefined ? app.workbenchId : `${app.plugin}/${app.workbenchId}`;
-}
-
-/** The tiles a mark may wear, in the order the hash picks from (main's `MARK_TILES`). */
-const MARK_HUES: readonly AppIconHue[] = [
-  "blue",
-  "sky",
-  "green",
-  "teal",
-  "orange",
-  "red",
-  "purple",
-  "graphite",
-];
-
-/** The tile for the entry keyed `key`: FNV-1a over its UTF-16 units, so it never moves. */
-export function markHueOf(key: string): AppIconHue {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < key.length; i++) {
-    hash ^= key.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return MARK_HUES[(hash >>> 0) % MARK_HUES.length]!;
 }
 
 /** A manifest's tint, on the tile of the same family (yellow and pink tiles cannot carry white). */

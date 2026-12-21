@@ -147,9 +147,12 @@ export function TileIcon({
         : (system ?? undefined);
   const hue =
     shortcut.lucide?.hue !== undefined ? manifestHueOf(shortcut.lucide.hue) : markHueOf(app);
+  // Only a system app, a session tool or a plugin's workbench can wear one of our drawings: a
+  // workbench an Agent wrote named `terminal` is still its own app.
+  const ours = shortcut.system !== undefined || shortcut.plugin !== undefined;
   const icon = (
     <AppIcon
-      app={app}
+      {...(ours && { app })}
       size={size}
       {...(shape !== undefined && { shape })}
       {...(shortcut.system === undefined &&

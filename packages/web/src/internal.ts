@@ -87,6 +87,8 @@ export * from "./lib/strings";
 export * from "./lib/system-app-notes";
 export * from "./lib/system-apps";
 export { LucideByName } from "./lib/lucide-mark";
+export { markHueOf } from "./lib/app-mark-hue";
+export { useImagesSettled } from "./lib/use-images-settled";
 export * from "./lib/todo-dismissals";
 export * from "./lib/toast-api-error";
 export * from "./lib/deletion-leftovers";

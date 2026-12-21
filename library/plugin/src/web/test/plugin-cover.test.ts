@@ -73,12 +73,12 @@ describe("a plugin's cover", () => {
     // Ours wears upstream main's crafted drawing, large in the middle of the cover.
     const art = (cover: HTMLElement) =>
       cover.querySelector('[data-part="tile"] [data-slot="app-icon"] img')!.getAttribute("src");
-    expect(art(ours)).toMatch(/plugin-goal\.svg/);
+    expect(art(ours)).toMatch(/@penguinharness--goal\.\w+\.svg/);
     // The hue is picked by the full package name, so another scope's namesake is its own plugin,
     // and it never borrows our drawing: it wears the default app icon.
     const namesake = draw(null, { row: NAMESAKE });
     expect(namesake.dataset.hue).toBe("slate");
-    expect(art(namesake)).toMatch(/default\.svg/);
+    expect(art(namesake)).toMatch(/default\.white\.svg/);
   });
 
   it("wears the screenshot cover: small and lazy on a card, full and at once on the detail", () => {
