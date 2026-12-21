@@ -248,7 +248,7 @@ Weather, metrics and system resources are snapshots the agent took at the time s
 
 Picking sends nothing. The composer gets ordinary text that you can edit, and you still select **Send**. If the composer holds text you typed, you are asked before it is replaced or cleared. A form's answers and a multi-select's picks are kept in this browser, so a reload or a visit to another conversation does not lose them; they expire after 7 days. Only the latest reply takes answers, and only until a message follows it; earlier replies, subagent conversations and the Trace show the same blocks read-only. A block that cannot be drawn shows its source under a one-line reason.
 
-Outside the Web App the blocks arrive as plain text. In `penguin chat`, `penguin run` and [remote control](/remote-control) chats, a choice reads as numbered options that you answer with a number or in your own words.
+Outside the Web App the blocks arrive as plain text. In `penguin chat` and `penguin run`, a choice reads as numbered options that you answer with a number or in your own words.
 
 ### Older messages
 
@@ -275,7 +275,6 @@ The chat page has two docks for panels: the right sidebar and the bottom panel. 
 | **Files** | The Workspace's files, with preview, editing and upload; see [Files panel](/files) |
 | **Memory** | The agent's memory |
 | **Trajectories** | The conversation's Trace files: a summary, per-turn statistics, an execution timeline and each event, with **Export** |
-| **Remote control** | Binding the conversation to a messaging app; see [Remote control](/remote-control) |
 | **Scheduled tasks** | Tasks that send prompts to this conversation on a schedule; see [Scheduled tasks](/schedules) |
 
 Each conversation remembers its own panel layout in this browser, and switching conversations restores it. Hiding a dock keeps its panels as they were, including unsaved edits. While a subagent waits for approval, an amber dot marks the button of the dock that holds the Agents panel, or the **Right sidebar** button when the panel is closed.
@@ -370,7 +369,7 @@ A group shows ten conversations at a time. **Show N more chats** reveals ten mor
 ### Row actions
 
 - Point at a row to swap its last-active time for two buttons: **Archive** and **More** (…). Tabbing to either one shows it too.
-- Right-click the row, long-press it on a touch screen, press Shift+F10, or select **More** to open its menu: **Pin**, **Rename chat**, **Remote control** (see [Remote control](/remote-control)), **Archive**, **Copy Session ID** and **Delete chat**. Esc, a click elsewhere or scrolling the list closes it.
+- Right-click the row, long-press it on a touch screen, press Shift+F10, or select **More** to open its menu: **Pin**, **Rename chat**, **Archive**, **Copy Session ID** and **Delete chat**. Esc, a click elsewhere or scrolling the list closes it.
 - **Archive** moves the conversation out of the sidebar to [Archived chats](/settings#archived-chats). Every row in the sidebar is an active conversation, so there is no **Unarchive** here. A conversation on a connected machine has no **Archive**: the Archived chats page lists this server's conversations only.
 - **Delete chat** asks for confirmation. Deleting removes the conversation's messages and Trace for good, along with its subagent Sessions.
 

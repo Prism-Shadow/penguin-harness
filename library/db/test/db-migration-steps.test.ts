@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
 import { MIGRATIONS, appliedMigrations, migrate, rollbackTo } from "../src/migrations/index.js";
 import {
+  MESSAGING_BINDINGS_DDL,
+  MESSAGING_CONVERSATIONS_DDL,
   columns,
   hasTable,
   namesAfter,
@@ -40,15 +42,12 @@ describe("0.2.4 → current", () => {
     }
   });
 
-  it("the messaging table it creates is writable, which is what the boot needed", () => {
+  it("retires the legacy messaging tables by the end of the migration chain", () => {
     const db = open024();
     try {
       migrate(db);
-      db.exec(
-        "INSERT INTO messaging_bindings (session_id, channel, account_id, config_json, created_at, updated_at)" +
-          " VALUES ('s1', 'telegram', 'a1', '{}', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
-      );
-      expect(db.prepare("SELECT COUNT(*) AS n FROM messaging_bindings").get()).toEqual({ n: 1 });
+      expect(hasTable(db, "messaging_bindings")).toBe(false);
+      expect(hasTable(db, "messaging_conversations")).toBe(false);
     } finally {
       db.close();
     }
@@ -84,9 +83,10 @@ describe("0.2.9 → current: 2026-09-02-drop-goal-state", () => {
     }
   });
 
-  it("is a contract: the only migration a hot push leaves pending", () => {
+  it("lists the contract migrations a hot push leaves pending", () => {
     expect(MIGRATIONS.filter((m) => !m.swapSafe).map((m) => m.name)).toEqual([
       "2026-09-02-drop-goal-state",
+      "2026-12-21-drop-messaging",
     ]);
   });
 
@@ -232,9 +232,13 @@ describe("2026-09-16-company-mode-desk-notices → current: 2026-09-17-model-pro
   it("creates both model tables, on the swap path too, and their downs drop them again", () => {
     const db = openDeskNotices();
     try {
-      expect(migrate(db, { swapPath: true }).applied).toEqual(
-        namesAfter("2026-09-16-company-mode-desk-notices"),
+      const r = migrate(db, { swapPath: true });
+      expect(r.applied).toEqual(
+        namesAfter("2026-09-16-company-mode-desk-notices").filter(
+          (n) => n !== "2026-12-21-drop-messaging",
+        ),
       );
+      expect(r.deferred).toEqual(["2026-12-21-drop-messaging"]);
       expect(hasTable(db, "model_promotions")).toBe(true);
       expect(hasTable(db, "model_provider_auth_tokens")).toBe(true);
       rollbackTo(db, "2026-09-16-company-mode-desk-notices");
@@ -981,6 +985,70 @@ describe("a database from before platform off-peak schedules: 2026-12-14-model-o
       const after = shape(db);
       rollbackTo(db, "2026-11-26-project-data-migrations");
       expect(hasTable(db, "model_off_peak")).toBe(false);
+      migrate(db);
+      expect(shape(db)).toBe(after);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe("pre-drop-messaging → current: 2026-12-21-drop-messaging", () => {
+  function openPreDropMessaging(): DatabaseSync {
+    const db = openFresh();
+    db.exec(MESSAGING_BINDINGS_DDL);
+    db.exec(MESSAGING_CONVERSATIONS_DDL);
+    stampThrough(db, "2026-12-09-usage-records-modalities");
+    return db;
+  }
+
+  it("is deferred on the swap path, then drops both tables and their indexes on runtime open", () => {
+    const db = openPreDropMessaging();
+    const fresh = openFresh();
+    try {
+      db.exec(
+        "CREATE UNIQUE INDEX idx_messaging_account ON messaging_bindings(channel, account_id)",
+      );
+      expect(migrate(db, { swapPath: true })).toEqual({
+        adopted: false,
+        applied: [],
+        deferred: ["2026-12-21-drop-messaging"],
+      });
+      expect(hasTable(db, "messaging_bindings")).toBe(true);
+      expect(hasTable(db, "messaging_conversations")).toBe(true);
+
+      expect(migrate(db)).toEqual({
+        adopted: false,
+        applied: ["2026-12-21-drop-messaging"],
+        deferred: [],
+      });
+      expect(hasTable(db, "messaging_bindings")).toBe(false);
+      expect(hasTable(db, "messaging_conversations")).toBe(false);
+      expect(shape(db)).toBe(shape(fresh));
+    } finally {
+      db.close();
+      fresh.close();
+    }
+  });
+
+  it("down recreates both tables empty with idx_messaging_by_account, and a second up drops them again", () => {
+    const db = openPreDropMessaging();
+    try {
+      db.exec(
+        "INSERT INTO messaging_bindings (session_id, channel, account_id, config_json, created_at, updated_at)" +
+          " VALUES ('s1', 'telegram', 'a1', '{}', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');" +
+          " INSERT INTO messaging_conversations (channel, account_id, chat_id, state_json, updated_at)" +
+          " VALUES ('wechat', 'b1', 'u1', '{}', '2026-01-01T00:00:00Z');",
+      );
+      const before = shape(db);
+      migrate(db);
+      const after = shape(db);
+      rollbackTo(db, "2026-12-09-usage-records-modalities");
+      expect(shape(db)).toBe(before);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM messaging_bindings").get()).toEqual({ n: 0 });
+      expect(db.prepare("SELECT COUNT(*) AS n FROM messaging_conversations").get()).toEqual({
+        n: 0,
+      });
       migrate(db);
       expect(shape(db)).toBe(after);
     } finally {

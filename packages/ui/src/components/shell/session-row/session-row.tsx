@@ -11,7 +11,7 @@
  *
  * Every mark after the title names itself, in a hint and in visually hidden text, which is what
  * lets the standing ones recede to the subtle ink: the program that opened it (its source),
- * pinned, relayed to a messaging channel, scheduled to run on its own, and work still running in
+ * pinned, scheduled to run on its own, and work still running in
  * the background. The live state (a turning hourglass, the compress mark, the unread dot) has one
  * reserved box, kept empty when there is nothing to show, so the title never re-flows as a run
  * starts, finishes and is read.
@@ -175,8 +175,6 @@ export interface SessionRowProps {
   sourceLabel?: string;
   /** Pinned to the top of its list: the pin mark, named by this. */
   pinnedLabel?: string;
-  /** Relayed to a messaging channel: the paper plane, named by this (the channel's name). */
-  relayLabel?: string;
   /** A scheduled task will run it: the alarm clock, named by this. */
   scheduledLabel?: string;
   /** Background work it owns is still running: the pulse, named by `label`; none at a count of 0. */
@@ -220,7 +218,6 @@ export function SessionRow({
   sourceGlyph,
   sourceLabel,
   pinnedLabel,
-  relayLabel,
   scheduledLabel,
   background,
   activity = null,
@@ -330,7 +327,6 @@ export function SessionRow({
             <RowMark glyph={sourceGlyph} label={sourceLabel} />
           )}
           {pinnedLabel !== undefined && <RowMark glyph={ICONS.pin} label={pinnedLabel} />}
-          {relayLabel !== undefined && <RowMark glyph={ICONS.paperPlane} label={relayLabel} />}
           {scheduledLabel !== undefined && (
             <ScheduleMark label={scheduledLabel} size={ICON_SIZE.rowMark} />
           )}

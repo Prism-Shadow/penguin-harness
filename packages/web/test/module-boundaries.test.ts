@@ -398,7 +398,6 @@ describe("module boundaries in packages/web/src and the library web halves", () 
       "agent",
       "auth",
       "machine",
-      "messaging",
       "model",
       "observability",
       "organization",

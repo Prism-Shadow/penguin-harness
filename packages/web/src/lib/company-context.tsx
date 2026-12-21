@@ -1,7 +1,6 @@
 /** Shared read contract only. Company owns its original store, hydration and provider. */
 import { createContext, useContext, type ReactNode } from "react";
 import type {
-  MessagingChannel,
   OrgChannelItem,
   OrgChartResponse,
   OrgSessionsResponse,
@@ -56,8 +55,6 @@ export interface CompanyContextValue {
   markChannelRead: (channelId: string) => void;
   /** Desk and ticket Sessions of every organization of the current Project, keyed by org key. */
   orgSessions: ReadonlyMap<string, OrgSessionsResponse>;
-  /** Writes a desk's messaging binding change into `orgSessions` (null = unbound), so its row's mark follows at once. */
-  setDeskMessagingChannel: (sessionId: string, channel: MessagingChannel | null) => void;
   /** The open organization's employees, in chart order; null until the first read. */
   orgChart: OrgChartResponse | null;
   orgChartError: ReactNode;

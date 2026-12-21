@@ -48,7 +48,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { CompanyServerEvent, ServerEvent, UiPrefs } from "@prismshadow/penguin-server/api";
-import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
 import type {
   OrgChannelItem,
   OrgChartResponse,
@@ -83,8 +82,6 @@ import {
 
 import { markBetaNoticeShown, shouldShowBetaNotice } from "./company-beta";
 import { channelBadgeCounts } from "./channel-list";
-
-import { withDeskMessagingChannel } from "./org-sessions";
 
 /** The event families the organization scheduler publishes on the user channel. */
 export function isCompanyEvent(ev: ServerEvent): ev is CompanyServerEvent {
@@ -222,8 +219,6 @@ interface CompanyStoreState {
   reloadOrganizations: (projectIds: readonly string[]) => Promise<void>;
   forgetMissingOrganizations: () => void;
   reloadOrgSessions: (projectId: string) => Promise<void>;
-  /** A desk was bound to a messaging bot here (or unbound: null): its row's mark follows without a re-read. */
-  setDeskMessagingChannel: (sessionId: string, channel: MessagingChannel | null) => void;
   reloadOrgChart: (projectId: string, orgId: string) => Promise<void>;
   openTicket: (projectId: string, orgId: string, ticketId: string) => void;
   closeTicket: () => void;
@@ -531,19 +526,6 @@ export function createCompanyStore(options: { serverEnabled?: boolean } = {}) {
       set({ orgSessions: next });
     },
 
-    setDeskMessagingChannel: (sessionId, channel) => {
-      // A Session id is unique across organizations, so every entry is asked and at most one
-      // changes; nothing is set when none does.
-      let changed = false;
-      const next = new Map<string, OrgSessionsResponse>();
-      for (const [key, sessions] of get().orgSessions) {
-        const patched = withDeskMessagingChannel(sessions, sessionId, channel);
-        if (patched !== sessions) changed = true;
-        next.set(key, patched);
-      }
-      if (changed) set({ orgSessions: next });
-    },
-
     /**
      * Re-reads the open organization's chart (the 工位 group's roster). A response for an
      * organization the shell has since left is dropped, and a failure leaves whatever the
@@ -816,7 +798,6 @@ export function CompanyProvider({ children }: { children: ReactNode }) {
       },
       markChannelRead: state.markChannelRead,
       orgSessions: state.orgSessions,
-      setDeskMessagingChannel: state.setDeskMessagingChannel,
       orgChart: state.orgChart,
       orgChartError: state.orgChartError,
       reloadOrgChart: () => {

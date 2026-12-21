@@ -49,7 +49,6 @@ import { TerminalModule } from "@prismshadow/penguin-library-terminal/web";
 import { CompanyModule } from "@prismshadow/penguin-library-organization/web";
 import { SettingsModule } from "@prismshadow/penguin-library-setting/web";
 import { ProjectsWebModule } from "@prismshadow/penguin-library-project/web";
-import { MessagingModule } from "@prismshadow/penguin-library-messaging/web";
 import { WorkspaceModule } from "@prismshadow/penguin-library-workspace/web";
 import { TracesWebModule } from "@prismshadow/penguin-library-trace/web";
 
@@ -73,7 +72,6 @@ import { TracesWebModule } from "@prismshadow/penguin-library-trace/web";
     SchedulesModule,
     SessionListModule,
     ProjectsWebModule,
-    MessagingModule,
     DockModule,
     WorkspaceModule,
     TracesWebModule,

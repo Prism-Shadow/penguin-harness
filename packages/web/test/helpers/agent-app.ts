@@ -62,11 +62,8 @@
  * Project's unexpected errors (`unexpectedErrors`: the Cost Center's error list and usage summary
  * report them); without them both read as not found, as before.
  *
- * Each server keeps the messaging bindings of its own conversations (`messaging`): the read
- * answers them masked, and the state switch turns one on or off. Each keeps its Agents' own
- * pictures too: a PUT of `…/agents/:id/avatar` stores or clears one on the server it reached,
- * and that server's Agent list then carries its `avatarRev`. This server answers which
- * servers hold a bot (`accountHolders`), the way it would after asking its machines.
+ * Each server keeps its Agents' own pictures: a PUT of `…/agents/:id/avatar` stores or clears
+ * one on the server it reached, and that server's Agent list then carries its `avatarRev`.
  *
  * This server can hold organizations too ({@link FakeOrganization}): their employees are Agents
  * of the Project, listed with their employments the way the Agent list marks them. An
@@ -111,9 +108,6 @@ import type {
   OrganizationSettings,
   ChatDefaultsDto,
   MachineInfo,
-  MessagingAccountHoldersResponse,
-  MessagingChannel,
-  MessagingChannelState,
   PluginItem,
   PluginIndexEntry,
   InstalledPluginsResponse,
@@ -322,8 +316,6 @@ export interface AgentServer {
   setListed(machineId: string, listed: boolean): void;
   /** Breaks an organization's chart (or mends it): from then on only its CEO is known to work there. */
   setChartUnreadable(orgId: string, unreadable: boolean): void;
-  /** A conversation's messaging bindings as the server that runs it (null: this one) holds them now. */
-  messagingOn(machineId: string | null, sessionId: string): MessagingChannelState[];
   /** The picture an Agent of that server (null: this one) has now, as the data URL written; null for none. */
   avatarOf(machineId: string | null, agentId: string): string | null;
   /** Adds a workbench to the Agent, or replaces the one with its id (an edit on disk, say). */
@@ -385,10 +377,6 @@ export function agentServer(
     schedules?: Array<{ machineId?: string; item: ScheduleItem }>;
     /** List {@link OTHER_PROJECT_ID} beside the Agent's Project. */
     otherProject?: boolean;
-    /** Saved messaging bindings, per conversation, on a machine when one is named. */
-    messaging?: Array<{ machineId?: string; sessionId: string; bindings: MessagingChannelState[] }>;
-    /** What this server answers about a bot's holders (by default: nobody, every machine asked). */
-    accountHolders?: MessagingAccountHoldersResponse;
     /** More of this server's Agents, after the configured one, each with what its summary says differently. */
     moreAgents?: Array<Partial<AgentSummary> & { agentId: string }>;
     /** What the Agent carries beyond its library installs (by default nothing). */
@@ -520,15 +508,6 @@ export function agentServer(
     if (machine === null) schedules = next;
     else machineSchedules.set(machine, next);
   };
-  /** Bindings by `<machine or "">/<session>`: each server keeps its own conversations'. */
-  const messagingKey = (machineId: string | null, sessionId: string) =>
-    `${machineId ?? ""}/${sessionId}`;
-  const messaging = new Map<string, MessagingChannelState[]>(
-    (options.messaging ?? []).map((entry) => [
-      messagingKey(entry.machineId ?? null, entry.sessionId),
-      entry.bindings,
-    ]),
-  );
   /** Agents' own pictures by `<machine or "">/<agent>`: the data URL written and its revision. */
   const avatarKey = (machineId: string | null, agentId: string) => `${machineId ?? ""}/${agentId}`;
   const avatars = new Map<string, { dataUrl: string; rev: string }>();
@@ -957,9 +936,6 @@ export function agentServer(
     if (path === `/api/projects/${PROJECT_ID}/machines`) {
       return json({ machines: machinesList(), imageVersion: "0.2.16", job: null, jobs: [] });
     }
-    if (path === `/api/projects/${PROJECT_ID}/messaging/account-holders` && method === "GET") {
-      return json(options.accountHolders ?? { holders: [], unreachable: [] });
-    }
     const avatarPath = /^\/api\/projects\/[^/]+\/agents\/([^/]+)\/avatar$/.exec(path);
     if (avatarPath !== null && method === "PUT") {
       const refusedWrite = refused();
@@ -973,25 +949,6 @@ export function agentServer(
       const rev = `rev${avatars.size + 1}`;
       avatars.set(key, { dataUrl: avatar, rev });
       return json({ avatarRev: rev });
-    }
-    const messagingPath = /^\/api\/sessions\/([^/]+)\/messaging(?:\/([^/]+)\/state)?$/.exec(path);
-    if (messagingPath !== null) {
-      const key = messagingKey(request.machine, decodeURIComponent(messagingPath[1]!));
-      const bindings = messaging.get(key) ?? [];
-      if (messagingPath[2] === undefined) return json({ bindings });
-      const channel = messagingPath[2] as MessagingChannel;
-      const entry = bindings.find((b) => b.binding.channel === channel);
-      if (entry === undefined || method !== "POST") return apiError(404, "not_found");
-      const { enabled } = request.body as { enabled: boolean };
-      const next: MessagingChannelState = {
-        binding: { ...entry.binding, enabled },
-        status: { state: enabled ? "connected" : "disconnected" },
-      };
-      messaging.set(
-        key,
-        bindings.map((b) => (b === entry ? next : b)),
-      );
-      return json(next);
     }
     if (/^\/api\/projects\/[^/]+\/agents\/[^/]+\/sessions$/.test(path) && method === "GET") {
       return json({ sessions: [] });
@@ -1563,7 +1520,6 @@ export function agentServer(
       const org = organizations.find((o) => o.orgId === orgId);
       if (org !== undefined) org.chartUnreadable = unreadable;
     },
-    messagingOn: (machineId, sessionId) => messaging.get(messagingKey(machineId, sessionId)) ?? [],
     avatarOf: (machineId, agentId) => avatars.get(avatarKey(machineId, agentId))?.dataUrl ?? null,
     putWorkbench: (workbench) => {
       workbenches = [...workbenches.filter((item) => item.id !== workbench.id), workbench];

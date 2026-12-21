@@ -109,7 +109,6 @@ const LIBRARY_WEB_DOMAINS = [
   "auth",
   "agent",
   "machine",
-  "messaging",
   "model",
   "observability",
   "organization",

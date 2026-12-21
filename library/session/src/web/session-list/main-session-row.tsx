@@ -43,7 +43,6 @@ export function SidebarSessionRow({
   onNavigate,
   onTogglePin,
   onRename,
-  onMessaging,
   onDelete,
   onArchive,
 }: {
@@ -72,7 +71,6 @@ export function SidebarSessionRow({
   onNavigate?: () => void;
   onTogglePin: (s: SessionInfo) => void;
   onRename: (s: SessionInfo) => void;
-  onMessaging: (s: SessionInfo) => void;
   onDelete: (s: SessionInfo) => void;
   onArchive: (s: SessionInfo) => void;
 }) {
@@ -88,7 +86,6 @@ export function SidebarSessionRow({
       copy: (x) => {
         void writeClipboard(x.sessionId).then((ok) => ok && toastSuccess(S.common.copied));
       },
-      messaging: onMessaging,
       archive: onArchive,
       delete: onDelete,
     };
@@ -158,13 +155,11 @@ export function SidebarSessionRow({
           : {})}
         // The marks for the row's STANDING arrangements, all in one dim cluster: which program
         // opened it (a Session the user kept after a program opened it), how the row is filed
-        // (pinned), where it can be reached from (the messaging relay, named by its channel),
-        // whether it runs on its own (a scheduled task still to fire; a paused or ended one draws
-        // nothing) and whether it owns work that outlives the turn (background tasks, live via
-        // session_background).
+        // (pinned), whether it runs on its own (a scheduled task still to fire; a paused or ended
+        // one draws nothing) and whether it owns work that outlives the turn (background tasks,
+        // live via session_background).
         {...(backgroundSourceMark(s) ?? {})}
         {...(pinned ? { pinnedLabel: S.chat.pinnedSession } : {})}
-        {...(contributedMarks.relay ? { relayLabel: contributedMarks.relay } : {})}
         {...(contributedMarks.scheduled ? { scheduledLabel: contributedMarks.scheduled } : {})}
         background={{ count: background, label: S.chat.backgroundTasks(background) }}
         activity={

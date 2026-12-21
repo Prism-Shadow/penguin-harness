@@ -18,7 +18,6 @@ import {
   IMAGES_ART,
   MACHINES_ART,
   MEMORY_ART,
-  MESSAGING_ART,
   MODELS_ART,
   PLUGINS_ART,
   SCHEDULES_ART,
@@ -43,7 +42,6 @@ export const APP_ART: ReadonlyMap<string, AppArt> = new Map<string, AppArt>([
   ["workspace", WORKSPACE_ART],
   ["memory", MEMORY_ART],
   ["trace", TRACE_ART],
-  ["messaging", MESSAGING_ART],
   ["schedules", SCHEDULES_ART],
   ["builtin-browser", BROWSER_ART],
   // The system apps.

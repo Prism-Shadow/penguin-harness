@@ -221,7 +221,6 @@ export async function makeOrgHarness(opts: {
       }),
       dailyCostForSessions: async () => [],
     },
-    messagingChannel: () => null,
     // The semantic-id vocabulary is the project domain's; the harness binds it the way the
     // app's module does, minus the model ask (completeOnce stays unset, as the deps field
     // allows).

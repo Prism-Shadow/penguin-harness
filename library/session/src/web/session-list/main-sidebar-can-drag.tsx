@@ -80,8 +80,6 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
   const [renameText, setRenameText] = useState("");
   const [renameBusy, setRenameBusy] = useState(false);
   const [renameError, setRenameError] = useState<ReactNode>(null);
-  /** Session whose messaging-binding dialog is open (null = none). */
-  const [messagingSession, setMessagingSession] = useState<SessionInfo | null>(null);
   return {
     ...scope,
     canDrag,
@@ -115,7 +113,5 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
     setRenameBusy,
     renameError,
     setRenameError,
-    messagingSession,
-    setMessagingSession,
   };
 }

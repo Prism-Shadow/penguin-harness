@@ -14,8 +14,6 @@
  *   the service.
  * - The calling session and employee ride a read's query and a write's body only from the
  *   control environment's API token; a signed-in member's claim is dropped.
- * - The sessions route marks a desk whose Session has an enabled messaging binding, read from
- *   the real bindings table for an organization written straight to disk.
  * - The sessions route finds an employee's desk and a ticket's session, company Sessions that
  *   the employee's own session list leaves out of every category and total.
  */
@@ -27,7 +25,6 @@ import type {
   MeResponse,
   OrgSessionsResponse,
   ServerSettingsResponse,
-  SessionResponse,
   SessionsResponse,
 } from "../src/api/types.js";
 import { ORG_CONFIG_DEFAULTS } from "@prismshadow/penguin-library-organization/files";
@@ -626,94 +623,6 @@ describe("organization routes", () => {
 });
 
 describe("organization sessions route over the real service", () => {
-  it("marks a desk whose Session has an enabled messaging binding, as the Session's own row is marked", async () => {
-    const t = await createTestApp();
-    try {
-      t.deps.serverSettingsRepo.setCompanyMode(true);
-      const u = await provisionUser(t.app, "olivia");
-      const api = apiClient(t.app, u.cookie);
-      const projectId = "olivia-default_project";
-      const ceoDesk = "session-2026-09-01-09-00-00-0abc0021";
-      const devDesk = "session-2026-09-01-09-05-00-0abc0022";
-
-      // The organization as its files describe it: a CEO and one report, each with a desk.
-      const store = new OrgStore(t.deps.config.root);
-      const dir = store.dir(projectId, "acme");
-      await store.createLayout(dir);
-      await store.writeConfig(dir, {
-        ...ORG_CONFIG_DEFAULTS,
-        name: "Acme",
-        mission: "Ship the site",
-        timezone: "UTC",
-        createdBy: "olivia",
-      });
-      await store.writeChart(dir, {
-        employees: [
-          { agentId: "acme_ceo", title: "CEO", reportsTo: null, workspace: "." },
-          { agentId: "acme_dev", title: "Developer", reportsTo: "acme_ceo", workspace: "." },
-        ],
-      });
-      const openedAt = "2026-09-01T09:00:00.000Z";
-      const workspace = path.join(dir, "workspace");
-      await store.writeDesks(dir, {
-        acme_ceo: { sessionId: ceoDesk, workspace, openedAt, previous: [] },
-        acme_dev: { sessionId: devDesk, workspace, openedAt, previous: [] },
-      });
-      for (const [sessionId, agentId] of [
-        [ceoDesk, "acme_ceo"],
-        [devDesk, "acme_dev"],
-      ] as const) {
-        t.deps.sessionsRepo.insert({
-          sessionId,
-          projectId,
-          agentId,
-          provider: "custom",
-          modelId: "m-org",
-          workspace,
-          approvalMode: "allow-all",
-          title: null,
-          client: "org",
-          createdAt: openedAt,
-          lastActiveAt: openedAt,
-        });
-      }
-      const desks = async () => {
-        const res = await api.get(`/api/projects/${projectId}/organizations/acme/sessions`);
-        expect(res.status).toBe(200);
-        return new Map(
-          ((await res.json()) as OrgSessionsResponse).desks.map((d) => [d.agentId, d]),
-        );
-      };
-
-      // A saved config is not a binding until it is enabled: no mark yet.
-      t.deps.messagingRepo.upsert({
-        sessionId: ceoDesk,
-        channel: "telegram",
-        accountId: "12345",
-        config: { botToken: "12345:secret" },
-      });
-      expect((await desks()).get("acme_ceo")).not.toHaveProperty("messagingChannel");
-
-      t.deps.messagingRepo.setEnabled(ceoDesk, "telegram", true);
-      const bound = await desks();
-      expect(bound.get("acme_ceo")).toMatchObject({
-        sessionId: ceoDesk,
-        messagingChannel: "telegram",
-      });
-      expect(bound.get("acme_dev")).toMatchObject({ sessionId: devDesk });
-      expect(bound.get("acme_dev")).not.toHaveProperty("messagingChannel");
-      // One reading behind both marks: the Session's own row says the same.
-      const own = (await (await api.get(`/api/sessions/${ceoDesk}`)).json()) as SessionResponse;
-      expect(own.session.messagingChannel).toBe("telegram");
-
-      // Unbinding takes the mark away with it.
-      t.deps.messagingRepo.setEnabled(ceoDesk, "telegram", false);
-      expect((await desks()).get("acme_ceo")).not.toHaveProperty("messagingChannel");
-    } finally {
-      await t.cleanup();
-    }
-  });
-
   it("finds an employee's desk and a ticket's session, which the employee's session list leaves out", async () => {
     const t = await createTestApp();
     try {

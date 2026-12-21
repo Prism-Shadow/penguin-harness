@@ -9,7 +9,6 @@ import {
 import type { ReactNode } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { S, workspaceLabel } from "@prismshadow/penguin-web/internal";
-import { MessagingBindingModal } from "@prismshadow/penguin-web/internal-hub";
 
 import { draftSessionTitle } from "../chat";
 import type { MainSidebarState } from "./main-sidebar-controller";
@@ -122,8 +121,6 @@ function RenameWorkspaceDialog(props: {
 
 export function renderMainSessionDialogs(scope: MainSidebarState) {
   const {
-    replace,
-    sessions,
     renamingSession,
     setRenamingSession,
     renameBusy,
@@ -137,8 +134,6 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
     deletingBusy,
     deletingDraft,
     setDeletingDraft,
-    messagingSession,
-    setMessagingSession,
     renamingWorkspace,
     setRenamingWorkspace,
     workspaceAliasText,
@@ -159,23 +154,6 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
           onRename={(title) => void confirmRename(title)}
           onEdit={() => setRenameError(null)}
           onClose={() => setRenamingSession(null)}
-        />
-      )}
-
-      {/* Messaging binding dialog (row menu "Messaging binding…"): the row indicator
-          updates in place from the dialog's own save/unbind outcome. */}
-      {messagingSession && (
-        <MessagingBindingModal
-          sessionId={messagingSession.sessionId}
-          onClose={() => setMessagingSession(null)}
-          onChanged={(sessionId, channel) => {
-            const current = sessions.find((x) => x.sessionId === sessionId);
-            if (!current) return;
-            const updated = { ...current };
-            if (channel !== null) updated.messagingChannel = channel;
-            else delete updated.messagingChannel;
-            replace(updated);
-          }}
         />
       )}
 

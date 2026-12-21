@@ -1,8 +1,7 @@
 /**
  * The sidebar as a frame filled from module slots, end to end.
  *
- * - A conversation row's menu carries the session list's own actions with the contributed
- *   messaging binding right after rename, and choosing it opens the binding dialog.
+ * - A conversation row's menu carries the session list's built-in actions in order.
  * - The session list's state lives as long as the sidebar, not as long as its mode: a search
  *   typed in development mode is still there after a round trip through company mode.
  *
@@ -29,7 +28,7 @@ async function enableCompanyMode() {
   }
 }
 
-test("sidebar slots: the row menu's contributed entry, and the list surviving a mode switch", async ({
+test("sidebar slots: the row menu order, and the list surviving a mode switch", async ({
   page,
 }) => {
   await enableCompanyMode();
@@ -60,21 +59,18 @@ test("sidebar slots: the row menu's contributed entry, and the list surviving a 
   const row = sidebar.locator(`[data-session-id="${sessionId}"]`);
   await expect(row).toBeVisible();
 
-  // --- The row menu: the built-in actions, the messaging binding contributed after rename ---
+  // --- The row menu: the built-in actions in order ---
   await row.click({ button: "right" });
   // The row's menu is a portaled panel of plain buttons, top to bottom in menu order.
   const entry = (name) => page.getByRole("button", { name, exact: true });
-  const order = ["置顶", "重命名对话", "远程控制", "复制 Session ID", "删除对话"];
-  await expect(entry("远程控制")).toBeVisible();
+  const order = ["置顶", "重命名对话", "归档", "复制 Session ID", "删除对话"];
+  await expect(entry("重命名对话")).toBeVisible();
   const tops = [];
   for (const name of order) tops.push((await entry(name).last().boundingBox()).y);
-  expect(tops, "menu order: pin, rename, the binding, …, copy id, delete").toEqual(
+  expect(tops, "menu order: pin, rename, archive, copy id, delete").toEqual(
     [...tops].sort((a, b) => a - b),
   );
-  await entry("远程控制").click();
-  await expect(page.getByRole("dialog", { name: "远程控制" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "远程控制" })).toHaveCount(0);
 
   // --- The list's state outlives its mode: search, go to company mode and back ---
   await sidebar.getByRole("button", { name: /^搜索会话/ }).click();

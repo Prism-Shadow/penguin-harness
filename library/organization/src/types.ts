@@ -6,7 +6,6 @@
  * the server.
  */
 import type { AgentDeletionInfo } from "@prismshadow/penguin-library-agent/types";
-import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
 import type { ScheduleStatus } from "@prismshadow/penguin-library-session/schedules";
 import type { SessionStatus } from "@prismshadow/penguin-library-session/session";
 import type { OrgCalendarOutcome, OrgChannelMessage } from "./organization.js";
@@ -426,12 +425,6 @@ export interface OrgDeskItem {
   status: SessionStatus;
   workspace: string;
   lastActiveAt?: string;
-  /**
-   * Present when the desk session has an ENABLED messaging binding: its channel, read as
-   * `SessionInfo.messagingChannel` is (the company sidebar's desk row draws the same mark as a
-   * development row, and the development list never holds a desk).
-   */
-  messagingChannel?: MessagingChannel;
 }
 
 export interface OrgSessionsResponse {

@@ -44,16 +44,6 @@ const PRECISE: ReadonlySet<string> = new Set([
   "memory.desc",
   "memory.keptFilesHint",
   "vault.desc",
-  // What each messaging platform renders, and why a message did not arrive.
-  "messaging.renderMarkdownHelpFeishu",
-  "messaging.renderMarkdownHelpQQ",
-  "messaging.renderMarkdownHelpTelegram",
-  "messaging.renderMarkdownHelpWeChat",
-  "messaging.troubleGroupPrivacy",
-  "messaging.troubleNoGroupInbound",
-  "messaging.troubleOnePoller",
-  "messaging.troubleWeChatReplyWindow",
-  "messaging.machineHelp",
   // How a command is matched against the policy, and what it does not cover.
   "project.commandPolicyInfo",
   // Server-wide switches an admin sets: what turning them off stops, and what it leaves alone.

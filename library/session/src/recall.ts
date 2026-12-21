@@ -10,7 +10,7 @@
  * hand a recall back a raw scratchpad path in place of the chip it was meant to restore.
  */
 import type { AmspRecord, TextPayload } from "@prismshadow/penguin-core";
-import type { RecallStore } from "@prismshadow/penguin-library-session";
+import type { RecallStore } from "./session.js";
 
 /** Predicate for a plain-text message (no origin): recall and title material are drawn only from the role's model text. */
 export function isPlainText(role: "user" | "assistant") {

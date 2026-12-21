@@ -12,11 +12,6 @@
       "@prismshadow/penguin-library-machine/contract": ["../../library/machine/dist/contract.d.ts"],
       "@prismshadow/penguin-library-machine/web": ["../../library/machine/src/web/index.ts"],
       "@prismshadow/penguin-library-machine/web/*": ["../../library/machine/src/web/*"],
-      "@prismshadow/penguin-library-messaging/vocabulary": [
-        "../../library/messaging/dist/vocabulary.d.ts"
-      ],
-      "@prismshadow/penguin-library-messaging/web": ["../../library/messaging/src/web/index.ts"],
-      "@prismshadow/penguin-library-messaging/web/*": ["../../library/messaging/src/web/*"],
       "@prismshadow/penguin-library-model/model-catalog/catalog": [
         "../../library/model/src/model-catalog/catalog.ts"
       ],

@@ -18,12 +18,10 @@ import type {
   ProjectConfigStore,
   Projects,
 } from "@prismshadow/penguin-library-project";
-import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Errors, UsageQueries } from "@prismshadow/penguin-library-observability";
 import { OrgStore } from "@prismshadow/penguin-library-organization/store";
-import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
 import { SEMANTIC_ID_RULES } from "@prismshadow/penguin-library-project/semantic-id";
 import { suggestSemanticId } from "@prismshadow/penguin-library-project/semantic-id-suggest";
 import { isNewSemanticId } from "@prismshadow/penguin-library-agent/ids";
@@ -65,7 +63,6 @@ export class OrganizationModule {
   @Use() private readonly usage!: UsageQueries;
   @Use() private readonly errors!: Errors;
   @Use() private readonly settings!: Settings;
-  @Use() private readonly messagingRepo!: MessagingBindings;
   @Use() private readonly pluginModules!: PluginModules;
   @Provide() orgService!: OrgService;
   @Provide() orgScheduler!: OrgScheduler;
@@ -133,7 +130,6 @@ export class OrganizationModule {
         acceptsNew: isNewSemanticId,
       },
       usage: this.usage,
-      messagingChannel: (sessionId) => enabledMessagingChannel(this.messagingRepo, sessionId),
       errors: this.errors,
       notifyProject: (projectId, event) => {
         const ownerUserId = this.projects.findById(projectId)?.ownerUserId;

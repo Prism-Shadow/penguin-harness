@@ -258,7 +258,6 @@ import type {
   ApprovalMode,
   SessionBackgroundTasks,
 } from "@prismshadow/penguin-library-session";
-import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
 import type {
   Employment,
   UnreadableChart,
@@ -861,60 +860,6 @@ export type { SessionBackgroundTasks };
  * history-elision.ts); `GET …/trace-body?ref=` returns each one whole.
  */
 export type { ElidedBody };
-
-// ---------------------------------------------------------------------------
-// Messaging bindings (/api/sessions/:sessionId/messaging/*) and enabled bot accounts
-// ---------------------------------------------------------------------------
-
-/**
- * The messaging vocabulary moved to the messaging domain package
- * (@prismshadow/penguin-library-messaging/vocabulary, services+http+cli restack S8) — the
- * routes read and write it; re-exported here so the API contract keeps spelling it.
- */
-export type {
-  MessagingChannel,
-  MessagingRuntimeState,
-  MessagingDeliveryError,
-  MessagingRuntimeStatus,
-  MessagingBindingCommon,
-  FeishuBindingInfo,
-  TelegramBindingInfo,
-  QQBindingInfo,
-  WeChatBindingInfo,
-  MessagingBindingInfo,
-  MessagingChannelState,
-  MessagingBindingsResponse,
-  FeishuBindingResponse,
-  TelegramBindingResponse,
-  QQBindingResponse,
-  WeChatBindingResponse,
-  MessagingDeliveryPatch,
-  FeishuBindingPutRequest,
-  TelegramBindingPutRequest,
-  QQBindingPutRequest,
-  WeChatBindingPutRequest,
-  MessagingBindingStateRequest,
-  FeishuTestRequest,
-  FeishuTestResponse,
-  TelegramTestRequest,
-  TelegramTestResponse,
-  QQTestRequest,
-  QQTestResponse,
-  QQScanStartResponse,
-  QQScanPollResponse,
-  WeChatTestResponse,
-  WeChatScanStartResponse,
-  WeChatScanStatus,
-  WeChatScanPollResponse,
-  WeChatScanVerifyRequest,
-  MessagingTestMessageResponse,
-  MessagingAccount,
-  MessagingAccountsResponse,
-  MessagingAccountHolder,
-  MessagingUnreachableReason,
-  MessagingUnreachableMachine,
-  MessagingAccountHoldersResponse,
-} from "@prismshadow/penguin-library-messaging/vocabulary";
 
 // The workspace files vocabulary moved to the workspace domain library
 // (services+http+cli restack S4); these re-exports keep the API's export surface whole.

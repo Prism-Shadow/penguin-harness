@@ -7,8 +7,8 @@
 import type { ComponentType } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 
-/** The row marks a contribution can raise: the package row's paper plane and alarm clock. */
-export type SessionRowMarkKind = "relay" | "scheduled";
+/** The row marks a contribution can raise: the package row's alarm clock. */
+export type SessionRowMarkKind = "scheduled";
 
 /** An entry in a conversation row's menu that opens a dialog on that conversation. */
 export interface SessionRowEntry {

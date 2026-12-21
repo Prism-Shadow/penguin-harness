@@ -43,7 +43,6 @@ import {
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
 import type {
   ApprovalMode,
-  MessagingChannel,
   SessionIndex,
   SessionInfo,
   SessionOrigins,
@@ -264,14 +263,6 @@ export interface SessionServiceDeps {
    */
   notifyProjectUsers?: (projectId: string, event: SessionServiceEvent) => void;
   /**
-   * The channel of the Session's ENABLED messaging binding, or null when none is enabled
-   * (SessionInfo.messagingChannel, the sidebar row's per-channel indicator — saved-but-
-   * disabled configs stay off the row). A lookup lambda rather than the repo, so the
-   * service stays decoupled from the bindings table; absent (older assemblies/tests)
-   * means the field is never set.
-   */
-  messagingChannel?: (sessionId: string) => MessagingChannel | null;
-  /**
    * Company mode: the organization owning a Session (a desk session, or a session
    * contributing to a ticket), for `SessionInfo.orgId` — development mode's list hides
    * those rows, the company sidebar groups them. Two shapes because the two flows cost
@@ -403,7 +394,6 @@ export class SessionService {
     view?: ListingView,
   ): Promise<SessionInfo> {
     const source = await this.sourceOf(row, hasTrace, view);
-    const messagingChannel = this.deps.messagingChannel?.(row.sessionId) ?? null;
     const orgId = orgIds ? orgIds.get(row.sessionId) : this.deps.orgIdOfSession?.(row.sessionId);
     const backgroundTasks = this.deps.manager.backgroundTasksOf(row.sessionId);
     const pendingModel = this.deps.manager.pendingModel(row.sessionId);
@@ -427,7 +417,6 @@ export class SessionService {
       pendingFollowUpCount: this.deps.manager.pendingFollowUpCount(row.sessionId),
       hasTrace,
       archived: listCategory(source, listingMarksOf(row)) === "archived",
-      ...(messagingChannel !== null ? { messagingChannel } : {}),
       ...(orgId !== undefined ? { orgId } : {}),
       ...(row.client !== null && row.client !== undefined ? { client: row.client } : {}),
       ...(backgroundTasks !== undefined ? { backgroundTasks } : {}),

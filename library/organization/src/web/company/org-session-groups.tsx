@@ -18,12 +18,9 @@
  * open — a click must never land in somebody else's conversation instead.
  *
  * A row that names a desk session carries the development list's row menu (right-click, and
- * the hover ellipsis), pared down to the two actions an organization leaves to the reader:
- * copy the Session id, and bind the desk to a messaging bot. A desk's title and its lifecycle are
+ * the hover ellipsis), pared down to copying the Session id. A desk's title and its lifecycle are
  * the organization's — the employee names it, hiring and firing open and close it — so
- * rename, archive, delete and pin are not offered here. The binding's own indicator is read
- * from the organization's sessions route, which marks a desk the way the Session's own row is
- * marked; the session list store never holds a desk, so it cannot say.
+ * rename, archive, delete and pin are not offered here.
  *
  * The group reads the company store's caches (the organization's chart and its sessions
  * route), so opening it costs no request; the session the shell is on is marked in place. The
@@ -39,7 +36,6 @@ import {
   CloseIcon,
   Dropdown,
   FolderSection,
-  ICONS,
   ICON_GAP,
   ICON_SIZE,
   NAV_FILL,
@@ -69,8 +65,6 @@ import {
   orgKey,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
-
-import { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/web";
 
 import { useCompany } from "./company-state";
 
@@ -159,26 +153,22 @@ function useOpenDesk(projectId: string, orgId: string, onNavigate?: () => void) 
 /**
  * One desk row. The menu hangs off a desk this list knows the id of; while it does not (the
  * caches have not caught up with a hire, or the desk has yet to be provisioned) there is no
- * Session to copy or bind, so the row stays a plain button until a click opens one.
+ * Session to copy, so the row stays a plain button until a click opens one.
  */
 function DeskRow({
   row,
   active,
   opening,
   onOpen,
-  onMessaging,
 }: {
   row: OrgDeskRow;
   active: boolean;
   /** This row's desk is being created right now (the click that creates it is in flight). */
   opening: boolean;
   onOpen: () => void;
-  onMessaging: (sessionId: string) => void;
 }) {
   const ctx = useRowContextMenu();
   const sessionId = row.sessionId;
-  /** The enabled messaging binding of this desk's Session, as the organization's sessions route marks it. */
-  const messagingChannel = row.messagingChannel;
   const activity = orgRowActivity(row.status);
   const deskName = S.company.sessionList.deskOf(row.name);
   const missing = row.agentMissing === true;
@@ -192,10 +182,6 @@ function DeskRow({
   const run = (action: SessionRowAction) => {
     ctx.close();
     if (sessionId === null) return;
-    if (action === "messaging") {
-      onMessaging(sessionId);
-      return;
-    }
     if (action === "copy") {
       // The panel closes under the click, so the confirmation is a toast rather than
       // feedback on the row that ran it — the development list's rule for the same action —
@@ -250,17 +236,6 @@ function DeskRow({
               </span>
             )}
           </span>
-          {/* Enabled-messaging indicator, the development row's own mark: one glyph for every
-              channel, the channel named in the tooltip and the screen-reader text. */}
-          {messagingChannel !== undefined && (
-            <span
-              data-tooltip={S.messaging.enabledIndicator[messagingChannel]}
-              className="shrink-0 text-gray-400 dark:text-gray-500"
-            >
-              <Icon d={ICONS.paperPlane} size={ICON_SIZE.rowMark} />
-              <span className="sr-only">{S.messaging.enabledIndicator[messagingChannel]}</span>
-            </span>
-          )}
           {activity !== null && (
             <ActivityIcon activity={activity} label={sessionActivityLabel(activity)} />
           )}
@@ -461,8 +436,6 @@ export function OrgSessionGroups({
   const { user } = useAuth();
   const [desksOpen, setDesksOpen] = useState(true);
   const [tempOpen, setTempOpen] = useState(true);
-  /** The desk whose messaging binding is open in the dialog; null when none is. */
-  const [messagingSessionId, setMessagingSessionId] = useState<string | null>(null);
   const live = useLiveSessionStatuses();
   const orgSessions = company.orgSessions.get(orgKey(projectId, orgId));
   const desks = deskRows(company.orgChart, orgSessions, live);
@@ -501,7 +474,6 @@ export function OrgSessionGroups({
                 active={d.sessionId !== null && d.sessionId === activeSessionId}
                 opening={opening === d.agentId}
                 onOpen={() => void openDesk(d.agentId, d.sessionId)}
-                onMessaging={setMessagingSessionId}
               />
             ))}
           </ul>
@@ -537,22 +509,6 @@ export function OrgSessionGroups({
             ))}
           </ul>
         </FolderSection>
-      )}
-      {/* Messaging binding dialog (the row menu's "Messaging binding…"): the row's indicator
-          follows the dialog's own enable/disable outcome, written into the company store's
-          copy of the sessions route. */}
-      {messagingSessionId !== null && (
-        <MessagingBindingModal
-          sessionId={messagingSessionId}
-          onClose={() => setMessagingSessionId(null)}
-          // The row's Session id comes from the company store's cache of the organization's
-          // sessions route. A desk exists from the hire and the reconcile pass re-opens one
-          // whose session went missing, so a row naming an id the server cannot find should
-          // not happen — but when it does, the cache is what is stale: re-read it, and the
-          // editor's own toast has already said why the dialog closed.
-          onLoadFailed={() => void company.reloadOrgSessions()}
-          onChanged={company.setDeskMessagingChannel}
-        />
       )}
     </div>
   );

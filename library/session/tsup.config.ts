@@ -24,6 +24,7 @@ export default defineConfig({
     "src/session-deletion.ts",
     "src/archived-sessions-service.ts",
     "src/listing.ts",
+    "src/recall.ts",
     "src/session-id.ts",
     "src/trace-file-path.ts",
     "src/system-agent.ts",

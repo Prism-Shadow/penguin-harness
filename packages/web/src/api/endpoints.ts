@@ -50,10 +50,6 @@ import type {
   DirListResponse,
   EndpointModelListRequest,
   EndpointModelListResponse,
-  FeishuBindingPutRequest,
-  FeishuBindingResponse,
-  FeishuTestRequest,
-  FeishuTestResponse,
   FilesCreateRequest,
   FilesMoveRequest,
   FilesStatRequest,
@@ -73,10 +69,6 @@ import type {
   MemoryOverviewResponse,
   MeResponse,
   MessagesResponse,
-  MessagingAccountHoldersResponse,
-  MessagingBindingsResponse,
-  MessagingChannel,
-  MessagingTestMessageResponse,
   ModelBalanceResponse,
   ModelOAuthCodeResponse,
   ModelOAuthStartRequest,
@@ -163,12 +155,6 @@ import type {
   ProjectUpdateRequest,
   ProjectUpdateResponse,
   ProjectDeleteResponse,
-  QQBindingPutRequest,
-  QQBindingResponse,
-  QQScanPollResponse,
-  QQScanStartResponse,
-  QQTestRequest,
-  QQTestResponse,
   InterruptRequest,
   RecalledMessageResponse,
   RestartResponse,
@@ -219,10 +205,6 @@ import type {
   SubagentMessageResponse,
   TaskCreateRequest,
   TaskCreateResponse,
-  TelegramBindingPutRequest,
-  TelegramBindingResponse,
-  TelegramTestRequest,
-  TelegramTestResponse,
   ThemeInvalidDetails,
   ThemePackDto,
   ThemePackImportResponse,
@@ -269,11 +251,6 @@ import type {
   WorkbenchVersion,
   VersionRollbackResponse,
   VersionResponse,
-  WeChatBindingPutRequest,
-  WeChatBindingResponse,
-  WeChatScanPollResponse,
-  WeChatScanStartResponse,
-  WeChatTestResponse,
   WorkspaceFilesResponse,
   WorkspaceSearchResponse,
   ContributionsResponse,
@@ -1289,167 +1266,6 @@ export const deleteSessions = (target: ArchivedSessionsBatch) =>
     method: "POST",
     body: target,
   });
-
-// Messaging bindings ----------------------------------------------------------
-
-/** The channel-agnostic read: every saved channel config + status (the channel-aware editor's load + poll). */
-export const getMessagingBinding = (sessionId: string) =>
-  apiFetch<MessagingBindingsResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/messaging`);
-
-/** Saves Feishu credentials only — the connection toggle is setMessagingBindingState (an enabled binding restarts on save so config and connection never diverge). */
-export const putFeishuBinding = (sessionId: string, body: FeishuBindingPutRequest) =>
-  apiFetch<FeishuBindingResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}/messaging/feishu`,
-    { method: "PUT", body },
-  );
-
-/** Saves the Telegram token only — the same save/enable split as the Feishu PUT. */
-export const putTelegramBinding = (sessionId: string, body: TelegramBindingPutRequest) =>
-  apiFetch<TelegramBindingResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}/messaging/telegram`,
-    { method: "PUT", body },
-  );
-
-/** Saves the QQ App ID / App Secret pair only — the same save/enable split as the Feishu PUT. */
-export const putQQBinding = (sessionId: string, body: QQBindingPutRequest) =>
-  apiFetch<QQBindingResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/messaging/qq`, {
-    method: "PUT",
-    body,
-  });
-
-/**
- * Saves the WeChat delivery preferences. No credential rides along: this channel's token
- * comes only from a scan, so a PUT before one answers 400 `wechat_token_required`.
- */
-export const putWeChatBinding = (sessionId: string, body: WeChatBindingPutRequest) =>
-  apiFetch<WeChatBindingResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}/messaging/wechat`,
-    { method: "PUT", body },
-  );
-
-/** The connection toggle, which is also the bind/unbind: enable connects with the STORED credentials (409 `another_channel_enabled` while the other channel is enabled, 409 `account_enabled_elsewhere` while another conversation has this bot enabled), disable releases the account. */
-export const setMessagingBindingState = (
-  sessionId: string,
-  channel: MessagingChannel,
-  enabled: boolean,
-) =>
-  apiFetch<FeishuBindingResponse | TelegramBindingResponse | QQBindingResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}/messaging/${channel}/state`,
-    { method: "POST", body: { enabled } },
-  );
-
-/** Feishu credential probe with the form's draft values; omitted fields fall back to the stored binding. */
-export const testFeishuBinding = (sessionId: string, body: FeishuTestRequest) =>
-  apiFetch<FeishuTestResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}/messaging/feishu/test`,
-    { method: "POST", body },
-  );
-
-/** Telegram credential probe (`getMe`); success additionally names the bot's @username. */
-export const testTelegramBinding = (sessionId: string, body: TelegramTestRequest) =>
-  apiFetch<TelegramTestResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}/messaging/telegram/test`,
-    { method: "POST", body },
-  );
-
-/**
- * Starts a QQ scan-to-connect flow. The response carries the URL to render as a QR code and
- * a task handle — never the AES key that decrypts the App Secret, which stays on the server.
- */
-export const startQQScan = (sessionId: string) =>
-  apiFetch<QQScanStartResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}/messaging/qq/scan`,
-    {
-      method: "POST",
-      body: {},
-    },
-  );
-
-/** One poll of a scan. `completed` means the server already decrypted and SAVED the credentials. */
-export const pollQQScan = (sessionId: string, taskId: string) =>
-  apiFetch<QQScanPollResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}/messaging/qq/scan/poll`,
-    { method: "POST", body: { taskId } },
-  );
-
-/** Drops a scan the user walked away from, so its key is forgotten rather than left to expire. */
-export const cancelQQScan = (sessionId: string, taskId: string) =>
-  apiFetch<void>(`/api/sessions/${encodeURIComponent(sessionId)}/messaging/qq/scan/cancel`, {
-    method: "POST",
-    body: { taskId },
-  });
-
-/**
- * Starts a WeChat scan-to-connect flow — the ONLY way to bind this channel. The response
- * carries the URL to render as a QR code and a task handle; the platform's own poll handle,
- * which is what collects the bot token, stays on the server.
- */
-export const startWeChatScan = (sessionId: string) =>
-  apiFetch<WeChatScanStartResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}/messaging/wechat/scan`,
-    { method: "POST", body: {} },
-  );
-
-/** One poll of a scan. `completed` means the server has already SAVED the credential. */
-export const pollWeChatScan = (sessionId: string, taskId: string) =>
-  apiFetch<WeChatScanPollResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}/messaging/wechat/scan/poll`,
-    { method: "POST", body: { taskId } },
-  );
-
-/**
- * Submits the pairing code WeChat showed on the phone. It rides the NEXT poll rather than a
- * request of its own, so this only records it — a wrong code surfaces as the poll asking again.
- */
-export const verifyWeChatScan = (sessionId: string, taskId: string, verifyCode: string) =>
-  apiFetch<void>(`/api/sessions/${encodeURIComponent(sessionId)}/messaging/wechat/scan/verify`, {
-    method: "POST",
-    body: { taskId, verifyCode },
-  });
-
-/** Drops a scan the user walked away from, so its handle is forgotten rather than left to expire. */
-export const cancelWeChatScan = (sessionId: string, taskId: string) =>
-  apiFetch<void>(`/api/sessions/${encodeURIComponent(sessionId)}/messaging/wechat/scan/cancel`, {
-    method: "POST",
-    body: { taskId },
-  });
-
-/** WeChat credential probe of the STORED binding; there is no draft to send and no account label back. */
-export const testWeChatBinding = (sessionId: string) =>
-  apiFetch<WeChatTestResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}/messaging/wechat/test`,
-    { method: "POST", body: {} },
-  );
-
-/** QQ credential probe (the access-token exchange); the platform names no account, so success carries no label. */
-export const testQQBinding = (sessionId: string, body: QQTestRequest) =>
-  apiFetch<QQTestResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/messaging/qq/test`, {
-    method: "POST",
-    body,
-  });
-
-/** Short fixed text to the binding's last known chat (409 `feishu_no_chat` / `telegram_no_chat` / `qq_no_chat` / `wechat_no_chat` before one exists; on QQ the send can still fail with 502 when no recent QQ message can be replied to, and on WeChat it answers 409 `wechat_needs_recent_message` when the platform will not take a bot message until the user messages the bot again). */
-export const sendMessagingTestMessage = (sessionId: string, channel: MessagingChannel) =>
-  apiFetch<MessagingTestMessageResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}/messaging/${channel}/test-message`,
-    { method: "POST", body: {} },
-  );
-
-/**
- * Which servers this one can see have a bot's connection enabled — this server and the
- * Project's machines, each asked by this server — and which machines could not be asked. Asked
- * before turning a bot on, so it is never connected in two places; it names servers, never a
- * conversation. Always this server's own answer: the path names no Session to route by.
- */
-export const getMessagingAccountHolders = (
-  projectId: string,
-  channel: MessagingChannel,
-  accountId: string,
-) =>
-  apiFetch<MessagingAccountHoldersResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/messaging/account-holders`,
-    { query: { channel, accountId }, server: null },
-  );
 
 /** Windowed history request: the newest N units (tail), or the N units before a cursor. */
 export type MessagesPageQuery =
