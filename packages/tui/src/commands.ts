@@ -7,6 +7,7 @@
  * for every shared command (`/thinking`, `/switch-model`, `/compact`, `/clear`, `/verbose`,
  * `/goal`, `/exit`, `/quit`, and dynamically discovered plugin composer modes).
  */
+import { fuzzyFilter } from "@earendil-works/pi-tui";
 import {
   DEFAULT_CHAT_THINKING_LEVELS,
   type DefaultChatThinkingLevel,
@@ -48,6 +49,8 @@ export type TuiSlashCommand =
   | { readonly kind: "agent"; readonly agentId: string | null }
   | { readonly kind: "resume"; readonly sessionRef: string | null }
   | { readonly kind: "help" };
+
+const SCOPED_MODELS_RESET_ARGS: readonly string[] = ["reset", "clear", "all"];
 
 /**
  * Parses model target arguments accepted by TUI commands (`/model`, `/login`, `/default`):
@@ -91,7 +94,7 @@ export function parseTuiSlashCommand(text: string): TuiSlashCommand | null {
   if (trimmed === "/scoped-models" || trimmed.startsWith("/scoped-models ")) {
     const arg = trimmed.slice("/scoped-models".length).trim().toLowerCase();
     if (arg.length === 0) return { kind: "scoped-models", action: "open" };
-    if (arg === "reset" || arg === "clear" || arg === "all") {
+    if (SCOPED_MODELS_RESET_ARGS.includes(arg)) {
       return { kind: "scoped-models", action: "reset" };
     }
     return { kind: "scoped-models", action: "invalid" };
@@ -149,6 +152,34 @@ export interface BuildTuiCommandsOptions {
   readonly pluginModes?: readonly PluginModeDescriptor[];
 }
 
+function rankModelChoices(models: readonly ModelChoice[], query: string): readonly ModelChoice[] {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) return models;
+
+  const normalized = trimmed.replace(/\s+/g, "/");
+  const exactTarget: ModelChoice[] = [];
+  const exactId: ModelChoice[] = [];
+  const prefixMatches: ModelChoice[] = [];
+  const rest: ModelChoice[] = [];
+
+  for (const model of models) {
+    const id = model.modelId.toLowerCase();
+    const target = `${model.provider.toLowerCase()}/${id}`;
+    if (target === normalized) exactTarget.push(model);
+    else if (id === trimmed) exactId.push(model);
+    else if (target.startsWith(normalized) || id.startsWith(trimmed)) prefixMatches.push(model);
+    else rest.push(model);
+  }
+
+  const fuzzy =
+    rest.length > 0 && /[^\s/]/.test(trimmed)
+      ? fuzzyFilter(rest, trimmed, (m) =>
+          m.label ? `${m.provider} ${m.modelId} ${m.label}` : `${m.provider} ${m.modelId}`,
+        )
+      : [];
+  return [...exactTarget, ...exactId, ...prefixMatches, ...fuzzy];
+}
+
 function modelArgumentCompletions(
   models: readonly ModelChoice[],
   prefix: string,
@@ -159,18 +190,9 @@ function modelArgumentCompletions(
   },
 ): CompletionOption[] | null {
   if (models.length === 0) return null;
-  const query = prefix.trim().toLowerCase();
-  const matched = models
-    .filter((m) => opts.includeUnavailable === true || m.available !== false)
-    .filter((m) => {
-      if (!query) return true;
-      return (
-        m.provider.toLowerCase().includes(query) ||
-        m.modelId.toLowerCase().includes(query) ||
-        `${m.provider}/${m.modelId}`.toLowerCase().includes(query) ||
-        `${m.provider} ${m.modelId}`.toLowerCase().includes(query)
-      );
-    });
+  const eligible = models.filter((m) => opts.includeUnavailable === true || m.available !== false);
+  if (eligible.length === 0) return null;
+  const matched = rankModelChoices(eligible, prefix);
   if (matched.length === 0) return null;
   return matched.map((m) => {
     const formatted = `${m.provider}${opts.separator}${m.modelId}`;
@@ -207,10 +229,16 @@ export function buildTuiSlashCommands(opts: BuildTuiCommandsOptions): ScreenSlas
 
   const scopedModelsCompletions = (prefix: string): CompletionOption[] | null => {
     const query = prefix.trim().toLowerCase();
-    if (query.length === 0 || "reset".startsWith(query)) {
-      return [{ value: "reset", label: "reset", description: copy.pickers.scopedResetLabel }];
-    }
-    return null;
+    const matched = SCOPED_MODELS_RESET_ARGS.filter((arg) =>
+      query ? arg.startsWith(query) : arg === "reset",
+    );
+    return matched.length > 0
+      ? matched.map((arg) => ({
+          value: arg,
+          label: arg,
+          description: copy.pickers.scopedResetLabel,
+        }))
+      : null;
   };
 
   const getThinkingLevels = opts.getThinkingLevels ?? (() => DEFAULT_CHAT_THINKING_LEVELS);
