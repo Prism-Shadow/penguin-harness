@@ -201,8 +201,16 @@ function SettingsFrame({
   return (
     <SettingsNavigationProvider value={navigation}>
       <div className="flex h-full min-h-0 flex-col" data-settings-page={category}>
-        <div className="flex h-(--pane-header-height) shrink-0 items-center gap-2 px-3 md:px-4">
-          <ButtonGroup aria-label={S.settingsPage.title}>
+        {/* The page's top bar: back and forward through the history. In the desktop window the
+            window's own top row has them (WindowNav), and this bar only drags the window. */}
+        <div
+          data-window-drag
+          className="flex h-(--pane-header-height) shrink-0 items-center gap-2 px-3 md:px-4"
+        >
+          <ButtonGroup
+            aria-label={S.settingsPage.title}
+            className="[[data-window-controls]_&]:hidden"
+          >
             {historyButton("back")}
             {historyButton("forward")}
           </ButtonGroup>
