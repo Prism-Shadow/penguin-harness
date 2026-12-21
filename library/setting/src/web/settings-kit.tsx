@@ -24,6 +24,7 @@
  */
 import {
   createContext,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -38,7 +39,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { hasEscLayers } from "@prismshadow/penguin-ui";
-import { hasNativeResizeObserver, useDeferredAction } from "@prismshadow/penguin-web/internal";
+import { hasNativeResizeObserver } from "@prismshadow/penguin-web/internal";
 import { fadeIn, fadeOut, observeFillFade, warmSwapTokens } from "./lib/swap-fade";
 import {
   AlertDialog,
@@ -416,12 +417,22 @@ export function ConfirmDialog({
   /** The body: a sentence (the description), or the lines and controls the answer depends on. */
   children?: ReactNode;
 }) {
+  // Mount AlertDialog lazily on first open and unmount after its closing transition completes,
+  // avoiding idle Base UI AlertDialog roots in settings sections (e.g. Appearance / ThemePacks).
+  const [mounted, setMounted] = useState(open);
+  const openRef = useRef(open);
+  openRef.current = open;
+  if (open && !mounted) setMounted(true);
+  if (!mounted) return null;
   const sentence = typeof children === "string";
   return (
     <AlertDialog
       open={open}
       onOpenChange={(next) => {
         if (!next && !busy) onClose();
+      }}
+      onOpenChangeComplete={(next) => {
+        if (!next && !openRef.current) setMounted(false);
       }}
     >
       <AlertDialogContent className={className}>
@@ -516,15 +527,14 @@ export function PagedDialog<K extends string>({
   children: ReactNode;
 }) {
   const showGroupHeadings = groups.length > 1;
-  const pageDeferred = useDeferredAction();
-  const [pendingKey, setPendingKey] = useState<K | null>(null);
-  const railActive = pageDeferred.isPending && pendingKey !== null ? pendingKey : active;
-  useEffect(() => {
-    if (!open) {
-      pageDeferred.cancel();
-      setPendingKey(null);
-    }
-  }, [open, pageDeferred.cancel]);
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const handleSelectRail = useCallback((key: K) => {
+    if (key === activeRef.current) return;
+    onSelectRef.current(key);
+  }, []);
   const railRef = useRef<HTMLElement | null>(null);
   const railCleanupRef = useRef<(() => void) | null>(null);
   const openRef = useRef(open);
@@ -590,7 +600,7 @@ export function PagedDialog<K extends string>({
     shown.current = { key: active, body: children };
   }
   const page = shown.current.key;
-  const targetKey = railActive;
+  const targetKey = active;
   const switching = page !== targetKey;
   const leaving = useRef<Animation[]>([]);
   useLayoutEffect(() => {
@@ -815,14 +825,8 @@ export function PagedDialog<K extends string>({
                   <RailEntry
                     key={item.key}
                     item={item}
-                    active={item.key === railActive}
-                    onSelect={() => {
-                      if (item.key === railActive) return;
-                      setPendingKey(item.key);
-                      pageDeferred.schedule(() => {
-                        onSelect(item.key);
-                      });
-                    }}
+                    active={item.key === active}
+                    onSelectKey={handleSelectRail}
                   />
                 ))}
               </div>
@@ -941,14 +945,14 @@ function resolvePageFocus(
 }
 
 /** One page on the rail: its drawing, its name and its count; the active page takes the accent fill. */
-function RailEntry<K extends string>({
+const RailEntry = memo(function RailEntry<K extends string>({
   item,
   active,
-  onSelect,
+  onSelectKey,
 }: {
   item: PagedDialogItem<K>;
   active: boolean;
-  onSelect: () => void;
+  onSelectKey: (key: K) => void;
 }) {
   const icon =
     item.icon === undefined ? null : typeof item.icon === "string" ? (
@@ -962,7 +966,7 @@ function RailEntry<K extends string>({
       size="sm"
       aria-current={active ? "page" : undefined}
       {...(item.ariaLabel !== undefined ? { "aria-label": item.ariaLabel } : {})}
-      onClick={onSelect}
+      onClick={() => onSelectKey(item.key)}
       className={cn(
         "shrink-0 justify-start gap-2 px-2 font-normal",
         // Selected is the accent fill in ink at 500; hover is a half-step fill and leaves the
@@ -977,7 +981,11 @@ function RailEntry<K extends string>({
       {item.badge}
     </Button>
   );
-}
+}) as <K extends string>(props: {
+  item: PagedDialogItem<K>;
+  active: boolean;
+  onSelectKey: (key: K) => void;
+}) => ReactNode;
 
 /**
  * A row held to the bottom edge of a PagedDialog's page while it scrolls under it (a table's

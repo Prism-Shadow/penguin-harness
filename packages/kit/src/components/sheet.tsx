@@ -61,6 +61,7 @@ function SheetContent(
       <SheetOverlay ref={overlayRef} />
       <SheetPrimitive.Popup
         ref={composedRef}
+        tabIndex={showCloseButton ? -1 : undefined}
         data-slot="sheet-content"
         data-has-close={showCloseButton ? "" : undefined}
         data-has-body={hasBody ? "" : undefined}

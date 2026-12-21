@@ -277,9 +277,12 @@ function useMenuGuard() {
   const pressing = useRef(false);
   const swallow = useRef(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuMounted, setMenuMounted] = useState(false);
   return {
     menuOpen,
+    menuMounted,
     onOpenChange: (open: boolean) => {
+      if (open) setMenuMounted(true);
       setMenuOpen(open);
       if (open && pressing.current) swallow.current = true;
     },
@@ -315,6 +318,7 @@ export function AppTile({
   lifted,
   running,
   menuItems,
+  renderMenu,
   onOpen,
   note = null,
   copy = false,
@@ -342,7 +346,9 @@ export function AppTile({
   /** The app is running, its window minimized: a click brings that window back. */
   running: boolean;
   /** The tile's context-menu rows. */
-  menuItems: ReactNode;
+  menuItems?: ReactNode;
+  /** Lazy context-menu builder invoked only once the menu opens. */
+  renderMenu?: () => ReactNode;
   onOpen: () => void;
 }) {
   const { shortcut } = app;
@@ -445,9 +451,11 @@ export function AppTile({
           {tip !== null && <TooltipContent className="max-w-64">{tip}</TooltipContent>}
         </Tooltip>
       </ContextMenuTrigger>
-      <ContextMenuContent aria-label={title} className="w-60">
-        {menuItems}
-      </ContextMenuContent>
+      {guard.menuMounted && (
+        <ContextMenuContent aria-label={title} className="w-60">
+          {renderMenu ? renderMenu() : menuItems}
+        </ContextMenuContent>
+      )}
     </ContextMenu>
   );
 }
@@ -465,8 +473,10 @@ export function FolderTile({
   lifted,
   running,
   menuItems,
+  renderMenu,
   notes = [],
   panel,
+  renderPanel,
 }: {
   folder: GridFolder;
   ownerOf?: (app: GridApp) => TileOwner | undefined;
@@ -481,12 +491,18 @@ export function FolderTile({
   lifted: boolean;
   /** How many of its apps are running, their windows minimized. */
   running: number;
-  menuItems: ReactNode;
+  menuItems?: ReactNode;
+  /** Lazy context-menu builder invoked only once the menu opens. */
+  renderMenu?: () => ReactNode;
   /** The open folder's body: its apps' tiles (folder-panel.tsx). */
-  panel: ReactNode;
+  panel?: ReactNode;
+  /** Lazy folder body builder invoked only once the folder opens. */
+  renderPanel?: () => ReactNode;
 }) {
   const count = folder.apps.length;
   const guard = useMenuGuard();
+  const [panelMounted, setPanelMounted] = useState(expanded);
+  if (expanded && !panelMounted) setPanelMounted(true);
   /** A press on another folder is switching to it: this one closes by the page, not by itself. */
   const switching = useRef(false);
   return (
@@ -571,22 +587,26 @@ export function FolderTile({
           {/* Beside the folder (flipping to its other side, and below it when neither side has
               room, as on a phone), centred on it: a panel opened below a first-row folder would
               land on the next section's head. */}
-          <PopoverContent
-            id={folderPanelId(folder.id)}
-            side="right"
-            className="w-auto max-w-[calc(100vw-2rem)] p-2"
-          >
-            {/* w-0 min-w-full: a long folder name wraps instead of widening the panel past its apps. */}
-            <PopoverHeader className="w-0 min-w-full px-2 pt-1">
-              <PopoverTitle className="break-words">{folder.name}</PopoverTitle>
-            </PopoverHeader>
-            {panel}
-          </PopoverContent>
+          {panelMounted && (
+            <PopoverContent
+              id={folderPanelId(folder.id)}
+              side="right"
+              className="w-auto max-w-[calc(100vw-2rem)] p-2"
+            >
+              {/* w-0 min-w-full: a long folder name wraps instead of widening the panel past its apps. */}
+              <PopoverHeader className="w-0 min-w-full px-2 pt-1">
+                <PopoverTitle className="break-words">{folder.name}</PopoverTitle>
+              </PopoverHeader>
+              {renderPanel ? renderPanel() : panel}
+            </PopoverContent>
+          )}
         </Popover>
       </ContextMenuTrigger>
-      <ContextMenuContent aria-label={folder.name} className="w-60">
-        {menuItems}
-      </ContextMenuContent>
+      {guard.menuMounted && (
+        <ContextMenuContent aria-label={folder.name} className="w-60">
+          {renderMenu ? renderMenu() : menuItems}
+        </ContextMenuContent>
+      )}
     </ContextMenu>
   );
 }

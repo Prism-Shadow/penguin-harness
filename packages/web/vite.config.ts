@@ -279,7 +279,7 @@ function replaceExact(code: string, needle: string, replacement: string, label: 
   return code.replace(needle, replacement);
 }
 
-function patchBaseUiPerf(): Plugin {
+export function patchBaseUiPerf(): Plugin {
   const verifiedVersions = new Set<string>();
   const ensureVersion = (id: string, pkgName: string, version: string) => {
     const key = `${pkgName}@${version}:${id}`;
@@ -340,27 +340,502 @@ if (process.env.NODE_ENV !== "production") InternalBackdrop.displayName = "Inter
         return { code: next, map: null };
       }
       if (
+        id.includes("@base-ui/utils") &&
+        id.endsWith("/store/ReactStore.mjs")
+      ) {
+        ensureVersion(id, "@base-ui/utils", "0.5.0");
+        const needle = `  useContextCallback(key, fn) {
+    React.useDebugValue(key);
+    const stableFunction = useStableCallback(fn ?? NOOP);
+    this.context[key] = stableFunction;
+  }`;
+        const next = replaceExact(
+          code,
+          needle,
+          `  useContextCallback(key, fn) {
+    React.useDebugValue(key);
+    const stableFunction = useStableCallback(fn ?? NOOP);
+    stableFunction.__hasFn = fn != null;
+    this.context[key] = stableFunction;
+  }`,
+          "ReactStore.mjs useContextCallback",
+        );
+        return { code: next, map: null };
+      }
+      if (
+        id.includes("@base-ui/react") &&
+        (id.endsWith("/dialog/popup/DialogPopup.mjs") ||
+          id.endsWith("/menu/popup/MenuPopup.mjs") ||
+          id.endsWith("/popover/popup/PopoverPopup.mjs") ||
+          id.endsWith("/select/popup/SelectPopup.mjs"))
+      ) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
+        const needle = `  useOpenChangeComplete({
+    open,
+    ref: store.context.popupRef,`;
+        const next = replaceExact(
+          code,
+          needle,
+          `  useOpenChangeComplete({
+    enabled: open && Boolean(store.context.onOpenChangeComplete?.__hasFn),
+    open,
+    ref: store.context.popupRef,`,
+          `${path.basename(id)} useOpenChangeComplete`,
+        );
+        return { code: next, map: null };
+      }
+      if (
+        id.includes("@base-ui/react") &&
+        id.endsWith("/floating-ui-react/components/FloatingFocusManager.mjs")
+      ) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
+        // For modal popups, FloatingPortal renders no outside focus guards at all: publish the
+        // modal flag synchronously via portalContext._setModal (without a setState re-render) so
+        // FloatingPortal never attaches non-modal focusin/focusout tabbability toggling to modal
+        // dialogs/menus. Non-modal popups keep Base UI's synchronous useIsoLayoutEffect
+        // setFocusManagerState so outside guards and reopen enableFocusInside run on Frame 1.
+        const next = replaceExact(
+          code,
+          `  useIsoLayoutEffect(() => {
+    if (disabled || !portalContext) {
+      return undefined;
+    }
+    portalContext.setFocusManagerState({
+      modal,
+      closeOnFocusOut,
+      open,
+      onOpenChange: store.setOpen,
+      domReference
+    });
+    return () => {
+      portalContext.setFocusManagerState(null);
+    };
+  }, [disabled, portalContext, modal, open, store, closeOnFocusOut, domReference]);`,
+          `  useIsoLayoutEffect(() => {
+    if (disabled || !portalContext) {
+      return undefined;
+    }
+    if (modal) {
+      portalContext._setModal?.(true);
+      return () => {
+        portalContext._setModal?.(false);
+      };
+    }
+    portalContext._setModal?.(false);
+    portalContext.setFocusManagerState({
+      modal,
+      closeOnFocusOut,
+      open,
+      onOpenChange: store.setOpen,
+      domReference
+    });
+    return () => {
+      portalContext.setFocusManagerState(null);
+    };
+  }, [disabled, portalContext, modal, open, store, closeOnFocusOut, domReference]);`,
+          "FloatingFocusManager.mjs modal ref sync without setState",
+        );
+        return { code: next, map: null };
+      }
+      if (
+        id.includes("@base-ui/utils") &&
+        id.endsWith("/useScrollLock.mjs")
+      ) {
+        ensureVersion(id, "@base-ui/utils", "0.5.0");
+        const needle = `    // The page is already locked, either by the site author or by a non-Base UI overlay that`;
+        const next = replaceExact(
+          code,
+          needle,
+          `    // Skip mutating html/body overflow when the document viewport has no scroll overflow
+    // (e.g. an h-full app shell whose panes scroll internally): avoids a full-document style
+    // recalc on every overlay open/close while staying inactive in jsdom (clientHeight === 0).
+    if (
+      html.clientHeight > 0 &&
+      html.scrollHeight <= html.clientHeight &&
+      html.scrollWidth <= html.clientWidth &&
+      body.scrollHeight <= body.clientHeight &&
+      body.scrollWidth <= body.clientWidth
+    ) {
+      this.restore = () => {};
+      return;
+    }
+    // The page is already locked, either by the site author or by a non-Base UI overlay that`,
+          "useScrollLock.mjs non-scrollable viewport skip",
+        );
+        return { code: next, map: null };
+      }
+      if (
+        id.includes("@base-ui/react") &&
+        id.endsWith("/floating-ui-react/hooks/useClick.mjs")
+      ) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
+        let next = replaceExact(
+          code,
+          `  const frame = useAnimationFrame();
+  const touchOpenTimeout = useTimeout();`,
+          `  const frame = useAnimationFrame();
+  const mousedownTimeout = useTimeout();
+  const touchOpenTimeout = useTimeout();`,
+          "useClick.mjs mousedownTimeout",
+        );
+        next = replaceExact(
+          next,
+          `        // Wait until focus is set on the element. This is an alternative to
+        // \`event.preventDefault()\` to avoid :focus-visible from appearing when using a pointer.
+        frame.request(() => {
+          setOpenWithTouchDelay(nextOpen, nativeEvent, eventCurrentTarget, pointerType);
+        });`,
+          `        // Wait until the browser's default mousedown focus settles (same frame macrotask
+        // instead of waiting an entire vsync via rAF) so :focus-visible stays suppressed on
+        // mouse press without paying an extra frame before opening.
+        mousedownTimeout.start(0, () => {
+          setOpenWithTouchDelay(nextOpen, nativeEvent, eventCurrentTarget, pointerType);
+        });`,
+          "useClick.mjs mousedown macrotask",
+        );
+        next = replaceExact(
+          next,
+          `  }, [dataRef, eventOption, ignoreMouse, reason, store, stickIfOpen, toggle, frame, touchOpenTimeout, touchOpenDelay]);`,
+          `  }, [dataRef, eventOption, ignoreMouse, reason, store, stickIfOpen, toggle, frame, mousedownTimeout, touchOpenTimeout, touchOpenDelay]);`,
+          "useClick.mjs deps",
+        );
+        return { code: next, map: null };
+      }
+      if (
         id.includes("@base-ui/react") &&
         id.endsWith("/floating-ui-react/components/FloatingPortal.mjs")
       ) {
         ensureVersion(id, "@base-ui/react", "1.9.0");
-        const needle = `  const [containerElement, setContainerElement] = React.useState(null);
-  const [portalNode, setPortalNode] = React.useState(null);`;
-        const refNeedle = `  const containerRef = React.useRef(null);`;
-        let next = replaceExact(
-          code,
-          needle,
-          `  const initialContainer = (containerProp === null || typeof document === 'undefined') ? null : (containerProp === undefined ? (parentPortalNode ?? document.body) : (isNode(containerProp) ? containerProp : containerProp.current) ?? null);
+        // Single-pass portal mount: instead of committing an empty <div data-base-ui-portal>
+        // first, firing setPortalNode(div), and re-rendering to create a second portal for the
+        // children, clone children directly into portalElement inside one createPortal call and
+        // expose portalNode via a live getter on PortalContext (with a lazy subscriber fallback
+        // only when a nested FloatingPortal mounts in the exact same commit as its parent).
+        const needle = `export function useFloatingPortalNode(props = {}) {`;
+        if (!code.includes(needle) || !code.includes("export const FloatingPortal =")) {
+          throw new Error(
+            `[penguin:patch-base-ui-perf] Patch needle missed for FloatingPortal.mjs (${id}).`,
+          );
+        }
+        const next = `'use client';
+
+import * as React from 'react';
+import * as ReactDOM from 'react-dom';
+import { isNode } from '@floating-ui/utils/dom';
+import { addEventListener } from '@base-ui/utils/addEventListener';
+import { mergeCleanups } from '@base-ui/utils/mergeCleanups';
+import { useId } from '@base-ui/utils/useId';
+import { useIsoLayoutEffect } from '@base-ui/utils/useIsoLayoutEffect';
+import { useStableCallback } from '@base-ui/utils/useStableCallback';
+import { EMPTY_OBJECT } from '@base-ui/utils/empty';
+import { FocusGuard } from "../../utils/FocusGuard.mjs";
+import { enableFocusInside, disableFocusInside, getPreviousTabbable, getNextTabbable, isOutsideEvent } from "../utils/tabbable.mjs";
+import { createChangeEventDetails } from "../../internals/createBaseUIEventDetails.mjs";
+import { REASONS } from "../../internals/reasons.mjs";
+import { createAttribute } from "../utils/createAttribute.mjs";
+import { useRenderElement } from "../../internals/useRenderElement.mjs";
+import { ownerVisuallyHidden } from "../../internals/constants.mjs";
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+const PortalContext = /*#__PURE__*/React.createContext(null);
+if (process.env.NODE_ENV !== "production") PortalContext.displayName = "PortalContext";
+export const usePortalContext = () => React.useContext(PortalContext);
+const attr = createAttribute('portal');
+export function useFloatingPortalNode(props = {}) {
+  const {
+    ref,
+    container: containerProp,
+    componentProps = EMPTY_OBJECT,
+    elementProps,
+    singlePass = false
+  } = props;
+  const uniqueId = useId();
+  const portalContext = usePortalContext();
+  const parentPortalNode = portalContext?.portalNode ?? null;
+  const initialContainer =
+    containerProp === null || typeof document === 'undefined'
+      ? null
+      : containerProp === undefined
+        ? (portalContext ? parentPortalNode : document.body)
+        : ((isNode(containerProp) ? containerProp : containerProp.current) ?? null);
   const [containerElement, setContainerElement] = React.useState(initialContainer);
-  const [portalNode, setPortalNode] = React.useState(null);`,
-          "FloatingPortal.mjs state",
-        );
-        next = replaceExact(
-          next,
-          refNeedle,
-          `  const containerRef = React.useRef(initialContainer);`,
-          "FloatingPortal.mjs containerRef",
-        );
+  const portalNodeRef = React.useRef(null);
+  const listenersRef = React.useRef(null);
+  const subscribePortalNode = React.useCallback(fn => {
+    if (!listenersRef.current) {
+      listenersRef.current = new Set();
+    }
+    listenersRef.current.add(fn);
+    return () => {
+      listenersRef.current?.delete(fn);
+    };
+  }, []);
+  const setPortalNodeRef = useStableCallback(node => {
+    portalNodeRef.current = node;
+    if (node !== null && listenersRef.current && listenersRef.current.size > 0) {
+      for (const fn of listenersRef.current) {
+        fn(node);
+      }
+    }
+  });
+  const containerRef = React.useRef(initialContainer);
+  useIsoLayoutEffect(() => {
+    if (containerProp === null) {
+      if (containerRef.current) {
+        containerRef.current = null;
+        portalNodeRef.current = null;
+        setContainerElement(null);
+      }
+      return undefined;
+    }
+    const sync = () => {
+      const resolvedContainer =
+        (containerProp && (isNode(containerProp) ? containerProp : containerProp.current)) ??
+        portalContext?.portalNode ??
+        (portalContext ? null : document.body);
+      if (resolvedContainer == null) {
+        if (containerRef.current) {
+          containerRef.current = null;
+          portalNodeRef.current = null;
+          setContainerElement(null);
+        }
+        return;
+      }
+      if (containerRef.current !== resolvedContainer) {
+        containerRef.current = resolvedContainer;
+        portalNodeRef.current = null;
+        setContainerElement(resolvedContainer);
+      }
+    };
+    sync();
+    if (
+      containerProp === undefined &&
+      portalContext &&
+      !portalContext.portalNode &&
+      typeof portalContext._subscribePortalNode === 'function'
+    ) {
+      return portalContext._subscribePortalNode(sync);
+    }
+    return undefined;
+  }, [containerProp, portalContext, parentPortalNode]);
+  const portalElement = useRenderElement('div', componentProps, {
+    ref: [ref, setPortalNodeRef],
+    props: [{
+      id: uniqueId,
+      [attr]: ''
+    }, elementProps]
+  });
+  const portalSubtree =
+    !singlePass && containerElement && portalElement
+      ? /*#__PURE__*/ReactDOM.createPortal(portalElement, containerElement)
+      : null;
+  return {
+    node: portalNodeRef.current,
+    nodeRef: portalNodeRef,
+    containerElement,
+    element: portalElement,
+    subscribePortalNode,
+    nodeId: /*#__PURE__*/React.isValidElement(portalElement) ? portalElement.props.id : undefined,
+    subtree: portalSubtree
+  };
+}
+export const FloatingPortal = /*#__PURE__*/React.forwardRef(function FloatingPortal(componentProps, forwardedRef) {
+  const {
+    render,
+    className,
+    style,
+    children,
+    container,
+    portalOwnerRole,
+    ...elementProps
+  } = componentProps;
+  const {
+    nodeRef: portalNodeRef,
+    containerElement,
+    element: portalElement,
+    subscribePortalNode,
+    nodeId: portalNodeId
+  } = useFloatingPortalNode({
+    container,
+    ref: forwardedRef,
+    componentProps,
+    elementProps,
+    singlePass: true
+  });
+  const beforeOutsideRef = React.useRef(null);
+  const afterOutsideRef = React.useRef(null);
+  const beforeInsideRef = React.useRef(null);
+  const afterInsideRef = React.useRef(null);
+  const [focusManagerState, setFocusManagerState] = React.useState(null);
+  const focusInsideDisabledRef = React.useRef(false);
+  const modalRef = React.useRef(false);
+  const setModalFlag = React.useCallback((nextModal) => {
+    modalRef.current = nextModal;
+    if (nextModal && focusInsideDisabledRef.current && portalNodeRef.current) {
+      enableFocusInside(portalNodeRef.current);
+      focusInsideDisabledRef.current = false;
+    }
+  }, [portalNodeRef]);
+  const modal = focusManagerState?.modal;
+  const open = focusManagerState?.open;
+  const shouldRenderGuards =
+    !!focusManagerState && !focusManagerState.modal && focusManagerState.open && !!portalNodeRef.current;
+
+  React.useEffect(() => {
+    const portalNode = portalNodeRef.current;
+    if (!portalNode || modal || modalRef.current) {
+      return undefined;
+    }
+    function onFocus(event) {
+      if (modalRef.current) {
+        return;
+      }
+      const currentNode = portalNodeRef.current;
+      if (currentNode && event.relatedTarget && isOutsideEvent(event)) {
+        if (event.type === 'focusin') {
+          if (focusInsideDisabledRef.current) {
+            enableFocusInside(currentNode);
+            focusInsideDisabledRef.current = false;
+          }
+        } else {
+          disableFocusInside(currentNode);
+          focusInsideDisabledRef.current = true;
+        }
+      }
+    }
+    return mergeCleanups(
+      addEventListener(portalNode, 'focusin', onFocus, true),
+      addEventListener(portalNode, 'focusout', onFocus, true)
+    );
+  }, [containerElement, modal, portalNodeRef]);
+  useIsoLayoutEffect(() => {
+    const portalNode = portalNodeRef.current;
+    if (!portalNode || open !== true || !focusInsideDisabledRef.current) {
+      return;
+    }
+    enableFocusInside(portalNode);
+    focusInsideDisabledRef.current = false;
+  }, [open, containerElement, portalNodeRef]);
+  const portalContextValue = React.useMemo(() => ({
+    beforeOutsideRef,
+    afterOutsideRef,
+    beforeInsideRef,
+    afterInsideRef,
+    get portalNode() {
+      return portalNodeRef.current;
+    },
+    _subscribePortalNode: subscribePortalNode,
+    _setModal: setModalFlag,
+    setFocusManagerState
+  }), [portalNodeRef, subscribePortalNode, setModalFlag]);
+  const wrappedPortalElement =
+    containerElement && portalElement
+      ? /*#__PURE__*/ReactDOM.createPortal(
+          /*#__PURE__*/React.isValidElement(portalElement)
+            ? /*#__PURE__*/React.cloneElement(
+                portalElement,
+                undefined,
+                /*#__PURE__*/_jsx(PortalContext.Provider, {
+                  value: portalContextValue,
+                  children
+                })
+              )
+            : portalElement,
+          containerElement
+        )
+      : null;
+  return /*#__PURE__*/_jsxs(React.Fragment, {
+    children: [
+      shouldRenderGuards && /*#__PURE__*/_jsx(FocusGuard, {
+        "data-type": "outside",
+        ref: beforeOutsideRef,
+        onFocus: event => {
+          const portalNode = portalNodeRef.current;
+          if (portalNode && isOutsideEvent(event, portalNode)) {
+            beforeInsideRef.current?.focus();
+          } else {
+            const domReference = focusManagerState ? focusManagerState.domReference : null;
+            const prevTabbable = getPreviousTabbable(domReference);
+            prevTabbable?.focus();
+          }
+        }
+      }),
+      shouldRenderGuards && /*#__PURE__*/_jsx("span", {
+        role: portalOwnerRole,
+        "aria-owns": portalNodeId,
+        style: ownerVisuallyHidden
+      }),
+      wrappedPortalElement,
+      shouldRenderGuards && /*#__PURE__*/_jsx(FocusGuard, {
+        "data-type": "outside",
+        ref: afterOutsideRef,
+        onFocus: event => {
+          const portalNode = portalNodeRef.current;
+          if (portalNode && isOutsideEvent(event, portalNode)) {
+            afterInsideRef.current?.focus();
+          } else {
+            const domReference = focusManagerState ? focusManagerState.domReference : null;
+            const nextTabbable = getNextTabbable(domReference);
+            nextTabbable?.focus();
+            if (focusManagerState?.closeOnFocusOut) {
+              focusManagerState?.onOpenChange(false, createChangeEventDetails(REASONS.focusOut, event.nativeEvent));
+            }
+          }
+        }
+      })
+    ]
+  });
+});
+if (process.env.NODE_ENV !== "production") FloatingPortal.displayName = "FloatingPortal";
+`;
+        return { code: next, map: null };
+      }
+      if (
+        id.includes("@base-ui/react") &&
+        id.endsWith("/utils/FloatingPortalLite.mjs")
+      ) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
+        const needle = `export const FloatingPortalLite = /*#__PURE__*/React.forwardRef(function FloatingPortalLite(componentProps, forwardedRef) {`;
+        if (!code.includes(needle)) {
+          throw new Error(
+            `[penguin:patch-base-ui-perf] Patch needle missed for FloatingPortalLite.mjs (${id}).`,
+          );
+        }
+        const next = `'use client';
+
+import * as React from 'react';
+import * as ReactDOM from 'react-dom';
+import { useFloatingPortalNode } from "../floating-ui-react/components/FloatingPortal.mjs";
+export const FloatingPortalLite = /*#__PURE__*/React.forwardRef(function FloatingPortalLite(componentProps, forwardedRef) {
+  const {
+    children,
+    container,
+    className,
+    render,
+    style,
+    ...elementProps
+  } = componentProps;
+  const {
+    containerElement,
+    element: portalElement
+  } = useFloatingPortalNode({
+    container,
+    ref: forwardedRef,
+    componentProps,
+    elementProps,
+    singlePass: true
+  });
+  if (!containerElement || !portalElement) {
+    return null;
+  }
+  return /*#__PURE__*/ReactDOM.createPortal(
+    /*#__PURE__*/React.isValidElement(portalElement)
+      ? /*#__PURE__*/React.cloneElement(portalElement, undefined, children)
+      : portalElement,
+    containerElement
+  );
+});
+if (process.env.NODE_ENV !== "production") FloatingPortalLite.displayName = "FloatingPortalLite";
+`;
         return { code: next, map: null };
       }
       if (
@@ -496,7 +971,8 @@ function __addSharedWinBlur(win, fn) {
     });
   }, []);
   const useIsoLayoutEffect = typeof window === 'undefined' ? React.useEffect : React.useLayoutEffect;
-  // Measure synchronously before Frame 1 paints on mount and tab value changes; rAF only for resize updates.
+  // Measure synchronously before Frame 1 paints on mount, Activity reveal, and tab value changes;
+  // rAF only for resize updates.
   useIsoLayoutEffect(() => {
     if (rafRef.current) {
       cancelAnimationFrame(rafRef.current);

@@ -24,7 +24,7 @@
  * registers under the same scope while it is in flight (`useSaving`), and the dialog's close
  * does nothing until it answers; an instant control's write holds nothing.
  */
-import { useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Badge } from "@prismshadow/penguin-kit";
 import { guardLeave, useGuardedClose } from "@prismshadow/penguin-ui";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
@@ -71,7 +71,26 @@ import { SettingsNavigationProvider } from "./settings-navigation";
 import { SANDBOX_GROUP } from "./plugin-config-groups";
 import { PagedDialog, type PagedDialogGroup, type PagedDialogItem } from "./settings-kit";
 
-export function SettingsDialog({
+export function SettingsDialog(props: {
+  open: boolean;
+  onClose: () => void;
+  /** The page an opening starts on; a page this viewer may not open falls back like any other. */
+  section?: SettingsSectionKey;
+  /** On the Plugins page: the card an opening scrolls to (e.g. `sandbox`). */
+  pluginFocus?: string;
+  /** On the Plugins and Sandbox pages: the machine they open on (null, the default: this server). */
+  pluginMachine?: string | null;
+}) {
+  // Defer mounting hooks, section registry reads and PagedDialog until the first time this
+  // dialog opens (keeps idle SettingsDialog instances on PluginsPage and boot at zero cost while
+  // preserving usePluginPagesIndex's warm cache across subsequent openings).
+  const [everOpened, setEverOpened] = useState(props.open);
+  if (props.open && !everOpened) setEverOpened(true);
+  if (!everOpened) return null;
+  return <SettingsDialogBody {...props} />;
+}
+
+function SettingsDialogBody({
   open,
   onClose,
   section,
@@ -80,11 +99,8 @@ export function SettingsDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  /** The page an opening starts on; a page this viewer may not open falls back like any other. */
   section?: SettingsSectionKey;
-  /** On the Plugins page: the card an opening scrolls to (e.g. `sandbox`). */
   pluginFocus?: string;
-  /** On the Plugins and Sandbox pages: the machine they open on (null, the default: this server). */
   pluginMachine?: string | null;
 }) {
   const { user, sessionVia } = useAuth();
@@ -99,14 +115,23 @@ export function SettingsDialog({
   const index = usePluginPagesIndex(open, isAdmin, machineIds);
   /** Requests waiting on this server: the module requests row's count. */
   const waitingModules = useModuleRequestsWaiting(isAdmin && open);
-  const pages =
-    index === null ? [] : pluginPages({ isAdmin, locale, sections: contributed, ...index });
-  const sections = visibleSettingsSections(
-    { isAdmin, sessionVia },
-    contributed.map((c) => c.data),
-    pages,
+  const pages = useMemo(
+    () => (index === null ? [] : pluginPages({ isAdmin, locale, sections: contributed, ...index })),
+    [index, isAdmin, locale, contributed],
   );
-  const contributedByKey = new Map(contributed.map((c) => [c.data.key, c]));
+  const sections = useMemo(
+    () =>
+      visibleSettingsSections(
+        { isAdmin, sessionVia },
+        contributed.map((c) => c.data),
+        pages,
+      ),
+    [isAdmin, sessionVia, contributed, pages],
+  );
+  const contributedByKey = useMemo(
+    () => new Map(contributed.map((c) => [c.data.key, c])),
+    [contributed],
+  );
   const [activeState, setActive] = useState<SettingsSectionKey | null>(section ?? null);
   /** The opening's card focus on the plugin management page, until the viewer picks a page. */
   const [focusState, setFocus] = useState<string | undefined>(pluginFocus);
@@ -147,48 +172,44 @@ export function SettingsDialog({
   const current = waiting
     ? null
     : resolveSettingsSection(sandboxFocus ? "sandbox" : (target?.key ?? active), sections);
-  if (current === null && !waiting) return null;
-  const currentPage = pages.find((page) => page.key === current);
-
-  // Read inside the component: after a language switch remount, these pick up the current dictionary.
-  const sectionLabel: Record<HostSettingsSectionKey, string> = {
-    profile: S.settings.profile,
-    general: S.settings.generalTitle,
-    appearance: S.settings.appearanceTitle,
-    shortcuts: S.settings.shortcutsTitle,
-    archived: S.settings.archivedTitle,
-    account: S.settings.accountTitle,
-    proxy: S.settings.proxyTitle,
-    uploads: S.settings.uploadLimitsTitle,
-    resourceLimits: S.settings.resourceLimits.title,
-    company: S.settings.companyModeTitle,
-    agentApi: S.settings.agentApiTitle,
-    plugins: S.settings.pluginsTitle,
-    moduleRequests: S.settings.moduleRequests.title,
-    sandbox: S.settings.sandboxTitle,
-    users: S.admin.users,
-  };
-  const groupLabel: Record<SettingsGroupKey, string> = {
-    personal: S.settings.groupPersonal,
-    server: S.settings.groupServer,
-    plugin: S.settings.groupPlugins,
-  };
-  // Page-level explanations, disclosed by the "?" the shell draws beside the pane heading.
-  // Pages whose rows explain themselves one by one carry none.
-  const sectionInfo: Partial<Record<HostSettingsSectionKey, string>> = {
-    shortcuts: S.settings.shortcutsInfo,
-    archived: S.settings.archivedInfo,
-    proxy: S.settings.proxyInfo,
-    resourceLimits: S.settings.resourceLimits.info,
-    company: S.settings.companyModeServerInfo,
-    agentApi: S.settings.agentApiHint,
-    plugins: S.settings.pluginsInfo,
-    moduleRequests: S.settings.moduleRequests.info,
-    sandbox: S.settings.sandboxInfo,
-  };
-
-  const groups: Array<PagedDialogGroup<SettingsSectionKey>> = settingsGroups(sections).map(
-    (group) => ({
+  const groups = useMemo<Array<PagedDialogGroup<SettingsSectionKey>>>(() => {
+    // Read inside the memo: after a language switch remount, these pick up the current dictionary.
+    const sectionLabel: Record<HostSettingsSectionKey, string> = {
+      profile: S.settings.profile,
+      general: S.settings.generalTitle,
+      appearance: S.settings.appearanceTitle,
+      shortcuts: S.settings.shortcutsTitle,
+      archived: S.settings.archivedTitle,
+      account: S.settings.accountTitle,
+      proxy: S.settings.proxyTitle,
+      uploads: S.settings.uploadLimitsTitle,
+      resourceLimits: S.settings.resourceLimits.title,
+      company: S.settings.companyModeTitle,
+      agentApi: S.settings.agentApiTitle,
+      plugins: S.settings.pluginsTitle,
+      moduleRequests: S.settings.moduleRequests.title,
+      sandbox: S.settings.sandboxTitle,
+      users: S.admin.users,
+    };
+    const groupLabel: Record<SettingsGroupKey, string> = {
+      personal: S.settings.groupPersonal,
+      server: S.settings.groupServer,
+      plugin: S.settings.groupPlugins,
+    };
+    // Page-level explanations, disclosed by the "?" the shell draws beside the pane heading.
+    // Pages whose rows explain themselves one by one carry none.
+    const sectionInfo: Partial<Record<HostSettingsSectionKey, string>> = {
+      shortcuts: S.settings.shortcutsInfo,
+      archived: S.settings.archivedInfo,
+      proxy: S.settings.proxyInfo,
+      resourceLimits: S.settings.resourceLimits.info,
+      company: S.settings.companyModeServerInfo,
+      agentApi: S.settings.agentApiHint,
+      plugins: S.settings.pluginsInfo,
+      moduleRequests: S.settings.moduleRequests.info,
+      sandbox: S.settings.sandboxInfo,
+    };
+    return settingsGroups(sections).map((group) => ({
       key: group,
       label: groupLabel[group],
       items: sections
@@ -237,27 +258,39 @@ export function SettingsDialog({
               : {}),
           };
         }),
-    }),
-  );
+    }));
+  }, [sections, pages, contributedByKey, locale, waitingModules]);
 
-  const ContributedBody = current === null ? undefined : contributedByKey.get(current)?.code.Body;
   // Every way to another page goes through the same guard: the rail, and a contributed page's
   // own link to another (`openPage`).
-  const goTo = (key: SettingsSectionKey, nextMachine?: string | null): Promise<boolean> => {
-    if (key === current) {
-      if (nextMachine !== undefined) setSourcesMachine(nextMachine);
-      return Promise.resolve(true);
-    }
-    return guardLeave(() => {
-      if (nextMachine !== undefined) setSourcesMachine(nextMachine);
-      setActive(key);
-      setFocus(undefined);
-    }, SETTINGS_SCOPE);
-  };
-  const navigation = {
-    open: (key: string) => goTo(key as SettingsSectionKey),
-    has: (key: string) => sections.some((s) => s.key === key),
-  };
+  const currentRef = useRef(current);
+  currentRef.current = current;
+  const goTo = useCallback(
+    (key: SettingsSectionKey, nextMachine?: string | null): Promise<boolean> => {
+      if (key === currentRef.current) {
+        if (nextMachine !== undefined) setSourcesMachine(nextMachine);
+        return Promise.resolve(true);
+      }
+      return guardLeave(() => {
+        if (nextMachine !== undefined) setSourcesMachine(nextMachine);
+        setActive(key);
+        setFocus(undefined);
+      }, SETTINGS_SCOPE);
+    },
+    [],
+  );
+  const navigation = useMemo(
+    () => ({
+      open: (key: string) => goTo(key as SettingsSectionKey),
+      has: (key: string) => sections.some((s) => s.key === key),
+    }),
+    [goTo, sections],
+  );
+
+  if (current === null && !waiting) return null;
+  const currentPage = pages.find((page) => page.key === current);
+
+  const ContributedBody = current === null ? undefined : contributedByKey.get(current)?.code.Body;
 
   return (
     <SettingsNavigationProvider value={navigation}>

@@ -5,6 +5,7 @@
  * a machine out of reach keeps its cards. Which rows they make, and where each row's actions go,
  * is market-rows.ts.
  */
+import { useRef } from "react";
 import type { InstalledPluginsResponse } from "@prismshadow/penguin-library-machine/contract";
 import type { PluginGroupItem, PluginIndexEntry } from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -156,21 +157,51 @@ export interface MachineMarket extends MachineMarketData {
   rereadRunning: () => Promise<void>;
 }
 
+const NO_MACHINES: MachineMarket[] = [];
+
+function sameMarketData(a: MachineMarket, b: MachineMarket): boolean {
+  return (
+    a.machineId === b.machineId &&
+    a.label === b.label &&
+    a.library === b.library &&
+    a.index === b.index &&
+    a.penguinVersion === b.penguinVersion &&
+    a.running === b.running &&
+    a.libraryLive === b.libraryLive &&
+    a.indexLive === b.indexLive &&
+    a.runningLive === b.runningLive &&
+    a.unavailable === b.unavailable &&
+    a.retryable === b.retryable &&
+    a.runningPending === b.runningPending
+  );
+}
+
 /**
  * Every machine's library, registry index and running modules, each read on that machine
  * through this server's proxy (lib/machine-catalogs.ts), in the machines list's order.
+ * Keeps referential stability when no machine's data changed so downstream market memos hit.
  */
 export function useMachineMarkets(projectId: string | null): MachineMarket[] {
   const libs = useMachineCatalogs(libraries, projectId, loadLibrary);
   const registry = useMachineCatalogs(indexes, projectId, loadIndex);
   const installed = useMachineCatalogs(deployments, projectId, api.getInstalledPlugins);
-  return libs.map((library, i) => {
+  const latestRef = useRef({ libs, registry, installed });
+  latestRef.current = { libs, registry, installed };
+  const prevRef = useRef<MachineMarket[]>(NO_MACHINES);
+
+  if (libs.length === 0) {
+    prevRef.current = NO_MACHINES;
+    return NO_MACHINES;
+  }
+
+  const next = libs.map((library, i): MachineMarket => {
     const index = registry[i]!;
     const running = installed[i]!;
     const connected = library.machine.link === "connected";
     const failed = Boolean(library.error || running.error || index.error);
+    const machineId = library.machine.machineId;
     return {
-      machineId: library.machine.machineId,
+      machineId,
       label: library.machine.label,
       library: library.value?.groups ?? null,
       index: index.value?.plugins ?? null,
@@ -187,11 +218,25 @@ export function useMachineMarkets(projectId: string | null): MachineMarket[] {
       retryable: connected && failed,
       runningPending: connected && running.value === null && running.error === null,
       refresh: () => {
-        library.refresh();
-        running.refresh();
-        index.refresh();
+        const cur = latestRef.current;
+        const idx = cur.libs.findIndex((entry) => entry.machine.machineId === machineId);
+        if (idx === -1) return;
+        cur.libs[idx]!.refresh();
+        cur.installed[idx]!.refresh();
+        cur.registry[idx]!.refresh();
       },
-      rereadRunning: running.reread,
+      rereadRunning: () => {
+        const cur = latestRef.current;
+        const idx = cur.installed.findIndex((entry) => entry.machine.machineId === machineId);
+        return idx === -1 ? Promise.resolve() : cur.installed[idx]!.reread();
+      },
     };
   });
+
+  const prev = prevRef.current;
+  if (prev.length === next.length && next.every((item, i) => sameMarketData(prev[i]!, item))) {
+    return prev;
+  }
+  prevRef.current = next;
+  return next;
 }

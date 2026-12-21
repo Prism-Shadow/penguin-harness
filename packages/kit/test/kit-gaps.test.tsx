@@ -315,6 +315,54 @@ describe("in the DOM", () => {
     expect(panel()).toBeNull()
   })
 
+  it("keeps the same trigger button mounted across open and close, renders trigger focus guards while open, and closes on Esc from the panel", async () => {
+    act(() =>
+      root.render(
+        <div>
+          <InfoPopover subject="Vault">
+            <a href="#details">More</a>
+          </InfoPopover>
+          <button type="button" id="after">
+            After
+          </button>
+        </div>
+      )
+    )
+    const before = trigger()
+    expect(before.getAttribute("aria-haspopup")).toBe("dialog")
+    expect(before.getAttribute("aria-expanded")).toBe("false")
+    expect(before.parentElement?.querySelectorAll("[data-base-ui-focus-guard]").length).toBe(0)
+    act(() => before.click())
+    expect(trigger()).toBe(before)
+    expect(before.getAttribute("aria-expanded")).toBe("true")
+    // Base UI PopoverTrigger must render trigger focus guards immediately before and after the
+    // trigger (NOT only portal outside guards) so Tab from the "?" moves into the portaled panel
+    // and Tab out of the panel resumes after the "?".
+    const preTriggerGuard = before.previousElementSibling as HTMLElement | null
+    const postTriggerGuard = before.nextElementSibling as HTMLElement | null
+    expect(preTriggerGuard?.hasAttribute("data-base-ui-focus-guard")).toBe(true)
+    expect(preTriggerGuard?.getAttribute("data-type")).toBeNull()
+    expect(postTriggerGuard?.hasAttribute("data-base-ui-focus-guard")).toBe(true)
+    expect(postTriggerGuard?.getAttribute("data-type")).toBeNull()
+    // Focusing the post-trigger guard (what Tab from the "?" hits) moves focus into the panel.
+    act(() => postTriggerGuard!.focus())
+    expect(panel()?.contains(document.activeElement)).toBe(true)
+    const link = panel()?.querySelector<HTMLAnchorElement>("a")!
+    expect(link).not.toBeNull()
+    act(() => link.focus())
+    expect(document.activeElement).toBe(link)
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(trigger()).toBe(before)
+    expect(panel()).toBeNull()
+    // Where focus lands after Esc is Base UI's finalFocus (unchanged from the base component): it
+    // is evaluated after the exit animation, which jsdom does not run, so it is not asserted here.
+  })
+
   function renderHandle(props: React.ComponentProps<typeof SidebarResizeHandle>) {
     act(() =>
       root.render(
