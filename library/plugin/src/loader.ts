@@ -287,6 +287,37 @@ export async function discoverBuiltinPlugins(bases: readonly PluginBase[]): Prom
 }
 
 /**
+ * Per-specifier monotonic reload generation anchored on `globalThis`, so every bundled copy
+ * of this module and every hot-swapped generation shares the same counters. Bumped on
+ * in-process local hot-reload or rollback to guarantee Node's ESM module cache is bypassed
+ * even when two writes share an `mtimeMs` tick or a restored tarball carries an older mtime.
+ */
+const RELOAD_GENERATIONS_KEY = Symbol.for(
+  "@prismshadow/penguin-library-plugin#reload-generations",
+);
+type ReloadGenerationsHolder = {
+  [RELOAD_GENERATIONS_KEY]?: Map<string, number>;
+};
+const reloadGenerations: Map<string, number> = ((globalThis as ReloadGenerationsHolder)[
+  RELOAD_GENERATIONS_KEY
+] ??= new Map<string, number>());
+
+/**
+ * Increments the in-process reload generation for `specifier` so the next `loadPlugins` call
+ * skips reuse and imports the entry with a fresh cache-busting query string (`&r=<gen>`).
+ */
+export function bumpPluginReloadGeneration(specifier: string): number {
+  const next = (reloadGenerations.get(specifier) ?? 0) + 1;
+  reloadGenerations.set(specifier, next);
+  return next;
+}
+
+/** Current in-process reload generation for `specifier` (0 before any forced reload). */
+export function pluginReloadGeneration(specifier: string): number {
+  return reloadGenerations.get(specifier) ?? 0;
+}
+
+/**
  * The entry file's modification time, the part of its identity a path alone misses: a
  * package updated in place keeps its path, and Node's module cache would keep serving the
  * code it loaded first. Null when the file cannot be stat'ed (the import then says why).
@@ -301,24 +332,35 @@ function entryStamp(file: string): number | null {
 
 /**
  * Resolved against the data root and the installation, never the bundle's location. The
- * import URL carries the entry's stamp, so a file rewritten in place is evaluated again
- * rather than answered from the module cache. (Only the entry: what it imports by relative
- * path stays cached, which a bundled plugin — one file — does not notice.)
+ * import URL carries the entry's stamp (and any forced reload generation), so a file rewritten
+ * in place or rolled back to an earlier timestamp is evaluated again rather than answered from
+ * the module cache. (Only the entry: what it imports by relative path stays cached, which a
+ * bundled plugin — one file — does not notice.)
  */
 async function importPlugin(
   specifier: string,
   bases: readonly PluginBase[],
-): Promise<{ module: unknown; file: string | null; stamp: number | null }> {
+): Promise<{
+  module: unknown;
+  file: string | null;
+  stamp: number | null;
+  reloadGeneration: number;
+}> {
   const resolved = resolvePlugin(specifier, bases);
+  const reloadGeneration = pluginReloadGeneration(specifier);
   if (resolved !== null) {
     if (!existsSync(resolved.file)) {
       throw new Error(`the package's entry file does not exist: ${resolved.file}`);
     }
     const stamp = entryStamp(resolved.file);
-    const url = pathToFileURL(resolved.file).href + (stamp === null ? "" : `?v=${stamp}`);
-    return { module: await import(url), file: resolved.file, stamp };
+    const params: string[] = [];
+    if (stamp !== null) params.push(`v=${stamp}`);
+    if (reloadGeneration > 0) params.push(`r=${reloadGeneration}`);
+    const url =
+      pathToFileURL(resolved.file).href + (params.length > 0 ? `?${params.join("&")}` : "");
+    return { module: await import(url), file: resolved.file, stamp, reloadGeneration };
   }
-  return { module: await import(specifier), file: null, stamp: null };
+  return { module: await import(specifier), file: null, stamp: null, reloadGeneration };
 }
 
 /** The generated table a plugin package ships beside its package.json (core plugin/table.ts reads it). */
@@ -527,17 +569,19 @@ export async function loadPlugins(
     }
     const held = reuse.get(specifier);
     const heldFile = held?.file;
+    const expectedGen = pluginReloadGeneration(specifier);
     if (
       held !== undefined &&
       heldFile != null &&
       heldFile === resolvePlugin(specifier, bases)?.file &&
-      held.stamp === entryStamp(heldFile)
+      held.stamp === entryStamp(heldFile) &&
+      (held.reloadGeneration ?? 0) === expectedGen
     ) {
       loaded.push(held);
       continue;
     }
     try {
-      const { module, file, stamp } = await importPlugin(specifier, bases);
+      const { module, file, stamp, reloadGeneration } = await importPlugin(specifier, bases);
       const read = await readPackageTable(file);
       if (read === null) {
         failed.set(specifier, `no package.json above ${file}`);
@@ -580,7 +624,15 @@ export async function loadPlugins(
         packageNameOf(read.where),
       );
       if (misfits.length > 0) throw new Error(misfits.join("\n"));
-      loaded.push({ specifier, file, stamp, modules, replaces, ifaces: read.ifaces });
+      loaded.push({
+        specifier,
+        file,
+        stamp,
+        ...(reloadGeneration > 0 ? { reloadGeneration } : {}),
+        modules,
+        replaces,
+        ifaces: read.ifaces,
+      });
     } catch (err) {
       failed.set(specifier, err instanceof Error ? err.message : String(err));
     }

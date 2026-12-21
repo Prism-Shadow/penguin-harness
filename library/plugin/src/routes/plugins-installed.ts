@@ -94,6 +94,7 @@ import {
   type PluginTables,
 } from "@prismshadow/penguin-core";
 import {
+  bumpPluginReloadGeneration,
   discoverBuiltinPlugins,
   PACKAGE_NAME,
   loadPlugins,
@@ -107,6 +108,7 @@ import type { ModuleActor, PluginPackages } from "../mechanisms.js";
 import { pluginTableEdits } from "../plugin-tables.js";
 import { isSystemAppModule } from "../system-app-modules.js";
 import {
+  ensurePrefix,
   installedPackageDir,
   linkedPackages,
   PluginInstallError,
@@ -115,6 +117,14 @@ import {
   withPrefixLock,
   type InstalledPackage,
 } from "../install.js";
+import {
+  findDevPluginSourceDir,
+  listPluginRevisions,
+  restorePluginRevision,
+  snapshotPluginPackage,
+  stageLocalPluginDirectory,
+  type PluginRevision,
+} from "../local-revisions.js";
 import { type IndexChannel } from "../registry.js";
 import { vetPluginDirectory } from "../vet.js";
 import { parsePluginSource, type PluginSource } from "../source.js";
@@ -1401,6 +1411,279 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     }));
     deps.syncFleet(projectId);
     return c.json(await view(projectId, viewerOf(c)));
+  });
+
+  /**
+   * Resolves the currently active on-disk directory for `specifier` across all configured
+   * plugin bases (`<root>/plugins/node_modules/<pkg>`, pushed assets, dev-staged
+   * `packages/server/plugins/node_modules/<pkg>`). Optionally falls back to the prefix path
+   * when staging a brand-new local directory.
+   */
+  const resolveActivePluginDir = async (
+    specifier: string,
+    allowCreateInPrefix: boolean,
+  ): Promise<{ dir: string; exists: boolean } | null> => {
+    const resolved = resolvePluginPackage(specifier, pluginBases(deps.root, deps.assetsDir()));
+    if (resolved !== null) {
+      return { dir: resolved.dir, exists: true };
+    }
+    if (!allowCreateInPrefix) return null;
+    const prefix = await ensurePrefix(deps.root);
+    const dir = installedPackageDir(prefix, specifier);
+    const exists = await fs.lstat(dir).then(
+      () => true,
+      () => false,
+    );
+    return { dir, exists };
+  };
+
+  /**
+   * Lists local snapshot revisions for `specifier`, newest first (admin).
+   *   GET /revisions?specifier=<pkg>
+   */
+  app.get("/revisions", async (c) => {
+    requireAdmin(c);
+    scope(c);
+    const specifier = nameOf(c.req.query("specifier"));
+    const revisions = await listPluginRevisions(deps.root, specifier);
+    return c.json({ specifier, revisions });
+  });
+
+  /**
+   * Snapshots the currently active healthy plugin, optionally stages built artifacts from a
+   * local `sourceDir` (or matching `PENGUIN_DEV_PLUGINS` entry — zero Git required), busts
+   * Node's ESM module cache for the specifier, and triggers in-process reassembly.
+   * Restores the pre-reload snapshot automatically if reassembly or import fails.
+   *   POST /local-reload { specifier, sourceDir?, note? }
+   */
+  app.post("/local-reload", async (c) => {
+    requireAdmin(c);
+    scope(c);
+    const body = await readJson(c);
+    const specifier = nameOf(body.specifier);
+
+    let note: string | undefined;
+    if (body.note !== undefined && body.note !== null) {
+      if (typeof body.note !== "string") {
+        throw new HttpError(400, "bad_request", "note must be a string.");
+      }
+      const trimmed = body.note.trim();
+      if (trimmed.length > 500) {
+        throw new HttpError(400, "bad_request", "note must be at most 500 characters.");
+      }
+      if (trimmed !== "") note = trimmed;
+    }
+
+    let explicitSourceDir: string | null = null;
+    if (body.sourceDir !== undefined && body.sourceDir !== null && body.sourceDir !== "") {
+      if (typeof body.sourceDir !== "string") {
+        throw new HttpError(400, "bad_request", "sourceDir must be a directory path.");
+      }
+      const rawDir = body.sourceDir.trim();
+      let realSource: string;
+      try {
+        realSource = await fs.realpath(rawDir);
+      } catch {
+        throw new HttpError(400, "bad_request", `sourceDir does not exist: ${rawDir}`);
+      }
+      const st = await fs.stat(realSource).catch(() => null);
+      if (st === null || !st.isDirectory()) {
+        throw new HttpError(400, "bad_request", `sourceDir is not a directory: ${rawDir}`);
+      }
+      let manifestName: unknown;
+      try {
+        manifestName = (
+          JSON.parse(await fs.readFile(path.join(realSource, "package.json"), "utf8")) as {
+            name?: unknown;
+          }
+        ).name;
+      } catch {
+        throw new HttpError(400, "not_a_plugin", `sourceDir has no readable package.json.`);
+      }
+      if (manifestName !== specifier) {
+        throw new HttpError(
+          400,
+          "bad_request",
+          `sourceDir package.json declares ${JSON.stringify(manifestName)}, expected ${JSON.stringify(specifier)}.`,
+        );
+      }
+      const vetted = vetPluginDirectory(realSource);
+      if (!vetted.ok) {
+        throw new HttpError(
+          400,
+          "not_a_plugin",
+          `sourceDir is not a valid PenguinHarness plugin: ${vetted.reason}.`,
+        );
+      }
+      explicitSourceDir = realSource;
+    }
+
+    const target = await resolveActivePluginDir(specifier, explicitSourceDir !== null);
+    if (target === null) {
+      throw new HttpError(
+        404,
+        "plugin_not_installed",
+        `'${specifier}' is not installed or staged on this machine.`,
+      );
+    }
+
+    let copySource = explicitSourceDir;
+    if (copySource === null && target.exists) {
+      const targetStat = await fs.lstat(target.dir).catch(() => null);
+      if (targetStat !== null && !targetStat.isSymbolicLink()) {
+        const devDir = findDevPluginSourceDir(specifier);
+        if (devDir !== null) {
+          const [realDev, realTarget] = await Promise.all([
+            fs.realpath(devDir).catch(() => devDir),
+            fs.realpath(target.dir).catch(() => target.dir),
+          ]);
+          if (path.resolve(realDev) !== path.resolve(realTarget) && vetPluginDirectory(realDev).ok) {
+            copySource = realDev;
+          }
+        }
+      }
+    }
+
+    const result = await withPrefixLock(pluginsPrefix(deps.root), async () => {
+      let snapshot: PluginRevision | null = null;
+      if (target.exists) {
+        const hasManifest = await fs
+          .access(path.join(target.dir, "package.json"))
+          .then(() => true, () => false);
+        if (hasManifest) {
+          snapshot = await snapshotPluginPackage(
+            deps.root,
+            specifier,
+            target.dir,
+            note ?? "pre-local-reload",
+          );
+        }
+      }
+
+      if (copySource !== null) {
+        await stageLocalPluginDirectory(copySource, target.dir);
+      }
+
+      bumpPluginReloadGeneration(specifier);
+
+      let restored = false;
+      const restorePreSnapshot = async () => {
+        if (restored || snapshot === null) return;
+        restored = true;
+        await restorePluginRevision(deps.root, specifier, snapshot.id, target.dir);
+        bumpPluginReloadGeneration(specifier);
+      };
+
+      const ok = await deps.apply({
+        write: async () => {},
+        undo: restorePreSnapshot,
+      });
+
+      const skipReason = deps.running().skipped.get(specifier);
+      if (!ok || skipReason !== undefined) {
+        if (!restored && snapshot !== null) {
+          await restorePreSnapshot();
+          if (ok) {
+            await deps.apply({ write: async () => {}, undo: async () => {} }).catch(() => false);
+          }
+        }
+        const reason =
+          skipReason ??
+          "the App failed to boot after reloading the plugin; the previous snapshot was restored.";
+        throw new HttpError(
+          skipReason !== undefined ? 422 : 500,
+          "plugin_reload_failed",
+          `Local reload of ${specifier} failed: ${reason}`,
+          undefined,
+          {
+            specifier,
+            reason,
+            ...(snapshot !== null ? { restoredSnapshotId: snapshot.id } : {}),
+          },
+        );
+      }
+
+      return {
+        ok: true as const,
+        specifier,
+        snapshotId: snapshot?.id ?? null,
+        reloadedAt: new Date().toISOString(),
+        pid: process.pid,
+      };
+    });
+
+    return c.json(result);
+  });
+
+  /**
+   * Restores a previous local snapshot `.tgz` (by `revisionId`, or the newest snapshot when
+   * omitted) into the active plugin directory and reassembles in-process.
+   *   POST /rollback { specifier, revisionId? }
+   */
+  app.post("/rollback", async (c) => {
+    requireAdmin(c);
+    scope(c);
+    const body = await readJson(c);
+    const specifier = nameOf(body.specifier);
+
+    let requestedId: string | null = null;
+    if (body.revisionId !== undefined && body.revisionId !== null && body.revisionId !== "") {
+      if (typeof body.revisionId !== "string") {
+        throw new HttpError(400, "bad_request", "revisionId must be a string.");
+      }
+      requestedId = body.revisionId.trim();
+    }
+
+    const revisions = await listPluginRevisions(deps.root, specifier);
+    const chosen =
+      requestedId !== null ? revisions.find((r) => r.id === requestedId) : revisions[0];
+    if (chosen === undefined) {
+      throw new HttpError(
+        404,
+        "plugin_revision_not_found",
+        requestedId !== null
+          ? `Revision '${requestedId}' was not found for '${specifier}'.`
+          : `No local revision snapshots exist for '${specifier}'.`,
+      );
+    }
+
+    const target = (await resolveActivePluginDir(specifier, true))!;
+
+    const result = await withPrefixLock(pluginsPrefix(deps.root), async () => {
+      const restoredRevision = await restorePluginRevision(
+        deps.root,
+        specifier,
+        chosen.id,
+        target.dir,
+      );
+      bumpPluginReloadGeneration(specifier);
+
+      const ok = await deps.apply({
+        write: async () => {},
+        undo: async () => {},
+      });
+
+      const skipReason = deps.running().skipped.get(specifier);
+      if (!ok || skipReason !== undefined) {
+        const reason = skipReason ?? "the App failed to boot after restoring the plugin snapshot.";
+        throw new HttpError(
+          500,
+          "plugin_rollback_failed",
+          `Rollback of ${specifier} to ${chosen.id} failed: ${reason}`,
+          undefined,
+          { specifier, revisionId: chosen.id, reason },
+        );
+      }
+
+      return {
+        ok: true as const,
+        specifier,
+        restoredRevision,
+        pid: process.pid,
+      };
+    });
+
+    return c.json(result);
   });
 
   return app;

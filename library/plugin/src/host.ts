@@ -28,6 +28,12 @@ export interface LoadedPlugin {
    * entry, which is then imported again.
    */
   stamp?: number | null;
+  /**
+   * Monotonic per-specifier reload generation when this entry was imported (see loader.ts
+   * `bumpPluginReloadGeneration`). Absent/0 for normal loads; incremented on local hot-reload
+   * or snapshot rollback so Node's ESM module cache is always bypassed even if mtimeMs matches.
+   */
+  reloadGeneration?: number;
   /** Nodes the plugin adds under the root. */
   modules: ModuleDef[];
   /** Nodes the plugin stands in for, by the replaced node's name. */

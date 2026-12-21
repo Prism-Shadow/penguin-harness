@@ -88,6 +88,10 @@
       "types": "./dist/loader.d.ts",
       "import": "./dist/loader.js"
     },
+    "./local-revisions": {
+      "types": "./dist/local-revisions.d.ts",
+      "import": "./dist/local-revisions.js"
+    },
     "./market": {
       "types": "./dist/market.d.ts",
       "import": "./dist/market.js"
