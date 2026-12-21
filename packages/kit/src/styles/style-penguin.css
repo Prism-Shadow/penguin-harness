@@ -286,8 +286,10 @@
     grid-template-columns: repeat(auto-fill, minmax(min(10rem, 50% - --spacing(1.5)), 1fr));
   }
 
+  /* A grid of one cell, so its card stretches to the row's height (the tallest card's). */
   .pk-destination-item {
     position: relative;
+    display: grid;
     min-width: 0;
   }
 
@@ -310,8 +312,9 @@
   }
 
   /* A soft raised fill and no edge (muted, a step toward the ink so it reads on a pack whose muted
-     is close to its canvas); hover and press lay the accent washes over it. The card fills its row
-     (height 100%) and keeps two lines for its name, so every icon in a grid sits on one line. */
+     is close to its canvas); hover and press lay the accent washes over it. The card stretches to
+     its row (its item is a one-cell grid) and keeps two lines for its name, so every icon in a
+     grid sits on one line; 3:2 is its least height, and a narrow card grows to its content. */
   .pk-destination-card {
     position: relative;
     display: flex;
@@ -319,7 +322,8 @@
     align-items: flex-start;
     gap: --spacing(3);
     width: 100%;
-    height: 100%;
+    min-width: 0;
+    align-self: stretch;
     aspect-ratio: 3 / 2;
     padding: --spacing(4);
     border-radius: var(--radius-3xl);
