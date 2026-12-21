@@ -3,7 +3,8 @@
  * found by their name in either language. An empty field lists the viewer's recently used apps
  * (recent-apps.ts), then the rest in the App Center's order. Choosing one opens it as its tile
  * does: in its window over the App Center, or a system app drawn by a page of its own on that page.
- * A machine's apps are not asked for: the App Center reads them only once its remote folder opens.
+ * A machine's apps are not asked for: the App Center reads them only once its remote folder opens;
+ * nor another Project's.
  */
 import { useMemo } from "react";
 import { useNavigate } from "react-router";
@@ -17,7 +18,9 @@ import {
   useProject,
   useRestoreApp,
   useSystemApps,
+  inPlaceProject,
   type PaletteItem,
+  type PalettePlace,
   type PaletteSource,
 } from "@prismshadow/penguin-web/internal";
 import { appKeyOf, type LocatedShortcut } from "./arrangement";
@@ -30,7 +33,7 @@ import { useAppCenter } from "./use-app-center";
 const opensInWindow = (shortcut: LocatedShortcut) =>
   shortcut.system === undefined || shortcut.system.frame !== undefined;
 
-function useApps(text: string): { items: readonly PaletteItem[] } {
+function useApps(text: string, place: PalettePlace): { items: readonly PaletteItem[] } {
   const { user } = useAuth();
   const { currentProject, agents } = useProject();
   const { locale } = useLocale();
@@ -41,7 +44,11 @@ function useApps(text: string): { items: readonly PaletteItem[] } {
   const { recent, record } = useRecentApps(user?.userId ?? null, projectId);
   const restore = useRestoreApp();
   const navigate = useNavigate();
+  // This server's apps of the current Project: a place that leaves either out has none of them.
+  const inside =
+    inPlaceProject(place, projectId) && (place.machine === "all" || place.machine === null);
   return useMemo(() => {
+    if (!inside) return { items: [] };
     const shortcuts = [...systemShortcutsOf(systemApps, projectId), ...(local ?? [])].filter(
       (shortcut) => !shortcut.unavailable && shortcut.build !== "failed",
     );
@@ -73,7 +80,7 @@ function useApps(text: string): { items: readonly PaletteItem[] } {
       };
     });
     return { items: matchItems(items, text) };
-  }, [systemApps, projectId, local, recent, text, locale, record, restore, navigate]);
+  }, [inside, systemApps, projectId, local, recent, text, locale, record, restore, navigate]);
 }
 
 export const APPS_PALETTE_SOURCE: PaletteSource = {
@@ -81,7 +88,7 @@ export const APPS_PALETTE_SOURCE: PaletteSource = {
   tab: "apps",
   order: 40,
   heading: () => S.commandPalette.headings.apps,
-  use: (query) => useApps(query.text),
+  use: (query) => useApps(query.text, query.place),
 };
 
 /** Adds the apps to the palette; returns the way to take them out. */

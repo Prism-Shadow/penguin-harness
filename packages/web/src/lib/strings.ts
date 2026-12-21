@@ -1363,6 +1363,8 @@ export const zh = {
     placeLabel: "搜索范围",
     placeProjects: "项目",
     placeMachines: "机器",
+    allPlaces: "所有位置",
+    allProjects: "所有项目",
     allMachines: "所有机器",
     thisComputer: "这台电脑",
     placeShortcut: "Alt+↓ 打开",

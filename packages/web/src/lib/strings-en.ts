@@ -1237,6 +1237,8 @@ export const en: Strings = {
     placeLabel: "Search in",
     placeProjects: "Projects",
     placeMachines: "Machines",
+    allPlaces: "All places",
+    allProjects: "All projects",
     allMachines: "All machines",
     thisComputer: "This computer",
     placeShortcut: "Alt+↓ to open",

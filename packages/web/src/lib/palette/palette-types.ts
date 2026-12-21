@@ -23,13 +23,19 @@ export type PaletteTab = (typeof PALETTE_TABS)[number];
 export type PaletteSourceTab = Exclude<PaletteTab, "all">;
 
 /**
- * Where the search looks. `projectId` null is the current Project; `machine` is the server whose
- * things are searched: null for this computer, a machine's id, or `all` for this computer and every
+ * Where the search looks. It only narrows the search: choosing a place never switches the app's
+ * Project. `projectId` null is every Project the viewer has; `machine` is the server whose things
+ * are searched: null for this computer, a machine's id, or `all` for this computer and every
  * machine the Project holds a connection to.
  */
 export interface PalettePlace {
   projectId: string | null;
   machine: string | null | "all";
+}
+
+/** Whether `projectId`'s things are inside the place searched. */
+export function inPlaceProject(place: PalettePlace, projectId: string | null): boolean {
+  return place.projectId === null || place.projectId === projectId;
 }
 
 /** What a source is asked. `text` is trimmed, without the scope prefix; empty asks for recents. */
