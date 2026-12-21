@@ -59,6 +59,8 @@ import {
 const ALL_RECENT_ROWS = 3;
 const ALL_RESULT_ROWS = 5;
 const TAB_ROWS = 50;
+/** Rows drawn at a time: a little more than the list area holds. */
+const ROW_STEP = 14;
 
 /** The scope prefixes, typed as the field's first character. */
 const PREFIXES: Readonly<Record<string, PaletteTab>> = {
@@ -196,13 +198,27 @@ function PalettePanel({
   );
   const recent = query.text === "";
   const perGroup = tab === "all" ? (recent ? ALL_RECENT_ROWS : ALL_RESULT_ROWS) : TAB_ROWS;
-  const groups = active
+  const matched = active
     .map((source) => ({
       source,
       items: (answers[source.id]?.items ?? []).slice(0, perGroup),
       pending: answers[source.id]?.pending === true,
     }))
     .filter((g) => g.items.length > 0);
+  // Only the rows that can be on screen are drawn: a screenful to start with, and another each
+  // time the highlight or the scroll nears the last one drawn.
+  const [budget, setBudget] = useState(ROW_STEP);
+  useLayoutEffect(() => setBudget(ROW_STEP), [text, tab]);
+  let left = budget;
+  const groups = matched
+    .map((g) => {
+      const items = g.items.slice(0, Math.max(0, left));
+      left -= items.length;
+      return { ...g, items };
+    })
+    .filter((g) => g.items.length > 0);
+  const total = matched.reduce((n, g) => n + g.items.length, 0);
+  const more = () => setBudget((b) => (b < total ? b + ROW_STEP : b));
   const pending = active.some((s) => answers[s.id]?.pending === true);
   const showRecentQueries = recent && tab === "all" && recentQueries.length > 0;
   const recentQueryItems: PaletteItem[] = showRecentQueries
@@ -214,7 +230,7 @@ function PalettePanel({
       }))
     : [];
   const flat = [...recentQueryItems, ...groups.flatMap((g) => g.items)];
-  const count = groups.reduce((n, g) => n + g.items.length, 0);
+  const count = total;
   // Until the reader moves the highlight, it stays on the first row, however the rows arrive:
   // a later source's rows may land above the one cmdk lit first.
   const moved = useRef(false);
@@ -228,6 +244,10 @@ function PalettePanel({
   }, [firstId, selected]);
   const current = flat.some((item) => item.id === selected) ? selected : (flat[0]?.id ?? "");
   const currentItem = flat.find((item) => item.id === current) ?? null;
+  const currentAt = flat.findIndex((item) => item.id === current);
+  useLayoutEffect(() => {
+    if (currentAt >= 0 && currentAt >= flat.length - 3) more();
+  });
   // Headings tell the groups apart; a tab that shows one group says what it is in its own name.
   const headed = groups.length + (showRecentQueries ? 1 : 0) > 1;
 
@@ -251,10 +271,7 @@ function PalettePanel({
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
-    if (
-      event.isTrusted &&
-      ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "End"].includes(event.key)
-    )
+    if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "End"].includes(event.key))
       moved.current = true;
     const mod = commandKeyHeld(event);
     if (event.key === "Tab" && !mod && !event.altKey) {
@@ -341,6 +358,11 @@ function PalettePanel({
         label={S.commandPalette.title}
         onPointerMove={() => {
           moved.current = true;
+        }}
+        onScroll={(event) => {
+          const list = event.currentTarget;
+          if (list.scrollTop + list.clientHeight > list.scrollHeight - list.clientHeight / 2)
+            more();
         }}
         className="h-[min(26rem,calc(100dvh-16rem))] max-h-none! scroll-py-2 px-2 pb-2 data-empty:[&>[cmdk-list-sizer]]:h-full"
       >

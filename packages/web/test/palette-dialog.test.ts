@@ -8,7 +8,9 @@
  *   and Backspace in an empty field goes back to All;
  * - `>`, `@` and `#` typed first narrow to Commands, Agents and Conversations;
  * - Enter runs the highlighted row and closes the panel; ⌘Enter runs its second action;
- * - a query nothing matches shows the empty state, and Escape closes the panel.
+ * - a query nothing matches shows the empty state, and Escape closes the panel;
+ * - only a screenful of rows is drawn, and more as the highlight nears the last one drawn,
+ *   while the count says how many there are.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
@@ -43,7 +45,11 @@ function source(id: PaletteSource["tab"], order: number, list: PaletteItem[]): P
 
 const CONVERSATIONS = items("conversations", ["Redesign the palette", "Fix the dock"]);
 const AGENTS = items("agents", ["Code Reviewer", "Researcher"], true);
-const COMMANDS = items("commands", ["Toggle sidebar", "Open settings"]);
+const COMMANDS = items("commands", [
+  "Toggle sidebar",
+  "Open settings",
+  ...Array.from({ length: 38 }, (_, i) => `Zeta command ${i + 1}`),
+]);
 const SOURCES = [
   source("conversations", 10, CONVERSATIONS),
   source("agents", 20, AGENTS),
@@ -155,5 +161,15 @@ describe("the palette panel", () => {
     expect(document.querySelector("[cmdk-item]")).toBeNull();
     await pressEscape();
     expect(paletteState().open).toBe(false);
+  });
+
+  it("draws a screenful of rows, and more as the highlight nears the end", async () => {
+    await open({ scope: "commands" });
+    const drawn = () => document.querySelectorAll("[cmdk-item]").length;
+    const first = drawn();
+    expect(first).toBeLessThan(COMMANDS.length);
+    expect(document.body.textContent).toContain(S.commandPalette.count(COMMANDS.length));
+    for (let i = 0; i < first; i++) await key("ArrowDown");
+    expect(drawn()).toBeGreaterThan(first);
   });
 });
