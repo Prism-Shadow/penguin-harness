@@ -1,50 +1,40 @@
 /**
- * The App info dialog: the app's identity and links, its software update, the release notes of
- * every version, and the credits for the fonts and icons it ships. Opened from the account-menu
- * row, and at the release notes from the one-time notice after an update; mounted once by the app
- * layout so it outlives the menu that opens it.
+ * Settings › About: the app's identity, its software update, its links, the release notes of every
+ * version, and the credits for the fonts and icons it ships, as the Settings route's sections (the
+ * kit's InsetGroup: a heading over a card of rows, each an icon tile, a name and its control). It
+ * absorbed the App info dialog and the update dialog, which nothing opens any more: the account
+ * menu's App info row, the post-update notice and the update button all open this page
+ * (use-update-flow.ts), at its top, its release notes or its update card.
  *
- * Composition: `Dialog` > `DialogHeader` (the title) > an identity `Item` (the logo as its media,
- * the name and the version) and a `DescriptionList` of the two addresses, then kit `Section`s, the
- * body scrolling as a whole so no scroller sits inside another:
- *
- * - Identity: the logo, the product name, the running version with its build date, and the two
- *   ways out — the homepage and the GitHub repository, each shown as the address it opens.
+ * - Identity: the logo, the product name, the running version with its build date.
  * - Software Update, in every session, for both backends (see `updateModeFor`): the server
- *   release, and the desktop shell's own updater in its window. It walks the flow
- *   the way an app updater does: a release offered with its notes and a confirmation before
- *   anything is fetched, a progress bar while it downloads (closing never cancels; the update
- *   button beside the account keeps reporting), then the restart step once the release is ready.
- *   Opening the dialog checks nothing — the section shows what is already known, and its "check
- *   for updates" asks again. Failures show the backend's own text — the update command's output
- *   tail, the shell's updater message — and offer a retry; an install form that cannot update
- *   itself says why.
- * - What's new: the bundled release notes, newest first, the running version marked; only the
- *   newest shows, the earlier versions behind a fold that starts closed on every opening.
- *   Where it stands is a kit `Status` (an icon and a word) and its one next step the row's action.
- * - Credits: the copyright line, then a fold holding the font and icon licences. The row that
- *   opens this dialog is in every session's menu, which is what keeps MiSans credited wherever
- *   the app runs.
+ *   release, and the desktop shell's own updater in its window. It walks the flow the way an app
+ *   updater does: a release offered with its notes and a confirmation before anything is fetched,
+ *   a progress bar while it downloads (leaving the page never cancels; the update button beside
+ *   the account keeps reporting), then the restart step once the release is ready. Opening the
+ *   page checks nothing — the card shows what is already known, and "check for updates" asks
+ *   again. Failures show the backend's own text and offer a retry; an install form that cannot
+ *   update itself says why.
+ * - Links: the homepage and the GitHub repository, each a row showing the address it opens.
+ * - What's new: the bundled release notes, newest first, the running version marked; the earlier
+ *   versions behind a fold that starts closed.
+ * - Credits: the copyright line, then the font and icon licences behind a fold.
  *
  * The flow and the actions live in `use-update-flow.ts`; this file only renders.
  */
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import {
   Button,
   CodeBlock,
   CodeBlockContent,
-  DescriptionList,
-  DescriptionListDetails,
-  DescriptionListItem,
-  DescriptionListTerm,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
   Fold,
   FoldContent,
   FoldTrigger,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupFootnote,
+  InsetGroupLabel,
   Item,
   ItemActions,
   ItemContent,
@@ -53,10 +43,6 @@ import {
   ItemTitle,
   Link,
   Progress,
-  Section,
-  SectionContent,
-  SectionHeader,
-  SectionTitle,
   Spinner,
   Status,
   StatusIcon,
@@ -68,17 +54,17 @@ import { PENGUIN_LOGO_URL } from "../../lib/brand-logo";
 import { S } from "../../lib/strings";
 import { stripAnsi } from "../../lib/strip-ansi";
 import type { UpdateFlow, UpdateMode } from "../../lib/update-flow";
-import type { AppInfoSection } from "../../lib/use-update-flow";
+import type { KubaiIconComponent } from "kubai-icons-react";
+import { CodeIcon, GlobeIcon, RotateCwIcon, ScaleIcon } from "kubai-icons-react/line";
+import { ControlIcon } from "../../web-app/sidebar/nav-icon";
 import {
   checkForUpdates,
-  closeAppInfo,
   desktopLinkRetrying,
   downloadUpdate,
   installUpdate,
   retryDesktopLink,
   useAboutOpen,
   useUpdateFlow,
-  useUpdateFlowOwner,
 } from "../../lib/use-update-flow";
 import { useVersionInfo } from "../../lib/use-version-info";
 import { useLocale } from "../../state/locale";
@@ -92,62 +78,13 @@ const REPOSITORY_URL = "https://github.com/Prism-Shadow/penguin-harness";
 const RELEASES_URL = "https://github.com/Prism-Shadow/penguin-harness/releases";
 
 /**
- * Settings › About: what the App info dialog held — the app and its version, the update flow,
- * the release notes and the credits — as the page's body. While it is on screen the update
- * outcomes render here rather than toasting.
+ * Settings › About's body. While it is on screen the update outcomes render here rather than
+ * toasting. It reads the locale and the build date, and owns both folds, which start closed each
+ * time the page is entered.
  */
 export function AppInfoPanel() {
   useAboutOpen();
   const { mode, flow, currentVersion } = useUpdateFlow();
-  return <AppInfoContent mode={mode} flow={flow} currentVersion={currentVersion} section="top" />;
-}
-
-export function AppInfoDialog() {
-  useUpdateFlowOwner();
-  const { mode, flow, modalOpen, appInfoSection, currentVersion } = useUpdateFlow();
-  return (
-    <Dialog
-      open={modalOpen}
-      onOpenChange={(open) => {
-        if (!open) closeAppInfo();
-      }}
-    >
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>{S.appInfo.title}</DialogTitle>
-        </DialogHeader>
-        <AppInfoContent
-          mode={mode}
-          flow={flow}
-          currentVersion={currentVersion}
-          section={appInfoSection}
-        />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/**
- * The dialog's body while it is open: it reads the locale and the build date, and owns both folds.
- * The dialog mounts it on every opening, so both folds start closed each time, and an opening at
- * the release notes scrolls them into view once.
- */
-function AppInfoContent({
-  mode,
-  flow,
-  currentVersion,
-  section,
-}: {
-  mode: UpdateMode;
-  flow: UpdateFlow;
-  currentVersion: string | null;
-  section: AppInfoSection;
-}) {
-  const notesRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // The dialog remounts this body on every opening, so this runs once per opening.
-    if (section === "notes") notesRef.current?.scrollIntoView({ block: "start" });
-  }, [section]);
   const { locale } = useLocale();
   const { version } = useVersionInfo(false);
   const [notesExpanded, setNotesExpanded] = useState(false);
@@ -171,7 +108,6 @@ function AppInfoContent({
       licensesExpanded={licensesExpanded}
       onToggleLicenses={() => setLicensesExpanded((v) => !v)}
       licensesPanelId={licensesPanelId}
-      notesRef={notesRef}
     />
   );
 }
@@ -189,36 +125,71 @@ export interface AppInfoBodyProps {
   licensesExpanded: boolean;
   onToggleLicenses: () => void;
   licensesPanelId: string;
-  /** The release notes' wrapper, for an opening that scrolls to them. */
-  notesRef?: Ref<HTMLDivElement>;
+}
+
+/** A row's icon in its soft tile. */
+function RowIcon({ icon }: { icon: KubaiIconComponent }) {
+  return (
+    <ItemMedia variant="icon">
+      <ControlIcon icon={icon} />
+    </ItemMedia>
+  );
 }
 
 /**
- * The sections, top to bottom. Stateless, so a test can read the dialog from static markup. The
- * sections include the Tab ring the dialog's focus trap builds, which takes in every focusable
- * element in the panel, hidden or not.
+ * The sections, top to bottom. Stateless, so a test can read the page from static markup. A
+ * folded panel's links stay out of the Tab order until it opens (its lists render only open).
  */
 export function AppInfoBody(props: AppInfoBodyProps) {
   const { mode, flow, currentVersion } = props;
+  const step = nextStep(mode, flow);
   return (
-    <div className="flex flex-col gap-6">
-      <div data-settings-anchor="version">
-        <Identity
-          currentVersion={currentVersion}
-          buildDate={props.buildDate}
-          locale={props.locale}
-        />
-      </div>
-      <Section data-settings-anchor="updates">
-        <SectionHeader>
-          <SectionTitle render={<h3 />}>{S.update.title}</SectionTitle>
-        </SectionHeader>
-        <SectionContent>
-          <UpdateStatus mode={mode} flow={flow} />
-          <p className="mt-2 text-xs text-muted-foreground">{S.update.unresponsiveHint}</p>
-        </SectionContent>
-      </Section>
-      <div ref={props.notesRef} data-settings-anchor="release-notes" className="scroll-mt-4">
+    <div className="flex flex-col gap-10">
+      <InsetGroup>
+        <InsetGroupContent data-settings-anchor="version">
+          <Item size="sm">
+            <ItemMedia>
+              <PenguinLogo src={PENGUIN_LOGO_URL} className="size-10 rounded-lg" />
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle className="text-base">{S.appName}</ItemTitle>
+              {currentVersion !== null && (
+                <ItemDescription>
+                  <VersionStamp
+                    version={currentVersion}
+                    buildDate={props.buildDate}
+                    locale={props.locale}
+                  />
+                </ItemDescription>
+              )}
+            </ItemContent>
+          </Item>
+        </InsetGroupContent>
+      </InsetGroup>
+      <InsetGroup>
+        <InsetGroupLabel>{S.update.title}</InsetGroupLabel>
+        <InsetGroupContent data-settings-anchor="updates">
+          <Item
+            size="sm"
+            className={`flex-wrap ${isOneLine(flow) ? "items-center" : "items-start"}`}
+          >
+            <RowIcon icon={RotateCwIcon} />
+            <ItemContent className="min-w-0 basis-64 gap-2">
+              <Body mode={mode} flow={flow} />
+            </ItemContent>
+            {step !== null && <ItemActions className="ms-auto">{step}</ItemActions>}
+          </Item>
+        </InsetGroupContent>
+        <InsetGroupFootnote>{S.update.unresponsiveHint}</InsetGroupFootnote>
+      </InsetGroup>
+      <InsetGroup>
+        <InsetGroupLabel>{S.settingsPage.sections.links}</InsetGroupLabel>
+        <InsetGroupContent data-settings-anchor="links">
+          <LinkRow icon={GlobeIcon} label={S.appInfo.homepage} href={HOMEPAGE_URL} />
+          <LinkRow icon={CodeIcon} label={S.appInfo.repository} href={REPOSITORY_URL} />
+        </InsetGroupContent>
+      </InsetGroup>
+      <div data-settings-anchor="release-notes" className="scroll-mt-6">
         <ReleaseNotesList
           currentVersion={currentVersion}
           locale={props.locale}
@@ -236,51 +207,18 @@ export function AppInfoBody(props: AppInfoBodyProps) {
   );
 }
 
-/**
- * Who the app is: an `Item` with the logo as its media, the name and the running version with its
- * build date; under it a `DescriptionList` of the two ways out, the homepage and the repository,
- * each shown as the address it opens (on a phone each label sits above its address, so the
- * repository's address fits on its line whole).
- */
-function Identity({
-  currentVersion,
-  buildDate,
-  locale,
-}: {
-  currentVersion: string | null;
-  buildDate: string | null;
-  locale: "zh" | "en";
-}) {
+/** A way out of the app: its name, and the address it opens as the row's link. */
+function LinkRow({ icon, label, href }: { icon: KubaiIconComponent; label: string; href: string }) {
   return (
-    <div className="flex flex-col gap-3">
-      <Item className="p-0">
-        <ItemMedia>
-          <PenguinLogo src={PENGUIN_LOGO_URL} className="size-12 rounded-xl" />
-        </ItemMedia>
-        <ItemContent>
-          <ItemTitle className="text-base">{S.appName}</ItemTitle>
-          {currentVersion !== null && (
-            <ItemDescription>
-              <VersionStamp version={currentVersion} buildDate={buildDate} locale={locale} />
-            </ItemDescription>
-          )}
-        </ItemContent>
-      </Item>
-      <DescriptionList size="sm" className="max-sm:grid-cols-1">
-        <DescriptionListItem>
-          <DescriptionListTerm>{S.appInfo.homepage}</DescriptionListTerm>
-          <DescriptionListDetails>
-            <AddressLink href={HOMEPAGE_URL} />
-          </DescriptionListDetails>
-        </DescriptionListItem>
-        <DescriptionListItem>
-          <DescriptionListTerm>{S.appInfo.repository}</DescriptionListTerm>
-          <DescriptionListDetails>
-            <AddressLink href={REPOSITORY_URL} />
-          </DescriptionListDetails>
-        </DescriptionListItem>
-      </DescriptionList>
-    </div>
+    <Item size="sm">
+      <RowIcon icon={icon} />
+      <ItemContent>
+        <ItemTitle className="font-normal">{label}</ItemTitle>
+      </ItemContent>
+      <ItemActions>
+        <AddressLink href={href} />
+      </ItemActions>
+    </Item>
   );
 }
 
@@ -427,28 +365,6 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
   }
 }
 
-/**
- * The section as one `Item`: where the flow stands, its one next step as the item's action —
- * check again, download, restart, or retry — or no button while something runs, the status or
- * the progress bar saying what. The action drops under the text only when the row is too narrow
- * to hold both. The dialog has no footer; closing is its header's cross, which never cancels
- * anything.
- */
-function UpdateStatus({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }) {
-  const step = nextStep(mode, flow);
-  return (
-    <Item
-      variant="outline"
-      className={`flex-wrap ${isOneLine(flow) ? "items-center" : "items-start"}`}
-    >
-      <ItemContent className="min-w-0 basis-64 gap-2">
-        <Body mode={mode} flow={flow} />
-      </ItemContent>
-      {step !== null && <ItemActions className="ms-auto">{step}</ItemActions>}
-    </Item>
-  );
-}
-
 /** Whether a state's body is a single line of text, which its button sits level with. */
 function isOneLine(flow: UpdateFlow): boolean {
   switch (flow.kind) {
@@ -518,11 +434,10 @@ function nextStep(mode: UpdateMode, flow: UpdateFlow): ReactNode {
 }
 
 /**
- * The copyright line, then the font and icon licences behind the kit's `Fold`, so the dialog stays
+ * The copyright line, then the font and icon licences behind the kit's `Fold`, so the page stays
  * short until someone wants pages of licence text. Its panel stays mounted (`keepMounted`, hidden)
- * while folded, so `aria-controls` always resolves. The lists inside it render only while it is open.
- * The dialog's focus trap takes in every focusable element in the panel, hidden or not, so a
- * link folded away would be a Tab stop that cannot take focus, and Tab would stall on it.
+ * while folded, so `aria-controls` always resolves; the lists inside it render only while it is
+ * open, so a link folded away is never a Tab stop.
  */
 function Credits({
   expanded,
@@ -534,20 +449,25 @@ function Credits({
   panelId: string;
 }) {
   return (
-    <Section data-settings-anchor="licenses">
-      <SectionHeader>
-        <SectionTitle render={<h3 />}>{S.appInfo.credits}</SectionTitle>
-      </SectionHeader>
-      <SectionContent>
-        <p className="text-sm text-muted-foreground">{S.appInfo.copyright}</p>
-        <Fold open={expanded} onOpenChange={() => onToggle()} className="mt-3">
-          <FoldTrigger>{S.appInfo.licenses}</FoldTrigger>
-          <FoldContent keepMounted id={panelId} className="mt-4">
+    <InsetGroup>
+      <InsetGroupLabel>{S.appInfo.credits}</InsetGroupLabel>
+      <InsetGroupContent data-settings-anchor="licenses">
+        <Fold open={expanded} onOpenChange={() => onToggle()}>
+          <Item size="sm">
+            <RowIcon icon={ScaleIcon} />
+            <ItemContent>
+              <ItemTitle className="font-normal">{S.appInfo.copyright}</ItemTitle>
+            </ItemContent>
+            <ItemActions>
+              <FoldTrigger>{S.appInfo.licenses}</FoldTrigger>
+            </ItemActions>
+          </Item>
+          <FoldContent keepMounted id={panelId} className="px-4 pb-4">
             {expanded && <CreditsList />}
           </FoldContent>
         </Fold>
-      </SectionContent>
-    </Section>
+      </InsetGroupContent>
+    </InsetGroup>
   );
 }
 

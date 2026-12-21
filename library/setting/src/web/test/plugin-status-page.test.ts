@@ -108,11 +108,11 @@ const text = () => document.body.textContent ?? "";
 const buttons = (name: string) =>
   [...document.querySelectorAll("button")].filter((b) => b.textContent?.trim() === name);
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-check="${id}"]`)!;
-/** A part of the page by its title: a section under its `h3`, or a fieldset under its legend. */
+/** A part of the page by its title: a settings section (InsetGroup) under its `h3`. */
 const heading = (name: string) =>
-  [...document.querySelectorAll("h3, legend")]
+  [...document.querySelectorAll("h3")]
     .find((e) => e.textContent?.includes(name))!
-    .closest("section, fieldset")!;
+    .closest('[data-slot="inset-group"]')!;
 
 describe("a plugin's status page", () => {
   beforeAll(() => setActiveStrings(en));

@@ -66,12 +66,11 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
-  Field,
-  FieldTitle,
 } from "@prismshadow/penguin-kit";
+import { ServerIcon } from "kubai-icons-react/line";
 import { PackageIcon, TriangleAlertIcon } from "lucide-react";
 import { guardLeave, toastSuccess, toastError } from "@prismshadow/penguin-ui";
-import { ConfirmDialog, SettingsSection } from "./settings-kit";
+import { ConfirmDialog, SettingsCard, SettingsRow, SettingsSection } from "./settings-kit";
 
 /**
  * Brings one card into view once the list has loaded — an opening that names a card (the
@@ -112,24 +111,24 @@ export function ConfigMachinePicker({
   onPick: (machine: string | null) => void;
 }) {
   return (
-    // The machine whose settings the page shows, as the page's first row.
-    <Field orientation="horizontal" className="items-center justify-between">
-      <FieldTitle>{S.settings.pluginConfigMachine}</FieldTitle>
-      {/* A select in a form column of fields: the field size, not the filter bar's sm. */}
-      <MachinePicker
-        size="default"
-        aria-label={S.settings.pluginConfigMachine}
-        choices={[
-          { value: THIS_SERVER_KEY, label: S.plugins.thisServer },
-          ...machineIds.map((id) => ({ value: id, label: nameOf(id) })),
-        ]}
-        value={machine ?? THIS_SERVER_KEY}
-        onChange={(v) => {
-          if (disabled) return;
-          void guardLeave(() => onPick(v === THIS_SERVER_KEY ? null : v), SETTINGS_SCOPE);
-        }}
-      />
-    </Field>
+    // The machine whose settings the page shows, as a card of its own above the group's cards.
+    <SettingsCard>
+      <SettingsRow icon={ServerIcon} label={S.settings.pluginConfigMachine}>
+        <MachinePicker
+          size="sm"
+          aria-label={S.settings.pluginConfigMachine}
+          choices={[
+            { value: THIS_SERVER_KEY, label: S.plugins.thisServer },
+            ...machineIds.map((id) => ({ value: id, label: nameOf(id) })),
+          ]}
+          value={machine ?? THIS_SERVER_KEY}
+          onChange={(v) => {
+            if (disabled) return;
+            void guardLeave(() => onPick(v === THIS_SERVER_KEY ? null : v), SETTINGS_SCOPE);
+          }}
+        />
+      </SettingsRow>
+    </SettingsCard>
   );
 }
 

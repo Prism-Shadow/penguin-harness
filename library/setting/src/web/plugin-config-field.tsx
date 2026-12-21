@@ -1,31 +1,48 @@
 /**
- * One field of a settings group, drawn from its declared type: a text box, a password box with
- * the stored value's mask and a clear box, a switch (held where one position is not supported
- * here), a number box, a select (its options this machine cannot honour greyed out with the
- * reason), a list of lines, or a table (plugin-config-table.tsx). It shows the draft it is
- * handed and reports each edit; the page owns the drafts, the errors and what a change sets in
- * motion.
+ * One field of a settings group, drawn from its declared type as a row of the group's card: an
+ * icon tile by kind, its name, what it means and the shape its value takes under the name (the
+ * owner's ruling of 2026-12-22 for the Settings route: a row's explanation is on screen, a
+ * switch's too), and its control at the end — a text box, a password box with the stored value's
+ * mask and a clear box under the name, a switch (held where one position is not supported here),
+ * a number box, a select (its options this machine cannot honour greyed out with the reason). A
+ * list of lines or a table (plugin-config-table.tsx) is a row naming it with the editor across
+ * the card under it. It shows the draft it is handed and reports each edit; the page owns the
+ * drafts, the errors and what a change sets in motion.
  */
 import type {
   PluginConfigEntry,
   PluginConfigField,
 } from "@prismshadow/penguin-library-plugin/types";
 import { useId, type ReactNode } from "react";
+import { Checkbox, Input, PasswordInput, useKitStrings } from "@prismshadow/penguin-kit";
 import {
-  Checkbox,
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  Input,
-  PasswordInput,
-} from "@prismshadow/penguin-kit";
+  HashIcon,
+  KeyRoundIcon,
+  ListIcon,
+  TableIcon,
+  TextCursorInputIcon,
+  ToggleLeftIcon,
+} from "kubai-icons-react/line";
 import { S, localizedText, type Locale } from "@prismshadow/penguin-web/internal";
 import { ConfigTable } from "./plugin-config-table";
 import { ConfigListEditor } from "./plugin-config-list-editor";
 import { OptionSelect } from "./plugin-config-parts";
 import type { TableDraft } from "./plugin-config-draft";
-import { SwitchField } from "./settings-kit";
+import { SettingsBlock, SettingsRow, SettingsSwitchRow, sentences } from "./settings-kit";
+
+/** A field's name, with the kit's muted "(optional)" after it when it may be left blank. */
+function Named({ label, optional }: { label: string; optional: boolean }) {
+  const t = useKitStrings();
+  if (!optional) return <>{label}</>;
+  return (
+    <>
+      {label}{" "}
+      <span data-slot="field-optional" className="pk-field-optional">
+        {t.optional}
+      </span>
+    </>
+  );
+}
 
 export function ConfigField({
   entry,
@@ -63,29 +80,41 @@ export function ConfigField({
   const localized = (en: string | undefined, zh: string | undefined) =>
     en === undefined ? undefined : localizedText(locale, en, zh);
   const label = localized(field.title, field.titleZh) ?? name;
-  // What the field means sits behind a "?" beside its title; the shape a value must take (the
-  // hint) stays on screen, since it is read while typing.
+  // What the field means, then the shape a value must take, both under its name.
   const info = localized(field.description, field.descriptionZh);
   const hint = localized(field.hint, field.hintZh);
+  const explained = sentences(info, hint);
+  const description = explained === "" ? undefined : explained;
   const id = useId();
   const clearId = useId();
   const invalid = error !== undefined;
   // The server falls back to a default before enforcing required. Toggles, closed choices
   // and table rows always hold a value, so only mark the controls that can be left blank.
   const optional = field.required !== true || field.default !== undefined;
-  /** A typed field: its label with the "?", the control, and under it the error, else the hint. */
-  const framed = (control: ReactNode, markOptional = false) => (
-    <Field key={name} data-invalid={invalid || undefined}>
-      <FieldLabel htmlFor={id} info={info} optional={markOptional}>
-        {label}
-      </FieldLabel>
-      {control}
-      {invalid ? (
-        <FieldError>{error}</FieldError>
-      ) : (
-        hint !== undefined && <FieldDescription>{hint}</FieldDescription>
-      )}
-    </Field>
+  /** A typed field's row: its name, its line, the control at the end, an error under the name. */
+  const row = (icon: typeof ListIcon, control: ReactNode, markOptional = false) => (
+    <SettingsRow
+      key={name}
+      icon={icon}
+      label={<Named label={label} optional={markOptional} />}
+      labelFor={id}
+      description={description}
+      error={error}
+    >
+      <div className="w-64 max-w-full">{control}</div>
+    </SettingsRow>
+  );
+  /** A list's or a table's row naming it, with its editor across the card under it. */
+  const block = (icon: typeof ListIcon, editor: ReactNode, markOptional = false) => (
+    <div key={name} data-plugin-field={name}>
+      <SettingsRow
+        icon={icon}
+        label={<Named label={label} optional={markOptional} />}
+        description={description}
+        error={error}
+      />
+      <SettingsBlock className="pt-0">{editor}</SettingsBlock>
+    </div>
   );
   switch (field.type) {
     case "table": {
@@ -95,23 +124,29 @@ export function ConfigField({
         order: [],
       };
       return (
-        <ConfigTable
-          key={name}
-          entry={entry}
-          name={name}
-          field={field}
-          table={table}
-          onChange={onChange}
-          errors={tableErrors}
-          choice={choice}
-          {...(onChoice !== undefined ? { onChoice } : {})}
-          disabled={disabled}
-          locale={locale}
-        />
+        <div key={name} data-plugin-field={name}>
+          <SettingsRow icon={TableIcon} label={label} description={description} />
+          <SettingsBlock className="overflow-x-auto pt-0">
+            <ConfigTable
+              bare
+              entry={entry}
+              name={name}
+              field={field}
+              table={table}
+              onChange={onChange}
+              errors={tableErrors}
+              choice={choice}
+              {...(onChoice !== undefined ? { onChoice } : {})}
+              disabled={disabled}
+              locale={locale}
+            />
+          </SettingsBlock>
+        </div>
       );
     }
     case "enum":
-      return framed(
+      return row(
+        ListIcon,
         <OptionSelect
           id={id}
           aria-invalid={invalid}
@@ -139,9 +174,10 @@ export function ConfigField({
         />,
       );
     case "list":
-      return (
+      return block(
+        ListIcon,
         <ConfigListEditor
-          key={name}
+          bare
           field={field}
           value={value}
           error={error}
@@ -149,14 +185,14 @@ export function ConfigField({
           locale={locale}
           optional={optional}
           onChange={onChange}
-        />
+        />,
+        optional,
       );
     case "boolean": {
-      // A position this machine cannot honour ("true" / "false") is named under the switch, and
-      // the switch is held at the other one — unless it already stands there (a backend went
-      // away since), where it stays movable so the setting can be put right. A switch has no
-      // value to type, so a manifest's hint on it is explanation too: it joins the description
-      // behind the "?", and the only line under the switch is that held position.
+      // A position this machine cannot honour ("true" / "false") is named under the switch as its
+      // status, and the switch is held at the other one — unless it already stands there (a
+      // backend went away since), where it stays movable so the setting can be put right. A
+      // switch has no value to type, so a manifest's hint on it is explanation too.
       const off = entry.unavailable?.find(
         (u) => u.field === name && (u.value === "true" || u.value === "false"),
       );
@@ -168,13 +204,13 @@ export function ConfigField({
               position ? S.settings.pluginPositionOn : S.settings.pluginPositionOff,
               localized(off.reason, off.reasonZh) ?? off.reason,
             );
-      const explained = [info, hint].filter((h) => h !== undefined).join(" ");
       return (
-        <SwitchField
+        <SettingsSwitchRow
           key={name}
+          icon={ToggleLeftIcon}
           label={label}
-          {...(locked !== undefined ? { description: locked } : {})}
-          {...(explained !== "" ? { info: explained } : {})}
+          description={description}
+          status={locked}
           checked={value === true}
           onChange={onChange}
           disabled={disabled || (off !== undefined && (value === true) !== position)}
@@ -185,46 +221,52 @@ export function ConfigField({
       const masked = typeof entry.values[name] === "string" ? (entry.values[name] as string) : "";
       const typed = typeof value === "string" ? (value as string) : "";
       return (
-        <Field key={name} data-invalid={invalid || undefined}>
-          <FieldLabel htmlFor={id} info={info} optional={optional}>
-            {label}
-          </FieldLabel>
-          <PasswordInput
-            id={id}
-            aria-invalid={invalid}
-            value={typed}
-            placeholder={
-              masked !== "" ? S.settings.pluginSecretKeepHint : (field.placeholder ?? "")
-            }
-            disabled={disabled}
-            autoComplete="off"
-            onChange={(e) => onChange(e.target.value)}
-          />
-          {invalid ? (
-            <FieldError>{error}</FieldError>
-          ) : (
-            hint !== undefined && <FieldDescription>{hint}</FieldDescription>
-          )}
-          {masked !== "" && typed === "" && (
-            // What is stored, as its mask, and the instruction to drop it on the next Save.
-            <Field orientation="horizontal" className="flex-wrap gap-x-3 gap-y-1">
-              <FieldDescription className="font-mono">{masked}</FieldDescription>
-              <Checkbox
-                id={clearId}
-                checked={clearing}
-                disabled={disabled}
-                onCheckedChange={(on) => onClearingChange(on)}
-              />
-              <FieldLabel htmlFor={clearId} className="font-normal">
-                {S.settings.pluginSecretClear}
-              </FieldLabel>
-            </Field>
-          )}
-        </Field>
+        <SettingsRow
+          key={name}
+          icon={KeyRoundIcon}
+          label={<Named label={label} optional={optional} />}
+          labelFor={id}
+          description={description}
+          // What is stored, as its mask, and the instruction to drop it on the next Save.
+          status={
+            masked !== "" && typed === "" ? (
+              <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="font-mono">{masked}</span>
+                <span className="inline-flex items-center gap-2">
+                  <Checkbox
+                    id={clearId}
+                    checked={clearing}
+                    disabled={disabled}
+                    onCheckedChange={(on) => onClearingChange(on)}
+                  />
+                  <label htmlFor={clearId} className="text-foreground">
+                    {S.settings.pluginSecretClear}
+                  </label>
+                </span>
+              </span>
+            ) : undefined
+          }
+          error={error}
+        >
+          <div className="w-64 max-w-full">
+            <PasswordInput
+              id={id}
+              aria-invalid={invalid}
+              value={typed}
+              placeholder={
+                masked !== "" ? S.settings.pluginSecretKeepHint : (field.placeholder ?? "")
+              }
+              disabled={disabled}
+              autoComplete="off"
+              onChange={(e) => onChange(e.target.value)}
+            />
+          </div>
+        </SettingsRow>
       );
     }
     case "number":
-      return framed(
+      return row(
+        HashIcon,
         <Input
           id={id}
           aria-invalid={invalid}
@@ -237,7 +279,8 @@ export function ConfigField({
         optional,
       );
     default:
-      return framed(
+      return row(
+        TextCursorInputIcon,
         <Input
           id={id}
           aria-invalid={invalid}

@@ -37,6 +37,7 @@ export function ConfigListEditor({
   locale,
   optional,
   onChange,
+  bare = false,
 }: {
   field: PluginConfigField;
   /** The draft as the card holds it: a string array of entries on screen. */
@@ -46,6 +47,8 @@ export function ConfigListEditor({
   locale: Locale;
   optional: boolean;
   onChange: (value: unknown) => void;
+  /** The settings row above names the list and carries its line and error: draw the lines alone. */
+  bare?: boolean;
 }) {
   const localized = (en: string | undefined, zh: string | undefined) =>
     en === undefined ? undefined : localizedText(locale, en, zh);
@@ -73,7 +76,7 @@ export function ConfigListEditor({
   const cap = field.maxItems ?? Infinity;
   return (
     <FieldSet data-invalid={error !== undefined || undefined} className="gap-2">
-      {label !== "" && (
+      {!bare && label !== "" && (
         <FieldLegend variant="label" optional={optional} className="flex items-center gap-2">
           {label}
           {info !== undefined && <InfoPopover subject={label}>{info}</InfoPopover>}
@@ -153,11 +156,12 @@ export function ConfigListEditor({
           </Button>
         </div>
       </div>
-      {error !== undefined ? (
-        <FieldError>{error}</FieldError>
-      ) : (
-        hint !== undefined && <FieldDescription>{hint}</FieldDescription>
-      )}
+      {!bare &&
+        (error !== undefined ? (
+          <FieldError>{error}</FieldError>
+        ) : (
+          hint !== undefined && <FieldDescription>{hint}</FieldDescription>
+        ))}
     </FieldSet>
   );
 }

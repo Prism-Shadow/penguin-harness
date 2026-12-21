@@ -58,8 +58,7 @@ import { useAuth } from "../state/auth";
 import { useCompletionNotifications } from "../state/use-completion-notifications";
 import { useTrayLocale } from "../state/use-tray-locale";
 import { ChangePasswordDialog } from "../components/account/change-password-dialog";
-import { AppInfoDialog } from "../components/account/app-info-dialog";
-import { UpdateDialog } from "../components/account/update-dialog";
+import { UpdateFlowOwner } from "../lib/use-update-flow";
 import { UpdateNotice } from "../components/account/update-notice";
 import { HostCommandNotice } from "./host-command-notice";
 
@@ -508,11 +507,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             />
           </SidebarInset>
         </AppShellBody>
-        {/* The App info dialog (opened from the account menu's App info row), the update
-            dialog behind the update button beside the account, and the one-time notice after
-            an update; mounted here so they outlive the menu and the sidebar that open them. */}
-        <AppInfoDialog />
-        <UpdateDialog />
+        {/* The update flow's owner (its polling and toasts; the account menu's App info row and
+            the update button open Settings › About) and the one-time notice after an update. */}
+        <UpdateFlowOwner />
         <UpdateNotice />
         <ChangePasswordDialog
           open={changePasswordOpen}
