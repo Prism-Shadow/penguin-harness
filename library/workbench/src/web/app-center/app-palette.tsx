@@ -87,6 +87,8 @@ export const APPS_PALETTE_SOURCE: PaletteSource = {
   id: "apps",
   tab: "apps",
   order: 40,
+  // An App Center read and its tiles; they join after the panel's first frame.
+  defer: true,
   heading: () => S.commandPalette.headings.apps,
   use: (query) => useApps(query.text, query.place),
 };

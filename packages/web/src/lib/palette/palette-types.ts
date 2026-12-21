@@ -93,6 +93,11 @@ export interface PaletteSource {
   /** Its place among the groups of `all`; lower first. */
   order: number;
   heading: () => string;
+  /**
+   * The source joins after the panel's first frame: it reads a server, a heavy model or draws
+   * costly marks. The field and the sources that answer from memory paint first.
+   */
+  defer?: boolean;
   use: (query: PaletteQuery) => PaletteSourceResult;
 }
 

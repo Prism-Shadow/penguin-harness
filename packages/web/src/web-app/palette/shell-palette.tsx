@@ -57,6 +57,7 @@ import {
   type PaletteSource,
 } from "../../lib/palette/palette-types";
 import { usePaletteFetch } from "../../lib/palette/use-palette-fetch";
+import { markSoftwareCompositing } from "../../lib/palette/software-compositing";
 import { navKeysFor } from "../../lib/nav-pages";
 import { requestSettings } from "../../lib/settings-request";
 import { isSidebarRow, isTempWorkspace, workspaceLabel } from "../../lib/session-grouping";
@@ -280,45 +281,41 @@ function useConversations(query: PaletteQuery, actions: ShellActions) {
     ...(here && projectId !== null && inPlace(place, null) && text !== ""
       ? [{ projectId, agentIds: conversationAgents }]
       : []),
-    ...others.map((p) => ({ projectId: p.projectId, agentIds: p.agents.map((a) => a.agentId) })),
+    // One typed letter asks this Project alone: every other Project waits for a second one.
+    ...(text.length === 1
+      ? []
+      : others.map((p) => ({ projectId: p.projectId, agentIds: p.agents.map((a) => a.agentId) }))),
   ];
+  // One request a Project: every Agent's page in one batch, searched by title when there is text.
   const fetched = usePaletteFetch(
     asks.length > 0
       ? `${asks.map((a) => `${a.projectId}:${a.agentIds.join(",")}`).join("\n")}\n${text}`
       : null,
-    async () => {
+    async (signal) => {
       const answers = await Promise.allSettled(
         asks.map(async (ask) => {
-          if (text === "") {
-            const res = await api.batchSessions(
-              ask.projectId,
-              ask.agentIds.map((agentId) => ({
-                agentId,
-                limit: OTHER_RECENT_PER_AGENT,
-                order: "activity",
-                category: "active",
-              })),
-              null,
-            );
-            return res.results.flatMap((r) => (r.ok ? r.sessions : []));
-          }
-          const lists = await Promise.allSettled(
-            ask.agentIds.map((agentId) =>
-              api.listSessions(
-                ask.projectId,
-                agentId,
-                { limit: SEARCH_PER_AGENT, search: text, order: "activity", category: "active" },
-                null,
-              ),
-            ),
+          const res = await api.batchSessions(
+            ask.projectId,
+            ask.agentIds.map((agentId) => ({
+              agentId,
+              limit: text === "" ? OTHER_RECENT_PER_AGENT : SEARCH_PER_AGENT,
+              order: "activity",
+              category: "active",
+              ...(text !== "" ? { search: text } : {}),
+            })),
+            null,
+            signal,
           );
-          return lists.flatMap((l) => (l.status === "fulfilled" ? l.value.sessions : []));
+          return res.results.flatMap((r) => (r.ok ? r.sessions : []));
         }),
       );
       return answers.flatMap((a) => (a.status === "fulfilled" ? a.value : []));
     },
   );
+  /** The Projects this answer may speak for: a row of any other (an older answer's) is dropped. */
+  const askedKey = asks.map((a) => a.projectId).join("\n");
   return useMemo(() => {
+    const asked = new Set(askedKey.split("\n"));
     const local = matchItems(
       rows.map((s) => sessionItem(s, agentName, actions)),
       text,
@@ -327,7 +324,13 @@ function useConversations(query: PaletteQuery, actions: ShellActions) {
     const projectNames = new Map(others.map((p) => [p.projectId, p.name]));
     // Server rows join after the loaded ones, so the rows on screen keep their places.
     const more = (fetched.data ?? [])
-      .filter((s) => isSidebarRow(s) && !seen.has(`session:${s.sessionId}`))
+      .filter(
+        (s) =>
+          isSidebarRow(s) &&
+          asked.has(s.projectId) &&
+          inPlaceProject(place, s.projectId) &&
+          !seen.has(`session:${s.sessionId}`),
+      )
       .sort((a, b) => (b.lastActiveAt ?? "").localeCompare(a.lastActiveAt ?? ""))
       .map((s) => {
         const other = projectNames.get(s.projectId);
@@ -342,7 +345,7 @@ function useConversations(query: PaletteQuery, actions: ShellActions) {
       items: [...local, ...(text === "" ? more : matchItems(more, text))],
       pending: fetched.pending,
     };
-  }, [rows, text, fetched.data, fetched.pending, agentName, actions, others]);
+  }, [rows, text, fetched.data, fetched.pending, agentName, actions, others, place, askedKey]);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -487,11 +490,11 @@ function useFiles(query: PaletteQuery, actions: ShellActions) {
     projectId !== null && text.length >= 2 && searched.length > 0
       ? `${projectId}\n${searched.map((f) => `${f.machineId ?? ""}:${f.path}`).join("\n")}\n${text}`
       : null;
-  const fetched = usePaletteFetch(key, async () => {
+  const fetched = usePaletteFetch(key, async (signal) => {
     const answers = await Promise.allSettled(
       searched.map(async (f) => {
         const dir = { projectId: projectId!, workspace: f.path, machineId: f.machineId };
-        const res = await api.searchWorkspaceDirFiles(dir, text);
+        const res = await api.searchWorkspaceDirFiles(dir, text, signal);
         return res.hits
           .filter((hit) => hit.kind === "file")
           .slice(0, FILES_PER_FOLDER)
@@ -630,29 +633,47 @@ function usePlacePicker(place: PalettePlace, setPlace: (place: PalettePlace) => 
         : machineName(place.machine),
   ].filter((x): x is string => x !== null);
   const label = parts.length === 0 ? S.commandPalette.allPlaces : parts.join(" / ");
+  const chord = formatChord(
+    { code: "ArrowDown", mod: false, ctrl: false, alt: true, shift: false },
+    currentPlatform(),
+  );
+  const choices = projects.length > 1 || machineIds.length > 0;
+  const triggerProps = {
+    variant: "ghost",
+    size: "xs",
+    className: "min-w-0 gap-1 px-1.5 text-xs font-normal text-foreground",
+    "aria-label": `${S.commandPalette.placeLabel}: ${label}`,
+    "aria-haspopup": "menu",
+    "aria-keyshortcuts": "Alt+ArrowDown",
+    "data-tooltip": S.commandPalette.placeShortcut(chord),
+    "data-tooltip-extra": "",
+  } as const;
+  const face = (
+    <>
+      <LineIcon icon={FolderIcon} box={14} />
+      <span className="truncate">{label}</span>
+      <LineIcon icon={ChevronDownIcon} box={12} />
+    </>
+  );
   const picker: PalettePlacePicker = {
-    render: ({ open, onOpenChange }) => (
-      <DropdownMenu open={open} onOpenChange={onOpenChange}>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="xs"
-              className="min-w-0 gap-1 px-1.5 text-xs font-normal text-foreground"
-              aria-label={`${S.commandPalette.placeLabel}: ${label}`}
-              aria-keyshortcuts="Alt+ArrowDown"
-              data-tooltip={S.commandPalette.placeShortcut}
-              data-tooltip-extra=""
-            />
-          }
-        >
+    render: ({ open, onOpenChange }) =>
+      // With one Project and no machine there is nothing to choose: the place is a label.
+      !choices ? (
+        <span className="flex min-w-0 items-center gap-1 px-1.5 text-foreground">
           <LineIcon icon={FolderIcon} box={14} />
           <span className="truncate">{label}</span>
-          <LineIcon icon={ChevronDownIcon} box={12} />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-52">
-          {projects.length > 1 && (
-            <>
+        </span>
+      ) : !open ? (
+        // The menu and its floating, focus and portal machinery mount only when it opens: the
+        // panel opens many times a day and this menu rarely.
+        <Button {...triggerProps} onClick={() => onOpenChange(true)}>
+          {face}
+        </Button>
+      ) : (
+        <DropdownMenu open onOpenChange={onOpenChange}>
+          <DropdownMenuTrigger render={<Button {...triggerProps} />}>{face}</DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-52">
+            {projects.length > 1 && (
               <DropdownMenuGroup>
                 <DropdownMenuLabel>{S.commandPalette.placeProjects}</DropdownMenuLabel>
                 <DropdownMenuRadioGroup
@@ -671,33 +692,34 @@ function usePlacePicker(place: PalettePlace, setPlace: (place: PalettePlace) => 
                   ))}
                 </DropdownMenuRadioGroup>
               </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-            </>
-          )}
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>{S.commandPalette.placeMachines}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={place.machine === null ? HERE : place.machine}
-              onValueChange={(value: string) =>
-                setPlace({ ...place, machine: value === HERE ? null : value })
-              }
-            >
-              <DropdownMenuRadioItem value="all">
-                {S.commandPalette.allMachines}
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value={HERE}>
-                {S.commandPalette.thisComputer}
-              </DropdownMenuRadioItem>
-              {machineIds.map((id) => (
-                <DropdownMenuRadioItem key={id} value={id}>
-                  {machineName(id)}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    ),
+            )}
+            {projects.length > 1 && machineIds.length > 0 && <DropdownMenuSeparator />}
+            {machineIds.length > 0 && (
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>{S.commandPalette.placeMachines}</DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={place.machine === null ? HERE : place.machine}
+                  onValueChange={(value: string) =>
+                    setPlace({ ...place, machine: value === HERE ? null : value })
+                  }
+                >
+                  <DropdownMenuRadioItem value="all">
+                    {S.commandPalette.allMachines}
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value={HERE}>
+                    {S.commandPalette.thisComputer}
+                  </DropdownMenuRadioItem>
+                  {machineIds.map((id) => (
+                    <DropdownMenuRadioItem key={id} value={id}>
+                      {machineName(id)}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuGroup>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ),
   };
   return picker;
 }
@@ -708,6 +730,7 @@ function usePlacePicker(place: PalettePlace, setPlace: (place: PalettePlace) => 
 /** Mounted once in the app layout. */
 export function ShellPalette() {
   useHostShellPalette();
+  useEffect(markSoftwareCompositing, []);
   const { user } = useAuth();
   const added = useAddedPaletteSources();
   const [place, setPlace] = useState<PalettePlace>({ projectId: null, machine: "all" });
@@ -722,6 +745,7 @@ export function ShellPalette() {
       },
       {
         id: "agents",
+        defer: true,
         tab: "agents",
         order: 20,
         heading: () => S.commandPalette.headings.agents,
@@ -736,6 +760,7 @@ export function ShellPalette() {
       },
       {
         id: "files",
+        defer: true,
         tab: "workspaces",
         order: 35,
         heading: () => S.commandPalette.headings.files,
@@ -748,13 +773,16 @@ export function ShellPalette() {
         () => S.commandPalette.headings.commands,
         () => useShellCommands(useShellActions()),
       ),
-      listSource(
-        "pages",
-        "commands",
-        65,
-        () => S.commandPalette.headings.navigation,
-        () => usePages(useShellActions()),
-      ),
+      {
+        ...listSource(
+          "pages",
+          "commands",
+          65,
+          () => S.commandPalette.headings.navigation,
+          () => usePages(useShellActions()),
+        ),
+        defer: true,
+      },
       ...added,
     ],
     [added],

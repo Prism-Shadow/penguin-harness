@@ -56,6 +56,8 @@ export const SETTINGS_PALETTE_SOURCE: PaletteSource = {
   id: "settings",
   tab: "settings",
   order: 70,
+  // The Settings model and its index; they join after the panel's first frame.
+  defer: true,
   heading: () => S.commandPalette.headings.settings,
   use: (query) => useSettingsRows(query.text, query.tab === "settings"),
 };
