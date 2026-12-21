@@ -392,7 +392,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             sidebarWidth.width === null
               ? DEFAULT_SIDEBAR_WIDTH
               : `${Math.max(SIDEBAR_MIN_WIDTH, sidebarWidth.width)}px`,
-          "--sidebar-width-icon": "calc(var(--spacing) * 12)",
+          // On macOS's desktop window the rail is at least the traffic lights' room
+          // (window-chrome.css), so the lights stay on it while the sidebar is folded.
+          "--sidebar-width-icon": "var(--window-rail-width, calc(var(--spacing) * 12))",
         } as CSSProperties
       }
     >

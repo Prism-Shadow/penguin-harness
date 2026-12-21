@@ -18,10 +18,13 @@
   --window-nav-start: calc(var(--spacing) * 2);
   --window-controls-width: 0px;
 }
-/* The traffic lights' room, as the Window Controls Overlay measures it (the lights' inset and
-   width), else the lights' own 16px inset, 52px span and a 12px gap. */
+/* The traffic lights' room: their 16px inset (title-bar.ts), their 52px span and a 12px gap. Not
+   the Window Controls Overlay's measure, which keeps the lights' default place after the shell
+   moves them. The rail is at least that wide, so the lights stay on the chrome and never cross
+   the content pane's edge while the sidebar is folded. */
 :root[data-window-platform="mac"] body {
-  --window-nav-start: env(titlebar-area-x, 80px);
+  --window-nav-start: 80px;
+  --window-rail-width: max(calc(var(--spacing) * 12), var(--window-nav-start));
 }
 :root[data-window-platform="windows"] body {
   --window-controls-width: 138px;
@@ -38,6 +41,11 @@
   :root[data-window-controls] body {
     --window-nav-width: calc(var(--window-nav-start) + var(--spacing) * 17);
   }
+}
+/* The rail's entries stay on its centre line when it is wider than their buttons (macOS). */
+:root[data-window-controls] [data-sidebar-layout="icon"] [data-sidebar="menu-item"] {
+  display: flex;
+  justify-content: center;
 }
 /* The pane runs to the window's top edge over a wallpaper and on a phone-width window. */
 :root[data-window-controls] .pk-app-shell[data-variant="flat"] {
