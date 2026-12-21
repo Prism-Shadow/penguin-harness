@@ -14,7 +14,7 @@ const InsetGroupContent = part("div", "inset-group-content")
 /** What the settings above mean, under the card. */
 const InsetGroupFootnote = part("p", "inset-group-footnote")
 
-/** The card's Reset and Save row: unfolds while `open` (unsaved edits), inert while folded. */
+/** The card's Reset and Save row, drawn while `open` (unsaved edits). */
 function InsetGroupFooter({ open = true, className, children, ...props }: React.ComponentProps<"div"> & { open?: boolean }) {
   return (
     <div
@@ -24,7 +24,7 @@ function InsetGroupFooter({ open = true, className, children, ...props }: React.
       className={cn("pk-inset-group-footer", className)}
       {...props}
     >
-      <div className="pk-inset-group-footer-body">{children}</div>
+      {children}
     </div>
   )
 }

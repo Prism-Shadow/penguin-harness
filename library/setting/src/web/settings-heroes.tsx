@@ -25,7 +25,7 @@ export function CategoryHero({
   return (
     <SettingsHero>
       <SettingsHeroMedia>
-        {account ? <AccountPicture size="lg" /> : <PageIconMark name={category} box={56} />}
+        {account ? <AccountPicture size="lg" className="size-16" /> : <PageIconMark name={category} box={56} />}
       </SettingsHeroMedia>
       <SettingsHeroTitle>
         {account ? (user?.displayName ?? user?.userId ?? copy.title) : categoryTitle(category)}

@@ -52,6 +52,9 @@ import { browserState, subscribeBrowser } from "./browser-store";
 import { PairingDialog } from "./pairing-dialog";
 import { ConfirmDialog, SwitchField } from "./browser-kit";
 
+/** A Field as a row of an inset card: an Item row's height and padding. */
+const INSET_ROW = "min-h-11 justify-center px-4 py-2";
+
 /** Forgets a paired Chrome on the server; true once it is gone. Reached only through the confirm. */
 const revokeChrome = async (record: BrowserExtensionRecord): Promise<boolean> => {
   try {
@@ -193,6 +196,7 @@ export function UserInputRow() {
       checked={allow}
       onChange={change}
       disabled={busy}
+      className={INSET_ROW}
     />
   );
 }
@@ -241,7 +245,7 @@ export function BrowserSection() {
         {/* Not drawn while it holds no row yet (the switch is still being read). */}
         <InsetGroupContent className="empty:hidden">
           {linksChoosable && (
-            <Field orientation="horizontal">
+            <Field orientation="horizontal" className={INSET_ROW}>
               <FieldContent>
                 <FieldLabel info={S.browserSettings.linksInfo}>
                   {S.browserSettings.links}

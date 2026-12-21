@@ -1381,12 +1381,27 @@
     @apply flex min-w-0 flex-col gap-1.5;
   }
 
-  .pk-inset-group-label {
-    @apply text-muted-foreground px-4 text-xs font-medium;
+  :is(.pk-inset-group-label, .pk-inset-group-footnote) {
+    padding-inline: calc(var(--spacing) * 4);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    color: var(--muted-foreground);
+    text-wrap: pretty;
   }
 
-  .pk-inset-group-content {
-    @apply bg-card text-card-foreground ring-foreground/10 flex flex-col overflow-hidden rounded-xl ring-1;
+  .pk-inset-group-label {
+    font-weight: var(--font-weight-medium);
+  }
+
+  /* The card and the hero: a flat card (the card fill and the 1px ring of foreground at 10%). */
+  :is(.pk-inset-group-content, .pk-settings-hero) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    background: var(--card);
+    color: var(--card-foreground);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent);
   }
 
   /* The hairline between rows, inset from both edges of the card so it never meets its ring. */
@@ -1403,44 +1418,26 @@
     background: var(--border);
   }
 
-  .pk-inset-group-footer:not([data-open])::before {
-    display: none;
-  }
 
-  .pk-inset-group-footnote {
-    @apply text-muted-foreground px-4 text-xs leading-normal text-pretty wrap-break-word;
-  }
-
-  /* Unfolds to its height on spatial.default as the form turns dirty, folds back when it is not. */
+  /* Reset and Save at the card's end edge, drawn only while the form has unsaved edits. */
   .pk-inset-group-footer {
-    display: grid;
-    grid-template-rows: 0fr;
-    transition: grid-template-rows var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+    @apply flex flex-wrap items-center justify-end gap-2 px-4 py-2.5;
   }
 
-  .pk-inset-group-footer[data-open] {
-    grid-template-rows: 1fr;
-  }
-
-  .pk-inset-group-footer-body {
-    @apply flex min-h-0 flex-wrap items-center justify-end gap-2 overflow-hidden px-4 in-data-open:py-2.5;
+  .pk-inset-group-footer:not([data-open]) {
+    display: none;
   }
 
   /* Rows are Items, flush with the card: no edge or radius of their own, a 44px floor, the
      content at the start and ItemActions at the end. A link row keeps the hover wash; its focus
      ring is drawn inset, where the card's clip cannot cut it. */
   .pk-inset-group-content > * > .pk-item, .pk-inset-group-content > .pk-item {
-    @apply min-h-11 rounded-none border-0 px-4 py-2 focus-visible:ring-inset focus-visible:ring-offset-0 [button]:hover:bg-accent [button]:active:bg-accent-pressed;
+    @apply min-h-11 rounded-none border-0 px-4 py-2 focus-visible:ring-inset focus-visible:ring-offset-0;
   }
 
-  /* A horizontal Field is a row too (a switch beside its label), padded as an Item row. */
-  .pk-inset-group-content > .pk-field {
-    @apply min-h-11 justify-center px-4 py-2;
-  }
 
-  /* A value at the row's end is muted; a control there keeps its own ink. */
   .pk-inset-group-content .pk-item-actions {
-    @apply text-muted-foreground max-w-full flex-wrap justify-end [&_:is(input,textarea)]:text-foreground;
+    @apply max-w-full flex-wrap justify-end;
   }
 
   /* MARK: Kbd */
@@ -1836,11 +1833,13 @@
   /* The plain trigger of a settings row: no edge and no fill at rest, the value at the end edge
      in the row's ink, the hover wash under it as on a ghost button. */
   .pk-select-trigger[data-variant=plain] {
-    @apply border-transparent bg-transparent dark:bg-transparent hover:bg-accent dark:hover:bg-accent aria-expanded:bg-accent max-w-full gap-1 pe-1.5 ps-2 font-normal;
+    @apply max-w-full gap-1 pe-1.5 ps-2 font-normal;
+    border-color: transparent;
+    background: transparent;
   }
 
-  .pk-select-trigger[data-variant=plain] .pk-select-value {
-    @apply text-end;
+  .pk-select-trigger[data-variant=plain]:is(:hover, [aria-expanded=true]) {
+    background: var(--accent);
   }
 
   .pk-select-content {
@@ -2056,13 +2055,19 @@
   /* The filled pill of a settings list (macOS System Settings): the current item is a solid
      `primary` fill with its foreground, flat, and its icon takes the foreground too. Rows at rest
      and under the pointer are as the default variant. */
-  .pk-sidebar-menu-button-variant-filled {
-    @apply hover:not-data-active:bg-sidebar-accent data-active:bg-primary dark:data-active:bg-primary data-active:text-primary-foreground hover:data-active:text-primary-foreground data-active:shadow-none dark:data-active:inset-ring-0 in-data-indicator:bg-transparent!;
+  .pk-sidebar-menu-button-variant-filled[data-active] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    box-shadow: none;
   }
 
   /* With `indicator` the pill is one fill that slides to the current row (lib/indicator.ts). */
   .pk-sidebar-menu-indicator {
     @apply motion-indicator rounded-md bg-primary;
+  }
+
+  [data-indicator] > li > .pk-sidebar-menu-button-variant-filled {
+    background: transparent;
   }
 
   .pk-sidebar-menu-button-size-default {
@@ -4729,19 +4734,26 @@
   /* MARK: Settings Hero */
   /* The top of a settings page: a flat card, centred, its icon large and its title a page title. */
   .pk-settings-hero {
-    @apply bg-card text-card-foreground ring-foreground/10 flex flex-col items-center gap-1.5 rounded-xl px-6 py-6 text-center ring-1;
+    @apply items-center gap-1.5 p-6 text-center;
   }
 
   .pk-settings-hero-media {
-    @apply mb-1 flex size-16 shrink-0 items-center justify-center [&>svg:not([class*='size-'])]:size-14 [&>[data-slot=avatar]]:size-16;
+    @apply mb-1 flex size-16 items-center justify-center;
   }
 
   .pk-settings-hero-title {
-    @apply text-xl leading-tight font-semibold tracking-tight wrap-break-word text-balance;
+    font-size: var(--text-xl);
+    line-height: 1.25;
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: var(--tracking-tight);
+    text-wrap: balance;
   }
 
   .pk-settings-hero-description {
-    @apply text-muted-foreground max-w-xl text-sm text-pretty wrap-break-word;
+    max-width: var(--container-xl);
+    font-size: var(--text-sm);
+    color: var(--muted-foreground);
+    text-wrap: pretty;
   }
 
   /* MARK: Section */

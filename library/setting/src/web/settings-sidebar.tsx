@@ -52,10 +52,16 @@ export function useCurrentCategory(): string | null {
 }
 
 /** The signed-in account's picture, else the person glyph on its disc. */
-export function AccountPicture({ size }: { size: "sm" | "default" | "lg" }) {
+export function AccountPicture({
+  size,
+  className,
+}: {
+  size: "sm" | "default" | "lg";
+  className?: string;
+}) {
   const { user } = useAuth();
   return (
-    <Avatar size={size} aria-hidden>
+    <Avatar size={size} aria-hidden {...(className !== undefined ? { className } : {})}>
       {user?.avatar !== undefined && <AvatarImage src={user.avatar} alt="" />}
       <AvatarFallback />
     </Avatar>
