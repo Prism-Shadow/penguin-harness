@@ -1143,6 +1143,7 @@ export function ChoiceSelect<T extends string>({
   options,
   onChange,
   "aria-label": ariaLabel,
+  "aria-describedby": ariaDescribedBy,
   size = "default",
   variant = "default",
   disabled,
@@ -1153,6 +1154,7 @@ export function ChoiceSelect<T extends string>({
   options: ReadonlyArray<{ value: T; label: string }>;
   onChange: (next: T) => void;
   "aria-label": string;
+  "aria-describedby"?: string;
   size?: "sm" | "default";
   /** `plain`: a settings row's compact trigger (no edge, ⌃⌄ at the end). */
   variant?: "default" | "plain";
@@ -1174,6 +1176,7 @@ export function ChoiceSelect<T extends string>({
         size={size}
         variant={variant}
         aria-label={ariaLabel}
+        {...(ariaDescribedBy !== undefined ? { "aria-describedby": ariaDescribedBy } : {})}
         className={cn("min-w-0", className)}
         {...(id !== undefined ? { id } : {})}
       >
@@ -1294,7 +1297,23 @@ function RowMedia({ icon, media }: { icon: RowIcon | undefined; media: ReactNode
  * ruling of 2026-12-22 for the Settings route), its current state (`status`), an error, and the
  * control at the end edge.
  */
+/** The ids of a row's description, status and error, which its control is described by. */
+function rowLineIds(base: string) {
+  return { description: `${base}-description`, status: `${base}-status`, error: `${base}-error` };
+}
+
+/** `aria-describedby` for a row's control: whichever of its lines are on screen, in order. */
+export function rowDescribedBy(
+  base: string,
+  lines: { description?: ReactNode; status?: ReactNode; error?: ReactNode },
+): string | undefined {
+  const ids = rowLineIds(base);
+  const on = (["description", "status", "error"] as const).filter((k) => shown(lines[k]));
+  return on.length === 0 ? undefined : on.map((k) => ids[k]).join(" ");
+}
+
 export function SettingsRow({
+  rowId: givenRowId,
   icon,
   label,
   labelFor,
@@ -1308,6 +1327,11 @@ export function SettingsRow({
   className,
   children,
 }: {
+  /**
+   * The base of the ids of the row's lines (`<rowId>-description`, `-status`, `-error`), for a
+   * control the caller draws itself; generated when omitted.
+   */
+  rowId?: string;
   icon?: RowIcon;
   label: ReactNode;
   labelFor?: string;
@@ -1322,8 +1346,16 @@ export function SettingsRow({
   /** A mark of the row's own in place of the icon tile (an avatar, a plugin's icon). */
   media?: ReactNode;
   className?: string;
-  children?: ReactNode;
+  /** The control; a function receives the `aria-describedby` that names the row's lines. */
+  children?: ReactNode | ((describedBy: string | undefined) => ReactNode);
 }) {
+  const fallbackRowId = useId();
+  const rowId = givenRowId ?? fallbackRowId;
+  const ids = rowLineIds(rowId);
+  const control =
+    typeof children === "function"
+      ? children(rowDescribedBy(rowId, { description, status, error }))
+      : children;
   const name =
     labelFor !== undefined ? (
       <label htmlFor={labelFor} className="min-w-0 text-pretty">
@@ -1349,15 +1381,17 @@ export function SettingsRow({
       <RowMedia icon={icon} media={media} />
       <ItemContent>
         <ItemTitle className="font-normal">{name}</ItemTitle>
-        {shown(description) && <ItemDescription>{description}</ItemDescription>}
-        {shown(status) && <ItemDescription>{status}</ItemDescription>}
+        {shown(description) && (
+          <ItemDescription id={ids.description}>{description}</ItemDescription>
+        )}
+        {shown(status) && <ItemDescription id={ids.status}>{status}</ItemDescription>}
         {shown(error) && (
-          <p role="alert" className="text-xs text-destructive break-keep">
+          <p id={ids.error} role="alert" className="text-xs text-destructive break-keep">
             {error}
           </p>
         )}
       </ItemContent>
-      {children !== undefined && children !== null && <ItemActions>{children}</ItemActions>}
+      {control !== undefined && control !== null && <ItemActions>{control}</ItemActions>}
     </Item>
   );
 }
@@ -1398,13 +1432,16 @@ export function SettingsSwitchRow({
       {...(icon !== undefined ? { icon } : {})}
       {...(anchor !== undefined ? { anchor } : {})}
     >
-      <Switch
-        id={switchId}
-        checked={checked}
-        onCheckedChange={(next) => onChange(next)}
-        disabled={disabled}
-        aria-label={label}
-      />
+      {(describedBy) => (
+        <Switch
+          id={switchId}
+          checked={checked}
+          onCheckedChange={(next) => onChange(next)}
+          disabled={disabled}
+          aria-label={label}
+          {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+        />
+      )}
     </SettingsRow>
   );
 }
@@ -1449,15 +1486,18 @@ export function SettingsSelectRow<T extends string>({
       {...(icon !== undefined ? { icon } : {})}
       {...(anchor !== undefined ? { anchor } : {})}
     >
-      <ChoiceSelect
-        id={id}
-        variant="plain"
-        aria-label={label}
-        value={value}
-        options={options}
-        onChange={onChange}
-        {...(disabled !== undefined ? { disabled } : {})}
-      />
+      {(describedBy) => (
+        <ChoiceSelect
+          id={id}
+          variant="plain"
+          aria-label={label}
+          value={value}
+          options={options}
+          onChange={onChange}
+          {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+          {...(disabled !== undefined ? { disabled } : {})}
+        />
+      )}
     </SettingsRow>
   );
 }

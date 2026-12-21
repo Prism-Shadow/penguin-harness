@@ -33,6 +33,7 @@ export function OptionSelect({
   onChange,
   disabled,
   className,
+  variant = "default",
   ...control
 }: {
   value: string;
@@ -43,6 +44,10 @@ export function OptionSelect({
   id?: string;
   "aria-label"?: string;
   "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
+  "aria-errormessage"?: string;
+  /** `plain`: a settings row's compact trigger (no edge, ⌃⌄ at the end). */
+  variant?: "default" | "plain";
 }) {
   return (
     <Select
@@ -54,7 +59,11 @@ export function OptionSelect({
       }}
     >
       {/* The field size: these selects stand in forms, beside inputs of the same height. */}
-      <SelectTrigger className={cn("w-full min-w-0", className)} {...control}>
+      <SelectTrigger
+        variant={variant}
+        className={cn(variant === "plain" ? "min-w-0" : "w-full min-w-0", className)}
+        {...control}
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

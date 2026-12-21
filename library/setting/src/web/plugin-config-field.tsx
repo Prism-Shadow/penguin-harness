@@ -28,7 +28,13 @@ import { ConfigTable } from "./plugin-config-table";
 import { ConfigListEditor } from "./plugin-config-list-editor";
 import { OptionSelect } from "./plugin-config-parts";
 import type { TableDraft } from "./plugin-config-draft";
-import { SettingsBlock, SettingsRow, SettingsSwitchRow, sentences } from "./settings-kit";
+import {
+  SettingsBlock,
+  SettingsRow,
+  SettingsSwitchRow,
+  rowDescribedBy,
+  sentences,
+} from "./settings-kit";
 
 /** A field's name, with the kit's muted "(optional)" after it when it may be left blank. */
 function Named({ label, optional }: { label: string; optional: boolean }) {
@@ -88,20 +94,30 @@ export function ConfigField({
   const id = useId();
   const clearId = useId();
   const invalid = error !== undefined;
+  // The row's lines describe its control; the error is its error message too.
+  const rowId = `${id}-row`;
+  const described = rowDescribedBy(rowId, { description, error });
+  const errorId = invalid ? `${rowId}-error` : undefined;
+  /** What every typed control carries: its row's lines, and its error while there is one. */
+  const a11y = {
+    ...(described !== undefined ? { "aria-describedby": described } : {}),
+    ...(errorId !== undefined ? { "aria-errormessage": errorId } : {}),
+  };
   // The server falls back to a default before enforcing required. Toggles, closed choices
   // and table rows always hold a value, so only mark the controls that can be left blank.
   const optional = field.required !== true || field.default !== undefined;
   /** A typed field's row: its name, its line, the control at the end, an error under the name. */
-  const row = (icon: typeof ListIcon, control: ReactNode, markOptional = false) => (
+  const row = (icon: typeof ListIcon, control: ReactNode, markOptional = false, field = true) => (
     <SettingsRow
       key={name}
+      rowId={rowId}
       icon={icon}
       label={<Named label={label} optional={markOptional} />}
       labelFor={id}
       description={description}
       error={error}
     >
-      <div className="w-64 max-w-full">{control}</div>
+      {field ? <div className="w-64 max-w-full">{control}</div> : control}
     </SettingsRow>
   );
   /** A list's or a table's row naming it, with its editor across the card under it. */
@@ -149,7 +165,9 @@ export function ConfigField({
         ListIcon,
         <OptionSelect
           id={id}
+          variant="plain"
           aria-invalid={invalid}
+          {...a11y}
           value={typeof value === "string" ? (value as string) : ""}
           disabled={disabled}
           onChange={(next) => onChange(next)}
@@ -172,6 +190,8 @@ export function ConfigField({
             };
           })}
         />,
+        false,
+        false,
       );
     case "list":
       return block(
@@ -220,9 +240,20 @@ export function ConfigField({
     case "secret": {
       const masked = typeof entry.values[name] === "string" ? (entry.values[name] as string) : "";
       const typed = typeof value === "string" ? (value as string) : "";
+      // The stored mask is the row's status, which describes the input too.
+      const secretDescribed = rowDescribedBy(rowId, {
+        description,
+        status: masked !== "" && typed === "",
+        error,
+      });
+      const secretA11y = {
+        ...(secretDescribed !== undefined ? { "aria-describedby": secretDescribed } : {}),
+        ...(errorId !== undefined ? { "aria-errormessage": errorId } : {}),
+      };
       return (
         <SettingsRow
           key={name}
+          rowId={rowId}
           icon={KeyRoundIcon}
           label={<Named label={label} optional={optional} />}
           labelFor={id}
@@ -252,6 +283,7 @@ export function ConfigField({
             <PasswordInput
               id={id}
               aria-invalid={invalid}
+              {...secretA11y}
               value={typed}
               placeholder={
                 masked !== "" ? S.settings.pluginSecretKeepHint : (field.placeholder ?? "")
@@ -270,6 +302,7 @@ export function ConfigField({
         <Input
           id={id}
           aria-invalid={invalid}
+          {...a11y}
           type="number"
           value={typeof value === "string" ? (value as string) : ""}
           placeholder={field.placeholder ?? ""}
@@ -284,6 +317,7 @@ export function ConfigField({
         <Input
           id={id}
           aria-invalid={invalid}
+          {...a11y}
           value={typeof value === "string" ? (value as string) : ""}
           placeholder={field.placeholder ?? ""}
           disabled={disabled}

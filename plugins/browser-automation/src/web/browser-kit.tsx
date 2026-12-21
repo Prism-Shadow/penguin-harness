@@ -120,6 +120,7 @@ export function SettingRow({
   label,
   labelFor,
   labelId,
+  descriptionId,
   description,
   anchor,
   disabled,
@@ -129,6 +130,8 @@ export function SettingRow({
   label: string;
   labelFor?: string;
   labelId?: string;
+  /** The description's id, for a control described by it (`aria-describedby`). */
+  descriptionId?: string;
   description?: ReactNode;
   anchor?: string;
   disabled?: boolean;
@@ -158,7 +161,9 @@ export function SettingRow({
           )}
         </ItemTitle>
         {description !== undefined && description !== null && (
-          <ItemDescription>{description}</ItemDescription>
+          <ItemDescription {...(descriptionId !== undefined ? { id: descriptionId } : {})}>
+            {description}
+          </ItemDescription>
         )}
       </ItemContent>
       <ItemActions>{children}</ItemActions>
@@ -186,11 +191,13 @@ export function SwitchRow({
   anchor?: string;
 }) {
   const id = useId();
+  const described = description !== undefined && description !== null;
   return (
     <SettingRow
       icon={icon}
       label={label}
       labelFor={id}
+      descriptionId={`${id}-description`}
       description={description}
       {...(anchor !== undefined ? { anchor } : {})}
       {...(disabled !== undefined ? { disabled } : {})}
@@ -201,6 +208,7 @@ export function SwitchRow({
         onCheckedChange={(next) => onChange(next)}
         disabled={disabled}
         aria-label={label}
+        {...(described ? { "aria-describedby": `${id}-description` } : {})}
       />
     </SettingRow>
   );
