@@ -13,6 +13,8 @@ const PIPE_PLAIN = " | ";
 const PIPE_W = 3;
 const MIN_RIGHT_GAP = 2;
 const LIVE_CTX_NUM_WIDTH = 6;
+const ACTIVE_INLINE_RESERVE_EN = 60;
+const ACTIVE_INLINE_RESERVE_ZH = 62;
 
 const WAITING = new Set<ToolMetricPhase>(["preparing", "awaiting_approval", "approved"]);
 const LIVE = new Set<ToolMetricPhase>(["running", "quiet", "waiting_remote"]);
@@ -510,4 +512,81 @@ export function renderToolStatsWithHint(
 
   const clean = stripTerminalSequences(body);
   return clean.trim() ? `${INDENT}${theme.colorEnabled ? body : clean}` : null;
+}
+
+export interface InlineToolStats {
+  readonly styled: string;
+  readonly width: number;
+  readonly reservedWidth: number;
+}
+
+function isActiveMetrics(m: ToolCallMetrics): boolean {
+  return (
+    Boolean(m.approvalPending) ||
+    Boolean(m.isLive) ||
+    m.subagent?.running === true ||
+    WAITING.has(m.phase) ||
+    LIVE.has(m.phase)
+  );
+}
+
+function inlineReservedWidth(
+  m: ToolCallMetrics,
+  actualWidth: number,
+  zh: boolean,
+  mcpFieldWidth: number,
+): number {
+  if (!isActiveMetrics(m)) return actualWidth;
+  let reserve = zh ? ACTIVE_INLINE_RESERVE_ZH : ACTIVE_INLINE_RESERVE_EN;
+  if (m.category === "mcp" || m.phase === "waiting_remote") {
+    reserve += zh ? 2 : 7;
+  } else if (m.category === "subagent") {
+    reserve += zh ? 12 : 20;
+  }
+  if (mcpFieldWidth > 0) reserve += PIPE_W + mcpFieldWidth;
+  return Math.max(actualWidth, reserve);
+}
+
+/**
+ * Render a tight single-line metrics group (status/elapsed, bytes/rate, and ctx separated by
+ * muted `" | "`) for right-aligned first-line placement on collapsed tools, or `null` when empty.
+ */
+export function renderInlineToolStats(
+  metrics: ToolCallMetrics,
+  theme: ScreenTheme,
+  locale: ScreenLocale,
+): InlineToolStats | null {
+  const zh = locale === "zh";
+  const styles = resolveStatsStyles(theme);
+  const leftFields = buildLeftFields(metrics, zh, styles, theme.footer.speed);
+  const rightField = buildContextField(metrics, theme.footer.context);
+  if (leftFields.length === 0 && !rightField) return null;
+
+  const pipeStyled = styles.dim(PIPE_PLAIN);
+  const left = joinLeftFields(leftFields, pipeStyled);
+  let body: string;
+  let width: number;
+  if (left.width > 0 && rightField) {
+    body = `${left.styled}${pipeStyled}${rightField.styled}`;
+    width = left.width + PIPE_W + rightField.width;
+  } else if (left.width > 0) {
+    body = left.styled;
+    width = left.width;
+  } else {
+    body = rightField!.styled;
+    width = rightField!.width;
+  }
+
+  const clean = stripTerminalSequences(body);
+  if (!clean.trim()) return null;
+
+  const mcpLabel = metrics.mcp
+    ? [metrics.mcp.server, metrics.mcp.tool].map(sanitizeSingleLine).filter(Boolean).join("/")
+    : "";
+  const mcpFieldWidth = mcpLabel ? visibleWidth(`MCP ${mcpLabel}`) : 0;
+  return {
+    styled: theme.colorEnabled ? body : clean,
+    width,
+    reservedWidth: inlineReservedWidth(metrics, width, zh, mcpFieldWidth),
+  };
 }

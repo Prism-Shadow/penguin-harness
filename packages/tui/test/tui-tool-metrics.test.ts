@@ -166,7 +166,9 @@ describe("TUI live per-tool metrics wiring", () => {
     expect(frame0).toContain("$ pnpm build");
     expect(frame0).not.toContain("pnpm build  running");
     expect(frame0).toContain("running   0.0s | 2.0 KiB/s | last  0s ago");
-    expect(frame0).toMatch(/running   0\.0s \| 2\.0 KiB\/s \| last  0s ago\s+ctx\s+~512 tok/);
+    expect(frame0).toMatch(
+      /\$ pnpm build\s{2,}running   0\.0s \| 2\.0 KiB\/s \| last  0s ago \| ctx\s+~512 tok/,
+    );
 
     // Advance monotonic clock + spinner WITHOUT any new transcript events or screen.update().
     term.writes.length = 0;
@@ -219,7 +221,7 @@ describe("TUI live per-tool metrics wiring", () => {
     screen.update({ items: settledItems, activity: { status: "idle" } });
     const settledFrame = stripTerminalSequences(screen.getRenderedLines(90).join("\n"));
     expect(settledFrame).toContain("$ pnpm build");
-    expect(settledFrame).toMatch(/exit 0  6\.2s \| 2 KiB\s+ctx ~512 tok/);
+    expect(settledFrame).toMatch(/\$ pnpm build\s{2,}exit 0  6\.2s \| 2 KiB \| ctx ~512 tok/);
     expect(settledFrame).not.toMatch(/running\s+\d|quiet\s+\d|KiB\/s|B\/s/);
 
     pollSpy.mockClear();
@@ -230,6 +232,49 @@ describe("TUI live per-tool metrics wiring", () => {
     const frozen2 = view.render(90);
     expect(frozen2).toBe(frozen1);
     expect(pollSpy).not.toHaveBeenCalled();
+  });
+
+  it("keeps live layout stable without switching between inline and fallback across active ticks", () => {
+    let nowMono = 1_000;
+    const tr = new Transcript({ now: () => nowMono });
+    const t = getMessages("en");
+    const copy = getTuiCopy("en");
+
+    tr.handle(callRec("c-stab", "exec_command", { cmd: "pnpm run typecheck" }, 0));
+    tr.handle(partialOut("c-stab", "start", "", 0));
+
+    const view = makeView(false);
+    const syncAndRender = (width: number) => {
+      view.setItems(projectTranscriptItems(tr.entries, [], t, copy, tr.subagents, tr));
+      return view.render(width).map(stripTerminalSequences);
+    };
+
+    // Header `$ pnpm run typecheck` (20 cols) + gap 2 + active reserve 60 = 82 inner cols (width 84).
+    // At width 82 (inner 80), active ticks stay in fallback across no-output -> streaming -> quiet -> streaming.
+    const fb0 = syncAndRender(82);
+    expect(fb0[0]!.trim()).toBe("$ pnpm run typecheck");
+    expect(fb0[1]).toContain("running");
+
+    nowMono = 1_400;
+    tr.handle(partialOut("c-stab", "delta", `${"a".repeat(2047)}\n`, 400));
+    const fb1 = syncAndRender(82);
+    expect(fb1[0]!.trim()).toBe("$ pnpm run typecheck");
+    expect(fb1[fb1.length - 2]).toContain("running");
+
+    nowMono = 7_600;
+    const fb2 = view.render(82).map(stripTerminalSequences);
+    expect(fb2[0]!.trim()).toBe("$ pnpm run typecheck");
+    expect(fb2[fb2.length - 2]).toContain("quiet");
+    expect(fb2.length).toBe(fb1.length);
+
+    // At width 84 (inner 82), active ticks stay inline on row 0 across quiet and running updates.
+    const inQuiet = view.render(84).map(stripTerminalSequences);
+    expect(inQuiet[0]!.trim()).toMatch(/^\$ pnpm run typecheck\s{2,}quiet\s+/);
+    nowMono = 8_000;
+    tr.handle(partialOut("c-stab", "delta", `${"b".repeat(2047)}\n`, 7_000));
+    const inRun = syncAndRender(84);
+    expect(inRun[0]!.trim()).toMatch(/^\$ pnpm run typecheck\s{2,}running\s+/);
+    expect(inRun.length).toBe(inQuiet.length);
   });
 
   it("isolates parent and nested child tool metrics even with identical toolCallId and entry ids", () => {
@@ -419,9 +464,11 @@ describe("TUI live per-tool metrics wiring", () => {
     const collapsedPlain = collapsed.join("\n");
     expect(collapsedPlain).toContain("Read src/cfg.ts");
     expect(collapsedPlain).not.toContain("(6 lines)");
-    expect(collapsedPlain).toMatch(/12ms \| 6 lines\s+ctx ~\d+ tok/);
+    expect(collapsed[0]!.trim()).toMatch(
+      /^Read src\/cfg\.ts\s{2,}12ms \| 6 lines \| ctx ~\d+ tok$/,
+    );
     expect(collapsedPlain).toContain("$ rg foo src/");
-    expect(collapsedPlain).toMatch(/exit 0  25ms \| 4 matches \(2 files\)/);
+    expect(collapsedPlain).toMatch(/\$ rg foo src\/\s{2,}exit 0  25ms \| 4 matches \(2 files\)/);
     expect(collapsedPlain).not.toContain("4 matches in 2 files");
 
     // Re-projecting after an unrelated trailing item preserves settled tool cached line refs.

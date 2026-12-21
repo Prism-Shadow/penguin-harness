@@ -18,7 +18,11 @@ import type { ToolCallMetrics } from "@prismshadow/penguin-cli-runtime/transcrip
 import { describe, expect, it } from "vitest";
 import { createScreenTheme } from "../src/screen/theme.js";
 import { createToolHighlightPalette } from "../src/screen/tool-highlight.js";
-import { renderToolStats, renderToolStatsWithHint } from "../src/screen/tool-stats.js";
+import {
+  renderInlineToolStats,
+  renderToolStats,
+  renderToolStatsWithHint,
+} from "../src/screen/tool-stats.js";
 import { normalizeStatsRow } from "../src/screen/tool-surface.js";
 
 const color = createScreenTheme(true, { colorDepth: "truecolor", appearance: "dark" });
@@ -453,5 +457,65 @@ describe("renderToolStats", () => {
     const ctxRgb = parseRgb(color.footer.context("ctx ~1.2k tok"));
     expect(contrast(ctxRgb, darkOkBg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(ctxRgb, darkFailBg)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("formats tight inline metric groups with muted pipes and stable active reserved widths across en/zh ticks", () => {
+    const ok = renderInlineToolStats(
+      { ...BASE, ...ex(0, 1_240, 4_300, { estimatedOutputTokens: 1_200 }) },
+      color,
+      "en",
+    );
+    expect(ok).not.toBeNull();
+    expect(strip(ok!.styled)).toBe("exit 0  1.2s | 4.2 KiB | ctx ~1.2k tok");
+    expect(ok!.styled).toContain(darkPal.pass("exit 0"));
+    expect(ok!.styled).toContain(darkPal.muted(" | "));
+    expect(ok!.styled).toContain(color.footer.context("ctx ~1.2k tok"));
+    expect(ok!.styled).not.toContain("\x1b[2m");
+    expect(ok!.width).toBe(visibleWidth(strip(ok!.styled)));
+    expect(ok!.reservedWidth).toBe(ok!.width);
+    expect(hasEdgeOrDoublePipe(ok!.styled)).toBe(false);
+
+    const fail = renderInlineToolStats({ ...BASE, ...ex(2, 70, 64) }, plain, "en");
+    expect(fail).toEqual({ styled: "exit 2  70ms | 64 B", width: 19, reservedWidth: 19 });
+
+    const ctxOnly = renderInlineToolStats(
+      { ...BASE, category: "other", estimatedOutputTokens: 0.4 },
+      plain,
+      "en",
+    );
+    expect(ctxOnly).toEqual({ styled: "ctx ~1 tok", width: 10, reservedWidth: 10 });
+    expect(renderInlineToolStats({ ...BASE, category: "other" }, plain, "en")).toBeNull();
+
+    const zhOk = renderInlineToolStats(
+      { ...BASE, ...ex(0, 140, 512, { estimatedOutputTokens: 1_200 }) },
+      plain,
+      "zh",
+    );
+    expect(zhOk!.styled).toBe("退出 0  140ms | 512 B | ctx ~1.2k tok");
+    expect(zhOk!.width).toBe(visibleWidth(zhOk!.styled));
+    expect(zhOk!.reservedWidth).toBe(zhOk!.width);
+
+    const activeTicks: P[] = [
+      { phase: "preparing", isLive: true },
+      { phase: "awaiting_approval", approvalPending: true, isLive: true },
+      { phase: "running", isLive: true, elapsedMs: 0, outputState: "never", hasOutput: false },
+      live(400, 2_048, 0, { estimatedOutputTokens: 512 }),
+      live(5_600, 0, 5_000, { phase: "quiet", outputState: "quiet", estimatedOutputTokens: 512 }),
+      live(600_000, 122_880, 59_000, { estimatedOutputTokens: 123_400 }),
+    ];
+    for (const loc of ["en", "zh"] as const) {
+      const results = activeTicks.map((tick) =>
+        renderInlineToolStats({ ...BASE, ...tick }, plain, loc),
+      );
+      const reserves = new Set(results.map((res) => res!.reservedWidth));
+      expect(reserves.size).toBe(1);
+      for (const res of results) {
+        expect(res).not.toBeNull();
+        expect(res!.styled).not.toContain("\x1b");
+        expect(res!.width).toBe(visibleWidth(res!.styled));
+        expect(res!.reservedWidth).toBeGreaterThanOrEqual(res!.width);
+        expect(hasEdgeOrDoublePipe(res!.styled)).toBe(false);
+      }
+    }
   });
 });

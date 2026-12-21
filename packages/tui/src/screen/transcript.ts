@@ -44,7 +44,12 @@ import {
   type ToolOutputHighlightContext,
 } from "./tool-highlight.js";
 import { sanitizeAndRedactSingleLine } from "./tool-redact.js";
-import { renderToolStats, renderToolStatsWithHint } from "./tool-stats.js";
+import {
+  renderInlineToolStats,
+  renderToolStats,
+  renderToolStatsWithHint,
+  type InlineToolStats,
+} from "./tool-stats.js";
 import {
   ACTIVE_METRIC_PHASES,
   COLLAPSED_COMMAND_MAX_ROWS,
@@ -608,13 +613,16 @@ function sameToolOutcome(a: ToolCallMetrics | undefined, b: ToolCallMetrics | un
   );
 }
 
+const INLINE_METRICS_MIN_GAP = 2;
+
 /**
  * Cached Pi-style tool call surface component.
  *
  * Renders full-width soft status-tinted cards (pending / ok / error) with 1-space inset,
  * prominent `$ command` headers for shell calls, clear bold verb + target for non-shell tools,
- * Pi-style blank line before left-aligned output (capped to 5 visual rows collapsed with
- * localized omission + Ctrl+O hint above the preview), and aligned metrics/status on the last row.
+ * compact right-aligned metrics on the first line when the collapsed single-line header fits
+ * (with fallback stats row when long, multiline, expanded, or narrow), and left-aligned output
+ * capped to 5 visual rows collapsed with localized omission + Ctrl+O hint above the preview.
  */
 class ToolCallComponent implements Component {
   private item: ToolTranscriptItem;
@@ -635,6 +643,8 @@ class ToolCallComponent implements Component {
   private cachedLines: readonly string[] | null = null;
   private cachedStatsWidth = -1;
   private cachedStatsLine: string | null = null;
+  private cachedInlineMetrics: InlineToolStats | null | undefined = undefined;
+  private cachedInlineMode = false;
   private wrappedMemoWidth = -1;
   private wrappedMemoTone: ToolSurfaceTone | null = null;
   private wrappedMemoTheme: ScreenTheme | null = null;
@@ -794,6 +804,8 @@ class ToolCallComponent implements Component {
       this.classification = classifyReadOnlyTool(item, this.collapsed.failed);
     }
     this.cachedStatsLine = null;
+    this.cachedInlineMetrics = undefined;
+    this.cachedInlineMode = false;
     this.cachedLines = null;
     this.lastBudgetDegradedCount = 0;
     this.lastExpandedFrame = null;
@@ -818,22 +830,42 @@ class ToolCallComponent implements Component {
     const next = sampler();
     if (next === undefined) return false;
     const safeWidth = Math.max(1, width);
-    const innerWidth = toolSurfaceInnerWidth(safeWidth);
-    const nextStats = normalizeStatsRow(
-      renderToolStats(next, innerWidth + 2, this.opts.theme, this.opts.copy.locale),
-    );
     const outcomeChanged = this.metrics === undefined || !sameToolOutcome(this.metrics, next);
-    const statsChanged = this.cachedStatsWidth !== safeWidth || this.cachedStatsLine !== nextStats;
+    let metricsChanged = true;
+
+    if (this.cachedLines !== null && this.cachedWidth === width) {
+      if (this.cachedInlineMode) {
+        const nextInline = renderInlineToolStats(next, this.opts.theme, this.opts.copy.locale);
+        metricsChanged =
+          this.cachedInlineMetrics === undefined ||
+          this.cachedInlineMetrics?.styled !== nextInline?.styled ||
+          this.cachedInlineMetrics?.reservedWidth !== nextInline?.reservedWidth;
+        this.cachedInlineMetrics = nextInline;
+        this.cachedStatsLine = null;
+      } else {
+        const innerWidth = toolSurfaceInnerWidth(safeWidth);
+        const nextStats = normalizeStatsRow(
+          renderToolStats(next, innerWidth + 2, this.opts.theme, this.opts.copy.locale),
+        );
+        metricsChanged = this.cachedStatsWidth !== safeWidth || this.cachedStatsLine !== nextStats;
+        this.cachedStatsWidth = safeWidth;
+        this.cachedStatsLine = nextStats;
+        this.cachedInlineMetrics = undefined;
+      }
+    } else {
+      this.cachedStatsLine = null;
+      this.cachedInlineMetrics = undefined;
+      this.cachedInlineMode = false;
+    }
+
     this.metrics = next;
-    this.cachedStatsWidth = safeWidth;
-    this.cachedStatsLine = nextStats;
     if (outcomeChanged) {
       this.collapsed = this.summarize(this.item, next);
       this.highlightContext = this.buildHighlightContext();
       this.classification = classifyReadOnlyTool(this.item, this.collapsed.failed);
     }
     if (
-      !statsChanged &&
+      !metricsChanged &&
       !outcomeChanged &&
       this.cachedLines !== null &&
       this.cachedWidth === width
@@ -967,6 +999,8 @@ class ToolCallComponent implements Component {
 
   invalidate(): void {
     this.cachedStatsLine = null;
+    this.cachedInlineMetrics = undefined;
+    this.cachedInlineMode = false;
     this.cachedLines = null;
     this.lastBudgetDegradedCount = 0;
     this.lastExpandedFrame = null;
@@ -980,6 +1014,7 @@ class ToolCallComponent implements Component {
     readonly rows: readonly string[];
     readonly truncated: boolean;
     readonly wouldTruncateCollapsed: boolean;
+    readonly fitsSingleLine: boolean;
     readonly budgetDegraded: boolean;
   } {
     const { theme } = this.opts;
@@ -1020,11 +1055,19 @@ class ToolCallComponent implements Component {
       }
     }
 
-    return { rows, truncated: wrapped.truncated, wouldTruncateCollapsed, budgetDegraded };
+    return {
+      rows,
+      truncated: wrapped.truncated,
+      wouldTruncateCollapsed,
+      fitsSingleLine: !wrapped.truncated && rows.length === 1,
+      budgetDegraded,
+    };
   }
 
   private renderNonShellHeader(innerWidth: number): {
     readonly rows: readonly string[];
+    readonly fitsSingleLine: boolean;
+    readonly firstLineWidth: number;
     readonly budgetDegraded: boolean;
   } {
     const { theme, copy } = this.opts;
@@ -1055,15 +1098,28 @@ class ToolCallComponent implements Component {
         ? formatReadLineCount(this.bounded.totalLines, copy.locale, theme)
         : "";
     const headerLine = `${originPrefix}${boldNonShellVerb(primaryText, theme)}${secondaryPart}${readCountPart}`;
+    const headerWidth = visibleWidth(headerLine);
 
-    if (this.opts.toolsExpanded && visibleWidth(headerLine) > innerWidth) {
+    if (this.opts.toolsExpanded && headerWidth > innerWidth) {
       return {
         rows: padPrefixWrapAnsi(headerLine, innerWidth, "", "  "),
+        fitsSingleLine: false,
+        firstLineWidth: innerWidth,
+        budgetDegraded,
+      };
+    }
+    if (headerWidth <= innerWidth) {
+      return {
+        rows: [headerLine],
+        fitsSingleLine: true,
+        firstLineWidth: headerWidth,
         budgetDegraded,
       };
     }
     return {
       rows: [truncateToWidth(headerLine, innerWidth, "…")],
+      fitsSingleLine: false,
+      firstLineWidth: innerWidth,
       budgetDegraded,
     };
   }
@@ -1083,6 +1139,8 @@ class ToolCallComponent implements Component {
     const command = extractCommandText(this.header);
     let commandTruncated = false;
     let commandWouldTruncateCollapsed = false;
+    let headerFitsSingleLine = false;
+    let headerFirstLineWidth = -1;
     let budgetDegradedCount = 0;
 
     if (command !== undefined) {
@@ -1090,15 +1148,38 @@ class ToolCallComponent implements Component {
       innerRows.push(...cmdHeader.rows);
       commandTruncated = cmdHeader.truncated;
       commandWouldTruncateCollapsed = cmdHeader.wouldTruncateCollapsed;
+      headerFitsSingleLine = cmdHeader.fitsSingleLine;
       if (cmdHeader.budgetDegraded) budgetDegradedCount += 1;
     } else {
       const nonShell = this.renderNonShellHeader(innerWidth);
       innerRows.push(...nonShell.rows);
+      headerFitsSingleLine = nonShell.fitsSingleLine;
+      headerFirstLineWidth = nonShell.firstLineWidth;
       if (nonShell.budgetDegraded) budgetDegradedCount += 1;
     }
 
+    let inlinedMetrics = false;
+    if (
+      !this.opts.toolsExpanded &&
+      headerFitsSingleLine &&
+      innerRows.length === 1 &&
+      this.metrics !== undefined
+    ) {
+      const inlineMetrics = this.renderInlineMetrics();
+      if (inlineMetrics !== null) {
+        const firstRow = innerRows[0]!;
+        const headerW = headerFirstLineWidth >= 0 ? headerFirstLineWidth : visibleWidth(firstRow);
+        if (headerW + INLINE_METRICS_MIN_GAP + inlineMetrics.reservedWidth <= innerWidth) {
+          const gap = innerWidth - headerW - inlineMetrics.width;
+          const safeHeader = theme.colorEnabled ? closeOpenAnsiAtLineEnd(firstRow) : firstRow;
+          innerRows[0] = `${safeHeader}${" ".repeat(gap)}${inlineMetrics.styled}`;
+          inlinedMetrics = true;
+        }
+      }
+    }
+    this.cachedInlineMode = inlinedMetrics;
+
     const retained = this.bounded.lines;
-    let hasOutputSection = false;
 
     if (!this.opts.toolsExpanded) {
       this.lastExpandedFrame = null;
@@ -1133,7 +1214,6 @@ class ToolCallComponent implements Component {
             );
 
         if (preview.lines.length > 0) {
-          innerRows.push("");
           const hasOmission = this.collapsed.hiddenLines > 0 || preview.overflow;
           if (hasOmission) {
             const toolName = normalizeToolName(this.item.name);
@@ -1161,7 +1241,6 @@ class ToolCallComponent implements Component {
           if (!hasOmission && commandTruncated && this.showExpandHint) {
             innerRows.push(formatCommandExpandHint(copy.locale, innerWidth, theme));
           }
-          hasOutputSection = true;
         } else if (commandTruncated && this.showExpandHint) {
           innerRows.push(formatCommandExpandHint(copy.locale, innerWidth, theme));
         }
@@ -1169,6 +1248,7 @@ class ToolCallComponent implements Component {
         innerRows.push(formatCommandExpandHint(copy.locale, innerWidth, theme));
       }
     } else {
+      let hasOutputSection = false;
       let expandedHasOutput =
         (this.collapsed.hiddenLines > 0 && retained.length > 0) ||
         extractCommandDescription(this.header).length > 0 ||
@@ -1332,20 +1412,21 @@ class ToolCallComponent implements Component {
       );
     }
 
-    const statsRow = this.renderStatsLine(safeWidth);
-    const fallbackStatus =
-      statsRow.length === 0
-        ? formatFallbackToolStatus(this.item.status, this.collapsed.failed, copy, theme)
-        : "";
-    const footerRow =
-      statsRow.length > 0
-        ? statsRow
-        : fallbackStatus.length > 0
-          ? truncateToWidth(fallbackStatus, innerWidth, "…")
+    if (!inlinedMetrics) {
+      const statsRow = this.renderStatsLine(safeWidth);
+      const fallbackStatus =
+        statsRow.length === 0
+          ? formatFallbackToolStatus(this.item.status, this.collapsed.failed, copy, theme)
           : "";
-    if (footerRow.length > 0) {
-      if (hasOutputSection) innerRows.push("");
-      innerRows.push(footerRow);
+      const footerRow =
+        statsRow.length > 0
+          ? statsRow
+          : fallbackStatus.length > 0
+            ? truncateToWidth(fallbackStatus, innerWidth, "…")
+            : "";
+      if (footerRow.length > 0) {
+        innerRows.push(footerRow);
+      }
     }
 
     const lines = shadeToolSurfaceBlock(innerRows, safeWidth, tone, theme);
@@ -1422,6 +1503,18 @@ class ToolCallComponent implements Component {
     this.lastBudgetDegradedCount = budgetDegradedCount;
     this.cachedLines = budgetDegradedCount > 0 ? null : lines;
     return lines;
+  }
+
+  private renderInlineMetrics(): InlineToolStats | null {
+    if (this.cachedInlineMetrics !== undefined) {
+      return this.cachedInlineMetrics;
+    }
+    const next =
+      this.metrics !== undefined
+        ? renderInlineToolStats(this.metrics, this.opts.theme, this.opts.copy.locale)
+        : null;
+    this.cachedInlineMetrics = next;
+    return next;
   }
 
   private renderStatsLine(safeWidth: number): string {

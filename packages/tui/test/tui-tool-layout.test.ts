@@ -3,14 +3,17 @@
  *
  * Scenarios:
  * - Given pending, live, settled, and failed shell commands, when rendered, then `$ <shell>` leads
- *   without explanation, omission hint precedes up to 5 output lines, and a single pipe-separated
- *   bottom stats row aligns status/outcome+elapsed left and positive context estimates right.
+ *   without explanation, short headers place the single metrics group tight and right-aligned on
+ *   the first line with muted `" | "` and no duplicate footer or internal blank rows, and omission
+ *   hint precedes up to 5 output lines.
  * - Given long collapsed commands and consecutive tool blocks, when rendered, then commands cap at
- *   3 rows with visual blank-line separation between blocks.
- * - Given narrow CJK tools with `estimatedOutputTokens`, when rendered, then lower-priority bytes
- *   omit before context while status/exit stays paramount within strict column bounds.
+ *   3 rows, retain the fallback stats row with zero data loss, and keep visual blank-line
+ *   separation between blocks.
+ * - Given short and narrow CJK tools with `estimatedOutputTokens`, when rendered, then short
+ *   headers inline cleanly within width while narrow/wrapped calls fall back to the stats row with
+ *   lower-priority bytes omitting before context within strict column bounds.
  * - Given `NO_COLOR` mode, when rendered, then zero ANSI escapes are emitted while preserving
- *   pipe-separated footer ordering and right-aligned context estimates.
+ *   compact first-line right-aligned metrics and outer block separation.
  * - Given expanded (`Ctrl+O`) tools with `estimatedOutputTokens`, when rendered at 120 cols vs
  *   narrow widths, then `Ctrl+O to collapse` shares the single bottom row before right-aligned
  *   context when all fit and falls back cleanly on narrow widths; grouped reads reveal individual
@@ -253,42 +256,47 @@ describe("Pi-style tool layout integration", () => {
     expect(rows[liveIdx]).not.toContain("Stream build output");
     expect(rows[failIdx]).not.toContain("Run broken script");
 
-    // Settled block order: `$ command` -> omission hint -> last up to 5 contiguous lines -> separated metrics (exit/bytes + right-aligned ctx).
+    // Settled block: `$ command` + tight right-aligned metrics on first line (no duplicate footer, no internal blank rows), then omission hint -> last up to 5 contiguous lines.
     const doneBlock = rows.slice(doneIdx, liveIdx);
     const doneFirstOutIdx = doneBlock.findIndex((r) => r.includes("out-06"));
     const doneLastOutIdx = doneBlock.findIndex((r) => r.includes("out-10"));
     const doneOmitIdx = doneBlock.findIndex((r) => /\b5\b.*(?:line|omitted|earlier|more)/i.test(r));
-    const doneMetricsIdx = doneBlock.findIndex(
-      (r) => r.includes("exit 0  110ms | 2 KiB") && /ctx ~\d+ tok/.test(r),
+    expect(doneBlock[0]!.trim()).toMatch(
+      /^\$ printf done-check\s{2,}exit 0  110ms \| 2 KiB \| ctx ~\d+ tok$/,
     );
+    expect(doneBlock.filter((r) => r.includes("exit 0"))).toHaveLength(1);
     expect(doneBlock.join("\n")).not.toContain("out-01");
     expect(doneBlock.join("\n")).not.toContain("out-05");
-    expect(doneOmitIdx).toBeGreaterThan(0);
+    expect(doneOmitIdx).toBe(1);
     expect(doneFirstOutIdx).toBeGreaterThan(doneOmitIdx);
     expect(doneLastOutIdx).toBeGreaterThan(doneFirstOutIdx);
-    expect(doneMetricsIdx).toBeGreaterThan(doneLastOutIdx);
-    expect(doneBlock[doneMetricsIdx]).not.toContain("·");
+    expect(doneBlock.slice(0, doneLastOutIdx + 1).every((r) => r.trim().length > 0)).toBe(true);
+    expect(doneBlock[0]).not.toContain("·");
 
-    // Live block order: `$ command` -> output -> separated live rate metrics + right-aligned ctx last.
+    // Live block: `$ command` + tight right-aligned live rate/ctx metrics on first line, output directly below.
     const liveBlock = rows.slice(liveIdx, failIdx);
     const liveLastOutIdx = liveBlock.findIndex((r) => r.includes("live-7"));
-    const liveMetricsIdx = liveBlock.findIndex(
-      (r) => r.includes("running") && /(?:B\/s|KiB\/s)/.test(r) && /ctx\s+~\d+ tok/.test(r),
+    expect(liveBlock[0]!.trim()).toMatch(
+      /^\$ tail -f build\.log\s{2,}running\s+\d+\.\ds \| .*(?:B\/s|KiB\/s) \| last\s+\ds ago \| ctx\s+~\d+ tok$/,
     );
+    expect(liveBlock.filter((r) => r.includes("running"))).toHaveLength(1);
     expect(liveLastOutIdx).toBeGreaterThan(0);
-    expect(liveMetricsIdx).toBeGreaterThan(liveLastOutIdx);
-    expect(liveBlock[liveMetricsIdx]).not.toContain("·");
+    expect(liveBlock.slice(0, liveLastOutIdx + 1).every((r) => r.trim().length > 0)).toBe(true);
+    expect(liveBlock[0]).not.toContain("·");
 
-    // Failed block order: `$ command` -> diagnostic output -> exit 2 metrics last.
+    // Failed block: `$ command` + real exit 2 metrics on first line, diagnostic output directly below.
     const failBlock = rows.slice(failIdx);
     const failDiagIdx = failBlock.findIndex((r) => r.includes("TypeError: invalid payload"));
-    const failMetricsIdx = failBlock.findIndex((r) => r.includes("exit 2  70ms | 64 B"));
+    expect(failBlock[0]!.trim()).toMatch(
+      /^\$ node broken\.mjs\s{2,}exit 2  70ms \| 64 B \| ctx ~\d+ tok$/,
+    );
+    expect(failBlock.filter((r) => r.includes("exit 2"))).toHaveLength(1);
     expect(failDiagIdx).toBeGreaterThan(0);
-    expect(failMetricsIdx).toBeGreaterThan(failDiagIdx);
-    expect(failBlock[failMetricsIdx]).not.toContain("·");
+    expect(failBlock.slice(0, failDiagIdx + 1).every((r) => r.trim().length > 0)).toBe(true);
+    expect(failBlock[0]).not.toContain("·");
   });
 
-  it("wraps long collapsed commands up to 3 rows and separates consecutive tool blocks", () => {
+  it("wraps long collapsed commands up to 3 rows, retains fallback stats row, and separates consecutive tool blocks", () => {
     const longCmd =
       "pnpm --filter @prismshadow/penguin-tui exec vitest run --reporter=verbose --sequence.shuffle " +
       "packages/tui/test/tui-tool-layout.test.ts packages/tui/test/tui-tool-metrics.test.ts " +
@@ -302,6 +310,7 @@ describe("Pi-style tool layout integration", () => {
         summary: `Long test command ($ ${longCmd})`,
         status: "done",
         output: "done-first\n",
+        metrics: settledCommandMetrics("t-long", 120, 2048, 400),
       },
       {
         id: "t-next",
@@ -318,9 +327,19 @@ describe("Pi-style tool layout integration", () => {
 
     const firstCmdIdx = rows.findIndex((r) => r.includes("$ pnpm --filter"));
     const firstOutIdx = rows.findIndex((r) => r.includes("done-first"));
+    const firstMetricsIdx = rows.findIndex(
+      (r) => r.includes("exit 0  120ms | 2 KiB") && r.includes("ctx ~400 tok"),
+    );
     const secondCmdIdx = rows.findIndex((r) => r.includes("$ echo second-block"));
     expect(firstCmdIdx).toBeGreaterThanOrEqual(0);
     expect(firstOutIdx).toBeGreaterThan(firstCmdIdx);
+    // Wrapped multiline command falls back to bottom stats row with zero data loss.
+    expect(rows[firstCmdIdx]).not.toContain("exit 0");
+    expect(firstMetricsIdx).toBeGreaterThan(firstOutIdx);
+    expect(firstMetricsIdx).toBeLessThan(secondCmdIdx);
+    expect(rows.slice(firstCmdIdx, firstMetricsIdx + 1).every((r) => r.trim().length > 0)).toBe(
+      true,
+    );
     // Wrapped command spans >1 row but is capped at 3 rows before output.
     const cmdRowCount = rows
       .slice(firstCmdIdx, firstOutIdx)
@@ -329,11 +348,11 @@ describe("Pi-style tool layout integration", () => {
     expect(cmdRowCount).toBeLessThanOrEqual(3);
 
     // Consecutive blocks have an explicit empty separator row between them.
-    expect(secondCmdIdx).toBeGreaterThan(firstOutIdx);
-    expect(rows.slice(firstOutIdx + 1, secondCmdIdx).some((r) => r.trim() === "")).toBe(true);
+    expect(secondCmdIdx).toBeGreaterThan(firstMetricsIdx);
+    expect(rows.slice(firstMetricsIdx + 1, secondCmdIdx).some((r) => r.trim() === "")).toBe(true);
   });
 
-  it("keeps narrow CJK commands, output, and metrics within column bounds while preserving context", () => {
+  it("keeps short and narrow CJK commands, output, and metrics within column bounds while preserving context", () => {
     // Given a narrow 36-col Chinese tool call with exit 0, elapsed, bytes, and positive estimatedOutputTokens
     // When rendered
     // Then lower-priority bytes omit before context, status stays left, context aligns right, and no line exceeds 36 cols
@@ -368,6 +387,32 @@ describe("Pi-style tool layout integration", () => {
     expect(rows[metricsIdx]!.trim()).toMatch(/^退出 0\s+140ms\s+ctx ~1\.2k tok$/);
     expect(rows[metricsIdx]).not.toContain("512 B");
     expect(rows[metricsIdx]).not.toContain("|");
+
+    // Short CJK command inlines metrics when width allows gap >= 2 and falls back cleanly one step narrower.
+    view.setItems([
+      {
+        id: "t-cjk-short",
+        kind: "tool",
+        name: "exec_command",
+        summary: '$ echo "中文检查"',
+        status: "done",
+        output: "完成\n",
+        metrics: settledCommandMetrics("t-cjk-short", 140, 512, 1_200),
+      },
+    ]);
+    const wideCjk = plainRows(view.render(64));
+    for (const line of wideCjk) expect(visibleWidth(line)).toBeLessThanOrEqual(64);
+    expect(wideCjk[0]!.trim()).toMatch(
+      /^\$ echo "中文检查"\s{2,}退出 0  140ms \| 512 B \| ctx ~1\.2k tok$/,
+    );
+    expect(wideCjk[1]!.trim()).toBe("完成");
+    expect(wideCjk.filter((r) => r.includes("退出 0"))).toHaveLength(1);
+
+    const narrowCjk = plainRows(view.render(56));
+    for (const line of narrowCjk) expect(visibleWidth(line)).toBeLessThanOrEqual(56);
+    expect(narrowCjk[0]!.trim()).toBe('$ echo "中文检查"');
+    expect(narrowCjk[1]!.trim()).toBe("完成");
+    expect(narrowCjk[2]!.trim()).toMatch(/^退出 0  140ms \| 512 B\s{2,}ctx ~1\.2k tok$/);
   });
 
   it("emits zero ANSI escapes in NO_COLOR mode while preserving ordering and separation", () => {
@@ -408,18 +453,18 @@ describe("Pi-style tool layout integration", () => {
 
     const cmd1Idx = lines.findIndex((l) => l.includes("$ git status --short"));
     const out1Idx = lines.findIndex((l) => l.includes("M b.ts"));
-    const met1Idx = lines.findIndex(
-      (l) => l.includes("exit 0  42ms | 14 B") && l.includes("ctx ~1.2k tok"),
-    );
     const cmd2Idx = lines.findIndex((l) => l.includes("$ git rev-parse --short HEAD"));
     expect(cmd1Idx).toBeGreaterThanOrEqual(0);
     expect(lines[cmd1Idx]).not.toContain("Check status");
+    expect(lines[cmd1Idx]).not.toContain("·");
+    expect(lines[cmd1Idx]!.trim()).toMatch(
+      /^\$ git status --short\s{2,}exit 0  42ms \| 14 B \| ctx ~1\.2k tok$/,
+    );
+    expect(lines.filter((l) => l.includes("exit 0"))).toHaveLength(1);
     expect(out1Idx).toBeGreaterThan(cmd1Idx);
-    expect(met1Idx).toBeGreaterThan(out1Idx);
-    expect(lines[met1Idx]).not.toContain("·");
-    expect(lines[met1Idx]!.trimEnd().endsWith("ctx ~1.2k tok")).toBe(true);
-    expect(cmd2Idx).toBeGreaterThan(met1Idx);
-    expect(lines.slice(met1Idx + 1, cmd2Idx).some((l) => l.trim() === "")).toBe(true);
+    expect(lines.slice(cmd1Idx, out1Idx + 1).every((l) => l.trim().length > 0)).toBe(true);
+    expect(cmd2Idx).toBeGreaterThan(out1Idx);
+    expect(lines.slice(out1Idx + 1, cmd2Idx).some((l) => l.trim() === "")).toBe(true);
   });
 
   it("shows contiguous tail instead of test shortcut, focuses diffs, and reveals explanation separately on Ctrl+O", () => {
@@ -465,9 +510,8 @@ describe("Pi-style tool layout integration", () => {
     activeScreens.push(screen);
     screen.start();
 
-    // Collapsed view: `$ command` first (no explanation), omission hint above contiguous tail
-    // (including tail-marker-last-line, not replaced by a synthetic test summary shortcut),
-    // diff focus preserved, and metrics last.
+    // Collapsed view: `$ command` + inline right-aligned metrics on line 1 (no explanation, no duplicate footer),
+    // omission hint above contiguous tail (including tail-marker-last-line), and diff focus preserved.
     const collapsed = plainRows(screen.getRenderedLines(90));
     const collapsedText = collapsed.join("\n");
     const cmdIdx = collapsed.findIndex((r) => r.includes("$ pnpm --filter @pkg/tui test --run"));
@@ -478,7 +522,8 @@ describe("Pi-style tool layout integration", () => {
     expect(collapsedText).not.toContain("step-01 setup");
     expect(collapsedText).toContain("Tests  12 passed (12)");
     expect(tailIdx).toBeGreaterThan(cmdIdx);
-    expect(metIdx).toBeGreaterThan(tailIdx);
+    expect(metIdx).toBe(cmdIdx);
+    expect(collapsed.filter((r) => r.includes("exit 0"))).toHaveLength(1);
     expect(collapsedText).toContain("-const before = 1;");
     expect(collapsedText).toContain("+const after = 2;");
 
