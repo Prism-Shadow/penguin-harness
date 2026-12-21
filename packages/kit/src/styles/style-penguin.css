@@ -5343,8 +5343,11 @@
     @apply gap-3 pb-5 last:pb-0;
   }
 
+  /* The current and failed steps draw their 2px edge as the 1px border plus a 1px inset ring, so
+     the edge fades in with the colour instead of jumping from 1px to 2px (which also shifted the
+     number by a pixel). */
   .pk-stepper-indicator {
-    @apply bg-background text-muted-foreground size-6 rounded-full border text-xs font-medium tabular-nums transition-[color,background-color,border-color] [&_svg:not([class*='size-'])]:size-3.5;
+    @apply bg-background text-muted-foreground size-6 rounded-full border text-xs font-medium tabular-nums transition-[color,background-color,border-color,box-shadow] [&_svg:not([class*='size-'])]:size-3.5;
   }
 
   .pk-stepper-item[data-status='complete'] .pk-stepper-indicator {
@@ -5352,11 +5355,11 @@
   }
 
   .pk-stepper-item[data-status='current'] .pk-stepper-indicator {
-    @apply border-primary text-foreground border-2 font-semibold;
+    @apply border-primary text-foreground inset-ring inset-ring-primary font-semibold;
   }
 
   .pk-stepper-item[data-status='error'] .pk-stepper-indicator {
-    @apply border-destructive text-destructive border-2;
+    @apply border-destructive text-destructive inset-ring inset-ring-destructive;
   }
 
   .pk-stepper-content {
