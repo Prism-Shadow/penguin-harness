@@ -182,10 +182,12 @@ test("turning back mid-fold moves the stack from where it is drawn", async ({ pa
   await page.evaluate(([stack, text]) => {
     window.__heights = [];
     window.__textX = [];
+    window.__at = [];
     const el = document.querySelector(stack);
     const ta = document.querySelector(text);
     const t0 = performance.now();
     const tick = () => {
+      window.__at.push(performance.now());
       window.__heights.push(el.getBoundingClientRect().height);
       window.__textX.push(ta.getBoundingClientRect().left + parseFloat(getComputedStyle(ta).paddingLeft));
       if (performance.now() - t0 < 6000) requestAnimationFrame(tick);
@@ -204,7 +206,12 @@ test("turning back mid-fold moves the stack from where it is drawn", async ({ pa
   await page.waitForTimeout(5000);
 
   const heights = await page.evaluate(() => window.__heights);
-  const steps = heights.slice(1).map((h, i) => Math.abs(h - heights[i]));
+  // Movement per 60 Hz frame's worth of time, so a frame the busy machine drops (two frames' motion
+  // in one sample) is not read as a jump.
+  const at = await page.evaluate(() => window.__at);
+  const perFrame = (values) =>
+    values.slice(1).map((v, i) => Math.abs(v - values[i]) / Math.max(1, (at[i + 1] - at[i]) / (1000 / 60)));
+  const steps = perFrame(heights);
   // At a tenth of the speed the stack moves under a few pixels a frame; the old turn-around
   // jumped some 40px in one.
   expect(Math.max(...steps)).toBeLessThan(8);
@@ -212,7 +219,7 @@ test("turning back mid-fold moves the stack from where it is drawn", async ({ pa
   // The text glides between the card's first line and the bar's, never jumping sideways (the
   // toolbar's extras once held their column through the fold, and the text snapped at its end).
   const textX = await page.evaluate(() => window.__textX);
-  const glide = textX.slice(1).map((x, i) => Math.abs(x - textX[i]));
+  const glide = perFrame(textX);
   expect(Math.max(...glide)).toBeLessThan(8);
 });
 
