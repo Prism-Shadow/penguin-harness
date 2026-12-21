@@ -1351,6 +1351,70 @@
     @apply my-2 in-data-[slot=item-group]:my-0;
   }
 
+  /* MARK: Inset Group */
+  /* A settings list (macOS System Settings): a caption, one flat card of rows, a footnote. The
+     card is a flat card (DESIGN.md §Elevation): the card fill and its ring, no shadow. */
+  .pk-inset-group {
+    @apply flex min-w-0 flex-col gap-1.5;
+  }
+
+  .pk-inset-group-label {
+    @apply text-muted-foreground px-4 text-xs font-medium;
+  }
+
+  .pk-inset-group-content {
+    @apply bg-card text-card-foreground ring-foreground/10 flex flex-col overflow-hidden rounded-xl ring-1;
+  }
+
+  /* The hairline between rows, inset from both edges of the card so it never meets its ring. */
+  .pk-inset-group-content > * {
+    position: relative;
+  }
+
+  .pk-inset-group-content > * + *::before {
+    content: "";
+    position: absolute;
+    inset-inline: calc(var(--spacing) * 4);
+    top: 0;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .pk-inset-group-content > .pk-inset-group-footer:not([data-open])::before {
+    display: none;
+  }
+
+  .pk-inset-group-footnote {
+    @apply text-muted-foreground px-4 text-xs leading-normal text-pretty wrap-break-word;
+  }
+
+  /* Unfolds to its height on spatial.default as the form turns dirty, folds back when it is not. */
+  .pk-inset-group-footer {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+  }
+
+  .pk-inset-group-footer[data-open] {
+    grid-template-rows: 1fr;
+  }
+
+  .pk-inset-group-footer-body {
+    @apply flex min-h-0 flex-wrap items-center justify-end gap-2 overflow-hidden px-4 in-data-open:py-2.5;
+  }
+
+  /* Rows are Items, flush with the card: no edge or radius of their own, a 44px floor, the
+     content at the start and ItemActions at the end. A link row keeps the hover wash; its focus
+     ring is drawn inset, where the card's clip cannot cut it. */
+  .pk-inset-group-content > .pk-item,
+  .pk-inset-group-content > [data-slot=item-listitem] > .pk-item {
+    @apply min-h-11 rounded-none border-0 px-4 py-2 focus-visible:ring-inset focus-visible:ring-offset-0 [button]:hover:bg-accent [button]:active:bg-accent-pressed;
+  }
+
+  .pk-inset-group-content .pk-item-actions {
+    @apply text-muted-foreground max-w-full flex-wrap justify-end;
+  }
+
   /* MARK: Kbd */
   .pk-kbd {
     @apply bg-muted text-muted-foreground in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background dark:in-data-[slot=tooltip-content]:bg-background/10 h-5 w-fit min-w-5 gap-1 rounded-sm px-1 font-sans text-xs font-medium [&_svg:not([class*='size-'])]:size-3;
@@ -1741,6 +1805,16 @@
     @apply text-muted-foreground size-4;
   }
 
+  /* The plain trigger of a settings row: no edge and no fill at rest, the value at the end edge
+     in the row's ink, the hover wash under it as on a ghost button. */
+  .pk-select-trigger[data-variant=plain] {
+    @apply border-transparent bg-transparent dark:bg-transparent hover:bg-accent dark:hover:bg-accent aria-expanded:bg-accent max-w-full gap-1 pe-1.5 ps-2 font-normal;
+  }
+
+  .pk-select-trigger[data-variant=plain] .pk-select-value {
+    @apply text-end;
+  }
+
   .pk-select-content {
     @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground min-w-36 rounded-lg shadow-16 motion-popup;
   }
@@ -1949,6 +2023,13 @@
 
   .pk-sidebar-menu-button-variant-outline {
     @apply bg-background hover:bg-sidebar-accent hover:text-sidebar-accent-foreground shadow-[0_0_0_1px_var(--sidebar-border)] hover:shadow-[0_0_0_1px_var(--sidebar-accent)];
+  }
+
+  /* The filled pill of a settings list (macOS System Settings): the current item is a solid
+     `primary` fill with its foreground, flat, and its icon takes the foreground too. Rows at rest
+     and under the pointer are as the default variant. */
+  .pk-sidebar-menu-button-variant-filled {
+    @apply hover:not-data-active:bg-sidebar-accent data-active:bg-primary dark:data-active:bg-primary data-active:text-primary-foreground hover:data-active:text-primary-foreground data-active:shadow-none dark:data-active:inset-ring-0;
   }
 
   .pk-sidebar-menu-button-size-default {
@@ -4437,6 +4518,24 @@
         @apply contents;
       }
     }
+  }
+
+  /* MARK: Settings Hero */
+  /* The top of a settings page: a flat card, centred, its icon large and its title a page title. */
+  .pk-settings-hero {
+    @apply bg-card text-card-foreground ring-foreground/10 flex flex-col items-center gap-1.5 rounded-xl px-6 py-6 text-center ring-1;
+  }
+
+  .pk-settings-hero-media {
+    @apply mb-1 flex size-16 shrink-0 items-center justify-center [&_svg:not([class*='size-'])]:size-14;
+  }
+
+  .pk-settings-hero-title {
+    @apply text-xl leading-tight font-semibold tracking-tight wrap-break-word text-balance;
+  }
+
+  .pk-settings-hero-description {
+    @apply text-muted-foreground max-w-xl text-sm text-pretty wrap-break-word;
   }
 
   /* MARK: Section */

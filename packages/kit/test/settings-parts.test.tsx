@@ -1,0 +1,124 @@
+// @vitest-environment jsdom
+/**
+ * The settings parts: InsetGroup (card, rows, footnote, dirty footer), SettingsHero, the plain
+ * Select trigger and the filled sidebar row.
+ *
+ * - Given a footer that is not open, its Reset and Save cannot be reached: the footer is inert and
+ *   says it is closed; open, it is neither.
+ * - Given Item rows in the card, each row is a child of the card, so the hairline rule between
+ *   rows applies to it, and the footnote sits outside the card.
+ * - Given a hero, the title is the page's heading (an h1) and keeps the caller's class.
+ * - Given a plain trigger, it says it is plain and draws the up-and-down chevrons; a default
+ *   trigger keeps the single chevron.
+ * - Given a filled sidebar row, the variant's recipe is on the button.
+ */
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+import {
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupFooter,
+  InsetGroupFootnote,
+  InsetGroupLabel,
+} from "../src/components/inset-group"
+import { Item, ItemActions, ItemContent, ItemTitle } from "../src/components/item"
+import {
+  SettingsHero,
+  SettingsHeroDescription,
+  SettingsHeroMedia,
+  SettingsHeroTitle,
+} from "../src/components/settings-hero"
+import { Select, SelectTrigger, SelectValue } from "../src/components/select"
+import { sidebarMenuButtonVariants } from "../src/components/sidebar"
+
+function doc(html: string) {
+  const host = document.createElement("div")
+  host.innerHTML = html
+  return host
+}
+
+describe("InsetGroup", () => {
+  it("keeps a closed footer out of reach and an open one in it", () => {
+    const closed = doc(renderToStaticMarkup(<InsetGroupFooter open={false}><button>Save</button></InsetGroupFooter>))
+    const footer = closed.querySelector("[data-slot=inset-group-footer]")!
+    expect(footer.hasAttribute("inert")).toBe(true)
+    expect(footer.hasAttribute("data-open")).toBe(false)
+    const open = doc(renderToStaticMarkup(<InsetGroupFooter><button>Save</button></InsetGroupFooter>))
+    const shown = open.querySelector("[data-slot=inset-group-footer]")!
+    expect(shown.hasAttribute("inert")).toBe(false)
+    expect(shown.hasAttribute("data-open")).toBe(true)
+  })
+
+  it("puts rows in the card and the footnote under it", () => {
+    const html = renderToStaticMarkup(
+      <InsetGroup>
+        <InsetGroupLabel>Only you</InsetGroupLabel>
+        <InsetGroupContent>
+          <Item>
+            <ItemContent><ItemTitle>Language</ItemTitle></ItemContent>
+            <ItemActions>English</ItemActions>
+          </Item>
+          <Item>
+            <ItemContent><ItemTitle>Currency</ItemTitle></ItemContent>
+            <ItemActions>USD</ItemActions>
+          </Item>
+        </InsetGroupContent>
+        <InsetGroupFootnote>Amounts are stored in USD.</InsetGroupFootnote>
+      </InsetGroup>,
+    )
+    const root = doc(html).querySelector("[data-slot=inset-group]")!
+    const card = root.querySelector("[data-slot=inset-group-content]")!
+    expect([...card.children].map((row) => row.getAttribute("data-slot"))).toEqual(["item", "item"])
+    expect(root.querySelector("h3")?.textContent).toBe("Only you")
+    expect(card.querySelector("[data-slot=inset-group-footnote]")).toBeNull()
+    expect(root.lastElementChild?.getAttribute("data-slot")).toBe("inset-group-footnote")
+  })
+})
+
+describe("SettingsHero", () => {
+  it("titles the page with an h1 and keeps the caller's classes", () => {
+    const html = renderToStaticMarkup(
+      <SettingsHero className="mt-2">
+        <SettingsHeroMedia>icon</SettingsHeroMedia>
+        <SettingsHeroTitle>General</SettingsHeroTitle>
+        <SettingsHeroDescription>Language and chat behaviour</SettingsHeroDescription>
+      </SettingsHero>,
+    )
+    const root = doc(html).querySelector("[data-slot=settings-hero]")!
+    expect(root.className).toContain("mt-2")
+    expect(root.className).toContain("pk-settings-hero")
+    expect(root.querySelector("h1")?.textContent).toBe("General")
+  })
+})
+
+describe("SelectTrigger variant", () => {
+  const trigger = (variant?: "plain") =>
+    doc(
+      renderToStaticMarkup(
+        <Select value="en" items={[{ value: "en", label: "English" }]}>
+          <SelectTrigger {...(variant ? { variant } : {})} aria-label="Language">
+            <SelectValue />
+          </SelectTrigger>
+        </Select>,
+      ),
+    ).querySelector("[data-slot=select-trigger]")!
+
+  it("draws the up-and-down chevrons on a plain trigger", () => {
+    const plain = trigger("plain")
+    expect(plain.getAttribute("data-variant")).toBe("plain")
+    expect(plain.querySelector("svg")?.getAttribute("class")).toContain("lucide-chevrons-up-down")
+  })
+
+  it("keeps the single chevron on a default trigger", () => {
+    const field = trigger()
+    expect(field.getAttribute("data-variant")).toBe("default")
+    expect(field.querySelector("svg")?.getAttribute("class")).toContain("lucide-chevron-down")
+  })
+})
+
+describe("SidebarMenuButton filled", () => {
+  it("adds the filled recipe", () => {
+    expect(sidebarMenuButtonVariants({ variant: "filled" })).toContain("pk-sidebar-menu-button-variant-filled")
+    expect(sidebarMenuButtonVariants({})).not.toContain("filled")
+  })
+})

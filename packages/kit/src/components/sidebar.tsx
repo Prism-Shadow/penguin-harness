@@ -610,6 +610,7 @@ const sidebarMenuButtonVariants = cva(
       variant: {
         default: "pk-sidebar-menu-button-variant-default",
         outline: "pk-sidebar-menu-button-variant-outline",
+        filled: "pk-sidebar-menu-button-variant-filled",
       },
       size: {
         default: "pk-sidebar-menu-button-size-default",
