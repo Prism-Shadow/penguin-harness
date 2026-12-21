@@ -1447,11 +1447,13 @@ export function ChatInput({
   // a composition starting, then deleting it again must not fold the bar under the reader's
   // hands). Not any key: Escape, a modifier or a shortcut (⌘F) is no input. A press on a control
   // the bar keeps (the "+", the model label, send) just works that control, from the bar: opening
-  // the card under the pointer would move the text over it before the click lands.
+  // the card under the pointer would move the text over it before the click lands. A press in a
+  // popup one of them opened (a menu row, the effort choice) reaches here through React's portal
+  // but lies outside the composer's own DOM: it works the popup, not the composer.
   const onRootPointerDown = (e: { target: EventTarget }) => {
-    // kit-native: a selector naming the kit's own menu rows (a press in a popup the bar opened), not a hand-built widget
-    if (!(e.target instanceof Element) || !e.target.closest('button, a, [role="button"], [role="menuitem"]'))
-      setEngaged(true);
+    const t = e.target;
+    if (!(t instanceof Element) || !rootRef.current?.contains(t)) return;
+    if (!t.closest('button, a, [role="button"]')) setEngaged(true);
   };
   useEffect(() => {
     const root = rootRef.current;
