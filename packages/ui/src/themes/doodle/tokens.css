@@ -153,6 +153,7 @@
      sheet (`--ui-canvas`) laid over it on a plump top-left corner ---- */
   --ui-shell-field: color-mix(in srgb, var(--ui-accent) 6%, #d9ebe5);
   --ui-shell-nav-bg: transparent;
+  --ui-shell-nav-vibrant: none;
   --ui-shell-main-bg: var(--ui-canvas);
   --ui-shell-line: transparent;
   --ui-shell-gap: 0.5rem 0 0;

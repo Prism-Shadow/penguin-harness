@@ -1951,7 +1951,7 @@
   }
 
   .pk-sidebar-group-label {
-    @apply in-[[data-sidebar=group][data-has-action]]:pr-8 text-sidebar-foreground/70 ring-sidebar-ring h-8 rounded-md px-2 text-xs font-medium group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4;
+    @apply in-[[data-sidebar=group][data-has-action]]:pr-8 text-sidebar-foreground/70 ring-sidebar-ring h-8 rounded-md px-2 text-xs font-medium sidebar-icon:-mt-8 sidebar-icon:opacity-0 focus-visible:ring-2 [&>svg]:size-4;
   }
 
   .pk-sidebar-group-action {
@@ -1963,7 +1963,7 @@
        the chrome: the sheet's fill at control elevation (shadow-2); in dark the selected fill (muted), so
        it stays lighter than the hover wash in every pack, with the 1px edge, and
        medium weight; no marker (DESIGN.md §Focus and state). */
-    @apply relative ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground data-active:bg-background dark:data-active:bg-muted data-active:shadow-2 dark:data-active:inset-ring dark:data-active:inset-ring-edge-soft data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 data-active:font-medium;
+    @apply relative ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground data-active:bg-background dark:data-active:bg-muted data-active:shadow-2 dark:data-active:inset-ring dark:data-active:inset-ring-edge-soft data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2 data-active:font-medium;
   }
 
   .pk-sidebar-menu-button-variant-default {
@@ -1983,7 +1983,7 @@
   }
 
   .pk-sidebar-menu-button-size-lg {
-    @apply h-12 text-sm group-data-[collapsible=icon]:p-0!;
+    @apply h-12 text-sm sidebar-icon:p-0!;
   }
 
   .pk-sidebar-menu-action {
@@ -2012,7 +2012,7 @@
   /* `flex` is set here, not as a utility on the part: a utility would outrank the recipe's
      icon-mode `hidden`, and the empty list would keep its guide line and height in the rail. */
   .pk-sidebar-menu-sub {
-    @apply flex border-sidebar-border mx-3.5 translate-x-px gap-1 border-l px-2.5 py-0.5 group-data-[collapsible=icon]:hidden;
+    @apply flex border-sidebar-border mx-3.5 translate-x-px gap-1 border-l px-2.5 py-0.5 sidebar-icon:hidden;
   }
 
   .pk-sidebar-menu-sub-button {
@@ -4174,7 +4174,14 @@
     app-region: drag;
   }
 
-  .pk-title-bar :is(button, a, input, select, textarea, [role="button"], [role="tab"], [role="separator"], [tabindex], [data-no-drag]) {
+  /* A box of the app's own that drags the window, in a window with no TitleBar (the top row of the
+     panes): the same rule as the bar's. */
+  [data-window-drag] {
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+
+  :is(.pk-title-bar, [data-window-drag]) :is(button, a, input, select, textarea, [role="button"], [role="tab"], [role="separator"], [tabindex], [data-no-drag]) {
     -webkit-app-region: no-drag;
     app-region: no-drag;
   }
@@ -4265,13 +4272,38 @@
     @apply bg-sidebar text-foreground;
   }
 
-  /* The kit's sheet sits in the base layer, so overriding the container's own utilities takes `!`. */
+  /* The kit's sheet sits in the base layer, so overriding the container's own utilities takes `!`.
+     In the shell the sidebar sits beside the main column, never over it, so it takes no layer of
+     its own (the fixed sidebar's z-10): the main column, later in the row, then paints over it, and
+     a sheet's shadow falls on the sidebar along its start edge as it does on the chrome around its
+     other three. The resize handle keeps its own layer, so it still straddles the seam on top. */
   .pk-app-shell-body [data-slot="sidebar-container"] {
-    @apply absolute! h-auto!;
+    @apply absolute! h-auto! z-auto!;
   }
 
   .pk-app-shell-body > [data-slot="sidebar-inset"] {
     @apply min-h-0 min-w-0 overflow-y-auto;
+  }
+
+  /* Over a desktop window's own material (macOS vibrancy, `data-vibrancy` on the root, set by the
+     app only once the window says the material is there): the page is clear from the window down
+     to the shell, the shell lays the chrome's translucent fill (--sidebar-vibrant) over the
+     material, and the sidebar paints nothing of its own over it, so the sidebar, the title bar
+     and the gaps around a sheet are one plane. Everything on the content side keeps its opaque
+     fill. Never under "Reduce transparency". */
+  @media not (prefers-reduced-transparency: reduce) {
+    :root[data-vibrancy]:has(&),
+    :root[data-vibrancy] &:has(.pk-app-shell) {
+      background-color: transparent;
+    }
+
+    :root[data-vibrancy] & .pk-app-shell {
+      background-color: var(--sidebar-vibrant);
+    }
+
+    :root[data-vibrancy] & .pk-app-shell-body [data-slot="sidebar-container"] {
+      --sidebar: transparent;
+    }
   }
 
   /* Under a title bar, the main column is ruled off from it, as it is from the sidebar. */
@@ -4285,6 +4317,32 @@
 
   .pk-app-shell-header {
     @apply bg-background h-12 gap-2 border-b px-3;
+  }
+
+  /* Without a title bar: a desktop window whose own controls (traffic lights, a sidebar toggle,
+     caption buttons) lie over the top row of its panes. The app sets `data-window-controls` on
+     the root and writes how far the controls reach over the main column's top row from its start
+     and from its end (--window-row-inset-start / -end); the column's top bar (a ChatHeader, or the
+     PageHeader that opens a PageFrame) keeps that much clear, and its start moves on the sidebar's
+     own spring as the sidebar folds, so its title travels with the fold. `!` because a bar's
+     padding is otherwise its call site's utility. --window-row-pad is the bar's own start
+     padding past the inset. */
+  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] .pk-chat-header:not(.pk-dock *) {
+    padding-inline-start: calc(var(--window-row-inset-start, 0px) + var(--window-row-pad, --spacing(4))) !important;
+    padding-inline-end: calc(var(--window-row-inset-end, 0px) + --spacing(4)) !important;
+    transition: padding-inline-start var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+  }
+
+  /* A page's header sits in the frame's centred column: it moves over only by what the controls
+     reach past that column's start (the frame's side padding, and half of what the frame has
+     beyond its 64rem column). */
+  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] .pk-page-frame-content > .pk-page-header:first-child {
+    padding-inline-start: max(0px, var(--window-row-inset-start, 0px) - max(0px, (100cqw - 64rem) / 2) - --spacing(4));
+    transition: padding-inline-start var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+  }
+
+  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] .pk-page-frame[data-width="full"] > .pk-page-frame-content > .pk-page-header:first-child {
+    padding-inline-start: max(0px, var(--window-row-inset-start, 0px) - --spacing(4));
   }
 
   /* variant="sheet" (DESIGN.md §Elevation): the window is the chrome plane, the title bar and the

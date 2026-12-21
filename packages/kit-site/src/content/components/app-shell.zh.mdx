@@ -95,6 +95,16 @@ SidebarProvider
 
 <ComponentPreview name="app-shell-sheet" type="block" />
 
+主栏绘制在旁边的侧边栏之上，所以纸面的阴影在靠侧边栏的那条边上也落在侧边栏上，和其他三条边一样。
+
+### 不用标题栏 \{#without-a-title-bar\}
+
+桌面窗口可以不放 `TitleBar`，改用各栏的顶行，就像 Codex 和 Linear 那样：窗口控件压在侧边栏的顶行上，主栏的页头负责拖动窗口。给一个容器加 `data-window-drag`，它就能拖动窗口，里面的按钮、链接和输入框仍可点击。
+
+### 窗口材质 \{#window-material\}
+
+如果桌面窗口背后有自己的材质（如 macOS 的 vibrancy），在窗口报告材质已就绪后，给根元素设置 `data-vibrancy`。页面会一路透明到外壳，外壳在材质上铺一层 `--sidebar-vibrant`，侧边栏自身不再绘制底色。主栏、Dock 和所有浮层保持不透明。只在主题给 `--sidebar-vibrant` 指定了颜色时设置它。开启“减少透明度”（`prefers-reduced-transparency`）时这些规则不生效。
+
 ## API 参考 \{#api-reference\}
 
 ### AppShell \{#appshell\}

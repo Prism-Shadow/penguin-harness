@@ -200,6 +200,7 @@
      between the columns, no inset, no corner, no shadow. Dark sets its own field. ---- */
   --ui-shell-field: #f7f8f9;
   --ui-shell-nav-bg: transparent;
+  --ui-shell-nav-vibrant: none;
   --ui-shell-main-bg: var(--ui-canvas);
   --ui-shell-line: var(--ui-line);
   --ui-shell-gap: 0px;

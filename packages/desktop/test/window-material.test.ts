@@ -1,0 +1,189 @@
+/**
+ * The main window's macOS material and traffic lights, as its page drives them.
+ *
+ * - Given macOS without "Reduce transparency", the window is built with the sidebar material
+ *   behind a clear background, following the window's active state; on any other platform, or
+ *   with the setting on, it is built with neither.
+ * - Given the page asks for the material off, the window drops it, gets an opaque fill and the
+ *   page is told; asked on again, it comes back and the page is told. Asking again for what the
+ *   shell last set changes nothing and tells nothing.
+ * - Given "Reduce transparency" turns on while the material is shown, the material goes and the
+ *   page is told; turned off again, it comes back because the page still wants it.
+ * - Given the page asks for the material on Windows or Linux, nothing happens.
+ * - Given the page says where its top row is centred, the traffic lights move there; a centre
+ *   that is not a number, not positive or past any row is ignored, and so is any centre off macOS.
+ * - Given a message from a page other than the main window's, nothing happens to the window,
+ *   the refusal is logged and the question is answered `false`.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  WINDOW_MATERIAL_CHANNEL,
+  installWindowMaterial,
+  materialWindowOptions,
+} from "../src/window-material.js";
+import type { MaterialEvent, MaterialIpc, MaterialWindow } from "../src/window-material.js";
+import { trafficLightPosition } from "../src/title-bar.js";
+
+function fakeWindow() {
+  const window = {
+    calls: [] as unknown[][],
+    sent: [] as Array<[string, unknown]>,
+    destroyed: false,
+    webContents: {
+      send: (channel: string, value: unknown) => window.sent.push([channel, value]),
+    },
+    isDestroyed: () => window.destroyed,
+    setVibrancy: (type: "sidebar" | null) => window.calls.push(["setVibrancy", type]),
+    setBackgroundColor: (color: string) => window.calls.push(["setBackgroundColor", color]),
+    setWindowButtonPosition: (position: { x: number; y: number } | null) =>
+      window.calls.push(["setWindowButtonPosition", position]),
+  };
+  return window satisfies MaterialWindow;
+}
+
+function fakeAppearance({ reduced = false } = {}) {
+  const listeners: Array<() => void> = [];
+  return {
+    prefersReducedTransparency: reduced,
+    shouldUseDarkColors: false,
+    on: (_event: "updated", listener: () => void) => listeners.push(listener),
+    update(reduced: boolean) {
+      this.prefersReducedTransparency = reduced;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+function setup(platform: NodeJS.Platform, options: { reduced?: boolean } = {}) {
+  const window = fakeWindow();
+  const appearance = fakeAppearance(options);
+  const on = new Map<string, (event: MaterialEvent, ...args: unknown[]) => void>();
+  const handle = new Map<string, (event: MaterialEvent) => unknown>();
+  const ipc: MaterialIpc = {
+    on: (channel, listener) => on.set(channel, listener),
+    handle: (channel, listener) => handle.set(channel, listener),
+  };
+  const log: string[] = [];
+  installWindowMaterial(
+    ipc,
+    () => window,
+    appearance,
+    platform,
+    (line) => log.push(line),
+  );
+  const page = window.webContents;
+  return {
+    window,
+    appearance,
+    log,
+    send: (channel: string, sender: unknown, ...args: unknown[]) =>
+      on.get(channel)?.({ sender }, ...args),
+    invoke: (channel: string, sender: unknown) => handle.get(channel)?.({ sender }),
+    page,
+  };
+}
+
+const changes = (window: ReturnType<typeof fakeWindow>) =>
+  window.sent.filter(([channel]) => channel === WINDOW_MATERIAL_CHANNEL.vibrancyChanged);
+
+describe("materialWindowOptions", () => {
+  it("puts the sidebar material behind a clear window on macOS", () => {
+    expect(materialWindowOptions("darwin", false)).toEqual({
+      vibrancy: "sidebar",
+      visualEffectState: "followWindow",
+      backgroundColor: "#00000000",
+    });
+  });
+
+  it("builds no material under Reduce transparency, nor off macOS", () => {
+    expect(materialWindowOptions("darwin", true)).toEqual({});
+    expect(materialWindowOptions("win32", false)).toEqual({});
+    expect(materialWindowOptions("linux", false)).toEqual({});
+  });
+});
+
+describe("installWindowMaterial: the material", () => {
+  it("drops the material when the page asks, and brings it back, telling the page each time", () => {
+    const { window, send, invoke, page } = setup("darwin");
+    expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, page)).toBe(true);
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, false);
+    expect(window.calls).toEqual([
+      ["setVibrancy", null],
+      ["setBackgroundColor", "#ffffff"],
+    ]);
+    expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, page)).toBe(false);
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, true);
+    expect(window.calls.slice(2)).toEqual([
+      ["setVibrancy", "sidebar"],
+      ["setBackgroundColor", "#00000000"],
+    ]);
+    expect(changes(window)).toEqual([
+      [WINDOW_MATERIAL_CHANNEL.vibrancyChanged, false],
+      [WINDOW_MATERIAL_CHANNEL.vibrancyChanged, true],
+    ]);
+  });
+
+  it("changes the window once when the page asks for the same thing twice", () => {
+    const { window, send, page } = setup("darwin");
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, true);
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, true);
+    expect(window.calls.filter(([call]) => call === "setVibrancy")).toEqual([
+      ["setVibrancy", "sidebar"],
+    ]);
+    expect(changes(window)).toEqual([[WINDOW_MATERIAL_CHANNEL.vibrancyChanged, true]]);
+  });
+
+  it("follows Reduce transparency as it changes, and comes back while the page wants it", () => {
+    const { window, appearance, send, invoke, page } = setup("darwin");
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, true);
+    window.sent.length = 0;
+    appearance.update(true);
+    expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, page)).toBe(false);
+    appearance.update(false);
+    expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, page)).toBe(true);
+    expect(changes(window).map(([, on]) => on)).toEqual([false, true]);
+  });
+
+  it("grants no material under Reduce transparency", () => {
+    const { window, send, invoke, page } = setup("darwin", { reduced: true });
+    expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, page)).toBe(false);
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, true);
+    expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, page)).toBe(false);
+    expect(window.calls).not.toContainEqual(["setVibrancy", "sidebar"]);
+  });
+
+  it.each(["win32", "linux"] as const)("does nothing on %s", (platform) => {
+    const { window, send, invoke, page } = setup(platform);
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, true);
+    send(WINDOW_MATERIAL_CHANNEL.placeButtons, page, 30);
+    expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, page)).toBe(false);
+    expect(window.calls).toEqual([]);
+    expect(window.sent).toEqual([]);
+  });
+});
+
+describe("installWindowMaterial: the traffic lights", () => {
+  it("moves the lights to the centre of the page's top row", () => {
+    const { window, send, page } = setup("darwin");
+    send(WINDOW_MATERIAL_CHANNEL.placeButtons, page, 36);
+    expect(window.calls).toEqual([["setWindowButtonPosition", trafficLightPosition(36)]]);
+  });
+
+  it.each([["40"], [Number.NaN], [0], [-4], [10_000]])("ignores a centre of %s", (centerY) => {
+    const { window, send, page } = setup("darwin");
+    send(WINDOW_MATERIAL_CHANNEL.placeButtons, page, centerY);
+    expect(window.calls).toEqual([]);
+  });
+});
+
+describe("installWindowMaterial: who may drive it", () => {
+  it("refuses another page, logs it, and answers its question false", () => {
+    const { window, send, invoke, log } = setup("darwin");
+    const stranger = { send: () => undefined };
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, stranger, false);
+    send(WINDOW_MATERIAL_CHANNEL.placeButtons, stranger, 30);
+    expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, stranger)).toBe(false);
+    expect(window.calls).toEqual([]);
+    expect(log.length).toBeGreaterThan(0);
+  });
+});

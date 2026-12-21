@@ -12,7 +12,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@prismshadow/penguin-kit";
-import { HistoryIcon, PanelLeftOpenIcon, SquarePenIcon } from "kubai-icons-react/line";
+import { HistoryIcon, SquarePenIcon } from "kubai-icons-react/line";
 
 import { S } from "../../lib/strings";
 import { CommandKbd } from "../../components/ui/chord-kbd";
@@ -30,6 +30,7 @@ import { isCurrentPath } from "./router-link";
 import { AccountAvatar, UpdateDot } from "./account-avatar";
 import { ControlIcon, DestinationIcon } from "./nav-icon";
 import { RailUpdate } from "./update-button";
+import { SidebarToggle } from "../window-chrome";
 import { DRAFT_SESSION_ID, useNewChat } from "@prismshadow/penguin-library-session/web";
 
 /**
@@ -40,8 +41,8 @@ import { DRAFT_SESSION_ID, useNewChat } from "@prismshadow/penguin-library-sessi
 const RAIL_ITEM = "justify-center";
 
 /**
- * The folded navigation column: the unfold button on top (in the desktop window it is the title
- * band's sidebar toggle instead, and the rail has none); below it, in product-specified order,
+ * The folded navigation column: the unfold button on top (in the desktop window it is the top
+ * row's sidebar toggle instead, and the rail has none); below it, in product-specified order,
  * last conversation / new chat / Agents / App Center (the system apps are the App Center's tiles,
  * and its entry is lit on their pages); the user avatar at the bottom, opening the same account
  * menu the pinned sidebar's avatar does, with the update button above it while the software
@@ -156,25 +157,10 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
   return (
     <>
       {onExpand !== undefined && (
-        <SidebarHeader>
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                aria-label={S.nav.expandSidebar}
-                className={RAIL_ITEM}
-                tooltip={{
-                  children: (
-                    <>
-                      {S.nav.expandSidebar} <CommandKbd id="sidebar.toggle" />
-                    </>
-                  ),
-                }}
-                onClick={onExpand}
-              >
-                <ControlIcon icon={PanelLeftOpenIcon} />
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
+        // The same fold control as the column's, on the rail's centre line, in the same cell of
+        // the same header: folding or unfolding leaves it where it was.
+        <SidebarHeader className="items-center">
+          <SidebarToggle side="right" />
         </SidebarHeader>
       )}
       <SidebarContent>

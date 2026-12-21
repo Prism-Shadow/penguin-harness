@@ -93,6 +93,16 @@ On a narrower window the column fills the screen. A dock sits inside the sheet.
 
 <ComponentPreview name="app-shell-sheet" type="block" />
 
+The main column paints over the sidebar beside it, so a sheet's shadow falls on the sidebar along its start edge as it does on the chrome around its other three.
+
+### Without a title bar
+
+A desktop window can leave out the `TitleBar` and use the top row of its panes instead, as Codex and Linear do: the window's controls sit over the sidebar's top row, and the main column's header drags the window. Mark a box `data-window-drag` to make it drag the window; the buttons, links and fields inside it stay clickable.
+
+### Window material
+
+On a desktop window with a material of its own behind it, such as macOS vibrancy, set `data-vibrancy` on the root once the window reports that the material is there. The page then clears down to the shell, which lays `--sidebar-vibrant` over the material, and the sidebar paints nothing of its own. The main column, the dock and every overlay keep their opaque fills. Set it only while the theme gives `--sidebar-vibrant` a colour. The rules do not apply under "Reduce transparency" (`prefers-reduced-transparency`).
+
 ## API Reference
 
 ### AppShell
