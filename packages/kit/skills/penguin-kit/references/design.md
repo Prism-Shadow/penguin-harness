@@ -29,7 +29,7 @@ Every neutral is achromatic (chroma 0). The planes (chrome, sheet, recessed, rai
 |---|---|---|---|
 | `chrome` | `oklch(0.97 0 0)` (grey96) | `oklch(0.145 0 0)` (grey4) | The window chrome: title bar and sidebar, one plane (Fluent's base layer). The darkest plane in both modes |
 | `background` | white `oklch(1 0 0)` | `oklch(0.239 0 0)` (grey12) | The sheet: the main pane and the page canvas (Fluent's content layer) |
-| `surface` (`code` aliases it) | `oklch(0.97 0 0)` | `oklch(0.191 0 0)` (grey8) | The recessed plane inside the sheet: the composer tray, code wells, a dark field's well |
+| `surface` (`code` aliases it) | `oklch(0.97 0 0)` | `oklch(0.191 0 0)` (grey8) | The recessed plane inside the sheet: code wells, a dark field's well |
 | `card` / `popover` | white | `oklch(0.281 0 0)` (grey16) | Cards and every floating surface. In light a card is told from the sheet by its ring and shadow, not by a tint; in dark it is also a step lighter. In dark a flyout (menu, list, popover) sits one step up: `--flyout`, `popover` + 5% toward the foreground |
 | `foreground` | `oklch(0.145 0 0)` | `oklch(0.985 0 0)` | Text |
 | `primary` | `oklch(0.205 0 0)` | `oklch(0.922 0 0)` | Primary actions. Flat: no inner highlight, no shadow. One per view |
@@ -61,7 +61,7 @@ Rules:
 - Primary actions are `primary`. There is one primary action per view. That one action may take the brand color instead, if the view wants a brand accent at all. A specimen on a docs page (a demo stage, a do/don’t frame) is its own view: the rule holds inside each specimen, not across the page.
 - Status color appears only where it carries meaning: an icon, a dot or a word. Never a stripe, a colored outline round a card, an underline or a large tinted panel (an alert keeps the card surface too).
 - CodeBlock is AI Elements' well: the `code` fill, no border, a 1px ring of `foreground` at 5%, 16px padding. The other code wells (Diff, LogView, CodeEditor, HtmlPreview) have the hairline `border`. A destructive or waiting block keeps that neutral edge; only its icon takes the status hue.
-- A component or design preview stays on the canvas (`background`) with the hairline, as on ui.shadcn.com. A pattern hero and a do/don’t frame are the page’s own inset: in dark the recessed `surface`, in light muted at 40% (a light muted fill equals `surface`, so it would vanish), with the hairline, so the specimen’s cards step up from it. `surface` (`code` aliases it) is the recessed plane: code wells, the composer tray and other recessed areas inside a component.
+- A component or design preview stays on the canvas (`background`) with the hairline, as on ui.shadcn.com. A pattern hero and a do/don’t frame are the page’s own inset: in dark the recessed `surface`, in light muted at 40% (a light muted fill equals `surface`, so it would vanish), with the hairline, so the specimen’s cards step up from it. `surface` (`code` aliases it) is the recessed plane: code wells and other recessed areas inside a component.
 - A status alert keeps the card surface and ink text; only its icon takes the status hue. A banner (AlertBanner) is the same rule across a row: the muted surface for every variant, ink text, the hue on its icon only. The default alert's icon is ink, not a status color. A status badge is a 12% tint with its text mixed 30% toward ink, which keeps it above 4.5:1 in both modes.
 - **Mix status colors toward ink in oklab, never oklch.** `color-mix(in oklch, …)` interpolates hue the short way round the wheel, and ink's hue (or a neutral's undefined hue) is far from the status hue, so the mix swings: warning toward ink in oklch came out pink (hue 5.8) and destructive magenta. In oklab the mix stays on the line between the two colors. The same holds for any `color-mix` in the kit.
 - Status text straight on its own 10% tint (`text-success` on `bg-success/10`) is below 4.5:1 in light for success, info, brand-ink and warning; mix the text toward ink as the badge does. A destructive control's hover deepens the fill, so its text steps 20% toward ink.
@@ -117,6 +117,8 @@ Rules:
 | Badge, a person's avatar, switch, slider thumb | full (pill) |
 | Agent avatar, app icon (`AppIcon`), provider logo tile | a rounded square, never a disc where it stands for the thing: the shape tells an Agent or an app from a person. An app icon's corner is a fixed 22% in every pack, an identity like an avatar; the one disc is `AppIcon shape="disc"`, the small round mark beside a row's name where main draws one (the sidebar's app rows) |
 | Chips and actions inside a conversation: suggestion, approval, replay, a question's Skip and Continue; the composer toolbar's controls | full (pill), 14px/500, padded 0 12px |
+| The floating composer's card and its resting bar (`PromptInputStack`) | half the bar's height (5.5 units and its 1px edge, 23px), capped at `radius` × 2.3: the bar is a stadium, the card that grows out of it keeps the same corners, concentric with the 32px toolbar pills 1.5 units in. A square pack squares both |
+| The floating composer's capsules (what can be pressed in the line over the card) | full (pill), 32px, 14px/400 muted, padded 0 12px; one showing a mark alone is a circle. A fact in that line is not a capsule: muted text with its mark |
 
 A group of joined controls (ButtonGroup, a spacing-0 ToggleGroup) takes one radius at both ends, the radius of its controls.
 
@@ -124,7 +126,7 @@ A group of joined controls (ButtonGroup, a spacing-0 ToggleGroup) takes one radi
 
 Depth follows Microsoft Fluent 2. Two ideas, kept apart:
 
-- **Layering** is which plane a region belongs to, told by fill and a 1px edge. There are two layers: the **base layer** (`chrome`: the title bar and the sidebar, one plane, no rule between them) and the **content layer** (`background`: the main pane, a sheet on the chrome). Recessed areas (`surface`: the composer tray, code wells) sit inside the content layer.
+- **Layering** is which plane a region belongs to, told by fill and a 1px edge. There are two layers: the **base layer** (`chrome`: the title bar and the sidebar, one plane, no rule between them) and the **content layer** (`background`: the main pane, a sheet on the chrome). Recessed areas (`surface`: code wells) sit inside the content layer.
 - **Elevation** is how far a surface floats above its plane, told by shadow size. Only things that float are elevated: cards that act, flyouts, tooltips, toasts, sheets and dialogs.
 
 The shadow ramp is Fluent's, named by the key shadow's blur. Each step is a sharp key shadow (y offset half the blur) over a soft ambient halo on all four sides; only the two colours (`shadow-ambient`, `shadow-key`) change by mode, and dark doubles them. No tinted shadows, no inner highlight.
@@ -150,8 +152,9 @@ Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm`
 | InsetGroup card (a settings page) | `card` | none | `ring-1 ring-foreground/10` |
 | Destination card (a grid of places to open: the App Center) | `muted`; hover and press lay the `accent` washes over it | none | none |
 | Interactive or prominent card (Agent cards, quick starts, the pick-up row; an EntityCard with a stretched title, an `interactive` Item) | `card` | `shadow-4`, `shadow-8` on hover, back to 4 when pressed | the ring |
-| Composer tray | `surface` | none | `ring-1 ring-edge-soft` |
-| Composer card on the tray | `card` | `shadow-4` | the ring |
+| The floating composer's card (`PromptInputStack`), open or resting as a bar | `card` | `shadow-4` | the ring |
+| Its capsules: Files, the context gauge, the home page's pickers | `card` | `shadow-2` (a pill's level, one under the card) | `ring-edge-soft` + transparent border; hover and open take the opaque `muted` fill |
+| Its facts (an open conversation's Agent, workspace, machine) | none | none | none: muted text with its mark |
 | Segmented thumb, tabs' active pill, switch thumb | `background` / `card` | `shadow-2` | none |
 | Tooltip, toast | `popover` | `shadow-8` | ring + `border border-transparent` |
 | Popover, menu, select and combobox list, hover card, chart tooltip, a dragged item | `popover`; in dark `--flyout`, one step above the card and the dialog | `shadow-16` | ring + transparent border |
@@ -338,6 +341,9 @@ CSS runs on the compositor and costs no JavaScript. Base UI already gives every 
 | Sidebar, Dock | Open and close | Width (dock: height) on `spatial.default`; the dock closes on `spatial.fast`; dragging the edge does not animate |
 | Tree | A branch's children grow in as they fade in, and fold and fade out before they unmount | `usePresence` with height: height on `spatial.default`, opacity on `effects.default`; closing on the `fast` pair; the chevron turns with them |
 | Command palette, model selector dialog | Open and close | Opacity only, on `effects.fast` both ways, the scrim with it; no scale, no travel |
+| Floating composer card (`PromptInputStack collapsed`) | The bar opens into the card and rests again | Height from the drawn frame on the pack's layout lane, resting on its exit lane; the text carried by `translate` (FLIP), never rewrapped |
+| Its line and toolbar extras | Fold with the card | The line on its height and fade (`usePresence`); the extras fade back half an exit late, only after a change that moved |
+| A restored state, reduced motion | | At once (`animate={false}`) |
 
 ### Rules
 

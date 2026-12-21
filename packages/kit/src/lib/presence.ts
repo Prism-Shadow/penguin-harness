@@ -123,6 +123,13 @@ function timingOf(el: Element, name: string): KeyframeAnimationOptions {
   }
 }
 
+// A layout change's timing: the theme pack's lane when it sets one (`--motion-layout-*` opening,
+// `--motion-exit-*` closing, theme-pack.css), else the kit spring named.
+function laneTiming(el: Element, lane: "layout" | "exit", spring: string): KeyframeAnimationOptions {
+  const d = readToken(el, `--motion-${lane}-duration`)
+  return d ? { duration: toMs(d), easing: readToken(el, `--motion-${lane}-ease`) || "ease-out" } : timingOf(el, spring)
+}
+
 function prefersReducedMotion(el: Element) {
   const reducedQuery = getReducedMotionQuery()
   if (reducedQuery && el.ownerDocument === document) return reducedQuery.matches
@@ -242,9 +249,11 @@ function fadeOut(el: HTMLElement) {
 }
 
 // Grows (or, with `out`, shrinks) the element's height between 0 and its own, with its fade.
+// Height is a layout change, so it takes the theme pack's lanes (opening on its layout timing,
+// closing on its exit timing), the kit springs where the pack sets none.
 function heightTween(el: HTMLElement, out: boolean) {
   if (prefersReducedMotion(el)) return undefined
-  const timing = timingOf(el, out ? "spatial-fast" : "spatial-default")
+  const timing = out ? laneTiming(el, "exit", "spatial-fast") : laneTiming(el, "layout", "spatial-default")
   if (!timing.duration) return undefined
   const h = `${el.getBoundingClientRect().height}px`
   const restore = holdClip(el)
@@ -260,30 +269,54 @@ function heightTween(el: HTMLElement, out: boolean) {
 // render the element while `mounted` is true and give it `ref`. It fades in on effects.default
 // when `open` turns true and fades out on effects.fast before it unmounts; with `height`, it also
 // opens and closes on its height so the content around it glides instead of jumping. Turning
-// `open` back on mid-exit cancels the exit.
-function usePresence(ref: React.RefObject<HTMLElement | null>, open: boolean, o: Opts = {}) {
+// `open` back on mid-exit turns it around from where it is drawn, height and fade.
+function usePresence(
+  ref: React.RefObject<HTMLElement | null>,
+  open: boolean,
+  o: Opts & { instant?: boolean } = {}
+) {
   // The first render never animates: nothing animates on load.
-  const { height = false } = o
+  const { height = false, instant = false } = o
+  const instantRef = React.useRef(instant)
+  instantRef.current = instant
   const [mounted, setMounted] = React.useState(open)
-  const first = React.useRef(true)
+  // The `open` the last run of the effect saw: only a change of it animates, so neither the first
+  // render nor StrictMode's second run of a mount's effect moves anything.
+  const seen = React.useRef<boolean | null>(null)
   const running = React.useRef<Animation[]>([])
   const leaving = React.useRef(false)
   if (open && !mounted) setMounted(true)
   React.useLayoutEffect(() => {
-    const isFirst = first.current
-    first.current = false
+    const isFirst = seen.current === null || seen.current === open
+    seen.current = open
     const el = ref.current
     const wasLeaving = leaving.current
     leaving.current = false
+    // Where a leave was drawn this frame, read before its animations are cancelled.
+    const from = wasLeaving && open && el ? [el.getBoundingClientRect().height, getComputedStyle(el).opacity] : null
     for (const a of running.current) a.cancel()
     running.current = []
-    if (!el || typeof el.animate !== "function") {
+    // `instant`: this change is a state restored, not an event, and is not animated at all; nor
+    // is one nobody can see (the element is not rendered: a hidden page).
+    if (!el || typeof el.animate !== "function" || instantRef.current || !el.getClientRects().length) {
       if (!open && mounted) setMounted(false)
       return
     }
     if (open) {
-      // Back on mid-exit: the exit is cancelled and the element is simply there again.
-      if (isFirst || wasLeaving) return
+      if (isFirst) return
+      if (from) {
+        // Back on mid-exit: from the frame drawn, not from where the element rests.
+        const h = el.getBoundingClientRect().height
+        const anims = [el.animate({ opacity: [from[1] as string, "1"] }, timingOf(el, "effects-default"))]
+        if (height && !prefersReducedMotion(el)) {
+          const release = holdClip(el)
+          const grow = el.animate({ height: [`${from[0]}px`, `${h}px`] }, laneTiming(el, "layout", "spatial-default"))
+          grow.onfinish = grow.oncancel = release
+          anims.push(grow)
+        }
+        running.current = anims
+        return
+      }
       const anims = [fadeIn(el), height ? heightTween(el, false) : undefined].filter(Boolean) as Animation[]
       running.current = anims
       return
@@ -353,4 +386,4 @@ function useOpenAfterMount(open: boolean | undefined) {
   return ready || !open ? open : false
 }
 
-export { holdClip, useHeightTween, useOpenAfterMount, useSwapAnimation, usePresence, useLeavePlace, timingOf, fadeIn, fadeOut, panelFadeThrough }
+export { holdClip, laneTiming, prefersReducedMotion, useHeightTween, useOpenAfterMount, useSwapAnimation, usePresence, useLeavePlace, timingOf, fadeIn, fadeOut, panelFadeThrough }

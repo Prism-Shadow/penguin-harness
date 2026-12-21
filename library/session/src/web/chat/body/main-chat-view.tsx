@@ -74,6 +74,7 @@ export function createMainChatView(
     modelPricing,
     setFailureShown,
     offlineHistory,
+    streamScrollRef,
   } = scope;
 
   // Header statistics (chip row + info dropdown), live while a Task runs; recomputed every
@@ -212,8 +213,12 @@ export function createMainChatView(
         ? { initialPendingModelRef: sessionDraft.switchModelRef }
         : {})}
       onPendingModelChange={onDraftPendingModelChange}
-      // The home's tray, read-only: where this conversation runs (session-tray.tsx).
-      tray={<SessionTray session={selected} agent={sessionAgent} />}
+      // The home's capsules, as facts: where this conversation runs (session-tray.tsx).
+      pills={<SessionTray session={selected} agent={sessionAgent} />}
+      // Read away from its end, the transcript lets the empty composer rest as a low bar.
+      restAgainst={streamScrollRef}
+      // A tool call waiting for approval, here or in a subagent, keeps it open.
+      awaitingReader={stream.pendingApprovals.size > 0}
       // The conversation's machine out of reach: the box says where it stands, over what is
       // typed in it, which stays as it was until the machine is back.
       cover={

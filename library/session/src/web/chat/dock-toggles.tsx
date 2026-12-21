@@ -181,7 +181,8 @@ export function FilesPanelToggle({ available }: { available: boolean }) {
         if (available) toggle();
       }}
       aria-label={label}
-      className={`shrink-0 transition-[color,background-color,border-color,box-shadow,opacity] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) ${available ? "" : "opacity-50"}`}
+      // On a narrow row its words leave and the capsule is round, as one with a mark alone.
+      className={`shrink-0 transition-[color,background-color,border-color,box-shadow,opacity] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) @max-[26rem]/tray:w-8 @max-[26rem]/tray:px-0 ${available ? "" : "opacity-50"}`}
     >
       <PanelRightOpenIcon aria-hidden />
       <span className="@max-[26rem]/tray:hidden">{label}</span>

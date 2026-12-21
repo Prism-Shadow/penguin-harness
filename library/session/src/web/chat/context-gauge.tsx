@@ -253,7 +253,9 @@ export function ContextGauge({
               <span
                 role="img"
                 aria-label={usageText}
-                className="flex size-7 items-center justify-center"
+                // A capsule at the end of the composer's pills row (the subagent composer's
+                // readout, which opens no panel).
+                className="ms-auto flex items-center justify-center"
               />
             }
           >

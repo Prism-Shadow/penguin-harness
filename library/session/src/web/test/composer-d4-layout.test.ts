@@ -44,26 +44,15 @@ describe("permission chip name", () => {
     expect(preset?.name).toBe("Write with ask");
     expect(preset?.nameZh).toBe("仅工作区可写并询问");
   });
-  // 47rem since E4: a full-width composer's card stands 0.5rem inside its tray (47.5rem).
-  it("keeps d3's truncate as the safety net and hides below the composer's 47rem step", () => {
+  // Since the composer redesign the level is a quiet icon button, as skills beside it: its shield
+  // (shape and tone) shows the level, its name lives in the tooltip and the accessible name, so
+  // nothing in the row truncates or steps out at a width.
+  it("is a quiet icon button whose name is the tooltip and the accessible name", () => {
     const select = source("../chat/permission-select.tsx");
-    // The name: truncating at max-w-36, gone below 47rem. Since the motion pass it leaves the
-    // row at once (lifted out, so the icon centres) and fades out past the icon (`motion-fit`).
-    const at = select.indexOf("{levelName}", select.indexOf("max-w-36"));
-    expect(at).toBeGreaterThanOrEqual(0);
-    const name = select.slice(select.lastIndexOf("<span", at), at);
-    for (const token of [
-      "max-w-36",
-      "min-w-0",
-      "truncate",
-      "motion-fit",
-      "@max-[47rem]/prompt-input:hidden",
-      "@max-[47rem]/prompt-input:absolute",
-      "@max-[47rem]/prompt-input:opacity-0",
-      "aria-hidden",
-    ])
-      expect(name).toContain(token);
-    expect(select).toContain("@max-[47rem]/prompt-input:w-8");
+    expect(select).toContain('size="icon-sm"');
+    expect(select).toContain("aria-label={trigger}");
+    expect(select).toContain("const trigger = `${P.label}: ${levelName}`");
+    expect(select).not.toContain("max-w-36");
     expect(select).not.toContain("45rem");
     expect(select).not.toMatch(/@max-2xl|@2xl:/);
   });

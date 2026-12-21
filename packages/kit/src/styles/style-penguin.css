@@ -477,7 +477,7 @@
      DatePicker or Combobox trigger in a form) restates it for both modes: the same 1px destructive
      edge as an invalid Input. */
   .pk-button-variant-outline {
-    @apply border-input bg-background hover:bg-accent hover:text-foreground dark:bg-input-fill/30 dark:border-input dark:hover:bg-input-fill/50 aria-expanded:bg-muted aria-expanded:text-foreground aria-invalid:border-destructive dark:aria-invalid:border-destructive;
+    @apply border-input bg-background hover:bg-accent hover:text-foreground dark:bg-input-fill/30 dark:border-input dark:hover:bg-input-fill/50 aria-expanded:bg-muted aria-expanded:text-foreground dark:aria-invalid:border-destructive;
   }
 
   /* variant="field": a button that opens a picker in a form (a custom picker, a workspace field)
@@ -486,7 +486,7 @@
      field's type (16px under md, 14px from md, regular weight), start-aligned with pl-2.5 pr-2.
      A trailing icon (the `ChevronDownIcon`) sits at the far end in the muted ink. */
   .pk-button-variant-field {
-    @apply border-input bg-transparent text-foreground font-normal text-left pr-2 pl-2.5 text-base/5 md:text-sm dark:bg-input-fill/30 dark:hover:bg-input-fill/50 aria-invalid:border-destructive dark:aria-invalid:border-destructive [&>svg:last-child]:ms-auto [&>svg:last-child]:text-muted-foreground;
+    @apply border-input bg-transparent text-foreground font-normal text-left pr-2 pl-2.5 text-base/5 md:text-sm dark:bg-input-fill/30 dark:hover:bg-input-fill/50 [&>svg:last-child]:ms-auto [&>svg:last-child]:text-muted-foreground;
   }
 
   .pk-button-variant-secondary {
@@ -1589,6 +1589,7 @@
     .pk-inset-group-content .pk-item-actions:not(:has(> .pk-switch:only-child)) {
       flex-basis: 100%;
       justify-content: flex-start;
+
     }
 
     .pk-inset-group-content .pk-item-media ~ .pk-item-actions:not(:has(> .pk-switch:only-child)) {
@@ -2203,7 +2204,7 @@
   }
 
   .pk-sidebar-menu-button-variant-default {
-    @apply hover:not-data-active:bg-sidebar-foreground/4 hover:text-sidebar-accent-foreground;
+    @apply hover:not-data-active:bg-sidebar-foreground/4;
   }
 
   .pk-sidebar-menu-button-variant-outline {
@@ -2235,7 +2236,7 @@
   }
 
   .pk-sidebar-menu-button-size-default {
-    @apply h-8 text-sm;
+    @apply h-8;
   }
 
   .pk-sidebar-menu-button-size-sm {
@@ -2245,15 +2246,15 @@
   /* A dense list of rows at the body size: the app sidebar's nav and conversations, 6.5 units
      tall, 7 apart in a `compact` menu (28px at the stock unit, 31px under modern). */
   .pk-sidebar-menu-button-size-compact {
-    @apply h-6.5 text-sm;
+    @apply h-6.5;
   }
 
   .pk-sidebar-menu-button-size-lg {
-    @apply h-12 text-sm sidebar-icon:p-0!;
+    @apply h-12 sidebar-icon:p-0!;
   }
 
   .pk-sidebar-menu-action {
-    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 focus-visible:ring-2 [&>svg]:size-4;
+    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 focus-visible:ring-2 [&>svg]:size-4;
   }
 
   /* As wide as its count, never cut. SidebarMenuBadge writes its width to the menu item as
@@ -3766,9 +3767,8 @@
     @apply border-transparent bg-transparent shadow-none font-medium text-muted-foreground dark:bg-transparent hover:bg-muted hover:text-foreground dark:hover:bg-muted aria-expanded:bg-muted aria-expanded:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground;
   }
 
-  /* variant="raised": a filled card on the page or on a tray (DESIGN.md §Elevation, the composer
-     card): the card fill, Fluent shadow-4 and the soft edge at rest, shadow-8 while the text has
-     focus (the focus ring then takes the edge's place), none while disabled. It is a field, not a
+  /* variant="raised": a filled card lifted off the page, the floating composer's card: the card
+     fill, Fluent shadow-4 and the soft edge at rest, shadow-8 while the text has focus (the focus ring then takes the edge's place), none while disabled. It is a field, not a
      button, so hovering changes nothing; the lift is instant, as Fluent's Card. The 1px transparent border stays for the drag state. */
   .pk-prompt-input[data-variant="raised"] > .pk-prompt-input-group {
     @apply bg-card shadow-4 ring-1 ring-edge-soft has-[textarea:focus-visible]:shadow-8 data-[control-disabled]:shadow-none;
@@ -3780,24 +3780,140 @@
     @apply border-transparent bg-transparent font-normal hover:bg-accent aria-expanded:bg-accent data-popup-open:bg-accent;
   }
 
-  /* The tray: the recessed plane (Fluent Background3) under the card, with the soft edge and no
-     shadow. Its radius is the card's plus the inset between them, so the two corners are
-     concentric (DESIGN.md §Shape). The card sits 1 unit in; the bar's pickers keep the card's
-     text inset. */
-  .pk-prompt-input-tray {
-    @apply bg-surface ring-1 ring-edge-soft rounded-[calc(var(--radius-2xl)+var(--spacing))] p-1;
+  /* MARK: Prompt Input Stack
+     The floating composer (PromptInputStack): a line over the raised card (PromptInputPills) of
+     where the message goes, its facts quiet text and what can be pressed floating capsules, with
+     no plane under them. The card's corner is half the collapsed bar (11 units and its 1px edges),
+     so the bar is a stadium and the card that grows out of it keeps the same corners, concentric
+     with the 32px toolbar pills 1.5 units in. A pack with a smaller radius scales it down, a
+     square pack squares it. Written as plain declarations: Tailwind's ring, shadow and variant
+     stacks would cost the kit's CSS budget several times over. */
+  .pk-prompt-input-stack .pk-prompt-input-group {
+    border-radius: min(calc(var(--spacing) * 5.5 + 1px), calc(var(--radius) * 2.3));
+    justify-content: end !important;
   }
 
-  /* The bar's own type is the pickers', so read-only text in it (where a chat runs, once it
-     started) reads as they do. */
-  .pk-prompt-input-tray-bar {
-    @apply min-h-9 gap-0.5 px-1 py-0.5 -my-px text-[0.8125rem] text-muted-foreground;
+  /* While the card's height runs, its parts keep their own heights and the overflow is cut at
+     the top (the text body inside PromptInputBody's `display: contents` too). */
+  .pk-prompt-input-stack :is(.pk-prompt-input-group, .pk-prompt-input-body) > * {
+    flex: none !important;
   }
 
-  /* A picker in the tray reads as text with a chevron: 28px, regular weight, muted until hovered,
-     open or pressed (the accent wash). A separator glyph between two pickers is muted too. */
-  .pk-prompt-input-tray-bar :is(.pk-button, .pk-toggle) {
-    @apply h-7 min-h-7 shrink-0 border-transparent bg-transparent px-2 text-[0.8125rem] font-normal text-muted-foreground shadow-none hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground [&_svg:not([class*='size-'])]:size-3.5;
+  .pk-prompt-input-stack .pk-prompt-input-footer {
+    padding: var(--spacing) calc(var(--spacing) * 1.5) calc(var(--spacing) * 1.5);
+  }
+
+  /* The row and the gap under it (the frame's `pb-1`) fold together, so the card never jumps.
+     The row scrolls sideways, which clips both axes: it is padded by a capsule's shadow and focus
+     ring (`p-1`, 1 unit) and pulled back by as much at the sides (`-mx-1`), so nothing is cut and
+     the row lines up with the card's edge; a capsule scrolled to keeps that unit too. */
+  .pk-prompt-input-pills {
+    scroll-padding-inline: var(--spacing);
+
+    /* A plain span is a read-only fact (where a conversation runs, fixed once it started): muted
+       text with its mark, no surface, so it never reads as something to press. What the row lets
+       you press floats as a capsule: the card fill, Fluent shadow-2 (a pill's level), the 1px edge
+       every elevated surface keeps (outside the keyboard focus ring) and the transparent border
+       for forced colours; 32px, the conversation chips' 0 12px. Hovered or open it takes the
+       opaque muted fill, so the capsule stays solid on the page. The gauge closes the row. */
+    & > :is(span, button) {
+      display: inline-flex;
+      flex-shrink: 0;
+      align-items: center;
+      gap: calc(var(--spacing) * 1.5);
+      height: calc(var(--spacing) * 8);
+      padding-inline: var(--spacing);
+      font-size: var(--text-sm);
+      font-weight: 400;
+      color: var(--muted-foreground);
+    }
+
+    /* A class's weight (`:is` takes its heaviest), not the element's: the mark's size must
+       outrank the button's own. */
+    & > :is(*, .pk-button) svg:not([class*="size-"]) {
+      width: calc(var(--spacing) * 3.5);
+      height: calc(var(--spacing) * 3.5);
+    }
+
+    & > button {
+      min-height: 0;
+      padding-inline: calc(var(--spacing) * 3);
+      border: 1px solid transparent;
+      border-radius: 3.40282e38px;
+      background: var(--card);
+
+      &:not(:focus-visible) {
+        box-shadow: 0 0 0 1px var(--edge-soft), var(--shadow-2);
+      }
+
+      /* Hover only where a pointer hovers (Tailwind's `hover:`): a tap would leave it filled on a
+         touch screen. */
+      @apply hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground;
+
+      /* A capsule showing a mark alone is round (one that hides its words on a narrow row says so
+         itself, with the same width and no padding there). */
+      &:not(:has(> :not(svg, .sr-only, [aria-hidden="true"]))) {
+        width: calc(var(--spacing) * 8);
+        padding: 0;
+      }
+
+    }
+
+    & > .pk-context-trigger {
+      margin-inline-start: auto;
+    }
+  }
+
+  /* The bar: one row, 11 units tall: the footer's start (the "+") and end (the model label, the
+     mic, send) in its corners 1.5 units in, the text on a single line between them (placed in the
+     middle column, so the footer's two groups fall into the first and the last). Both ends sit
+     where the open card's toolbar row has them, so while the card folds only the text travels.
+     `!important`: InputGroup draws itself as a flex column with utilities, which outrank this
+     layer. */
+  .pk-prompt-input[data-collapsed] {
+    & > .pk-prompt-input-group {
+      display: grid !important;
+      grid-template-columns: max-content minmax(0, 1fr) max-content;
+      align-content: end;
+      align-items: center;
+      min-height: calc(var(--spacing) * 11);
+      padding-inline: calc(var(--spacing) * 1.5);
+
+      & .pk-prompt-input-footer {
+        display: contents !important;
+      }
+    }
+
+    & .pk-prompt-input-textarea {
+      grid-area: 1 / 2;
+      min-height: 0 !important;
+      overflow: hidden;
+      border-top: 0;
+      padding: 0 calc(var(--spacing) * 2);
+      text-wrap: nowrap;
+
+      /* The placeholder stops at the text box's edge (an ellipsis would not draw on a textarea). */
+      &::placeholder {
+        overflow: hidden;
+      }
+    }
+
+    /* `!important`: the part's own `flex` is a utility, which outranks this layer. */
+    & .pk-prompt-input-extras {
+      display: none !important;
+    }
+  }
+
+  /* Leaving, the extras go at once: held in their row for a fade they would push the text the
+     bar lays out beside the "+", which would then jump when they left. Coming back after a change
+     that moved (`data-moved`, never on load), they fade in on the layout lane, half an exit late,
+     once the text has left their row. */
+  .pk-prompt-input[data-moved]:not([data-collapsed]) .pk-prompt-input-extras {
+    transition: opacity var(--motion-layout-duration, var(--duration-spring-effects-default)) var(--motion-layout-ease, var(--ease-spring-effects-default)) calc(var(--motion-exit-duration, var(--duration-spring-effects-fast)) / 2);
+
+    @starting-style {
+      opacity: 0;
+    }
   }
 
   .pk-prompt-input-microphone-meter {

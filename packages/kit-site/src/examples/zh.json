@@ -2665,6 +2665,8 @@
  "Docs Expert": "文档专家",
  "Agent: Docs Expert": "Agent：文档专家",
  "Permission": "权限",
+ "Resting": "收起",
+ "Composer": "输入框",
  "System language": "跟随系统",
  "English": "English",
  "Show the model on replies": "在回复上显示模型",
