@@ -50,6 +50,7 @@ const admin = (c: SearchContext) => c.viewer.isAdmin;
 /** The shortcut commands, one row each on the Keyboard page. */
 const COMMANDS = [
   "palette.toggle",
+  "search.open",
   "sessions.search",
   "chat.new",
   "find.open",

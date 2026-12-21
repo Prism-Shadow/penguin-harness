@@ -558,6 +558,7 @@ export const zh = {
   shortcuts: {
     commands: {
       "palette.toggle": "命令面板",
+      "search.open": "搜索",
       "sessions.search": "搜索对话",
       "chat.new": "新建对话",
       "find.open": "页内查找",
@@ -1312,12 +1313,75 @@ export const zh = {
   },
 
   commandPalette: {
-    title: "命令面板",
-    placeholder: "输入以筛选命令…",
-    noResults: "没有匹配的命令",
-    /** Footer of the palette; `toggle` is the formatted palette.toggle chord, null while unbound. */
-    hint: (toggle: string | null): string =>
-      toggle === null ? "↑↓ 选择 · Enter 执行" : `${toggle} 切换 · ↑↓ 选择 · Enter 执行`,
+    title: "搜索与命令",
+    /** The field's placeholder on each filter tab: what can be typed there. */
+    placeholder: {
+      all: "搜索对话、Agent、工作区、应用、命令或设置…",
+      conversations: "搜索对话标题…",
+      agents: "搜索 Agent 名称或描述…",
+      workspaces: "搜索工作区文件夹或其中的文件名…",
+      apps: "搜索应用名称…",
+      commands: "输入要执行的命令…",
+      settings: "搜索设置项…",
+    },
+    tabs: {
+      all: "全部",
+      conversations: "对话",
+      agents: "Agent",
+      workspaces: "工作区与文件",
+      apps: "应用",
+      commands: "命令",
+      settings: "设置",
+    },
+    /** The filter tabs' group, for a screen reader. */
+    tabsLabel: "筛选结果",
+    /** Group headings in the result list. */
+    headings: {
+      recentQueries: "最近搜索",
+      conversations: "对话",
+      agents: "Agent",
+      workspaces: "工作区",
+      files: "文件",
+      apps: "应用",
+      commands: "命令",
+      navigation: "前往",
+      settings: "设置",
+    },
+    /** The meta row's title: recents while the field is empty, results once something is typed. */
+    recent: "最近",
+    results: "搜索结果",
+    searching: "正在搜索…",
+    count: (n: number): string => `${n} 个`,
+    keySelect: "选择",
+    keyOpen: "打开",
+    keyTabs: "切换",
+    noResults: "没有找到搜索结果",
+    noResultsHint: "换个关键词试试，比如对话标题、Agent 名称、文件名或命令。",
+    noRecents: "还没有最近记录",
+    noRecentsHint: "输入关键词开始搜索。",
+    /** The place picker beside the count. */
+    placeLabel: "搜索范围",
+    placeProjects: "项目",
+    placeMachines: "机器",
+    allMachines: "所有机器",
+    thisComputer: "这台电脑",
+    placeShortcut: "Alt+↓ 打开",
+    clearRecentQueries: "清除最近搜索",
+    /** What Enter does on a row whose meaning is not its title. */
+    newChatHere: "在此文件夹中新建对话",
+    showConversations: "显示其中的对话",
+    newChatWith: "新建对话",
+    openAgentPage: "打开 Agent 页面",
+    revealFile: "在文件夹中显示",
+    openFile: "打开文件",
+    /** Commands the palette offers on its own. */
+    newChat: "新建对话",
+    goTo: (page: string): string => `前往${page}`,
+    openSettings: "打开设置",
+    themeLight: "切换到浅色外观",
+    themeDark: "切换到深色外观",
+    themeSystem: "外观跟随系统",
+    switchLanguage: "Switch to English",
     harnessHistory: "Harness 历史",
     /** The desktop shell's native actions, offered here because its menu bar stays hidden. */
     installCli: "安装 penguin 命令…",

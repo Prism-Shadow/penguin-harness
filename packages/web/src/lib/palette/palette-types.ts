@@ -1,0 +1,94 @@
+/**
+ * The vocabulary of the search palette: one panel for finding things and running commands. A
+ * source (conversations, Agents, workspaces and files, apps, commands, settings) answers a query
+ * with items; the panel groups them under the source's heading, highlights the match, and runs
+ * the chosen item.
+ */
+import type { ReactNode } from "react";
+
+/** The filter tabs along the panel's foot, in order. `all` mixes every source. */
+export const PALETTE_TABS = [
+  "all",
+  "conversations",
+  "agents",
+  "workspaces",
+  "apps",
+  "commands",
+  "settings",
+] as const;
+
+export type PaletteTab = (typeof PALETTE_TABS)[number];
+
+/** A tab a source belongs to: every one but `all`. */
+export type PaletteSourceTab = Exclude<PaletteTab, "all">;
+
+/**
+ * Where the search looks. `projectId` null is the current Project; `machine` is the server whose
+ * things are searched: null for this computer, a machine's id, or `all` for this computer and every
+ * machine the Project holds a connection to.
+ */
+export interface PalettePlace {
+  projectId: string | null;
+  machine: string | null | "all";
+}
+
+/** What a source is asked. `text` is trimmed, without the scope prefix; empty asks for recents. */
+export interface PaletteQuery {
+  text: string;
+  tab: PaletteTab;
+  place: PalettePlace;
+}
+
+/** A second thing an item can do (⌘Enter): an Agent's page beside a new chat with it. */
+export interface PaletteSecondary {
+  label: string;
+  run: () => void;
+}
+
+export interface PaletteItem {
+  /** Unique across the panel; sources prefix their own ids. */
+  id: string;
+  title: string;
+  /** Muted words after the title: where it is, what it does. */
+  detail?: string;
+  /**
+   * Whether typing finds the item by its detail too (yes by default). A path is not: every folder
+   * under one parent would match that parent's name.
+   */
+  detailFinds?: boolean;
+  icon?: ReactNode;
+  /** Words that find the item beyond its title and detail. */
+  keywords?: readonly string[];
+  /** A chord that runs the same command, as the platform writes it. */
+  shortcut?: string | null;
+  run: () => void;
+  secondary?: PaletteSecondary;
+}
+
+export interface PaletteSourceResult {
+  items: readonly PaletteItem[];
+  /** An answer is on its way; the items shown are the last ones the source had. */
+  pending?: boolean;
+}
+
+/**
+ * One source. `use` is a hook: it runs inside the open panel (the shell's providers above it) and
+ * answers the query; it is mounted only while the panel is open, so nothing it reads is asked for
+ * before someone opens the panel.
+ */
+export interface PaletteSource {
+  id: string;
+  tab: PaletteSourceTab;
+  /** Its place among the groups of `all`; lower first. */
+  order: number;
+  heading: () => string;
+  use: (query: PaletteQuery) => PaletteSourceResult;
+}
+
+/** What opening the panel may ask for. */
+export interface PaletteOpenOptions {
+  /** The filter tab to open on; `all` when left out. */
+  scope?: PaletteTab;
+  /** Text to start with. */
+  query?: string;
+}
