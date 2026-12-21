@@ -9,7 +9,7 @@ import { part } from "../lib/part"
  * of sections reads as one column rather than a grid of cards. Use a Card when the content is a
  * thing of its own; use a Section when it is a part of the page.
  */
-const Section = part("section", "section", "flex min-w-0 flex-col")
+const Section = part("section", "pk-section", "flex min-w-0 flex-col")
 
 /**
  * The title row and its rule: the title and description at the start, a SectionAction at the end of
@@ -17,7 +17,7 @@ const Section = part("section", "section", "flex min-w-0 flex-col")
  * do not fit on one line, the action moves under the title, so a pair of buttons never squeezes the
  * title into breaking inside its words.
  */
-const SectionHeader = part("div", "section-header", "flex flex-wrap items-center")
+const SectionHeader = part("div", "pk-section-header", "flex flex-wrap items-center")
 
 /**
  * The section's name, an `h2` by default (`render={<h3 />}` inside a dialog or a card). A count
@@ -40,11 +40,11 @@ function SectionTitle({ className, render, ...props }: useRender.ComponentProps<
   })
 }
 
-const SectionDescription = part("p", "section-description")
+const SectionDescription = part("p", "pk-section-description")
 
 /** Controls at the other end of the rule: a "View all" link, a filter, an add button. */
-const SectionAction = part("div", "section-action", "flex flex-wrap items-center")
+const SectionAction = part("div", "pk-section-action", "flex flex-wrap items-center")
 
-const SectionContent = part("div", "section-content", "min-w-0")
+const SectionContent = part("div", "pk-section-content", "min-w-0")
 
 export { Section, SectionHeader, SectionTitle, SectionDescription, SectionAction, SectionContent }

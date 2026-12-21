@@ -109,7 +109,7 @@ function SubagentChipName({ className, ref, ...props }: React.ComponentProps<"sp
 }
 
 /** A short id after the name (the child session's), in the code face. */
-const SubagentChipTag = part("span", "subagent-chip-tag", "shrink-0 font-mono")
+const SubagentChipTag = part("span", "pk-subagent-chip-tag", "shrink-0 font-mono")
 
 /**
  * A short line of what the child is doing now, muted and cut to the row. In a chip under 22rem it
@@ -132,7 +132,7 @@ function SubagentChipDescription({ className, ref, ...props }: React.ComponentPr
  * Figures at the chip's end, before the status: how long the child ran, what it cost. Tabular and
  * never cut; put it anywhere among the chip's children.
  */
-const SubagentChipMeta = part("span", "subagent-chip-meta", "shrink-0 whitespace-nowrap tabular-nums")
+const SubagentChipMeta = part("span", "pk-subagent-chip-meta", "shrink-0 whitespace-nowrap tabular-nums")
 
 export {
   SubagentChip,

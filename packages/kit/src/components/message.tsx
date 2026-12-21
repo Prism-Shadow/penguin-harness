@@ -4,7 +4,7 @@ import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { part } from "../lib/part"
 
-const MessageGroup = part("div", "message-group", "flex min-w-0 flex-col")
+const MessageGroup = part("div", "pk-message-group", "flex min-w-0 flex-col")
 
 function Message({
   className,
@@ -35,11 +35,11 @@ function Message({
   )
 }
 
-const MessageAvatar = part("div", "message-avatar", "flex w-fit shrink-0 items-center justify-center self-end")
+const MessageAvatar = part("div", "pk-message-avatar", "flex w-fit shrink-0 items-center justify-center self-end")
 
-const MessageContent = part("div", "message-content", "flex w-full min-w-0 flex-col wrap-break-word")
+const MessageContent = part("div", "pk-message-content", "flex w-full min-w-0 flex-col wrap-break-word")
 
-const MessageHeader = part("div", "message-header", "flex max-w-full min-w-0 items-center")
+const MessageHeader = part("div", "pk-message-header", "flex max-w-full min-w-0 items-center")
 
 function MessageFooter({ className, ref, ...props }: React.ComponentProps<"div">) {
   const localRef = React.useRef<HTMLDivElement>(null)
