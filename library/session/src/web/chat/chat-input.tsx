@@ -244,7 +244,7 @@ import type {
 
 import { useDictation } from "./voice/dictation";
 import { useDraftHeight } from "./use-draft-height";
-import { useTranscriptAway } from "./transcript-away";
+import { hearReaderInput, readerJustKeyed, useTranscriptAway } from "./transcript-away";
 
 import { PermissionSelect } from "./permission-select";
 
@@ -1412,13 +1412,17 @@ export function ChatInput({
   // and download window: the corner column stands above it where they would meet.
   const rootRef = useRef<HTMLDivElement>(null);
   useKeepCornerClear(rootRef);
-  // Where the reader is in the transcript above (restAgainst), and whether the keyboard is in
-  // this composer — its popups included, which React's focus events reach through the portal. A
+  // Where the reader is in the transcript above (restAgainst), and whether the reader has turned
+  // to this composer since it last folded: a press in it or a focus they moved there (Tab),
+  // its popups included, which React's events reach through the portal. Focus alone does not
+  // hold it open: the composer takes focus on arrival and keeps it after a send, so scrolling
+  // away folds it with the caret still in the text, and the first key typed opens it again. A
   // blur is judged a task later, after the focus it hands over to has landed; a window that lost
   // focus keeps the composer as it was.
   const stackRef = useRef<HTMLDivElement>(null);
   const transcript = useTranscriptAway(restAgainst, () => stackRef.current?.offsetHeight ?? 0);
-  const [focusWithin, setFocusWithin] = useState(false);
+  const [engaged, setEngaged] = useState(false);
+  useEffect(hearReaderInput, []);
   const blurTimerRef = useRef<number | null>(null);
   useEffect(
     () => () => {
@@ -1426,18 +1430,26 @@ export function ChatInput({
     },
     [],
   );
+  useEffect(() => {
+    if (transcript.away) setEngaged(false);
+  }, [transcript.away]);
   const onRootFocus = () => {
     if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
     blurTimerRef.current = null;
-    setFocusWithin(true);
+    // A focus moved by a key (Tab) turns to the composer; a press is heard on its own below, and
+    // the app's own focus (on arrival, after a send) is neither.
+    if (readerJustKeyed()) setEngaged(true);
   };
+  // A press or a key in it (the first character typed into the folded bar, then deleting it
+  // again must not fold the bar under the reader's hands).
+  const onRootPointerDown = () => setEngaged(true);
   const onRootBlur = () => {
     if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
     blurTimerRef.current = window.setTimeout(() => {
       blurTimerRef.current = null;
       if (!document.hasFocus()) return;
       const active = document.activeElement;
-      setFocusWithin(active !== null && rootRef.current?.contains(active) === true);
+      if (active === null || rootRef.current?.contains(active) !== true) setEngaged(false);
     });
   };
   // Takes the keyboard each time the composer comes on screen, not only when it mounts: see
@@ -2977,13 +2989,14 @@ export function ChatInput({
 
   /**
    * The composer rests as a low bar while the reader reads history: scrolled away from the end,
-   * the keyboard elsewhere, and nothing in it or waiting on it — no text, file, chip or staged
-   * switch, no dictation, list or cover, no queued message and no approval. Anything of those
-   * keeps it open; coming back to the end, focusing it, or anything arriving in it opens it.
+   * not turned to since (`engaged`; its focus may stay in the text), and nothing in it or waiting
+   * on it — no text, file, chip or staged switch, no dictation, list or cover, no queued message
+   * and no approval. Anything of those keeps it open; coming back to the end, a press or a focus
+   * the reader gives it, or anything arriving in it (the first key typed) opens it.
    */
   const collapsed =
     transcript.away &&
-    !focusWithin &&
+    !engaged &&
     !draftHasContent &&
     !goalOn &&
     switchesOn.length === 0 &&
@@ -3533,7 +3546,7 @@ export function ChatInput({
           )}
         </PromptInputTools>
         <div className="ms-auto flex min-w-0 items-center gap-2">
-          <PromptInputExtras className="shrink gap-2">
+          <PromptInputExtras className="shrink">
           {models && hasChangeModel && hasChangeThinkingLevel && (
             <ThinkingLevelSelect
               value={thinkingLevel ?? null}
@@ -3694,7 +3707,14 @@ export function ChatInput({
   );
 
   return (
-    <div ref={rootRef} className="relative" onFocus={onRootFocus} onBlur={onRootBlur}>
+    <div
+      ref={rootRef}
+      className="relative"
+      onFocus={onRootFocus}
+      onBlur={onRootBlur}
+      onPointerDown={onRootPointerDown}
+      onKeyDown={onRootPointerDown}
+    >
       {dropZoneNode}
       {modelPickerNode}
       {alertsBandNode}
@@ -3727,10 +3747,10 @@ export function ChatInput({
           not drawn, inert), keeping what was typed, staged or picked. The form is a size
           container, so the toolbar collapses by the composer's own width (the Files panel
           squeezes it as much as the viewport does). */}
-      {/* The floating composer (DESIGN.md §Elevation): the raised card (shadow-4) under the
-          capsules of where the message goes and how full the context is (shadow-2), with no
-          plane beneath them. Under a transcript read away from its end it rests as one low bar
-          (`collapsed`, above). */}
+      {/* The floating composer: the raised card (shadow-4) under a quiet line of where the
+          message goes, with what can be pressed there (Files, the context gauge) floating as
+          capsules (shadow-2), and no plane beneath them. Under a transcript read away from its
+          end it rests as one low bar (`collapsed`, above). */}
       <PromptInputStack ref={stackRef} collapsed={collapsed} animate={collapseAnimates}>
         {(hasPills || gaugeNode) && (
           <PromptInputPills className="@container/tray">
