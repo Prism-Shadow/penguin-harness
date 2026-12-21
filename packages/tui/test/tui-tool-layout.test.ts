@@ -116,6 +116,26 @@ function plainRows(lines: readonly string[]): string[] {
   return lines.map((line) => stripTerminalSequences(line));
 }
 
+function expectShadedPadRow(rawLine: string | undefined, bgPrefix: string, width: number): void {
+  expect(bgPrefix).toMatch(/^\x1b\[48;/);
+  expect(rawLine).toBeDefined();
+  expect(rawLine!.startsWith(bgPrefix)).toBe(true);
+  expect(stripTerminalSequences(rawLine!)).toBe(" ".repeat(width));
+  expect(visibleWidth(rawLine!)).toBe(width);
+}
+
+function expectShadedBlockPads(
+  rawLines: readonly string[],
+  startIdx: number,
+  endContentIdx: number,
+  width: number,
+): void {
+  const bg = rawLines[startIdx]!.match(/^\x1b\[48;(?:2;\d+;\d+;\d+|5;\d+)m/)?.[0] ?? "";
+  expectShadedPadRow(rawLines[startIdx - 1], bg, width);
+  expectShadedPadRow(rawLines[endContentIdx + 1], bg, width);
+  expect(rawLines[endContentIdx + 2]).toBe("");
+}
+
 function settledCommandMetrics(
   id: string,
   elapsedMs: number,
@@ -243,7 +263,7 @@ describe("Pi-style tool layout integration", () => {
     const doneIdx = rows.findIndex((r) => r.includes("$ printf done-check"));
     const liveIdx = rows.findIndex((r) => r.includes("$ tail -f build.log"));
     const failIdx = rows.findIndex((r) => r.includes("$ node broken.mjs"));
-    expect(pendingIdx).toBeGreaterThanOrEqual(0);
+    expect(pendingIdx).toBe(1);
     expect(doneIdx).toBeGreaterThan(pendingIdx);
     expect(liveIdx).toBeGreaterThan(doneIdx);
     expect(failIdx).toBeGreaterThan(liveIdx);
@@ -256,14 +276,21 @@ describe("Pi-style tool layout integration", () => {
     expect(rows[liveIdx]).not.toContain("Stream build output");
     expect(rows[failIdx]).not.toContain("Run broken script");
 
-    // Settled block: `$ command` + tight right-aligned metrics on first line (no duplicate footer, no internal blank rows), then omission hint -> last up to 5 contiguous lines.
+    // Pending shaded block: top/bottom tone pads outside content, 2-col inset, unshaded trailing gap.
+    expect(rows[pendingIdx]).toMatch(/^  \$ deploy --dry-run\s+$/);
+    expect(rows[pendingIdx + 1]!.trim()).toBe("pending");
+    expectShadedBlockPads(rawLines, pendingIdx, pendingIdx + 1, 88);
+    expect(doneIdx - 1).toBe(pendingIdx + 4);
+
+    // Settled block: `$ command` + tight right-aligned metrics on first line (2-col inset, no duplicate footer, no internal blank rows), then omission hint -> last up to 5 contiguous lines.
     const doneBlock = rows.slice(doneIdx, liveIdx);
     const doneFirstOutIdx = doneBlock.findIndex((r) => r.includes("out-06"));
     const doneLastOutIdx = doneBlock.findIndex((r) => r.includes("out-10"));
     const doneOmitIdx = doneBlock.findIndex((r) => /\b5\b.*(?:line|omitted|earlier|more)/i.test(r));
-    expect(doneBlock[0]!.trim()).toMatch(
-      /^\$ printf done-check\s{2,}exit 0  110ms \| 2 KiB \| ctx ~\d+ tok$/,
+    expect(doneBlock[0]).toMatch(
+      /^  \$ printf done-check\s{2,}exit 0  110ms \| 2 KiB \| ctx ~\d+ tok  $/,
     );
+    expect(visibleWidth(doneBlock[0]!)).toBe(88);
     expect(doneBlock.filter((r) => r.includes("exit 0"))).toHaveLength(1);
     expect(doneBlock.join("\n")).not.toContain("out-01");
     expect(doneBlock.join("\n")).not.toContain("out-05");
@@ -272,28 +299,35 @@ describe("Pi-style tool layout integration", () => {
     expect(doneLastOutIdx).toBeGreaterThan(doneFirstOutIdx);
     expect(doneBlock.slice(0, doneLastOutIdx + 1).every((r) => r.trim().length > 0)).toBe(true);
     expect(doneBlock[0]).not.toContain("·");
+    expectShadedBlockPads(rawLines, doneIdx, doneIdx + doneLastOutIdx, 88);
+    expect(liveIdx - 1).toBe(doneIdx + doneLastOutIdx + 3);
 
     // Live block: `$ command` + tight right-aligned live rate/ctx metrics on first line, output directly below.
     const liveBlock = rows.slice(liveIdx, failIdx);
     const liveLastOutIdx = liveBlock.findIndex((r) => r.includes("live-7"));
-    expect(liveBlock[0]!.trim()).toMatch(
-      /^\$ tail -f build\.log\s{2,}running\s+\d+\.\ds \| .*(?:B\/s|KiB\/s) \| last\s+\ds ago \| ctx\s+~\d+ tok$/,
+    expect(liveBlock[0]).toMatch(
+      /^  \$ tail -f build\.log\s{2,}running\s+\d+\.\ds \| .*(?:B\/s|KiB\/s) \| last\s+\ds ago \| ctx\s+~\d+ tok  $/,
     );
+    expect(visibleWidth(liveBlock[0]!)).toBe(88);
     expect(liveBlock.filter((r) => r.includes("running"))).toHaveLength(1);
     expect(liveLastOutIdx).toBeGreaterThan(0);
-    expect(liveBlock.slice(0, liveLastOutIdx + 1).every((r) => r.trim().length > 0)).toBe(true);
+    expect(rows.slice(liveIdx, failIdx - 3).every((r) => r.trim().length > 0)).toBe(true);
     expect(liveBlock[0]).not.toContain("·");
+    expectShadedBlockPads(rawLines, liveIdx, failIdx - 4, 88);
 
     // Failed block: `$ command` + real exit 2 metrics on first line, diagnostic output directly below.
     const failBlock = rows.slice(failIdx);
     const failDiagIdx = failBlock.findIndex((r) => r.includes("TypeError: invalid payload"));
-    expect(failBlock[0]!.trim()).toMatch(
-      /^\$ node broken\.mjs\s{2,}exit 2  70ms \| 64 B \| ctx ~\d+ tok$/,
+    expect(failBlock[0]).toMatch(
+      /^  \$ node broken\.mjs\s{2,}exit 2  70ms \| 64 B \| ctx ~\d+ tok  $/,
     );
+    expect(visibleWidth(failBlock[0]!)).toBe(88);
     expect(failBlock.filter((r) => r.includes("exit 2"))).toHaveLength(1);
     expect(failDiagIdx).toBeGreaterThan(0);
     expect(failBlock.slice(0, failDiagIdx + 1).every((r) => r.trim().length > 0)).toBe(true);
     expect(failBlock[0]).not.toContain("·");
+    expectShadedBlockPads(rawLines, failIdx, failIdx + failDiagIdx, 88);
+    expect(rawLines).toHaveLength(failIdx + failDiagIdx + 3);
   });
 
   it("wraps long collapsed commands up to 3 rows, retains fallback stats row, and separates consecutive tool blocks", () => {
@@ -402,17 +436,25 @@ describe("Pi-style tool layout integration", () => {
     ]);
     const wideCjk = plainRows(view.render(64));
     for (const line of wideCjk) expect(visibleWidth(line)).toBeLessThanOrEqual(64);
-    expect(wideCjk[0]!.trim()).toMatch(
-      /^\$ echo "中文检查"\s{2,}退出 0  140ms \| 512 B \| ctx ~1\.2k tok$/,
+    expect(wideCjk[0]).toMatch(
+      /^  \$ echo "中文检查"\s{2,}退出 0  140ms \| 512 B \| ctx ~1\.2k tok$/,
     );
-    expect(wideCjk[1]!.trim()).toBe("完成");
+    expect(visibleWidth(wideCjk[0]!)).toBe(64 - 2);
+    expect(wideCjk[1]).toBe("  完成");
+    expect(wideCjk.slice(2)).toEqual([""]);
     expect(wideCjk.filter((r) => r.includes("退出 0"))).toHaveLength(1);
 
     const narrowCjk = plainRows(view.render(56));
     for (const line of narrowCjk) expect(visibleWidth(line)).toBeLessThanOrEqual(56);
-    expect(narrowCjk[0]!.trim()).toBe('$ echo "中文检查"');
-    expect(narrowCjk[1]!.trim()).toBe("完成");
-    expect(narrowCjk[2]!.trim()).toMatch(/^退出 0  140ms \| 512 B\s{2,}ctx ~1\.2k tok$/);
+    expect(narrowCjk[0]).toBe('  $ echo "中文检查"');
+    expect(narrowCjk[1]).toBe("  完成");
+    expect(narrowCjk[2]).toMatch(/^  退出 0  140ms \| 512 B\s{2,}ctx ~1\.2k tok$/);
+    expect(visibleWidth(narrowCjk[2]!)).toBe(56 - 2);
+    expect(narrowCjk.slice(3)).toEqual([""]);
+
+    // Horizontal padding switches from 1 column (4..47) to 2 columns (>= 48).
+    expect(plainRows(view.render(47))[0]).toBe(' $ echo "中文检查"');
+    expect(plainRows(view.render(48))[0]).toBe('  $ echo "中文检查"');
   });
 
   it("emits zero ANSI escapes in NO_COLOR mode while preserving ordering and separation", () => {
@@ -454,17 +496,19 @@ describe("Pi-style tool layout integration", () => {
     const cmd1Idx = lines.findIndex((l) => l.includes("$ git status --short"));
     const out1Idx = lines.findIndex((l) => l.includes("M b.ts"));
     const cmd2Idx = lines.findIndex((l) => l.includes("$ git rev-parse --short HEAD"));
-    expect(cmd1Idx).toBeGreaterThanOrEqual(0);
+    expect(cmd1Idx).toBe(0);
     expect(lines[cmd1Idx]).not.toContain("Check status");
     expect(lines[cmd1Idx]).not.toContain("·");
-    expect(lines[cmd1Idx]!.trim()).toMatch(
-      /^\$ git status --short\s{2,}exit 0  42ms \| 14 B \| ctx ~1\.2k tok$/,
+    expect(lines[cmd1Idx]).toMatch(
+      /^  \$ git status --short\s{2,}exit 0  42ms \| 14 B \| ctx ~1\.2k tok$/,
     );
+    expect(visibleWidth(lines[cmd1Idx]!)).toBe(80 - 2);
     expect(lines.filter((l) => l.includes("exit 0"))).toHaveLength(1);
     expect(out1Idx).toBeGreaterThan(cmd1Idx);
     expect(lines.slice(cmd1Idx, out1Idx + 1).every((l) => l.trim().length > 0)).toBe(true);
     expect(cmd2Idx).toBeGreaterThan(out1Idx);
-    expect(lines.slice(out1Idx + 1, cmd2Idx).some((l) => l.trim() === "")).toBe(true);
+    expect(lines.slice(out1Idx + 1, cmd2Idx)).toEqual([""]);
+    expect(lines[cmd2Idx]).toBe("  $ git rev-parse --short HEAD");
   });
 
   it("shows contiguous tail instead of test shortcut, focuses diffs, and reveals explanation separately on Ctrl+O", () => {
@@ -573,27 +617,45 @@ describe("Pi-style tool layout integration", () => {
     const wideRaw = view.render(120);
     const wideRows = plainRows(wideRaw);
     for (const line of wideRaw) expect(visibleWidth(line)).toBeLessThanOrEqual(120);
+    const wideCmdIdx = wideRows.findIndex((r) => r.includes("$ vitest run"));
+    const wideFirstOutIdx = wideRows.findIndex((r) => r.includes("line-1"));
+    const wideLastOutIdx = wideRows.findIndex((r) => r.includes("line-8"));
+    const wideFooterIdx = wideRows.findIndex((r) => r.includes("Ctrl+O to collapse"));
+    expect(wideCmdIdx).toBe(1);
+    expect(wideRows[wideCmdIdx]).toMatch(/^  \$ vitest run\s+$/);
+    expect(wideFirstOutIdx).toBe(wideCmdIdx + 3);
+    expect(wideFooterIdx).toBe(wideLastOutIdx + 2);
     const wideFooterRows = wideRows.filter(
       (r) =>
         r.includes("exit 0") || r.includes("Ctrl+O to collapse") || r.includes("ctx ~1.2k tok"),
     );
     expect(wideFooterRows).toHaveLength(1);
     const singleFooter = wideFooterRows[0]!;
-    expect(singleFooter.trim()).toMatch(
-      /^exit 0  1\.2s \| 4\.2 KiB \| Ctrl\+O to collapse\s{2,}ctx ~1\.2k tok$/,
+    expect(singleFooter).toMatch(
+      /^  exit 0  1\.2s \| 4\.2 KiB \| Ctrl\+O to collapse\s{2,}ctx ~1\.2k tok  $/,
     );
+    expect(visibleWidth(singleFooter)).toBe(120);
     expect(singleFooter).not.toContain("·");
+    expectShadedBlockPads(wideRaw, wideCmdIdx, wideFooterIdx, 120);
+    expect(wideRaw).toHaveLength(wideFooterIdx + 3);
 
     // Narrow 50-col expanded render cannot fit all left fields + hint + ctx on one row, so it falls back cleanly.
     const narrowRaw = view.render(50);
     const narrowRows = plainRows(narrowRaw);
     for (const line of narrowRaw) expect(visibleWidth(line)).toBeLessThanOrEqual(50);
+    const narrowCmdIdx = narrowRows.findIndex((r) => r.includes("$ vitest run"));
+    const narrowLastOutIdx = narrowRows.findIndex((r) => r.includes("line-8"));
     const hintIdx = narrowRows.findIndex((r) => r.includes("Ctrl+O to collapse"));
     const statsIdx = narrowRows.findIndex(
       (r) => r.includes("exit 0") && r.includes("ctx ~1.2k tok"),
     );
-    expect(hintIdx).toBeGreaterThan(0);
+    expect(narrowCmdIdx).toBe(1);
+    expect(hintIdx).toBe(narrowLastOutIdx + 2);
     expect(statsIdx).toBe(hintIdx + 1);
+    expect(narrowRows[statsIdx]).toMatch(/^  exit 0  1\.2s \| 4\.2 KiB\s{2,}ctx ~1\.2k tok  $/);
+    expect(visibleWidth(narrowRows[statsIdx]!)).toBe(50);
+    expectShadedBlockPads(narrowRaw, narrowCmdIdx, statsIdx, 50);
+    expect(narrowRaw).toHaveLength(statsIdx + 3);
 
     // Grouped read summaries stay compact collapsed and reveal individual ctx estimates on Ctrl+O.
     const tr = new Transcript({ now: () => 1_000 });
