@@ -359,7 +359,7 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
   }
   if (decision === "rejected") return refuse(reasons, regressions);
 
-  tree.rollbackTo(challengerVersion);
+  tree.promote(challengerVersion);
   const side = (record: EvaluationRecord): VerificationProof["baseline"] => ({
     evaluation_id: record.evaluation_id!,
     agent_state_version: record.agent_state_version,

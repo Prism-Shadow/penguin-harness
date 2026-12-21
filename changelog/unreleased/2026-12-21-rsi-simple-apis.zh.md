@@ -3,6 +3,7 @@
 - **Date:** 2026-12-21
 - **Type:** feature
 - **Scope:** `rsi`, `server`
+- **PR:** [#2326](https://github.com/Prism-Shadow/penguin-harness/pull/2326), [#2327](https://github.com/Prism-Shadow/penguin-harness/pull/2327)
 - **Issue:** Community [#95](https://github.com/Prism-Shadow/penguin-harness-community/issues/95)
 
 [English](2026-12-21-rsi-simple-apis.md)

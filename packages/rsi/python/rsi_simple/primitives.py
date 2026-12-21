@@ -329,7 +329,7 @@ async def update(
     if decision == "rejected":
         return refuse(reasons, regressions)
 
-    tree.rollback_to(challenger_version)
+    tree.promote(challenger_version)
 
     def side(record):
         return {

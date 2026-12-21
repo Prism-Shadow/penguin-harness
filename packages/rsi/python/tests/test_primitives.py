@@ -1,6 +1,8 @@
 """Primitive behavior of the Python SDK, mirroring the TypeScript suite's scenarios.
 
 - Given children committed and rejected, Then versions are never reused.
+- Given a committed but unevaluated (or void-evaluated) candidate, When rollback is asked,
+  Then it is refused and current stays put; only the root or a complete evaluation rolls back.
 - Given a complete matrix, Then metrics aggregate and an evaluation id is sealed; Given a
   missing cell, Then metrics and id are null with a failure code.
 - Given two records, Then the gate approves a real improvement with a verifiable proof,
@@ -81,6 +83,42 @@ class TestTree(unittest.IsolatedAsyncioTestCase):
         json["next_version"] = 1
         restored = CandidateTree.from_json(json)
         self.assertEqual(restored.commit(1, {})["version"], 3)
+
+    async def test_refuses_rollback_to_a_candidate_that_never_passed_evaluation(self):
+        tree = CandidateTree({"AGENTS.md": "root"})
+        tree.commit(1, {"AGENTS.md": "two"})
+        with self.assertRaises(ValueError):
+            tree.rollback_to(2)
+        self.assertEqual(tree.current()["version"], 1)
+        record = {
+            "evaluation_id": None,
+            "benchmark_id": "b",
+            "benchmark_content_sha256": "b" * 64,
+            "agent_state_version": "v2",
+            "bundle_sha256": "absent",
+            "runs_per_case": 2,
+            "metrics": None,
+            "per_case": [],
+            "failure_code": "evaluation_failed",
+            "failed_runs": [],
+        }
+        tree.attach_evaluation(record)
+        with self.assertRaises(ValueError):
+            tree.rollback_to(2)
+        self.assertEqual(tree.current()["version"], 1)
+        record["evaluation_id"] = "e" * 64
+        record["metrics"] = {
+            "score": 60,
+            "cost_usd": 0,
+            "duration_ms": 0,
+            "tokens": {"input": 0, "output": 0},
+        }
+        record["failure_code"] = None
+        tree.attach_evaluation(record)
+        tree.rollback_to(2)
+        self.assertEqual(tree.current()["version"], 2)
+        tree.rollback_to(1)
+        self.assertEqual(tree.current()["version"], 1)
 
 
 class TestEvaluate(unittest.IsolatedAsyncioTestCase):

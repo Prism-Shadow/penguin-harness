@@ -5,6 +5,8 @@
  *   is rejected or rolled back, Then its number is never handed out again.
  * - Given a chain, When lineage is asked, Then it reads root-first; When the current version
  *   is rejected, Then current falls back to its parent.
+ * - Given a committed but unevaluated (or void-evaluated) candidate, When rollback is asked,
+ *   Then it is refused and current stays put; only the root or a complete evaluation rolls back.
  * - Given evaluations attached, When best is asked, Then the highest complete committed
  *   score wins, ties go to the older version, and rejected versions never win.
  * - Given a persisted tree, When restored, Then versions, current and evaluations survive
@@ -57,11 +59,27 @@ describe("versions", () => {
   it("falls back to the parent when the current version is rejected", () => {
     const tree = new CandidateTree({});
     const v2 = tree.commit(1, {});
+    tree.attachEvaluation(record(2, 50));
     tree.rollbackTo(2);
     tree.reject(2, "no");
     expect(tree.current().version).toBe(1);
     expect(() => tree.reject(1, "no")).toThrow(/root/);
     expect(v2.parent_version).toBe(1);
+  });
+
+  it("refuses to activate a candidate that never passed evaluation", () => {
+    const tree = new CandidateTree({});
+    tree.commit(1, {});
+    expect(() => tree.rollbackTo(2)).toThrow(/complete evaluation/);
+    expect(tree.current().version).toBe(1);
+    tree.attachEvaluation(record(2, null));
+    expect(() => tree.rollbackTo(2)).toThrow(/complete evaluation/);
+    expect(tree.current().version).toBe(1);
+    tree.attachEvaluation(record(2, 60));
+    tree.rollbackTo(2);
+    expect(tree.current().version).toBe(2);
+    tree.rollbackTo(1);
+    expect(tree.current().version).toBe(1);
   });
 });
 
@@ -93,8 +111,8 @@ describe("persistence", () => {
   it("round-trips versions, current and evaluations, and raises a stale next_version", () => {
     const tree = new CandidateTree({ "AGENTS.md": "root" });
     tree.commit(1, { "AGENTS.md": "two" });
-    tree.rollbackTo(2);
     tree.attachEvaluation(record(2, 75));
+    tree.rollbackTo(2);
     const restored = CandidateTree.fromJSON(JSON.parse(JSON.stringify(tree.toJSON())));
     expect(restored.current().version).toBe(2);
     expect(restored.evaluationOf(2)?.metrics?.score).toBe(75);

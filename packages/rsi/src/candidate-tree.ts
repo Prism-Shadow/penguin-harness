@@ -61,10 +61,23 @@ export class CandidateTree {
     }
   }
 
-  /** Points `current` at an existing, non-rejected version. */
+  /** The gate's promotion path: points `current` at the approved challenger. */
+  promote(version: number): void {
+    const candidate = this.get(version);
+    if (candidate.status === "rejected") throw new Error(`v${version} is rejected`);
+    this.currentVersion = version;
+  }
+
+  /**
+   * Retreats `current` to the root or a version with a complete evaluation. A candidate
+   * that never passed evaluation cannot become current this way: only the gate promotes.
+   */
   rollbackTo(version: number): void {
     const candidate = this.get(version);
     if (candidate.status === "rejected") throw new Error(`v${version} is rejected`);
+    if (version !== 1 && !this.evaluations.get(candidate.agent_state_version)?.metrics) {
+      throw new Error(`v${version} has no complete evaluation`);
+    }
     this.currentVersion = version;
   }
 

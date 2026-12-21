@@ -55,10 +55,22 @@ class CandidateTree:
                 raise ValueError("cannot reject the root while it is current")
             self._current_version = parent
 
-    def rollback_to(self, version: int) -> None:
+    def promote(self, version: int) -> None:
+        """The gate's promotion path: points current at the approved challenger."""
         candidate = self.get(version)
         if candidate["status"] == "rejected":
             raise ValueError("v%d is rejected" % version)
+        self._current_version = version
+
+    def rollback_to(self, version: int) -> None:
+        # Retreats to the root or a version with a complete evaluation; a candidate
+        # that never passed evaluation cannot become current this way.
+        candidate = self.get(version)
+        if candidate["status"] == "rejected":
+            raise ValueError("v%d is rejected" % version)
+        record = self._evaluations.get(candidate["agent_state_version"])
+        if version != 1 and not (record and record["metrics"]):
+            raise ValueError("v%d has no complete evaluation" % version)
         self._current_version = version
 
     def get(self, version: int) -> dict:
