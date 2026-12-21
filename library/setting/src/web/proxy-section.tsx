@@ -55,6 +55,7 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
+  ItemMedia,
   ItemTitle,
   Spinner,
 } from "@prismshadow/penguin-kit";
@@ -62,6 +63,7 @@ import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
+  ControlIcon,
   S,
   apiErrorText,
   useInstantSetting,
@@ -69,6 +71,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
 import { SettingsCard, SettingsFormFooter, SettingsRow, SettingsSwitchRow } from "./settings-kit";
+import { BotIcon, GaugeIcon, GlobeIcon, LinkIcon, ServerIcon } from "kubai-icons-react/line";
 
 /** Brand names: identical in every locale, so they are keyed off the server's provider id rather than doubled into both dictionaries. */
 const PROVIDER_LABEL: Record<ProxyProbeProvider, string> = {
@@ -249,8 +252,8 @@ export function ProxySection() {
     <>
       <SettingsCard
         anchor="proxy"
-        label={S.settings.proxyTitle}
-        footnote={S.settings.proxyInfo}
+        title={S.settings.proxyTitle}
+        description={S.settings.proxyInfo}
         footer={
           <SettingsFormFooter
             dirty={address.dirty}
@@ -266,38 +269,47 @@ export function ProxySection() {
         }
       >
         <SettingsRow
+          icon={LinkIcon}
           label={S.settings.proxyAddress}
+          description={S.settingsPage.hints.proxyAddress}
           labelFor={addressId}
           error={addressError ?? undefined}
         >
-          <div className="w-72 max-w-full">
-            <Input
-              id={addressId}
-              aria-label={S.settings.proxyAddress}
-              value={address.draft}
-              placeholder={S.settings.proxyAddressPlaceholder}
-              disabled={!hydrated}
-              aria-invalid={addressError !== null || undefined}
-              onChange={(e) => {
-                address.setDraft(e.target.value);
-                if (addressError !== null) setAddressError(null);
-              }}
-            />
-          </div>
+          {(describedBy) => (
+            <div className="w-72 max-w-full">
+              <Input
+                id={addressId}
+                aria-label={S.settings.proxyAddress}
+                {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+                value={address.draft}
+                placeholder={S.settings.proxyAddressPlaceholder}
+                disabled={!hydrated}
+                aria-invalid={addressError !== null || undefined}
+                onChange={(e) => {
+                  address.setDraft(e.target.value);
+                  if (addressError !== null) setAddressError(null);
+                }}
+              />
+            </div>
+          )}
         </SettingsRow>
         {/* The switches act on the saved address: with edits pending they wait for Save. */}
         <SettingsSwitchRow
           anchor="proxy-app"
+          icon={ServerIcon}
           label={S.settings.proxyForApp}
-          description={heldHint}
+          description={S.settingsPage.hints.proxyForApp}
+          status={heldHint}
           checked={forApp.value}
           onChange={(next) => void forApp.set(next)}
           disabled={switchesHeld}
         />
         <SettingsSwitchRow
           anchor="proxy-agent"
+          icon={BotIcon}
           label={S.settings.proxyForAgent}
-          description={heldHint}
+          description={S.settingsPage.hints.proxyForAgent}
+          status={heldHint}
           checked={forAgent.value}
           onChange={(next) => void forAgent.set(next)}
           disabled={switchesHeld}
@@ -305,7 +317,7 @@ export function ProxySection() {
       </SettingsCard>
 
       {/* The test measures the SAVED configuration, so it follows the form and its Save. */}
-      <SettingsCard anchor="proxy-probe" label={S.settings.proxyProbe}>
+      <SettingsCard anchor="proxy-probe" title={S.settings.proxyProbe}>
         {(targets ?? []).map((t) => {
           // This row's own answer, shown the moment it exists; the rows still waiting say so.
           const probe = results?.get(t.provider);
@@ -320,6 +332,9 @@ export function ProxySection() {
           const reachable = probe !== undefined && probe.outcome === "reachable";
           return (
             <Item key={t.provider} size="sm">
+              <ItemMedia variant="icon">
+                <ControlIcon icon={GlobeIcon} />
+              </ItemMedia>
               <ItemContent className="min-w-0">
                 <ItemTitle className="font-normal">{PROVIDER_LABEL[t.provider]}</ItemTitle>
                 {/* The whole URL, since it is what the probe requests. */}
@@ -348,7 +363,7 @@ export function ProxySection() {
             </Item>
           );
         })}
-        <SettingsRow label={S.settings.proxyProbe}>
+        <SettingsRow icon={GaugeIcon} label={S.settings.proxyProbe}>
           <Button
             size="sm"
             variant="outline"

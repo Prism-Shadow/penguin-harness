@@ -1,11 +1,15 @@
+import { KeyboardIcon, ServerIcon } from "lucide-react"
+
 import {
   InsetGroup,
   InsetGroupContent,
-  InsetGroupFootnote,
+  InsetGroupDescription,
   InsetGroupLabel,
   Item,
   ItemActions,
   ItemContent,
+  ItemDescription,
+  ItemMedia,
   ItemTitle,
   Select,
   SelectContent,
@@ -27,9 +31,13 @@ export function InsetGroupScope() {
   return (
     <div className="flex w-full max-w-lg flex-col gap-6">
       <InsetGroup>
-        <InsetGroupLabel>Only you</InsetGroupLabel>
+        <InsetGroupLabel>Composer</InsetGroupLabel>
+        <InsetGroupDescription>Only you</InsetGroupDescription>
         <InsetGroupContent>
           <Item>
+            <ItemMedia variant="icon">
+              <KeyboardIcon />
+            </ItemMedia>
             <ItemContent>
               <ItemTitle id="scope-send">Send with ⌘ Enter</ItemTitle>
             </ItemContent>
@@ -40,11 +48,16 @@ export function InsetGroupScope() {
         </InsetGroupContent>
       </InsetGroup>
       <InsetGroup>
-        <InsetGroupLabel>Everyone in the workspace</InsetGroupLabel>
+        <InsetGroupLabel>Machines</InsetGroupLabel>
+        <InsetGroupDescription>Everyone in the workspace</InsetGroupDescription>
         <InsetGroupContent>
           <Item>
+            <ItemMedia variant="icon">
+              <ServerIcon />
+            </ItemMedia>
             <ItemContent>
               <ItemTitle id="scope-machine">Default machine</ItemTitle>
+              <ItemDescription>New chats start here unless the person picks another machine.</ItemDescription>
             </ItemContent>
             <ItemActions>
               <Select items={targets} defaultValue="build-box-02">
@@ -62,7 +75,6 @@ export function InsetGroupScope() {
             </ItemActions>
           </Item>
         </InsetGroupContent>
-        <InsetGroupFootnote>New chats start here unless the person picks another machine.</InsetGroupFootnote>
       </InsetGroup>
     </div>
   )

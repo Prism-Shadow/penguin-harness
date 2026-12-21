@@ -1,19 +1,19 @@
 /**
- * The list's header, on the kit's sidebar group: the label (what the list groups by) is the
- * fold's `CollapsibleTrigger`, and after it the list's controls — search, the list options
- * (grouping and sort, as radio groups in one `DropdownMenu`) and the mode's create button.
+ * The list's first heading, on the kit's sidebar group label: what the list groups by (on several
+ * machines, the first machine's name, which is always this server's while it has folders), then the
+ * list's two quiet controls — the mode's create button (a new folder, by default) and the list
+ * options (a `DropdownMenu`: search the chats, then the grouping and the sort as radio groups).
+ * The later sections' headings are the same label with no controls (SectionHeading).
  *
- * The search opens in place of the label, as the kit's `SearchInput`, so it costs no extra row.
- * Escape and the clear button close it and drop the filter: in a box with text the kit's own
- * Escape empties it (and its `onClear` closes), in an empty box Escape closes, and leaving an
- * empty box closes it too.
+ * The search opens in place of the label, as the kit's `SearchInput`, so it costs no extra row;
+ * the options menu's first row and the `sessions.search` shortcut open it. Escape and the clear
+ * button close it and drop the filter: in a box with text the kit's own Escape empties it (and its
+ * `onClear` closes), in an empty box Escape closes, and leaving an empty box closes it too.
  *
- * The header sticks to the top of the sidebar's scroller, on the sidebar's fill, so the search,
- * the options and the create button stay in reach however far the list has scrolled
- * (sticky-heads.tsx).
+ * Every heading sticks to the top of the sidebar's scroller, on the sidebar's fill, so the
+ * controls stay in reach while the first section is on screen (sticky-heads.tsx).
  */
 import {
-  ChevronDownIcon,
   FolderPlusIcon,
   PlusIcon,
   SearchIcon,
@@ -21,20 +21,22 @@ import {
   SquarePenIcon,
 } from "kubai-icons-react/line";
 import {
-  CollapsibleTrigger,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
   SearchInput,
   SidebarGroupLabel,
   cn,
 } from "@prismshadow/penguin-kit";
 import {
+  CommandKbd,
   GROUP_MODE_ICONS,
   LineIcon,
   ListIconButton,
@@ -48,7 +50,28 @@ import type { MainSidebarState } from "./main-sidebar-controller";
 import { LIST_HEAD_STICKY } from "./sticky-heads";
 import { CrossFade } from "./list-motion";
 
-export function renderMainListHeader(scope: MainSidebarState) {
+/** A section's label, muted and small. */
+function HeadingLabel({ label }: { label: string }) {
+  return (
+    <SidebarGroupLabel render={<h2 />} className="h-7 min-w-0 flex-1">
+      {label}
+    </SidebarGroupLabel>
+  );
+}
+
+/** A later section's heading (a machine's name): the label alone. */
+export function SectionHeading({ label }: { label: string }) {
+  return (
+    <div
+      data-session-list-head
+      className={cn("flex h-8 min-w-0 items-center pt-1", LIST_HEAD_STICKY)}
+    >
+      <HeadingLabel label={label} />
+    </div>
+  );
+}
+
+export function renderMainListHeader(scope: MainSidebarState, label: string) {
   const {
     navigate,
     currentProjectId,
@@ -57,7 +80,6 @@ export function renderMainListHeader(scope: MainSidebarState) {
     searchOpen,
     setSearchOpen,
     searchInputRef,
-    searchTitle,
     searchQuery,
     setSearchQuery,
     listSettingsOpen,
@@ -71,9 +93,7 @@ export function renderMainListHeader(scope: MainSidebarState) {
     newEntityLabel,
     addWorkspace,
     onNavigate,
-    listFolded,
   } = scope;
-  const open = !listFolded || searchOpen;
   /*
    * Mode-dependent create: what gets created follows the grouping. Agent grouping opens the
    * Agents page's create dialog (route state); workspace grouping opens the same directory
@@ -114,11 +134,11 @@ export function renderMainListHeader(scope: MainSidebarState) {
       />
     );
   return (
-    // h-9 pt-1: the controls sit in the lower row (h-8) and the 1 unit above holds the search
+    // h-8 pt-1: the controls sit in the lower row (h-7, a compact row) and the 1 unit above holds the search
     // field's focus ring, which the sidebar's scroller would otherwise clip at its top edge.
     <div
       data-session-list-head
-      className={cn("flex h-9 min-w-0 items-center gap-1 pt-1", LIST_HEAD_STICKY)}
+      className={cn("flex h-8 min-w-0 items-center gap-1 pt-1", LIST_HEAD_STICKY)}
     >
       {/* The label and the search field trade places in one spot, cross-fading. */}
       <CrossFade
@@ -148,33 +168,31 @@ export function renderMainListHeader(scope: MainSidebarState) {
             aria-label={S.chat.searchSessions}
           />
         ) : (
-          <>
-            <SidebarGroupLabel
-              render={<CollapsibleTrigger />}
-              className="-ms-2 min-w-0 flex-1 gap-1 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-            >
-              <span className="truncate">{S.chat.sessionListByMode[groupMode]}</span>
-              <LineIcon
-                icon={ChevronDownIcon}
-                box={14}
-                className={cn("motion-chevron", !open && "-rotate-90")}
-              />
-            </SidebarGroupLabel>
-            <ListIconButton
-              label={S.chat.searchSessions}
-              tooltip={searchTitle}
-              onClick={() => setSearchOpen(true)}
-            >
-              <LineIcon icon={SearchIcon} />
-            </ListIconButton>
-          </>
+          <HeadingLabel label={label} />
         )}
       </CrossFade>
+      {create}
       <DropdownMenu open={listSettingsOpen} onOpenChange={setListSettingsOpen}>
         <DropdownMenuTrigger render={<ListIconButton label={S.chat.listSettings} />}>
           <LineIcon icon={SlidersIcon} />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-44">
+        {/* Closing on the search row hands the focus to the field it opened, not back to this
+            button: a field left empty closes on blur. */}
+        <DropdownMenuContent
+          align="end"
+          className="w-52"
+          finalFocus={() => searchInputRef.current ?? true}
+        >
+          <DropdownMenuGroup>
+            <DropdownMenuItem onClick={() => setSearchOpen(true)}>
+              <LineIcon icon={SearchIcon} />
+              <span className="min-w-0 flex-1">{S.chat.searchSessions}</span>
+              <DropdownMenuShortcut>
+                <CommandKbd id="sessions.search" />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuLabel>{S.chat.groupModeSection}</DropdownMenuLabel>
             <DropdownMenuRadioGroup
@@ -217,7 +235,6 @@ export function renderMainListHeader(scope: MainSidebarState) {
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      {create}
     </div>
   );
 }

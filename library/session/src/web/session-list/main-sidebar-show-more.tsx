@@ -32,7 +32,7 @@ export function useMainSidebarShowMore(scope: ReturnType<typeof useMainSidebarRe
   ) => (
     // Always there, so "Show less" fading in under the revealed rows (and the last "Show more"
     // fading out) animates in a list that stays.
-    <SidebarMenu className="relative empty:hidden">
+    <SidebarMenu compact className="relative pt-0.5 empty:hidden">
       <MotionList>
         {plan.hidden > 0 && (
           <ListMoreRow

@@ -199,15 +199,19 @@ function seededRandom(seed) {
 }
 
 /**
- * Opens the switcher (its trigger reads the current Project's name) and picks `to`. The menu row
- * is the only button whose name starts with `to` while `from` is current. Retried, because a
- * render landing between the two clicks may close the menu on a throttled machine.
+ * Opens the account menu at the sidebar's foot (its row reads the current Project's name) and
+ * picks `to` among its Project radio rows. Retried, because a render landing between the two
+ * clicks may close the menu on a throttled machine.
  */
 async function switchProject(page, from, to) {
   await expect(async () => {
-    const row = page.getByRole("button", { name: new RegExp(`^${to}`) });
+    const row = page.getByRole("menuitemradio", { name: new RegExp(`^${to}`) });
     if (!(await row.first().isVisible())) {
-      await page.getByRole("button", { name: from, exact: true }).click({ timeout: 2_000 });
+      await page
+        .locator('aside [data-sidebar="footer"] button[aria-haspopup="menu"]')
+        .filter({ hasText: from })
+        .first()
+        .click({ timeout: 2_000 });
     }
     await row.first().click({ timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
@@ -233,26 +237,23 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   await page.goto("/");
 
   // First wait for the initial Project's sidebar to settle: during this time it fetches the
-  // Agent list and lands on the draft page (the brand heading marks the draft page); operating
+  // Agent list and lands on the draft page (its greeting heading marks it); operating
   // the dropdown midway through would get closed by a subsequent re-render.
   const generalAgent = page.getByText("General Agent").first();
-  const draftTitle = page.getByRole("heading", { name: "PenguinHarness" });
+  const draftTitle = page.getByRole("heading", { name: /今天要做什么|What's next/ });
   await expect(generalAgent).toBeVisible();
   await expect(draftTitle).toBeVisible();
 
-  // Switch to this newly created Project (a different id: takes the normal switch path).
-  const byName = page.getByRole("button", { name: PROJ });
-  await page.getByRole("button", { name: U }).first().click(); // the initial Project's display name defaults to the username
-  await byName.first().click();
+  // Switch to this newly created Project (a different id: takes the normal switch path). The
+  // initial Project's display name defaults to the username.
+  await switchProject(page, U, PROJ);
 
   // Wait for the new Project's sidebar to settle too (Agent list + draft page).
   await expect(generalAgent).toBeVisible();
   await expect(draftTitle).toBeVisible();
 
-  // The key action: click this "currently selected" Project again in the dropdown.
-  await byName.first().click(); // the top trigger button (currently displaying PROJ)
-  await expect(byName).toHaveCount(2); // the trigger button + the same-named item in the menu
-  await byName.nth(1).click();
+  // The key action: click this "currently selected" Project again in the account menu.
+  await switchProject(page, PROJ, PROJ);
 
   // The regression point: both the Agent and the draft page are still there (before the fix,
   // these two assertions would fail — the sidebar gets cleared and stuck in loading).
@@ -271,8 +272,7 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   expect(del.ok(), "uninstall agent-optimization on target project").toBeTruthy();
 
   // Switch back to the initial Project, populating the plugin library page's snapshot (default_agent has everything preinstalled -> Installed).
-  await byName.first().click();
-  await page.getByRole("button", { name: U }).first().click();
+  await switchProject(page, PROJ, U);
   await expect(generalAgent).toBeVisible();
   // The plugin market is a system app: the App Center's tile opens it.
   await page.getByRole("link", { name: "应用中心" }).click();
@@ -289,8 +289,7 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
 
   // Staying on the plugin library page while switching to target: the same-named default_agent
   // no longer carries it, so the row reads Install and the detail lists no Agent.
-  await page.getByRole("button", { name: U }).first().click();
-  await byName.first().click();
+  await switchProject(page, U, PROJ);
   await expect(
     page.locator('[data-plugin="default-rsi-toolkit"] [data-market-action="install"]'),
   ).toBeVisible();
@@ -370,7 +369,9 @@ test("on a slow machine, quick Project switches keep each Project's Agents and c
 
   const conversationOf = (projectId) => new RegExp(`/chat/(${sessions[projectId]}|new)$`);
   await page.goto(`/chat/${sessions[a]}`);
-  await expect(page.getByRole("button", { name: "Alpha Project", exact: true })).toBeVisible({
+  await expect(
+    page.locator('aside [data-sidebar="footer"]').getByText("Alpha Project", { exact: true }),
+  ).toBeVisible({
     timeout: 30_000,
   });
   await expect(page).toHaveURL(new RegExp(`/chat/${sessions[a]}$`));
@@ -402,7 +403,7 @@ test("on a slow machine, quick Project switches keep each Project's Agents and c
   // A new chat in B starts from its remembered draft, which names A's Agent.
   await page.getByRole("button", { name: "新建对话" }).first().click();
   await expect(page).toHaveURL(/\/chat\/new$/);
-  await expect(page.getByRole("heading", { name: "PenguinHarness" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: /今天要做什么|What's next/ })).toBeVisible({
     timeout: 30_000,
   });
   await page.waitForTimeout(3_000);

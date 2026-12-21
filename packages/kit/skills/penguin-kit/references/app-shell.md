@@ -212,9 +212,9 @@ Section
 
 ## Inset Group
 
-A settings list in one rounded card, its rows divided by inset hairlines.
+A settings section, its heading over one rounded card of rows divided by inset hairlines.
 
-- Exports: `InsetGroup`, `InsetGroupLabel`, `InsetGroupContent`, `InsetGroupFootnote`, `InsetGroupFooter`
+- Exports: `InsetGroup`, `InsetGroupLabel`, `InsetGroupDescription`, `InsetGroupContent`, `InsetGroupFootnote`, `InsetGroupFooter`
 - Full page, every example's source inline: `/docs/components/inset-group.md` on the kit site
 
 ### Usage
@@ -223,10 +223,12 @@ A settings list in one rounded card, its rows divided by inset hairlines.
 import {
   InsetGroup,
   InsetGroupContent,
-  InsetGroupFootnote,
+  InsetGroupLabel,
   Item,
   ItemActions,
   ItemContent,
+  ItemDescription,
+  ItemMedia,
   ItemTitle,
   Switch,
 } from "@prismshadow/penguin-kit"
@@ -234,17 +236,21 @@ import {
 
 ```tsx
 <InsetGroup>
+  <InsetGroupLabel>Chats</InsetGroupLabel>
   <InsetGroupContent>
     <Item>
+      <ItemMedia variant="icon">
+        <BotIcon />
+      </ItemMedia>
       <ItemContent>
         <ItemTitle id="show-model">Show the model on replies</ItemTitle>
+        <ItemDescription>Each reply names the model that wrote it.</ItemDescription>
       </ItemContent>
       <ItemActions>
         <Switch aria-labelledby="show-model" />
       </ItemActions>
     </Item>
   </InsetGroupContent>
-  <InsetGroupFootnote>…</InsetGroupFootnote>
 </InsetGroup>
 ```
 
@@ -253,6 +259,7 @@ import {
 ```text
 InsetGroup
 ├── InsetGroupLabel
+├── InsetGroupDescription
 ├── InsetGroupContent
 │   ├── Item
 │   ├── Item
@@ -262,7 +269,7 @@ InsetGroup
 
 ## Settings Hero
 
-The centred card at the top of a settings page, with a large icon and the page title.
+The top of a settings page, its large icon beside the page title.
 
 - Exports: `SettingsHero`, `SettingsHeroMedia`, `SettingsHeroTitle`, `SettingsHeroDescription`
 - Full page, every example's source inline: `/docs/components/settings-hero.md` on the kit site
@@ -282,7 +289,7 @@ import {
 ```tsx
 <SettingsHero>
   <SettingsHeroMedia>
-    <BellIcon />
+    <BellIcon className="size-10" />
   </SettingsHeroMedia>
   <SettingsHeroTitle>Notifications</SettingsHeroTitle>
   <SettingsHeroDescription>Muted until 9:00</SettingsHeroDescription>

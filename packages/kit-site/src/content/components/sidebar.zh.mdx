@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:73db6baa636c */}
+{/* en: sha256:702c225d91ae */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -365,7 +365,7 @@ export function AppSidebar() {
 
 菜单项里可点击的那一行。它默认渲染为按钮；要跳转页面，通过 `render` 传入 `Link` 或 `a`，并给当前页对应的项设置 `isActive`。
 
-当前项从侧边栏上浮起：用页面的底色加一层小阴影（`shadow-2`），文字为中等字重。悬停只加一层浅色，不浮起。
+当前项是一层柔和的底色（侧边栏文字色的 14%），悬停是同一颜色的 4%。给它的 `SidebarMenu` 加上 `indicator="soft"`，底色会在行间滑动。密集的列表用 `size="compact"`，正文字号、行高 26px。
 
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>
@@ -378,12 +378,12 @@ export function AppSidebar() {
 | ---------- | ----------------------------------- | ----------- |
 | `isActive` | `boolean`                           | `false`     |
 | `variant`  | `"default" \| "outline" \| "filled"` | `"default"` |
-| `size`     | `"default" \| "sm" \| "lg"`          | `"default"` |
+| `size`     | `"default" \| "sm" \| "compact" \| "lg"` | `"default"` |
 | `tooltip`  | `string \| TooltipContent props`     | —           |
 
 ### 实心 \{#filled\}
 
-设置页的侧边栏用 `variant="filled"`：当前项是一块实心的 `primary` 胶囊，文字和图标用 `primary-foreground`。给它的 `SidebarMenu` 加上 `indicator`，胶囊会在行间滑动。
+设置页的侧边栏用 `variant="filled"`：当前项是一块柔和的灰色胶囊，文字和图标保持侧边栏自己的文字色。给它的 `SidebarMenu` 加上 `indicator`，胶囊会在行间滑动。
 
 <ComponentPreview name="sidebar-filled" />
 

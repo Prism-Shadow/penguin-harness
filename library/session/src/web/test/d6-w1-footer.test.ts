@@ -6,8 +6,8 @@
  *   notices and composer share the transcript's centred `max-w-3xl` column.
  * - W1-02: a subagent chip shows the whole child session id, cut in the middle (tail kept) only
  *   when it does not fit; the tooltip carries the full id, the aria-label does not.
- * - W1-03: the session list head is one row plus the focus ring's room (`h-9 pt-1`) and the group
- *   heads stick right under it (`top-9`); both keep the `sticky` class, which keeps the sidebar's
+ * - W1-03: the session list head is a compact row plus the focus ring's room (`h-8 pt-1`) and the group
+ *   heads stick right under it (`top-8`); both keep the `sticky` class, which keeps the sidebar's
  *   top edge solid (d6 K1-01, d5 K1-06).
  */
 import { readFileSync } from "node:fs";
@@ -53,9 +53,10 @@ describe("subagent chip id (W1-02)", () => {
 describe("session list head room (W1-03)", () => {
   const header = source("../session-list/main-list-header.tsx");
   it("pairs the head height with the group heads' top", () => {
-    expect(header).toContain('"flex h-9 min-w-0 items-center gap-1 pt-1"');
-    expect(GROUP_HEAD_STICKY).toMatch(/(^|\s)top-9(\s|$)/);
-    expect(GROUP_HEAD_STICKY).not.toMatch(/(^|\s)top-8(\s|$)/);
+    // A compact row plus the ring's room: the group rows stick right under it.
+    expect(header).toContain('"flex h-8 min-w-0 items-center gap-1 pt-1"');
+    expect(GROUP_HEAD_STICKY).toMatch(/(^|\s)top-8(\s|$)/);
+    expect(GROUP_HEAD_STICKY).not.toMatch(/(^|\s)top-9(\s|$)/);
   });
   it("keeps both heads sticky (the sidebar's solid top edge)", () => {
     expect(LIST_HEAD_STICKY).toMatch(/^sticky top-0 /);

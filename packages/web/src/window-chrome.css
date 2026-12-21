@@ -105,6 +105,25 @@
   app-region: no-drag;
 }
 
+/* WindowNav's buttons, as a hole in every drag region. Electron folds the page's app regions in
+   document order, a later region over an earlier one, whatever paints on top: WindowNav comes
+   first in the shell (its controls lead the keyboard order), so the sidebar's top row, the content
+   pane's top bar and a Settings page's bar, all laid out after it and all `drag`, swallowed every
+   real click on the fold control, back and forward (synthetic clicks never meet the window's drag
+   test, which is how it passed in tests). `WindowNavHole`, the shell's last child, gives the
+   buttons' strip back as no-drag after them. It draws and catches nothing. */
+:root[data-window-controls] .window-nav-hole {
+  position: fixed;
+  top: var(--window-top-gap);
+  inset-inline-start: var(--window-nav-start);
+  /* The buttons alone: --window-nav-width also keeps the gap after the last one, which still drags. */
+  width: calc(var(--window-nav-width) - var(--window-nav-start) - var(--spacing) * 2);
+  height: var(--pane-header-height);
+  pointer-events: none;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
 /* While the sidebar is a rail, WindowNav reaches past it over the content pane's top row, and the
    pane's top bar starts after it (the kit's AppShell keeps --window-row-inset-start clear on a
    ChatHeader and on a PageFrame's first PageHeader, moving on the sidebar's own spring); on a
@@ -137,13 +156,17 @@
    once the shell says the material is there, for a theme pack that asks for it). The kit clears
    the page down to the shell and lays the chrome's translucent fill there; the theme's own recipe
    for the shell's field is replaced by that fill, and a head pinned over the sidebar's list hides
-   the rows scrolling under it with the same fill. The content pane, the dock, menus and dialogs
-   keep their own opaque fills. */
+   the rows scrolling under it with the same fill — only while it is pinned (`data-stuck`): at rest
+   a heading or a folder row is clear, or the fill laid twice over the material would band the
+   list. The content pane, the dock, menus and dialogs keep their own opaque fills. */
 @media not (prefers-reduced-transparency: reduce) {
   :root[data-vibrancy] .ui-shell {
     background-color: var(--sidebar-vibrant);
   }
   :root[data-vibrancy] [data-slot="sidebar-container"] .sticky {
+    background-color: transparent;
+  }
+  :root[data-vibrancy] [data-slot="sidebar-container"] .sticky[data-stuck] {
     background-color: var(--sidebar-vibrant);
   }
 }

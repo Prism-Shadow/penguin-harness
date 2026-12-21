@@ -1,35 +1,38 @@
 /**
  * The pinned sidebar's column, the kit's sidebar block (sidebar-07 in shadcn/ui's numbering):
  *
- *   SidebarHeader   the work-mode Segmented (only while company mode is on offer); the
- *                   SidebarTrigger and the Project or organization switcher
- *   SidebarGroup    the nav: New chat, the column's one Button as the kit's app-shell block has
- *                   it, then SidebarMenu > SidebarMenuItem > SidebarMenuButton (+ SidebarMenuSub)
+ *   SidebarHeader   the SidebarTrigger outside the desktop window (whose top row carries its
+ *                   own); in company mode the organization switcher beside it
+ *   SidebarGroup    the nav: plain rows of one SidebarMenu — New chat, the main nav's pages
+ *                   (Agents, the App Center, and whatever a module contributes), Search — whose
+ *                   current row is one soft fill sliding between them (`indicator="soft"`)
  *   SidebarContent  the Session list, or company mode's rows and lists
- *   SidebarFooter   the account: NavUser (main-navigation.tsx, user-menu.tsx)
+ *   SidebarFooter   the account and Project row with help, archived chats and Settings
+ *                   (account-footer.tsx); its menu holds the Projects and the work mode
  *
  * The fixed block never scrolls and no entry in it can be starred, dragged or folded away
- * (PRFC-0033). Company mode has no New chat — a channel is made rarely, from the channel list's
- * own header — and its rows scroll with its lists, so it has no fixed block. The scroll area is
- * one find-in-page region (components/find/). The column paints no fill of its own: the kit's
- * Sidebar (or, on a phone, its sheet) does.
+ * (PRFC-0033). Company mode has no New chat or Search — a channel is made rarely, from the
+ * channel list's own header — and its rows scroll with its lists, so it has no fixed block. The
+ * scroll area is one find-in-page region (components/find/). The column paints no fill of its
+ * own: the kit's Sidebar (or, on a phone, its sheet) does.
  */
 import type { ReactNode, RefObject } from "react";
 import {
-  Button,
-  Segmented,
-  SegmentedItem,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuButton,
   SidebarMenuItem,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import { SquarePenIcon } from "kubai-icons-react/line";
+import { SearchIcon, SquarePenIcon } from "kubai-icons-react/line";
 import {
   DRAFT_SESSION_ID,
   MainSidebarFragments,
@@ -38,11 +41,13 @@ import {
 } from "@prismshadow/penguin-library-session/web";
 import { sectionsIn } from "../../lib/sidebar-modes";
 import { S } from "../../lib/strings";
+import { SIDEBAR_SEARCH_COMMAND, openSidebarSearch } from "../../lib/sidebar-search";
 import type { MainSidebarView } from "./main-navigation";
 import { ControlIcon } from "./nav-icon";
 import { CommandKbd } from "../../components/ui/chord-kbd";
 import { SidebarToggle } from "../window-chrome";
 import { useSwapFade } from "../../lib/swap-fade";
+import { SidebarAccountFooter } from "./account-footer";
 
 /**
  * The column's root. Switching the work mode swaps its sections, header and nav in one commit;
@@ -82,7 +87,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
     switchMode,
     navEntries,
     renderNavEntry,
-    accountRow,
+    footer,
     onNavigate,
     onCollapse,
     initialSearchOpen,
@@ -91,97 +96,132 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
   const mainSessionList = renderMainSessionList(scope);
 
   /**
-   * New chat: the header's one button, outlined as the kit's app-shell block has it (the page's
-   * own primary, Send or a create button, is the one filled action in view), its shortcut beside its
-   * name in the tooltip. While the draft is the page on screen it says so (`aria-current`).
-   * Company mode has none.
+   * A control row of the nav (New chat, Search): a Kubai line icon and its name, the shortcut in
+   * its hint, which is all the hint says beyond the visible name.
    */
-  const newChatButton = inCompany ? null : (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            variant="outline"
-            className="w-full justify-start"
-            aria-current={activeSessionId === DRAFT_SESSION_ID ? "page" : undefined}
-            onClick={() => newChat()}
-          />
-        }
-      >
-        <ControlIcon icon={SquarePenIcon} />
-        {S.chat.newSessionMenu}
-      </TooltipTrigger>
-      <TooltipContent side="right">
-        {S.chat.newSessionMenu} <CommandKbd id="chat.new" />
-      </TooltipContent>
-    </Tooltip>
+  const controlRow = (
+    key: string,
+    icon: typeof SquarePenIcon,
+    label: string,
+    shortcut: ReactNode,
+    onClick: () => void,
+    active = false,
+  ) => (
+    <SidebarMenuItem key={key}>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <SidebarMenuButton
+              size="compact"
+              isActive={active}
+              aria-current={active ? "page" : undefined}
+              onClick={onClick}
+            />
+          }
+        >
+          <ControlIcon icon={icon} />
+          <span>{label}</span>
+        </TooltipTrigger>
+        <TooltipContent side="right">
+          {label} {shortcut}
+        </TooltipContent>
+      </Tooltip>
+    </SidebarMenuItem>
   );
 
   /**
-   * The fixed block, one `nav` that never scrolls: New chat, then the nav's entries. Company mode
-   * has none (its rows scroll with its lists).
+   * The fixed block, one `nav` that never scrolls: New chat (lit while the draft is the page on
+   * screen), the main nav's pages, then Search, which opens the search palette on All. Company mode has
+   * none (its rows scroll with its lists).
    */
   const fixedNav: ReactNode | undefined = inCompany ? undefined : (
-    <SidebarGroup className="py-0">
-      <nav aria-label={S.nav.mainNav} className="flex flex-col gap-2">
-        {newChatButton}
-        {navEntries.length > 0 && <SidebarMenu>{navEntries.map(renderNavEntry)}</SidebarMenu>}
+    <SidebarGroup className="pb-0">
+      <nav aria-label={S.nav.mainNav}>
+        <SidebarMenu indicator="soft" compact>
+          {controlRow(
+            "new-chat",
+            SquarePenIcon,
+            S.chat.newSessionMenu,
+            <CommandKbd id="chat.new" />,
+            () => newChat(),
+            activeSessionId === DRAFT_SESSION_ID,
+          )}
+          {navEntries.map(renderNavEntry)}
+          {controlRow(
+            "search",
+            SearchIcon,
+            S.nav.search,
+            <CommandKbd id={SIDEBAR_SEARCH_COMMAND} />,
+            () => {
+              openSidebarSearch();
+              onNavigate?.();
+            },
+          )}
+        </SidebarMenu>
       </nav>
     </SidebarGroup>
   );
 
   /**
-   * The work-mode switch, above the switcher: Development | Company. Rendered only while company
-   * mode is available (the admin master switch and the user's own switch both on); the choice
-   * persists per user. The beta tag rides on Company — the switch is the one control that names
-   * the mode, so the mark stands on the word it qualifies.
+   * The work mode, in the account menu: Development | Company, offered only while company mode is
+   * available (the admin master switch and the user's own switch both on); the choice persists
+   * per user. It is a rare switch, so it sits with the account rather than over the nav. The beta
+   * tag rides on Company — the mark stands on the word it qualifies.
    */
-  const modeSwitch =
+  const modeGroup =
     offeredModes.length > 0 ? (
-      <Segmented
-        aria-label={S.company.workMode}
-        value={modeKey}
-        onValueChange={switchMode}
-        className="w-full"
-      >
-        <SegmentedItem value="dev" className="flex-1">
-          {S.company.modeDev}
-        </SegmentedItem>
-        {offeredModes.map(({ key, title, titleZh, mode }) => (
-          <SegmentedItem
-            key={key}
-            value={key}
-            className="flex-1 gap-1.5"
-            {...(mode.badge
-              ? { "aria-label": `${locale === "zh" ? titleZh : title} · ${mode.badge.name()}` }
-              : {})}
-          >
-            {locale === "zh" ? titleZh : title}
-            {mode.badge && <mode.badge.Node />}
-          </SegmentedItem>
-        ))}
-      </Segmented>
+      <DropdownMenuGroup key="mode">
+        <DropdownMenuLabel>{S.company.workMode}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={modeKey} onValueChange={switchMode}>
+          <DropdownMenuRadioItem value="dev" closeOnClick>
+            {S.company.modeDev}
+          </DropdownMenuRadioItem>
+          {offeredModes.map(({ key, title, titleZh, mode }) => (
+            <DropdownMenuRadioItem
+              key={key}
+              value={key}
+              closeOnClick
+              {...(mode.badge
+                ? { "aria-label": `${locale === "zh" ? titleZh : title} · ${mode.badge.name()}` }
+                : {})}
+            >
+              <span className="min-w-0 flex-1">{locale === "zh" ? titleZh : title}</span>
+              {mode.badge && <mode.badge.Node />}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuGroup>
     ) : null;
+  const menuGroups = [
+    ...sectionsIn(sections, modeKey, "menu").map(({ id, section: { Full } }) => (
+      <Full key={id} {...(onNavigate ? { onNavigate } : {})} />
+    )),
+    ...(modeGroup ? [modeGroup] : []),
+  ];
 
+  const headerSections = sectionsIn(sections, modeKey, "header");
   const frame = (
     <ModeFrame rootRef={rootRef} modeKey={modeKey}>
-      <SidebarHeader className="gap-2">
-        {modeSwitch}
-        <div className="flex min-w-0 items-center gap-1">
-          {/* Half a unit in, so its centre is the rail's centre line, where the rail's own
-              toggle stands: folding leaves the control in place. */}
-          {onCollapse && <SidebarToggle side="right" className="ms-0.5" />}
-          {/* The Project switcher; the organization switcher in company mode. */}
-          <div className="min-w-0 flex-1">{renderSections("header")}</div>
-        </div>
-      </SidebarHeader>
+      {(onCollapse || headerSections.length > 0) && (
+        <SidebarHeader className="gap-2">
+          <div className="flex min-w-0 items-center gap-1">
+            {/* Half a unit in, so its centre is the rail's centre line, where the rail's own
+                toggle stands: folding leaves the control in place. */}
+            {onCollapse && <SidebarToggle side="right" className="ms-0.5" />}
+            {/* The organization switcher in company mode. */}
+            <div className="min-w-0 flex-1">{renderSections("header")}</div>
+          </div>
+        </SidebarHeader>
+      )}
       {fixedNav}
       <SidebarContent data-find-region="sessions" className="relative overflow-x-clip px-2 pb-2">
         {/* Company mode's rows (the organization's pages) at the top of the scroll area, above its
             channel list: plain rows that scroll with the lists under them. */}
         {inCompany && navEntries.length > 0 && (
           <nav aria-label={S.nav.mainNav} className="pt-2">
-            <SidebarMenu>{navEntries.map(renderNavEntry)}</SidebarMenu>
+            <SidebarMenu indicator="soft" compact>
+              {navEntries.map(renderNavEntry)}
+            </SidebarMenu>
           </nav>
         )}
         {inCompany ? (
@@ -194,11 +234,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
           </MainSidebarFragments.Provider>
         )}
       </SidebarContent>
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>{accountRow}</SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
+      <SidebarAccountFooter {...footer} groups={menuGroups} />
       {dialogs}
       {sections.map(({ id, section: { Overlays } }) => (Overlays ? <Overlays key={id} /> : null))}
     </ModeFrame>

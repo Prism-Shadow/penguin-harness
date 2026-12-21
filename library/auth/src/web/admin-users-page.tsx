@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import type { UserInfo } from "@prismshadow/penguin-server/api";
 import { EllipsisIcon } from "lucide-react";
+import { UserPlusIcon } from "kubai-icons-react/line";
 import {
   Alert,
   AlertDescription,
@@ -47,6 +48,7 @@ import {
   Input,
   InsetGroup,
   InsetGroupContent,
+  InsetGroupLabel,
   Item,
   ItemActions,
   ItemContent,
@@ -60,6 +62,7 @@ import {
 import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
+  ControlIcon,
   ApiError,
   S,
   USERNAME_PATTERN,
@@ -83,6 +86,7 @@ export function AdminUsersSection() {
   const [users, setUsers] = useState<UserInfo[] | null>(null);
   const [listError, setListError] = useState<ReactNode>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const createId = useId();
   const [resetting, setResetting] = useState<UserInfo | null>(null);
   const [deleting, setDeleting] = useState<UserInfo | null>(null);
 
@@ -108,6 +112,7 @@ export function AdminUsersSection() {
       {/* One row per account, the macOS way: who it is at the start, its role and its menu at
           the end; adding an account is the card's last row. */}
       <InsetGroup>
+        <InsetGroupLabel>{S.admin.users}</InsetGroupLabel>
         <InsetGroupContent data-settings-anchor="users">
           {users === null
             ? [0, 1, 2].map((i) => (
@@ -168,10 +173,23 @@ export function AdminUsersSection() {
                 </Item>
               ))}
           <Item size="sm">
-            <ItemContent />
-            <ItemActions>
-              <Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}>
+            <ItemMedia variant="icon">
+              <ControlIcon icon={UserPlusIcon} />
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle id={createId} className="font-normal">
                 {S.admin.createUser}
+              </ItemTitle>
+              <ItemDescription>{S.settingsPage.hints.createUser}</ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <Button
+                size="sm"
+                variant="outline"
+                aria-labelledby={createId}
+                onClick={() => setCreateOpen(true)}
+              >
+                {S.common.create}
               </Button>
             </ItemActions>
           </Item>

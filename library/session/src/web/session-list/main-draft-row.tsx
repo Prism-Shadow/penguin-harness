@@ -14,6 +14,7 @@ import {
 import { LineIcon, S } from "@prismshadow/penguin-web/internal";
 
 import { draftSessionTitle, type DraftSessionEntry } from "../chat";
+import { ICON_BOX } from "./list-parts";
 
 export function DraftRow({
   ref,
@@ -39,11 +40,14 @@ export function DraftRow({
       render={<SidebarMenuItem />}
     >
       <SidebarMenuButton
+        size="compact"
         isActive={active}
         aria-current={active ? "page" : undefined}
         onClick={onOpen}
       >
-        {/* A cut title ends in an ellipsis; the kit's button carries it whole as its title. */}
+        {/* One icon in, under the group's name, as a conversation's row. A cut title ends in an
+            ellipsis; the kit's button carries it whole as its title. */}
+        <span aria-hidden className="shrink-0" style={ICON_BOX} />
         <span className="min-w-0 flex-1 truncate">{title}</span>
       </SidebarMenuButton>
       <SidebarMenuAction showOnHover aria-label={S.chat.deleteDraft} onClick={onDelete}>

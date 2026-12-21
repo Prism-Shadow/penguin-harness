@@ -1375,13 +1375,14 @@
   }
 
   /* MARK: Inset Group */
-  /* A settings list (macOS System Settings): a caption, one flat card of rows, a footnote. The
-     card is a flat card (DESIGN.md §Elevation): the card fill and its ring, no shadow. */
+  /* A settings section: a heading and its line, one flat card of rows (an icon tile, the name and
+     what it means under it, the control at the end), a footnote for the card as a whole. The card
+     is a flat card (DESIGN.md §Elevation): the card fill and its ring, no shadow. */
   .pk-inset-group {
-    @apply flex min-w-0 flex-col gap-1.5;
+    @apply flex min-w-0 flex-col gap-2;
   }
 
-  :is(.pk-inset-group-label, .pk-inset-group-footnote) {
+  :is(.pk-inset-group-label, .pk-inset-group-description, .pk-inset-group-footnote) {
     padding-inline: calc(var(--spacing) * 4);
     font-size: var(--text-xs);
     line-height: 1.5;
@@ -1390,11 +1391,13 @@
   }
 
   .pk-inset-group-label {
-    font-weight: var(--font-weight-medium);
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-semibold);
+    color: var(--foreground);
   }
 
-  /* The card and the hero: a flat card (the card fill and the 1px ring of foreground at 10%). */
-  :is(.pk-inset-group-content, .pk-settings-hero) {
+  .pk-inset-group-content {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -1418,26 +1421,53 @@
     background: var(--border);
   }
 
-
-  /* Reset and Save at the card's end edge, drawn only while the form has unsaved edits. */
+  /* Reset and Save at the card's end edge, drawn only while the form has unsaved edits (closed,
+     the footer is `hidden`). */
   .pk-inset-group-footer {
     @apply flex flex-wrap items-center justify-end gap-2 px-4 py-2.5;
   }
 
-  .pk-inset-group-footer:not([data-open]) {
+  /* Closed, it stays hidden without a reset stylesheet's [hidden] rule too. */
+  .pk-inset-group-footer[hidden] {
     display: none;
   }
 
-  /* Rows are Items, flush with the card: no edge or radius of their own, a 44px floor, the
-     content at the start and ItemActions at the end. A link row keeps the hover wash; its focus
-     ring is drawn inset, where the card's clip cannot cut it. */
+  /* Rows are Items, flush with the card: no edge or radius of their own, a 44px floor. A link
+     row keeps the hover wash; its focus ring is drawn inset, where the card's clip cannot cut it.
+     The icon sits in a soft tile centred on the name and its line, and the line is never cut. */
   .pk-inset-group-content > * > .pk-item, .pk-inset-group-content > .pk-item {
-    @apply min-h-11 rounded-none border-0 px-4 py-2 focus-visible:ring-inset focus-visible:ring-offset-0;
+    @apply min-h-11 gap-3 rounded-none border-0 px-4 py-3 focus-visible:ring-inset focus-visible:ring-offset-0;
   }
 
+  .pk-inset-group-content .pk-item-media-variant-icon {
+    @apply size-8 rounded-md bg-muted text-muted-foreground;
+    align-self: center;
+    translate: none;
+  }
+
+  .pk-inset-group-content .pk-item-description {
+    -webkit-line-clamp: unset !important;
+    font-size: var(--text-xs);
+  }
 
   .pk-inset-group-content .pk-item-actions {
     @apply max-w-full flex-wrap justify-end;
+  }
+
+  /* A narrow card (a phone, a squeezed pane) puts a row's control on its own line under the text,
+     at the text's start, so a wide control never squeezes the name and its line to a glyph a line,
+     and never runs past the card (the tile's room is taken off its width). A lone switch is not
+     moved: it wraps under the text only when the text needs the whole line. */
+  @container (width < 28rem) {
+    .pk-inset-group-content .pk-item-actions:not(:has(> .pk-switch:only-child)) {
+      flex-basis: 100%;
+      justify-content: flex-start;
+    }
+
+    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:not(:has(> .pk-switch:only-child)) {
+      margin-inline-start: calc(var(--spacing) * 11);
+      max-width: calc(100% - var(--spacing) * 11);
+    }
   }
 
   /* MARK: Kbd */
@@ -2020,8 +2050,9 @@
     @apply p-2;
   }
 
+  /* `compact`: the rows of a dense list (size="compact") stand 0.5 units apart, 7 units a row. */
   .pk-sidebar-menu {
-    @apply gap-1;
+    @apply gap-1 data-compact:gap-0.5;
   }
 
   .pk-sidebar-group-content {
@@ -2037,36 +2068,42 @@
   }
 
   .pk-sidebar-menu-button {
-    /* Hover is the wash on the chrome, pressed the darker wash. The current item is raised off
-       the chrome: the sheet's fill at control elevation (shadow-2); in dark the selected fill (muted), so
-       it stays lighter than the hover wash in every pack, with the 1px edge, and
-       medium weight; no marker (DESIGN.md §Focus and state). */
-    @apply relative ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground data-active:bg-background dark:data-active:bg-muted data-active:shadow-2 dark:data-active:inset-ring dark:data-active:inset-ring-edge-soft data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2 data-active:font-medium;
+    /* Hover is the sidebar's ink at 4%, the current item the same ink at 14%, pressed the darker
+       wash. Both see-through, so they read on every pack and on the window material; the current
+       item stays at least 1.15:1 from the hover in every pack, and its label keeps its weight; no
+       marker (DESIGN.md §Focus and state). */
+    @apply relative ring-sidebar-ring hover:bg-sidebar-foreground/4 hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground data-active:bg-sidebar-foreground/14 data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-foreground/4 data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
   }
 
   .pk-sidebar-menu-button-variant-default {
-    @apply hover:not-data-active:bg-sidebar-accent hover:text-sidebar-accent-foreground;
+    @apply hover:not-data-active:bg-sidebar-foreground/4 hover:text-sidebar-accent-foreground;
   }
 
   .pk-sidebar-menu-button-variant-outline {
     @apply bg-background hover:bg-sidebar-accent hover:text-sidebar-accent-foreground shadow-[0_0_0_1px_var(--sidebar-border)] hover:shadow-[0_0_0_1px_var(--sidebar-accent)];
   }
 
-  /* The filled pill of a settings list (macOS System Settings): the current item is a solid
-     `primary` fill with its foreground, flat, and its icon takes the foreground too. Rows at rest
-     and under the pointer are as the default variant. */
-  .pk-sidebar-menu-button-variant-filled[data-active] {
-    background: var(--primary);
-    color: var(--primary-foreground);
+  /* The current item of a settings list: a soft grey fill, flat, its label and icon in the
+     sidebar's own ink. The fill is the sidebar's ink at 8% (the reference's soft highlight: about
+     224 on a 241 field in light), a step past the hover wash, in the pack's own ink, never a
+     pack's coloured edge. Rows at rest and under the pointer are as the default variant. */
+  :is(.pk-sidebar-menu-button-variant-filled[data-active], .pk-sidebar-menu-indicator) {
+    @apply rounded-md;
+    background: color-mix(in oklab, var(--sidebar-foreground) 8%, transparent);
     box-shadow: none;
+    color: var(--sidebar-foreground);
   }
 
-  /* With `indicator` the pill is one fill that slides to the current row (lib/indicator.ts). */
+  /* With `indicator` the pill is one fill that slides to the current row (lib/indicator.ts): the
+     settings list's soft fill above, or with `indicator="soft"` the app sidebar's deeper soft fill. */
   .pk-sidebar-menu-indicator {
-    @apply motion-indicator rounded-md bg-primary;
+    @apply motion-indicator data-soft:bg-sidebar-foreground/14;
   }
 
-  [data-indicator] > li > .pk-sidebar-menu-button-variant-filled {
+  /* Under an indicator the current row draws no fill of its own; under the pointer a settings row
+     lays the hover wash over the pill, so hover still shows. */
+  [data-indicator] > li > [data-active]:not(.pk-sidebar-menu-button-variant-filled),
+  [data-indicator] > li > .pk-sidebar-menu-button-variant-filled[data-active]:not(:hover) {
     background: transparent;
   }
 
@@ -2078,19 +2115,25 @@
     @apply h-7 text-xs;
   }
 
+  /* A dense list of rows at the body size: the app sidebar's nav and conversations, 6.5 units
+     tall, 7 apart in a `compact` menu (28px at the stock unit, 31px under modern). */
+  .pk-sidebar-menu-button-size-compact {
+    @apply h-6.5 text-sm;
+  }
+
   .pk-sidebar-menu-button-size-lg {
     @apply h-12 text-sm sidebar-icon:p-0!;
   }
 
   .pk-sidebar-menu-action {
-    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 focus-visible:ring-2 [&>svg]:size-4;
+    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 focus-visible:ring-2 [&>svg]:size-4;
   }
 
   /* As wide as its count, never cut. SidebarMenuBadge writes its width to the menu item as
      --sidebar-menu-badge-width, and the menu button reserves that plus the badge's end inset and a
      unit of air (never less than the 8 units a two-digit badge needs), so the title truncates first. */
   .pk-sidebar-menu-badge {
-    @apply whitespace-nowrap tabular-nums text-sidebar-foreground peer-hover/menu-button:text-sidebar-accent-foreground peer-data-active/menu-button:text-sidebar-accent-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 rounded-md px-1 text-xs font-medium peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1;
+    @apply whitespace-nowrap tabular-nums text-sidebar-foreground peer-hover/menu-button:text-sidebar-accent-foreground peer-data-active/menu-button:text-sidebar-accent-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 rounded-md px-1 text-xs font-medium peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75;
   }
 
   .pk-sidebar-menu-skeleton {
@@ -2112,8 +2155,8 @@
   }
 
   .pk-sidebar-menu-sub-button {
-    /* Selected = raised off the chrome and medium weight, as .pk-sidebar-menu-button. */
-    @apply relative data-active:font-medium text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-background dark:data-active:bg-muted data-active:shadow-2 dark:data-active:inset-ring dark:data-active:inset-ring-edge-soft data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
+    /* Selected = the soft fill and medium weight, as .pk-sidebar-menu-button. */
+    @apply relative text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-foreground/4 hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-foreground/14 data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
   }
 
   /* MARK: Skeleton */
@@ -4881,28 +4924,22 @@
   }
 
   /* MARK: Settings Hero */
-  /* The top of a settings page: a flat card, centred, its icon large and its title a page title. */
+  /* The top of a settings page: the page's large icon beside its title, a line under the title.
+     The title and the line are a page header's (pk-page-header-title / -description). */
   .pk-settings-hero {
-    @apply items-center gap-1.5 p-6 text-center;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: calc(var(--spacing) * 3);
   }
 
+  /* The icon spans the title and its line and is centred on them; laid out at no height, it never
+     stretches the rows it spans, so a title alone stays on its centre line. */
   .pk-settings-hero-media {
-    @apply mb-1 flex size-16 items-center justify-center;
-  }
-
-  .pk-settings-hero-title {
-    font-size: var(--text-xl);
-    line-height: 1.25;
-    font-weight: var(--font-weight-semibold);
-    letter-spacing: var(--tracking-tight);
-    text-wrap: balance;
-  }
-
-  .pk-settings-hero-description {
-    max-width: var(--container-xl);
-    font-size: var(--text-sm);
-    color: var(--muted-foreground);
-    text-wrap: pretty;
+    grid-row: span 2;
+    height: 0;
+    display: flex;
+    align-items: center;
   }
 
   /* MARK: Section */

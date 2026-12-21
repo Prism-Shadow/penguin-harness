@@ -1,17 +1,11 @@
 /**
  * The plugin settings pages' own small pieces on the kit: a select whose options this machine may
- * not honour (listed, not pickable), a state as the kit's Status with its meaning on hover, a
- * section of a page with its title and actions, and a plugin's own picture.
+ * not honour (listed, not pickable), a state as the kit's Status with its meaning on hover, and a
+ * plugin's own picture.
  */
 import { useState, type CSSProperties, type ReactNode } from "react";
 import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
 import {
-  InfoPopover,
-  Section,
-  SectionAction,
-  SectionContent,
-  SectionHeader,
-  SectionTitle,
   Select,
   SelectContent,
   SelectItem,
@@ -39,6 +33,7 @@ export function OptionSelect({
   onChange,
   disabled,
   className,
+  variant = "default",
   ...control
 }: {
   value: string;
@@ -49,6 +44,10 @@ export function OptionSelect({
   id?: string;
   "aria-label"?: string;
   "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
+  "aria-errormessage"?: string;
+  /** `plain`: a settings row's compact trigger (no edge, ⌃⌄ at the end). */
+  variant?: "default" | "plain";
 }) {
   return (
     <Select
@@ -60,7 +59,11 @@ export function OptionSelect({
       }}
     >
       {/* The field size: these selects stand in forms, beside inputs of the same height. */}
-      <SelectTrigger className={cn("w-full min-w-0", className)} {...control}>
+      <SelectTrigger
+        variant={variant}
+        className={cn(variant === "plain" ? "min-w-0" : "w-full min-w-0", className)}
+        {...control}
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -95,42 +98,6 @@ export function StateMark({
       <TooltipTrigger render={<span className="inline-flex min-w-0" />}>{mark}</TooltipTrigger>
       <TooltipContent>{hint}</TooltipContent>
     </Tooltip>
-  );
-}
-
-/** A part of a page in a dialog: its title (an `h3`) with the "?", actions at the rule's end. */
-export function PagePart({
-  title,
-  info,
-  infoSubject,
-  actions,
-  className,
-  children,
-}: {
-  title: ReactNode;
-  info?: ReactNode;
-  /** The "?"'s subject when the title is not plain text. */
-  infoSubject?: string;
-  actions?: ReactNode;
-  className?: string;
-  children?: ReactNode;
-}) {
-  const subject = infoSubject ?? (typeof title === "string" ? title : undefined);
-  return (
-    <Section className={className}>
-      <SectionHeader>
-        <SectionTitle render={<h3 />} className="gap-1">
-          {title}
-          {info !== undefined && info !== null && (
-            <InfoPopover {...(subject !== undefined ? { subject } : {})}>{info}</InfoPopover>
-          )}
-        </SectionTitle>
-        {actions !== undefined && actions !== null && (
-          <SectionAction className="gap-2">{actions}</SectionAction>
-        )}
-      </SectionHeader>
-      <SectionContent>{children}</SectionContent>
-    </Section>
   );
 }
 

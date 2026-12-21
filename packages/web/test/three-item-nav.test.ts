@@ -129,9 +129,14 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-it("shows New chat, Agents and the App Center, and on the rail the same after the last conversation", async () => {
+it("shows New chat, Agents, the App Center and Search, and on the rail the pages after the last conversation", async () => {
   await open();
-  expect(fixedRows()).toEqual([en.chat.newSessionMenu, en.nav.agents, en.appCenter.title]);
+  expect(fixedRows()).toEqual([
+    en.chat.newSessionMenu,
+    en.nav.agents,
+    en.appCenter.title,
+    en.nav.search,
+  ]);
   expect(scrollArea().children).toHaveLength(0);
   expect(pinOrFold()).toBe(false);
   expect(railEntries()).toEqual([
@@ -167,7 +172,7 @@ it("draws company mode's rows as plain links at the top of the scroll area, abov
   expect(pinOrFold()).toBe(false);
 });
 
-it("keeps the three rows whatever favourites and fold an earlier build stored, and leaves them stored", async () => {
+it("keeps the rows whatever favourites and fold an earlier build stored, and leaves them stored", async () => {
   const stored = {
     "penguin.sidebarNavPinned": '{"agents":false,"apps":false}',
     "penguin.sidebarNavGroupCollapsed": "collapsed",
@@ -175,7 +180,12 @@ it("keeps the three rows whatever favourites and fold an earlier build stored, a
   };
   for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value);
   await open();
-  expect(fixedRows()).toEqual([en.chat.newSessionMenu, en.nav.agents, en.appCenter.title]);
+  expect(fixedRows()).toEqual([
+    en.chat.newSessionMenu,
+    en.nav.agents,
+    en.appCenter.title,
+    en.nav.search,
+  ]);
   expect(scrollArea().children).toHaveLength(0);
   for (const [key, value] of Object.entries(stored)) expect(localStorage.getItem(key)).toBe(value);
 });

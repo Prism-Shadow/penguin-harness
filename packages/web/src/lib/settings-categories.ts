@@ -37,20 +37,25 @@ export const SETTINGS_CATEGORIES = [
 
 export type SettingsCategoryKey = (typeof SETTINGS_CATEGORIES)[number];
 
+/** A group of the sidebar, under its muted heading. */
+export type SettingsGroupKey = "account" | "app" | "admin" | "extend" | "about";
+
 /**
- * The sidebar's runs, separated by whitespace and no heading (the reference's grouping): the
- * account; usage and your data; the app's own; this device and the people on the server; the
- * server's own settings; integrations and developer; About.
+ * The sidebar's groups, each under a muted heading (the reference's 账户偏好 / 管理 / 扩展管理): you
+ * and your data; this app and this device; the server's own settings, an admin's; plugins and
+ * developer; About, whose one row needs no heading of its own.
  */
-const RUNS: ReadonlyArray<readonly SettingsCategoryKey[]> = [
-  ["account"],
-  ["usage", "conversations"],
-  ["general", "appearance", "notifications", "keyboard"],
-  ["device", "users"],
-  ["sandbox", "network", "backup"],
-  ["plugins", "developer"],
-  ["about"],
-];
+const GROUPS: ReadonlyArray<{ key: SettingsGroupKey; categories: readonly SettingsCategoryKey[] }> =
+  [
+    { key: "account", categories: ["account", "usage", "conversations"] },
+    {
+      key: "app",
+      categories: ["general", "appearance", "notifications", "keyboard", "device"],
+    },
+    { key: "admin", categories: ["users", "sandbox", "network", "backup"] },
+    { key: "extend", categories: ["plugins", "developer"] },
+    { key: "about", categories: ["about"] },
+  ];
 
 /** Who is looking, and from where. */
 export interface SettingsViewer extends AccountMenuSession {
@@ -97,21 +102,22 @@ export function categoryVisible(
   }
 }
 
-/** The categories this viewer has, in sidebar order, as runs to draw with whitespace between. */
-export function visibleSettingsRuns(
+/** The groups this viewer has, in sidebar order, each holding at least one category. */
+export function visibleSettingsGroups(
   viewer: SettingsViewer,
   contributions: SettingsContributions = NO_CONTRIBUTIONS,
-): ReadonlyArray<readonly SettingsCategoryKey[]> {
-  return RUNS.map((run) => run.filter((c) => categoryVisible(c, viewer, contributions))).filter(
-    (run) => run.length > 0,
-  );
+): ReadonlyArray<{ key: SettingsGroupKey; categories: readonly SettingsCategoryKey[] }> {
+  return GROUPS.map((group) => ({
+    key: group.key,
+    categories: group.categories.filter((c) => categoryVisible(c, viewer, contributions)),
+  })).filter((group) => group.categories.length > 0);
 }
 
 export function visibleSettingsCategories(
   viewer: SettingsViewer,
   contributions: SettingsContributions = NO_CONTRIBUTIONS,
 ): readonly SettingsCategoryKey[] {
-  return visibleSettingsRuns(viewer, contributions).flat();
+  return visibleSettingsGroups(viewer, contributions).flatMap((group) => group.categories);
 }
 
 export function isSettingsCategory(raw: string | null | undefined): raw is SettingsCategoryKey {
