@@ -18,7 +18,6 @@ import {
   PromptInputBody,
   PromptInputExtras,
   PromptInputFooter,
-  PromptInputPill,
   PromptInputPills,
   PromptInputSelect,
   PromptInputSelectContent,
@@ -69,20 +68,20 @@ export function PromptInputStackDemo() {
               <span className="min-w-0 truncate">docs-site</span>
               <ChevronDownIcon />
             </Button>
-            <PromptInputPill>
+            {/* A plain span is a read-only capsule. */}
+            <span>
               <MonitorIcon aria-hidden />
               <span className="@max-[26rem]/pills:sr-only">This machine</span>
               <StatusDot status="success" className="size-1.5" />
-            </PromptInputPill>
-            <span className="ms-auto flex shrink-0 ps-1.5">
-              <Context usedTokens={41_000} maxTokens={128_000}>
-                <ContextTrigger />
-                <ContextContent>
-                  <ContextContentHeader />
-                  <ContextContentBody />
-                </ContextContent>
-              </Context>
             </span>
+            {/* The context gauge closes the row at its far end. */}
+            <Context usedTokens={41_000} maxTokens={128_000}>
+              <ContextTrigger />
+              <ContextContent>
+                <ContextContentHeader />
+                <ContextContentBody />
+              </ContextContent>
+            </Context>
           </PromptInputPills>
           <PromptInput variant="raised" onSubmit={() => {}}>
             <PromptInputBody>

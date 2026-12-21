@@ -3570,21 +3570,27 @@
     @apply -mx-1 gap-1.5 p-1 scroll-px-1;
   }
 
-  /* A floating capsule: the card fill, Fluent shadow-2 (a pill's level), the 1px edge every
-     elevated surface keeps and the transparent border for forced colours. Muted ink, 32px, the
+  /* A floating capsule, any control or plain span (a read-only fact) in the row: the card fill,
+     Fluent shadow-2 (a pill's level), the 1px edge every elevated surface keeps and the
+     transparent border for forced colours. Muted ink, 32px, the
      conversation chips' 0 12px. One that opens something takes the muted fill while hovered or
      open (opaque, so the capsule stays solid on the page). */
-  .pk-prompt-input-pills :is(.pk-prompt-input-pill, .pk-button, .pk-toggle) {
+  .pk-prompt-input-pills > :is(span, .pk-button, .pk-toggle) {
     @apply h-8 min-h-8 shrink-0 gap-1.5 rounded-full border border-transparent bg-card bg-clip-border px-3 text-sm font-normal text-muted-foreground shadow-2 ring-1 ring-edge-soft [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:shrink-0;
   }
 
-  .pk-prompt-input-pills :is(.pk-button, .pk-toggle) {
+  .pk-prompt-input-pills > :is(.pk-button, .pk-toggle) {
     @apply hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground dark:hover:bg-muted;
   }
 
   /* A capsule holding a mark alone (the Files toggle, a gauge with its share hidden) is round. */
-  .pk-prompt-input-pills :is(.pk-button, .pk-toggle):not(:has(> :not(svg, .sr-only, [aria-hidden=true]))) {
+  .pk-prompt-input-pills > :is(.pk-button, .pk-toggle):not(:has(> :not(svg, .sr-only, [aria-hidden=true]))) {
     @apply w-8 px-0;
+  }
+
+  /* The context gauge closes the row, at its far end. */
+  .pk-prompt-input-pills > .pk-context-trigger {
+    @apply ms-auto;
   }
 
   /* The bar: one row, 11 units tall, the "+" and send in its corners 1.5 units in, the text on a
@@ -3616,14 +3622,26 @@
     @apply hidden opacity-0;
   }
 
-  /* Leaving, the extras fade on effects.fast while the row keeps its place (display waits for the
-     fade); coming back, the motion hook fades them in. */
+  /* Leaving, the extras fade on the pack's exit lane (effects.fast in the stock theme) while the
+     row keeps its place (display waits for the fade). Coming back after a change that moved
+     (`data-moved`, never on load), they fade in on the layout lane, half an exit late, once the
+     text has left their row. */
   .pk-prompt-input-extras {
     @apply gap-2;
     transition-property: opacity, display;
     transition-behavior: allow-discrete;
-    transition-duration: var(--duration-spring-effects-fast);
-    transition-timing-function: var(--ease-spring-effects-fast);
+    transition-duration: var(--motion-exit-duration, var(--duration-spring-effects-fast));
+    transition-timing-function: var(--motion-exit-ease, var(--ease-spring-effects-fast));
+  }
+
+  .pk-prompt-input[data-moved]:not([data-collapsed]) .pk-prompt-input-extras {
+    transition-delay: calc(var(--motion-exit-duration, var(--duration-spring-effects-fast)) / 2);
+    transition-duration: var(--motion-layout-duration, var(--duration-spring-effects-default));
+    transition-timing-function: var(--motion-layout-ease, var(--ease-spring-effects-default));
+
+    @starting-style {
+      opacity: 0;
+    }
   }
 
   .pk-prompt-input-microphone-meter {

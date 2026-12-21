@@ -78,7 +78,7 @@ PromptInput
 PromptInputStack
 ├── PromptInputPills
 │   ├── Button（每个选择器一个）
-│   ├── PromptInputPill（只读信息）
+│   ├── span（只读信息）
 │   └── Context
 └── PromptInput variant="raised"
     └── PromptInputFooter
@@ -205,8 +205,6 @@ PromptInputTray
 | `onFilesRejected` | `(files: File[]) => void` | - | 提供了但没有暂存的文件。 |
 | `globalDrop` | `boolean` | `false` | 接受拖到页面任意位置的文件。 |
 | `variant` | `"filled" \| "raised"` | `"filled"` | `filled` 是柔和的填充输入框，工具栏是带描边的胶囊。`raised` 是浮在页面或托盘上的卡片，工具栏是幽灵按钮。 |
-| `collapsed` | `boolean` | - | 收成一条低矮的横条。放在 `PromptInputStack` 里时取 stack 的值。 |
-| `animate` | `boolean` | `true` | 传 `false` 时，下一次 `collapsed` 的切换直接完成。 |
 
 ### PromptInputStack
 
@@ -219,11 +217,7 @@ PromptInputTray
 
 ### PromptInputPills
 
-一排浮动胶囊。其中的 `Button`、`Toggle`、`PromptInputPill` 或 `Context` 触发器都画成胶囊。输入框较窄时横向滚动。接受 `div` 的 props。
-
-### PromptInputPill
-
-没有菜单的胶囊，用来显示只读信息。接受 `span` 的 props。
+一排浮动胶囊。其中的 `Button`、`Toggle`、`Context` 触发器和普通 `span`（没有菜单的只读信息）都画成胶囊，`Context` 触发器排在这一行的末端。输入框较窄时横向滚动。接受 `div` 的 props。
 
 ### PromptInputExtras
 

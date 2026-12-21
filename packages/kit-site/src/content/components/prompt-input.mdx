@@ -76,7 +76,7 @@ For a conversation's composer, stack floating pills over the card:
 PromptInputStack
 ├── PromptInputPills
 │   ├── Button (one per picker)
-│   ├── PromptInputPill (a fact)
+│   ├── span (a fact)
 │   └── Context
 └── PromptInput variant="raised"
     └── PromptInputFooter
@@ -203,8 +203,6 @@ The form. Accepts every `<form>` prop except `onSubmit`, which takes the message
 | `onFilesRejected` | `(files: File[]) => void` | - | Files that were offered but not staged. |
 | `globalDrop` | `boolean` | `false` | Accept files dropped anywhere on the page. |
 | `variant` | `"filled" \| "raised"` | `"filled"` | `filled` is a soft filled field with outlined toolbar pills. `raised` is a card lifted off the page or a tray, with ghost toolbar controls. |
-| `collapsed` | `boolean` | - | Rest as one low bar. Inside a `PromptInputStack`, the stack's value. |
-| `animate` | `boolean` | `true` | `false` applies the next change of `collapsed` at once. |
 
 ### PromptInputStack
 
@@ -217,11 +215,7 @@ The floating composer: `PromptInputPills` over a `PromptInput variant="raised"`.
 
 ### PromptInputPills
 
-The row of floating capsules. Every `Button`, `Toggle`, `PromptInputPill` or `Context` trigger in it is a capsule. On a narrow composer it scrolls sideways. Takes the props of a `div`.
-
-### PromptInputPill
-
-A capsule with no menu behind it, for a fact. Takes the props of a `span`.
+The row of floating capsules. Every `Button`, `Toggle` or `Context` trigger in it is a capsule, and so is a plain `span` (a fact with no menu). The `Context` trigger closes the row at its far end. On a narrow composer it scrolls sideways. Takes the props of a `div`.
 
 ### PromptInputExtras
 

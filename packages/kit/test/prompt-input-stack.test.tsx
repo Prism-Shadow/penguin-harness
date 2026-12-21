@@ -9,7 +9,6 @@ import {
   PromptInputBody,
   PromptInputExtras,
   PromptInputFooter,
-  PromptInputPill,
   PromptInputPills,
   PromptInputStack,
   PromptInputSubmit,
@@ -44,7 +43,7 @@ function Composer({ collapsed }: { collapsed: boolean }) {
   return (
     <PromptInputStack collapsed={collapsed}>
       <PromptInputPills>
-        <PromptInputPill>docs-site</PromptInputPill>
+        <span>docs-site</span>
       </PromptInputPills>
       <PromptInput variant="raised" onSubmit={() => {}}>
         <PromptInputBody>
@@ -98,7 +97,7 @@ describe("the floating composer", () => {
   })
 
   it("keeps the recipe on the kit's elevation and spacing", () => {
-    expect(css).toMatch(/\.pk-prompt-input-pills :is\(\.pk-prompt-input-pill, \.pk-button, \.pk-toggle\) \{\n\s*@apply [^;]*\bbg-card\b[^;]*\bshadow-2\b[^;]*\bring-edge-soft\b/)
+    expect(css).toMatch(/\.pk-prompt-input-pills > :is\(span, \.pk-button, \.pk-toggle\) \{\n\s*@apply [^;]*\bbg-card\b[^;]*\bshadow-2\b[^;]*\bring-edge-soft\b/)
     expect(css).toMatch(/\.pk-prompt-input\[data-collapsed\] > \.pk-prompt-input-group \{\n\s*@apply grid! min-h-11 /)
     expect(css).toMatch(/\.pk-prompt-input\[data-collapsed\] \.pk-prompt-input-extras \{\n\s*@apply hidden opacity-0;/)
     // The corner is the bar's half height, capped by the pack's radius.

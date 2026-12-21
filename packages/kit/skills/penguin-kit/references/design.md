@@ -116,6 +116,8 @@ Rules:
 | Badge, a person's avatar, switch, slider thumb | full (pill) |
 | Agent avatar, app icon tile (`EntityIcon`), provider logo tile | a rounded square (22% of the tile for an app icon), never a disc: the shape tells an Agent or an app from a person |
 | Chips and actions inside a conversation: suggestion, approval, replay, a question's Skip and Continue; the composer toolbar's controls | full (pill), 14px/500, padded 0 12px |
+| The floating composer's card and its resting bar (`PromptInputStack`) | half the bar's height (5.5 units, 22px), capped at `radius` × 2.2: the bar is a stadium, the card that grows out of it keeps the same corners, concentric with the 32px toolbar pills 1.5 units in. A square pack squares both |
+| The floating composer's pills | full (pill), 32px, 14px/400 muted, padded 0 12px; one holding a mark alone is a circle |
 
 A group of joined controls (ButtonGroup, a spacing-0 ToggleGroup) takes one radius at both ends, the radius of its controls.
 
@@ -148,7 +150,8 @@ Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm`
 | Flat card (stats, Changes, settings groups) | `card` | none | `ring-1 ring-foreground/10` |
 | Interactive or prominent card (Agent cards, quick starts, the pick-up row; an EntityCard with a stretched title, an `interactive` Item) | `card` | `shadow-4`, `shadow-8` on hover, back to 4 when pressed | the ring |
 | Composer tray | `surface` | none | `ring-1 ring-edge-soft` |
-| Composer card on the tray | `card` | `shadow-4` | the ring |
+| Composer card on the tray, and the floating composer's card (`PromptInputStack`), open or resting as a bar | `card` | `shadow-4` | the ring |
+| The floating composer's pills: where the message goes, the context gauge | `card` | `shadow-2` (a pill's level, one under the card) | `ring-edge-soft` + transparent border; hover and open take the opaque `muted` fill |
 | Segmented thumb, tabs' active pill, switch thumb | `background` / `card` | `shadow-2` | none |
 | Tooltip, toast | `popover` | `shadow-8` | ring + `border border-transparent` |
 | Popover, menu, select and combobox list, hover card, chart tooltip, a dragged item | `popover`; in dark `--flyout`, one step above the card and the dialog | `shadow-16` | ring + transparent border |
@@ -333,6 +336,7 @@ CSS runs on the compositor and costs no JavaScript. Base UI already gives every 
 | Sidebar, Dock | Open and close | Width (dock: height) on `spatial.default`; the dock closes on `spatial.fast`; dragging the edge does not animate |
 | Tree | A branch's children grow in as they fade in, and fold and fade out before they unmount | `usePresence` with height: height on `spatial.default`, opacity on `effects.default`; closing on the `fast` pair; the chevron turns with them |
 | Command palette, model selector dialog | Open and close | Opacity only, on `effects.fast` both ways, the scrim with it; no scale, no travel |
+| Floating composer (`PromptInputStack collapsed`) | The bar opens into the card and rests again | The card's height, from where it is drawn, on the theme pack's layout lane (`--motion-layout-*`; `spatial.default` in the stock theme), resting on its exit lane (`--motion-exit-*`; `spatial.fast`), its bottom edge and corners still; the text body laid out at its destination and carried there by `translate` (FLIP), so it never rewraps; the pills' row opens and folds on its height with its fade, on the same lanes (`usePresence` with `fold`); the toolbar's extras fade back on the layout lane half an exit late (only after a change that moved, never on load) and leave on the exit lane. A state restored on load (`animate={false}`) and reduced motion change at once |
 
 ### Rules
 

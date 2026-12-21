@@ -3735,7 +3735,8 @@ export function ChatInput({
         {(hasPills || gaugeNode) && (
           <PromptInputPills className="@container/tray">
             {pills}
-            {gaugeNode && <span className="ms-auto flex shrink-0 ps-1.5">{gaugeNode}</span>}
+            {/* The gauge closes the row at its far end (the pills row places it). */}
+            {gaugeNode}
           </PromptInputPills>
         )}
         <div data-slot="composer" {...(covered ? { "data-covered": "" } : {})} className="grid">

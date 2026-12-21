@@ -123,6 +123,13 @@ function timingOf(el: Element, name: string): KeyframeAnimationOptions {
   }
 }
 
+// A layout change's timing: the theme pack's lane when it sets one (`--motion-layout-*` opening,
+// `--motion-exit-*` closing, theme-pack.css), else the kit spring named.
+function laneTiming(el: Element, lane: "layout" | "exit", spring: string): KeyframeAnimationOptions {
+  const d = readToken(el, `--motion-${lane}-duration`)
+  return d ? { duration: toMs(d), easing: readToken(el, `--motion-${lane}-ease`) || "ease-out" } : timingOf(el, spring)
+}
+
 function prefersReducedMotion(el: Element) {
   const reducedQuery = getReducedMotionQuery()
   if (reducedQuery && el.ownerDocument === document) return reducedQuery.matches
@@ -132,9 +139,9 @@ function prefersReducedMotion(el: Element) {
 // Fades the element in from transparent on a kit spring (`effects-default` unless named).
 // Uses an implicit final keyframe (WAAPI neutral keyframe) so the browser resolves the element's
 // underlying opacity during its normal style pass without forcing synchronous getComputedStyle().
-function fadeIn(el: HTMLElement, spring = "effects-default") {
+function fadeIn(el: HTMLElement, spring = "effects-default", lane?: boolean) {
   const reduce = prefersReducedMotion(el)
-  const timing = timingOf(el, reduce ? "effects-fast" : spring)
+  const timing = lane && !reduce ? laneTiming(el, "layout", spring) : timingOf(el, reduce ? "effects-fast" : spring)
   if (!timing.duration) return undefined
   return el.animate([{ opacity: 0, offset: 0 }], timing)
 }
@@ -235,16 +242,18 @@ function useHeightTween(el: HTMLElement | null) {
 }
 
 // Fades the element out on effects.fast and holds it there until it is removed.
-function fadeOut(el: HTMLElement) {
-  const timing = timingOf(el, "effects-fast")
+function fadeOut(el: HTMLElement, lane?: boolean) {
+  const timing = lane ? laneTiming(el, "exit", "effects-fast") : timingOf(el, "effects-fast")
   if (!timing.duration) return undefined
   return el.animate([{ opacity: 0, offset: 1 }], { ...timing, fill: "forwards" })
 }
 
 // Grows (or, with `out`, shrinks) the element's height between 0 and its own, with its fade.
-function heightTween(el: HTMLElement, out: boolean) {
+function heightTween(el: HTMLElement, out: boolean, lane?: boolean) {
   if (prefersReducedMotion(el)) return undefined
-  const timing = timingOf(el, out ? "spatial-fast" : "spatial-default")
+  const timing = lane
+    ? laneTiming(el, out ? "exit" : "layout", out ? "spatial-fast" : "spatial-default")
+    : timingOf(el, out ? "spatial-fast" : "spatial-default")
   if (!timing.duration) return undefined
   const h = `${el.getBoundingClientRect().height}px`
   const restore = holdClip(el)
@@ -264,10 +273,10 @@ function heightTween(el: HTMLElement, out: boolean) {
 function usePresence(
   ref: React.RefObject<HTMLElement | null>,
   open: boolean,
-  o: Opts & { instantWhenReduced?: boolean; instant?: boolean } = {}
+  o: Opts & { fold?: boolean; instant?: boolean } = {}
 ) {
   // The first render never animates: nothing animates on load.
-  const { height = false, instantWhenReduced = false, instant = false } = o
+  const { height = false, fold = false, instant = false } = o
   const instantRef = React.useRef(instant)
   instantRef.current = instant
   const [mounted, setMounted] = React.useState(open)
@@ -283,14 +292,14 @@ function usePresence(
     leaving.current = false
     for (const a of running.current) a.cancel()
     running.current = []
-    // `instantWhenReduced`: under reduced motion the element comes and goes at once, without the
-    // fade the default keeps (a part that folds with a layout change, which reduced motion jumps).
+    // `fold`: a part that folds with a layout change. It takes the pack's layout and exit lanes,
+    // and under reduced motion comes and goes at once, without the fade the default keeps.
     // `instant`: this change is a state restored, not an event, and is not animated at all.
     if (
       !el ||
       typeof el.animate !== "function" ||
       instantRef.current ||
-      (instantWhenReduced && prefersReducedMotion(el))
+      (fold && prefersReducedMotion(el))
     ) {
       if (!open && mounted) setMounted(false)
       return
@@ -298,12 +307,12 @@ function usePresence(
     if (open) {
       // Back on mid-exit: the exit is cancelled and the element is simply there again.
       if (isFirst || wasLeaving) return
-      const anims = [fadeIn(el), height ? heightTween(el, false) : undefined].filter(Boolean) as Animation[]
+      const anims = [fadeIn(el, undefined, fold), height ? heightTween(el, false, fold) : undefined].filter(Boolean) as Animation[]
       running.current = anims
       return
     }
     if (!mounted) return
-    const anims = [fadeOut(el), height ? heightTween(el, true) : undefined].filter(Boolean) as Animation[]
+    const anims = [fadeOut(el, fold), height ? heightTween(el, true, fold) : undefined].filter(Boolean) as Animation[]
     running.current = anims
     leaving.current = true
     if (!anims.length) {
@@ -321,7 +330,7 @@ function usePresence(
     return () => {
       cancelled = true
     }
-  }, [open, mounted, height, instantWhenReduced])
+  }, [open, mounted, height, fold])
   return mounted
 }
 
@@ -367,4 +376,4 @@ function useOpenAfterMount(open: boolean | undefined) {
   return ready || !open ? open : false
 }
 
-export { holdClip, prefersReducedMotion, useHeightTween, useOpenAfterMount, useSwapAnimation, usePresence, useLeavePlace, timingOf, fadeIn, fadeOut, panelFadeThrough }
+export { holdClip, laneTiming, useHeightTween, useOpenAfterMount, useSwapAnimation, usePresence, useLeavePlace, timingOf, fadeIn, fadeOut, panelFadeThrough }
