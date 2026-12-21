@@ -2646,11 +2646,6 @@
  "Expense log": "报销登记",
  "Release calendar": "发布日历",
  "Citation check": "引用核对",
- "App Center": "应用中心",
- "Dialog rows": "对话框的行",
- "Sidebar, pickers": "侧边栏、选择列表",
- "The seven hues · iconHue": "七种色调 · iconHue",
- "One icon at every size": "同一个图标的各种尺寸",
  "Tab pill, thumb": "标签页胶囊、滑块",
  "Interactive card": "可操作的卡片",
  "Tooltip, toast": "工具提示、Toast",
@@ -2690,5 +2685,14 @@
  "Muted until 9:00": "9:00 前静音",
  "Approval requests": "审批请求",
  "Finished chats": "已完成的对话",
- "About": "关于"
+ "About": "关于",
+ "Our plugin": "我们的插件",
+ "A mark": "标记",
+ "No icon": "无图标",
+ "Apps we ship · crafted drawings": "自带应用 · 精心绘制",
+ "A declared icon on each hue · iconHue": "各色调上的声明图标 · iconHue",
+ "Cost Center": "成本中心",
+ "AI Slides": "AI PPT",
+ "Apps": "应用",
+ "{0}, update available": "{0}，有可用更新"
 }

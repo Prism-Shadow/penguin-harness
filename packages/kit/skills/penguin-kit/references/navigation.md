@@ -750,3 +750,49 @@ export function FallbackOrder() {
 `value` is the item ids in order. Render the items from it, and set it again from `onValueChange`. Name the list with `aria-label`.
 
 Screen readers name the handle from `SortableItemLabel`, such as “Drag to reorder: Claude Opus 5.5”, and announce each move.
+
+## Destination Grid
+
+Large cards for the places a person goes to, an app library’s grid.
+
+- Exports: `DestinationGrid`, `DestinationItem`, `DestinationCard`, `DestinationCardTitle`, `DestinationCardIcon`, `DestinationCardBadge`
+- Full page, every example's source inline: `/docs/components/destination-grid.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  AppIcon,
+  DestinationCard,
+  DestinationCardIcon,
+  DestinationCardTitle,
+  DestinationGrid,
+  DestinationItem,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<DestinationGrid aria-label="Apps">
+  <DestinationItem>
+    <DestinationCard render={<a href="/models" />}>
+      <DestinationCardTitle>Models</DestinationCardTitle>
+      <DestinationCardIcon>
+        <AppIcon app="models" size={40} />
+      </DestinationCardIcon>
+    </DestinationCard>
+  </DestinationItem>
+</DestinationGrid>
+```
+
+### Composition
+
+```text
+DestinationGrid
+└── DestinationItem
+    └── DestinationCard
+        ├── DestinationCardTitle
+        ├── DestinationCardIcon
+        └── DestinationCardBadge
+```
+
+Use it where every item is a place to open, named in a few words. A list with descriptions, figures or actions on each row is an [Item](data-display.md#item) list or an [Entity Card](data-display.md#entity-card) grid instead.
