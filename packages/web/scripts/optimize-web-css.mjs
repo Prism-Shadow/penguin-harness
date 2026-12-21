@@ -802,6 +802,86 @@ function stripStylePenguinPrefix(sel) {
 }
 
 /**
+ * Baseline Chromium/Electron pseudo-class and pseudo-element allow-lists for Pass B selector-list
+ * merging. Blink invalidates an entire comma-separated selector list if any branch contains an
+ * unsupported pseudo (or nested `:has()` inside `:has()`), so Pass B only merges selectors whose
+ * pseudos are universally supported across target Electron/Chromium builds.
+ */
+const SAFE_MERGE_PSEUDO_CLASSES = new Set([
+  "hover",
+  "active",
+  "focus",
+  "focus-visible",
+  "focus-within",
+  "visited",
+  "link",
+  "any-link",
+  "target",
+  "enabled",
+  "disabled",
+  "read-only",
+  "read-write",
+  "placeholder-shown",
+  "autofill",
+  "default",
+  "checked",
+  "indeterminate",
+  "blank",
+  "valid",
+  "invalid",
+  "in-range",
+  "out-of-range",
+  "required",
+  "optional",
+  "user-valid",
+  "user-invalid",
+  "root",
+  "empty",
+  "nth-child",
+  "nth-last-child",
+  "first-child",
+  "last-child",
+  "only-child",
+  "nth-of-type",
+  "nth-last-of-type",
+  "first-of-type",
+  "last-of-type",
+  "only-of-type",
+  "is",
+  "where",
+  "not",
+  "has",
+  "dir",
+  "lang",
+  "scope",
+  "defined",
+  "modal",
+  "fullscreen",
+  "popover-open",
+  "open",
+  // Legacy single-colon pseudo-elements
+  "before",
+  "after",
+  "first-line",
+  "first-letter",
+]);
+
+const SAFE_MERGE_PSEUDO_ELEMENTS = new Set([
+  "before",
+  "after",
+  "first-line",
+  "first-letter",
+  "placeholder",
+  "selection",
+  "backdrop",
+  "marker",
+  "file-selector-button",
+  "cue",
+  "part",
+  "slotted",
+]);
+
+/**
  * True if `sel` contains an unescaped vendor-prefixed pseudo-class or pseudo-element
  * (`::-moz-*`, `::-webkit-*`, `:-moz-*`, `:-webkit-*`, `::-ms-*`, `:-ms-*`, `::-o-*`, `:-o-*`).
  * Blink invalidates an entire comma-separated selector list when any branch has an unknown
@@ -842,6 +922,74 @@ export function hasVendorPseudo(sel) {
     }
   }
   return false;
+}
+
+/**
+ * True iff every pseudo-class / pseudo-element in `sel` is on the baseline Chromium/Electron
+ * allow-list (no vendor prefixes, no newer experimental pseudos like `:heading` or
+ * `::scroll-button()`, and no nested `:has()` inside `:has()`), so merging `sel` into a
+ * comma-separated selector list cannot invalidate sibling branches.
+ */
+export function isMergeSafeSelector(sel) {
+  if (hasVendorPseudo(sel)) return false;
+  let bracket = 0;
+  let quote = "";
+  let hasDepth = 0;
+  const parenIsHas = [];
+  for (let i = 0; i < sel.length; i++) {
+    const ch = sel[i];
+    if (quote) {
+      if (ch === "\\" && i + 1 < sel.length) i++;
+      else if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "\\" && i + 1 < sel.length) {
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "[") {
+      bracket++;
+      continue;
+    }
+    if (ch === "]") {
+      if (bracket > 0) bracket--;
+      continue;
+    }
+    if (bracket > 0) continue;
+    if (ch === "(") {
+      parenIsHas.push(false);
+      continue;
+    }
+    if (ch === ")") {
+      if (parenIsHas.pop()) hasDepth--;
+      continue;
+    }
+    if (ch === ":") {
+      const doubleColon = sel[i + 1] === ":";
+      const start = i + (doubleColon ? 2 : 1);
+      const { raw, end } = readCssIdent(sel, start);
+      const name = raw.toLowerCase();
+      if (!name) return false;
+      if (doubleColon) {
+        if (!SAFE_MERGE_PSEUDO_ELEMENTS.has(name)) return false;
+      } else {
+        if (!SAFE_MERGE_PSEUDO_CLASSES.has(name)) return false;
+        if (name === "has" && sel[end] === "(") {
+          if (hasDepth > 0) return false;
+          hasDepth++;
+          parenIsHas.push(true);
+          i = end;
+          continue;
+        }
+      }
+      i = end - 1;
+    }
+  }
+  return true;
 }
 
 /**
@@ -1491,8 +1639,8 @@ function optimizeBlockNodes(nodes, stats) {
           }
           if (
             prev.body === n.body &&
-            !hasVendorPseudo(prev.selector) &&
-            !hasVendorPseudo(n.selector)
+            isMergeSafeSelector(prev.selector) &&
+            isMergeSafeSelector(n.selector)
           ) {
             const branches = new Set([
               ...splitTopLevel(prev.selector, ","),
@@ -1514,11 +1662,76 @@ function optimizeBlockNodes(nodes, stats) {
 }
 
 /**
- * Parse a CSS block into AST nodes, applying unwrapping, `.style-penguin` stripping,
- * Blink `:is()` flattening, universal debucketing, dead-rule pruning, and cascade-safe merging.
+ * True when a pruned selector branch is owned by `@prismshadow/penguin-kit` and should be emitted
+ * into the lazy `kit-extra.css` companion sheet rather than discarded:
+ *  - Every pruned rule in `@layer components.recipes` (`.pk-*`, their `[data-slot=...]` /
+ *    `[data-entering]` / `[data-exiting]` branches).
+ *  - Pruned kit rules outside `@layer utilities` and `@layer ui-*` (e.g. unlayered
+ *    `@media(prefers-reduced-motion:reduce)` rules targeting `.pk-*` or kit `[data-slot=...]`).
+ * Pruned Tailwind utilities (`@layer utilities`) stay pruned.
  */
-function processCssBlock(src, start, end, layer, used, stats) {
-  const nodes = [];
+function isKitOwnedDeadSelector(sel, layer, used) {
+  if (layer === "utilities" || layer.startsWith("ui-")) return false;
+  if (layer === "components.recipes") return true;
+  // Outside components.recipes (e.g. unlayered @media reduced-motion from kit/tokens.css),
+  // confirm the branch is dead because of a `.pk-*` class or a kit `[data-slot=...]` (not `.ui-*`).
+  const topClasses = extractTopLevelClassTokens(sel);
+  for (const cls of topClasses) {
+    if (cls.startsWith("pk-") && !used.isPkUsed(cls)) return true;
+  }
+  const topSlots = extractTopLevelSlotNames(sel);
+  for (const slot of topSlots) {
+    if (!used.isSlotUsed(slot)) return true;
+  }
+  let paren = 0;
+  let bracket = 0;
+  let quote = "";
+  for (let i = 0; i < sel.length; i++) {
+    const ch = sel[i];
+    if (quote) {
+      if (ch === "\\" && i + 1 < sel.length) i++;
+      else if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "\\" && i + 1 < sel.length) { i++; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (paren === 0 && bracket === 0 && ch === ":") {
+      const { raw: fnName, end } = readCssIdent(sel, i + 1);
+      const lower = fnName.toLowerCase();
+      if ((lower === "is" || lower === "where" || lower === "has") && sel[end] === "(") {
+        const close = findMatchingDelim(sel, end, "(", ")");
+        if (close > end) {
+          const inner = sel.slice(end + 1, close).trim();
+          const branches = splitTopLevel(inner, ",");
+          if (branches.length > 0 && branches.every((b) => isKitOwnedDeadSelector(b, "", used))) {
+            return true;
+          }
+          i = close;
+          continue;
+        }
+      }
+      if (lower === "not" && sel[end] === "(") {
+        const close = findMatchingDelim(sel, end, "(", ")");
+        if (close > end) { i = close; continue; }
+      }
+    }
+    if (ch === "(") paren++;
+    else if (ch === ")") paren--;
+    else if (ch === "[") bracket++;
+    else if (ch === "]") bracket--;
+  }
+  return false;
+}
+
+/**
+ * Parse a CSS block into parallel main and kit-extra AST node lists, applying unwrapping,
+ * `.style-penguin` stripping, Blink `:is()` flattening, universal debucketing, dead-rule pruning
+ * (routing pruned kit-owned rules into `kitExtraNodes` in identical `@layer` names and relative
+ * order), and cascade-safe merging.
+ */
+function processCssBlock(src, start, end, layer, used, stats, emitKitExtra, nextOrder) {
+  const mainNodes = [];
+  const kitExtraNodes = [];
   let i = start;
   while (i < end) {
     while (i < end && /\s/.test(src[i])) i++;
@@ -1556,12 +1769,12 @@ function processCssBlock(src, start, end, layer, used, stats) {
     }
 
     if (i >= end) {
-      nodes.push({ kind: "raw", text: src.slice(preludeStart, end) });
+      mainNodes.push({ kind: "raw", order: nextOrder(), text: src.slice(preludeStart, end) });
       break;
     }
     const delim = src[i];
     if (delim === ";" || delim === "}") {
-      nodes.push({ kind: "raw", text: src.slice(preludeStart, i + 1) });
+      mainNodes.push({ kind: "raw", order: nextOrder(), text: src.slice(preludeStart, i + 1) });
       i++;
       continue;
     }
@@ -1595,24 +1808,42 @@ function processCssBlock(src, start, end, layer, used, stats) {
       const atMatch = prelude.match(/^@([A-Za-z0-9_-]+)/);
       const atName = atMatch ? atMatch[1].toLowerCase() : "";
       if (SKIP_BLOCK_ATRULES.has(atName)) {
-        nodes.push({ kind: "raw", text: `${prelude}{${src.slice(bodyStart, bodyEnd)}}` });
+        const text = `${prelude}{${src.slice(bodyStart, bodyEnd)}}`;
+        const order = nextOrder();
+        if (atName === "keyframes" || atName === "-webkit-keyframes" || atName === "-moz-keyframes") {
+          const kfMatch = prelude.match(/^@(?:-(?:webkit|moz)-)?keyframes\s+([^\s{]+)/i);
+          const name = kfMatch ? kfMatch[1].replace(/^["']|["']$/g, "") : "";
+          mainNodes.push({ kind: "keyframes", name, order, text });
+        } else if (atName === "property") {
+          const propMatch = prelude.match(/^@property\s+(--[A-Za-z0-9_-]+)/i);
+          const name = propMatch ? propMatch[1] : "";
+          mainNodes.push({ kind: "property", name, order, text });
+        } else {
+          mainNodes.push({ kind: "raw", order, text });
+        }
       } else if (atName === "supports" && isColorMixSupports(prelude)) {
         stats.unwrappedSupports++;
-        const inner = processCssBlock(src, bodyStart, bodyEnd, layer, used, stats);
-        for (const n of inner) nodes.push(n);
+        const inner = processCssBlock(src, bodyStart, bodyEnd, layer, used, stats, emitKitExtra, nextOrder);
+        for (const n of inner.mainNodes) mainNodes.push(n);
+        for (const n of inner.kitExtraNodes) kitExtraNodes.push(n);
       } else {
+        const order = nextOrder();
         const nextLayer = atName === "layer" ? prelude.slice("@layer".length).trim() : layer;
-        const inner = processCssBlock(src, bodyStart, bodyEnd, nextLayer, used, stats);
-        const optMain = optimizeBlockNodes(inner, stats);
-        if (optMain.length > 0) {
-          nodes.push({ kind: "at", atName, prelude, children: optMain });
+        const inner = processCssBlock(src, bodyStart, bodyEnd, nextLayer, used, stats, emitKitExtra, nextOrder);
+        if (inner.mainNodes.length > 0) {
+          mainNodes.push({ kind: "at", atName, prelude, order, children: inner.mainNodes });
         } else {
           stats.droppedEmptyBlocks++;
         }
+        if (inner.kitExtraNodes.length > 0) {
+          kitExtraNodes.push({ kind: "at", atName, prelude, order, children: inner.kitExtraNodes });
+        }
       }
     } else {
+      const order = nextOrder();
       const branches = splitTopLevel(prelude, ",");
       const liveMain = [];
+      const deadKit = [];
       for (const rawBranch of branches) {
         // Capture defining utility class BEFORE flattening `:is(...)` rewrites!
         const preFlatUtil = layer === "utilities" ? extractUtilityClass(rawBranch) : null;
@@ -1627,6 +1858,9 @@ function processCssBlock(src, start, end, layer, used, stats) {
           for (const branch of debucketed) {
             if (isSelectorDead(branch, layer, used, preFlatUtil)) {
               stats.prunedSelectors++;
+              if (emitKitExtra && isKitOwnedDeadSelector(branch, layer, used)) {
+                deadKit.push(branch);
+              }
               continue;
             }
             liveMain.push(branch);
@@ -1635,18 +1869,132 @@ function processCssBlock(src, start, end, layer, used, stats) {
       }
       if (liveMain.length === 0) {
         stats.prunedRules++;
+      }
+      if (liveMain.length === 0 && deadKit.length === 0) {
         continue;
       }
       const rawBody = src.slice(bodyStart, bodyEnd);
       const cleanBody = unwrapNestedColorMix(rawBody).trim();
       if (!cleanBody) {
-        stats.prunedRules++;
+        if (liveMain.length > 0) stats.prunedRules++;
         continue;
       }
-      nodes.push({ kind: "rule", selector: [...new Set(liveMain)].join(","), body: cleanBody });
+      if (liveMain.length > 0) {
+        mainNodes.push({ kind: "rule", order, selector: [...new Set(liveMain)].join(","), body: cleanBody });
+      }
+      if (deadKit.length > 0) {
+        stats.kitExtraRules++;
+        kitExtraNodes.push({ kind: "rule", order, selector: [...new Set(deadKit)].join(","), body: cleanBody });
+      }
     }
   }
-  return nodes;
+  return { mainNodes, kitExtraNodes };
+}
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function isIdentReferenced(cssText, ident) {
+  if (!ident || !cssText) return false;
+  const re = new RegExp(`(?<![A-Za-z0-9_-])${escapeRegExp(ident)}(?![A-Za-z0-9_-])`);
+  return re.test(cssText);
+}
+
+function isIdentInBundles(ident, jsChunks, htmlTexts) {
+  if (!ident) return false;
+  const re = new RegExp(`(?<![A-Za-z0-9_-])${escapeRegExp(ident)}(?![A-Za-z0-9_-])`);
+  for (const chunk of jsChunks) {
+    if (chunk && chunk.includes(ident) && re.test(chunk)) return true;
+  }
+  for (const html of htmlTexts) {
+    if (html && html.includes(ident) && re.test(html)) return true;
+  }
+  return false;
+}
+
+function serializeNodesFiltered(nodes, skipKinds) {
+  let out = "";
+  for (const n of nodes) {
+    if (skipKinds && skipKinds.has(n.kind)) continue;
+    if (n.kind === "rule") {
+      out += `${n.selector}{${n.body}}`;
+    } else if (n.kind === "at" && Array.isArray(n.children)) {
+      const inner = serializeNodesFiltered(n.children, skipKinds);
+      if (inner.length > 0) out += `${n.prelude}{${inner}}`;
+    } else {
+      out += n.text;
+    }
+  }
+  return out;
+}
+
+/** Insert `node` into `list` sorted by original source `order` to preserve relative order. */
+function insertOrdered(list, node) {
+  let idx = list.length;
+  while (idx > 0 && (list[idx - 1].order ?? 0) > (node.order ?? 0)) idx--;
+  list.splice(idx, 0, node);
+}
+
+/**
+ * Move `@keyframes` / `@property` nodes of `targetKind` from `mainList` into `extraList` (at
+ * matching enclosing `@layer`/`@media` nesting and original relative order) whenever the name is
+ * referenced ONLY by `kitExtra` and NOT by `main` or any JS/HTML bundle.
+ */
+function relocateAtRuleKind(mainList, extraList, targetKind, mainRefText, extraRefText, jsChunks, htmlTexts, onMoved) {
+  const kept = [];
+  for (const node of mainList) {
+    if (node.kind === targetKind && node.name) {
+      if (
+        isIdentReferenced(extraRefText, node.name) &&
+        !isIdentReferenced(mainRefText, node.name) &&
+        !isIdentInBundles(node.name, jsChunks, htmlTexts)
+      ) {
+        insertOrdered(extraList, node);
+        onMoved();
+        continue;
+      }
+      kept.push(node);
+    } else if (node.kind === "at" && Array.isArray(node.children)) {
+      let extraBlock = extraList.find(
+        (e) => e.kind === "at" && e.prelude === node.prelude && e.order === node.order,
+      );
+      const childExtra = extraBlock ? extraBlock.children : [];
+      node.children = relocateAtRuleKind(
+        node.children,
+        childExtra,
+        targetKind,
+        mainRefText,
+        extraRefText,
+        jsChunks,
+        htmlTexts,
+        onMoved,
+      );
+      if (!extraBlock && childExtra.length > 0) {
+        insertOrdered(extraList, {
+          kind: "at",
+          atName: node.atName,
+          prelude: node.prelude,
+          order: node.order,
+          children: childExtra,
+        });
+      }
+      if (node.children.length > 0) kept.push(node);
+    } else {
+      kept.push(node);
+    }
+  }
+  return kept;
+}
+
+function optimizeTree(nodes, stats) {
+  for (const n of nodes) {
+    if (n.kind === "at" && Array.isArray(n.children)) {
+      n.children = optimizeTree(n.children, stats);
+      n.fams = null;
+    }
+  }
+  return optimizeBlockNodes(nodes, stats);
 }
 
 function declPropMap(body) {
@@ -1714,8 +2062,14 @@ function serializeNodes(nodes) {
 }
 
 export function optimizeWebCss(css, bundleText = "", options = {}) {
+  const emitKitExtra = options.emitKitExtra ?? true;
   const stats = {
     originalBytes: css.length,
+    finalBytes: 0,
+    kitExtraBytes: 0,
+    kitExtraRules: 0,
+    kitExtraKeyframes: 0,
+    kitExtraProperties: 0,
     rewrittenBlinkRules: 0,
     unwrappedSupports: 0,
     strippedStylePenguin: 0,
@@ -1740,12 +2094,418 @@ export function optimizeWebCss(css, bundleText = "", options = {}) {
   const used = buildUsedIndex({ jsChunks, htmlTexts });
 
   // Pass 2: unwrap @supports color-mix, strip leading `.style-penguin`, flatten `:is()`
-  // ancestors, debucket universal rules, prune dead rules, and perform cascade-safe
-  // `@media`/`@container` coalescing and rule/body merging in original order.
-  const processed = processCssBlock(debucketed, 0, debucketed.length, "", used, stats);
-  const optMain = optimizeBlockNodes(processed, stats);
+  // ancestors, debucket universal rules, prune dead rules (routing pruned kit-owned rules
+  // to `kitExtraNodes` in original `@layer` names and relative order).
+  let orderSeq = 0;
+  const nextOrder = () => ++orderSeq;
+  let { mainNodes, kitExtraNodes } = processCssBlock(
+    debucketed,
+    0,
+    debucketed.length,
+    "",
+    used,
+    stats,
+    emitKitExtra,
+    nextOrder,
+  );
+
+  // Pass 3: move kit-owned `@keyframes` and `@property` declarations that are referenced ONLY
+  // by `kitExtraNodes` (never by `mainNodes` or JS/HTML bundles) into `kitExtraNodes`.
+  if (emitKitExtra && kitExtraNodes.length > 0) {
+    const mainRulesOnly = serializeNodesFiltered(mainNodes, new Set(["keyframes", "property"]));
+    const extraRulesOnly = serializeNodes(kitExtraNodes);
+    mainNodes = relocateAtRuleKind(
+      mainNodes,
+      kitExtraNodes,
+      "keyframes",
+      mainRulesOnly,
+      extraRulesOnly,
+      jsChunks,
+      htmlTexts,
+      () => { stats.kitExtraKeyframes++; },
+    );
+    const mainWithoutProps = serializeNodesFiltered(mainNodes, new Set(["property"]));
+    const extraWithKf = serializeNodes(kitExtraNodes);
+    mainNodes = relocateAtRuleKind(
+      mainNodes,
+      kitExtraNodes,
+      "property",
+      mainWithoutProps,
+      extraWithKf,
+      jsChunks,
+      htmlTexts,
+      () => { stats.kitExtraProperties++; },
+    );
+  }
+
+  // Pass 4: cascade-safe `@media`/`@container` coalescing and rule/body merging on both sheets.
+  const optMain = optimizeTree(mainNodes, stats);
+  const extraOptStats = { coalescedAtBlocks: 0, mergedRules: 0, mergedBodies: 0 };
+  const optExtra = kitExtraNodes.length > 0 ? optimizeTree(kitExtraNodes, extraOptStats) : [];
 
   const code = serializeNodes(optMain);
+  const kitExtraCss = serializeNodes(optExtra);
   stats.finalBytes = code.length;
-  return { code, stats };
+  stats.kitExtraBytes = kitExtraCss.length;
+  return { code, kitExtraCss, stats };
+}
+
+/** Extract the rightmost compound selector (subject element) of a single complex selector. */
+function subjectCompound(sel) {
+  const s = sel.trim();
+  let paren = 0;
+  let bracket = 0;
+  let quote = "";
+  let lastCombEnd = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quote) {
+      if (ch === "\\" && i + 1 < s.length) i++;
+      else if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "\\" && i + 1 < s.length) { i++; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === "(") paren++;
+    else if (ch === ")") paren--;
+    else if (ch === "[") bracket++;
+    else if (ch === "]") bracket--;
+    else if (paren === 0 && bracket === 0 && (/\s/.test(ch) || ch === ">" || ch === "+" || ch === "~")) {
+      lastCombEnd = i + 1;
+    }
+  }
+  return s.slice(lastCombEnd).trim();
+}
+
+const GLOBAL_MODIFIER_CLASSES = new Set(["style-penguin", "dark", "light"]);
+
+/**
+ * Extract the positive required class and attribute token set of a single selector branch
+ * (outside `:not(...)`), excluding global root modifiers (`.style-penguin`, `.dark`, `.light`).
+ */
+function extractPositiveTokenSet(sel) {
+  const tokens = new Set();
+  const collect = (s) => {
+    let paren = 0;
+    let bracket = 0;
+    let quote = "";
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (quote) {
+        if (ch === "\\" && i + 1 < s.length) i++;
+        else if (ch === quote) quote = "";
+        continue;
+      }
+      if (ch === "\\" && i + 1 < s.length) { i++; continue; }
+      if (ch === '"' || ch === "'") { quote = ch; continue; }
+      if (paren === 0 && bracket === 0) {
+        if (ch === ".") {
+          const { raw, end } = readCssIdent(s, i + 1);
+          if (raw) {
+            const name = unescapeCssIdent(raw);
+            if (!GLOBAL_MODIFIER_CLASSES.has(name)) tokens.add(`.${name}`);
+          }
+          i = end - 1;
+          continue;
+        }
+        if (ch === "[") {
+          const end = findMatchingDelim(s, i, "[", "]");
+          if (end > i) {
+            // Normalize optional quotes around attribute values: `[data-slot="foo"]` -> `[data-slot=foo]`
+            const attr = s
+              .slice(i, end + 1)
+              .replace(/=\s*["']([^"'\s]+)["'](\s*])/g, "=$1$2")
+              .replace(/\s+/g, " ");
+            tokens.add(attr);
+            i = end;
+            continue;
+          }
+        }
+        if (ch === ":") {
+          const { raw: fnName, end } = readCssIdent(s, i + 1);
+          const lower = fnName.toLowerCase();
+          if (s[end] === "(") {
+            const close = findMatchingDelim(s, end, "(", ")");
+            if (close > end) {
+              if (lower === "is" || lower === "where" || lower === "has") {
+                const branches = splitTopLevel(s.slice(end + 1, close), ",");
+                if (branches.length === 1) {
+                  collect(branches[0]);
+                } else if (branches.length > 1) {
+                  // Intersection of tokens common to every OR branch (always required), plus
+                  // an OR-group signature token so distinct OR-groups stay distinguishable.
+                  const perBranch = branches.map((b) => extractPositiveTokenSet(b));
+                  for (const tok of perBranch[0]) {
+                    if (perBranch.every((set) => set.has(tok))) tokens.add(tok);
+                  }
+                  const sig = perBranch
+                    .map((set) => [...set].sort().join("&"))
+                    .filter(Boolean)
+                    .sort()
+                    .join("|");
+                  if (sig) tokens.add(`:${lower}(${sig})`);
+                }
+              }
+              // Skip `:not(...)` (negated tokens are not positive requirements)
+              i = close;
+              continue;
+            }
+          }
+        }
+      }
+      if (ch === "(") paren++;
+      else if (ch === ")") paren--;
+      else if (ch === "[") bracket++;
+      else if (ch === "]") bracket--;
+    }
+  };
+  collect(sel);
+  return tokens;
+}
+
+/** Parse flat style-rule branches and declared layer names from a CSS string for verification. */
+function parseStyleBranches(css) {
+  const branches = [];
+  const layers = new Set();
+  const rules = [];
+  let seq = 0;
+
+  const walk = (src, start, end, layer, atStack) => {
+    let i = start;
+    while (i < end) {
+      while (i < end && /\s/.test(src[i])) i++;
+      if (i >= end) break;
+      if (src[i] === "/" && src[i + 1] === "*") {
+        const close = src.indexOf("*/", i + 2);
+        i = close < 0 || close + 2 > end ? end : close + 2;
+        continue;
+      }
+      const preludeStart = i;
+      let paren = 0;
+      let bracket = 0;
+      let quote = "";
+      while (i < end) {
+        const ch = src[i];
+        if (quote) {
+          if (ch === "\\" && i + 1 < end) i += 2;
+          else { if (ch === quote) quote = ""; i++; }
+          continue;
+        }
+        if (ch === "\\" && i + 1 < end) { i += 2; continue; }
+        if (ch === '"' || ch === "'") { quote = ch; i++; continue; }
+        if (ch === "(") paren++;
+        else if (ch === ")") paren--;
+        else if (ch === "[") bracket++;
+        else if (ch === "]") bracket--;
+        if (paren === 0 && bracket === 0 && (ch === "{" || ch === ";" || ch === "}")) break;
+        i++;
+      }
+      if (i >= end) break;
+      if (src[i] === ";" || src[i] === "}") {
+        const stmt = src.slice(preludeStart, i).trim();
+        if (stmt.startsWith("@layer ")) {
+          for (const name of stmt.slice(7).split(",")) {
+            const trimmed = name.trim();
+            if (trimmed) layers.add(trimmed);
+          }
+        }
+        i++;
+        continue;
+      }
+      const prelude = src.slice(preludeStart, i).trim();
+      const bodyStart = i + 1;
+      let depth = 1;
+      i++;
+      quote = "";
+      while (i < end && depth > 0) {
+        const ch = src[i];
+        if (quote) {
+          if (ch === "\\" && i + 1 < end) i += 2;
+          else { if (ch === quote) quote = ""; i++; }
+          continue;
+        }
+        if (ch === "\\" && i + 1 < end) { i += 2; continue; }
+        if (ch === '"' || ch === "'") { quote = ch; i++; continue; }
+        if (ch === "{") depth++;
+        else if (ch === "}") depth--;
+        i++;
+      }
+      const bodyEnd = i - 1;
+      if (prelude.startsWith("@")) {
+        const atMatch = prelude.match(/^@([A-Za-z0-9_-]+)/);
+        const atName = atMatch ? atMatch[1].toLowerCase() : "";
+        if (SKIP_BLOCK_ATRULES.has(atName)) continue;
+        if (atName === "supports" && isColorMixSupports(prelude)) {
+          walk(src, bodyStart, bodyEnd, layer, atStack);
+          continue;
+        }
+        const nextLayer = atName === "layer" ? prelude.slice("@layer".length).trim() : layer;
+        if (nextLayer) layers.add(nextLayer);
+        walk(src, bodyStart, bodyEnd, nextLayer, atName === "layer" ? atStack : [...atStack, prelude]);
+      } else {
+        const body = unwrapNestedColorMix(src.slice(bodyStart, bodyEnd)).trim();
+        const parts = splitTopLevel(prelude, ",");
+        rules.push({ layer, selectorList: parts, body });
+        for (const sel of parts) {
+          const subj = subjectCompound(sel);
+          branches.push({
+            seq: seq++,
+            layer,
+            atContext: atStack.join(" | "),
+            selector: sel,
+            body,
+            tokens: extractPositiveTokenSet(sel),
+            subjClasses: new Set(extractTopLevelClassTokens(subj)),
+            subjSlots: new Set(extractTopLevelSlotNames(subj)),
+            fams: bodyFamilies(body),
+            spec: selectorSpecificity(sel),
+          });
+        }
+      }
+    }
+  };
+  walk(css, 0, css.length, "", []);
+  return { branches, rules, layers };
+}
+
+function isSubset(sub, sup) {
+  if (sub.size > sup.size) return false;
+  for (const item of sub) {
+    if (!sup.has(item)) return false;
+  }
+  return true;
+}
+
+/**
+ * Build-time cascade-equivalence proof between `mainCss` and the lazy `kitExtraCss` sheet.
+ * Throws a descriptive Error (failing the build) if any invariant is violated:
+ *  1. Every `@layer` in `kitExtraCss` exists in `mainCss`.
+ *  2. When `jsChunks`/`htmlTexts` are provided, every selector in `kitExtraCss` is provably dead
+ *     for the host app bundle (cannot match any element the host app renders).
+ *  3. No selector in `kitExtraCss` has an empty class/attribute token set or shares a token set
+ *     (equal or subset) with any `mainCss` rule in the same cascade layer.
+ *  4. No `kitExtraCss` selector that shares a subject class/slot with a `mainCss` rule in the same
+ *     layer can invert cascade order relative to `unprunedCss` (when provided).
+ *  5. Neither sheet merges any vendor-prefixed pseudo into a comma-separated selector list.
+ */
+export function verifyKitExtraCascade(mainCss, kitExtraCss, options = {}) {
+  if (!kitExtraCss || kitExtraCss.trim().length === 0) {
+    return { ok: true, checkedExtraRules: 0, checkedExtraBranches: 0, checkedMainBranches: 0, layers: [] };
+  }
+
+  const main = parseStyleBranches(mainCss);
+  const extra = parseStyleBranches(kitExtraCss);
+  const errors = [];
+
+  // 1. Layer parity check
+  for (const layer of extra.layers) {
+    if (!main.layers.has(layer)) {
+      errors.push(`kit-extra.css introduces layer "${layer}" which is absent from main sheet`);
+    }
+  }
+
+  // 2. Host app deadness proof
+  const used =
+    options.jsChunks || options.htmlTexts
+      ? buildUsedIndex({ jsChunks: options.jsChunks ?? [], htmlTexts: options.htmlTexts ?? [] })
+      : null;
+
+  // Group main branches by layer for O(1) layer lookup
+  const mainByLayer = new Map();
+  for (const m of main.branches) {
+    let list = mainByLayer.get(m.layer);
+    if (!list) {
+      list = [];
+      mainByLayer.set(m.layer, list);
+    }
+    list.push(m);
+  }
+
+  // 3. Token-set disjointness + deadness check
+  for (const e of extra.branches) {
+    if (e.tokens.size === 0) {
+      errors.push(`kit-extra selector "${e.selector}" (layer "${e.layer}") has no class/attribute token`);
+      continue;
+    }
+    if (used && !isSelectorDead(e.selector, e.layer, used)) {
+      errors.push(`kit-extra selector "${e.selector}" (layer "${e.layer}") is live in the host app bundle`);
+    }
+    const mains = mainByLayer.get(e.layer) ?? [];
+    for (const m of mains) {
+      if (isSubset(e.tokens, m.tokens)) {
+        errors.push(
+          `kit-extra selector "${e.selector}" shares class/attribute token set {${[...e.tokens].join(", ")}} with main rule "${m.selector}" in layer "${e.layer}"`,
+        );
+        break;
+      }
+    }
+  }
+
+  // 4. Subject-token overlap cascade-order proof against unprunedCss (when provided)
+  if (options.unprunedCss) {
+    const { code: unprunedDebucketed } = optimizeBlinkSelectors(options.unprunedCss);
+    const unpruned = parseStyleBranches(unprunedDebucketed);
+    // Record earliest source position of each normalized (layer, selector, body)
+    const firstPos = new Map();
+    const lastPos = new Map();
+    for (const u of unpruned.branches) {
+      const normSel =
+        u.layer === "components.recipes" ? stripStylePenguinPrefix(u.selector) : u.selector;
+      const key = `${u.layer}\0${u.atContext}\0${normSel}\0${u.body}`;
+      if (!firstPos.has(key)) firstPos.set(key, u.seq);
+      lastPos.set(key, u.seq);
+    }
+    for (const e of extra.branches) {
+      const eKey = `${e.layer}\0${e.atContext}\0${e.selector}\0${e.body}`;
+      const ePos = firstPos.get(eKey);
+      if (ePos === undefined) continue;
+      const mains = mainByLayer.get(e.layer) ?? [];
+      for (const m of mains) {
+        if (m.atContext !== e.atContext) continue;
+        let sharesSubject = false;
+        for (const c of e.subjClasses) {
+          if (m.subjClasses.has(c)) { sharesSubject = true; break; }
+        }
+        if (!sharesSubject) {
+          for (const s of e.subjSlots) {
+            if (m.subjSlots.has(s)) { sharesSubject = true; break; }
+          }
+        }
+        if (!sharesSubject) continue;
+        if (!familiesConflict(e.fams, m.fams)) continue;
+        if (e.body === m.body) continue;
+        if (e.spec !== null && m.spec !== null && !equalSpecificity(e.spec, m.spec)) continue;
+        const mKey = `${m.layer}\0${m.atContext}\0${m.selector}\0${m.body}`;
+        const mPos = lastPos.get(mKey);
+        if (mPos !== undefined && mPos > ePos) {
+          errors.push(
+            `cascade order inversion in layer "${e.layer}": kit-extra "${e.selector}" (#${ePos}) preceded main "${m.selector}" (#${mPos}) with equal specificity and conflicting properties`,
+          );
+        }
+      }
+    }
+  }
+
+  // 5. Vendor-pseudo selector list safety check
+  for (const [label, parsed] of [["main", main], ["kit-extra", extra]]) {
+    for (const r of parsed.rules) {
+      if (r.selectorList.length > 1 && r.selectorList.some((s) => hasVendorPseudo(s))) {
+        errors.push(`${label} sheet merged vendor-prefixed pseudo into selector list: "${r.selectorList.join(",")}"`);
+      }
+    }
+  }
+
+  if (errors.length > 0) {
+    throw new Error(
+      `[verifyKitExtraCascade] ${errors.length} cascade invariant violation(s):\n- ${errors.slice(0, 10).join("\n- ")}`,
+    );
+  }
+
+  return {
+    ok: true,
+    checkedExtraRules: extra.rules.length,
+    checkedExtraBranches: extra.branches.length,
+    checkedMainBranches: main.branches.length,
+    layers: [...extra.layers].sort(),
+  };
 }

@@ -28,6 +28,7 @@ import {
   type Resources,
 } from "@prismshadow/penguin-core/kernel";
 import hostTable from "../ifaces.json";
+import { ensureKitExtraStyles } from "../lib/kit-extra-styles";
 import { setRuntimeServerModuleGates } from "../lib/module-gate";
 import type { WebAppLayer } from "./deps";
 import { gatedPagesOf, gatesOf, layersOf } from "./gated-slots";
@@ -320,6 +321,9 @@ export async function bootRuntimeWebPlugins(
     }
 
     const result = tree.api<BridgeResult>("WebAppModule", "webApp");
+    if (result.layers.length > 0 || result.pages.length > 0) {
+      await ensureKitExtraStyles();
+    }
     return {
       ...result,
       unsatisfied,
@@ -398,6 +402,10 @@ export function useRuntimeWebPlugins(
         return;
       }
 
+      // Start loading pruned kit component styles concurrently with plugin module imports,
+      // and await completion before exposing plugin layers/pages so first paint is styled.
+      const kitExtraReady = ensureKitExtraStyles();
+
       const settled = await Promise.allSettled(
         manifest.modules.map(async (entry) => {
           const [namespace, ifacesRes] = await Promise.all([
@@ -438,6 +446,11 @@ export function useRuntimeWebPlugins(
       }
 
       const nextBooted = await bootRuntimeWebPlugins(loadedPlugins);
+      if (cancelled) {
+        nextBooted.dispose();
+        return;
+      }
+      await kitExtraReady;
       if (cancelled) {
         nextBooted.dispose();
         return;

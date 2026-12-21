@@ -3,9 +3,11 @@ import {
   debucketUniversalSelector,
   flattenAncestorIs,
   flattenNestedIsAncestors,
+  isMergeSafeSelector,
   optimizeWebCss,
   selectorSpecificity,
   unescapeCssIdent,
+  verifyKitExtraCascade,
 } from "../scripts/optimize-web-css.mjs";
 
 describe("optimize-web-css", () => {
@@ -125,6 +127,169 @@ describe("optimize-web-css", () => {
     );
     expect(code).toContain("@keyframes used-kf");
     expect(code).toContain("@keyframes pk-loading-dot");
+  });
+
+  it("emits pruned kit-owned recipes, slots, aria motion branches, keyframes, and @property into kitExtraCss in original layers and relative order while keeping pruned utilities dropped", () => {
+    const css = [
+      "@layer theme, base, components, utilities;",
+      "@property --pk-live-var{syntax:\"*\";inherits:false}",
+      "@property --pk-extra-var{syntax:\"<number>\";inherits:false;initial-value:0}",
+      "@keyframes used-kf{from{opacity:0}to{opacity:1}}",
+      "@keyframes pk-loading-dot{0%{--pk-extra-var:0;opacity:.3}to{--pk-extra-var:1;opacity:1}}",
+      "@layer utilities{",
+      ".flex{display:flex}",
+      ".bg-unused-util{background:red}",
+      "}",
+      "@layer components.recipes{",
+      ".style-penguin .pk-live{color:green;animation:used-kf 1s;opacity:var(--pk-live-var)}",
+      ".style-penguin .pk-suggestion{border-radius:9999px;padding-inline:.75rem}",
+      ".style-penguin .pk-context-menu-checkbox-item{display:flex;padding-left:2rem}",
+      ".style-penguin .pk-context-menu-checkbox-item:is([data-starting-style],[data-ending-style],[data-entering],[data-exiting]){opacity:0}",
+      ".style-penguin .pk-loading-dots-dot{animation:pk-loading-dot 1s infinite}",
+      ".style-penguin .pk-field-group[data-slot=checkbox-group]{gap:.75rem}",
+      "}",
+      "@media(prefers-reduced-motion:reduce){",
+      ".pk-toast,.pk-drawer-popup{transition-property:opacity!important}",
+      "[data-slot=spinner],[data-slot=loading-dots]{animation:none}",
+      "}",
+    ].join("");
+    const js = `
+      const cls = "flex pk-live pk-toast pk-field-group";
+      const s = { "data-slot": "spinner" };
+    `;
+
+    const { code, kitExtraCss, stats } = optimizeWebCss(css, js);
+
+    // Main sheet keeps live rules and drops dead kit rules & dead utilities
+    expect(code).toContain(".flex{display:flex}");
+    expect(code).toContain(".pk-live{");
+    expect(code).toContain(".pk-toast{transition-property:opacity!important}");
+    expect(code).toContain("[data-slot=spinner]{animation:none}");
+    expect(code).toContain("@keyframes used-kf");
+    expect(code).toContain("@property --pk-live-var");
+    expect(code).not.toContain("bg-unused-util");
+    expect(code).not.toContain("pk-suggestion");
+    expect(code).not.toContain("pk-context-menu-checkbox-item");
+    expect(code).not.toContain("pk-drawer-popup");
+    expect(code).not.toContain("checkbox-group");
+    expect(code).not.toContain("loading-dots");
+    expect(code).not.toContain("@keyframes pk-loading-dot");
+    expect(code).not.toContain("@property --pk-extra-var");
+
+    // kitExtraCss receives all pruned kit-owned rules in identical @layer names & relative order
+    expect(kitExtraCss).toContain("@layer components.recipes{");
+    expect(kitExtraCss).toContain(".pk-suggestion{border-radius:9999px;padding-inline:.75rem}");
+    expect(kitExtraCss).toContain(".pk-context-menu-checkbox-item{display:flex;padding-left:2rem}");
+    expect(kitExtraCss).toContain(
+      ".pk-context-menu-checkbox-item:is([data-starting-style],[data-ending-style],[data-entering],[data-exiting]){opacity:0}",
+    );
+    expect(kitExtraCss).toContain(".pk-field-group[data-slot=checkbox-group]{gap:.75rem}");
+    expect(kitExtraCss).toContain("@media(prefers-reduced-motion:reduce){");
+    expect(kitExtraCss).toContain(".pk-drawer-popup{transition-property:opacity!important}");
+    expect(kitExtraCss).toContain("[data-slot=loading-dots]{animation:none}");
+    // Kit-extra-only @keyframes and transitive @property move cleanly into kitExtraCss
+    expect(kitExtraCss).toContain("@keyframes pk-loading-dot");
+    expect(kitExtraCss).toContain("@property --pk-extra-var");
+    expect(stats.kitExtraKeyframes).toBe(1);
+    expect(stats.kitExtraProperties).toBe(1);
+    // Pruned Tailwind utilities stay pruned (never emitted to kitExtraCss)
+    expect(kitExtraCss).not.toContain("bg-unused-util");
+    expect(kitExtraCss).not.toContain("@layer utilities");
+    // Relative order inside @layer components.recipes preserved
+    expect(kitExtraCss.indexOf(".pk-suggestion")).toBeLessThan(
+      kitExtraCss.indexOf(".pk-context-menu-checkbox-item"),
+    );
+    expect(kitExtraCss.indexOf(".pk-context-menu-checkbox-item")).toBeLessThan(
+      kitExtraCss.indexOf(".pk-field-group[data-slot=checkbox-group]"),
+    );
+
+    // Build-time cascade proof passes on the emitted pair
+    const report = verifyKitExtraCascade(code, kitExtraCss, {
+      jsChunks: [js],
+      unprunedCss: css,
+    });
+    expect(report.ok).toBe(true);
+    expect(report.layers).toEqual(["components.recipes"]);
+  });
+
+  it("verifyKitExtraCascade fails if a kit-extra rule shares a class/attribute token set with main in the same layer, is live, or inverts cascade order", () => {
+    const mainCss = [
+      "@layer components.recipes{",
+      ".pk-button{color:black}",
+      ".pk-field-group[data-orientation=vertical]{gap:1rem}",
+      "}",
+    ].join("");
+
+    // 1. Same class/attribute token set in the same layer fails
+    expect(() =>
+      verifyKitExtraCascade(
+        mainCss,
+        "@layer components.recipes{.pk-button{color:blue}}",
+      ),
+    ).toThrow(/shares class\/attribute token set/);
+
+    // 2. Live selector leaked into kit-extra fails when jsChunks are provided
+    expect(() =>
+      verifyKitExtraCascade(
+        mainCss,
+        "@layer components.recipes{.pk-live-only{color:red}}",
+        { jsChunks: ['const x = "pk-button pk-live-only";'] },
+      ),
+    ).toThrow(/is live in the host app bundle/);
+
+    // 3. Unknown layer not in main fails
+    expect(() =>
+      verifyKitExtraCascade(
+        mainCss,
+        "@layer components.invented{.pk-dead{color:red}}",
+      ),
+    ).toThrow(/absent from main sheet/);
+
+    // 4. Subject-token equal-specificity order inversion relative to unprunedCss fails
+    const unpruned = [
+      "@layer components.recipes{",
+      ".pk-field-group[data-slot=checkbox-group]{gap:.75rem}",
+      ".pk-field-group[data-orientation=vertical]{gap:1rem}",
+      "}",
+    ].join("");
+    expect(() =>
+      verifyKitExtraCascade(
+        mainCss,
+        "@layer components.recipes{.pk-field-group[data-slot=checkbox-group]{gap:.75rem}}",
+        { unprunedCss: unpruned },
+      ),
+    ).toThrow(/cascade order inversion/);
+  });
+
+  it("never merges selectors with experimental/non-baseline pseudos or nested :has() into selector lists", () => {
+    expect(isMergeSafeSelector(".pk-a:hover")).toBe(true);
+    expect(isMergeSafeSelector(".pk-a:has(>.pk-b):focus-visible")).toBe(true);
+    expect(isMergeSafeSelector(".pk-a:heading")).toBe(false);
+    expect(isMergeSafeSelector(".pk-a::scroll-button(up)")).toBe(false);
+    expect(isMergeSafeSelector(".pk-a::search-text")).toBe(false);
+    expect(isMergeSafeSelector("::highlight(pk-find)")).toBe(false);
+    expect(isMergeSafeSelector(".pk-a:has(.pk-b:has(.pk-c))")).toBe(false);
+
+    const css = [
+      "@layer components.recipes{",
+      ".pk-a{color:red}",
+      ".pk-b:heading{color:red}",
+      ".pk-c::scroll-button(up){color:red}",
+      ".pk-d::search-text{color:red}",
+      ".pk-e:has(.pk-x:has(.pk-y)){color:red}",
+      ".pk-f{color:red}",
+      "}",
+    ].join("");
+    const js = `const x = "pk-a pk-b pk-c pk-d pk-e pk-f pk-x pk-y";`;
+    const { code } = optimizeWebCss(css, js);
+    // Safe `.pk-a` and `.pk-f` stay separate across intervening conflicting color rules, and none of the unsafe pseudos are comma-merged
+    expect(code).toContain(".pk-b:heading{color:red}");
+    expect(code).toContain(".pk-c::scroll-button(up){color:red}");
+    expect(code).toContain(".pk-d::search-text{color:red}");
+    expect(code).toContain(".pk-e:has(.pk-x:has(.pk-y)){color:red}");
+    expect(code).not.toMatch(/:heading[^,{]*,/);
+    expect(code).not.toMatch(/::scroll-button[^,{]*,/);
+    expect(code).not.toMatch(/::search-text[^,{]*,/);
   });
 
   it("keeps all live rules from app and shared-penguin-ui chunks in one sheet in original cascade order", () => {
