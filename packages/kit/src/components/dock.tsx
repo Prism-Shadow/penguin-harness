@@ -90,7 +90,7 @@ function Dock({
         inert={!open}
         aria-hidden={open ? undefined : true}
         className={cn(
-          "pk-dock relative flex shrink-0 flex-col overflow-hidden data-[side=bottom]:h-(--dock-size) data-[side=bottom]:w-full data-[side=right]:h-full data-[side=right]:w-(--dock-size) data-[state=closed]:data-[side=bottom]:h-0 data-[state=closed]:data-[side=right]:w-0 max-[38rem]:data-[side=right]:absolute max-[38rem]:data-[side=right]:inset-y-0 max-[38rem]:data-[side=right]:end-0 max-[38rem]:data-[side=right]:z-20 max-[38rem]:data-[side=right]:max-w-full",
+          "pk-dock",
           className
         )}
         {...props}
@@ -99,7 +99,7 @@ function Dock({
             opens from, so its content is uncovered rather than reflowed. */}
         <div
           data-slot="dock-inner"
-          className="pk-dock-inner relative flex min-h-0 shrink-0 flex-col in-data-[side=bottom]:h-(--dock-size) in-data-[side=bottom]:w-full in-data-[side=right]:h-full in-data-[side=right]:w-(--dock-size)"
+          className="pk-dock-inner"
         >
           {children}
         </div>
@@ -175,7 +175,7 @@ function DockTabList({ className, ref, children, ...props }: TabsPrimitive.List.
       ref={composedRef}
       data-slot="dock-tab-list"
       className={cn(
-        "pk-dock-tab-list no-scrollbar flex min-w-0 flex-1 items-center overflow-x-auto scroll-fade-x",
+        "pk-dock-tab-list",
         className
       )}
       {...props}
@@ -283,14 +283,14 @@ function DockTab({
       ref={self}
       data-slot="dock-tab"
       data-closable={onClose ? "" : undefined}
-      className={cn("pk-dock-tab group/dock-tab relative flex shrink-0 items-center", className)}
+      className={cn("pk-dock-tab group/dock-tab", className)}
     >
       <TabsPrimitive.Tab
         data-slot="dock-tab-trigger"
         value={value}
         title={text}
         aria-keyshortcuts={onClose ? "Delete" : undefined}
-        className="pk-dock-tab-trigger flex h-full min-w-0 items-center outline-none [&_svg]:pointer-events-none [&_svg]:shrink-0"
+        className="pk-dock-tab-trigger"
         onKeyDown={(event) => {
           if (onClose && (event.key === "Delete" || event.key === "Backspace")) {
             event.preventDefault()
@@ -319,7 +319,7 @@ function DockTab({
           title={label}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => close(true)}
-          className="pk-dock-tab-close flex shrink-0 items-center justify-center"
+          className="pk-dock-tab-close"
         >
           <XIcon />
         </button>
@@ -505,7 +505,7 @@ function DockResizeHandle({
       aria-valuenow={size ?? undefined}
       data-slot="dock-resize-handle"
       className={cn(
-        "pk-dock-resize-handle absolute z-20 touch-none in-data-[side=bottom]:inset-x-0 in-data-[side=bottom]:top-0 in-data-[side=bottom]:h-1.5 in-data-[side=right]:inset-y-0 in-data-[side=right]:start-0 in-data-[side=right]:w-1.5",
+        "pk-dock-resize-handle",
         className
       )}
       onPointerDown={(event) => {

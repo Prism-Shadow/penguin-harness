@@ -7,7 +7,7 @@
     @apply scroll-fade-y;
   }
 
-  :is(.pk-table-container, .pk-segmented, .pk-page-frame-bleed) {
+  :is(.pk-table-container, .pk-segmented, .pk-page-frame-bleed, .pk-dock-tab-list) {
     @apply scroll-fade-x;
   }
 
@@ -2240,14 +2240,14 @@
   /* A horizontal list never widens the page: past its container it scrolls sideways, without a bar.
      It never shrinks either: while the tabs' box glides to a new panel's height, the panel gives. */
   .pk-tabs-list {
-    @apply no-scrollbar shrink-0 rounded-lg p-[3px] group-data-horizontal/tabs:h-8 data-[variant=line]:rounded-none;
+    @apply relative inline-flex w-fit items-center justify-center text-muted-foreground group-data-horizontal/tabs:max-w-full group-data-horizontal/tabs:justify-start group-data-horizontal/tabs:overflow-x-auto group-data-horizontal/tabs:overflow-y-hidden group-data-horizontal/tabs:scroll-fade-x group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col no-scrollbar shrink-0 rounded-lg p-[3px] group-data-horizontal/tabs:h-8 data-[variant=line]:rounded-none;
   }
 
   /* In the pill list the tabs share its width; line tabs keep their label width from the leading
      edge, even when the list (and its rule) spans the container. A choice that should span the
      width is a Segmented control. */
   .pk-tabs-trigger {
-    @apply flex-1 group-data-[variant=line]/tabs-list:flex-none gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium [&_svg:not([class*='size-'])]:size-4 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1;
+    @apply relative inline-flex h-[calc(100%-1px)] items-center justify-center whitespace-nowrap text-muted-foreground group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 data-active:text-foreground flex-1 group-data-[variant=line]/tabs-list:flex-none gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium [&_svg:not([class*='size-'])]:size-4 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1;
   }
 
   /* Runs along the list's bottom edge under the active tab (2px beside it when vertical), inside
@@ -2997,7 +2997,7 @@
      even those minimums do not fit the row, the well scrolls sideways, fading out at the edge where
      options continue, rather than pushing options out of it. */
   .pk-segmented {
-    @apply bg-muted no-scrollbar relative isolate overflow-x-auto overscroll-x-contain rounded-lg p-[3px] gap-[3px];
+    @apply inline-grid w-fit max-w-full auto-cols-[minmax(auto,1fr)] grid-flow-col items-stretch bg-muted no-scrollbar relative isolate overflow-x-auto overscroll-x-contain rounded-lg p-[3px] gap-[3px];
   }
 
   .pk-segmented-size-sm {
@@ -3013,7 +3013,7 @@
   }
 
   .pk-segmented-item {
-    @apply text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:text-foreground [&_svg:not([class*='size-'])]:size-4;
+    @apply inline-flex items-center justify-center text-center text-pretty wrap-break-word outline-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:text-foreground [&_svg:not([class*='size-'])]:size-4;
   }
 
   /* The chosen option is one raised chip that slides to it (lib/indicator.ts), on spatial.fast;
@@ -4339,7 +4339,7 @@
      `px-(--dock-gutter)`. */
   .pk-dock {
     --dock-gutter: --spacing(3);
-    @apply bg-inherit transition-[width,height] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) data-[state=closed]:duration-(--duration-spring-spatial-fast) data-[state=closed]:ease-(--ease-spring-spatial-fast) data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none max-[38rem]:data-[side=right]:bg-sidebar max-[38rem]:data-[side=right]:shadow-lg max-[38rem]:data-[state=closed]:shadow-none;
+    @apply relative flex shrink-0 flex-col overflow-hidden data-[side=bottom]:h-(--dock-size) data-[side=bottom]:w-full data-[side=right]:h-full data-[side=right]:w-(--dock-size) data-[state=closed]:data-[side=bottom]:h-0 data-[state=closed]:data-[side=right]:w-0 max-[38rem]:data-[side=right]:absolute max-[38rem]:data-[side=right]:inset-y-0 max-[38rem]:data-[side=right]:end-0 max-[38rem]:data-[side=right]:z-20 max-[38rem]:data-[side=right]:max-w-full bg-inherit transition-[width,height] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) data-[state=closed]:duration-(--duration-spring-spatial-fast) data-[state=closed]:ease-(--ease-spring-spatial-fast) data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none max-[38rem]:data-[side=right]:bg-sidebar max-[38rem]:data-[side=right]:shadow-lg max-[38rem]:data-[state=closed]:shadow-none;
   }
 
   /* In a window narrower than 38rem a right dock lies over its parent (dock.tsx), so the parent is
@@ -4361,6 +4361,11 @@
      main column, it keeps the sidebar's fill like a sheet. */
   .pk-app-shell-body > .pk-dock {
     @apply bg-background max-[38rem]:data-[side=right]:bg-sidebar;
+  }
+
+  /* Laid out at the open size whatever the box's size, anchored to the edge the dock opens from. */
+  .pk-dock-inner {
+    @apply relative flex min-h-0 shrink-0 flex-col in-data-[side=bottom]:h-(--dock-size) in-data-[side=bottom]:w-full in-data-[side=right]:h-full in-data-[side=right]:w-(--dock-size);
   }
 
   .pk-dock[data-side="bottom"] {
@@ -4402,7 +4407,7 @@
   /* The strip fades over 24px at the edge it can scroll toward, at full strength as soon as a
      tab is hidden there, so no label is cut hard against the actions. */
   .pk-dock-tab-list {
-    @apply relative isolate h-full gap-0.5 [--scroll-fade-reveal:--spacing(2)] [--scroll-fade-size:--spacing(6)];
+    @apply no-scrollbar flex min-w-0 flex-1 items-center overflow-x-auto relative isolate h-full gap-0.5 [--scroll-fade-reveal:--spacing(2)] [--scroll-fade-size:--spacing(6)];
   }
 
   /* The active tab's fill is one indicator that slides along the row (lib/indicator.ts). */
@@ -4415,15 +4420,15 @@
   }
 
   .pk-dock-tab {
-    @apply text-muted-foreground hover:not-has-data-active:bg-muted hover:text-foreground has-data-active:text-foreground h-7 max-w-48 rounded-md text-xs has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-2 has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-ring has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-inset;
+    @apply relative flex shrink-0 items-center text-muted-foreground hover:not-has-data-active:bg-muted hover:text-foreground has-data-active:text-foreground h-7 max-w-48 rounded-md text-xs has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-2 has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-ring has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-inset;
   }
 
   .pk-dock-tab-trigger {
-    @apply gap-1.5 px-2 font-medium [&_svg:not([class*='size-'])]:size-3.5 in-[[data-slot=dock-tab][data-closable]]:pe-1;
+    @apply flex h-full min-w-0 items-center outline-none [&_svg]:pointer-events-none [&_svg]:shrink-0 gap-1.5 px-2 font-medium [&_svg:not([class*='size-'])]:size-3.5 in-[[data-slot=dock-tab][data-closable]]:pe-1;
   }
 
   .pk-dock-tab-close {
-    @apply text-muted-foreground hover:bg-foreground/8 hover:text-foreground me-1 size-5 rounded-sm transition-colors [&_svg]:size-3;
+    @apply flex shrink-0 items-center justify-center text-muted-foreground hover:bg-foreground/8 hover:text-foreground me-1 size-5 rounded-sm transition-colors [&_svg]:size-3;
   }
 
   .pk-dock-actions {
@@ -4431,7 +4436,7 @@
   }
 
   .pk-dock-resize-handle {
-    @apply outline-none after:absolute after:transition-colors hover:after:bg-ring/60 focus-visible:after:bg-ring in-data-[side=bottom]:cursor-row-resize in-data-[side=bottom]:after:inset-x-0 in-data-[side=bottom]:after:top-0 in-data-[side=bottom]:after:h-0.5 in-data-[side=right]:cursor-col-resize in-data-[side=right]:after:inset-y-0 in-data-[side=right]:after:start-0 in-data-[side=right]:after:w-0.5 in-data-resizing:after:bg-ring;
+    @apply absolute z-20 touch-none in-data-[side=bottom]:inset-x-0 in-data-[side=bottom]:top-0 in-data-[side=bottom]:h-1.5 in-data-[side=right]:inset-y-0 in-data-[side=right]:start-0 in-data-[side=right]:w-1.5 outline-none after:absolute after:transition-colors hover:after:bg-ring/60 focus-visible:after:bg-ring in-data-[side=bottom]:cursor-row-resize in-data-[side=bottom]:after:inset-x-0 in-data-[side=bottom]:after:top-0 in-data-[side=bottom]:after:h-0.5 in-data-[side=right]:cursor-col-resize in-data-[side=right]:after:inset-y-0 in-data-[side=right]:after:start-0 in-data-[side=right]:after:w-0.5 in-data-resizing:after:bg-ring;
   }
 
   /* MARK: PageHeader */

@@ -9,7 +9,7 @@ import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 const segmentedVariants = cva(
-  "pk-segmented group/segmented inline-grid w-fit max-w-full auto-cols-[minmax(auto,1fr)] grid-flow-col items-stretch",
+  "pk-segmented group/segmented",
   {
     variants: {
       size: {
@@ -76,7 +76,7 @@ function SegmentedItem({ className, ...props }: RadioPrimitive.Root.Props<string
       data-slot="segmented-item"
       data-size={size}
       className={cn(
-        "pk-segmented-item inline-flex items-center justify-center text-center text-pretty wrap-break-word outline-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "pk-segmented-item",
         className
       )}
       {...props}
