@@ -14,6 +14,8 @@ const zh = {
   backup: {
     /** The page's name on the rail and over the pane, and its "?" beside the heading. */
     title: "备份与迁移",
+    /** The heading over the card of parts. */
+    partsTitle: "按部分备份",
     info: "按部分备份这台服务器：Project 的模型与设置、插件列表、Agent 与对话记录，可以分别备份，也可以一次备份全部；在本机或另一台电脑上逐项恢复，本机已有的内容默认保留。任何备份都不含账号与登录、API key 与 Vault 的值、消息机器人、Workspace 文件夹和用量记录。备份文件里有对话内容，请像对待对话本身一样妥善保管。",
     rows: {
       all: { title: "全部", hint: "以下四部分，放在一个文件中。" },
@@ -124,6 +126,7 @@ const zh = {
 const en: typeof zh = {
   backup: {
     title: "Backup & move",
+    partsTitle: "By part",
     info: "Back up this server by part: each Project's models and settings, the plugin list, the Agents and the conversations, one by one or all in one file; restore them here or on another computer, part by part, keeping what is already here unless you choose otherwise. No backup holds accounts and sign-ins, API keys and vault values, messaging bots, Workspace folders or usage history. A backup file holds your conversations: keep it as private as they are.",
     rows: {
       all: { title: "Everything", hint: "The four parts below in one file." },

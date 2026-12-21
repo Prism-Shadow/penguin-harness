@@ -27,9 +27,6 @@ import type {
 import {
   Badge,
   Button,
-  Field,
-  FieldContent,
-  FieldLabel,
   InsetGroup,
   InsetGroupContent,
   InsetGroupFootnote,
@@ -38,6 +35,7 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
+  ItemMedia,
   ItemTitle,
   Segmented,
   SegmentedItem,
@@ -50,10 +48,19 @@ import { S } from "./strings";
 import { setBrowserLinks } from "./browser-actions";
 import { browserState, subscribeBrowser } from "./browser-store";
 import { PairingDialog } from "./pairing-dialog";
-import { ConfirmDialog, SwitchField } from "./browser-kit";
+import { GlobeIcon, HandIcon, LinkIcon, PlugZapIcon } from "kubai-icons-react/line";
+import { ConfirmDialog, SettingRow, SwitchRow } from "./browser-kit";
 
-/** A Field as a row of an inset card: an Item row's height and padding. */
-const INSET_ROW = "min-h-11 justify-center px-4 py-2";
+/** A Kubai line drawing at the nav icons' 18/16 scale, for a row's soft tile. */
+const tileIcon = (Icon: typeof GlobeIcon) => (
+  <Icon
+    aria-hidden
+    size={18}
+    strokeWidth={1.75 / (18 / 16)}
+    style={{ margin: -1 }}
+    trigger="none"
+  />
+);
 
 /** Forgets a paired Chrome on the server; true once it is gone. Reached only through the confirm. */
 const revokeChrome = async (record: BrowserExtensionRecord): Promise<boolean> => {
@@ -123,6 +130,7 @@ export function PairedChromes({
   }
   return list.paired.map((record) => (
     <Item key={record.id} size="sm">
+      <ItemMedia variant="icon">{tileIcon(GlobeIcon)}</ItemMedia>
       <ItemContent>
         <ItemTitle data-testid="paired-chrome" className="font-normal">
           <span className="min-w-0 truncate">{record.name}</span>
@@ -190,13 +198,13 @@ export function UserInputRow() {
     );
   };
   return (
-    <SwitchField
+    <SwitchRow
+      icon={HandIcon}
       label={S.browserSettings.allowWhileDriving}
-      info={S.browserSettings.allowWhileDrivingInfo}
+      description={S.browserSettings.allowWhileDrivingInfo}
       checked={allow}
       onChange={change}
       disabled={busy}
-      className={INSET_ROW}
     />
   );
 }
@@ -241,26 +249,27 @@ export function BrowserSection() {
 
   return (
     <div className="flex flex-col gap-6">
-      <InsetGroup>
-        {/* Not drawn while it holds no row yet (the switch is still being read). */}
+      {/* Not drawn while it holds no row yet (the switch is still being read). */}
+      <InsetGroup className="has-[[data-slot=inset-group-content]:empty]:hidden">
+        <InsetGroupLabel>{S.browserSettings.prefsTitle}</InsetGroupLabel>
         <InsetGroupContent className="empty:hidden">
           {linksChoosable && (
-            <Field orientation="horizontal" className={INSET_ROW}>
-              <FieldContent>
-                <FieldLabel info={S.browserSettings.linksInfo}>
-                  {S.browserSettings.links}
-                </FieldLabel>
-              </FieldContent>
+            <SettingRow
+              icon={LinkIcon}
+              label={S.browserSettings.links}
+              labelId="browser-links-label"
+              description={S.browserSettings.linksInfo}
+            >
               <Segmented
                 size="sm"
-                aria-label={S.browserSettings.links}
+                aria-labelledby="browser-links-label"
                 value={links}
                 onValueChange={(next) => void setBrowserLinks(next as typeof links)}
               >
                 <SegmentedItem value="builtin">{S.browserSettings.linksBuiltin}</SegmentedItem>
                 <SegmentedItem value="system">{S.browserSettings.linksSystem}</SegmentedItem>
               </Segmented>
-            </Field>
+            </SettingRow>
           )}
           <UserInputRow />
         </InsetGroupContent>
@@ -276,16 +285,25 @@ export function BrowserSection() {
             <PairedChromes list={list} onRevoke={setRevoking} />
           )}
           {list !== null && list.enabled && (
-            <Item size="sm">
-              <ItemContent />
-              <ItemActions>
-                <Button variant="outline" size="sm" onClick={() => setPairing(true)}>
-                  {list.paired.length === 0
-                    ? S.browserSettings.connectFirst
-                    : S.browserSettings.connectAnother}
-                </Button>
-              </ItemActions>
-            </Item>
+            <SettingRow
+              icon={PlugZapIcon}
+              label={
+                list.paired.length === 0
+                  ? S.browserSettings.connectFirst
+                  : S.browserSettings.connectAnother
+              }
+              labelId="browser-connect-label"
+            >
+              <Button
+                id="browser-connect"
+                variant="outline"
+                size="sm"
+                aria-labelledby="browser-connect browser-connect-label"
+                onClick={() => setPairing(true)}
+              >
+                {S.browserSettings.connect}
+              </Button>
+            </SettingRow>
           )}
         </InsetGroupContent>
         {list !== null && !list.enabled && (
