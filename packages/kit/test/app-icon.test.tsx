@@ -44,7 +44,7 @@ it("draws our apps and plugins with their own drawing, as a lazy asset, small un
       <AppIcon app="models" />
       <AppIcon app="use-bento-slides/slides" />
       <AppIcon plugin="@penguinharness/goal" />
-      <AppIcon plugin="@penguinharness/goal" size={20} />
+      <AppIcon plugin="goal" size={20} />
       <AppIcon app="models" shape="disc" />
     </>
   )
@@ -61,10 +61,12 @@ it("draws our apps and plugins with their own drawing, as a lazy asset, small un
   expect(host.textContent).toBe("")
 })
 
-it("never borrows our drawing for another scope, and falls back to the default app icon", () => {
+it("never borrows our drawing for another scope or an app's for a plugin, and falls back to the default app icon", () => {
   show(
     <>
       <AppIcon plugin="@someone/goal" />
+      <AppIcon plugin="terminal" />
+      <AppIcon plugin="@penguinharness/models" />
       <AppIcon app="their-app" />
       <AppIcon />
     </>

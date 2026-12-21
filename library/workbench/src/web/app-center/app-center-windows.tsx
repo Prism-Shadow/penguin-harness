@@ -32,7 +32,6 @@ import {
 
 import { appTriggerId } from "./app-tile";
 import { AppCenterWindow } from "./app-center-window";
-import { IconWarmup } from "./icon-warmup";
 
 /** The window in front names the browser tab: "<app> · App Center" (p4-r1-a11y-015). */
 function FrontWindowTitle({ title }: { title: string }) {
@@ -75,7 +74,6 @@ export function AppCenterWindows() {
       : shortcut.path;
   return (
     <>
-      <IconWarmup />
       {apps.map((app) => {
         if (app.projectId !== projectId) return null;
         const shown = workspace

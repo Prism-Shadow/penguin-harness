@@ -30,14 +30,14 @@ type AppIconHue = "blue" | "sky" | "green" | "teal" | "orange" | "red" | "purple
 type Glob = (pattern: string, options: { eager: true; query: string; import: string }) => Record<string, string>
 
 // Every drawing by its stem and form (`models`, `modelsflat`, `@penguinharness--goal`): its URL
-// and its tile,
-// which the file's name carries (`<stem>.<tile>[.<form>].svg`).
+// and its tile, which the file's name carries (`<stem>.<tile>[.<form>].svg`). A host may swap a
+// URL for an inlined one (the Web App inlines its own apps' drawings).
 const ART: Record<string, [url: string, tile: string]> = {}
 const files = (import.meta as ImportMeta & { glob: Glob }).glob("../assets/app-icons/*.svg", {
   eager: true,
   query: "?url&no-inline",
   import: "default",
-})
+}) as Record<string, string>
 for (const path in files) {
   const [stem, tile, form = ""] = path.slice(20, -4).split(".")
   ART[stem + form] = [files[path], tile]
@@ -66,7 +66,9 @@ function AppIcon({
   const [failed, setFailed] = React.useState<string>()
   const form = shape === "disc" ? "disc" : size < 28 ? "flat" : ""
   // Another scope's plugin, or an app we do not ship, names no file, so it has no drawing.
-  const art = ART[(app ?? plugin)?.replace("/", "--") + form]
+  // A plugin is looked up only under our scope (a bare name is ours, as main's `pluginArtOf`), so
+  // no plugin can take an app's drawing by naming itself after an app id.
+  const art = ART[(app ?? plugin?.replace(/^(@penguinharness\/)?/, "@penguinharness/"))?.replace("/", "--") + form]
   const picture = !art && image !== failed && image
   const marked = !art && !picture && mark
   // A picture sits on the white tile, a mark on its hue's.

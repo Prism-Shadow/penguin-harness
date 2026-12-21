@@ -140,7 +140,7 @@ import {
 import { AiCreateButtons, AiCreateModal } from "@prismshadow/penguin-library-agent/web/ai-create";
 import type { AiExample } from "@prismshadow/penguin-library-agent/web/ai-create";
 
-import { appTriggerId, AppTile, FolderTile, TileIcon, type TileMark } from "./app-tile";
+import { appTriggerId, AppTile, FolderTile, type TileMark } from "./app-tile";
 import { AppWindow, WindowStack } from "../app-window";
 import {
   appKeyOf,
@@ -344,10 +344,11 @@ export function AppCenterPage() {
     [shortcuts, error, layout, systemShortcuts, awaitedApp],
   );
   /**
-   * The grid shows once the icons in it have loaded, or after 1s (use-images-settled.ts); the
-   * app icons are fetched as the shell starts (icon-warmup.tsx), so the wait is usually none.
+   * The grid shows once the pictures in it that are still fetched have loaded, or after 300ms
+   * (use-images-settled.ts). Our own apps' icons are inlined (lib/app-icons-inline.ts) and never
+   * wait; only a plugin's or a third party's picture can.
    */
-  const iconsSettled = useImagesSettled(gridRoot, grid !== null, 1000);
+  const iconsSettled = useImagesSettled(gridRoot, grid !== null, 300);
   const lastPrune = useRef<{ attempt: string; removed: string[] } | null>(null);
   useEffect(() => {
     if (!layout || !shortcuts || error || !projectId) return;
@@ -760,17 +761,8 @@ export function AppCenterPage() {
               ))}
             </DestinationGrid>
           )}
-          {/* While the list is read, the system apps' icons are fetched already (they are known
-              before the list is), so their cards arrive with their pictures. */}
-          {grid === null && (
-            <div hidden>
-              {systemShortcuts.map((shortcut) => (
-                <TileIcon key={shortcut.workbenchId} shortcut={shortcut} />
-              ))}
-            </div>
-          )}
-          {/* The grid waits, laid out but unseen, until the icons in it have loaded (or a short
-              cap has passed), so its cards and their pictures paint together. */}
+          {/* The grid waits, laid out but unseen, until the pictures it still fetches have loaded
+              (or a short cap has passed), so its cards and their pictures paint together. */}
           <div
             ref={gridRoot}
             className={cn("flex flex-1 flex-col", !iconsSettled && "invisible h-0 overflow-hidden")}

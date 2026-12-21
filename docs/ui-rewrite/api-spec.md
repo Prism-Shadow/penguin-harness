@@ -37,7 +37,7 @@ Reviewers check every component against this page. A finding that cites a rule h
 2. Use the `…Icon` export names (`PlusIcon`, not `Plus`).
 3. The kit sizes icons through CSS (`[&_svg:not([class*='size-'])]:size-4`), so callers never pass a size prop.
 4. Brand and file-type marks live in `FileIcon` and the site's brand set, not in lucide.
-5. Nothing without an image is drawn as a letter taken from its name (DESIGN.md §Iconography). Each kind has one default that the part draws when it has no children: a person `<AvatarFallback />`, a group or “everyone” `<AvatarFallback kind="group" />`, an Agent `AgentAvatar`, a provider or model without a brand mark `ModelSelectorLogo` (the box glyph), an app or workbench `<EntityIcon seed={id} />` (or, with a chosen drawing, `<EntityIcon icon={LucideIconOrId} tone="green" />`: every app tile is a tinted Lucide icon), a website `<EntityIcon kind="site" />`. Pass no child to get the default: an empty string still replaces it.
+5. Nothing without an image is drawn as a letter taken from its name (DESIGN.md §Iconography). Each kind has one default that the part draws when it has no children: a person `<AvatarFallback />`, a group or “everyone” `<AvatarFallback kind="group" />`, an Agent `AgentAvatar`, a provider or model without a brand mark `ModelSelectorLogo` (the box glyph), an app, plugin or workbench `<AppIcon app={id} />` (upstream main’s full-colour drawing for one of ours, else the default app icon; a third party’s Lucide or monochrome mark is `mark` + `hue`), a website its Simple Icons mark or the globe glyph. Pass no child to get the default: an empty string still replaces it.
 
 ## 5. Styling
 
