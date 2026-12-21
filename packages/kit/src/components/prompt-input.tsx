@@ -397,7 +397,6 @@ function PromptInputPills({ className, ref, children, ...props }: React.Componen
   const presenceRef = React.useRef<HTMLDivElement>(null)
   const mounted = usePresence(presenceRef, !stack?.collapsed, {
     height: true,
-    fold: true,
     instant: stack?.animate === false,
   })
   const fadeRef = useScrollFade<HTMLDivElement>("x")
