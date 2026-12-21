@@ -291,4 +291,21 @@ test.describe("search palette", () => {
     await expect(panel(page)).toHaveCount(0);
     await expect(composer).toBeFocused();
   });
+
+  test("the sidebar's Search row opens the palette on All, and shows ⌘K", async ({ page }) => {
+    // Opened last on Commands (⌘⇧P): the row still opens on All, never on the last tab.
+    await openPalette(page, "ControlOrMeta+Shift+P");
+    await expect(pressedTab(page)).toHaveText("命令");
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toHaveCount(0);
+    const searchRow = page
+      .locator("[data-sidebar=sidebar] nav")
+      .first()
+      .getByRole("button", { name: /^搜索/ });
+    await expect(searchRow).toContainText(/K/);
+    await searchRow.click();
+    await expect(field(page)).toBeFocused();
+    await expect(pressedTab(page)).toHaveText("全部");
+    await expect(field(page)).toHaveValue("");
+  });
 });
