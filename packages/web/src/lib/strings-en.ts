@@ -694,6 +694,7 @@ export const en: Strings = {
     chatCard: "Chats",
     closeToTrayNote: "Whether the app keeps running in the tray when the window closes is set from the tray icon’s menu.",
     desktopCard: "Desktop app",
+    agentApiPerAgent: "Each Agent’s own API is turned on in that Agent’s settings, under API.",
     sandboxBackends: "Sandbox backends",
     companyPersonalNote: "Once it is open, each person decides under General whether company mode is in their sidebar.",
     categories: {
