@@ -1,6 +1,6 @@
-# PRFC-0033 RSI Simple APIs
+# PRFC-0049 RSI Simple APIs
 
-[中文版](PRFC-0033-rsi-simple-apis.zh.md)
+[中文版](PRFC-0049-rsi-simple-apis.zh.md)
 
 - Feature Name: `rsi-simple-apis`
 - Start Date: 2026-12-21
@@ -79,10 +79,14 @@ canonical-hash formulas of PRFC-0028: RFC 8785 JCS, domain-separated SHA-256 wit
 separators, the `rsi-eval-v1` evaluation ID formula over the benchmark content hash, the
 bundle hash (or `absent`), the agent-state version, the runs-per-case count and the JCS of
 the metrics, and the `rsi-proof-v1` integrity hash over the proof without its own hash
-field. The Simple APIs add two domains of their own: `rsi-state-v1` for a candidate's file
-set and `rsi-experience-v1` for a lesson's content identity. The benchmark content hash
-uses `rsi-benchmark-v1` over the benchmark's id and cases; publication status is metadata,
-not content, so publishing a benchmark never changes its hash.
+field. The Simple APIs add three domains of their own: `rsi-state-v1` for a candidate's file
+set, `rsi-experience-v1` for a lesson's content identity, and `rsi-benchmark-cases-v1` for
+the benchmark content hash over the JCS of the benchmark's `{id, cases}`.
+It is deliberately not PRFC-0028's `rsi-benchmark-v1`: that domain hashes a benchmark file
+tree (`benchmark_config.toml` plus the case directories), while a Simple APIs benchmark is
+an in-memory `{id, cases}` value with no file tree behind it. One domain must never name
+two incompatible payloads, so the cases hash carries its own versioned name. Publication
+status is metadata, not content, so publishing a benchmark never changes its hash.
 
 **The proof is a subset.** A direct rollout has no session-coverage domains, no adapter
 connection and no skill bundles, so the proof the Simple APIs seal carries the identity,
@@ -91,22 +95,33 @@ the coverage and asset sections. Its integrity hash and gate vocabulary are unch
 UEP adapter can verify the subset with the same steps that apply; the sections a direct
 rollout cannot attest to are simply absent rather than fabricated.
 
-**The gate.** `update` checks, in order: both records complete; one benchmark content hash
-on both sides, matching the published benchmark passed in; symmetric `runs_per_case >= 2`;
-both evaluation IDs intact under recomputation. Then the policy: `score_strict` requires a
-positive score delta and no per-case regression; `pareto` requires no comparable metric to
-regress and at least one to strictly improve, again with no per-case regression; a complete
-user override (approver, time, reason, acknowledged regressions) decides instead of the
-policy. Approval rolls the tree's current pointer to the challenger and seals the proof;
-refusal marks the challenger's version rejected with the reasons.
+**The gate.** `update` first resolves the challenger's `agent_state_version` against the
+tree: an unknown or malformed version refuses with `unknown_version`, an already-rejected
+version with `version_rejected`, neither touching the tree. Then it checks, in order: both
+records complete; one benchmark content hash on both sides, matching the published
+benchmark passed in; symmetric `runs_per_case >= 2`; both evaluation IDs intact under
+recomputation. Then the policy: `score_strict` requires a positive score delta and no
+per-case regression; `pareto` requires no comparable metric to regress and at least one to
+strictly improve, again with no per-case regression; a complete user override (approver,
+time, reason, acknowledged regressions) decides instead of the policy. The override is
+stricter than PRFC-0028's completeness-only rule by design: it must acknowledge every
+per-case regression it waives, or the gate refuses with `override_unacknowledged` — an
+override speaks only for the regressions it names. Approval rolls the tree's current
+pointer to the challenger and seals the proof; refusal marks the challenger's version
+rejected with the reasons.
 
 **Determinism.** Every random choice a loop makes comes from one seeded stream
-(mulberry32, implemented bit-for-bit in both SDKs). Proposals run in an ordered concurrency
-pool bounded by PRFC-0019's limits (default 4, maximum 8), and versions are assigned in
-proposal order, not completion order, so a seed names the same trajectory regardless of
-scheduling. The frozen conformance vectors pin the canonical forms, the digests, the RNG
-stream, and one full search trajectory — report and tree included — that both SDKs must
-reproduce exactly.
+(mulberry32, implemented bit-for-bit in both SDKs; a fractional seed truncates toward zero
+like JavaScript's `ToUint32`). Metric aggregation accumulates left to right in both SDKs —
+never through a language built-in that compensates rounding, such as Python 3.12+'s
+`sum()`, whose Neumaier summation would seal different floats and therefore different
+evaluation IDs. Proposals run in an ordered concurrency pool bounded by PRFC-0019's limits
+(default 4, maximum 8), and versions are assigned in proposal order, not completion order,
+so a seed names the same trajectory regardless of scheduling. The frozen conformance
+vectors pin the canonical forms, the digests, the RNG stream, one full search trajectory —
+report and tree included — a summation-parity record that fails under compensated
+summation, and the gate, tree-restore and seed-truncation behavior outcomes; both SDKs
+must reproduce all of them exactly.
 
 **Rubric isolation by construction.** A benchmark case carries only an id and a prompt. The
 rubric is whatever the evaluator port was built with; it is not a field any other port
@@ -145,7 +160,7 @@ list.
 
 ### The gate is deterministic and sealed
 
-> An approval requires complete matrices, one published benchmark on both sides, symmetric runs of at least two, intact evaluation IDs, and the gate policy satisfied or a complete user override; every approval is sealed by a proof whose integrity hash covers all of its other fields.
+> An approval requires complete matrices, one published benchmark on both sides, symmetric runs of at least two, intact evaluation IDs, and the gate policy satisfied or a complete user override that acknowledges every regression it waives; every approval is sealed by a proof whose integrity hash covers all of its other fields.
 
 The gate is the only path that moves the tree's current pointer, and the proof is the
 auditable record of why it moved. If the gate were advisory or the proof mutable, a loop
@@ -170,6 +185,10 @@ cross-language audit trail breaks.
   direct rollout attests to, but it is a second proof shape to reason about.
 - Two SDKs and a frozen vector file are a standing maintenance cost: every wire change must
   land in both languages and re-freeze the vectors in the same change.
+- `@prismshadow/rsi` is a new npm package. npm trusted publishing (OIDC) can only be
+  configured for a package that already exists, so the very first publish needs a human
+  maintainer to publish once and then enable trusted publishing; CI cannot bootstrap a
+  never-published package on its own.
 
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
