@@ -5,6 +5,7 @@ import * as React from "react"
 import { hasNativeRO } from "../lib/env"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { useAncestorFlag } from "../lib/dom-flag"
+import { useIndicator } from "../lib/indicator"
 import { holdClip, panelFadeThrough, timingOf, useLeavePlace } from "../lib/presence"
 import { useScrollFade } from "../lib/scroll"
 import { textOf, useComposedRefs } from "../lib/text"
@@ -138,8 +139,10 @@ function revealTab(list: HTMLElement, tab: HTMLElement, smooth: boolean) {
  * they can scroll toward. The shown tab is always scrolled into view: on mount, when another tab
  * is selected or added, and when the dock is resized.
  */
-function DockTabList({ className, ref, ...props }: TabsPrimitive.List.Props) {
+function DockTabList({ className, ref, children, ...props }: TabsPrimitive.List.Props) {
   const local = React.useRef<HTMLDivElement | null>(null)
+  const fill = React.useRef<HTMLSpanElement>(null)
+  useIndicator(local, fill, "[aria-selected=true]")
   const fadeRef = useScrollFade<HTMLDivElement>("x")
   const composedRef = useComposedRefs(ref, local, fadeRef)
   React.useEffect(() => {
@@ -176,7 +179,11 @@ function DockTabList({ className, ref, ...props }: TabsPrimitive.List.Props) {
         className
       )}
       {...props}
-    />
+    >
+      {/* The active tab's fill: one indicator that slides along the row to it. */}
+      <span ref={fill} aria-hidden data-slot="dock-tab-indicator" className="pk-dock-tab-indicator" />
+      {children}
+    </TabsPrimitive.List>
   )
 }
 

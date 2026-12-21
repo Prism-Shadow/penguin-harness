@@ -1266,8 +1266,25 @@
   }
 
   /* MARK: Glide Highlight */
+  /* Placed by lib/indicator.ts. It travels on spatial.fast and fades on effects.fast; where it
+     first appears it lands in place (`data-snap`) and only fades in. */
   .pk-glide-highlight-fill {
-    @apply bg-muted rounded-lg opacity-0 transition-[translate,width,height,opacity] duration-(--duration-enter) ease-out data-instant:transition-opacity data-visible:opacity-100;
+    @apply pointer-events-none absolute top-0 left-0 -z-10 bg-muted rounded-lg opacity-0;
+
+    translate: var(--indicator-x) var(--indicator-y);
+    width: var(--indicator-w);
+    height: var(--indicator-h);
+    transition-property: opacity, translate, width, height;
+    transition-duration: var(--duration-spring-effects-fast), var(--duration-spring-spatial-fast), var(--duration-spring-spatial-fast), var(--duration-spring-spatial-fast);
+    transition-timing-function: var(--ease-spring-effects-fast), var(--ease-spring-spatial-fast), var(--ease-spring-spatial-fast), var(--ease-spring-spatial-fast);
+
+    [data-indicator] > & {
+      opacity: 1;
+    }
+
+    &[data-snap] {
+      transition-property: opacity;
+    }
   }
 
   /* One fill: an Item's own hover fill gives way to the glide. */
@@ -2153,7 +2170,7 @@
      edge, even when the list (and its rule) spans the container. A choice that should span the
      width is a Segmented control. */
   .pk-tabs-trigger {
-    @apply flex-1 group-data-[variant=line]/tabs-list:flex-none gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium group-data-[variant=default]/tabs-list:data-active:shadow-sm group-data-[variant=line]/tabs-list:data-active:shadow-none [&_svg:not([class*='size-'])]:size-4 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1;
+    @apply flex-1 group-data-[variant=line]/tabs-list:flex-none gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium [&_svg:not([class*='size-'])]:size-4 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1;
   }
 
   /* Runs along the list's bottom edge under the active tab (2px beside it when vertical), inside
@@ -2163,6 +2180,20 @@
      spring: it follows the selection rather than answering the click itself. */
   .pk-tabs-indicator {
     @apply pointer-events-none absolute top-0 left-0 bg-foreground transition-[translate,width,height] duration-(--duration-spring-spatial-fast) ease-(--ease-spring-spatial-fast) group-data-horizontal/tabs:h-0.5 group-data-horizontal/tabs:w-(--active-tab-width) group-data-horizontal/tabs:translate-x-(--active-tab-left) group-data-horizontal/tabs:top-auto group-data-horizontal/tabs:bottom-0 group-data-vertical/tabs:w-0.5 group-data-vertical/tabs:h-(--active-tab-height) group-data-vertical/tabs:translate-x-[calc(var(--active-tab-left)+var(--active-tab-width)+2px)] group-data-vertical/tabs:translate-y-(--active-tab-top);
+  }
+
+  /* The pill list's chosen tab is one raised pill that slides to it (lib/indicator.ts), on the
+     same spring as the line indicator. Until it is placed, the tab carries the pill itself. */
+  .pk-tabs-pill {
+    @apply motion-indicator rounded-md border border-transparent bg-background shadow-sm dark:border-input dark:bg-input-fill/30;
+  }
+
+  .pk-tabs-list[data-variant=default] {
+    @apply isolate;
+  }
+
+  .pk-tabs-list[data-variant=default]:not([data-indicator]) > .pk-tabs-trigger[data-active] {
+    @apply bg-background shadow-sm dark:border-input dark:bg-input-fill/30;
   }
 
   .pk-tabs-content {
@@ -2889,7 +2920,7 @@
      even those minimums do not fit the row, the well scrolls sideways, fading out at the edge where
      options continue, rather than pushing options out of it. */
   .pk-segmented {
-    @apply bg-muted no-scrollbar overflow-x-auto overscroll-x-contain rounded-lg p-[3px] gap-[3px];
+    @apply bg-muted no-scrollbar relative isolate overflow-x-auto overscroll-x-contain rounded-lg p-[3px] gap-[3px];
   }
 
   .pk-segmented-size-sm {
@@ -2905,7 +2936,22 @@
   }
 
   .pk-segmented-item {
-    @apply text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:bg-background data-checked:text-foreground data-checked:shadow-2 dark:data-checked:bg-input-fill/30 dark:data-checked:border-input [&_svg:not([class*='size-'])]:size-4;
+    @apply text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:text-foreground [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  /* The chosen option is one raised chip that slides to it (lib/indicator.ts), on spatial.fast;
+     the labels change ink on the same spring, so the new label darkens as the chip arrives. Until
+     the chip is placed (the first frame, a server render), the option carries it itself. */
+  .pk-segmented-indicator {
+    @apply motion-indicator rounded-md border border-transparent bg-background shadow-2 dark:border-input dark:bg-input-fill/30;
+  }
+
+  .pk-segmented:not([data-indicator]) > .pk-segmented-item[data-checked] {
+    @apply bg-background shadow-2 dark:border-input dark:bg-input-fill/30;
+  }
+
+  .pk-segmented-size-sm > .pk-segmented-indicator {
+    @apply rounded-[min(var(--radius-md),8px)];
   }
 
   .pk-segmented-item[data-size=sm] {
@@ -4278,11 +4324,20 @@
   /* The strip fades over 24px at the edge it can scroll toward, at full strength as soon as a
      tab is hidden there, so no label is cut hard against the actions. */
   .pk-dock-tab-list {
-    @apply h-full gap-0.5 [--scroll-fade-reveal:--spacing(2)] [--scroll-fade-size:--spacing(6)];
+    @apply relative isolate h-full gap-0.5 [--scroll-fade-reveal:--spacing(2)] [--scroll-fade-size:--spacing(6)];
+  }
+
+  /* The active tab's fill is one indicator that slides along the row (lib/indicator.ts). */
+  .pk-dock-tab-indicator {
+    @apply motion-indicator rounded-md bg-accent;
+  }
+
+  .pk-dock-tab-list:not([data-indicator]) > .pk-dock-tab:has([data-active]) {
+    @apply bg-accent;
   }
 
   .pk-dock-tab {
-    @apply text-muted-foreground hover:bg-muted hover:text-foreground has-data-active:bg-accent has-data-active:text-foreground h-7 max-w-48 rounded-md text-xs has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-2 has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-ring has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-inset;
+    @apply text-muted-foreground hover:not-has-data-active:bg-muted hover:text-foreground has-data-active:text-foreground h-7 max-w-48 rounded-md text-xs has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-2 has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-ring has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-inset;
   }
 
   .pk-dock-tab-trigger {
@@ -6086,13 +6141,25 @@
      The keyboard-highlighted row of a menu, select, combobox or command list is left out on
      purpose: it follows the arrow keys at once (DESIGN.md §Motion). A keyboard focus ring on the
      element itself still appears at once. */
-  :is(.pk-sidebar-menu-button, .pk-sidebar-menu-sub-button, .pk-sidebar-group-label, .pk-sidebar-menu-badge, .pk-link, .pk-breadcrumb-link, .pk-badge, .pk-citation-trigger, .pk-citation-source, .pk-clamped-text-trigger, .pk-marker, .pk-field-label, .pk-field-title, .pk-field-label-row, .pk-label, .pk-radio-group-item, .pk-checkbox, .pk-switch, .pk-slider, .pk-questionnaire-choice, .pk-questionnaire-choice-indicator, .pk-markdown-task-box, .pk-sortable-item, .pk-sortable-item-handle, .pk-table-row, .pk-table-cell, .pk-tree-item-label, .pk-dock-tab, .pk-tag-input, .pk-tag-input-item, .pk-tag-input-item-remove, .pk-combobox-chip-remove, .pk-select-trigger, .pk-input, .pk-input-group, .pk-input-group-addon, .pk-changes-item, .pk-attachment, .pk-attachment-media-variant-image, .pk-code-editor, .pk-html-preview-content, .pk-app-shell-header, .pk-menubar-trigger, .pk-calendar-dropdown-root, .pk-calendar .rdp-day, .pk-emoji-picker-skin-tone, .pk-emoji-picker-search, .pk-entity-card-media-variant-icon, .pk-item, .pk-segmented-item, .pk-confirmation, .pk-tool-status-icon, .pk-context-ring, .pk-find-bar-count, .pk-floating-ball-tuck, .pk-input-otp-group, [data-slot=motion-item], .pk-code-editor :is(.cm-line, .cm-gutterElement), .pk-empty-description > a, .pk-field-description > a, .pk-toggle > svg, .pk-typography a):not(.pk-button) {
+  :is(.pk-sidebar-menu-button, .pk-sidebar-menu-sub-button, .pk-sidebar-group-label, .pk-sidebar-menu-badge, .pk-link, .pk-breadcrumb-link, .pk-badge, .pk-citation-trigger, .pk-citation-source, .pk-clamped-text-trigger, .pk-marker, .pk-field-label, .pk-field-title, .pk-field-label-row, .pk-label, .pk-radio-group-item, .pk-checkbox, .pk-switch, .pk-slider, .pk-questionnaire-choice, .pk-questionnaire-choice-indicator, .pk-markdown-task-box, .pk-sortable-item, .pk-sortable-item-handle, .pk-table-row, .pk-table-cell, .pk-tree-item-label, .pk-tag-input, .pk-tag-input-item, .pk-tag-input-item-remove, .pk-combobox-chip-remove, .pk-select-trigger, .pk-input, .pk-input-group, .pk-input-group-addon, .pk-changes-item, .pk-attachment, .pk-attachment-media-variant-image, .pk-code-editor, .pk-html-preview-content, .pk-app-shell-header, .pk-menubar-trigger, .pk-calendar-dropdown-root, .pk-calendar .rdp-day, .pk-emoji-picker-skin-tone, .pk-emoji-picker-search, .pk-entity-card-media-variant-icon, .pk-item, .pk-confirmation, .pk-tool-status-icon, .pk-context-ring, .pk-find-bar-count, .pk-floating-ball-tuck, .pk-input-otp-group, [data-slot=motion-item], .pk-code-editor :is(.cm-line, .cm-gutterElement), .pk-empty-description > a, .pk-field-description > a, .pk-toggle > svg, .pk-typography a):not(.pk-button) {
     transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, box-shadow, opacity;
     transition-duration: var(--duration-spring-effects-fast);
     transition-timing-function: var(--ease-spring-effects-fast);
 
     &:focus-visible {
       transition-property: color, background-color, text-decoration-color, opacity;
+    }
+  }
+
+  /* The labels over a sliding indicator (a segmented option, a tab, a dock tab) change ink on the
+     indicator's own spring, so a label is fully dark as the chip arrives under it, not before. */
+  :is(.pk-segmented-item, .pk-tabs-trigger, .pk-dock-tab) {
+    transition-property: color, background-color, border-color, box-shadow, opacity;
+    transition-duration: var(--duration-spring-spatial-fast);
+    transition-timing-function: var(--ease-spring-spatial-fast);
+
+    &:is(:focus-visible, :has(:focus-visible)) {
+      transition-property: color, background-color, opacity;
     }
   }
 

@@ -740,6 +740,31 @@
   }
 }
 
+/* The one fill that moves to the chosen item (lib/indicator.ts): the segmented chip, the pill tab,
+   the dock's active tab. It sits under the items (the root is `isolate`) and travels on the fast
+   spatial spring, both ways; `data-snap` (first paint, a resize) lands it at once. Hidden until the
+   root marks it placed, so the first frame shows the item's own fill instead. Width and height are
+   layout, on one absolutely placed span nothing depends on (DESIGN.md §Motion exceptions). */
+@utility motion-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  pointer-events: none;
+  translate: var(--indicator-x) var(--indicator-y);
+  width: var(--indicator-w);
+  height: var(--indicator-h);
+  transition-property: translate, width, height;
+  transition-duration: var(--duration-spring-spatial-fast);
+  transition-timing-function: var(--ease-spring-spatial-fast);
+  &[data-snap] {
+    transition-property: none;
+  }
+  :not([data-indicator]) > & {
+    visibility: hidden;
+  }
+}
+
 /* A chevron that turns with its panel: a small move, on the fast spatial spring. */
 @utility motion-chevron {
   transition-property: rotate, transform;

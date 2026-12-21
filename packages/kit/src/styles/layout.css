@@ -35,7 +35,6 @@
 @source inline("-translate-x-full");
 @source inline("-translate-x-px");
 @source inline("-translate-y-1/2");
-@source inline("-z-10");
 @source inline("@container/card-header");
 @source inline("@container/entity-card");
 @source inline("@container/field-group");
@@ -242,10 +241,6 @@
 @source inline("cursor-grab");
 @source inline("cursor-text");
 @source inline("dark:after:mix-blend-lighten");
-@source inline("dark:data-active:bg-input-fill/30");
-@source inline("dark:data-active:border-input");
-@source inline("dark:group-data-[variant=line]/tabs-list:data-active:bg-transparent");
-@source inline("dark:group-data-[variant=line]/tabs-list:data-active:border-transparent");
 @source inline("dark:hover:text-foreground");
 @source inline("data-[active=false]:duration-(--duration-exit)");
 @source inline("data-[active=false]:opacity-0");
@@ -355,7 +350,6 @@
 @source inline("data-[swipe-direction=up]:after:bottom-full");
 @source inline("data-[swipe-direction=up]:origin-top");
 @source inline("data-[swipe-direction=up]:top-0");
-@source inline("data-active:bg-background");
 @source inline("data-active:text-foreground");
 @source inline("data-autoscrolling:scrollbar-thumb-transparent");
 @source inline("data-autoscrolling:scrollbar-track-transparent");
@@ -557,8 +551,6 @@
 @source inline("group-data-[type=checkbox]/questionnaire-choice:hidden");
 @source inline("group-data-[type=radio]/questionnaire-choice:hidden");
 @source inline("group-data-[type=radio]/questionnaire-choice:rounded-full");
-@source inline("group-data-[variant=line]/tabs-list:bg-transparent");
-@source inline("group-data-[variant=line]/tabs-list:data-active:bg-transparent");
 @source inline("group-data-checked/questionnaire-choice:opacity-100");
 @source inline("group-data-copied/button:opacity-0");
 @source inline("group-data-copied/button:opacity-100");
@@ -737,6 +729,7 @@
 @source inline("ml-4");
 @source inline("ml-auto");
 @source inline("motion-chevron");
+@source inline("motion-indicator");
 @source inline("motion-reduce:delay-0");
 @source inline("motion-reduce:hidden");
 @source inline("motion-reduce:inline");
