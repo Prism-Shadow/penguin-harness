@@ -146,7 +146,7 @@ export function SidebarAccountFooter({
   return (
     <SidebarFooter>
       <SidebarUpdate />
-      <div className="flex min-w-0 items-center gap-0.5">
+      <div className="flex min-w-0 items-center gap-1">
         <div className="min-w-0 flex-1">
           <UserMenu
             groups={groups}
