@@ -1,0 +1,51 @@
+# @prismshadow/rsi
+
+RSI Simple APIs: the three primitives a self-improving harness loop is built from —
+`sample`, `evaluate`, `update` — plus the candidate tree, the experience bank, and two
+algorithms over them (OPRO-style search and a Reflexion-style lesson loop). Pure TypeScript,
+no runtime dependencies, Node 24 and browsers. A Python SDK with the same wire behavior
+lives in [`python/`](python/).
+
+The model stays fixed; the harness evolves. A host implements four ports — `MutationPort`,
+`RolloutPort`, `EvaluatorPort`, `ReflectorPort` — against its own harness, and the primitives
+do the bookkeeping:
+
+```ts
+import { CandidateTree, ExperienceBank, oproSearch } from "@prismshadow/rsi";
+
+const tree = new CandidateTree({ "AGENTS.md": "You are a helpful agent." });
+const bank = new ExperienceBank();
+const report = await oproSearch({
+  tree,
+  bank,
+  benchmark, // { id, status: "published", cases: [{ id, prompt }] }
+  mutation, // proposes new files from lessons + score history; never sees a rubric
+  rollout, // runs one case under a candidate's files
+  evaluator, // owns the rubric; grades an output 0–100
+  runtime: { provider: "custom", model_id: "claude-4-8" },
+  seed: 7,
+});
+```
+
+Design rules the package holds:
+
+- **Rubric isolation.** A `BenchmarkCase` carries only a prompt. The rubric lives inside the
+  `EvaluatorPort`; mutation and rollout never receive it.
+- **Complete matrices only.** `evaluate` runs every case `runs_per_case` times. Any missing
+  cell voids the record: `metrics` and `evaluation_id` come back `null` with a `failure_code`,
+  never a partial average (PRFC-0019).
+- **Versions are never reused.** The candidate tree hands out monotonic versions; a rejected
+  or rolled-back version stays in the tree and its number is never issued again.
+- **The gate is deterministic.** `update` checks complete matrices, one published benchmark
+  on both sides, symmetric `runs_per_case >= 2`, intact evaluation IDs, then `score_strict`
+  or `pareto` — or a complete user override. Approval rolls the tree forward and seals a
+  `VerificationProof`.
+
+Evaluation records, metrics and proofs use the field names and canonical-hash formulas of
+PRFC-0028 (UEP): RFC 8785 JCS, domain-separated SHA-256 (`rsi-eval-v1`, `rsi-proof-v1`, plus
+`rsi-benchmark-v1`, `rsi-state-v1`, `rsi-experience-v1`). The proof is the subset a direct
+rollout can attest to — it carries no session-coverage domains. The frozen cross-SDK test
+vectors in [`test/vectors.json`](test/vectors.json) pin the hashes and one full OPRO
+trajectory for both SDKs.
+
+Apache-2.0.

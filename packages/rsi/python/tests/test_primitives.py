@@ -1,0 +1,193 @@
+"""Primitive behavior of the Python SDK, mirroring the TypeScript suite's scenarios.
+
+- Given children committed and rejected, Then versions are never reused.
+- Given a complete matrix, Then metrics aggregate and an evaluation id is sealed; Given a
+  missing cell, Then metrics and id are null with a failure code.
+- Given two records, Then the gate approves a real improvement with a verifiable proof,
+  refuses regressions and asymmetric runs, and honors a complete override.
+- Given identical lesson content, Then the bank stores it once.
+"""
+
+import unittest
+
+from rsi_simple import (
+    CandidateTree,
+    ExperienceBank,
+    evaluate,
+    sample,
+    update,
+    verify_proof_integrity,
+)
+
+BENCHMARK = {
+    "id": "synthetic-report",
+    "status": "published",
+    "cases": [
+        {"id": "CASE-001", "prompt": "Write the alpha report."},
+        {"id": "CASE-002", "prompt": "Write the beta report."},
+    ],
+}
+RUNTIME = {"provider": "custom", "model_id": "claude-4-8"}
+
+
+class Rollout:
+    def __init__(self):
+        self.inputs = []
+
+    async def run(self, input):
+        self.inputs.append(input)
+        output = input["files"].get("AGENTS.md", "")
+        return {
+            "output": output,
+            "cost_usd": 0.001 * len(output),
+            "duration_ms": 10,
+            "tokens": {"input": 100, "output": 20},
+        }
+
+
+class Evaluator:
+    def __init__(self):
+        self.inputs = []
+
+    async def judge(self, input):
+        self.inputs.append(input)
+        good = "RSI-GOOD-A" if input["case_id"] == "CASE-001" else "RSI-GOOD-B"
+        score = 100 if good in input["output"] else 50 if "RSI-OK" in input["output"] else 0
+        return {"score": score}
+
+
+async def evaluated(tree, content):
+    candidate = tree.commit(tree.current()["version"], {"AGENTS.md": content})
+    record = await evaluate(BENCHMARK, candidate, Rollout(), Evaluator(), runs_per_case=2)
+    tree.attach_evaluation(record)
+    return candidate["version"], record
+
+
+class TestTree(unittest.IsolatedAsyncioTestCase):
+    async def test_versions_never_reused(self):
+        tree = CandidateTree({"AGENTS.md": "root"})
+        v2 = tree.commit(1, {"AGENTS.md": "two"})
+        tree.reject(v2["version"], "gate failed")
+        tree.rollback_to(1)
+        self.assertEqual(tree.commit(1, {})["version"], 3)
+        self.assertEqual(tree.get(2)["status"], "rejected")
+        with self.assertRaises(ValueError):
+            tree.rollback_to(2)
+
+    async def test_json_round_trip_raises_stale_next_version(self):
+        tree = CandidateTree({})
+        tree.commit(1, {})
+        json = tree.to_json()
+        json["next_version"] = 1
+        restored = CandidateTree.from_json(json)
+        self.assertEqual(restored.commit(1, {})["version"], 3)
+
+
+class TestEvaluate(unittest.IsolatedAsyncioTestCase):
+    async def test_complete_matrix_aggregates_and_isolates_the_rubric(self):
+        tree = CandidateTree({"AGENTS.md": "RSI-GOOD-A RSI-OK"})
+        evaluator = Evaluator()
+        record = await evaluate(BENCHMARK, tree.current(), Rollout(), evaluator, runs_per_case=2)
+        self.assertIsNone(record["failure_code"])
+        self.assertEqual(record["metrics"]["score"], 75)
+        self.assertEqual([c["mean"] for c in record["per_case"]], [100, 50])
+        self.assertEqual(record["metrics"]["tokens"], {"input": 400, "output": 80})
+        self.assertTrue(all("files" not in i for i in evaluator.inputs))
+
+    async def test_missing_cell_voids_the_matrix(self):
+        tree = CandidateTree({"AGENTS.md": "RSI-GOOD-A RSI-GOOD-B"})
+        inner = Rollout()
+
+        class Crashing:
+            async def run(self, input):
+                if input["case"]["id"] == "CASE-002" and input["run_index"] == 1:
+                    raise RuntimeError("session crashed")
+                return await inner.run(input)
+
+        record = await evaluate(BENCHMARK, tree.current(), Crashing(), Evaluator(), runs_per_case=2)
+        self.assertIsNone(record["metrics"])
+        self.assertIsNone(record["evaluation_id"])
+        self.assertEqual(record["failure_code"], "evaluation_failed")
+        self.assertEqual(len(record["failed_runs"]), 1)
+        self.assertEqual(record["failed_runs"][0]["reason"], "session crashed")
+
+
+class TestUpdate(unittest.IsolatedAsyncioTestCase):
+    async def test_approves_improvement_with_verifiable_proof(self):
+        tree = CandidateTree({"AGENTS.md": ""})
+        _, base = await evaluated(tree, "")
+        version, challenger = await evaluated(tree, "RSI-GOOD-A RSI-GOOD-B")
+        result = await update(tree, BENCHMARK, base, challenger, RUNTIME)
+        self.assertTrue(result["approved"])
+        self.assertEqual(tree.current()["version"], version)
+        self.assertEqual(result["proof"]["delta"]["score"], 100)
+        self.assertTrue(verify_proof_integrity(result["proof"]))
+
+    async def test_refuses_per_case_regression(self):
+        tree = CandidateTree({"AGENTS.md": ""})
+        _, base = await evaluated(tree, "RSI-GOOD-B")
+        _, challenger = await evaluated(tree, "RSI-GOOD-A RSI-OK")
+        result = await update(tree, BENCHMARK, base, challenger, RUNTIME)
+        self.assertFalse(result["approved"])
+        self.assertEqual(
+            result["regressions"],
+            [{"case_id": "CASE-002", "baseline_score": 100, "candidate_score": 50}],
+        )
+        self.assertIn("per_case_regressions", result["reasons"])
+
+    async def test_refuses_asymmetric_runs_and_tampered_id(self):
+        tree = CandidateTree({"AGENTS.md": ""})
+        _, base = await evaluated(tree, "")
+        _, challenger = await evaluated(tree, "RSI-GOOD-A RSI-GOOD-B")
+        asymmetric = await update(
+            tree, BENCHMARK, {**base, "runs_per_case": 1}, challenger, RUNTIME
+        )
+        self.assertIn("runs_asymmetry", asymmetric["reasons"])
+        challenger["metrics"]["score"] += 1
+        tampered = await update(tree, BENCHMARK, base, challenger, RUNTIME)
+        self.assertIn("evaluation_id_mismatch", tampered["reasons"])
+
+    async def test_pareto_refuses_cost_regression(self):
+        tree = CandidateTree({"AGENTS.md": ""})
+        _, base = await evaluated(tree, "RSI-OK")
+        _, challenger = await evaluated(tree, "RSI-GOOD-A RSI-GOOD-B")
+        strict = await update(tree, BENCHMARK, base, challenger, RUNTIME)
+        self.assertTrue(strict["approved"])
+        pareto = await update(tree, BENCHMARK, base, challenger, RUNTIME, gate_policy="pareto")
+        self.assertFalse(pareto["approved"])
+        self.assertIn("not_pareto_improved", pareto["reasons"])
+
+    async def test_complete_override_approves_a_worse_candidate(self):
+        tree = CandidateTree({"AGENTS.md": ""})
+        _, base = await evaluated(tree, "RSI-OK")
+        _, challenger = await evaluated(tree, "")
+        override = {
+            "approved_by": "ada",
+            "approved_at": "2026-12-21T00:00:00.000Z",
+            "reason": "shipping the simpler prompt",
+            "acknowledged_regressions": ["CASE-001", "CASE-002"],
+        }
+        result = await update(tree, BENCHMARK, base, challenger, RUNTIME, override=override)
+        self.assertTrue(result["approved"])
+        self.assertEqual(result["proof"]["gate_decision"], "override_by_user")
+        self.assertTrue(verify_proof_integrity(result["proof"]))
+
+
+class TestSampleAndBank(unittest.IsolatedAsyncioTestCase):
+    async def test_sample_commits_in_order_and_banks_dedup(self):
+        tree = CandidateTree({"AGENTS.md": "root"})
+        bank = ExperienceBank()
+        await bank.append({"text": "one", "agent_state_version": "v1", "benchmark_id": "b"})
+        await bank.append({"text": "one", "agent_state_version": "v1", "benchmark_id": "b"})
+        self.assertEqual(len(bank.list()), 1)
+
+        class Mutation:
+            async def propose(self, input):
+                return {"AGENTS.md": "child-%d" % input["seed"]}
+
+        candidates = await sample(tree, Mutation(), bank, seed=42, round=1, count=2)
+        self.assertEqual([c["version"] for c in candidates], [2, 3])
+
+
+if __name__ == "__main__":
+    unittest.main()

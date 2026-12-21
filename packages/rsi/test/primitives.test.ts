@@ -1,0 +1,380 @@
+/**
+ * The three primitives (src/primitives.ts) over the synthetic harness.
+ *
+ * - Given a parent and a seed, When sampling, Then children commit in proposal order with
+ *   monotonic versions, and the mutation sees lessons and history but never the rubric.
+ * - Given tasks, When pooled, Then at most the cap runs at once and results keep task order.
+ * - Given a complete matrix, When evaluating, Then metrics aggregate, noise is reported and
+ *   an evaluation_id is sealed; Given any missing cell, Then metrics and id come back null.
+ * - Given two records, When updating, Then the gate approves only a real improvement,
+ *   reports per-case regressions, refuses asymmetric runs, unpublished or mismatched
+ *   benchmarks and tampered ids, and seals a verifiable proof on approval.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  CandidateTree,
+  ExperienceBank,
+  evaluate,
+  runPool,
+  sample,
+  update,
+  verifyProofIntegrity,
+} from "../src/index.js";
+import type { EvaluationRecord, MutationInput, Runtime } from "../src/index.js";
+import {
+  RUBRIC,
+  scriptedMutation,
+  syntheticBenchmark,
+  syntheticEvaluator,
+  syntheticRollout,
+} from "./synthetic.js";
+
+const runtime: Runtime = { provider: "custom", model_id: "claude-4-8" };
+
+async function evaluated(
+  tree: CandidateTree,
+  content: string,
+): Promise<{ version: number; record: EvaluationRecord }> {
+  const candidate = tree.commit(tree.current().version, { "AGENTS.md": content });
+  const record = await evaluate({
+    benchmark: syntheticBenchmark,
+    candidate,
+    rollout: syntheticRollout(),
+    evaluator: syntheticEvaluator(),
+    runs_per_case: 2,
+  });
+  tree.attachEvaluation(record);
+  return { version: candidate.version, record };
+}
+
+describe("sample", () => {
+  it("commits children in proposal order and keeps the rubric away from the mutation", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "root" });
+    const bank = new ExperienceBank();
+    await bank.append({ text: "a lesson", agent_state_version: "v1", benchmark_id: "b" });
+    const seen: MutationInput[] = [];
+    const inner = scriptedMutation([["one", "two"]]);
+    const candidates = await sample({
+      tree,
+      bank,
+      count: 2,
+      seed: 7,
+      round: 1,
+      history: [{ agent_state_version: "v1", metrics: null }],
+      mutation: {
+        async propose(input) {
+          seen.push(input);
+          return inner.propose(input);
+        },
+      },
+    });
+    expect(candidates.map((c) => c.version)).toEqual([2, 3]);
+    expect(candidates.map((c) => c.files["AGENTS.md"])).toEqual(["one", "two"]);
+    expect(seen[0]!.parent.agent_state_version).toBe("v1");
+    expect(seen[0]!.lessons.map((l) => l.text)).toEqual(["a lesson"]);
+    expect(seen[0]!.history).toHaveLength(1);
+    expect(JSON.stringify(seen)).not.toContain(RUBRIC);
+    expect(JSON.stringify(seen)).not.toContain("rubric");
+  });
+
+  it("draws the same proposals for the same seed", async () => {
+    const run = async (): Promise<number[]> => {
+      const tree = new CandidateTree({});
+      const seeds: number[] = [];
+      await sample({
+        tree,
+        bank: new ExperienceBank(),
+        count: 3,
+        seed: 42,
+        round: 1,
+        mutation: {
+          async propose(input) {
+            seeds.push(input.seed);
+            return {};
+          },
+        },
+      });
+      return seeds;
+    };
+    expect(await run()).toEqual(await run());
+  });
+});
+
+describe("runPool", () => {
+  it("caps concurrency and keeps results in task order", async () => {
+    let active = 0;
+    let peak = 0;
+    const tasks = Array.from({ length: 12 }, (_, i) => async () => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      active -= 1;
+      return i;
+    });
+    expect(await runPool(tasks, 4)).toEqual(Array.from({ length: 12 }, (_, i) => i));
+    expect(peak).toBeLessThanOrEqual(4);
+    expect(await runPool(tasks, 99)).toEqual(Array.from({ length: 12 }, (_, i) => i));
+  });
+});
+
+describe("evaluate", () => {
+  it("aggregates a complete matrix with per-case noise and a sealed id", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "RSI-GOOD-A RSI-OK" });
+    const evaluator = syntheticEvaluator();
+    const record = await evaluate({
+      benchmark: syntheticBenchmark,
+      candidate: tree.current(),
+      rollout: syntheticRollout(),
+      evaluator,
+      runs_per_case: 2,
+    });
+    expect(record.failure_code).toBeNull();
+    expect(record.evaluation_id).toMatch(/^[0-9a-f]{64}$/);
+    expect(record.metrics!.score).toBe(75);
+    expect(record.per_case.map((c) => c.mean)).toEqual([100, 50]);
+    expect(record.per_case[0]!.stddev).toBe(0);
+    expect(record.metrics!.tokens).toEqual({ input: 400, output: 80 });
+    expect(record.metrics!.duration_ms).toBe(40);
+    expect(evaluator.inputs.every((input) => !("files" in input))).toBe(true);
+  });
+
+  it("voids the whole matrix when one cell fails, never averaging the rest", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "RSI-GOOD-A RSI-GOOD-B" });
+    const rollout = syntheticRollout();
+    const record = await evaluate({
+      benchmark: syntheticBenchmark,
+      candidate: tree.current(),
+      evaluator: syntheticEvaluator(),
+      runs_per_case: 2,
+      rollout: {
+        async run(input) {
+          if (input.case.id === "CASE-002" && input.run_index === 1) {
+            throw new Error("session crashed");
+          }
+          return rollout.run(input);
+        },
+      },
+    });
+    expect(record.metrics).toBeNull();
+    expect(record.evaluation_id).toBeNull();
+    expect(record.failure_code).toBe("evaluation_failed");
+    expect(record.failed_runs).toEqual([
+      {
+        case_id: "CASE-002",
+        run_index: 1,
+        failure_code: "evaluation_failed",
+        reason: "session crashed",
+      },
+    ]);
+  });
+
+  it("refuses an invalid benchmark and an out-of-range judge score", async () => {
+    const tree = new CandidateTree({});
+    const empty = await evaluate({
+      benchmark: { ...syntheticBenchmark, cases: [] },
+      candidate: tree.current(),
+      rollout: syntheticRollout(),
+      evaluator: syntheticEvaluator(),
+    });
+    expect(empty.failure_code).toBe("benchmark_invalid");
+    const outOfRange = await evaluate({
+      benchmark: syntheticBenchmark,
+      candidate: tree.current(),
+      rollout: syntheticRollout(),
+      evaluator: {
+        async judge() {
+          return { score: 101 };
+        },
+      },
+    });
+    expect(outOfRange.failure_code).toBe("evaluation_failed");
+    const zeroRuns = await evaluate({
+      benchmark: syntheticBenchmark,
+      candidate: tree.current(),
+      rollout: syntheticRollout(),
+      evaluator: syntheticEvaluator(),
+      runs_per_case: 0,
+    });
+    expect(zeroRuns.failure_code).toBe("invalid_request");
+  });
+});
+
+describe("update", () => {
+  it("approves a real improvement, rolls the tree forward and seals a verifiable proof", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "" });
+    const base = await evaluated(tree, "");
+    const challenger = await evaluated(tree, "RSI-GOOD-A RSI-GOOD-B");
+    const result = await update({
+      tree,
+      benchmark: syntheticBenchmark,
+      baseline: base.record,
+      challenger: challenger.record,
+      runtime,
+    });
+    expect(result.approved).toBe(true);
+    expect(result.reasons).toEqual([]);
+    expect(tree.current().version).toBe(challenger.version);
+    expect(result.proof!.delta.score).toBe(100);
+    expect(result.proof!.gate_decision).toBe("approved");
+    expect(await verifyProofIntegrity(result.proof!)).toBe(true);
+  });
+
+  it("rejects a challenger that does not improve and never reuses its version", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "RSI-OK" });
+    const base = await evaluated(tree, "RSI-OK");
+    const challenger = await evaluated(tree, "RSI-OK");
+    const result = await update({
+      tree,
+      benchmark: syntheticBenchmark,
+      baseline: base.record,
+      challenger: challenger.record,
+      runtime,
+    });
+    expect(result.approved).toBe(false);
+    expect(result.reasons).toContain("score_did_not_improve");
+    expect(tree.get(challenger.version).status).toBe("rejected");
+    expect(tree.current().version).toBe(1);
+    expect(tree.commit(1, {}).version).toBe(challenger.version + 1);
+  });
+
+  it("reports a per-case regression even when the mean improves, and blocks the gate", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "" });
+    const base = await evaluated(tree, "RSI-GOOD-B");
+    const challenger = await evaluated(tree, "RSI-GOOD-A RSI-OK");
+    const result = await update({
+      tree,
+      benchmark: syntheticBenchmark,
+      baseline: base.record,
+      challenger: challenger.record,
+      runtime,
+    });
+    expect(result.approved).toBe(false);
+    expect(result.regressions).toEqual([
+      { case_id: "CASE-002", baseline_score: 100, candidate_score: 50 },
+    ]);
+    expect(result.reasons).toContain("per_case_regressions");
+  });
+
+  it("refuses asymmetric runs, an unpublished benchmark and a mismatched one", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "" });
+    const base = await evaluated(tree, "");
+    const challenger = await evaluated(tree, "RSI-GOOD-A RSI-GOOD-B");
+    const asymmetric = await update({
+      tree,
+      benchmark: syntheticBenchmark,
+      baseline: { ...base.record, runs_per_case: 1 },
+      challenger: challenger.record,
+      runtime,
+    });
+    expect(asymmetric.reasons).toContain("runs_asymmetry");
+    const draft = await update({
+      tree,
+      benchmark: { ...syntheticBenchmark, status: "draft" },
+      baseline: base.record,
+      challenger: challenger.record,
+      runtime,
+    });
+    expect(draft.reasons).toContain("benchmark_not_published");
+    const mismatched = await update({
+      tree,
+      benchmark: syntheticBenchmark,
+      baseline: { ...base.record, benchmark_content_sha256: "f".repeat(64) },
+      challenger: challenger.record,
+      runtime,
+    });
+    expect(mismatched.reasons).toContain("benchmark_mismatch");
+  });
+
+  it("refuses an incomplete matrix and a tampered evaluation id", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "" });
+    const base = await evaluated(tree, "");
+    const incomplete = await evaluated(tree, "RSI-GOOD-A");
+    const voided: EvaluationRecord = {
+      ...incomplete.record,
+      metrics: null,
+      evaluation_id: null,
+      failure_code: "evaluation_failed",
+    };
+    const result = await update({
+      tree,
+      benchmark: syntheticBenchmark,
+      baseline: base.record,
+      challenger: voided,
+      runtime,
+    });
+    expect(result.reasons).toContain("incomplete_matrix");
+    const tampered = await evaluated(tree, "RSI-GOOD-A RSI-GOOD-B");
+    tampered.record.metrics!.score += 1;
+    const tamperedResult = await update({
+      tree,
+      benchmark: syntheticBenchmark,
+      baseline: base.record,
+      challenger: tampered.record,
+      runtime,
+    });
+    expect(tamperedResult.reasons).toContain("evaluation_id_mismatch");
+  });
+
+  it("lets pareto refuse a cost regression that score_strict approves", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "" });
+    const base = await evaluated(tree, "RSI-OK");
+    const challenger = await evaluated(tree, "RSI-GOOD-A RSI-GOOD-B");
+    expect(challenger.record.metrics!.cost_usd).toBeGreaterThan(base.record.metrics!.cost_usd);
+    const strict = await update({
+      tree,
+      benchmark: syntheticBenchmark,
+      baseline: base.record,
+      challenger: challenger.record,
+      runtime,
+    });
+    expect(strict.approved).toBe(true);
+    const pareto = await update({
+      tree,
+      benchmark: syntheticBenchmark,
+      baseline: base.record,
+      challenger: challenger.record,
+      runtime,
+      gate_policy: "pareto",
+    });
+    expect(pareto.approved).toBe(false);
+    expect(pareto.reasons).toContain("not_pareto_improved");
+  });
+
+  it("honors a complete user override and refuses an incomplete one", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "" });
+    const base = await evaluated(tree, "RSI-OK");
+    const challenger = await evaluated(tree, "");
+    const override = {
+      approved_by: "ada",
+      approved_at: "2026-12-21T00:00:00.000Z",
+      reason: "shipping the simpler prompt",
+      acknowledged_regressions: ["CASE-001", "CASE-002"],
+    };
+    const approved = await update({
+      tree,
+      benchmark: syntheticBenchmark,
+      baseline: base.record,
+      challenger: challenger.record,
+      runtime,
+      override,
+    });
+    expect(approved.approved).toBe(true);
+    expect(approved.proof!.gate_decision).toBe("override_by_user");
+    expect(approved.proof!.override).toEqual(override);
+    expect(await verifyProofIntegrity(approved.proof!)).toBe(true);
+
+    const tree2 = new CandidateTree({ "AGENTS.md": "" });
+    const base2 = await evaluated(tree2, "RSI-OK");
+    const challenger2 = await evaluated(tree2, "");
+    const incomplete = await update({
+      tree: tree2,
+      benchmark: syntheticBenchmark,
+      baseline: base2.record,
+      challenger: challenger2.record,
+      runtime,
+      override: { ...override, reason: "" },
+    });
+    expect(incomplete.approved).toBe(false);
+    expect(incomplete.reasons).toContain("override_incomplete");
+  });
+});

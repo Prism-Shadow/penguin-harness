@@ -1,0 +1,44 @@
+/**
+ * The experience bank: append-only lessons a loop learns from its evaluations, deduplicated
+ * by their rsi-experience-v1 content hash so reflecting twice on the same failure banks once.
+ */
+import { experienceId } from "./canonical.js";
+import type { ExperienceEntry } from "./types.js";
+
+export interface ExperienceBankJson {
+  entries: ExperienceEntry[];
+}
+
+export class ExperienceBank {
+  private readonly entries: ExperienceEntry[] = [];
+
+  /** Appends a lesson unless its content was banked before; returns the entry either way. */
+  async append(
+    content: Pick<ExperienceEntry, "text" | "agent_state_version" | "benchmark_id">,
+  ): Promise<ExperienceEntry> {
+    const id = await experienceId(content);
+    const existing = this.entries.find((entry) => entry.id === id);
+    if (existing) return existing;
+    const entry: ExperienceEntry = { id, ...content };
+    this.entries.push(entry);
+    return entry;
+  }
+
+  /** The lessons in the order they were banked. */
+  list(): readonly ExperienceEntry[] {
+    return this.entries;
+  }
+
+  toJSON(): ExperienceBankJson {
+    return { entries: [...this.entries] };
+  }
+
+  static fromJSON(json: ExperienceBankJson): ExperienceBank {
+    const bank = new ExperienceBank();
+    for (const entry of json.entries) {
+      if (bank.entries.some((existing) => existing.id === entry.id)) continue;
+      bank.entries.push({ ...entry });
+    }
+    return bank;
+  }
+}

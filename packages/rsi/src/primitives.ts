@@ -1,0 +1,353 @@
+/**
+ * The three primitives. sample proposes candidates through a MutationPort and commits them
+ * as tree versions; evaluate runs the full case×runs matrix through a RolloutPort and an
+ * EvaluatorPort; update gates a challenger against a baseline and, on approval, rolls the
+ * tree forward and seals a VerificationProof. All three are pure over their ports.
+ */
+import { benchmarkContentSha256, evaluationId, proofSha256 } from "./canonical.js";
+import type { CandidateTree } from "./candidate-tree.js";
+import type { ExperienceBank } from "./experience-bank.js";
+import type { EvaluatorPort, MutationPort, RolloutPort } from "./ports.js";
+import { mulberry32 } from "./rng.js";
+import type {
+  Benchmark,
+  Candidate,
+  CaseResult,
+  EvaluationRecord,
+  FailedRun,
+  GateOverride,
+  GatePolicy,
+  Metrics,
+  Regression,
+  Runtime,
+  UpdateResult,
+  VerificationProof,
+} from "./types.js";
+
+/** PRFC-0019's concurrency bounds: default 4, never more than 8. */
+export const DEFAULT_CONCURRENCY = 4;
+export const MAX_CONCURRENCY = 8;
+
+/** Runs tasks with at most `concurrency` in flight, results in task order. */
+export async function runPool<T>(
+  tasks: ReadonlyArray<() => Promise<T>>,
+  concurrency: number = DEFAULT_CONCURRENCY,
+): Promise<T[]> {
+  const cap = Math.max(1, Math.min(MAX_CONCURRENCY, Math.floor(concurrency)));
+  const results = new Array<T>(tasks.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < tasks.length) {
+      const index = next++;
+      results[index] = await tasks[index]!();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(cap, tasks.length) }, () => worker()));
+  return results;
+}
+
+export interface SampleOptions {
+  tree: CandidateTree;
+  mutation: MutationPort;
+  bank: ExperienceBank;
+  parent_version?: number;
+  count?: number;
+  concurrency?: number;
+  seed: number;
+  round: number;
+  history?: ReadonlyArray<{ agent_state_version: string; metrics: Metrics | null }>;
+}
+
+/**
+ * Proposes `count` children of the parent (default: current) and commits them in proposal
+ * order, so the same seed names the same versions regardless of how the pool interleaves.
+ */
+export async function sample(options: SampleOptions): Promise<Candidate[]> {
+  const parent = options.tree.get(options.parent_version ?? options.tree.current().version);
+  const count = Math.max(1, Math.floor(options.count ?? 1));
+  const rng = mulberry32(options.seed);
+  const seeds = Array.from({ length: count }, () => Math.floor(rng() * 4294967296));
+  const lessons = options.bank.list();
+  const history = options.history ?? [];
+  const proposals = await runPool(
+    seeds.map(
+      (seed) => async () =>
+        options.mutation.propose({
+          parent: { agent_state_version: parent.agent_state_version, files: parent.files },
+          lessons,
+          history,
+          seed,
+          round: options.round,
+        }),
+    ),
+    options.concurrency,
+  );
+  return proposals.map((files) =>
+    options.tree.commit(parent.version, files, `round ${options.round}`),
+  );
+}
+
+export interface EvaluateOptions {
+  benchmark: Benchmark;
+  candidate: Candidate;
+  rollout: RolloutPort;
+  evaluator: EvaluatorPort;
+  runs_per_case?: number;
+  concurrency?: number;
+  bundle_sha256?: string;
+}
+
+function stddev(values: readonly number[], mean: number): number {
+  return Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length);
+}
+
+/**
+ * Runs every case `runs_per_case` times and grades each output. Any missing cell — a rollout
+ * or judge error, an out-of-range score — voids the whole matrix: metrics and evaluation_id
+ * come back null with a failure_code, never a partial average (PRFC-0019).
+ */
+export async function evaluate(options: EvaluateOptions): Promise<EvaluationRecord> {
+  const { benchmark, candidate } = options;
+  const runs = options.runs_per_case ?? 2;
+  const benchmarkSha = await benchmarkContentSha256(benchmark);
+  const base = {
+    evaluation_id: null,
+    benchmark_id: benchmark.id,
+    benchmark_content_sha256: benchmarkSha,
+    agent_state_version: candidate.agent_state_version,
+    bundle_sha256: options.bundle_sha256 ?? "absent",
+    runs_per_case: runs,
+    metrics: null,
+    per_case: [],
+    failed_runs: [],
+  };
+  const ids = benchmark.cases.map((c) => c.id);
+  if (
+    benchmark.cases.length === 0 ||
+    new Set(ids).size !== ids.length ||
+    benchmark.cases.some((c) => !c.id || !c.prompt)
+  ) {
+    return { ...base, failure_code: "benchmark_invalid" };
+  }
+  if (!Number.isInteger(runs) || runs < 1) return { ...base, failure_code: "invalid_request" };
+
+  const cells = benchmark.cases.flatMap((case_) =>
+    Array.from({ length: runs }, (_, run_index) => ({ case_, run_index })),
+  );
+  type Outcome =
+    | {
+        kind: "scored";
+        case_id: string;
+        run_index: number;
+        score: number;
+        rollout: {
+          cost_usd: number;
+          duration_ms: number;
+          tokens: { input: number; output: number };
+        };
+      }
+    | { kind: "failed"; failed: FailedRun };
+  const outcomes = await runPool<Outcome>(
+    cells.map(({ case_, run_index }) => async () => {
+      try {
+        const rollout = await options.rollout.run({
+          files: candidate.files,
+          agent_state_version: candidate.agent_state_version,
+          case: case_,
+          run_index,
+        });
+        const { score } = await options.evaluator.judge({
+          case_id: case_.id,
+          prompt: case_.prompt,
+          output: rollout.output,
+          run_index,
+        });
+        if (!Number.isFinite(score) || score < 0 || score > 100) {
+          throw new Error(`judge score out of range: ${score}`);
+        }
+        return { kind: "scored", case_id: case_.id, run_index, score, rollout };
+      } catch (error) {
+        const failed: FailedRun = {
+          case_id: case_.id,
+          run_index,
+          failure_code: "evaluation_failed",
+          reason: error instanceof Error ? error.message : String(error),
+        };
+        return { kind: "failed", failed };
+      }
+    }),
+    options.concurrency,
+  );
+
+  const failedRuns = outcomes.flatMap((o) => (o.kind === "failed" ? [o.failed] : []));
+  if (failedRuns.length > 0) {
+    return { ...base, failure_code: "evaluation_failed", failed_runs: failedRuns };
+  }
+  const scored = outcomes.flatMap((o) => (o.kind === "scored" ? [o] : []));
+  const perCase: CaseResult[] = benchmark.cases.map((case_) => {
+    const scores = scored
+      .filter((o) => o.case_id === case_.id)
+      .sort((a, b) => a.run_index - b.run_index)
+      .map((o) => o.score);
+    const mean = scores.reduce((sum, s) => sum + s, 0) / scores.length;
+    return {
+      case_id: case_.id,
+      scores,
+      mean,
+      stddev: stddev(scores, mean),
+      min: Math.min(...scores),
+      max: Math.max(...scores),
+    };
+  });
+  const metrics: Metrics = {
+    score: perCase.reduce((sum, c) => sum + c.mean, 0) / perCase.length,
+    cost_usd: scored.reduce((sum, o) => sum + o.rollout.cost_usd, 0),
+    duration_ms: scored.reduce((sum, o) => sum + o.rollout.duration_ms, 0),
+    tokens: {
+      input: scored.reduce((sum, o) => sum + o.rollout.tokens.input, 0),
+      output: scored.reduce((sum, o) => sum + o.rollout.tokens.output, 0),
+    },
+  };
+  const id = await evaluationId({
+    benchmark_content_sha256: benchmarkSha,
+    bundle_sha256: base.bundle_sha256,
+    agent_state_version: candidate.agent_state_version,
+    runs_per_case: runs,
+    metrics,
+  });
+  return { ...base, evaluation_id: id, metrics, per_case: perCase, failure_code: null };
+}
+
+export interface UpdateOptions {
+  tree: CandidateTree;
+  benchmark: Benchmark;
+  baseline: EvaluationRecord;
+  challenger: EvaluationRecord;
+  runtime: Runtime;
+  gate_policy?: GatePolicy;
+  override?: GateOverride | null;
+}
+
+function completeOverride(override: GateOverride | null | undefined): override is GateOverride {
+  return (
+    !!override &&
+    !!override.approved_by &&
+    !!override.approved_at &&
+    !!override.reason &&
+    Array.isArray(override.acknowledged_regressions)
+  );
+}
+
+/**
+ * The deterministic gate (PRFC-0028's checklist, reduced to what a direct rollout has):
+ * complete matrices, one published benchmark on both sides, symmetric runs_per_case >= 2,
+ * intact evaluation IDs, then score_strict / pareto / a complete user override. Approval
+ * rolls the tree to the challenger and seals a proof; refusal rejects the challenger's
+ * version, which is never reused.
+ */
+export async function update(options: UpdateOptions): Promise<UpdateResult> {
+  const { tree, benchmark, baseline, challenger } = options;
+  const policy = options.gate_policy ?? "score_strict";
+  const challengerVersion = Number(challenger.agent_state_version.slice(1));
+  const refuse = (reasons: string[], regressions: Regression[] = []): UpdateResult => {
+    if (tree.has(challengerVersion) && tree.get(challengerVersion).status !== "rejected") {
+      tree.reject(challengerVersion, reasons.join("; "));
+    }
+    return { approved: false, proof: null, regressions, reasons };
+  };
+
+  const reasons: string[] = [];
+  if (!baseline.metrics || !challenger.metrics) reasons.push("incomplete_matrix");
+  if (baseline.benchmark_content_sha256 !== challenger.benchmark_content_sha256) {
+    reasons.push("benchmark_mismatch");
+  }
+  if (benchmark.status !== "published") reasons.push("benchmark_not_published");
+  if ((await benchmarkContentSha256(benchmark)) !== baseline.benchmark_content_sha256) {
+    reasons.push("benchmark_mismatch");
+  }
+  if (
+    baseline.runs_per_case !== challenger.runs_per_case ||
+    baseline.runs_per_case < 2 ||
+    challenger.runs_per_case < 2
+  ) {
+    reasons.push("runs_asymmetry");
+  }
+  if (reasons.length > 0) return refuse(reasons);
+
+  const b = baseline.metrics!;
+  const c = challenger.metrics!;
+  for (const record of [baseline, challenger]) {
+    const recomputed = await evaluationId({
+      benchmark_content_sha256: record.benchmark_content_sha256,
+      bundle_sha256: record.bundle_sha256,
+      agent_state_version: record.agent_state_version,
+      runs_per_case: record.runs_per_case,
+      metrics: record.metrics!,
+    });
+    if (recomputed !== record.evaluation_id) reasons.push("evaluation_id_mismatch");
+  }
+  if (reasons.length > 0) return refuse(reasons);
+
+  const challengerCases = new Map(challenger.per_case.map((entry) => [entry.case_id, entry]));
+  const regressions: Regression[] = baseline.per_case.flatMap((entry) => {
+    const other = challengerCases.get(entry.case_id);
+    return other && other.mean < entry.mean
+      ? [{ case_id: entry.case_id, baseline_score: entry.mean, candidate_score: other.mean }]
+      : [];
+  });
+  const delta = {
+    score: c.score - b.score,
+    cost_usd: c.cost_usd - b.cost_usd,
+    duration_ms: c.duration_ms - b.duration_ms,
+  };
+  const tokensRegress = c.tokens.input > b.tokens.input || c.tokens.output > b.tokens.output;
+  const tokensImprove = c.tokens.input < b.tokens.input || c.tokens.output < b.tokens.output;
+  const metricRegresses =
+    delta.score < 0 || delta.cost_usd > 0 || delta.duration_ms > 0 || tokensRegress;
+  const metricImproves =
+    delta.score > 0 || delta.cost_usd < 0 || delta.duration_ms < 0 || tokensImprove;
+  const paretoImproved = !metricRegresses && metricImproves;
+
+  let decision: VerificationProof["gate_decision"];
+  if (options.override) {
+    if (!completeOverride(options.override)) return refuse(["override_incomplete"], regressions);
+    decision = "override_by_user";
+  } else if (policy === "score_strict") {
+    if (delta.score <= 0) reasons.push("score_did_not_improve");
+    if (regressions.length > 0) reasons.push("per_case_regressions");
+    decision = reasons.length === 0 ? "approved" : "rejected";
+  } else {
+    if (!paretoImproved) reasons.push("not_pareto_improved");
+    if (regressions.length > 0) reasons.push("per_case_regressions");
+    decision = reasons.length === 0 ? "approved" : "rejected";
+  }
+  if (decision === "rejected") return refuse(reasons, regressions);
+
+  tree.rollbackTo(challengerVersion);
+  const side = (record: EvaluationRecord): VerificationProof["baseline"] => ({
+    evaluation_id: record.evaluation_id!,
+    agent_state_version: record.agent_state_version,
+    benchmark_content_sha256: record.benchmark_content_sha256,
+    bundle_sha256: record.bundle_sha256,
+    metrics: record.metrics!,
+    runs_per_case: record.runs_per_case,
+  });
+  const unsigned: Omit<VerificationProof, "proof_sha256"> = {
+    proof_version: "1",
+    benchmark_id: benchmark.id,
+    benchmark_content_sha256: baseline.benchmark_content_sha256,
+    benchmark_status: "published",
+    comparison_basis: "same_model_same_runs",
+    runtime: options.runtime,
+    baseline: side(baseline),
+    candidate: side(challenger),
+    delta,
+    gate_policy: policy,
+    pareto_improved: paretoImproved,
+    regressions,
+    gate_decision: decision,
+    override: decision === "override_by_user" ? (options.override ?? null) : null,
+  };
+  const proof: VerificationProof = { ...unsigned, proof_sha256: await proofSha256(unsigned) };
+  return { approved: true, proof, regressions, reasons: [] };
+}
