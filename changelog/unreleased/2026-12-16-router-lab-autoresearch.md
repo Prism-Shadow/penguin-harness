@@ -7,4 +7,4 @@
 
 [中文版](2026-12-16-router-lab-autoresearch.zh.md)
 
-Reworked the [Router Lab article](../../packages/landing/content/blog/router-lab.en.md) around how an agent fine-tuned a model router and selected a routing threshold from 219 candidates. Readers can explore six question sources and compare validation and test results for five routing goals.
+Revised the [Router Lab article](../../packages/landing/content/blog/router-lab.en.md) to show how a PenguinHarness agent fine-tuned Qwen3.5-0.8B with LoRA and where users reviewed the data, approved the plan and checked the results. Added an interactive chart of 219 validation thresholds and compared the theoretical limits for three routing goals using recorded answers and costs.
