@@ -818,6 +818,8 @@ export const zh = {
     /** This device: what the tray icon's own menu holds, which this page cannot set. */
     closeToTrayNote: "关窗后是否继续在托盘中运行，在托盘图标的菜单里切换。",
     desktopCard: "桌面应用",
+    /** Agent sandbox: the card of backend pages. */
+    sandboxBackends: "沙箱后端",
     /** Users & organization: where each person turns company mode on for themselves. */
     companyPersonalNote: "开放后，每个人在「通用」里决定自己的侧栏是否出现公司模式。",
     categories: {

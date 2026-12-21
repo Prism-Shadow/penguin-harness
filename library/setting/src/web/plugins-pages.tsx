@@ -1,0 +1,291 @@
+/**
+ * Settings › Plugins and Settings › Agent sandbox, with the pages under them.
+ *
+ * Plugins is a directory: where plugins install from (sub-page `sources`), the members' requests to
+ * run a plugin's server module (`requests`, with the count waiting), then one row per plugin with
+ * options for this viewer (lib/plugin-pages.ts), each opening that plugin's page
+ * (`/settings/plugins/<package>`) — no sidebar entry per plugin. A page a module contributed with
+ * no category and no plugin is a row there too, and opens the same way by its key.
+ *
+ * The Agent sandbox page holds the sandbox's own settings group, then a row per sandbox backend
+ * (bwrap, seatbelt, wsl, dsh: the sandbox-* plugins), each opening that plugin's page under the
+ * sandbox (`/settings/sandbox/<package>`) rather than under Plugins. A backend's page asked for
+ * under Plugins (an old `plugin:<package>` key, the sandbox's own check rows) is sent there.
+ *
+ * The plugin pages are known once this server's plugin library (and, for an admin, its plugin
+ * settings) have answered; until then a page that may be one waits rather than falling back.
+ */
+import { useMemo, type ReactNode } from "react";
+import { Navigate, useNavigate } from "react-router";
+import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
+import { webLocale } from "@prismshadow/penguin-web-plugin";
+import { Badge, Skeleton } from "@prismshadow/penguin-kit";
+import {
+  S,
+  localizedText,
+  settingsPath,
+  settingsRequestPath,
+  useSessionsIfAny,
+} from "@prismshadow/penguin-web/internal";
+import { pluginPages, type PluginPage } from "./lib/plugin-pages";
+import { usePluginPagesIndex } from "./plugin-pages-index";
+import { ModuleRequestsPage, useModuleRequestsWaiting } from "./module-requests-page";
+import { PluginPageBody, PluginPageIcon, PluginRailIcon, pluginVersionLabel } from "./plugin-page";
+import { PluginsSection } from "./plugins-section";
+import { PageIconMark, SettingsCard, SettingsLinkRow } from "./settings-kit";
+import { contributedVisible, type SettingsModel } from "./settings-model";
+import { SubPageHero } from "./settings-heroes";
+import { settingsReturnPath } from "./settings-runtime";
+
+type Page = PluginPage<SettingsSectionCode>;
+
+/** A sandbox backend's package: one of the sandbox-* plugins. */
+export function isSandboxBackend(pkg: string): boolean {
+  return /(^|\/)sandbox-[a-z0-9-]+$/.test(pkg);
+}
+
+/** This viewer's plugin pages, once the library (and an admin's plugin settings) answered. */
+function usePluginPages(model: SettingsModel): Page[] | null {
+  const locale = webLocale();
+  const isAdmin = model.viewer.isAdmin;
+  const machineIds = useSessionsIfAny()?.machineIds;
+  const index = usePluginPagesIndex(true, isAdmin, machineIds);
+  return useMemo(
+    () =>
+      index === null
+        ? null
+        : pluginPages({ isAdmin, locale, sections: model.contributed, ...index }),
+    [index, isAdmin, locale, model.contributed],
+  );
+}
+
+/** A plugin page's hero: its own picture, its name, its version and what it is. */
+function PluginHero({ page }: { page: Page }) {
+  const locale = webLocale();
+  const item = page.library;
+  const about =
+    item === undefined || item.description === ""
+      ? undefined
+      : localizedText(locale, item.description, item.descriptionZh);
+  const version = pluginVersionLabel(page);
+  return (
+    <SubPageHero
+      media={<PluginPageIcon page={page} size={56} />}
+      title={page.title}
+      description={about}
+    >
+      {version !== undefined && (
+        <Badge variant="outline" className="font-mono font-normal tabular-nums">
+          {version}
+        </Badge>
+      )}
+    </SubPageHero>
+  );
+}
+
+/** While the plugin pages are not known yet. */
+function Waiting() {
+  return <Skeleton className="h-40 w-full rounded-xl" />;
+}
+
+/** One plugin page, under Plugins or under the sandbox. */
+function PluginSubPage({ page, model }: { page: Page; model: SettingsModel }) {
+  return (
+    <>
+      <PluginHero page={page} />
+      <PluginPageBody key={page.key} page={page} isAdmin={model.viewer.isAdmin} />
+    </>
+  );
+}
+
+/** A contributed page of its own (no category, no plugin), opened from the directory. */
+function ContributedSubPage({ sectionKey, model }: { sectionKey: string; model: SettingsModel }) {
+  const navigate = useNavigate();
+  const section = model.contributed.find(
+    (s) => s.data.key === sectionKey && contributedVisible(s, model.viewer),
+  );
+  if (section === undefined) return <Navigate replace to={settingsPath({ category: "plugins" })} />;
+  const { Body } = section.code;
+  return (
+    <>
+      <SubPageHero
+        media={<PageIconMark name={section.data.icon} box={56} />}
+        title={section.code.label()}
+        description={section.code.info?.()}
+      />
+      <div data-settings-anchor={section.data.key} className="flex flex-col gap-6">
+        <Body openPage={(key) => void navigate(settingsRequestPath(key))} />
+      </div>
+    </>
+  );
+}
+
+export function PluginsDirectory({
+  sub,
+  machine,
+  model,
+  hero,
+}: {
+  sub: readonly string[];
+  machine: string | null;
+  model: SettingsModel;
+  /** The category's hero, drawn on the directory itself. */
+  hero: ReactNode;
+}) {
+  const pages = usePluginPages(model);
+  const isAdmin = model.viewer.isAdmin;
+  const waiting = useModuleRequestsWaiting(isAdmin);
+  const head = sub[0];
+
+  if (head === "sources" && isAdmin) {
+    return (
+      <>
+        <SubPageHero
+          media={<PageIconMark name="plugins" box={56} />}
+          title={S.settings.pluginsTitle}
+          description={S.settings.pluginsInfo}
+        />
+        <PluginsSection host="sources" machine={machine} />
+      </>
+    );
+  }
+  if (head === "requests" && isAdmin) {
+    return (
+      <>
+        <SubPageHero
+          media={<PageIconMark name="moduleRequests" box={56} />}
+          title={S.settings.moduleRequests.title}
+          description={S.settings.moduleRequests.info}
+        />
+        <ModuleRequestsPage />
+      </>
+    );
+  }
+  if (head !== undefined) {
+    const pkg = sub.join("/");
+    if (pages === null) return <Waiting />;
+    const page = pages.find((p) => p.package === pkg);
+    if (page === undefined) return <ContributedSubPage sectionKey={pkg} model={model} />;
+    if (isSandboxBackend(pkg)) {
+      return <Navigate replace to={settingsPath({ category: "sandbox", sub: [pkg] })} />;
+    }
+    return <PluginSubPage page={page} model={model} />;
+  }
+
+  const standalone = model.contributed.filter(
+    (s) =>
+      s.data.group !== "plugin" &&
+      s.data.category === undefined &&
+      contributedVisible(s, model.viewer),
+  );
+  const listed = (pages ?? []).filter((p) => !isSandboxBackend(p.package));
+  return (
+    <>
+      {hero}
+      {isAdmin && (
+        <SettingsCard footnote={S.settings.pluginsInfo}>
+          <SettingsLinkRow
+            anchor="plugin-sources"
+            label={S.settings.pluginsTitle}
+            media={<PageIconMark name="plugins" />}
+            to={settingsPath({ category: "plugins", sub: ["sources"] })}
+          />
+          <SettingsLinkRow
+            anchor="module-requests"
+            label={S.settings.moduleRequests.title}
+            media={<PageIconMark name="moduleRequests" />}
+            to={settingsPath({ category: "plugins", sub: ["requests"] })}
+            {...(waiting > 0
+              ? {
+                  value: (
+                    <Badge variant="secondary" className="tabular-nums">
+                      {waiting > 99 ? "99+" : waiting}
+                    </Badge>
+                  ),
+                  ariaLabel: S.settings.moduleRequests.waitingCount(waiting),
+                }
+              : {})}
+          />
+        </SettingsCard>
+      )}
+      {pages === null ? (
+        <Waiting />
+      ) : (
+        (listed.length > 0 || standalone.length > 0) && (
+          <SettingsCard label={S.settings.groupPlugins}>
+            {listed.map((page) => (
+              <SettingsLinkRow
+                key={page.key}
+                label={page.title}
+                media={<PluginRailIcon page={page} />}
+                value={pluginVersionLabel(page)}
+                to={settingsPath({ category: "plugins", sub: [page.package] })}
+              />
+            ))}
+            {standalone.map(({ data, code }) => (
+              <SettingsLinkRow
+                key={data.key}
+                label={code.label()}
+                media={<PageIconMark name={data.icon} />}
+                to={settingsPath({ category: "plugins", sub: [data.key] })}
+              />
+            ))}
+          </SettingsCard>
+        )
+      )}
+    </>
+  );
+}
+
+export function SandboxPages({
+  sub,
+  machine,
+  model,
+  hero,
+}: {
+  sub: readonly string[];
+  machine: string | null;
+  model: SettingsModel;
+  hero: ReactNode;
+}) {
+  const navigate = useNavigate();
+  const pages = usePluginPages(model);
+  if (sub.length > 0) {
+    const pkg = sub.join("/");
+    if (pages === null) return <Waiting />;
+    const page = pages.find((p) => p.package === pkg);
+    if (page === undefined) return <Navigate replace to={settingsPath({ category: "sandbox" })} />;
+    return <PluginSubPage page={page} model={model} />;
+  }
+  const backends = (pages ?? []).filter((p) => isSandboxBackend(p.package));
+  return (
+    <>
+      {hero}
+      <PluginsSection
+        host="sandbox"
+        machine={machine}
+        onOpenSources={(targetMachine) =>
+          void navigate(settingsRequestPath("plugins", { machine: targetMachine }))
+        }
+        // A handoff to the AI chat leaves Settings for the page it was opened from.
+        onCloseDialog={() => {
+          void navigate(settingsReturnPath());
+          return true;
+        }}
+      />
+      {backends.length > 0 && (
+        <SettingsCard label={S.settingsPage.sandboxBackends}>
+          {backends.map((page) => (
+            <SettingsLinkRow
+              key={page.key}
+              label={page.title}
+              media={<PluginRailIcon page={page} />}
+              value={pluginVersionLabel(page)}
+              to={settingsPath({ category: "sandbox", sub: [page.package] })}
+            />
+          ))}
+        </SettingsCard>
+      )}
+    </>
+  );
+}

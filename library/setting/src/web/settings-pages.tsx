@@ -22,8 +22,7 @@ import { ProxySection } from "./proxy-section";
 import { UploadsSection } from "./uploads-section";
 import { CompanySection } from "./company-section";
 import { AgentApiSection } from "./agent-api-section";
-import { PluginsSection } from "./plugins-section";
-import { ModuleRequestsPage } from "./module-requests-page";
+import { PluginsDirectory, SandboxPages } from "./plugins-pages";
 import { contributedIn, type SettingsModel } from "./settings-model";
 import { CategoryHero } from "./settings-heroes";
 
@@ -105,7 +104,14 @@ export function CategoryBody({
         </>,
       );
     case "sandbox":
-      return page(<PluginsSection host="sandbox" machine={machine} />);
+      return (
+        <SandboxPages
+          sub={sub}
+          machine={machine}
+          model={model}
+          hero={<CategoryHero category={category} />}
+        />
+      );
     case "network":
       return page(
         <>
@@ -117,12 +123,13 @@ export function CategoryBody({
     case "backup":
       return page(null);
     case "plugins":
-      return page(
-        sub[0] === "requests" ? (
-          <ModuleRequestsPage />
-        ) : (
-          <PluginsSection host="sources" machine={machine} />
-        ),
+      return (
+        <PluginsDirectory
+          sub={sub}
+          machine={machine}
+          model={model}
+          hero={<CategoryHero category={category} />}
+        />
       );
     case "developer":
       return page(<AgentApiSection />);
