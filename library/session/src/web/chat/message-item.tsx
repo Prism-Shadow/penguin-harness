@@ -423,11 +423,18 @@ export const MessageItem = memo(function MessageItem({
       // Checked before the generic harness card: the notice carries the same stamp.
       const backgroundDone = parseBackgroundTaskDoneMessage(item.text);
       if (backgroundDone) {
-        return <BackgroundDoneBanner done={backgroundDone.done} body={backgroundDone.rest} />;
+        return (
+          <BackgroundDoneBanner
+            done={backgroundDone.done}
+            body={backgroundDone.rest}
+            persistKey={`bg-${item.id}`}
+          />
+        );
       }
       // Any other harness-injected input (a goal round's protocol, a hook's continue or
       // expansion context): a compact collapsed card, not a user bubble — nothing in it was typed.
-      if (item.sender === "harness") return <HarnessInjectedBanner text={item.text} />;
+      if (item.sender === "harness")
+        return <HarnessInjectedBanner text={item.text} persistKey={`harness-${item.id}`} />;
       // Source block for a chat created via the /agent handoff: collapsed into a single-line handoff notice (the raw text isn't shown), clickable to jump back to the original chat.
       const handoff = parseHandoffMessage(item.text);
       if (handoff) return <HandoffBanner origin={handoff} />;
@@ -464,7 +471,10 @@ export const MessageItem = memo(function MessageItem({
       // item kind keeps it inside the running Task — no new turn, no outline entry, and the
       // stats row still arrives once, at task end.
       const done = parseBackgroundTaskDoneMessage(item.text);
-      if (done) return <BackgroundDoneBanner done={done.done} body={done.rest} />;
+      if (done)
+        return (
+          <BackgroundDoneBanner done={done.done} body={done.rest} persistKey={`bg-${item.id}`} />
+        );
       return null; // unreachable: the reducer only creates this kind from a parsed notice
     }
     case "user_steering":
@@ -516,6 +526,7 @@ export const MessageItem = memo(function MessageItem({
               workspace={ctx.workspace ?? null}
               statFiles={ctx.statFiles}
               onOpenFile={ctx.onOpenFile}
+              persistKey={`files-${item.id}`}
             />
           )}
         </ReplyMarkdown>
@@ -622,6 +633,7 @@ export const MessageItem = memo(function MessageItem({
                 workspace={ctx.workspace ?? null}
                 statFiles={ctx.statFiles}
                 onOpenFile={ctx.onOpenFile}
+                persistKey={`files-${item.id}`}
               />
             )}
           {/* Memory changes sit below the file list: same Task-level summary, but sourced from
@@ -630,6 +642,7 @@ export const MessageItem = memo(function MessageItem({
           {ctx.origin.length === 0 && item.memoryChanges !== undefined && (
             <MemoryChangesCard
               rows={item.memoryChanges}
+              persistKey={`memory-${item.id}`}
               {...(ctx.deletedMemoryKeys ? { deletedKeys: ctx.deletedMemoryKeys } : {})}
               {...(ctx.onLocateMemoryChange ? { onLocateChange: ctx.onLocateMemoryChange } : {})}
               {...(ctx.onOpenMemory ? { onOpenPanel: ctx.onOpenMemory } : {})}

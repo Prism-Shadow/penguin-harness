@@ -37,6 +37,11 @@ import {
 
 import { tokenEase, tokenMs } from "../../lib/motion-token";
 import { Presence, usePresence, useSwapFade } from "../presence";
+import {
+  readGroupDisclosure,
+  useSessionUiContext,
+  writeGroupDisclosure,
+} from "../session-ui-state";
 import { DurationText, HeldRow, RunMark, type RunState } from "./transcript-parts";
 
 export const DEFAULT_ACTIVITY_DISPLAY_MODE = "standard";
@@ -102,6 +107,8 @@ export interface ActivityGroupProps {
   terminal?:
     { state: "done" | "failed" | "stopped"; label: string; durationMs?: number } | undefined;
   stepNavigation?: ActivityStepNavigation;
+  /** Stable key within the session for persisting expand/collapse disclosures across unmounts. */
+  persistKey?: string;
   children?: ReactNode;
   actions?: ReactNode;
 }
@@ -152,6 +159,7 @@ export function ActivityGroup({
   pending = false,
   rows,
   stepNavigation,
+  persistKey,
   displayMode: preference = DEFAULT_ACTIVITY_DISPLAY_MODE,
   terminal: terminalProp,
   children,
@@ -212,9 +220,15 @@ export function ActivityGroup({
       if (idle !== undefined) window.cancelIdleCallback(idle);
     };
   }, [holdOpen]);
+  const uiCtx = useSessionUiContext();
   const displayMode = stepNavigation ? preference : DEFAULT_ACTIVITY_DISPLAY_MODE;
-  const [view, setView] = useState(() => initialReading(displayMode));
-  if (view.mode !== displayMode) setView(initialReading(displayMode));
+  const [view, setView] = useState(
+    () => readGroupDisclosure(uiCtx, persistKey, displayMode) ?? initialReading(displayMode),
+  );
+  if (view.mode !== displayMode) {
+    const next = readGroupDisclosure(uiCtx, persistKey, displayMode) ?? initialReading(displayMode);
+    setView(next);
+  }
   const hasChildren = children !== undefined && children !== null;
   const expandable = rows !== undefined || hasChildren;
   const hasActions = actions !== undefined && actions !== null;
@@ -237,7 +251,11 @@ export function ActivityGroup({
 
   function toggle() {
     const landOnClose = shown && !finding && (compact || !pending);
-    setView((prior) => ({ ...prior, open: !shown }));
+    setView((prior) => {
+      const next = { ...prior, open: !shown };
+      writeGroupDisclosure(uiCtx, persistKey, next);
+      return next;
+    });
     if (landOnClose) {
       // Once the fold has run: a card closed from its pinned line is brought back into view.
       window.setTimeout(() => rootRef.current?.scrollIntoView({ block: "nearest" }), 260);
@@ -258,10 +276,14 @@ export function ActivityGroup({
               requested: !finding && chosen === true,
               toggle: () => {
                 if (!finding)
-                  setView((prior) => ({
-                    ...prior,
-                    disclosures: new Map(prior.disclosures).set(row.key, !expanded),
-                  }));
+                  setView((prior) => {
+                    const next = {
+                      ...prior,
+                      disclosures: new Map(prior.disclosures).set(row.key, !expanded),
+                    };
+                    writeGroupDisclosure(uiCtx, persistKey, next);
+                    return next;
+                  });
               },
             }}
           >

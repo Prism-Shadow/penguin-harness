@@ -14,11 +14,12 @@ import { S } from "@prismshadow/penguin-web/internal";
 import { ActivityGroup } from "./body/activity-card";
 import { LinkedText } from "./linked-text";
 
-export function HarnessInjectedBanner({ text }: { text: string }) {
+export function HarnessInjectedBanner({ text, persistKey }: { text: string; persistKey?: string }) {
   return (
     <ActivityGroup
       kind="event"
       state="done"
+      {...(persistKey !== undefined ? { persistKey } : {})}
       mark={
         <TraceIcon>
           <FishingHookIcon />

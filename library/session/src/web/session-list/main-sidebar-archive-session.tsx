@@ -20,6 +20,7 @@ import {
   prepareNewChatDraft,
   hasUnsentDraft,
 } from "../chat";
+import { releaseSessionCache } from "../lib/session-cache-release";
 import { docksOnScreen, openPanel, dockWorkspace } from "../dock";
 import type { useMainSidebarFetchScope } from "./main-sidebar-fetch-scope";
 
@@ -62,6 +63,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
   const archiveSession = async (s: SessionInfo) => {
     try {
       const res = await api.patchSession(s.sessionId, { archived: true });
+      releaseSessionCache(s.sessionId);
       // Leave first, so the page never paints the stub for the row it is about to drop.
       if (activeSessionId === s.sessionId) newChat();
       replace(res.session);
@@ -91,6 +93,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
     const target = deletingSession;
     try {
       const answer = await api.deleteSession(target.sessionId);
+      releaseSessionCache(target.sessionId);
       // remove() also tombstones the id (see the store's isDeleted), which is what keeps the
       // chat page from re-fetching the Session it is still routed at during the frames before
       // the navigate() below lands. Ordering the two is deliberately NOT the mechanism: the
@@ -133,8 +136,9 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
   };
 
   const go = (to: string) => {
-    navigate(to);
+    const result = navigate(to);
     onNavigate?.();
+    return result;
   };
 
   /**

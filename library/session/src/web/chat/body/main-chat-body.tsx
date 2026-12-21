@@ -1,4 +1,4 @@
-import { Activity, type ReactNode } from "react";
+import { Activity, memo, useMemo, type ReactNode } from "react";
 import { Button, Skeleton } from "@prismshadow/penguin-kit";
 import { MessageSquareIcon, MessagesSquareIcon, SearchXIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
@@ -33,12 +33,94 @@ import {
   PathCapsulesProvider,
 } from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";
+import { releaseSessionCache } from "../../lib/session-cache-release";
 import type { MainChatView } from "./main-chat-view";
 import { PaneState } from "./transcript-parts";
 import { ComposerFooter } from "./composer-footer";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
 const NO_LOAD = () => {};
+
+/**
+ * Memoized bridge between ChatPage and MessageStream so dock opens, toolbar updates, and
+ * unrelated ChatPage renders do not allocate fresh `older` / `outline` props or re-render
+ * the entire transcript.
+ */
+const MainChatStream = memo(function MainChatStream({
+  showCopy,
+  copy,
+  allItems,
+  stream,
+  offline,
+  ctx,
+  streamScrollRef,
+  addComposerReference,
+  outline,
+  railFit,
+}: {
+  showCopy: boolean;
+  copy: MainChatView["allItems"] | null;
+  allItems: MainChatView["allItems"];
+  stream: MainChatView["stream"];
+  offline: MainChatView["offlineHistory"];
+  ctx: MainChatView["ctx"];
+  streamScrollRef: MainChatView["streamScrollRef"];
+  addComposerReference: MainChatView["addComposerReference"];
+  outline: MainChatView["outline"];
+  railFit: MainChatView["railFit"];
+}) {
+  const onLoadOlder = offline === null ? stream.loadOlder : NO_LOAD;
+  const older = useMemo(
+    () => ({
+      hasMore: stream.older.hasMore,
+      loading: stream.older.loading,
+      error: stream.older.error,
+      errorCause: stream.older.errorCause,
+      prependedCount: stream.prefixItems.length,
+      onLoad: onLoadOlder,
+      transfer: stream.transfer,
+      beyondTail: stream.older.beyondTail,
+      held: stream.older.held,
+    }),
+    [
+      stream.older.hasMore,
+      stream.older.loading,
+      stream.older.error,
+      stream.older.errorCause,
+      stream.prefixItems.length,
+      onLoadOlder,
+      stream.transfer,
+      stream.older.beyondTail,
+      stream.older.held,
+    ],
+  );
+  const running = stream.taskState !== "idle";
+  const outlineNode = useMemo(
+    () =>
+      !showCopy && (
+        <ConversationOutline
+          entries={outline}
+          turnOffset={stream.outlineOffset}
+          version={stream.version}
+          scrollRef={streamScrollRef}
+          running={running}
+          fit={railFit}
+        />
+      ),
+    [showCopy, outline, stream.outlineOffset, stream.version, streamScrollRef, running, railFit],
+  );
+  return (
+    <MessageStream
+      items={showCopy && copy ? copy : allItems}
+      version={showCopy && copy ? -1 - copy.length : stream.version}
+      ctx={offline !== null ? OFFLINE_CONTEXT : ctx}
+      scrollElRef={streamScrollRef}
+      onAddExcerpt={addComposerReference}
+      older={older}
+      outline={outlineNode}
+    />
+  );
+});
 
 export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
   const {
@@ -154,6 +236,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                         replace(row);
                       }}
                       onDeleted={(row) => {
+                        releaseSessionCache(row.sessionId);
                         removeSession(row.sessionId);
                         navigate("/chat");
                       }}
@@ -174,14 +257,20 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           onRetry={stream.retry}
                         />
                       ) : stream.loading ? (
-                        // The skeleton, and past a second, for a conversation on a machine, how far
-                        // its newest messages have come over and how the link stands.
-                        <HistoryLoading
-                          projectId={projectId}
-                          sessionId={selected.sessionId}
-                          progress={stream.transfer.window}
-                          onRetryNow={stream.retryNow}
-                        />
+                        stream.parkedReady ? (
+                          // Parked controller is already in memory and hydrates on the very next
+                          // frame: skip mounting/unmounting the skeleton DOM on Frame 1.
+                          <div className="min-h-0 flex-1" />
+                        ) : (
+                          // The skeleton, and past a second, for a conversation on a machine, how far
+                          // its newest messages have come over and how the link stands.
+                          <HistoryLoading
+                            projectId={projectId}
+                            sessionId={selected.sessionId}
+                            progress={stream.transfer.window}
+                            onRetryNow={stream.retryNow}
+                          />
+                        )
                       ) : null}
                       {/* A resumed pane reopens its stream. Keep the composer mounted while
                           history loads so its unsent text, files and selection survive. */}
@@ -209,47 +298,17 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               }
                             >
                               <ConversationCitedFiles projectId={projectId} orgId={selected?.orgId}>
-                                <MessageStream
-                                  items={showCopy ? copy : allItems}
-                                  // The copy's own count, apart from every live version.
-                                  version={showCopy ? -1 - copy.length : stream.version}
-                                  ctx={offline !== null ? OFFLINE_CONTEXT : ctx}
-                                  scrollElRef={streamScrollRef}
-                                  // The selection menu's "Add to conversation": the excerpt is staged
-                                  // in this composer as a chip, the same way the Files panel stages a
-                                  // quoted range.
-                                  onAddExcerpt={addComposerReference}
-                                  // Scroll-up backfill of older history windows (tail-first
-                                  // loading): near-top scrolling prepends the previous window,
-                                  // scroll position anchored (see MessageStream).
-                                  older={{
-                                    hasMore: stream.older.hasMore,
-                                    loading: stream.older.loading,
-                                    error: stream.older.error,
-                                    errorCause: stream.older.errorCause,
-                                    prependedCount: stream.prefixItems.length,
-                                    // Nothing earlier is asked of a machine out of reach; the
-                                    // row above keeps its place, saying nothing, until it is back.
-                                    onLoad: offline === null ? stream.loadOlder : NO_LOAD,
-                                    transfer: stream.transfer,
-                                    beyondTail: stream.older.beyondTail,
-                                    held: stream.older.held,
-                                  }}
-                                  // Tick-rail minimap over the stream's left gutter (zero layout
-                                  // width; hides itself when the gutter is too narrow or the
-                                  // pointer can't hover).
-                                  outline={
-                                    !showCopy && (
-                                      <ConversationOutline
-                                        entries={outline}
-                                        turnOffset={stream.outlineOffset}
-                                        version={stream.version}
-                                        scrollRef={streamScrollRef}
-                                        running={stream.taskState !== "idle"}
-                                        fit={railFit}
-                                      />
-                                    )
-                                  }
+                                <MainChatStream
+                                  showCopy={showCopy}
+                                  copy={copy}
+                                  allItems={allItems}
+                                  stream={stream}
+                                  offline={offline}
+                                  ctx={ctx}
+                                  streamScrollRef={streamScrollRef}
+                                  addComposerReference={addComposerReference}
+                                  outline={outline}
+                                  railFit={railFit}
                                 />
                               </ConversationCitedFiles>
                             </PathCapsulesProvider>

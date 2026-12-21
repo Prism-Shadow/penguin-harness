@@ -96,12 +96,14 @@ export const SessionWorkGroup = memo(function SessionWorkGroup({
   /** Whether this group is the last segment of the message stream (current turn still in progress): decides the default expanded/collapsed state. */
   isLast: boolean;
 }) {
+  const originPrefix = ctx.origin.length > 0 ? `${ctx.origin.join("/")}:` : "";
   return (
     <SessionStepGroup
       head={runHead(items, ctx, isLast)}
       steps={items}
       ctx={ctx}
       renderStep={(item) => <MessageItem item={item} ctx={ctx} />}
+      persistKey={items[0] ? `${originPrefix}wg-${items[0].id}` : undefined}
     />
   );
 },

@@ -283,6 +283,8 @@ export interface DockFrameProps {
   contentSize: number;
   /** Whether a change of `size` — and a fullscreen flip — animates. */
   animate: boolean;
+  /** Whether initial mount expands from 0 via `@starting-style` rather than landing at full size. */
+  animateEntrance?: boolean;
   /** The shown tab (the kit `Dock`'s tabs value); null while the dock has no tabs. */
   value: string | null;
   onValueChange: (value: string) => void;
@@ -317,6 +319,7 @@ export function DockFrame({
   size,
   contentSize,
   animate,
+  animateEntrance = false,
   value,
   onValueChange,
   onHide,
@@ -350,6 +353,23 @@ export function DockFrame({
   );
   const lifted = phase !== "docked";
   useSwapFade(boxRef, swapKey);
+  // Drop `@starting-style` once the initial mount entrance finishes (or if entrance motion is
+  // off) so hiding and revealing the enclosing `<Activity>` never re-expands the dock from 0.
+  const [entranceDone, setEntranceDone] = useState(!animateEntrance);
+  useEffect(() => {
+    if (entranceDone) return;
+    if (!animate || !open) {
+      setEntranceDone(true);
+      return;
+    }
+    const ms = dockTransitionMs();
+    if (ms <= 0) {
+      setEntranceDone(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setEntranceDone(true), ms + SETTLE_SLACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [entranceDone, animate, open]);
 
   // Lifted: a fixed box at the rect the phase machine gives it (it paints over the page that comes
   // before it, and the kit's popups still open over it), moved along the kit's spatial spring
@@ -365,9 +385,16 @@ export function DockFrame({
         }
       : undefined;
 
+  // Let the kit `Dock`'s CSS (`data-[side]:w/h-(--dock-size)` and `data-[state=closed]:w/h-0`)
+  // own the size when `size` matches the open/closed state so CSS `@starting-style` can animate
+  // initial mount from 0 without inline style priority blocking it or forcing a sync layout read.
   const rootStyle = {
     "--dock-size": `${contentSize}px`,
-    ...(position === "bottom" ? { height: size } : { width: size }),
+    ...(open && size !== contentSize
+      ? position === "bottom"
+        ? { height: size }
+        : { width: size }
+      : {}),
   } as unknown as CSSProperties;
 
   return (
@@ -387,16 +414,29 @@ export function DockFrame({
       data-open={open}
       data-fullscreen={lifted ? phase : undefined}
       style={rootStyle}
-      className={cn(!animate && "transition-none")}
+      className={cn(
+        !animate && "transition-none",
+        animate &&
+          animateEntrance &&
+          !entranceDone &&
+          open &&
+          (position === "bottom" ? "starting:h-0!" : "starting:w-0!"),
+      )}
       // The kit's dock opens and closes by its own size; what lays content over a panel by
       // coordinates (a session app's page) re-measures on the content box's transition end, so
       // the box hears of the dock's arriving too.
       onTransitionEnd={(event) => {
         if (event.target !== event.currentTarget) return;
         if (event.propertyName !== "width" && event.propertyName !== "height") return;
+        if (!entranceDone) setEntranceDone(true);
         boxRef.current?.dispatchEvent(
           new TransitionEvent("transitionend", { propertyName: event.propertyName }),
         );
+      }}
+      onTransitionCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.propertyName !== "width" && event.propertyName !== "height") return;
+        if (!entranceDone) setEntranceDone(true);
       }}
     >
       {open && !lifted && handle}

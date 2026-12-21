@@ -116,6 +116,7 @@ export function SessionStepGroup({
   renderStep,
   after = [],
   expandable = false,
+  persistKey,
 }: {
   head: StepGroupHead;
   /** The group's steps in order: thinking, tool calls and in-turn retry notices. */
@@ -127,6 +128,8 @@ export function SessionStepGroup({
   after?: readonly ActivityGroupRow[];
   /** Keep the chevron with no row yet: a compaction that will write a summary has it from its start. */
   expandable?: boolean;
+  /** Stable key within the session for persisting expand/collapse state across unmounts. */
+  persistKey?: string;
 }) {
   const appearance = useActivityAppearance();
   const toolAliases = appearance?.toolAliases ?? false;
@@ -152,6 +155,7 @@ export function SessionStepGroup({
       count={count ? S.chat.workGroupSteps(count) : undefined}
       pending={steps.some((item) => stepNeedsAction(item, ctx)) || revealedForFind}
       stepNavigation={{ elapsed: S.chat.workElapsed, revealAll: revealedForFind }}
+      {...(persistKey !== undefined ? { persistKey } : {})}
       {...(rows.length > 0 || expandable ? { rows } : {})}
     />
   );

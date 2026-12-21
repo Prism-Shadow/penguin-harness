@@ -83,6 +83,11 @@ import { openReport, type ErrorReport } from "@prismshadow/penguin-ui";
 import { S, humanizeDuration, humanizeDurationLive } from "@prismshadow/penguin-web/internal";
 
 import { useSwapFade } from "../presence";
+import {
+  readRowDisclosure,
+  useSessionUiContext,
+  writeRowDisclosure,
+} from "../session-ui-state";
 
 // ---------------------------------------------------------------------------------------------
 // Clocks
@@ -685,9 +690,12 @@ export function useDisclosureRequested(): boolean {
  * A row's open state: the holding list's when one holds it, else its own. Collapsing a row
  * whose head is pinned lands the view back on the row.
  */
-function useRowOpen(defaultOpen: boolean) {
+function useRowOpen(defaultOpen: boolean, persistKey?: string) {
   const control = useContext(DisclosureControlContext);
-  const [local, setLocal] = useState(defaultOpen);
+  const uiCtx = useSessionUiContext();
+  const [local, setLocal] = useState(
+    () => (control === null ? readRowDisclosure(uiCtx, persistKey) : undefined) ?? defaultOpen,
+  );
   const open = control?.open ?? local;
   return {
     open,
@@ -695,7 +703,10 @@ function useRowOpen(defaultOpen: boolean) {
     setOpen: (next: boolean) => {
       if (next === open) return;
       if (control) control.toggle();
-      else setLocal(next);
+      else {
+        setLocal(next);
+        writeRowDisclosure(uiCtx, persistKey, next);
+      }
     },
   };
 }
@@ -714,6 +725,7 @@ export function ActivityRow({
   meta,
   status,
   defaultOpen = false,
+  persistKey,
   children,
 }: {
   mark: ReactNode;
@@ -726,9 +738,10 @@ export function ActivityRow({
   /** The line's state for the kit: `running` shimmers the title, `error` turns the mark. */
   status?: "running" | "error";
   defaultOpen?: boolean;
+  persistKey?: string;
   children?: ReactNode;
 }) {
-  const row = useRowOpen(defaultOpen);
+  const row = useRowOpen(defaultOpen, persistKey);
   const line = (
     <TraceLine {...(status !== undefined ? { status } : {})}>
       {mark}

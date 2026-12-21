@@ -1,20 +1,38 @@
 // @vitest-environment jsdom
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  assistantText,
+  userText,
+} from "@prismshadow/amsp";
 import type {
   GoalServerEvent,
   PendingFollowUpInfo,
   PendingSteeringInfo,
+  ServerEvent,
+  SessionInfo,
   SessionStatus,
   SubagentRuntimeInfo,
 } from "@prismshadow/penguin-server/api";
-import type {
-  HistoryStreamHandlers,
-  HistoryStreamQuery,
-  StreamHandlers,
-  StreamOptions,
+import {
+  PageWorkspaceContext,
+  publishUserEvent,
+  type HistoryStreamHandlers,
+  type HistoryStreamQuery,
+  type OpenPage,
+  type StreamHandlers,
+  type StreamOptions,
 } from "@prismshadow/penguin-web/internal";
 import { mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { MemoryRouter } from "react-router";
+import {
+  ensureSessionUiSnapshot,
+  readSessionUiSnapshot,
+  resetAllSessionUiSnapshots,
+} from "@prismshadow/penguin-library-session/web/chat/session-ui-state";
+import { useMainSidebarArchiveSession } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-archive-session";
+import { PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace/page-area";
 
 interface LiveCall {
   sessionId: string;
@@ -26,25 +44,13 @@ interface LiveCall {
 const mocks = vi.hoisted(() => ({
   liveCalls: [] as LiveCall[],
   historyCalls: [] as Array<{ sessionId: string; query: HistoryStreamQuery; handlers: HistoryStreamHandlers }>,
-  disposedCount: 0,
   goalResponse: { goal: null as unknown },
 }));
 
-vi.mock("@prismshadow/penguin-web/internal", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/internal")>();
+vi.mock("@prismshadow/penguin-web/test/sse", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/test/sse")>();
   return {
     ...actual,
-    createStreamController: (deps: Parameters<typeof actual.createStreamController>[0]) => {
-      const ctrl = actual.createStreamController(deps);
-      const origDispose = ctrl.dispose;
-      return {
-        ...ctrl,
-        dispose: () => {
-          mocks.disposedCount += 1;
-          origDispose();
-        },
-      };
-    },
     openSessionStream: (
       sessionId: string,
       handlers: StreamHandlers,
@@ -67,15 +73,44 @@ vi.mock("@prismshadow/penguin-web/internal", async (importOriginal) => {
       return { close: () => undefined };
     },
     openTraceBodyStream: () => ({ close: () => undefined }),
-    getGoal: async () => mocks.goalResponse as Awaited<ReturnType<typeof actual.getGoal>>,
-    probeSession: async () => undefined,
   };
 });
 
 import {
+  MAX_RETAINED_OLDER_PAGES_CONTROLLERS,
+  getParkedControllerStatsForTest,
   useSessionStream,
   type SessionStreamState,
 } from "@prismshadow/penguin-library-session/web/chat/use-session-stream";
+
+function stubSessionApi() {
+  stubFetch(async ({ method, path, body }) => {
+    const patchMatch = path.match(/^\/api\/sessions\/([^/]+)$/);
+    if (patchMatch && method === "PATCH") {
+      const sessionId = decodeURIComponent(patchMatch[1]!);
+      const parsed = (body as { archived?: boolean } | null) ?? {};
+      return json({
+        session: {
+          sessionId,
+          agentId: "a1",
+          title: sessionId,
+          workspace: "/tmp/ws",
+          archived: parsed.archived === true,
+          status: "idle",
+          createdAt: "2026-12-20T00:00:00Z",
+          lastActiveAt: "2026-12-20T00:00:00Z",
+        },
+      });
+    }
+    if (patchMatch && method === "DELETE") {
+      return json({ ok: true, skipped: [] });
+    }
+    if (path.endsWith("/goal")) {
+      return json(mocks.goalResponse);
+    }
+    return apiError(404, "not_found");
+  });
+}
 
 function finishHistory(callIndex: number) {
   const call = mocks.historyCalls[callIndex]!;
@@ -90,10 +125,12 @@ function finishHistory(callIndex: number) {
 
 afterEach(async () => {
   await unmountAll();
+  window.dispatchEvent(new Event("pagehide"));
+  resetAllSessionUiSnapshots();
   mocks.liveCalls.length = 0;
   mocks.historyCalls.length = 0;
-  mocks.disposedCount = 0;
   mocks.goalResponse = { goal: null };
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -160,17 +197,24 @@ describe("useSessionStream parked controller lifecycle", () => {
 
     // Switch this hook instance to draft (sessionId=null): parks sess-1, must NOT dispose it.
     await rerender(h(Probe, { sessionId: null }));
-    expect(mocks.disposedCount).toBe(0);
 
     // Mount a BRAND NEW hook instance for the same session: reuses parked controller, passes
     // lastEventId "1-43" so the server replays missed events, and restores all 5 state fields.
     await unmountAll();
-    expect(mocks.disposedCount).toBe(0);
 
     await mount(h(Probe, { sessionId: sid, lastActiveAt: 1000 }));
     expect(mocks.historyCalls).toHaveLength(1); // zero refetch!
     expect(mocks.liveCalls).toHaveLength(2);
     expect(mocks.liveCalls[1]!.options?.lastEventId).toBe("1-43");
+    // Reused controller must still be alive (not disposed) and accept new live records.
+    await run(() => {
+      mocks.liveCalls[1]!.handlers.onRecord(assistantText("Still alive after park"), "1-44");
+    });
+    expect(
+      latest!.model.items.some(
+        (item) => item.kind === "assistant_text" && item.text.includes("Still alive after park"),
+      ),
+    ).toBe(true);
     expect(latest!.loading).toBe(false);
     expect(latest!.queuedFollowUps).toBe(2);
     expect(latest!.subagents).toEqual(subagents);
@@ -218,5 +262,640 @@ describe("useSessionStream parked controller lifecycle", () => {
     } finally {
       nowSpy.mockRestore();
     }
+  });
+
+  it("S1: keeps a running session's live stream parked across eviction, applies events arriving while away, and returns with no skeleton", async () => {
+    let latest: SessionStreamState | null = null;
+    let firstRenderLoading: boolean | null = null;
+    let firstRenderParkedReady: boolean | undefined;
+    function Probe({
+      sessionId,
+      status = "running",
+      lastActiveAt = 1000,
+    }: {
+      sessionId: string | null;
+      status?: SessionStatus;
+      lastActiveAt?: number | null;
+    }) {
+      const state = useSessionStream(sessionId, status, () => {}, "src-s1-run", false, lastActiveAt);
+      if (firstRenderLoading === null) {
+        firstRenderLoading = state.loading;
+        firstRenderParkedReady = state.parkedReady;
+      }
+      latest = state;
+      return null;
+    }
+
+    const sid = "sess-s1-running";
+    await mount(h(Probe, { sessionId: sid, status: "running", lastActiveAt: 1000 }));
+    await run(() => finishHistory(0));
+    await run(() => {
+      mocks.liveCalls[0]!.handlers.onServerEvent(
+        { type: "task_state", state: "running", queued: 0 } as Parameters<
+          StreamHandlers["onServerEvent"]
+        >[0],
+        "1-10",
+      );
+    });
+    expect(latest!.taskState).toBe("running");
+
+    // Evict (unmount) while running: live SSE must stay open and controller must NOT be disposed.
+    await unmountAll();
+    expect(mocks.liveCalls[0]!.closed).toBe(false);
+
+    // Events arrive on the live stream while the user is away on another session!
+    const returnedSteering: PendingSteeringInfo[] = [
+      { id: "st-away", content: "steer while away" } as unknown as PendingSteeringInfo,
+    ];
+    mocks.liveCalls[0]!.handlers.onRecord(
+      assistantText("Live answer streamed while away"),
+      "1-11",
+    );
+    mocks.liveCalls[0]!.handlers.onServerEvent(
+      {
+        type: "task_state",
+        state: "running",
+        queued: 1,
+        returnedSteering,
+      } as Parameters<StreamHandlers["onServerEvent"]>[0],
+      "1-12",
+    );
+
+    // Return to the running session: NO history refetch, NO skeleton (parkedReady on Render 1),
+    // and ALL events received while away are immediately shown!
+    firstRenderLoading = null;
+    firstRenderParkedReady = undefined;
+    await mount(h(Probe, { sessionId: sid, status: "running", lastActiveAt: 2000 }));
+    expect(mocks.historyCalls).toHaveLength(1);
+    expect(firstRenderParkedReady).toBe(true);
+    expect(latest!.loading).toBe(false);
+    expect(latest!.taskState).toBe("running");
+    expect(latest!.queuedFollowUps).toBe(1);
+    expect(latest!.returnedSteering).toEqual(returnedSteering);
+    expect(
+      latest!.model.items.some(
+        (item) =>
+          item.kind === "assistant_text" && item.text.includes("Live answer streamed while away"),
+      ),
+    ).toBe(true);
+    // Switch away again, finish the run while away (running -> idle), then return:
+    // still adopts the parked controller with the final completion record and idle state.
+    await unmountAll();
+    expect(mocks.liveCalls[0]!.closed).toBe(false);
+    mocks.liveCalls[0]!.handlers.onRecord(assistantText("Final completion while away"), "1-13");
+    mocks.liveCalls[0]!.handlers.onServerEvent(
+      { type: "task_state", state: "idle", queued: 0 } as Parameters<
+        StreamHandlers["onServerEvent"]
+      >[0],
+      "1-14",
+    );
+    await mount(h(Probe, { sessionId: sid, status: "idle", lastActiveAt: 3000 }));
+    expect(mocks.historyCalls).toHaveLength(1);
+    expect(latest!.loading).toBe(false);
+    expect(latest!.taskState).toBe("idle");
+    expect(
+      latest!.model.items.some(
+        (item) =>
+          item.kind === "assistant_text" && item.text.includes("Final completion while away"),
+      ),
+    ).toBe(true);
+  });
+
+  it("S1: never drops a session with older pages loaded even after visiting more than 8 idle sessions", async () => {
+    let latest: SessionStreamState | null = null;
+    function Probe({
+      sessionId,
+      lastActiveAt = 1000,
+    }: {
+      sessionId: string | null;
+      lastActiveAt?: number | null;
+    }) {
+      latest = useSessionStream(sessionId, "idle", () => {}, "src-s1-older", false, lastActiveAt);
+      return null;
+    }
+
+    const sidOlder = "sess-s1-older-pages";
+    await mount(h(Probe, { sessionId: sidOlder, lastActiveAt: 1000 }));
+
+    // Deliver tail window with `before` cursor (indicating older history exists).
+    // Include `units: 20` (= TAIL_UNITS) so stream-controller does not auto-backfill and waits for explicit loadOlder().
+    const emptyPrior = {
+      subagentTokens: 0,
+      elapsedMs: 0,
+      apiMs: 0,
+      toolMs: 0,
+      sessionTokens: 0,
+      contextTokens: 0,
+    };
+    await run(() => {
+      const tailCall = mocks.historyCalls[0]!;
+      const tailMsg = JSON.stringify(userText("Tail prompt"));
+      tailCall.handlers.onPage?.({
+        windowId: "w-tail",
+        count: 1,
+        bytes: tailMsg.length + 1,
+        page: {
+          before: "0:1",
+          earlierTurns: 1,
+          units: 20,
+          prior: emptyPrior,
+        },
+        serverNowMs: null,
+      });
+      tailCall.handlers.onRecords?.(
+        { windowId: "w-tail", offset: 0, text: `${tailMsg}\n` },
+        "records",
+      );
+      tailCall.handlers.onDone?.("w-tail");
+    });
+
+    // Load older page (explicit scroll-up backfill).
+    await run(() => {
+      latest!.loadOlder();
+    });
+    const olderCall = mocks.historyCalls.find((c) => c.query.kind === "before");
+    expect(olderCall).toBeDefined();
+    await run(() => {
+      const oldMsg = JSON.stringify(userText("Older page prompt"));
+      olderCall!.handlers.onPage?.({
+        windowId: "w-old",
+        count: 1,
+        bytes: oldMsg.length + 1,
+        page: {
+          earlierTurns: 0,
+          units: 1,
+          prior: emptyPrior,
+        },
+        serverNowMs: null,
+      });
+      olderCall!.handlers.onRecords?.(
+        { windowId: "w-old", offset: 0, text: `${oldMsg}\n` },
+        "records",
+      );
+      olderCall!.handlers.onDone?.("w-old");
+    });
+    // Wait past BUMP_MIN_INTERVAL_MS (120ms) so the coalesced version commit re-renders Probe.
+    await run(async () => {
+      await new Promise((r) => setTimeout(r, 160));
+    });
+    expect(latest!.prefixItems.length).toBeGreaterThan(0);
+
+    // Switch away from sidOlder (evict it).
+    await unmountAll();
+
+    // Visit and evict 10 OTHER idle first-page-only sessions (> MAX_PARKED_CONTROLLERS = 8).
+    for (let i = 0; i < 10; i += 1) {
+      const idx = mocks.historyCalls.length;
+      await mount(h(Probe, { sessionId: `sess-s1-idle-${i}`, lastActiveAt: 1000 }));
+      await run(() => finishHistory(idx));
+      await unmountAll();
+    }
+
+    const historyCallsBeforeReturn = mocks.historyCalls.length;
+    // Return to sidOlder: MUST still be parked with zero refetch, no skeleton, and older prefixItems intact!
+    await mount(h(Probe, { sessionId: sidOlder, lastActiveAt: 1000 }));
+    expect(mocks.historyCalls).toHaveLength(historyCallsBeforeReturn);
+    expect(latest!.loading).toBe(false);
+    expect(
+      latest!.prefixItems.some(
+        (item) => item.kind === "user_text" && item.text === "Older page prompt",
+      ),
+    ).toBe(true);
+  });
+
+  it("A1: closes a parked running session's live stream once it turns idle while keeping returnedSteering and Last-Event-ID replay", async () => {
+    let latest: SessionStreamState | null = null;
+    function Probe({
+      sessionId,
+      status = "running",
+      lastActiveAt = 1000,
+    }: {
+      sessionId: string | null;
+      status?: SessionStatus;
+      lastActiveAt?: number | null;
+    }) {
+      latest = useSessionStream(sessionId, status, () => {}, "src-a1-settle", false, lastActiveAt);
+      return null;
+    }
+
+    const sid = "sess-a1-settle";
+    await mount(h(Probe, { sessionId: sid, status: "running", lastActiveAt: 1000 }));
+    await run(() => finishHistory(0));
+    await run(() => {
+      mocks.liveCalls[0]!.handlers.onServerEvent(
+        { type: "task_state", state: "running", queued: 0 } as Parameters<
+          StreamHandlers["onServerEvent"]
+        >[0],
+        "ep-10",
+      );
+    });
+
+    // Park while running -> live stream stays open.
+    await unmountAll();
+    expect(mocks.liveCalls[0]!.closed).toBe(false);
+
+    // Run finishes while parked, delivering a final record and returnedSteering in the idle task_state!
+    const returnedSteering: PendingSteeringInfo[] = [
+      { id: "st-end", content: "returned on idle" } as unknown as PendingSteeringInfo,
+    ];
+    mocks.liveCalls[0]!.handlers.onRecord(assistantText("Done while away"), "ep-11");
+    mocks.liveCalls[0]!.handlers.onServerEvent(
+      {
+        type: "task_state",
+        state: "idle",
+        queued: 0,
+        returnedSteering,
+      } as Parameters<StreamHandlers["onServerEvent"]>[0],
+      "ep-12",
+    );
+
+    // Live stream MUST close immediately once idle!
+    expect(mocks.liveCalls[0]!.closed).toBe(true);
+
+    // Returning reuses the parked controller with zero history refetch, reconnects with Last-Event-ID,
+    // and preserves both the final record and returnedSteering.
+    await mount(h(Probe, { sessionId: sid, status: "idle", lastActiveAt: 2000 }));
+    expect(mocks.historyCalls).toHaveLength(1);
+    expect(mocks.liveCalls).toHaveLength(2);
+    expect(mocks.liveCalls[1]!.options?.lastEventId).toBe("ep-12");
+    expect(latest!.taskState).toBe("idle");
+    expect(latest!.returnedSteering).toEqual(returnedSteering);
+    expect(
+      latest!.model.items.some(
+        (item) => item.kind === "assistant_text" && item.text.includes("Done while away"),
+      ),
+    ).toBe(true);
+  });
+
+  it("A1: bounds retained older-pages entries (LRU cap 8) and closes idle streams across 30 scrolled-up sessions", async () => {
+    let latest: SessionStreamState | null = null;
+    function Probe({ sessionId }: { sessionId: string | null }) {
+      latest = useSessionStream(sessionId, "idle", () => {}, "src-a1-30", false, 1000);
+      return null;
+    }
+
+    const emptyPrior = {
+      subagentTokens: 0,
+      elapsedMs: 0,
+      apiMs: 0,
+      toolMs: 0,
+      sessionTokens: 0,
+      contextTokens: 0,
+    };
+
+    async function visitAndScrollUp(sid: string) {
+      const tailIdx = mocks.historyCalls.length;
+      await mount(h(Probe, { sessionId: sid }));
+      await run(() => {
+        const tailCall = mocks.historyCalls[tailIdx]!;
+        const tailMsg = JSON.stringify(userText(`Tail ${sid}`));
+        tailCall.handlers.onPage?.({
+          windowId: `w-tail-${sid}`,
+          count: 1,
+          bytes: tailMsg.length + 1,
+          page: { before: "0:1", earlierTurns: 1, units: 20, prior: emptyPrior },
+          serverNowMs: null,
+        });
+        tailCall.handlers.onRecords?.(
+          { windowId: `w-tail-${sid}`, offset: 0, text: `${tailMsg}\n` },
+          "records",
+        );
+        tailCall.handlers.onDone?.(`w-tail-${sid}`);
+      });
+      await run(() => {
+        latest!.loadOlder();
+      });
+      const olderCall = mocks.historyCalls[mocks.historyCalls.length - 1]!;
+      expect(olderCall.query.kind).toBe("before");
+      await run(() => {
+        const oldMsg = JSON.stringify(userText(`Older ${sid}`));
+        olderCall.handlers.onPage?.({
+          windowId: `w-old-${sid}`,
+          count: 1,
+          bytes: oldMsg.length + 1,
+          page: { earlierTurns: 0, units: 1, prior: emptyPrior },
+          serverNowMs: null,
+        });
+        olderCall.handlers.onRecords?.(
+          { windowId: `w-old-${sid}`, offset: 0, text: `${oldMsg}\n` },
+          "records",
+        );
+        olderCall.handlers.onDone?.(`w-old-${sid}`);
+      });
+      // Park idle with older pages loaded.
+      await unmountAll();
+    }
+
+    for (let i = 0; i < 30; i += 1) {
+      await visitAndScrollUp(`sess-a1-scroll-${i}`);
+    }
+
+    // All 30 idle streams MUST be closed and retained older-pages entries MUST stay <= cap (8)!
+    const openStreams = mocks.liveCalls.filter((c) => !c.closed);
+    expect(openStreams).toHaveLength(0);
+    const stats = getParkedControllerStatsForTest();
+    expect(stats.withOlderPages).toBe(MAX_RETAINED_OLDER_PAGES_CONTROLLERS);
+    expect(stats.total).toBe(MAX_RETAINED_OLDER_PAGES_CONTROLLERS);
+    expect(stats.liveConnections).toBe(0);
+
+    // Most recent 8 (sess-a1-scroll-22..29) still reuse without refetch; oldest (sess-a1-scroll-0..21) evicted and refetch!
+    const historyBefore = mocks.historyCalls.length;
+    await mount(h(Probe, { sessionId: "sess-a1-scroll-29" }));
+    expect(mocks.historyCalls).toHaveLength(historyBefore);
+    expect(latest!.prefixItems.length).toBeGreaterThan(0);
+    await unmountAll();
+
+    await mount(h(Probe, { sessionId: "sess-a1-scroll-22" }));
+    expect(mocks.historyCalls).toHaveLength(historyBefore);
+    expect(latest!.prefixItems.length).toBeGreaterThan(0);
+    await unmountAll();
+
+    await mount(h(Probe, { sessionId: "sess-a1-scroll-21" }));
+    expect(mocks.historyCalls).toHaveLength(historyBefore + 1);
+    await unmountAll();
+
+    await mount(h(Probe, { sessionId: "sess-a1-scroll-0" }));
+    expect(mocks.historyCalls).toHaveLength(historyBefore + 2);
+    await unmountAll();
+  });
+
+  it("A1 & N5: releases parked streams and UI snapshots on pagehide, app/PageArea unmount, sidebar archive/delete, and user events", async () => {
+    stubSessionApi();
+    let latest: SessionStreamState | null = null;
+    function Probe({
+      sessionId,
+      status = "idle",
+    }: {
+      sessionId: string | null;
+      status?: SessionStatus;
+    }) {
+      latest = useSessionStream(sessionId, status, () => {}, "src-a1-rel", false, 1000);
+      return null;
+    }
+
+    // 1. pagehide closes even a running parked stream and disposes all parked entries.
+    await mount(h(Probe, { sessionId: "sess-pagehide", status: "running" }));
+    await run(() => finishHistory(0));
+    await run(() => {
+      mocks.liveCalls[0]!.handlers.onServerEvent(
+        { type: "task_state", state: "running", queued: 0 } as Parameters<
+          StreamHandlers["onServerEvent"]
+        >[0],
+        "p-1",
+      );
+    });
+    await unmountAll();
+    expect(mocks.liveCalls[0]!.closed).toBe(false);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(mocks.liveCalls[0]!.closed).toBe(true);
+    const histAfterPagehide = mocks.historyCalls.length;
+    await mount(h(Probe, { sessionId: "sess-pagehide", status: "idle" }));
+    expect(mocks.historyCalls).toHaveLength(histAfterPagehide + 1);
+    await unmountAll();
+
+    // 2. Sidebar archive and delete release BOTH UI snapshots and parked streams (even while active!).
+    let sidebarActions: ReturnType<typeof useMainSidebarArchiveSession> | null = null;
+    let deletingSessionState: SessionInfo | null = null;
+    const makeSessionInfo = (id: string): SessionInfo =>
+      ({
+        sessionId: id,
+        agentId: "a1",
+        title: id,
+        workspace: "/tmp/ws",
+        archived: false,
+        status: "idle",
+        createdAt: "2026-12-20T00:00:00Z",
+        lastActiveAt: "2026-12-20T00:00:00Z",
+      }) as unknown as SessionInfo;
+
+    function SidebarHarness({ activeId }: { activeId: string | null }) {
+      sidebarActions = useMainSidebarArchiveSession({
+        navigate: vi.fn(),
+        user: null,
+        setCurrentAgentId: vi.fn(),
+        remove: vi.fn(),
+        replace: vi.fn(),
+        activeSessionId: activeId,
+        byAgent: new Map(),
+        currentProjectId: "p1",
+        groupMode: "agent",
+        pinnedSessions: new Set(),
+        setPinnedSessions: vi.fn(),
+        sessionOrder: {},
+        setSessionOrder: vi.fn(),
+        deletingSession: deletingSessionState,
+        setDeletingSession: (s: SessionInfo | null) => {
+          deletingSessionState = s;
+        },
+        setDeletingBusy: vi.fn(),
+        deletingDraft: null,
+        setDeletingDraft: vi.fn(),
+        renamingSession: null,
+        setRenamingSession: vi.fn(),
+        setRenameBusy: vi.fn(),
+        setRenameError: vi.fn(),
+        onNavigate: vi.fn(),
+      } as unknown as Parameters<typeof useMainSidebarArchiveSession>[0]);
+      return null;
+    }
+
+    // Park a running session and stash a UI snapshot, then archive it from the sidebar.
+    const idxArch = mocks.historyCalls.length;
+    const liveArchIdx = mocks.liveCalls.length;
+    await mount(h(Probe, { sessionId: "sess-sidebar-archive", status: "running" }));
+    await run(() => finishHistory(idxArch));
+    await run(() => {
+      mocks.liveCalls[liveArchIdx]!.handlers.onServerEvent(
+        { type: "task_state", state: "running", queued: 0 } as Parameters<
+          StreamHandlers["onServerEvent"]
+        >[0],
+        "sa-1",
+      );
+    });
+    ensureSessionUiSnapshot("acct:proj", "sess-sidebar-archive")!.composer.text = "unsent";
+    await unmountAll(); // parked with open live stream
+    expect(mocks.liveCalls[liveArchIdx]!.closed).toBe(false);
+
+    const sb = await mount(h(SidebarHarness, { activeId: "other" }));
+    await run(async () => {
+      await sidebarActions!.archiveSession(makeSessionInfo("sess-sidebar-archive"));
+    });
+    expect(mocks.liveCalls[liveArchIdx]!.closed).toBe(true);
+    expect(readSessionUiSnapshot("acct:proj", "sess-sidebar-archive")).toBeNull();
+    const histAfterArch = mocks.historyCalls.length;
+    const checkArch = await mount(h(Probe, { sessionId: "sess-sidebar-archive", status: "idle" }));
+    expect(mocks.historyCalls).toHaveLength(histAfterArch + 1); // evicted -> refetched
+    await checkArch.unmount();
+
+    // Delete an ACTIVE session from the sidebar: its stream + UI snapshot clear and unmount must NOT re-park it!
+    const idxDel = mocks.historyCalls.length;
+    const liveDelIdx = mocks.liveCalls.length;
+    const activeDel = await mount(h(Probe, { sessionId: "sess-sidebar-delete", status: "idle" }));
+    await run(() => finishHistory(idxDel));
+    ensureSessionUiSnapshot("acct:proj", "sess-sidebar-delete")!.composer.text = "draft to drop";
+    deletingSessionState = makeSessionInfo("sess-sidebar-delete");
+    await sb.rerender(h(SidebarHarness, { activeId: "sess-sidebar-delete" }));
+    await run(async () => {
+      await sidebarActions!.confirmDeleteSession();
+    });
+    expect(readSessionUiSnapshot("acct:proj", "sess-sidebar-delete")).toBeNull();
+    // Now the deleted active session unmounts (after navigate): MUST NOT re-park!
+    await activeDel.unmount();
+    expect(mocks.liveCalls[liveDelIdx]!.closed).toBe(true);
+    const histAfterDel = mocks.historyCalls.length;
+    const checkDel = await mount(h(Probe, { sessionId: "sess-sidebar-delete", status: "idle" }));
+    expect(mocks.historyCalls).toHaveLength(histAfterDel + 1);
+    await checkDel.unmount();
+    await sb.unmount();
+
+    // 3. Remote/Settings user-channel events (session_deleted & session_archived) release parked streams and UI snapshots.
+    const idxEv = mocks.historyCalls.length;
+    const liveEvIdx = mocks.liveCalls.length;
+    await mount(h(Probe, { sessionId: "sess-event-del", status: "running" }));
+    await run(() => finishHistory(idxEv));
+    await run(() => {
+      mocks.liveCalls[liveEvIdx]!.handlers.onServerEvent(
+        { type: "task_state", state: "running", queued: 0 } as Parameters<
+          StreamHandlers["onServerEvent"]
+        >[0],
+        "ev-1",
+      );
+    });
+    ensureSessionUiSnapshot("acct:proj", "sess-event-del")!.composer.text = "drop via event";
+    await unmountAll();
+    expect(mocks.liveCalls[liveEvIdx]!.closed).toBe(false);
+    publishUserEvent({
+      type: "session_deleted",
+      sessionId: "sess-event-del",
+      projectId: "p1",
+    } as ServerEvent);
+    expect(mocks.liveCalls[liveEvIdx]!.closed).toBe(true);
+    expect(readSessionUiSnapshot("acct:proj", "sess-event-del")).toBeNull();
+
+    // Remote machine_event-wrapped session_archived releases too.
+    const idxMachArch = mocks.historyCalls.length;
+    const liveMachIdx = mocks.liveCalls.length;
+    await mount(h(Probe, { sessionId: "sess-mach-arch", status: "running" }));
+    await run(() => finishHistory(idxMachArch));
+    await run(() => {
+      mocks.liveCalls[liveMachIdx]!.handlers.onServerEvent(
+        { type: "task_state", state: "running", queued: 0 } as Parameters<
+          StreamHandlers["onServerEvent"]
+        >[0],
+        "ma-1",
+      );
+    });
+    ensureSessionUiSnapshot("acct:proj", "sess-mach-arch")!.composer.text = "drop remote";
+    await unmountAll();
+    expect(mocks.liveCalls[liveMachIdx]!.closed).toBe(false);
+    publishUserEvent({
+      type: "machine_event",
+      machineId: "m1",
+      event: {
+        type: "session_archived",
+        sessionId: "sess-mach-arch",
+        projectId: "p1",
+        archived: true,
+      },
+    } as ServerEvent);
+    expect(mocks.liveCalls[liveMachIdx]!.closed).toBe(true);
+    expect(readSessionUiSnapshot("acct:proj", "sess-mach-arch")).toBeNull();
+
+    // 4. Closing a session page in PageArea releases its parked stream, and unmounting PageArea
+    // closes all parked streams and prevents child unmount from re-parking.
+    const page1: OpenPage = {
+      id: "chat:sess-app-unmount",
+      kind: "session",
+      title: "s",
+      path: "/chat/sess-app-unmount",
+    };
+    const page2: OpenPage = {
+      id: "chat:sess-page-close",
+      kind: "session",
+      title: "s2",
+      path: "/chat/sess-page-close",
+    };
+    const makeWs = (pages: OpenPage[], active: OpenPage) =>
+      ({
+        accountScope: "acct",
+        scope: "proj",
+        current: active,
+        layout: {
+          pages,
+          visible: [active.id],
+          focus: active.id,
+          recent: pages.map((p) => p.id),
+          minimized: [],
+        },
+        focus: vi.fn(),
+        exitFullScreen: null,
+      }) as unknown as NonNullable<React.ContextType<typeof PageWorkspaceContext>>;
+
+    const idxClose = mocks.historyCalls.length;
+    const liveCloseIdx = mocks.liveCalls.length;
+    const appMount = await mount(
+      h(
+        MemoryRouter,
+        { initialEntries: ["/chat/sess-page-close"] },
+        h(
+          PageWorkspaceContext.Provider,
+          { value: makeWs([page2], page2) },
+          h(PageArea, {
+            renderRoute: (loc) => {
+              const p = typeof loc === "string" ? loc : loc.pathname;
+              const sid = p.replace("/chat/", "");
+              return h(Probe, { sessionId: sid, status: "running" });
+            },
+            layers: null,
+          }),
+        ),
+      ),
+    );
+    await run(() => finishHistory(idxClose));
+    await run(() => {
+      mocks.liveCalls[liveCloseIdx]!.handlers.onServerEvent(
+        { type: "task_state", state: "running", queued: 0 } as Parameters<
+          StreamHandlers["onServerEvent"]
+        >[0],
+        "pc-1",
+      );
+    });
+    // Close page2 by dropping it from layout.pages while switching to page1 -> page2's live stream closes!
+    const idxApp = mocks.historyCalls.length;
+    const liveAppIdx = mocks.liveCalls.length;
+    await appMount.rerender(
+      h(
+        MemoryRouter,
+        { initialEntries: ["/chat/sess-app-unmount"] },
+        h(
+          PageWorkspaceContext.Provider,
+          { value: makeWs([page1], page1) },
+          h(PageArea, {
+            renderRoute: (loc) => {
+              const p = typeof loc === "string" ? loc : loc.pathname;
+              const sid = p.replace("/chat/", "");
+              return h(Probe, { sessionId: sid, status: "running" });
+            },
+            layers: null,
+          }),
+        ),
+      ),
+    );
+    expect(mocks.liveCalls[liveCloseIdx]!.closed).toBe(true);
+    await run(() => finishHistory(idxApp));
+    await run(() => {
+      mocks.liveCalls[liveAppIdx]!.handlers.onServerEvent(
+        { type: "task_state", state: "running", queued: 0 } as Parameters<
+          StreamHandlers["onServerEvent"]
+        >[0],
+        "app-1",
+      );
+    });
+    await appMount.unmount();
+    expect(mocks.liveCalls[liveAppIdx]!.closed).toBe(true);
+    const histAfterApp = mocks.historyCalls.length;
+    await mount(h(Probe, { sessionId: "sess-app-unmount", status: "idle" }));
+    expect(mocks.historyCalls).toHaveLength(histAfterApp + 1);
+    expect(latest).not.toBeNull();
   });
 });
