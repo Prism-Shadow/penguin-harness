@@ -116,21 +116,18 @@ function ResponsiveDockHarness({ sessionId }: { sessionId: string }) {
   return h(
     "div",
     { "data-dock-host": "" },
-    h(
-      ChatDockArea,
-      {
-        mounts: [rightMount, bottomMount],
-        sessionId,
-        toolbar: null,
-        right: rightMount.view
-          ? h(DockPanel, {
-              view: rightMount.view,
-              open: rightMount.open,
-              animateEntrance: rightMount.animateEntrance,
-            })
-          : null,
-      },
-      h(
+    h(ChatDockArea, {
+      mounts: [rightMount, bottomMount],
+      sessionId,
+      toolbar: null,
+      right: rightMount.view
+        ? h(DockPanel, {
+            view: rightMount.view,
+            open: rightMount.open,
+            animateEntrance: rightMount.animateEntrance,
+          })
+        : null,
+      children: h(
         "div",
         { "data-dock-bottom-area": "" },
         h("div", { "data-testid": "chat-main" }, "conversation"),
@@ -142,7 +139,7 @@ function ResponsiveDockHarness({ sessionId }: { sessionId: string }) {
             })
           : null,
       ),
-    ),
+    }),
   );
 }
 
