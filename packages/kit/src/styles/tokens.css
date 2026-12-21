@@ -509,6 +509,10 @@
 
   /* The sidebar is part of the window chrome: one plane with the title bar. */
   --sidebar: var(--chrome);
+  /* The chrome's fill over a desktop window's own material (macOS vibrancy), translucent, or
+     `none`: the chrome stays opaque. Read only while the root says the material is there
+     (`data-vibrancy`, AppShell); a theme pack opts in by giving it a colour. */
+  --sidebar-vibrant: none;
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);

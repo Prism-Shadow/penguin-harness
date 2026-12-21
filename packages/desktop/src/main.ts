@@ -81,6 +81,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  nativeTheme,
   session,
   shell,
 } from "electron";
@@ -140,7 +141,7 @@ import { ServerStartFailure } from "./start-failure.js";
 import { openStartWindow } from "./start-window.js";
 import type { StartWindow } from "./start-window.js";
 import { titleBarWindowOptions } from "./title-bar.js";
-import { installWindowMaterial } from "./window-material.js";
+import { installWindowMaterial, materialWindowOptions } from "./window-material.js";
 import { resolveTrayLocale } from "./tray-menu.js";
 import { afterUnloadAnswer, unloadPrompt } from "./unload-prompt.js";
 import { installWindowControls, reportMaximized } from "./window-controls.js";
@@ -348,6 +349,8 @@ function createWindow(url: string): void {
     autoHideMenuBar: true,
     // No system title bar: the Web App's top row takes its place (see title-bar.ts).
     ...titleBarWindowOptions(process.platform),
+    // macOS: the sidebar material behind whatever the page leaves clear (window-material.ts).
+    ...materialWindowOptions(process.platform, nativeTheme.prefersReducedTransparency),
     ...(iconPath !== null ? { icon: iconPath } : {}),
     webPreferences: {
       // The window is a plain browser: no Node — the minimal attack surface. The preload is
@@ -1353,8 +1356,8 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       // The window-controls bridge's handlers: the one IPC channel the window has, open to its
       // own page alone (window-controls.ts).
       installWindowControls(ipcMain, () => win, logLine);
-      // Where the traffic lights sit, as the page lays out its top row (window-material.ts).
-      installWindowMaterial(ipcMain, () => win, process.platform, logLine);
+      // The page's say over the macOS material and where the traffic lights sit (window-material.ts).
+      installWindowMaterial(ipcMain, () => win, nativeTheme, process.platform, logLine);
       // Downloads in the app's session, listed in the page's download panel (shell-downloads.ts).
       installShellDownloads({ session, ipcMain, app, shell }, () => win, logLine, fs.existsSync);
       // Standard menu plus native desktop-only actions.

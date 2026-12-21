@@ -68,6 +68,7 @@ import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { windowBridge } from "../lib/window-bridge";
 import { fadeIn, leaveInPlace, springMs, usePresence } from "../lib/swap-fade";
 import { WindowNav } from "./window-chrome";
+import { useWindowMaterial } from "./window-material";
 import { UpdateDot } from "./sidebar/account-avatar";
 import { ControlIcon } from "./sidebar/nav-icon";
 
@@ -315,6 +316,8 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   };
   // In the desktop window the top row's toggle is the one fold button: the column offers none.
   const band = windowBridge() !== null;
+  // The macOS material behind the sidebar, where the theme pack asks for it (window-material.ts).
+  useWindowMaterial(background.image === null && !fullScreen);
   const menuName = column.listName;
   // Unfolding mounts the whole column (the session list) in the commit that opens the sidebar. Its
   // width is a main-thread transition, so a long mount would eat its front-loaded part and the

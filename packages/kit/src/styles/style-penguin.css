@@ -4162,6 +4162,27 @@
     @apply min-h-0 min-w-0 overflow-y-auto;
   }
 
+  /* Over a desktop window's own material (macOS vibrancy, `data-vibrancy` on the root, set by the
+     app only once the window says the material is there): the page is clear from the window down
+     to the shell, the shell lays the chrome's translucent fill (--sidebar-vibrant) over the
+     material, and the sidebar paints nothing of its own over it, so the sidebar, the title bar
+     and the gaps around a sheet are one plane. Everything on the content side keeps its opaque
+     fill. Never under "Reduce transparency". */
+  @media not (prefers-reduced-transparency: reduce) {
+    :root[data-vibrancy]:has(&),
+    :root[data-vibrancy] &:has(.pk-app-shell) {
+      background-color: transparent;
+    }
+
+    :root[data-vibrancy] & .pk-app-shell {
+      background-color: var(--sidebar-vibrant);
+    }
+
+    :root[data-vibrancy] & .pk-app-shell-body [data-slot="sidebar-container"] {
+      --sidebar: transparent;
+    }
+  }
+
   /* Under a title bar, the main column is ruled off from it, as it is from the sidebar. */
   .pk-app-shell[data-has-title-bar] > .pk-app-shell-body > :is([data-slot="sidebar-inset"], [data-slot="dock"]) {
     @apply border-t;

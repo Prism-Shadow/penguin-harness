@@ -3,10 +3,10 @@
  *
  * The shell's main window carries a preload that hands the page `window.penguinWindow`: minimize,
  * maximize or restore and close, whether the window is maximized and when that changes, the
- * platform, and where the traffic lights go. Nothing else crosses it. The last is newer than the
- * rest, so an older shell may lack it. A browser has no such object, and neither has a window of
- * an older desktop shell, so every reader here answers "no bridge" and the page lays out exactly
- * as it does without one.
+ * platform, where the traffic lights go, and the macOS material behind the sidebar. Nothing else
+ * crosses it. The last two are newer than the rest, so an older shell may lack them. A browser
+ * has no such object, and neither has a window of an older desktop shell, so every reader here
+ * answers "no bridge" and the page lays out exactly as it does without one.
  */
 import { useCallback, useSyncExternalStore } from "react";
 
@@ -24,6 +24,12 @@ export interface WindowBridge {
   close(): void;
   /** macOS: centres the traffic lights on a top row centred `centerY` px from the window's top. */
   placeWindowButtons?(centerY: number): void;
+  /** Asks for the macOS material behind the page's clear parts, or for none. */
+  setVibrancy?(on: boolean): void;
+  /** Whether the material is behind the window now (granted, and not reduced by the system). */
+  isVibrant?(): boolean;
+  /** Calls `listener` each time the material comes or goes. */
+  onVibrancyChange?(listener: (vibrant: boolean) => void): () => void;
 }
 
 /** The bridge, when the page runs in the desktop shell's main window; null anywhere else. */
@@ -42,6 +48,15 @@ export function useWindowMaximized(bridge: WindowBridge): boolean {
     [bridge],
   );
   return useSyncExternalStore(subscribe, () => bridge.isMaximized());
+}
+
+/** Whether the shell has the macOS material behind the window, following every change. */
+export function useWindowVibrant(bridge: WindowBridge | null): boolean {
+  const subscribe = useCallback(
+    (onChange: () => void) => bridge?.onVibrancyChange?.(onChange) ?? (() => undefined),
+    [bridge],
+  );
+  return useSyncExternalStore(subscribe, () => bridge?.isVibrant?.() === true);
 }
 
 /** The part of the Navigation API the band reads. */

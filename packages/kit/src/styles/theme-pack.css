@@ -60,6 +60,7 @@
 
   /* Sidebar: one plane with the chrome */
   --sidebar: var(--chrome);
+  --sidebar-vibrant: var(--ui-shell-nav-vibrant, none);
   --sidebar-foreground: var(--ui-fg);
   --sidebar-primary: var(--ui-accent);
   --sidebar-primary-foreground: var(--ui-accent-fg);

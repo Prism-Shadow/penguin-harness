@@ -124,3 +124,18 @@
     --window-row-pad: 2.75rem;
   }
 }
+
+/* macOS's sidebar material behind the chrome (web-app/window-material.ts sets `data-vibrancy` only
+   once the shell says the material is there, for a theme pack that asks for it). The kit clears
+   the page down to the shell and lays the chrome's translucent fill there; the theme's own recipe
+   for the shell's field is replaced by that fill, and a head pinned over the sidebar's list hides
+   the rows scrolling under it with the same fill. The content pane, the dock, menus and dialogs
+   keep their own opaque fills. */
+@media not (prefers-reduced-transparency: reduce) {
+  :root[data-vibrancy] .ui-shell {
+    background-color: var(--sidebar-vibrant);
+  }
+  :root[data-vibrancy] [data-slot="sidebar-container"] .sticky {
+    background-color: var(--sidebar-vibrant);
+  }
+}
