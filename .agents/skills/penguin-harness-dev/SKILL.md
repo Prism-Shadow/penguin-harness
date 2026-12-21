@@ -144,6 +144,7 @@ pnpm --filter @prismshadow/penguin-web test                                     
 | Exported core types, or anything downstream imports | `pnpm build` + `pnpm typecheck` before any test |
 | Anything that opens, folds, resizes or animates in the Web App or `packages/ui` | the `ui` and `web` tests + frames captured mid-transition in every built-in theme pack (`modern`/Frost, `github`/Primer, `geek`/Console, `doodle`/Doodle; `penguin-harness-frontend`, "Motion"); a resting screenshot is not evidence |
 | A remote test tree after `main` moved (a merge, a rebase) | rebuild `@prismshadow/penguin-server...` there first: a stale core `dist` reads as dozens of TS2305 "no exported member" errors in web and the gallery |
+| Merging `upstream/main` into the UI rewrite, or any change to the app icon drawings (`packages/ui/src/components/icons/app-tile-icon/`) | `pnpm --filter @prismshadow/penguin-kit gen:app-icons`, then commit the regenerated `packages/kit/src/assets/app-icons/` and the `app-icons:tiles` block of `tokens.css`: the kit's `AppIcon` draws main's icons from those files, and the kit's `test` fails while they are stale |
 | `package.json`, the lockfile, `pnpm-workspace.yaml` | `pnpm install --frozen-lockfile` + `pnpm build` |
 | Installers, `release.yml` | `sh scripts/test-installer.sh` |
 

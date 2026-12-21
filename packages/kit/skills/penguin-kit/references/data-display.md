@@ -733,6 +733,24 @@ import { Icon } from "@prismshadow/penguin-kit"
 <Icon name="settings" />
 ```
 
+## App Icon
+
+An app’s or a plugin’s full-colour icon, the same in every theme.
+
+- Exports: `AppIcon`, `APP_ICON_FILES`
+- Types: `AppIconHue`
+- Full page, every example's source inline: `/docs/components/app-icon.md` on the kit site
+
+### Usage
+
+```tsx
+import { AppIcon } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<AppIcon app="models" />
+```
+
 ## Timeline
 
 Events in order on a rail, and spans of time laid out in lanes.

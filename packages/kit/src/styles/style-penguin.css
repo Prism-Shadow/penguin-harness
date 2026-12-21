@@ -241,21 +241,145 @@
     @apply bg-muted text-muted-foreground h-8 min-w-8 px-1.5 rounded-full text-sm group-data-[has-lg]/avatar-group:h-10 group-data-[has-lg]/avatar-group:min-w-10 group-data-[has-sm]/avatar-group:h-6 group-data-[has-sm]/avatar-group:min-w-6 group-data-[has-sm]/avatar-group:px-1 group-data-[has-sm]/avatar-group:text-xs [&>svg]:size-4 group-data-[has-lg]/avatar-group:[&>svg]:size-5 group-data-[has-sm]/avatar-group:[&>svg]:size-3;
   }
 
-  /* Entity Icon (entity-icon.tsx): the default icon of an app, a provider or a site. */
-  .pk-entity-icon {
-    @apply size-8 rounded-[22%] bg-muted text-foreground;
+  /* App Icon (app-icon.tsx): the drawing's own colours and a fixed 22% corner, an identity like an
+     avatar's; the theme gives the shadow. Under 28px (`data-form="flat"`) and as a disc the shadow
+     tightens to the edge alone, as main's small tile does. */
+  .pk-app-icon {
+    position: relative;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: 22%;
+    color: white;
+    box-shadow: 0 0 0 1px var(--edge-soft), var(--shadow-2);
   }
 
-  .pk-entity-icon[data-tinted] {
-    @apply bg-[oklch(from_var(--primary)_0.95_0.04_var(--pk-entity-hue))] text-[oklch(from_var(--primary)_0.5_0.14_var(--pk-entity-hue))] dark:bg-[oklch(from_var(--primary)_0.3_0.05_var(--pk-entity-hue))] dark:text-[oklch(from_var(--primary)_0.82_0.11_var(--pk-entity-hue))];
+  .pk-app-icon:not([data-form=""]) {
+    box-shadow: 0 0 0 1px var(--edge-soft);
   }
 
-  /* 55% of the tile, snapped to 2px so the glyph centres on whole pixels; never under 10px. */
-  .pk-entity-icon-glyph {
-    width: max(55%, 0.625rem);
-    height: max(55%, 0.625rem);
-    width: max(round(55%, 2px), 0.625rem);
-    height: max(round(55%, 2px), 0.625rem);
+  .pk-app-icon[data-form=disc] {
+    border-radius: 50%;
+  }
+
+  /* The picture never takes a press or a drag: a drag starts from what holds the icon. */
+  .pk-app-icon > img {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  /* A third party's mark, white over its tile. */
+  .pk-app-icon > :not(img) {
+    position: relative;
+    width: 58%;
+    height: 58%;
+  }
+
+  /* MARK: Destination Grid (destination-grid.tsx): two columns at least, more from 10rem each. */
+  .pk-destination-grid {
+    display: grid;
+    gap: --spacing(3);
+    grid-template-columns: repeat(auto-fill, minmax(min(10rem, 50% - --spacing(1.5)), 1fr));
+  }
+
+  /* A grid of one cell, so its card stretches to the row's height (the tallest card's). */
+  .pk-destination-item {
+    position: relative;
+    display: grid;
+    min-width: 0;
+  }
+
+  .pk-destination-item[data-lifted] {
+    opacity: 0.4;
+  }
+
+  /* A drag's landing line, in the middle of the gap beside the item. */
+  .pk-destination-item:is([data-drop=before], [data-drop=after])::before {
+    content: "";
+    position: absolute;
+    inset-block: --spacing(4);
+    inset-inline-start: --spacing(-1.75);
+    width: 2px;
+    background: var(--primary);
+  }
+
+  .pk-destination-item[data-drop=after]::before {
+    inset-inline: auto --spacing(-1.75);
+  }
+
+  /* A soft raised fill and no edge (muted, a step toward the ink so it reads on a pack whose muted
+     is close to its canvas); hover and press lay the accent washes over it. The card stretches to
+     its row (its item is a one-cell grid) and keeps two lines for its name, so every icon in a
+     grid sits on one line; 3:2 is its least height, and a narrow card grows to its content. */
+  .pk-destination-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: --spacing(3);
+    width: 100%;
+    min-width: 0;
+    align-self: stretch;
+    aspect-ratio: 3 / 2;
+    padding: --spacing(4);
+    border-radius: var(--radius-3xl);
+    background: color-mix(in oklab, var(--muted), var(--foreground) 3%);
+    text-align: start;
+    outline: none;
+    transition: background-color var(--duration-state) var(--ease-out), scale var(--duration-press) var(--ease-out);
+  }
+
+  .pk-destination-card:hover {
+    background-image: linear-gradient(var(--accent), var(--accent));
+  }
+
+  .pk-destination-card:active:not(:focus-visible) {
+    background-image: linear-gradient(var(--accent-pressed), var(--accent-pressed));
+    scale: 0.98;
+  }
+
+  .pk-destination-card:focus-visible {
+    box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--ring);
+  }
+
+  [data-drop=into] > .pk-destination-card {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  .pk-destination-card-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    min-height: 2lh;
+    font-size: var(--text-base);
+    line-height: var(--leading-snug);
+    font-weight: var(--font-weight-medium);
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  /* Room for the corner's mark beside the name's first line. */
+  .pk-destination-card:has(> .pk-destination-card-badge:not(:empty)) .pk-destination-card-title {
+    padding-inline-end: --spacing(5);
+  }
+
+  .pk-destination-card-icon {
+    position: relative;
+    display: flex;
+    margin-top: auto;
+  }
+
+  .pk-destination-card-badge {
+    position: absolute;
+    inset-inline-end: --spacing(3);
+    top: --spacing(3);
+    display: flex;
   }
 
   /* MARK: Badge */
@@ -749,11 +873,16 @@
   }
 
   /* MARK: Context Menu */
+  /* The surface every menu shares: context, dropdown and menubar menus and their submenus. */
+  .pk-context-menu-content, .pk-context-menu-sub-content, .pk-dropdown-menu-content, .pk-dropdown-menu-sub-content, .pk-menubar-content, .pk-menubar-sub-content {
+    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground rounded-lg p-1 [--scroll-hint-pad:--spacing(1)] motion-popup;
+  }
+
   /* A right-click reaches Base UI as a click with no pointer detail, so it marks the menu
      data-instant="click" as if it came from the keyboard. The menu still grows from the pointer:
      only Escape (data-instant="dismiss") closes it at once. */
   .pk-context-menu-content {
-    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-44 rounded-lg p-1 [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply min-w-44;
     &[data-instant="click"] {
       transition-property: opacity, scale;
       @media (prefers-reduced-motion: reduce) {
@@ -793,7 +922,7 @@
   }
 
   .pk-context-menu-sub-content {
-    @apply bg-popover text-popover-foreground min-w-32 rounded-lg p-1 ring-1 ring-foreground/10 shadow-16 [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply min-w-32;
   }
 
   /* MARK: Dialog */
@@ -1026,8 +1155,6 @@
 
   /* MARK: Dropdown Menu */
   .pk-dropdown-menu-content {
-    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground rounded-lg p-1 shadow-16 [--scroll-hint-pad:--spacing(1)] motion-popup;
-
     /* At least 11rem, and never narrower than its trigger. */
     min-width: max(var(--anchor-width, 0px), calc(var(--spacing) * 44));
   }
@@ -1067,7 +1194,7 @@
   }
 
   .pk-dropdown-menu-sub-content {
-    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply min-w-[96px];
   }
 
   /* MARK: Empty */
@@ -1502,7 +1629,7 @@
   }
 
   .pk-menubar-content {
-    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-44 rounded-lg p-1 [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply min-w-44;
   }
 
 
@@ -1543,7 +1670,7 @@
   }
 
   .pk-menubar-sub-content {
-    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply min-w-32;
   }
 
   /* MARK: Navigation Menu */
