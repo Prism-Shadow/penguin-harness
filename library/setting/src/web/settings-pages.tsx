@@ -9,12 +9,11 @@ import { AdminUsersSection } from "@prismshadow/penguin-web/internal-hub";
 import { ResourceLimitsSection } from "@prismshadow/penguin-library-sandbox/web";
 import { useNavigate } from "react-router";
 import { settingsRequestPath } from "@prismshadow/penguin-web/internal";
-import { ProfileSection } from "./profile-section";
+import { AccountPage } from "./account-page";
 import { GeneralSection } from "./general-section";
 import { AppearanceSection } from "./appearance-section";
 import { ShortcutsSection } from "./shortcuts-section";
 import { ArchivedSessionsSection } from "./archived-sessions-section";
-import { AccountSection } from "./account-section";
 import { ProxySection } from "./proxy-section";
 import { UploadsSection } from "./uploads-section";
 import { CompanySection } from "./company-section";
@@ -58,12 +57,7 @@ export function CategoryBody({
   );
   switch (category) {
     case "account":
-      return page(
-        <>
-          <ProfileSection />
-          <AccountSection />
-        </>,
-      );
+      return page(<AccountPage />);
     case "usage":
     case "general":
     case "notifications":

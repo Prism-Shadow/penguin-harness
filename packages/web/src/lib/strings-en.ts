@@ -681,6 +681,8 @@ export const en: Strings = {
     cli: "Command-line tool",
     /** About: the update flow's card. */
     updates: "Software update",
+    /** Account: the row beside Sign out. */
+    signedInAs: (name: string): string => `Signed in as ${name}`,
     categories: {
       account: {
         title: "Account",

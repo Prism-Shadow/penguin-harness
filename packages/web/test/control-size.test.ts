@@ -185,6 +185,7 @@ const DIALOG_BODY_MODULES = new Set([
   "components/account/credits-list.tsx",
   "components/account/release-notes-list.tsx",
   "library/setting/src/web/account-section.tsx",
+  "library/setting/src/web/account-page.tsx",
   "library/setting/src/web/agent-api-section.tsx",
   "library/setting/src/web/archived-sessions-section.tsx",
   "library/setting/src/web/profile-section.tsx",

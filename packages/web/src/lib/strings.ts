@@ -802,6 +802,8 @@ export const zh = {
     cli: "命令行工具",
     /** About: the update flow's card. */
     updates: "软件更新",
+    /** Account: the row beside Sign out. */
+    signedInAs: (name: string): string => `已登录：${name}`,
     categories: {
       account: {
         title: "账户",
