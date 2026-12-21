@@ -178,4 +178,65 @@ test.describe("search palette", () => {
     await expect(panel(page)).toHaveCount(0);
     await expect(composer).toBeFocused();
   });
+
+  test("searches every Project by default, and the place picker never switches the Project", async ({
+    page,
+  }) => {
+    // A second Project with a conversation of its own.
+    const made = await page.request.post(`${BASE}/api/projects`, {
+      // A member's Project id starts with their name.
+      data: { projectId: `${U}-keep`, name: "Lighthouse keep" },
+    });
+    expect(made.ok() || made.status() === 409, "create project").toBeTruthy();
+    await page.request.put(`${BASE}/api/projects/${U}-keep/models`, {
+      data: {
+        defaultModel: { provider: "custom", modelId: "claude-4-8" },
+        models: [
+          {
+            provider: "custom",
+            modelId: "claude-4-8",
+            apiKey: "sk-mock",
+            baseUrl: process.env.MOCK_URL ?? "http://127.0.0.1:9",
+            contextWindow: 200000,
+          },
+        ],
+      },
+    });
+    const res = await page.request.post(
+      `${BASE}/api/projects/${U}-keep/agents/default_agent/sessions`,
+      { data: { provider: "custom", modelId: "claude-4-8", approvalMode: "allow-all" } },
+    );
+    expect(res.ok(), "create session").toBeTruthy();
+    {
+      const body = await res.json();
+      const id = body.session?.sessionId ?? body.sessionId;
+      await page.request.patch(`${BASE}/api/sessions/${id}`, {
+        data: { title: "Polish the far lamp" },
+      });
+    }
+    await page.reload();
+    await expect(page.getByText("Plan the spring regatta").first()).toBeVisible();
+    const current = await page.evaluate(() => localStorage.getItem("penguin.lastProjectId"));
+
+    await openPalette(page);
+    // The scrim softly blurs the app behind (the search variant).
+    const blur = await page.evaluate(
+      () => getComputedStyle(document.querySelector("[data-command-dialog=search]")).backdropFilter,
+    );
+    expect(blur).toMatch(/blur\(\d/);
+    const picker = panel(page).getByRole("button", { name: /搜索范围/ });
+    await expect(picker).toContainText("所有位置");
+    await field(page).pressSequentially("far lamp");
+    await expect(row(page, "Polish the far lamp")).toBeVisible();
+
+    // Narrowing to the current Project drops the other's row and keeps the app where it was.
+    await picker.click();
+    await page
+      .getByRole("menuitemradio")
+      .filter({ hasNotText: /所有|这台电脑|Lighthouse keep/ })
+      .first()
+      .click();
+    await expect(row(page, "Polish the far lamp")).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("penguin.lastProjectId"))).toBe(current);
+  });
 });
