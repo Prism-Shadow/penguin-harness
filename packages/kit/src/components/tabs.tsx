@@ -4,18 +4,37 @@ import * as React from "react"
 import { hasNativeRO } from "../lib/env"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { cva, type VariantProps } from "class-variance-authority"
-import { panelFadeThrough, useLeavePlace } from "../lib/presence"
+import { panelFadeThrough, useLeavePlace, useSwapAnimation } from "../lib/presence"
+import { useIndicator } from "../lib/indicator"
 import { useScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
+/**
+ * When another tab is chosen, the box glides to the new panel's height on spatial.default instead
+ * of jumping (a dialog or popover around it follows), while the panels fade through.
+ */
 function Tabs({
   className,
   orientation = "horizontal",
+  value,
+  defaultValue,
+  onValueChange,
+  ref,
   ...props
 }: TabsPrimitive.Root.Props) {
+  const root = React.useRef<HTMLDivElement>(null)
+  const [own, setOwn] = React.useState(defaultValue)
+  useSwapAnimation(root, value === undefined ? own : value, { height: true, fade: false })
   return (
     <TabsPrimitive.Root
+      ref={useComposedRefs(ref, root)}
+      value={value}
+      defaultValue={defaultValue}
+      onValueChange={(next, details) => {
+        setOwn(next)
+        onValueChange?.(next, details)
+      }}
       data-slot="tabs"
       data-orientation={orientation}
       className={cn(
@@ -28,7 +47,7 @@ function Tabs({
 }
 
 const tabsListVariants = cva(
-  "pk-tabs-list group/tabs-list relative inline-flex w-fit items-center justify-center text-muted-foreground group-data-horizontal/tabs:max-w-full group-data-horizontal/tabs:justify-start group-data-horizontal/tabs:overflow-x-auto group-data-horizontal/tabs:overflow-y-hidden group-data-horizontal/tabs:scroll-fade-x group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col",
+  "pk-tabs-list group/tabs-list",
   {
     variants: {
       variant: {
@@ -100,7 +119,9 @@ function TabsList({
 }: TabsPrimitive.List.Props & VariantProps<typeof tabsListVariants>) {
   const listRef = React.useRef<HTMLDivElement | null>(null)
   const fadeRef = useScrollFade<HTMLDivElement>("x")
+  const pill = React.useRef<HTMLSpanElement>(null)
   useRevealActiveTab(listRef)
+  useIndicator(listRef, pill, "[aria-selected=true]")
   return (
     <TabsPrimitive.List
       ref={useComposedRefs(ref, listRef, fadeRef)}
@@ -109,15 +130,12 @@ function TabsList({
       className={cn(tabsListVariants({ variant }), className)}
       {...props}
     >
+      {/* The chosen tab is marked by one indicator that slides to it, so the selection visibly
+          moves instead of two fills crossfading: the line variant's underline (Base UI places
+          it), the default variant's pill (lib/indicator.ts). */}
+      {variant !== "line" && <span ref={pill} aria-hidden data-slot="tabs-pill" className="pk-tabs-pill" />}
       {children}
-      {/* The line variant's underline is one indicator that slides to the active tab, so the
-          selection visibly moves instead of two underlines crossfading. */}
-      {variant === "line" && (
-        <TabsPrimitive.Indicator
-          data-slot="tabs-indicator"
-          className="pk-tabs-indicator"
-        />
-      )}
+      {variant === "line" && <TabsPrimitive.Indicator data-slot="tabs-indicator" className="pk-tabs-indicator" />}
     </TabsPrimitive.List>
   )
 }
@@ -127,12 +145,7 @@ function TabsTrigger(p: TabsPrimitive.Tab.Props) {
   return (
     <TabsPrimitive.Tab
       data-slot="tabs-trigger"
-      className={cn(
-        "pk-tabs-trigger relative inline-flex h-[calc(100%-1px)] items-center justify-center whitespace-nowrap text-muted-foreground transition-[color,background-color,border-color,box-shadow] group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
-        "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent dark:group-data-[variant=line]/tabs-list:data-active:border-transparent dark:group-data-[variant=line]/tabs-list:data-active:bg-transparent",
-        "data-active:bg-background data-active:text-foreground dark:data-active:border-input dark:data-active:bg-input-fill/30",
-        className
-      )}
+      className={cn("pk-tabs-trigger", className)}
       {...props}
     />
   )

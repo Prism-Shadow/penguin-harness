@@ -77,6 +77,10 @@ Change a setting or two in place, without leaving the page.
 
 **This differs from shadcn/ui.** A popover that holds a `Calendar` opens with focus on the selected day, or today, so the arrow keys work at once. Other popovers focus their first control. To focus something else, pass `initialFocus` a ref; pass `false` to keep focus on the trigger.
 
+## Changing Size
+
+A popover whose content grows or shrinks while it is open (a section that expands, a step that swaps) can glide to its new height instead of jumping: set `animateSize` on `PopoverContent`. The content is laid out at its final size at once; only the box moves.
+
 ## API Reference
 
-See the [Base UI Popover](https://base-ui.com/react/components/popover#api-reference) documentation.
+`PopoverContent` adds `animateSize` (`boolean`, default `false`): glide to a new height while open. Everything else: see the [Base UI Popover](https://base-ui.com/react/components/popover#api-reference) documentation.

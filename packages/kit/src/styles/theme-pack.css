@@ -3,8 +3,8 @@
    consumers keep stock tokens, and scoped to `:root[data-theme]` so packs only take effect when
    loaded alongside `@prismshadow/penguin-ui`.
 
-   A pack restyles surfaces, text, the hairlines, radius, shadows, fonts and (through the host's
-   --spacing) density. It does not restyle the roles DESIGN.md fixes (§Theme packs), so this file
+   A pack restyles surfaces, text, the hairlines, radius, shadows, fonts, the timing of overlays
+   and disclosures and (through the host's --spacing) density. It does not restyle the roles DESIGN.md fixes (§Theme packs), so this file
    must never map them: the focus ring (--ring, --sidebar-ring: glacier, the one colour that has
    to be found, and never the pack's accent, which is also the primary fill), the modal scrim
    (--overlay: Fluent's Smoke, black at 30%), the chart ramp (--chart-1..5: one glacier
@@ -103,6 +103,18 @@
   --pk-shadow-16: var(--ui-shadow-overlay);
   --pk-shadow-28: var(--ui-shadow-drawer, var(--ui-shadow-modal));
   --pk-shadow-64: var(--ui-shadow-modal);
+
+  /* Motion (DESIGN.md §Theme packs): the pack times the kit's overlays and disclosures with its
+     own presence and layout timing, so Console steps, Doodle springs in over 320ms and Primer is
+     short. Each pair covers both lanes (opacity and scale, height and fade) of the motion-*
+     utilities (tokens.css, base.css); reduced motion still fades on the kit's effects.fast. A
+     name the pack leaves unset falls back to the kit's spring. */
+  --motion-enter-duration: var(--ui-dur-enter);
+  --motion-enter-ease: var(--ui-ease-enter);
+  --motion-exit-duration: var(--ui-dur-exit);
+  --motion-exit-ease: var(--ui-ease-exit);
+  --motion-layout-duration: var(--ui-dur-layout);
+  --motion-layout-ease: var(--ui-ease-layout);
 
   /* Typography: map --font-sans-latin rather than --font-sans so kit's :root:lang(zh)
      "PK CJK Punctuation" stack stays intact, and user font overrides in @layer ui-font flow

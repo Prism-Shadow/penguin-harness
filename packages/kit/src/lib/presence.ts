@@ -182,21 +182,56 @@ function useSwapAnimation(
     running.current = []
     const fading = fade ? fadeIn(el) : undefined
     if (fading) running.current.push(fading)
-    if (height && before != null && Math.abs(before - after) > 0.5 && !prefersReducedMotion(el)) {
-      const timing = timingOf(el, "spatial-default")
-      if (timing.duration) {
-        const restore = holdClip(el)
-        const grow = el.animate({ height: [`${before}px`, `${after}px`] }, timing)
-        const finish = () => {
-          running.current = running.current.filter((a) => a !== grow)
-          restore()
-        }
-        grow.addEventListener("finish", finish)
-        grow.addEventListener("cancel", finish)
-        running.current.push(grow)
+    const grow = height && before != null ? tweenHeight(el, before, after) : undefined
+    if (grow) {
+      const finish = () => {
+        running.current = running.current.filter((a) => a !== grow)
       }
+      grow.addEventListener("finish", finish)
+      grow.addEventListener("cancel", finish)
+      running.current.push(grow)
     }
   }, [key, height, fade, ref])
+}
+
+// Grows or shrinks the element from height `from` to `to` on spatial.default, its overflow clipped
+// while it runs. Nothing under reduced motion, or for a change under half a pixel.
+function tweenHeight(el: HTMLElement, from: number, to: number) {
+  if (Math.abs(from - to) <= 0.5 || prefersReducedMotion(el)) return undefined
+  const timing = timingOf(el, "spatial-default")
+  if (!timing.duration) return undefined
+  const restore = holdClip(el)
+  const a = el.animate({ height: [`${from}px`, `${to}px`] }, timing)
+  a.addEventListener("finish", restore)
+  a.addEventListener("cancel", restore)
+  return a
+}
+
+// An element (null for none) whose content changes its height (a popover that grows a section) glides
+// to the new height instead of jumping. Its content is laid out at the final size from the first
+// frame; only the box moves. A change that lands mid-glide is picked up when the glide ends.
+function useHeightTween(el: HTMLElement | null) {
+  React.useEffect(() => {
+    if (!el || typeof ResizeObserver === "undefined") return
+    let last = 0
+    let run: Animation | undefined
+    const check = () => {
+      if (run) return
+      const h = el.offsetHeight
+      if (last && h) run = tweenHeight(el, last, h)
+      last = h
+      run?.addEventListener("finish", () => {
+        run = undefined
+        check()
+      })
+    }
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      run?.cancel()
+    }
+  }, [el])
 }
 
 // Fades the element out on effects.fast and holds it there until it is removed.
@@ -318,4 +353,4 @@ function useOpenAfterMount(open: boolean | undefined) {
   return ready || !open ? open : false
 }
 
-export { holdClip, useOpenAfterMount, useSwapAnimation, usePresence, useLeavePlace, timingOf, fadeIn, fadeOut, panelFadeThrough }
+export { holdClip, useHeightTween, useOpenAfterMount, useSwapAnimation, usePresence, useLeavePlace, timingOf, fadeIn, fadeOut, panelFadeThrough }

@@ -21,7 +21,9 @@ interface DelegatedTooltipRecord {
 interface RecordSnapshot {
   mounted: boolean
   open: boolean
-  instant: boolean
+  // Skip the transition: `true` for a warm swap (a neighbour was open), "dismiss" for a close by a
+  // press or Escape (Base UI's `data-instant` values).
+  instant: boolean | "dismiss"
   anchor: HTMLElement | null
 }
 
@@ -146,7 +148,9 @@ function createTooltipManager(
     polygonCleanup = null
   }
 
-  const closeActive = (instant = false) => {
+  // The pointer leaving or focus moving away fades the tooltip out; a press or Escape (`dismiss`)
+  // closes it at once, as Base UI's own tooltip does.
+  const closeActive = (dismiss?: boolean) => {
     clearOpen()
     clearClose()
     clearPolygon()
@@ -154,15 +158,7 @@ function createTooltipManager(
     if (!prev || !activeOpen) return
     activeOpen = false
     lastClosedAt = Date.now()
-    if (instant) {
-      activeRecord = null
-      activeAnchor = null
-      activePopup = null
-      activeCloseDelay = undefined
-      emitRecord(prev, CLOSED_SNAPSHOT)
-    } else {
-      emitRecord(prev, { mounted: true, open: false, instant: false, anchor: activeAnchor })
-    }
+    emitRecord(prev, { mounted: true, open: false, instant: !!dismiss && "dismiss", anchor: activeAnchor })
   }
 
   const scheduleClose = (record: DelegatedTooltipRecord, closeDelay?: number) => {
@@ -170,12 +166,12 @@ function createTooltipManager(
     if (!activeOpen || activeRecord !== record) return
     const wait = closeDelay ?? activeCloseDelay ?? getConfig().closeDelay
     if (wait <= 0) {
-      closeActive(false)
+      closeActive()
       return
     }
     closeTimer = setTimeout(() => {
       closeTimer = null
-      if (activeRecord === record && activeOpen) closeActive(false)
+      if (activeRecord === record && activeOpen) closeActive()
     }, wait)
   }
 
@@ -307,13 +303,11 @@ function createTooltipManager(
         return
       }
       clearOpen()
-      if (opts?.fromFocus) {
-        showNow(record, el, false, opts.closeDelay)
-        return
-      }
       const { delay: providerDelay, timeout } = getConfig()
       const warm = activeOpen || (lastClosedAt > 0 && Date.now() - lastClosedAt < timeout)
-      const wait = warm ? 0 : (opts?.delay ?? providerDelay)
+      // Keyboard focus opens at once; moving it on from an open tooltip swaps with no animation,
+      // as the pointer does in the delay group.
+      const wait = warm || opts?.fromFocus ? 0 : (opts?.delay ?? providerDelay)
       if (wait <= 0) {
         showNow(record, el, warm, opts?.closeDelay)
         return
@@ -332,7 +326,7 @@ function createTooltipManager(
       if (!activeOpen || activeRecord !== record) return
       clearClose()
       if (opts?.immediate) {
-        closeActive(false)
+        closeActive()
         return
       }
       const related = opts?.event?.relatedTarget
@@ -370,7 +364,7 @@ function createTooltipManager(
     },
     dismiss(record) {
       if (pendingRecord === record) clearOpen()
-      if (activeRecord === record) closeActive(false)
+      if (activeRecord === record) closeActive(true)
     },
     finishUnmount(record) {
       const snap = snapshots.get(record)
@@ -585,7 +579,7 @@ function DelegatedTooltipTrigger({
         },
         onPointerDown: () => {
           pointerDownRef.current = true
-          if (closeOnClick) manager.leave(record, { immediate: true })
+          if (closeOnClick) manager.dismiss(record)
         },
         onFocus: (event) => {
           if (effectiveDisabled) return
@@ -657,7 +651,7 @@ function ActiveDelegatedTooltipContent({
     >
       {tooltipPortal(contentProps, anchor, {
         ref: composedRef,
-        "data-instant": snap.instant ? "delay" : undefined,
+        "data-instant": snap.instant === true ? "delay" : snap.instant || undefined,
         onPointerEnter: (e) => {
           manager.popupEnter(record)
           onPointerEnter?.(e)

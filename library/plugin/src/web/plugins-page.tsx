@@ -127,13 +127,13 @@ import {
   Section,
   SectionHeader,
   SectionTitle,
+  Segmented,
+  SegmentedItem,
   Skeleton,
   Tabs,
   TabsList,
   TabsTrigger,
   Toggle,
-  ToggleGroup,
-  ToggleGroupItem,
   cn,
   Tooltip,
   TooltipContent,
@@ -2028,24 +2028,23 @@ export function PluginsPage() {
               placeholder={S.plugins.searchPlaceholder}
               onCommit={setQuery}
             />
-            <ToggleGroup
+            {/* An exclusive view switch: a Segmented, whose chip slides to the chosen layout. */}
+            <Segmented
               className="shrink-0"
               aria-label={S.plugins.layoutLabel}
               size="sm"
-              spacing={0}
-              value={[layout]}
-              onValueChange={(next: string[]) => {
-                const [picked] = next;
+              value={layout}
+              onValueChange={(picked) => {
                 if (picked === "cards" || picked === "list") chooseLayout(picked);
               }}
             >
-              <ToggleGroupItem value="cards" aria-label={S.plugins.cardsLayout}>
+              <SegmentedItem value="cards" aria-label={S.plugins.cardsLayout}>
                 <LayoutGridIcon />
-              </ToggleGroupItem>
-              <ToggleGroupItem value="list" aria-label={S.plugins.listLayout}>
+              </SegmentedItem>
+              <SegmentedItem value="list" aria-label={S.plugins.listLayout}>
                 <ListIcon />
-              </ToggleGroupItem>
-            </ToggleGroup>
+              </SegmentedItem>
+            </Segmented>
             <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
               <PluginsListControls
                 compatibleOnly={compatibleOnly}

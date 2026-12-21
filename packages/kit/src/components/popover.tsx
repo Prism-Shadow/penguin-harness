@@ -4,6 +4,7 @@ import * as React from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { hasChildElement } from "../lib/dom-flag"
 import { initialFocusInPopover } from "../lib/focus"
+import { useHeightTween } from "../lib/presence"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -162,6 +163,7 @@ function PopoverContent({
   side = "bottom",
   sideOffset = 4,
   collisionPadding,
+  animateSize,
   ref,
   children,
   ...props
@@ -169,9 +171,15 @@ function PopoverContent({
   Pick<
     PopoverPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "collisionPadding"
-  >) {
+  > & {
+    /** While open, glide to a new height when the content changes it, instead of jumping. */
+    animateSize?: boolean
+  }) {
   const popupRef = React.useRef<HTMLDivElement>(null)
-  const composedRef = useComposedRefs(ref, popupRef)
+  // The popup mounts only while open, so the tween follows the node, not the ref.
+  const [sized, setSized] = React.useState<HTMLDivElement | null>(null)
+  useHeightTween(animateSize ? sized : null)
+  const composedRef = useComposedRefs(ref, popupRef, animateSize ? setSized : undefined)
   const naming = React.useContext(PopoverNaming)
   const hasExplicitName =
     props["aria-label"] !== undefined ||

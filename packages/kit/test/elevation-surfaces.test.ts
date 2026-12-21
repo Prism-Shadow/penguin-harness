@@ -57,7 +57,8 @@ describe("surface levels", () => {
   it("the sidebar's current item and the segmented thumb are at control elevation", () => {
     expect(rule(".pk-sidebar-menu-button")).toContain("data-active:shadow-2")
     expect(rule(".pk-sidebar-menu-sub-button")).toContain("data-active:shadow-2")
-    expect(rule(".pk-segmented-item")).toContain("data-checked:shadow-2")
+    // The chip that slides to the chosen option, and the option's own chip before it is placed.
+    expect(rule(".pk-segmented-indicator")).toContain("shadow-2")
   })
 })
 
