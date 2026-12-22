@@ -86,15 +86,9 @@
 :root[data-window-controls] .pk-app-shell-body [data-slot="sidebar-container"] {
   inset-block-start: var(--window-top-row);
 }
-/* The pane drops under the strip as the sidebar folds, ahead of the closing edge, and rises
-   behind the opening one, so its corner passes the cluster below it either way. */
-.window-strip ~ .pk-app-shell-body > [data-slot="sidebar-inset"] {
-  transition: margin-block-start var(--duration-spring-spatial-slow) var(--ease-spring-spatial-slow);
-}
+/* The pane drops under the strip as the sidebar folds; the kit's AppShell times the move. */
 .window-strip[data-state="collapsed"] ~ .pk-app-shell-body > [data-slot="sidebar-inset"] {
   margin-block-start: calc(var(--window-top-row) + var(--window-top-gap));
-  transition-duration: var(--duration-spring-spatial-fast);
-  transition-timing-function: var(--ease-spring-spatial-fast);
 }
 /* Minimize, maximize and close (Windows, Linux) stand at the end of the content header, which
    keeps clear of them; while the strip runs the window's width they are on it instead. */

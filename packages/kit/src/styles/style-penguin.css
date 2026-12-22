@@ -4738,6 +4738,19 @@
     @apply bg-background h-12 gap-2 border-b px-3;
   }
 
+  /* Without a title bar the app may lay a strip of its own over the folded sidebar and the main
+     column (the window's buttons), giving the column a start margin for it: the column drops ahead
+     of the closing edge and rises behind the opening one, so its corner passes below the strip's
+     buttons either way. */
+  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] {
+    transition: margin-block-start var(--duration-spring-spatial-slow) var(--ease-spring-spatial-slow);
+  }
+
+  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar"][data-state="collapsed"] ~ [data-slot="sidebar-inset"] {
+    transition-duration: var(--duration-spring-spatial-fast);
+    transition-timing-function: var(--ease-spring-spatial-fast);
+  }
+
   /* Without a title bar: a desktop window whose caption buttons (Windows, Linux) lie over the end of
      the main column's top row. The app sets `data-window-controls` on the root and writes how far
      they reach over it (--window-row-inset-end); its ChatHeader, or the PageHeader that opens a
