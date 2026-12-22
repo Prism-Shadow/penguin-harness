@@ -9,6 +9,10 @@
  * and a card that is another tooltip's trigger is left to that one, as is what opens from a card;
  * and a grid outside any TooltipProvider has its hints as well.
  *
+ * Given cards laid out in rows,
+ * When the person presses an arrow key, Home or End on one,
+ * Then the focus goes to the card that way, and at an edge, or with a modifier, the key is left alone.
+ *
  * Given a pointer that travels over many cards,
  * When it comes to one,
  * Then the card's fill changes at once and nothing in the card is restyled.
@@ -78,6 +82,14 @@ const enter = (id: string) =>
   act(() => {
     document.getElementById(id)!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }))
   })
+/** Presses `key` on the focused card; whether something took it. */
+const press = (key: string, init: KeyboardEventInit = {}) =>
+  act(() => {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init })
+    document.activeElement!.dispatchEvent(event)
+    taken = event.defaultPrevented
+  })
+let taken = false
 const shown = () =>
   [...document.querySelectorAll('[data-slot="tooltip-content"]')].map((el) => el.textContent)
 
@@ -132,6 +144,48 @@ it("leaves a card with a tooltip of its own, and what opens from a card, alone",
   expect(shown()).toEqual([])
   enter("own")
   expect(shown()).toEqual(["⌘J"])
+})
+
+/** Five cards in rows of three, so the second row has no third; "a" has the focus. */
+function rows(dir = "ltr") {
+  show(...["a", "b", "c", "d", "e"].map((id) => card(id, id)))
+  host.dir = dir
+  ;["a", "b", "c", "d", "e"].forEach((id, i) => {
+    const column = dir === "rtl" ? 2 - (i % 3) : i % 3
+    const [left, top] = [column * 100, Math.floor(i / 3) * 100]
+    document.getElementById(id)!.getBoundingClientRect = () =>
+      ({ left, right: left + 90, top, bottom: top + 90 }) as DOMRect
+  })
+  act(() => document.getElementById("a")!.focus())
+}
+const walked = (...keys: string[]) =>
+  keys.map((key) => {
+    press(key)
+    return document.activeElement!.id
+  })
+
+it("walks its cards with the arrow keys, Home and End", () => {
+  rows()
+  expect(walked("ArrowRight", "ArrowDown", "ArrowLeft", "ArrowLeft", "ArrowUp", "End", "Home")).toEqual(
+    ["b", "e", "d", "c", "c", "e", "a"]
+  )
+  // The third column has no card in the second row: the nearest one there.
+  expect(walked("ArrowRight", "ArrowRight", "ArrowDown")).toEqual(["b", "c", "e"])
+})
+
+it("walks the way it is read in a right-to-left page", () => {
+  rows("rtl")
+  expect(walked("ArrowLeft", "ArrowDown", "ArrowRight")).toEqual(["b", "e", "d"])
+})
+
+it("leaves a key alone at the edge and with a modifier", () => {
+  rows()
+  press("ArrowUp")
+  expect([document.activeElement!.id, taken]).toEqual(["a", false])
+  press("ArrowRight", { metaKey: true })
+  expect([document.activeElement!.id, taken]).toEqual(["a", false])
+  press("ArrowRight")
+  expect([document.activeElement!.id, taken]).toEqual(["b", true])
 })
 
 it("a card under the pointer changes its own fill at once, and restyles nothing in it", () => {

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:a5ba0235966b */}
+{/* en: sha256:a925b1bf2543 */}
 
 <ComponentPreview name="destination-grid-demo" />
 
@@ -66,6 +66,10 @@ DestinationGrid
 ## 角标 \{#badge\}
 
 `DestinationCardBadge` 位于卡片右上角，放更新圆点、数量或状态标记。没有内容时不要渲染它，因为它会占用名称的宽度。它的含义也要写进卡片的无障碍名称。
+
+## 键盘 \{#keyboard\}
+
+方向键、Home 和 End 会按卡片的实际排列移动焦点。一页有多个网格时，用同一个函数从一个网格走到下一个：`moveFocusInGrid(event, cards)` 在你给出的元素之间移动焦点，并返回是否移动了。网格已经处理过的按键不会再处理。
 
 ## 拖动排序 \{#drag-to-reorder\}
 

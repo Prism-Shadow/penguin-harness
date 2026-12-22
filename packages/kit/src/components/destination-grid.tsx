@@ -1,6 +1,7 @@
 import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
+import { moveFocusInGrid } from "../lib/grid-focus"
 import { part } from "../lib/part"
 import { cn } from "../lib/utils"
 import { useTooltipArea } from "./tooltip"
@@ -12,7 +13,8 @@ import { useTooltipArea } from "./tooltip"
 // A name takes two lines and is then cut with an ellipsis, whatever the language and however long
 // its longest word; it never runs under the corner's badge. A card whose name is cut shows it whole
 // in a tooltip, on hover and on keyboard focus, with the card's `hint` when it has one. The grid
-// carries that one tooltip for all its cards.
+// carries that one tooltip for all its cards. The arrow keys, Home and End walk the cards as they are
+// laid out.
 //
 // A DestinationItem is the list item. It marks a drag over it with `data-drop`: "before" or
 // "after" draws a line in the gap beside it, "into" a ring round its card; `data-lifted=""` dims the
@@ -32,11 +34,14 @@ function hintOf(card: HTMLElement) {
   return hint ? `${title.textContent}\n${hint}` : title.textContent
 }
 
+const walk = (event: React.KeyboardEvent<HTMLElement>) =>
+  moveFocusInGrid(event, event.currentTarget.querySelectorAll<HTMLElement>(".pk-destination-card"))
+
 function DestinationGrid({ className, children, ...props }: React.ComponentProps<"ul">) {
   const { area, tooltip } = useTooltipArea(cardOf, hintOf)
   return (
     <>
-      <ul {...mergeProps<"ul">(area, props)} data-slot="destination-grid" className={cn("pk-destination-grid", className)}>
+      <ul {...mergeProps<"ul">(area, { onKeyDown: walk }, props)} data-slot="destination-grid" className={cn("pk-destination-grid", className)}>
         {children}
       </ul>
       {tooltip}
