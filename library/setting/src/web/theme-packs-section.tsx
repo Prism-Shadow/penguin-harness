@@ -32,7 +32,7 @@ import {
   TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
-import { DownloadIcon, Trash2Icon, UploadIcon } from "lucide-react";
+import { DownloadIcon, Trash2Icon } from "lucide-react";
 import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -249,7 +249,7 @@ export function ThemePacksSection() {
       {admin && (
         <SettingsRow icon={ImportIcon} label={T.importTitle} description={T.importHint}>
           <FileUploadTrigger render={<Button size="sm" variant="outline" />}>
-            {importing ? <Spinner /> : <UploadIcon />}
+            {importing && <Spinner />}
             {importing ? T.importing : T.importPick}
           </FileUploadTrigger>
         </SettingsRow>

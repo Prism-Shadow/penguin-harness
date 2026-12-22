@@ -90,7 +90,7 @@ function NoteItem({
 }) {
   return (
     <li className="py-3 first:pt-0 last:pb-0">
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <h4 className="flex items-center gap-2 text-sm font-medium">
           {`v${note.version}`}
           {current && <Badge variant="secondary">{S.appInfo.current}</Badge>}
