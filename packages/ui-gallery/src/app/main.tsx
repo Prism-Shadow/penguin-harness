@@ -11,7 +11,7 @@
  * stylesheet comes with the shared UI package's Markdown (its prose component imports it), as
  * it does in the app.
  *
- * `open=settings` (or `settings.<page>`) asks the app for its Settings dialog through the
+ * `open=settings` (or `settings.<page>`) asks the app for its Settings through the
  * app's own request seam, which the account menu answers as soon as it mounts; `embed=1` makes
  * the app the guest of the page that frames it (guest-frame.ts); `notices=1` raises the notices a
  * conversation can carry in the demo store (mock/notices.ts), `as=member` signs the demo
@@ -47,6 +47,7 @@ const store = getStore({
   evolutionDemo: params.autoplay === "evolution",
   remote: params.remote === true,
   company: params.company === true,
+  still: params.still === true,
 });
 // The remote conversation's machine, moved from outside the app (the screenshot script, a browser
 // check): the store answers as the server would, and says the machines list changed.

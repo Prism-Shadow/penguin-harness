@@ -17,9 +17,9 @@
     }
   },
   "after": {
-    "commit": "d47e38ae54ef8fe27c97b21e56d44eb34e35f6b2",
+    "commit": "e8edc5f161c02a210d68c25690dec9b7fcd723d6",
     "ref": null,
-    "capturedAt": "2026-12-15",
+    "capturedAt": "2026-12-22",
     "views": {
       "desktop": {
         "width": 1440,

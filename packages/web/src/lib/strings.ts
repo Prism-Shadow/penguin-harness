@@ -2340,6 +2340,9 @@ export const zh = {
     chatDefaultsAgent: "Agent",
     chatDefaultsNotSet: "未设置",
     chatDefaultsApprovalNotSet: "未设置（默认全部放行）",
+    /** The Project's config file names no approval mode there is; `setting` is the line as written there. */
+    chatDefaultsApprovalUnread: (setting: string): string =>
+      `无法识别 Project 配置文件中的审批模式（${setting}），新对话会总是询问。`,
     chatDefaultsThinkingNotSet: "未设置（跟随 Agent 配置）",
     /** The model default shares its source with the Models page (the same default_model); this is just another entry point. */
     chatDefaultsModelHint: "与模型页的默认模型同步",
@@ -2357,6 +2360,13 @@ export const zh = {
     /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
     commandPolicyEnableInfo:
       "开启后，命中下方规则的命令会被拒绝，或等人同意后才运行；关闭时只按审批模式处理。",
+    /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
+    commandPolicySwitchUnread: (setting: string): string =>
+      `Project 配置文件没有写清策略是否启用（${setting}），按启用处理。`,
+    commandPolicyRulesUnread: (setting: string): string =>
+      `Project 配置文件中的规则不是列表（${setting}），改用默认规则。`,
+    commandPolicyRulesNoPattern: (names: readonly string[]): string =>
+      `Project 配置文件中的这些规则没有正则表达式，不拦截任何命令：${names.join("、")}。`,
     commandPolicyRules: "规则",
     commandPolicyRestore: "恢复默认",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
@@ -5238,6 +5248,8 @@ export const zh = {
       waiting: "等你确认",
       waitingCount: (count: number) => `${count} 项等你确认`,
       review: "去确认",
+      /** The composer's notice once the Project's new-chat defaults could not be read. */
+      defaultsNotRead: "没能读取这个 Project 的新对话默认值，暂时发不出消息",
     },
     shortcuts: {
       retry: "重新加载我的快捷指令",
@@ -5297,6 +5309,9 @@ export const zh = {
     /** The composer's permission button: one colored shield for the level, a menu of Fs / Network / More. */
     permission: {
       label: "权限",
+      /** The button's name while the level is not known yet, and once it could not be read. */
+      reading: "还没读到",
+      unread: "没能读取，点击重试",
       levels: {
         all: "完全访问",
         partial: "部分权限",
@@ -6242,6 +6257,8 @@ export const zh = {
       `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
     /** Toast: a message sent before the new conversation's Agent was known, which never came. */
     sendAgentNotReady: "还没取到这个对话的 Agent，消息还在输入框里，稍后再发送。",
+    /** Toast: a message that waited for the Project's new-chat defaults, which could not be read. */
+    sendDefaultsNotRead: "没能读取这个 Project 的新对话默认值，消息没有发出，还在输入框里。",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "附件还在处理或上传，完成后再发送。",
     /** Toast on send while an attachment stopped on an error. */

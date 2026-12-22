@@ -758,7 +758,7 @@ export function TaskManagerPage() {
   );
   // The dashboard block's frame: the page scrolls, and its rows answer the width it is given.
   const frame =
-    "@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 *:shrink-0 md:gap-6 lg:p-6";
+    "@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 [--window-row-side:--spacing(4)] *:shrink-0 md:gap-6 lg:p-6";
 
   if (tree === null) {
     return (

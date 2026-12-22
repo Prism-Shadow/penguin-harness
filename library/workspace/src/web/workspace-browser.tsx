@@ -107,6 +107,7 @@ import {
   WrapTextIcon,
 } from "lucide-react";
 import {
+  LiveSize,
   languageForFileName,
   readCodePlace,
   restoreCodePlace,
@@ -184,7 +185,7 @@ import {
   useMachineReach,
 } from "@prismshadow/penguin-library-session/web";
 import { isPanelOpen } from "@prismshadow/penguin-library-session/web/dock/dock-state";
-import { useDockAreaWidth } from "@prismshadow/penguin-library-session/web/dock/dock-panel-bodies";
+import { useDockArea } from "@prismshadow/penguin-library-session/web/dock/dock-panel-bodies";
 import { useOptionalDockPanel } from "@prismshadow/penguin-library-session/web/dock/panel-context";
 import { dockBodyWidthFor } from "@prismshadow/penguin-library-session/web/dock/use-panel-width";
 import type {
@@ -701,7 +702,7 @@ export function WorkspaceBrowser({
   // ----------------------------------------------------------------------------- chrome
   const [treeVisible, setTreeVisible] = useState(() => readTreeVisible());
   /** The dragged tree width, or null while the user has never dragged it (the computed default stands). */
-  const [treeWidthPref, setTreeWidthPref] = useState<number | null>(() => readTreeWidth());
+  const [treeWidth] = useState(() => new LiveSize(readTreeWidth()));
   /** Soft wrap, shared by the source view and the editor so Edit reflows nothing (see parseWrapLines). */
   const [wrapLines, setWrapLines] = useState(() => readWrapLines());
   /**
@@ -825,18 +826,18 @@ export function WorkspaceBrowser({
   // implementation (`dockBodyWidthFor` over `DockPanelArea`'s live host width + `panelWidth()`)
   // so Render 1 mounts the final layout mode directly without a flushSync narrow/wide remount.
   const dockPanel = useOptionalDockPanel();
-  const dockHostWidth = useDockAreaWidth();
+  const dockArea = useDockArea();
   const [initialDockWidth] = useState(() =>
     inDock && dockPanel !== null
       ? dockBodyWidthFor({
           position: dockPanel.position,
           merged: dockPanel.merged,
           fullscreen: dockPanel.fullscreen,
-          hostWidth: dockHostWidth,
+          hostWidth: dockArea?.value ?? null,
         })
       : 0,
   );
-  const layout = useFilesLayout(rootRef, treeWidthPref, initialDockWidth);
+  const layout = useFilesLayout(rootRef, treeWidth, initialDockWidth);
   const narrow = layout.narrow;
 
   // --------------------------------------------------------------------------- loading
@@ -2888,7 +2889,6 @@ export function WorkspaceBrowser({
           tree={tree}
           preview={previewPane}
           dividerLabel={S.files.treeWidth}
-          onTreeWidthChange={setTreeWidthPref}
           onTreeWidthCommit={writeTreeWidth}
         >
           {/* Drop feedback: a dashed frame over the panel and a label naming the directory the

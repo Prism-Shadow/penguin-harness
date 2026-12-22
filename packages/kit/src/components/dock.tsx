@@ -21,7 +21,8 @@ import { useKitStrings } from "./kit-provider"
  * Closed, the dock stays mounted at size 0 and inert, so a terminal's scrollback or an editor's
  * draft survives a close. Its tab panels stay mounted too. While it opens and closes, the inside is
  * laid out at the dock's full size and uncovered, so nothing in it reflows mid-motion. The reader
- * sizes it with a `DockResizeHandle`; the size lives in `--dock-size` on the root.
+ * sizes it with a `DockResizeHandle`; the size lives in `--dock-size` on the root. What the dock
+ * holds does not inherit it, so a drag restyles the dock's box and not its content.
  *
  * In a window narrower than 38rem a right dock lies over the main column instead of beside it, the
  * way the sidebar becomes a sheet on a phone: beside it, the main column would have no room. It
@@ -466,10 +467,16 @@ function DockResizeHandle({
     const limit = (side === "bottom" ? window.innerHeight : window.innerWidth) * 0.7
     return Math.round(Math.min(Math.min(max, limit), Math.max(min, px)))
   }
-  const apply = (px: number) => {
+  // Per move, on the DOM alone: the size, and the value the handle reports.
+  const show = (px: number) => {
     dock()?.style.setProperty("--dock-size", `${px}px`)
-    setSize(px)
+    ref.current?.setAttribute("aria-valuenow", String(px))
     onValueChange?.(px)
+    return px
+  }
+  const apply = (px: number) => {
+    show(px)
+    setSize(px)
     return px
   }
   React.useLayoutEffect(() => {
@@ -520,9 +527,11 @@ function DockResizeHandle({
         const start = side === "bottom" ? box.height : box.width
         let last = start
         const move = (e: PointerEvent) => {
-          last = apply(bound(side === "bottom" ? box.bottom - e.clientY : box.right - e.clientX))
+          const next = bound(side === "bottom" ? box.bottom - e.clientY : box.right - e.clientX)
+          if (next !== last) last = show(next)
         }
         const up = () => {
+          setSize(Math.round(last))
           root.removeAttribute("data-resizing")
           handle.removeEventListener("pointermove", move)
           handle.removeEventListener("pointerup", up)

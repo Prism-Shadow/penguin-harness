@@ -24,6 +24,7 @@ import {
   RESIZE_HANDLE_PX,
   usePanelWidthValue,
 } from "./use-panel-width";
+import { LiveSize, useLiveSize } from "@prismshadow/penguin-ui";
 import type { DockMount } from "./use-dock-mount";
 
 export interface PanelBodyProps {
@@ -41,11 +42,27 @@ interface PanelContainers {
   nodes: Map<string, HTMLElement>;
   parking: RefObject<HTMLDivElement | null>;
 }
-const AreaWidth = createContext<number | null>(null);
+const Area = createContext<LiveSize | null>(null);
 
-export function useDockAreaWidth() {
-  return useContext(AreaWidth);
+/** The dock area's measured size, for a component that reads it once (null outside an area). */
+export function useDockArea(): { readonly value: number | null } | null {
+  return useContext(Area);
 }
+
+/**
+ * What `of` makes of the area's width, as a value that re-renders its component when the result
+ * changes. The width itself changes on every move of a drag (the sidebar's edge, the window's), so
+ * a component asks for what it draws, not for the width.
+ */
+export function useDockAreaWidth<T extends string | number | boolean | null>(
+  of: (width: number | null) => T,
+): T {
+  return useLiveSize(useContext(Area), of);
+}
+
+/** The width of a dock at the right: the one the reader chose, within what the area leaves it. */
+export const rightDockWidth = (preferred: number) => (width: number | null) =>
+  width === null ? preferred : dockWidthFor(preferred, width);
 
 const Containers = createContext<PanelContainers | null>(null);
 
@@ -99,29 +116,28 @@ export function DockPanelArea({
 }) {
   const preferred = usePanelWidthValue();
   const area = useRef<HTMLDivElement>(null);
-  const [hostWidth, setHostWidth] = useState<number | null>(null);
+  const [size] = useState(() => new LiveSize());
   useLayoutEffect(() => {
     const element = area.current;
     if (!element) return;
-    const apply = (w: number) => setHostWidth((prev) => (prev === w ? prev : w));
     const hasNativeRO =
       typeof ResizeObserver !== "undefined" && String(ResizeObserver).includes("[native code]");
     if (!hasNativeRO) {
-      apply(element.clientWidth);
+      size.set(element.clientWidth);
       if (typeof ResizeObserver === "undefined") return;
-      const observer = new ResizeObserver(() => apply(element.clientWidth));
+      const observer = new ResizeObserver(() => size.set(element.clientWidth));
       observer.observe(element);
       return () => observer.disconnect();
     }
     const observer = new ResizeObserver((entries) => {
       const entry = entries?.[0];
       const w = entry?.contentRect ? Math.round(entry.contentRect.width) : element.clientWidth;
-      if (w > 0) apply(w);
+      if (w > 0) size.set(w);
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
-  const width = hostWidth === null ? preferred : dockWidthFor(preferred, hostWidth);
+  }, [size]);
+  const width = useLiveSize(size, rightDockWidth(preferred));
   const page = useContext(PageIdentity);
   const parking = useRef<HTMLDivElement>(null);
   const pool = useRef<PanelContainers>({ nodes: new Map(), parking }).current;
@@ -167,7 +183,7 @@ export function DockPanelArea({
   }
   return (
     <Containers.Provider value={pool}>
-      <AreaWidth.Provider value={hostWidth}>
+      <Area.Provider value={size}>
         <div
           ref={area}
           data-dock-area
@@ -192,7 +208,7 @@ export function DockPanelArea({
             return node ? createPortal(<Body {...props} />, node, props.id) : null;
           })}
         </div>
-      </AreaWidth.Provider>
+      </Area.Provider>
     </Containers.Provider>
   );
 }

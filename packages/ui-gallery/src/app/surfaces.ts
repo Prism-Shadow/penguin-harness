@@ -1,13 +1,20 @@
 /**
  * The app's surfaces: what the gallery frames, one page each (`/s/<id>`), grouped the way the
  * index and the left nav list them. A surface is a route of the real Web App plus how the
- * frame opens it — signed in or out, and a dialog to open once it is up. The titles and
+ * frame opens it — signed in or out, and the Settings page to open once it is up. The titles and
  * descriptions are chrome copy (`S.surfaces`), keyed by these ids.
  *
  * Pure data with no value imports, so Node can import this file as it is (the screenshot
  * script does): the ids the routes name are spelled here, and a test holds them to the demo
  * store's (src/app/mock/ids.ts).
  */
+
+/**
+ * The moment and the timezone the Gallery's still pictures are taken at, and compared at
+ * (kit-site's capture-gallery.mjs, e2e/kit-snapshots.spec.mjs): the demo's dates, its charts by
+ * day and its calendar then draw the same on any day and any machine.
+ */
+export const CAPTURE_CLOCK = { time: "2026-12-22T14:30:00Z", timezoneId: "UTC" } as const;
 
 export const SURFACE_GROUP_IDS = [
   "conversation",
@@ -55,7 +62,7 @@ export const SURFACE_IDS = [
 ] as const;
 export type SurfaceId = (typeof SURFACE_IDS)[number];
 
-/** A dialog the frame asks the app to open once it is up: Settings, on the page named after the dot. */
+/** What the frame asks the app to open once it is up: Settings, on the page named after the dot. */
 export type SurfaceOpen = "settings" | `settings.${string}`;
 
 export interface Surface {
