@@ -64,7 +64,9 @@ class Run {
         return Object.fromEntries(expr.entries.map(([key, value]) => [key, this.value(value)]));
       case "template":
         return this.text(
-          expr.parts.map((part) => (typeof part === "string" ? part : toText(this.value(part)))).join(""),
+          expr.parts
+            .map((part) => (typeof part === "string" ? part : toText(this.value(part))))
+            .join(""),
         );
       case "unary": {
         const of = this.value(expr.of);
