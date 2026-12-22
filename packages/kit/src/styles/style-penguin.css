@@ -286,14 +286,16 @@
     grid-template-columns: repeat(auto-fill, minmax(min(10rem, 50% - --spacing(1.5)), 1fr));
   }
 
-  /* A grid of one cell, so its card stretches to the row's height (the tallest card's). */
+  /* A grid of one cell, so its card stretches to the row's height (the tallest card's). The cell
+     is as wide as the item: left to itself it takes the width the card's ratio makes of that height. */
   .pk-destination-item {
     position: relative;
     display: grid;
+    grid-template-columns: 100%;
     min-width: 0;
   }
 
-  .pk-destination-item[data-lifted] {
+  .pk-destination-item[data-lifted=""] {
     opacity: 0.4;
   }
 
@@ -311,18 +313,19 @@
     inset-inline: auto --spacing(-1.75);
   }
 
-  /* A soft raised fill and no edge (muted, a step toward the ink so it reads on a pack whose muted
-     is close to its canvas); hover and press lay the accent washes over it. The card stretches to
-     its row (its item is a one-cell grid) and keeps two lines for its name, so every icon in a
-     grid sits on one line; 3:2 is its least height, and a narrow card grows to its content. */
+  /* A soft raised fill and no edge: muted, a little of the way to the ink, further under the pointer
+     and further still pressed. The fill changes at once and is written out in each state: a fade
+     paints every card a scroll moves under the pointer again and again, and a custom property would
+     restyle the whole drawing in it. The card stretches to its row (its item is a one-cell grid) and
+     keeps two lines for its name, so every icon in a grid sits on one line; 3:2 is its least
+     height, and a narrow card grows to its content. The name and the badge share the first row, so
+     a name never runs under a badge, whatever its width. */
   .pk-destination-card {
     position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: --spacing(3);
+    display: grid;
+    grid-template: auto 1fr / minmax(0, 1fr) auto;
+    row-gap: --spacing(3);
     width: 100%;
-    min-width: 0;
     align-self: stretch;
     aspect-ratio: 3 / 2;
     padding: --spacing(4);
@@ -330,15 +333,17 @@
     background: color-mix(in oklab, var(--muted), var(--foreground) 3%);
     text-align: start;
     outline: none;
-    transition: background-color var(--duration-state) var(--ease-out), scale var(--duration-press) var(--ease-out);
+    transition: scale var(--duration-press) var(--ease-out);
   }
 
-  .pk-destination-card:hover {
-    background-image: linear-gradient(var(--accent), var(--accent));
+  /* A folder's card keeps the look while its panel is open. */
+  .pk-destination-card[data-popup-open],
+  :not([data-lifted], [data-lifted] > *) > .pk-destination-card:hover {
+    background: color-mix(in oklab, var(--muted), var(--foreground) 7%);
   }
 
-  .pk-destination-card:active:not(:focus-visible) {
-    background-image: linear-gradient(var(--accent-pressed), var(--accent-pressed));
+  :not([data-lifted], [data-lifted] > *) > .pk-destination-card:active:not(:focus-visible) {
+    background: color-mix(in oklab, var(--muted), var(--foreground) 12%);
     scale: 0.98;
   }
 
@@ -351,6 +356,7 @@
     outline-offset: 2px;
   }
 
+  /* `anywhere`: a word wider than the card breaks, and only such a word. */
   .pk-destination-card-title {
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -361,25 +367,22 @@
     line-height: var(--leading-snug);
     font-weight: var(--font-weight-medium);
     word-break: keep-all;
-    overflow-wrap: break-word;
-  }
-
-  /* Room for the corner's mark beside the name's first line. */
-  .pk-destination-card:has(> .pk-destination-card-badge:not(:empty)) .pk-destination-card-title {
-    padding-inline-end: --spacing(5);
+    overflow-wrap: anywhere;
   }
 
   .pk-destination-card-icon {
-    position: relative;
     display: flex;
-    margin-top: auto;
+    grid-area: 2 / 1;
+    align-self: end;
   }
 
+  /* On the name's first line. */
   .pk-destination-card-badge {
-    position: absolute;
-    inset-inline-end: --spacing(3);
-    top: --spacing(3);
     display: flex;
+    grid-area: 1 / 2;
+    align-items: center;
+    height: calc(var(--text-base) * var(--leading-snug));
+    margin-inline-start: --spacing(1);
   }
 
   /* MARK: Badge */
@@ -4925,8 +4928,12 @@
     @apply @container/page-frame h-full min-h-0 w-full flex-1 overflow-y-auto overscroll-contain;
   }
 
+  /* The scrollbar's room (--frame-scrollbar, which the frame reads off itself) is taken out of the
+     gutter on its side, so the column is in the middle of the frame. */
   .pk-page-frame-content {
-    @apply mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pt-4 pb-8 @3xl/page-frame:px-6 @3xl/page-frame:pt-6;
+    --gutter: --spacing(4);
+    --gutter-end: calc(var(--gutter) - var(--frame-scrollbar, 0px));
+    @apply mx-auto flex w-full max-w-5xl flex-col gap-6 ps-(--gutter) pe-(--gutter-end) pt-4 pb-8 @3xl/page-frame:pt-6 @3xl/page-frame:[--gutter:--spacing(6)];
   }
 
   .pk-page-frame[data-width="full"] > .pk-page-frame-content {
@@ -4934,13 +4941,12 @@
   }
 
   /* PageFrameBleed: a sideways scroller that runs over the column's gutter to the frame's edge and
-     pads it back (the same steps as .pk-page-frame-content's px), so its content starts on the
-     gutter line and scrolls out to the edge, fading over 1.5rem there instead of being cut at the
-     gutter. scroll-fade-x draws no fade on a side with nothing past it, nor when the content fits.
-     A unit of padding above and below (taken back by the margin) keeps the items' rings and focus
-     rings out of the scroller's clip. */
+     pads it back, so its content starts on the gutter line and scrolls out to the edge, fading over
+     1.5rem there instead of being cut at the gutter. scroll-fade-x draws no fade on a side with
+     nothing past it, nor when the content fits. A unit of padding above and below (taken back by
+     the margin) keeps the items' rings and focus rings out of the scroller's clip. */
   .pk-page-frame-bleed {
-    @apply no-scrollbar min-w-0 overflow-x-auto overscroll-x-contain -my-1 py-1 -mx-4 px-4 scroll-px-4 @3xl/page-frame:-mx-6 @3xl/page-frame:px-6 @3xl/page-frame:scroll-px-6 [--scroll-fade-size:1.5rem];
+    @apply no-scrollbar min-w-0 overflow-x-auto overscroll-x-contain -my-1 py-1 -ms-(--gutter) ps-(--gutter) scroll-ps-(--gutter) -me-(--gutter-end) pe-(--gutter-end) scroll-pe-(--gutter-end) [--scroll-fade-size:1.5rem];
   }
 
   .pk-page-header {

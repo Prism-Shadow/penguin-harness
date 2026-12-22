@@ -89,7 +89,7 @@ function SearchInput({
           event.stopPropagation()
           clear()
         }}
-        className="pk-search-input-input [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
+        className="pk-search-input-input placeholder-shown:text-ellipsis [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
         {...props}
       />
       <InputGroupAddon align="inline-end" className="pk-search-input-clear-slot">

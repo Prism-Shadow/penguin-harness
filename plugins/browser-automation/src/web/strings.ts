@@ -83,7 +83,7 @@ export const zh = {
     unavailableWindow: "没有可以显示浏览器的应用窗口。",
     /** A Session on a machine: that server has no desktop app, so no browser of its own. */
     /** After the reason, where the server offers Chrome but none is paired: where to pair one. */
-    unavailablePairChrome: "要让 Agent 改用你的 Chrome，先在设置 › 浏览器中配对。",
+    unavailablePairChrome: "连接你的 Chrome 后，Agent 也可以改用它。",
     /** The unavailable built-in panel's way out, where the server offers the user's Chrome. */
     useChrome: "改用系统 Chrome",
     /** A new tab without a homepage: the start page's common sites, and its landmark's name. */
@@ -456,7 +456,7 @@ export const en: BrowserStrings = {
     unavailableDesktop: "The built-in browser runs in the PenguinHarness desktop app.",
     unavailableShell: "This desktop app is too old for the built-in browser. Update it to use it.",
     unavailableWindow: "No app window is available to show the browser.",
-    unavailablePairChrome: "To have agents use your Chrome instead, pair it in Settings › Browser.",
+    unavailablePairChrome: "Agents can use your Chrome instead, once you connect it.",
     useChrome: "Use System Chrome",
     startPage: {
       label: "Common sites",

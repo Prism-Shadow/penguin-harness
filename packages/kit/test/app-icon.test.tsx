@@ -57,7 +57,8 @@ it("draws our apps and plugins with their own drawing, as a lazy asset, small un
   expect(src(disc!)).toMatch(/models\.purple\.disc\.svg/)
   // While the drawing loads, the tile stands in its own colour.
   expect(models!.style.background).toBe("var(--app-tile-purple)")
-  expect(models!.style.width).toBe("48px")
+  // 48px at the default text size, and more at a larger one.
+  expect(models!.style.width).toBe("3rem")
   expect(host.textContent).toBe("")
 })
 
