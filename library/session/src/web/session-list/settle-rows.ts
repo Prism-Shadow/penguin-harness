@@ -7,11 +7,18 @@ export interface SettledRows {
   places: ReadonlyMap<string, string>;
   /** The conversations that came while the reader had a hand on the list, not shown yet. */
   waiting: ReadonlySet<string>;
+  /** The conversations that are to change place, or did in the last change. */
+  moving: ReadonlySet<string>;
   /** Whether something changes once the hand is gone. */
   due: boolean;
 }
 
-export const NOTHING_SETTLED: SettledRows = { places: new Map(), waiting: new Set(), due: false };
+export const NOTHING_SETTLED: SettledRows = {
+  places: new Map(),
+  waiting: new Set(),
+  moving: new Set(),
+  due: false,
+};
 
 /**
  * Where the conversations stand in the list: by last use, but nobody is moved out from under the
@@ -36,9 +43,11 @@ export function settleRows(
   if (held) for (const at of before.values()) if (at > newest) newest = at;
   const places = new Map<string, string>();
   const waiting = new Set<string>();
+  const moving = new Set<string>();
   let due = false;
   for (const { sessionId, lastActiveAt, status } of rows) {
     const place = before.get(sessionId);
+    if (place !== undefined && (status !== "idle" || place !== lastActiveAt)) moving.add(sessionId);
     if (place === undefined) {
       if (newest !== "" && lastActiveAt > newest && sessionId !== open) waiting.add(sessionId);
       else places.set(sessionId, lastActiveAt);
@@ -53,7 +62,8 @@ export function settleRows(
     places.size === before.size &&
     [...places].every(([id, at]) => before.get(id) === at) &&
     waiting.size === settled.waiting.size &&
-    [...waiting].every((id) => settled.waiting.has(id));
+    [...waiting].every((id) => settled.waiting.has(id)) &&
+    [...moving].every((id) => settled.moving.has(id));
   if (same && settled.due === (due || waiting.size > 0)) return settled;
-  return { places, waiting, due: due || waiting.size > 0 };
+  return { places, waiting, moving, due: due || waiting.size > 0 };
 }

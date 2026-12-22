@@ -9,7 +9,7 @@ import { NOTHING_SETTLED, settleRows } from "./settle-rows";
 /**
  * Keeps every row where the reader reaches for it (settle-rows.ts says where that is): from here
  * on the list has the conversations without those that wait, their counts included, and `placeOf`
- * is the last use it orders them by.
+ * is the last use it orders them by, and `moving` the rows that are to change place or just did.
  */
 export function useMainSidebarSettledRows(scope: ReturnType<typeof useMainSidebarSearchOpen>) {
   const { sessions, byAgent, countsByAgent, workspaceCountsByAgent, activeSessionId, rootRef } =
@@ -41,7 +41,7 @@ export function useMainSidebarSettledRows(scope: ReturnType<typeof useMainSideba
     if (rows.due && hand.current?.on !== true) settle();
   }, [rows]);
 
-  const { places, waiting } = rows;
+  const { places, waiting, moving } = rows;
   const placeOf = (s: SessionInfo) => places.get(s.sessionId) ?? s.lastActiveAt;
   const shown = useMemo(() => {
     if (waiting.size === 0) return { sessions, byAgent, countsByAgent, workspaceCountsByAgent };
@@ -69,5 +69,5 @@ export function useMainSidebarSettledRows(scope: ReturnType<typeof useMainSideba
     };
   }, [waiting, sessions, byAgent, countsByAgent, workspaceCountsByAgent]);
 
-  return { ...scope, ...shown, placeOf };
+  return { ...scope, ...shown, placeOf, moving };
 }

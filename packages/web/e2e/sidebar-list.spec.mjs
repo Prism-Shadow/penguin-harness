@@ -18,6 +18,7 @@
  * - The phone's drawer opens without a hint over the rows.
  * - A conversation keeps its place while it runs, and no row changes place under the pointer: what
  *   has risen or come meanwhile shows once the pointer has left the sidebar.
+ * - A row that rises from the top of a scrolled list leaves the others where they are.
  */
 import { test, expect, request } from "@playwright/test";
 import { mkdir, mkdtemp } from "node:fs/promises";
@@ -406,6 +407,41 @@ test("a folder keeps its place while something starts in it", async ({ page }) =
   await expect.poll(async () => (await names())[0]?.trim()).toBe("many");
 });
 
+test("a row that rises out of a scrolled list leaves the others in their places", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await openList(page);
+  await page.mouse.move(900, 400);
+  const list = sidebarOf(page).locator('[data-slot="sidebar-content"]');
+  // The first row under the pinned headings is the one that is about to run.
+  const { rises, stays } = await list.evaluate((box) => {
+    const head = [...box.querySelectorAll("[data-session-group-head]")].find((el) =>
+      el.textContent.includes("many"),
+    );
+    const rows = [...head.closest("[data-group-key]").querySelectorAll("[data-session-id]")];
+    const pinned = parseFloat(getComputedStyle(head).top) + head.offsetHeight;
+    box.scrollTop +=
+      rows[5].getBoundingClientRect().top - box.getBoundingClientRect().top - pinned - 2;
+    return { rises: rows[5].dataset.sessionId, stays: rows[7].dataset.sessionId };
+  });
+  const place = async () => ({
+    row: (await list.locator(`[data-session-id="${stays}"]`).boundingBox()).y,
+    scrolled: await list.evaluate((box) => box.scrollTop),
+  });
+  const before = await place();
+  expect(before.scrolled).toBeGreaterThan(100);
+  const task = await page.request.post(`${BASE}/api/sessions/${rises}/tasks`, {
+    data: { input: [{ type: "text", text: "slow text test" }] },
+  });
+  expect(task.ok(), await task.text()).toBeTruthy();
+  const first = list.locator("[data-group-key]", { hasText: "many" }).locator("[data-session-id]");
+  await expect(first.first()).toHaveAttribute("data-session-id", rises, { timeout: 60_000 });
+  await page.waitForTimeout(600);
+  expect(await place()).toEqual(before);
+});
+
+// Last: it adds a conversation to the seeded list.
 test("no row leaves its place for a start, nor under the pointer", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1200 });
   await openList(page);

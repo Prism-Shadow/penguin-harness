@@ -189,6 +189,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   activity,
   background,
   pinned,
+  moving = false,
   agentHint,
   draggable = false,
   dropEdge = null,
@@ -222,6 +223,11 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   background: number;
   /** Row is pinned (bubbled to its group's top; the pin is its mark when it has nothing else to say). */
   pinned: boolean;
+  /**
+   * The row is to change its place, or just did: the list never keeps its view by it. A browser
+   * holds the first row on screen in its place, and would follow this one up the list.
+   */
+  moving?: boolean;
   /** Agent display name, where the group does not name it (workspace and time modes): the row's accessible name says it after the title. */
   agentHint?: string;
   /** Manual sort: the row can be drag-reordered (the sidebar wires the handlers below). */
@@ -354,6 +360,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
           render={
             <SidebarMenuItem
               data-menu-open={menuShown || actionsMenuOpen || undefined}
+              {...(moving ? { style: { overflowAnchor: "none" } } : {})}
               {...(draggable
                 ? { draggable: true, onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop }
                 : {})}

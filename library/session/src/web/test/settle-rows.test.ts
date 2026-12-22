@@ -65,6 +65,18 @@ describe("settleRows", () => {
     expect(order(more)).toEqual(["a", "b", "c", "d"]);
   });
 
+  it("says which rows are to change place, and keeps saying it until the next change", () => {
+    expect([...listed.moving]).toEqual([]);
+    const running = settle([row("a", 30), row("b", 20), row("c", 40, "running")], listed);
+    expect([...running.moving]).toEqual(["c"]);
+    const now = [row("a", 30), row("b", 20), row("c", 45)];
+    const over = settle(now, running);
+    expect([...over.moving]).toEqual(["c"]);
+    expect(settle(now, over)).toBe(over);
+    const next = settle([row("a", 30), row("b", 50, "running"), row("c", 45)], over);
+    expect([...next.moving]).toEqual(["b"]);
+  });
+
   it("shows a list that comes while the pointer rests on it", () => {
     expect(order(settle(LIST, NOTHING_SETTLED, true))).toEqual(["a", "b", "c"]);
   });
