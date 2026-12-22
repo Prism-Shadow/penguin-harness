@@ -2016,7 +2016,6 @@ export const en: Strings = {
   common: {
     save: "Save",
     cancel: "Cancel",
-    undo: "Undo",
     close: "Close",
     create: "Create",
     delete: "Delete",
