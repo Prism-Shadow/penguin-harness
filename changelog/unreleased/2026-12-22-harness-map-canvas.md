@@ -1,7 +1,7 @@
 # The Harness Map is a canvas to zoom into
 
 - **Date:** 2026-12-22
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `landing`
 - **PR:** [#2371](https://github.com/Prism-Shadow/penguin-harness/pull/2371)
 

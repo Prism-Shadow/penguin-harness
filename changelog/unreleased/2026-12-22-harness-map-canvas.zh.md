@@ -1,7 +1,7 @@
 # Harness Map 是一张可以走进去的图
 
 - **Date:** 2026-12-22
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `landing`
 - **PR:** [#2371](https://github.com/Prism-Shadow/penguin-harness/pull/2371)
 
