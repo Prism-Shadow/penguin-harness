@@ -13,6 +13,7 @@
  * - Given a shell that takes the app's mode as the window's appearance, the page reports its mode,
  *   and keeps the material when the app is dark while the system is light (the material is dark
  *   too then).
+ * - Given another window of the app changes the mode, this page follows and reports it.
  * - Given a shell without that call, the app turning dark while the system is light withdraws the
  *   request; so does "Reduce transparency" with either shell.
  * - Given an older shell without the material calls, or no shell, nothing is marked.
@@ -128,6 +129,20 @@ describe("the sidebar's material", () => {
     await waitFor(() => shell.asked.length > 0);
     expect(shell.asked).not.toContain(false);
     expect(shell.asked.at(-1)).toBe(true);
+  });
+
+  it("reports a mode another window of the app chose", async () => {
+    themeFill("rgb(248 249 250 / 0.8)");
+    localStorage.setItem("penguin.theme", "light");
+    fakeSystem({ dark: true });
+    const shell = fakeShell({ appearance: true });
+    await mountAppWindow();
+    await waitFor(() => shell.modes.at(-1) === "light");
+    // Another window writes the shared store; this one hears it as a `storage` event.
+    localStorage.setItem("penguin.theme", "system");
+    await run(() => window.dispatchEvent(new StorageEvent("storage", { key: "penguin.theme" })));
+    await waitFor(() => shell.modes.length > 1);
+    expect(shell.modes.at(-1)).toBe("system");
   });
 
   it("is withdrawn once the app is dark while the system is light, with an older shell", async () => {

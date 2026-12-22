@@ -11,4 +11,5 @@ With the Frost theme on macOS, the sidebar's material is now drawn in the app's 
 ## Details
 
 - The desktop window takes the app's mode as its appearance, and follows the system again when the app is set to "follow the system". The choice is kept, so the next launch opens in it.
+- Changing the mode in one window changes it in every window of the app. A page that never reports a mode, such as an older server's, follows the system.
 - The window's native menus and the start window take the app's mode too, and so do pages in the built-in browser that follow `prefers-color-scheme`.

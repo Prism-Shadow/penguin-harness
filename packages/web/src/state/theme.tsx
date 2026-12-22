@@ -278,6 +278,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     windowBridge()?.setAppearance?.(mode);
   }, [mode]);
 
+  // Another window of the app changed the mode (New Window). The mode is the app's, not one
+  // window's: the desktop shell has a single appearance and hears it from the main window alone.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === MODE_KEY) setModeState(initialMode());
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
   // system mode: track system preference changes.
   useEffect(() => {
     if (mode !== "system") return;
