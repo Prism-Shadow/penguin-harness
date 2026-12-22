@@ -1,5 +1,5 @@
 /**
- * The main window's title bar: the system's is hidden on every platform, and there is no band
+ * An app window's title bar (the main window's, and a New Window's): the system's is hidden on every platform, and there is no band
  * across the window's top. The Web App's top row is the window's: the sidebar's top row holds the
  * traffic lights' inset, the sidebar toggle and back and forward, and the content pane's header
  * beside it drags the window. Pure — no Electron imports — so it unit-tests under plain vitest,
@@ -44,7 +44,7 @@ export function trafficLightPosition(centerY: number): { x: number; y: number } 
   return { x: TRAFFIC_LIGHT_X, y: Math.max(0, Math.round(centerY - TRAFFIC_LIGHT_HALF)) };
 }
 
-/** The constructor options that replace the system title bar on the main window. */
+/** The constructor options that replace the system title bar on an app window. */
 export type TitleBarWindowOptions =
   | {
       titleBarStyle: "hiddenInset";
@@ -64,6 +64,12 @@ export function titleBarWindowOptions(platform: NodeJS.Platform): TitleBarWindow
   return { titleBarStyle: "hidden" };
 }
 
+/**
+ * On the preload's command line in a window opened by New Window, which leaves the main window's
+ * alone its downloads bridge (preload.ts).
+ */
+export const SECOND_WINDOW_ARGUMENT = "--penguin-second-window";
+
 /** What a window control does, as the bridge and the fallback band's buttons name it. */
 export type WindowControlAction = "minimize" | "toggleMaximize" | "close";
 
@@ -76,7 +82,7 @@ export interface FallbackBandButton {
 
 /** The band the shell gives a page that lays out none of its own. */
 export interface FallbackBand {
-  /** The stylesheet inserted into every page the main window loads. */
+  /** The stylesheet inserted into every page an app window loads. */
   css: string;
   /** The window buttons at the band's right end, in order; none where the system draws its own. */
   buttons: readonly FallbackBandButton[];

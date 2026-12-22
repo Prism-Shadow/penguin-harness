@@ -12,7 +12,10 @@ import "../src/lib/app-icons-inline";
 
 const src = (props: Parameters<typeof AppIcon>[0]) => {
   const html = renderToStaticMarkup(h(AppIcon, props));
-  return new DOMParser().parseFromString(html, "text/html").querySelector("img")!.getAttribute("src")!;
+  return new DOMParser()
+    .parseFromString(html, "text/html")
+    .querySelector("img")!
+    .getAttribute("src")!;
 };
 
 it("draws our apps from inlined data, in the tile and the flat form", () => {

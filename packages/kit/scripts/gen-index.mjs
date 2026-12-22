@@ -24,6 +24,10 @@ const lines = [
   'export { spring, type SpringPreset } from "./lib/spring"',
   'export { formatTokenCount } from "./lib/format"',
   'export { usePresence, useSwapAnimation, fadeIn, fadeOut } from "./lib/presence"',
+  'export { moveFocusInGrid } from "./lib/grid-focus"',
+  // What `scroll-fade-x` and `scroll-fade-y` need on a scroller of a consumer's own: they measure
+  // the edges the fade is drawn at. The hook where a component holds the scroller.
+  'export { useScrollFade, watchScrollFade } from "./lib/scroll"',
   ...files.map((f) => `export * from "./components/${f.replace(/\.tsx$/, "")}"`),
   "",
 ];

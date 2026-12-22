@@ -1,6 +1,9 @@
 /**
- * The main window's preload: the window-controls bridge and the downloads bridge, and nothing else. It runs sandboxed with
- * context isolation, and the page sees only what `contextBridge` hands it as `window.penguinWindow`:
+ * The preload of the app's own windows, the main one and those New Window opens: the
+ * window-controls bridge, the downloads bridge, the application menu's (`window.penguinMenu`,
+ * menu-bridge.ts) and the notifications' (`window.penguinNotices`, notice-bridge.ts), and nothing
+ * else. It runs sandboxed with context isolation, and the page sees
+ * only what `contextBridge` hands it. As `window.penguinWindow`:
  *
  * - `minimize()`, `toggleMaximize()` and `close()`;
  * - `isMaximized()` and `onMaximizedChange(listener)`, which returns its own unsubscribe;
@@ -14,12 +17,13 @@
  *   GPU, so the page can keep its backdrop blurs off where the CPU would redraw them;
  * - `downloads`: hand the shell a URL on the page's own origin to download, hear each download's
  *   state as it changes, list them, and cancel, retry, open, show in the file manager or forget
- *   one by the id it was reported under (shell-downloads.ts).
+ *   one by the id it was reported under (shell-downloads.ts). The main window's alone: a second
+ *   window's page downloads as a browser's does.
  *
  * No Node, no file, no network and no server capability crosses: every other thing the page does
  * still goes through the server's HTTP API, and a download is named by its id, never by a path.
- * The main process accepts these messages only from the main window's own page
- * (window-controls.ts, shell-downloads.ts).
+ * The main process accepts these messages only from the app windows' own pages, each for its own
+ * window, and the downloads' only from the main window's (window-controls.ts, shell-downloads.ts).
  *
  * The preload also adds the fallback band to every page the window loads (title-bar.ts): an
  * element of its own on the root, shown by the stylesheet only while the page has not said it lays
@@ -29,12 +33,19 @@
  * and it may require nothing but Electron's renderer modules.
  */
 import { contextBridge, ipcRenderer, webFrame } from "electron";
-import { FALLBACK_BAND_ATTRIBUTE, TITLE_BAR_HEIGHT, fallbackBand } from "./title-bar.js";
+import {
+  FALLBACK_BAND_ATTRIBUTE,
+  SECOND_WINDOW_ARGUMENT,
+  TITLE_BAR_HEIGHT,
+  fallbackBand,
+} from "./title-bar.js";
 import type { WindowControlAction } from "./title-bar.js";
 import { WINDOW_CONTROL_CHANNEL } from "./window-controls.js";
 import { WINDOW_MATERIAL_CHANNEL } from "./window-material.js";
 import { DOWNLOAD_CHANNEL } from "./download-channel.js";
 import type { ShellDownload, ShellDownloadAction } from "./download-channel.js";
+import { menuBridge } from "./menu-bridge.js";
+import { noticeBridge } from "./notice-bridge.js";
 
 let maximized = false;
 const listeners = new Set<(maximized: boolean) => void>();
@@ -84,6 +95,21 @@ ipcRenderer.on(DOWNLOAD_CHANNEL.update, (_event, download: ShellDownload) => {
   for (const listener of downloadListeners) listener(download);
 });
 
+const downloads = {
+  list: (): Promise<ShellDownload[]> => ipcRenderer.invoke(DOWNLOAD_CHANNEL.list),
+  onUpdate: (listener: (download: ShellDownload) => void): (() => void) => {
+    downloadListeners.add(listener);
+    return () => {
+      downloadListeners.delete(listener);
+    };
+  },
+  start: (id: string, url: string): void => ipcRenderer.send(DOWNLOAD_CHANNEL.start, id, url),
+  act: (id: string, action: ShellDownloadAction): void =>
+    ipcRenderer.send(DOWNLOAD_CHANNEL.act, id, action),
+};
+
+contextBridge.exposeInMainWorld("penguinMenu", menuBridge(ipcRenderer));
+contextBridge.exposeInMainWorld("penguinNotices", noticeBridge(ipcRenderer));
 contextBridge.exposeInMainWorld("penguinWindow", {
   platform: process.platform,
   bandHeight: TITLE_BAR_HEIGHT,
@@ -124,18 +150,7 @@ contextBridge.exposeInMainWorld("penguinWindow", {
       gpuListeners.delete(listener);
     };
   },
-  downloads: {
-    list: (): Promise<ShellDownload[]> => ipcRenderer.invoke(DOWNLOAD_CHANNEL.list),
-    onUpdate: (listener: (download: ShellDownload) => void): (() => void) => {
-      downloadListeners.add(listener);
-      return () => {
-        downloadListeners.delete(listener);
-      };
-    },
-    start: (id: string, url: string): void => ipcRenderer.send(DOWNLOAD_CHANNEL.start, id, url),
-    act: (id: string, action: ShellDownloadAction): void =>
-      ipcRenderer.send(DOWNLOAD_CHANNEL.act, id, action),
-  },
+  ...(process.argv.includes(SECOND_WINDOW_ARGUMENT) ? {} : { downloads }),
 });
 
 /**

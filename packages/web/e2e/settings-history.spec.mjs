@@ -17,6 +17,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
 
@@ -39,13 +40,9 @@ function standInBridge(platform) {
   };
 }
 
-/** Opens Settings the way a person does: the account menu's Settings row. */
+/** Opens Settings the way a person does: the gear at the sidebar's foot. */
 async function openSettings(page) {
-  await page
-    .getByRole("button", { name: new RegExp(ADMIN_ID) })
-    .first()
-    .click();
-  await page.getByRole("menuitem", { name: /设置/ }).first().click();
+  await page.getByRole("complementary").getByRole("button", { name: "设置", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/account$/);
 }
 
@@ -59,6 +56,7 @@ const path = (page) => new URL(page.url()).pathname;
 
 test("the browser's back and forward walk Settings, leave it and come back", async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  await setAccountPrefs(page.request, { lang: "zh" });
   await page.goto(`${BASE}/agents`);
   await openSettings(page);
   await openCategory(page, "general");
@@ -123,6 +121,7 @@ for (const platform of ["darwin", "win32"]) {
   }) => {
     await page.addInitScript(standInBridge, platform);
     await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+    await setAccountPrefs(page.request, { lang: "zh" });
     await page.goto(`${BASE}/agents`);
     const nav = page.locator('[data-slot="window-nav"]');
     await expect(nav).toBeVisible();
@@ -170,6 +169,7 @@ const inView = (page, selector) =>
 
 test("a link to a card under a card that loads late still lands on it", async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  await setAccountPrefs(page.request, { lang: "zh" });
   // The proxy probe's rows arrive after the page draws, above the limits card.
   await page.goto(`${BASE}/settings/network#limits`);
   await expect(page.locator('[data-settings-anchor="limits"]')).toBeVisible();

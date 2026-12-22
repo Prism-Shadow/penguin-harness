@@ -22,7 +22,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { readTypesFromSources } from "../lib/workspace-types.mjs";
+import { readTypesFromSources, workspacePackages } from "../lib/workspace-types.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const packages = ["packages", "library", "plugins"].flatMap((parent) =>
@@ -133,7 +133,7 @@ function typesOf(root) {
   const require = createRequire(path.join(ROOT, "package.json"));
   delete require.cache[require.resolve("typescript")];
   const ts = require("typescript");
-  readTypesFromSources(ts, root);
+  readTypesFromSources(ts, workspacePackages(root));
   const file = path.join(root, "plugins/user/index.ts");
   const program = ts.createProgram([file], {
     module: ts.ModuleKind.ESNext,

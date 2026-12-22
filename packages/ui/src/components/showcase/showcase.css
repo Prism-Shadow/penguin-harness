@@ -356,9 +356,7 @@
     gap: 0.75rem;
     padding: 0.75rem 0.75rem 0;
   }
-  .showcase-grid[data-layout="cards"]
-    > .showcase-card:not([data-has-foot])
-    > .showcase-card-open {
+  .showcase-grid[data-layout="cards"] > .showcase-card:not([data-has-foot]) > .showcase-card-open {
     padding-bottom: 0.75rem;
   }
   .showcase-grid[data-layout="cards"] > .showcase-card > .showcase-card-open > .showcase-cover {
@@ -471,9 +469,7 @@
 .showcase-grid[data-layout="list"] > .showcase-card[data-has-bar] {
   flex-wrap: nowrap;
 }
-.showcase-grid[data-layout="list"]
-  > .showcase-card[data-has-bar]
-  > .showcase-card-open {
+.showcase-grid[data-layout="list"] > .showcase-card[data-has-bar] > .showcase-card-open {
   flex-basis: 0;
 }
 .showcase-grid[data-layout="list"] .showcase-card-bar {

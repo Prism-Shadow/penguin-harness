@@ -42,6 +42,7 @@ import type {
   TraceIndexStore,
   Traces,
   OwnedSubagent,
+  SpawnerCandidate,
 } from "./trace.js";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import fs from "node:fs/promises";
@@ -79,6 +80,7 @@ import type {
   TokenModalities,
 } from "@prismshadow/penguin-core";
 import { distinctPromptLabels, promptLabel } from "./trace-prompt-label.js";
+import type { ApprovalMode } from "@prismshadow/penguin-library-session";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -114,6 +116,7 @@ import {
 } from "@prismshadow/penguin-library-session/listing";
 import { TraceIndexService, traceFilePath } from "./trace-index.js";
 import { TraceLineIndex } from "./trace-line-index.js";
+import { traceMentions } from "./trace-mentions.js";
 import type { TraceLineIndexEntry } from "./trace-line-index.js";
 import { fileIdentityOf } from "./history-wire.js";
 import {
@@ -134,6 +137,8 @@ import type { SessionIndex, SessionOrigins } from "@prismshadow/penguin-library-
  * checked right next to the path construction — never trust the caller to have validated it.
  */
 const IMPORT_SESSION_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * A windowed history page stops adding units once its serialized size (UTF-8, images by
@@ -462,6 +467,8 @@ export class TraceService implements Traces {
    * newest shard and vice versa). Production wiring leaves it unset.
    */
   observeShardRead?: (path: string) => void;
+  /** See `Traces.importedApproval`. */
+  importedApproval?: (projectId: string) => Promise<ApprovalMode>;
   /** A windowed page's byte cap (MESSAGES_PAGE_MAX_BYTES; tests set it small). */
   pageMaxBytes = MESSAGES_PAGE_MAX_BYTES;
   /** The most any history answer carries (HISTORY_RESPONSE_MAX_BYTES; tests set it small). */
@@ -635,6 +642,35 @@ export class TraceService implements Traces {
       }
     }
     return out;
+  }
+
+  /**
+   * The first of `candidates`, in their order, whose Trace records that it spawned `child`; null
+   * for none. One file is read at a time. A Trace that has the child's id may only quote it, or be
+   * a fork that copied the record, so `ownedSubagents` decides. A file last written before the
+   * child was created cannot name it (a day's slack, for a restored file's clock).
+   */
+  async spawnerOf(
+    child: { sessionId: string; createdAt: string },
+    candidates: readonly SpawnerCandidate[],
+  ): Promise<string | null> {
+    const since = Date.parse(child.createdAt) - DAY_MS;
+    const reconciled = new Set<string>();
+    for (const candidate of candidates) {
+      const { projectId, agentId, sessionId } = candidate;
+      if (!reconciled.has(agentId)) {
+        reconciled.add(agentId);
+        await this.index.reconcileAgent(projectId, agentId);
+      }
+      for (const file of this.store.listFilesBySession(projectId, agentId, sessionId)) {
+        const trace = traceFilePath(this.root, file);
+        if (!(await traceMentions(trace, child.sessionId, since, this.observeShardRead))) continue;
+        const owned = await this.ownedSubagents(candidate);
+        if (owned.some((one) => one.sessionId === child.sessionId)) return sessionId;
+        break;
+      }
+    }
+    return null;
   }
 
   /** Direct children across all parent Tasks. The sparse index includes no child conversation bodies. */
@@ -2819,6 +2855,7 @@ export class TraceService implements Traces {
   ): Promise<{ imported: number; skipped: string[] }> {
     // One forced pass for the whole set: the index is never the authority for absence.
     await this.index.reconcileAgent(projectId, agentId, { force: true });
+    const approvalMode = (await this.importedApproval?.(projectId)) ?? "always-ask";
     const skipped: string[] = [];
     for (const { sessionId, files } of sessions) {
       const taken =
@@ -2841,7 +2878,7 @@ export class TraceService implements Traces {
           records: parseTraceLines(file.body),
         });
       }
-      this.indexImportedSession(projectId, agentId, sessionId);
+      this.indexImportedSession(projectId, agentId, sessionId, approvalMode);
     }
     return { imported: sessions.length - skipped.length, skipped };
   }
@@ -2880,12 +2917,17 @@ export class TraceService implements Traces {
    * a file the user deliberately imported is not one of those. Hence `client: "web"`: an
    * imported conversation is a conversation of this install.
    *
-   * `approvalMode` is backfilled with the default (a Trace does not record it), and the
-   * origin is recorded in the shared registry so the row lands in the right sidebar
-   * category. Facts too old or too broken to name a model are skipped rather than inserted
+   * `approvalMode` is the Project's (a Trace does not record one); a subagent's Session has none
+   * of its own and runs under its parent's. The origin is recorded in the shared registry so the
+   * row lands in the right sidebar category. Facts too old or too broken to name a model are skipped rather than inserted
    * half-formed — the Trace file itself is already written and readable either way.
    */
-  private indexImportedSession(projectId: string, agentId: string, sessionId: string): void {
+  private indexImportedSession(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    approvalMode: ApprovalMode,
+  ): void {
     const sessions = this.sessions;
     if (!sessions) return;
     const facts = this.store.getSession(sessionId);
@@ -2899,7 +2941,7 @@ export class TraceService implements Traces {
       provider: facts.provider,
       modelId: facts.modelId,
       workspace: facts.workspace,
-      approvalMode: "allow-all",
+      approvalMode: facts.source === "subagent" ? "allow-all" : approvalMode,
       title: facts.title,
       client: "web",
       hasTrace: true,

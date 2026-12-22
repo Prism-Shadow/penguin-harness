@@ -23,7 +23,14 @@ import { useLocation, useMatch } from "react-router";
 
 import { announceDockScope } from "./dock-listeners";
 
-import { setDockScope, attachDockPage, detachDockPage, setDockFullscreen } from "./dock-state";
+import {
+  attachDockPage,
+  detachDockPage,
+  dockScopeOf,
+  setDockFullscreen,
+  setDockScope,
+  tabHome,
+} from "./dock-state";
 
 export function DockScope() {
   const sessionRoute = useMatch("/chat/:sessionId")?.params.sessionId;
@@ -56,8 +63,7 @@ export function DockScope() {
   const { currentProject } = useProject();
   useLayoutEffect(() => {
     const projectId = currentProject?.projectId ?? null;
-    const provisional = scope === "new" || scope?.startsWith("draft-");
-    const dockScope = provisional ? `${projectId ?? "~none"}:${scope}` : scope;
+    const dockScope = dockScopeOf(scope, projectId);
     announceDockScope({ scope: dockScope, projectId });
     setDockScope(dockScope, windowKey);
   }, [scope, windowKey, currentProject?.projectId]);
@@ -76,7 +82,7 @@ export function DockScope() {
   }, [appId, existingPanel, scope, windowKey]);
   useLayoutEffect(() => {
     if (!appId || location.state?.fullScreenSessionTool !== appId) return;
-    setDockFullscreen(narrow ? "bottom" : "right");
+    setDockFullscreen(narrow ? "bottom" : (tabHome(dockPageKey(appId)) ?? "right"));
     return () => setDockFullscreen(null);
   }, [appId, location.key, narrow]);
   return null;

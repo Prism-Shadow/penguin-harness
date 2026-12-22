@@ -23,7 +23,7 @@ import {
   SessionsProvider,
 } from "@prismshadow/penguin-web/internal";
 import { ProjectSettingsDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/project-settings-dialog";
-import { ChatDefaultsSection } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/chat-defaults-section";
+import { ChatDefaultsSection } from "../projects/project-dialogs/chat-defaults-section";
 import {
   FACTORY_RULE,
   projectSettingsServer,

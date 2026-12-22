@@ -17,12 +17,14 @@ import type { StartStep } from "@prismshadow/penguin-server/start-progress";
 import type { ServerStartFailure } from "./start-failure.js";
 import {
   failedView,
+  htmlUrl,
   parseStartWindowCommand,
   startingView,
   startWindowHtml,
 } from "./start-window-page.js";
 import type { StartWindowView } from "./start-window-page.js";
 import type { TrayLocale } from "./tray-menu.js";
+import { WINDOW_FILL } from "./window-material.js";
 
 export interface StartWindow {
   /** The server reported another step. */
@@ -74,7 +76,7 @@ export function openStartWindow(opts: StartWindowOptions): StartWindow {
     maximizable: false,
     fullscreenable: false,
     // The page's own background, so the window does not flash white in a dark theme.
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#151b23" : "#ffffff",
+    backgroundColor: WINDOW_FILL[nativeTheme.shouldUseDarkColors ? "dark" : "light"],
     ...(opts.iconPath !== null ? { icon: opts.iconPath } : {}),
     webPreferences: {
       contextIsolation: true,
@@ -136,9 +138,7 @@ export function openStartWindow(opts: StartWindowOptions): StartWindow {
   });
 
   void win.loadURL(
-    `data:text/html;base64,${Buffer.from(
-      startWindowHtml({ locale: opts.locale, iconDataUrl: iconDataUrl(opts.pageIconPath) }),
-    ).toString("base64")}`,
+    htmlUrl(startWindowHtml({ locale: opts.locale, iconDataUrl: iconDataUrl(opts.pageIconPath) })),
   );
   const timer = setTimeout(show, opts.showAfterMs);
 

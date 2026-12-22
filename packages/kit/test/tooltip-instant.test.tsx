@@ -86,6 +86,55 @@ describe("delegated Tooltip, instant closes", () => {
   })
 })
 
+describe("delegated Tooltip and the pointer", () => {
+  const at = (el: Element, left: number, top: number) => {
+    el.getBoundingClientRect = () => new DOMRect(left, top, 40, 20)
+  }
+  const move = (x: number, y: number) =>
+    act(() => void document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", clientX: x, clientY: y })))
+  const open = () => popup("a tip") !== undefined && !popup("a tip")!.hasAttribute("data-closed")
+
+  it("lets it through to what the tooltip lies over, and still stays while the pointer rests on it", () => {
+    render()
+    hover("a")
+    const shown = popup("a tip")!
+    expect(shown.closest(".pointer-events-none")).not.toBeNull()
+
+    // The tooltip stands over its button; the pointer goes up onto it, then off to the side.
+    const button = document.getElementById("a")!
+    at(button, 0, 100)
+    at(shown, 0, 74)
+    act(
+      () =>
+        void button.dispatchEvent(
+          new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse", relatedTarget: document.body, clientX: 20, clientY: 100 })
+        )
+    )
+    expect(open()).toBe(true)
+    move(20, 84)
+    expect(open()).toBe(true)
+    move(20, 80)
+    expect(open()).toBe(true)
+    move(200, 80)
+    expect(open()).toBe(false)
+  })
+})
+
+describe("delegated Tooltip, on a control whose popup is open", () => {
+  it("stays shut while the menu it opened is open, and comes back once that has closed", () => {
+    render()
+    const trigger = document.getElementById("a")!
+    trigger.setAttribute("aria-haspopup", "menu")
+    trigger.setAttribute("aria-expanded", "true")
+    hover("a")
+    expect(popup("a tip")).toBeUndefined()
+    act(() => void trigger.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse", relatedTarget: document.body })))
+    trigger.setAttribute("aria-expanded", "false")
+    hover("a")
+    expect(popup("a tip")).toBeDefined()
+  })
+})
+
 describe("delegated Tooltip, keyboard sweep", () => {
   it("opens the first at once with its entrance, then swaps to the next with none", async () => {
     render()

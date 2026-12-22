@@ -4,11 +4,13 @@ import {
   appOriginFor,
   childGoneLine,
   classifyWindowOpen,
+  closeIsQuit,
   hidesOnClose,
   isAppUrl,
   isExternalScheme,
   isLocalSurfaceUrl,
   parsePortFile,
+  putAway,
   rendererGoneLine,
   rendererReloadDelayMs,
   restartDelayMs,
@@ -64,38 +66,117 @@ describe("isLocalSurfaceUrl", () => {
   });
 });
 
+describe("putAway", () => {
+  function window(fullScreen: boolean) {
+    const calls: string[] = [];
+    let left: (() => void) | undefined;
+    return {
+      calls,
+      leave: () => left?.(),
+      target: {
+        isDestroyed: () => false,
+        isFullScreen: () => fullScreen,
+        setFullScreen: (on: boolean) => calls.push(`full screen ${on}`),
+        once: (_event: "leave-full-screen", listener: () => void) => (left = listener),
+        hide: () => calls.push("hide"),
+      },
+    };
+  }
+
+  it("takes a window out of full screen on macOS before it hides it", () => {
+    const { calls, leave, target } = window(true);
+    putAway(target, "darwin");
+    // Hidden now, it would leave its Space standing, black.
+    expect(calls).toEqual(["full screen false"]);
+    leave();
+    expect(calls).toEqual(["full screen false", "hide"]);
+  });
+
+  it("hides any other window at once", () => {
+    for (const [fullScreen, platform] of [
+      [false, "darwin"],
+      [true, "win32"],
+    ] as const) {
+      const { calls, target } = window(fullScreen);
+      putAway(target, platform);
+      expect(calls).toEqual(["hide"]);
+    }
+  });
+});
+
 describe("classifyWindowOpen", () => {
   const origin = "http://localhost:7364";
+  /** What a window whose page is the App gets for asking. */
+  const asked = (url: string, from: string | null = origin) =>
+    classifyWindowOpen(url, from, `${origin}/chat/session-1`);
 
   it("gives the Workspace preview hand-off a window of the app", () => {
     // It mints the preview token with the session cookie, so the system browser would get a 401.
     expect(
-      classifyWindowOpen(
+      asked(
         "http://localhost:7364/api/sessions/s-1/files/preview-redirect?path=out%2Fpelican-bike.html",
-        origin,
       ),
     ).toBe("window");
   });
 
   it("gives a page on the preview host a window of the app", () => {
-    expect(
-      classifyWindowOpen("http://127.0.0.1:7364/preview/tok.sig/out/pelican-bike.html", origin),
-    ).toBe("window");
+    expect(asked("http://127.0.0.1:7364/preview/tok.sig/out/pelican-bike.html")).toBe("window");
   });
 
   it("gives a detached terminal a window of the app", () => {
     // The opener keeps the returned window to put the tab back when it closes.
-    expect(classifyWindowOpen("http://localhost:7364/terminal?id=t-1", origin)).toBe("window");
+    expect(asked("http://localhost:7364/terminal?id=t-1")).toBe("window");
+  });
+
+  it("has the shell open a conversation's own address, and only that", () => {
+    const chat = "/chat/session-2026-12-22-21-04-05-0a1b2c3d";
+    expect(asked(`http://localhost:7364${chat}`)).toBe("app");
+    for (const url of [
+      // A footnote's link inside a reply, and links a reply writes relative to its own address.
+      `http://localhost:7364${chat}#user-content-fn-1`,
+      `http://localhost:7364${chat}/notes`,
+      `http://localhost:7364${chat}.html`,
+      "http://localhost:7364/chat/session-notes",
+      "http://localhost:7364/chat",
+      // The preview host serves Agent-written pages, and sends other paths back to the App.
+      `http://127.0.0.1:7364${chat}`,
+    ])
+      expect(asked(url), url).toBe("deny");
+    // The same path anywhere else is somebody else's page.
+    for (const url of [
+      `https://example.com${chat}`,
+      `http://localhost:7365${chat}`,
+      `http://localhost.example.com:7364${chat}`,
+    ])
+      expect(asked(url), url).toBe("external");
+    expect(asked(`http://localhost:7364${chat}`, null)).toBe("deny");
+  });
+
+  it("has the shell open a new chat and the sidebar's pages, by their exact path", () => {
+    for (const path of ["/chat/new", "/agents", "/apps", "/machines", "/plugins"]) {
+      expect(asked(`${origin}${path}`), path).toBe("app");
+      for (const near of [`${path}/x`, `${path}?tab=tools`, `${path}#x`, `${path}.html`])
+        expect(asked(`${origin}${near}`), near).toBe("deny");
+      expect(asked(`http://127.0.0.1:7364${path}`), path).toBe("deny");
+      expect(asked(`https://example.com${path}`), path).toBe("external");
+    }
+    // A running app shows a page an Agent wrote; the rest of the App stays in the window it is in.
+    for (const path of ["/app/p-1/default_agent/w-1", "/settings/general", "/models"])
+      expect(asked(`${origin}${path}`), path).toBe("deny");
+  });
+
+  it("opens no page of the App for a preview window, whose page an Agent wrote", () => {
+    const preview = "http://127.0.0.1:7364/preview/tok/x.html";
+    for (const path of ["/chat/session-2026-12-22-21-04-05-0a1b2c3d", "/agents"])
+      expect(classifyWindowOpen(`${origin}${path}`, origin, preview), path).toBe("deny");
   });
 
   it("refuses a relative chat link resolved onto an SPA route", () => {
     // The reported reply's [pelican-bike.html](pelican-bike.html), as the chat page resolves it:
     // a window here was a second copy of the App, one more per click.
-    expect(classifyWindowOpen("http://localhost:7364/chat/pelican-bike.html", origin)).toBe("deny");
-    expect(classifyWindowOpen("http://localhost:7364/", origin)).toBe("deny");
-    expect(classifyWindowOpen("http://localhost:7364/chat/s-1#user-content-fn-1", origin)).toBe(
-      "deny",
-    );
+    expect(asked("http://localhost:7364/chat/pelican-bike.html")).toBe("deny");
+    expect(asked("http://localhost:7364/")).toBe("deny");
+    expect(asked("http://localhost:7364/chat/s-1#user-content-fn-1")).toBe("deny");
   });
 
   it("refuses near misses of the allowed shapes", () => {
@@ -115,18 +196,18 @@ describe("classifyWindowOpen", () => {
       // The IPv6 loopback on the same port is this instance too, but serves no preview.
       "http://[::1]:7364/preview/tok/x.html",
     ]) {
-      expect(classifyWindowOpen(url, origin), url).toBe("deny");
+      expect(asked(url), url).toBe("deny");
     }
   });
 
   it("sends other sites and other local ports to the system browser", () => {
-    expect(classifyWindowOpen("https://example.com/docs", origin)).toBe("external");
-    expect(classifyWindowOpen("mailto:someone@example.com", origin)).toBe("external");
+    expect(asked("https://example.com/docs")).toBe("external");
+    expect(asked("mailto:someone@example.com")).toBe("external");
     // A dev server a conversation started lives on its own port.
-    expect(classifyWindowOpen("http://localhost:3000/", origin)).toBe("external");
-    expect(classifyWindowOpen("http://127.0.0.1:3000/preview/x", origin)).toBe("external");
+    expect(asked("http://localhost:3000/")).toBe("external");
+    expect(asked("http://127.0.0.1:3000/preview/x")).toBe("external");
     // Another scheme on the same port is not this instance either.
-    expect(classifyWindowOpen("https://localhost:7364/chat", origin)).toBe("external");
+    expect(asked("https://localhost:7364/chat")).toBe("external");
   });
 
   it("never hands a non-web scheme or junk to the system", () => {
@@ -136,12 +217,12 @@ describe("classifyWindowOpen", () => {
       "vscode://file/home/user/a.ts",
       "not a url",
     ]) {
-      expect(classifyWindowOpen(url, origin), url).toBe("deny");
+      expect(asked(url), url).toBe("deny");
     }
   });
 
   it("with no origin yet, a non-web scheme is still refused", () => {
-    expect(classifyWindowOpen("file:///etc/passwd", null)).toBe("deny");
+    expect(asked("file:///etc/passwd", null)).toBe("deny");
   });
 
   it("refuses a blank window from every window, the main window included", () => {
@@ -152,11 +233,9 @@ describe("classifyWindowOpen", () => {
     // too (main-window-open.test.ts pins that it has no exception of its own); the Penguin Go
     // authorization URL comes here as a regular external request instead.
     for (const url of ["about:blank", "about:blank#other", "about:srcdoc"]) {
-      expect(classifyWindowOpen(url, origin), url).toBe("deny");
+      expect(asked(url), url).toBe("deny");
     }
-    expect(classifyWindowOpen("https://platform.example/authorize?flow=f-1", origin)).toBe(
-      "external",
-    );
+    expect(asked("https://platform.example/authorize?flow=f-1")).toBe("external");
   });
 });
 
@@ -255,6 +334,22 @@ describe("process-gone log lines", () => {
         name: "penguin-server",
       }),
     ).toBe("a child process is gone: Utility penguin-server (oom, exit code 9)");
+  });
+});
+
+describe("closeIsQuit", () => {
+  const last = { leaving: false, otherWindows: 0 };
+
+  it("is the last window's, where the app ends with its windows", () => {
+    expect(closeIsQuit({ ...last, platform: "win32" })).toBe(true);
+    expect(closeIsQuit({ ...last, platform: "linux" })).toBe(true);
+    expect(closeIsQuit({ ...last, platform: "linux", otherWindows: 1 })).toBe(false);
+    // macOS keeps the app in the Dock.
+    expect(closeIsQuit({ ...last, platform: "darwin" })).toBe(false);
+  });
+
+  it("is not a second quit while the app is leaving", () => {
+    expect(closeIsQuit({ ...last, platform: "win32", leaving: true })).toBe(false);
   });
 });
 

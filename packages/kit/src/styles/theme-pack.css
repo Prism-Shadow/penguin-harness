@@ -71,7 +71,7 @@
   /* Code and selection */
   --code-highlight: var(--ui-accent-muted);
   --code-string: var(--ui-tone-info-fg);
-  --code-comment: var(--ui-fg-muted);
+  --code-comment: var(--muted-foreground);
   --code-tag: var(--ui-tone-info-fg);
   --code-constant: var(--ui-tone-done-fg);
   --code-inserted: var(--ui-tone-success-fg);
@@ -117,12 +117,71 @@
   --motion-layout-duration: var(--ui-dur-layout);
   --motion-layout-ease: var(--ui-ease-layout);
 
+  --scrollbar-thumb: var(--ui-scrollbar-thumb);
+
   /* Typography: map --font-sans-latin rather than --font-sans so kit's :root:lang(zh)
      "PK CJK Punctuation" stack stays intact, and user font overrides in @layer ui-font flow
      through --ui-font-* automatically. */
   --font-sans-latin: var(--ui-font-sans);
   --font-heading: var(--ui-font-display, var(--font-sans));
   --font-mono: var(--ui-font-mono);
+}
+
+/* Over a desktop window's own material (`data-vibrancy`, AppShell) secondary text sits on a colour
+   the desktop decides, so the pack gives it an ink of its own there. The sidebar's rules are its
+   own ink, thinned: an opaque grey can match the column. */
+@media not (prefers-reduced-transparency: reduce) {
+  :root[data-theme][data-vibrancy] {
+    --muted-foreground: var(--ui-shell-fg-muted-vibrant, var(--ui-fg-muted));
+    --sidebar-border: color-mix(in srgb, var(--sidebar-foreground) 8%, transparent);
+  }
+
+  /* The current row's fill takes from the contrast of what is secondary on it. */
+  :root[data-theme][data-vibrancy] [data-sidebar="menu-button"][data-active] {
+    --muted-foreground: color-mix(
+      in srgb,
+      var(--ui-shell-fg-muted-vibrant, var(--ui-fg-muted)) 75%,
+      var(--ui-fg)
+    );
+  }
+}
+
+/* Over the user's own picture (`data-wallpaper` on the AppShell) what lies straight on it lets
+   almost a fifth of it through: the sidebar, a message, a notice, an approval. The picture can be any
+   colour, so the fills are that dense, and secondary text that much closer to the ink, for text to
+   hold 4.5:1 over black and over white alike (packages/ui/test/contrast.test.ts). An accent cannot
+   promise that, so a link there is ink with a line under it. The same names as over the window's
+   material above, which is never on together with a picture. */
+@media not (prefers-reduced-transparency: reduce) {
+  :root[data-theme]
+    [data-wallpaper]
+    :is(
+      [data-slot="sidebar-container"],
+      [data-slot="bubble-content"],
+      [data-slot="alert"],
+      [data-slot="alert-banner"],
+      [data-slot="confirmation"]
+    ):not([role="dialog"] *) {
+    --sidebar: color-mix(in srgb, var(--ui-shell-field) 82%, transparent);
+    --card: color-mix(in srgb, var(--ui-surface) 82%, transparent);
+    --muted: color-mix(in srgb, var(--ui-surface-muted) 82%, transparent);
+    --muted-foreground: color-mix(in srgb, var(--ui-fg-muted) 40%, var(--ui-fg));
+
+    /* A group's label is the ink at 70% elsewhere, too thin here. */
+    & .pk-sidebar-group-label {
+      color: var(--muted-foreground);
+    }
+
+    /* The current row's own fill takes from the contrast of what is secondary on it. */
+    & [data-sidebar="menu-button"][data-active] {
+      --muted-foreground: color-mix(in srgb, var(--ui-fg-muted) 20%, var(--ui-fg));
+    }
+
+    & .pk-button-variant-link {
+      color: var(--foreground);
+      text-decoration-line: underline;
+    }
+  }
 }
 
 :root[data-theme]:lang(zh) {

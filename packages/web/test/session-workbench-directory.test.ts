@@ -6,11 +6,17 @@
  *   shortcut still opens its own workbench, docking it beside its Session as a returning tool
  *   (one that leaves a dock the user put away where it is).
  * - Searching the Browser directory finds an archived child beyond the first page.
+ * - Terminal and Browser with nothing open have the button that opens one: beside the last
+ *   conversation, or a new chat when there is none.
  */
 import { act, createElement as h } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
-import { SessionWorkbenchPage } from "@prismshadow/penguin-library-session/web/dock/session-workbench-page";
+import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import {
+  NothingOpen,
+  SessionWorkbenchPage,
+} from "@prismshadow/penguin-library-session/web/dock/session-workbench-page";
 import { en } from "../src/lib/strings-en";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import {
@@ -126,7 +132,9 @@ it.each(["terminal", "builtin-browser"])("%s retries only the failed machine", a
   expect(fixture.list).not.toHaveBeenCalled();
   expect(document.body.textContent).toContain("Away (Unavailable)");
   expect(document.body.textContent).toContain("Workshop: Not permitted");
-  const activateRow = checkbox("Studio").closest("li")!.querySelector<HTMLElement>('[data-slot="item"]')!;
+  const activateRow = checkbox("Studio")
+    .closest("li")!
+    .querySelector<HTMLElement>('[data-slot="item"]')!;
   await click(activateRow);
   expect(fixture.open).toHaveBeenCalledWith(
     "shared",
@@ -136,6 +144,8 @@ it.each(["terminal", "builtin-browser"])("%s retries only the failed machine", a
       machineId: "remote-a",
       session: fixture.row,
     }),
+    // The directory stands alone here, in no panel the Session's tool could open in.
+    { from: undefined },
   );
   expect(fixture.close).not.toHaveBeenCalled();
   await click(checkbox("This machine"));
@@ -231,4 +241,26 @@ it("finds an archived child outside the first page of browser owners and exclude
   expect(document.body.textContent).toContain("No matching Sessions.");
   expect(document.body.textContent).not.toContain("No open browser pages");
   expect(fixture.list).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["terminal", "New terminal"],
+  ["builtin-browser", "Open the browser"],
+] as const)("opens the %s beside the last conversation when none is open", async (kind, action) => {
+  setActiveStrings(en);
+  const last = { ...fixture.row, workspace: "/work/penguin-site" } as unknown as SessionInfo;
+  const opened = vi.fn();
+  await mount(h(MemoryRouter, null, h(NothingOpen, { kind, last, onOpen: opened })));
+  if (kind === "terminal") expect(document.body.textContent).toContain("in penguin-site");
+  await click(button(action));
+  expect(opened).toHaveBeenCalledWith(last);
+});
+
+it("offers a new chat when there is no conversation to open a terminal beside", async () => {
+  setActiveStrings(en);
+  fixture.counts.mockResolvedValue({});
+  await directory("terminal");
+  await waitFor(() => document.body.textContent?.includes("No open terminals") === true);
+  const way = [...document.querySelectorAll("a")].find((a) => a.textContent === "New chat");
+  expect(way?.getAttribute("href")).toBe("/chat/new");
 });
