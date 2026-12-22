@@ -18,7 +18,8 @@
  *   an open list; so do sending and a search of the conversation. A reload keeps the text.
  * - Expanded, it keeps to its room with a text longer than that, however the text got there: Send,
  *   the row, the button that folds it back and the caret stay in view, and the text scrolls.
- * - A staged file or a mode taken off with its cross leaves the keyboard with the message.
+ * - A staged file or a mode taken off with its cross leaves the keyboard with the message, and so
+ *   does Stop.
  * - A list opened with the mouse gives the keyboard back to the text, however it is closed; one
  *   opened with the keyboard gives it back to its button.
  */
@@ -718,9 +719,7 @@ for (const where of ["a conversation", "a new chat"]) {
   });
 }
 
-test("what is taken off the box with its cross leaves the keyboard with the message", async ({
-  page,
-}) => {
+test("a cross and Stop leave the keyboard with the message", async ({ page }) => {
   const text = await conversation(page, "Hello.");
   const box = page.locator("[data-pane] .pk-prompt-input");
   await page
@@ -742,5 +741,14 @@ test("what is taken off the box with its cross leaves the keyboard with the mess
   await page.keyboard.press("Escape");
   await chip.getByRole("button").last().click();
   await expect(chip).toBeHidden();
+  await expect(text).toBeFocused();
+
+  // Stop turns into Send, which has nothing to send.
+  await page.keyboard.type("slow text test");
+  await page.keyboard.press("Enter");
+  const stop = box.locator(".pk-prompt-input-submit svg.fill-current");
+  await expect(stop).toBeVisible();
+  await stop.click();
+  await expect(stop).toBeHidden();
   await expect(text).toBeFocused();
 });
