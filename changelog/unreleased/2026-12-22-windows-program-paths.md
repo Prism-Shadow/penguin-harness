@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `desktop`
+- **PR:** [#2364](https://github.com/Prism-Shadow/penguin-harness/pull/2364)
 
 [中文版](2026-12-22-windows-program-paths.zh.md)
 
