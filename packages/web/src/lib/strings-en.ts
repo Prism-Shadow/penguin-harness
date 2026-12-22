@@ -5192,6 +5192,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "Answering…",
     resizeDraft: "Alt+Shift+Up shortens the input. Alt+Shift+Down makes it taller.",
+    openFolderFiles: "Open this folder's files",
     inputPlaceholder: "Type a message, / for commands",
     inputPlaceholderShort: "Type a message",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
@@ -5565,7 +5566,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     nextGroupPage: "Next groups",
     groupPagePosition: (page: number, total: number) => `Page ${page} of ${total}`,
     contextUsage: "Context usage",
-    contextShort: "Context",
     contextUnknown: "Context usage: unknown until the next request reports it",
     contextComposition: "Context composition",
     contextPartSystemPrompt: "System prompt",

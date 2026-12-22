@@ -9,12 +9,9 @@
  * The pending-approval amber dot rides the toggle of the dock that holds the agents tab
  * (the right one while the panel is closed — the default edge panels open on), keeping a
  * nested approval discoverable while the panel is off screen.
- *
- * The capsules over the composer have a use for one panel, Files, on the folder named there:
- * `FilesPanelToggle` is the same toggle for that panel alone.
  */
 import { useSyncExternalStore, type ComponentType, type SVGProps } from "react";
-import { FolderIcon, PanelBottomIcon, PanelRightIcon, PanelRightOpenIcon } from "lucide-react";
+import { PanelBottomIcon, PanelRightIcon } from "lucide-react";
 import { Toggle, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 
 import { S, useShortcutTitle } from "@prismshadow/penguin-web/internal";
@@ -23,14 +20,11 @@ import {
   dockVersion,
   isDockVisible,
   isNarrow,
-  isPanelShown,
   mergedDockOpen,
-  openPanel,
   panelDock,
   subscribeDock,
   toggleDock,
   toggleMergedView,
-  togglePanelShown,
   type DockPosition,
   panelLabel,
 } from "../dock";
@@ -146,71 +140,5 @@ export function DockToggles({ agentsPending }: DockTogglesProps) {
         onToggle={() => toggleDock("right")}
       />
     </div>
-  );
-}
-
-/**
- * How a folder's capsule gives way on a narrow row: its name truncates, down to a few letters that
- * still tell one folder from another (home's stands beside a chevron where the row has room for
- * one). Past that the row scrolls sideways. A short name keeps its width.
- */
-export function folderCapsuleClass(name: string): string {
-  return name.length > 4 ? "max-w-56 min-w-20 shrink @min-[24rem]/tray:min-w-26" : "max-w-56";
-}
-
-/**
- * The dock's Files panel, from the capsules over the composer: pressed while the panel is on
- * screen, it puts that panel's dock away; otherwise it brings the panel up where it lives (the
- * right dock the first time).
- *
- * In a conversation it is the Workspace's own capsule: it names the folder whose files it opens
- * (`folder`, with the whole `path` in its tooltip). On the home the Workspace's capsule opens the
- * folder picker, so this one stands beside it under the panel's name, once a folder is picked (a
- * temporary Workspace has no directory until the first message makes one). There, on a narrow row
- * (below 26rem, a phone), it shows its mark alone; its name stays its accessible name.
- */
-export function FilesPanelToggle({ folder, path }: { folder?: string; path?: string }) {
-  useSyncExternalStore(subscribeDock, dockVersion);
-  const label = panelLabel("workspace");
-  const toggle = (
-    <Toggle
-      variant="outline"
-      size="sm"
-      data-testid="dock-toggle-files"
-      pressed={isPanelShown("workspace")}
-      onPressedChange={() => {
-        if (!togglePanelShown("workspace")) openPanel("workspace");
-      }}
-      // The name starts with the words on the capsule, so saying them reaches it (WCAG 2.5.3).
-      aria-label={folder === undefined ? label : `${folder}, ${label}`}
-      className={
-        folder === undefined
-          ? "@max-[26rem]/tray:w-8 @max-[26rem]/tray:px-0"
-          : folderCapsuleClass(folder)
-      }
-    >
-      {folder === undefined ? (
-        <>
-          {/* The panel's mark, not a second folder: the Workspace's capsule beside it has that. */}
-          <PanelRightOpenIcon aria-hidden />
-          <span className="@max-[26rem]/tray:hidden">{label}</span>
-        </>
-      ) : (
-        <>
-          <FolderIcon aria-hidden />
-          <span className="min-w-0 truncate">{folder}</span>
-        </>
-      )}
-    </Toggle>
-  );
-  if (folder === undefined) return toggle;
-  return (
-    <Tooltip>
-      <TooltipTrigger render={toggle} />
-      <TooltipContent className="max-w-96">
-        {label}
-        {path && <span className="font-mono wrap-anywhere"> {path}</span>}
-      </TooltipContent>
-    </Tooltip>
   );
 }

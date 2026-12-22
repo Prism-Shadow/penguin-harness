@@ -228,7 +228,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 <div
                   key={routed?.sessionId ?? "empty"}
                   data-prompt-input-room=""
-                  className="flex min-h-0 flex-1 flex-col"
+                  className="relative flex min-h-0 flex-1 flex-col"
                 >
                   {archivedRow ? (
                     <ArchivedSessionStub
@@ -285,9 +285,8 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             the region between the toolbar and the composer — so clamping to
                             it keeps the launcher off both. On a phone it is tucked to a
                             tab in the transcript's own side padding, clear of every row.
-                            It runs on under the open composer (ComposerFooter), so what stands
-                            at its foot keeps `--prompt-input-rise` clear, and `isolate` keeps its
-                            layers under the foot's. */}
+                            `isolate` keeps its layers under the composer, which an expanded
+                            message box lays over it. */}
                         <div className="relative isolate min-h-0 flex-1">
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
@@ -295,7 +294,6 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             <PaneState
                               icon={<MessageSquareIcon />}
                               title={S.chat.emptyGreeting}
-                              className="mb-(--prompt-input-rise)"
                             />
                           ) : (
                             // An organization's conversation cites the organization's files

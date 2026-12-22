@@ -1,5 +1,6 @@
 /**
- * A searchable Agent chooser: a pill naming the chosen Agent, opening a command list of the
+ * A searchable Agent chooser, in the row under the message box (the kit's `PromptInputDetails`):
+ * the chosen Agent's mark and name, opening a command list of the
  * Agents — searched by name, id and description, an organization's employees grouped last —
  * where a click or Enter on a row commits the pick and closes it. Escape clears the search first,
  * then closes it without a pick, as a press outside does. A row is the avatar, the name, up to
@@ -9,7 +10,7 @@
  */
 import { useState, type ReactNode } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { BotIcon, ChevronDownIcon } from "lucide-react";
+import { BotIcon } from "lucide-react";
 import {
   AgentAvatar,
   Button,
@@ -137,23 +138,27 @@ export function AgentSelect({
       : S.chat.chooseAgent;
   return (
     <>
-      <Tip label={S.chat.chooseAgent}>
+      <Tip
+        label={
+          <>
+            {selected && <span className="block">{words}</span>}
+            {S.chat.chooseAgent}
+          </>
+        }
+      >
         <Button
           variant="ghost"
-          size="sm"
           // The name starts with the words on the pill, so saying them reaches it (WCAG 2.5.3).
           aria-label={
             selected || loading ? S.chat.agentPillName(words) : S.chat.chooseAgent
           }
           aria-haspopup="dialog"
-          className="max-w-48 min-w-0"
           onClick={() => {
             setQuery("");
             setOpen(true);
           }}
         >
-          {/* While none is picked a plain mark holds the place: a narrow row drops the words and the
-              chevron, so it is all the capsule shows there. */}
+          {/* While none is picked a plain mark holds the place: a narrow row drops the words. */}
           {selected ? (
             <AgentAvatar
               id={selected.agentId}
@@ -163,10 +168,9 @@ export function AgentSelect({
           ) : (
             <BotIcon />
           )}
-          <span className="min-w-0 truncate @max-[24rem]/tray:hidden">
+          <span data-leave="2" className="max-w-40 truncate">
             {words}
           </span>
-          <ChevronDownIcon className="@max-[24rem]/tray:hidden" />
         </Button>
       </Tip>
       <CommandDialog open={open} onOpenChange={setOpen} title={S.chat.chooseAgent}>

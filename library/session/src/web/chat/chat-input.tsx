@@ -1,20 +1,25 @@
 /**
- * Chat input area: a unified input card —
- * a multi-line textarea occupies the card's top area (auto-grows; Enter sends, Shift+Enter
- * inserts a newline, image paste supported), with all controls collected onto a **single bottom
- * row** that never shares a line with the text body: attachments + approval mode (saved
- * immediately on change) + help text (to the right of approval mode) | context usage (ring
- * indicator) + Model + send (up arrow);
+ * Chat input area: the message box and the quiet row under it.
+ *
+ * The box (the kit's PromptInput, `inline`) is one line while the text fits one and nothing is
+ * staged: the "+" menu, the text, the expand button, the microphone and the action button (the up
+ * arrow, or Stop) in a row. Text that no longer fits, a line break, an attachment or a chip gives
+ * the text the box's whole width and the controls a row under it; the content decides, never the
+ * scroll position. Enter sends, Shift+Enter inserts a newline, pasted images are staged. The expand
+ * button at the top right gives long writing the conversation's whole room; it, Escape and sending
+ * put the box back.
+ *
+ * The row under it says where the message goes and what answers it: the parent's `details` (the
+ * Agent, the folder, the machine), the permission (saved immediately on change), then the model
+ * with its thinking level and the context gauge.
+ *
  * In draft state (Session not yet created), when models/onChangeModel are supplied, the model
- * selector sits to the left of the send button (provider logo + name; it opens the model-picker
- * dialog — search, provider-group rail, configured-key-first listing — see ModelCatalogSelect). Once
- * the Session exists the same selector switches the conversation's model in place (the parent
- * confirms and compacts on the current model first); the subagent composer shows a read-only
- * logo + name there instead;
- * Draft state also renders a thinking-level picker left of the model selector (backed by the
- * Agent settings: picking a level writes through to the Agent config and applies to the session
- * created on first send); in session state the level is fixed (llmConfig is assembled once per
- * session), shown as a read-only tag from session_meta;
+ * opens the picker's dialog (search, provider-group rail, configured-key-first listing; see
+ * ModelCatalogSelect). Once the Session exists the same selector switches the conversation's model
+ * in place (the parent confirms and compacts on the current model first); the subagent composer
+ * shows a read-only name there instead. The draft's thinking level is the Agent's (picking a level
+ * writes through to the Agent config and applies to the session created on first send); in session
+ * state it is pinned on the Session;
  * `/` opens the slash command menu (`/compact` compresses context, replacing the button; each
  * installed skill gets its own entry; pressing Enter on `/<skill_name>` toggles that skill's
  * selection without sending). Matching is positional: a slash opens the menu from any caret
@@ -43,10 +48,9 @@
  * sendable with no text at all. Dragging files onto the chat area feeds the same two intakes
  * (images → paste pipeline, other files → attachments; see FileDropZone/addDroppedFiles),
  * with an overlay bounded to that region while the drag is over it.
- * The bottom toolbar provides a searchable multi-select skills dropdown (styled like the model
- * selector: a top search box filtering by name and localized description, plus a checklist;
- * clicking a row toggles its selection without closing the menu; the button = book icon + label +
- * selected-count badge, disabled while running/compacting). With skills selected, sending with an
+ * Its Skills entry opens a searchable checklist from the "+" (SkillPicker; a row toggles and the
+ * list stays open; disabled while running/compacting), and the chosen ones stand as chips above
+ * the text. With skills selected, sending with an
  * empty text body is allowed — the sent text automatically falls back to S.chat.skillsAutoMessage.
  * When sent, the text body wraps in a `[use_skills]` block (the handoff's rest-of-message body is
  * wrapped the same way); the selection clears once sending succeeds. Quick-invoke pre-selects via
@@ -54,17 +58,14 @@
  * pruned); the slash menu also lists installed skills, and pressing Enter on `/<skill_name>`
  * selects it. The draft screen's example cards and the scheduled-tasks panel's AI dialog reach
  * in through `controlRef` to fill the text body — a fill, never a send: the user presses Send.
- * While a Task is running the input stays enabled and the toolbar keeps ONE action button:
+ * While a Task is running the input stays enabled and the box keeps ONE action button:
  * an empty composer shows Stop (abort), and typing turns that same button into Send, which
  * follows the remembered mid-run send mode — steer (delivered between turns as a
  * [user_steering] user message) or queue-as-follow-up — chosen from the "+" menu's settings
  * rows (available in draft state too, a preference of the account); sending is disabled with a
  * reason shown while compacting. The same rows hold "Upload original images", which decides how
  * the images picked next are sent (upload-original.ts).
- * The toolbar is a single left/right row: settings controls left (scrolling horizontally when
- * the card is too narrow), status + model + the action button right (never shrinking), so a
- * phone viewport never pushes the action button off-screen.
- * Renders only the card body itself: outer positioning such as bottom-docking or vertical
+ * Renders only the box and its row: outer positioning such as bottom-docking or vertical
  * centering is decided by the page.
  *
  * This module is the composer's container: the draft, sending, attachments, slash matching, IME,
@@ -179,12 +180,12 @@ import {
   PromptInputActionMenuContent,
   PromptInputActionMenuTrigger,
   PromptInputBody,
-  PromptInputButton,
-  PromptInputExtras,
+  PromptInputDetails,
+  PromptInputExpand,
   PromptInputFooter,
   PromptInputHeader,
-  PromptInputPills,
   PromptInputSubmit,
+  PromptInputTextarea,
   PromptInputTools,
   Spinner,
   Tooltip,
@@ -201,7 +202,6 @@ import {
   S,
   agentDisplayName,
   buildSkillsMessage,
-  fitTextarea,
   formatBytes,
   humanizeTokens,
   isImageFile,
@@ -219,6 +219,7 @@ import {
 import {
   ModelCatalogSelect,
   ModelPickerModal,
+  ModelWords,
   ProviderMark,
   SELECTABLE_THINKING_LEVELS,
   SkillIcon,
@@ -243,12 +244,9 @@ import type {
 
 import { useDictation } from "./voice/dictation";
 import { useDraftHeight } from "./use-draft-height";
-import { useNarrowComposer } from "./use-narrow-composer";
-import { RestingStack, RestingTextarea } from "./resting-stack";
-import { createFlag } from "./flag-store";
-import { hearReaderInput, readerJustTabbed } from "./transcript-away";
 
 import { PermissionSelect } from "./permission-select";
+import { DetailTip } from "./body/detail-tip";
 
 import { filterAgents, stagedSendRoute } from "./agent-handoff";
 
@@ -592,59 +590,39 @@ function UploadOriginalRow({ on, onChange }: { on: boolean; onChange: (on: boole
 }
 
 /**
- * Multi-select skills picker (bottom toolbar, after the permission button): the book icon, the
- * selected count on its corner (none at 0); the panel is the shared SkillPickList (search box +
- * toggle rows), without its bulk row — picking skills to send a message with is a per-message
- * act on a handful of names, not a set to fill in. A row toggles and **the panel stays open**;
- * Escape or a press outside closes it. It opens up from the docked composer, down from the draft
- * card.
+ * The skills to send a message with, opened from the "+" menu's Skills entry and standing on its
+ * button: the shared SkillPickList (search box + toggle rows), without its bulk row — picking
+ * skills for a message is a per-message act on a handful of names, not a set to fill in. A row
+ * toggles and **the panel stays open**; Escape or a press outside closes it, and the caret goes
+ * back to the text. The chosen ones are the chips above the text.
  */
-function SkillSelect({
+function SkillPicker({
+  open,
+  onOpenChange,
+  anchor,
+  returnFocus,
   skills,
   selected,
   onToggle,
-  disabled,
-  direction = "up",
+  direction,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  anchor: RefObject<HTMLElement | null>;
+  returnFocus: RefObject<HTMLElement | null>;
   skills: SkillMetadataItem[];
   selected: string[];
   onToggle: (name: string) => void;
-  disabled: boolean;
-  direction?: "up" | "down";
+  direction: "up" | "down";
 }) {
-  const [open, setOpen] = useState(false);
-  // The selected count rides the button's corner (the chip row above the text mirrors the
-  // selection too); the panel is unmounted while closed, so its search starts empty each time.
   return (
-    <Popover open={open && !disabled} onOpenChange={setOpen}>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <PopoverTrigger
-              render={
-                <PromptInputButton
-                  aria-label={S.chat.skillsSelect}
-                  disabled={disabled}
-                  // An icon button: the count is a badge on its corner, not a second label.
-                  size="icon-sm"
-                  className="relative"
-                />
-              }
-            />
-          }
-        >
-          <BookOpenIcon />
-          {selected.length > 0 && (
-            <Badge className="absolute -top-1.5 -right-1.5 h-4 min-w-4 px-1 tabular-nums">
-              {selected.length}
-            </Badge>
-          )}
-        </TooltipTrigger>
-        <TooltipContent>{S.chat.skillsSelect}</TooltipContent>
-      </Tooltip>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverContent
+        anchor={anchor}
+        finalFocus={returnFocus}
         side={direction === "up" ? "top" : "bottom"}
         align="start"
+        aria-label={S.chat.skillsSelect}
         className="w-[26rem] max-w-[calc(100vw-2rem)] p-1.5"
       >
         <SkillPickList
@@ -688,18 +666,23 @@ function PlusMenu({
   items,
   footer,
   direction = "up",
+  triggerRef,
+  onClosed,
 }: {
   items: PlusMenuItem[];
   footer?: ReactNode;
   direction?: "up" | "down";
+  triggerRef?: RefObject<HTMLButtonElement | null>;
+  /** The menu is off the screen, its focus given back. */
+  onClosed?: () => void;
 }) {
   // Every entry is a toggle checked while engaged, and a pick closes the menu as it acts — an
   // upload entry opens the file dialog, which must happen inside the click. A description, where
   // an entry has one, sits under the name, muted.
   return (
-    <PromptInputActionMenu>
+    <PromptInputActionMenu onOpenChangeComplete={(open) => !open && onClosed?.()}>
       <ToolbarTip label={S.chat.plusMenu}>
-        <PromptInputActionMenuTrigger aria-label={S.chat.plusMenu} />
+        <PromptInputActionMenuTrigger ref={triggerRef} aria-label={S.chat.plusMenu} />
       </ToolbarTip>
       <PromptInputActionMenuContent
         side={direction === "up" ? "top" : "bottom"}
@@ -815,6 +798,9 @@ function trayStatus(
   }
 }
 
+/** A staged picture fills its tile, as tall as a file's tile beside it. */
+const pictureClass = "aspect-auto h-11 w-20 rounded-[inherit]";
+
 /**
  * One staged attachment in the composer's header band, on the kit's Attachment: its picture or
  * file mark, the file's name and size, and — until it is uploaded — what it is doing (processing,
@@ -839,10 +825,15 @@ function StagedTile({
 }) {
   const line = status?.label ?? size;
   return (
-    <Attachment size="sm" state={status?.state ?? "done"} className="max-w-60">
+    <Attachment
+      size="sm"
+      state={status?.state ?? "done"}
+      className={`rounded-lg ${title === undefined && status === undefined ? "p-0" : "max-w-60"}`}
+    >
       {media}
       {(title !== undefined || status !== undefined) && (
-        <AttachmentContent>
+        // Clear of the ×, which stands over the tile's corner.
+        <AttachmentContent className="pe-2">
           {title !== undefined && <AttachmentTitle>{title}</AttachmentTitle>}
           {line !== undefined && (
             <AttachmentDescription
@@ -854,16 +845,22 @@ function StagedTile({
           )}
         </AttachmentContent>
       )}
-      <AttachmentActions>
-        {status?.onRetry !== undefined && (
+      {status?.onRetry !== undefined && (
+        <AttachmentActions>
           <AttachmentAction aria-label={S.chat.retryUpload} onClick={status.onRetry}>
             <RefreshCwIcon />
           </AttachmentAction>
-        )}
-        <AttachmentAction aria-label={removeLabel} onClick={onRemove}>
-          <XIcon />
-        </AttachmentAction>
-      </AttachmentActions>
+        </AttachmentActions>
+      )}
+      {/* On the tile's corner, so it covers neither the picture nor the name. */}
+      <AttachmentAction
+        variant="outline"
+        aria-label={removeLabel}
+        onClick={onRemove}
+        className="absolute -top-2 -right-2 z-20 size-5 min-h-0 rounded-full bg-background p-0 dark:bg-background"
+      >
+        <XIcon className="size-3" />
+      </AttachmentAction>
     </Attachment>
   );
 }
@@ -992,7 +989,6 @@ export function ChatInput({
   initialGoal,
   goalPlugin = null,
   switches,
-  banner,
   onSkillsChange,
   onHandoff,
   initialText,
@@ -1005,9 +1001,7 @@ export function ChatInput({
   controlRef,
   draftUploads,
   resizableDraft = false,
-  pills,
-  restAgainst,
-  awaitingReader = false,
+  details,
   variant = "session",
   cover = null,
 }: {
@@ -1248,8 +1242,6 @@ export function ChatInput({
    * so a goal engaged here grays the entries out and hides the chips.
    */
   switches?: ComposerSwitches;
-  /** A notice drawn as the composer card's top band (`ComposerBanner`): what Send waits for. */
-  banner?: ReactNode;
   /** Callback when selected skills change (check/prune; the clear after a successful send does not call back, same as onTextChange). */
   onSkillsChange?: (names: string[], steering?: string[]) => void;
   /** Draft's initial text (restored on mount; paired with onTextChange for draft auto-caching). */
@@ -1293,21 +1285,10 @@ export function ChatInput({
   /** The start page can give a long draft more writing space. */
   resizableDraft?: boolean;
   /**
-   * Where the message goes, as the capsules floating over the card (the kit's `PromptInputPills`):
-   * the Agent, the workspace with its files, and a machine that is not this one. The context
-   * gauge joins them at the row's end.
+   * Where the message goes, at the start of the row under the box (the kit's `PromptInputDetails`):
+   * the Agent, the folder and the machine. The permission, the model and the context gauge follow.
    */
-  pills?: ReactNode;
-  /**
-   * What scrolls above this composer. While the reader has scrolled it away from its end,
-   * an empty composer rests as a low bar (transcript-away.ts), the caret kept in it; it opens
-   * again at the end, on input typed into it, a press on its text, a Tab into it, or once it holds
-   * anything. Without it the composer always stands open. It stands in the page's foot
-   * (ComposerFooter), over the end of what scrolls, so neither moves the other.
-   */
-  restAgainst?: RefObject<HTMLElement | null>;
-  /** Something in the conversation waits on the reader (a pending approval): the composer stays open. */
-  awaitingReader?: boolean;
+  details?: ReactNode;
   /**
    * Handle for the one thing a parent reaches in and does: the draft screen's example cards
    * fill this composer (see ComposerControl). A ref rather than a `fill` prop because it is a
@@ -1418,76 +1399,17 @@ export function ChatInput({
   // Cursor position (tracked via onChange/onSelect): the slash menu matches the token at the caret.
   const [caret, setCaret] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // The box filling the conversation's room for long writing.
+  const [expanded, setExpanded] = useState(false);
   // The composer, its notices and its send button are never under the corner's progress cards
   // and download window: the corner column stands above it where they would meet.
   const rootRef = useRef<HTMLDivElement>(null);
   useKeepCornerClear(rootRef);
-  // Whether the reader has turned to this composer since it last folded (RestingStack folds it
-  // against the transcript, restAgainst): a press in it or a focus they moved there (Tab),
-  // its popups included, which React's events reach through the portal. Focus alone does not
-  // hold it open: the composer takes focus on arrival and keeps it after a send, so scrolling
-  // away folds it with the caret still in the text, and the first key typed opens it again. A
-  // blur is judged a task later, after the focus it hands over to has landed; a window that lost
-  // focus keeps the composer as it was.
-  const stackRef = useRef<HTMLDivElement>(null);
-  const [engagement] = useState(() => createFlag());
-  useEffect(hearReaderInput, []);
-  const blurTimerRef = useRef<number | null>(null);
-  useEffect(
-    () => () => {
-      if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
-    },
-    [],
-  );
-  const onRootFocus = () => {
-    if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
-    blurTimerRef.current = null;
-    // A focus the reader moved there with Tab turns to the composer; a press and typed input are
-    // heard on their own below. The app's own focus (on arrival, after a send, handed back when
-    // the find bar closes) is none of them.
-    if (readerJustTabbed()) engagement.set(true);
-  };
-  // A press on its text, or input typed into it (the first character typed into the folded bar,
-  // a composition starting, then deleting it again must not fold the bar under the reader's
-  // hands). Not any key: Escape, a modifier or a shortcut (⌘F) is no input. A press on a control
-  // the bar keeps (the "+", the model label, send) just works that control, from the bar: opening
-  // the card under the pointer would move the text over it before the click lands. A press in a
-  // popup one of them opened (a menu row, the effort choice) reaches here through React's portal
-  // but lies outside the composer's own DOM: it works the popup, not the composer.
-  const onRootPointerDown = (e: { target: EventTarget }) => {
-    const t = e.target;
-    if (!(t instanceof Element) || !rootRef.current?.contains(t)) return;
-    if (!t.closest('button, a, [role="button"]')) engagement.set(true);
-  };
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return undefined;
-    const engage = () => engagement.set(true);
-    root.addEventListener("beforeinput", engage, true);
-    root.addEventListener("compositionstart", engage, true);
-    return () => {
-      root.removeEventListener("beforeinput", engage, true);
-      root.removeEventListener("compositionstart", engage, true);
-    };
-  }, []);
-  const onRootBlur = () => {
-    if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
-    blurTimerRef.current = window.setTimeout(() => {
-      blurTimerRef.current = null;
-      if (!document.hasFocus()) return;
-      const active = document.activeElement;
-      if (active === null || rootRef.current?.contains(active) !== true) engagement.set(false);
-    });
-  };
   // Takes the keyboard each time the composer comes on screen, not only when it mounts: see
   // composer-autofocus.ts for why the textarea's own `autoFocus` never fired for a Session.
   useComposerAutoFocus(textareaRef, autoFocus === true);
   // Shell-style ↑/↓ history recall state (null = not navigating); ended by the text-mismatch effect below.
   const historyNavRef = useRef<HistoryStep["nav"]>(null);
-  // Short placeholders where the composer itself is narrow (a phone, a chat beside a wide dock): a
-  // long hint would wrap in the open card and be cut off in the resting bar.
-  const narrow = useNarrowComposer(stackRef);
-
   const running = status === "running";
   const compacting = status === "compacting";
   // The draft's "anything sendable at all" rule, shared by canSend / canFollowUp / the
@@ -2149,85 +2071,6 @@ export function ChatInput({
     stageModel(null);
   };
 
-  // Cached single-line geometry for zero-layout typing fast path: when the textarea is at its
-  // default single-line height (`style.height === ""`) and the single-line text clearly fits
-  // inside its content box (measured on an offscreen 2D canvas without touching DOM layout), we
-  // skip `fitTextarea` completely. Falls back to `fitTextarea` whenever there is a newline, when
-  // text approaches the box width, when already multi-line, or when canvas is unavailable (jsdom).
-  const textareaMetricsRef = useRef<{
-    contentWidth: number;
-    font: string;
-    ctx: CanvasRenderingContext2D | null;
-  } | null>(null);
-  useEffect(() => {
-    const el = textareaRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      if (textareaMetricsRef.current) {
-        textareaMetricsRef.current.contentWidth = entry.contentRect.width;
-      }
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  /**
-   * Auto-grow the textarea (caps at roughly 6 lines, scrolls internally beyond that). The
-   * measurement holds the card's height (see textarea-fit.ts): the transcript above is sized by
-   * what the composer leaves, and a collapse it could see would slide it on every keystroke.
-   */
-  const autoGrow = () => {
-    const el = textareaRef.current;
-    if (!el || resizableDraft) return;
-    if (text.length === 0) {
-      if (el.style.height !== "") el.style.height = "";
-      return;
-    }
-    if (el.style.height === "" && !text.includes("\n")) {
-      let metrics = textareaMetricsRef.current;
-      if (metrics === null) {
-        let ctx: CanvasRenderingContext2D | null = null;
-        try {
-          ctx = document.createElement("canvas").getContext?.("2d") ?? null;
-        } catch {
-          ctx = null;
-        }
-        if (ctx !== null) {
-          const st = getComputedStyle(el);
-          const pad =
-            (Number.parseFloat(st.paddingLeft) || 0) + (Number.parseFloat(st.paddingRight) || 0);
-          const contentWidth = Math.max(0, el.clientWidth - pad);
-          metrics = { contentWidth, font: st.font, ctx };
-          textareaMetricsRef.current = metrics;
-        }
-      }
-      if (metrics && metrics.ctx && metrics.font && metrics.contentWidth > 48) {
-        metrics.ctx.font = metrics.font;
-        if (metrics.ctx.measureText(text).width + 24 < metrics.contentWidth) {
-          return;
-        }
-      }
-    }
-    // scrollHeight leaves out the borders, and the text's top inset is one (the kit's composer).
-    fitTextarea(el, (box) => Math.min(box.scrollHeight + box.offsetHeight - box.clientHeight, 176));
-  };
-
-  /**
-   * The height follows the **rendered** value, measured in a layout effect — the single place
-   * that sizes the box, covering mount (a restored multi-line draft), typing, and the clear
-   * after a send alike.
-   *
-   * It must be a layout effect keyed on `text` rather than a call next to each `setText`: the
-   * textarea is controlled, so after `setText("")` the DOM still holds the old text until React
-   * commits. A `requestAnimationFrame` scheduled alongside the state update races that commit
-   * and, when it wins, measures the old multi-line content and re-pins the tall height — with
-   * nothing left to measure again, the composer stayed expanded after every send. A layout
-   * effect runs after the commit by construction, and before paint, so the box never flashes.
-   */
-  useLayoutEffect(autoGrow, [text, resizableDraft]);
-
   // History navigation ends the moment the composer text no longer matches the recalled
   // entry — one rule covering user edits, slash-command rewrites and the post-send clear
   // alike (applyHistory updates the text and `recalled` in the same commit, so stepping
@@ -2403,6 +2246,7 @@ export function ChatInput({
         const ok = await onSend(goalInput, { budget: goalBudget! });
         if (ok) {
           setText("");
+          setExpanded(false);
           tray.clear({ consumedOn: machineId });
           setSelectedSkills([]);
           setSteeringSkills([]);
@@ -2461,6 +2305,7 @@ export function ChatInput({
       // Only clear the draft after a successful send: on failure (network / conflict / server error) keep the user's input and attachments.
       if (ok) {
         setText("");
+        setExpanded(false);
         tray.clear({ consumedOn: destination });
         setReferences([]);
         setTarget(null);
@@ -2533,6 +2378,7 @@ export function ChatInput({
           setSteeringSkills([]);
           if (selectedSkills.length > 0) onSkillsChange?.(remaining, []);
           setText("");
+          setExpanded(false);
           tray.clear({ consumedOn: machineId });
           setReferences([]);
           if (persistUi) clearComposerUiSnapshot(persistUi.scopeKey, persistUi.sessionId);
@@ -2608,9 +2454,9 @@ export function ChatInput({
     },
   });
 
-  const resizeFromKeyboard = useDraftHeight(textareaRef, text, resizableDraft);
+  const { tall: tallDraft, onResizeKey } = useDraftHeight(textareaRef, text, resizableDraft);
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (resizeFromKeyboard(e)) return;
+    if (onResizeKey(e)) return;
     if (dictation.active && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       return;
@@ -2797,9 +2643,11 @@ export function ChatInput({
         pendingModel !== null,
     ) ?? null;
   const covered = coverNode !== undefined && coverNode !== null && coverNode !== false;
-  const hasPills = pills !== undefined && pills !== null && pills !== false;
   const editorRef = useRef<HTMLDivElement>(null);
   const coverRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (covered) setExpanded(false);
+  }, [covered]);
   // Focus in the editor when a cover comes moves to the cover; focus in the cover when it goes
   // returns to the text body.
   const coverFocus = useCoverFocus(covered, editorRef, coverRef, () => textareaRef.current);
@@ -2999,40 +2847,16 @@ export function ChatInput({
     </PromptInputHeader>
   );
 
-  /**
-   * The composer rests as a low bar while the reader reads history: scrolled away from the end,
-   * not turned to since (`engagement`; its focus may stay in the text), and nothing in it or
-   * waiting on it — no text, file, chip or staged switch, no dictation, list or cover, no queued
-   * message and no approval. Anything of those keeps it open (`held`); coming back to the end, a
-   * press or a focus the reader gives it, or anything arriving in it (the first key typed) opens it.
-   */
-  const held =
-    draftHasContent ||
-    goalOn ||
-    switchesOn.length > 0 ||
-    covered ||
-    dictation.active ||
-    slashOpen ||
-    agentSwitchOpen ||
-    pendingSteering.length > 0 ||
-    pendingFollowUps.length > 0 ||
-    queuedFollowUps > 0 ||
-    steerPending ||
-    awaitingReader;
-
-  // The hint, and the one the bar takes at any width: short while a reply runs.
-  const [longHint, shortHint] =
+  // The hints, longest first: the box shows the first that fits its line whole. None names the keys
+  // (Enter, Shift+Enter): they are the Send button's tooltip.
+  const hints =
     running && interruptMode
       ? [S.chat.interruptPlaceholder, S.chat.interruptPlaceholderShort]
       : running && followUpMode
         ? [S.chat.followUpPlaceholder, S.chat.followUpPlaceholderShort]
         : running && onSteer
-          ? [S.chat.steerPlaceholder, S.chat.steerPlaceholderShort]
-          : // Without the keys (Enter, Shift+Enter): they are the Send button's tooltip.
-            [
-              S.chat.inputPlaceholder,
-              narrow ? S.chat.inputPlaceholderShort : S.chat.inputPlaceholder,
-            ];
+          ? [S.chat.steerPlaceholder, S.chat.steerPlaceholderShort, S.chat.inputPlaceholderShort]
+          : [S.chat.inputPlaceholder, S.chat.inputPlaceholderShort];
 
   const liveRef = useRef({
     addDroppedFiles,
@@ -3295,13 +3119,14 @@ export function ChatInput({
     ],
   );
 
+  const attached = images.length > 0 || attachments.length > 0;
   const headerChipsNode = useMemo(
     () => (
-      // The rows stand as far from the card's top as from its sides (the attachments bring half of
-      // it, room for a focus ring), and the text's own inset is all the room under them.
+      // Empty, it is no part of the box, which is one line again. Its rows come and go at once,
+      // fading in: the box's top edge travels, and nothing is laid out again on the way.
       <PromptInputHeader className="gap-0 py-0">
-        <Presence show={images.length > 0 || attachments.length > 0} className="flow-root w-full">
-          <AttachmentGroup className="mt-1 w-full">
+        {attached && (
+          <AttachmentGroup className="mt-1.5 w-full animate-in pt-2 fade-in-0">
             {images.map((image) => (
               <StagedTile
                 key={image.id}
@@ -3310,7 +3135,7 @@ export function ChatInput({
                   image.thumbUrl !== null ? (
                     image.fullUrl !== null ? (
                       // The tile opens the picture as it will be sent, at full size.
-                      <AttachmentMedia variant="image">
+                      <AttachmentMedia variant="image" className={pictureClass}>
                         <ImageLightbox>
                           <ImageLightboxTrigger className="size-full">
                             <img src={image.thumbUrl} alt={S.chat.imageAlt} />
@@ -3319,7 +3144,7 @@ export function ChatInput({
                         </ImageLightbox>
                       </AttachmentMedia>
                     ) : (
-                      <AttachmentMedia variant="image">
+                      <AttachmentMedia variant="image" className={pictureClass}>
                         <img src={image.thumbUrl} alt={S.chat.imageAlt} />
                       </AttachmentMedia>
                     )
@@ -3349,9 +3174,9 @@ export function ChatInput({
               />
             ))}
           </AttachmentGroup>
-        </Presence>
-        <Presence show={chipRowShown} className="flow-root w-full min-w-0">
-          <div className="mt-2 flex w-full min-w-0 flex-wrap items-center gap-1.5">
+        )}
+        {chipRowShown && (
+          <div className="mt-2.5 flex w-full min-w-0 animate-in flex-wrap items-center gap-1.5 fade-in-0">
             {goalOn ? (
               <ComposerChip
                 chip={{
@@ -3393,11 +3218,12 @@ export function ChatInput({
               />
             ))}
           </div>
-        </Presence>
+        )}
       </PromptInputHeader>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- switchChips & switchesOn are derived directly from the listed state deps
     [
+      attached,
       images,
       attachments,
       tray,
@@ -3430,9 +3256,8 @@ export function ChatInput({
     liveRef.current.onPickSessionModel?.(ref);
   }, []);
 
-  // The context gauge floats with the pills (the reference's "Usage" capsule): it reads the whole
-  // conversation, not the message being written. Session and subagent composers only; the draft
-  // has no context yet.
+  // The context gauge closes the row under the box: it reads the whole conversation, not the message
+  // being written. Session and subagent composers only; the draft has no context yet.
   const gaugeNode = useMemo(
     () =>
       !hasChangeModel && (
@@ -3489,6 +3314,14 @@ export function ChatInput({
     ],
   );
   const effortSuffix = effort ? thinkingLevelSuffix(modelRow, effort.value) : undefined;
+  const lockedModelWords = effortSuffix ? `${lockedModelLabel} ${effortSuffix}` : lockedModelLabel;
+  const lockedModel = (
+    <ModelWords
+      provider={modelRef?.provider ?? "custom"}
+      label={lockedModelLabel}
+      {...(effortSuffix !== undefined ? { level: effortSuffix } : {})}
+    />
+  );
   const effortChoices = useMemo(
     () =>
       effort && effortSuffix !== undefined
@@ -3508,16 +3341,18 @@ export function ChatInput({
     [effort, effortSuffix, modelRow, busy],
   );
 
+  // The skills list opens once the "+" menu that asked for it is gone, on the menu's own button.
+  const plusRef = useRef<HTMLButtonElement>(null);
+  const skillsAskedRef = useRef(false);
+  const [skillsOpen, setSkillsOpen] = useState(false);
   const footerNode = useMemo(
     () => (
       <PromptInputFooter>
-        {/* The buttons keep their room and the model's name gives way; dictation's strip fills. */}
         <PromptInputTools
           className={cn("overflow-x-visible", dictation.strip ? "shrink-0" : "flex-none")}
         >
-          {dictation.strip ?? (
-            <>
-              {variant === "session" && (
+          {dictation.strip ??
+            (variant === "session" && (
                 <PlusMenu
                   items={[
                     {
@@ -3535,6 +3370,16 @@ export function ChatInput({
                       active: hasAttachments,
                       disabled: goalOn,
                       onSelect: () => attachmentInputRef.current?.click(),
+                    },
+                    {
+                      key: "skills",
+                      icon: <BookOpenIcon />,
+                      label: S.chat.skillsSelect,
+                      active: selectedSkills.length > 0,
+                      disabled: running || compacting || busy,
+                      onSelect: () => {
+                        skillsAskedRef.current = true;
+                      },
                     },
                     {
                       key: "goal",
@@ -3587,81 +3432,16 @@ export function ChatInput({
                     </>
                   }
                   direction={direction}
+                  triggerRef={plusRef}
+                  onClosed={() => {
+                    if (!skillsAskedRef.current) return;
+                    skillsAskedRef.current = false;
+                    setSkillsOpen(true);
+                  }}
                 />
-              )}
-              {/* Folded away while the composer rests as a bar; the "+" and send stay. Closer
-                  together on a phone, for the model's name beside them (a margin, which holds
-                  where they fade out too). */}
-              <PromptInputExtras className="@max-[26rem]/prompt-input:-ms-2 @max-[26rem]/prompt-input:gap-0">
-                <PermissionSelect
-                  approvalMode={approvalMode}
-                  approvalModes={approvalModes}
-                  sandbox={sandbox}
-                  onChange={(mode) => liveRef.current.onChangePermission(mode)}
-                  disabled={modeSaving}
-                  direction={direction}
-                  machineId={machineId}
-                  {...(onReadPermission ? { onReadAgain: onReadPermission } : {})}
-                />
-                <SkillSelect
-                  skills={skills}
-                  selected={selectedSkills}
-                  onToggle={(name) => liveRef.current.toggleSkill(name)}
-                  disabled={running || compacting || busy}
-                  direction={direction}
-                />
-              </PromptInputExtras>
-            </>
-          )}
+            ))}
         </PromptInputTools>
-        {/* One quiet label for how the reply is made, "‹model› ‹effort›" with the effort muted,
-            opening one menu that holds both; then the mic and send. All three stay in the
-            resting bar, so a reader in history sees who will answer. */}
-        <div className="relative ms-auto flex min-w-0 items-center gap-1">
-          <FadeSwap
-            swapKey={Boolean(
-              models && (hasChangeModel || (hasPickSessionModel && variant === "session")),
-            )}
-            // A narrow resting bar keeps its line for the text: the label waits in the card, and
-            // fades where it stood as the card folds (`data-moved`: only in a change that moves).
-            className="flex min-w-0 shrink items-center in-data-moved:transition-[opacity,visibility] in-data-moved:duration-(--duration-spring-effects-fast) in-data-moved:ease-(--ease-spring-effects-fast) @max-[34rem]/prompt-input:in-data-collapsed:invisible @max-[34rem]/prompt-input:in-data-collapsed:absolute @max-[34rem]/prompt-input:in-data-collapsed:end-full @max-[34rem]/prompt-input:in-data-collapsed:me-1 @max-[34rem]/prompt-input:in-data-collapsed:opacity-0"
-          >
-            {models && (hasChangeModel || (hasPickSessionModel && variant === "session")) ? (
-              <ModelCatalogSelect
-                variant="plain"
-                models={models}
-                value={modelRef}
-                {...(defaultModel !== undefined ? { defaultModel } : {})}
-                onChange={hasChangeModel ? stableChangeModel : stablePickSessionModel}
-                disabled={hasChangeModel ? busy : busy || sessionModelPickerDisabled(status)}
-                {...(hasChangeModel ? { emptyLabel: S.chat.chooseModel } : {})}
-                {...(effortSuffix !== undefined ? { suffix: effortSuffix } : {})}
-                {...(effortChoices !== null ? { header: effortChoices } : {})}
-              />
-            ) : effortChoices !== null ? (
-              <Popover>
-                <PopoverTrigger
-                  render={
-                    <PromptInputButton
-                      size="sm"
-                      aria-label={`${lockedModelLabel}${effortSuffix ? ` ${effortSuffix}` : ""}, ${S.chat.thinkingLevel}`}
-                      className="max-w-56 min-w-0 shrink gap-1"
-                    />
-                  }
-                >
-                  <span className="min-w-0 truncate text-foreground">{lockedModelLabel}</span>
-                  {effortSuffix !== undefined && <span className="shrink-0">{effortSuffix}</span>}
-                </PopoverTrigger>
-                <PopoverContent side="top" align="end" className="w-auto p-0">
-                  {effortChoices(() => undefined)}
-                </PopoverContent>
-              </Popover>
-            ) : (
-              <span className="flex h-8 min-w-0 shrink items-center px-2 text-sm text-foreground">
-                <span className="min-w-0 truncate">{lockedModelLabel}</span>
-              </span>
-            )}
-          </FadeSwap>
+        <div className="relative ms-auto flex items-center gap-1">
           {dictation.trigger}
           <ToolbarTip label={actionLabel} {...(stopAction ? {} : { keys: "Enter" })}>
             <PromptInputSubmit
@@ -3698,33 +3478,72 @@ export function ChatInput({
       steerMode,
       uploadOriginal,
       direction,
-      approvalMode,
-      approvalModes,
-      sandbox,
-      modeSaving,
-      onReadPermission,
-      machineId,
-      skills,
       selectedSkills,
+      actionLabel,
+      stopAction,
+      actionDisabled,
+    ],
+  );
+
+  // What answers the message, at the end of the row under the box: the model with its thinking
+  // level, in one menu that holds both, then the context gauge.
+  const answersNode = useMemo(
+    () =>
+      models && (hasChangeModel || (hasPickSessionModel && variant === "session")) ? (
+        <ModelCatalogSelect
+          variant="plain"
+          models={models}
+          value={modelRef}
+          {...(defaultModel !== undefined ? { defaultModel } : {})}
+          onChange={hasChangeModel ? stableChangeModel : stablePickSessionModel}
+          disabled={hasChangeModel ? busy : busy || sessionModelPickerDisabled(status)}
+          {...(hasChangeModel ? { emptyLabel: S.chat.chooseModel } : {})}
+          {...(effortSuffix !== undefined ? { suffix: effortSuffix } : {})}
+          {...(effortChoices !== null ? { header: effortChoices } : {})}
+        />
+      ) : effortChoices !== null ? (
+        <Popover>
+          <DetailTip name={lockedModelWords} does={S.chat.thinkingLevel}>
+            <PopoverTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  data-shorten="6"
+                  aria-label={`${lockedModelWords}, ${S.chat.thinkingLevel}`}
+                  className="ms-auto max-w-96"
+                />
+              }
+            >
+              {lockedModel}
+            </PopoverTrigger>
+          </DetailTip>
+          <PopoverContent side="top" align="end" className="w-auto p-0">
+            {effortChoices(() => undefined)}
+          </PopoverContent>
+        </Popover>
+      ) : (
+        <DetailTip name={lockedModelWords}>
+          <span data-shorten="6" className="ms-auto max-w-96">
+            {lockedModel}
+          </span>
+        </DetailTip>
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- lockedModel is drawn from the label, the provider and the level listed
+    [
       hasChangeModel,
-      models,
-      effortSuffix,
-      effortChoices,
-      hasChangeThinkingLevel,
-      thinkingLevel,
-      hasChangeTurnThinkingLevel,
-      turnThinkingLevel,
-      modelRow,
       hasPickSessionModel,
+      models,
+      variant,
       modelRef,
       defaultModel,
       stableChangeModel,
       stablePickSessionModel,
+      busy,
       status,
+      effortSuffix,
+      effortChoices,
       lockedModelLabel,
-      actionLabel,
-      stopAction,
-      actionDisabled,
     ],
   );
 
@@ -3767,9 +3586,6 @@ export function ChatInput({
     <div
       ref={rootRef}
       className="relative"
-      onFocus={onRootFocus}
-      onBlur={onRootBlur}
-      onPointerDown={onRootPointerDown}
     >
       {dropZoneNode}
       {modelPickerNode}
@@ -3797,23 +3613,11 @@ export function ChatInput({
         onChange={onPickAttachments}
       />
 
-      {/* The composer: the kit's PromptInput, with the text body over a single toolbar row that
-          never shares a line with the text. The editor and the cover share one grid cell, so
-          the card keeps the editor's size under a cover; the editor stays mounted (laid out,
-          not drawn, inert), keeping what was typed, staged or picked. The form is a size
-          container, so the toolbar collapses by the composer's own width (the Files panel
-          squeezes it as much as the viewport does). */}
-      {/* The floating composer: the raised card (shadow-4) under a row of capsules (shadow-2) saying
-          where the message goes, and no plane beneath them. Under a transcript read away from its
-          end it rests as one low bar, unless `held` (above). */}
-      <RestingStack ref={stackRef} restAgainst={restAgainst} engagement={engagement} held={held}>
-        {(hasPills || gaugeNode) && (
-          <PromptInputPills className="@container/tray">
-            {pills}
-            {/* The gauge closes the row at its far end (the pills row places it). */}
-            {gaugeNode}
-          </PromptInputPills>
-        )}
+      {/* The box: the kit's PromptInput, one line until its content needs more (see the head of
+          this file). The editor and the cover share one grid cell, so the box keeps the editor's
+          size under a cover; the editor stays mounted (laid out, not drawn, inert), keeping what
+          was typed, staged or picked. */}
+      <div className="@container/composer">
         <div data-slot="composer" {...(covered ? { "data-covered": "" } : {})} className="grid">
           <div
             ref={editorRef}
@@ -3826,35 +3630,25 @@ export function ChatInput({
               accept="application/x-penguin-none"
               onSubmit={() => {}}
               variant="raised"
-              className="@container"
+              // Dictation needs the row under the text for its meter and its words.
+              inline={!dictation.active && !tallDraft}
+              expanded={expanded}
+              onExpandedChange={setExpanded}
             >
-              {banner !== undefined && banner !== null && banner !== false && (
-                <PromptInputHeader className="overflow-hidden rounded-t-2xl border-b border-border p-0">
-                  <div className="w-full">{banner}</div>
-                </PromptInputHeader>
-              )}
               {commandLists}
               {headerChipsNode}
               <PromptInputBody>
-                <RestingTextarea
+                <PromptInputTextarea
                   ref={textareaRef}
                   value={text}
-                  placeholder={narrow ? shortHint : longHint}
-                  restingPlaceholder={shortHint}
+                  hints={hints}
                   {...(resizableDraft
                     ? {
-                        style: { maxHeight: "none" },
                         "aria-keyshortcuts": "Alt+Shift+ArrowUp Alt+Shift+ArrowDown",
                         "aria-description": S.chat.resizeDraft,
                       }
                     : {})}
-                  // One line until more is typed, as the bar it grows out of, on the start page as
-                  // in a conversation. There the line is spelled out (it, and the insets over and
-                  // under it), since a height set by hand is measured against it.
-                  className={cn(
-                    "text-base",
-                    resizableDraft ? "min-h-[calc(1lh+--spacing(4))]" : "min-h-0",
-                  )}
+                  className="text-base"
                   onChange={(e) => {
                     let value = e.target.value;
                     let caretNow = e.target.selectionStart ?? value.length;
@@ -3894,6 +3688,8 @@ export function ChatInput({
                   onPaste={onPaste}
                 />
               </PromptInputBody>
+              {/* A list over the text takes the corner's room, and closes before the box does. */}
+              {!commandLists && <PromptInputExpand />}
               {footerNode}
             </PromptInput>
           </div>
@@ -3905,14 +3701,43 @@ export function ChatInput({
             onBlur={coverFocus.onBlur}
             tabIndex={covered ? -1 : undefined}
             className={cn(
-              "col-start-1 row-start-1 flex min-w-0 items-center justify-center rounded-2xl focus:outline-none",
+              "col-start-1 row-start-1 flex min-w-0 items-center justify-center rounded-3xl focus:outline-none",
               covered ? "bg-muted px-4 py-3" : "pointer-events-none",
             )}
           >
             {covered && coverNode}
           </div>
         </div>
-      </RestingStack>
+        {/* What gives way as the row narrows, one step each (`data-leave`, `data-shorten`): the
+            machine's word, the Agent's, the permission's, the thinking level, the model's family;
+            the folder is then cut to some eight letters and after that left to its icon. The model's
+            own name gives way last, and the gauge never does. */}
+        <PromptInputDetails>
+          {details}
+          <PermissionSelect
+            approvalMode={approvalMode}
+            approvalModes={approvalModes}
+            sandbox={sandbox}
+            onChange={(mode) => liveRef.current.onChangePermission(mode)}
+            disabled={modeSaving}
+            direction={direction}
+            machineId={machineId}
+            {...(onReadPermission ? { onReadAgain: onReadPermission } : {})}
+          />
+          {answersNode}
+          {gaugeNode}
+        </PromptInputDetails>
+      </div>
+      <SkillPicker
+        open={skillsOpen}
+        onOpenChange={setSkillsOpen}
+        anchor={plusRef}
+        returnFocus={textareaRef}
+        skills={skills}
+        selected={selectedSkills}
+        onToggle={toggleSkill}
+        direction={direction}
+      />
       {pendingFillDialog}
     </div>
   );

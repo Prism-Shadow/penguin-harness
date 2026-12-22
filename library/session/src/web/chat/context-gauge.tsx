@@ -243,8 +243,6 @@ export function ContextGauge({
     ? S.chat.contextUnknown
     : `${S.chat.contextUsage} ${Math.round(pct * 100)}% · ${humanizeTokens(now)}/${humanizeTokens(basis)}`;
   const usedTokens = unknown ? undefined : now;
-  // What the percentage is of, wherever the row has room for the word.
-  const word = <span className="@max-[30rem]/tray:hidden">{S.chat.contextShort}</span>;
 
   if (sessionId === undefined) {
     return (
@@ -252,17 +250,11 @@ export function ContextGauge({
         <Tooltip>
           <TooltipTrigger
             render={
-              <span
-                role="img"
-                aria-label={usageText}
-                // The capsule at the end of the composer's pills row (the subagent composer's
-                // readout, which opens no panel).
-                className="ms-auto tabular-nums"
-              />
+              // The subagent composer's readout, which opens no panel.
+              <span role="img" aria-label={usageText} className="tabular-nums" />
             }
           >
             <ContextRing className="size-4" />
-            {word}
             <span>{unknown ? "–" : `${Math.round(pct * 100)}%`}</span>
           </TooltipTrigger>
           <TooltipContent>{usageText}</TooltipContent>
@@ -276,14 +268,7 @@ export function ContextGauge({
         <Tooltip>
           <TooltipTrigger
             render={
-              <ContextTrigger
-                openOnHover={false}
-                aria-label={usageText}
-                label={word}
-                // The smallest row (a small phone at a large text size) keeps the ring, so the
-                // folder beside it can still be read.
-                className="@max-[16rem]/tray:**:data-[slot=context-percent]:hidden"
-              />
+              <ContextTrigger openOnHover={false} aria-label={usageText} />
             }
           >
             {null}

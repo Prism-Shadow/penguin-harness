@@ -227,13 +227,7 @@ function FloatingLauncher({
       data-crowded={crowded ? "" : undefined}
       className="contents"
     >
-      {/* Its area ends above the open composer, which stands over the chat body's foot; it is the
-          same folded, so the ball never moves with the composer. */}
-      <FloatingBall
-        value={ball}
-        onValueChange={onBallChange}
-        className="bottom-(--prompt-input-rise)"
-      >
+      <FloatingBall value={ball} onValueChange={onBallChange}>
         <DropdownMenu
           open={open}
           onOpenChange={(next, details) => {
