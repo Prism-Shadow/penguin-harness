@@ -1,6 +1,6 @@
 /** Text sizes and faces: the person sets them once, for every page. */
 import type { Declaration, Source } from "../read/source.js";
-import type { Hit, Rule, Surface } from "../types.js";
+import type { Hit, Rule, ScanContext, Surface } from "../types.js";
 import { lengthsIn, rem, type Length } from "./values.js";
 
 const APP: readonly Surface[] = ["product", "app-tsx", "app-plain"];
@@ -13,9 +13,25 @@ interface Size {
 const SIZE_VARIABLE =
   /^--.*(font-?size|text-?size|text-(xs|sm|base|md|lg|xl))$|^--(fs|font-size|text)(-|$)/;
 
+/** The variables a `font-size` in any of the files reads, whatever they are called. */
+const sizeVariables = new WeakMap<ScanContext, Set<string>>();
+function isSizeVariable(name: string, context: ScanContext): boolean {
+  if (!name.startsWith("--")) return false;
+  let read = sizeVariables.get(context);
+  if (read === undefined) {
+    read = new Set();
+    for (const source of context.sources)
+      for (const d of source.declarations)
+        if (d.property === "font-size")
+          for (const m of d.value.matchAll(/var\(\s*(--[\w-]+)/g)) read.add(m[1]!);
+    sizeVariables.set(context, read);
+  }
+  return read.has(name) || SIZE_VARIABLE.test(name);
+}
+
 /** The font sizes a declaration sets; a line height in a `font` shorthand is not one. */
-function sizes(d: Declaration): Size[] {
-  if (d.property === "font-size" || SIZE_VARIABLE.test(d.property))
+function sizes(d: Declaration, context: ScanContext): Size[] {
+  if (d.property === "font-size" || isSizeVariable(d.property, context))
     return lengthsIn(d.value).map((length) => ({ declaration: d, length }));
   if (d.property !== "font") return [];
   const shorthand = d.value.replace(/(?:"[^"]*"|'[^']*')/g, (s) => " ".repeat(s.length));
@@ -26,10 +42,10 @@ function sizes(d: Declaration): Size[] {
 /** A size that moves with the text already: it names a font-relative unit or a variable. */
 const follows = (value: string) => /\d(rem|em|%|lh|ch)\b|var\(/.test(value);
 
-function* pixelSizes(source: Source): Iterable<Hit> {
+function* pixelSizes(source: Source, context: ScanContext): Iterable<Hit> {
   for (const d of source.declarations) {
     if (d.rule?.atRules.some((rule) => /^@(media print|font-face)\b/.test(rule))) continue;
-    for (const { length } of sizes(d)) {
+    for (const { length } of sizes(d, context)) {
       if (length.unit !== "px" || length.number <= 2) continue;
       if (d.property !== "font" && follows(d.value)) continue;
       const write = rem(length.number);
@@ -71,8 +87,9 @@ export const pixelText: Rule = {
     path: "ui/style.css",
     text: ".hint {\n  font-size: 0.8125rem;\n  padding: 13px;\n}\n",
   },
-  *find(source, { surface }) {
-    yield* pixelSizes(source);
+  *find(source, context) {
+    const { surface } = context;
+    yield* pixelSizes(source, context);
     for (const { classes } of source.classes)
       for (const c of classes) {
         const size = /^text-\[(?:length:)?([\d.]+)(px|rem|em)\]$/.exec(c.utility);
@@ -127,12 +144,12 @@ export const smallText: Rule = {
     path: "index.html",
     text: '<p style="font-size: 0.75rem">Updated today</p>\n',
   },
-  *find(source) {
+  *find(source, context) {
     for (const d of source.declarations) {
       if (d.rule?.atRules.some((rule) => /^@media print\b/.test(rule))) continue;
       if (d.property !== "font" && /var\(/.test(d.value)) continue;
       // In a clamp() or min() the smallest size is the one that can be reached.
-      const small = sizes(d).find(
+      const small = sizes(d, context).find(
         ({ length }) => length.px !== null && length.px > 2 && length.px < 12,
       );
       if (small === undefined || /^\s*max\(/.test(d.value)) continue;

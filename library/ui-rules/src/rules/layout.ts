@@ -103,13 +103,21 @@ const step = (utility: string): number | null => {
   return m[3] === undefined ? Number(m[1]) * (m[2] === "px" ? 1 : 16) : Number(m[3]) * 4;
 };
 
-/** The least width of a grid's columns, when each has one. */
-function columns(value: string): number | null {
-  if (/repeat\(|auto-(fit|fill)/.test(value)) return null;
-  const least = [
-    ...value.matchAll(/minmax\(\s*([\d.]+)(px|rem)|(?<![\w(,.]\s*)([\d.]+)(px|rem)/g),
-  ].map((m) => Number(m[1] ?? m[3]) * ((m[2] ?? m[4]) === "px" ? 1 : 16));
-  return least.length === 0 ? null : least.reduce((a, b) => a + b, 0);
+/** The least width of a grid's columns: a flexible one counts as nothing, a repeated one as often as it is. */
+function columns(value: string): number {
+  let sum = 0;
+  const single = value.replace(
+    /repeat\(\s*([\w-]+)\s*,((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g,
+    (_, times: string, list: string) => {
+      sum += columns(list) * (/^\d+$/.test(times) ? Number(times) : 1);
+      return " ";
+    },
+  );
+  for (const m of single.matchAll(
+    /minmax\(\s*([\d.]+)(px|rem)|(?<![\w.]|[(,]\s*)([\d.]+)(px|rem)/g,
+  ))
+    sum += Number(m[1] ?? m[3]) * ((m[2] ?? m[4]) === "px" ? 1 : 16);
+  return sum;
 }
 
 /** Whether a rule for the same thing lifts the width in a narrow page, or caps it in any. */
@@ -201,9 +209,13 @@ export const fixedWidth: Rule = {
           classes.some((x) => /^max-w-/.test(x.utility) && !/^max-w-none$/.test(x.utility))
         )
           continue;
-        if (least && scrolls(source, element)) continue;
+        if (
+          least &&
+          (scrolls(source, element) || (handed !== undefined && SCROLLER.test(handed.tag)))
+        )
+          continue;
         // A constant's class string may meet its cap where it is used, and a component may bring one.
-        if (handed !== true && (element === null || (!/^[a-z]/.test(element.tag) && !least)))
+        if (handed === undefined && (element === null || (!/^[a-z]/.test(element.tag) && !least)))
           continue;
         yield { at: c.at, found: c.token, write: least ? undefined : `w-full max-${c.utility}` };
       }
@@ -220,10 +232,13 @@ function inline(source: Source, d: Declaration): boolean {
   );
 }
 
+/** Components that bring their own sideways scroller. */
+const SCROLLER = /^(Table|ScrollArea|PageFrameBleed)/;
+
 function scrolls(source: Source, element: Declaration["element"]): boolean {
   for (let up = element?.parent ?? null; up !== null; up = up.parent) {
     const list = attribute(up, "class");
-    if (/^(Table|ScrollArea|PageFrameBleed)/.test(up.tag)) return true;
+    if (SCROLLER.test(up.tag)) return true;
     if (
       list !== undefined &&
       /overflow(-x)?-(auto|scroll)|scroll/.test(source.text.slice(list.range.at, list.range.end))
@@ -342,10 +357,11 @@ export const pageBackground: Rule = {
         (d) => /^(min-)?(height|block-size)$/.test(d.property) && /^100[ds]?vh$/.test(d.value),
       );
       const over = own.some((d) => d.property === "position" && /fixed|absolute/.test(d.value));
-      if (paint !== undefined && tall && !over)
+      const root = surface !== "product" && /^(html|body)$/.test(paint?.element?.tag ?? "");
+      if (paint !== undefined && ((tall && !over) || root))
         yield {
           at: paint.at,
-          found: `${paint.property}: ${paint.value.slice(0, 40)} on a full-height box`,
+          found: `${paint.property}: ${paint.value.slice(0, 40)} on ${root ? "the page" : "a full-height box"}`,
         };
     }
     for (const { classes, element } of source.classes) {

@@ -130,6 +130,7 @@ export function readCss(input: string, base = 0): Stylesheet {
       } else if (parens === 0 && c === "}") {
         declare(i);
         i++;
+        start = css.length;
         break;
       }
       i++;

@@ -124,7 +124,7 @@ function hue(color: Color): number | null {
   return (raw * 60 + 360) % 360;
 }
 
-function partOf(property: string, color: Color, selector: string): Part {
+function partOf(property: string, color: Color, selector: string, surface: Surface): Part {
   if (/shadow|filter/.test(property)) return "shadow";
   if (/::backdrop/.test(selector)) return "scrim";
   const h = hue(color);
@@ -147,7 +147,8 @@ function partOf(property: string, color: Color, selector: string): Part {
     return "accent";
   }
   if (/^(border|outline|column-rule|stroke)/.test(property)) return "line";
-  if (/^background/.test(property)) return "fill";
+  if (/^background/.test(property))
+    return surface === "product" && /^(#fff(fff)?|white)$/i.test(color.text) ? "page" : "fill";
   return "text";
 }
 
@@ -197,7 +198,13 @@ function semantic(
     return family === "bg" ? "bg-primary" : line ? "border-ring" : `${family}-primary`;
   if (line)
     return family === "ring" || family === "outline" ? `${family}-ring` : `${family}-border`;
-  if (family === "bg") return name === "white" || shade === 950 ? "bg-background" : "bg-muted";
+  if (family === "bg") {
+    if (name === "white" || shade === 950) return "bg-background";
+    // Between the two ends a grey is a mark, such as a dot, not a surface.
+    return shade >= 300 && shade <= 600 && c.variants.every((v) => v === "dark")
+      ? "bg-muted-foreground"
+      : "bg-muted";
+  }
   const strong = c.variants.includes("dark")
     ? shade <= 300 || name === "white"
     : shade >= 700 || name === "black";
@@ -246,7 +253,7 @@ function* inClasses(source: Source, { surface }: ScanContext): Iterable<Hit> {
             outline: "outline",
             shadow: "box-shadow",
           }[family] ?? "color";
-        const part = partOf(property, color, "");
+        const part = partOf(property, color, "", surface);
         yield {
           at: c.at,
           found: c.token,
@@ -312,7 +319,7 @@ export const fixedColor: Rule = {
       yield {
         at: d.valueAt + literal.at,
         found: `${d.property}: ${literal.text}`,
-        write: NAMES[surface][partOf(d.property, literal, d.rule?.selector ?? "")],
+        write: NAMES[surface][partOf(d.property, literal, d.rule?.selector ?? "", surface)],
       };
     }
   },

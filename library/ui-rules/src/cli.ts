@@ -61,6 +61,7 @@ export function main(args: readonly string[], print: (line: string) => void = co
     for (const line of formatFindings(result, flags.has("fix") ? {} : { fix: command }))
       print(line);
     for (const e of result.excused) print(`Allowed: ${e.path}:${e.line} ${e.rule}: ${e.reason}`);
+    for (const e of result.unused) print(`Not needed: ${e.path}:${e.line} ui-allow ${e.rule}`);
     const problems = result.findings.filter((f) => f.level === "problem").length;
     print(
       `${result.files.length} file${result.files.length === 1 ? "" : "s"} read, ${problems} problem${problems === 1 ? "" : "s"}.`,

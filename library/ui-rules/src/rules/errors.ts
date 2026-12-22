@@ -29,7 +29,7 @@ function sourcePattern(bound: readonly Bound[], at: number, bare: boolean): RegE
   const here = bound.filter((b) => at >= b.at && at <= b.end).map((b) => b.name);
   const any = `(?:${[CAUGHT, ...here].join("|")})`;
   return new RegExp(
-    `(?<![\\w$.])(?:\\(\\s*)?${any}(?:\\s+as\\s+[\\w.]+\\s*\\))?\\??\\.(?:message|stack)\\b|\\bString\\(\\s*${any}\\s*\\)|(?<![\\w$.])${any}\\.toString\\(\\)|\\$\\{\\s*${any}\\s*\\}|^\\s*${bare && here.length > 0 ? `(?:${here.join("|")})` : "(?!)"}\\s*$`,
+    `(?<![\\w$.])(?:\\(\\s*)?${any}(?:\\s+as\\s+[\\w.]+\\s*\\))?\\??\\.(?:message|stack)\\b|\\bString\\(\\s*${any}\\s*\\)|(?<![\\w$.])${any}\\.toString\\(\\)|\\$\\{\\s*${any}\\s*\\}|(?:^|\\+)\\s*${bare && here.length > 0 ? `(?:${here.join("|")})` : "(?!)"}\\s*(?=\\+|$)`,
   );
 }
 
@@ -68,7 +68,8 @@ function raw(
   // A sentence around it already says what failed; the detail may follow.
   const words = stringsIn(part, { at: part.base + from, end: part.base + end })
     .map((s) => s.text.replaceAll(HOLE, " "))
-    .join(" ");
+    .join(" ")
+    .replace(/<[^<>]*>/g, " ");
   if (
     (words.match(/\p{L}{2,}/gu) ?? []).length >= 2 ||
     /\bS\.[\w.]+|\bt\(/.test(code.slice(0, m.index))

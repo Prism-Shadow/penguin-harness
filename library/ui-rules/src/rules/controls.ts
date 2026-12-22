@@ -147,6 +147,18 @@ export const rawControl: Rule = {
       if (widget !== undefined)
         yield { at: role!.at, found: `role="${widget}"`, write: `<${WIDGETS[surface][widget]}>` };
     }
+    for (const part of source.code)
+      for (const m of part.code.matchAll(/\bReact\.createElement\(\s*(?=["'])/g)) {
+        const at = part.base + m.index + m[0].length;
+        const tag = stringsIn(part, { at, end: at + 3 })[0]?.text ?? "";
+        const component = Object.hasOwn(COMPONENTS[surface], tag) && COMPONENTS[surface][tag];
+        if (component)
+          yield {
+            at: part.base + m.index,
+            found: `createElement("${tag}")`,
+            write: `<${component}>`,
+          };
+      }
   },
 };
 
@@ -227,7 +239,10 @@ export const clickableBox: Rule = {
   },
   *find(source) {
     for (const element of source.elements) {
-      if (!/^[a-z][a-z0-9]*$/.test(element.tag) || INTERACTIVE.has(element.tag)) continue;
+      // A link without an address is a word: Tab passes it by.
+      const link = element.tag === "a" && attribute(element, "href") === undefined;
+      if (!/^[a-z][a-z0-9]*$/.test(element.tag) || (INTERACTIVE.has(element.tag) && !link))
+        continue;
       const click = attribute(element, "onclick");
       if (click === undefined || click.value === true || element.spread) continue;
       if (

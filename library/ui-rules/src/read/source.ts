@@ -35,8 +35,8 @@ export interface Declaration {
 export interface ClassGroup {
   readonly classes: readonly ClassToken[];
   readonly element: Element | null;
-  /** Passed to a component for one of its parts, as `menuClass="…"`. */
-  readonly handed?: boolean;
+  /** The component it is passed to for one of its parts, as `menuClass="…"`. */
+  readonly handed?: Element;
 }
 
 export interface CodePart extends Script {
@@ -141,10 +141,10 @@ export function stringsIn(part: CodePart, range: Range): readonly StringLiteral[
   return found;
 }
 
-/** A string that is a value here, not something compared with, indexed by or handed to a call. */
-function isOperand(part: CodePart, string: StringLiteral): boolean {
+/** A string that is a value in the expression at `from`, not something compared with, indexed by or handed to a call. */
+function isOperand(part: CodePart, string: StringLiteral, from = 0): boolean {
   const before = part.code.slice(
-    Math.max(0, string.at - part.base - 40),
+    Math.max(from, string.at - part.base - 40),
     string.at - part.base - 1,
   );
   const after = part.code.slice(string.end - part.base + 1, string.end - part.base + 12);
@@ -234,7 +234,7 @@ export function readSource(file: ScanFile): Source {
       at: range.at + part.base,
       end: range.end + part.base,
     })) {
-      if (!isOperand(part, string)) continue;
+      if (!isOperand(part, string, range.at)) continue;
       declarations.push({ ...own, value: string.text, valueAt: string.at, number: false });
     }
     if (name.startsWith("--")) return;
@@ -316,7 +316,7 @@ export function readSource(file: ScanFile): Source {
               classes.push({
                 classes: classesIn(string.text, string.at, HOLE, true),
                 element: null,
-                handed: true,
+                handed: element,
               });
           }
         } else if (a.name === "style" && a.code) {

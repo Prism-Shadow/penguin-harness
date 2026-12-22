@@ -16,8 +16,7 @@ export interface FormatOptions {
 }
 
 /** How a false alarm is set aside: the last line of every message. */
-const EXCEPTION =
-  "A false alarm? Say why on the line above: `/* ui-allow <rule>: <reason> */`";
+const EXCEPTION = "A false alarm? Say why on the line above: `/* ui-allow <rule>: <reason> */`";
 
 interface Detail {
   readonly files: number;

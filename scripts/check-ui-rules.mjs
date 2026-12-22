@@ -134,4 +134,11 @@ if (stale.length > 0) {
   console.log(`\nThe baseline is higher than what is found; bring it down with --update-baseline:`);
   for (const entry of stale) console.log(`  ${entry}`);
 }
-process.exitCode = failed > 0 || unlisted.length > 0 || stale.length > 0 ? 1 : 0;
+const unused = results.flatMap((r) => r.unused);
+if (unused.length > 0) {
+  console.log(
+    `\nExceptions that set nothing aside; take the comment out, or correct the rule's name:`,
+  );
+  for (const e of unused) console.log(`  ${e.path}:${e.line} ${e.rule}`);
+}
+process.exitCode = failed + unlisted.length + stale.length + unused.length > 0 ? 1 : 0;

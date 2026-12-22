@@ -111,8 +111,10 @@ export function scan(files: readonly ScanFile[], options: ScanOptions): ScanResu
 
   const findings: Finding[] = [];
   const excused: { -readonly [K in keyof Excused]: Excused[K] }[] = [];
+  const unused: Omit<Excused, "count">[] = [];
   for (const source of sources) {
     const allowed = allowances(source);
+    const met = new Set<string>();
     for (const rule of rules) {
       const places = new Set<string>();
       for (const hit of rule.find(source, context)) {
@@ -123,6 +125,7 @@ export function scan(files: readonly ScanFile[], options: ScanOptions): ScanResu
         const allowance = allowed.find(
           (a) => a.rules.includes(rule.id) && line >= a.from && line <= a.to,
         );
+        if (allowance !== undefined) met.add(`${allowance.line} ${rule.id}`);
         if (allowance !== undefined && isReason(allowance.reason)) {
           const same = excused.find(
             (e) => e.path === source.path && e.rule === rule.id && e.line === allowance.line,
@@ -151,13 +154,17 @@ export function scan(files: readonly ScanFile[], options: ScanOptions): ScanResu
         });
       }
     }
+    for (const { rules: named, reason, line } of allowed)
+      for (const id of named)
+        if ((options.rules?.includes(id) ?? true) && !met.has(`${line} ${id}`))
+          unused.push({ rule: id, path: source.path, line, reason });
   }
   const weight = (id: string) => ruleOf(id)!.weight;
   findings.sort(
     (a, b) => weight(b.rule) - weight(a.rule) || compare(a.path, b.path) || a.at - b.at,
   );
   excused.sort((a, b) => compare(a.path, b.path) || a.line - b.line);
-  return { surface, files: sources.map((s) => s.path), findings, excused };
+  return { surface, files: sources.map((s) => s.path), findings, excused, unused };
 }
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
