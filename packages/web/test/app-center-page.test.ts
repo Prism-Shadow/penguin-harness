@@ -683,6 +683,8 @@ it("returns a windowed app to its folder and closes the folder back to its trigg
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
 
   await rightClick(tileButton(key("notes")));
+  // Escape closes the menu from inside it, and it takes the focus a frame after it opens.
+  await until(() => menu()?.contains(document.activeElement) === true);
   await pressEscape();
   expect(menu()).toBeNull();
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
