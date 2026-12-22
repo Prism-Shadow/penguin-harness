@@ -32,7 +32,7 @@ export interface PaletteView {
 
 export const ROW_REM = 2.25;
 export const HEADING_REM = 2;
-export const LIST_PAD_REM = 0.5;
+export const LIST_PAD_REM = 0.25;
 /** Rows drawn beyond each edge of the list, so a scroll lands on drawn ones. */
 const BEYOND = 2;
 

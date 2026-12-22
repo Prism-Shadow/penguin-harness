@@ -6,7 +6,8 @@
  * - only the entries on screen are drawn, placed by the view's known heights (palette-view.ts);
  * - an entry keeps its element as the results change, so typing and a tab switch write new words
  *   into the rows that stand there;
- * - a new view arrives a few rows a frame, from the top, the old rows standing until their turn;
+ * - a new view arrives a few rows a frame, from the top, the old rows standing until their turn.
+ *   The frame that worked out the view writes none of them;
  * - the highlight is `aria-selected`, moved from one row to another. No render follows it, and
  *   nothing is measured, so an arrow key costs the two rows it touches. It is that attribute alone
  *   because the kit has rules for what stands inside a `data-selected` element: changing that one
@@ -25,7 +26,7 @@ import {
   type Ref,
 } from "react";
 import { flushSync } from "react-dom";
-import { onNextFrame } from "../../lib/palette/frames";
+import { afterPaint } from "../../lib/palette/frames";
 import { clipToMatch, litParts, type MatchRange } from "../../lib/palette/palette-match";
 import {
   HEADING_REM,
@@ -40,14 +41,14 @@ import {
 } from "../../lib/palette/palette-view";
 import type { PaletteItem } from "../../lib/palette/palette-types";
 
-/** Entries written in one frame. */
-const PER_FRAME = 5;
+/** What one frame writes, in rows whose mark stays; a row with a new drawing is two of them. */
+const PER_FRAME = 4;
 /** The list's height before it is measured, in rem: what its box is given on a tall window. */
 const FULL_ROOM_REM = 26;
 
 export interface PaletteListHandle {
   move: (move: PaletteMove) => void;
-  /** The lit row, as it is drawn. */
+  /** The lit row. */
   lit: () => PaletteItem | null;
 }
 
@@ -56,13 +57,19 @@ interface Placed {
   entry: PaletteEntry;
   top: number;
   text: string;
+  /** Where a row stands among its view's rows, from 1, and how many those are. */
+  place: number;
+  of: number;
 }
 
 interface Drawn {
   view: PaletteView;
+  place: string;
   from: number;
   to: number;
-  /** Entries before this one are the view's; the rest are still the last view's. */
+  /** The entry the first element was made for: a jump writes over the elements that stand. */
+  base: number;
+  /** Entries before this one are the view's; the rest are still the last view's. -1: not begun. */
   fresh: number;
   /** What the last view left on screen, until its places are written over. */
   before: ReadonlyMap<number, Placed> | null;
@@ -76,7 +83,8 @@ function placedAt({ view, from, to, fresh, before }: Drawn): Map<number, Placed>
     const entry = view.entries[i]!;
     if (i < fresh || before === null) {
       if (i >= fresh) break;
-      out.set(i, { entry, top: view.tops[i]!, text: view.text });
+      const { rows, text, tops } = view;
+      out.set(i, { entry, top: tops[i]!, text, place: rows.indexOf(i) + 1, of: rows.length });
       floor = view.tops[i]! + heightOf(entry);
       continue;
     }
@@ -87,11 +95,40 @@ function placedAt({ view, from, to, fresh, before }: Drawn): Map<number, Placed>
   return out;
 }
 
+/** The same entries `by` places on and `up` higher: what was on screen, for a list at its top. */
+function shifted(placed: ReadonlyMap<number, Placed>, by: number, up: number) {
+  if (by === 0 && up === 0) return placed;
+  return new Map([...placed].map(([i, p]) => [i + by, { ...p, top: p.top - up }]));
+}
+
+/** What entry `i` costs to write over what stands at its place; one that says the same is free. */
+function costOf(view: PaletteView, i: number, old: Placed | undefined): number {
+  const entry = view.entries[i]!;
+  if (entry.kind !== "row" || old?.entry.kind !== "row") return entry.kind === "row" ? 2 : 1;
+  const same = old.entry.item.id === entry.item.id;
+  if (same && old.text === view.text && old.top === view.tops[i]) return 0;
+  return same || old.entry.item.icon === entry.item.icon ? 1 : 2;
+}
+
+/** How far one more frame gets with the view. */
+function further({ view, from, to, fresh, before }: Drawn): number {
+  // The list's first frame is left to the panel's foot, which comes in then.
+  if (fresh === -1) return from;
+  let i = Math.max(fresh, from);
+  for (let left = PER_FRAME; i < to; i++) {
+    left -= costOf(view, i, before?.get(i));
+    if (left < 0) break;
+  }
+  return i;
+}
+
 export function PaletteRows({
   ref,
   id,
   label,
   view,
+  place,
+  waits,
   wide,
   describe,
   onLit,
@@ -104,6 +141,10 @@ export function PaletteRows({
   id: string;
   label: string;
   view: PaletteView;
+  /** Where the search looks. A row of another place is gone at once; it never waits its turn. */
+  place: string;
+  /** More of the view comes in the next frame: rows drawn now would only move. */
+  waits: boolean;
   /** Whether a row has room for a long detail. */
   wide: boolean;
   /** The element that names a row's section, for a screen reader. */
@@ -126,16 +167,23 @@ export function PaletteRows({
 
   const [drawn, setDrawn] = useState<Drawn>(() => ({
     view,
+    place,
     ...windowOf(view, 0, FULL_ROOM_REM),
-    fresh: PER_FRAME,
+    base: 0,
+    fresh: -1,
     before: null,
   }));
   let now = drawn;
   if (drawn.view !== view) {
-    // Another tab or text starts at the top; an answer that arrives later leaves the reader there.
+    // Another tab or text starts at the top, with what was on screen there until its turn; an
+    // answer that arrives later leaves the reader where they are.
     const top = drawn.view.key === view.key ? room.current.top : 0;
     const span = windowOf(view, top, room.current.height);
-    now = { view, ...span, fresh: span.from + PER_FRAME, before: placedAt(drawn) };
+    const by = drawn.view.key === view.key ? 0 : span.from - drawn.from;
+    const before =
+      drawn.place === place ? shifted(placedAt(drawn), by, room.current.top - top) : null;
+    const fresh = drawn.fresh === -1 ? -1 : span.from;
+    now = { view, place, ...span, base: drawn.base + by, fresh, before };
     setDrawn(now);
   }
   const placed = placedAt(now);
@@ -173,22 +221,22 @@ export function PaletteRows({
         room.current.top = 0;
       }
       const lit = shown.current?.item.id;
-      const same = moved.current
-        ? view.entries.findIndex((e) => e.kind === "row" && e.item.id === lit)
-        : -1;
-      at.current = same !== -1 ? same : (view.rows[0] ?? -1);
+      const same = view.entries.findIndex((e) => e.kind === "row" && e.item.id === lit);
+      // A row that is gone (a search forgotten) leaves the highlight to the one after it.
+      const next = view.rows.find((i) => i >= at.current) ?? view.rows.at(-1);
+      at.current = (!moved.current ? view.rows[0] : same !== -1 ? same : next) ?? -1;
     }
     light();
   });
 
   // The rest of the view, a few entries a frame.
-  const unfinished = now.fresh < now.to;
+  const unfinished = !waits && now.fresh < now.to;
   useLayoutEffect(() => {
     if (!unfinished) return;
-    return onNextFrame(() =>
+    return afterPaint(() =>
       flushSync(() =>
         setDrawn((d) => {
-          const fresh = Math.max(d.fresh, d.from) + PER_FRAME;
+          const fresh = further(d);
           return { ...d, fresh, before: fresh >= d.to ? null : d.before };
         }),
       ),
@@ -204,21 +252,27 @@ export function PaletteRows({
       if (height === 0) return;
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       room.current = { ...room.current, rem, height: height / rem };
-      show(room.current.top);
+      setDrawn((d) => {
+        const { from, to } = windowOf(d.view, room.current.top, room.current.height);
+        return from === d.from && to === d.to ? d : { ...d, from, to };
+      });
     });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
 
-  /** Draws the entries that stand between the edges with the list scrolled to `top`. */
+  /**
+   * Draws the entries that stand between the edges with the list scrolled to `top`, whole: what is
+   * scrolled to never waits its turn. After a jump they stand in the elements of those that left.
+   */
   const show = (top: number) => {
     room.current.top = top;
     setDrawn((d) => {
       const { from, to } = windowOf(d.view, top, room.current.height);
       if (from === d.from && to === d.to) return d;
-      // Entries scrolled to are drawn whole at once: what is on screen never waits its turn.
-      const fresh = d.before === null ? to : Math.max(d.fresh, from + PER_FRAME);
-      return { ...d, from, to, fresh };
+      const apart = from >= d.to || to <= d.from;
+      const base = apart ? d.base + from - d.from : d.base;
+      return { ...d, from, to, base, fresh: to, before: null };
     });
   };
 
@@ -235,7 +289,11 @@ export function PaletteRows({
       light();
       if (scrolls && box.current !== null) box.current.scrollTop = top * room.current.rem;
     },
-    lit: () => shown.current?.item ?? null,
+    // Of the view, drawn or still waiting for its frame: a key means what is typed.
+    lit: () => {
+      const entry = view.entries[at.current];
+      return entry?.kind === "row" ? entry.item : null;
+    },
   }));
 
   /** The row under the pointer, when it is one. */
@@ -275,22 +333,22 @@ export function PaletteRows({
     >
       {listed ? (
         <div className="relative" style={{ height: `${view.height}rem` }}>
-          {[...placed].map(([i, { entry, top, text }]) =>
+          {[...placed].map(([i, { entry, top, text, place: at, of }]) =>
             entry.kind === "row" ? (
               <PaletteRow
-                key={i}
+                key={i - now.base}
                 at={i}
                 id={`${id}-${encodeURIComponent(entry.item.id)}`}
                 item={entry.item}
                 text={text}
                 top={top}
                 wide={wide}
-                place={now.view.rows.indexOf(i) + 1}
-                of={now.view.rows.length}
+                place={at}
+                of={of}
                 section={describe(entry.section)}
               />
             ) : (
-              <PaletteLine key={i} entry={entry} top={top} />
+              <PaletteLine key={i - now.base} entry={entry} top={top} />
             ),
           )}
           {/* Always the last child: the entries before it come and go without any of them becoming
@@ -330,6 +388,20 @@ const PaletteLine = memo(function PaletteLine({
       style={{ top: `${top}rem`, height: `${HEADING_REM}rem` }}
     >
       <span className="min-w-0 truncate">{entry.label}</span>
+      {/* For the pointer: a listbox holds options alone, and the keys have the filter tabs and each
+          recent search's own second action. Here without an action too, so the name before it never
+          becomes the last child, which would restyle it. */}
+      <button
+        type="button"
+        aria-hidden
+        tabIndex={-1}
+        hidden={entry.action === undefined}
+        title={entry.action?.name}
+        className="ms-auto shrink-0 font-normal whitespace-nowrap hover:text-foreground"
+        onClick={entry.action?.run}
+      >
+        {entry.action?.label}
+      </button>
     </div>
   );
 });
@@ -383,20 +455,22 @@ const PaletteRow = memo(function PaletteRow({
       <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
         {item.icon}
       </span>
-      <span className="min-w-0 shrink truncate">
-        <Lit text={item.title} ranges={lit.title} />
-      </span>
-      {/* Both stand there empty too: a row keeps its shape as it goes from one item to another. */}
-      <span
-        id={`${id}-detail`}
-        // The detail that found the row keeps its room beside a long title.
-        className={
-          inDetail
-            ? "min-w-1/2 flex-1 truncate text-xs text-muted-foreground"
-            : "min-w-0 flex-1 truncate text-xs text-muted-foreground"
-        }
-      >
-        <Lit text={detail.text} ranges={detail.ranges} />
+      {/* One line of a wrapping box: a detail with no room beside the name for a few letters falls
+          to the next line, out of sight, rather than leave a scrap. */}
+      <span className="flex h-5 min-w-0 flex-1 flex-wrap content-start items-center gap-x-3 gap-y-2 overflow-hidden">
+        {/* The detail that found the row keeps its room beside a long name. */}
+        <span
+          className={inDetail ? "max-w-9/20 truncate leading-5" : "max-w-full truncate leading-5"}
+        >
+          <Lit text={item.title} ranges={lit.title} />
+        </span>
+        {/* Both stand there empty too: a row keeps its shape as it goes from one item to another. */}
+        <span
+          id={`${id}-detail`}
+          className="min-w-0 grow basis-10 truncate text-xs text-muted-foreground"
+        >
+          <Lit text={detail.text} ranges={detail.ranges} />
+        </span>
       </span>
       <kbd className="shrink-0 font-sans text-xs text-muted-foreground empty:hidden">
         {item.shortcut}

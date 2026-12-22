@@ -12,6 +12,8 @@
  * - the panel draws once per keystroke: each source runs once for it;
  * - only the rows on screen are drawn, whatever the count, and End goes to the last of them all;
  * - a tab switch and a keystroke write into the rows that stand there: nothing is mounted again;
+ * - the count is what there is; a group with more leads to its tab, a tab with none to All;
+ * - recent searches stand under the first group, two of them, forgotten one by one or at once;
  * - a key that acts on the list acts on the list of what is typed, however fast it follows.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,9 +26,14 @@ import {
   paletteState,
   togglePalette,
 } from "../src/lib/palette/palette-store";
+import { readRecentQueries, rememberQuery } from "../src/lib/palette/recent-queries";
 import { onCommand } from "../src/lib/shortcuts/dispatcher";
 import { matchItems } from "../src/lib/palette/palette-match";
-import type { PaletteItem, PaletteSource } from "../src/lib/palette/palette-types";
+import type {
+  PaletteItem,
+  PaletteSource,
+  PaletteSourceResult,
+} from "../src/lib/palette/palette-types";
 import { setPlatformForTests } from "../src/lib/shortcuts/platform";
 import { S, setActiveStrings, zh } from "../src/lib/strings";
 
@@ -42,6 +49,8 @@ const items = (tab: string, titles: string[], secondary = false): PaletteItem[] 
   }));
 
 const runs = new Map<string, number>();
+/** What a source says about its finds beyond the items: a total, or that there are more. */
+const told = new Map<string, Partial<PaletteSourceResult>>();
 function source(id: PaletteSource["tab"], order: number, list: PaletteItem[]): PaletteSource {
   return {
     id,
@@ -50,7 +59,7 @@ function source(id: PaletteSource["tab"], order: number, list: PaletteItem[]): P
     heading: () => id,
     use: (q) => {
       runs.set(id, (runs.get(id) ?? 0) + 1);
-      return { items: matchItems(list, q.text) };
+      return { items: matchItems(list, q.text), ...told.get(id) };
     },
   };
 }
@@ -79,6 +88,16 @@ const pressedTab = () =>
 const highlighted = () =>
   document.querySelector("[role=option][aria-selected=true]")?.getAttribute("data-value");
 
+const rows = () =>
+  [...document.querySelectorAll("[role=option]")]
+    .sort((a, b) => Number(a.getAttribute("data-at")) - Number(b.getAttribute("data-at")))
+    .map((row) => row.getAttribute("data-value"));
+const option = (id: string) =>
+  document.querySelector<HTMLElement>(`[role=option][data-value="${id}"]`);
+const count = () => document.querySelector("[data-palette-count]")?.textContent;
+const metaTitle = () =>
+  document.querySelector("[data-palette-meta]")?.firstElementChild?.textContent;
+
 async function key(k: string, init: KeyboardEventInit = {}) {
   await act(async () => {
     field().dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, ...init }));
@@ -91,6 +110,7 @@ beforeEach(async () => {
   setPlatformForTests("mac");
   ran.length = 0;
   localStorage.clear();
+  told.clear();
   vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => setTimeout(() => fn(0), 0));
   vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
   await mount(
@@ -150,6 +170,10 @@ describe("the palette panel", () => {
       [">", "commands", "commands:Open settings"],
       ["@", "agents", "agents:Researcher"],
       ["#", "conversations", "conversations:Fix the dock"],
+      // What the same keys give with a Chinese input method on.
+      ["》", "commands", "commands:Open settings"],
+      ["＠", "agents", "agents:Researcher"],
+      ["＃", "conversations", "conversations:Fix the dock"],
     ] as const) {
       await act(async () => closePalette());
       await open();
@@ -188,7 +212,7 @@ describe("the palette panel", () => {
     const drawn = () => document.querySelectorAll("[role=option]").length;
     const first = drawn();
     expect(first).toBeLessThan(20);
-    expect(document.body.textContent).toContain(S.commandPalette.count(COMMANDS.length));
+    expect(document.body.textContent).toContain(S.commandPalette.count(COMMANDS.length, false));
     await key("End");
     expect(highlighted()).toBe(COMMANDS.at(-1)!.id);
     expect(drawn()).toBeLessThan(20);
@@ -228,6 +252,35 @@ describe("the palette panel", () => {
       field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     expect(ran).toEqual(["agents:Researcher"]);
+  });
+
+  it("waits with the list for the word an input method spells, not its letters", async () => {
+    await open();
+    const spell = (value: string, data: string) =>
+      act(async () => {
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        set.call(field(), value);
+        field().dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true, data }));
+      });
+    const end = () =>
+      act(async () => {
+        field().dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+      });
+    await spell("zh", "zh");
+    await settle();
+    expect(field().value).toBe("zh");
+    expect(highlighted()).toBe("conversations:Redesign the palette");
+    // The word itself is searched at once, before it is committed.
+    await spell("研", "研");
+    await settle();
+    expect(rows()).toEqual([]);
+    // Letters committed as they stand are a word too.
+    await spell("resea", "resea");
+    await settle();
+    expect(rows()).toEqual([]);
+    await end();
+    await settle();
+    expect(highlighted()).toBe("agents:Researcher");
   });
 
   it("leaves the keys of an input method to it", async () => {
@@ -283,27 +336,144 @@ describe("the palette panel", () => {
     expect(region.textContent).toBe(S.commandPalette.count(1));
   });
 
-  it("remembers a search a row was opened from, offers it again, and forgets it on Clear", async () => {
+  it("counts what there is, not what is listed, and goes to the rest from its heading", async () => {
+    await open({ query: "zeta" });
+    // Five rows are listed of the 38 there are.
+    expect(rows()).toHaveLength(5);
+    expect(count()).toBe(S.commandPalette.count(38, false));
+    const all = [...document.querySelectorAll("[data-palette-heading] button:not([hidden])")];
+    expect(all.map((b) => b.textContent)).toEqual([S.commandPalette.showAll("38")]);
+    await act(async () => (all[0] as HTMLElement).click());
+    await settle();
+    expect(pressedTab()).toEqual([S.commandPalette.tabs.commands]);
+    expect(field().value).toBe("zeta");
+    expect(count()).toBe(S.commandPalette.count(38, false));
+  });
+
+  it("says the count is at least so many while a source cannot tell how many there are", async () => {
+    told.set("commands", { more: true });
+    await open({ query: "zeta" });
+    expect(count()).toBe(S.commandPalette.count(38, true));
+    told.set("commands", { pending: true });
+    await type(field(), "zeta ");
+    await key("Tab", { shiftKey: true });
+    expect(count()).toBe(S.commandPalette.count(38, true));
+  });
+
+  it("says so when a tab lists only the first of its finds", async () => {
+    told.set("commands", { total: 235 });
+    await open({ scope: "commands" });
+    expect(count()).toBe(S.commandPalette.count(235, false));
+    await key("End");
+    expect(document.querySelector("[role=listbox]")!.textContent).toContain(
+      S.commandPalette.latestListed(COMMANDS.length),
+    );
+  });
+
+  it("offers the two latest searches under the first group, and the last conversation on Enter", async () => {
+    for (const q of ["one", "two", "three"]) rememberQuery("u", q);
+    await open();
+    expect(rows().slice(0, 5)).toEqual([
+      "conversations:Redesign the palette",
+      "conversations:Fix the dock",
+      "recent-query:three",
+      "recent-query:two",
+      "agents:Code Reviewer",
+    ]);
+    await key("Enter");
+    expect(ran).toEqual(["conversations:Redesign the palette"]);
+  });
+
+  it("runs a recent search again on a press, forgets one on ⌘Enter and all from the heading", async () => {
     await open();
     await type(field(), "dock");
     await settle();
     await key("Enter");
     expect(ran).toEqual(["conversations:Fix the dock"]);
+    for (const q of ["one", "two", "three"]) rememberQuery("u", q);
     await open();
-    const recentRow = () => document.querySelector('[role=option][data-value="recent-query:dock"]');
-    expect(recentRow()).not.toBeNull();
-    await act(async () => (recentRow() as HTMLElement).click());
+    await act(async () => option("recent-query:three")!.click());
     await settle();
-    expect(field().value).toBe("dock");
-    await act(async () => closePalette());
+    expect(field().value).toBe("three");
+    expect(document.activeElement).toBe(field());
+    await type(field(), "");
+    await settle();
+    await key("ArrowDown");
+    await key("ArrowDown");
+    expect(highlighted()).toBe("recent-query:three");
+    await key("Enter", { metaKey: true });
+    // The next one takes its place, under the highlight.
+    expect(readRecentQueries("u")).toEqual(["two", "one", "dock"]);
+    expect(highlighted()).toBe("recent-query:two");
+    const clear = [...document.querySelectorAll<HTMLElement>("[data-palette-heading] button:not([hidden])")];
+    expect(clear.map((b) => b.textContent)).toEqual([S.commandPalette.clear]);
+    await act(async () => clear[0]!.click());
+    await settle();
+    expect(readRecentQueries("u")).toEqual([]);
+    expect(rows().some((id) => id!.startsWith("recent-query:"))).toBe(false);
+    expect(paletteState().open).toBe(true);
+  });
+
+  it("names what it lists: suggestions, recent ones, a tab's own, or results", async () => {
     await open();
-    await act(async () =>
-      (
-        document.querySelector('[role=option][data-value="recent-query:clear"]') as HTMLElement
-      ).click(),
-    );
+    const { listed } = S.commandPalette;
+    expect(metaTitle()).toBe(listed.all);
+    await key("Tab");
+    expect(metaTitle()).toBe(listed.conversations);
+    await key("Tab");
+    expect(metaTitle()).toBe(listed.agents);
+    await key("Tab");
+    expect(metaTitle()).toBe(listed.commands);
+    await type(field(), "zeta");
     await settle();
-    expect(recentRow()).toBeNull();
+    expect(metaTitle()).toBe(S.commandPalette.results);
+  });
+
+  it("leads from a tab with no finds to All, by its button and by Enter", async () => {
+    await open({ scope: "agents", query: "dock" });
+    const lead = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-palette-list] button")].find(
+        (b) => b.textContent === S.commandPalette.searchAll,
+      );
+    expect(document.querySelectorAll("[role=option]")).toHaveLength(0);
+    expect(lead()).toBeDefined();
+    await act(async () => lead()!.click());
+    await settle();
+    expect(pressedTab()).toEqual([S.commandPalette.tabs.all]);
+    expect(highlighted()).toBe("conversations:Fix the dock");
+    expect(document.activeElement).toBe(field());
+    await key("Tab");
+    await key("Tab");
+    expect(document.querySelectorAll("[role=option]")).toHaveLength(0);
+    await key("Enter");
+    expect(pressedTab()).toEqual([S.commandPalette.tabs.all]);
+    // Nothing anywhere: nothing left to offer.
+    await type(field(), "qqqq");
+    await settle();
+    expect(lead()).toBeUndefined();
+  });
+
+  it("drops the row keys with no rows, and the tab key while a second action is offered", async () => {
+    await open();
+    const shown = (words: string) =>
+      [...document.querySelectorAll<HTMLElement>("[role=dialog] span")].some(
+        (e) => e.textContent === words && e.closest("[hidden]") === null,
+      );
+    expect(shown(S.commandPalette.keySelect)).toBe(true);
+    expect(shown(S.commandPalette.keyOpen)).toBe(true);
+    expect(shown(S.commandPalette.keyTabs)).toBe(true);
+    await key("End");
+    await key("Home");
+    await key("ArrowDown");
+    await key("ArrowDown");
+    expect(highlighted()).toBe("agents:Code Reviewer");
+    expect(shown("page")).toBe(true);
+    expect(shown(S.commandPalette.keyTabs)).toBe(false);
+    await type(field(), "qqqq");
+    await settle();
+    expect(shown(S.commandPalette.keySelect)).toBe(false);
+    expect(shown(S.commandPalette.keyOpen)).toBe(false);
+    expect(shown(S.commandPalette.keyTabs)).toBe(true);
   });
 
   it("asked to open while open, keeps its tab and text and takes the caret back", async () => {

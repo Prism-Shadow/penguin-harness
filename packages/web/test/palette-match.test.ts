@@ -28,7 +28,7 @@ import {
 } from "../src/lib/palette/palette-store";
 import {
   RECENT_QUERIES_MAX,
-  clearRecentQueries,
+  forgetQuery,
   readRecentQueries,
   rememberQuery,
 } from "../src/lib/palette/recent-queries";
@@ -152,6 +152,9 @@ describe("what a row lights", () => {
       text: "General / harbour",
       ranges: [[10, 17]],
     });
+    // What is left does not open with the separator before the match.
+    const place = "A General Agent of many words / harbour";
+    expect(clipToMatch(place, matchRanges(place, "harbour"), 18).text).toBe("…harbour");
     // A CJK character is two wide.
     const zh = "负责整理每周的发布说明并且核对所有的港口地图";
     const zhCut = clipToMatch(zh, matchRanges(zh, "港口"), 20);
@@ -209,12 +212,12 @@ describe("recent searches", () => {
   } as Storage;
 
   it("keeps the newest first, once each, five at most, per account, and never a blank one", () => {
-    clearRecentQueries("u1");
+    forgetQuery("u1");
     for (const q of ["a", "b", "a", "  ", "c", "d", "e", "f"]) rememberQuery("u1", q);
     expect(readRecentQueries("u1")).toEqual(["f", "e", "d", "c", "a"]);
     expect(readRecentQueries("u1")).toHaveLength(RECENT_QUERIES_MAX);
     expect(readRecentQueries("u2")).toEqual([]);
-    clearRecentQueries("u1");
+    forgetQuery("u1");
     expect(readRecentQueries("u1")).toEqual([]);
   });
 });

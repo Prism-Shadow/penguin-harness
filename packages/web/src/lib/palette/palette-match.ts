@@ -204,8 +204,9 @@ export function clipToMatch(
     const wordStart = text.slice(start, first[0]).search(/\s\S/);
     if (wordStart !== -1) start += wordStart + 1;
   }
-  // Nor inside a surrogate pair.
+  // Nor inside a surrogate pair, nor at a separator: "…/ harbour" says no more than "…harbour".
   if (/[\uDC00-\uDFFF]/.test(text[start] ?? "")) start++;
+  start += /^[\s/\\]*/.exec(text.slice(start, first[0]))![0].length;
   return {
     text: `…${text.slice(start)}`,
     ranges: ranges.map(([a, b]): MatchRange => [a - start + 1, b - start + 1]),
