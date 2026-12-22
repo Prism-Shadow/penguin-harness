@@ -7,10 +7,12 @@ export interface ClassToken {
   /** Without variants and `!`: `z-10`. */
   readonly utility: string;
   readonly at: number;
+  /** Where the string it is written in starts: classes of one string are worn together. */
+  readonly list: number;
 }
 
 /** Splits `md:[&>svg]:size-4!` on its top-level colons. */
-export function parseClass(token: string, at: number): ClassToken {
+export function parseClass(token: string, at: number, list = at): ClassToken {
   const parts: string[] = [];
   let depth = 0;
   let from = 0;
@@ -23,7 +25,7 @@ export function parseClass(token: string, at: number): ClassToken {
       from = i + 1;
     }
   }
-  return { token, variants: parts, utility: token.slice(from).replace(/^!|!$/g, ""), at };
+  return { token, variants: parts, utility: token.slice(from).replace(/^!|!$/g, ""), at, list };
 }
 
 const SINGLE = new Set(
@@ -57,5 +59,5 @@ function shaped(word: string): boolean {
 export function classesIn(text: string, at: number, hole: string, known: boolean): ClassToken[] {
   const words = [...text.matchAll(/\S+/g)].filter((m) => !m[0].includes(hole));
   if (!known && !words.every((m) => shaped(m[0]))) return [];
-  return words.map((m) => parseClass(m[0], at + m.index));
+  return words.map((m) => parseClass(m[0], at + m.index, at));
 }

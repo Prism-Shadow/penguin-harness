@@ -29,6 +29,8 @@ export interface Declaration {
   readonly element: Element | null;
   /** A bare number in code (`fontSize: 13`), given here as `13px`. */
   readonly number: boolean;
+  /** Names what is written together: one rule, one `style`, one object, one target's styles. */
+  readonly block: string;
 }
 
 /** Classes that land on one element together. */
@@ -100,6 +102,17 @@ export function closing(code: string, open: number): number {
     else if ((c === ")" || c === "]" || c === "}") && --depth === 0) return i;
   }
   return code.length;
+}
+
+/** The index of the bracket that `at` lies in, or 0 at the top of the file; looks back 4,000 characters. */
+export function opening(code: string, at: number): number {
+  let depth = 0;
+  for (let i = at - 1; i >= Math.max(0, at - 4000); i--) {
+    const c = code[i]!;
+    if (c === ")" || c === "]" || c === "}") depth++;
+    else if ((c === "(" || c === "[" || c === "{") && depth-- === 0) return i;
+  }
+  return 0;
 }
 
 /** The end of the expression that starts at `from`: the `;`, `,` or closing bracket after it. */
@@ -193,8 +206,12 @@ export function readSource(file: ScanFile): Source {
   const code: CodePart[] = [];
   const comments: Comment[] = [];
 
-  const fromCss = (d: CssDeclaration, rule: CssRule | null, element: Element | null) =>
-    declarations.push({ ...d, rule, element, number: false });
+  const fromCss = (
+    d: CssDeclaration,
+    rule: CssRule | null,
+    element: Element | null,
+    block = rule === null ? `style ${element?.at}` : `rule ${rule.at}`,
+  ) => declarations.push({ ...d, rule, element, number: false, block });
 
   const css = (sheet: string, base: number) => {
     const read = readCss(sheet, base);
@@ -230,6 +247,7 @@ export function readSource(file: ScanFile): Source {
                 rule: null,
                 element,
                 number: false,
+                block: `style ${element.at}`,
               });
         }
       const list = attribute(element, "class");
@@ -246,9 +264,10 @@ export function readSource(file: ScanFile): Source {
     at: number,
     range: Range,
     element: Element | null,
+    block: string,
   ) => {
     const name = kebab(property);
-    const own = { property: name, at, rule: null, element };
+    const own = { property: name, at, rule: null, element, block };
     for (const string of stringsIn(part, {
       at: range.at + part.base,
       end: range.end + part.base,
@@ -276,6 +295,7 @@ export function readSource(file: ScanFile): Source {
     palette: string | null,
   ) => {
     const end = closing(part.code, open);
+    const block = `object ${part.base + open}`;
     let i = open + 1;
     while (i < end) {
       const next = splitProperty(part, i, end);
@@ -284,9 +304,9 @@ export function readSource(file: ScanFile): Source {
       const at = part.base + next.at;
       const range = { at: next.value, end: next.end };
       const nested = /^\s*\{/.exec(part.code.slice(range.at, range.end));
-      if (isProperty(next.key)) values(part, next.key, at, range, element);
+      if (isProperty(next.key)) values(part, next.key, at, range, element, block);
       else if (nested !== null) object(part, range.at + nested[0].length - 1, element, palette);
-      else if (palette !== null) values(part, palette, at, range, element);
+      else if (palette !== null) values(part, palette, at, range, element, `entry ${at}`);
     }
   };
 
@@ -344,7 +364,7 @@ export function readSource(file: ScanFile): Source {
           styles(range);
         } else if (/^(fill|stroke|color|stopColor|background)$/.test(a.name)) {
           if (a.code) {
-            values(part, a.name, a.at, range, element);
+            values(part, a.name, a.at, range, element, `style ${element.at}`);
             mention(range, a.name);
           } else if (typeof a.value === "string")
             declarations.push({
@@ -355,6 +375,7 @@ export function readSource(file: ScanFile): Source {
               rule: null,
               element,
               number: false,
+              block: `style ${element.at}`,
             });
         }
       }
@@ -362,12 +383,16 @@ export function readSource(file: ScanFile): Source {
     }
 
     // Styles written from code.
+    const target = (at: number) => {
+      const name = /[\w$.[\]]*$/.exec(part.code.slice(Math.max(0, at - 80), at))![0];
+      return `${name} ${base + opening(part.code, at)}`;
+    };
     for (const m of part.code.matchAll(/\.style\.([A-Za-z]+)\s*=(?!=)\s*/g)) {
       const at = m.index + m[0].length;
       const range = { at, end: expressionEnd(part.code, at) };
-      if (m[1] === "cssText") inline(part, range);
+      if (m[1] === "cssText") inline(part, range, target(m.index));
       else {
-        values(part, m[1]!, base + m.index, range, null);
+        values(part, m[1]!, base + m.index, range, null, target(m.index));
         mention(range, m[1]!);
       }
     }
@@ -376,7 +401,14 @@ export function readSource(file: ScanFile): Source {
       if (name === undefined) continue;
       const at = part.code.indexOf(",", name.end - base) + 1;
       if (at > 0)
-        values(part, name.text, base + m.index, { at, end: expressionEnd(part.code, at) }, null);
+        values(
+          part,
+          name.text,
+          base + m.index,
+          { at, end: expressionEnd(part.code, at) },
+          null,
+          target(m.index),
+        );
     }
     for (const m of part.code.matchAll(/\.setAttribute\(\s*(?=["'])/g)) {
       const open = m.index + m[0].length;
@@ -384,21 +416,31 @@ export function readSource(file: ScanFile): Source {
       const at = name === undefined ? 0 : part.code.indexOf(",", name.end - base) + 1;
       if (at === 0) continue;
       const range = { at, end: expressionEnd(part.code, at) };
-      if (name!.text === "style") inline(part, range);
+      if (name!.text === "style") inline(part, range, target(m.index));
       else if (/^(fill|stroke)$/.test(name!.text))
-        values(part, name!.text, base + m.index, range, null);
+        values(part, name!.text, base + m.index, range, null, target(m.index));
     }
-    // A canvas made in the script is a picture to export; one found in the page is part of it.
-    const picture = part.strings.some(
-      (x) =>
-        x.text === "canvas" &&
-        /createElement\(\s*["'`]$/.test(
-          part.code.slice(Math.max(0, x.at - base - 40), x.at - base),
-        ),
-    );
+    // A canvas made in the script is a picture to export, and one handed to a function may be;
+    // one the file takes from the page is part of it.
+    const picture =
+      !/\.getContext\(/.test(part.code) ||
+      part.strings.some(
+        (x) =>
+          x.text === "canvas" &&
+          /createElement\(\s*["'`]$/.test(
+            part.code.slice(Math.max(0, x.at - base - 40), x.at - base),
+          ),
+      );
     for (const m of picture ? [] : part.code.matchAll(/\.(fillStyle|strokeStyle)\s*=(?!=)\s*/g)) {
       const at = m.index + m[0].length;
-      values(part, "fill", base + m.index + 1, { at, end: expressionEnd(part.code, at) }, null);
+      values(
+        part,
+        "canvas-paint",
+        base + m.index + 1,
+        { at, end: expressionEnd(part.code, at) },
+        null,
+        `paint ${at}`,
+      );
     }
     for (const m of part.code.matchAll(/\bObject\.assign\(\s*[\w$.[\]]+\.style\s*,\s*(?=\{)/g))
       object(part, m.index + m[0].length, null, null);
@@ -411,7 +453,7 @@ export function readSource(file: ScanFile): Source {
       const { range } = constant;
       const property = read === undefined || read === "style" ? "color" : read;
       if (part.code[range.at] === "{") object(part, range.at, null, property);
-      else values(part, property, base + range.at, range, null);
+      else values(part, property, base + range.at, range, null, `constant ${base + range.at}`);
     }
     // A component's table of icons or colours, whose entries a helper builds: `page(Mail, "#3b82f6")`.
     if (markup)
@@ -430,6 +472,7 @@ export function readSource(file: ScanFile): Source {
               rule: null,
               element: null,
               number: false,
+              block: `entry ${string.at}`,
             });
       }
     // A function that answers a style: every object literal it can return.
@@ -449,7 +492,14 @@ export function readSource(file: ScanFile): Source {
     // A layer in any other object is a style on its way to one.
     for (const m of part.code.matchAll(/\bzIndex\s*:\s*(?=-?\d)/g)) {
       const at = m.index + m[0].length;
-      values(part, "zIndex", base + m.index, { at, end: expressionEnd(part.code, at) }, null);
+      values(
+        part,
+        "zIndex",
+        base + m.index,
+        { at, end: expressionEnd(part.code, at) },
+        null,
+        `entry ${base + m.index}`,
+      );
     }
     // `{ icon: MailIcon, color: "#3b82f6" }`: a table entry some element is coloured from.
     for (const m of part.code.matchAll(
@@ -463,6 +513,7 @@ export function readSource(file: ScanFile): Source {
         base + m.index,
         { at, end: expressionEnd(part.code, at) },
         null,
+        `object ${base + opening(part.code, m.index)}`,
       );
     }
 
@@ -492,9 +543,9 @@ export function readSource(file: ScanFile): Source {
     }
   };
 
-  const inline = (part: CodePart, range: Range) => {
+  const inline = (part: CodePart, range: Range, block: string) => {
     for (const string of stringsIn(part, { at: range.at + part.base, end: range.end + part.base }))
-      for (const d of readInlineStyle(string.text, string.at)) fromCss(d, null, null);
+      for (const d of readInlineStyle(string.text, string.at)) fromCss(d, null, null, block);
   };
 
   if (kind === "style") css(text, 0);

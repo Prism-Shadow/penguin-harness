@@ -2,7 +2,8 @@
 import { ancestors, attribute, type Element } from "../read/markup.js";
 import { componentAt, type Declaration, type Source } from "../read/source.js";
 import type { Rule, ScanContext } from "../types.js";
-import { lengthsIn, widthLimits } from "./values.js";
+import { wholePage } from "./page.js";
+import { brief, lengthsIn, widthLimits } from "./values.js";
 
 export const rawLayer: Rule = {
   id: "raw-z-index",
@@ -291,7 +292,6 @@ function outermost(element: Element | null): boolean {
 }
 
 const CLEAR = /^(transparent|none|inherit|initial|unset|revert|0(\s|$))/;
-const ROOT = /^(html|body|:root|#root|#app|\.app)$/;
 
 /** `var(--bg)` as what `--bg` is declared to be, one step. */
 function resolved(value: string, context: ScanContext): string {
@@ -334,35 +334,15 @@ export const pageBackground: Rule = {
       /^var\(\s*--(wb|ui)-canvas\b[^;]*\)$/.test(resolved(value, context));
     if (surface !== "product")
       for (const rule of source.rules) {
-        if (rule.atRules.some((a) => /^@media print\b/.test(a))) continue;
-        const paint = rule.declarations.find(
-          (d) =>
+        const page = wholePage(rule);
+        if (page === null) continue;
+        for (const d of rule.declarations)
+          if (
             /^background(-color|-image)?$/.test(d.property) &&
             !CLEAR.test(d.value) &&
-            !canvas(d.value),
-        );
-        if (paint === undefined) continue;
-        const roots = rule.selectors.filter(
-          (s) =>
-            ROOT.test(s.replace(/(\[[^\]]*\]|\.(dark|light)|:not\([^)]*\))+$/, "")) ||
-            /^(:root|html)\S*\s+body$/.test(s),
-        );
-        const tall = rule.declarations.some(
-          (d) => /^(min-)?(height|block-size)$/.test(d.property) && /^100[ds]?vh$/.test(d.value),
-        );
-        const over = rule.declarations.some(
-          (d) => d.property === "position" && /fixed|absolute/.test(d.value),
-        );
-        if (
-          roots.length > 0 ||
-          (tall &&
-            !over &&
-            !rule.selectors.some((s) => /side|nav|rail|drawer|modal|dialog/i.test(s)))
-        )
-          yield {
-            at: paint.at,
-            found: `${roots[0] ?? rule.selector} { ${paint.property}: ${paint.value.slice(0, 40)} }`,
-          };
+            !canvas(d.value)
+          )
+            yield { at: d.at, found: `${page} { ${d.property}: ${brief(d.value)} }` };
       }
     for (const part of source.code)
       for (const m of part.code.matchAll(
@@ -389,7 +369,7 @@ export const pageBackground: Rule = {
       if (paint !== undefined && ((tall && !over) || root))
         yield {
           at: paint.at,
-          found: `${paint.property}: ${paint.value.slice(0, 40)} on ${root ? "the page" : "a full-height box"}`,
+          found: `${paint.property}: ${brief(paint.value)} on ${root ? "the page" : "a full-height box"}`,
         };
     }
     for (const { classes, element } of source.classes) {
@@ -409,8 +389,8 @@ export const pageBackground: Rule = {
         (has(/^w-full$/) || outermost(element)) &&
         !has(/^(absolute|fixed)$/);
       if (!window && !whole) continue;
-      // A frame's fill is the paper of the document inside it.
-      if (element?.tag === "iframe") continue;
+      // A frame's fill is the paper of the document inside it, unless the frame is the whole page.
+      if (element?.tag === "iframe" && !window) continue;
       if (
         element !== null &&
         (element.spread ||

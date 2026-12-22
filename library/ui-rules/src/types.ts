@@ -41,6 +41,8 @@ export interface Hit {
   readonly found: string;
   /** This place's own correction, when the rule can name one: `0.8125rem` for `13px`. */
   readonly write?: string;
+  /** What to do or look at here, as a sentence, where nothing can be copied without knowing more. */
+  readonly todo?: string;
   /** The change that settles it without judgement; `--fix` applies it. */
   readonly edits?: readonly Edit[];
 }

@@ -8,6 +8,41 @@ type Case = readonly [rule: string, surface: Surface, path: string, text: string
 const P = "library/x/src/web/a.tsx";
 
 const CASES: readonly Case[] = [
+  // the page's own background, whichever box paints it
+  ["page-background", "app-plain", "ui/style.css", `.shell{height:100%;background:#fff}`],
+  [
+    "page-background",
+    "app-plain",
+    "ui/style.css",
+    `body::before{content:"";position:fixed;inset:0;background:#fafafa}`,
+  ],
+  [
+    "page-background",
+    "product",
+    P,
+    `const A = () => <iframe className="h-screen w-full bg-white" title="Preview" />;`,
+  ],
+  ["", "app-plain", "ui/style.css", `.fill{height:100%;background:var(--wb-surface)}`],
+  ["", "app-plain", "ui/style.css", `body::before{content:"";background:var(--wb-accent)}`],
+  // a text and a background that are not a pair in every theme
+  ["color-pair", "app-plain", "ui/a.css", `.a{background:var(--wb-accent);color:var(--wb-fg)}`],
+  [
+    "color-pair",
+    "app-plain",
+    "ui/a.css",
+    `.a{background:var(--wb-tone-danger-fg);color:var(--wb-tone-danger-fg)}`,
+  ],
+  [
+    "color-pair",
+    "app-plain",
+    "ui/a.css",
+    `.a{background:var(--wb-accent)}\n.a .b{color:var(--wb-muted)}`,
+  ],
+  ["color-pair", "product", P, `const A = () => <p className="bg-primary text-foreground">a</p>;`],
+  ["", "app-plain", "ui/a.css", `.a{background:var(--wb-accent);color:var(--wb-accent-fg)}`],
+  ["", "app-plain", "ui/a.css", `.a{background:var(--wb-tone-danger-bg);color:var(--wb-fg)}`],
+  ["", "app-plain", "ui/a.css", `.a{background:var(--wb-accent);color:var(--on-photo)}`],
+  ["", "product", P, `const A = () => <p className="bg-primary/10 text-foreground">a</p>;`],
   // colours
   ["fixed-color", "app-plain", "ui/app.js", `el.style.color = failed ? "red" : "var(--wb-fg)";`],
   [

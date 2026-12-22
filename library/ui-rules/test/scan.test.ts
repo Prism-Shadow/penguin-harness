@@ -153,11 +153,14 @@ describe("the message", () => {
 
   it("gives each rule one line, the worst first, and then how to set one aside", () => {
     const lines = formatFindings(
-      plain(css(".a { font-size: 13px; color: #c00 }\n.b { color: #0c0 }\n")),
+      plain(css(".a { font-size: 13px; color: #c00 }\n.b { color: #0c0 }\n"), {
+        path: "ui/index.html",
+        text: '<p class="a">Failed</p><p class="b">Sent</p>',
+      }),
     );
     expect(lines).toHaveLength(3);
     expect(lines[0]).toMatch(
-      /^ui\/style\.css:1,2 — .*\[fixed-color ×2\]\. Write `var\(--wb-tone-danger-fg\)`/,
+      /^ui\/style\.css:1,2 — .*\[fixed-color ×2\]\. Write `color: var\(--wb-tone-danger-fg\)` for `color: #c00`, /,
     );
     expect(lines[1]).toMatch(/\[px-text\]\. Write `0\.8125rem`/);
     expect(lines[2]).toContain("ui-allow <rule>: <reason>");

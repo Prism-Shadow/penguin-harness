@@ -77,8 +77,13 @@ function line(
   // Changes that need no judgement are one command, not one edit each.
   const mechanical =
     fix !== undefined && findings.every((f) => f.edits !== undefined && f.edits.length > 0);
-  const write = pairs(findings, mechanical ? 2 : detail.pairs) || rule.instead[surface]!;
-  const how = mechanical ? `Run \`${fix}\`: ${write}` : `Write ${write}`;
+  const write = pairs(findings, mechanical ? 2 : detail.pairs);
+  const ask = todos(findings, detail.pairs > 2 ? 2 : 1);
+  const how = mechanical
+    ? `Run \`${fix}\`: ${write}`
+    : write === "" && ask === ""
+      ? `Write ${rule.instead[surface]!}`
+      : [write && `Write ${write}`, ask].filter(Boolean).join(". ");
   return `${places(findings, detail)} — ${rule.says} [${rule.id}${count}]${advice}. ${how}`;
 }
 
@@ -99,11 +104,30 @@ function places(findings: readonly Finding[], { files, places: most }: Detail): 
   return shown.join(", ") + (more > 0 ? ` +${more} file${more > 1 ? "s" : ""}` : "");
 }
 
-/** `0.8125rem for 13px, 0.75rem for 11px`: what to write at each place, when every place knows. */
+/** `0.8125rem for 13px, 0.75rem for 11px`: what to write, wherever a place knows. */
 function pairs(findings: readonly Finding[], most: number): string {
-  if (findings.some((f) => f.write === undefined)) return "";
+  if (findings.some((f) => f.write === undefined && f.todo === undefined)) return "";
   const distinct = new Map<string, string>();
-  for (const f of findings) if (!distinct.has(f.found)) distinct.set(f.found, f.write!);
+  for (const f of findings)
+    if (f.write !== undefined && !distinct.has(f.found)) distinct.set(f.found, f.write);
   const all = [...distinct].map(([found, write]) => `\`${write}\` for \`${found}\``);
   return all.slice(0, most).join(", ") + (all.length > most ? ", …" : "");
+}
+
+/** `For color: #fff, check the background …`: what to do where nothing can be copied. */
+function todos(findings: readonly Finding[], most: number): string {
+  const distinct = new Map<string, Set<string>>();
+  for (const { found, todo } of findings) {
+    if (todo === undefined) continue;
+    const same = distinct.get(todo);
+    if (same === undefined) distinct.set(todo, new Set([found]));
+    else same.add(found);
+  }
+  return [...distinct]
+    .slice(0, most)
+    .map(([todo, found]) => {
+      const [first, ...more] = found;
+      return `For \`${first}\`${more.length > 0 ? ` +${more.length}` : ""}, ${todo}`;
+    })
+    .join(". ");
 }

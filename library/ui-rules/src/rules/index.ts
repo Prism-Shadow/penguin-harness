@@ -1,6 +1,6 @@
 /** Every rule, worst first. */
 import type { Rule, Surface } from "../types.js";
-import { fixedColor } from "./color.js";
+import { colorPair, fixedColor } from "./color.js";
 import {
   browserDialog,
   clickableBox,
@@ -16,6 +16,7 @@ import { fixedDuration, reducedMotion, transitionAll } from "./motion.js";
 import { fixedFont, pixelText, smallText } from "./type.js";
 
 export const RULES: readonly Rule[] = [
+  colorPair,
   fixedColor,
   browserDialog,
   rawError,

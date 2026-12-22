@@ -104,13 +104,14 @@ it("names the kit's own colours, layers and durations", () => {
   for (const name of ["sticky", "raised", "menu"]) expect(layers).toContain(`--z-index-${name}:`);
 });
 
-it("keeps a class's states and opacity in the answer, and drops `dark:`", () => {
+it("keeps a class's states in the answer, and drops `dark:`", () => {
   const answer = (token: string) =>
-    scan([{ path: "a.tsx", text: `export const c = "flex ${token}";` }], { surface: "product" })
-      .findings[0]!.write;
+    scan([{ path: "a.tsx", text: `export const A = () => <p className="flex ${token}">a</p>;` }], {
+      surface: "product",
+    }).findings[0]!.write;
   expect(answer("hover:text-gray-900")).toBe("hover:text-foreground");
-  expect(answer("dark:hover:bg-gray-800/60")).toBe("hover:bg-muted");
-  expect(answer("bg-amber-500/15")).toBe("bg-warning/15");
-  expect(answer("bg-gray-500/10")).toBe("bg-muted");
-  expect(answer("bg-gray-400")).toBe("bg-muted-foreground");
+  expect(answer("dark:hover:bg-gray-800/60")).toBe("hover:bg-accent");
+  expect(answer("bg-amber-500/15")).toBe("bg-warning/10");
+  expect(answer("bg-gray-500/10")).toBe("bg-accent");
+  expect(answer("bg-gray-400 text-white")).toBe("bg-muted-foreground text-background");
 });
