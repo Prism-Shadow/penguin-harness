@@ -442,11 +442,13 @@ function toUnrecoverableError(err: unknown): HttpError {
   if (err instanceof HttpError) return err;
   return new HttpError(
     409,
+    "session_unrecoverable",
+    err instanceof Error ? err.message : String(err),
+    undefined,
     // By name: a hot reload may leave the error and this module on two copies of core.
     err instanceof Error && err.name === "WorkspaceMissingError"
-      ? `workspace_${(err as WorkspaceMissingError).trouble}`
-      : "session_unrecoverable",
-    err instanceof Error ? err.message : String(err),
+      ? { workspaceTrouble: (err as WorkspaceMissingError).trouble }
+      : undefined,
   );
 }
 

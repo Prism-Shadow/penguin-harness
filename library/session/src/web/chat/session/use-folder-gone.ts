@@ -24,8 +24,6 @@ export interface FolderGone {
 }
 
 const THERE: FolderGone = { trouble: null, refusals: 0 };
-/** The refusals that are the folder's, `workspace_missing` and its like. */
-const REFUSAL = /^workspace_(missing|locked|unplugged)$/;
 
 export function useFolderGone(
   /** The Session to ask about; null for none, or while its machine is known to be away. */
@@ -92,7 +90,7 @@ export function useFolderGone(
   const refusedForFolder = useCallback(
     (err: unknown) => {
       const of = current.current;
-      const trouble = err instanceof ApiError ? REFUSAL.exec(err.code)?.[1] : undefined;
+      const trouble = err instanceof ApiError ? err.details?.workspaceTrouble : undefined;
       if (of === null || trouble === undefined) return false;
       settle(of, (now) => ({
         trouble: trouble as WorkspaceTrouble,
