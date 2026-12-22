@@ -55,7 +55,6 @@
  * be read, since the App Center is the way to their pages.
  */
 import {
-  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -340,7 +339,11 @@ export function AppCenterPage() {
     [machines],
   );
   const { user } = useAuth();
-  const { recent, record } = useRecentApps(user?.userId ?? null, projectId);
+  const { recent, record } = useRecentApps(
+    user?.userId ?? null,
+    projectId,
+    params.has(WINDOW_PARAM),
+  );
   const [query, setQuery] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
 
@@ -560,9 +563,7 @@ export function AppCenterPage() {
     } else {
       void navigate(app.shortcut.path);
     }
-    startTransition(() => {
-      record(app.id);
-    });
+    record(app.id);
   };
 
   const actions: GridActions | null =

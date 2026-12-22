@@ -12,7 +12,8 @@
  * - without machines, there is no folder.
  * Searching filters across folders, never asks a machine, and Enter opens the first match; the
  * page opens with the box unfocused, and a key typed on the grid starts the search. The
- * recent row lists the apps opened, newest first, each once, and is absent while nothing was
+ * recent row lists the apps opened, newest first, each once, follows on the return to the page
+ * rather than under the app that opens, and is absent while nothing was
  * opened or a search is under way.
  */
 import { createElement as h } from "react";
@@ -222,7 +223,10 @@ it("lists the apps opened last in the recent row, newest first and each once, an
   const { router } = await open();
   expect(document.querySelector(`ul[aria-label="${en.appCenter.recent}"]`)).toBeNull();
   const openAndBack = async (id: string) => {
+    const before = recentRow();
     await click(tile(key(id)));
+    // Nothing moves on the page under the app that opens: the row follows on the return.
+    expect(recentRow()).toEqual(before);
     await run(() => router.navigate("/apps"));
     await until(() => grid() !== null);
   };
