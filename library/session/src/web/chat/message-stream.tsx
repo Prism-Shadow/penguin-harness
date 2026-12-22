@@ -206,7 +206,8 @@ function captureAnchorBlock(
     const key = node.dataset.streamBlock;
     if (!key) continue;
     const rel = measureBlockRelativeTop(scroller, node);
-    last = { anchorBlockKey: key, anchorOffsetPx: Math.round(rel.top) };
+    // To the fraction: rounded, a place would be off by up to a pixel more on every visit.
+    last = { anchorBlockKey: key, anchorOffsetPx: rel.top };
     if (rel.bottom > 0) return last;
   }
   return last;
@@ -1318,7 +1319,7 @@ export const MessageStream = memo(function MessageStream({
         if (node) {
           const rel = measureBlockRelativeTop(el, node);
           const drift = rel.top - sliceAnchor.anchorOffsetPx;
-          if (Math.abs(drift) > 1) {
+          if (Math.abs(drift) >= 0.5) {
             el.scrollTop = Math.max(0, el.scrollTop + drift);
             lastTopRef.current = el.scrollTop;
           }
