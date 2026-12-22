@@ -576,7 +576,9 @@
   --_spread: var(--shimmer-spread, calc(3ch + 40px));
   display: var(--shimmer-box, contents);
   animation-duration: var(--shimmer-duration, var(--duration-shimmer));
-  animation-timing-function: linear;
+  /* 30 steps a second at the stock duration: the light is too soft for them to be seen, and every
+     frame it draws costs the whole page (tokens.css, --animate-spin). */
+  animation-timing-function: steps(60);
   animation-iteration-count: var(--shimmer-count, infinite);
   animation-direction: var(--shimmer-direction, normal);
 }
