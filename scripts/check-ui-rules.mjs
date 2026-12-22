@@ -5,6 +5,10 @@
  *
  * - The product (packages/web, the web halves of the libraries and of the bundled plugins) and the
  *   pages of the bundled plugins' workbenches: every rule of their surface.
+ * - The component kit (packages/kit) and the shared UI package (packages/ui): the rules that hold
+ *   on any page, those of the `standalone` surface. The others ask a page to use what these two
+ *   define, so there they would forbid the definition: the theme's colours, fonts, sizes, times
+ *   and layers, the raw controls inside each component, the kit's own `pk-` classes.
  * - Left out: the public sites (packages/landing, packages/docs, packages/kit-site,
  *   packages/ui-gallery) and the browser extension, which are not drawn in the app and have looks
  *   of their own; and packages/web/public/workbench-ui.css, the sheet the rules for plain pages
@@ -40,6 +44,7 @@ for (const flag of flags)
   }
 
 const TEST = /(^|\/)(test|tests|__tests__|fixtures)\/|\.(test|spec)\.\w+$/;
+const SHARED = /^packages\/(kit|ui)\/src\/(?!testing\/)/;
 const PRODUCT = /^(packages\/web\/src|(library|plugins)\/[^/]+\/src\/web)\//;
 const PAGE = /^(plugins\/[^/]+\/workbenches\/[^/]+)\/ui\//;
 
@@ -51,6 +56,8 @@ const listed = execFileSync(
     "--others",
     "--exclude-standard",
     "packages/web/src",
+    "packages/kit/src",
+    "packages/ui/src",
     "library",
     "plugins",
   ],
@@ -69,6 +76,11 @@ const groups = [
     name: "product",
     surface: "product",
     files: listed.filter((path) => PRODUCT.test(path)).map(read),
+  },
+  {
+    name: "kit and shared UI",
+    surface: "standalone",
+    files: listed.filter((path) => SHARED.test(path)).map(read),
   },
   ...[...apps].map(([name, paths]) => {
     const files = paths.map(read);

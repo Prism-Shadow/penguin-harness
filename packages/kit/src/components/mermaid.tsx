@@ -205,6 +205,7 @@ function Mermaid({
           alive &&
           setDrawn({
             source,
+            // ui-allow raw-error: Mermaid says which line it could not read, over the source itself
             error: error instanceof Error ? error.message : String(error),
           })
       )
