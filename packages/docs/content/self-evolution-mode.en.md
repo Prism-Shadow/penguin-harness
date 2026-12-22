@@ -26,8 +26,8 @@ The agent decides whether the message is a task. A greeting or a question about 
 
 ## What a run does
 
-1. **Standard.** The agent writes 3 to 6 criteria worth 100 points before anyone has seen an answer. The standard is then frozen and shown to you. Each criterion says whether facts can check it or whether it is a judge's opinion.
-2. **First version.** A subagent does the task. Another one establishes the correct facts, scores the result and names the causes of lost points. With full marks the run ends here: there is nothing to learn.
+1. **Standard.** The agent writes 3 to 6 criteria worth 100 points before anyone has seen an answer. The standard is then frozen and shown to you. A criterion says what has to be right, not which result is expected: a figure you did not give yourself is refused. It also says whether facts can check it or whether it is a judge's opinion.
+2. **First version.** A subagent does the task. Another one works out the correct result from sources it opens, and only then gets the answer to score it and name the causes of lost points. After full marks, a second reviewer looks for faults; when neither takes a point off, the run ends here.
 3. **Lesson.** Another subagent writes one general method from those causes, as a Skill or a paragraph for `AGENTS.md`. A lesson that repeats the figures of your case is refused.
 4. **Second version.** New subagents do your task from the start with the lesson, twice. The current version does it twice as well. Both versions also do another task of the same kind.
 5. **Verdict.** Two judges score all answers without knowing where they come from. The new version is accepted when both judges put its weaker try above the old version's better one, and neither puts it lower on the other task. If it is not, a second lesson is tried, and then the run ends.
@@ -39,10 +39,10 @@ A script, not a model, decides which step is next, does the arithmetic and write
 | Result | Meaning |
 | --- | --- |
 | Improved | The agent went from version N to N+1. The lesson is saved, and the previous version is kept as a snapshot. |
-| Kept | The first answer got full marks. Nothing was changed. |
+| Kept | Two reviewers took no points off the first answer. Nothing was changed. This is not proof that the answer is correct. |
 | Rolled back | The new version was not better. Nothing was changed, and you get the best answer there was. |
 
-The report shows the points per criterion and version. **The standard missed something** starts the next message for you: say what was missing, and the same task is judged again with your rule as a mandatory criterion.
+The report shows the points per criterion and version. Something that no reviewer could hold against a source or a test earns no points and is listed as not verified. **The standard missed something** starts the next message for you: say what was missing, and the same task is judged again with your rule as a mandatory criterion.
 
 A new version applies to new conversations at once, and to the current one after its context is next compacted.
 

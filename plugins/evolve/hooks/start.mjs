@@ -77,7 +77,7 @@ if (last?.status === "running") {
     "   - Scoring rules the user gave come first, with their points, word for word.",
     "   - Derive the rest from what the user needs from the result. Prefer facts anybody can check (a figure, a deadline, code that runs, a source that says so) over style.",
     '   - A check says WHAT must be right, never the value you expect: "the total payable is correct", not "the total is 1,500". You have not looked into the task, so you do not know the answer. What the user only mentions (a plan, an estimate, a draft) may be wrong; do not make it a check that the result agrees with it.',
-    "   - Where rules matter, one check asks whether the rules that hold for exactly this place, date and kind of person were found and applied.",
+    "   - Where the result rests on something outside the task, a rule or a published figure, one check asks whether it rests on the one that applies here and names its source.",
     '   - "judged": true for what only an opinion can settle, like tone. "mandatory": true only for what the user said must be so.',
     ...(again
       ? [
