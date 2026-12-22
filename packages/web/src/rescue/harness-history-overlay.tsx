@@ -318,10 +318,12 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
             {error !== null && failed(error, "mt-4")}
 
             {history === null ? (
-              <div className="mt-6 space-y-2">
-                <Skeleton className="h-4 w-40" />
-                <Skeleton className="h-9 w-full" />
-              </div>
+              error === null && (
+                <div className="mt-6 space-y-2">
+                  <Skeleton className="h-4 w-40" />
+                  <Skeleton className="h-9 w-full" />
+                </div>
+              )
             ) : entries.length === 0 ? (
               <Empty className="mt-6">
                 <EmptyHeader>
