@@ -220,9 +220,7 @@ for (const lang of ["en", "zh"]) {
     await page.mouse.up();
     const scroller = catalog.locator("[data-app-center-scroll]");
     await expect.poll(() => scroller.evaluate((el) => el.clientWidth)).toBeLessThan(380);
-    expect(
-      await scroller.evaluate((el) => el.scrollWidth - el.clientWidth),
-    ).toBeLessThanOrEqual(1);
+    expect(await scroller.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await expect(models).toBeInViewport({ ratio: 1 });
     const actions = catalog.getByRole("button", {
       name: lang === "en" ? "More actions" : "更多操作",

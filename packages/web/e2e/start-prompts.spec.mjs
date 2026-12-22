@@ -43,9 +43,7 @@ test("saved prompts sit alongside the preset shortcuts and can be managed from a
   const setup = page.getByRole("dialog");
   await setup.getByRole("button", { name: "Later" }).click();
   const shortcuts = page.getByRole("group", { name: "Examples and shortcuts" });
-  await expect(
-    page.getByRole("heading", { name: "What's next?", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What's next?", exact: true })).toBeVisible();
   await fit(shortcuts);
   const suggestions = shortcuts.locator('[data-slot="suggestion"]');
   await expect(suggestions).toHaveCount(3);

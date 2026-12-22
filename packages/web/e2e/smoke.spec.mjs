@@ -118,10 +118,7 @@ test("completed history reloads once and a follow-up completes", async ({ page }
 /** Picks the account's display of the work line in Settings, and comes back to the conversation. */
 async function changeActivityDisplay(page, label) {
   const conversation = page.url();
-  await page
-    .getByRole("complementary")
-    .getByRole("button", { name: "设置", exact: true })
-    .click();
+  await page.getByRole("complementary").getByRole("button", { name: "设置", exact: true }).click();
   await page
     .getByRole("navigation", { name: "设置分类" })
     .getByRole("link", { name: "通用", exact: true })
