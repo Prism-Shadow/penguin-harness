@@ -3,7 +3,7 @@
  * once as the page is entered, beside its name) and a sub-page's, which is the same with a line of
  * its own.
  */
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useLocation } from "react-router";
 import {
   SettingsHero,
@@ -12,7 +12,7 @@ import {
   SettingsHeroTitle,
 } from "@prismshadow/penguin-kit";
 import type { SettingsCategoryKey } from "@prismshadow/penguin-web/internal";
-import { PageIconHero } from "./settings-kit";
+import { PageIconEntrance, PageIconHero } from "./settings-kit";
 import { pageEntry } from "./settings-runtime";
 import { categoryTitle } from "./settings-sidebar";
 import { SettingsTrail } from "./settings-trail";
@@ -50,18 +50,26 @@ export function SubPageHero({
   description,
   children,
 }: {
-  /** The page's drawing, by its name in the page icons (settings-kit.tsx). */
-  icon: string;
+  /**
+   * The page's drawing, by its name in the page icons (settings-kit.tsx), or a picture of its own
+   * in a 40px box (a plugin's icon), which comes in as a whole.
+   */
+  icon: string | ReactElement;
   title: ReactNode;
   description?: ReactNode;
   /** A mark of the page's own under its line (a plugin's version). */
   children?: ReactNode;
 }) {
   const { key, pathname } = useLocation();
+  const entry = pageEntry(pathname, key);
   return (
     <SettingsHero className="pb-1">
       <SettingsHeroMedia>
-        <PageIconHero name={icon} entry={pageEntry(pathname, key)} />
+        {typeof icon === "string" ? (
+          <PageIconHero name={icon} entry={entry} />
+        ) : (
+          <PageIconEntrance entry={entry}>{icon}</PageIconEntrance>
+        )}
       </SettingsHeroMedia>
       <SettingsHeroTitle>{title}</SettingsHeroTitle>
       {description !== undefined && description !== null && (

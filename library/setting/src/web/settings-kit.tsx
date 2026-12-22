@@ -261,11 +261,13 @@ export function PageIconMark({
   );
 }
 
-/**
- * How long Kubai's motion runs one way (its tween is 460ms) plus the pause at its far end before
- * it plays back, as the package's own tap does.
- */
+/** Kubai's own tween, one way: its length and its curve (kubai-icons' motion.js). */
+const ENTRY_TWEEN = { duration: 460, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
+/** That length plus the pause at its far end before it plays back, as the package's own tap does. */
 const ENTRY_MOTION_MS = 700;
+
+const reducedMotion = () =>
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
 /** The entry (a history entry's key) whose page icon last played, so a remount does not replay it. */
 let playedFor: string | null = null;
@@ -290,7 +292,7 @@ export function PageIconHero({
   const [hover, setHover] = useState(false);
   useEffect(() => {
     if (playedFor === entry) return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true) {
+    if (reducedMotion()) {
       playedFor = entry;
       return;
     }
@@ -317,6 +319,35 @@ export function PageIconHero({
       style={{ width: box, height: box, flexShrink: 0 }}
       trigger="none"
     />
+  );
+}
+
+/**
+ * A page's large icon that has no parts to play (a plugin's own picture): it comes in as a whole,
+ * growing and fading in at the length and on the curve of the drawings above, by their rules: once
+ * for an entry, and still under reduced motion.
+ */
+export function PageIconEntrance({ entry, children }: { entry: string; children: ReactNode }) {
+  const box = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el === null || playedFor === entry) return;
+    playedFor = entry;
+    if (reducedMotion() || typeof el.animate !== "function") return;
+    const motion = el.animate(
+      { opacity: [0, 1], transform: ["scale(0.8)", "scale(1)"] },
+      ENTRY_TWEEN,
+    );
+    return () => {
+      // Taken away before it was seen (React's strict mount): the next mount plays it.
+      if (motion.playState === "running") playedFor = null;
+      motion.cancel();
+    };
+  }, [entry]);
+  return (
+    <span ref={box} className="flex shrink-0">
+      {children}
+    </span>
   );
 }
 
