@@ -39,6 +39,17 @@ export function edgeNow({ animation, from, to }: Edge): Edge | null {
   return Math.abs(now - to) < 0.001 ? null : { animation, from, to, now };
 }
 
+/**
+ * The edge's way once more, begun now. For what comes late, on a busy machine: held to an edge that
+ * is nearly there, it would have to cover all of its own way at once.
+ */
+export function begunNow({ animation, from, to }: Edge): Edge {
+  const { duration, easing } = animation.effect!.getTiming();
+  const clock = new Animation(new KeyframeEffect(null, null, { duration, easing }));
+  clock.startTime = document.timeline.currentTime;
+  return { animation: clock, from, to, now: from };
+}
+
 /** How a part is drawn with the edge at `fold`: in a straight line, but for the `bends` in it. */
 export interface Path {
   at: (fold: number) => Record<string, string | number>;
