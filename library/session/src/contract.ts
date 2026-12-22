@@ -138,7 +138,10 @@ export interface SessionCreateRequest {
   provider?: string;
   /** Any existing directory on the server; defaults to auto-creating a temporary Workspace. */
   workspace?: string;
-  /** Defaults to allow-all. */
+  /**
+   * Defaults to the mode the Project pins for new chats, then the default sandbox preset's, then
+   * allow-all.
+   */
   approvalMode?: ApprovalMode;
   /**
    * The Session's sandbox policy; either half omitted takes the server's Sandbox settings.

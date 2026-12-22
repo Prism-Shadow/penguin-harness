@@ -20,7 +20,8 @@
  *   are archived with workbench provenance, including before their first run after a restart.
  *   The Project's system Agent is neither listed nor opened: it runs no Sessions.
  * - A Session that only talks can select its own model and deny-all: that model's tool call is denied
- *   and the model reads the denial, while one opened without the option still runs its calls;
+ *   and the model reads the denial, while one opened without the option still runs its calls, in
+ *   a Project whose own default asks about each;
  *   a mode that would wait for a person is refused by name.
  * - The default Agent serves its preset alongside an authored workbench. Its history only
  *   accepts revisions belonging to the requested workbench.
@@ -693,6 +694,9 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
         })),
       });
       expect(configured.status).toBe(200);
+      // The Project asks before every call in a new chat; a workbench's Session has nobody to ask.
+      const defaults = `/api/projects/${PROJECT}/chat-defaults`;
+      expect((await owner.put(defaults, { approvalMode: "always-ask" })).status).toBe(200);
       /** What the model was told the tool call came to, once the Session's turn has ended. */
       const talk = async (mode?: string, model?: string) => {
         const query = new URLSearchParams({
@@ -740,6 +744,7 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
         'createSession: approvalMode is "allow-all" or "deny-all", not "always-ask"',
       );
     } finally {
+      await owner.put(`/api/projects/${PROJECT}/chat-defaults`, {});
       await mock.close();
     }
   });
