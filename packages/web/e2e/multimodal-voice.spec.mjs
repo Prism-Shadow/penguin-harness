@@ -157,10 +157,8 @@ test("a tool model's dialog binds it; its card marks it and Project settings sho
     })
     .toEqual(ASR);
   await page.keyboard.press("Escape");
-  await expect(card.getByText("In use", { exact: true })).toHaveAttribute(
-    "data-tooltip",
-    /Speech recognition/,
-  );
+  await card.getByText("In use", { exact: true }).hover();
+  await expect(page.locator('[data-slot="tooltip-content"]')).toContainText(/Speech recognition/);
 
   await page.goto(`${BASE}/models?projectSettings=multimodal`);
   const settings = page.getByRole("dialog");
@@ -361,7 +359,7 @@ test("cancellation ignores a late transcript and a real recognition failure stay
       const response = await reply();
       expect(response.ok(), await response.text()).toBe(true);
       const run = await response.json();
-      expect(run).toMatchObject({ status: "completed", usage: { prompt_tokens: 1 } });
+      expect(run).toMatchObject({ status: "completed", usage: { prompt_tokens: { audio: 1 } } });
       expect(run.text ?? "").toBe(text);
       await expect(
         page.getByText("No speech was recognized.", { exact: true }).last(),

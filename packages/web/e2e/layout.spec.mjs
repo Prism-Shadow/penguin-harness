@@ -808,7 +808,10 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   // copy button sits outside the scroll area so it can't scroll out of reach.
   await page.getByRole("button", { name: /^Allow$/ }).click();
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
-  const footer = page.getByRole("button", { name: "Copy reply" }).first().locator("xpath=..");
+  const footer = page
+    .locator('[data-slot="message-footer"]')
+    .filter({ has: page.getByRole("button", { name: "Copy reply" }) })
+    .first();
   // Below sm the footer is ALWAYS visible at rest (no hover on touch screens — hover-gated
   // opacity meant phones could never see the stats at all); ≥sm keeps the hover reveal, which
   // chat.spec asserts at desktop width.
@@ -822,17 +825,22 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     "opacity",
     "1",
   );
-  // Chips at 390: input/output/elapsed shown (no pricing configured -> no cost chip); TPS is
-  // deliberately dropped below sm to keep the row inside the width.
-  for (const chip of ["Input tokens", "Output tokens", "Elapsed"]) {
-    await expect(
-      footer.locator(`[data-tooltip="${chip}"]`),
-      `${chip} chip present @390`,
-    ).toBeVisible();
+  // At 390 the line keeps the time and how long the turn took; the other readings leave it, and
+  // the "…" at its end names every one of them.
+  await expect(footer.getByLabel("Elapsed", { exact: true }), "elapsed shown @390").toBeVisible();
+  for (const reading of ["Input tokens", "Output tokens", "Output TPS"]) {
+    const stat = footer.getByLabel(reading, { exact: true });
+    await expect(stat, `${reading} in DOM`).toHaveCount(1);
+    await expect(stat, `${reading} hidden @390`).toBeHidden();
   }
-  await expect(footer.locator('[data-tooltip="Output TPS"]'), "TPS chip in DOM").toHaveCount(1);
-  await expect(footer.locator('[data-tooltip="Output TPS"]'), "TPS chip hidden @390").toBeHidden();
-  // With TPS dropped and compact decimals the common case FITS at 390 — no sideways scroll
+  await footer.getByRole("button", { name: "More usage" }).click();
+  for (const reading of ["Input tokens", "Output tokens", "Output TPS", "Elapsed"])
+    await expect(
+      page.locator('[data-slot="popover-content"] dt').getByText(reading, { exact: true }),
+      `${reading} behind the "…" @390`,
+    ).toBeVisible();
+  await page.keyboard.press("Escape");
+  // With those gone and compact decimals the common case FITS at 390 — no sideways scroll
   // needed (the scroll container remains only as a fallback for extreme values).
   const statsSpan = footer.locator("span").first();
   const fit = await statsSpan.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));

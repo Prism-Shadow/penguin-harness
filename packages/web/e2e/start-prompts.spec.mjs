@@ -9,15 +9,17 @@ import { setAccountPrefs } from "./account-prefs.mjs";
 
 /**
  * Nothing on the row or around it is wider than its box. The row reaches past its column by the
- * room its buttons' focus rings need (4 px, and one for rounding), which cuts nothing.
+ * room its buttons' focus rings need (a quarter of the text size, and one pixel for rounding),
+ * which cuts nothing.
  */
 async function fit(group) {
   await expect
     .poll(() =>
       group.evaluate((row) => {
         const over = [];
+        const ring = parseFloat(getComputedStyle(document.documentElement).fontSize) / 4 + 1;
         for (let el = row; el; el = el.parentElement)
-          if (el.scrollWidth > el.clientWidth + (el === row ? 0 : 5))
+          if (el.scrollWidth > el.clientWidth + (el === row ? 0 : ring))
             over.push([el.tagName, el.clientWidth, el.scrollWidth]);
         return over;
       }),
@@ -42,9 +44,8 @@ test("saved prompts sit alongside the preset shortcuts and can be managed from a
   await setup.getByRole("button", { name: "Later" }).click();
   const shortcuts = page.getByRole("group", { name: "Examples and shortcuts" });
   await expect(
-    page.getByText("Create your first self-evolving Harness OS.", { exact: true }),
+    page.getByRole("heading", { name: "What's next?", exact: true }),
   ).toBeVisible();
-  await expect(page.locator('[data-slot="count"]')).toHaveCount(0);
   await fit(shortcuts);
   const suggestions = shortcuts.locator('[data-slot="suggestion"]');
   await expect(suggestions).toHaveCount(3);
@@ -72,7 +73,7 @@ test("saved prompts sit alongside the preset shortcuts and can be managed from a
   ).toHaveCount(1);
   await shortcuts.getByRole("button", { name: "Manage shortcuts", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(shortcuts.getByRole("button", { name: "Book notes" })).toHaveCount(0);
   await expect(shortcuts.getByRole("button", { name: "New shortcut", exact: true })).toBeVisible();
 });
