@@ -13,4 +13,5 @@
 - An opened folder stays open when the list refreshes, until "Show less" folds it back to its first ten.
 - If a server does not answer for the rest, the row says so and a click tries again.
 - The folders ask for their first conversations in one request, however many there are.
+- While a folder's chats load, it holds their exact room, so the folders below no longer jump when they arrive.
 - A folder you add is scrolled into view.

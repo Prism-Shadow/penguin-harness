@@ -581,9 +581,6 @@
   /* Scrim behind modal surfaces: Fluent's Smoke, black at 30% in both modes ("not mode aware"),
      a dim and not a frost. A theme pack cannot change it. */
   --overlay: oklch(0 0 0 / 0.3);
-  /* The blur under a scrim: none, so a dialog's scrim stays a dim. A search overlay (a command
-     dialog with variant="search") sets its own; nothing else may. */
-  --overlay-backdrop-blur: 0px;
 
   /* The shadow ramp's two colours (Fluent colorNeutralShadowAmbient / Key), and their Lighter pair
      at half for shadow-sheet. Dark doubles all four. */
