@@ -2340,6 +2340,9 @@ export const zh = {
     chatDefaultsAgent: "Agent",
     chatDefaultsNotSet: "未设置",
     chatDefaultsApprovalNotSet: "未设置（默认全部放行）",
+    /** The Project's config file names no approval mode there is; `setting` is the line as written there. */
+    chatDefaultsApprovalUnread: (setting: string): string =>
+      `无法识别 Project 配置文件中的审批模式（${setting}），新对话会总是询问。`,
     chatDefaultsThinkingNotSet: "未设置（跟随 Agent 配置）",
     /** The model default shares its source with the Models page (the same default_model); this is just another entry point. */
     chatDefaultsModelHint: "与模型页的默认模型同步",
@@ -2357,6 +2360,13 @@ export const zh = {
     /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
     commandPolicyEnableInfo:
       "开启后，命中下方规则的命令会被拒绝，或等人同意后才运行；关闭时只按审批模式处理。",
+    /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
+    commandPolicySwitchUnread: (setting: string): string =>
+      `Project 配置文件没有写清策略是否启用（${setting}），按启用处理。`,
+    commandPolicyRulesUnread: (setting: string): string =>
+      `Project 配置文件中的规则不是列表（${setting}），改用默认规则。`,
+    commandPolicyRulesNoPattern: (names: readonly string[]): string =>
+      `Project 配置文件中的这些规则没有正则表达式，不拦截任何命令：${names.join("、")}。`,
     commandPolicyRules: "规则",
     commandPolicyRestore: "恢复默认",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */

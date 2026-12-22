@@ -73,13 +73,14 @@ import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
-  CHAT_APPROVAL_MODES,
   atomicWriteFile,
   DEFAULT_CHAT_THINKING_LEVELS,
   DEFAULT_COMMAND_POLICY_RULES,
   commandPolicyPatternError,
   effectiveCommandPolicyRules,
-  parseCommandPolicy,
+  readChatApprovalMode,
+  readCommandPolicy,
+  reportUnreadApprovalMode,
   parsePluginTables,
   pluginTablesToToml,
   GenerativeModel,
@@ -1278,22 +1279,24 @@ export class ProjectConfigService implements ProjectConfigStore {
 
   /**
    * New-chat defaults (`[default_chat]`): read leniently — same tolerance as core's
-   * loadProjectConfig (an invalid value drops that key; a missing/malformed block reads as
-   * empty). Members may read; only the fields present in the file appear in the DTO.
+   * loadProjectConfig (an invalid value drops that key; a missing block reads as empty). An
+   * approval mode that cannot be read is served as `always-ask`, with the setting as written in
+   * `approvalModeUnread`, and said in the log. Members may read; only the fields present in the
+   * file appear in the DTO.
    */
   async getChatDefaults(projectId: string): Promise<ChatDefaultsDto> {
     const raw = await this.readRaw(projectId);
     const t = asTable(raw.default_chat);
     const agentId = optStr(t.agent_id);
     const workspace = optStr(t.workspace);
-    const approval = optStr(t.approval_mode);
+    const approval = readChatApprovalMode(raw.default_chat);
+    reportUnreadApprovalMode(this.filePath(projectId), approval.unread);
     const thinking = optStr(t.thinking_level);
     return {
       ...(agentId !== undefined ? { agentId } : {}),
       ...(workspace !== undefined ? { workspace } : {}),
-      ...(approval !== undefined && (CHAT_APPROVAL_MODES as readonly string[]).includes(approval)
-        ? { approvalMode: approval as ChatDefaultsDto["approvalMode"] }
-        : {}),
+      ...(approval.mode !== undefined ? { approvalMode: approval.mode } : {}),
+      ...(approval.unread !== undefined ? { approvalModeUnread: approval.unread } : {}),
       ...(thinking !== undefined &&
       (DEFAULT_CHAT_THINKING_LEVELS as readonly string[]).includes(thinking)
         ? { thinkingLevel: thinking as ChatDefaultsDto["thinkingLevel"] }
@@ -1325,21 +1328,22 @@ export class ProjectConfigService implements ProjectConfigStore {
 
   /**
    * Sandbox command policy (`[command_policy]`): read leniently, mirroring core's
-   * loadProjectConfig tolerance — the switch is on only for a stored `enabled = true` (absent,
-   * or a non-boolean, reads as off), a rule missing name or pattern is dropped, and an absent
-   * (or non-array) `rules` value serves the factory set: a project from before the block was
-   * seeded reads as the defaults until its first saved edit materializes them. The factory set
+   * loadProjectConfig tolerance — an absent switch is off and one that is no boolean is on, a
+   * rule without a pattern is left out, and an absent (or non-array) `rules` value serves the
+   * factory set: a project from before the block was seeded reads as the defaults until its
+   * first saved edit materializes them. `unread` names what could not be read. The factory set
    * also rides along as `defaultRules` for the settings UI's "restore defaults".
    */
   async getCommandPolicy(projectId: string): Promise<CommandPolicyDto> {
     const raw = await this.readRaw(projectId);
     // Core's shared narrowing + the single "absent = factory set" fallback: this GET can
     // never disagree with what the Environment snapshot will enforce.
-    const policy = parseCommandPolicy(raw.command_policy);
+    const { policy, unread } = readCommandPolicy(raw.command_policy);
     return {
       enabled: policy?.enabled === true,
       rules: toCommandPolicyRuleDtos(effectiveCommandPolicyRules(policy)),
       defaultRules: toCommandPolicyRuleDtos(DEFAULT_COMMAND_POLICY_RULES),
+      ...(Object.keys(unread).length > 0 ? { unread } : {}),
     };
   }
 

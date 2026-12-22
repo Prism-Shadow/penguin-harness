@@ -8,6 +8,8 @@
  * - A PUT replaces the whole block: an omitted key clears it, an empty body removes it.
  * - The write is read-modify-write: models, credentials and the name survive, and a config
  *   carrying the block still parses back whole.
+ * - An approval mode the file misspells is served as `always-ask` with the setting as written, for
+ *   the settings page to name; the next PUT writes the block anew.
  * - agentId must name an Agent of the Project; enum values are validated (thinkingLevel
  *   `none` included).
  * - The default-model switch writes the same top-level `default_model` the models page keeps:
@@ -16,7 +18,7 @@
  *
  * One app for the file; every case works in a Project of its own.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type {
@@ -110,6 +112,22 @@ describe("project chat defaults", () => {
     expect(toml).toContain("[default_chat]");
     expect(toml).toContain('agent_id = "default_agent"');
     expect(toml).toContain('thinking_level = "high"');
+  });
+
+  it("serves a misspelled approval mode as always-ask, quoted as written, until a PUT replaces it", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await owner.put(url, { approvalMode: "read-only" })).status).toBe(200);
+    const file = path.join(t.root, "projects", projectId, ".project_config.toml");
+    const text = await fs.readFile(file, "utf8");
+    await fs.writeFile(file, text.replace('"read-only"', '"readonly"'));
+    expect(await (await member.get(url)).json()).toEqual({
+      approvalMode: "always-ask",
+      approvalModeUnread: 'approval_mode = "readonly"',
+      ...SERVED,
+    });
+    // What the settings page sends once a person picks the mode they meant.
+    const put = await owner.put(url, { approvalMode: "read-only" });
+    expect(await put.json()).toEqual({ approvalMode: "read-only" });
   });
 
   it("PUT is whole-block replace: an omitted key clears it; an empty body removes the block", async () => {

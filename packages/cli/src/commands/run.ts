@@ -55,7 +55,6 @@ import {
   resolveSessionRef,
   ServerClient,
   shortSessionId,
-  terminalInput,
 } from "@prismshadow/penguin-server/cli";
 
 import {
@@ -69,16 +68,9 @@ import {
 } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
 import type { TaskEnd } from "../task-outcome.js";
+import { hasTerminal, UnaskedApproval } from "../unasked-approval.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
-
-/** Whether an approval can be asked here: the input is a terminal. */
-function hasTerminal(): boolean {
-  const input = terminalInput();
-  const terminal = input.stream.isTTY === true;
-  input.release();
-  return terminal;
-}
 
 /** The node the host located for a key, typed with this package's commander. */
 const node = (command: CliCommandProgram): Command => command as Command;
@@ -285,19 +277,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
           .catch(() => undefined);
       };
       process.on("SIGINT", onSigint);
-      /** Why the run was stopped: a call needed an approval that cannot be asked for here. */
-      let unasked: string | null = null;
-      const stopUnasked = async (tool: string): Promise<"deny"> => {
-        if (unasked === null) {
-          unasked = t.run.approvalNoTerminal(tool, session.approvalMode);
-          process.stderr.write(`${t.error(unasked)}\n`);
-        }
-        // Stopped before the call is denied, or the run would go on without it.
-        await client
-          .request("POST", `/api/sessions/${session.sessionId}/abort`)
-          .catch(() => undefined);
-        return "deny";
-      };
+      const unasked = new UnaskedApproval(client, session.sessionId, t);
       try {
         await stream.waitReady();
         await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
@@ -310,7 +290,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
           ...(renderer ? { renderer } : {}),
           approvalPrompt: (toolCall) =>
             opts.approve === undefined && !hasTerminal()
-              ? stopUnasked(toolCall.payload.name)
+              ? unasked.stop(t.run.approvalNoTerminal(toolCall.payload.name, session.approvalMode))
               : promptApproval({ t }),
           ...(goalBudget !== null && !json ? { goal: { out } } : {}),
           ...(goalBudget !== null && json ? { goal: { out: new NullSink() } } : {}),
@@ -319,7 +299,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
           },
           ...(timeoutMs !== undefined ? { deadlineMs: Date.now() + timeoutMs } : {}),
         });
-        if (result.timedOut && unasked === null) {
+        if (result.timedOut && unasked.error === null) {
           // Soft yield, not an error: detach and leave the task running server-side.
           if (json) {
             out.write(
@@ -333,9 +313,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
         // A run that failed (a fatal or exhausted Request, a failed compaction) is no completed
         // one: `failed`, with what its record says, and exit 1 like an aborted run.
         const end: TaskEnd =
-          unasked === null
-            ? result.end
-            : { status: "aborted", error: { code: "approval_no_terminal", message: unasked } };
+          unasked.error === null ? result.end : { status: "aborted", error: unasked.error };
         const status = goalBudget !== null ? (result.goal?.outcome ?? "aborted") : end.status;
         if (json) {
           out.write(
@@ -343,7 +321,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
               sessionId: session.sessionId,
               status,
               text: texts.join("\n"),
-              ...(end.status === "failed" || (end.status === "aborted" && unasked !== null)
+              ...(end.status === "failed" || (end.status === "aborted" && unasked.error !== null)
                 ? { error: end.error }
                 : {}),
             })}\n`,

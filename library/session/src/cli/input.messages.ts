@@ -10,6 +10,10 @@ export interface InputText {
     message: string;
     /** Poll form on a session that has produced no assistant text yet. */
     noReplyYet(): string;
+    /** A call needs an approval and the input is no terminal: the message's own run is stopped. */
+    approvalNoTerminal(tool: string, session: string): string;
+    /** The same in a run the message only steered: it goes on, the call undecided. */
+    approvalLeft(tool: string): string;
   };
 }
 
@@ -19,6 +23,10 @@ export const inputEn: InputText = {
     desc: "Send a message into a session (steering while it runs, a new task when idle); without -m, print its most recent assistant reply. The session defaults to the agent's most recent one",
     message: "Message text (omit to poll the session's last assistant reply instead)",
     noReplyYet: () => "(no assistant reply yet)",
+    approvalNoTerminal: (tool, session) =>
+      `The run was stopped: ${tool} needs approval, and there is no terminal to ask on. Run it in a terminal, or send the message with penguin run --session ${session} --approve <mode>.`,
+    approvalLeft: (tool) =>
+      `${tool} needs approval, and there is no terminal to ask on. The run was already under way, so it was not stopped: answer in the Web App.`,
   },
 };
 
@@ -28,5 +36,9 @@ export const inputZh: InputText = {
     desc: "向会话发送消息（运行中即插话，空闲时发起新 Task）；不带 -m 时输出其最近一条助手回复。省略 session id 即取当前 Agent 最近一次会话",
     message: "消息文本（省略时改为轮询该会话的最近助手回复）",
     noReplyYet: () => "（还没有助手回复）",
+    approvalNoTerminal: (tool, session) =>
+      `运行已停止：${tool} 需要审批，而这里没有终端可以询问。请在终端里运行，或用 penguin run --session ${session} --approve <mode> 发送这条消息。`,
+    approvalLeft: (tool) =>
+      `${tool} 需要审批，而这里没有终端可以询问。这次运行在发送之前就已开始，因此没有停止它：请在 Web App 中作答。`,
   },
 };
