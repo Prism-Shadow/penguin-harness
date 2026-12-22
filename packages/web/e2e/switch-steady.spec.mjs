@@ -15,6 +15,8 @@
  * - A message sent there still rises in.
  * - Given a compaction threshold above the model's window, the notice about it stands over the
  *   message box from the first frame of the next conversation opened, and does not unfold there.
+ * - Opening the find bar in the middle of a long conversation and closing it again mounts every row
+ *   and then the ones on screen: the reader stays at the rows they were reading on every frame.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -86,7 +88,7 @@ const watch = (page, id) =>
       const composer = pane?.querySelector('[data-slot="composer"]');
       const box = composer?.getBoundingClientRect();
       const at = scroller?.getBoundingClientRect();
-      if (!at?.height || !box?.height) return;
+      if (!at?.height) return;
       const rows = {};
       for (const el of scroller.querySelectorAll("[data-stream-block]")) {
         const r = el.getBoundingClientRect();
@@ -97,11 +99,10 @@ const watch = (page, id) =>
           veils: veils(el, pane),
         };
       }
-      if (Object.keys(rows).length === 0) return;
       frames.push({
         t: Math.round(performance.now()),
-        box: Math.round(box.height),
-        boxVeils: veils(composer, pane),
+        box: Math.round(box?.height ?? 0),
+        boxVeils: composer ? veils(composer, pane) : "",
         foot: Math.round(at.bottom),
         rows,
       });
@@ -206,9 +207,14 @@ test("a conversation opened from the sidebar stands still from its first frame",
       ),
     )
     .toBeLessThan(before);
-  await page.waitForTimeout(600);
+  await watch(page, sessions.short);
+  const left = (await frames(page)).at(-1).rows;
   await open(page, sessions.other);
   const middle = await open(page, sessions.short);
+  for (const [key, { bottom }] of Object.entries(left)) {
+    const back = middle.last.rows[key]?.bottom;
+    expect(Math.abs(back - bottom), `${key} was at ${bottom}, now ${back}`).toBeLessThanOrEqual(1);
+  }
   expect(middle.moved, "back where the reader left it").toEqual([]);
   expect(middle.last.box, "the message box rests as the bar").toBeLessThan(Math.round(before));
 });
@@ -264,4 +270,40 @@ test("a notice about the model's window stands there when a conversation is open
   } finally {
     await page.request.put(agent, { data: { config: { compaction: before } } });
   }
+});
+
+test("the find bar comes and goes without moving what the reader is reading", async ({ page }) => {
+  test.setTimeout(300_000);
+  // Past the 20 rows from which only the ones around the screen are mounted.
+  const id = await conversation(page, await setUp(page), "Find", 36, 300);
+  await page.goto(`${BASE}/chat/${id}`);
+  await expect(page.locator("[data-pane] [data-stream-block]").last()).toBeVisible();
+  const left = page.locator("[data-pane] [data-stream-spacer]");
+  await page.locator("[data-pane] [data-find-region=conversation]").hover();
+  const scroll = async (by) => {
+    await page.mouse.wheel(0, by);
+    await page.waitForTimeout(1500);
+  };
+  await scroll(-1500);
+  await expect(left.first(), "rows are left out").toBeAttached();
+  /** Presses the key and says which of the rows on screen before it moved in any frame after. */
+  const press = async (key) => {
+    await watch(page, id);
+    await page.waitForFunction(() => window.__frames.length > 0);
+    await page.keyboard.press(key);
+    const [before, ...after] = await frames(page);
+    return after.flatMap(({ rows }, i) =>
+      Object.entries(before.rows)
+        .filter(([row, was]) => !(Math.abs(rows[row]?.bottom - was.bottom) <= 2))
+        .map(([row, was]) => `frame ${i + 1}: ${row} ${was.bottom}, then ${rows[row]?.bottom}`),
+    );
+  };
+  expect.soft(await press("ControlOrMeta+f"), "the find bar opens").toEqual([]);
+  await page.getByRole("search").locator("input").fill("words");
+  await expect(left, "find reads every row").toHaveCount(0);
+  await page.locator("[data-pane] [data-find-region=conversation]").hover();
+  await scroll(-4000);
+  expect.soft(await press("Escape"), "the find bar closes").toEqual([]);
+  await expect(page.getByRole("search")).toBeHidden();
+  await expect(left.first(), "rows are left out again").toBeAttached();
 });

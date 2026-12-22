@@ -276,6 +276,14 @@ export function TranscriptRows({
       setHeld(range);
     }
   }
+  // Find reads every row. The window stays whole for the commit that ends it too: the rows on
+  // screen are never taken out, and the layout effect below then closes it around them.
+  if (showAll && (range.start > 0 || range.end < blocks.length)) {
+    range = { start: 0, end: blocks.length, first: blocks[0]?.key, length: blocks.length };
+    setHeld(range);
+  }
+  const showAllRef = useRef(showAll);
+  showAllRef.current = showAll;
   const rangeRef = useRef(range);
   rangeRef.current = range;
   const filling = !windowed && !showAll && (range.start > 0 || range.end < blocks.length);
@@ -357,7 +365,7 @@ export function TranscriptRows({
   const computeRange = useCallback(() => {
     const scroller = scrollRef.current;
     const list = blocksRef.current;
-    if (!scroller || list.length <= VIRTUALIZE_MIN_BLOCKS) return;
+    if (!scroller || showAllRef.current || list.length <= VIRTUALIZE_MIN_BLOCKS) return;
     if (hasPendingAnchorRestore() && initialAnchorKey !== null) {
       const next = rangeForAnchor(list, initialAnchorKey);
       setRange(next.start, next.end);
@@ -514,8 +522,8 @@ export function TranscriptRows({
     return node;
   };
 
-  const start = showAll ? 0 : Math.min(range.start, Math.max(0, blocks.length - 1));
-  const end = showAll ? blocks.length : Math.min(blocks.length, Math.max(range.end, start + 1));
+  const start = Math.min(range.start, Math.max(0, blocks.length - 1));
+  const end = Math.min(blocks.length, Math.max(range.end, start + 1));
   const room = (rows: readonly TranscriptRow[]) => rows.reduce((sum, b) => sum + heightOf(b), 0);
   const above = room(blocks.slice(0, start));
   const below = room(blocks.slice(end));

@@ -704,6 +704,9 @@ export const MessageStream = memo(function MessageStream({
   findRegion?: string;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  // The same node for the rows in it, kept while the page is off screen: when it comes back, their
+  // layout effects run before React gives `scrollRef` the node again.
+  const rowsScrollerRef = useRef<HTMLDivElement>(null);
   // The Router's navigate, handed to the rendered links: an internal route (any page of the live
   // page table — a conversation, /org…, a workbench) is one the Router made, with its history
   // entry and its unsaved-form guard.
@@ -807,7 +810,7 @@ export const MessageStream = memo(function MessageStream({
   const initialAnchorOffsetPx = pendingRestoreAnchorRef.current?.anchorOffsetPx ?? 0;
   const virtualScrollValue = useMemo(
     () => ({
-      scrollRef,
+      scrollRef: rowsScrollerRef,
       disabled: revealedForFind,
       isFollowing,
       savedHeights,
@@ -1207,8 +1210,7 @@ export const MessageStream = memo(function MessageStream({
       const el = scrollRef.current;
       // React <Activity mode="hidden"> may apply display:none before cleanup (clamping scrollTop to
       // 0 while scrollHeight is 0); fall back to lastTopRef in that case.
-      savedScrollTopRef.current =
-        el && el.scrollHeight > 0 ? el.scrollTop : lastTopRef.current;
+      savedScrollTopRef.current = el && el.scrollHeight > 0 ? el.scrollTop : lastTopRef.current;
       hiddenRef.current = true;
     };
     // cancelReturn/cancelFollowRaf/scheduleFollowSync/syncJump touch only stable refs and state setters.
@@ -1323,7 +1325,11 @@ export const MessageStream = memo(function MessageStream({
           contentHeight <= viewportHeight + 0.5 &&
           el.scrollTop === 0
         ) {
-          follow.scrolled({ scrollTop: 0, scrollHeight: contentHeight, clientHeight: viewportHeight });
+          follow.scrolled({
+            scrollTop: 0,
+            scrollHeight: contentHeight,
+            clientHeight: viewportHeight,
+          });
         } else {
           followToBottom(el, follow);
         }
@@ -1440,6 +1446,20 @@ export const MessageStream = memo(function MessageStream({
     older !== undefined &&
     (older.loading || (older.error === null && (older.transfer?.fill ?? null) !== null));
 
+  // One callback for the scroller's whole life: with a new one on each render React takes the ref
+  // away and gives it back in every commit, and the layout effects of the rows, which run in
+  // between, find no scroller.
+  const { hostRef } = selectionMenu;
+  const attachScroller = useCallback(
+    (el: HTMLDivElement | null) => {
+      scrollRef.current = el;
+      if (el) rowsScrollerRef.current = el;
+      if (scrollElRef) scrollElRef.current = el;
+      hostRef(el);
+    },
+    [scrollElRef, hostRef],
+  );
+
   // The back-to-bottom button fades in and out (DESIGN.md §Motion, presence), out of reach while
   // it leaves. It stays the scroller's own child, which the kit's mask band looks for.
   const jumpRef = useRef<HTMLButtonElement | null>(null);
@@ -1448,11 +1468,7 @@ export const MessageStream = memo(function MessageStream({
   return (
     <MessageScrollerFrame
       aria-label={S.chat.transcriptLabel}
-      ref={(el) => {
-        scrollRef.current = el;
-        if (scrollElRef) scrollElRef.current = el;
-        selectionMenu.hostRef(el);
-      }}
+      ref={attachScroller}
       data-find-region={findRegion}
       {...(older?.hasMore ? { [FIND_MORE_ATTR]: "true" } : {})}
       // The vertical padding is the content's, not the scrollport's: a work group's head sticks
