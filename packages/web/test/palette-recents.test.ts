@@ -39,20 +39,27 @@ function session(projectId: string, title: string, lastActiveAt: string): Sessio
 const OWN = session(HERE, "Plan the regatta", "2026-12-20T09:00:00.000Z");
 const FARS = session(FAR, "Polish the lamp", "2026-12-21T09:00:00.000Z");
 
-const { list } = vi.hoisted(() => ({ list: { sessions: [] as unknown[], loading: true } }));
+const { list, asked } = vi.hoisted(() => ({
+  list: { sessions: [] as unknown[], loading: true },
+  /** The Projects whose conversations were asked for, each answered at once. */
+  asked: [] as string[],
+}));
 vi.mock("../src/api/endpoints", async (original) => ({
   ...(await original<object>()),
   listAgents: async () => ({ agents: [agent] }),
-  batchSessions: async (projectId: string) => ({
-    results: [
-      {
-        ok: true,
-        agentId: agent.agentId,
-        sessions: projectId === FAR ? [FARS] : [OWN],
-        counts: { active: 1 },
-      },
-    ],
-  }),
+  batchSessions: async (projectId: string) => {
+    asked.push(projectId);
+    return {
+      results: [
+        {
+          ok: true,
+          agentId: agent.agentId,
+          sessions: projectId === FAR ? [FARS] : [OWN],
+          counts: { active: 1 },
+        },
+      ],
+    };
+  },
 }));
 const PROJECTS = [HERE, FAR].map((projectId) => ({ projectId, name: projectId }));
 vi.mock("../src/state/project", async (original) => ({
@@ -90,22 +97,26 @@ function Reader({ query }: { query: PaletteQuery }) {
   return null;
 }
 const titles = () => now.items.map((i) => i.title);
-const rest = async () => {
-  for (let i = 0; i < 40; i++) await settle();
+/** The questions wait on a timer first: only what came of it says that they are over. */
+const until = async (over: () => boolean) => {
+  for (const end = Date.now() + 10_000; !over() && Date.now() < end;) await settle();
+  for (let i = 0; i < 3; i++) await settle();
 };
 afterEach(async () => {
   await unmountAll();
   Object.assign(list, { sessions: [], loading: true });
+  asked.length = 0;
 });
 
 it("lists none of another Project before this one's own list is there", async () => {
   const { rerender } = await mount(createElement(Reader, { query: QUERY }));
-  await rest();
+  await until(() => asked.includes(FAR));
+  expect(asked).toContain(FAR);
   expect(titles()).toEqual([]);
   expect(now.pending).toBe(true);
   Object.assign(list, { sessions: [OWN], loading: false });
   await act(async () => rerender(createElement(Reader, { query: { ...QUERY } })));
-  await rest();
+  await until(() => !now.pending);
   expect(titles()).toEqual([OWN.title, FARS.title]);
   expect(now.pending).toBe(false);
 });
@@ -113,7 +124,7 @@ it("lists none of another Project before this one's own list is there", async ()
 it("lists another Project's when this one's own list has loaded empty", async () => {
   list.loading = false;
   await mount(createElement(Reader, { query: QUERY }));
-  await rest();
+  await until(() => !now.pending);
   expect(titles()).toEqual([FARS.title]);
   expect(now.pending).toBe(false);
 });

@@ -31,6 +31,7 @@ import {
 import { Plan, PlanAction, PlanContent, PlanDescription, PlanHeader, PlanTitle, PlanTrigger } from "../src/components/plan"
 import {
   PromptInput,
+  PromptInputAttachments,
   PromptInputBody,
   PromptInputSpeechButton,
   PromptInputSubmit,
@@ -343,6 +344,31 @@ describe("PromptInput (F1-api-006, F1-api-007, F1-a11y-021)", () => {
       </PromptInput>
     )
     expect(el.querySelector("textarea")!.getAttribute("aria-label")).toBe("Reply to Ada")
+  })
+
+  it("takes a pasted file it accepts, and leaves the paste to the field when it refuses the file", () => {
+    const refused: string[] = []
+    const el = render(
+      <PromptInput accept="text/csv" onFilesRejected={(files) => refused.push(...files.map((f) => f.name))}>
+        <PromptInputAttachments />
+        <PromptInputTextarea />
+      </PromptInput>
+    )
+    const paste = (file: File, text = "") => {
+      const event = new Event("paste", { bubbles: true, cancelable: true })
+      Object.defineProperty(event, "clipboardData", { value: { files: [file], getData: () => text } })
+      act(() => void el.querySelector("textarea")!.dispatchEvent(event))
+      return event.defaultPrevented ? "taken" : "left to the field"
+    }
+    // Cells copied in a spreadsheet: their text, and a picture of them.
+    expect(paste(new File(["x"], "image.png", { type: "image/png" }), "North\t120")).toBe("left to the field")
+    expect(refused).toEqual([])
+    // A picture alone is reported, not lost without a word.
+    paste(new File(["x"], "photo.png", { type: "image/png" }))
+    expect(refused).toEqual(["photo.png"])
+    expect(paste(new File(["a,b"], "sales.csv", { type: "text/csv" }))).toBe("taken")
+    expect(el.textContent).toContain("sales.csv")
+    expect(el.textContent).not.toMatch(/image\.png|photo\.png/)
   })
 })
 
