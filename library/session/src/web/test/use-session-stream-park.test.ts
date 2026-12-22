@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createElement as h } from "react";
+import { createElement as h, useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { assistantText, userText } from "@prismshadow/amsp";
 import type {
@@ -369,6 +369,29 @@ describe("useSessionStream parked controller lifecycle", () => {
           item.kind === "assistant_text" && item.text.includes("Final completion while away"),
       ),
     ).toBe(true);
+  });
+
+  it("stays in memory for every render until its messages are on the page", async () => {
+    const loadingRenders: (boolean | undefined)[] = [];
+    function Probe({ sessionId }: { sessionId: string }) {
+      const [, render] = useState(0);
+      const state = useSessionStream(sessionId, "idle", () => {}, "src-park-frames", false, 1000);
+      if (state.loading) loadingRenders.push(state.parkedReady);
+      // The page renders again before the messages do: a state of its own, set as it mounts.
+      useEffect(() => render(1), []);
+      return null;
+    }
+    const sid = "sess-park-frames";
+    await mount(h(Probe, { sessionId: sid }));
+    expect(loadingRenders).not.toContain(true);
+    await run(() => finishHistory(0));
+    await unmountAll();
+
+    loadingRenders.length = 0;
+    await mount(h(Probe, { sessionId: sid }));
+    expect(mocks.historyCalls).toHaveLength(1);
+    expect(loadingRenders.length).toBeGreaterThan(1);
+    expect(new Set(loadingRenders)).toEqual(new Set([true]));
   });
 
   it("S1: never drops a session with older pages loaded even after visiting more than 8 idle sessions", async () => {
