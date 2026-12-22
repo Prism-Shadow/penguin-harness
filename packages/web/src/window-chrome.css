@@ -233,7 +233,10 @@
     border-end-start-radius: var(--card-radius);
   }
   .ui-shell[data-sidebar="collapsed"]
-    [data-slot="page-bar-content"]:not(:has(> [data-page-top], > * > [data-page-top])) {
+    :is(
+      [data-slot="page-bar-content"]:not(:has(> [data-page-top], > * > [data-page-top])),
+      [data-shell-notices]
+    ) {
     border-start-start-radius: var(--card-radius);
     border-start-end-radius: var(--card-radius);
   }
@@ -333,10 +336,17 @@
     > :has(> [data-slot="page-header-intro"]):not(:has(> :not(:empty))) {
     display: none;
   }
-  /* A page that draws its own top row (a chat) covers the empty one the shell keeps for the rest. */
+  /* A page that draws its own top row (a chat) covers the empty one the shell keeps for the rest,
+     and the room under it for the notices, which its own row then keeps. */
   .ui-shell [data-page-top] {
-    height: calc(100% + var(--pane-header-height));
-    margin-block-start: calc(var(--pane-header-height) * -1);
+    --own-row: calc(var(--pane-header-height) + var(--shell-notices, 0px));
+    height: calc(100% + var(--own-row));
+    margin-block-start: calc(var(--own-row) * -1);
+  }
+  /* A page's first line keeps its height as the page gets its other width: a page in this frame
+     has one top padding, not the kit's two steps by width. */
+  .ui-shell [data-slot="page-bar-content"] [data-slot="page-frame-content"] {
+    padding-block-start: calc(var(--spacing) * 6);
   }
 
   /* The sidebar's own parts. What only the open sidebar shows is laid out at its open width and
@@ -398,6 +408,7 @@
     z-index: 1;
     inset-block-start: var(--pane-header-height);
     inset-inline: 0;
+    overflow: clip;
   }
   .ui-shell
     :is([data-slot="page-bar-row"], [data-top-row], .pk-dock[data-side="right"] .pk-dock-header) {
