@@ -112,7 +112,8 @@ function breakableUrl(url: string): ReactNode {
   ));
 }
 
-export function ProxySection() {
+/** `children` stand under the probe's list, so both are drawn once it is known: it would push them away. */
+export function ProxySection({ children }: { children?: ReactNode }) {
   /** Stored settings as hydrated on mount (null until then): what the switches show, the address's baseline. */
   const [settings, setSettings] = useState<ServerSettings | null>(null);
   /** The address form. Trimmed before comparing: Save sends it trimmed. */
@@ -177,7 +178,9 @@ export function ProxySection() {
       .then((res) => {
         if (!cancelled) setTargets(res.targets);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setTargets([]);
+      });
     return () => {
       cancelled = true;
     };
@@ -317,65 +320,68 @@ export function ProxySection() {
       </SettingsCard>
 
       {/* The test measures the SAVED configuration, so it follows the form and its Save. */}
-      <SettingsCard anchor="proxy-probe" title={S.settings.proxyProbe}>
-        {(targets ?? []).map((t) => {
-          // This row's own answer, shown the moment it exists; the rows still waiting say so.
-          const probe = results?.get(t.provider);
-          const outcomeText =
-            probe !== undefined
-              ? probe.outcome === "reachable"
-                ? S.settings.proxyProbeLatency(probe.ms)
-                : S.settings.proxyProbeFailure[probe.outcome]
-              : probing
-                ? S.settings.proxyProbeRunning
-                : S.settings.proxyProbeIdle;
-          const reachable = probe !== undefined && probe.outcome === "reachable";
-          return (
-            <Item key={t.provider} size="sm">
-              <ItemMedia variant="icon">
-                <ControlIcon icon={GlobeIcon} />
-              </ItemMedia>
-              <ItemContent className="min-w-0">
-                <ItemTitle className="font-normal">{PROVIDER_LABEL[t.provider]}</ItemTitle>
-                {/* The whole URL, since it is what the probe requests. */}
-                <ItemDescription className="font-mono wrap-break-word">
-                  {breakableUrl(t.url)}
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <span
-                  className={`text-sm tabular-nums transition-colors ${
-                    probe === undefined
-                      ? // No verdict yet: secondary text, not a status tone.
-                        "text-muted-foreground"
-                      : reachable
-                        ? "text-success"
-                        : "text-destructive"
-                  }`}
-                >
-                  {outcomeText}
-                  {/* A bare number does not say "reachable"; the word travels with it. */}
-                  {reachable && (
-                    <span className="sr-only"> · {S.settings.proxyProbeReachableState}</span>
-                  )}
-                </span>
-              </ItemActions>
-            </Item>
-          );
-        })}
-        <SettingsRow icon={GaugeIcon} label={S.settings.proxyProbe}>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!hydrated || targets === null || probing}
-            aria-busy={probing}
-            onClick={runProbe}
-          >
-            {probing && <Spinner />}
-            {probing ? S.settings.proxyProbeRunning : S.settings.proxyProbeRun}
-          </Button>
-        </SettingsRow>
-      </SettingsCard>
+      {targets !== null && (
+        <SettingsCard anchor="proxy-probe" title={S.settings.proxyProbe}>
+          {targets.map((t) => {
+            // This row's own answer, shown the moment it exists; the rows still waiting say so.
+            const probe = results?.get(t.provider);
+            const outcomeText =
+              probe !== undefined
+                ? probe.outcome === "reachable"
+                  ? S.settings.proxyProbeLatency(probe.ms)
+                  : S.settings.proxyProbeFailure[probe.outcome]
+                : probing
+                  ? S.settings.proxyProbeRunning
+                  : S.settings.proxyProbeIdle;
+            const reachable = probe !== undefined && probe.outcome === "reachable";
+            return (
+              <Item key={t.provider} size="sm">
+                <ItemMedia variant="icon">
+                  <ControlIcon icon={GlobeIcon} />
+                </ItemMedia>
+                <ItemContent className="min-w-0">
+                  <ItemTitle className="font-normal">{PROVIDER_LABEL[t.provider]}</ItemTitle>
+                  {/* The whole URL, since it is what the probe requests. */}
+                  <ItemDescription className="font-mono wrap-break-word">
+                    {breakableUrl(t.url)}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <span
+                    className={`text-sm tabular-nums transition-colors ${
+                      probe === undefined
+                        ? // No verdict yet: secondary text, not a status tone.
+                          "text-muted-foreground"
+                        : reachable
+                          ? "text-success"
+                          : "text-destructive"
+                    }`}
+                  >
+                    {outcomeText}
+                    {/* A bare number does not say "reachable"; the word travels with it. */}
+                    {reachable && (
+                      <span className="sr-only"> · {S.settings.proxyProbeReachableState}</span>
+                    )}
+                  </span>
+                </ItemActions>
+              </Item>
+            );
+          })}
+          <SettingsRow icon={GaugeIcon} label={S.settings.proxyProbe}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!hydrated || targets.length === 0 || probing}
+              aria-busy={probing}
+              onClick={runProbe}
+            >
+              {probing && <Spinner />}
+              {probing ? S.settings.proxyProbeRunning : S.settings.proxyProbeRun}
+            </Button>
+          </SettingsRow>
+        </SettingsCard>
+      )}
+      {targets !== null && children}
     </>
   );
 }

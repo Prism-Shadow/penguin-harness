@@ -99,10 +99,9 @@ export function CategoryBody({
       return page(<KeyboardPage />);
     case "users":
       return page(
-        <>
-          <AdminUsersSection />
+        <AdminUsersSection>
           <CompanySection />
-        </>,
+        </AdminUsersSection>,
       );
     case "sandbox":
       return (
@@ -115,11 +114,10 @@ export function CategoryBody({
       );
     case "network":
       return page(
-        <>
-          <ProxySection />
+        <ProxySection>
           <UploadsSection />
           <ResourceLimitsSection />
-        </>,
+        </ProxySection>,
       );
     case "backup":
       return page(null);

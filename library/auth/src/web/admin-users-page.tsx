@@ -81,7 +81,8 @@ function ErrorNote({ children }: { children: ReactNode }) {
   );
 }
 
-export function AdminUsersSection() {
+/** `children` stand under the list, so they are drawn once it is there: it would push them away. */
+export function AdminUsersSection({ children }: { children?: ReactNode }) {
   const { user } = useAuth();
   const [users, setUsers] = useState<UserInfo[] | null>(null);
   const [listError, setListError] = useState<ReactNode>(null);
@@ -107,6 +108,8 @@ export function AdminUsersSection() {
   // nothing rather than half a surface if reached anyway.
   if (user && !user.isAdmin) return null;
 
+  const settled = users !== null || listError !== null;
+
   return (
     <div className="flex flex-col gap-6">
       {/* One row per account, the macOS way: who it is at the start, its role and its menu at
@@ -114,88 +117,90 @@ export function AdminUsersSection() {
       <InsetGroup>
         <InsetGroupLabel>{S.admin.users}</InsetGroupLabel>
         <InsetGroupContent data-settings-anchor="users">
-          {users === null
-            ? [0, 1, 2].map((i) => (
-                <Item key={i} size="sm" aria-busy>
-                  <Skeleton className="h-9 w-full" />
-                </Item>
-              ))
-            : users.map((u) => (
-                <Item key={u.userId} size="sm">
-                  <ItemMedia>
-                    <Avatar aria-hidden className="size-8">
-                      {u.avatar !== undefined && <AvatarImage src={u.avatar} alt="" />}
-                      <AvatarFallback />
-                    </Avatar>
-                  </ItemMedia>
-                  <ItemContent>
-                    <ItemTitle className="flex-wrap font-normal">
-                      <span className="min-w-0 wrap-anywhere">{u.userId}</span>
-                      {u.passwordIsInitial && (
-                        <Badge variant="outline">{S.admin.initialPasswordFlag}</Badge>
-                      )}
-                    </ItemTitle>
-                    {/* The nickname beside the id, not instead of it: every action acts on the
+          {!settled && (
+            <Item size="sm" aria-busy>
+              <Skeleton className="h-9 w-full" />
+            </Item>
+          )}
+          {users?.map((u) => (
+            <Item key={u.userId} size="sm">
+              <ItemMedia>
+                <Avatar aria-hidden className="size-8">
+                  {u.avatar !== undefined && <AvatarImage src={u.avatar} alt="" />}
+                  <AvatarFallback />
+                </Avatar>
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle className="flex-wrap font-normal">
+                  <span className="min-w-0 wrap-anywhere">{u.userId}</span>
+                  {u.passwordIsInitial && (
+                    <Badge variant="outline">{S.admin.initialPasswordFlag}</Badge>
+                  )}
+                </ItemTitle>
+                {/* The nickname beside the id, not instead of it: every action acts on the
                         id. The creation date follows. */}
-                    <ItemDescription className="tabular-nums">
-                      {u.displayName !== undefined ? `${u.displayName} · ` : ""}
-                      {S.common.created} {formatDateTime(u.createdAt)}
-                    </ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    <Badge variant="secondary">
-                      {u.isAdmin ? S.admin.roleAdmin : S.admin.roleUser}
-                    </Badge>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            size="icon-sm"
-                            variant="ghost"
-                            aria-label={S.admin.rowActions(u.userId)}
-                          />
-                        }
-                      >
-                        <EllipsisIcon />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => setResetting(u)}>
-                          {S.admin.resetPassword}
-                        </DropdownMenuItem>
-                        {!u.isAdmin && (
-                          <DropdownMenuItem variant="destructive" onClick={() => setDeleting(u)}>
-                            {S.common.delete}
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </ItemActions>
-                </Item>
-              ))}
-          <Item size="sm">
-            <ItemMedia variant="icon">
-              <ControlIcon icon={UserPlusIcon} />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle id={createId} className="font-normal">
-                {S.admin.createUser}
-              </ItemTitle>
-              <ItemDescription>{S.settingsPage.hints.createUser}</ItemDescription>
-            </ItemContent>
-            <ItemActions>
-              <Button
-                size="sm"
-                variant="outline"
-                aria-labelledby={createId}
-                onClick={() => setCreateOpen(true)}
-              >
-                {S.common.create}
-              </Button>
-            </ItemActions>
-          </Item>
+                <ItemDescription className="tabular-nums">
+                  {u.displayName !== undefined ? `${u.displayName} · ` : ""}
+                  {S.common.created} {formatDateTime(u.createdAt)}
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Badge variant="secondary">
+                  {u.isAdmin ? S.admin.roleAdmin : S.admin.roleUser}
+                </Badge>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={S.admin.rowActions(u.userId)}
+                      />
+                    }
+                  >
+                    <EllipsisIcon />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => setResetting(u)}>
+                      {S.admin.resetPassword}
+                    </DropdownMenuItem>
+                    {!u.isAdmin && (
+                      <DropdownMenuItem variant="destructive" onClick={() => setDeleting(u)}>
+                        {S.common.delete}
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </ItemActions>
+            </Item>
+          ))}
+          {settled && (
+            <Item size="sm">
+              <ItemMedia variant="icon">
+                <ControlIcon icon={UserPlusIcon} />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle id={createId} className="font-normal">
+                  {S.admin.createUser}
+                </ItemTitle>
+                <ItemDescription>{S.settingsPage.hints.createUser}</ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-labelledby={createId}
+                  onClick={() => setCreateOpen(true)}
+                >
+                  {S.common.create}
+                </Button>
+              </ItemActions>
+            </Item>
+          )}
         </InsetGroupContent>
       </InsetGroup>
       {listError && <ErrorNote>{listError}</ErrorNote>}
+      {settled && children}
 
       <CreateUserDialog
         open={createOpen}
