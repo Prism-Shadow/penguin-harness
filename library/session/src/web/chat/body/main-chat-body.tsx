@@ -286,7 +286,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                                 : {})}
                               onPick={({ provider, modelId }) => {
                                 setModelAsked(false);
-                                onPickSessionModel({ provider, modelId });
+                                onPickSessionModel({ provider, modelId }, true);
                               }}
                             />
                           )}

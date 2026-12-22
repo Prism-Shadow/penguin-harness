@@ -11,6 +11,7 @@
  * blocks into banners, what a model request's retry or failure line says and offers, and the
  * Retry a failed or stopped run's last line offers (with Edit on a stopped one).
  */
+import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import { useState } from "react";
 import { Link } from "react-router";
 import type { ReactNode } from "react";
@@ -300,10 +301,12 @@ function ReconnectLine({
   item,
   ctx,
   last,
+  switchedTo,
 }: {
   item: ReconnectItem;
   ctx: StreamRenderContext;
   last: boolean;
+  switchedTo: ModelRefDto | undefined;
 }) {
   const target =
     !item.gaveUp &&
@@ -324,9 +327,13 @@ function ReconnectLine({
       onStop: main ? ctx.onGiveUp : undefined,
     },
     ladderGoesOn(item, last && ctx.taskRunning),
+    { last, switchedTo },
   );
   const show = ctx.onShowFailure;
-  const failure = ladderFailure(item, notice.phase);
+  const failure = {
+    ...ladderFailure(item, notice.phase),
+    ...(switchedTo !== undefined ? { switchedTo } : {}),
+  };
   const own =
     notice.retryNow !== null || notice.stop !== null ? (
       <RetryActions
@@ -459,6 +466,7 @@ export function MessageItem({
   ctx,
   last = false,
   stopped,
+  switchedTo,
   images: followingImages = [],
 }: {
   item: ChatItem;
@@ -473,6 +481,11 @@ export function MessageItem({
    * offers to put back in the composer (stopped-turn.ts). Absent when there is none to edit.
    */
   stopped?: StoppedMessage;
+  /**
+   * On the stream's last item: the model the conversation has gone on to since, so a request that
+   * failed on another one is ready to be sent again.
+   */
+  switchedTo?: ModelRefDto;
   /**
    * A prompt's images that arrived as image items right behind it (`user_text` / `user_image`):
    * drawn with it, in one row above its text. The live stream's link or a windowed history page's
@@ -627,18 +640,19 @@ export function MessageItem({
       );
     }
     case "llm_error": {
-      const notice = llmErrorNotice(item);
+      const notice = llmErrorNotice(item, { last, switchedTo });
+      const failure = {
+        ...fatalFailure(item),
+        ...(switchedTo !== undefined ? { switchedTo } : {}),
+      };
       return (
-        <MessageBubble
-          variant="notice"
-          actions={failureActions(notice.help, fatalFailure(item), ctx, last)}
-        >
+        <MessageBubble variant="notice" actions={failureActions(notice.help, failure, ctx, last)}>
           {notice.text}
         </MessageBubble>
       );
     }
     case "reconnect":
-      return <ReconnectLine item={item} ctx={ctx} last={last} />;
+      return <ReconnectLine item={item} ctx={ctx} last={last} switchedTo={switchedTo} />;
     case "compaction":
       return <CompactionBanner item={item} ctx={ctx} />;
     case "model_change": {

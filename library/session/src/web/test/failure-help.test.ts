@@ -8,6 +8,12 @@
  *   the sentence names what happened, and the button leads to what solves it.
  * - Given a provider that answers an empty account or a wrong key with another code than usual,
  *   then its words decide.
+ * - Given an answer that failed on its way, with no status to say so (a provider overloaded or in
+ *   trouble in the middle of it, one that went silent, a stream that broke off or ended empty),
+ *   then it is told apart from a connection that never came about, and words nobody knows claim
+ *   no cause.
+ * - Given another model was chosen since, then what helps is to retry, whatever the cause; given
+ *   the same model again, then nothing has changed.
  * - Given a fault of ours, then the button files it, and only then is it the button; a provider's
  *   failure with a known cause offers no issue at all.
  * - Given a provider with a page for its account, then an empty account leads there; given none, to
@@ -129,6 +135,66 @@ describe("a failed request", () => {
     ["a body too large", failed("rejected", "413 Request Entity Too Large"), "model"],
   ])("%s, goes by the provider’s words", (_, request, fix) => {
     expect(failureHelp(request).fix).toBe(fix);
+  });
+
+  it.each<[string, string, string]>([
+    [
+      "overloaded in the middle of an answer",
+      '{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}',
+      "DeepSeek is having a problem",
+    ],
+    [
+      "a rate limit in the middle of an answer",
+      '{"type":"error","error":{"type":"rate_limit_error","message":"Slow down"}}',
+      "Too many requests to DeepSeek right now",
+    ],
+    [
+      "an answer that broke off",
+      "terminated: other side closed (UND_ERR_SOCKET)",
+      "The answer from DeepSeek arrived incomplete",
+    ],
+    [
+      "a stream that ended empty",
+      "stream ended without usage_metadata",
+      "The answer from DeepSeek arrived incomplete",
+    ],
+    [
+      "minutes of silence",
+      "terminated: Body Timeout Error (UND_ERR_BODY_TIMEOUT)",
+      "DeepSeek took too long to answer",
+    ],
+    [
+      "a name that does not resolve",
+      "Connection error.: fetch failed: getaddrinfo ENOTFOUND api.deepseek.com",
+      "Can’t connect to DeepSeek",
+    ],
+    [
+      "a refused connection",
+      "fetch failed: connect ECONNREFUSED 127.0.0.1:1",
+      "Can’t connect to DeepSeek",
+    ],
+    ["words nobody knows", "Something went sideways", "The request failed"],
+  ])("%s, with no status, is told by its words", (_, message, what) => {
+    setActiveStrings(en);
+    const help = failureHelp(failed("network", message));
+    expect([help.what, help.fix]).toEqual([what, "again"]);
+  });
+
+  it("only has to be retried once another model was chosen", () => {
+    setActiveStrings(en);
+    const gone = failed("denied", "404 The model `deepseek-chat` does not exist");
+    const switchedTo = { provider: "anthropic", modelId: "claude-haiku" };
+    for (const request of [gone, failed("auth", "401"), failed("denied", "402")])
+      expect(failureHelp({ ...request, switchedTo })).toMatchObject({
+        what: failureHelp(request).what,
+        todo: "claude-haiku is chosen now. Retry to go on.",
+        fix: "again",
+        label: "Retry",
+        href: null,
+      });
+    expect(failureHelp({ ...gone, switchedTo: model })).toEqual(failureHelp(gone));
+    const ours = failed("invalid_input", "messages must not be empty");
+    expect(failureHelp({ ...ours, switchedTo })).toEqual(failureHelp(ours));
   });
 
   it("files an issue for a fault of ours, and may for one without a known cause", () => {
