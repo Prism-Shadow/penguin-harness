@@ -3087,7 +3087,9 @@ export function ChatInput({
                     variant="outline"
                     // A failure says so itself, and the notice stays.
                     onClick={() =>
-                      liveRef.current.onChangeCompactionLimit?.(attention.startsAt).catch(() => {})
+                      liveRef.current
+                        .onChangeCompactionLimit?.(attention.startsAt)
+                        .then(backToText, () => {})
                     }
                   >
                     {S.chat.contextWindowUnderThresholdFix(humanizeTokens(attention.startsAt))}
@@ -3111,6 +3113,7 @@ export function ChatInput({
                   onClick={() => {
                     dismissedNotices.add(attention.key);
                     setDismissals((n) => n + 1);
+                    backToText();
                   }}
                 >
                   {S.chat.contextWindowUnderThresholdDismiss}
