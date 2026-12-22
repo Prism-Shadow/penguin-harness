@@ -46,7 +46,11 @@ test("an Agent is scored on a Benchmark and its optimized version scores higher"
       await expect(form).toHaveCount(0);
     };
 
-    /** Opens the Benchmark again until it lists `count` scores: an open page can miss a finished run. */
+    /**
+     * Opens the Benchmark again until it lists `count` scores. The pinned rsi-workbench 0.2.1 can
+     * miss a finished run on an open page; https://github.com/Prism-Shadow/penguin-harness-rsi-platform/pull/13
+     * fixes that. Once the pin in packages/server/package.json has it, wait for `scored` alone.
+     */
     const scores = (count) =>
       expect(async () => {
         await app.getByRole("button", { name: "Back to list" }).click();
