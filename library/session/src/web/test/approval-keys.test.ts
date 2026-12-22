@@ -10,13 +10,21 @@
  * - Given several cards, only the first in view shows the keys and answers; after it is answered
  *   the next one takes them, but not the second press of a double one.
  * - Given the focus in a later card, that one answers.
- * - Given the card is out of view, a press brings it there and answers nothing.
+ * - Given the start of a card above the pane's edge, or the whole card, a press brings it into view
+ *   and answers nothing; the next one answers. The same once a lower window has hidden its title.
+ * - Given a card taller than its pane, presses bring its start and then its end before one answers.
+ * - Given a command longer than its box, it has to be seen to its end; of a file's content the
+ *   start does.
+ * - Given a card on a page beside the one in front, the keys answer it too, but not before one of
+ *   the page in front that shows and has not been seen.
+ * - Given the keys of a card do not answer yet, neither do its letters.
  * - Given no card, the press is left to the browser.
  */
-import { act, createElement as h } from "react";
+import { act, createElement as h, type ReactElement } from "react";
 import { toolCall } from "@prismshadow/amsp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  PaneFocus,
   ThemeProvider,
   approvalKey,
   createStreamModel,
@@ -29,13 +37,45 @@ import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 const onApprove = vi.fn(async (_id: string, _decision: "allow" | "deny") => {});
-let outOfView: Element | null;
 
-function Page({ waits }: { waits: string[] }) {
+const CALLS: Record<string, readonly [name: string, args: object]> = {
+  a: ["exec_command", { cmd: "a" }],
+  b: ["exec_command", { cmd: "b" }],
+  file: ["write_file", { file_path: "/w/a.txt", content: "line\n".repeat(60) }],
+};
+
+/**
+ * What a browser would have laid out, which jsdom does not: a pane from the window's top edge down,
+ * and in it, 100 px below its start, the cards one under the other, 30 px of buttons at the foot of
+ * each. The first box in a card starts 40 px down and is `box` high, its text `text` high; a second
+ * one, a file's content, holds more than it shows.
+ */
+let pane: { height: number; scrolled: number; card: number; box: number; text: number };
+const LAID_OUT = { height: 600, scrolled: 0, card: 160, box: 60, text: 60 };
+
+const cards = () => [...document.querySelectorAll<HTMLElement>("[data-slot=confirmation]")];
+const texts = "[data-slot=code-block-content]";
+function rectOf(el: Element): DOMRect {
+  const card = el.closest<HTMLElement>("[data-slot=confirmation]");
+  if (!card) return new DOMRect(0, 0, 400, el.matches("[data-pane]") ? pane.height : 0);
+  const top = 100 + cards().indexOf(card) * pane.card - pane.scrolled;
+  if (el === card) return new DOMRect(0, top, 400, pane.card);
+  if (el.matches("[data-slot=confirmation-action]"))
+    return new DOMRect(0, top + pane.card - 30, 100, 20);
+  return new DOMRect(0, top + 40, 400, el === card.querySelector(texts) ? pane.box : 0);
+}
+const scrolled = () =>
+  act(async () => {
+    for (const type of ["scroll", "scrollend"]) document.body.dispatchEvent(new Event(type));
+  });
+
+function Page({ waits, beside = [] }: { waits: string[]; beside?: string[] }) {
   const model = createStreamModel();
   const pending = new Map<string, PendingApproval>();
-  for (const id of ["a", "b"]) {
-    const call = toolCall({ name: "exec_command", arguments: `{"cmd":"${id}"}`, toolCallId: id });
+  const ids = [...new Set(["a", "b", ...waits])].sort();
+  for (const id of ids) {
+    const [name, args] = CALLS[id]!;
+    const call = toolCall({ name, arguments: JSON.stringify(args), toolCallId: id });
     pushMessage(model, call);
     if (waits.includes(id)) pending.set(approvalKey([], id), { toolCall: call });
   }
@@ -44,11 +84,15 @@ function Page({ waits }: { waits: string[] }) {
     ThemeProvider,
     null,
     h("textarea"),
-    model.items.map((item) =>
-      h(
-        "div",
-        { key: item.id, "data-call": "" },
-        h(SessionToolCall, { item: item as ToolCallItem, ctx }),
+    h(
+      "div",
+      { "data-pane": "", style: { overflowY: "auto" } },
+      model.items.map((item, at): ReactElement =>
+        h(
+          PaneFocus.Provider,
+          { key: item.id, value: !beside.includes(ids[at]!) },
+          h("div", { "data-call": "" }, h(SessionToolCall, { item: item as ToolCallItem, ctx })),
+        ),
       ),
     ),
   );
@@ -79,14 +123,14 @@ const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeA
 
 beforeEach(() => {
   vi.useFakeTimers();
-  outOfView = null;
+  pane = { ...LAID_OUT };
   stubLocalStorage(memoryStorage());
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener() {},
     removeEventListener() {},
   }));
-  // jsdom lays nothing out: every card reports itself, and what is seen is what was asked about.
+  // Every card reports itself once, as it is entered.
   vi.stubGlobal(
     "IntersectionObserver",
     class {
@@ -97,13 +141,30 @@ beforeEach(() => {
       disconnect() {}
     },
   );
-  let asked: Element | null = null;
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    asked = this;
-    return new DOMRect();
+  const spy = vi.spyOn(Element.prototype, "getBoundingClientRect");
+  spy.mockImplementation(function (this: Element) {
+    return rectOf(this);
   });
-  document.elementFromPoint = () => (outOfView?.contains(asked) ? null : asked);
-  Element.prototype.scrollIntoView = vi.fn();
+  const size = (own: number, box: number, first: number) =>
+    function (this: Element) {
+      if (this.matches("[data-pane]")) return own;
+      if (!this.matches(texts)) return 0;
+      return this === this.closest("[data-slot=confirmation]")?.querySelector(texts) ? first : box;
+    };
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+    return size(pane.height, 300, pane.box).call(this);
+  });
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return size(9999, 900, pane.text).call(this);
+  });
+  Element.prototype.scrollBy = function (this: Element, _x?: unknown, y?: number) {
+    pane.scrolled += y ?? 0;
+  };
+  document.elementFromPoint = (_x, y) => {
+    if (y < 0 || y >= pane.height) return null;
+    const under = (el: Element) => rectOf(el).top <= y && y < rectOf(el).bottom;
+    return cards().find(under) ?? document.body;
+  };
 });
 afterEach(async () => {
   await unmountAll();
@@ -160,14 +221,124 @@ describe("the approval keys", () => {
     expect(onApprove.mock.calls).toEqual([["b", "allow", []]]);
   });
 
-  it("bring a card that is out of view there, and answer nothing", async () => {
-    outOfView = document.body;
+  it.each([
+    ["only its start is above the edge", 130],
+    ["all of it is", 500],
+    ["it is below the foot", -600],
+  ])("bring a card into view whole, and answer nothing before, when %s", async (_, at) => {
+    pane.scrolled = at;
     await mount(h(Page, { waits: ["a"] }));
-    await pass(500);
+    await pass(2000);
     expect(keysOf(0)).toEqual([]);
     expect(await press("KeyY")).toBe(true);
-    expect(vi.mocked(card(0).scrollIntoView).mock.contexts).toEqual([card(0)]);
+    await press("KeyY");
     expect(onApprove).not.toHaveBeenCalled();
+    const { top, bottom } = rectOf(cards()[0]!);
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(bottom).toBeLessThanOrEqual(pane.height);
+    await pass(500);
+    expect(keysOf(0).length).toBe(2);
+    await press("KeyY");
+    expect(onApprove.mock.calls).toEqual([["a", "allow", []]]);
+  });
+
+  it("answer nothing once a lower window has hidden the title they had shown", async () => {
+    await mount(h(Page, { waits: ["a"] }));
+    await pass(500);
+    expect(keysOf(0).length).toBe(2);
+    // The view stays at its end, as the conversation's does.
+    pane.height = 240;
+    pane.scrolled = 110;
+    await press("KeyY");
+    expect(onApprove).not.toHaveBeenCalled();
+    expect(rectOf(cards()[0]!).top).toBeGreaterThanOrEqual(0);
+    expect(keysOf(0)).toEqual([]);
+  });
+
+  it("bring the start and then the end of a card taller than its pane", async () => {
+    pane.card = 900;
+    pane.scrolled = 400;
+    await mount(h(Page, { waits: ["a"] }));
+    const presses: number[] = [];
+    for (let n = 0; n < 6 && !onApprove.mock.calls.length; n++) {
+      await pass(1000);
+      await press("KeyY");
+      if (!onApprove.mock.calls.length) presses.push(rectOf(cards()[0]!).top);
+    }
+    const [start, ...on] = presses;
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(on.length).toBeGreaterThan(0);
+    expect(rectOf(cards()[0]!).bottom).toBeLessThanOrEqual(pane.height);
+    expect(onApprove).toHaveBeenCalledTimes(1);
+  });
+
+  it("answer a command longer than its box once it has been seen to its end", async () => {
+    pane.text = 130;
+    await mount(h(Page, { waits: ["a"] }));
+    const box = cards()[0]!.querySelector<HTMLElement>(texts)!;
+    await pass(500);
+    expect(keysOf(0)).toEqual([]);
+    await press("KeyY");
+    expect(box.scrollTop).toBeGreaterThan(0);
+    await scrolled();
+    await pass(500);
+    // Read on by hand, the end counts just the same.
+    box.scrollTop = 70;
+    await scrolled();
+    await pass(400);
+    await press("KeyY");
+    expect(onApprove).not.toHaveBeenCalled();
+    await pass(100);
+    expect(keysOf(0).length).toBe(2);
+    await press("KeyY");
+    expect(onApprove).toHaveBeenCalledTimes(1);
+  });
+
+  it("answer a file whose name and first lines have been seen", async () => {
+    await mount(h(Page, { waits: ["file"] }));
+    await pass(500);
+    await press("KeyY");
+    expect(onApprove.mock.calls).toEqual([["file", "allow", []]]);
+  });
+
+  it("answer a card beside the page in front, after any that page shows", async () => {
+    // The one in front has its start above the edge; the one beside it is whole.
+    pane.scrolled = 130;
+    const page = await mount(h(Page, { waits: ["a", "b"], beside: ["b"] }));
+    await pass(500);
+    expect([keysOf(0), keysOf(1)]).toEqual([[], []]);
+    await press("KeyY");
+    expect(onApprove).not.toHaveBeenCalled();
+    await pass(500);
+    await press("KeyY");
+    expect(onApprove.mock.calls).toEqual([["a", "allow", []]]);
+
+    await page.rerender(h(Page, { waits: ["b"], beside: ["b"] }));
+    await press("KeyY");
+    expect(onApprove).toHaveBeenCalledTimes(1);
+    await pass(500);
+    await press("KeyY");
+    expect(onApprove.mock.calls.at(-1)).toEqual(["b", "allow", []]);
+  });
+
+  it("answer no letter either while the start of the card is out of view", async () => {
+    pane.scrolled = 130;
+    await mount(h(Page, { waits: ["a"] }));
+    const allow = card(0).querySelector<HTMLElement>("[data-decision=allow]")!;
+    const tab = () =>
+      act(async () => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+        allow.focus();
+      });
+    await tab();
+    await pass(1000);
+    await press("KeyY", {});
+    expect(onApprove).not.toHaveBeenCalled();
+    pane.scrolled = 0;
+    await scrolled();
+    await pass(500);
+    await press("KeyY", {});
+    expect(onApprove.mock.calls).toEqual([["a", "allow", []]]);
   });
 
   it("are the browser's while nothing waits", async () => {

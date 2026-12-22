@@ -798,7 +798,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
                 </CodeBlock>
                 {payload !== null && (
                   <CodeBlock size="sm">
-                    <CodeBlockContent wrap className="max-h-72">
+                    <CodeBlockContent wrap data-sample="" className="max-h-72">
                       {payload}
                     </CodeBlockContent>
                   </CodeBlock>

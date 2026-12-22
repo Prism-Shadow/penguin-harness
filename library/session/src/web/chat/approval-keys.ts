@@ -2,11 +2,14 @@
  * The keys that answer a waiting approval from wherever the focus is, the message box included
  * (`approval.allow`, `approval.deny`). They carry a modifier, so nothing a person types answers.
  *
- * One card at a time answers them, and only its buttons show them: the one holding the focus, else
- * the first in view. It must have been that one for ARM_MS, so a card that has just appeared, or
- * has moved up after the one before it was answered, never takes a press meant for something else;
- * its keys show from then on. With no card in view a press brings the first one there and decides
- * nothing: nobody approves what they cannot see.
+ * Nobody approves what they have not seen. One card at a time takes the keys: the one holding the
+ * focus, else the first that shows, the page in front before any beside it. It answers them, and
+ * its buttons show them, once
+ * - each part of it has stood in view for ARM_MS, from its title down, and so has the whole of a
+ *   command that scrolls in its own box;
+ * - it is in view whole, or by its buttons where it is taller than the pane.
+ * Until then a press decides nothing: it brings what has not been seen. As the keys pass to another
+ * card the time starts again, so a second press never answers what has only just moved up.
  */
 import { useEffect, useSyncExternalStore } from "react";
 import type { RefObject } from "react";
@@ -21,10 +24,20 @@ import {
 } from "@prismshadow/penguin-web/internal";
 
 const ARM_MS = 500;
+/** How closely a card is looked over, down its side. */
+const STEP = 32;
+const EDGE = 2;
+/** What lies over a conversation's edges: a work group's head, the message box's foot. */
+const HEAD = 56;
+const FOOT = 16;
 
-const cards = new Set<HTMLElement>();
+/** Each waiting card on screen, and whether its page is the one in front. */
+const cards = new Map<HTMLElement, boolean>();
+/** How far down a card, or a box that scrolls in it, has stood in view. */
+const seen = new WeakMap<Element, number>();
 let next: HTMLElement | null = null;
 let armed = false;
+let stands = "";
 let timer: ReturnType<typeof setTimeout> | undefined;
 let release: (() => void) | null = null;
 const readers = new Set<() => void>();
@@ -34,60 +47,163 @@ const action = (card: Element, decision?: "allow" | "deny") =>
     `[data-slot="confirmation-action"]${decision ? `[data-decision="${decision}"]` : ""}`,
   );
 
-/** The cards that wait on a page in front, in reading order, with the one holding the focus first. */
+/** The boxes that scroll in a card and hold what it would do. Of a file's content the start does. */
+const boxes = (card: HTMLElement) =>
+  [
+    ...card.querySelectorAll<HTMLElement>('[data-slot="code-block-content"]:not([data-sample])'),
+  ].filter((box) => box.scrollHeight > box.clientHeight + 1);
+
+/** Where the page shows a card: its scroller, and that one's height without what lies over it. */
+function pane(card: HTMLElement) {
+  let box = card.parentElement;
+  while (
+    box &&
+    !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))
+  )
+    box = box.parentElement;
+  const { top, bottom } = box?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+  return { box, top: top + HEAD, bottom: bottom - FOOT };
+}
+
+/** The cards that wait, in the order the keys take them. */
 function waiting(): HTMLElement[] {
-  const holds = (card: HTMLElement) => card.contains(document.activeElement);
-  return [...cards]
+  const rank = (card: HTMLElement) =>
+    card.contains(document.activeElement) ? 0 : cards.get(card) ? 1 : 2;
+  return [...cards.keys()]
     .filter(
       (card) =>
         !card.closest("[inert]") && card.checkVisibility?.({ visibilityProperty: true }) !== false,
     )
     .sort(
       (a, b) =>
-        Number(holds(b)) - Number(holds(a)) ||
+        rank(a) - rank(b) ||
         (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1),
     );
 }
 
-/** What it asks and its buttons can be read, with nothing over them; for a card too tall, its end. */
-function inView(card: HTMLElement): boolean {
-  const seen = (el: Element | null) => {
-    if (!el) return false;
-    const { left, top, width, height } = el.getBoundingClientRect();
-    const hit = document.elementFromPoint?.(left + width / 2, top + height / 2) ?? null;
-    return card.contains(hit);
+/** What shows of a card now, with nothing over it, taken together with what was seen before. */
+function look(card: HTMLElement) {
+  const { left, top, width, height } = card.getBoundingClientRect();
+  const room = pane(card);
+  const tall = height > room.bottom - room.top;
+  const end = Math.max(height - EDGE, 2 * EDGE);
+  const shows = (x: number, y: number) =>
+    !document.hidden && card.contains(document.elementFromPoint?.(x, y) ?? null);
+  const side = left + Math.min(width / 4, 24);
+  /** How far down it shows from a point on. */
+  const reach = (from: number) => {
+    if (!shows(side, top + from)) return 0;
+    let y = from;
+    while (y < end && shows(side, top + Math.min(y + STEP, end))) y = Math.min(y + STEP, end);
+    return y;
   };
-  const tall = card.getBoundingClientRect().height > window.innerHeight / 2;
-  return (
-    seen(action(card)) && (tall || seen(card.querySelector('[data-slot="confirmation-title"]')))
-  );
+  const before = seen.get(card) ?? 0;
+  const whole = reach(EDGE) >= end;
+  const read = whole ? end : Math.max(before, reach(Math.max(before, EDGE)));
+  const inner = boxes(card).map((box) => {
+    const read = seen.get(box) ?? 0;
+    const rect = box.getBoundingClientRect();
+    const middle = rect.left + rect.width / 2;
+    const from = shows(middle, rect.top + EDGE) ? rect.top : Math.max(rect.top, room.top);
+    const to = shows(middle, rect.bottom - EDGE) ? rect.bottom : Math.min(rect.bottom, room.bottom);
+    const next = from < to && shows(middle, from + EDGE) && shows(middle, to - EDGE);
+    return next && box.scrollTop + from - rect.top <= read + 1
+      ? Math.max(read, box.scrollTop + to - rect.top)
+      : read;
+  });
+  const button = action(card)?.getBoundingClientRect();
+  const atHand =
+    (whole || tall) &&
+    !!button &&
+    shows(button.left + button.width / 2, button.top + button.height / 2);
+  return { read, end, inner, tall, atHand };
 }
+
+const isSeen = (box: HTMLElement) => (seen.get(box) ?? 0) >= box.scrollHeight - EDGE;
+const isRead = (card: HTMLElement, end: number) =>
+  (seen.get(card) ?? 0) >= end && boxes(card).every(isSeen);
 
 /** Off a Mac a focused shell keeps every Alt chord: the keys never get here, so none show. */
 const shellHasKeys = () =>
   currentPlatform() !== "mac" && document.activeElement?.closest(".xterm") != null;
 
-/** Looks again for the card that answers. Cheap with nothing waiting. */
+/** The card the keys are for: the first that shows, else the first. */
+function first(): HTMLElement | null {
+  const all = cards.size && !shellHasKeys() ? waiting() : [];
+  const showing = all.find((card) => {
+    const room = pane(card);
+    const { top, bottom } = card.getBoundingClientRect();
+    return bottom > room.top && top < room.bottom;
+  });
+  return showing ?? all[0] ?? null;
+}
+
+/** Looks again which card takes the keys and what shows of it. Cheap with nothing waiting. */
 export function refreshApprovalKeys(): void {
-  const card = cards.size && !shellHasKeys() ? (waiting().find(inView) ?? null) : null;
-  if (card === next) return;
-  next = card;
-  armed = false;
-  clearTimeout(timer);
-  if (card)
-    timer = setTimeout(() => {
-      armed = true;
-      for (const read of readers) read();
-    }, ARM_MS);
-  for (const read of readers) read();
+  const card = first();
+  const now = card && look(card);
+  const before = armed && next;
+  if (card !== next) {
+    next = card;
+    armed = false;
+    stands = "";
+  }
+  if (!card || !now) clearTimeout(timer);
+  else {
+    armed &&= now.atHand && isRead(card, now.end);
+    const as = JSON.stringify(now);
+    if (as !== stands) {
+      stands = as;
+      clearTimeout(timer);
+      if (!armed) timer = setTimeout(settle, ARM_MS);
+    }
+  }
+  if ((armed && next) !== before) for (const read of readers) read();
+}
+
+/** It has stood like this for ARM_MS: what shows of it is seen. */
+function settle(): void {
+  const stood = stands;
+  refreshApprovalKeys();
+  if (!next || stands !== stood) return;
+  const now = look(next);
+  seen.set(next, now.read);
+  boxes(next).forEach((box, at) => seen.set(box, now.inner[at]!));
+  armed = now.atHand && isRead(next, now.end);
+  if (armed) for (const read of readers) read();
+}
+
+/** Brings the first part of a card that has not been seen, and at last its buttons. */
+function reveal(card: HTMLElement): void {
+  const { read: shown, end, inner, tall } = look(card);
+  const read = seen.get(card) ?? 0;
+  // Something new shows already: it only has to stand its time.
+  if (shown > read || boxes(card).some((box, at) => inner[at]! > (seen.get(box) ?? 0))) return;
+  const room = pane(card);
+  const height = room.bottom - room.top;
+  const box = read < end ? undefined : boxes(card).find((el) => !isSeen(el));
+  // What was read last stays in sight, to read on from.
+  const on = (at: number) => Math.max(0, at - STEP / 2);
+  if (box) box.scrollTop = on(seen.get(box) ?? 0);
+  let { top, bottom } = card.getBoundingClientRect();
+  if (tall) {
+    if (box) {
+      const rect = box.getBoundingClientRect();
+      top = rect.top + on(seen.get(box) ?? 0) - box.scrollTop;
+      bottom = rect.bottom;
+    } else top = read < end ? top + on(read) : bottom - height;
+    bottom = Math.min(bottom, top + height);
+  }
+  const move = top < room.top ? top - room.top : Math.max(0, bottom - room.bottom);
+  (room.box ?? document.scrollingElement)?.scrollBy(0, move);
+  refreshApprovalKeys();
 }
 
 function answer(decision: "allow" | "deny"): boolean {
-  const [first] = waiting();
-  if (!first) return false;
   refreshApprovalKeys();
-  if (!next) first.scrollIntoView({ block: "center" });
-  else if (armed) {
+  if (!next) return false;
+  if (!armed) reveal(next);
+  else {
     // The button's own click: a decision already on its way takes no second one.
     const button = action(next, decision);
     if (button?.getAttribute("aria-disabled") !== "true") button?.click();
@@ -97,23 +213,26 @@ function answer(decision: "allow" | "deny"): boolean {
 onCommand("approval.allow", () => answer("allow"));
 onCommand("approval.deny", () => answer("deny"));
 
-function add(card: HTMLElement): () => void {
+function add(card: HTMLElement, inFront: boolean): () => void {
   if (!cards.size) {
     const listening = new AbortController();
     const options = { capture: true, signal: listening.signal };
-    for (const type of ["focusin", "focusout", "scrollend"])
+    // Where a browser does not say that scrolling has ended, each step of it is looked at.
+    const scrolled = "onscrollend" in document ? "scrollend" : "scroll";
+    for (const type of ["focusin", "focusout", "visibilitychange", scrolled])
       document.addEventListener(type, refreshApprovalKeys, options);
+    window.addEventListener("resize", refreshApprovalKeys, options);
     release = () => listening.abort();
   }
-  cards.add(card);
+  cards.set(card, inFront);
   // Without a layout (a test's document) no card is in view and none takes the keys.
-  const seen =
+  const watch =
     typeof IntersectionObserver === "undefined"
       ? null
       : new IntersectionObserver(refreshApprovalKeys, { threshold: [0, 0.25, 0.5, 0.75, 1] });
-  seen?.observe(card);
+  watch?.observe(card);
   return () => {
-    seen?.disconnect();
+    watch?.disconnect();
     cards.delete(card);
     if (!cards.size) release?.();
     refreshApprovalKeys();
@@ -123,7 +242,7 @@ function add(card: HTMLElement): () => void {
 /** Enters a waiting card. Whether it is the one the keys answer now. */
 export function useApprovalKeys(ref: RefObject<HTMLElement | null>): boolean {
   const inFront = usePaneFocus();
-  useEffect(() => (inFront && ref.current ? add(ref.current) : undefined), [inFront, ref]);
+  useEffect(() => (ref.current ? add(ref.current, inFront) : undefined), [inFront, ref]);
   return useSyncExternalStore(
     (read) => {
       readers.add(read);
@@ -142,8 +261,9 @@ export function useApprovalKey(decision: "allow" | "deny", live: boolean) {
   const letter = decision === "allow" ? "Y" : "N";
   return {
     shortcut,
-    "aria-keyshortcuts":
-      chord && live
+    "aria-keyshortcuts": !live
+      ? undefined
+      : chord
         ? `${ariaChord(chord, currentPlatform(), keyboardLayout() ?? undefined)} ${letter}`
         : letter,
   };
