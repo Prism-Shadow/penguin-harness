@@ -24,6 +24,12 @@
   inherits: false;
   initial-value: 0px;
 }
+/* The left edge of a dock grown over the page (dock-frame.tsx), animated with it. */
+@property --dock-left {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 
 /* The desktop window. `data-window-controls` is set on <html> only inside the desktop shell. */
 :root[data-window-controls] body {
@@ -216,6 +222,79 @@
     inset-block: 0 -1px;
     opacity: var(--fold);
   }
+  /* A dock grown over the page is what the card holds: the right one's header is then the top row,
+     its tabs clear of the window's buttons as a title is, and what it covers is not drawn, so it
+     needs no fill where the card or the chrome shows. */
+  .ui-shell .pk-dock[data-side="right"] [data-fullscreen] [data-slot="dock-header"] {
+    padding-inline-start: calc(
+      max(0px, max(var(--fold-x), var(--shell-nav-end)) - var(--dock-left)) + var(--spacing) * 2
+    );
+  }
+  .ui-shell .pk-dock[data-side="right"][data-fullscreen]::before,
+  .ui-shell .pk-dock[data-side="right"] [data-fullscreen] [data-slot="dock-header"]::before {
+    display: none !important;
+  }
+  .ui-shell .pk-dock[data-side="right"] [data-fullscreen="full"] > [data-dock-content] {
+    background: none;
+  }
+  .ui-shell [data-dock-row]:has(> .pk-dock[data-fullscreen="full"]) > [data-session-column] {
+    visibility: hidden;
+  }
+  .ui-shell[data-sidebar="collapsed"]
+    .pk-dock[data-side="right"]
+    [data-fullscreen]:not([data-fullscreen="full"])
+    > [data-dock-content] {
+    background: linear-gradient(var(--background) 0 0) 0 var(--pane-header-height) no-repeat;
+  }
+  .ui-shell[data-sidebar="collapsed"]
+    [data-dock-row]:has(> .pk-dock[data-fullscreen])
+    [data-top-row] {
+    visibility: hidden;
+  }
+  /* Its corners are the card's, where it reaches them. */
+  .ui-shell [data-fullscreen] > [data-dock-content] {
+    border-end-start-radius: var(--card-radius);
+  }
+  .ui-shell .pk-dock[data-side="right"] [data-fullscreen] > [data-dock-content],
+  .ui-shell
+    [data-dock-row]:not(:has(> .pk-dock[data-side="right"][data-state="open"]))
+    [data-fullscreen]
+    > [data-dock-content] {
+    border-end-end-radius: var(--card-radius);
+  }
+  .ui-shell[data-sidebar="collapsed"]
+    .pk-dock[data-side="bottom"]
+    [data-fullscreen]
+    > [data-dock-content],
+  .ui-shell[data-sidebar="collapsed"]
+    .pk-dock[data-side="right"]
+    [data-fullscreen]
+    [data-slot="dock-header"]
+    ~ *,
+  .ui-shell[data-sidebar="collapsed"]
+    [data-page-viewport]:has(.pk-dock[data-side="right"][data-fullscreen="full"])
+    > [data-pane="right"] {
+    border-start-start-radius: var(--card-radius);
+  }
+  .ui-shell[data-folding] [data-fullscreen="full"] > [data-dock-content] {
+    overflow: visible;
+  }
+  /* An app's page in the right dock is laid over it, and is cut to the same corners. */
+  .ui-shell:not([data-folding])
+    [data-page-viewport]:has(.pk-dock[data-side="right"] [aria-owns])
+    > [data-pane="right"] {
+    overflow: clip;
+  }
+  .ui-shell[data-sidebar="collapsed"]
+    [data-page-viewport]:has(.pk-dock[data-side="right"] [aria-owns])
+    > [data-pane="right"] {
+    border-start-end-radius: var(--card-radius);
+  }
+  .ui-shell
+    [data-page-viewport]:has(.pk-dock[data-side="right"][data-fullscreen="full"])
+    > [data-pane="right"] {
+    border-end-start-radius: var(--card-radius);
+  }
   /* A bottom dock's start moves with the card's edge, on top of its own opening and closing. */
   .ui-shell .pk-dock[data-fold-column]:not([data-resizing], .transition-none) {
     transition:
@@ -224,9 +303,10 @@
   }
 
   /* What a page draws to its edges is cut to the card's corners. A page that draws its own top row
-     has only docks there. */
+     has only docks there; one in a dock (its bar is disabled) stands on none of the card's. */
   .ui-shell:not([data-folding])
-    [data-slot="page-bar-content"]:not(:has(> [data-page-top], > * > [data-page-top])),
+    [data-slot="page-bar"]:not([data-disabled])
+    > [data-slot="page-bar-content"]:not(:has(> [data-page-top], > * > [data-page-top])),
   .ui-shell [data-slot="page-bar-content"][data-fold-moving],
   .ui-shell .pk-dock[data-side="bottom"] {
     overflow: clip;
@@ -234,7 +314,8 @@
   }
   .ui-shell[data-sidebar="collapsed"]
     :is(
-      [data-slot="page-bar-content"]:not(:has(> [data-page-top], > * > [data-page-top])),
+      [data-slot="page-bar"]:not([data-disabled])
+        > [data-slot="page-bar-content"]:not(:has(> [data-page-top], > * > [data-page-top])),
       [data-shell-notices]
     ) {
     border-start-start-radius: var(--card-radius);
@@ -247,7 +328,8 @@
 
   /* The page takes its final width at once. While the fold runs its columns are carried there from
      where they stood (shell-fold.tsx); what they pass over is cut, not scrolled. */
-  .ui-shell[data-sidebar="expanded"] :is([data-slot="page-bar"], [data-shell-notices]) {
+  .ui-shell[data-sidebar="expanded"]
+    :is([data-slot="page-bar"]:not([data-disabled]), [data-shell-notices]) {
     width: auto;
     margin-inline-start: calc(var(--sidebar-width) - var(--sidebar-width-icon));
   }
@@ -257,6 +339,18 @@
   }
   .ui-shell[data-sidebar="collapsed"] [data-fold-moving] {
     translate: calc(var(--fold-shift) * var(--fold));
+  }
+  /* A bottom dock is carried whole, but for its buttons: they stand at its end, which is still. */
+  .ui-shell .pk-dock[data-side="bottom"] [data-slot="dock-actions"] {
+    --fold: inherit;
+  }
+  .ui-shell[data-folding] .pk-dock[data-side="bottom"] [data-slot="dock-actions"] {
+    translate: calc(var(--fold-shift, 0px) * (var(--fold) - 1));
+  }
+  .ui-shell[data-folding][data-sidebar="collapsed"]
+    .pk-dock[data-side="bottom"]
+    [data-slot="dock-actions"] {
+    translate: calc(var(--fold-shift, 0px) * var(--fold) * -1);
   }
 
   .ui-shell[data-folding]
@@ -345,7 +439,7 @@
   }
   /* A page's first line keeps its height as the page gets its other width: a page in this frame
      has one top padding, not the kit's two steps by width. */
-  .ui-shell [data-slot="page-bar-content"] [data-slot="page-frame-content"] {
+  .ui-shell [data-slot="page-bar"]:not([data-disabled]) [data-slot="page-frame-content"] {
     padding-block-start: calc(var(--spacing) * 6);
   }
 

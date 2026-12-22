@@ -104,6 +104,11 @@ export function useDockBounds(id: string) {
     () => null,
   );
 }
+/** How far the sidebar's fold still carries the dock around this (web-app/shell-fold.tsx), in px. */
+function carried(element: HTMLElement): number {
+  const moving = element.closest("[data-fold-moving]");
+  return moving === null ? 0 : Number.parseFloat(getComputedStyle(moving).translate) || 0;
+}
 export const slotDomId = (id: string) => "workspace-page-" + encodeURIComponent(id);
 
 function DockAppAnchor({ id, active }: { id: string; active: boolean }) {
@@ -128,7 +133,7 @@ function DockAppAnchor({ id, active }: { id: string; active: boolean }) {
         return;
       const root = host!.getBoundingClientRect();
       const next = {
-        left: rect.left - root.left,
+        left: rect.left - carried(element!) - root.left,
         top: rect.top - root.top,
         width: rect.width,
         height: rect.height,

@@ -14,6 +14,9 @@ const PAGE_CONTENT = ':scope > [data-slot="page-bar-content"]';
 /** What stands on the page's start edge or in its middle, and so moves as that edge does. */
 const COLUMN =
   '[data-fold-column], [data-slot="page-frame-content"], [data-slot="message-scroller-content"]';
+/** What a dock grown over the page places where it measured itself to be: some frames late. */
+const LATE = '[data-pane="right"], [data-fullscreen]';
+const LATE_FRAMES = 6;
 
 interface Before {
   /** The fold's value on screen as it turned. */
@@ -77,8 +80,36 @@ export class FoldMotion extends Component<{ folded: boolean; recessed?: boolean 
     const way = Math.abs(before.fold - (this.props.folded ? 0 : 1));
     // Nothing runs under reduced motion: everything is where it belongs already.
     if (running.length === 0 || way < 0.001) return;
-    const moves = before.lefts.map(({ column, left }) => ({ column, by: left - leftOf(column) }));
     this.shell?.setAttribute("data-folding", "");
+    const late = before.lefts.filter(({ column }) => column.closest(LATE) !== null);
+    this.carry(
+      before.lefts.filter((move) => !late.includes(move)),
+      way,
+    );
+    const moved = this.moving;
+    if (late.length > 0) this.await(late, way, LATE_FRAMES);
+    void Promise.allSettled(running.map((animation) => animation.finished)).then(() => {
+      if (this.moving === moved) this.rest();
+    });
+  }
+
+  /** Carries these columns as soon as they stand elsewhere, if they do within these frames. */
+  private await(lefts: Before["lefts"], way: number, frames: number): void {
+    const moving = this.moving;
+    requestAnimationFrame(() => {
+      if (this.moving !== moving || frames === 0) return;
+      const placed = lefts.filter(({ column, left }) => Math.abs(left - leftOf(column)) >= 0.5);
+      this.carry(placed, way);
+      const rest = lefts.filter((move) => !placed.includes(move));
+      if (rest.length > 0) this.await(rest, way, frames - 1);
+    });
+  }
+
+  /** Lets these columns move with the edge from where they stood to where they stand now. */
+  private carry(lefts: Before["lefts"], way: number): void {
+    const moves = lefts
+      .map(({ column, left }) => ({ column, by: left - leftOf(column) }))
+      .filter(({ by }) => Math.abs(by) >= 0.5);
     const reaching = this.props.folded ? [] : cutters(moves.map(({ column }) => column));
     for (const { el, inset } of reaching) {
       el.style.setProperty("--fold-inset", inset);
@@ -86,15 +117,10 @@ export class FoldMotion extends Component<{ folded: boolean; recessed?: boolean 
       this.reaching.push(el);
     }
     for (const { column, by } of moves) {
-      if (Math.abs(by) < 0.5) continue;
       column.style.setProperty("--fold-shift", `${by / way}px`);
       column.setAttribute("data-fold-moving", "");
       this.moving.push(column);
     }
-    const moved = this.moving;
-    void Promise.allSettled(running.map((animation) => animation.finished)).then(() => {
-      if (this.moving === moved) this.rest();
-    });
   }
 
   override componentWillUnmount(): void {
