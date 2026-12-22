@@ -535,13 +535,26 @@ test("on a phone a field under its label takes the row, so its placeholder is wh
 
 for (const width of [1440, 1024, 390]) {
   for (const textSize of ["m", "xl"]) {
-    test(`Shortcuts: every row is one height (${width}, ${textSize})`, async ({ page }) => {
+    test(`Shortcuts: every row of a card is one height (${width}, ${textSize})`, async ({
+      page,
+    }) => {
       await open(page, "keyboard", { width, textSize });
-      const heights = await page
-        .locator(`${PAGE} [data-slot=inset-group] [data-slot=item]`)
-        .evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height));
-      expect(heights.length).toBeGreaterThan(10);
-      expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
+      const cards = await page
+        .locator(`${PAGE} [data-slot=inset-group]`)
+        .evaluateAll((all) =>
+          all.map((card) =>
+            [...card.querySelectorAll("[data-slot=item]")].map(
+              (row) => row.getBoundingClientRect().height,
+            ),
+          ),
+        );
+      expect(cards.flat().length).toBeGreaterThan(10);
+      for (const heights of cards)
+        expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
+      // On a phone the keys take room from the text, or stand under it, and one card can be taller
+      // as a whole. Where there is room the cards agree too.
+      if (width > 390)
+        expect(Math.max(...cards.flat()) - Math.min(...cards.flat())).toBeLessThan(1);
     });
   }
 }
