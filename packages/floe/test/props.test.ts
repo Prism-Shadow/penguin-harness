@@ -259,6 +259,46 @@ describe("an Evolution", () => {
     expect(props("Evolution", three)?.rejected).toEqual([1]);
   });
 
+  it("says why an attempt was not adopted, when the report does", () => {
+    const read = (rejected: string) =>
+      evolutionVersions(
+        props(
+          "Evolution",
+          `<Evolution phase="done" outcome="improved" agent={{from: 1, to: 2}} versions={["V1", "V2", "V3"]} rejected={${rejected}} />`,
+        )!,
+        "en",
+      ).map(({ rejected, reason }) => [rejected, reason]);
+    const why = "Fell from 100 to 15 on the other task";
+    expect(read(`[{version: "V2", reason: "${why}"}]`)).toEqual([
+      [false, undefined],
+      [true, why],
+      [false, undefined],
+    ]);
+    // The form without a reason still means the same, alone or beside one with it.
+    expect(read('["V2"]')[1]).toEqual([true, undefined]);
+    expect(read('[{version: "V2"}, {version: "V9", reason: "no such version"}]')).toEqual(
+      read('["V2"]'),
+    );
+  });
+
+  it("counts whole trials, and never guesses one", () => {
+    const read = (trials: string) =>
+      props(
+        "Evolution",
+        `<Evolution phase="done" outcome="improved" versions={["V1", "V2", "V3"]} trials={${trials}} />`,
+      )?.trials;
+    expect(read("{passed: [9, null, 14], total: 16}")).toEqual({
+      passed: [9, null, 14],
+      total: 16,
+    });
+    expect(read("{passed: [9, 17, 13.5], total: 16}")).toEqual({
+      passed: [9, null, null],
+      total: 16,
+    });
+    expect(read("{passed: [9, 12, 14]}")).toBeUndefined();
+    expect(read("{passed: [], total: 16}")).toBeUndefined();
+  });
+
   it("is named by the Agent's own versions; an attempt never gets a number of theirs", () => {
     const names = (rest: string, lang: "en" | "zh" = "en") =>
       evolutionVersions(props("Evolution", `<Evolution ${rest} />`)!, lang).map(
