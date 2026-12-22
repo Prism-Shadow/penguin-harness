@@ -8,6 +8,8 @@
  *   and release of a native menu).
  * - Given a popup opened from inside the area, when it is right-clicked, then the area's menu stays
  *   shut: the event reaches the area through React, not on the page.
+ * - Given the menu opened from the keyboard, then its first entry has the focus; a right-click
+ *   chooses none.
  */
 import * as React from "react"
 import { createPortal } from "react-dom"
@@ -71,6 +73,19 @@ describe("a right-click on a Mac", () => {
     await fire(row(), "contextmenu", 10, 1000)
     await fire(entry()!, "mouseup", 16, 1700)
     expect(ran).toHaveBeenCalledTimes(1)
+  })
+
+  it("opens on the first entry from the keyboard alone", async () => {
+    await fire(row(), "contextmenu", 10, 1000)
+    const menu = () => document.querySelector<HTMLElement>('[role="menu"]')!
+    await vi.waitFor(() => expect(document.activeElement).toBe(menu()))
+    const press = (target: Element, key: string) =>
+      React.act(async () => {
+        target.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey: key === "F10", bubbles: true, cancelable: true }))
+      })
+    await press(menu(), "Escape")
+    await press(row(), "F10")
+    await vi.waitFor(() => expect(document.activeElement).toBe(entry()))
   })
 
   it("opens nothing from a right-click in a popup of the area", async () => {

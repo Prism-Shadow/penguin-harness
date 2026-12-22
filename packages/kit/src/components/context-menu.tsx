@@ -16,6 +16,9 @@ import { POPUP_COLLISION_PADDING } from "./popover"
  */
 const CLICK_MS = 500
 let pressedAt = -CLICK_MS
+/** The event the keyboard's way in sends, and whether it asked for the menu that opens. */
+let asked: Event | null = null
+let byKey = false
 
 function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
@@ -53,6 +56,7 @@ function ContextMenuTrigger({
         // A right-click in a popup opened from the area reaches it through React, not on the page.
         if (!event.currentTarget.contains(event.target as Node)) event.preventBaseUIHandler()
         pressedAt = event.timeStamp
+        byKey = event.nativeEvent === asked
         onContextMenu?.(event)
       }}
       onKeyDown={(event) => {
@@ -62,14 +66,13 @@ function ContextMenuTrigger({
         event.preventDefault()
         const target = event.target as HTMLElement
         const box = target.getBoundingClientRect()
-        target.dispatchEvent(
-          new MouseEvent("contextmenu", {
-            bubbles: true,
-            cancelable: true,
-            clientX: box.left + Math.min(box.width / 2, 16),
-            clientY: box.top + Math.min(box.height / 2, 16),
-          })
-        )
+        asked = new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: box.left + Math.min(box.width / 2, 16),
+          clientY: box.top + Math.min(box.height / 2, 16),
+        })
+        target.dispatchEvent(asked)
       }}
       {...props}
     />
@@ -104,6 +107,12 @@ function ContextMenuContent({
           data-slot="context-menu-content"
           {...focus}
           onKeyDownCapture={runMenuHotkey}
+          // Opened from the keyboard, it stands on its first entry.
+          onFocus={(event) => {
+            if (!byKey || event.target !== event.currentTarget) return
+            byKey = false
+            event.target.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
+          }}
           className={cn(
             "pk-context-menu-content pk-menu-target z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto outline-none",
             className
