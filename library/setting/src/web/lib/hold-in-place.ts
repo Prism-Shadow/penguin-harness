@@ -19,6 +19,9 @@ function offsetOf(column: HTMLElement): [number, number] {
   return [x || 0, y || 0];
 }
 
+/** Where the control's middle is: its options grow and shrink about it, under the pointer. */
+const middle = (box: DOMRect): number => box.top + box.height / 2;
+
 export function useHoldInPlace(
   control: RefObject<HTMLElement | null>,
 ): (change: () => void) => void {
@@ -37,7 +40,7 @@ export function useHoldInPlace(
       column.style.transition = "none";
       column.style.translate = `${x}px ${y}px`;
       const after = el.getBoundingClientRect();
-      const top = frame.scrollTop - y + after.top - before.top;
+      const top = frame.scrollTop - y + middle(after) - middle(before);
       frame.scrollTop = Math.max(0, top);
       if (!el.matches(":hover")) {
         column.style.translate = "";
