@@ -14,6 +14,7 @@
  *   by the time it goes.
  * - Given the person back on the page, the button shows the Project's mode as it is now.
  */
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toastStore } from "@prismshadow/penguin-ui";
 import type { ChatDefaultsDto, SessionSandbox } from "@prismshadow/penguin-server/api";
@@ -82,9 +83,25 @@ async function draftShowing(mode: Mode, machine: string | null, draft = {}) {
   return router;
 }
 
-beforeEach(() => toastStore.setState({ items: [] }));
+/**
+ * The person comes back to the page. It asks again a quarter of a second later, one time for a
+ * burst of returns (state/machines-return.ts): the test's clock passes over that.
+ */
+async function comeBack() {
+  await act(async () => {
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
+}
+
+beforeEach(() => {
+  toastStore.setState({ items: [] });
+  // It also keeps going by itself, for the helpers that settle on it.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+});
 afterEach(async () => {
   await unmountAll();
+  vi.useRealTimers();
   localStorage.clear();
   sessionStorage.clear();
 });
@@ -134,7 +151,7 @@ describe("a new Session's permission, on a page left open", () => {
     const router = await draftShowing("always-ask", null);
     await click(send());
     mode = "allow-all";
-    await run(() => window.dispatchEvent(new Event("focus")));
+    await comeBack();
     await waitFor(() => shows("allow-all"), 40);
     await run(() => world.giveModels(MODELS));
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
@@ -148,7 +165,7 @@ describe("a new Session's permission, on a page left open", () => {
     mode = "always-ask";
     await settle();
     expect(shows("allow-all")).toBe(true);
-    await run(() => window.dispatchEvent(new Event("focus")));
+    await comeBack();
     await waitFor(() => shows("always-ask"), 40);
   });
 });
