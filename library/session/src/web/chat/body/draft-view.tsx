@@ -987,7 +987,7 @@ export function DraftView({
    * through this handle.
    */
   const ownComposerRef = useRef<ComposerControl | null>(null);
-  /** The start page's region above the composer, which rests as a bar while that is read away from its end. */
+  /** The composer of the page around this one, where that hands its own down; else this one's. */
   const composerRef = pageComposerRef ?? ownComposerRef;
   const fillComposer = useCallback((prompt: string, skills: readonly string[]) => {
     requestedExample.current = prompt;

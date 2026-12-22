@@ -159,6 +159,7 @@ import {
   CommandItem,
   CommandList,
   DropdownMenuCheckboxItem,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -692,8 +693,8 @@ function PlusMenu({
 }) {
   // The entry picked: closed without one, the menu gives the keyboard back to its button.
   const pickedRef = useRef<PlusMenuItem | null>(null);
-  // Every entry is a toggle checked while engaged, and a pick closes the menu as it acts — an
-  // upload entry opens the file dialog, which must happen inside the click. A description, where
+  // An entry is a toggle checked while engaged, or opens a list of its own (Skills, whose picks
+  // are the chips over the text). A pick closes the menu as it acts — an upload entry opens the file dialog, which must happen inside the click. A description, where
   // an entry has one, sits under the name, muted.
   return (
     <PromptInputActionMenu
@@ -713,32 +714,40 @@ function PlusMenu({
           return pickedRef.current && by !== "touch" ? returnFocus.current : true;
         }}
       >
-        {items.map((item) => (
-          <DropdownMenuCheckboxItem
-            key={item.key}
-            checked={item.active}
-            disabled={item.disabled ?? false}
-            closeOnClick
-            onClick={() => {
+        {items.map((item) => {
+          const row = {
+            disabled: item.disabled ?? false,
+            closeOnClick: true,
+            className: "items-start",
+            onClick: () => {
               pickedRef.current = item;
               item.onSelect();
-            }}
-            className="items-start"
-          >
-            <span className="mt-0.5 flex shrink-0 text-muted-foreground [&_svg]:size-4">
-              {item.icon}
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className={item.offer ? "text-muted-foreground" : undefined}>{item.label}</span>
-              {item.desc !== undefined && (
-                <span className="text-xs text-pretty text-muted-foreground">{item.desc}</span>
-              )}
-            </span>
-            {item.trailing !== undefined && (
-              <span className="ml-2 shrink-0 text-xs">{item.trailing}</span>
-            )}
-          </DropdownMenuCheckboxItem>
-        ))}
+            },
+            children: (
+              <>
+                <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4">
+                  {item.icon}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className={item.offer ? "text-muted-foreground" : undefined}>
+                    {item.label}
+                  </span>
+                  {item.desc !== undefined && (
+                    <span className="text-xs text-pretty text-muted-foreground">{item.desc}</span>
+                  )}
+                </span>
+                {item.trailing !== undefined && (
+                  <span className="ml-2 shrink-0 text-xs">{item.trailing}</span>
+                )}
+              </>
+            ),
+          };
+          return item.opens ? (
+            <DropdownMenuItem key={item.key} aria-haspopup="dialog" {...row} />
+          ) : (
+            <DropdownMenuCheckboxItem key={item.key} checked={item.active} {...row} />
+          );
+        })}
         {footer !== undefined && (
           <>
             <DropdownMenuSeparator />
@@ -2807,8 +2816,12 @@ export function ChatInput({
   ];
 
   /** A composer mode's mark: the plugin's own icon, or the hook mark when it brings none. */
-  const modeIcon = (icon: IconRef | undefined) =>
-    icon !== undefined ? <SkillIcon icon={icon} size={14} className="shrink-0" /> : <AnchorIcon />;
+  const modeIcon = (icon: IconRef | undefined, size = 14) =>
+    icon !== undefined ? (
+      <SkillIcon icon={icon} size={size} className="shrink-0" />
+    ) : (
+      <AnchorIcon />
+    );
 
   /**
    * The goal chip's budget: a value button whose editor opens as an upward popover, so it never
@@ -3487,7 +3500,7 @@ export function ChatInput({
                   },
                   ...(switches?.modes ?? []).map((mode) => ({
                     key: `switch:${mode.name}`,
-                    icon: modeIcon(mode.icon),
+                    icon: modeIcon(mode.icon, 16),
                     label: mode.title,
                     desc: mode.description,
                     active: switches?.on.includes(mode.name) === true,
@@ -3497,7 +3510,7 @@ export function ChatInput({
                   ...(switches?.install !== undefined ? (switches.offers ?? []) : []).map(
                     (mode) => ({
                       key: `offer:${mode.name}`,
-                      icon: modeIcon(mode.icon),
+                      icon: modeIcon(mode.icon, 16),
                       label: mode.title,
                       desc: mode.description,
                       active: false,

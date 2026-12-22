@@ -258,7 +258,7 @@ test("the skills list has the keyboard while it is open, and the message after i
   const search = skillsList(page).getByRole("searchbox", { name: "搜索技能" });
 
   await plus.click();
-  await page.getByRole("menuitemcheckbox", { name: "技能" }).click();
+  await page.getByRole("menuitem", { name: "技能" }).click();
   await expect(search).toBeFocused();
   await expect(skillRows(page).nth(1)).toBeVisible();
   await page.waitForTimeout(500);
@@ -277,7 +277,7 @@ test("the skills list has the keyboard while it is open, and the message after i
   // By keys alone, down to the rows.
   await plus.focus();
   await page.keyboard.press("Enter");
-  const entry = page.getByRole("menuitemcheckbox", { name: "技能" });
+  const entry = page.getByRole("menuitem", { name: "技能" });
   await expect(async () => {
     await page.keyboard.press("ArrowDown");
     await expect(entry).toBeFocused({ timeout: 300 });
