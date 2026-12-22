@@ -220,7 +220,12 @@ export {
   parkDraftUploads,
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
-export { AttachmentTray } from "./lib/attachment-tray";
+export {
+  AttachmentTray,
+  forgetKeptFiles,
+  keepFiles,
+  sessionFilesDraft,
+} from "./lib/attachment-tray";
 export type {
   ImageQuality,
   IntakeRefusal,
