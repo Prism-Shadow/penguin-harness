@@ -6,7 +6,7 @@
  * - Given a shell's panel leaves the screen and comes back, it is the same screen on the same
  *   stream: nothing attaches a second time, also when others came and went between.
  * - Given more shells have left the screen than are kept, the one that left first is let go, its
- *   stream closed; it attaches anew when it is shown again.
+ *   stream closed; it attaches anew when it is shown again. A change of tab lets none go.
  * - Given a shell ends while it is off screen, the panel that comes back lists it, says that it
  *   ended, and starts nothing in its place; its × drops it without asking or writing.
  * - Given such a shell has been looked at, it is gone the next time.
@@ -241,6 +241,25 @@ it("lets go of the one that left first, once more have left than are kept", asyn
   await show(sessions[0]!);
   await waitFor(() => attached("s0").length === 2);
   expect(attached("s0")[1]!.closed).toBe(false);
+});
+
+it("lets none go while a tab changes", async () => {
+  const others = Array.from({ length: KEPT_VIEWS - 1 }, (_, index) => `s${index}`);
+  const show = await app();
+  for (const [index, session] of conversations(...others).entries()) {
+    await show(session);
+    await waitFor(() => attached(others[index]!).length === 1);
+  }
+  const [both] = conversations("a");
+  shells.set("b", both!);
+  await show(both!);
+  for (const id of ["a", "b", "a", "b"]) {
+    await click(tabs().find((tab) => tab.getAttribute("data-tab-id") === id)!);
+    await waitFor(() => attached(id).length === 1);
+  }
+
+  expect(streams.filter((stream) => stream.closed)).toEqual([]);
+  expect(streams).toHaveLength(KEPT_VIEWS + 1);
 });
 
 it("says that a shell ended meanwhile, starts nothing, and drops it by its ×", async () => {

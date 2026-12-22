@@ -243,10 +243,13 @@ function claimTerminalView(id: string): () => void {
       const lookedAt = ended.some((shell) => shell.id === id);
       const lives = status !== "exited" && status !== "error" && !wasKilledHere(id);
       const gone = getSessionReleaseGen(sessionOf(id)) !== released;
-      if ((lookedAt || lives) && !gone) kept = [id, ...kept].slice(0, KEPT_VIEWS);
+      if ((lookedAt || lives) && !gone) kept = [id, ...kept];
       publishClaims();
-      // Not at once: the body that takes over from this one claims it only after this.
-      if (lookedAt) setTimeout(() => !claims.has(id) && dismissEndedTerminal(id));
+      // Not at once: the body that takes over from this one claims its view only after this.
+      setTimeout(() => {
+        if (lookedAt && !claims.has(id)) dismissEndedTerminal(id);
+        for (const oldest of kept.slice(KEPT_VIEWS)) letGo(oldest);
+      });
     }
   };
 }
