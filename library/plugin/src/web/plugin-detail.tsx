@@ -478,7 +478,7 @@ export function PluginDetailSections({
               : "items-center",
           )}
         >
-          <PluginTile row={row} art={art ?? null} size={40} />
+          <PluginTile row={row} art={art} size={40} />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             {selected && (
               <span className="text-xs text-muted-foreground">{S.plugins.selected}</span>

@@ -12,10 +12,16 @@ import {
   useCompany,
   useSessionsIfAny,
   zh,
+  type PluginIconSource,
   type SettingsCategoryKey,
 } from "@prismshadow/penguin-web/internal";
-import { pluginDrawing } from "./lib/plugin-drawings";
-import { entryPlugin, isSandboxBackend, pluginPages, type PluginPage } from "./lib/plugin-pages";
+import {
+  entryPlugin,
+  isSandboxBackend,
+  pluginOf,
+  pluginPages,
+  type PluginPage,
+} from "./lib/plugin-pages";
 import { drawnFields, fieldAnchor, switchedOff } from "./plugin-config-draft";
 import { SANDBOX_GROUP } from "./plugin-config-groups";
 import { usePluginPagesIndex, type PluginPagesIndex } from "./plugin-pages-index";
@@ -43,12 +49,18 @@ const SOURCES = {
   within: { zh: zh.settings.pluginsTitle, en: en.settings.pluginsTitle },
 };
 
+/** What a result of a plugin's shows of it: its name, and its icon. */
+interface PluginMark {
+  within: Named;
+  plugin: PluginIconSource;
+}
+
 type Contributions = Pick<SettingsModel, "viewer" | "contributed">;
 
 /** The settings contributed pages name, where their page is. */
 export function contributedRows(
   { viewer, contributed }: Contributions,
-  names: ReadonlyMap<string, Named> = new Map(),
+  marks: ReadonlyMap<string, PluginMark> = new Map(),
 ): SearchRow[] {
   return contributed
     .filter((section) => contributedVisible(section, viewer))
@@ -62,13 +74,12 @@ export function contributedRows(
         };
         const anchor = entry.anchor ?? data.key;
         if (data.group === "plugin" && data.plugin !== undefined) {
-          const within = names.get(data.plugin);
           return {
             ...named,
             ...pluginPlace(data.plugin),
             anchor,
-            icon: pluginDrawing(data.plugin, data.icon),
-            ...(within !== undefined ? { within } : {}),
+            plugin: { package: data.plugin },
+            ...marks.get(data.plugin),
           };
         }
         if (data.category === undefined) {
@@ -86,7 +97,7 @@ export function contributedRows(
 export function pluginRows(
   { viewer, contributed }: Contributions,
   index: PluginPagesIndex,
-): { rows: SearchRow[]; names: ReadonlyMap<string, Named> } {
+): { rows: SearchRow[]; marks: ReadonlyMap<string, PluginMark> } {
   const input = { isAdmin: viewer.isAdmin, sections: contributed, ...index };
   const pages = pluginPages<SettingsSectionCode>({ ...input, locale: "zh" });
   const english = new Map(
@@ -96,14 +107,19 @@ export function pluginRows(
     zh: p.title,
     en: english.get(p.package) ?? p.title,
   });
-  const names = new Map(pages.map((p) => [p.package, nameOf(p)]));
+  const marks = new Map(
+    pages.map((p): [string, PluginMark] => [
+      p.package,
+      { within: nameOf(p), plugin: pluginOf(p) },
+    ]),
+  );
   const places = pages.map((page): SearchRow => ({
     id: `plugin:${page.package}`,
     ...pluginPlace(page.package),
     anchor: null,
     label: nameOf(page),
     also: [page.package, "插件", "plugin"],
-    icon: pluginDrawing(page.package, page.glyph),
+    plugin: pluginOf(page),
   }));
   const { entries } = index;
   const options = entries.flatMap((entry): SearchRow[] => {
@@ -114,11 +130,7 @@ export function pluginRows(
     const pkg = entryPlugin(card, entries);
     const place =
       pkg !== undefined
-        ? {
-            ...pluginPlace(pkg),
-            icon: pluginDrawing(pkg),
-            ...(names.has(pkg) ? { within: names.get(pkg)! } : {}),
-          }
+        ? { ...pluginPlace(pkg), plugin: { package: pkg }, ...marks.get(pkg) }
         : card.name === SANDBOX_GROUP
           ? { category: "sandbox" as const }
           : SOURCES;
@@ -130,7 +142,7 @@ export function pluginRows(
       also: [name],
     }));
   });
-  return { rows: [...places, ...options], names };
+  return { rows: [...places, ...options], marks };
 }
 
 /** Searches this viewer's settings; `active` once there is something to search for. */
@@ -141,7 +153,7 @@ export function useSettingsSearch(active: boolean): (query: string) => SearchRes
   const index = usePluginPagesIndex(active, model.viewer.isAdmin, machineIds);
   const rows = useMemo(() => {
     const plugins = index === null ? null : pluginRows(model, index);
-    return [...SEARCH_ROWS, ...contributedRows(model, plugins?.names), ...(plugins?.rows ?? [])];
+    return [...SEARCH_ROWS, ...contributedRows(model, plugins?.marks), ...(plugins?.rows ?? [])];
   }, [model, index]);
   return useCallback(
     (query) =>

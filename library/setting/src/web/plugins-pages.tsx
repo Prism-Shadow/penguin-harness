@@ -30,7 +30,7 @@ import {
 import { isSandboxBackend, pluginPages, type PluginPage } from "./lib/plugin-pages";
 import { usePluginPagesIndex } from "./plugin-pages-index";
 import { ModuleRequestsPage, useModuleRequestsWaiting } from "./module-requests-page";
-import { PluginPageBody, PluginRailIcon, pluginPageIcon, pluginVersionLabel } from "./plugin-page";
+import { PluginPageBody, PluginPageIcon, pluginVersionLabel } from "./plugin-page";
 import { PluginsSection, SettingsUnread } from "./plugins-section";
 import { HandIcon, PackageIcon } from "kubai-icons-react/line";
 import { useSectionProps } from "./section-props";
@@ -67,7 +67,7 @@ function usePluginPages(model: SettingsModel): {
 /** The line under a plugin's name in a list: what it is, else what its row opens. */
 const pluginLine = (page: Page) => page.line ?? S.settingsPage.pluginOptions;
 
-/** The top of a plugin's page: its drawing, its name, what it is and its version. */
+/** The top of a plugin's page: its icon, its name, what it is and its version. */
 function PluginHero({ page }: { page: Page }) {
   const locale = webLocale();
   const item = page.library;
@@ -77,7 +77,7 @@ function PluginHero({ page }: { page: Page }) {
       : localizedText(locale, item.description, item.descriptionZh);
   const version = pluginVersionLabel(page);
   return (
-    <SubPageHero icon={pluginPageIcon(page)} title={page.title} description={about}>
+    <SubPageHero icon={<PluginPageIcon page={page} size={40} />} title={page.title} description={about}>
       {version !== undefined && (
         <Badge variant="outline" className="font-mono font-normal tabular-nums">
           {version}
@@ -230,7 +230,7 @@ export function PluginsDirectory({
                 key={page.key}
                 label={page.title}
                 description={pluginLine(page)}
-                media={<PluginRailIcon page={page} />}
+                media={<PluginPageIcon page={page} size="fill" />}
                 value={pluginVersionLabel(page)}
                 to={settingsPath({ category: "plugins", sub: [page.package] })}
               />
@@ -295,7 +295,7 @@ export function SandboxPages({
               key={page.key}
               label={page.title}
               description={pluginLine(page)}
-              media={<PluginRailIcon page={page} />}
+              media={<PluginPageIcon page={page} size="fill" />}
               value={pluginVersionLabel(page)}
               to={settingsPath({ category: "sandbox", sub: [page.package] })}
             />

@@ -62,7 +62,7 @@ import {
   Spinner,
   Textarea,
 } from "@prismshadow/penguin-kit";
-import { PuzzleIcon, SquareTerminalIcon } from "lucide-react";
+import { SquareTerminalIcon } from "lucide-react";
 import { ConfirmDialog, PickerField } from "./kit-parts";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, SEMANTIC_ID_PATTERN, failureNode } from "@prismshadow/penguin-web/internal";
@@ -83,15 +83,6 @@ import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialo
 /** A library plugin as a picker row, keeping what the create confirmation reads: its title and its MCP servers. */
 export type PluginPickItem = PickableItem &
   Pick<PluginItem, "title" | "titleZh" | "mcpServers" | "defaultInstall">;
-
-/**
- * The library's plugins as picker rows. A row is a Skill's metadata, which a plugin's manifest
- * already carries (name, descriptions, icon, version); a plugin without an icon draws the puzzle
- * piece rather than the book.
- */
-export function pluginPickItems(plugins: readonly PluginItem[]): PluginPickItem[] {
-  return plugins.map((plugin) => ({ ...plugin, fallbackIcon: PuzzleIcon }));
-}
 
 /** The location picker's value for this server: a machine id is never empty. */
 const HERE = "";
@@ -238,7 +229,7 @@ function CreateAgentForm({
     api.getPluginLibrary(location).then(
       (res) => {
         if (cancelled) return;
-        const items = pluginPickItems(res.groups.flatMap((g) => g.plugins));
+        const items = res.groups.flatMap((g) => g.plugins);
         setMachineLibrary({ machineId: location, items, error: null });
       },
       (e: unknown) => {
