@@ -171,10 +171,11 @@ describe("a new Session's permission, on a page left open", () => {
   it("takes no pick while the create is on its way", async () => {
     const world = draftWorld({ chatDefaults: () => pinned("allow-all") });
     const router = await draftShowing("allow-all", null);
-    expect(permission().disabled).toBe(false);
+    const closed = () => permission().getAttribute("aria-disabled") === "true";
+    expect(closed()).toBe(false);
     world.hold("create");
     await click(send());
-    await waitFor(() => permission().disabled, 40);
+    await waitFor(closed, 40);
     await run(() => world.release());
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
   });

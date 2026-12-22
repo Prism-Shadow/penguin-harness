@@ -2504,12 +2504,11 @@ export function ChatInput({
    * normal path; the steering fallback calls this directly after the server said 409
    * not_running, when the local `status` may still lag behind).
    */
-  // `post` accepts onSend's goal parameter so onSend can be its default; the follow-up queue
-  // (fewer params) is assignable too. Non-goal calls always pass null.
+  // `post` never gets a goal: those go out through onSend itself, above.
   const sendNormal = async (
     post: (
       input: TaskInputPart[],
-      goal: { budget: number } | null,
+      goal: null,
       sent: SentDraft,
     ) => Promise<boolean> = onSend,
   ) => {

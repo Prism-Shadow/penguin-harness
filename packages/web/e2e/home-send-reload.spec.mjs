@@ -6,7 +6,7 @@
  * - Given a message sent into a conversation, the box is empty after the reload, and the message is
  *   in the conversation once.
  * - Given the first message sent from home, the reloaded page goes to the conversation it began,
- *   and New chat is empty.
+ *   with what was typed after it, and New chat is empty.
  * - Given a message the server never got, it is still in the box.
  * - Given the first message sent from home and slow to go, Send says so, before and after Back and
  *   Forward; another Enter sends nothing, and what was typed meanwhile goes to the conversation.
@@ -16,6 +16,7 @@ import { watchSocket } from "./api-socket.mjs";
 import { composer, mockProject, send, sentMessages } from "./home-send.mjs";
 
 const isCreate = (call) => call.method === "POST" && /\/agents\/[^/]+\/sessions$/.test(call.path);
+const isHistory = (call) => /\/sessions\/[^/]+\/history(\?|$)/.test(call.path);
 const isTask = (call) => call.method === "POST" && /\/sessions\/[^/]+\/tasks$/.test(call.path);
 
 /** Home, or a conversation with one message and its answer; `frames` steers the page's calls. */
@@ -67,11 +68,12 @@ test("the first message from home leads on to its conversation", async ({ page }
   await write(page, "the first message");
   await sendUnheard(page, frames);
   expect(page.url()).toMatch(/\/chat\/new/);
+  await page.keyboard.type(" and later");
 
   await page.reload();
   await page.waitForURL(/\/chat\/session-/);
   await expect(sentMessages(page)).toHaveText("the first message");
-  await expect(box).toHaveValue("");
+  await expect(box).toHaveValue("and later");
   await page.goto("/chat/new");
   await expect(box).toBeFocused();
   await expect(box).toHaveValue("");
@@ -97,8 +99,11 @@ test("New chat opened again while its message is on its way goes on with it", as
   await expect(page).toHaveURL(/\/chat\/new/);
   await expect(box).toBeFocused();
   const created = Promise.withResolvers();
+  const history = Promise.withResolvers();
+  let newer = false;
   frames.slowDown(async (call) => {
     if (isCreate(call)) await created.promise;
+    if (newer && isHistory(call)) await history.promise;
     return 0;
   });
   await write(page, "newer");
@@ -116,10 +121,15 @@ test("New chat opened again while its message is on its way goes on with it", as
   await expect(sendButton).toHaveAttribute("aria-busy", "true");
   await box.press("Enter");
 
+  newer = true;
   created.resolve();
   await page.waitForURL(/\/chat\/session-/);
+  await page.keyboard.type(" one");
+  await page.keyboard.press("Enter");
+  history.resolve();
   await expect(sentMessages(page)).toHaveText("newer");
-  await expect(box).toHaveValue("plus");
+  await expect(box).toHaveValue("plus one");
+  await expect(box).toBeFocused();
   // The conversation at the start, and this one.
   expect(frames.calls.filter(isCreate)).toHaveLength(2);
 });
