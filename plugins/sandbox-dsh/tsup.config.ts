@@ -1,11 +1,11 @@
 import { defineConfig } from "tsup";
+import { declarations } from "../../scripts/declarations.mjs";
 
 export default defineConfig({
   entry: ["src/index.ts"],
   format: ["esm"],
   target: "node24",
-  dts: true,
-  clean: true,
+  ...declarations({ ships: true }),
   sourcemap: true,
   // The DSH chain stays a dependency tree rather than being compiled in: it resolves its
   // per-platform rung by bare specifier at run time (`@deepseek-ai/dsh-sandbox-windows-acl`
