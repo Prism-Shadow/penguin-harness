@@ -17,14 +17,15 @@ const source = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.m
 const steps = (text: string) => [...text.matchAll(/data-leave="(\d)"/g)].map((m) => Number(m[1]));
 
 it("lets the row's words go one at a time: machine, Agent, permission, level, family, folder, model", () => {
-  expect(steps(source("../chat/body/machine-fact.tsx"))).toEqual([1]);
+  // The word for a machine out of reach goes last of all.
+  expect(steps(source("../chat/body/machine-fact.tsx"))).toEqual([1, 8]);
   expect(steps(source("../../../../agent/src/web/agents/agent-select.tsx"))).toEqual([2]);
   expect(steps(source("../chat/permission-select.tsx"))).toEqual([3]);
   // The conversation's row: its Agent, and its folder's name, which is cut before it leaves.
   const details = source("../chat/body/session-details.tsx");
   expect(steps(details)).toEqual([2, 6]);
   expect(details).toContain('data-shorten="5"');
-  // The model's own name goes last; the gauge has no step at all.
+  // The model's own name is the last name to go; the gauge has no step at all.
   expect(steps(source("../../../../model/src/web/model-picker/model-select.tsx")).sort()).toEqual([4, 5, 7]);
   expect(steps(source("../chat/context-gauge.tsx"))).toEqual([]);
 });
@@ -32,8 +33,7 @@ it("lets the row's words go one at a time: machine, Agent, permission, level, fa
 it("names the machine in words, its state included, and never by a coloured dot", () => {
   const fact = source("../chat/body/machine-fact.tsx");
   expect(fact).toContain("machineLinkWord(link)");
-  // Out of reach, the state stands at every width.
-  expect(fact).toContain("{state !== null && <span>{state}</span>}");
+  expect(fact).toContain('{state !== null && <span data-leave="8">{state}</span>}');
   for (const file of ["draft-view", "session-details"]) {
     const row = source(`../chat/body/${file}.tsx`);
     expect(row).toContain("<MachineFact");
