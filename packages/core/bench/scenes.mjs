@@ -15,6 +15,7 @@ import { promisify } from "node:util";
 
 import { gapsOf, liveHeapMb, now, timed } from "./lab.mjs";
 import { scriptPrompt } from "./scripted-model.mjs";
+import { openServer } from "./server-lab.mjs";
 
 const exec = promisify(execFile);
 
@@ -379,6 +380,67 @@ export const scenes = {
       metrics[`${name}_ms`] = took;
       metrics[`${name}_processes_left_n`] = left;
     }
+    return metrics;
+  },
+
+  /** The same through the server: a new Session's first message, a turn's gap, a long reply. */
+  async server(lab) {
+    const server = await openServer(lab);
+    const metrics = { create_ms: [], task_to_request_ms: [] };
+    /** Runs one Task and reads its stream until the Session is idle again. */
+    const run = async (sessionId, steps, onFrame = () => {}) => {
+      let started = false;
+      let posted = 0;
+      await server.follow(
+        sessionId,
+        (event, frame) => {
+          onFrame(event, frame);
+          if (event !== "server_event" || !frame.includes('"task_state"')) return false;
+          if (frame.includes('"state":"running"')) started = true;
+          return started && frame.includes('"state":"idle"');
+        },
+        () => {
+          posted = now();
+          void server.startTask(sessionId, steps);
+        },
+      );
+      return posted;
+    };
+    /** The Task's own requests: a Session's first Task also asks for a title. */
+    const requests = async (steps) =>
+      (await lab.model.take()).entries.filter((e) => e.script === JSON.stringify(steps));
+
+    for (let i = 0; i < 12; i++) {
+      const start = now();
+      const sessionId = await server.createSession();
+      const created = now();
+      const posted = await run(sessionId, [DONE]);
+      const [first] = await requests([DONE]);
+      if (i < 4) continue;
+      metrics.create_ms.push(created - start);
+      metrics.task_to_request_ms.push(first.arrive - posted);
+    }
+    for (const [name, call, turns] of [
+      ["read", READ, 40],
+      ["exec", TRUE, 20],
+    ]) {
+      const steps = [{ repeat: turns, step: [call] }, DONE];
+      await run(await server.createSession(), steps);
+      metrics[`${name}_gap_ms`] = gapsOf(await requests(steps)).slice(3);
+    }
+    const deltas = 50_000;
+    const steps = [[{ text: deltas }]];
+    const sessionId = await server.createSession();
+    const before = await server.cpu();
+    let last = 0;
+    await run(sessionId, steps, (event, frame) => {
+      if (event === "record" && frame.includes("partial_text")) last = now();
+    });
+    const [reply] = await requests(steps);
+    metrics.stream_cpu_per_delta_us = (((await server.cpu()) - before) * 1000) / deltas;
+    metrics.stream_wall_per_delta_us = ((last - reply.marks[0]) * 1000) / deltas;
+    metrics.rss_mb = await server.memoryMb();
+    await server.close();
     return metrics;
   },
 };

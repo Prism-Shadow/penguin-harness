@@ -36,6 +36,8 @@ const { values: options } = parseArgs({
   },
 });
 
+/** A scene takes well under a minute on a free machine; one that takes this long is stuck. */
+const SCENE_DEADLINE_MS = 300_000;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const trees = (options.tree ?? [`here=${path.resolve(HERE, "../../..")}`]).map((given) => {
   const at = given.indexOf("=");
@@ -60,7 +62,9 @@ async function sample(tree, scene) {
         // Nothing of the caller's environment but the path: no key, no proxy, no data root, and a
         // login shell that reads no profile of the user's.
         env: { PATH: process.env.PATH, LANG: "C.UTF-8", HOME: home, TMPDIR: scratch },
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: ["pipe", "pipe", "pipe"],
+        // A group of its own, so that a stuck scene goes with everything it started.
+        detached: true,
       },
     );
     let out = "";
@@ -69,7 +73,9 @@ async function sample(tree, scene) {
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (data) => (out += data));
     child.stderr.on("data", (data) => (err += data));
+    const deadline = setTimeout(() => process.kill(-child.pid, "SIGKILL"), SCENE_DEADLINE_MS);
     const code = await new Promise((resolve) => child.on("close", resolve));
+    clearTimeout(deadline);
     if (code !== 0) throw new Error(`${scene} on ${tree.name} exited with ${code}\n${err}`);
     return JSON.parse(out);
   } finally {

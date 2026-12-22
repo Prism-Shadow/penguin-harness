@@ -55,6 +55,7 @@ export async function openLab(tree, scratch, { keepBodies = false } = {}) {
 
   const allow = async () => "allow";
   const lab = {
+    tree,
     core,
     model,
     root,
