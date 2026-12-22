@@ -107,10 +107,16 @@ for (const phone of [false, true]) {
         await expect(files).toHaveCount(0);
         await expect(page.getByRole("button", { name: "Show less" }).first()).toBeVisible();
       }
+      const edge = async () => {
+        const box = await dock.boundingBox();
+        return phone ? box.y : box.x;
+      };
+      let pressedAt;
       if (phone) {
         const composer = page.locator('[data-slot="composer"] textarea:visible').first();
         await composer.tap();
         await expect(composer).toBeFocused();
+        pressedAt = await edge();
         const cdp = await page.context().newCDPSession(page);
         await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
         await cdp.send("Input.dispatchTouchEvent", {
@@ -120,15 +126,14 @@ for (const phone of [false, true]) {
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       } else {
         await page.mouse.move(x, y);
+        pressedAt = await edge();
         await page.mouse.down();
         // Inwards: at this width the dock opens as wide as it goes.
         await page.mouse.move(x + 60, y, { steps: 3 });
         await page.mouse.up();
       }
-      const after = await dock.boundingBox();
-      const boundary = phone ? after.y : after.x;
-      const end = phone ? y + 45 : x + 60;
-      expect(Math.abs(boundary - end)).toBeLessThanOrEqual(reach);
+      // As far as the pointer: the edge keeps the distance at which it was taken.
+      expect(Math.abs((await edge()) - pressedAt - (phone ? 45 : 60))).toBeLessThan(2);
       if (phone) {
         await dock.getByTestId("dock-fullscreen").tap();
         await expect(dock).toHaveAttribute("data-fullscreen", "full");
