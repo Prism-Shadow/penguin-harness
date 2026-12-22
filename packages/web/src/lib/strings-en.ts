@@ -4864,7 +4864,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       return `[Aborted]${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
-      waiting: (what, seconds, n) => `[Retrying]: ${what}. Attempt ${n} starts in ${seconds} s.`,
+      waiting: (what, seconds, n, asks) =>
+        `[Retrying]: ${what}. ${asks}Attempt ${n} starts in ${seconds} s.`,
       trying: (what, n) => `[Retrying]: ${what}. Attempt ${n} is running.`,
       retried: (what, n) => `[Retried]: ${what}. It was sent again, as attempt ${n}.`,
       why: (cause: string, status: number | null) =>
@@ -4928,17 +4929,17 @@ Example: Optimize the current app's interface so complete beginners with no tech
         model: "Choose another model to go on.",
         permission: "Choose another model, or a key that is allowed to use it.",
         busy: "Wait a moment, then retry.",
-        slow: "Check your internet connection, then retry.",
-        down: "This usually passes. Retry in a few minutes.",
+        slow: "Retry, and if that doesn’t help, choose another model.",
+        down: "This usually passes. Retry in a few minutes, or choose another model.",
         offline: "Check your internet connection, then retry.",
         tooLong: "Choose a model that can read more, or start a new chat with a shorter message.",
         fastMode: "Turn fast mode off in the model’s settings, then retry.",
         image: "Choose a model that can read images.",
         cutOff: "Retry, or ask for a shorter answer.",
         garbled: "Retrying usually helps.",
-        refused: "Its reason is in Details. Another model may accept it.",
+        refused: "Another model may accept it.",
         ours: "This is a fault in PenguinHarness. Please report it.",
-        unknown: "You can retry. The full record is in Details.",
+        unknown: "Retry, and if that doesn’t help, choose another model.",
       },
       switched: (m: string) => `${m} is chosen now. Retry to go on.`,
       fix: {
@@ -4950,6 +4951,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       },
       fixAccount: (p: string) => `Open ${p}`,
       said: (what: string, todo: string) => `${what}.${todo && ` ${todo}`}`,
+      asksToWait: (s) =>
+        `It asks to wait ${s < 120 ? `${s} s` : s < 7200 ? `${Math.ceil(s / 60)} min` : `${Math.ceil(s / 3600)} h`}. `,
+      thenRetry: "Retry after that.",
       tried: (n: number) => (n > 1 ? `Tried ${n} times. ` : ""),
     },
     failureReport: {

@@ -5069,10 +5069,11 @@ export const zh = {
     requestRetry: {
       /**
        * The line while the ladder goes on: `what` happened (`failure.what`) and the attempt it is
-       * at. The two differ only at their end, so nothing before it moves between them.
+       * at. The two differ only at their end, so nothing before it moves between them. `asks`:
+       * the wait the provider asks for (`failure.asksToWait`), or nothing.
        */
-      waiting: (what: string, seconds: number, n: number) =>
-        `[重试中]：${what}。第 ${n} 次尝试将在 ${seconds} 秒后开始。`,
+      waiting: (what: string, seconds: number, n: number, asks: string) =>
+        `[重试中]：${what}。${asks}第 ${n} 次尝试将在 ${seconds} 秒后开始。`,
       trying: (what: string, n: number) => `[重试中]：${what}。第 ${n} 次尝试正在进行。`,
       /** The line once something has followed it: the record of a ladder that recovered. */
       retried: (what: string, n: number) => `[已重试]：${what}。已重新发送，这是第 ${n} 次尝试。`,
@@ -5154,17 +5155,17 @@ export const zh = {
         model: "换一个模型就能继续。",
         permission: "换一个模型，或换一个有权限的 key。",
         busy: "稍等片刻再重试。",
-        slow: "请检查网络连接，再重试。",
-        down: "通常很快会恢复，过几分钟再重试。",
+        slow: "重试一次，还不行就换一个模型。",
+        down: "通常很快会恢复。过几分钟再重试，或换一个模型。",
         offline: "请检查网络连接，再重试。",
         tooLong: "换一个能读更长内容的模型，或新开对话并把消息改短。",
         fastMode: "在模型设置里关闭快速模式，再重试。",
         image: "换一个能读图片的模型。",
         cutOff: "可以重试，或让它回答得短一些。",
         garbled: "重试通常就好。",
-        refused: "它给出的原因在详情里。换一个模型也许可以。",
+        refused: "换一个模型也许可以。",
         ours: "这是 PenguinHarness 的问题，请报告给我们。",
-        unknown: "可以重试。完整记录在详情里。",
+        unknown: "重试一次，还不行就换一个模型。",
       },
       /** Instead of `todo`, once another model has been chosen. */
       switched: (m: string) => `已换成 ${m}，重试就能继续。`,
@@ -5178,6 +5179,13 @@ export const zh = {
       fixAccount: (p: string) => `打开 ${p}`,
       /** Both sentences on one line, in the failure's details. */
       said: (what: string, todo: string) => `${what}。${todo}`,
+      /**
+       * A provider that says when to come back: during the wait, and with `thenRetry` in place of
+       * `todo` once nothing waits for it any more.
+       */
+      asksToWait: (s: number) =>
+        `它要求等 ${s < 120 ? `${s} 秒` : s < 7200 ? `${Math.ceil(s / 60)} 分钟` : `${Math.ceil(s / 3600)} 小时`}。`,
+      thenRetry: "到时再重试。",
       /** Before `todo`, once a ladder of retries gave up. */
       tried: (n: number) => (n > 1 ? `已尝试 ${n} 次。` : ""),
     },

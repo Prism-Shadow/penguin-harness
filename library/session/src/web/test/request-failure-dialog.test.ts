@@ -68,7 +68,6 @@ const version = (over: Partial<VersionResponse>): VersionResponse =>
 const FAILURE: RequestFailure = {
   phase: "gaveUp",
   attempt: 6,
-  maxAttempts: 10,
   status: "retryable",
   errorCode: "network",
   message: `503 overloaded; echoed key ${KEY}`,

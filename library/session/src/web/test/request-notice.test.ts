@@ -7,6 +7,8 @@
  * - Given a ladder that goes on, it stays one notice through waiting, sending, the attempt running
  *   and the next wait: one title, both presses offered throughout (Retry now held while there is no
  *   wait to skip), and in the sentence only the count and its end change.
+ * - Given the provider asked for the wait, the line says so while it waits, and once the run ended on
+ *   it, when to come back; given the wait is the ladder's own, it does not.
  * - Given something came of the attempt, it records that it was sent again and offers nothing.
  * - Given the ladder ended the run, it says what happened, how often it was tried (after one, not)
  *   and what to do, with the help for it (failure-help.test.ts).
@@ -114,6 +116,33 @@ describe("a retry ladder's line", () => {
     ]);
   });
 
+  it("says when it is the provider that asks to wait, and for how long", () => {
+    const asked = (seconds: number, over: Partial<ReconnectItem> = {}) =>
+      ladder({
+        errorCode: "rate_limited",
+        errorMessage: `429 {"error":{"message":"slow down"}} (Retry-After: ${seconds} s)`,
+        plannedDelayMs: seconds * 1000,
+        ...over,
+      });
+    expect(lineIn("zh", asked(90), NEXT_AT).line).toBe(
+      "[重试中]：发给模型服务的请求太多了。它要求等 90 秒。第 3 次尝试将在 23 秒后开始。",
+    );
+    expect(lineIn("en", asked(480), NEXT_AT).line).toMatch(
+      /\. It asks to wait 8 min\. Attempt 3 starts in 23 s\.$/,
+    );
+    // The attempt runs: the wait is over.
+    expect(lineIn("en", asked(90, { retrying: true }), null, {}, true).line).not.toContain("wait");
+    // It asked for less than the ladder waits anyway.
+    expect(lineIn("en", asked(1, { plannedDelayMs: 8_000 }), NEXT_AT).line).not.toContain("asks");
+    // Longer than a run waits: it ended at once.
+    expect(lineIn("en", asked(10_800, { attempt: 1, gaveUp: true })).line).toContain(
+      ". It asks to wait 3 h. Retry after that.",
+    );
+    expect(lineIn("zh", asked(10_800, { attempt: 1, gaveUp: true })).line).toContain(
+      "。它要求等 3 小时。到时再重试。",
+    );
+  });
+
   it("records that it was sent again once something came of it, and offers nothing", () => {
     const presses = { onRetryNow: vi.fn(), onStop: vi.fn() };
     expect(lineIn("zh", ladder({ retrying: true }), null, presses)).toMatchObject({
@@ -135,15 +164,15 @@ describe("a retry ladder's line", () => {
     });
     expect(lineIn("zh", gaveUp)).toMatchObject({
       phase: "gaveUp",
-      line: "[请求失败]：模型服务迟迟没有回应。已尝试 6 次。请检查网络连接，再重试。",
+      line: "[请求失败]：模型服务迟迟没有回应。已尝试 6 次。重试一次，还不行就换一个模型。",
       presses: [],
       notice: { help: { fix: "again" } },
     });
     expect(lineIn("en", gaveUp).line).toBe(
-      "[Failed]: The model provider took too long to answer. Tried 6 times. Check your internet connection, then retry.",
+      "[Failed]: The model provider took too long to answer. Tried 6 times. Retry, and if that doesn’t help, choose another model.",
     );
     expect(lineIn("en", ladder({ attempt: 1, gaveUp: true })).line).toBe(
-      "[Failed]: The model provider is having a problem. This usually passes. Retry in a few minutes.",
+      "[Failed]: The model provider is having a problem. This usually passes. Retry in a few minutes, or choose another model.",
     );
   });
 
@@ -152,7 +181,7 @@ describe("a retry ladder's line", () => {
     expect(line).not.toMatch(/exploded|503/);
     const unknown = { errorCode: "something_new", errorMessage: undefined };
     expect(lineIn("en", ladder(unknown)).line).toBe(
-      "[Retrying]: The request failed without a reason. Attempt 3 is running.",
+      "[Retrying]: The request failed. Attempt 3 is running.",
     );
   });
 });
@@ -179,7 +208,7 @@ describe("a fatal error's line", () => {
     expect(
       inLang("en", () => llmErrorNotice(fatal({ errorCode: undefined, errorMessage: "boom" }))),
     ).toMatchObject({
-      text: "[Failed]: The request failed without a reason. You can retry. The full record is in Details.",
+      text: "[Failed]: The request failed. Retry, and if that doesn’t help, choose another model.",
     });
   });
 });

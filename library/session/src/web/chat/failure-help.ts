@@ -10,7 +10,7 @@
  */
 import { S, providerInfo } from "@prismshadow/penguin-web/internal";
 
-import { breakdownOf, complaintOf, httpStatusOf } from "./provider-error";
+import { askedWaitOf, breakdownOf, complaintOf, httpStatusOf } from "./provider-error";
 
 export type FailureKind =
   | "key"
@@ -153,10 +153,15 @@ export function failureHelp(failed: FailedRequest): FailureHelp {
             : ["credit", "model", "permission", "tooLong", "image", "refused"].includes(kind)
               ? "model"
               : "again";
+  const wait = fix === "again" ? askedWaitOf(failed.message) : null;
   return {
     kind,
     what: failureWhat(failed, kind),
-    todo: moved ? t.switched(switchedTo.modelId) : t.todo[kind],
+    todo: moved
+      ? t.switched(switchedTo.modelId)
+      : wait !== null
+        ? `${t.asksToWait(wait)}${t.thenRetry}`
+        : t.todo[kind],
     fix,
     label: fix === "account" ? t.fixAccount(provider) : t.fix[fix],
     href: fix === "account" ? account : null,

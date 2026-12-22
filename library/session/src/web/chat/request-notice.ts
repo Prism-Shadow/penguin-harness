@@ -10,7 +10,8 @@
  * and the next only the count and the end of the sentence change, and its two presses, Retry now
  * and Stop retrying (granted in the main session only), stay:
  *
- * - waiting, a live countdown running: 「…。第 3 次尝试将在 23 秒后开始。」;
+ * - waiting, a live countdown running: 「…。第 3 次尝试将在 23 秒后开始。」, and whose wait it is when
+ *   the provider asked for it: 「…。它要求等 90 秒。第 3 次尝试将在 23 秒后开始。」;
  * - the attempt running, or its wait too short to count: 「…正在进行。」, Retry now held, since it
  *   has nothing to skip;
  * - over, something having followed it: 「[已重试]」, the record of a ladder that recovered;
@@ -20,7 +21,6 @@
  * The provider's message itself is never on the line: that is the failure details'
  * (`RequestFailure`, the line's 「[详情]」).
  */
-import { DEFAULT_MAX_TURN_ATTEMPTS } from "@prismshadow/penguin-core/interfaces";
 import type { RetryAction } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import type {
@@ -31,6 +31,7 @@ import type {
 
 import { failureHelp, failureWhat } from "./failure-help";
 import type { FailedRequest, FailureHelp } from "./failure-help";
+import { askedWaitOf } from "./provider-error";
 import type { RequestFailure } from "./request-failure-report";
 
 export type RequestNoticePhase = "waiting" | "trying" | "retried" | "gaveUp";
@@ -54,6 +55,11 @@ export interface RequestNotice {
   text: string;
   /** `waiting`: the line for a number of seconds left; null otherwise. */
   countdown: ((seconds: number) => string) | null;
+  /**
+   * While it goes on: the sentence at its longest, the wait's. Whoever draws the notice keeps room for
+   * it, so that the notice has one height whichever of the two it says.
+   */
+  longest: string | null;
   /** `waiting`: when the next attempt runs (epoch ms); null otherwise. */
   nextAt: number | null;
   /** While it goes on: Retry now, when granted, held while an attempt runs; null otherwise. */
@@ -66,6 +72,7 @@ export interface RequestNotice {
 
 const NO_WAIT = {
   countdown: null,
+  longest: null,
   nextAt: null,
   retryNow: null,
   stop: null,
@@ -109,10 +116,16 @@ export function requestNotice(
   if (!goesOn) return { phase: "retried", text: t.retried(what, next), ...NO_WAIT };
   const waits = countdownTo !== null;
   const { onRetryNow, onStop } = presses;
+  // The wait is the provider's where it asked for no less than what is waited.
+  const asked = askedWaitOf(item.errorMessage);
+  const theirs = asked !== null && asked * 1000 >= (item.plannedDelayMs ?? 0);
+  const asks = theirs ? S.chat.failure.asksToWait(asked) : "";
+  const waiting = (seconds: number) => t.waiting(what, seconds, next, asks);
   return {
     phase: waits ? "waiting" : "trying",
     text: t.trying(what, next),
-    countdown: waits ? (seconds) => t.waiting(what, seconds, next) : null,
+    countdown: waits ? waiting : null,
+    longest: waiting(Math.max(10, Math.ceil((item.plannedDelayMs ?? 0) / 1000))),
     nextAt: countdownTo,
     retryNow:
       onRetryNow === undefined
@@ -144,7 +157,6 @@ export function ladderFailure(item: ReconnectItem, phase: RequestNoticePhase): R
   return {
     phase,
     attempt: item.attempt,
-    maxAttempts: DEFAULT_MAX_TURN_ATTEMPTS,
     status: item.status,
     ...failureFields(item),
   };
@@ -155,7 +167,6 @@ export function fatalFailure(item: LlmErrorItem): RequestFailure {
   return {
     phase: "fatal",
     attempt: item.attempt ?? 1,
-    maxAttempts: DEFAULT_MAX_TURN_ATTEMPTS,
     status: "fatal",
     ...failureFields(item),
   };
@@ -170,7 +181,6 @@ export function handoffFailure(item: CompactionItem): RequestFailure {
   return {
     phase: "handoff",
     attempt: 1,
-    maxAttempts: DEFAULT_MAX_TURN_ATTEMPTS,
     status: "retryable",
     ...failureFields(item),
   };
