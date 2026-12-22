@@ -97,6 +97,10 @@ export interface PluginText {
     builtHooks(version: string): string;
     builtMcp(name: string): string;
     builtModules(): string;
+    /** After a build: the line above what the UI rules find in the workbenches' pages (theirs is English). */
+    buildPageHints(): string;
+    /** After a build: the pages could not be read for hints; the reason. */
+    buildPagesUnread(reason: string): string;
   };
 
   /** The ambiguity report: one argv matched commands from two or more plugins. */
@@ -189,6 +193,8 @@ export const pluginEn: PluginText = {
     builtHooks: (version) => `a hook package (${version})`,
     builtMcp: (name) => `the MCP server ${name}`,
     builtModules: () => "server modules",
+    buildPageHints: () => "In its pages, to settle before you hand it over (the build stands):",
+    buildPagesUnread: (reason) => `Built; its pages could not be read for hints: ${reason}`,
   },
 
   ambiguous: {
@@ -274,6 +280,8 @@ export const pluginZh: PluginText = {
     builtHooks: (version) => `钩子包（${version}）`,
     builtMcp: (name) => `MCP Server ${name}`,
     builtModules: () => "服务端模块",
+    buildPageHints: () => "页面里有这些问题，交付前请处理（不影响本次构建）：",
+    buildPagesUnread: (reason) => `已构建；检查页面时出错：${reason}`,
   },
 
   ambiguous: {

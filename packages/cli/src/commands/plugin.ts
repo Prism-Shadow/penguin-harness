@@ -43,7 +43,9 @@
  * else the bin of the @prismshadow/penguin-core the CLI runs with. Nothing is installed and
  * nothing is fetched, so it works offline and with no npm; the generator compiles with the
  * package's own `typescript` when it has one, else with the one beside the generator. The result
- * is then read as the library will read it, and what the package carries is printed. A harness
+ * is then read as the library will read it, and what the package carries is printed, with what the
+ * UI rules (library/ui-rules) find wrong in its workbenches' pages under it: advice, which never
+ * fails a build. A harness
  * that carries no generator (a CLI pushed to a machine as one file) says so and names the
  * package's own build.
  *
@@ -84,6 +86,7 @@ import {
   zipFolder,
 } from "@prismshadow/penguin-server/cli";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
+import { hints } from "@prismshadow/penguin-library-ui-rules";
 import { cancellableInstall, newRunId } from "./plugin-install-cancel.js";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
@@ -178,6 +181,19 @@ function carriedItems(t: Messages, dir: string): string[] {
   }
   if (parts.modules) items.push(t.plugin.builtModules());
   return items;
+}
+
+/**
+ * What the UI rules know to be wrong in the pages of the package's workbenches: the lines the
+ * server puts into a loaded workbench's status, here with the files as the package has them.
+ */
+function pageHints(dir: string): string[] {
+  const apps = (readLibraryPackage(dir).workbenches ?? []).map((w) =>
+    Object.entries(w.files)
+      .filter(([rel]) => rel.startsWith("ui/"))
+      .map(([rel, text]) => ({ path: `workbenches/${w.name}/${rel}`, text })),
+  );
+  return hints(apps);
 }
 
 /**
@@ -344,6 +360,16 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
       process.stdout.write(
         `${t.plugin.built(path.join(dir, IFACES_FILE))}\n${t.plugin.builtCarries(items)}\n`,
       );
+      // Advice on a build that stands: whatever goes wrong here, the package is built.
+      try {
+        const said = pageHints(dir);
+        if (said.length > 0)
+          process.stdout.write(`\n${t.plugin.buildPageHints()}\n${said.join("\n")}\n`);
+      } catch (err) {
+        process.stderr.write(
+          `${t.plugin.buildPagesUnread(err instanceof Error ? err.message : String(err))}\n`,
+        );
+      }
     });
 
   plugin
