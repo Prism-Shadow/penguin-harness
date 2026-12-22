@@ -129,11 +129,11 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
     await expect(card(s)).toBeVisible();
   }
   // One action per row: Open for a plugin an Agent carries, Install for one none has; the
-  // version sits beside the name and the meta line says how many Agents use it.
+  // version sits beside the name, and so does the badge that says how many Agents have it.
   const facts = card("data-analysis");
   const openAction = facts.getByRole("button", { name: "打开 数据分析" });
   await expect(facts.getByTestId("plugin-version")).toHaveText(/^v\d+\.\d+\.\d+$/);
-  await expect(facts.locator("[data-store-meta]")).toContainText(/\d+ 个 Agent 在用/);
+  await expect(facts.getByTestId("plugin-state")).toHaveText(/^\d+ 个 Agent 已装$/);
   await expect(openAction).toBeEnabled();
   await expect(
     card("agent-company").getByRole("button", { name: "安装 智能体公司" }),
