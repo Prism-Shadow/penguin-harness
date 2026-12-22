@@ -255,6 +255,7 @@ describe("useSessionStream parked controller lifecycle", () => {
       await mount(h(Probe, { sessionId: sidMoved, lastActiveAt: 2000 }));
       expect(mocks.historyCalls).toHaveLength(2);
       expect(latest!.loading).toBe(true);
+      await run(() => finishHistory(1));
       await unmountAll();
 
       // Unverified park (lastEventId=null) aged past 30s -> must evict and refetch!
@@ -421,6 +422,7 @@ describe("useSessionStream parked controller lifecycle", () => {
     });
 
     it("waits for the same load when it is back before the load has ended", async () => {
+      stubSessionApi();
       mocks.goalResponse = { goal: { objective: "Ship it", status: "active" } };
       await visit("early");
       await unmountAll();
