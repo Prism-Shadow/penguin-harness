@@ -117,6 +117,8 @@
   --motion-layout-duration: var(--ui-dur-layout);
   --motion-layout-ease: var(--ui-ease-layout);
 
+  --scrollbar-thumb: var(--ui-scrollbar-thumb);
+
   /* Typography: map --font-sans-latin rather than --font-sans so kit's :root:lang(zh)
      "PK CJK Punctuation" stack stays intact, and user font overrides in @layer ui-font flow
      through --ui-font-* automatically. */

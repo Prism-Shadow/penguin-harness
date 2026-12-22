@@ -762,7 +762,7 @@ export function TaskManagerPage() {
 
   if (tree === null) {
     return (
-      <div className={frame}>
+      <div data-pane-scroller className={frame}>
         {header}
         {error !== null ? (
           <Empty>
