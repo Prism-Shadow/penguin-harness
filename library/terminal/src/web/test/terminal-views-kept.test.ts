@@ -9,6 +9,8 @@
  *   stream closed; it attaches anew when it is shown again. A change of tab lets none go.
  * - Given a shell ends while it is off screen, the panel that comes back lists it, says that it
  *   ended, and starts nothing in its place; its × drops it without asking or writing.
+ * - Given it was killed under a full-screen program, that program's screen stays, and its last row
+ *   says so and by which signal, with nothing left of what stood there.
  * - Given such a shell has been looked at, it is gone the next time.
  * - Given a conversation is archived or deleted, its shell's view goes with it: at once when it was
  *   off screen, and when it leaves the screen otherwise. Another conversation's stays.
@@ -55,7 +57,7 @@ interface Stream {
   /** How often the page asked whether the link is alive. */
   asked: number;
   print(text: string): void;
-  end(code: number): void;
+  end(code: number, signal?: number): void;
 }
 
 let streams: Stream[] = [];
@@ -111,9 +113,9 @@ beforeEach(() => {
       typed: [],
       asked: 0,
       print: (text) => receive(encodeFrame(TerminalOpcode.Output, text)),
-      end(code) {
+      end(exitCode, signal = 0) {
         shells.delete(id);
-        receive(encodeFrame(TerminalOpcode.Exit, JSON.stringify({ exitCode: code })));
+        receive(encodeFrame(TerminalOpcode.Exit, JSON.stringify({ exitCode, signal })));
       },
     };
     streams.push(stream);
@@ -281,6 +283,31 @@ it("says that a shell ended meanwhile, starts nothing, and drops it by its ×", 
   expect(tabs()).toEqual([]);
   expect(document.querySelector('[role="alertdialog"], [role="dialog"]')).toBeNull();
   expect(writes()).toEqual([]);
+});
+
+it("says it on the last row of a full-screen program, over what stood there", async () => {
+  const { Terminal } = await import("@xterm/xterm");
+  const write = vi.spyOn(Terminal.prototype, "write");
+  const [session] = conversations("a");
+  const show = await app();
+  await show(session!);
+  await waitFor(() => attached("a").length === 1);
+  const bar = "-- INSERT --".padEnd(79, "x");
+  await run(() =>
+    attached("a")[0]!.print(`\x1b[?1049h\x1b[2;5r\x1b[Htop\x1b[99;1H${bar}\x1b[3;1H`),
+  );
+  await show(null);
+  await run(() => attached("a")[0]!.end(0, 9));
+
+  const { buffer } = write.mock.contexts[0]!;
+  const rows = () =>
+    Array.from({ length: buffer.active.length }, (_, y) =>
+      buffer.active.getLine(y)!.translateToString(true),
+    );
+  const said = S.terminal.endedAway(S.terminal.endedBySignal("9"));
+  await waitFor(() => rows().includes(said));
+  expect(rows().filter(Boolean)).toEqual(["top", said]);
+  expect(rows().at(-1)).toBe(said);
 });
 
 it("shows it once", async () => {

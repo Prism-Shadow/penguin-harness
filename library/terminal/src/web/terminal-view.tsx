@@ -720,14 +720,27 @@ export function TerminalView({
               term.write(frame.text, parsed);
               break;
             case TerminalOpcode.Exit: {
-              const { exitCode } = JSON.parse(frame.text) as { exitCode: number };
+              const end = JSON.parse(frame.text) as { exitCode: number; signal: number | null };
+              const code = String(end.exitCode);
               exited = true;
               connection.stop(); // an exited pty is not something to reattach to
               catchUp();
               // Nobody saw it end: the screen says so when it is looked at again.
               if (!shownRef.current)
-                term.write(`\r\n\x1b[?25l\x1b[2m${S.terminal.endedAway(String(exitCode))}\x1b[0m`);
-              report("exited", String(exitCode));
+                term.write("", () => {
+                  if (disposed) return;
+                  const how = end.signal
+                    ? S.terminal.endedBySignal(String(end.signal))
+                    : S.terminal.exitedWithCode(code);
+                  // Below the shell's output, or on the last row of a program that had the screen,
+                  // whatever colours and scroll region it left behind.
+                  const row =
+                    term.buffer.active.type === "alternate" ? `\x1b[${term.rows}H` : "\r\n";
+                  term.write(
+                    `\x1b[!p${row}\x1b[2K\x1b[?25l\x1b[2m${S.terminal.endedAway(how)}\x1b[0m`,
+                  );
+                });
+              report("exited", code);
               break;
             }
             default:
