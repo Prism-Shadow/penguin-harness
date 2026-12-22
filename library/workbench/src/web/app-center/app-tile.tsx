@@ -33,7 +33,7 @@
  * The Agent that owns the app, shown only where two Agents have an app of one id, is a small Agent
  * avatar on the icon's bottom-right corner.
  */
-import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   AgentAvatar,
   AppIcon,
@@ -386,12 +386,21 @@ export function FolderCard({
   }, [expanded]);
   /** A press on another folder is switching to it: this one closes by the page, not by itself. */
   const switching = useRef(false);
+  // Escape gives the keyboard back to the card. The popover does so by itself only until the focus
+  // has left it once, and an app opened from the panel takes the focus along and brings it back.
+  const escaped = useRef(false);
+  useEffect(() => {
+    if (expanded || !escaped.current) return;
+    escaped.current = false;
+    document.getElementById(folderTriggerId(id))?.focus({ preventScroll: true });
+  }, [expanded, id]);
   return (
     <DestinationItem ref={item} data-folder={id} draggable={arranged || undefined}>
       <Popover
         open={expanded}
         onOpenChange={(open, details) => {
           if (open) switching.current = false;
+          escaped.current = !open && details.reason === "escape-key";
           // A press on another folder switches folders (that card's own press opens it in this
           // one's place), so neither it nor the focus leaving on the way closes this one.
           const target = details.event?.target;
