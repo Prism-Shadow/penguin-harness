@@ -429,11 +429,6 @@ export function FolderCard({
             id={folderPanelId(id)}
             side={side}
             collisionAvoidance={{ side: "shift" }}
-            // Come back to from an app, the panel was opened by the address and no press on the
-            // card: the keyboard still returns to the folder it closes.
-            finalFocus={(closedBy) =>
-              closedBy === "keyboard" ? document.getElementById(folderTriggerId(id)) : true
-            }
             className="max-h-(--available-height) w-auto max-w-[calc(100vw-2rem)] gap-0 rounded-[calc(var(--radius-3xl)+--spacing(2))] p-0"
           >
             {/* w-0 min-w-full: a long folder name wraps instead of widening the panel past its
