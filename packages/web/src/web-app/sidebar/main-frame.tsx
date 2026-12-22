@@ -1,22 +1,24 @@
 /**
- * The pinned sidebar's column, the kit's sidebar block (sidebar-07 in shadcn/ui's numbering):
+ * The app's sidebar, the kit's sidebar block (sidebar-07 in shadcn/ui's numbering), one column open
+ * and folded (fold-row.tsx):
  *
  *   SidebarHeader   the switcher, one row naming the current Project (company mode: the
- *                   organization), its menu ending with the work mode; outside the desktop
- *                   window, whose top strip carries its own, the SidebarTrigger before it
+ *                   organization), its menu ending with the work mode
  *   SidebarGroup    the nav: plain rows of one SidebarMenu — New chat, the main nav's pages
  *                   (Agents, the App Center, and whatever a module contributes), Search — whose
  *                   current row is one soft fill sliding between them (`indicator="soft"`)
- *   SidebarContent  the Session list, or company mode's rows and lists
+ *   SidebarContent  open: the Session list, or company mode's lists; folded: the way back to the
+ *                   last conversation in its place (rail.tsx)
  *   SidebarFooter   the account's row (account-footer.tsx), which opens the account menu
  *
- * The fixed block never scrolls and no entry in it can be starred, dragged or folded away
- * (PRFC-0033). Company mode has no New chat or Search — a channel is made rarely, from the
- * channel list's own header — and its rows scroll with its lists, so it has no fixed block. The
- * scroll area is one find-in-page region (components/find/). The column paints no fill of its
- * own: the kit's Sidebar (or, on a phone, its sheet) does.
+ * The header, the nav and the account's row are in both states, and their icons never move: what
+ * only the open sidebar shows comes after them. That fixed block never scrolls and no entry in it
+ * can be starred, dragged or folded away (PRFC-0033). Company mode has no New chat or Search — a
+ * channel is made rarely, from the channel list's own header. The scroll area is one find-in-page
+ * region (components/find/). The column paints no fill of its own: the window's chrome (or, on a
+ * phone, the kit's sheet) does.
  */
-import type { ReactNode, RefObject } from "react";
+import type { ComponentProps, ReactNode, RefObject } from "react";
 import {
   DropdownMenuGroup,
   DropdownMenuLabel,
@@ -28,9 +30,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
 } from "@prismshadow/penguin-kit";
 import { SearchIcon, SquarePenIcon } from "kubai-icons-react/line";
 import {
@@ -45,9 +44,10 @@ import { openPalette } from "../../lib/palette/palette-store";
 import type { MainSidebarView } from "./main-navigation";
 import { ControlIcon } from "./nav-icon";
 import { CommandKbd } from "../../components/ui/chord-kbd";
-import { SidebarToggle } from "../window-chrome";
 import { useSwapFade } from "../../lib/swap-fade";
 import { SidebarAccountFooter } from "./account-footer";
+import { SIDEBAR_ROW, RowFill, useSidebarFolded } from "./fold-row";
+import { SidebarRail } from "./rail";
 
 /**
  * The column's root. Switching the work mode swaps its sections, header and nav in one commit;
@@ -72,6 +72,11 @@ function ModeFrame({
   );
 }
 
+/** The lists' scroll area, the open sidebar's alone; folded, it keeps its place and its state. */
+function OpenLists(props: ComponentProps<typeof SidebarContent>) {
+  return <SidebarContent data-fold="open" inert={useSidebarFolded()} {...props} />;
+}
+
 export function renderMainSidebarFrame(scope: MainSidebarView) {
   const {
     locale,
@@ -89,8 +94,6 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
     renderNavEntry,
     footer,
     onNavigate,
-    onCollapse,
-    initialSearchOpen,
   } = scope;
   const dialogs = renderMainSessionDialogs(scope);
   const mainSessionList = renderMainSessionList(scope);
@@ -108,50 +111,53 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
     active = false,
   ) => (
     <SidebarMenuItem key={key}>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <SidebarMenuButton
-              size="compact"
-              isActive={active}
-              aria-current={active ? "page" : undefined}
-              onClick={onClick}
-            />
-          }
-        >
-          <ControlIcon icon={icon} />
+      <SidebarMenuButton
+        size="compact"
+        className={SIDEBAR_ROW}
+        isActive={active}
+        aria-current={active ? "page" : undefined}
+        tooltip={{
+          hidden: false,
+          children: (
+            <>
+              {label} {shortcut}
+            </>
+          ),
+        }}
+        onClick={onClick}
+      >
+        <RowFill icon={<ControlIcon icon={icon} />}>
           <span>{label}</span>
-        </TooltipTrigger>
-        <TooltipContent side="right">
-          {label} {shortcut}
-        </TooltipContent>
-      </Tooltip>
+        </RowFill>
+      </SidebarMenuButton>
     </SidebarMenuItem>
   );
 
   /**
    * The fixed block, one `nav` that never scrolls: New chat (lit while the draft is the page on
-   * screen), the main nav's pages, then Search, which opens the search palette on All. Company mode has
-   * none (its rows scroll with its lists).
+   * screen), the main nav's pages, then Search, which opens the search palette on All. Company
+   * mode's is the organization's pages.
    */
-  const fixedNav: ReactNode | undefined = inCompany ? undefined : (
-    <SidebarGroup className="pb-0">
+  const fixedNav: ReactNode = (!inCompany || navEntries.length > 0) && (
+    <SidebarGroup className="pt-0.5 pb-0">
       <nav aria-label={S.nav.mainNav}>
         <SidebarMenu indicator="soft" compact>
-          {controlRow(
-            "new-chat",
-            SquarePenIcon,
-            S.chat.newSessionMenu,
-            <CommandKbd id="chat.new" />,
-            () => newChat(),
-            activeSessionId === DRAFT_SESSION_ID,
-          )}
+          {!inCompany &&
+            controlRow(
+              "new-chat",
+              SquarePenIcon,
+              S.chat.newSessionMenu,
+              <CommandKbd id="chat.new" />,
+              () => newChat(),
+              activeSessionId === DRAFT_SESSION_ID,
+            )}
           {navEntries.map(renderNavEntry)}
-          {controlRow("search", SearchIcon, S.nav.search, <CommandKbd id="search.open" />, () => {
-            // Opens the search palette on All; a second click leaves it open (never a toggle).
-            openPalette();
-            onNavigate?.();
-          })}
+          {!inCompany &&
+            controlRow("search", SearchIcon, S.nav.search, <CommandKbd id="search.open" />, () => {
+              // Opens the search palette on All; a second click leaves it open (never a toggle).
+              openPalette();
+              onNavigate?.();
+            })}
         </SidebarMenu>
       </nav>
     </SidebarGroup>
@@ -192,47 +198,35 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
   const headerSections = sectionsIn(sections, modeKey, "header");
   const frame = (
     <ModeFrame rootRef={rootRef} modeKey={modeKey}>
-      {(onCollapse || headerSections.length > 0) && (
-        // In the desktop window the strip above is the pane header's row, so this one is as tall
-        // as its switcher; in a browser it is that row, with the toggle in it.
-        <SidebarHeader className={onCollapse ? undefined : "min-h-0! pb-0"}>
-          <div className="flex min-w-0 items-center gap-1">
-            {/* Half a unit in, so its centre is the rail's centre line, where the rail's own
-                toggle stands: folding leaves the control in place. */}
-            {onCollapse && <SidebarToggle side="right" className="ms-0.5" />}
-            <div className="min-w-0 flex-1">
-              {headerSections.map(({ id, section: { Full } }) => (
-                <Full
-                  key={id}
-                  {...(onNavigate ? { onNavigate } : {})}
-                  {...(modeGroup ? { modes: modeGroup } : {})}
-                />
-              ))}
-            </div>
-          </div>
+      {headerSections.length > 0 && (
+        <SidebarHeader className="min-h-0! gap-0 pb-0 md:pt-0">
+          {headerSections.map(({ id, section: { Full } }) => (
+            <Full
+              key={id}
+              {...(onNavigate ? { onNavigate } : {})}
+              {...(modeGroup ? { modes: modeGroup } : {})}
+            />
+          ))}
         </SidebarHeader>
       )}
       {fixedNav}
-      <SidebarContent data-find-region="sessions" className="relative overflow-x-clip px-2 pb-2">
-        {/* Company mode's rows (the organization's pages) at the top of the scroll area, above its
-            channel list: plain rows that scroll with the lists under them. */}
-        {inCompany && navEntries.length > 0 && (
-          <nav aria-label={S.nav.mainNav} className="pt-2">
-            <SidebarMenu indicator="soft" compact>
-              {navEntries.map(renderNavEntry)}
-            </SidebarMenu>
-          </nav>
-        )}
-        {inCompany ? (
-          renderSections("body")
-        ) : (
-          <MainSidebarFragments.Provider value={{ sessionList: mainSessionList }}>
-            {sectionsIn(sections, "dev", "body").map(({ id, section: { Full } }) => (
-              <Full key={id} {...(onNavigate ? { onNavigate } : {})} />
-            ))}
-          </MainSidebarFragments.Provider>
-        )}
-      </SidebarContent>
+      <div className="relative mt-1.5 flex min-h-0 flex-1 flex-col">
+        <OpenLists
+          data-find-region="sessions"
+          className="relative overflow-x-clip px-2 pb-2"
+        >
+          {inCompany ? (
+            renderSections("body")
+          ) : (
+            <MainSidebarFragments.Provider value={{ sessionList: mainSessionList }}>
+              {sectionsIn(sections, "dev", "body").map(({ id, section: { Full } }) => (
+                <Full key={id} {...(onNavigate ? { onNavigate } : {})} />
+              ))}
+            </MainSidebarFragments.Provider>
+          )}
+        </OpenLists>
+        <SidebarRail />
+      </div>
       <SidebarAccountFooter {...footer} />
       {dialogs}
       {sections.map(({ id, section: { Overlays } }) => (Overlays ? <Overlays key={id} /> : null))}
@@ -246,7 +240,6 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
           current={mode === modeKey}
           canDrag={canDrag}
           rootRef={rootRef}
-          initialSearchOpen={initialSearchOpen}
           {...(onNavigate ? { onNavigate } : {})}
         >
           {inner}

@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { PageBar, useIsMobile } from "@prismshadow/penguin-kit";
 import { layer } from "@prismshadow/penguin-ui";
 import { useDockBounds, sessionAppPair, slotDomId, contextualDockPage } from "./session-app-dock";
 import { PaneFocus, PageArrival, PageIdentity } from "./page-focus";
@@ -57,6 +58,15 @@ export function useNarrow() {
  */
 const SLOT_FADE =
   "transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) motion-reduce:duration-(--duration-spring-effects-fast)! motion-reduce:ease-(--ease-spring-effects-fast)! starting:opacity-0";
+
+/**
+ * A page under the window's top row, with its header on that row (the kit's `PageBar`, placed by
+ * window-chrome.css). On a phone, or `off`, the header stays in the page.
+ */
+export function PageUnderRow({ off = false, children }: { off?: boolean; children: ReactNode }) {
+  const phone = useIsMobile();
+  return <PageBar disabled={off || phone}>{children}</PageBar>;
+}
 
 /** Positioned siblings keep their React and iframe instances when they change sides. */
 export function PageSlot({
@@ -152,6 +162,8 @@ export function PageSlot({
       : {};
   const hidden = !shown && !lingering;
   if (veiled) style.opacity = 0;
+  // In a dock the page is a panel's content, and a full page has no row over it.
+  const content = <PageUnderRow off={docked || fullScreen}>{children}</PageUnderRow>;
   const activate = () => {
     if (page && shown && !focused) workspace.focus(page);
   };
@@ -179,9 +191,9 @@ export function PageSlot({
         <PaneFocus.Provider value={focused}>
           <PageArrival.Provider value={arrival}>
             {keepRunning ? (
-              children
+              content
             ) : (
-              <Activity mode={shown || lingering ? "visible" : "hidden"}>{children}</Activity>
+              <Activity mode={shown || lingering ? "visible" : "hidden"}>{content}</Activity>
             )}
           </PageArrival.Provider>
         </PaneFocus.Provider>

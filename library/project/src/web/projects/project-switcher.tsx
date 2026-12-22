@@ -2,7 +2,7 @@
  * The sidebar's Project switcher, the column's first row (its `header` place): the current
  * Project's name, opening a menu of every Project the user belongs to as a radio row with the
  * user's role in it, then "New Project" and, with a Project open, its settings, and last the work
- * mode the frame hands in. On the rail it is the same menu behind the row's mark.
+ * mode the frame hands in. Folded, the row is its mark and the menu opens off the rail's edge.
  *
  * Both dialogs open by URL (the create layer, `?newProject=1`, and the Project settings layer),
  * mounted beside every page, so they outlive the menu that closes as they open.
@@ -33,14 +33,18 @@ import {
 import {
   ControlIcon,
   LineIcon,
+  SIDEBAR_ROW,
+  RowFill,
   S,
   projectDisplayName,
   useOpenCreateProject,
   useOpenProjectSettings,
   useProject,
+  useSidebarFolded,
 } from "@prismshadow/penguin-web/internal";
 
-export function ProjectSwitcher({ modes, rail = false }: { modes?: ReactNode; rail?: boolean }) {
+export function ProjectSwitcher({ modes }: { modes?: ReactNode }) {
+  const folded = useSidebarFolded();
   const { projects, noProjects, currentProject, setCurrentProjectId } = useProject();
   const openCreate = useOpenCreateProject();
   const openSettings = useOpenProjectSettings();
@@ -60,32 +64,31 @@ export function ProjectSwitcher({ modes, rail = false }: { modes?: ReactNode; ra
             <DropdownMenuTrigger
               render={
                 <SidebarMenuButton
+                  size="compact"
+                  className={SIDEBAR_ROW}
+                  title=""
                   isActive={open}
                   aria-label={label}
-                  {...(rail ? { className: "justify-center" } : { size: "compact" as const })}
                 />
               }
             />
           }
         >
-          <ControlIcon icon={BriefcaseIcon} />
-          {!rail && (
-            <>
-              <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
-              <ControlIcon
-                icon={ChevronsUpDownIcon}
-                box={14}
-                style={{ color: "var(--muted-foreground)" }}
-              />
-            </>
-          )}
+          <RowFill icon={<ControlIcon icon={BriefcaseIcon} />}>
+            <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
+            <ControlIcon
+              icon={ChevronsUpDownIcon}
+              box={14}
+              style={{ color: "var(--muted-foreground)" }}
+            />
+          </RowFill>
         </TooltipTrigger>
         <TooltipContent side="right" hidden={open}>
           {label}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent
-        {...(rail ? { side: "right" as const } : {})}
+        {...(folded ? { side: "right" as const } : {})}
         align="start"
         // Closer to the window's edge than the kit's own margin: the menu lines up with its row.
         collisionPadding={4}
@@ -126,9 +129,4 @@ export function ProjectSwitcher({ modes, rail = false }: { modes?: ReactNode; ra
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
-
-/** The rail's first entry: the switcher's mark, its menu opening off the rail's edge. */
-export function ProjectSwitcherRail() {
-  return <ProjectSwitcher rail />;
 }

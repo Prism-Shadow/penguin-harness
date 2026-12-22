@@ -16,7 +16,6 @@ export interface SidebarScopeProps {
   canDrag: boolean;
   /** The column's root: hidden (`display: none`) below the `md` breakpoint while still mounted. */
   rootRef: RefObject<HTMLDivElement | null>;
-  initialSearchOpen: boolean;
 }
 
 export interface SidebarSection {
@@ -34,8 +33,9 @@ export interface SidebarSection {
    */
   Full: ComponentType<{ onNavigate?: () => void; modes?: ReactNode }>;
   /**
-   * The rail's form of the block: a `header` section's is the rail's first entry, a `body`
-   * section's stands below the page entries; absent = not on the rail.
+   * What stands in a `body` section's place while the sidebar is folded, icons on the icon column
+   * (web-app/sidebar/fold-row.tsx); absent = nothing. A `header` section has none: its row is the
+   * same row in both states.
    */
   Rail?: ComponentType;
 }
@@ -70,8 +70,8 @@ export interface SidebarMode {
   /** A React hook: the mode's state. Called on every render of the column, the rail and the layout. */
   useMode(): ModeState;
   /**
-   * Takes the rail's top slot (the last conversation's entry) while the mode is current; absent
-   * = the slot stays the last conversation.
+   * The folded sidebar's way back while the mode is current, in the place of the last
+   * conversation's entry; absent = none.
    */
   RailTop?: ComponentType;
   /** What the column lists while the mode is current: the drawer button's name. */

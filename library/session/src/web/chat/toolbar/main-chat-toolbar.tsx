@@ -91,14 +91,14 @@ export function renderMainChatToolbar(scope: MainChatView) {
   return (
     <>
       {archivedRow && (
-        <PhoneBarHeader data-session-toolbar data-wallpaper-surface="canvas" className={BAR}>
+        <PhoneBarHeader data-session-toolbar data-top-row="" data-wallpaper-surface="canvas" className={BAR}>
           <ChatHeaderContent>
             <ToolbarTitle title={archivedRow.title} />
           </ChatHeaderContent>
         </PhoneBarHeader>
       )}
       {selected && (
-        <PhoneBarHeader data-session-toolbar data-wallpaper-surface="canvas" className={BAR}>
+        <PhoneBarHeader data-session-toolbar data-top-row="" data-wallpaper-surface="canvas" className={BAR}>
           <ChatHeaderContent className="flex-row items-center gap-3">
             <ToolbarTitle title={selected.title} />
             {/* Session-level state: the run indicator (run-status.tsx). */}

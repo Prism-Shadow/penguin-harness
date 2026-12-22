@@ -5,6 +5,7 @@ import {
   RescuePanel,
   S,
   PageSlot,
+  PageUnderRow,
   pageSessionId,
   useRunningAppRecords,
   usePageReloads,
@@ -252,9 +253,11 @@ export function PageArea({
     >
       {!current && (
         <div key={location.pathname} ref={routeBoxRef} data-page-route="" className="h-full">
-          <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
-            <Outlet />
-          </ErrorBoundary>
+          <PageUnderRow>
+            <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
+              <Outlet />
+            </ErrorBoundary>
+          </PageUnderRow>
         </div>
       )}
       {pages.map((page) => (

@@ -4,8 +4,6 @@ import type { WebAppPage } from "../web-app";
 export type SidebarPagesReader = () => readonly WebAppPage[];
 export interface MainSidebarProps {
   onNavigate?: () => void;
-  onCollapse?: () => void;
-  initialSearchOpen?: boolean;
 }
 export interface MainSidebarBindings {
   sections: readonly SectionEntry[];

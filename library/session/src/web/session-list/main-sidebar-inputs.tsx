@@ -24,7 +24,7 @@ export function useMainSidebarInputs(
   useWebAppPages: SidebarPagesReader,
   useSidebarBindings: SidebarBindingReader,
 ) {
-  const { onNavigate, onCollapse, initialSearchOpen = false } = props;
+  const { onNavigate } = props;
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -74,8 +74,6 @@ export function useMainSidebarInputs(
   const navPages = navPagesOf(useWebAppPages());
   return {
     onNavigate,
-    onCollapse,
-    initialSearchOpen,
     navPagesOf,
     useWebAppPages,
     useSidebarBindings,

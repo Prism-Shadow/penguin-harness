@@ -323,7 +323,7 @@ export function ChannelHeader({
   }, [channelId]);
 
   if (detail === null) {
-    return <ChatHeader className="min-h-12 shrink-0 border-b border-border px-3 md:px-4" />;
+    return <ChatHeader data-top-row="" className="shrink-0 px-3 md:px-4" />;
   }
 
   const allHands = isAllHands(detail.channelId);
@@ -408,7 +408,7 @@ export function ChannelHeader({
   const Glyph = channelIcon(detail.channelId);
   return (
     <>
-      <ChatHeader className="min-h-12 shrink-0 gap-3 border-b border-border px-3 py-1.5 md:px-4">
+      <ChatHeader data-top-row="" className="shrink-0 gap-3 px-3 md:px-4">
         <Glyph aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <ChatHeaderContent>
           {/* The page's one heading, at a header row's size; the bar's title truncates and

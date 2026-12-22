@@ -1,15 +1,11 @@
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { Link } from "react-router";
 import {
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
 } from "@prismshadow/penguin-kit";
 import { marksFor } from "../../lib/sidebar-modes";
 import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
@@ -19,6 +15,7 @@ import { isPlainClick } from "../../lib/shortcuts/plain-click";
 import { pageTitle } from "../index";
 import { isCurrentPath } from "./router-link";
 import { UpdateDot } from "./account-avatar";
+import { SIDEBAR_ROW, RowFill } from "./fold-row";
 import { DestinationIcon } from "./nav-icon";
 import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
 
@@ -31,8 +28,8 @@ interface NavEntryView {
   /** The page's icon, a registry name the sidebar draws in Kubai (nav-icon.tsx). */
   icon: string | undefined;
   /**
-   * The rows this entry carries below it (a page's `parent`), drawn indented under it. The
-   * collapsed rail draws entries only (rail.tsx lights the parent while a child is open).
+   * The rows this entry carries below it (a page's `parent`), drawn indented under it. The folded
+   * sidebar draws entries only, and lights the parent while a child is open.
    */
   children?: readonly NavEntryView[];
 }
@@ -42,12 +39,14 @@ interface NavEntryView {
  * one (lib/system-apps.ts), where the App Center's row is lit, since that is where those open.
  * `appRowLit`: an app's own row in the Apps list is the current page (an app window is open under
  * `/apps?app=…`, or a system app is on screen), so the App Center's row is not: it is lit only
- * while its grid is what shows.
+ * while its grid is what shows. Folded, there is no Apps list, and the App Center's row stands
+ * for them.
  */
 export function createMainSidebarNavigation(
   scope: MainSidebarState,
   onSystemApp = false,
   appRowLit = false,
+  folded = false,
 ) {
   const {
     location,
@@ -106,10 +105,9 @@ export function createMainSidebarNavigation(
    * mode two entries sit on badge trails — Agents (an outdated kernel, fixed on the Agent settings
    * page two clicks down) and the App Center, whose one dot covers the system apps' trails
    * (Plugins, Models and the Cost Center, each cleared on its page; lib/system-app-notes.ts) and
-   * whose hint joins their sentences. The row's own label is visible, so the hint only adds what
-   * the dot means (marked extra, so it shows over the visible label), and the accessible name
-   * keeps the label as its prefix. The dot hangs at the row's right edge, vertically centred on
-   * the row.
+   * whose hint joins their sentences. The dot is on the icon's corner, so it is in one place
+   * whether the sidebar is open or folded. Open, the hint only adds what the dot means; folded, it
+   * names the row too. The accessible name keeps the label as its prefix.
    *
    * A row with nowhere to go (company mode before there is an organization) keeps its place and
    * its glyph, muted, with nothing to click or tab to.
@@ -118,20 +116,27 @@ export function createMainSidebarNavigation(
     if (to === null) {
       return (
         <SidebarMenuItem key={key}>
-          <SidebarMenuButton size="compact" disabled>
-            <DestinationIcon name={icon} />
-            <span>{label}</span>
+          <SidebarMenuButton size="compact" className={SIDEBAR_ROW} tooltip={label} disabled>
+            <RowFill icon={<DestinationIcon name={icon} />}>
+              <span>{label}</span>
+            </RowFill>
           </SidebarMenuButton>
         </SidebarMenuItem>
       );
     }
     const note = currentMode < 0 ? (notes.get(key) ?? null) : null;
+    const childOpen =
+      folded &&
+      (children ?? []).some(
+        (child) => child.to !== null && isCurrentPath(child.to, location.pathname),
+      );
     const active =
-      pendingNavPath !== null
+      childOpen ||
+      (pendingNavPath !== null
         ? pendingNavPath === to
         : to === APP_CENTER_PATH
-          ? !appRowLit && (isCurrentPath(to, location.pathname) || onSystemApp)
-          : isCurrentPath(to, location.pathname);
+          ? !(appRowLit && !folded) && (isCurrentPath(to, location.pathname) || onSystemApp)
+          : isCurrentPath(to, location.pathname));
     const handleNavClick = (e: ReactMouseEvent<HTMLElement>) => {
       if (!e.defaultPrevented && isPlainClick(e) && to !== location.pathname) {
         e.preventDefault();
@@ -140,47 +145,32 @@ export function createMainSidebarNavigation(
       // Closes the mobile drawer; the deferred navigation must not skip it.
       onNavigate?.();
     };
-    const button = (
-      <SidebarMenuButton
-        size="compact"
-        isActive={active}
-        render={<Link to={to} aria-current={active ? "page" : undefined} />}
-        onClick={handleNavClick}
-        {...(note !== null ? { "aria-label": `${label} · ${note}` } : {})}
-      />
-    );
-    const content = (
-      <>
-        <DestinationIcon name={icon} />
-        <span>{label}</span>
-      </>
-    );
+    const name = note !== null ? `${label} · ${note}` : label;
     return (
       <SidebarMenuItem key={key}>
-        {note !== null ? (
-          // The sentence is not on screen beside the label: the hint shows it.
-          <Tooltip>
-            <TooltipTrigger render={button}>{content}</TooltipTrigger>
-            <TooltipContent side="right">{note}</TooltipContent>
-          </Tooltip>
-        ) : (
-          <SidebarMenuButton
-            size="compact"
-            isActive={active}
-            render={<Link to={to} aria-current={active ? "page" : undefined} />}
-            onClick={handleNavClick}
+        <SidebarMenuButton
+          size="compact"
+          className={SIDEBAR_ROW}
+          isActive={active}
+          render={<Link to={to} aria-current={active ? "page" : undefined} />}
+          onClick={handleNavClick}
+          {...(note !== null ? { "aria-label": name } : {})}
+          tooltip={note !== null ? { hidden: false, children: folded ? name : note } : label}
+        >
+          <RowFill
+            icon={
+              <>
+                <DestinationIcon name={icon} />
+                {note !== null && <UpdateDot className="absolute end-0.5 top-0.5" />}
+              </>
+            }
           >
-            {content}
-          </SidebarMenuButton>
-        )}
-        {note !== null && (
-          <SidebarMenuBadge>
-            <UpdateDot />
-          </SidebarMenuBadge>
-        )}
+            <span>{label}</span>
+          </RowFill>
+        </SidebarMenuButton>
         {children !== undefined && children.length > 0 && (
-          /* A child is a plain indented row under its parent. */
-          <SidebarMenuSub>
+          /* A child is a plain indented row under its parent, the open sidebar's alone. */
+          <SidebarMenuSub data-fold="open" inert={folded}>
             {children.map((child) => {
               const childActive = child.to !== null && isCurrentPath(child.to, location.pathname);
               return (

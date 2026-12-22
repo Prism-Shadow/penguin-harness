@@ -646,7 +646,7 @@ export function ChannelView() {
       {/* A cited file a message names opens in the preview beside the stream. */}
       <CitedFileOpenerProvider open={openCited}>
       {/* No fill of its own: the shell's column paints the page, and goes clear over a wallpaper. */}
-      <div className="flex h-full min-h-0 flex-col">
+      <div data-page-top="" className="flex h-full min-h-0 flex-col">
         <ChannelHeader
           projectId={projectId}
           orgId={orgId}
@@ -667,13 +667,14 @@ export function ChannelView() {
             </AlertDescription>
           </Alert>
         )}
-        <div className="relative flex min-h-0 flex-1">
+        <div data-fold-body="" className="relative flex min-h-0 flex-1">
         <div
           ref={gutter.column}
           className="flex min-h-0 min-w-0 flex-1 flex-col px-3 pb-3 md:px-4 md:pb-4"
         >
           <div
             ref={streamBox}
+            data-fold-column=""
             className="relative mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col"
           >
             {days === null && error !== null ? (

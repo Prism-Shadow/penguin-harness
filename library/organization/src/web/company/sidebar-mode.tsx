@@ -24,7 +24,6 @@ import type {
  * entries.
  */
 import { useLocation, useMatch } from "react-router";
-import { SidebarSeparator } from "@prismshadow/penguin-kit";
 
 import { useCompany } from "./company-state";
 import { CompanyBetaBadge } from "./company-beta";
@@ -82,7 +81,7 @@ function useCompanyMode(): ModeState {
   };
 }
 
-/** The rail's top slot in company mode: the organization's all-hands channel. */
+/** The folded sidebar's way back in company mode: the organization's all-hands channel. */
 function DefaultChannelRail() {
   return <DefaultChannelRailRow org={useNavOrg()} />;
 }
@@ -109,10 +108,7 @@ function Channels({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-/**
- * The rail's other channels (the all-hands one has the top slot); each carries its own unread
- * count, and the rows draw their own hairline, only when there are any.
- */
+/** The folded sidebar's other channels, after the all-hands one; each carries its unread count. */
 function ChannelsRail() {
   const navOrg = useNavOrg();
   if (navOrg === null) return null;
@@ -135,13 +131,12 @@ function Desks({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-/** The rail's desks and then its Temporary entries, after a hairline; each carries its running dot. */
+/** The folded sidebar's desks and then its Temporary entries; each carries its running dot. */
 function DesksRail() {
   const navOrg = useNavOrg();
   if (navOrg === null) return null;
   return (
     <>
-      <SidebarSeparator />
       <DeskRailRows projectId={navOrg.projectId} orgId={navOrg.orgId} />
       <TempSessionRailRows projectId={navOrg.projectId} orgId={navOrg.orgId} />
     </>

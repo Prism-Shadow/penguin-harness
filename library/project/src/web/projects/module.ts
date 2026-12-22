@@ -6,7 +6,7 @@ import { Bind, Module } from "@prismshadow/penguin-core/kernel";
 import type { SidebarSection } from "@prismshadow/penguin-web/internal";
 import { ProjectCreateLayer } from "./project-create-layer";
 import { ProjectSettingsLayer } from "./project-settings-layer";
-import { ProjectSwitcher, ProjectSwitcherRail } from "./project-switcher";
+import { ProjectSwitcher } from "./project-switcher";
 
 @Module({
   contributes: {
@@ -22,8 +22,5 @@ import { ProjectSwitcher, ProjectSwitcherRail } from "./project-switcher";
 export class ProjectsWebModule {
   @Bind("projects.settings") settings = ProjectSettingsLayer;
   @Bind("projects.create") create = ProjectCreateLayer;
-  @Bind("projects.switcher") switcher: SidebarSection = {
-    Full: ProjectSwitcher,
-    Rail: ProjectSwitcherRail,
-  };
+  @Bind("projects.switcher") switcher: SidebarSection = { Full: ProjectSwitcher };
 }

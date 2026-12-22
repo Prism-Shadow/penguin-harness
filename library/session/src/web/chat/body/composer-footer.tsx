@@ -17,7 +17,7 @@ export function ComposerFooter({ children }: { children: ReactNode }) {
       data-wallpaper-surface="canvas"
       className="shrink-0 overflow-hidden bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] scrollbar-thin [scrollbar-gutter:stable] md:px-6 md:pb-3"
     >
-      <div className="mx-auto max-w-3xl">{children}</div>
+      <div data-fold-column="" className="mx-auto max-w-3xl">{children}</div>
     </div>
   );
 }

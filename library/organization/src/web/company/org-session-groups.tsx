@@ -61,7 +61,6 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSkeleton,
-  SidebarSeparator,
   Spinner,
   Tooltip,
   TooltipContent,
@@ -78,7 +77,9 @@ import {
 } from "kubai-icons-react/line";
 import {
   api,
+  RowIcon,
   S,
+  SIDEBAR_ROW,
   sessionActivityLabel,
   useAuth,
   useProject,
@@ -476,28 +477,28 @@ export function TempSessionRailRows({ projectId, orgId }: { projectId: string; o
   const { openSession } = useOpenDesk(projectId, orgId);
   if (rows.length === 0) return null;
   return (
-    <>
-      <SidebarSeparator />
-      <SidebarMenu className="p-2">
+    <SidebarMenu compact className="pt-1.5">
         {rows.map((row) => {
           const entry = S.company.sessionList.temporaryEntry(row.title);
           const name = row.activity !== null ? `${entry} · ${S.company.sessionList.running}` : entry;
           return (
             <SidebarMenuItem key={row.sessionId}>
               <SidebarMenuButton
+                size="compact"
                 aria-label={name}
                 tooltip={name}
                 onClick={() => openSession(row.sessionId, row.agentId)}
-                className="relative justify-center overflow-visible"
+                className={SIDEBAR_ROW}
               >
-                <EmployeeAvatar id={row.agentId} size={18} className="rounded" />
-                {row.activity !== null && <RailRunDot />}
+                <RowIcon>
+                  <EmployeeAvatar id={row.agentId} size={18} className="rounded" />
+                  {row.activity !== null && <RailRunDot />}
+                </RowIcon>
               </SidebarMenuButton>
             </SidebarMenuItem>
           );
         })}
       </SidebarMenu>
-    </>
   );
 }
 
@@ -509,7 +510,7 @@ function RailRunDot() {
   return (
     <span
       aria-hidden
-      className="pointer-events-none absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-muted-foreground"
+      className="pointer-events-none absolute end-0.5 top-0.5 size-1.5 rounded-full bg-muted-foreground"
     />
   );
 }
@@ -650,7 +651,7 @@ export function DeskRailRows({ projectId, orgId }: { projectId: string; orgId: s
   const { openDesk, opening } = useOpenDesk(projectId, orgId);
   if (desks.length === 0) return null;
   return (
-    <SidebarMenu className="p-2">
+    <SidebarMenu compact className="pt-1.5">
       {desks.map((d) => {
         const missing = d.agentMissing === true;
         const running = orgRowActivity(d.status) !== null;
@@ -662,6 +663,7 @@ export function DeskRailRows({ projectId, orgId }: { projectId: string; orgId: s
         return (
           <SidebarMenuItem key={d.agentId}>
             <SidebarMenuButton
+              size="compact"
               aria-label={name}
               tooltip={name}
               disabled={opening === d.agentId}
@@ -669,13 +671,12 @@ export function DeskRailRows({ projectId, orgId }: { projectId: string; orgId: s
               onClick={() => {
                 if (!missing) void openDesk(d.agentId, d.sessionId);
               }}
-              className={`relative justify-center overflow-visible ${missing ? "pointer-events-auto opacity-60" : ""}`}
+              className={`${SIDEBAR_ROW} ${missing ? "pointer-events-auto opacity-60" : ""}`}
             >
-              {/* The face is the button's one mark, centred on the rail's centre line at the
-                  rail's face size: wider than the button's content box, it overhangs both sides
-                  of it equally instead of pushing off one. */}
-              <EmployeeAvatar id={d.agentId} size={FACE_PX.rail} className="shrink-0 rounded-md" />
-              {running && <RailRunDot />}
+              <RowIcon>
+                <EmployeeAvatar id={d.agentId} size={FACE_PX.rail} className="shrink-0 rounded-md" />
+                {running && <RailRunDot />}
+              </RowIcon>
             </SidebarMenuButton>
           </SidebarMenuItem>
         );

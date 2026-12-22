@@ -4,20 +4,21 @@ import { backgroundStyle, useBackground } from "../state/background";
  *
  *   SidebarProvider
  *   └── AppShell
- *       ├── WindowNav            (the desktop window only: window-chrome.tsx)
+ *       ├── WindowNav            the row's buttons: the sidebar's own and, in the desktop window,
+ *       │                        back and forward after the traffic lights (window-chrome.tsx)
  *       └── AppShellBody
- *           ├── Sidebar collapsible="icon" + SidebarResizeHandle
- *           │     the pinned column, or the rail while folded; on a phone, the kit's sheet
+ *           ├── FoldMotion       the content card's surface (shell-fold.tsx)
+ *           ├── Sidebar + SidebarResizeHandle
+ *           │     one column, open or folded; on a phone, the kit's sheet
  *           └── SidebarInset
  *               ├── AppShellHeader md:hidden   (the phone's way to the sheet)
- *               ├── AlertBanner                (the initial-password notice)
- *               └── the page
+ *               ├── the notices                (the initial password, the host's suggestion)
+ *               └── the page, its title and actions on the top row
  *
- * In the desktop window `WindowNav` (the traffic lights, the fold control, back and forward) is the
- * sidebar's first row while the sidebar is open, beside the content pane's header, and a title
- * strip across the window over the rail and the pane while it is folded (window-chrome.css). The
- * sidebar's one fold control is the kit's `SidebarTrigger`: there in the desktop window, else at
- * the top of the column (and of the rail). The app's keymap owns its shortcut.
+ * One row runs across the top. While the sidebar is open the content card holds the title's part of
+ * it; folding slides the card over the sidebar's labels and down behind the title, and nothing on
+ * the row or in the icon column moves (window-chrome.css has the rules). The app's keymap owns the
+ * fold's shortcut.
  */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Location } from "react-router";
@@ -65,8 +66,8 @@ import { HostCommandNotice } from "./host-command-notice";
 import { FindBar } from "../components/find/find-bar";
 import { ShellPalette } from "./palette/shell-palette";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
-import { windowBridge } from "../lib/window-bridge";
-import { fadeIn, leaveInPlace, springMs, usePresence } from "../lib/swap-fade";
+import { fadeIn, leaveInPlace, usePresence } from "../lib/swap-fade";
+import { FoldMotion } from "./shell-fold";
 import { WindowNav } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
 import { UpdateDot } from "./sidebar/account-avatar";
@@ -281,18 +282,15 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // own key runs) when its effect could not be seen: the pinned sidebar exists only from the
   // `md` breakpoint up (below it the drawer's own sidebar answers while open), and a contributed
   // mode has neither a session search nor a development New chat. New chat runs from here rather
-  // than from the sidebar so it works with the sidebar collapsed to its rail. The search field
-  // only exists in the expanded sidebar: with the rail showing, the command expands the sidebar
-  // with the field already open (the pinned Sidebar mounts fresh on every expand and takes the
-  // flag as its initial state); otherwise it declines and the sidebar's own handler takes it.
+  // than from the sidebar so it works with the sidebar's sheet closed. The session search is the
+  // column's own field: with the sidebar folded the command unfolds it first, then declines so the
+  // column's handler opens the field in the same commit.
   const inDefaultMode = column.inDefaultMode;
   const newChat = drafts.useNewChat();
-  const [openSearchOnExpand, setOpenSearchOnExpand] = useState(false);
   useEffect(() => {
     const offs = [
       onCommand("sidebar.toggle", () => {
         if (!pinnedSidebarOnScreen()) return false;
-        setOpenSearchOnExpand(false);
         toggleShown();
       }),
       onCommand("chat.new", () => {
@@ -300,9 +298,8 @@ function ShellLayout({ renderRoute }: LayoutProps) {
         newChat();
       }),
       onCommand("sessions.search", () => {
-        if (!inDefaultMode || !pinnedSidebarOnScreen() || !shownCollapsed) return false;
-        setOpenSearchOnExpand(true);
-        toggleShown();
+        if (inDefaultMode && pinnedSidebarOnScreen() && shownCollapsed) toggleShown();
+        return false;
       }),
     ];
     return () => {
@@ -310,69 +307,27 @@ function ShellLayout({ renderRoute }: LayoutProps) {
     };
   }, [collapsed, shownCollapsed, stepped, inDefaultMode, newChat]);
 
-  const foldSidebar = () => {
-    setOpenSearchOnExpand(false);
-    toggleShown();
-  };
-  // In the desktop window the strip's toggle is the one fold button: the column offers none.
-  const band = windowBridge() !== null;
   // The macOS material behind the sidebar, where the theme pack asks for it (window-material.ts).
   useWindowMaterial(background.image === null && !fullScreen);
   const menuName = column.listName;
-  // Unfolding mounts the whole column (the session list) in the commit that opens the sidebar. Its
-  // width is a main-thread transition, so a long mount would eat its front-loaded part and the
-  // edge would jump most of the way in one frame. So the sidebar's gap and container keep the
-  // rail's width until the work that commit set off has run, and only then widen; the column
-  // is laid out at its full width meanwhile, clipped behind the rail as it fades. In the desktop
-  // window the content pane waits with them under the title strip, or it would rise into the
-  // cluster before the edge has passed it. The hold is an inline style on those boxes alone, so
-  // neither holding nor letting go restyles the page.
-  const lastShownCollapsed = useRef(shownCollapsed);
+  // The notices lie under the top row, over the page: the page's header keeps their height free
+  // under it (window-chrome.css), so the title stays on the row whatever stands below.
+  const noticesRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const was = lastShownCollapsed.current;
-    lastShownCollapsed.current = shownCollapsed;
-    if (shownCollapsed || !was) return;
-    const body = shellRef.current?.querySelector(':scope > [data-slot="app-shell-body"]');
-    const sidebar = body?.querySelector<HTMLElement>(':scope > [data-slot="sidebar"]');
-    const pane = band
-      ? body?.querySelector<HTMLElement>(':scope > [data-slot="sidebar-inset"]')
-      : undefined;
-    const boxes = sidebar
-      ? [
-          ...sidebar.querySelectorAll<HTMLElement>(
-            ':scope > [data-slot="sidebar-gap"], :scope > [data-slot="sidebar-container"]',
-          ),
-        ]
-      : [];
-    const [measured] = boxes;
-    if (measured === undefined) return;
-    const HELD = "var(--sidebar-width-icon)";
-    for (const box of boxes) box.style.width = HELD;
-    pane?.style.setProperty(
-      "margin-block-start",
-      "calc(var(--window-top-row) + var(--window-top-gap))",
-    );
-    const release = () => {
-      pane?.style.removeProperty("margin-block-start");
-      for (const box of boxes) if (box.style.width === HELD) box.style.removeProperty("width");
-    };
-    // Let go once the mount's own follow-up work (its passive effects, its first measures) has run:
-    // when the page is next idle, and at the latest one effects.fast beat after the next frame.
-    let idle = 0;
-    const frame = requestAnimationFrame(() => {
-      const most = springMs(measured, "effects-fast");
-      idle =
-        typeof requestIdleCallback === "function"
-          ? requestIdleCallback(release, { timeout: most })
-          : window.setTimeout(release, most);
+    const notices = noticesRef.current;
+    const inset = notices?.parentElement;
+    if (!notices || !inset || typeof ResizeObserver === "undefined") return;
+    let last = 0;
+    const observer = new ResizeObserver(() => {
+      const height = notices.offsetHeight;
+      if (height === last) return;
+      last = height;
+      if (height === 0) inset.style.removeProperty("--shell-notices");
+      else inset.style.setProperty("--shell-notices", `${height}px`);
     });
-    return () => {
-      cancelAnimationFrame(frame);
-      if (typeof cancelIdleCallback === "function") cancelIdleCallback(idle);
-      else clearTimeout(idle);
-      release();
-    };
-  }, [shownCollapsed]);
+    observer.observe(notices);
+    return () => observer.disconnect();
+  }, []);
   // Mirror banner presence onto <html> so view-transition rules do not need :root:has(...).
   useLayoutEffect(() => {
     if (!passwordBannerMounted) return;
@@ -385,23 +340,21 @@ function ShellLayout({ renderRoute }: LayoutProps) {
     <SidebarProvider
       open={!shownCollapsed}
       onOpenChange={(open) => {
-        if (open === shownCollapsed) foldSidebar();
+        if (open === shownCollapsed) toggleShown();
       }}
       // The app's keymap owns the toggle (`sidebar.toggle`), rebindable like every command.
       keyboardShortcut={false}
       // The width the reader dragged it to, else the app's own: wider than the kit's 16rem, so a
       // conversation's title in the Session list keeps its words beside its marks and its age.
-      // The rail's width is its button (8 units) between the group's padding (2 each side), in
-      // the theme pack's spacing unit like both of them, so every rail item sits on the rail's
-      // centre line whatever the unit; it is also the pane headers' height, so the rail's top
-      // cell is square.
+      // The rail is a row's height (6.5 units) between the column's padding (2 each side), so a
+      // folded row is a square around its icon, in the theme pack's spacing unit like the rest.
       style={
         {
           "--sidebar-width":
             sidebarWidth.width === null
               ? DEFAULT_SIDEBAR_WIDTH
               : `${Math.max(SIDEBAR_MIN_WIDTH, sidebarWidth.width)}px`,
-          "--sidebar-width-icon": "calc(var(--spacing) * 12)",
+          "--sidebar-width-icon": "calc(var(--spacing) * 10.5)",
         } as CSSProperties
       }
     >
@@ -411,6 +364,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
         ref={shellRef}
         className="ui-shell"
         variant={background.image === null ? "sheet" : "flat"}
+        data-sidebar={fullScreen ? "none" : shownCollapsed ? "collapsed" : "expanded"}
         {...(background.image === null ? {} : { "data-wallpaper": "" })}
       >
         {/* The keyboard's first stop: past the title bar and the sidebar to the page
@@ -424,16 +378,12 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             style={backgroundStyle(background.image, background.settings)}
           />
         )}
-        {band && !fullScreen && <WindowNav />}
+        {!fullScreen && <WindowNav />}
         <AppShellBody>
+          <FoldMotion folded={shownCollapsed} />
           {!fullScreen && (
             <KitSidebar collapsible="icon">
-              <SidebarColumn
-                collapsed={shownCollapsed}
-                band={band}
-                onFold={foldSidebar}
-                initialSearchOpen={openSearchOnExpand}
-              />
+              <SidebarColumn />
               {/* The rail has no edge to drag. A double click drops the kept width, so the
                   column follows the app's own again. */}
               {!shownCollapsed && (
@@ -472,6 +422,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                 window — the seed password there is random and never shown, so "change it" is meaningless
                 nagging. Permanently dismissible (per-user ui_prefs); only rendered once hydrated
                 prefs confirm it was never dismissed, so it does not flash-then-vanish on load. */}
+            <div ref={noticesRef} data-shell-notices="" className="shrink-0">
             {passwordBannerMounted && (
               <AlertBanner
                 ref={passwordBannerRef}
@@ -506,6 +457,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
 
             {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
             <HostCommandNotice />
+            </div>
 
             <PageArea
               renderRoute={renderRoute}
@@ -539,217 +491,20 @@ function ShellLayout({ renderRoute }: LayoutProps) {
 }
 
 /**
- * What the kit's Sidebar holds: on a phone (its sheet) the pinned column, closing the sheet as a
- * row is followed; from `md` up the pinned column, or the rail while folded.
- *
- * Folding keeps the column on screen until the container's width has closed over it, and the
- * column keeps its full width and its expanded layout meanwhile, so it is clipped by the closing
- * edge rather than emptied first and squeezed (p4-r1-motion-002), and no button in it turns into
- * a rail icon under the closing edge. Then the rail fades in where the column's
- * leading edge fades out. Unfolding shows the column at once, revealed as the width grows, while
- * the rail fades out over its leading edge. Every fade is opacity only, on the kit's effects.fast
- * spring (the UI package's `anim-fade` / `anim-fade-out`, which stay fades under reduced motion).
+ * What the kit's Sidebar holds: one column in every state. On a phone (its sheet) it closes the
+ * sheet as a row is followed; from `md` up its rows stay the same elements in the same places,
+ * open and folded (web-app/sidebar/fold-row.tsx).
  */
-function SidebarColumn({
-  collapsed,
-  band,
-  onFold,
-  initialSearchOpen,
-}: {
-  collapsed: boolean;
-  band: boolean;
-  onFold: () => void;
-  initialSearchOpen: boolean;
-}) {
+function SidebarColumn() {
   const { sidebar } = webAppDeps.useDeps();
   const { isMobile, setOpenMobile } = useSidebar();
-  const folded = useFoldedOnceClosed(collapsed);
   if (isMobile) return <sidebar.Column onNavigate={() => setOpenMobile(false)} />;
   return (
-    <>
-      <FoldPane
-        layout="expanded"
-        shown={!folded}
-        className="flex min-h-0 w-(--sidebar-width) flex-1 shrink-0 flex-col"
-        leavingClassName="anim-fade-out pointer-events-none absolute inset-y-0 start-0 flex min-h-0 w-(--sidebar-width) flex-col"
-      >
-        <sidebar.Column
-          {...(band ? {} : { onCollapse: onFold })}
-          initialSearchOpen={initialSearchOpen}
-        />
-      </FoldPane>
-      <FoldPane
-        layout="icon"
-        shown={folded}
-        className="anim-fade flex min-h-0 flex-1 flex-col"
-        leavingClassName="anim-fade-out pointer-events-none absolute inset-y-0 start-0 flex w-(--sidebar-width-icon) min-w-0! flex-col bg-sidebar"
-      >
-        <sidebar.Rail {...(band ? {} : { onExpand: onFold })} />
-      </FoldPane>
-    </>
-  );
-}
-
-/**
- * One side of the fold, the column or the rail. While shown it is laid out in the column; when it
- * goes, the same element (never remounted) turns into an inert overlay pinned at the leading edge
- * that fades out, and it is removed once its fade and the container's width change have both
- * settled. Its state is its own, so removing it re-renders only this box.
- */
-function FoldPane({
-  layout,
-  shown,
-  className,
-  leavingClassName,
-  children,
-}: {
-  /**
-   * The layout its parts keep whatever the sidebar's state: the column stays laid out expanded
-   * while the width closes over it, and the rail stays a rail while the width opens past it, so
-   * nothing inside either one shrinks, grows or moves when the state flips (the kit's
-   * `data-sidebar-layout`).
-   */
-  layout: "expanded" | "icon";
-  shown: boolean;
-  className: string;
-  leavingClassName: string;
-  children: ReactNode;
-}) {
-  const [leaving, setLeaving] = useState(false);
-  const [wasShown, setWasShown] = useState(shown);
-  // A pane that comes back after the first render fades in (effects.fast), under the other pane's
-  // fade out: its edge cross-fades with it while the width is still to grow.
-  const [returned, setReturned] = useState(false);
-  if (wasShown !== shown) {
-    setWasShown(shown);
-    setLeaving(!shown);
-    if (shown) setReturned(true);
-  }
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (!leaving) return;
-    const pane = ref.current;
-    return whenWidthSettled(pane, () => setLeaving(false));
-  }, [leaving]);
-  if (!shown && !leaving) return null;
-  // A leaving pane rests at opacity 0 at the end of its fade, which fills both ways, so the time it
-  // waits for the width after the fade has ended never shows it again, and its removal cuts nothing.
-  // No inline `opacity: 0` under it: the fade's keyframes name only their end, so an inline zero
-  // would be its start too, and the pane would drop out on the first frame instead of fading.
-  return (
-    <div
-      ref={ref}
-      data-sidebar-layout={layout}
-      inert={!shown}
-      className={shown ? (returned ? `anim-fade ${className}` : className) : leavingClassName}
-    >
-      {children}
+    // The kit's own icon layout stands down: folding is the card passing over this column.
+    <div data-sidebar-layout="expanded" className="flex min-h-0 flex-1 flex-col">
+      <sidebar.Column />
     </div>
   );
-}
-
-/**
- * Calls `done` once nothing runs on `pane` or on the sidebar container holding it, and once the
- * container's latest width change has had its whole duration counted from its `transitionrun`.
- * That event can trail the transition's own start by frames on a busy page, and the width reads
- * as moving until then. A widening retargeted mid-way starts a new transition: it is waited on
- * again. With nothing running (a hidden document) `done` runs at once. Returns a cancel.
- */
-function whenWidthSettled(pane: HTMLElement | null, done: () => void): () => void {
-  const container = pane?.closest<HTMLElement>('[data-slot="sidebar-container"]') ?? null;
-  let live = true;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let due = 0;
-  const onRun = (event: TransitionEvent) => {
-    if (event.target !== container || event.propertyName !== "width") return;
-    const width =
-      typeof CSSTransition === "function" && typeof container?.getAnimations === "function"
-        ? container
-            .getAnimations()
-            .find((a) => a instanceof CSSTransition && a.transitionProperty === "width")
-        : undefined;
-    const total = width?.effect?.getComputedTiming().endTime;
-    due = performance.now() + (typeof total === "number" ? total : 0);
-  };
-  container?.addEventListener("transitionrun", onRun);
-  const running = () =>
-    [pane, container]
-      .flatMap((el) => (typeof el?.getAnimations === "function" ? el.getAnimations() : []))
-      .filter((a) => a.playState === "running" || a.pending);
-  const settle = () => {
-    if (!live) return;
-    const now = running();
-    if (now.length > 0) {
-      void Promise.allSettled(now.map((a) => a.finished)).then(settle);
-      return;
-    }
-    const left = due - performance.now();
-    if (left > 0) {
-      timer = setTimeout(settle, left + 16);
-      return;
-    }
-    done();
-  };
-  settle();
-  return () => {
-    live = false;
-    clearTimeout(timer);
-    container?.removeEventListener("transitionrun", onRun);
-  };
-}
-
-/**
- * `collapsed`, except that a fold turns true only once the sidebar container's width transition
- * has run (its `transitionend`, or the time the running transition has left when that never
- * comes: reduced motion, a hidden tab).
- */
-function useFoldedOnceClosed(collapsed: boolean): boolean {
-  const [closed, setClosed] = useState(collapsed);
-  useEffect(() => {
-    if (!collapsed) {
-      setClosed(false);
-      return;
-    }
-    const container = document.querySelector<HTMLElement>('[data-slot="sidebar-container"]');
-    const seconds = (value: string) =>
-      Math.max(
-        0,
-        ...value
-          .split(",")
-          .map((part) => parseFloat(part) * (part.includes("ms") ? 0.001 : 1) || 0),
-      );
-    // The width transition itself says how long it has left; the computed lists can still be
-    // the open state's (a shorter pair) when this runs, which cut the column mid-fold.
-    const running =
-      typeof CSSTransition === "function" && typeof container?.getAnimations === "function"
-        ? container
-            .getAnimations()
-            .find((a) => a instanceof CSSTransition && a.transitionProperty === "width")
-        : undefined;
-    const left = running?.effect?.getComputedTiming();
-    const style = container ? getComputedStyle(container) : null;
-    const wait =
-      left && typeof left.endTime === "number" && typeof left.localTime === "number"
-        ? Math.max(0, left.endTime - left.localTime) / 1000
-        : style
-          ? seconds(style.transitionDuration) + seconds(style.transitionDelay)
-          : 0;
-    if (container === null || wait === 0) {
-      setClosed(true);
-      return;
-    }
-    const done = () => setClosed(true);
-    const onEnd = (event: TransitionEvent) => {
-      if (event.target === container && event.propertyName === "width") done();
-    };
-    container.addEventListener("transitionend", onEnd);
-    const timer = setTimeout(done, wait * 1000 + 50);
-    return () => {
-      container.removeEventListener("transitionend", onEnd);
-      clearTimeout(timer);
-    };
-  }, [collapsed]);
-  return collapsed && closed;
 }
 
 /**

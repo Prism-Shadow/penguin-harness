@@ -38,7 +38,6 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSkeleton,
-  SidebarSeparator,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -47,7 +46,15 @@ import {
 import { ChevronDownIcon, HashIcon, LogInIcon, PlusIcon, UsersIcon } from "kubai-icons-react/line";
 import { CircleAlertIcon } from "lucide-react";
 import type { KubaiIconComponent } from "kubai-icons-react";
-import { api, S, useAuth, orgChannelPath, toastApiError } from "@prismshadow/penguin-web/internal";
+import {
+  RowIcon,
+  S,
+  SIDEBAR_ROW,
+  api,
+  orgChannelPath,
+  toastApiError,
+  useAuth,
+} from "@prismshadow/penguin-web/internal";
 
 import { usePresence } from "@prismshadow/penguin-library-workspace/web/motion";
 import { useCompany } from "./company-state";
@@ -55,10 +62,6 @@ import { useCompany } from "./company-state";
 import { JoinChannelConfirm, NewChannelDialog } from "./channel-dialogs";
 import { channelLabel, groupChannels, isAllHands } from "./channel-list";
 import { SidebarGlyph } from "./sidebar-glyph";
-import { OrgSwitcher } from "./org-switcher";
-
-/** A rail row centres its one mark, so every mark on the rail stands on the rail's centre line. */
-const RAIL_ITEM = "justify-center";
 
 /** A channel's mark in the sidebar: the hash, or two people for the all-hands channel. */
 const sidebarChannelGlyph = (channelId: string): KubaiIconComponent =>
@@ -404,7 +407,7 @@ function RailCountMark({
     <span
       ref={ref}
       aria-hidden
-      className={`pointer-events-none absolute -end-0.5 -top-0.5 min-w-4 rounded-full px-1 text-center text-xs leading-4 font-semibold tabular-nums transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) ${
+      className={`pointer-events-none absolute end-0 top-0 min-w-4 rounded-full px-1 text-center text-xs leading-4 font-semibold tabular-nums transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) ${
         mention ? "bg-warning text-background" : "bg-muted-foreground/25 text-foreground"
       }`}
     >
@@ -429,30 +432,26 @@ function ChannelRailRow({
   const active = useChannelActive(projectId, orgId, channel.channelId);
   return (
     <SidebarMenuButton
+      size="compact"
       aria-label={name}
       tooltip={name}
       isActive={active}
       render={<NavLink to={orgChannelPath(projectId, orgId, channel.channelId)} />}
-      className={`relative overflow-visible ${RAIL_ITEM}`}
+      className={SIDEBAR_ROW}
     >
-      <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} />
-      <RailCount count={channel.unread} mention={channel.mentionsMe > 0} />
+      <RowIcon>
+        <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} />
+        <RailCount count={channel.unread} mention={channel.mentionsMe > 0} />
+      </RowIcon>
     </SidebarMenuButton>
   );
 }
 
 /**
- * The collapsed rail's top slot: the organization's mark, which opens the organization switcher's
- * menu off the rail's edge (the pinned sidebar's switcher stands at the same height), and under
- * it the all-hands channel, the place development mode gives to "last conversation": in company
- * mode the place to go back to is the channel everyone is in. A hairline then closes the pair,
- * so the organization and the channel everyone is in read as the rail's head and the pages start
- * a group of their own below it. The hairline spans the slot's own width, which is the rows'
- * width, so it is inset by the group's padding on both sides like the rail's other hairlines.
- *
- * With no organization yet, or before the organization's channels have been listed, the slot
- * keeps its place with the all-hands mark disabled, the way the rail mutes a page entry with
- * nowhere to go, so the entries below it never shift up and back down.
+ * The folded sidebar's way back in company mode, where development mode has the last conversation:
+ * the all-hands channel, the one everyone is in. With no organization yet, or before the
+ * organization's channels have been listed, it keeps its place, disabled, so the entries below it
+ * never shift up and back down.
  */
 export function DefaultChannelRailRow({
   org,
@@ -461,33 +460,26 @@ export function DefaultChannelRailRow({
 }) {
   const company = useCompany();
   const allHands = groupChannels(company.channels ?? []).allHands;
-  return (
-    <>
-      <OrgSwitcher rail />
-      <div className="mt-1">
-        {org === null || allHands === null ? (
-          <SidebarMenuButton
-            aria-label={S.company.channels.allHands}
-            tooltip={S.company.channels.allHands}
-            disabled
-            className={RAIL_ITEM}
-          >
-            <SidebarGlyph icon={UsersIcon} />
-          </SidebarMenuButton>
-        ) : (
-          <ChannelRailRow projectId={org.projectId} orgId={org.orgId} channel={allHands} />
-        )}
-      </div>
-      <SidebarSeparator className="mx-0 mt-2 mb-1" />
-    </>
+  return org === null || allHands === null ? (
+    <SidebarMenuButton
+      size="compact"
+      aria-label={S.company.channels.allHands}
+      tooltip={S.company.channels.allHands}
+      disabled
+      className={SIDEBAR_ROW}
+    >
+      <RowIcon>
+        <SidebarGlyph icon={UsersIcon} />
+      </RowIcon>
+    </SidebarMenuButton>
+  ) : (
+    <ChannelRailRow projectId={org.projectId} orgId={org.orgId} channel={allHands} />
   );
 }
 
 /**
- * The collapsed rail's other channels, after a hairline: the same rows as icons, each carrying
- * its own count. The all-hands channel is not among them, since it holds the rail's top slot
- * (DefaultChannelRailRow). An organization with no other channel draws nothing here, not even
- * the hairline, so two hairlines never meet over an empty run.
+ * The folded sidebar's other channels, right after the all-hands one (DefaultChannelRailRow): the
+ * same rows as icons, each carrying its own count.
  */
 export function ChannelRailRows({ projectId, orgId }: { projectId: string; orgId: string }) {
   const company = useCompany();
@@ -495,15 +487,12 @@ export function ChannelRailRows({ projectId, orgId }: { projectId: string; orgId
   const rows = [...groups.mine, ...groups.others];
   if (rows.length === 0) return null;
   return (
-    <>
-      <SidebarSeparator />
-      <SidebarMenu className="p-2">
-        {rows.map((channel) => (
-          <SidebarMenuItem key={channel.channelId}>
-            <ChannelRailRow projectId={projectId} orgId={orgId} channel={channel} />
-          </SidebarMenuItem>
-        ))}
-      </SidebarMenu>
-    </>
+    <SidebarMenu compact className="pt-0.5">
+      {rows.map((channel) => (
+        <SidebarMenuItem key={channel.channelId}>
+          <ChannelRailRow projectId={projectId} orgId={orgId} channel={channel} />
+        </SidebarMenuItem>
+      ))}
+    </SidebarMenu>
   );
 }

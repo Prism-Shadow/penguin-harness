@@ -1,18 +1,13 @@
 /**
- * The account menu, shared by both anchors that open one: the pinned sidebar's footer row and
- * the collapsed rail's avatar. One component rather than a copy per anchor — the rows and the
- * sign-out confirmation behind the last of them must stay the same menu from either side, and a
- * second copy is how two menus drift apart.
- *
- * Only the trigger differs, so the trigger is the caller's: an element the kit's
+ * The account menu, which the sidebar's footer row opens. The trigger is the caller's: an element the kit's
  * `DropdownMenuTrigger` renders as (`render`), handed the menu's open state so it can mark itself
  * expanded and stand its tooltip down while the menu is up.
  *
  * The kit sidebar block's NavUser menu: whose account it is (picture, nickname, and the id under
  * it once a nickname stands in for it), a row that opens the account's own settings; then Settings
  * and the archived chats; help, the keyboard shortcuts, the release notes and About; Downloads
- * while the download list has rows; and Sign out. It opens over its row in the pinned column, off
- * the rail's outer edge from the rail.
+ * while the download list has rows; and Sign out. It opens over its row, and off
+ * the rail's outer edge while the sidebar is folded.
  */
 import { useState, type ReactElement, type ReactNode } from "react";
 import { useNavigate } from "react-router";
@@ -53,6 +48,7 @@ import { openAppInfo, useUpdateFlow } from "../../lib/use-update-flow";
 import { useAuth } from "../../state/auth";
 import { isDesktopShellWindow } from "../../lib/account-menu";
 import { AccountAvatar } from "./account-avatar";
+import { useSidebarFolded } from "./fold-row";
 import { ControlIcon } from "./nav-icon";
 import { CommandKbd } from "../../components/ui/chord-kbd";
 import { showDownloads, useDownloadsListed } from "../../components/downloads/downloads-panel";
@@ -64,21 +60,18 @@ export function UserMenu({
   trigger,
   children,
   tooltip,
-  rail = false,
 }: {
   /**
-   * The anchor's own element, which the menu's trigger renders as: the sidebar's footer row, the
-   * rail's avatar button. Handed the open state, so it can draw itself pressed.
+   * The anchor's own element, which the menu's trigger renders as. Handed the open state, so it can draw itself pressed.
    */
   trigger: (state: { open: boolean }) => ReactElement;
   /** What the anchor shows. */
   children: ReactNode;
   /** The anchor's hint; it stands down while the menu is open, so it never covers the menu. */
   tooltip?: string;
-  /** The anchor is on the rail: the menu opens off its outer edge. */
-  rail?: boolean;
 }) {
   const navigate = useNavigate();
+  const folded = useSidebarFolded();
   const { user, logout, sessionVia } = useAuth();
   const [open, setOpen] = useState(false);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
@@ -101,7 +94,7 @@ export function UserMenu({
           </Tooltip>
         )}
         <DropdownMenuContent
-          {...(rail
+          {...(folded
             ? { side: "right" as const, align: "end" as const }
             : { side: "top" as const, align: "start" as const })}
           sideOffset={4}
