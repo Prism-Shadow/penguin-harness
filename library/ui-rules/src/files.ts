@@ -1,0 +1,27 @@
+/** Finds the page sources under a path, for the command line. The scan itself touches no file. */
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
+import { readable } from "./read/source.js";
+import type { ScanFile } from "./types.js";
+
+const SKIPPED = new Set(["node_modules", "dist", "build", "coverage", "out"]);
+
+/** Every readable file under `path` (or `path` itself), named relative to `from`. Links are not followed. */
+export function readFiles(path: string, from: string = process.cwd()): ScanFile[] {
+  const found: string[] = [];
+  const walk = (at: string) => {
+    for (const entry of readdirSync(at, { withFileTypes: true })) {
+      if (entry.name.startsWith(".") || SKIPPED.has(entry.name)) continue;
+      const child = join(at, entry.name);
+      if (entry.isDirectory()) walk(child);
+      else if (entry.isFile() && readable(entry.name)) found.push(child);
+    }
+  };
+  const start = resolve(from, path);
+  if (statSync(start).isDirectory()) walk(start);
+  else found.push(start);
+  return found.sort().map((file) => ({
+    path: relative(from, file).split(sep).join("/"),
+    text: readFileSync(file, "utf8"),
+  }));
+}

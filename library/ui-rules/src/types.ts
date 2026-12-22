@@ -1,0 +1,109 @@
+/** The shapes every part of the scanner shares. */
+import type { Source } from "./read/source.js";
+
+/**
+ * Where the scanned UI lives, which decides what a rule asks for and what a page can use:
+ *
+ * - `product`: PenguinHarness's own screens and the web halves of the plugins it ships, written
+ *   on the component kit (`@prismshadow/penguin-kit`) in the app's own document.
+ * - `app-tsx`: a workbench page in TSX, a document of its own with `@prismshadow/penguin-ui`
+ *   and the app's `--ui-*` variables.
+ * - `app-plain`: a workbench page in plain HTML, CSS and JS, with `/workbench-ui.css` and its
+ *   `--wb-*` variables.
+ * - `standalone`: a web page of the user's own, outside the app. Only what is wrong in any page
+ *   applies; its look is nobody's business but its author's.
+ */
+export type Surface = "product" | "app-tsx" | "app-plain" | "standalone";
+
+export const SURFACES: readonly Surface[] = ["product", "app-tsx", "app-plain", "standalone"];
+
+/** A `problem` fails a check; `advice` asks for a look and never fails anything. */
+export type Level = "problem" | "advice";
+
+/** A file as the caller read it: `path` is what a message names, forward slashes. */
+export interface ScanFile {
+  readonly path: string;
+  readonly text: string;
+}
+
+/** Replaces `text.slice(at, end)`. */
+export interface Edit {
+  readonly at: number;
+  readonly end: number;
+  readonly text: string;
+}
+
+/** What a rule reports at one place of one file. */
+export interface Hit {
+  /** Offset of the place in the file. */
+  readonly at: number;
+  /** The code that breaks the rule, short enough for a message. */
+  readonly found: string;
+  /** This place's own correction, when the rule can name one: `0.8125rem` for `13px`. */
+  readonly write?: string;
+  /** The change that settles it without judgement; `--fix` applies it. */
+  readonly edits?: readonly Edit[];
+}
+
+export interface Example {
+  readonly surface: Surface;
+  readonly path: string;
+  readonly text: string;
+}
+
+/** Everything known about one scan, for a rule that has to look past the file it is reading. */
+export interface ScanContext {
+  readonly surface: Surface;
+  readonly sources: readonly Source[];
+  /** Custom properties some scanned file declares. */
+  readonly declared: ReadonlySet<string>;
+}
+
+/** One rule, whole: the scan, the messages, `--fix` and the written rules all read this record. */
+export interface Rule {
+  /** What an exception names, in kebab case. */
+  readonly id: string;
+  readonly level: Level;
+  /** Order in a message: the higher, the more people it hurts. */
+  readonly weight: number;
+  readonly surfaces: readonly Surface[];
+  /** What is wrong, in a few words. */
+  readonly says: string;
+  /** Why it matters to the person at the screen, one line. */
+  readonly why: string;
+  /** How it is found, one line, so a surprising report can be understood. */
+  readonly how: string;
+  /** What to write instead, copyable, for each surface the rule applies to. */
+  readonly instead: Partial<Record<Surface, string>>;
+  readonly bad: Example;
+  readonly good: Example;
+  find(source: Source, context: ScanContext): Iterable<Hit>;
+}
+
+export interface Finding extends Hit {
+  readonly rule: string;
+  readonly level: Level;
+  readonly path: string;
+  readonly line: number;
+  readonly column: number;
+}
+
+/** What one comment excuses, with the reason it gives. */
+export interface Excused {
+  readonly rule: string;
+  readonly path: string;
+  /** The comment's line. */
+  readonly line: number;
+  readonly reason: string;
+  /** How many findings it sets aside. */
+  readonly count: number;
+}
+
+export interface ScanResult {
+  readonly surface: Surface;
+  /** Files read, by path. Never empty: a scan with nothing to read throws. */
+  readonly files: readonly string[];
+  /** Worst rule first, then by place. */
+  readonly findings: readonly Finding[];
+  readonly excused: readonly Excused[];
+}

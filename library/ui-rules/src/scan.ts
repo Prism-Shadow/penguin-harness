@@ -1,0 +1,163 @@
+/** Reads the files, asks every rule of the surface, and sets aside what a comment excuses. */
+import { readable, readSource, type Source } from "./read/source.js";
+import { ruleOf, rulesFor } from "./rules/index.js";
+import type { Excused, Finding, ScanContext, ScanFile, ScanResult, Surface } from "./types.js";
+
+export interface ScanOptions {
+  readonly surface: Surface;
+  /** Only these rules; all of the surface's when left out. */
+  readonly rules?: readonly string[];
+}
+
+/** A scan that was given nothing it can read: a wrong path would otherwise look like a clean page. */
+export class NothingScanned extends Error {
+  constructor(given: number) {
+    super(
+      given === 0
+        ? "No files to scan: check the path."
+        : `None of the ${given} files given is a stylesheet, a page or a script: check the path.`,
+    );
+    this.name = "NothingScanned";
+  }
+}
+
+/**
+ * Which kind of workbench page these files make. The components of a TSX page come with their own
+ * stylesheet; a page that asks for the plain one, `/workbench-ui.css`, has its variables too.
+ */
+export function pageSurface(files: readonly ScanFile[]): "app-tsx" | "app-plain" {
+  const plain = files.some(
+    (f) => /\.(css|html?)$/.test(f.path) && f.text.includes("/workbench-ui.css"),
+  );
+  return !plain && files.some((f) => f.path.endsWith(".tsx")) ? "app-tsx" : "app-plain";
+}
+
+/** `ui-allow raw-z-index: the vendored player sets 40`; the reason runs to the comment's end. */
+const ALLOW = /\bui-allow\s+([a-z][a-z-]*(?:\s*,\s*[a-z][a-z-]*)*)\s*(?::\s*([\s\S]*))?/;
+
+interface Allowance {
+  readonly rules: readonly string[];
+  readonly reason: string;
+  readonly line: number;
+  /** The lines it covers. */
+  readonly from: number;
+  readonly to: number;
+}
+
+/** A table of values or a stylesheet rule: one thing over several lines, which one reason covers. */
+const TABLE = /^\s*(?:export\s+)?const\s+[\w$]+[^=]*=\s*(?:Object\.freeze\()?[[{]\s*$/;
+const STYLE_RULE = /^[^{}]*\{\s*$/;
+
+function allowances(source: Source): Allowance[] {
+  const lines = source.text.split("\n");
+  return source.comments.flatMap((comment, index) => {
+    const found = ALLOW.exec(comment.text);
+    if (found === null) return [];
+    const from = source.line(comment.at);
+    let to = source.line(comment.end - 1);
+    let words = found[2] ?? "";
+    // A comment on lines of its own is about the code that follows it.
+    if (/^\s*\{?\s*$/.test(lines[from - 1]!.slice(0, source.column(comment.at) - 1))) {
+      // `//` lines that follow at once carry the reason on.
+      for (
+        let next = source.comments[index + 1], i = index + 1;
+        next !== undefined &&
+        source.text.startsWith("//", next.at) &&
+        source.line(next.at) === to + 1 &&
+        !ALLOW.test(next.text);
+        next = source.comments[++i]
+      ) {
+        words += ` ${next.text.replace(/^\/\/\s*/, "")}`;
+        to++;
+      }
+      do to++;
+      while (to < lines.length && /^\s*(\/\/|\/?\*|\{\/\*|<!--|\}?\s*$)/.test(lines[to - 1]!));
+      const start = lines[to - 1] ?? "";
+      if ((source.kind === "style" ? STYLE_RULE : TABLE).test(start)) {
+        const indent = /^\s*/.exec(start)![0];
+        const last = lines.findIndex(
+          (l, i) => i >= to && l.startsWith(indent) && /^[\]})]/.test(l.slice(indent.length)),
+        );
+        if (last !== -1) to = last + 1;
+      }
+    }
+    const reason = words
+      .replace(/(\*\/|-->)\s*$/, "")
+      .replace(/\s*\n\s*\*?\s*/g, " ")
+      .trim();
+    return [{ rules: found[1]!.split(",").map((r) => r.trim()), reason, line: from, from, to }];
+  });
+}
+
+/** Letters enough to be a reason rather than a mark: `ok`, `todo` and `x` are not. */
+const isReason = (text: string) =>
+  (text.match(/[\p{L}\p{N}]/gu) ?? []).length >= (/\p{Script=Han}/u.test(text) ? 4 : 10);
+
+export function scan(files: readonly ScanFile[], options: ScanOptions): ScanResult {
+  const { surface } = options;
+  const wanted = files.filter((file) => readable(file.path));
+  if (wanted.length === 0) throw new NothingScanned(files.length);
+  for (const id of options.rules ?? [])
+    if (ruleOf(id) === undefined) throw new Error(`No rule is named ${id}.`);
+  const rules = rulesFor(surface).filter(
+    (rule) => options.rules === undefined || options.rules.includes(rule.id),
+  );
+
+  const sources = wanted.map(readSource);
+  const declared = new Set<string>();
+  for (const source of sources)
+    for (const d of source.declarations) if (d.property.startsWith("--")) declared.add(d.property);
+  const context: ScanContext = { surface, sources, declared };
+
+  const findings: Finding[] = [];
+  const excused: { -readonly [K in keyof Excused]: Excused[K] }[] = [];
+  for (const source of sources) {
+    const allowed = allowances(source);
+    for (const rule of rules) {
+      const places = new Set<string>();
+      for (const hit of rule.find(source, context)) {
+        const place = `${hit.at}`;
+        if (places.has(place)) continue;
+        places.add(place);
+        const line = source.line(hit.at);
+        const allowance = allowed.find(
+          (a) => a.rules.includes(rule.id) && line >= a.from && line <= a.to,
+        );
+        if (allowance !== undefined && isReason(allowance.reason)) {
+          const same = excused.find(
+            (e) => e.path === source.path && e.rule === rule.id && e.line === allowance.line,
+          );
+          if (same === undefined)
+            excused.push({
+              rule: rule.id,
+              path: source.path,
+              line: allowance.line,
+              reason: allowance.reason,
+              count: 1,
+            });
+          else same.count++;
+          continue;
+        }
+        const found =
+          allowance === undefined ? hit.found : `${hit.found} (its ui-allow gives no reason)`;
+        findings.push({
+          ...hit,
+          found,
+          rule: rule.id,
+          level: rule.level,
+          path: source.path,
+          line,
+          column: source.column(hit.at),
+        });
+      }
+    }
+  }
+  const weight = (id: string) => ruleOf(id)!.weight;
+  findings.sort(
+    (a, b) => weight(b.rule) - weight(a.rule) || compare(a.path, b.path) || a.at - b.at,
+  );
+  excused.sort((a, b) => compare(a.path, b.path) || a.line - b.line);
+  return { surface, files: sources.map((s) => s.path), findings, excused };
+}
+
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
