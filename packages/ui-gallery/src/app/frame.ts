@@ -97,7 +97,7 @@ export interface FrameTarget {
   route: string;
   /** Start signed out (the login surface). */
   signedOut?: boolean;
-  /** A dialog to open once the app is up. */
+  /** What to open once the app is up: Settings (`settings`, `settings.<page>`). */
   open?: string;
   /**
    * Framed by a page other than the gallery (the public landing page), which goes on scrolling
@@ -129,6 +129,8 @@ export interface FrameTarget {
   remote?: boolean;
   /** Company mode on, in the company work mode, with the demo organization (mock/company-demo.ts). */
   company?: boolean;
+  /** For a still picture: a demo that plays on a loop plays once and rests on its end. */
+  still?: boolean;
 }
 
 /** The frame's URL: the document, then the target and the preferences as query params. */
@@ -145,6 +147,7 @@ export function appFrameSrc(base: string, prefs: FramePrefs, target: FrameTarget
   if (target.window) params.set("window", target.window);
   if (target.remote) params.set("remote", "1");
   if (target.company) params.set("company", "1");
+  if (target.still) params.set("still", "1");
   return `${base}${APP_FRAME_PATH}?${params.toString()}`;
 }
 
@@ -203,6 +206,7 @@ export function parseFrameParams(search: string): FrameParams {
     ...(platform !== undefined ? { window: platform } : {}),
     ...(params.get("remote") === "1" ? { remote: true } : {}),
     ...(params.get("company") === "1" ? { company: true } : {}),
+    ...(params.get("still") === "1" ? { still: true } : {}),
   };
 }
 

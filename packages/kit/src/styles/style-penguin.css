@@ -2051,6 +2051,13 @@
      first and last --spacing(6); scroll-py-6 reserves that band, so an option reached by the arrow
      keys stops clear of both arrows. */
   .pk-select-list {
+    /* The popup reads the measurements Base UI writes on its positioner, the rows do not: stopped
+       here, a write does not restyle every row. */
+    --available-width: initial;
+    --available-height: initial;
+    --anchor-width: initial;
+    --anchor-height: initial;
+    --transform-origin: initial;
     @apply scroll-py-6;
   }
 
@@ -4747,9 +4754,9 @@
   /* Without a title bar: a desktop window whose own controls (traffic lights, a sidebar toggle,
      caption buttons) lie over the top row of its panes. The app sets `data-window-controls` on
      the root and writes how far the controls reach over the main column's top row from its start
-     and from its end (--window-row-inset-start / -end); the column's top bar (a ChatHeader, or the
-     PageHeader that opens a PageFrame) keeps that much clear, and its start moves on the sidebar's
-     own spring as the sidebar folds, so its title travels with the fold. `!` because a bar's
+     and from its end (--window-row-inset-start / -end); the column's top bar (a ChatHeader or a
+     PageHeader) keeps that much clear, and its start moves on the sidebar's own spring as the
+     sidebar folds, so its title travels with the fold. `!` because a bar's
      padding is otherwise its call site's utility. --window-row-pad is the bar's own start
      padding past the inset. */
   :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] .pk-chat-header:not(.pk-dock *) {
@@ -4758,16 +4765,21 @@
     transition: padding-inline-start var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
   }
 
-  /* A page's header sits in the frame's centred column: it moves over only by what the controls
-     reach past that column's start (the frame's side padding, and half of what the frame has
-     beyond its 64rem column). */
-  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] .pk-page-frame-content > .pk-page-header:first-child {
-    padding-inline-start: max(0px, var(--window-row-inset-start, 0px) - max(0px, (100cqw - 64rem) / 2) - --spacing(4));
-    transition: padding-inline-start var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+  /* A page's header gives way only by what the controls reach past its own edges.
+     --window-row-side is how far those lie from the main column's: PageFrame's side padding and
+     half of what it has beyond its 64rem column; a full-width page without a PageFrame sets it. */
+  .pk-page-frame {
+    --window-row-side: calc(max(0px, (100cqw - 64rem) / 2) + --spacing(4));
   }
 
-  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] .pk-page-frame[data-width="full"] > .pk-page-frame-content > .pk-page-header:first-child {
-    padding-inline-start: max(0px, var(--window-row-inset-start, 0px) - --spacing(4));
+  .pk-page-frame[data-width="full"] {
+    --window-row-side: --spacing(4);
+  }
+
+  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] .pk-page-header:not(.pk-dock *) {
+    padding-inline-start: max(0px, var(--window-row-inset-start, 0px) - var(--window-row-side, 100vw));
+    padding-inline-end: max(0px, var(--window-row-inset-end, 0px) - var(--window-row-side, 100vw));
+    transition: padding-inline-start var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
   }
 
   /* variant="sheet" (DESIGN.md §Elevation): the window is the chrome plane, the title bar and the

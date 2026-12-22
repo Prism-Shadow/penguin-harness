@@ -164,7 +164,10 @@ export interface ChatDefaultsDto {
   agentId?: string;
   /** Prefilled Workspace directory; absent/empty = a temporary workspace. */
   workspace?: string;
-  /** Prefilled approval mode; absent = the built-in "allow-all". */
+  /**
+   * Prefilled approval mode, and the one a Session created without a mode starts with; absent =
+   * the default sandbox preset's, else "allow-all".
+   */
   approvalMode?: ApprovalMode;
   /**
    * Fallback thinking level for Agents whose config has no explicit `model.thinking_level`

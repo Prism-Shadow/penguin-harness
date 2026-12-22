@@ -51,7 +51,12 @@ import type {
   SessionSandboxPreset,
   UnavailableSandboxBackend,
 } from "./session.js";
-import type { SessionRuntimes, SessionDefaultModel, SessionServiceEvent } from "./ports.js";
+import type {
+  SessionChatDefaults,
+  SessionDefaultModel,
+  SessionRuntimes,
+  SessionServiceEvent,
+} from "./ports.js";
 import type { SessionRow } from "./repos/sessions.js";
 import {
   listCategory,
@@ -231,7 +236,7 @@ export interface SessionServiceDeps {
    */
   createAgent: typeof createAgent;
   manager: SessionRuntimes;
-  projectConfig: SessionDefaultModel;
+  projectConfig: SessionDefaultModel & SessionChatDefaults;
   /** In-process origin registry derived from session_meta (the DB stores no source column). */
   sources: SessionOrigins;
   /** Trace-file index: discovery / adoption / stats serve from it (mtime-gated reconciler; no per-request walks). */
@@ -298,7 +303,7 @@ export interface SessionServiceDeps {
   sandboxPresets?: () => readonly SessionSandboxPreset[];
   /** The Sandbox card's switch: whether new Sessions start confined (absent: not reported). */
   sandboxSwitchOn?: () => boolean;
-  /** The approval mode a new Session starts with when its request names none (the default preset's). */
+  /** The default preset's approval mode: a new Session's when neither its request nor its Project names one. */
   sandboxDefaultApproval?: () => ApprovalMode | undefined;
 }
 
@@ -348,15 +353,25 @@ export class SessionService {
   }
 
   /**
-   * The approval mode a Session created without one starts with. An organization's Session
-   * keeps `allow-all`: its runtime names the mode it wants, and nobody is there to answer an
-   * ask a preset might bring. The other unattended creators — a scheduled run, a workbench —
-   * pass `allow-all` themselves (scheduler.ts, workbenches/service.ts).
+   * The approval mode a Session created without one starts with: the one its Project pins for new
+   * chats, else the default preset's, else `allow-all`. The pin is read here, not only by the page
+   * that prefills from it, so a caller that never learned of it (a page whose read failed, the CLI
+   * without `--approve`) cannot start a Session looser than the Project asks. A Project whose
+   * config cannot be read creates no Session: what it pins is unknown, not absent.
+   *
+   * An organization's Session keeps `allow-all`: its runtime names the mode it wants, and nobody
+   * is there to answer an ask a pin or a preset might bring. The other unattended creators — a
+   * scheduled run, a workbench — pass `allow-all` themselves (scheduler.ts, workbenches/service.ts).
    */
-  private startApproval(requested: ApprovalMode | undefined, client?: string): ApprovalMode {
-    if (requested !== undefined) return requested;
-    if (client === "org") return "allow-all";
-    return this.deps.sandboxDefaultApproval?.() ?? "allow-all";
+  private async startApproval(args: {
+    projectId: string;
+    approvalMode?: ApprovalMode;
+    client?: string;
+  }): Promise<ApprovalMode> {
+    if (args.approvalMode !== undefined) return args.approvalMode;
+    if (args.client === "org") return "allow-all";
+    const pinned = (await this.deps.projectConfig.getChatDefaults(args.projectId)).approvalMode;
+    return pinned ?? this.deps.sandboxDefaultApproval?.() ?? "allow-all";
   }
 
   /** A Session's policy: its snapshot, or — for a row from before snapshots — the settings. */
@@ -850,8 +865,10 @@ export class SessionService {
       args.projectId,
       args.agentId,
     );
-    // Checked before anything is created: a refused pick must not leave a Session behind.
+    // Checked before anything is created: a refused pick, or a pin that cannot be read, must not
+    // leave a Session behind.
     const sandbox = this.snapshotSandbox(args);
+    const approvalMode = await this.startApproval(args);
     let modelId: string;
     let provider: string;
     if (args.modelId !== undefined && args.provider !== undefined) {
@@ -919,7 +936,7 @@ export class SessionService {
       // The level core pinned at creation — the one asked for, else the config's, as it applies
       // on this model — stored so every surface shows what the Session sends.
       ...(session.thinkingLevel !== undefined ? { thinkingLevel: session.thinkingLevel } : {}),
-      approvalMode: this.startApproval(args.approvalMode, args.client),
+      approvalMode,
       sandbox,
       title: null,
       // The creator's hint: "cli" when the CLI created this Session through the API,
