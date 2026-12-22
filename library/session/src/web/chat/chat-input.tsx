@@ -214,6 +214,7 @@ import {
 import { isStopAction, midRunAction } from "./composer-send";
 import { composerNotice } from "./composer-notice";
 import { useComposerAutoFocus } from "./composer-autofocus";
+import { useSending } from "./sent-elsewhere";
 import { RefusedHandoffNotice } from "./refused-handoff-notice";
 import { FileDropZone } from "./drop-zone";
 import { ContextGauge } from "./context-gauge";
@@ -706,6 +707,8 @@ export function ChatInput({
   sandbox,
   onChangePermission,
   modeSaving,
+  modelsPending = false,
+  sentFrom = null,
   autoFocus,
   agents,
   agentsMachineId = null,
@@ -929,6 +932,10 @@ export function ChatInput({
   /** Saves a preset's approval mode and sandbox together; a returned promise keeps the permission button's pick on screen until the save settles. */
   onChangePermission: (pick: PermissionPick) => void | Promise<unknown>;
   modeSaving: boolean;
+  /** The models are not in yet: a message may be sent all the same, and `onSend` waits for them. */
+  modelsPending?: boolean;
+  /** The conversation this composer sends from, or the Project's New chat (sent-elsewhere.ts). */
+  sentFrom?: string | null;
   /** Take the keyboard each time the composer comes on screen, under the rules of composer-autofocus.ts. */
   autoFocus?: boolean;
   /** Agent list of the current Project: the `/agent` command's candidates (without any, the command isn't offered). */
@@ -1062,7 +1069,19 @@ export function ChatInput({
    * stale draft is reopened, so they belong to this composer's life and not to the text's.
    */
   const [references, setReferences] = useState<ComposerReference[]>([]);
-  const [busy, setBusy] = useState(false);
+  // A message sent from this conversation's composer before it was left and opened again: this
+  // one waits for it, and gives up its text when it has gone.
+  const { busy, begin } = useSending(sentFrom, text, (rest) => {
+    setText(rest);
+    onTextChange?.(rest);
+    setSelectedSkills([]);
+    setSteeringSkills([]);
+    onSkillsChange?.([], []);
+    setTarget(null);
+    onHandoffTargetChange?.(null);
+    setPendingModel(null);
+    onPendingModelChange?.(null);
+  });
   const [slashIndex, setSlashIndex] = useState(0);
   // Slash token start where Escape closed the menu: it stays shut for that one token.
   const [slashDismissed, setSlashDismissed] = useState<number | null>(null);
@@ -1177,7 +1196,7 @@ export function ChatInput({
     !running &&
     !compacting &&
     !busy &&
-    (!onChangeModel || models?.some((m) => sameModelRef(m, modelRef))) &&
+    (!onChangeModel || modelsPending || models?.some((m) => sameModelRef(m, modelRef))) &&
     (goalOn
       ? text.trim().length > 0 &&
         attachments.length === 0 &&
@@ -1868,14 +1887,15 @@ export function ChatInput({
     if (goalOn) {
       // No file attachments: they were already cleared when goal mode engaged (and blocked
       // from being added since), so there is nothing to carry here.
-      setBusy(true);
+      const end = begin();
+      let ok = false;
       try {
         // Attached images ride the round-1 message (see the goalOn declaration above).
         const goalInput: TaskInputPart[] = [
           { type: "text", text: buildSkillsMessage(selectedSkills, t) },
         ];
         await appendAttachmentParts(goalInput, tray, machineId);
-        const ok = await onSend(goalInput, { budget: goalBudget! });
+        ok = await onSend(goalInput, { budget: goalBudget! });
         if (ok) {
           setText("");
           tray.clear({ consumedOn: machineId });
@@ -1884,7 +1904,7 @@ export function ChatInput({
           toggleGoal(false);
         }
       } finally {
-        setBusy(false);
+        end(ok);
         textareaRef.current?.focus();
       }
       return;
@@ -1921,10 +1941,11 @@ export function ChatInput({
     // A hand-off goes to this server's Agents wherever this conversation runs; everything else
     // goes where it runs.
     const destination = target ? null : machineId;
-    setBusy(true);
+    const end = begin();
+    let ok = false;
     try {
       await appendAttachmentParts(input, tray, destination);
-      const ok = target
+      ok = target
         ? await onHandoff!(target, input)
         : switchModel
           ? await onSwitchModel!(
@@ -1943,7 +1964,7 @@ export function ChatInput({
         setSteeringSkills([]);
       }
     } finally {
-      setBusy(false);
+      end(ok);
       textareaRef.current?.focus();
     }
   };
@@ -1986,7 +2007,7 @@ export function ChatInput({
         invoked,
         typed || (invoked.length ? S.chat.skillsAutoMessage(invoked) : ""),
       );
-      setBusy(true);
+      const end = begin();
       let res: "queued" | "not_running" | "failed" = "failed";
       try {
         const steerImages = (await tray.imageParts(machineId)).map((p) =>
@@ -2010,7 +2031,7 @@ export function ChatInput({
           setReferences([]);
         }
       } finally {
-        setBusy(false);
+        end(res === "queued");
         textareaRef.current?.focus();
       }
       // Completion race: the SSE snapshot can still say running after /steer reports that the

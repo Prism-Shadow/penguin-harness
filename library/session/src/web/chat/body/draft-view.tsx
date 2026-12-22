@@ -81,7 +81,7 @@ import {
   type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ComposerBanner, Notice } from "@prismshadow/penguin-ui";
+import { ComposerBanner, Notice, toastError } from "@prismshadow/penguin-ui";
 import type {
   AgentSummary,
   ApprovalMode,
@@ -125,6 +125,7 @@ import {
 import { newChatAgentId } from "../new-chat";
 import { requestedApproval, shownApproval, useTargetDefaults } from "../draft-permission";
 import { useAgentSkills } from "../use-agent-skills";
+import { useSendWait } from "../use-send-wait";
 
 import { FilesPanelToggle } from "../dock-toggles";
 
@@ -851,7 +852,7 @@ export function DraftView({
   // First message sent: only now is the Session created (Agent / Workspace / Model / approval
   // mode are all locked in together), then the route jumps once sent; returns false on any
   // failure, so the input area keeps the draft and can resend.
-  const onSend = useCallback(
+  const sendNow = useCallback(
     async (input: TaskInputPart[], goal: { budget: number } | null = null): Promise<boolean> => {
       if (!agentId || !modelInfo || sendingRef.current) return false;
       sendingRef.current = true;
@@ -941,6 +942,43 @@ export function DraftView({
     ],
   );
 
+  // The composer can offer Send before the draft knows its Agent and its model: the text is all it
+  // checks. A message sent in that moment waits for them, the composer busy meanwhile, and goes out
+  // once they are in; it is never dropped without a word.
+  const ready = !!agentId && modelInfo !== undefined;
+  /** The models are in, and none of them is one a new chat starts with: only a person can pick. */
+  const noModel =
+    models !== null &&
+    modelInfo === undefined &&
+    defaultChatModel(models.models, models.defaultModel) === undefined;
+  const waitToSend = useSendWait({ ready, failed: noModel });
+  /** Why a message whose wait is over did not go. */
+  const notSentBecause = (): string => {
+    if (models === null) return S.chat.sendModelsNotReady;
+    if (!noModel) return S.chat.sendAgentNotReady;
+    if (chatModels.length === 0) return S.project.noChatModels;
+    return currentProject?.role === "owner"
+      ? S.defaultModels.composerNone
+      : S.defaultModels.composerNoneMember;
+  };
+  // As of the latest render, for a message that waited through several.
+  const now = { ready, sendNow, notSentBecause };
+  const latestSend = useRef(now);
+  latestSend.current = now;
+  const onSend = useCallback(
+    async (input: TaskInputPart[], goal: { budget: number } | null = null): Promise<boolean> => {
+      if (!latestSend.current.ready) {
+        const end = await waitToSend();
+        if (end !== "ready") {
+          toastError(end === "left" ? S.chat.notSentIsDraft : latestSend.current.notSentBecause());
+          return false;
+        }
+      }
+      return latestSend.current.sendNow(input, goal);
+    },
+    [waitToSend],
+  );
+
   /**
    * The start dashboard's examples and shortcuts: a click FILLS the composer —
    * the prompt into the text body, the Skills it pins into the skills dropdown — and sends
@@ -1013,6 +1051,8 @@ export function DraftView({
         status="idle"
         controlRef={composerRef}
         onSend={onSend}
+        modelsPending={models === null}
+        sentFrom={`new-chat:${projectId}`}
         onStop={async () => undefined}
         modelRef={modelRef}
         models={chatModels}

@@ -181,6 +181,7 @@ export function createMainChatView(
       contextNow={stream.model.stats.contextNow}
       contextStale={stream.model.stats.contextStale}
       sessionId={selected.sessionId}
+      sentFrom={selected.sessionId}
       vision={vision}
       audio={audio}
       approvalMode={selected.approvalMode}

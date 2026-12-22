@@ -5493,6 +5493,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `A message can carry at most ${max} files; ${dropped} more were not attached.`,
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "Attachments are still processing or uploading; send once they finish.",
+    /** Toasts: a message sent before the new chat's Agent or models were in, which never came. */
+    sendAgentNotReady:
+      "This conversation's Agent hasn't loaded; your message is still in the box. Send it again in a moment.",
+    sendModelsNotReady:
+      "This Project's models haven't loaded; your message is still in the box. Send it again in a moment.",
+    /** Toast: the page was left while such a message waited, so it was not sent. */
+    notSentIsDraft: "Your message was not sent. It is saved as a draft.",
     /** Toast on send while an attachment stopped on an error. */
     attachmentsFailed: "Some attachments did not upload; retry or remove them before sending.",
     /** A staged tile's state, for its hint and accessible name. */

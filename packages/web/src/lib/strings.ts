@@ -5795,6 +5795,11 @@ export const zh = {
       `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "附件还在处理或上传，完成后再发送。",
+    /** Toasts: a message sent before the new chat's Agent or models were in, which never came. */
+    sendAgentNotReady: "这个对话的 Agent 还没有加载，消息仍在输入框里，请稍后再发送。",
+    sendModelsNotReady: "项目的模型还没有加载，消息仍在输入框里，请稍后再发送。",
+    /** Toast: the page was left while such a message waited, so it was not sent. */
+    notSentIsDraft: "消息没有发送，已存为草稿。",
     /** Toast on send while an attachment stopped on an error. */
     attachmentsFailed: "有附件未能上传，重试或移除后再发送。",
     /** A staged tile's state, for its hint and accessible name. */
