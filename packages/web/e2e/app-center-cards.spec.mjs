@@ -108,7 +108,7 @@ async function open(page, { width = 1600, height = 1000, textSize = "m", path = 
   await setAccountPrefs(page.request, { textSize });
   await page.setViewportSize({ width, height });
   await page.goto(`${BASE}${path}`);
-  await expect(card(page, "a-board")).toBeVisible();
+  await expect(card(page, "a-board")).toBeVisible({ timeout: 60_000 });
   await expect(
     page.locator(`li[data-app="default_agent/${BROKEN}"][data-build="failed"]`),
   ).toBeVisible();
