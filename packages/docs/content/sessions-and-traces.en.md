@@ -82,6 +82,7 @@ A Trace is an append-only JSON Lines file. Each line is one AMSP record; see [AM
 - Appends are serialized inside the writer. Records from concurrent producers (the model stream, parallel tool executions) land strictly one after another, each as a single uninterrupted line. A multi-megabyte record, such as a base64 image Data URL, can never be torn apart by a concurrent append. File rotation never splits a record.
 - Each record is appended with a single `write(2)`, not `fs.appendFile`, which splits payloads larger than 512 KiB into several underlying writes. An abnormal process exit can therefore at most truncate the last record; it can never tear one apart in the middle.
 - Before Session resumption continues an existing file, the writer probes the file tail. If a previous crash left a torn line (no trailing newline), the next record is preceded by a newline, so the torn line never swallows the records appended after it.
+- A record the disk refuses (disk full, no permission) is not dropped. The writer keeps it in memory with every record after it, and tries again in order: with the next write, and every three seconds. A record cut short continues where it stopped, so its line ends up whole. Until everything is written, the Session stays loaded, the conversation says that it isn't being saved and why, and closing the page asks first. What the server still holds when it ends is lost; its last attempt runs as it shuts down.
 
 See `packages/core/src/trace/writer.ts` for the implementation.
 

@@ -1486,7 +1486,7 @@ Real-time delivery uses Server-Sent Events, not WebSocket, on two kinds of chann
 | --- | --- | --- |
 | Per Session | `GET /api/sessions/:sessionId/stream` | The Session's message stream and run events, including `session_created` for its subagent Sessions and the goal-mode events |
 | Per Session, as AMSP | `GET /api/sessions/:sessionId/amsp` | The Session's records and `ping` only, as the Agent API serves them; see [The Session stream](/amsp#the-session-stream) |
-| Per user | `GET /api/events` | The `hello` handshake and notifications across Sessions: `session_created`, `session_archived`, `session_deleted`, `session_state`, `session_background`, `session_approvals`, `session_title`, `schedule_fired`, `schedule_queued`, `web_updated`, `themes_changed`, company mode's `org_*` events, and for admins `machines_changed` |
+| Per user | `GET /api/events` | The `hello` handshake and notifications across Sessions: `session_created`, `session_archived`, `session_deleted`, `session_state`, `session_background`, `session_approvals`, `session_unsaved`, `session_title`, `schedule_fired`, `schedule_queued`, `web_updated`, `themes_changed`, company mode's `org_*` events, and for admins `machines_changed` |
 | Per Project's machines | `GET /api/projects/:projectId/machines/events` | Every connected machine's own events, each tagged with the machine it came from, merged from the hub's one subscription per machine (**One event stream per machine within the socket hub**) |
 
 ### Wire Format
@@ -1510,6 +1510,7 @@ export type ServerEvent =
   | { type: "session_state"; sessionId: string; projectId: string; state: "idle" | "running" | "compacting"; lastActiveAt: string; hasTrace: boolean }
   | { type: "session_background"; sessionId: string; processes: number; subagents: number }
   | { type: "session_approvals"; sessionId: string; count: number }
+  | { type: "session_unsaved"; sessionId: string; unsaved: SessionUnsaved | null }
   | { type: "resync_required" }
   | { type: "credentials_updated" }
   | { type: "hello" }
@@ -1540,6 +1541,7 @@ export type ServerEvent =
 | `session_state` | A Session's run state changes; the user-channel counterpart of `task_state` |
 | `session_background` | A Session's background-task counts change |
 | `session_approvals` | A Session's count of tool calls waiting for approval changes |
+| `session_unsaved` | The disk begins to refuse a Session's Trace, or has all of it again |
 | `resync_required` | The `Last-Event-ID` was evicted from the buffer; the client must refetch history |
 | `credentials_updated` | The Project's model credentials changed |
 | `hello` | Handshake on the user channel |
@@ -1566,6 +1568,7 @@ export type ServerEvent =
 - `session_state` names the Session by `sessionId` and its Project by `projectId`, so every row of a Session list stays live, not only the conversation a client has open, and a list can tell a Session of its own Project that it holds no row for, which it can then fetch by id; the Web App's sidebar shows that row only if the Session is active. It carries the row fields needed to redraw the row without refetching: `lastActiveAt` as just stamped, and `hasTrace`, which is true whenever the state is `running` or `compacting`, because a running Session has by definition started a Task. It is sent to the user channels of the Project's owner and members.
 - `session_background` fires when a command moves to the background past its yield window or starts with `run_in_background`, when a process exits or is stopped, and when a background subagent starts, settles or is released. It carries `SessionInfo.backgroundTasks` as it now stands (`processes` = background command sessions still running, `subagents` = subagent Sessions moved to the background and mid-round), zeros included, so a list can clear its mark without refetching. The list rows and the single-Session GET omit the field when both counts are zero. Its audience is the same as for `session_state`.
 - `session_approvals` fires when a tool call is escalated to a person (every call under `always-ask`, read-write or unknown-permission calls under `read-only`), when one is answered, and when an interrupt denies the waiting ones (one event for all of them). `count` is the Session's `pendingApprovalCount` as it now stands, zeros included. The calls themselves arrive on the Session's own stream as `approval_request` and are replayed on subscribe. Its audience is the same as for `session_state`.
+- `session_unsaved` fires when the disk refuses a Session's Trace, when the reason changes, and when all of it is written again (`unsaved` is `null`). `unsaved` is `SessionInfo.unsaved` as it now stands: `reason` is `disk_full`, `no_permission` or `other`, and `since` is the time of the first refused write. List rows and the single-Session GET carry the field only while records wait. Once they are written, the Session's own stream also gets `resync_required`, since a history read in the meantime lacks them. Its audience is the same as for `session_state`.
 - `credentials_updated` follows `PUT /models` or a completed key-minting flow. Cached runtimes were invalidated, so the client clears any composer state disabled by an auth failure.
 - `heartbeat` is written by the endpoint's own SSE writer every 20 seconds — on `/api/events` and on a machine's aggregate stream (**One event stream per machine within the socket hub**). It is what a reader times its own silence by: the socket's ping and the SSE comment line are invisible to a stream consumer, so a stream that stops while the socket stays healthy would otherwise look alive forever.
 - `web_updated` carries the new web revision as `rev` and is sent to every user channel.
