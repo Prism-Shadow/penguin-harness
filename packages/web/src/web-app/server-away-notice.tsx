@@ -1,11 +1,12 @@
 /**
  * Says, while it lasts, that PenguinHarness itself cannot be reached (the server stopped,
- * restarted, or the network to it went): what happened, that the page keeps trying by itself, and,
- * once it has lasted, what to do. It is the one place that says so (lib/server-reach.ts), and goes
+ * restarted, or the network to it went), with a button that tries now. Behind its "?" is what may
+ * have happened and that the page keeps trying by itself, and, once it has lasted, what to do; a
+ * screen reader hears that with it. It is the one place that says so (lib/server-reach.ts), and goes
  * by itself; it has no close button. It stands in the strip under the header (page-strip.tsx).
  */
 import { useEffect, useState } from "react";
-import { AlertAction, AlertDescription, Button } from "@prismshadow/penguin-kit";
+import { Button, InfoPopover } from "@prismshadow/penguin-kit";
 import { UnplugIcon } from "lucide-react";
 import { retryServer, useServerReach } from "../lib/server-reach";
 import { S } from "../lib/strings";
@@ -27,35 +28,31 @@ export function ServerAwayNotice() {
   }, [trying]);
 
   const words = S.serverAway;
+  const title = flow.kind === "restarting" ? words.restarting : words.title;
+  const more =
+    reach !== "longAway" ? words.trying : windowBridge() !== null ? words.longDesktop : words.long;
   return (
     <PageStrip show={reach !== "here"} variant="warning" data-server-away="">
       <UnplugIcon />
-      <AlertDescription className="flex flex-wrap items-center gap-x-2">
-        <span className="font-medium">
-          {flow.kind === "restarting" ? words.restarting : words.title}
-        </span>
-        <span>
-          {reach !== "longAway"
-            ? words.trying
-            : windowBridge() !== null
-              ? words.longDesktop
-              : words.long}
-        </span>
-      </AlertDescription>
-      <AlertAction>
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          disabled={trying}
-          onClick={() => {
-            setTrying(true);
-            retryServer();
-          }}
-        >
-          {trying ? words.tryingNow : words.tryNow}
-        </Button>
-      </AlertAction>
+      <span className="truncate font-medium">{title}</span>
+      <span className="sr-only">{more}</span>
+      <InfoPopover subject={title} side="bottom" align="start">
+        {more}
+      </InfoPopover>
+      <Button
+        type="button"
+        variant="link"
+        size="xs"
+        className="ms-auto"
+        disabled={trying}
+        focusableWhenDisabled
+        onClick={() => {
+          setTrying(true);
+          retryServer();
+        }}
+      >
+        {trying ? words.tryingNow : words.tryNow}
+      </Button>
     </PageStrip>
   );
 }

@@ -7645,7 +7645,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     title: "Can’t reach PenguinHarness",
     /** While the page itself asked for the restart (an update being installed). */
     restarting: "PenguinHarness is restarting",
-    /** One line beside the title: the notice lies over the page, so its height is what it covers. */
+    /** Behind the title's "?": the notice lies over the page, so it is one line high. */
     trying: "It was closed, or the connection was lost. This page keeps trying.",
     /** Once it has lasted: what the person can do. */
     long: "If it doesn’t come back, start it again on the computer it runs on.",
@@ -7654,7 +7654,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     tryingNow: "Trying…",
   },
   errors: {
-    networkError: "Network error, please check your connection",
+    networkError: "Couldn’t reach PenguinHarness. Please try again",
+    noAnswer: "No answer came. Please try again in a moment",
     notTheServer: {
       page: (status: number) =>
         `A web page came back (HTTP ${status}) instead of the server's answer — the dev server or reverse proxy in front of it did not forward this request.`,

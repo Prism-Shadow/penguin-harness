@@ -2,22 +2,44 @@
  * The strip under the header: the one place for a notice about the whole app that comes and goes on
  * its own (PenguinHarness out of reach, server-away-notice.tsx), while somebody reads or is about to
  * press something. So it moves nothing: it lies over the page, right under the header of the
- * conversation in front, or of the page, and is as wide as that. The header and the message box
- * stay clear of it. At the start of a conversation one line of it fits the air above the first
- * message, so its words are kept to one line.
+ * conversation in front, or of the page, and is as wide as that.
+ *
+ * It hides nothing either. It is one line at every width, no taller than the air a page leaves
+ * under its title and a conversation above its first message; what does not fit the line goes
+ * behind its "?". A page without that air (an app's own page, a full-height list) gives it a row
+ * of its own at the top instead.
  *
  * One strip at a time: whatever else uses it stays away while the server does (useServerReach).
  */
-import { useLayoutEffect, useRef, type ComponentProps, type RefObject } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  type ComponentProps,
+  type FocusEvent,
+  type RefObject,
+} from "react";
 import { AlertBanner } from "@prismshadow/penguin-kit";
 import { usePresence } from "../lib/swap-fade";
 
-/** The conversation's column under its header (chat/drop-zone.tsx), and a page's own header. */
+/** The conversation's column under its header (chat/drop-zone.tsx), and a page's own head. */
 const CONVERSATION = "[data-chat-region]";
-const PAGE_HEADER = '[data-slot="page-header"]';
+const PAGE_HEAD = '[data-slot="page-header"], [data-slot="settings-hero"]';
+/** How far the strip may reach into what follows the air: its rule on the next box's edge. */
+const TOUCH = 2;
 
 const onScreen = (el: HTMLElement) =>
   el.checkVisibility?.({ visibilityProperty: true }) ?? el.isConnected;
+
+/** The air under a page's head: down to the next box drawn after it. */
+function airUnder(head: HTMLElement, area: Element): number {
+  const { bottom } = head.getBoundingClientRect();
+  for (let at: Element | null = head; at !== null && at !== area; at = at.parentElement)
+    for (let next = at.nextElementSibling; next !== null; next = next.nextElementSibling) {
+      const box = next.getBoundingClientRect();
+      if (box.height > 0 && box.top >= bottom) return box.top - bottom;
+    }
+  return Infinity;
+}
 
 /** Puts the strip under the header in front, as wide as what that header heads. */
 function hang(strip: HTMLElement, anchor: HTMLElement, area: Element): void {
@@ -25,8 +47,11 @@ function hang(strip: HTMLElement, anchor: HTMLElement, area: Element): void {
     [...area.querySelectorAll<HTMLElement>(selector)].find(onScreen);
   const from = anchor.getBoundingClientRect();
   const conversation = find(CONVERSATION);
-  const header = conversation === undefined ? find(PAGE_HEADER) : undefined;
+  const head = conversation === undefined ? find(PAGE_HEAD) : undefined;
+  const height = strip.offsetHeight;
+  const header = head && airUnder(head, area) >= height - TOUCH ? head : undefined;
   const column = (conversation ?? header?.closest("[data-pane]") ?? anchor).getBoundingClientRect();
+  anchor.style.height = (conversation ?? header) ? "" : `${height}px`;
   strip.style.left = `${column.left - from.left}px`;
   strip.style.width = `${column.width}px`;
   strip.style.top =
@@ -35,7 +60,7 @@ function hang(strip: HTMLElement, anchor: HTMLElement, area: Element): void {
       : header !== undefined
         ? // A header scrolled off takes the strip up with it, as far as the page's top edge.
           `${Math.max(0, header.getBoundingClientRect().bottom - from.top)}px`
-        : "var(--pane-header-height)";
+        : "0px";
 }
 
 /** Keeps the strip in its place while it is there: another page, a scroll, a resized panel. */
@@ -54,8 +79,7 @@ function useHung(
     const watchSizes = () => {
       sizes?.disconnect();
       sizes?.observe(area);
-      for (const box of area.querySelectorAll(`${CONVERSATION}, ${PAGE_HEADER}`))
-        sizes?.observe(box);
+      for (const box of area.querySelectorAll(`${CONVERSATION}, ${PAGE_HEAD}`)) sizes?.observe(box);
     };
     watchSizes();
     const pages = new MutationObserver(() => {
@@ -68,26 +92,49 @@ function useHung(
       sizes?.disconnect();
       pages.disconnect();
       area.removeEventListener("scroll", place, { capture: true });
+      at.style.height = "";
     };
   }, [strip, anchor, shown]);
 }
 
-/** Takes AlertBanner's props and parts. What it said when `show` ended stays while it leaves. */
+/** Gives the focus back to where it came from when the strip goes with the focus in it. */
+function useFocusBack(strip: RefObject<HTMLElement | null>, show: boolean) {
+  const from = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (!show && strip.current?.contains(document.activeElement) && from.current?.isConnected)
+      (from.current as HTMLElement).focus({ preventScroll: true });
+  }, [strip, show]);
+  return (event: FocusEvent) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) from.current = event.relatedTarget;
+  };
+}
+
+/**
+ * Takes AlertBanner's variants. Its children stand on one line: an icon, the words, which are cut
+ * before they wrap, and at the end a text button. What it said when `show` ended stays while it leaves.
+ */
 export function PageStrip({
   show,
   children,
   ...props
-}: { show: boolean } & Omit<ComponentProps<typeof AlertBanner>, "ref" | "className">) {
+}: { show: boolean } & Omit<ComponentProps<typeof AlertBanner>, "ref" | "className" | "onFocus">) {
   const ref = useRef<HTMLDivElement>(null);
   const anchor = useRef<HTMLDivElement>(null);
   const mounted = usePresence(ref, show);
   useHung(ref, anchor, mounted);
+  const onFocus = useFocusBack(ref, show);
   const last = useRef(children);
   if (show) last.current = children;
   return (
     <div ref={anchor} className="relative z-window-overlay h-0 shrink-0">
       {mounted && (
-        <AlertBanner {...props} ref={ref} className="absolute py-1" inert={!show}>
+        <AlertBanner
+          {...props}
+          ref={ref}
+          className="absolute flex h-6 items-center gap-2 py-0 whitespace-nowrap"
+          inert={!show}
+          onFocus={onFocus}
+        >
           {last.current}
         </AlertBanner>
       )}

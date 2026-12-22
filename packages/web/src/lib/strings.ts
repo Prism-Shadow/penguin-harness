@@ -7979,7 +7979,7 @@ export const zh = {
     title: "连不上 PenguinHarness",
     /** While the page itself asked for the restart (an update being installed). */
     restarting: "PenguinHarness 正在重启",
-    /** One line beside the title: the notice lies over the page, so its height is what it covers. */
+    /** Behind the title's "?": the notice lies over the page, so it is one line high. */
     trying: "它已关闭，或者连接断了。页面会自动重试。",
     /** Once it has lasted: what the person can do. */
     long: "如果一直连不上，请在运行它的电脑上重新启动它。",
@@ -7988,7 +7988,9 @@ export const zh = {
     tryingNow: "正在重试…",
   },
   errors: {
-    networkError: "网络错误，请检查连接",
+    networkError: "没有连上 PenguinHarness，请再试一次",
+    /** The connection stands and the request went unanswered until it was given up on. */
+    noAnswer: "没有等到回应，请稍后再试",
     /**
      * An answer that is not the server's: no JSON came back. Something between the page and the
      * server answered in its place, and the generic failure would blame the server.

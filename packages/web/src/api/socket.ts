@@ -242,7 +242,7 @@ export class ApiSocket {
   #lastFrameAt = 0;
   /** Frames received on the current socket, heartbeats included (a call's timeout compares it). */
   #framesSeen = 0;
-  /** When the server went out of reach (epoch ms); null while it answers. See awaySince(). */
+  /** When the server went out of reach (performance.now()); null while it answers. See awaySince(). */
   #awaySince: number | null = null;
   readonly #awayListeners = new Set<() => void>();
 
@@ -316,7 +316,7 @@ export class ApiSocket {
   }
 
   /**
-   * Since when the server has been out of reach (epoch ms): the socket dropped, the server could
+   * Since when the server has been out of reach (performance.now()): the socket dropped, the server could
    * not be asked for one, or an open socket went silent with a call unanswered or for two beats (a
    * server that hangs drops nothing); the next frame ends that one. Null while it answers. A
    * socket this client closed itself (an identity change, a link it replaces) says nothing about
@@ -338,7 +338,7 @@ export class ApiSocket {
 
   #setAway(away: boolean): void {
     if (away === (this.#awaySince !== null)) return;
-    this.#awaySince = away ? Date.now() : null;
+    this.#awaySince = away ? performance.now() : null;
     for (const listener of [...this.#awayListeners]) listener();
   }
 

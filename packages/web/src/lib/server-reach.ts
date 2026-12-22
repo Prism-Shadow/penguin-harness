@@ -3,8 +3,8 @@
  * notice (web-app/server-away-notice.tsx) says for as long as it cannot, and what everything else
  * on the page keeps to itself meanwhile.
  *
- * The API socket is the one connection the page always holds, so its drop is the fact
- * (`apiSocket.awaySince`). A drop shorter than AWAY_GRACE_MS is a blip (a hot update, a laptop
+ * The API socket is the one connection the page always holds, so its drop, or its silence while
+ * an answer is due, is the fact (`apiSocket.awaySince`). A drop shorter than AWAY_GRACE_MS is a blip (a hot update, a laptop
  * changing networks) and says nothing. One place says it: a request that failed only because the
  * server is away raises no toast of its own (`unlessServerAway`).
  */
@@ -29,7 +29,7 @@ function settle(): void {
   if (timer !== null) clearTimeout(timer);
   timer = null;
   const since = apiSocket.awaySince();
-  const gone = since === null ? 0 : Date.now() - since;
+  const gone = since === null ? 0 : performance.now() - since;
   const next: ServerReach =
     since === null || gone < AWAY_GRACE_MS ? "here" : gone < AWAY_LONG_MS ? "away" : "longAway";
   if (since !== null && next !== "longAway")

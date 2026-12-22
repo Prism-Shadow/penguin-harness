@@ -41,6 +41,7 @@ import { apiSocket } from "./socket-stand-in";
 
 let up = true;
 const banner = () => document.querySelector<HTMLElement>("[data-server-away]");
+const tryNow = () => [...banner()!.querySelectorAll("button")].at(-1)!;
 const toasts = () => toastStore.getState().items.map((item) => item.text);
 const last = () => FakeSocket.instances[FakeSocket.instances.length - 1]!;
 
@@ -120,7 +121,7 @@ it("asks at once when the person presses the button", async () => {
   await goAway();
   await pass(20_000);
   up = true;
-  await act(async () => banner()!.querySelector("button")!.click());
+  await act(async () => tryNow().click());
   await pass(0);
   expect(apiSocket.isOpen()).toBe(true);
   expect(banner()).toBeNull();
@@ -165,7 +166,7 @@ it("notices a server that hangs, and that it goes on", async () => {
 it("replaces the silent connection when the person presses the button", async () => {
   await writeInVain();
   await pass(ANSWER_TIMEOUT_MS + AWAY_GRACE_MS);
-  await act(async () => banner()!.querySelector("button")!.click());
+  await act(async () => tryNow().click());
   await pass(1_000);
   await pass(0);
   expect(FakeSocket.instances).toHaveLength(2);
@@ -178,7 +179,7 @@ it("does not call the server away for one request it leaves unanswered", async (
   await beat();
   await pass(ANSWER_TIMEOUT_MS);
   expect(banner()).toBeNull();
-  expect(toasts()).toEqual([S.errors.networkError]);
+  expect(toasts()).toEqual([S.errors.noAnswer]);
 });
 
 it("reports a request that a blip cost, and whatever the server refused", async () => {

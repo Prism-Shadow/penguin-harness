@@ -454,7 +454,7 @@ describe("how long the server has been out of reach", () => {
     await openViaReady();
     const told: (number | null)[] = [];
     socket.onAway(() => told.push(socket.awaySince()));
-    const dropped = Date.now();
+    const dropped = performance.now();
     last().drop();
     expect(socket.awaySince()).toBe(dropped);
     for (let attempt = 1; attempt <= 3; attempt++) {
