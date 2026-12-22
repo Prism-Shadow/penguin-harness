@@ -10,7 +10,7 @@ A chat that starts running keeps its place in the sidebar. It used to jump to th
 
 ## Details
 
-- While the pointer is over the sidebar, or the keyboard is in it, no chat changes place, comes in or goes away. Half a second after you leave, the list catches up and the rows glide to their new places.
+- While the pointer is over the sidebar, or the keyboard is in it, no chat changes place, comes in or goes away, not even when a machine connects. Half a second after you leave, the list catches up and the rows glide to their new places.
 - A chat that is archived or deleted elsewhere meanwhile stays in its place, dimmed, until you leave.
 - What you do yourself shows at once: a chat you start, archive or delete, more chats you ask for, a search.
 - The list also holds still while you drag a chat or scroll with a finger.

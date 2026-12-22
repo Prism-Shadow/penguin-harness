@@ -10,6 +10,7 @@ import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
+import { useMainSidebarFetchScope } from "../session-list/main-sidebar-fetch-scope";
 import { useMainSidebarSettledRows } from "../session-list/main-sidebar-settled-rows";
 
 type Scope = Parameters<typeof useMainSidebarSettledRows>[0];
@@ -38,12 +39,20 @@ const answer = (...sessions: SessionInfo[]) => ({
   isLoadedFor: () => true,
 });
 
+const NONE: ReadonlySet<string> = new Set();
 let list: List;
 let show: (more: object) => Promise<void>;
 let scope: object;
 function Probe({ given }: { given: object }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   list = useMainSidebarSettledRows({ ...given, rootRef } as unknown as Scope);
+  // It says whether the rows to come are ones the reader asked for.
+  useMainSidebarFetchScope({
+    groupMode: "time",
+    pendingLoads: NONE,
+    searchAsking: false,
+    ...list,
+  } as unknown as Parameters<typeof useMainSidebarFetchScope>[0]);
   return h("div", { ref: rootRef, id: "list" });
 }
 const ids = () => list.sessions.map((s) => s.sessionId);
@@ -60,6 +69,8 @@ beforeEach(async () => {
     activeSessionId: null,
     searchQuery: "",
     isDeleted: () => false,
+    machineIds: [],
+    askingMachineIds: [],
     ...FIRST,
   };
   const view = await mount(h(Probe, { given: scope }));
@@ -96,12 +107,26 @@ describe("useMainSidebarSettledRows", () => {
     expect(list.activityWatermarkFor).toBe(LATER.activityWatermarkFor);
   });
 
+  it("lets a machine that connects wait as well, its first answer too", async () => {
+    await show({ machineIds: ["m1"], askingMachineIds: ["m1"] });
+    await point("pointerenter");
+    await show({
+      ...answer(chat("far!", { machineId: "m1" }), ...FIRST.sessions),
+      askingMachineIds: [],
+    });
+    expect(ids()).toEqual(["aaa", "bb", "c"]);
+
+    await point("pointerleave");
+    await act(async () => void vi.advanceTimersByTime(600));
+    expect(ids()).toEqual(["far!", "aaa", "bb", "c"]);
+  });
+
   it("has what the reader asked for, what they made and what they took off at once", async () => {
     await point("pointerenter");
-    list.askedRef.current = true;
+    await show({ pendingLoads: new Set(["folder"]) });
     await show(answer(chat("aaa"), chat("bb"), chat("c"), chat("older")));
     expect(ids()).toEqual(["aaa", "bb", "c", "older"]);
-    list.askedRef.current = false;
+    await show({ pendingLoads: NONE });
 
     await show(LATER);
     expect(ids()).toEqual(["aaa", "bb", "c", "older"]);

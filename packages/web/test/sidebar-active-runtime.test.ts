@@ -54,7 +54,6 @@ vi.mock("../src/state/sessions", () => ({
     endSearch: vi.fn(),
     isDeleted: () => false,
     machineIds: fixture.empty,
-    askingMachineIds: fixture.empty,
     loading: false,
     remove: vi.fn(),
     replace: vi.fn(),
