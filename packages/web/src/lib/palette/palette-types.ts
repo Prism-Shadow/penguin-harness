@@ -74,6 +74,8 @@ export interface PaletteItem {
   shortcut?: string | null;
   run: () => void;
   secondary?: PaletteSecondary;
+  /** Its actions act on the panel itself, which stays open (a recent search, run again). */
+  staysOpen?: boolean;
 }
 
 export interface PaletteSourceResult {

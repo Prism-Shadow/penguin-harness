@@ -1409,6 +1409,8 @@ export const zh = {
       commands: "命令",
       navigation: "前往",
       settings: "设置",
+      /** The last group: rows found by their detail, when names come before them. */
+      others: "其他匹配",
     },
     /** The meta row's title: recents while the field is empty, results once something is typed. */
     recent: "最近",

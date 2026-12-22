@@ -1279,6 +1279,7 @@ export const en: Strings = {
       commands: "Commands",
       navigation: "Go to",
       settings: "Settings",
+      others: "Other matches",
     },
     recent: "Recent",
     results: "Results",
