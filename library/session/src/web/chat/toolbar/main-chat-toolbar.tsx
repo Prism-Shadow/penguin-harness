@@ -105,12 +105,10 @@ export function renderMainChatToolbar(scope: MainChatView) {
             <RunStatus activity={headerActivity} waiting={stream.pendingApprovals.size > 0} />
           </ChatHeaderContent>
           <ChatHeaderActions>
-            {/* Panel switcher: the two dock toggles, bound to the dock store; this page only
-                feeds the pending-approval dot. */}
-            <DockToggles agentsPending={anySubagentPending} />
             {/* Conversation index fallback: exactly when the gutter tick rail can't show
                 (phones without a hover pointer; a desktop window whose gutter a docked panel
-                ate) the index moves up here as a menu, so navigation stays reachable. */}
+                ate) the index moves up here as a menu, so navigation stays reachable. It comes
+                and goes with the room, so it stands before the others and moves none of them. */}
             {!railFit.shown && (
               <OutlineMenuButton
                 entries={outline}
@@ -119,6 +117,9 @@ export function renderMainChatToolbar(scope: MainChatView) {
                 running={stream.taskState !== "idle"}
               />
             )}
+            {/* Panel switcher: the two dock toggles, bound to the dock store; this page only
+                feeds the pending-approval dot. */}
+            <DockToggles agentsPending={anySubagentPending} />
             {/* Details entry, at the far end: the stats are the trigger (main-session-details). */}
             {renderMainSessionDetails(scope)}
           </ChatHeaderActions>

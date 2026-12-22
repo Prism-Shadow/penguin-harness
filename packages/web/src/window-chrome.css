@@ -53,6 +53,9 @@
   /* The row's buttons: the sidebar's own on the icon column, and where the last one ends. */
   --shell-nav-start: calc(var(--sidebar-width-icon) / 2 - var(--spacing) * 3.5);
   --shell-nav-end: calc(var(--shell-nav-start) + var(--spacing) * 7);
+  /* Where the page's header starts while the sidebar is open. */
+  --shell-bar-start: max(var(--sidebar-width), var(--shell-nav-end));
+  --card-radius: var(--radius-xl);
 }
 :root[data-window-controls] .ui-shell {
   --shell-nav-end: calc(var(--shell-nav-start) + var(--spacing) * 23);
@@ -66,6 +69,7 @@
 /* Over a wallpaper the image is the window: the page runs to its edges. */
 .ui-shell[data-variant="flat"] {
   --card-gap: 0px;
+  --card-radius: 0px;
 }
 
 .shell-card,
@@ -81,6 +85,9 @@
       [data-slot="sidebar-container"],
       [data-slot="page-bar-row"],
       [data-top-row],
+      [data-top-row] > :first-child,
+      [data-slot="page-bar-row"] > [data-slot="page-header"] > *,
+      [data-slot="dock-header"],
       [data-slot="page-bar-content"],
       [data-slot="page-frame-content"],
       [data-slot="message-scroller-content"],
@@ -100,6 +107,9 @@
       [data-slot="sidebar-container"],
       [data-slot="page-bar-row"],
       [data-top-row],
+      [data-top-row] > :first-child,
+      [data-slot="page-bar-row"] > [data-slot="page-header"] > *,
+      [data-slot="dock-header"],
       [data-slot="page-bar-content"],
       [data-slot="page-frame-content"],
       [data-slot="message-scroller-content"],
@@ -161,12 +171,9 @@
   .ui-shell > .pk-app-shell-body > [data-slot="sidebar-inset"] {
     margin-block: var(--shell-gap) var(--card-gap);
     margin-inline: 0 var(--card-gap);
-    border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+    border-radius: 0 0 var(--card-radius) var(--card-radius);
     background-color: transparent;
     box-shadow: none;
-  }
-  .ui-shell[data-variant="flat"] > .pk-app-shell-body > [data-slot="sidebar-inset"] {
-    border-radius: 0;
   }
   .ui-shell[data-sidebar="none"] > .pk-app-shell-body > [data-slot="sidebar-inset"] {
     margin-inline-start: var(--card-gap);
@@ -174,13 +181,56 @@
   .ui-shell :is([data-wallpaper-surface="canvas"], [data-top-row]) {
     background-color: transparent;
   }
-  /* A dock keeps the card's fill, but not under its header, which is on the row; the rule before
-     it fades there with the card. */
-  .ui-shell:not([data-wallpaper]) .pk-dock[data-side="bottom"] {
-    background-color: var(--background);
+  /* A dock stands on the card, so it has no fill of its own. The rules of a dock at the page's end
+     fade in the top row as the card's top comes down. */
+  .ui-shell:not([data-wallpaper]) .pk-dock {
+    background-color: transparent;
   }
-  .ui-shell:not([data-wallpaper]) .pk-dock[data-side="right"] {
-    background: linear-gradient(var(--background) 0 0) 0 var(--pane-header-height) no-repeat;
+  .ui-shell .pk-dock[data-side="right"] {
+    border-inline-start: 0;
+  }
+  .ui-shell .pk-dock[data-side="right"] [data-slot="dock-header"] {
+    border-color: color-mix(in oklab, var(--border) calc(var(--fold) * 100%), transparent);
+  }
+  .ui-shell .pk-dock[data-side="right"][data-state="open"]::before,
+  .ui-shell .pk-dock[data-side="right"][data-state="open"] [data-slot="dock-header"]::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    pointer-events: none;
+    inset-block: var(--pane-header-height) 0;
+    inset-inline-start: 0;
+    width: 1px;
+    background-color: var(--border);
+  }
+  .ui-shell .pk-dock[data-side="right"][data-state="open"] [data-slot="dock-header"]::before {
+    --fold: inherit;
+    inset-block: 0 -1px;
+    opacity: var(--fold);
+  }
+  /* A bottom dock's start moves with the card's edge, on top of its own opening and closing. */
+  .ui-shell .pk-dock[data-fold-column]:not([data-resizing], .transition-none) {
+    transition:
+      --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
+      height var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+  }
+
+  /* What a page draws to its edges is cut to the card's corners. A page that draws its own top row
+     has only docks there. */
+  .ui-shell:not([data-folding]) [data-slot="page-bar-content"]:not(:has(> [data-page-top], > * > [data-page-top])),
+  .ui-shell [data-slot="page-bar-content"][data-fold-moving],
+  .ui-shell .pk-dock[data-side="bottom"] {
+    overflow: clip;
+    border-end-start-radius: var(--card-radius);
+  }
+  .ui-shell[data-sidebar="collapsed"]
+    [data-slot="page-bar-content"]:not(:has(> [data-page-top], > * > [data-page-top])) {
+    border-start-start-radius: var(--card-radius);
+    border-start-end-radius: var(--card-radius);
+  }
+  .ui-shell[data-sidebar="collapsed"] .pk-dock[data-side="right"] [data-slot="dock-header"] ~ * {
+    border-start-end-radius: var(--card-radius);
+    overflow: clip;
   }
 
   /* The page takes its final width at once. While the fold runs its columns are carried there from
@@ -212,22 +262,43 @@
     margin-inline-start: calc(var(--reach) * -1);
     padding-inline-start: calc(var(--reach) + var(--fold-inset));
   }
+  /* Folding, a column or a bottom dock starts out past the conversation's end: it is cut there, not
+     drawn through the dock beside it. */
+  .ui-shell[data-folding] [data-session-column] {
+    clip-path: inset(-100vh 0 -100vh -100vw);
+  }
+  .ui-shell[data-folding] [data-session-column]:dir(rtl) {
+    clip-path: inset(-100vh -100vw -100vh 0);
+  }
   /* The dock's floating button rests at the page's end, which does not move: no glide after the
      page's new width. */
   .ui-shell[data-folding] [data-slot="floating-ball-wrapper"] {
     transition: none;
   }
 
-  /* The page's header: it starts at the card's edge and stops at the row's buttons. Its end never
-     moves. */
+  /* The page's header is laid out once, at the open sidebar's width, in both states: so its
+     actions never move, nor find another arrangement when the page gets wider. Only its title
+     follows the card's edge, and stops at the row's buttons. */
   .ui-shell :is([data-slot="page-bar-row"], [data-top-row]) {
     position: relative;
     width: auto;
-    margin-inline-start: calc(max(var(--fold-x), var(--shell-nav-end)) - var(--sidebar-width));
     border-color: transparent;
   }
+  .ui-shell[data-sidebar="expanded"] :is([data-slot="page-bar-row"], [data-top-row]) {
+    margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width));
+  }
   .ui-shell[data-sidebar="collapsed"] :is([data-slot="page-bar-row"], [data-top-row]) {
-    margin-inline-start: calc(max(var(--fold-x), var(--shell-nav-end)) - var(--sidebar-width-icon));
+    margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width-icon));
+  }
+  .ui-shell:not([data-sidebar="none"]) [data-top-row] > :first-child {
+    margin-inline-start: calc(max(var(--fold-x), var(--shell-nav-end)) - var(--shell-bar-start));
+  }
+  .ui-shell:not([data-sidebar="none"])
+    [data-slot="page-bar-row"]
+    > [data-slot="page-header"]
+    > :not([data-slot="page-header-actions"]) {
+    position: relative;
+    inset-inline-start: calc(max(var(--fold-x), var(--shell-nav-end)) - var(--shell-bar-start));
   }
   /* The rule under it runs from the card's edge, and fades as the card's top comes down to it. */
   .ui-shell
@@ -238,7 +309,7 @@
     position: absolute;
     pointer-events: none;
     inset-block-end: -1px;
-    inset-inline: min(0px, var(--fold-x) - var(--shell-nav-end)) 0;
+    inset-inline: calc(var(--fold-x) - var(--shell-bar-start)) 0;
     height: 1px;
     background-color: var(--border);
     opacity: var(--fold);

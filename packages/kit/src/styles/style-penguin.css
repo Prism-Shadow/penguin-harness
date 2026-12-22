@@ -5031,12 +5031,8 @@
   /* PageBar: the page's header on one line in a fixed bar over the page, as a ChatHeader is: the
      pane-header height, the title at the chat title's size, nothing wrapping. The rule under it is
      there only with a header in it. */
-  .pk-page-bar {
-    @apply @container/page-frame;
-  }
-
   .pk-page-bar-row {
-    @apply flex h-(--pane-header-height) shrink-0 items-center border-b px-4 empty:border-transparent;
+    @apply @container/page-frame flex h-(--pane-header-height) shrink-0 items-center border-b px-4 empty:border-transparent;
 
     > .pk-page-header {
       @apply flex-1 flex-nowrap;
