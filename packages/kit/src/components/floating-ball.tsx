@@ -75,7 +75,7 @@ function FloatingBall({
   const ballRef = React.useRef<HTMLDivElement>(null)
   const handleRef = React.useRef<HTMLButtonElement>(null)
   const [drag, setDrag] = React.useState<{ x: number; y: number } | null>(null)
-  const [areaSize, setAreaSize] = React.useState({ width: 0, height: 0 })
+  const [width, setWidth] = React.useState(0)
 
   const commit = React.useCallback(
     (next: FloatingBallValue) => {
@@ -85,36 +85,32 @@ function FloatingBall({
     [onValueChange]
   )
 
-  // The rest position depends on the area's size: follow it post-layout via ResizeObserver.
+  // Only whether there is room for the ball is measured. Where it rests is in the area's own units,
+  // so that it stands there in the frame that gives the area another size.
   React.useLayoutEffect(() => {
     const area = areaRef.current
     if (!area || typeof ResizeObserver === "undefined") return
-    const update = (w: number, h: number) => {
-      setAreaSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }))
-    }
     const hasNativeRO = String(ResizeObserver).includes("[native code]")
-    if (!hasNativeRO) update(area.clientWidth, area.clientHeight)
+    if (!hasNativeRO) setWidth(area.clientWidth)
     const observer = new ResizeObserver((entries) => {
-      const entry = entries?.[0]
-      const box = entry?.contentBoxSize?.[0]
-      const w = box ? Math.round(box.inlineSize) : entry?.contentRect ? Math.round(entry.contentRect.width) : area.clientWidth
-      const h = box ? Math.round(box.blockSize) : entry?.contentRect ? Math.round(entry.contentRect.height) : area.clientHeight
-      update(w, h)
+      const rect = entries?.[0]?.contentRect
+      setWidth(rect ? Math.round(rect.width) : area.clientWidth)
     })
     observer.observe(area)
     return () => observer.disconnect()
   }, [])
 
-  const { width, height } = areaSize
-  const top = INSET + value.y * Math.max(0, height - BALL - INSET * 2)
+  const shown = width > 0 && (hideBelow == null || width >= hideBelow)
   // Whole inside the area at every width: the usual inset where it fits, else centred between the
   // minimum insets, never past an edge.
-  const inset = Math.max(MIN_INSET, Math.min(INSET, (width - BALL) / 2))
-  const left = value.side === "left" ? inset : Math.max(inset, width - BALL - inset)
-  const shown = width > 0 && (hideBelow == null || width >= hideBelow)
+  const inset = `max(${MIN_INSET}px, min(${INSET}px, (100cqw - ${BALL}px) / 2))`
+  const left = value.side === "left" ? inset : `max(${inset}, 100cqw - ${BALL}px - ${inset})`
+  const top = `calc(${INSET}px + ${value.y} * max(0px, 100cqh - ${BALL + INSET * 2}px))`
   // Tucked, the ball waits just past its edge, so tucking and restoring slide it in and out.
-  const away = value.side === "left" ? -BALL - INSET : width + INSET
-  const position = drag ?? { x: value.tucked ? away : left, y: top }
+  const away = value.side === "left" ? `${-BALL - INSET}px` : `calc(100cqw + ${INSET}px)`
+  const position = drag
+    ? { x: `${drag.x}px`, y: `${drag.y}px` }
+    : { x: value.tucked ? away : left, y: top }
 
   const context = React.useMemo(
     () => ({ value, commit, areaRef, ballRef, handleRef, drag, setDrag }),
@@ -133,7 +129,7 @@ function FloatingBall({
       <div
         ref={areaRef}
         data-slot="floating-ball"
-        className={cn("pk-floating-ball pointer-events-none absolute inset-0 z-40 overflow-hidden", className)}
+        className={cn("pk-floating-ball pointer-events-none absolute inset-0 z-40 @container-[size] overflow-hidden", className)}
         {...props}
       >
         {shown && (
@@ -146,7 +142,7 @@ function FloatingBall({
             aria-hidden={value.tucked || undefined}
             data-side={value.side}
             className="pk-floating-ball-wrapper group/floating-ball pointer-events-auto absolute top-0 left-0"
-            style={{ transform: `translate(${position.x}px, ${position.y}px)` }}
+            style={{ transform: `translate(${position.x}, ${position.y})` }}
           >
             {children}
             <button
