@@ -60,6 +60,10 @@
       "types": "./dist/resources.d.ts",
       "import": "./dist/resources.js"
     },
+    "./repos/queued-messages": {
+      "types": "./dist/repos/queued-messages.d.ts",
+      "import": "./dist/repos/queued-messages.js"
+    },
     "./repos/schedules": {
       "types": "./dist/repos/schedules.d.ts",
       "import": "./dist/repos/schedules.js"

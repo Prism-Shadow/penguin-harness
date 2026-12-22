@@ -45,6 +45,8 @@ export type {
   PendingApproval,
   PendingSteeringEntry,
   QueuedFollowUp,
+  QueuedMessage,
+  QueuedMessages,
   RecallStore,
   RecallableFile,
   RunOpts,

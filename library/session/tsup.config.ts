@@ -6,6 +6,7 @@ export default defineConfig({
     "src/index.ts",
     "src/cli/index.ts",
     "src/repos/index.ts",
+    "src/repos/queued-messages.ts",
     "src/repos/schedules.ts",
     "src/repos/sessions.ts",
     "src/session-title.ts",

@@ -1262,8 +1262,11 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // API's approvals resource for a signed-in reader (amsp/approvals.ts).
   app.get("/:sessionId/approvals", (c) => pendingApprovals(c, deps, resolveSession(c).sessionId));
 
-  app.get("/:sessionId/stream", (c) => {
+  app.get("/:sessionId/stream", async (c) => {
     const row = resolveSession(c);
+    // The snapshot hands messages an earlier process left queued back to the composer; the ones
+    // its last run was given are the Trace's to decide first.
+    await deps.manager.settleQueued(row.sessionId);
     const channel = deps.channels.get(row.sessionId);
     // The first event of every new subscription (including reconnects and resync
     // rebuilds) is always a snapshot of the current running state — the frontend treats
