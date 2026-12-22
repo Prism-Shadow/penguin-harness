@@ -1,0 +1,309 @@
+/**
+ * The conversation list under the pointer and at every size.
+ *
+ * Seeded: a folder of 70 conversations whose oldest is titled "Harbour lights", so no first page
+ * holds it, and two folders of three, one of them with a conversation the command line opened (it
+ * wears its source as its mark).
+ *
+ * - The pointer passing over a row, a folder and the list's heading moves nothing.
+ * - A row's "more" button leaves with the pointer, though its menu left the focus on it; the
+ *   keyboard still brings it.
+ * - The heading's icons stand over the rows' marks and more buttons, at the ordinary text size and the
+ *   largest, and every icon grows with the text; what opens a folder starts where titles start.
+ * - A folder's path is read beside the sidebar, over no row, and breaks at its separators.
+ * - One click shows a long folder whole, each row in its place from the first frame.
+ * - The search finds a conversation the list never loaded, and says so when there is none.
+ * - A conversation that finishes while the reader is elsewhere goes from the turning ring to a
+ *   check with a name and a heavier title, both gone once it is opened; its row never moves.
+ * - The phone's drawer opens without a hint over the rows.
+ */
+import { test, expect, request } from "@playwright/test";
+import { mkdir, mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { login, provisionAndLogin } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
+
+const BASE = process.env.BASE_URL;
+const MOCK = process.env.MOCK_URL;
+// One user per worker process: a failed test restarts the worker, which seeds again.
+const U = `sidebarlist${process.pid}`;
+const P = "password123";
+const MANY = 70;
+/** How many of a folder's conversations show before it is opened whole. */
+const FIRST_PAGE = 10;
+const OLDEST = "Harbour lights";
+const FINISHES = "The one that finishes";
+/** The conversation the run belongs to, set as the data is made. */
+let run = null;
+const LONG = "a-folder-with-a-rather-long-name-that-the-column-cannot-show-whole";
+
+test.beforeAll(async () => {
+  test.setTimeout(240_000);
+  const ctx = await request.newContext();
+  await provisionAndLogin(ctx, U, P);
+  const projects = await (await ctx.get(`${BASE}/api/projects`)).json();
+  const projectId = projects.projects[0].projectId;
+  const put = await ctx.put(`${BASE}/api/projects/${projectId}/models`, {
+    data: {
+      defaultModel: { provider: "custom", modelId: "claude-4-8" },
+      models: [
+        {
+          provider: "custom",
+          modelId: "claude-4-8",
+          apiKey: "sk-mock",
+          baseUrl: MOCK,
+          contextWindow: 200000,
+        },
+      ],
+    },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
+  // Real directories: a Workspace is validated by realpath and must exist.
+  const root = await mkdtemp(join(tmpdir(), "penguin-list-"));
+  const folder = async (name) => {
+    const dir = join(root, name);
+    await mkdir(dir);
+    return dir;
+  };
+  const create = async (workspace, data = {}) => {
+    const res = await ctx.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {
+      data: { workspace, ...data },
+    });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    return (await res.json()).session.sessionId;
+  };
+  const many = await folder("many");
+  const oldest = await create(many);
+  const renamed = await ctx.patch(`${BASE}/api/sessions/${oldest}`, { data: { title: OLDEST } });
+  expect(renamed.ok(), "rename").toBeTruthy();
+  // Only the oldest has to come first.
+  for (let left = MANY - 1; left > 0; left -= 10)
+    await Promise.all(Array.from({ length: Math.min(10, left) }, () => create(many)));
+  for (const name of ["few", LONG]) {
+    const dir = await folder(name);
+    for (let i = 0; i < 2; i++) await create(dir);
+    // A CLI conversation is archived until kept: unarchiving puts it in the sidebar.
+    const third = await create(dir, name === LONG ? { source: "cli" } : {});
+    const change = name === LONG ? { archived: false } : { title: FINISHES };
+    const changed = await ctx.patch(`${BASE}/api/sessions/${third}`, { data: change });
+    expect(changed.ok(), "keep or rename").toBeTruthy();
+    if (name === "few") run = third;
+  }
+  await ctx.dispose();
+});
+
+const sidebarOf = (page) => page.getByRole("complementary");
+const rowsOf = (page) => sidebarOf(page).locator('[data-testid="session-row"]');
+
+async function openList(page, prefs = {}) {
+  await login(page.request, U, P);
+  await setAccountPrefs(page.request, { lang: "zh", textSize: "m", ...prefs });
+  await page.goto(`${BASE}/chat`);
+  // Each folder's first page, the short ones whole.
+  await expect(rowsOf(page)).toHaveCount(FIRST_PAGE + 6);
+  // The rows' entrance is over once nothing in the column animates.
+  await page.waitForFunction(() =>
+    document
+      .querySelector('[data-sidebar="content"]')
+      ?.getAnimations({ subtree: true })
+      .every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
+  );
+}
+
+/** Where everything that shows in the list stands, by its order in the page. */
+const places = (page) =>
+  page.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        '[data-sidebar="content"] :is(li, [data-session-group-head], [data-session-group-head] button, [data-testid="session-row"], [data-testid="session-row"] > *)',
+      ),
+    ]
+      // A control that shows on hover takes its own place over the row; what was there stays.
+      .filter((el) => !el.closest('[data-sidebar="menu-action"]'))
+      .map((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return [x, y, width, height].map((v) => Math.round(v * 10) / 10).join(" ");
+      }),
+  );
+
+test("the pointer moves nothing in the list", async ({ page }) => {
+  // Tall enough for the whole list, or reaching a target scrolls it.
+  await page.setViewportSize({ width: 1280, height: 1200 });
+  await openList(page);
+  await page.mouse.move(900, 400);
+  const rest = await places(page);
+  const targets = [
+    rowsOf(page).first(),
+    rowsOf(page).nth(3),
+    sidebarOf(page).locator("[data-session-group-head]").first(),
+    sidebarOf(page).getByRole("button", { name: /展开其余/ }).first(),
+  ];
+  for (const target of targets) {
+    await target.hover();
+    await page.waitForTimeout(250);
+    expect(await places(page)).toEqual(rest);
+  }
+});
+
+test("a row's more button leaves with the pointer and comes with the keyboard", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openList(page);
+  const row = rowsOf(page).nth(1);
+  const more = row.locator('xpath=ancestor::li[1]').locator('[data-sidebar="menu-action"]');
+  await row.hover();
+  await expect(more).toHaveCSS("opacity", "1");
+  // The menu gives the focus back to its button as it closes.
+  await more.click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.mouse.click(900, 300);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(more).toHaveCSS("opacity", "0");
+  await row.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(more).toHaveCSS("opacity", "1");
+});
+
+/** The middle and the width of the icons down the list's right edge and of the folders' icons. */
+const icons = (page) =>
+  page.evaluate(() => {
+    const of = (sel) =>
+      [...document.querySelectorAll(`[data-sidebar="content"] ${sel}`)].map((el) => {
+        const { x, width } = el.getBoundingClientRect();
+        return { x: x + width / 2, width };
+      });
+    return {
+      heading: of("[data-session-list-head] button svg"),
+      marks: of("[data-glyph] svg"),
+      more: of('[data-testid="session-row"] ~ [data-sidebar="menu-action"] svg'),
+      folders: of("[data-session-group-head] button[aria-expanded] span:first-child svg"),
+    };
+  });
+
+test("the list's icons stand on one line and grow with the text", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const seen = {};
+  for (const textSize of ["m", "xl"]) {
+    await openList(page, { textSize });
+    const at = await icons(page);
+    expect(at.marks.length, "a row wears its source").toBeGreaterThan(0);
+    // The words, not their boxes: a label's box may start before it.
+    const starts = await page.evaluate(() => {
+      const left = (el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getBoundingClientRect().left;
+      };
+      const list = document.querySelector('[data-sidebar="content"]');
+      const more = [...list.querySelectorAll("button")].find((b) => /展开其余/.test(b.textContent));
+      const words = document.createTreeWalker(more, NodeFilter.SHOW_TEXT).nextNode();
+      return [left(list.querySelector('[data-row-part="title"]')), left(words)];
+    });
+    expect(Math.abs(starts[0] - starts[1])).toBeLessThan(0.6);
+    // The heading's two icons are the columns: a row's mark under the last, and its more button
+    // there too, or beside the mark.
+    const off = ({ x }) => Math.min(...at.heading.map((icon) => Math.abs(x - icon.x)));
+    expect(at.heading).toHaveLength(2);
+    for (const icon of [...at.marks, ...at.more]) expect(off(icon)).toBeLessThan(0.6);
+    for (const { x } of at.folders) expect(Math.abs(x - at.folders[0].x)).toBeLessThan(0.6);
+    seen[textSize] = at;
+  }
+  // The text goes from 16 to 20 px, and every icon with it.
+  for (const kind of ["heading", "marks", "more", "folders"])
+    expect(seen.xl[kind][0].width / seen.m[kind][0].width, kind).toBeCloseTo(1.25, 1);
+});
+
+test("a folder's path is read beside the sidebar", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openList(page);
+  await sidebarOf(page).locator("[data-session-group-head]", { hasText: LONG }).hover();
+  const hint = page.locator('[data-slot="tooltip-content"]', { hasText: LONG });
+  await expect(hint).toBeVisible();
+  const [box, list] = await Promise.all([
+    hint.boundingBox(),
+    page.locator('[data-sidebar="content"]').first().boundingBox(),
+  ]);
+  // The pointer's row reaches the list's edge less its own padding.
+  expect(box.x).toBeGreaterThan(list.x + list.width - 16);
+  expect(await hint.locator("wbr").count()).toBeGreaterThan(1);
+});
+
+test("one click shows a long folder whole", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openList(page);
+  const more = sidebarOf(page).getByRole("button", { name: /展开其余/ });
+  await expect(more).toHaveCount(1);
+  await more.click();
+  await expect(rowsOf(page)).toHaveCount(MANY + 6);
+  await expect(more).toHaveCount(0);
+  await expect(sidebarOf(page).getByText(OLDEST)).toHaveCount(1);
+});
+
+test("the search reaches what the list has not loaded", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openList(page);
+  await expect(sidebarOf(page).getByText(OLDEST)).toHaveCount(0);
+  await sidebarOf(page).getByRole("button", { name: "列表选项" }).click();
+  await page.getByRole("menuitem", { name: "搜索对话" }).click();
+  const box = sidebarOf(page).getByRole("searchbox", { name: "搜索对话" });
+  await box.fill("harbour");
+  await expect(rowsOf(page)).toHaveCount(1);
+  await expect(sidebarOf(page).getByText(OLDEST)).toBeVisible();
+  await box.fill("no such conversation");
+  await expect(rowsOf(page)).toHaveCount(0);
+  await expect(sidebarOf(page).getByRole("status").first()).toBeVisible();
+});
+
+test("a conversation that finishes elsewhere stands out until it is opened", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1200 });
+  await openList(page);
+  const row = rowsOf(page).filter({ hasText: FINISHES });
+  const title = row.locator('[data-row-part="title"]');
+  const look = (el) => {
+    const { fontWeight, color } = getComputedStyle(el);
+    return { weight: Number(fontWeight), color };
+  };
+  const quiet = await title.evaluate(look);
+  const task = await page.request.post(`${BASE}/api/sessions/${run}/tasks`, {
+    data: { input: [{ type: "text", text: "slow text test" }] },
+  });
+  expect(task.ok(), await task.text()).toBeTruthy();
+  await expect(row.locator('[data-glyph="running"]')).toBeVisible();
+  // The run brought it to the top of its folder; from there it stays put.
+  await page.waitForTimeout(800);
+  const place = await row.boundingBox();
+
+  const unread = row.locator('[data-glyph="unread"]');
+  await expect(unread).toBeVisible({ timeout: 40_000 });
+  await expect(unread.locator("svg")).toHaveCount(1);
+  await expect(row).toHaveAccessibleName(/未读/);
+  const loud = await title.evaluate(look);
+  expect(loud.weight).toBeGreaterThan(quiet.weight);
+  // Where the font has no heavier face, the ink still says it.
+  expect(loud.color).not.toBe(quiet.color);
+  expect(await row.boundingBox()).toEqual(place);
+
+  await row.click();
+  await expect(unread).toHaveCount(0);
+  await expect.poll(async () => (await title.evaluate(look)).weight).toBe(quiet.weight);
+});
+
+test("the phone's drawer opens without a hint over its rows", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page.request, U, P);
+  await setAccountPrefs(page.request, { lang: "zh", textSize: "m" });
+  await page.goto(`${BASE}/chat`);
+  const open = page.getByRole("button", { name: /^对话/ });
+  await open.focus();
+  await page.keyboard.press("Enter");
+  // The drawer is a dialog; the pinned column is still in the document, hidden.
+  await expect(
+    page.locator('[data-testid="session-row"]').filter({ visible: true }).first(),
+  ).toBeVisible();
+  // Past a hint's own delay.
+  await page.waitForTimeout(900);
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0);
+});
