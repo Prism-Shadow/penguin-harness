@@ -4,9 +4,10 @@
  *
  * It is a line of the transcript like the run's own head (body/activity-card.tsx), in the same
  * place, and it leaves in the very update that brings the first step or the first words. Its box
- * is as tall as one line of a reply that is being written, and the transcript keeps that room
- * until the answer fills it (useAnswerRoom): a reply is empty until its first word is drawn, and
- * nothing above moves. The room is there at once; the words fade in a moment later, so an answer
+ * is as tall as one line of a reply that is being written, and the transcript keeps that room, and
+ * the space under it, until the answer fills it (useAnswerRoom): a reply is empty until its first
+ * word is drawn, and nothing above moves. The space is what a notice of two lines needs besides, for
+ * a request that fails, and the footer of a short answer. The room is there at once; the words fade in a moment later, so an answer
  * that comes right away is not preceded by a flash of them.
  */
 import { useLayoutEffect, useRef, useState } from "react";
@@ -48,12 +49,17 @@ function endOf(item: { beginTsMs?: number; durationMs?: number }): number | unde
 
 /**
  * What the run is waiting on the model for, or null: the transcript ends on something the model
- * has yet to answer (a message, a steer, a notice handed to it, a finished preparation), and no
- * step above it still runs. A run that has begun its answer says so itself.
+ * has yet to answer (a message, a steer, a notice handed to it, a finished preparation, a request
+ * sent again), and no step above it still runs. A run that has begun its answer says so itself.
  */
 export function awaitedAnswer(items: readonly ChatItem[], running: boolean): Awaited | null {
   const last = items.at(-1);
   if (!running || last === undefined) return null;
+  if ((last.kind === "compaction" || last.kind === "mcp_connect") && last.running) return null;
+  // A Retry sends the ended run's request again and adds nothing to the transcript.
+  const end = items.findLast((item) => item.kind !== "task_stats" && !HOUSEKEEPING.has(item.kind));
+  if (end !== undefined && "sentAgainAtMs" in end)
+    return { id: end.id, sinceMs: end.sentAgainAtMs };
   // A compaction or a change of model right after a reply is housekeeping: nothing is owed.
   const before = items.findLast((item) => !HOUSEKEEPING.has(item.kind));
   if (before?.kind === "task_stats" || before?.kind === "assistant_text") return null;
@@ -67,7 +73,6 @@ export function awaitedAnswer(items: readonly ChatItem[], running: boolean): Awa
       break;
     case "compaction":
     case "mcp_connect":
-      if (last.running) return null;
       sinceMs = endOf(last);
       break;
     case "model_change":
@@ -129,23 +134,27 @@ export function WaitingRow({ awaited }: { awaited: Awaited }) {
   // what is wrong, and the row keeps its room without a word.
   const reached = useServerReach() === "here";
   return (
+    // Under it, room for the notice of a failure (NoticeLine): a transcript whose end is in view
+    // would move up by whatever the notice is taller. In a narrow column its buttons have a line
+    // of their own and its sentence may take two.
     <div
       data-slot="waiting-row"
       role="status"
-      // The reply's own line height, and the space under a paragraph that is being written.
-      className={`mt-2 mb-4 flex min-h-[calc(0.9375rem*1.7)] min-w-0 items-start text-sm${reached ? "" : " invisible"}`}
+      className={`@container mt-2${reached ? "" : " invisible"}`}
     >
-      <div className="flex min-w-0 flex-1 animate-in fade-in-0" style={WORDS_LATER}>
-        <TraceLine status="running">
-          <RunMark state="running" />
-          <TraceTitle>{S.chat.awaitingAnswer}</TraceTitle>
-          {late && (
-            // Read out once with the row, not every second.
-            <TraceMeta aria-live="off" className="animate-in fade-in-0">
-              <DurationText duration={{ live: true, sinceMs }} />
-            </TraceMeta>
-          )}
-        </TraceLine>
+      <div className="mb-24 flex min-h-[calc(0.9375rem*1.7)] min-w-0 items-start text-sm @min-[36rem]:mb-10">
+        <div className="flex min-w-0 flex-1 animate-in fade-in-0" style={WORDS_LATER}>
+          <TraceLine status="running">
+            <RunMark state="running" />
+            <TraceTitle>{S.chat.awaitingAnswer}</TraceTitle>
+            {late && (
+              // Read out once with the row, not every second.
+              <TraceMeta aria-live="off" className="animate-in fade-in-0">
+                <DurationText duration={{ live: true, sinceMs }} />
+              </TraceMeta>
+            )}
+          </TraceLine>
+        </div>
       </div>
     </div>
   );

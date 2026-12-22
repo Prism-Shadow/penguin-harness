@@ -243,7 +243,8 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   }, []);
 
   const taskRunning = stream.taskState !== "idle";
-  const canRetry = Boolean(selected && !taskRunning);
+  // Held while a run goes on by whoever draws them (retryOffer, failureActions in message-item.tsx).
+  const canRetry = Boolean(selected);
   const workspace = selected?.workspace ?? null;
   const ctx = useMemo<StreamRenderContext>(
     () => ({

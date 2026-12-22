@@ -8,6 +8,8 @@
  *   opens with a thought, a tool or its words.
  * - Given the answer is still lower than the row was, the transcript keeps the height it had with
  *   the row, and lets go of it once the answer is taller, or the window gets another width.
+ * - Given a failed or stopped run is retried, the row stands under the line it ended on, from the
+ *   retry on, and that line no longer says what to do about it.
  * - Given a conversation opened in the middle of a long wait, the row says the whole wait.
  * - Given a compaction or a change of model after a finished reply, no such row: nothing is owed.
  *   After a compaction in the middle of a run the answer still is.
@@ -106,6 +108,24 @@ describe("while the model is silent", () => {
   it("says the whole wait in a conversation opened in the middle of it", async () => {
     await mount(stream([asked(NOW - 40_000)], 1));
     expect(row()?.textContent).toContain("40");
+  });
+
+  it.each<[string, ChatItem]>([
+    ["failed", { kind: "llm_error", id: 2, errorCode: "auth", errorMessage: "401" }],
+    ["was stopped", { kind: "abort", id: 2, errorCode: "user_abort" }],
+  ])("stands under a run that %s, once it is sent again", async (_, end) => {
+    const stats = { kind: "task_stats", id: 3 } as ChatItem;
+    const view = await mount(stream([asked(NOW - 60_000), end, stats], 1));
+    expect(row()).toBeNull();
+    const again = { ...end, sentAgainAtMs: NOW } as ChatItem;
+    await view.rerender(stream([asked(NOW - 60_000), again, stats], 2));
+    expect(row()?.textContent).toBe(S.chat.awaitingAnswer);
+    expect(document.body.textContent).not.toContain(S.chat.failure.todo.key);
+    expect(document.body.textContent?.includes(S.chat.failure.sentAgain)).toBe(
+      end.kind === "llm_error",
+    );
+    await after(8_000);
+    expect(row()?.textContent).toMatch(/8/);
   });
 
   it.each(openings)("leaves in the update that brings %s", async (_, first) => {

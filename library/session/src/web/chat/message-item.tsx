@@ -147,6 +147,9 @@ function SentRow({ children }: { children: ReactNode }) {
 /** Countdown floor: waits shorter than this keep the plain sending text (sub-second flashes of numbers are noise). */
 const COUNTDOWN_MIN_MS = 2000;
 
+/** A failure right after another one, as a refused Retry leaves it, keeps its distance. */
+const AFTER_NOTICE = "[:is([data-slot=notice-line],[data-retry-phase])+&]:mt-2";
+
 /**
  * The Retry the line a run ended on offers (the fatal error banner, a reconnect line that gave
  * up, or the stop marker), or undefined for none: only on the main conversation (a subagent's
@@ -160,15 +163,22 @@ function retryOffer(ctx: StreamRenderContext, last: boolean): StreamRenderContex
 
 /**
  * "Retry" on the line a run ended on — the error banner, the stop marker, a retry ladder that
- * gave up — as a text action at the end of the line, never a boxed button. A click disables it,
- * and it stays disabled: the Task starting, or anything landing after the line, takes it away
- * (and with it this state). A refused retry enables it again — the page has already said why.
+ * gave up — as a text action at the end of the line, never a boxed button. A click disables it
+ * until the run it started takes it away, or is over without having sent anything. A refused retry
+ * enables it again — the page has already said why. `held`: it is not time yet.
  */
-function RetryRunButton({ onRetry }: { onRetry: () => Promise<void> }) {
+function RetryRunButton({
+  onRetry,
+  held = false,
+}: {
+  onRetry: () => Promise<void>;
+  held?: boolean;
+}) {
   const [acted, setActed] = useState(false);
+  if (held && acted) setActed(false);
   return (
     <LineAction
-      disabled={acted}
+      disabled={acted || held}
       onClick={() => {
         setActed(true);
         void onRetry().catch(() => setActed(false));
@@ -227,7 +237,8 @@ function helpPress(
 /**
  * The presses of the line a failed request ended the run on: what helps comes first, then Retry
  * where that is something else, then the details, which offer the same help. Only the stream's
- * last line, with no Task running, has anything to help with (see retryOffer).
+ * last line has anything to help with (see retryOffer), until its request is sent again. A run is
+ * over a moment after its line stands: the presses come with the line and are held that long.
  */
 function failureActions(
   help: FailureHelp,
@@ -235,21 +246,22 @@ function failureActions(
   ctx: StreamRenderContext,
   last: boolean,
 ): ReactNode {
-  const retry = retryOffer(ctx, last);
+  const held = ctx.taskRunning;
+  const retry = retryOffer({ ...ctx, taskRunning: false }, last);
   const press = retry === undefined ? null : helpPress(help, failure, ctx, retry);
   const show = ctx.onShowFailure;
   return lineActions(
     retry === undefined ? null : (
       <>
         {press !== null && help.fix !== "again" && (
-          <LineAction data-failure-fix={help.fix} onClick={press.onClick}>
+          <LineAction data-failure-fix={help.fix} disabled={held} onClick={press.onClick}>
             {press.label}
           </LineAction>
         )}
-        <RetryRunButton onRetry={retry} />
+        <RetryRunButton onRetry={retry} held={held} />
       </>
     ),
-    show === undefined ? undefined : () => show(failure, press),
+    show === undefined ? undefined : () => show(failure, held ? null : press),
     help.fix === "report" ? help.label : undefined,
   );
 }
@@ -332,6 +344,7 @@ function ReconnectLine({
     ladderGoesOn(item, last && ctx.taskRunning),
     switchedTo,
   );
+  const due = last && item.sentAgainAtMs === undefined;
   const show = ctx.onShowFailure;
   const failure = {
     ...ladderFailure(item, notice.phase),
@@ -349,7 +362,7 @@ function ReconnectLine({
   // Inside a work group (`!item.gaveUp`) the row matches the horizontal inset of the thinking and
   // tool rows; a ladder that gave up sits outside the group on the transcript's own margin.
   return (
-    <div data-retry-phase={notice.phase}>
+    <div data-retry-phase={notice.phase} className={AFTER_NOTICE}>
       <NoticeLine
         tone={
           notice.phase === "gaveUp" ? "error" : notice.phase === "retried" ? "settled" : "warning"
@@ -357,7 +370,7 @@ function ReconnectLine({
         title={notice.title}
         actions={
           notice.help !== null
-            ? failureActions(notice.help, failure, ctx, last)
+            ? failureActions(notice.help, failure, ctx, due)
             : lineActions(own, show === undefined ? undefined : () => show(failure, null))
         }
       >
@@ -370,7 +383,7 @@ function ReconnectLine({
             <CountdownText sentence={notice.countdown} seconds={left} wait={target} />
           ) : (
             <span>
-              {notice.help === null || last ? notice.text : S.chat.failure.tried(item.attempt)}
+              {notice.help === null || due ? notice.text : S.chat.failure.tried(item.attempt)}
             </span>
           )}
         </span>
@@ -673,17 +686,20 @@ export const MessageItem = memo(function MessageItem({
     }
     case "llm_error": {
       const notice = llmErrorNotice(item, switchedTo);
+      // Whether there is something to do about it still.
+      const due = last && item.sentAgainAtMs === undefined;
       const failure = {
         ...fatalFailure(item),
         ...(switchedTo !== undefined ? { switchedTo } : {}),
       };
       return (
         <NoticeLine
+          className={AFTER_NOTICE}
           title={notice.title}
-          actions={failureActions(notice.help, failure, ctx, last)}
+          actions={failureActions(notice.help, failure, ctx, due)}
         >
-          {/* What to do is said while it is there to do; once the conversation went on, not any more. */}
-          {last ? notice.text : null}
+          {/* What to do is said while it is there to do. */}
+          {due ? notice.text : item.sentAgainAtMs !== undefined ? S.chat.failure.sentAgain : null}
         </NoticeLine>
       );
     }

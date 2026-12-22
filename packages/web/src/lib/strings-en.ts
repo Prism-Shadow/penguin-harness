@@ -5442,6 +5442,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
         `It asks to wait ${s < 120 ? `${s} s` : s < 7200 ? `${Math.ceil(s / 60)} min` : `${Math.ceil(s / 3600)} h`}. `,
       thenRetry: "Retry after that.",
       tried: (n: number) => (n > 1 ? `Tried ${n} times. ` : ""),
+      sentAgain: "It was sent again.",
     },
     failureReport: {
       open: "Details",

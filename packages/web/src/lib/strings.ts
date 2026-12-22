@@ -5726,6 +5726,8 @@ export const zh = {
       thenRetry: "到时再重试。",
       /** Before `todo`, once a ladder of retries gave up. */
       tried: (n: number) => (n > 1 ? `已尝试 ${n} 次。` : ""),
+      /** Instead of `todo`, once a Retry has sent the request again. */
+      sentAgain: "已重新发送。",
     },
     /**
      * The details of a failed or retrying model request: 「[详情]」 on its line opens a dialog
