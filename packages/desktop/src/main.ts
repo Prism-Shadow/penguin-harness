@@ -147,6 +147,7 @@ import {
   installWindowMaterial,
   materialWindowOptions,
 } from "./window-material.js";
+import { readWindowAppearance, writeWindowAppearance } from "./window-appearance.js";
 import { resolveTrayLocale } from "./tray-menu.js";
 import { afterUnloadAnswer, unloadPrompt } from "./unload-prompt.js";
 import { installWindowControls, reportMaximized } from "./window-controls.js";
@@ -1338,6 +1339,9 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
 
   void app.whenReady().then(() =>
     (async () => {
+      // The page's last light/dark choice, before any window is built: macOS draws the
+      // window's material in it (window-appearance.ts).
+      nativeTheme.themeSource = readWindowAppearance(app.getPath("userData"));
       // GUI launches on macOS/Linux miss the login shell's exports (model API keys for
       // core's env fallback, the PATH the agent shell needs). Import them fill-missing
       // before anything reads process.env — boot() resolves PENGUIN_HOME from it, and
@@ -1369,6 +1373,13 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
         process.platform,
         logLine,
         () => gpuCompositingOn(app.getGPUFeatureStatus().gpu_compositing),
+        (appearance) => {
+          try {
+            writeWindowAppearance(app.getPath("userData"), appearance);
+          } catch (err) {
+            logLine(`[shell] the window appearance could not be saved: ${String(err)}`);
+          }
+        },
       );
       // A GPU process that falls back to software after launch (a crash, a lost device) is told
       // to the page, which then drops its backdrop blurs.

@@ -10,6 +10,9 @@
  * - Given "Reduce transparency" turns on while the material is shown, the material goes and the
  *   page is told; turned off again, it comes back because the page still wants it.
  * - Given the page asks for the material on Windows or Linux, nothing happens.
+ * - Given the page reports its light/dark choice, the app's appearance takes it and it is kept for
+ *   the next launch; the window's own fill follows the new mode while the material is off. A value
+ *   that is not a mode, or the same one again, or one from another page changes nothing.
  * - Given the page says where its top row is centred, the traffic lights move there; a centre
  *   that is not a number, not positive or past any row is ignored, and so is any centre off macOS.
  * - Given a message from a page other than the main window's, nothing happens to the window,
@@ -42,22 +45,34 @@ function fakeWindow() {
   return window satisfies MaterialWindow;
 }
 
-function fakeAppearance({ reduced = false } = {}) {
+function fakeAppearance({ reduced = false, systemDark = false } = {}) {
   const listeners: Array<() => void> = [];
-  return {
+  let source: "light" | "dark" | "system" = "system";
+  const appearance = {
     prefersReducedTransparency: reduced,
-    shouldUseDarkColors: false,
+    get shouldUseDarkColors() {
+      return source === "system" ? systemDark : source === "dark";
+    },
+    get themeSource() {
+      return source;
+    },
+    set themeSource(next) {
+      source = next;
+      // Electron's nativeTheme announces a themeSource change with `updated`.
+      for (const listener of listeners) listener();
+    },
     on: (_event: "updated", listener: () => void) => listeners.push(listener),
     update(reduced: boolean) {
-      this.prefersReducedTransparency = reduced;
+      appearance.prefersReducedTransparency = reduced;
       for (const listener of listeners) listener();
     },
   };
+  return appearance;
 }
 
 function setup(
   platform: NodeJS.Platform,
-  options: { reduced?: boolean; gpuCompositing?: boolean } = {},
+  options: { reduced?: boolean; gpuCompositing?: boolean; systemDark?: boolean } = {},
 ) {
   const window = fakeWindow();
   const appearance = fakeAppearance(options);
@@ -68,6 +83,7 @@ function setup(
     handle: (channel, listener) => handle.set(channel, listener),
   };
   const log: string[] = [];
+  const remembered: string[] = [];
   installWindowMaterial(
     ipc,
     () => window,
@@ -75,12 +91,14 @@ function setup(
     platform,
     (line) => log.push(line),
     () => options.gpuCompositing ?? true,
+    (appearance) => remembered.push(appearance),
   );
   const page = window.webContents;
   return {
     window,
     appearance,
     log,
+    remembered,
     send: (channel: string, sender: unknown, ...args: unknown[]) =>
       on.get(channel)?.({ sender }, ...args),
     invoke: (channel: string, sender: unknown) => handle.get(channel)?.({ sender }),
@@ -164,6 +182,37 @@ describe("installWindowMaterial: the material", () => {
     expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, page)).toBe(false);
     expect(window.calls).toEqual([]);
     expect(window.sent).toEqual([]);
+  });
+});
+
+describe("installWindowMaterial: the appearance", () => {
+  it("takes the page's mode as the app's appearance and keeps it", () => {
+    const { appearance, send, page, remembered } = setup("darwin", { systemDark: true });
+    send(WINDOW_MATERIAL_CHANNEL.setAppearance, page, "light");
+    expect(appearance.themeSource).toBe("light");
+    expect(appearance.shouldUseDarkColors).toBe(false);
+    send(WINDOW_MATERIAL_CHANNEL.setAppearance, page, "system");
+    expect(appearance.themeSource).toBe("system");
+    expect(remembered).toEqual(["light", "system"]);
+  });
+
+  it("refills the window in the new mode while the material is off", () => {
+    const { window, send, page } = setup("darwin", { systemDark: true });
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, false);
+    expect(window.calls).toContainEqual(["setBackgroundColor", "#151b23"]);
+    window.calls.length = 0;
+    send(WINDOW_MATERIAL_CHANNEL.setAppearance, page, "light");
+    expect(window.calls).toEqual([["setBackgroundColor", "#ffffff"]]);
+  });
+
+  it("ignores a value that is no mode, the same mode again, and another page", () => {
+    const { appearance, send, page, remembered, log } = setup("darwin");
+    send(WINDOW_MATERIAL_CHANNEL.setAppearance, page, "sepia");
+    send(WINDOW_MATERIAL_CHANNEL.setAppearance, page, "system");
+    send(WINDOW_MATERIAL_CHANNEL.setAppearance, { send: () => undefined }, "dark");
+    expect(appearance.themeSource).toBe("system");
+    expect(remembered).toEqual([]);
+    expect(log.length).toBe(1);
   });
 });
 
