@@ -85,7 +85,7 @@ import {
   confirmClose,
   dockPageId,
   pageSessionId,
-  sessionAppPair,
+  panelHost,
   sessionWorkbenchKindAt,
   setAppMuted,
   shortcutTitle,
@@ -186,12 +186,6 @@ function pageShown(workspace: Workspace | null, key: string): OpenPage | undefin
   return workspace?.layout.pages.find((page) => page.id === id) ?? keptDockPage(key) ?? undefined;
 }
 
-/** The conversation on screen, whose docks these are: beside an app's page, or alone. */
-function dockedBeside(workspace: Workspace): OpenPage | undefined {
-  const { current, layout } = workspace;
-  return sessionAppPair(layout)?.session ?? (current?.kind === "session" ? current : undefined);
-}
-
 /** A tab's ×: its page closes with it, once it has been opened. */
 function closeTabOf(workspace: Workspace | null, key: string): void {
   const id = dockPageId(key);
@@ -231,14 +225,17 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
     }),
     [id, position, merged, active, fullscreen, loanKey, workspace],
   );
-  const session = useOwnDocks(workspace && dockedBeside(workspace));
+  const session = useOwnDocks(workspace && panelHost(workspace.layout));
+  // The right dock at full screen lies over the bottom one, whose page would be drawn over it. The
+  // bottom one covers the conversation alone.
+  const covered = useOwnDocks(fullscreenDock()) === "right" && position === "bottom";
   const Body = dockPanelDefinition(id)?.Body;
   return (
     <DockPanelProvider handle={handle}>
       <ScopedPanelSession path={owner?.path}>
         {page && session ? (
           <AppCrashBoundary resetKey={id}>
-            <SessionAppDockBody page={page} sessionId={pageSessionId(session)} active={active} />
+            <SessionAppDockBody page={page} host={session} active={active} covered={covered} />
           </AppCrashBoundary>
         ) : Body !== undefined ? (
           // A panel that crashes (a plugin's, or one of ours) takes down its own tab, not the
@@ -321,7 +318,7 @@ export function DockPanel({
   const closeTab = (tab: DockTab) => closeTabOf(workspace, tabKey(tab));
   const selectTab = (key: string) => {
     const page = pageOf(key);
-    const session = workspace && dockedBeside(workspace);
+    const session = workspace && panelHost(workspace.layout);
     if (page && session && workspace)
       workspace.openBesideSession(
         pageSessionId(session),

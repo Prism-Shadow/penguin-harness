@@ -259,10 +259,21 @@ async function readsOf(root, dir, { importers }) {
   return { answers, importers: [...from].sort() };
 }
 
-/** The files a plugin's build wrote, each with what changes when it is written or replaced. */
+/** A record of what a bundle was made from. It is never packed. */
+const METAFILE = /^dist\/metafile-.*\.json$/;
+
+/**
+ * The files a plugin's build wrote, each with what changes when it is written or replaced. A
+ * metafile has its hash: no tarball could say that one written again is still the same.
+ */
 async function builtFiles(dir) {
   const out = new Map();
   for (const rel of await filesUnder(dir, (at) => !BUILT.has(at.split("/")[0]))) {
+    if (METAFILE.test(rel)) {
+      const bytes = await fsp.readFile(path.join(dir, rel)).catch(() => null);
+      out.set(rel, bytes && sha256(bytes));
+      continue;
+    }
     const stat = await fsp.stat(path.join(dir, rel), { bigint: true }).catch(() => null);
     out.set(rel, stat && [stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(" "));
   }
@@ -274,7 +285,7 @@ async function missingFile(dir, built) {
   const { main, exports: entries } = await readJson(path.join(dir, "package.json"));
   const wanted = [main, entries?.["."]?.import].filter((file) => typeof file === "string");
   for (const rel of built.keys()) {
-    if (!/^dist\/metafile-.*\.json$/.test(rel)) continue;
+    if (!METAFILE.test(rel)) continue;
     wanted.push(...Object.keys((await readJson(path.join(dir, rel))).outputs));
   }
   return wanted.map((file) => path.posix.normalize(file)).find((file) => !built.has(file));
