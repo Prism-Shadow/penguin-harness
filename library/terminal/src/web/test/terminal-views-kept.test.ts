@@ -22,6 +22,7 @@
  *   does not take the place of what the reader has copied since.
  * - Given a shell ends on screen, or by its own ×, nothing is said about it later.
  */
+import type { Terminal as XTerminal } from "@xterm/xterm";
 import { Fragment, StrictMode, createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as dock from "@prismshadow/penguin-library-session/web/dock/dock-state";
@@ -304,7 +305,7 @@ it("says it on the last row of a full-screen program, over what stood there", as
   await show(null);
   await run(() => attached("a")[0]!.end(0, 9));
 
-  const { buffer } = write.mock.contexts[0]!;
+  const { buffer } = write.mock.contexts[0] as XTerminal;
   const rows = () =>
     Array.from({ length: buffer.active.length }, (_, y) =>
       buffer.active.getLine(y)!.translateToString(true),
