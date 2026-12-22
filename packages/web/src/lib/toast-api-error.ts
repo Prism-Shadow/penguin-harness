@@ -3,14 +3,43 @@
  * its problem report (lib/failure.tsx). A refusal (validation, sign-in, permission, not found, a
  * conflict, a limit) reads exactly as a plain `toastError` does; `toastError(text)` itself is for
  * a check the page made before any request.
+ *
+ * The two refusals a message can meet for want of a setting carry the press that sets it: a model
+ * without a key, and a Project without a default model.
  */
 import { toastError } from "@prismshadow/penguin-ui";
-import type { Failure } from "@prismshadow/penguin-ui";
+import type { Failure, ToastAction } from "@prismshadow/penguin-ui";
 import { failureOf } from "./failure";
 import type { FailureContext } from "./failure";
+import { ApiError } from "../api/client";
+import { requestDefaultModels } from "./default-models-request";
+import { requestModelSettings } from "./model-settings-request";
+import { S } from "./strings";
 
 export function toastApiError(err: unknown, ctx?: FailureContext): void {
+  const help = helpWith(err, ctx);
+  if (help !== null) return toastError(help.text, { action: help.action });
   toastFailure(failureOf(err, ctx));
+}
+
+/** What sets the thing the refusal was for; null for every other failure. */
+function helpWith(
+  err: unknown,
+  ctx: FailureContext | undefined,
+): { text: string; action: ToastAction } | null {
+  if (!(err instanceof ApiError)) return null;
+  if (err.code === "no_default_model") {
+    const { text, label } = S.errors.chooseDefaultModel;
+    return { text, action: { label, onClick: requestDefaultModels } };
+  }
+  const { provider, modelId } = ctx ?? {};
+  if (err.code !== "model_credential_missing" || provider === undefined || modelId === undefined)
+    return null;
+  const { text, label } = S.errors.enterModelKey;
+  return {
+    text: text(modelId),
+    action: { label, onClick: () => requestModelSettings({ provider, modelId, what: "key" }) },
+  };
 }
 
 export function toastFailure(failure: Failure): void {

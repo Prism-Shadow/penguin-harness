@@ -54,7 +54,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return true;
       } catch (e) {
         // Returning false -> the input area keeps the draft, letting the user fix it and resend (the error copy includes the session model's upstream id).
-        toastApiError(e, { modelId: selected.modelId });
+        toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
         return false;
       }
     },
@@ -120,7 +120,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           // The model may be written and the desk renewed by now; the lists say which.
           void company.reloadOrgChart();
           void company.reloadOrgSessions();
-          toastApiError(e, { modelId: ref.modelId });
+          toastApiError(e, { provider: ref.provider, modelId: ref.modelId });
           return false;
         }
       }
@@ -157,7 +157,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
             deleteSession: api.deleteSession,
           });
         }
-        toastApiError(e, { modelId: ref.modelId });
+        toastApiError(e, { provider: ref.provider, modelId: ref.modelId });
         return false;
       }
     },
@@ -209,7 +209,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           });
         }
         // The new chat uses the project's default model (createSession doesn't specify a model reference), so the error copy's model context follows suit.
-        toastApiError(e, models?.defaultModel ? { modelId: models.defaultModel.modelId } : {});
+        toastApiError(e, models?.defaultModel ?? {});
         return false;
       }
     },
@@ -242,6 +242,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       await syncHealedSessionId(selected.sessionId, res.sessionId);
     } catch (e) {
       toastApiError(e, {
+        provider: selected.provider,
         modelId: selected.modelId,
         ...(e instanceof ApiError && e.code === "nothing_to_retry"
           ? { text: S.chat.retryNothing }
@@ -271,7 +272,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         await syncHealedSessionId(selected.sessionId, res.sessionId);
         return true;
       } catch (e) {
-        toastApiError(e, { modelId: selected.modelId });
+        toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
         return false;
       }
     },
@@ -306,7 +307,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return "queued";
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) return "not_running";
-        toastApiError(e, { modelId: selected.modelId });
+        toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
         return "failed";
       }
     },
@@ -359,7 +360,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         await syncHealedSessionId(selected.sessionId, res.sessionId);
         return true;
       } catch (e) {
-        toastApiError(e, { modelId: selected.modelId });
+        toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
         return false;
       }
     },

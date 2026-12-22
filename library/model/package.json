@@ -29,6 +29,7 @@
     "./web/models/connection": "./src/web/models/connection.ts",
     "./web/models/default-models": "./src/web/models/default-models.tsx",
     "./web/models/default-models-layer": "./src/web/models/default-models-layer.tsx",
+    "./web/models/model-key-layer": "./src/web/models/model-key-layer.tsx",
     "./web/models/group-balance": "./src/web/models/group-balance.tsx",
     "./web/models/group-connection": "./src/web/models/group-connection.tsx",
     "./web/models/group-header": "./src/web/models/group-header.ts",

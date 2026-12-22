@@ -176,7 +176,10 @@ export function createMainChatView(
         handoff && { occurrence: handoff.occurrence, message: handoff.item.errorMessage }
       }
       {...(handoff !== null
-        ? { onShowRefusal: () => setFailureShown(handoffFailure(handoff.item)) }
+        ? {
+            onShowRefusal: () =>
+              setFailureShown({ failure: handoffFailure(handoff.item), press: null }),
+          }
         : {})}
       contextNow={stream.model.stats.contextNow}
       contextStale={stream.model.stats.contextStale}

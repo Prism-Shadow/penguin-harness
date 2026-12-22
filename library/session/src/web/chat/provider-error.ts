@@ -60,3 +60,35 @@ export function providerWordsOf(message: string): string {
   }
   return message;
 }
+
+/**
+ * What a provider's message says went wrong, where the HTTP status alone does not: the same 400
+ * or 429 stands for a wrong key, an empty account, a model that is not there and an input that is
+ * too long, depending on who answers. Read from the error codes and the sentences the providers
+ * send; null when none of them is there.
+ */
+export type ProviderComplaint = "key" | "credit" | "model" | "tooLong";
+
+const COMPLAINTS: readonly (readonly [ProviderComplaint, RegExp])[] = [
+  [
+    "credit",
+    /insufficient[ _-]?(?:quota|balance|credits?|funds)|exceeded your current quota|credit balance is too low|out of credits?|billing (?:details|hard limit)|payment required|余额不足|欠费/i,
+  ],
+  [
+    "tooLong",
+    /context[ _-]?(?:length|window)|(?:prompt|input|request|message) (?:is )?too (?:long|large)|exceeds? the (?:maximum|max|limit)[^.]{0,40}tokens?|exceeded model token limit|range of input length|上下文(?:长度|超)|输入(?:过长|太长)/i,
+  ],
+  [
+    "model",
+    /model[ _-]?(?:not[ _-]?(?:found|exist)|does ?n[o'’]t exist|does not exist)|(?:no such|unknown|invalid) model|\bmodels?\b[^.\n]{1,120}(?:does not exist|not found|is not available)|模型不存在/i,
+  ],
+  [
+    "key",
+    /(?:invalid|incorrect|wrong|expired|missing)[ _-]?(?:x-)?api[ _-]?key|api[ _-]?key (?:is )?(?:not valid|invalid|expired|missing)/i,
+  ],
+];
+
+export function complaintOf(message: string | undefined): ProviderComplaint | null {
+  if (message === undefined) return null;
+  return COMPLAINTS.find(([, said]) => said.test(message))?.[0] ?? null;
+}

@@ -9,6 +9,8 @@
  *   toast carries none: it reads exactly as before.
  * - Given a model test the provider failed (a result, not a caught error), the toast carries a
  *   report holding the provider's own words.
+ * - Given a model without a key, or a Project without a default model, the toast says so and its
+ *   press leads to where that is set, for the model the message was for.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -20,6 +22,9 @@ import {
 import { ApiError } from "../src/api/client";
 import { apiErrorText } from "../src/lib/api-error";
 import { toldFailure } from "../src/lib/failure";
+import { onDefaultModelsRequest } from "../src/lib/default-models-request";
+import { onModelSettingsRequest } from "../src/lib/model-settings-request";
+import { S } from "../src/lib/strings";
 import { toastApiError, toastFailure } from "../src/lib/toast-api-error";
 
 const shown = () => toastStore.getState().items;
@@ -68,6 +73,21 @@ describe("a failure in a toast", () => {
   ])("offers none for %s, and reads as it always did", (_, err) => {
     toastApiError(err);
     expect(shown()).toEqual([{ id: expect.any(Number), kind: "error", text: apiErrorText(err) }]);
+  });
+
+  it("leads to the key a model lacks, and to the default model a Project lacks", () => {
+    const asked = vi.fn();
+    const stops = [onModelSettingsRequest(asked), onDefaultModelsRequest(() => asked("default"))];
+    const model = { provider: "deepseek", modelId: "deepseek-chat" };
+    toastApiError(new ApiError(400, "model_credential_missing", "Model … has no API key"), model);
+    toastApiError(new ApiError(400, "no_default_model", "No default model"));
+    expect(shown().map((toast) => [toast.text, toast.report])).toEqual([
+      [S.errors.enterModelKey.text("deepseek-chat"), undefined],
+      [S.errors.chooseDefaultModel.text, undefined],
+    ]);
+    for (const toast of shown()) toast.action!.onClick();
+    expect(asked.mock.calls).toEqual([[{ ...model, what: "key" }], ["default"]]);
+    for (const stop of stops) stop();
   });
 
   it("offers a report holding the provider's words for a model test that failed", () => {

@@ -1,6 +1,7 @@
 import { Activity, type ReactNode } from "react";
 import { WallpaperSurface, Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
+import { ModelPickerModal } from "@prismshadow/penguin-web/internal-hub";
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
@@ -61,6 +62,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     allItems,
     failureShown,
     setFailureShown,
+    modelAsked,
+    setModelAsked,
+    onPickSessionModel,
     activeModelRef,
     outline,
     streamScrollRef,
@@ -263,12 +267,29 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               while that dock is hidden, and opens its panels in one click. */}
                           {scope.paneFocused && <DockLauncher agentsPending={anySubagentPending} />}
                           <RequestFailureDialog
-                            failure={failureShown}
+                            failure={failureShown?.failure ?? null}
+                            press={failureShown?.press ?? null}
                             sessionId={selected?.sessionId ?? null}
                             sessionModel={activeModelRef}
                             workspace={selected?.workspace ?? null}
                             onClose={() => setFailureShown(null)}
                           />
+                          {models !== null && (
+                            <ModelPickerModal
+                              open={modelAsked}
+                              onClose={() => setModelAsked(false)}
+                              title={S.chat.switchModelTitle}
+                              models={models.models}
+                              value={activeModelRef}
+                              {...(models.defaultModel !== undefined
+                                ? { defaultModel: models.defaultModel }
+                                : {})}
+                              onPick={({ provider, modelId }) => {
+                                setModelAsked(false);
+                                onPickSessionModel({ provider, modelId });
+                              }}
+                            />
+                          )}
                         </div>
                       </Activity>
                       {/* Its own Activity: the input box stands while the machine is out of
