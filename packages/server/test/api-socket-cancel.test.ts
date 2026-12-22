@@ -121,4 +121,26 @@ describe("a cancel frame for a one-shot call", () => {
     const saved = { call: "PATCH /api/me/drafts", body: JSON.stringify(body), aborted: false };
     expect(seen).toEqual([saved]);
   });
+
+  it("carries out a write cancelled before its turn, and answers nothing", async () => {
+    const ws = new StandInSocket();
+    const answered = Promise.withResolvers<Response>();
+    const route = vi.fn(async (_request: Request) => answered.promise);
+    serveApiSocket(ws as unknown as WebSocket, {
+      sessionIsLive: () => true,
+      fetch: route,
+      fetchStream: () => {
+        throw new Error("no stream call is made here");
+      },
+      origin: "http://localhost:7364",
+      log: () => undefined,
+    });
+    ws.frame({ id: 1, call: { method: "POST", path: "/api/things", body: {} } });
+    ws.frame({ id: 1, cancel: true });
+    await vi.waitFor(() => expect(route).toHaveBeenCalledTimes(1));
+    expect(route.mock.calls[0]![0].signal.aborted).toBe(false);
+    answered.resolve(Response.json({}));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(ws.sent).toEqual([]);
+  });
 });

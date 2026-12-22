@@ -227,16 +227,13 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
    *
    * A read whose caller is gone by then is dropped. Anything else has arrived and is carried out,
    * as if it had started on arrival: the page that saves a draft as it closes ends its socket
-   * right behind the call. It gets a signal of its own, since its caller's has fired already.
+   * right behind the call.
    */
   async function start(frame: CallFrame, controller: AbortController): Promise<void> {
     if (!wantsStream(frame)) {
       turns = turns.then(() => new Promise((resolve) => setImmediate(resolve)));
       await turns;
-      if (controller.signal.aborted) {
-        if (frame.call.method === "GET") return;
-        return dispatch(frame, new AbortController());
-      }
+      if (controller.signal.aborted && frame.call.method === "GET") return;
     }
     await dispatch(frame, controller);
   }
@@ -263,7 +260,8 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
       method: call.method,
       headers,
       ...(body !== undefined ? { body } : {}),
-      signal: controller.signal,
+      // A caller that went before the start can stop nothing: such a call runs to its end (`start`).
+      ...(controller.signal.aborted ? {} : { signal: controller.signal }),
     });
     // The client marks a stream call with the one header of its own it may set (CALL_HEADERS
     // lets it through): that call is handed the answer bound to its id, for its route to
