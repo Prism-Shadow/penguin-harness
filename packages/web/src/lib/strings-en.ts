@@ -906,7 +906,7 @@ export const en: Strings = {
     proxyForAgent: "Agent environment uses the proxy",
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "Proxy address",
-    proxyAddressPlaceholder: "Empty = system proxy",
+    proxyAddressPlaceholder: "System proxy",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "Save the proxy address first",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
@@ -2166,7 +2166,7 @@ export const en: Strings = {
     /** Nickname row: the field, and its length and blank-clears rule, disclosed by the "?" (user decision, 2026-10-03). */
     displayName: "Nickname",
     displayNameInfo: "1–32 characters; leave blank to clear",
-    displayNamePlaceholder: "Blank = username",
+    displayNamePlaceholder: "Username",
   },
 
   account: {

@@ -205,7 +205,8 @@ export function ArchivedSessionsSection() {
             size="sm"
             value={q}
             onValueChange={setQ}
-            placeholder={S.archivedSessions.search}
+            // Short, so that it is whole beside the filters; the field's name says what it searches.
+            placeholder={S.nav.search}
             aria-label={S.archivedSessions.search}
             autoFocus={autoFocus}
             className="min-w-0 flex-[4_1_13rem]"

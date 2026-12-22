@@ -1034,7 +1034,7 @@ export const zh = {
     proxyForAgent: "Agent 环境使用代理",
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "代理地址",
-    proxyAddressPlaceholder: "留空 = 跟随系统代理",
+    proxyAddressPlaceholder: "系统代理",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "先保存代理地址",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
@@ -2332,7 +2332,7 @@ export const zh = {
     /** Nickname row: the field, and its length and blank-clears rule, disclosed by the "?" (user decision, 2026-10-03). */
     displayName: "昵称",
     displayNameInfo: "1–32 个字符，留空即清除",
-    displayNamePlaceholder: "留空则显示用户名",
+    displayNamePlaceholder: "用户名",
   },
 
   account: {
