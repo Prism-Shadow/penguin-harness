@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** feature
 - **Scope:** `model-catalog`, `docs`
+- **PR:** [#2369](https://github.com/Prism-Shadow/penguin-harness/pull/2369)
 
 [English](2026-12-22-model-presets.md)
 
