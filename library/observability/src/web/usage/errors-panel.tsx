@@ -149,9 +149,8 @@ function sourceCode(source: string, code: string): string {
  * preserved — the upstream detail after the code, e.g. a provider's 402 body, is what matters),
  * and clicking again collapses it. The full text is also in the hover title. Cells align to the
  * top so an expanded multi-line message keeps the row tidy; height is bounded by the page size
- * alone — the table never scrolls vertically (paging is the way past it). Its four columns need
- * a floor to stay legible, so on a viewport narrower than that floor the table scrolls
- * sideways inside its own box rather than dragging the page along with it.
+ * alone — the table never scrolls vertically (paging is the way past it). Until its
+ * four columns have the room they need, the first three fold into a line above the message.
  *
  * The footer under the table carries the pager and, for a Project owner, the clear action.
  * Clearing deletes the records the current filter selects — the set the reader is looking at,
@@ -344,19 +343,20 @@ export function ErrorsPanel({
         {items.length === 0 ? (
           <Empty text={S.usage.errorsEmpty} />
         ) : (
-          // The three leading columns are fixed-width and the message column takes the rest. In a
-          // narrow page they fold into a line above each message, so the message keeps the
-          // row's width and nothing scrolls sideways.
+          // The three leading columns are fixed-width (39rem together) and the message column
+          // takes the rest. Until that leaves the message room for a dozen words or so
+          // they fold into a line above it, so the message keeps the row's width and nothing
+          // scrolls sideways or runs out of its cell.
           <Table className="table-fixed">
             {/* Stacked (a narrow page), a row is its own label: the head is read out but not drawn,
                 rather than leave "Message" alone over rows that start with a time. */}
-            <TableHeader className="@max-2xl/main:sr-only">
+            <TableHeader className="@max-4xl/main:sr-only">
               <TableRow>
-                <TableHead className="w-40 @max-2xl/main:hidden">{S.common.time}</TableHead>
+                <TableHead className="w-40 @max-4xl/main:hidden">{S.common.time}</TableHead>
                 {/* Wide enough for the longest code: a tool failure's code carries the tool's
                     name ([env] tool_failed:exec_command), and cutting it hides which tool. */}
-                <TableHead className="w-72 @max-2xl/main:hidden">{S.usage.errorsColCode}</TableHead>
-                <TableHead className="w-28 @max-2xl/main:hidden">{S.usage.errorsColKind}</TableHead>
+                <TableHead className="w-72 @max-4xl/main:hidden">{S.usage.errorsColCode}</TableHead>
+                <TableHead className="w-28 @max-4xl/main:hidden">{S.usage.errorsColKind}</TableHead>
                 <TableHead>{S.usage.errorsColMessage}</TableHead>
               </TableRow>
             </TableHeader>
@@ -390,18 +390,18 @@ export function ErrorsPanel({
                   <TableRow key={`${e.ts}-${i}`} className="align-top">
                     {/* The latest of the row's records; when it stands for several, the first
                         one's time is a hover away (and read out after the time). */}
-                    <TableCell className="tabular-nums text-muted-foreground @max-2xl/main:hidden">
+                    <TableCell className="tabular-nums text-muted-foreground @max-4xl/main:hidden">
                       {timeCell}
                     </TableCell>
-                    <TableCell className="whitespace-normal font-mono text-muted-foreground @max-2xl/main:hidden">
+                    <TableCell className="whitespace-normal font-mono text-muted-foreground @max-4xl/main:hidden">
                       <span className="block wrap-break-word">{sourceCode(e.source, e.code)}</span>
                     </TableCell>
-                    <TableCell className="@max-2xl/main:hidden">{kindBadge}</TableCell>
+                    <TableCell className="@max-4xl/main:hidden">{kindBadge}</TableCell>
                     <TableCell className="whitespace-normal">
                       {/* A narrow page: the folded columns above the message, one template for
                           every row — the time on its own line, then the code (wrapping inside its
                           own box) with its kind beside it. */}
-                      <div className="mb-1 flex flex-col gap-1 text-muted-foreground @2xl/main:hidden">
+                      <div className="mb-1 flex flex-col gap-1 text-muted-foreground @4xl/main:hidden">
                         <span className="tabular-nums">{timeCell}</span>
                         <span className="flex items-start gap-2">
                           <span className="min-w-0 font-mono wrap-break-word">
@@ -417,7 +417,7 @@ export function ErrorsPanel({
                         size="sm"
                         aria-expanded={open}
                         onClick={() => toggle(i)}
-                        className="-mx-2 h-auto w-[calc(100%+1rem)] justify-start gap-1.5 py-1 text-start font-normal whitespace-normal text-muted-foreground"
+                        className="-mx-2 h-auto w-[calc(100%+var(--spacing)*4)] justify-start gap-1.5 px-2 py-1 text-start font-normal whitespace-normal text-muted-foreground"
                       >
                         {open ? (
                           <span className="min-w-0 whitespace-pre-wrap wrap-break-word">
