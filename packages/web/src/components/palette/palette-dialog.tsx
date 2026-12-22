@@ -73,8 +73,8 @@ import {
 import {
   HEADING_REM,
   LIST_PAD_REM,
-  ROW_REM,
   layOut,
+  rowHeight,
   type PaletteEntry,
   type PaletteMove,
 } from "../../lib/palette/palette-view";
@@ -88,6 +88,7 @@ import {
   type PaletteSourceResult,
   type PaletteTab,
 } from "../../lib/palette/palette-types";
+import { useCoarsePointer } from "../../lib/use-coarse-pointer";
 import { ChordKbd } from "../ui/chord-kbd";
 import { PaletteRows, type PaletteListHandle } from "./palette-rows";
 
@@ -710,6 +711,7 @@ const PaletteResults = memo(function PaletteResults({
   onCommit?: (() => void) | undefined;
 }) {
   const { tab, text } = query;
+  const finger = useCoarsePointer();
   const sources = useMemo(() => [...unordered].sort((a, b) => a.order - b.order), [unordered]);
   const answers = useAnswers(sources, query);
   /** The sources that answered at all, and those that showed they have something to find. */
@@ -831,7 +833,10 @@ const PaletteResults = memo(function PaletteResults({
       text: recent ? S.commandPalette.latestListed(listed) : S.commandPalette.firstListed(listed),
     });
   const starting = recent ? active.find((s) => s.starts === true) : undefined;
-  const view = layOut(key, text, entries, starting && answers.get(starting.id)!.items[0]?.id);
+  // The text size is a style of the root itself (penguin-ui/boot): to read it asks for no style pass.
+  const rowRem = rowHeight(finger, parseFloat(document.documentElement.style.fontSize) || 16);
+  const startId = starting && answers.get(starting.id)!.items[0]?.id;
+  const view = layOut(key, text, entries, startId, rowRem);
 
   const run = (item: PaletteItem, second: boolean) => {
     const act = second && item.secondary !== undefined ? item.secondary.run : item.run;
@@ -936,6 +941,7 @@ const PaletteResults = memo(function PaletteResults({
           <PaletteEmpty
             pending={pending}
             headed={headed}
+            rowRem={rowRem}
             recent={recent}
             tab={tab}
             onSearchAll={searchAll}
@@ -1113,7 +1119,7 @@ const FootHints = memo(function FootHints({ tabs, idle }: { tabs: boolean; idle:
 });
 
 /** Stands where the first find will, in a row's own measures: the find takes its place. */
-function StillSearching({ below }: { below: number }) {
+function StillSearching({ below, rowRem }: { below: number; rowRem: number }) {
   const [long, setLong] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setLong(true), SEARCHING_DELAY_MS);
@@ -1124,7 +1130,7 @@ function StillSearching({ below }: { below: number }) {
     <p
       data-palette-searching=""
       className="mx-2 flex items-center gap-3 px-2.5 text-sm text-muted-foreground"
-      style={{ marginTop: `${LIST_PAD_REM + below}rem`, height: `${ROW_REM}rem` }}
+      style={{ marginTop: `${LIST_PAD_REM + below}rem`, height: `${rowRem}rem` }}
     >
       <span className="flex size-5 shrink-0 items-center justify-center">
         {/* The panel's one live region says it to a screen reader. */}
@@ -1139,6 +1145,7 @@ function StillSearching({ below }: { below: number }) {
 function PaletteEmpty({
   pending,
   headed,
+  rowRem,
   recent,
   tab,
   onSearchAll,
@@ -1147,6 +1154,7 @@ function PaletteEmpty({
   pending: boolean;
   /** The first group comes with a heading. */
   headed: boolean;
+  rowRem: number;
   recent: boolean;
   tab: PaletteTab;
   /** Leads on from a tab without finds. */
@@ -1155,7 +1163,7 @@ function PaletteEmpty({
   onRetry: (() => void) | undefined;
 }) {
   // "Nothing found" is said once every source has answered, never before the rows one still finds.
-  if (pending) return <StillSearching below={headed ? HEADING_REM : 0} />;
+  if (pending) return <StillSearching below={headed ? HEADING_REM : 0} rowRem={rowRem} />;
   const words = S.commandPalette;
   const [title, hint] =
     onRetry !== undefined

@@ -37,7 +37,6 @@ import {
 } from "../../lib/palette/palette-drawn";
 import {
   HEADING_REM,
-  ROW_REM,
   moveFrom,
   scrollFor,
   type PaletteEntry,
@@ -238,7 +237,7 @@ export function PaletteRows({
 
   useImperativeHandle(ref, () => ({
     move: (move) => {
-      const page = Math.max(1, Math.floor(room.current.height / ROW_REM) - 1);
+      const page = Math.max(1, Math.floor(room.current.height / view.row) - 1);
       const next = moveFrom(view, at.current, move, page);
       if (next === -1) return;
       moved.current = true;
@@ -316,13 +315,14 @@ export function PaletteRows({
                 item={entry.item}
                 text={from.text}
                 top={top}
+                height={from.row}
                 wide={wide}
                 place={at}
                 of={of}
                 section={describe(entry.section)}
               />
             ) : (
-              <PaletteLine key={i - now.base} entry={entry} top={top} />
+              <PaletteLine key={i - now.base} entry={entry} top={top} height={from.row} />
             ),
           )}
           {/* Always the last child: the entries before it come and go without any of them becoming
@@ -340,16 +340,19 @@ export function PaletteRows({
 const PaletteLine = memo(function PaletteLine({
   entry,
   top,
+  height,
 }: {
   entry: Exclude<PaletteEntry, { kind: "row" }>;
   top: number;
+  /** A row's, which a sentence takes too. */
+  height: number;
 }) {
   if (entry.kind === "note")
     return (
       <p
         role="presentation"
         className="absolute inset-x-5 flex items-center truncate text-xs text-muted-foreground"
-        style={{ top: `${top}rem`, height: `${ROW_REM}rem` }}
+        style={{ top: `${top}rem`, height: `${height}rem` }}
       >
         {entry.text}
       </p>
@@ -370,7 +373,7 @@ const PaletteLine = memo(function PaletteLine({
           size="xs"
           aria-hidden
           tabIndex={-1}
-          className="ms-auto h-auto min-h-0 shrink-0 p-0 text-xs font-normal text-muted-foreground no-underline hover:text-foreground hover:no-underline"
+          className="ms-auto h-full min-h-0 shrink-0 items-end p-0 text-xs font-normal text-muted-foreground no-underline hover:text-foreground hover:no-underline"
           onClick={entry.action.run}
         >
           {entry.action.label}
@@ -393,6 +396,7 @@ const PaletteRow = memo(function PaletteRow({
   item,
   text,
   top,
+  height,
   wide,
   place,
   of,
@@ -403,6 +407,7 @@ const PaletteRow = memo(function PaletteRow({
   item: PaletteItem;
   text: string;
   top: number;
+  height: number;
   wide: boolean;
   place: number;
   of: number;
@@ -428,7 +433,7 @@ const PaletteRow = memo(function PaletteRow({
       data-at={at}
       data-value={item.id}
       className="group absolute inset-x-2 flex cursor-default items-center gap-3 rounded-lg ps-2.5 pe-3 text-sm select-none contain-strict aria-selected:bg-highlight"
-      style={{ top: `${top}rem`, height: `${ROW_REM}rem` }}
+      style={{ top: `${top}rem`, height: `${height}rem` }}
     >
       <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
         {item.icon}

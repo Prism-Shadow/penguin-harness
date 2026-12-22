@@ -519,6 +519,31 @@ describe("the palette panel", () => {
       expect(said()).toBe("Waiting");
     });
 
+    it("gives a row 44 pixels under a finger, at the reader's own text size", async () => {
+      const heights = () => [
+        ...new Set(
+          [...document.querySelectorAll<HTMLElement>("[role=option]")].map((e) => e.style.height),
+        ),
+      ];
+      await open();
+      expect(heights()).toEqual(["2.25rem"]);
+      act(() => closePalette());
+      await settle();
+      vi.stubGlobal("matchMedia", (media: string) => ({
+        matches: media === "(pointer: coarse)",
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
+      await open();
+      expect(heights()).toEqual(["2.75rem"]);
+      act(() => closePalette());
+      await settle();
+      document.documentElement.style.fontSize = "20px";
+      await open();
+      expect(heights()).toEqual(["2.25rem"]);
+      document.documentElement.style.fontSize = "";
+    });
+
     it("has the row it starts on in view, in a list too short for all before it", async () => {
       // Ten rem of room; the row ends 13.25 rem down, and the list keeps its margin below it.
       vi.stubGlobal(
