@@ -7,7 +7,8 @@
  * - Given a press held for longer and released over an entry, then that entry runs (the press, drag
  *   and release of a native menu).
  * - Given a popup opened from inside the area, when it is right-clicked, then the area's menu stays
- *   shut: the event reaches the area through React, not on the page.
+ *   shut: the event reaches the area through React, not on the page. An area whose popups hold its
+ *   own things (`popups`, a folder of apps) opens it there too.
  * - Given the menu opened from the keyboard, then its first entry has the focus; a right-click
  *   chooses none.
  */
@@ -26,16 +27,14 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } 
 let cleanup: () => Promise<void>
 const ran = vi.fn()
 
-beforeEach(async () => {
-  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  ran.mockClear()
+const mount = async (popups?: boolean) => {
   const host = document.createElement("div")
   document.body.append(host)
   const root = createRoot(host)
   await React.act(async () =>
     root.render(
       <ContextMenu>
-        <ContextMenuTrigger>
+        <ContextMenuTrigger popups={popups}>
           <button>Row</button>
           {createPortal(<p>Popup</p>, document.body)}
         </ContextMenuTrigger>
@@ -49,6 +48,11 @@ beforeEach(async () => {
     await React.act(async () => root.unmount())
     host.remove()
   }
+}
+beforeEach(async () => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  ran.mockClear()
+  await mount()
 })
 afterEach(() => cleanup())
 
@@ -91,5 +95,12 @@ describe("a right-click on a Mac", () => {
   it("opens nothing from a right-click in a popup of the area", async () => {
     await fire(document.querySelector("p")!, "contextmenu", 10, 1000)
     expect(entry()).toBeNull()
+  })
+
+  it("opens there too where the area's popups hold its own things", async () => {
+    await cleanup()
+    await mount(true)
+    await fire(document.querySelector("p")!, "contextmenu", 10, 1000)
+    expect(entry()).not.toBeNull()
   })
 })

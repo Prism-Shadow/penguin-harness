@@ -39,11 +39,15 @@ function ContextMenuPortal({ ...props }: ContextMenuPrimitive.Portal.Props) {
  */
 function ContextMenuTrigger({
   className,
+  popups = false,
   onContextMenu,
   onKeyDown,
   onMouseDown,
   ...props
-}: ContextMenuPrimitive.Trigger.Props) {
+}: ContextMenuPrimitive.Trigger.Props & {
+  /** The menu is also for what lies in the area's popups, such as the apps in an open folder. */
+  popups?: boolean
+}) {
   return (
     <ContextMenuPrimitive.Trigger
       data-slot="context-menu-trigger"
@@ -54,7 +58,7 @@ function ContextMenuTrigger({
       }}
       onContextMenu={(event) => {
         // A right-click in a popup opened from the area reaches it through React, not on the page.
-        if (!event.currentTarget.contains(event.target as Node)) event.preventBaseUIHandler()
+        if (!popups && !event.currentTarget.contains(event.target as Node)) event.preventBaseUIHandler()
         pressedAt = event.timeStamp
         byKey = event.nativeEvent === asked
         onContextMenu?.(event)
