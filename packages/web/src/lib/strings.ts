@@ -1709,14 +1709,14 @@ export const zh = {
       /** "Move to…": the folders it can join, then the apps it can make a new folder with. */
       toFolders: "移入分组",
     },
-    /** The line after a change, beside its Undo. */
+    /** The line after a change, beside its Undo: what was done first, since a long name is cut. */
     done: {
       moved: (name: string) => `已移动「${name}」`,
       movedInto: (name: string, group: string) => `已将「${name}」移入「${group}」`,
       grouped: (group: string) => `已新建分组「${group}」`,
       ungrouped: (group: string) => `已解散分组「${group}」`,
       renamed: (group: string) => `分组已改名为「${group}」`,
-      hidden: (name: string) => `已从应用中心隐藏「${name}」`,
+      hidden: (name: string) => `已隐藏「${name}」`,
       restored: "已恢复默认排列",
     },
     restoreTitle: "恢复默认排列",
