@@ -1,5 +1,5 @@
 /**
- * The main window's macOS material and traffic lights, as its page drives them.
+ * An app window's macOS material and traffic lights, as its page drives them.
  *
  * - Given macOS without "Reduce transparency", the window is built with the sidebar material
  *   behind a clear background, following the window's active state; on any other platform, or
@@ -19,8 +19,11 @@
  *   never let go.
  * - Given the page says where its top row is centred, the traffic lights move there; a centre
  *   that is not a number, not positive or past any row is ignored, and so is any centre off macOS.
- * - Given a message from a page other than the main window's, nothing happens to the window,
- *   the refusal is logged and the question is answered `false`.
+ * - Given two windows of the app, each page drives its own window's material and lights, either
+ *   may report the mode, and a change of the system's setting or of the mode reaches both; with
+ *   the first window closed the second still does all of it.
+ * - Given a message from a page of no window of the app, nothing happens to any window, the
+ *   refusal is logged and the question is answered `false`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -80,6 +83,7 @@ function setup(
   options: { reduced?: boolean; gpuCompositing?: boolean; systemDark?: boolean } = {},
 ) {
   const window = fakeWindow();
+  const second = fakeWindow();
   const appearance = fakeAppearance(options);
   const on = new Map<string, (event: MaterialEvent, ...args: unknown[]) => void>();
   const handle = new Map<string, (event: MaterialEvent) => unknown>();
@@ -91,7 +95,7 @@ function setup(
   const remembered: string[] = [];
   const lifecycle = installWindowMaterial(
     ipc,
-    () => window,
+    () => [window, second],
     appearance,
     platform,
     (line) => log.push(line),
@@ -101,6 +105,7 @@ function setup(
   const page = window.webContents;
   return {
     window,
+    second,
     appearance,
     log,
     remembered,
@@ -278,6 +283,48 @@ describe("installWindowMaterial: the traffic lights", () => {
   });
 });
 
+describe("installWindowMaterial: a second window of the app", () => {
+  it("drives its own material and lights, and leaves the other window's alone", () => {
+    const { window, second, send, invoke } = setup("darwin");
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, second.webContents, false);
+    send(WINDOW_MATERIAL_CHANNEL.placeButtons, second.webContents, 36);
+    expect(second.calls).toEqual([
+      ["setVibrancy", null],
+      ["setBackgroundColor", "#ffffff"],
+      ["setWindowButtonPosition", trafficLightPosition(36)],
+    ]);
+    expect(changes(second).map(([, on]) => on)).toEqual([false]);
+    expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, second.webContents)).toBe(false);
+    expect(window.calls).toEqual([]);
+    expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, window.webContents)).toBe(true);
+  });
+
+  it("reports the mode for the app, also once the first window is closed", () => {
+    const { window, second, appearance, send, remembered, log } = setup("darwin", {
+      systemDark: true,
+    });
+    send(WINDOW_MATERIAL_CHANNEL.setAppearance, window.webContents, "light");
+    window.destroyed = true;
+    send(WINDOW_MATERIAL_CHANNEL.setAppearance, second.webContents, "system");
+    expect(appearance.themeSource).toBe("system");
+    expect(appearance.shouldUseDarkColors).toBe(true);
+    expect(remembered).toEqual(["light", "system"]);
+    expect(log).toEqual([]);
+  });
+
+  it("follows the mode and Reduce transparency with the first", () => {
+    const { window, second, appearance, send, page } = setup("darwin");
+    appearance.update(true);
+    for (const each of [window, second]) {
+      expect(changes(each).map(([, on]) => on)).toEqual([false]);
+      each.calls.length = 0;
+    }
+    send(WINDOW_MATERIAL_CHANNEL.setAppearance, page, "dark");
+    for (const each of [window, second])
+      expect(each.calls).toEqual([["setBackgroundColor", "#151b23"]]);
+  });
+});
+
 describe("installWindowMaterial: who may drive it", () => {
   it("refuses another page, logs it, and answers its question false", () => {
     const { window, send, invoke, log } = setup("darwin");
@@ -303,7 +350,7 @@ describe("GPU compositing", () => {
       expect(gpuCompositingOn(off)).toBe(false);
   });
 
-  it("tells the main window's page, and only it, whether the GPU composites", () => {
+  it("tells the app's own pages, and only them, whether the GPU composites", () => {
     const software = setup("darwin", { gpuCompositing: false });
     expect(software.invoke(WINDOW_MATERIAL_CHANNEL.gpuCompositing, software.page)).toBe(false);
     expect(software.invoke(WINDOW_MATERIAL_CHANNEL.gpuCompositing, {})).toBe(true);

@@ -1,6 +1,6 @@
 /**
- * The main window's macOS material and traffic lights, driven by its page. Pure — the IPC object,
- * the window and the system's appearance are handed in — so it unit-tests under plain vitest.
+ * An app window's macOS material and traffic lights, driven by its page. Pure — the IPC object,
+ * the windows and the system's appearance are handed in — so it unit-tests under plain vitest.
  *
  * - The material: the window is built with the `sidebar` vibrancy behind a clear background
  *   (`materialWindowOptions`), so wherever the page paints nothing the desktop shows through,
@@ -20,12 +20,15 @@
  * - The traffic lights: the page's top row is as tall as its theme pack and text size make it, so
  *   the page says where the row's centre is (`placeButtons`) and the lights are moved there.
  *
- * Only the main window's own page may drive it, as with the window controls (window-controls.ts).
+ * Only a page of the app's own windows may drive it, each its own window, as with the window
+ * controls (window-controls.ts). The appearance is the app's: any of them may report it, so it
+ * follows the page still open when the main window is closed.
  *
  * The preload takes its channel names from here and runs sandboxed, so nothing this imports may
  * reach a Node module (preload-bundle.test.ts).
  */
 import { trafficLightPosition } from "./title-bar.js";
+import { senderWindow } from "./window-controls.js";
 
 /** The page's light/dark choice: Electron's `nativeTheme.themeSource`. */
 export type WindowAppearance = "light" | "dark" | "system";
@@ -59,7 +62,7 @@ export function gpuCompositingOn(status: string | undefined): boolean {
 /** The material macOS draws behind the window's clear parts. */
 const MATERIAL = "sidebar";
 
-/** The constructor options that put the material behind the main window (macOS only). */
+/** The constructor options that put the material behind an app window (macOS only). */
 export function materialWindowOptions(
   platform: NodeJS.Platform,
   reducedTransparency: boolean,
@@ -119,13 +122,13 @@ export interface WindowMaterialPage {
 const MAX_ROW_CENTER = 200;
 
 /**
- * Registers the page's handlers, once for the app's life. `currentWindow` names the main window at
- * the moment a message arrives; the material starts as `materialWindowOptions` built it, which is
- * on wherever it can be, until the page says what its theme wants.
+ * Registers the pages' handlers, once for the app's life. `windows` gives the app's windows at the
+ * moment a message arrives; the material starts as `materialWindowOptions` built it, which is on
+ * wherever it can be, until the page says what its theme wants.
  */
 export function installWindowMaterial(
   ipc: MaterialIpc,
-  currentWindow: () => MaterialWindow | null,
+  windows: () => Iterable<MaterialWindow>,
   appearance: MaterialAppearance,
   platform: NodeJS.Platform,
   log: (line: string) => void,
@@ -134,15 +137,8 @@ export function installWindowMaterial(
   /** Keeps the page's light/dark choice for the next launch. */
   rememberAppearance: (appearance: WindowAppearance) => void = () => undefined,
 ): WindowMaterialPage {
-  const ownWindow = (event: MaterialEvent): MaterialWindow | null => {
-    const target = currentWindow();
-    if (target === null || target.isDestroyed()) return null;
-    if (event.sender !== target.webContents) {
-      log("[shell] refused a window material message from a page other than the main window's");
-      return null;
-    }
-    return target;
-  };
+  const ownWindow = (event: MaterialEvent): MaterialWindow | null =>
+    senderWindow(windows(), event.sender, "window material message", log);
   const possible = () => platform === "darwin" && !appearance.prefersReducedTransparency;
   /**
    * Per window: what its page last asked for, and what the shell last set. A window is built with
@@ -162,9 +158,9 @@ export function installWindowMaterial(
     }
     return state;
   };
-  const apply = (target: MaterialWindow | null) => {
+  const apply = (target: MaterialWindow) => {
     // The material is macOS's alone; elsewhere the window has nothing to set.
-    if (platform !== "darwin" || target === null || target.isDestroyed()) return;
+    if (platform !== "darwin" || target.isDestroyed()) return;
     const state = stateOf(target);
     const next = state.wanted && possible();
     // Clear only under the material: without it, a page that has not painted yet (a reload)
@@ -210,7 +206,9 @@ export function installWindowMaterial(
     const target = ownWindow(event);
     return target !== null && (stateOf(target).shown ?? possible());
   });
-  appearance.on("updated", () => apply(currentWindow()));
+  appearance.on("updated", () => {
+    for (const target of windows()) apply(target);
+  });
   ipc.on(WINDOW_MATERIAL_CHANNEL.placeButtons, (event, centerY) => {
     if (platform !== "darwin") return;
     const target = ownWindow(event);
