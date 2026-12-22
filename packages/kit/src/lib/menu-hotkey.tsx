@@ -17,12 +17,10 @@ function pressedKey(event: React.KeyboardEvent) {
   return /^Key[A-Z]$/.test(event.code) ? event.code.slice(3).toLowerCase() : key
 }
 
-/**
- * A menu's `onKeyDownCapture`: a press of an entry's `hotkey` runs that entry, before Base UI's
- * type-ahead sees the letter. It reads the entries from the page, so an open menu renders nothing
- * for it. A submenu is another popup and answers for its own entries; a field inside a menu keeps
- * its typing; a held key runs nothing twice.
- */
+// A menu's `onKeyDownCapture`: a press of an entry's `hotkey` runs that entry, before Base UI's
+// type-ahead sees the letter. It reads the entries from the page, so an open menu renders nothing
+// for it. A submenu is another popup and answers for its own entries; a field inside a menu keeps
+// its typing; a held key runs nothing twice.
 function runMenuHotkey(event: React.KeyboardEvent<HTMLElement>) {
   const menu = event.currentTarget
   const target = event.target as HTMLElement
@@ -39,7 +37,7 @@ function runMenuHotkey(event: React.KeyboardEvent<HTMLElement>) {
   item.click()
 }
 
-/** What an entry with a `hotkey` carries: the key for the menu to find and for a screen reader to say. */
+// What an entry with a `hotkey` carries: the key for the menu to find and for a screen reader to say.
 function hotkeyProps(hotkey: string | undefined) {
   if (!hotkey) return undefined
   const key = hotkey.toLowerCase()
@@ -49,7 +47,7 @@ function hotkeyProps(hotkey: string | undefined) {
   }
 }
 
-/** The key at the entry's end, in the column a submenu's chevron takes. */
+// The key at the entry's end, in the column a submenu's chevron takes.
 function MenuHotkey({ hotkey, className }: { hotkey: string; className: string }) {
   const removes = hotkey.toLowerCase() === REMOVE
   return (
