@@ -8,8 +8,8 @@
  * right of copy — forking asks for confirmation first (it duplicates the conversation into a new
  * Session up to this reply), while copy stays a plain immediate click. The line never wraps: it
  * is a size container, and as it narrows the readings leave in order of use (the TPS first, then
- * the cost, then the token counts), the time it took staying; whatever left is one press away
- * behind the "…" at the line's end, which lists all five by name. Below sm elapsed also loses
+ * the cost, then the token counts, last the time it took); whatever left is one press away behind
+ * the "…" at the line's end, which lists all five by name. The timestamp gives way after them. Below sm elapsed also loses
  * excess decimals (the compact duration variant; cost already carries at most three decimals at
  * every width).
  * At ≥sm the whole line is invisible but takes up space by default, surfacing only on hovering
@@ -63,6 +63,7 @@ import {
 } from "lucide-react";
 import {
   S,
+  Truncated,
   formatMessageTime,
   formatMoney,
   formatTaskStats,
@@ -87,7 +88,7 @@ import { ReadReply } from "./voice/voice-scope";
 const FIT =
   "min-w-0 overflow-clip [interpolate-size:allow-keywords] [&:not([data-arriving]_*)]:starting:opacity-0 [transition:opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast),width_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),margin_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),display_var(--duration-spring-spatial-default)_allow-discrete]";
 const FROM = {
-  always: "inline-flex",
+  "2xs": `inline-flex ${FIT} @max-2xs/reply-footer:hidden @max-2xs/reply-footer:w-0 @max-2xs/reply-footer:-me-2 @max-2xs/reply-footer:opacity-0 sm:@max-2xs/reply-footer:-me-3`,
   sm: `inline-flex ${FIT} @max-sm/reply-footer:hidden @max-sm/reply-footer:w-0 @max-sm/reply-footer:-me-2 @max-sm/reply-footer:opacity-0 sm:@max-sm/reply-footer:-me-3`,
   lg: `inline-flex ${FIT} @max-lg/reply-footer:hidden @max-lg/reply-footer:w-0 @max-lg/reply-footer:-me-2 @max-lg/reply-footer:opacity-0 sm:@max-lg/reply-footer:-me-3`,
   xl: `inline-flex ${FIT} @max-xl/reply-footer:hidden @max-xl/reply-footer:w-0 @max-xl/reply-footer:-me-2 @max-xl/reply-footer:opacity-0 sm:@max-xl/reply-footer:-me-3`,
@@ -98,13 +99,13 @@ function Stat({
   value,
   compactValue,
   label,
-  from = "always",
+  from,
 }: {
   icon: ReactNode;
   value: string;
   compactValue?: string;
   label: string;
-  from?: keyof typeof FROM;
+  from: keyof typeof FROM;
 }) {
   return (
     <Tooltip>
@@ -279,7 +280,7 @@ export function TaskStatsLine({
         </>
       )}
       <span className="ms-1 flex min-w-0 items-center gap-x-2 sm:gap-x-3">
-        {atMs !== undefined && <span>{formatMessageTime(atMs, locale)}</span>}
+        {atMs !== undefined && <Truncated text={formatMessageTime(atMs, locale)} />}
         {stats && b && (
           <>
             <Stat
@@ -313,6 +314,7 @@ export function TaskStatsLine({
               value={humanizeDuration(stats.elapsedDeltaMs)}
               compactValue={humanizeDuration(stats.elapsedDeltaMs, { compact: true })}
               label={S.chat.statElapsed}
+              from="2xs"
             />
           </>
         )}
