@@ -294,7 +294,6 @@ function optStr(v: unknown): string | undefined {
   return typeof v === "string" && v !== "" ? v : undefined;
 }
 
-/** Command-policy rules as DTOs: per-rule `enabled` made explicit (stored absence = on); `action` only where it departs from `deny`, as it is stored. */
 /**
  * What a stored value is known by: another as soon as anything in it changes. Keys are sorted
  * first, because writing a table back moves its sub-tables behind its other keys.
@@ -310,6 +309,7 @@ function revisionOf(stored: unknown): string {
     .slice(0, 16);
 }
 
+/** Command-policy rules as DTOs: per-rule `enabled` made explicit (stored absence = on); `action` only where it departs from `deny`, as it is stored. */
 function toCommandPolicyRuleDtos(rules: readonly CommandPolicyRule[]): CommandPolicyRuleDto[] {
   return rules.map((r) => {
     // A stored pattern this engine cannot compile is skipped at match time; say so here, so
