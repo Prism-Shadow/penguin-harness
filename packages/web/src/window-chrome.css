@@ -493,6 +493,18 @@
     display: block;
     visibility: hidden;
   }
+  :root[data-window-controls] .ui-shell .pk-app-shell-header {
+    padding-inline-end: calc(var(--window-controls-width) + var(--spacing) * 2);
+  }
+  /* The drawer's button after the traffic lights, and a chat's title after the button. */
+  :root[data-window-platform="mac"] .ui-shell .pk-app-shell-header {
+    padding-inline-start: 76px;
+  }
+  :root[data-window-platform="mac"]
+    [data-slot="sidebar-inset"][data-has-phone-bar]:not([data-has-banner])
+    [data-top-row] {
+    padding-inline-start: calc(76px + var(--spacing) * 9);
+  }
   /* The sheet covers the row, so its column starts below the traffic lights. */
   :root[data-window-controls] [data-slot="sidebar"][data-mobile="true"] {
     padding-block-start: var(--window-top-row);

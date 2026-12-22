@@ -245,14 +245,15 @@ function SettingsFrame({
         data-settings-page={category}
       >
         {/* The window's top row over the page: back and forward through the history. In the
-            desktop window the row has its own (WindowNav), and this end of it only drags. */}
+            desktop window the row has its own (WindowNav) from a tablet's width up, and this end
+            of it only drags. */}
         <div
           data-top-row="blank"
           className="flex h-(--pane-header-height) shrink-0 items-center gap-2 px-3 md:px-4"
         >
           <ButtonGroup
             aria-label={S.settingsPage.title}
-            className="[[data-window-controls]_&]:hidden"
+            className="md:[[data-window-controls]_&]:hidden"
           >
             {historyButton("back")}
             {historyButton("forward")}
