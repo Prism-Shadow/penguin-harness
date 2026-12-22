@@ -2,13 +2,14 @@
  * An app window's macOS material and traffic lights, driven by its page. Pure — the IPC object,
  * the windows and the system's appearance are handed in — so it unit-tests under plain vitest.
  *
- * - The material: the window is built with the `sidebar` vibrancy behind a clear background
- *   (`materialWindowOptions`), so wherever the page paints nothing the desktop shows through,
- *   blurred. The page paints its whole window opaque unless its theme pack asks for the material,
- *   so the page turns it on and off (`setVibrancy`) and lays its sidebar clear only once the shell
- *   says the material is on (`vibrancyChanged`). It is off whatever the page asks on any platform
- *   but macOS, and while macOS's "Reduce transparency" is set; the shell follows that setting as
- *   it changes and tells the page.
+ * - The material: the window opens filled with the page's colour (`materialWindowOptions`) and
+ *   gets the `sidebar` vibrancy behind a clear background once its page is on screen (`painted`):
+ *   built with it, a window with nothing on it yet shows as bare material. Then the desktop shows
+ *   through, blurred, wherever the page paints nothing. The page paints its whole window opaque
+ *   unless its theme pack asks for the material, so the page turns it on and off (`setVibrancy`)
+ *   and lays its sidebar clear only once the shell says the material is on (`vibrancyChanged`).
+ *   It is off whatever the page asks on any platform but macOS, and while macOS's "Reduce
+ *   transparency" is set; the shell follows that setting as it changes and tells the page.
  * - The appearance: macOS draws the material (and the window's menus and scroll bars) in the app's
  *   appearance, which by default is the system's. The page reports its light/dark choice
  *   (`setAppearance`: light, dark or system) and the shell sets `nativeTheme.themeSource` from
@@ -61,28 +62,28 @@ export function gpuCompositingOn(status: string | undefined): boolean {
 }
 
 /**
- * What a window of the app is filled with where its page has painted nothing yet. In dark it is
- * the chrome of Frost, the theme a browser starts in, so the page's first frame does not change
- * the window's colour.
+ * What a window of the app is filled with where its page has painted nothing yet: the page's own
+ * colour in Frost, the theme a browser starts in, so its first frame does not change the
+ * window's.
  */
-export const WINDOW_FILL = { light: "#ffffff", dark: "#0d0e10" } as const;
+export const WINDOW_FILL = { light: "#ffffff", dark: "#1e1f21" } as const;
 
 /** The material macOS draws behind the window's clear parts. */
 const MATERIAL = "sidebar";
 
-/** The constructor options that put the material behind an app window (macOS only). */
+/**
+ * The constructor options of an app window that can have the material (macOS only). It opens
+ * filled; the material comes with its page (`WindowMaterialPage.painted`).
+ */
 export function materialWindowOptions(
   platform: NodeJS.Platform,
-  reducedTransparency: boolean,
-):
-  | {
-      vibrancy: typeof MATERIAL;
-      visualEffectState: "followWindow";
-      backgroundColor: string;
-    }
-  | Record<string, never> {
-  if (platform !== "darwin" || reducedTransparency) return {};
-  return { vibrancy: MATERIAL, visualEffectState: "followWindow", backgroundColor: "#00000000" };
+  dark: boolean,
+): { visualEffectState: "followWindow"; backgroundColor: string } | Record<string, never> {
+  if (platform !== "darwin") return {};
+  return {
+    visualEffectState: "followWindow",
+    backgroundColor: WINDOW_FILL[dark ? "dark" : "light"],
+  };
 }
 
 /** The part of a BrowserWindow this drives. */
@@ -120,6 +121,8 @@ export const APPEARANCE_REPORT_GRACE_MS = 5_000;
 
 /** What the shell says about the main window's page, for the appearance it may not report. */
 export interface WindowMaterialPage {
+  /** A window is on screen with its page: the material may come behind it. */
+  painted(window: MaterialWindow): void;
   /** Another page took the window: it has reported nothing yet. */
   navigated(): void;
   /** The page has loaded: past the grace, a silent one gets the system's appearance back. */
@@ -131,8 +134,8 @@ const MAX_ROW_CENTER = 200;
 
 /**
  * Registers the pages' handlers, once for the app's life. `windows` gives the app's windows at the
- * moment a message arrives; the material starts as `materialWindowOptions` built it, which is on
- * wherever it can be, until the page says what its theme wants.
+ * moment a message arrives; the material comes on with the page's first frame wherever it can,
+ * unless the page has said by then that its theme wants none.
  */
 export function installWindowMaterial(
   ipc: MaterialIpc,
@@ -149,19 +152,18 @@ export function installWindowMaterial(
     senderWindow(windows(), event.sender, "window material message", log);
   const possible = () => platform === "darwin" && !appearance.prefersReducedTransparency;
   /**
-   * Per window: what its page last asked for, and what the shell last set. A window is built with
-   * the material wherever it could have it then (`materialWindowOptions`) and its page has asked
-   * nothing yet; until the shell sets the material itself it does not assume what the window has,
-   * so the first answer is always applied.
+   * Per window: what its page last asked for, what the shell last set, and whether the page is on
+   * screen. Until it is, a wanted material waits, and the page is told it has it: laid over the
+   * window's own fill the page's translucent ones look almost as they will.
    */
   const states = new WeakMap<
     MaterialWindow,
-    { wanted: boolean; shown: boolean | null; fill: string | null }
+    { wanted: boolean; painted: boolean; shown: boolean | null; fill: string | null }
   >();
   const stateOf = (target: MaterialWindow) => {
     let state = states.get(target);
     if (state === undefined) {
-      state = { wanted: true, shown: null, fill: null };
+      state = { wanted: true, painted: false, shown: null, fill: null };
       states.set(target, state);
     }
     return state;
@@ -171,15 +173,16 @@ export function installWindowMaterial(
     if (platform !== "darwin" || target.isDestroyed()) return;
     const state = stateOf(target);
     const next = state.wanted && possible();
-    // Clear only under the material: without it, a page that has not painted yet (a reload)
+    const waits = next && !state.painted;
+    // Clear only over the material: without it, a page that has not painted yet (a reload)
     // shows the window's own fill, not the desktop; that fill follows the app's mode.
-    const fill = next
-      ? "#00000000"
-      : WINDOW_FILL[appearance.shouldUseDarkColors ? "dark" : "light"];
-    if (next !== state.shown) target.setVibrancy(next ? MATERIAL : null);
+    const fill =
+      next && !waits ? "#00000000" : WINDOW_FILL[appearance.shouldUseDarkColors ? "dark" : "light"];
+    const changes = !waits && next !== state.shown;
+    if (changes) target.setVibrancy(next ? MATERIAL : null);
     if (fill !== state.fill) target.setBackgroundColor(fill);
     state.fill = fill;
-    if (next === state.shown) return;
+    if (!changes) return;
     state.shown = next;
     target.webContents.send(WINDOW_MATERIAL_CHANNEL.vibrancyChanged, next);
   };
@@ -225,6 +228,10 @@ export function installWindowMaterial(
     target.setWindowButtonPosition(trafficLightPosition(centerY));
   });
   return {
+    painted(target) {
+      stateOf(target).painted = true;
+      apply(target);
+    },
     navigated() {
       reported = false;
       stopWaiting();

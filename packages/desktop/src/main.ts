@@ -366,8 +366,8 @@ function createWindow(url: string): void {
     autoHideMenuBar: true,
     // No system title bar: the Web App's top row takes its place (see title-bar.ts).
     ...titleBarWindowOptions(process.platform),
-    // macOS: the sidebar material behind whatever the page leaves clear (window-material.ts).
-    ...materialWindowOptions(process.platform, nativeTheme.prefersReducedTransparency),
+    // macOS: filled as the page is, until the material comes behind it (window-material.ts).
+    ...materialWindowOptions(process.platform, nativeTheme.shouldUseDarkColors),
     ...(iconPath !== null ? { icon: iconPath } : {}),
     webPreferences: {
       // The window is a plain browser: no Node — the minimal attack surface. The preload is
@@ -452,6 +452,12 @@ function createWindow(url: string): void {
 function adoptAppWindow(host: BrowserWindow): void {
   appWindows.add(host);
   host.once("closed", () => appWindows.delete(host));
+  // A window can be on screen some frames before its page is: only then can a pixel of the page be
+  // copied, and only then may the desktop come behind it. A copy that fails must not keep it out.
+  host.once("show", () => {
+    const painted = () => materialPage?.painted(host);
+    host.webContents.capturePage({ x: 0, y: 0, width: 1, height: 1 }).then(painted, painted);
+  });
   reportMaximized(host);
   const stayOnApp = (event: {
     readonly url: string;
@@ -821,7 +827,7 @@ function handleShellFrame(message: unknown): void {
         iconPath,
         preload: preloadPath(),
         platform: process.platform,
-        reducedTransparency: nativeTheme.prefersReducedTransparency,
+        dark: nativeTheme.shouldUseDarkColors,
       }),
       create: (options) => new BrowserWindow(options),
       guard: (child) => {

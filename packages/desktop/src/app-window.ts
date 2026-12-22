@@ -29,8 +29,8 @@ export interface AppWindowLook {
   /** The preload's path: the window bridge (preload.ts). */
   preload: string;
   platform: NodeJS.Platform;
-  /** macOS's "Reduce transparency", under which there is no material. */
-  reducedTransparency: boolean;
+  /** The app's mode, in which the window is filled until its page paints. */
+  dark: boolean;
 }
 
 /**
@@ -44,7 +44,7 @@ export function appWindowOptions(look: AppWindowLook): BrowserWindowConstructorO
     ...APP_WINDOW_OPTIONS,
     show: false,
     ...titleBarWindowOptions(look.platform),
-    ...materialWindowOptions(look.platform, look.reducedTransparency),
+    ...materialWindowOptions(look.platform, look.dark),
     webPreferences: {
       preload: look.preload,
       additionalArguments: [SECOND_WINDOW_ARGUMENT],

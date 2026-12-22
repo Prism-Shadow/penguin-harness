@@ -1,9 +1,11 @@
 /**
  * An app window's macOS material and traffic lights, as its page drives them.
  *
- * - Given macOS without "Reduce transparency", the window is built with the sidebar material
- *   behind a clear background, following the window's active state; on any other platform, or
- *   with the setting on, it is built with neither.
+ * - Given macOS, the window opens filled with its page's colour in the app's mode, without the
+ *   material; on any other platform it is built with neither.
+ * - Given its page comes on screen, the material comes behind it and the fill goes. What the page
+ *   asked for before that counts, and it is told the material is there, so its first frame is the
+ *   one it keeps; a mode it chose by then changes the fill.
  * - Given the page asks for the material off, the window drops it, gets an opaque fill and the
  *   page is told; asked on again, it comes back and the page is told. Asking again for what the
  *   shell last set changes nothing and tells nothing.
@@ -82,7 +84,13 @@ function fakeAppearance({ reduced = false, systemDark = false } = {}) {
 
 function setup(
   platform: NodeJS.Platform,
-  options: { reduced?: boolean; gpuCompositing?: boolean; systemDark?: boolean } = {},
+  options: {
+    reduced?: boolean;
+    gpuCompositing?: boolean;
+    systemDark?: boolean;
+    /** The pages of both windows are on screen already; what that did to them is cleared. */
+    painted?: boolean;
+  } = {},
 ) {
   const window = fakeWindow();
   const second = fakeWindow();
@@ -105,6 +113,12 @@ function setup(
     (appearance) => remembered.push(appearance),
   );
   const page = window.webContents;
+  if (options.painted !== false)
+    for (const each of [window, second]) {
+      lifecycle.painted(each);
+      each.calls.length = 0;
+      each.sent.length = 0;
+    }
   return {
     window,
     second,
@@ -123,22 +137,58 @@ const changes = (window: ReturnType<typeof fakeWindow>) =>
   window.sent.filter(([channel]) => channel === WINDOW_MATERIAL_CHANNEL.vibrancyChanged);
 
 describe("materialWindowOptions", () => {
-  it("puts the sidebar material behind a clear window on macOS", () => {
-    expect(materialWindowOptions("darwin", false)).toEqual({
-      vibrancy: "sidebar",
-      visualEffectState: "followWindow",
-      backgroundColor: "#00000000",
-    });
+  it("opens a macOS window filled in the app's mode, with no material yet", () => {
+    for (const mode of ["light", "dark"] as const)
+      expect(materialWindowOptions("darwin", mode === "dark")).toEqual({
+        visualEffectState: "followWindow",
+        backgroundColor: WINDOW_FILL[mode],
+      });
   });
 
-  it("builds no material under Reduce transparency, nor off macOS", () => {
-    expect(materialWindowOptions("darwin", true)).toEqual({});
+  it("sets nothing off macOS", () => {
     expect(materialWindowOptions("win32", false)).toEqual({});
     expect(materialWindowOptions("linux", false)).toEqual({});
   });
 });
 
 describe("installWindowMaterial: the material", () => {
+  it("waits for the page to be on screen, and says it is there", () => {
+    const { window, lifecycle, send, invoke, page } = setup("darwin", { painted: false });
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, true);
+    expect(window.calls).toEqual([["setBackgroundColor", WINDOW_FILL.light]]);
+    expect(changes(window)).toEqual([]);
+    expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, page)).toBe(true);
+    lifecycle.painted(window);
+    expect(window.calls.slice(1)).toEqual([
+      ["setVibrancy", "sidebar"],
+      ["setBackgroundColor", "#00000000"],
+    ]);
+    expect(changes(window)).toEqual([[WINDOW_MATERIAL_CHANNEL.vibrancyChanged, true]]);
+  });
+
+  it("comes with a page that has asked for nothing yet", () => {
+    const { window, lifecycle } = setup("darwin", { painted: false });
+    lifecycle.painted(window);
+    expect(window.calls).toEqual([
+      ["setVibrancy", "sidebar"],
+      ["setBackgroundColor", "#00000000"],
+    ]);
+  });
+
+  it("stays away from a page that wanted none before it was on screen", () => {
+    const { window, lifecycle, send, page } = setup("darwin", { painted: false });
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, false);
+    lifecycle.painted(window);
+    expect(window.calls).not.toContainEqual(["setVibrancy", "sidebar"]);
+    expect(window.calls.at(-1)).toEqual(["setBackgroundColor", WINDOW_FILL.light]);
+  });
+
+  it("fills a waiting window in the mode its page chooses", () => {
+    const { window, send, page } = setup("darwin", { painted: false });
+    send(WINDOW_MATERIAL_CHANNEL.setAppearance, page, "dark");
+    expect(window.calls).toEqual([["setBackgroundColor", WINDOW_FILL.dark]]);
+  });
+
   it("drops the material when the page asks, and brings it back, telling the page each time", () => {
     const { window, send, invoke, page } = setup("darwin");
     expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, page)).toBe(true);
@@ -161,6 +211,9 @@ describe("installWindowMaterial: the material", () => {
 
   it("changes the window once when the page asks for the same thing twice", () => {
     const { window, send, page } = setup("darwin");
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, false);
+    window.calls.length = 0;
+    window.sent.length = 0;
     send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, true);
     send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, true);
     expect(window.calls.filter(([call]) => call === "setVibrancy")).toEqual([
@@ -218,13 +271,15 @@ describe("installWindowMaterial: the appearance", () => {
     expect(window.calls).toEqual([["setBackgroundColor", "#ffffff"]]);
   });
 
-  it("fills a dark window with the chrome of the theme a browser starts in", () => {
+  it("fills a window with the page's colour in the theme a browser starts in", () => {
     const tokens = fs.readFileSync(
       new URL("../../ui/src/themes/modern/tokens.css", import.meta.url),
       "utf8",
     );
     const dark = tokens.slice(tokens.indexOf(":root.dark {"));
-    expect(/--ui-shell-field: (#[0-9a-f]{6});/.exec(dark)?.[1]).toBe(WINDOW_FILL.dark);
+    expect(/--ui-shell-main-bg: (#[0-9a-f]{6});/.exec(tokens)?.[1]).toBe(WINDOW_FILL.light);
+    expect(dark).toContain("--ui-shell-main-bg: var(--ui-canvas);");
+    expect(/--ui-canvas: (#[0-9a-f]{6});/.exec(dark)?.[1]).toBe(WINDOW_FILL.dark);
   });
 
   it("ignores a value that is no mode, the same mode again, and another page", () => {

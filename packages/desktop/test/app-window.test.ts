@@ -42,7 +42,7 @@ const LOOK = {
   iconPath: null,
   preload: "/app/dist/preload.cjs",
   platform: "darwin",
-  reducedTransparency: false,
+  dark: false,
 } as const;
 
 describe("appWindowOptions", () => {
@@ -62,10 +62,10 @@ describe("appWindowOptions", () => {
   });
 
   it.each(["darwin", "win32", "linux"] as const)("looks like the main window on %s", (platform) => {
-    for (const reducedTransparency of [false, true]) {
-      expect(appWindowOptions({ ...LOOK, platform, reducedTransparency })).toMatchObject({
+    for (const dark of [false, true]) {
+      expect(appWindowOptions({ ...LOOK, platform, dark })).toMatchObject({
         ...titleBarWindowOptions(platform),
-        ...materialWindowOptions(platform, reducedTransparency),
+        ...materialWindowOptions(platform, dark),
       });
     }
   });
