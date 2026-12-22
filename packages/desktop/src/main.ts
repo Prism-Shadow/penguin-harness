@@ -424,12 +424,15 @@ function createWindow(url: string): void {
   armUnloadPrompt(win);
   // New windows, from this window and from every window it opens, go through one rule
   // (classifyWindowOpen): only the Workspace preview hand-off, a preview page and a detached
-  // terminal get a window of this app; other sites go to the system browser; anything else
+  // terminal get a window of this app, and a conversation one the shell opens; other sites go to the system browser; anything else
   // on this instance is refused, since every other app path boots a second copy of the App.
   // This window gets no exception of its own: the handler is not told which frame asked, and
   // the Files panel previews Agent-written HTML in an iframe that allows popups, so any window
   // allowed here is one that HTML can open too — a hidden one, it could own outright.
-  win.webContents.setWindowOpenHandler(({ url: target }) => openWindowFor(target, iconPath));
+  const contents = win.webContents;
+  contents.setWindowOpenHandler(({ url: target }) =>
+    openWindowFor(target, contents.getURL(), iconPath),
+  );
   hideMenuBar(win);
   offerEditMenu(win);
   win.webContents.on("did-create-window", (child) => guardOpenedWindow(child, iconPath));
@@ -516,8 +519,12 @@ function reloadAfterRendererDeath(target: BrowserWindow): void {
  * util.ts). A refusal is logged, by origin and path only: the user clicked something, and
  * this line is the one trace of why nothing opened.
  */
-function openWindowFor(target: string, iconPath: string | null): WindowOpenHandlerResponse {
-  switch (classifyWindowOpen(target, appOrigin)) {
+function openWindowFor(
+  target: string,
+  opener: string,
+  iconPath: string | null,
+): WindowOpenHandlerResponse {
+  switch (classifyWindowOpen(target, appOrigin, opener)) {
     case "window":
       return {
         action: "allow",
@@ -540,6 +547,9 @@ function openWindowFor(target: string, iconPath: string | null): WindowOpenHandl
           ...APP_WINDOW_OPTIONS,
         },
       };
+    case "conversation":
+      openConversation(target);
+      return { action: "deny" };
     case "external":
       void shell.openExternal(target);
       return { action: "deny" };
@@ -570,7 +580,10 @@ function guardOpenedWindow(child: BrowserWindow, iconPath: string | null): void 
     if (quitInsteadOfClosing()) event.preventDefault();
   });
   child.webContents.on("content-bounds-updated", (event) => event.preventDefault());
-  child.webContents.setWindowOpenHandler(({ url: target }) => openWindowFor(target, iconPath));
+  const contents = child.webContents;
+  contents.setWindowOpenHandler(({ url: target }) =>
+    openWindowFor(target, contents.getURL(), iconPath),
+  );
   child.webContents.on("did-create-window", (next) => guardOpenedWindow(next, iconPath));
   // A session that dies while a child window is open sends that window to the sign-in page
   // too — the App's guard redirects on the first 401, wherever it is rendered. A sign-in form
@@ -822,17 +835,11 @@ function hostCommandsFrame(): ReturnType<typeof hostCommandsMessage> {
   );
 }
 
-/**
- * One frame from the server, relayed from the page: the account-menu row's check/install frames
- * go to the updater, the Appearance switch's to the tray, the built-in browser's commands to its
- * guests and the Workspace picker's folder-access requests to folder-access.ts.
- */
-function handleShellFrame(message: unknown): void {
-  if (builtinBrowser.handle(message)) return;
-  if (handleFolderAccessFrame(message, folderAccess)) return;
-  if (parseOpenWindowRequest(message)) {
-    const iconPath = resolveWindowIcon(app.getAppPath(), process.platform);
-    openAppWindow({
+/** Another window on the App (app-window.ts): on its front page, or on the given one. */
+function newAppWindow(page?: string): void {
+  const iconPath = resolveWindowIcon(app.getAppPath(), process.platform);
+  openAppWindow(
+    {
       origin: appOrigin,
       iconPath,
       create: (options) => new BrowserWindow(options),
@@ -844,7 +851,36 @@ function handleShellFrame(message: unknown): void {
       },
       load: (child, url) => child.loadURL(url),
       log: logLine,
-    });
+    },
+    page,
+  );
+}
+
+/** A conversation in a window of its own, or the one it has already. */
+function openConversation(target: string): void {
+  const { origin, pathname, search } = new URL(target);
+  const open = BrowserWindow.getAllWindows().find((other) => {
+    if (other === win || !isAppUrl(other.webContents.getURL(), origin)) return false;
+    return new URL(other.webContents.getURL()).pathname === pathname;
+  });
+  if (open === undefined) {
+    newAppWindow(`${pathname}${search}`);
+    return;
+  }
+  if (open.isMinimized()) open.restore();
+  open.show();
+}
+
+/**
+ * One frame from the server, relayed from the page: the account-menu row's check/install frames
+ * go to the updater, the Appearance switch's to the tray, the built-in browser's commands to its
+ * guests and the Workspace picker's folder-access requests to folder-access.ts.
+ */
+function handleShellFrame(message: unknown): void {
+  if (builtinBrowser.handle(message)) return;
+  if (handleFolderAccessFrame(message, folderAccess)) return;
+  if (parseOpenWindowRequest(message)) {
+    newAppWindow();
     return;
   }
   const action = parseUpdaterCommand(message);

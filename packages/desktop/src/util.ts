@@ -69,6 +69,12 @@ const PREVIEW_REDIRECT_PATH = /^\/api\/sessions\/[^/]+\/files\/preview-redirect$
 const TERMINAL_PATH = "/terminal";
 
 /**
+ * A conversation: `/chat/<Session id>` (session-YYYY-MM-DD-HH-MM-SS-xxxxxxxx). The id's own shape
+ * is what tells it from a relative link in a reply, which lands under `/chat/` as well.
+ */
+const CONVERSATION_PATH = /^\/chat\/session-\d{4}(?:-\d{2}){5}-[0-9a-f]{8}$/;
+
+/**
  * Whether a URL may be handed to the operating system: a web page or a mail link. Never a
  * file, a script or a custom protocol handler — a preview window runs Agent-written HTML, and
  * `shell.openExternal` on such a URL launches whatever the OS has registered for it.
@@ -84,7 +90,7 @@ export function isExternalScheme(url: string): boolean {
 }
 
 /** What a window-open request may do; see classifyWindowOpen. */
-export type WindowOpenAction = "window" | "external" | "deny";
+export type WindowOpenAction = "window" | "conversation" | "external" | "deny";
 
 /**
  * Routes a request to open a new window — a `target="_blank"` link or a `window.open` call,
@@ -96,6 +102,12 @@ export type WindowOpenAction = "window" | "external" | "deny";
  * - a preview page, `/preview/…` on the preview host, which is where a preview's own links and
  *   `window.open` calls land;
  * - the standalone terminal page, `/terminal` on the app origin: the page needs the session.
+ *
+ * `conversation` is a conversation's own address, which "Open in a new window" asks for. It is the
+ * App itself, so the shell opens the window (app-window.ts) and the page that asked gets none to
+ * hold: whatever frame asked can neither script it nor hide it. Only the bare address counts; one
+ * with a fragment is a footnote's link inside a reply. And only a window that shows the App may
+ * ask (`opener` is the address of its page): a preview window's page is Agent-written.
  *
  * `external`, the system browser, is for an http(s) or mailto URL that is not this instance —
  * another site, or another port on this machine, such as a dev server a conversation started.
@@ -115,13 +127,19 @@ export type WindowOpenAction = "window" | "external" | "deny";
  * renderer (it reads `Electron/` in the user agent, whatever session it holds): it opens
  * Penguin Go's authorization URL directly, which this rule routes to the system browser.
  */
-export function classifyWindowOpen(url: string, origin: string | null): WindowOpenAction {
+export function classifyWindowOpen(
+  url: string,
+  origin: string | null,
+  opener: string,
+): WindowOpenAction {
   if (origin === null || !isExternalScheme(url)) return "deny";
   const target = new URL(url);
   if (!isLocalSurfaceUrl(url, origin)) return "external";
   // Parses: isLocalSurfaceUrl answers false for an origin that does not.
   const appHost = new URL(origin).hostname;
   if (target.hostname === appHost) {
+    if (CONVERSATION_PATH.test(target.pathname) && target.hash === "")
+      return isAppUrl(opener, origin) ? "conversation" : "deny";
     return PREVIEW_REDIRECT_PATH.test(target.pathname) || target.pathname === TERMINAL_PATH
       ? "window"
       : "deny";

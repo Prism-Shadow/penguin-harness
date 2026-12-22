@@ -1,10 +1,12 @@
 /**
- * Another window of this app on the App, opened by the shell for the command palette's New
- * Window.
+ * Another window of this app on the App, opened by the shell: on the front page for the command
+ * palette's New Window, on a conversation for its "Open in a new window".
  *
- * The request arrives over the server's message port (relayed from POST /api/desktop/window)
- * rather than as a window-open request from the page: the shell refuses those for the App
- * itself, since it cannot tell which frame asked (see classifyWindowOpen in util.ts). The
+ * New Window arrives over the server's message port (relayed from POST /api/desktop/window). A
+ * conversation arrives as a window-open request from the page, of which the shell takes the
+ * address alone: it cannot tell which frame asked, so it refuses the page a window of its own and
+ * opens this one instead (see classifyWindowOpen in util.ts). A conversation has one such window;
+ * asked for again, that one comes forward. The
  * window it opens is a subordinate one, like a detached terminal: the same options a page-opened
  * window gets, the same guard, and no `<webview>` — the built-in browser's tabs are guests of
  * the main window alone, and the page does not offer the built-in browser where the tag is
@@ -49,15 +51,18 @@ export interface AppWindowDeps<W> {
   log(line: string): void;
 }
 
-/** Opens the window on the App's front page. Before boot has an origin there is nothing to show. */
-export function openAppWindow<W>(deps: AppWindowDeps<W>): W | null {
+/**
+ * Opens the window on a page of the App, its front page by default. Before boot has an origin
+ * there is nothing to show.
+ */
+export function openAppWindow<W>(deps: AppWindowDeps<W>, page = "/"): W | null {
   if (deps.origin === null) {
     deps.log("[shell] a window was asked for before the server was up");
     return null;
   }
   const window = deps.create(appWindowOptions(deps.iconPath));
   deps.guard(window);
-  deps.load(window, `${deps.origin}/`).catch((err: unknown) => {
+  deps.load(window, `${deps.origin}${page}`).catch((err: unknown) => {
     deps.log(`[shell] the new window did not load: ${String(err)}`);
   });
   return window;
