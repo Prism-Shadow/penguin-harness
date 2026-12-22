@@ -15,8 +15,9 @@
  *   "file tree", with its state on `aria-pressed` alone.
  * - `FilesPanes` lays the two out: wide, the tree and the preview share a kit `Resizable` group
  *   whose divider sets the tree's width in px and whose tree panel collapses to nothing (still
- *   mounted) while the tree is hidden; narrow, one column holds the tree or the preview. Anything
- *   the caller draws over both (drop feedback) is its children.
+ *   mounted) while the tree is hidden; narrow, one column shows the tree or the preview, and the
+ *   other stays mounted with none of the row. Anything the caller draws over both (drop feedback)
+ *   is its children.
  * - `FilesAction` / `FilesToggle` are the icon controls every header of the panel uses: one size
  *   (the dock's bar action, a ghost `icon-sm` with the default glyph), the name in `aria-label` and
  *   in the tooltip, as an icon-only control needs it twice.
@@ -319,9 +320,12 @@ export function FilesToolbar({
   const findOpen = find !== undefined && find !== null && find !== false;
   const narrowPreview = layout.narrow && previewShown;
   const hasActions = children !== undefined && children !== null && children !== false;
-  // The find bar and the path share one cell: the one that takes it fades in over the other.
+  // The find bar and the path share one cell: the one that takes it fades in over the other. In one
+  // column the cell and the group around it draw no box, so their parts are items of the bar
+  // itself and the find takes its last line. It is one element in both, and typing goes on in it
+  // as the panel narrows.
   const pathCell = useRef<HTMLDivElement>(null);
-  useSwapFade(pathCell, findOpen && !layout.narrow);
+  useSwapFade(pathCell, findOpen);
   // The file's actions come and go with its mode (Source, Edit): each fades in and out in place.
   const actions = useRef<HTMLDivElement>(null);
   useChildPresence(actions, hasActions);
@@ -346,10 +350,9 @@ export function FilesToolbar({
         )}
       >
         <div
-          className={cn(
-            "flex min-w-0 flex-nowrap items-center gap-1",
-            narrowPreview ? "w-full" : "flex-1",
-          )}
+          className={
+            narrowPreview ? "contents" : "flex min-w-0 flex-1 flex-nowrap items-center gap-1"
+          }
         >
           {narrowPreview && (
             <FilesAction label={labels.back} onClick={onBack}>
@@ -365,11 +368,21 @@ export function FilesToolbar({
               <FolderTreeIcon />
             </FilesToggle>
           )}
-          <div ref={pathCell} className="flex min-w-0 flex-1 items-center">
-            {findOpen && !layout.narrow ? (
-              find
-            ) : (
-              <FilesPath crumbs={crumbs} title={crumbTitle} className="px-1 text-sm" />
+          <div
+            ref={pathCell}
+            className={narrowPreview ? "contents" : "flex min-w-0 flex-1 items-center"}
+          >
+            {(!findOpen || narrowPreview) && (
+              <div className="flex min-w-0 flex-1 items-center">
+                <FilesPath crumbs={crumbs} title={crumbTitle} className="px-1 text-sm" />
+              </div>
+            )}
+            {findOpen && (
+              <div
+                className={cn("flex", narrowPreview ? "order-1 w-full pb-0.5" : "min-w-0 flex-1")}
+              >
+                {find}
+              </div>
             )}
           </div>
         </div>
@@ -387,7 +400,6 @@ export function FilesToolbar({
           </div>
         )}
       </DockSubBar>
-      {findOpen && layout.narrow && <div className={cn("flex pb-1.5", FILES_GUTTER)}>{find}</div>}
     </div>
   );
 }
@@ -422,19 +434,16 @@ export function FilesPanes({
 }: FilesPanesProps) {
   return (
     <div className="relative flex min-h-0 flex-1">
-      {layout.narrow ? (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">{treeAlone ? tree : preview}</div>
-      ) : (
-        <TreeSplit
-          layout={layout}
-          treeVisible={treeVisible}
-          tree={tree}
-          preview={preview}
-          dividerLabel={dividerLabel}
-          onTreeWidthCommit={onTreeWidthCommit}
-          onTreeCollapsed={onTreeCollapsed}
-        />
-      )}
+      <TreeSplit
+        layout={layout}
+        treeAlone={treeAlone}
+        treeVisible={treeVisible}
+        tree={tree}
+        preview={preview}
+        dividerLabel={dividerLabel}
+        onTreeWidthCommit={onTreeWidthCommit}
+        onTreeCollapsed={onTreeCollapsed}
+      />
       {children}
     </div>
   );
@@ -448,15 +457,23 @@ type PanelHandle =
     ? NonNullable<H>
     : never;
 
+/**
+ * Both panes, mounted in either layout: going from two columns to one gives the row to one pane
+ * and none to the other, so the open file keeps its scroll, its caret and what is typed in it.
+ */
 function TreeSplit({
   layout,
+  treeAlone,
   treeVisible,
   tree,
   preview,
   dividerLabel,
   onTreeWidthCommit,
   onTreeCollapsed,
-}: Omit<FilesPanesProps, "treeAlone" | "children">): ReactElement {
+}: Omit<FilesPanesProps, "children">): ReactElement {
+  const { narrow } = layout;
+  const treeShown = narrow ? treeAlone : treeVisible;
+  const previewShown = !narrow || !treeAlone;
   /** What the tree mounts with. It stays: a panel whose size props change is registered anew, which ends a drag. */
   const [initialWidth] = useState(() => (treeVisible ? treeWidthFor(layout) : 0));
   const panel = useRef<PanelHandle | null>(null);
@@ -477,6 +494,10 @@ function TreeSplit({
   // comes back), the panel is told, and nothing here renders.
   const follow = useCallback(() => {
     const handle = panel.current;
+    if (isNarrowLayout(layout.width.value ?? 0)) {
+      given.current = 0;
+      return;
+    }
     if (handle === null || springing.current || handle.isCollapsed()) return;
     const width = treeWidthFor(layout);
     if (width === given.current) return;
@@ -500,6 +521,13 @@ function TreeSplit({
       return;
     }
     if (treeVisible) setDividerShown(true);
+    if (narrow) {
+      // One column: the row is not shared, so nothing moves.
+      if (collapse) handle.collapse();
+      else handle.expand();
+      setDividerShown(treeVisible);
+      return;
+    }
     const tree = treeEl.current;
     const pane = previewEl.current;
     const grow = (el: HTMLElement) => parseFloat(getComputedStyle(el).flexGrow) || 0;
@@ -593,11 +621,16 @@ function TreeSplit({
     });
     observer.observe(tree, { attributes: true, attributeFilter: ["style"] });
     return () => observer.disconnect();
-  }, [treeVisible, layout, follow]);
+  }, [treeVisible, narrow, layout, follow]);
   return (
     <ResizablePanelGroup
       orientation="horizontal"
-      className="min-h-0 min-w-0 flex-1"
+      className={cn(
+        "min-h-0 min-w-0 flex-1",
+        // One column: the shares stay as they are and neither is drawn.
+        "[&>[data-row=all]]:grow! [&>[data-row=none]]:grow-0! [&>[data-row=none]]:overflow-hidden!",
+        "[&>[data-row=none]]:[content-visibility:hidden]",
+      )}
       // A drag let go or a key pressed. The shares are ahead of the page here, so the width is
       // worked out from them.
       onLayoutChanged={(shares, { isUserInteraction }) => {
@@ -624,9 +657,10 @@ function TreeSplit({
         groupResizeBehavior="preserve-pixel-size"
         collapsible
         collapsedSize={0}
+        data-row={narrow ? (treeShown ? "all" : "none") : undefined}
         // Hidden, the tree stays mounted with what it holds, out of reach of focus and readers.
-        inert={!treeVisible}
-        aria-hidden={!treeVisible || undefined}
+        inert={!treeShown}
+        aria-hidden={!treeShown || undefined}
         className="flex min-h-0 flex-col"
       >
         <div ref={treeBody} className="flex min-h-0 flex-1 flex-col">
@@ -638,12 +672,15 @@ function TreeSplit({
         disableDoubleClick
         elementRef={handleEl}
         aria-label={dividerLabel}
-        className={dividerShown ? "" : "hidden"}
+        className={dividerShown && !narrow ? "" : "hidden"}
       />
       <ResizablePanel
         id="files-preview"
         elementRef={previewEl}
         minSize={PREVIEW_MIN_WIDTH}
+        data-row={narrow ? (previewShown ? "all" : "none") : undefined}
+        inert={!previewShown}
+        aria-hidden={!previewShown || undefined}
         className="flex min-h-0 min-w-0 flex-col"
       >
         {preview}

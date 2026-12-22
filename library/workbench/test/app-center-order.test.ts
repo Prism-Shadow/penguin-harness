@@ -21,7 +21,11 @@ it("lists an Agent's apps with the numbers in their titles in counting order", a
     await fs.mkdir(dir);
     await fs.writeFile(
       path.join(dir, "package.json"),
-      JSON.stringify({ name: "app", version: "1.0.0", penguin: { appCenter: { show: true, title } } }),
+      JSON.stringify({
+        name: "app",
+        version: "1.0.0",
+        penguin: { appCenter: { show: true, title } },
+      }),
     );
   }
 
