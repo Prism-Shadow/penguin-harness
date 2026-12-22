@@ -305,12 +305,17 @@ export async function scanMessages(
   fromOrdinal = 0,
   toOrdinal = messages.length,
   onStep?: (ordinal: number, cut: StepCut) => void,
+  /** The Session the shard belongs to, for a span that lacks the shard's head. */
+  headSessionId?: string,
 ): Promise<void> {
   // The Session the shard belongs to, as its head names it (an in-session switch's handoff
   // names the Session itself).
-  const sessionId = (
-    messages.find((m) => m.type === "session_meta")?.payload as { session_id?: string } | undefined
-  )?.session_id;
+  const sessionId =
+    headSessionId ??
+    (
+      messages.find((m) => m.type === "session_meta")?.payload as
+        { session_id?: string } | undefined
+    )?.session_id;
   for (let i = fromOrdinal; i < toOrdinal; i++) {
     const msg = messages[i]!;
     // Shards never contain origin-carrying messages (core's Writer filters them);

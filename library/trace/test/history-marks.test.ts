@@ -1,0 +1,272 @@
+/**
+ * A page of a long conversation is read from the marks in its Trace files (src/trace-marks.ts).
+ *
+ * Whatever the marks, a page is the page: the same records, prior numbers, cursor, model and
+ * Task start as a read of the whole file gives. Every scenario walks a conversation from its
+ * end to its beginning, page by page, under several unit counts and byte budgets, with a service
+ * that reads whole files beside one whose marks lie close together.
+ *
+ * - Given a conversation of many shapes (tasks of many steps, steering, compactions, images,
+ *   model switches, subagents, a rotated file), the pages are the same while the marks are made,
+ *   when they are used, and after a restart.
+ * - Given marks, the newest page reads the end of the file only, also when one Task alone fills it.
+ * - Given a file that grew, an earlier file of the Session that did, a subagent that went on, a
+ *   file rewritten in place or cut short, the pages are those of the files as they are.
+ */
+import fs from "node:fs/promises";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  assistantText,
+  compactionBegin,
+  compactionEnd,
+  imageUrlMessage,
+  requestBegin,
+  requestEnd,
+  sessionMeta,
+  sessionUpdate,
+  subagentEvent,
+  taskBegin,
+  taskEnd,
+  thinkingMessage,
+  tokenUsage,
+  toolCall,
+  toolCallOutput,
+  userText,
+} from "@prismshadow/penguin-core";
+import type { AmspRecord } from "@prismshadow/penguin-core";
+import { wire } from "@prismshadow/penguin-core/kernel";
+import { decodeCursor } from "../src/message-window.js";
+import { TraceIndexService } from "../src/trace-index.js";
+import { TraceService } from "../src/trace-service.js";
+import type { MessagesPageRequest, MessagesPageResult } from "../src/trace.js";
+import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
+
+const P = "project-m";
+const A = "agent-m";
+const DAY = "2026-08-03";
+const S = "session-2026-08-03-09-00-00-aabb0001";
+const CHILDREN = [1, 2, 3].map((n) => `session-2026-08-03-09-00-0${n}-ccdd000${n}`);
+
+const meta = (id: string, model = "m1"): AmspRecord =>
+  sessionMeta({
+    session_id: id,
+    model_id: model,
+    provider: "custom",
+    model_context_window: 100_000,
+    system_prompt: "sp",
+    agent_state: "/tmp/a",
+    workspace: "/ws/one",
+    source: "user",
+  });
+
+const counts = (total: number) => ({ cache_read: 0, cache_write: 0, output: total, total });
+
+/** A repeatable stream of numbers in [0, n). */
+function dice(seed: number): (n: number) => number {
+  let x = seed;
+  return (n) => {
+    x = (x * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return Math.floor((x / 2_147_483_648) * n);
+  };
+}
+
+/** `units` Tasks of every shape a window's cuts and numbers depend on, a second or more apart. */
+function conversation(roll: (n: number) => number, units: number, children: string[]) {
+  const records: AmspRecord[] = [];
+  let at = Date.UTC(2026, 7, 3, 9);
+  let tokens = 0;
+  let call = 0;
+  const say = (...said: AmspRecord[]): void => {
+    for (const record of said) {
+      at += 200 + roll(3000);
+      records.push({ ...record, timestamp: new Date(at).toISOString() });
+    }
+  };
+  const step = (): void => {
+    say(requestBegin());
+    if (roll(3) === 0) say(thinkingMessage("t".repeat(roll(300))));
+    const ids = Array.from({ length: 1 + roll(3) }, () => `call-${(call += 1)}`);
+    for (const id of ids) say(toolCall({ name: "exec", arguments: "{}", toolCallId: id }));
+    say(requestEnd("completed"), tokenUsage(counts((tokens += roll(900))), counts(roll(900))));
+    const child = roll(6) === 0 ? children.shift() : undefined;
+    if (child !== undefined) say(subagentEvent(child));
+    for (const id of ids) {
+      const output = "o".repeat(roll(1500));
+      say(toolCallOutput({ output, toolCallId: id, status: "completed" }));
+    }
+    if (roll(5) === 0) say(userText("[user_steering]\nmore of it\n[/user_steering]"));
+  };
+  for (let n = 0; n < units; n++) {
+    say(taskBegin(), userText(`ask ${n}`));
+    if (roll(6) === 0) say(imageUrlMessage("data:image/png;base64,iVBORw0KGgo="));
+    for (let i = roll(7); i > 0; i--) step();
+    if (roll(6) === 0) {
+      const cause = { reason: "context", mode: "summarize" } as const;
+      say(compactionBegin({ ...cause, context: 9, turns: 1 }), requestBegin());
+      say(assistantText("a summary"), tokenUsage(counts((tokens += 5)), counts(5)));
+      say(requestEnd("completed"), compactionEnd({ ...cause, status: "completed" }));
+    }
+    say(requestBegin(), assistantText(`answer ${n} ${"a".repeat(roll(400))}`));
+    say(requestEnd("completed"), tokenUsage(counts((tokens += 40)), counts(40)), taskEnd());
+    if (roll(8) === 0) say(sessionUpdate({ provider: "custom", model_id: `m-${n}` }));
+  }
+  return records;
+}
+
+let root: string;
+let h: ReturnType<typeof makeTraceHarness>;
+/** Reads whole files, and leaves no marks. */
+let whole: TraceService;
+let marked: TraceService;
+let bytesRead: number;
+
+/** A service over the same index rows that has read nothing yet, as after a restart. */
+function service(segmentBytes: number): TraceService {
+  const store = h.traceIndex.repo;
+  const index = wire(TraceIndexService, { paths: { root }, repo: store, sources: h.sources });
+  const made = wire(TraceService, { paths: { root }, index, store, sources: h.sources });
+  made.segmentBytes = segmentBytes;
+  return made;
+}
+
+beforeEach(async () => {
+  root = await makeTempRoot();
+  h = makeTraceHarness(root);
+  whole = service(Infinity);
+  marked = service(2000);
+  bytesRead = 0;
+  marked.observeShardRead = (_path, bytes) => (bytesRead += bytes);
+});
+afterEach(async () => {
+  h.close();
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+const write = (id: string, index: number, records: AmspRecord[]) =>
+  writeTraceFile(root, P, A, DAY, id, index, records);
+
+const marks = (index = 1): number => {
+  const kept = h.traceIndex.repo.getMarks(P, A, S, index);
+  return kept === null ? 0 : (JSON.parse(kept) as { marks: unknown[] }).marks.length;
+};
+
+/** Every page from the end to the beginning; each asked of both services. */
+async function walk(limit: number, budget?: number): Promise<MessagesPageResult[]> {
+  const pages: MessagesPageResult[] = [];
+  const size = budget !== undefined ? { budget } : {};
+  let req: MessagesPageRequest = { kind: "tail", limit, ...size };
+  for (;;) {
+    const expected = await whole.readMessagesPage(P, A, S, req);
+    expect(await marked.readMessagesPage(P, A, S, req)).toEqual(expected);
+    pages.push(expected);
+    if (expected.before === undefined) return pages;
+    req = { kind: "before", cursor: decodeCursor(expected.before)!, limit, ...size };
+  }
+}
+
+async function walks(): Promise<void> {
+  await walk(1, 500);
+  await walk(3, 6000);
+  await walk(20, 2500);
+  await walk(20);
+}
+
+describe("a page read from marks", () => {
+  for (const seed of [1, 2, 3]) {
+    it(`is the page of the whole file (conversation ${seed})`, async () => {
+      const roll = dice(seed);
+      const children = [...CHILDREN];
+      const first = conversation(roll, 7, children);
+      const second = conversation(roll, 7, children);
+      for (const id of CHILDREN) {
+        const own = conversation(roll, 2, []);
+        await write(id, 1, [meta(id), ...own]);
+      }
+      await write(S, 1, [meta(S), ...first]);
+      await write(S, 2, [meta(S, "m2"), ...second]);
+      await walks();
+      expect(marks(1)).toBeGreaterThan(3);
+      expect(marks(2)).toBeGreaterThan(3);
+      // Again, now that every mark is there, and by a service that has read nothing yet.
+      marked = service(2000);
+      await walks();
+    });
+  }
+
+  it("reads the end of the file only", async () => {
+    const file = await write(S, 1, [meta(S), ...conversation(dice(7), 60, [])]);
+    const { size } = await fs.stat(file);
+    const tail = { kind: "tail", limit: 3, budget: 1500 } as const;
+    await marked.readMessagesPage(P, A, S, tail);
+    expect(bytesRead).toBe(size);
+    bytesRead = 0;
+    const page = await marked.readMessagesPage(P, A, S, tail);
+    expect(page).toEqual(await whole.readMessagesPage(P, A, S, tail));
+    expect(bytesRead).toBeGreaterThan(0);
+    expect(bytesRead).toBeLessThan(size / 10);
+  });
+
+  it("reads the last steps only when one Task fills the page", async () => {
+    const steps = Array.from({ length: 120 }, (_, n) => [
+      requestBegin(),
+      toolCall({ name: "exec", arguments: "{}", toolCallId: `c${n}` }),
+      requestEnd("completed"),
+      toolCallOutput({ output: "o".repeat(500), toolCallId: `c${n}`, status: "completed" }),
+    ]).flat();
+    const file = await write(S, 1, [meta(S), userText("go"), ...steps]);
+    const { size } = await fs.stat(file);
+    const pages = await walk(20, 3000);
+    expect(pages.length).toBeGreaterThan(5);
+    bytesRead = 0;
+    await marked.readMessagesPage(P, A, S, { kind: "tail", limit: 20, budget: 3000 });
+    expect(bytesRead).toBeLessThan(size / 10);
+  });
+});
+
+describe("marks and files that change", () => {
+  it("goes on from the last mark when the file grew", async () => {
+    const roll = dice(11);
+    const file = await write(S, 1, [meta(S), ...conversation(roll, 8, [])]);
+    await walks();
+    const before = marks();
+    const more = conversation(roll, 4, []);
+    await fs.appendFile(file, more.map((record) => `${JSON.stringify(record)}\n`).join(""));
+    await walks();
+    expect(marks()).toBeGreaterThan(before);
+  });
+
+  it("counts what a subagent spent since", async () => {
+    const [child] = CHILDREN;
+    const told = [userText("first"), subagentEvent(child!), assistantText("sent")];
+    await write(S, 1, [meta(S), ...told, ...conversation(dice(12), 12, [])]);
+    const file = await write(child!, 1, [meta(child!), tokenUsage(counts(100), counts(100))]);
+    const spent = async () => (await walk(1))[0]!.prior.subagentTokens;
+    expect(await spent()).toBe(100);
+    await fs.appendFile(file, `${JSON.stringify(tokenUsage(counts(150), counts(50)))}\n`);
+    expect(await spent()).toBe(150);
+  });
+
+  it("counts on from an earlier file that grew", async () => {
+    const [child] = CHILDREN;
+    await write(child!, 1, [meta(child!), tokenUsage(counts(100), counts(100))]);
+    const file = await write(S, 1, [meta(S), userText("first"), assistantText("one")]);
+    await write(S, 2, [meta(S), ...conversation(dice(15), 8, [])]);
+    const spent = async () => (await walk(1))[0]!.prior.subagentTokens;
+    expect(await spent()).toBe(0);
+    expect(marks(2)).toBeGreaterThan(3);
+    await fs.appendFile(file, `${JSON.stringify(subagentEvent(child!))}\n`);
+    expect(await spent()).toBe(100);
+  });
+
+  it("makes its marks again for a file rewritten or cut short", async () => {
+    const file = await write(S, 1, [meta(S), ...conversation(dice(13), 8, [])]);
+    await walks();
+    const other = [meta(S), ...conversation(dice(14), 12, [])];
+    await fs.writeFile(file, other.map((record) => `${JSON.stringify(record)}\n`).join(""));
+    await walks();
+    const text = await fs.readFile(file, "utf8");
+    // Torn in the middle of a record, as a crash leaves it.
+    await fs.writeFile(file, text.slice(0, Math.floor(text.length / 2)));
+    await walks();
+  });
+});

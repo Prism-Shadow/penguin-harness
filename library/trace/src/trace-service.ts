@@ -43,7 +43,7 @@ import type {
   Traces,
   OwnedSubagent,
 } from "./trace.js";
-import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, statSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -95,7 +95,6 @@ import {
 } from "./cost.js";
 import type { TieredRates } from "@prismshadow/penguin-library-model";
 import {
-  cloneScanState,
   deserializePrefix,
   encodeCursor,
   finalizeScan,
@@ -105,6 +104,15 @@ import {
   serializePrefix,
 } from "./message-window.js";
 import type { ChildAggregate, ScanState, StepCut } from "./message-window.js";
+import {
+  MarksOutdated,
+  SEGMENT_BYTES,
+  deserializeMarks,
+  readBetween,
+  readOnward,
+  serializeMarks,
+} from "./trace-marks.js";
+import type { TraceCarry, TraceMark } from "./trace-marks.js";
 import { buildContextBreakdown, emptyContextBreakdown } from "./context-breakdown.js";
 import { sessionIdCreatedAt } from "@prismshadow/penguin-library-session/session-id";
 import {
@@ -160,11 +168,8 @@ export function historyTooLarge(limitBytes: number): HttpError {
   );
 }
 
-/** The largest Trace file a history read takes in one synchronous read (see `readShard`). */
-const SYNC_READ_BYTES = 16 * 1024 * 1024;
-
-/** How much such reads take together before they let the event loop turn: some 20 ms of parsing. */
-const TURN_READ_BYTES = 4 * 1024 * 1024;
+/** How long history reads may take of one turn of the event loop before they wait for the next. */
+const TURN_READ_MS = 16;
 
 const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
@@ -336,6 +341,51 @@ interface LocatedFile {
 
 /** A windowed history read's result (route maps it onto MessagesResponse.page). */
 
+/** A Session's Trace file in a page read: `pos` counts the Session's files. */
+interface PageFile extends LocatedFile {
+  projectId: string;
+  agentId: string;
+  sessionId: string;
+  pos: number;
+  /** What the files before this one leave to its first record. */
+  start: ScanState;
+}
+
+/** A run of a file's records as a page read parsed it, with the cut points the scan found. */
+interface Stretch {
+  pos: number;
+  /** What comes before its first record. */
+  carry: TraceCarry;
+  messages: AmspRecord[];
+  /** Unit boundaries and step cuts; ordinals count the file's records. */
+  boundaries: Array<{ pos: number; ordinal: number; stats: WindowPriorStats }>;
+  steps: Array<{ pos: number; ordinal: number; cut: StepCut }>;
+}
+
+const startOf = (file: PageFile): TraceCarry => ({
+  ordinal: 0,
+  state: file.start,
+  head: null,
+  model: null,
+});
+
+/** The records of a file's lines from byte `at` on. */
+const parsePiece = (text: string, path: string, at: number): AmspRecord[] =>
+  parseTraceTolerant(text, at === 0 ? path : `${path} (from byte ${at})`);
+
+function headOf(messages: readonly AmspRecord[]): TraceCarry["head"] {
+  const meta = messages.find(isSessionMeta)?.payload;
+  if (meta === undefined) return null;
+  return {
+    sessionId: meta.session_id,
+    provider: meta.provider,
+    modelId: meta.model_id,
+    agentState: meta.agent_state,
+  };
+}
+
+type ChildScan = (sessionId: string) => Promise<ChildAggregate | null>;
+
 /**
  * Per-request expansion context: `projectScanned` caps the miss-path force reconcile at
  * one per request; `ancestry` guards cycles; `raw` memoizes each child session's
@@ -366,6 +416,19 @@ function releaseRaw(ctx: ExpandCtx, childSid: string): void {
     const grandchild = subagentPointer(msg);
     if (grandchild !== null && ctx.raw.has(grandchild)) releaseRaw(ctx, grandchild);
   }
+}
+
+/** The Trace files behind what this request counted for these children, and for those below them. */
+function childFilesRead(sids: readonly string[], ctx: ExpandCtx): TraceMark["children"] {
+  const files = new Map<string, string>();
+  const add = (sid: string, depth: number): void => {
+    const fact = ctx.facts?.get(SubtreeFacts.key(depth, sid));
+    if (!fact || files.has(sid)) return;
+    files.set(sid, fact.files);
+    for (const child of fact.children) add(child, depth + 1);
+  };
+  for (const sid of sids) add(sid, ctx.depth);
+  return [...files];
 }
 
 /** Counts files a capped read is about to read; past its cap, the read stops before reading them. */
@@ -458,12 +521,14 @@ export class TraceService implements Traces {
     this.projectConfig?.getPricing(projectId, provider, modelId);
   /**
    * Test observability: called with the path of every Trace shard this service reads
-   * from disk (windowed-read tests assert an old-window request never touches the
-   * newest shard and vice versa). Production wiring leaves it unset.
+   * from disk, and how much of it (windowed-read tests assert an old-window request never
+   * touches the newest shard and vice versa). Production wiring leaves it unset.
    */
-  observeShardRead?: (path: string) => void;
+  observeShardRead?: (path: string, bytes: number) => void;
   /** A windowed page's byte cap (MESSAGES_PAGE_MAX_BYTES; tests set it small). */
   pageMaxBytes = MESSAGES_PAGE_MAX_BYTES;
+  /** How far the marks of a Trace file lie apart (SEGMENT_BYTES; tests set it small). */
+  segmentBytes = SEGMENT_BYTES;
   /** The most any history answer carries (HISTORY_RESPONSE_MAX_BYTES; tests set it small). */
   historyMaxBytes = HISTORY_RESPONSE_MAX_BYTES;
   /** What subagent subtrees add up to, across reads (subtree-facts.ts). */
@@ -577,24 +642,58 @@ export class TraceService implements Traces {
 
   /**
    * All shard reads funnel through here (deps.observeShardRead is the windowed-read tests' proof
-   * of which files were touched). A file up to `SYNC_READ_BYTES` is read at once: parsing it
-   * blocks the event loop for several times as long as reading it, while an asynchronous read
-   * gives the loop away once per 512 KiB and gets it back behind everything else that waits.
-   * Reads that follow each other (a Session's subagents) give the loop away once they pass
-   * `TURN_READ_BYTES` together.
+   * of which files were touched).
    */
   private async readShard(path: string): Promise<AmspRecord[]> {
-    this.observeShardRead?.(path);
-    const size = sizeOf(path);
-    if (size === null || size > SYNC_READ_BYTES) return readTraceTolerant(path);
-    while (this.turnBytes > 0 && this.turnBytes + size > TURN_READ_BYTES) await nextTurn();
-    if (this.turnBytes === 0) setImmediate(() => (this.turnBytes = 0));
-    this.turnBytes += size;
-    return parseTraceTolerant(readFileSync(path, "utf8"), path);
+    this.observeShardRead?.(path, sizeOf(path) ?? 0);
+    const records: AmspRecord[] = [];
+    for await (const piece of this.readPieces(path, undefined)) {
+      for (const record of piece.messages) records.push(record);
+    }
+    return records;
   }
 
-  /** What `readShard` has read in this turn of the event loop. */
-  private turnBytes = 0;
+  /**
+   * A file's records from a mark (or its start) on, a piece at a time. Each piece is read and
+   * parsed at once: an asynchronous read gives the event loop away once per 512 KiB and gets it
+   * back behind everything else that waits. The loop turns between two pieces once history reads
+   * have taken `TURN_READ_MS` of it, so a slow disk holds it for one piece only.
+   */
+  private async *readPieces(
+    path: string,
+    from: TraceMark | undefined,
+  ): AsyncGenerator<{ at: number; bytes: number; guard: string; messages: AmspRecord[] }> {
+    const pieces = readOnward(path, from, this.segmentBytes);
+    try {
+      for (;;) {
+        const piece = await this.inTurn(() => {
+          const next = pieces.next();
+          if (next.done === true) return null;
+          const { text, ...piece } = next.value;
+          return { ...piece, messages: parsePiece(text, path, piece.at) };
+        });
+        if (piece === null) return;
+        yield piece;
+      }
+    } finally {
+      pieces.return(undefined);
+    }
+  }
+
+  /** What history reads have taken of this turn of the event loop, in milliseconds. */
+  private turnMs = 0;
+
+  /** Runs a read in a turn of the event loop that has time left for it. */
+  private async inTurn<T>(read: () => T): Promise<T> {
+    while (this.turnMs >= TURN_READ_MS) await nextTurn();
+    if (this.turnMs === 0) setImmediate(() => (this.turnMs = 0));
+    const from = performance.now();
+    try {
+      return read();
+    } finally {
+      this.turnMs += performance.now() - from;
+    }
+  }
 
   /**
    * The direct subagent children of a Session: the ids its Trace's `subagent` pointer records
@@ -1029,14 +1128,18 @@ export class TraceService implements Traces {
         states.push(cached);
         continue;
       }
-      const state = cloneScanState(j === 0 ? initialScanState() : states[j - 1]!);
-      const messages = await this.readShard(file.path);
-      await scanMessages(
-        state,
-        messages,
-        () => {},
+      const start = states[j - 1] ?? initialScanState();
+      const at = { ...file, projectId, agentId, sessionId, pos: j, start };
+      const onward = this.readOnward(
+        at,
+        await this.freshMarks(at, ctx),
+        null,
         (sid) => this.aggregateChild(projectId, sid, ctx),
+        ctx,
       );
+      let read = await onward.next();
+      while (read.done !== true) read = await onward.next();
+      const { state } = read.value;
       this.store.setPageStats(
         projectId,
         agentId,
@@ -1051,10 +1154,132 @@ export class TraceService implements Traces {
   }
 
   /**
+   * The file's marks a read may start from (trace-marks.ts): those up to the first one behind a
+   * subagent whose Trace has changed since.
+   */
+  private async freshMarks(file: PageFile, ctx: ExpandCtx): Promise<TraceMark[]> {
+    if (file.sizeBytes <= this.segmentBytes) return [];
+    const { projectId, agentId, sessionId } = file;
+    const kept = this.store.getMarks(projectId, agentId, sessionId, file.index);
+    const marks = deserializeMarks(kept, file.start).filter((mark) => mark.at <= file.sizeBytes);
+    for (const [i, { children }] of marks.entries()) {
+      for (const [child, files] of children) {
+        // Not looked for over the whole Project: one that turns up is indexed, and differs then.
+        const now =
+          this.store.findAgentBySession(projectId, child) === null
+            ? ""
+            : await this.childFiles(projectId, child, ctx);
+        if (now !== files) return marks.slice(0, i);
+      }
+    }
+    return marks;
+  }
+
+  /** Scans the records that follow `carry` in the file, not past ordinal `upTo`. */
+  private async scanStretch(
+    file: PageFile,
+    carry: TraceCarry,
+    messages: AmspRecord[],
+    upTo: number | null,
+    child: ChildScan,
+  ): Promise<{ stretch: Stretch; after: TraceCarry }> {
+    const { pos } = file;
+    const { ordinal: first } = carry;
+    const boundaries: Stretch["boundaries"] = [];
+    const steps: Stretch["steps"] = [];
+    const head = carry.head ?? headOf(messages);
+    const state = structuredClone(carry.state);
+    const to = Math.min(upTo === null ? messages.length : upTo - first, messages.length);
+    await scanMessages(
+      state,
+      messages,
+      (i, stats) => boundaries.push({ pos, ordinal: first + i, stats }),
+      child,
+      0,
+      to,
+      (i, cut) => steps.push({ pos, ordinal: first + i, cut }),
+      head?.sessionId,
+    );
+    let { model } = carry;
+    for (const message of messages) model = updatedModel(message) ?? model;
+    return {
+      stretch: { pos, carry, messages: messages.slice(0, to), boundaries, steps },
+      after: { ordinal: first + messages.length, state, head, model },
+    };
+  }
+
+  /**
+   * Reads a file from its last mark (without one, from its start) to its end or past ordinal
+   * `upTo`, and leaves marks on the way. Returns what the file's end carries.
+   */
+  private async *readOnward(
+    file: PageFile,
+    marks: readonly TraceMark[],
+    upTo: number | null,
+    child: ChildScan,
+    ctx: ExpandCtx,
+  ): AsyncGenerator<Stretch, TraceCarry> {
+    const last = marks.at(-1);
+    let carry: TraceCarry = last ?? startOf(file);
+    const made: TraceMark[] = [];
+    let named: string[] = [];
+    for await (const { at, guard, bytes, messages } of this.readPieces(file.path, last)) {
+      this.observeShardRead?.(file.path, bytes);
+      if (at > (last?.at ?? 0)) {
+        made.push({ ...carry, at, guard, children: childFilesRead(named, ctx) });
+        named = [];
+      }
+      const read = await this.scanStretch(file, carry, messages, upTo, (sid) => {
+        named.push(sid);
+        return child(sid);
+      });
+      yield read.stretch;
+      carry = read.after;
+      if (upTo !== null && carry.ordinal >= upTo) break;
+    }
+    if (made.length > 0) {
+      const { projectId, agentId, sessionId } = file;
+      const all = serializeMarks(file.start, [...marks, ...made]);
+      this.store.setMarks(projectId, agentId, sessionId, file.index, all);
+    }
+    return carry;
+  }
+
+  /** A file's records before ordinal `upTo` (null: all), the last stretch first. */
+  private async *readBack(
+    file: PageFile,
+    upTo: number | null,
+    child: ChildScan,
+    ctx: ExpandCtx,
+  ): AsyncGenerator<Stretch> {
+    const marks = await this.freshMarks(file, ctx);
+    let i = upTo === null ? marks.length : marks.filter((mark) => mark.ordinal < upTo).length;
+    if (i === marks.length) {
+      const read: Stretch[] = [];
+      for await (const stretch of this.readOnward(file, marks, upTo, child, ctx)) {
+        read.push(stretch);
+      }
+      yield* read.reverse();
+      i -= 1;
+    }
+    for (; i >= 0; i--) {
+      const from = marks[i - 1];
+      const to = marks[i]!;
+      this.observeShardRead?.(file.path, to.at - (from?.at ?? 0));
+      const messages = await this.inTurn(() =>
+        parsePiece(readBetween(file.path, from, to), file.path, from?.at ?? 0),
+      );
+      const carry = from ?? startOf(file);
+      yield (await this.scanStretch(file, carry, messages, upTo, child)).stretch;
+    }
+  }
+
+  /**
    * Windowed history read (the `tailLimit` / `before` forms of GET /messages). The
    * window is a run of whole units — cut points and unit semantics live in
    * message-window.ts — assembled by reading ONLY the shards the window overlaps
-   * (plus, once ever per old shard, the prefix-cache backfill above). Subagent
+   * (plus, once ever per old shard, the prefix-cache backfill above), and of a long shard
+   * only what lies behind the last mark the window needs (trace-marks.ts). Subagent
    * pointers are expanded as the full path expands them, but only within the window:
    * children referenced by older windows load when those windows do.
    *
@@ -1079,6 +1304,24 @@ export class TraceService implements Traces {
   }
 
   private async readPage(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    req: MessagesPageRequest,
+    sources?: WeakMap<object, RecordSource>,
+  ): Promise<MessagesPageResult> {
+    try {
+      return await this.readPageOnce(projectId, agentId, sessionId, req, sources);
+    } catch (err) {
+      if (!(err instanceof MarksOutdated)) throw err;
+      for (const { fileIndex } of this.store.listFilesBySession(projectId, agentId, sessionId)) {
+        this.store.setMarks(projectId, agentId, sessionId, fileIndex, null);
+      }
+      return this.readPageOnce(projectId, agentId, sessionId, req, sources);
+    }
+  }
+
+  private async readPageOnce(
     projectId: string,
     agentId: string,
     sessionId: string,
@@ -1116,13 +1359,6 @@ export class TraceService implements Traces {
     }
 
     const prefixes = await this.prefixStates(projectId, agentId, sessionId, files, endPos - 1, ctx);
-
-    // Walk backward from the end, scanning whole shards (each from its cached carry-in)
-    // until the window has more units than requested or the beginning is reached.
-    const shardMessages = new Map<number, AmspRecord[]>();
-    let boundaries: Array<{ pos: number; ordinal: number; stats: WindowPriorStats }> = [];
-    /** The step cut points inside Tasks over the same shards, oldest first (see StepCut). */
-    let stepCuts: Array<{ pos: number; ordinal: number; cut: StepCut }> = [];
     /** Each pointer's subtree aggregate as the scan found it: a pointer the page keeps unexpanded adds its own. */
     const aggregates = new Map<string, ChildAggregate | null>();
     const aggregate = async (sid: string): Promise<ChildAggregate | null> => {
@@ -1130,82 +1366,19 @@ export class TraceService implements Traces {
       aggregates.set(sid, agg);
       return agg;
     };
-    let startPos = endPos + 1;
-    while (boundaries.length <= req.limit && startPos > 0) {
-      startPos -= 1;
-      const messages = await this.readShard(files[startPos]!.path);
-      shardMessages.set(startPos, messages);
-      const state = cloneScanState(startPos === 0 ? initialScanState() : prefixes[startPos - 1]!);
-      const shardBoundaries: Array<{ pos: number; ordinal: number; stats: WindowPriorStats }> = [];
-      const shardSteps: Array<{ pos: number; ordinal: number; cut: StepCut }> = [];
-      const to = startPos === endPos && endOrdinal !== null ? endOrdinal : messages.length;
-      await scanMessages(
-        state,
-        messages,
-        (ordinal, stats) => shardBoundaries.push({ pos: startPos, ordinal, stats }),
-        aggregate,
-        0,
-        Math.min(to, messages.length),
-        (ordinal, cut) => shardSteps.push({ pos: startPos, ordinal, cut }),
-      );
-      boundaries = [...shardBoundaries, ...boundaries];
-      stepCuts = [...shardSteps, ...stepCuts];
-    }
-
-    // The widest window the unit count allows: the last `limit` units, or the very
-    // beginning (preamble included) when the whole remaining history holds no more.
-    type Boundary = (typeof boundaries)[number];
-    const reachesStart = boundaries.length <= req.limit;
-    const units = reachesStart ? boundaries : boundaries.slice(boundaries.length - req.limit);
-    const widest = reachesStart ? { pos: 0, ordinal: 0 } : units[0]!;
-
-    const spanRaw: HistoryMessage[] = [];
-    /** Where each candidate start lies in spanRaw, oldest first; a null boundary = the beginning. */
-    const starts: Array<{ at: number; boundary: Boundary | null }> = reachesStart
-      ? [{ at: 0, boundary: null }]
-      : [];
-    /** Where each step cut lies in spanRaw, oldest first. */
-    const steps: Array<{ at: number; step: (typeof stepCuts)[number] }> = [];
-    let nextStep = stepCuts.findIndex(
-      (c) => c.pos > widest.pos || (c.pos === widest.pos && c.ordinal >= widest.ordinal),
-    );
-    if (nextStep < 0) nextStep = stepCuts.length;
-    let nextUnit = 0;
-    for (let pos = widest.pos; pos <= endPos; pos++) {
-      const messages = shardMessages.get(pos) ?? (await this.readShard(files[pos]!.path));
-      const from = pos === widest.pos ? widest.ordinal : 0;
-      const to =
-        pos === endPos && endOrdinal !== null
-          ? Math.min(endOrdinal, messages.length)
-          : messages.length;
-      for (let i = from; i < to; i++) {
-        const unit = units[nextUnit];
-        if (unit !== undefined && unit.pos === pos && unit.ordinal === i) {
-          // A unit opening the very first record IS the beginning: no cursor precedes it.
-          if (starts.at(-1)?.at !== spanRaw.length) {
-            starts.push({ at: spanRaw.length, boundary: unit });
-          }
-          nextUnit += 1;
-        }
-        const step = stepCuts[nextStep];
-        if (step !== undefined && step.pos === pos && step.ordinal === i) {
-          steps.push({ at: spanRaw.length, step });
-          nextStep += 1;
-        }
-        const record: HistoryMessage = {
-          ...messages[i]!,
-          tracePosition: { fileIndex: files[pos]!.index, ordinal: i },
-        };
-        sources?.set(record, {
-          agentId,
-          sessionId,
-          fileIndex: files[pos]!.index,
-          ordinal: i,
-          chain: null,
-        });
-        spanRaw.push(record);
+    const records = new WeakMap<AmspRecord, HistoryMessage>();
+    /** A stretch's record as the page carries it, with where it was read. */
+    const recordAt = ({ pos, carry, messages }: Stretch, i: number): HistoryMessage => {
+      const message = messages[i]!;
+      let record = records.get(message);
+      if (record === undefined) {
+        const tracePosition = { fileIndex: files[pos]!.index, ordinal: carry.ordinal + i };
+        record = { ...message, tracePosition };
+        sources?.set(record, { agentId, sessionId, ...tracePosition, chain: null });
+        records.set(message, record);
       }
-    }
+      return record;
+    };
 
     // Byte budget: newest first, a unit joins while the page stays within it; the first one
     // always joins. Sized as the route serves it, images by reference (trace-images.ts). For a
@@ -1238,6 +1411,90 @@ export class TraceService implements Traces {
       }
       return bytes;
     };
+    /** What the records read so far weigh on the page at least; counted until it passes the budget. */
+    let weight = 0;
+    /**
+     * Whether nothing before this stretch can join the page: from some cut in it on, the records
+     * alone pass the budget. A pointer counts nothing, since its child may take its place.
+     */
+    const fills = (stretch: Stretch): boolean => {
+      const cuts = new Set([...stretch.boundaries, ...stretch.steps].map((cut) => cut.ordinal));
+      for (let i = stretch.messages.length - 1; i >= 0; i--) {
+        if (weight <= budget && subagentPointer(stretch.messages[i]!) === null) {
+          weight += size(recordAt(stretch, i));
+        }
+        if (weight > budget && cuts.has(stretch.carry.ordinal + i)) return true;
+      }
+      return false;
+    };
+
+    // Walk backward from the end, stretch by stretch (each scanned from what it carries in),
+    // until the window has more units than requested or its bytes are full, or the beginning.
+    const stretches: Stretch[] = [];
+    let boundaries: Stretch["boundaries"] = [];
+    /** The step cut points inside Tasks over the same records, oldest first (see StepCut). */
+    let stepCuts: Stretch["steps"] = [];
+    walk: for (let pos = endPos; pos >= 0; pos--) {
+      const start = prefixes[pos - 1] ?? initialScanState();
+      const file = { ...files[pos]!, projectId, agentId, sessionId, pos, start };
+      const upTo = pos === endPos ? endOrdinal : null;
+      for await (const stretch of this.readBack(file, upTo, aggregate, ctx)) {
+        stretches.unshift(stretch);
+        boundaries = [...stretch.boundaries, ...boundaries];
+        stepCuts = [...stretch.steps, ...stepCuts];
+        if (boundaries.length > req.limit || fills(stretch)) break walk;
+      }
+    }
+
+    // The widest window the unit count allows: the last `limit` units, or the very
+    // beginning (preamble included) when the whole remaining history holds no more. A walk that
+    // ended inside its only Task has no unit's start: the page then starts at one of its steps.
+    type Boundary = (typeof boundaries)[number];
+    const oldest = stretches[0]!;
+    const units = boundaries.slice(-req.limit);
+    const reachesStart =
+      oldest.pos === 0 && oldest.carry.ordinal === 0 && boundaries.length <= req.limit;
+    const fromOldest = reachesStart || units.length === 0;
+    const widest = fromOldest ? { pos: oldest.pos, ordinal: oldest.carry.ordinal } : units[0]!;
+
+    const spanRaw: HistoryMessage[] = [];
+    /**
+     * Where each candidate start lies in spanRaw, oldest first; a null boundary = the beginning,
+     * or the middle of the only Task when the walk ended there.
+     */
+    const starts: Array<{ at: number; boundary: Boundary | null }> = fromOldest
+      ? [{ at: 0, boundary: null }]
+      : [];
+    /** Where each step cut lies in spanRaw, oldest first. */
+    const steps: Array<{ at: number; step: (typeof stepCuts)[number] }> = [];
+    let nextStep = stepCuts.findIndex(
+      (c) => c.pos > widest.pos || (c.pos === widest.pos && c.ordinal >= widest.ordinal),
+    );
+    if (nextStep < 0) nextStep = stepCuts.length;
+    let nextUnit = 0;
+    for (const stretch of stretches) {
+      const { pos, carry } = stretch;
+      const skipped = pos < widest.pos ? Infinity : pos > widest.pos ? 0 : widest.ordinal;
+      const from = Math.max(0, skipped - carry.ordinal);
+      for (let i = from; i < stretch.messages.length; i++) {
+        const ordinal = carry.ordinal + i;
+        const unit = units[nextUnit];
+        if (unit !== undefined && unit.pos === pos && unit.ordinal === ordinal) {
+          // A unit opening the very first record IS the beginning: no cursor precedes it.
+          if (starts.at(-1)?.at !== spanRaw.length) {
+            starts.push({ at: spanRaw.length, boundary: unit });
+          }
+          nextUnit += 1;
+        }
+        const step = stepCuts[nextStep];
+        if (step !== undefined && step.pos === pos && step.ordinal === ordinal) {
+          steps.push({ at: spanRaw.length, step });
+          nextStep += 1;
+        }
+        spanRaw.push(recordAt(stretch, i));
+      }
+    }
+
     /** Each pointer's expansion, once per request (a split unit is assembled again by steps). */
     const subtrees = new Map<AmspRecord, AmspRecord[]>();
     /**
@@ -1326,7 +1583,8 @@ export class TraceService implements Traces {
       const unit = own > budget ? null : await assemble(from, to, pageBytes);
       if (!newest && pageBytes + unit!.bytes > budget) break;
       chosen = k;
-      const cuts = steps.filter((c) => c.at > from && c.at < to);
+      const inside = starts[k]!.boundary === null && !reachesStart;
+      const cuts = steps.filter((c) => (inside ? c.at >= from : c.at > from) && c.at < to);
       if (newest && (unit === null || unit.bytes > budget) && cuts.length > 0) {
         // One Task alone passes the budget: its newest step always joins, earlier ones while
         // the page stays within the budget. A step left out ends the page at the step after it;
@@ -1334,8 +1592,10 @@ export class TraceService implements Traces {
         const bounds = [from, ...cuts.map((c) => c.at), to];
         let joinedFrom = bounds.length - 1;
         for (let j = bounds.length - 2; j >= 0; j--) {
+          const newestStep = j === bounds.length - 2;
+          if (!newestStep && pageBytes > budget) break;
           const piece = await assemble(bounds[j]!, bounds[j + 1]!, pageBytes);
-          if (j < bounds.length - 2 && pageBytes + piece.bytes > budget) break;
+          if (!newestStep && pageBytes + piece.bytes > budget) break;
           join(piece);
           joinedFrom = j;
         }
@@ -1399,14 +1659,16 @@ export class TraceService implements Traces {
     // up to the answer cap and never past it.
     if (pageBytes > this.historyMaxBytes) throw historyTooLarge(this.historyMaxBytes);
     const expanded = pieces.flat();
-    // The start shard was read for the window above, so its head is on hand. A completed
-    // switch's session_update ahead of the window's start in that shard names the model the
-    // context from there on runs on (the next Task's task_begin can sit behind it, before the
-    // next file opens): the window would otherwise seed the model left behind.
-    const startShard = shardMessages.get(start.pos);
-    const startMeta = startShard?.find(isSessionMeta);
-    let switchedModel: { provider: string; model_id: string } | undefined;
-    for (const m of startShard?.slice(0, start.ordinal) ?? []) {
+    // What the start's own stretch carries in names its shard's head. A completed switch's
+    // session_update ahead of the window's start in that shard names the model the context from
+    // there on runs on (the next Task's task_begin can sit behind it, before the next file
+    // opens): the window would otherwise seed the model left behind.
+    const opening = stretches.findLast(
+      (s) => s.pos === start.pos && s.carry.ordinal <= start.ordinal,
+    )!;
+    const head = opening.carry.head ?? headOf(opening.messages);
+    let switchedModel = opening.carry.model;
+    for (const m of opening.messages.slice(0, start.ordinal - opening.carry.ordinal)) {
       switchedModel = updatedModel(m) ?? switchedModel;
     }
     return {
@@ -1415,13 +1677,13 @@ export class TraceService implements Traces {
       prior,
       units: windowUnits,
       ...(taskStartedAt !== undefined ? { taskStartedAt } : {}),
-      ...(startMeta
+      ...(head !== null
         ? {
             contextModel:
-              switchedModel !== undefined
+              switchedModel !== null
                 ? { provider: switchedModel.provider, modelId: switchedModel.model_id }
-                : { provider: startMeta.payload.provider, modelId: startMeta.payload.model_id },
-            agentState: startMeta.payload.agent_state,
+                : { provider: head.provider, modelId: head.modelId },
+            agentState: head.agentState,
           }
         : {}),
     };
