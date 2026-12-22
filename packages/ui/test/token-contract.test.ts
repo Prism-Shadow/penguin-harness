@@ -562,7 +562,7 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     const layout = /\[data-layout-motion\]\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? "";
     expect(layout).toMatch(/transition-duration:\s*var\(--ui-dur-layout\)/);
     expect(layout).toMatch(/transition-timing-function:\s*var\(--ui-ease-layout\)/);
-    const reveal = /\[data-reveal\]\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? "";
+    const reveal = /^ *\[data-reveal\](?::not\([^{]*\))?\s*\{([^}]*)\}/m.exec(sheet)?.[1] ?? "";
     expect(reveal).toMatch(/var\(--ui-dur-reveal\)/);
     const animated = [
       "--ui-enter-shift",
