@@ -4,19 +4,16 @@
  * The line above it (`[tool-653] exec_command <- $ …`) is a label: one line, cut when long, and
  * begun while the arguments were still arriving. What a person approves is printed here, for every
  * call, also when the label seems to say it already: every argument under its own name, as core
- * reads the call for its tools (`readToolRequest`), a text of several lines with a number before
- * each, so a line the terminal wraps cannot be taken for two. Nothing is cut. A character that
- * would not be seen, or that would act on the terminal, stands as a mark (`<ESC>`, `<U+202E>`),
- * counted under the call. A path that leads outside the workspace says so, and what the model says
- * about the call comes last, named as its word. A call too long for the window says where it
- * starts.
+ * reads the call for its tools (`readToolRequest`). A text that needs more than one row stands
+ * behind a gutter, with a number where a line of its own begins and none where the window only had
+ * no more room: so one line cannot be taken for two, nor any of them for a line of this prompt.
+ * Nothing is cut. A character that would not be seen, or that would act on the terminal, stands as
+ * a mark (`<ESC>`, `<U+202E>`). What the model says about the call comes after it, named as its
+ * word, and next to the question what a person has to know about a call of any length: where a path
+ * leads outside the workspace, how many marks there are, and how long the call is when the window
+ * does not hold it.
  */
-import {
-  hiddenCount,
-  readToolRequest,
-  visibleLines,
-  visibleText,
-} from "@prismshadow/penguin-core";
+import { hiddenCount, readToolRequest, visibleLines, visibleText } from "@prismshadow/penguin-core";
 import type {
   OutsidePath,
   RequestField,
@@ -35,30 +32,35 @@ export interface ApprovalRequestView {
   size?: { columns: number; rows: number };
 }
 
-/** One line as the terminal shows it: marks coloured, everything else as it is. */
-function shown(line: VisibleLine, c: Palette): string {
-  return line
-    .map((piece) => {
-      if (typeof piece === "string") return piece;
-      if (piece.hidden) return `${c.magenta}<${piece.mark}>${c.reset}`;
-      // The tab itself follows its arrow, for its width.
-      return `${c.dim}${piece.mark}${c.reset}${piece.char === "\t" ? "\t" : ""}`;
-    })
-    .join("");
+/** The gutter of a row that goes on where the row above it ended: a number would call it a new line. */
+const GOES_ON = "|";
+
+/** The columns `char` takes at most: what is not plain Latin may take two, and a tab up to eight. */
+function columnsOf(char: string): number {
+  if (char === "\t") return 8;
+  return char >= " " && char <= "~" ? 1 : 2;
 }
 
-/** The columns `line` takes, near enough to tell whether a call fits the window. */
-function columnsOf(line: string): number {
-  let columns = 0;
-  for (const char of line.replace(/\x1b\[\d+m/g, "")) {
-    columns += char === "\t" ? 8 : char.codePointAt(0)! >= 0x2e80 ? 2 : 1;
+/** `line` as what is printed: each character, or its mark, with the columns it takes at most. */
+function* cells(line: VisibleLine, c: Palette): Generator<[shown: string, columns: number]> {
+  for (const piece of line) {
+    if (typeof piece === "string") {
+      for (const char of piece) yield [char, columnsOf(char)];
+    } else if (piece.hidden) {
+      yield [`${c.magenta}<${piece.mark}>${c.reset}`, piece.mark.length + 2];
+    } else {
+      // The tab itself follows its arrow, for its width.
+      const tab = piece.char === "\t" ? "\t" : "";
+      yield [`${c.dim}${piece.mark}${c.reset}${tab}`, 2 + (tab === "" ? 0 : columnsOf(tab))];
+    }
   }
-  return columns;
 }
 
 /** The lines to print between the call's label and the question. */
 export function approvalRequestLines(call: ToolCallPayload, view: ApprovalRequestView): string[] {
   const { t, c, outside = [], size } = view;
+  // One column stays free: some terminals move on as soon as the last one is written.
+  const width = size !== undefined && size.columns > 0 ? size.columns - 1 : Infinity;
   const request = readToolRequest(call.name, call.arguments);
   const said = request.said?.trim() ? visibleLines(request.said.trim()) : null;
   const fields: RequestField[] =
@@ -71,40 +73,70 @@ export function approvalRequestLines(call: ToolCallPayload, view: ApprovalReques
       0,
     ) + (said === null ? 0 : hiddenCount(said));
 
-  const label = (text: string): string => `${c.dim}${text}${c.reset}`;
   const out: string[] = [];
-  if (fields.length === 0) out.push(label(t.approveNoArguments()));
+  /**
+   * Prints `line` behind `label`. A row the window has no more room for ends here, not at the
+   * terminal's edge, and the next one opens with a gutter: what the model wrote never stands where
+   * a line of this prompt would begin.
+   */
+  const print = (label: string, line: VisibleLine, colour = c.dim, indent = 2): void => {
+    const gutter = `${GOES_ON.padStart(indent)} `;
+    let row = "";
+    let used = 0;
+    const end = (): void => {
+      out.push(row);
+      row = `${c.dim}${gutter}${c.reset}`;
+      used = gutter.length;
+    };
+    const put = (shown: string, columns: number): void => {
+      if (used > gutter.length && used + columns > width) end();
+      row += shown;
+      used += columns;
+    };
+    row += colour;
+    for (const char of label) put(char, columnsOf(char));
+    row += c.reset;
+    for (const [shown, columns] of cells(line, c)) put(shown, columns);
+    end();
+  };
+  /** Prints a line of this prompt with nothing of the model's in it: the terminal may wrap it. */
+  const say = (text: string, colour = c.dim): void => {
+    out.push(`${colour}${text}${c.reset}`);
+  };
+  const fits = (label: string, line: VisibleLine): boolean => {
+    let used = 0;
+    for (const char of label) used += columnsOf(char);
+    for (const [, columns] of cells(line, c)) used += columns;
+    return used <= width;
+  };
+
+  if (fields.length === 0) say(t.approveNoArguments());
   for (const { name, value } of fields) {
     const lines = visibleLines(value);
-    const named = label(`${visibleText(name)}:`);
+    const named = `${visibleText(name)}:`;
     if (value === "") {
-      out.push(`${named} ${label(t.approveEmpty())}`);
-    } else if (lines.length === 1) {
-      out.push(`${named} ${shown(lines[0]!, c)}`);
+      print(`${named} ${t.approveEmpty()}`, []);
+    } else if (lines.length === 1 && fits(`${named} `, lines[0]!)) {
+      print(`${named} `, lines[0]!);
     } else {
-      out.push(named);
-      const width = String(lines.length).length;
+      print(named, []);
+      const digits = String(lines.length).length;
       lines.forEach((line, i) => {
-        out.push(`${label(`${String(i + 1).padStart(width)} |`)} ${shown(line, c)}`);
+        print(`${String(i + 1).padStart(digits)} | `, line, c.dim, digits + 2);
       });
-    }
-    const leads = outside.find((o) => o.argument === name);
-    if (leads !== undefined) {
-      out.push(`${c.magenta}${t.approveOutside(visibleText(leads.path))}${c.reset}`);
     }
   }
   if (said !== null) {
-    out.push(label(t.approveSaid(said.map((line) => shown(line, c)).join(" "))));
-  }
-  if (hidden > 0) out.push(`${c.magenta}${t.approveHidden(hidden)}${c.reset}`);
-  if (size !== undefined && size.columns > 0) {
-    const rows = out.reduce(
-      (sum, line) => sum + Math.max(1, Math.ceil(columnsOf(line) / size.columns)),
-      0,
+    print(
+      t.approveSaid(""),
+      said.flatMap((line, i) => (i === 0 ? line : [" ", ...line])),
     );
-    // The label above it and the question below it want a row each.
-    if (rows > size.rows - 2) out.push(t.approveLong(rows));
   }
+  // Next to the question, where they are in sight however long the call is.
+  for (const { path } of outside) print(t.approveOutside(""), [visibleText(path)], c.magenta);
+  if (hidden > 0) say(t.approveHidden(hidden), c.magenta);
+  // The label above it and the question below it want a row each.
+  if (size !== undefined && out.length > size.rows - 2) say(t.approveLong(out.length), "");
   // Whatever colour the stream left behind does not reach the call.
   out[0] = `${c.reset}${out[0]}`;
   return out;
