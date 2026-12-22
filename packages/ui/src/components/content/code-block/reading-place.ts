@@ -98,6 +98,8 @@ const NEEDS_ALL = [
   "cut",
   "beforeprint",
 ];
+/** What a press drags to change a width. */
+const EDGE = '[role="separator"]';
 /** How far from its place a box may stand and still be at it: less than a row. */
 const SAME_PX = 8;
 
@@ -147,6 +149,8 @@ export function keepReadingPlace(
   const layOutAll = (event: Event) => {
     // A caret that moves selects nothing.
     if (event.type === "selectionchange" && document.getSelection()?.isCollapsed) return;
+    // A press on an edge goes nowhere in the text: it only drags on.
+    if (event.type === "pointerdown" && (event.target as Element).closest?.(EDGE)) return;
     if (settling !== undefined) holding(far.revealAll);
   };
   // Where the text above changed its height the browser scrolls too, to hold what is in view: still

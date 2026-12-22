@@ -327,6 +327,8 @@ test("the whole of a long file can be taken along while the panel's edge is drag
 
   /** Holds the edge, most of the text being left out; returns how to let go. */
   const hold = async () => {
+    // A key has all of it laid out until the width has rested.
+    await page.waitForTimeout(500);
     const stop = await sway(page);
     await expect.poll(out).toBeGreaterThan(10);
     return stop;

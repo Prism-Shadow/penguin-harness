@@ -11,7 +11,7 @@
  * - Given a long text whose width goes on changing, the blocks far from the view are left out of
  *   layout, one that comes near is back in the same step, and all of them are soon after it rests.
  *   A scroll that has just begun then is not taken back. The block with the focus always stays,
- *   and so does what is selected; a key and a print have all of them.
+ *   and so does what is selected; a key, a press and a print have all of them.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -286,5 +286,16 @@ describe("a kept place", () => {
     to(420);
     to(410);
     expect(out()).toContain(0);
+
+    // So may a press, unless it is the edge that is caught again to drag on.
+    const edge = document.createElement("div");
+    edge.setAttribute("role", "separator");
+    document.body.append(edge);
+    edge.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(out()).toContain(0);
+    to(420);
+    expect(out()).toContain(0);
+    box.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(out()).toEqual([]);
   });
 });
