@@ -1,37 +1,11 @@
-:root {
-  color-scheme: light;
-  --bg: #f5f5f8;
-  --panel: #fff;
-  --ink: #252539;
-  --muted: #656577;
-  --line: #dedee5;
-  --accent: #585786;
-  --soft: #ededf6;
-  --stage: #f6f6f9;
-  font:
-    15px/1.45 "DM Sans",
-    "PingFang SC",
-    system-ui,
-    sans-serif;
-  color: var(--ink);
-  background: var(--bg);
-}
-:root[data-dark] {
-  color-scheme: dark;
-  --bg: #191920;
-  --panel: #22222b;
-  --ink: #efedf6;
-  --muted: #b7b5c3;
-  --line: #42414e;
-  --accent: #b3afd9;
-  --soft: #363548;
-  --stage: #1c1c25;
-}
+/* The page wears the app's look: colours, type and corners come from the `--wb-*` variables of the
+   stylesheet the app puts in front of this one. */
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
+  padding: 0;
 }
 header {
   min-height: 68px;
@@ -40,8 +14,7 @@ header {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  border-bottom: 1px solid var(--line);
-  background: var(--panel);
+  border-bottom: 1px solid var(--wb-border);
 }
 .identity,
 .history,
@@ -63,11 +36,11 @@ p {
   margin: 0;
 }
 h1 {
-  font-size: 21px;
+  font-size: 1.3125rem;
   letter-spacing: -0.03em;
 }
 h2 {
-  font-size: 20px;
+  font-size: 1.25rem;
   letter-spacing: -0.025em;
   margin-bottom: 20px;
 }
@@ -82,8 +55,8 @@ main {
 }
 form,
 .preview {
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--wb-canvas);
+  border: 1px solid var(--wb-border);
   border-radius: 13px;
   padding: clamp(16px, 2vw, 28px);
   min-width: 0;
@@ -98,8 +71,8 @@ form h2 {
 label,
 legend,
 .binding {
-  color: var(--muted);
-  font-size: 13px;
+  color: var(--wb-muted);
+  font-size: 0.8125rem;
 }
 textarea,
 select,
@@ -109,10 +82,10 @@ a {
 }
 textarea,
 select {
-  background: var(--panel);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 7px;
+  background: var(--wb-canvas);
+  color: var(--wb-fg);
+  border: 1px solid var(--wb-border);
+  border-radius: var(--wb-radius);
   padding: 8px 10px;
   max-width: 100%;
 }
@@ -124,24 +97,24 @@ textarea {
 }
 button,
 a.download {
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  color: var(--ink);
-  background: var(--panel);
+  border: 1px solid var(--wb-border);
+  border-radius: var(--wb-radius);
+  color: var(--wb-fg);
+  background: var(--wb-canvas);
   padding: 7px 11px;
   cursor: pointer;
   text-decoration: none;
 }
 button:hover,
 a.download:hover {
-  background: var(--soft);
+  background: var(--wb-hover);
 }
 button:disabled {
   opacity: 0.58;
   cursor: default;
 }
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--wb-accent);
   outline-offset: 2px;
 }
 fieldset {
@@ -158,7 +131,7 @@ legend {
   gap: 6px;
 }
 #ideas button {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 #reference-list {
   display: flex;
@@ -175,9 +148,9 @@ legend {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--stage);
+  border: 1px solid var(--wb-border);
+  border-radius: var(--wb-radius);
+  background: var(--wb-surface);
 }
 .reference button {
   position: absolute;
@@ -187,7 +160,7 @@ legend {
   height: 22px;
   padding: 0;
   border-radius: 50%;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1;
 }
 .add-reference {
@@ -195,13 +168,13 @@ legend {
   height: 64px;
   padding: 0;
   border-style: dashed;
-  color: var(--muted);
-  font-size: 24px;
+  color: var(--wb-muted);
+  font-size: 1.5rem;
   line-height: 1;
 }
 .hint {
-  color: var(--muted);
-  font-size: 12px;
+  color: var(--wb-muted);
+  font-size: 0.75rem;
   margin-top: 6px;
 }
 .binding {
@@ -210,25 +183,25 @@ legend {
   padding: 12px 0 4px;
 }
 .binding #model {
-  color: var(--ink);
+  color: var(--wb-fg);
   overflow-wrap: anywhere;
 }
 .primary,
 .primary:hover {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--panel);
+  background: var(--wb-accent);
+  border-color: var(--wb-accent);
+  color: var(--wb-accent-fg);
   font-weight: 650;
   min-height: 40px;
 }
 #error {
-  color: #a13f38;
-  font-size: 13px;
+  color: var(--wb-tone-danger-fg);
+  font-size: 0.8125rem;
 }
 #detail {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: var(--muted);
+  color: var(--wb-muted);
   margin-top: 14px;
 }
 .topline {
@@ -239,8 +212,8 @@ legend {
   margin: 0;
 }
 #stage {
-  background: var(--stage);
-  border: 1px solid var(--line);
+  background: var(--wb-surface);
+  border: 1px solid var(--wb-border);
   border-radius: 8px;
   min-height: min(51vh, 480px);
   display: grid;
@@ -251,7 +224,7 @@ legend {
 .placeholder {
   padding: 36px;
   text-align: center;
-  color: var(--muted);
+  color: var(--wb-muted);
   max-width: 440px;
 }
 .frame {
@@ -259,11 +232,19 @@ legend {
   place-items: center;
   width: 48px;
   height: 48px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--wb-border);
   border-radius: 10px;
-  color: var(--accent);
-  font-size: 28px;
+  color: var(--wb-muted);
   margin-bottom: 12px;
+}
+.frame svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 #stage img {
   display: block;
@@ -282,7 +263,7 @@ legend {
   margin-top: 14px;
 }
 a.download {
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 button[hidden],
 p[hidden] {
@@ -303,7 +284,7 @@ p[hidden] {
     max-width: 39vw;
   }
   h1 {
-    font-size: 18px;
+    font-size: 1.125rem;
   }
   #stage {
     min-height: 215px;
