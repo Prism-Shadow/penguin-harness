@@ -11,4 +11,4 @@ lesson={{kind: "skill", name: "noncompete-settlement", summary: "How to settle a
 />
 
 <Button send="The standard missed: ">Add to the standard</Button>
-<Button send="Undo this upgrade">Undo this upgrade</Button>
+<Button send="Undo this upgrade" anytime>Undo this upgrade</Button>

@@ -315,7 +315,7 @@ export interface FloeButtonProps {
    * it still works once the conversation has moved on (undoing one named upgrade). Absent = the
    * button closes with the question, as answers do. Written by scripts; the guide leaves it out.
    */
-  anytime?: true;
+  anytime?: boolean;
 }
 
 // ------------------------------------------------------------------ Evolution
