@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { overflowPx } from "../lib/text"
 import { cn } from "../lib/utils"
 
 /**
@@ -390,7 +391,7 @@ function Truncate({
       resetParts(el, headPart, tailPart)
       if (!headPart || !tailPart) {
         setCollapsed(false)
-        const over = parts.some((p) => p.scrollWidth > p.clientWidth + 1)
+        const over = parts.some((p) => overflowPx(p) > 0)
         setCut(over)
         el.dataset.cut = over ? "end" : "none"
         const only = parts[0]
@@ -412,7 +413,7 @@ function Truncate({
       const minHead = path ? 0 : textReach(headPart, 3)
       if (dots === undefined || minHead === undefined) {
         setCollapsed(false)
-        const over = parts.some((p) => p.scrollWidth > p.clientWidth + 1)
+        const over = parts.some((p) => overflowPx(p) > 0)
         setCut(over)
         el.dataset.cut = over ? "head" : "none"
         closeGap(headPart)
