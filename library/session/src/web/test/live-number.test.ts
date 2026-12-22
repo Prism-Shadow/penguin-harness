@@ -3,14 +3,15 @@
  * LiveNumber (chat/live-number.tsx): a conversation's statistic counts on the kit's AnimatedNumber
  * only for a change the reader watches.
  *
- * - Given the figure is loaded and counting, a new value keeps the same AnimatedNumber (it counts).
+ * - Given the figure is loaded and counting, a new value keeps the same AnimatedNumber, which
+ *   passes through the values between, frame by frame, and settles on the new one.
  * - Given the history is still loading, the loaded value mounts a fresh AnimatedNumber (it shows
  *   at once), including on the render that turns counting on.
  * - Given another conversation (`scope`), the new value shows at once.
  */
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LiveNumber } from "../chat/live-number";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -38,6 +39,37 @@ describe("LiveNumber", () => {
     const first = show(10, true);
     const next = show(20, true);
     expect(next).toBe(first);
+  });
+
+  it("counts through the values between on a watched change", () => {
+    let frame: FrameRequestCallback | null = null;
+    vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => {
+      frame = run;
+      return 1;
+    });
+    vi.stubGlobal("cancelAnimationFrame", () => {
+      frame = null;
+    });
+    try {
+      const shown = () => Number(show(1000, true)!.querySelector("[aria-hidden]")!.textContent);
+      show(0, true);
+      const seen = [shown()];
+      let now = performance.now();
+      for (let i = 0; i < 120 && frame; i++) {
+        const run = frame as FrameRequestCallback;
+        frame = null;
+        now += 16;
+        act(() => run(now));
+        seen.push(shown());
+      }
+      expect(seen[0]).toBe(0);
+      expect(seen.at(-1)).toBe(1000);
+      const between = seen.filter((n) => n > 0 && n < 1000);
+      expect(between.length).toBeGreaterThan(3);
+      expect(between).toEqual([...between].sort((x, y) => x - y));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("shows the loaded value at once: a fresh number when a load finishes", () => {
