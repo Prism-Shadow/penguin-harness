@@ -349,7 +349,7 @@ for (const platform of ["win32", "linux", "darwin"]) {
       await page.setViewportSize({ width: 1000, height: 844 });
       await expect.poll(covered, { message: `${route} at 1000px` }).toEqual([]);
       await page.getByRole("button", { name: "Collapse sidebar" }).first().click();
-      await expect(page.locator('[data-slot="sidebar"][data-state="collapsed"]')).toBeAttached();
+      await expect(page.locator('[data-slot="app-shell"][data-sidebar="collapsed"]')).toBeAttached();
       await expect.poll(covered, { message: `${route}, sidebar folded` }).toEqual([]);
       await page.setViewportSize({ width: 390, height: 844 });
       await expect.poll(covered, { message: `${route} at 390px` }).toEqual([]);

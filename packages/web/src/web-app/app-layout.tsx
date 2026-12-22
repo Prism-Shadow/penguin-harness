@@ -7,7 +7,7 @@ import { backgroundStyle, useBackground } from "../state/background";
  *       ├── WindowNav            the row's buttons: the sidebar's own and, in the desktop window,
  *       │                        back and forward after the traffic lights (window-chrome.tsx)
  *       └── AppShellBody
- *           ├── FoldMotion       the content card's surface (shell-fold.tsx)
+ *           ├── ShellCard        the content card's surface, and the fold (shell-fold.tsx)
  *           ├── Sidebar + SidebarResizeHandle
  *           │     one column, open or folded; on a phone, the kit's sheet
  *           └── SidebarInset
@@ -20,9 +20,17 @@ import { backgroundStyle, useBackground } from "../state/background";
  * the row or in the icon column moves (window-chrome.css has the rules). The app's keymap owns the
  * fold's shortcut.
  */
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { Location } from "react-router";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 import { PageWorkspace } from "../lib/page-workspace";
 import { usePageWorkspace } from "../lib/page-workspace-context";
 import * as dock from "@prismshadow/penguin-library-session/web";
@@ -68,7 +76,7 @@ import { ShellPalette } from "./palette/shell-palette";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { useRouteSidebar } from "../lib/route-sidebar";
 import { fadeIn, leaveInPlace, usePresence } from "../lib/swap-fade";
-import { FoldMotion } from "./shell-fold";
+import { ShellCard } from "./shell-fold";
 import { WindowNav } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
 import { UpdateDot } from "./sidebar/account-avatar";
@@ -247,67 +255,25 @@ function ShellLayout({ renderRoute }: LayoutProps) {
     // the banner is already hidden for this tab.
     void api.putPrefs({ initialPasswordBannerDismissed: true }).catch(() => undefined);
   };
-  // Desktop sidebar collapse (persisted): collapsed state leaves a narrow rail to expand from.
-  const [collapsed, setCollapsed] = useState(
-    () => localStorage.getItem("penguin.sidebarCollapsed") === "1",
-  );
-  const toggleCollapsed = () =>
-    setCollapsed((v) => {
-      const next = !v;
-      localStorage.setItem("penguin.sidebarCollapsed", next ? "1" : "0");
-      return next;
-    });
   // The pinned sidebar's width as the reader dragged its edge (persisted); folding keeps it, so
   // the sidebar comes back at the same width.
   const sidebarWidth = useSidebarWidth();
-  // Decision DD: while a right dock would leave the chat under its reading width beside the
-  // expanded column, the column steps to its rail, and comes back when the dock closes. A fold
-  // or unfold by the reader meanwhile wins (`held`) until the dock closes; the step is never
-  // persisted, so the stored preference stays the reader's own.
-  const dockCrowds = useDockCrowdsChat(sidebarWidth.width);
-  const [held, setHeld] = useState(false);
-  useEffect(() => {
-    if (!dockCrowds) setHeld(false);
-  }, [dockCrowds]);
-  const stepped = dockCrowds && !collapsed && !held;
-  const shownCollapsed = collapsed || stepped;
-  // The reader's fold control acts on what they see: from a stepped rail it unfolds (and keeps
-  // the column open until the dock closes); otherwise it flips the stored preference.
-  const toggleShown = () => {
-    if (stepped) setHeld(true);
-    else toggleCollapsed();
-  };
   // The command palette's way back to a closed download window (the window itself floats in the
   // app's corner column, web-app/corner-stack.tsx).
   useDownloadsPalette();
-  // The commands whose surface is this layout. Each declines (returns false, so the browser's
-  // own key runs) when its effect could not be seen: the pinned sidebar exists only from the
-  // `md` breakpoint up (below it the drawer's own sidebar answers while open), and a contributed
-  // mode has neither a session search nor a development New chat. New chat runs from here rather
-  // than from the sidebar so it works with the sidebar's sheet closed. The session search is the
-  // column's own field: with the sidebar folded the command unfolds it first, then declines so the
-  // column's handler opens the field in the same commit.
+  // New chat runs from here rather than from the sidebar, so it works with the sidebar's sheet
+  // closed. A contributed mode has no development New chat: there it declines, and the browser's
+  // own key runs.
   const inDefaultMode = column.inDefaultMode;
   const newChat = drafts.useNewChat();
-  useEffect(() => {
-    const offs = [
-      onCommand("sidebar.toggle", () => {
-        if (!pinnedSidebarOnScreen()) return false;
-        toggleShown();
-      }),
+  useEffect(
+    () =>
       onCommand("chat.new", () => {
         if (!inDefaultMode) return false;
         newChat();
       }),
-      onCommand("sessions.search", () => {
-        if (inDefaultMode && pinnedSidebarOnScreen() && shownCollapsed) toggleShown();
-        return false;
-      }),
-    ];
-    return () => {
-      for (const off of offs) off();
-    };
-  }, [collapsed, shownCollapsed, stepped, inDefaultMode, newChat]);
+    [inDefaultMode, newChat],
+  );
 
   // The macOS material behind the sidebar, where the theme pack asks for it (window-material.ts).
   useWindowMaterial(background.image === null && !fullScreen);
@@ -339,11 +305,213 @@ function ShellLayout({ renderRoute }: LayoutProps) {
     };
   }, [passwordBannerMounted]);
   return (
+    <FoldingShell
+      shellRef={shellRef}
+      fullScreen={fullScreen}
+      wallpaper={background.image !== null}
+      sidebarWidth={sidebarWidth.width}
+      inDefaultMode={inDefaultMode}
+    >
+      {/* The keyboard's first stop: past the title bar and the sidebar to the page
+            (p4-r1-a11y-005). The target is PageArea's <main>. */}
+      <AppShellSkipLink target={PAGE_MAIN_ID} />
+      {background.image !== null && (
+        <div
+          aria-hidden="true"
+          data-wallpaper-layer
+          className="pointer-events-none absolute inset-0"
+          style={backgroundStyle(background.image, background.settings)}
+        />
+      )}
+      {!fullScreen && <WindowNav />}
+      <AppShellBody>
+        <ShellCard recessed={recessed} alone={fullScreen} />
+        {!fullScreen && (
+          <KitSidebar collapsible="icon" layout="expanded">
+            <SidebarColumn />
+            {/* The rail has no edge to drag, and hides the handle: it stays mounted, since taking
+                  it out would restyle the whole column on the press. A double click drops the kept
+                  width, so the column follows the app's own again. */}
+            <SidebarResizeHandle
+              min={SIDEBAR_MIN_WIDTH}
+              max={SIDEBAR_MAX_WIDTH}
+              onValueCommitted={sidebarWidth.onChange}
+              onReset={() => sidebarWidth.onChange(null)}
+            />
+          </KitSidebar>
+        )}
+        {/* Clear over a wallpaper, so the image shows behind the page (the UI package's
+              wallpaper rules, keyed on `.ui-shell[data-wallpaper]`, clear the surfaces inside). */}
+        <SidebarInset
+          render={<div />}
+          data-has-banner={passwordBannerMounted ? "" : undefined}
+          className={cn(
+            "min-h-0 overflow-hidden",
+            background.image === null ? "bg-background" : "bg-transparent",
+          )}
+        >
+          {/* The outermost menu on a phone: it carries a dot for EITHER trail, so its wording
+                is the combined one — naming one of two updates would point at the wrong trail.
+                Both trails continue inside the sheet's sidebar (the Agents entry, the user row's
+                App info entry). */}
+          {!fullScreen && (
+            <PhoneTopBar
+              label={column.menuNote !== null ? `${menuName} · ${column.menuNote}` : menuName}
+              dot={column.menuNote !== null}
+            />
+          )}
+
+          {/* Initial-password notice banner (seed/admin-set password): disappears once
+                passwordIsInitial clears after a successful change. Hidden in the desktop shell's own
+                window — the seed password there is random and never shown, so "change it" is meaningless
+                nagging. Permanently dismissible (per-user ui_prefs); only rendered once hydrated
+                prefs confirm it was never dismissed, so it does not flash-then-vanish on load. */}
+          <div ref={noticesRef} data-shell-notices="" className="shrink-0">
+            {passwordBannerMounted && (
+              <AlertBanner
+                ref={passwordBannerRef}
+                variant="warning"
+                data-banner
+                inert={!showPasswordBanner}
+              >
+                <TriangleAlertIcon />
+                <AlertDescription className="flex flex-wrap items-center gap-x-3">
+                  {S.account.initialPasswordBanner}
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="h-auto p-0"
+                    onClick={() => setChangePasswordOpen(true)}
+                  >
+                    {S.account.changeNow}
+                  </Button>
+                </AlertDescription>
+                <AlertAction>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={S.common.close}
+                    onClick={dismissPasswordBanner}
+                  >
+                    <XIcon />
+                  </Button>
+                </AlertAction>
+              </AlertBanner>
+            )}
+
+            {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
+            <HostCommandNotice />
+          </div>
+
+          <PageArea
+            renderRoute={renderRoute}
+            layers={layers.map(
+              ({ id, Component, area }) => area === "page" && <Component key={id} />,
+            )}
+          />
+        </SidebarInset>
+      </AppShellBody>
+      {/* The update flow's owner (its polling and toasts; the account menu's App info row and
+            the update button open Settings › About) and the one-time notice after an update. */}
+      <UpdateFlowOwner />
+      <UpdateNotice />
+      <ChangePasswordDialog
+        open={changePasswordOpen}
+        onClose={() => setChangePasswordOpen(false)}
+      />
+      {/* The find bar (`find.open` / `find.all`): in the layout, so it serves every route that
+            mounts a [data-find-region] container, not only the chat page. */}
+      <FindBar />
+      {/* The search palette with every source (⌘K, ⌘⇧P, the sidebar's Search row): here, inside
+            the Project and its Session list, it stands in for the root's commands-only host. */}
+      <ShellPalette />
+      {/* The layers modules contributed (WebAppModule.layers): overlays and headless runtimes,
+            mounted once here, outside every page, so navigating never remounts or re-parents
+            one — a terminal would reconnect, a built-in browser's webview would reload. */}
+      {layers.map(({ id, Component, area }) => area === "shell" && <Component key={id} />)}
+    </FoldingShell>
+  );
+}
+
+/**
+ * The shell's box and the sidebar's state: open, folded to its rail, or stepped to it beside a
+ * dock. The state lives here, under everything it holds, so that folding renders this component
+ * and the few parts that read the state, never the page or the sidebar's lists.
+ */
+function FoldingShell({
+  shellRef,
+  fullScreen,
+  wallpaper,
+  sidebarWidth,
+  inDefaultMode,
+  children,
+}: {
+  shellRef: RefObject<HTMLDivElement | null>;
+  fullScreen: boolean;
+  wallpaper: boolean;
+  /** The width the reader dragged the sidebar to, or null for the app's own. */
+  sidebarWidth: number | null;
+  /** The sidebar's default mode is current: its New chat and session search are on screen. */
+  inDefaultMode: boolean;
+  children: ReactNode;
+}) {
+  // Desktop sidebar collapse (persisted): collapsed state leaves a narrow rail to expand from.
+  const [collapsed, setCollapsed] = useState(
+    () => localStorage.getItem("penguin.sidebarCollapsed") === "1",
+  );
+  // Decision DD: while a right dock would leave the chat under its reading width beside the
+  // expanded column, the column steps to its rail, and comes back when the dock closes. A fold
+  // or unfold by the reader meanwhile wins (`held`) until the dock closes; the step is never
+  // persisted, so the stored preference stays the reader's own.
+  const dockCrowds = useDockCrowdsChat(sidebarWidth);
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!dockCrowds) setHeld(false);
+  }, [dockCrowds]);
+  const stepped = dockCrowds && !collapsed && !held;
+  const shownCollapsed = collapsed || stepped;
+  // The reader's fold control acts on what they see: from a stepped rail it unfolds (and keeps
+  // the column open until the dock closes); otherwise it flips the stored preference.
+  const toggleShown = useCallback(() => {
+    if (stepped) {
+      setHeld(true);
+      return;
+    }
+    setCollapsed((v) => {
+      const next = !v;
+      localStorage.setItem("penguin.sidebarCollapsed", next ? "1" : "0");
+      return next;
+    });
+  }, [stepped]);
+  // The fold's commands. Each declines (returns false, so the browser's own key runs) when its
+  // effect could not be seen: the pinned sidebar exists only from the `md` breakpoint up (below it
+  // the drawer's own sidebar answers while open), and a contributed mode has no session search.
+  // That search is the column's own field: with the sidebar folded the command unfolds it first,
+  // then declines so the column's handler opens the field in the same commit.
+  useEffect(() => {
+    const offs = [
+      onCommand("sidebar.toggle", () => {
+        if (!pinnedSidebarOnScreen()) return false;
+        toggleShown();
+      }),
+      onCommand("sessions.search", () => {
+        if (inDefaultMode && pinnedSidebarOnScreen() && shownCollapsed) toggleShown();
+        return false;
+      }),
+    ];
+    return () => {
+      for (const off of offs) off();
+    };
+  }, [shownCollapsed, inDefaultMode, toggleShown]);
+  return (
     <SidebarProvider
       open={!shownCollapsed}
-      onOpenChange={(open) => {
-        if (open === shownCollapsed) toggleShown();
-      }}
+      onOpenChange={useCallback(
+        (open: boolean) => {
+          if (open === shownCollapsed) toggleShown();
+        },
+        [shownCollapsed, toggleShown],
+      )}
       // The app's keymap owns the toggle (`sidebar.toggle`), rebindable like every command.
       keyboardShortcut={false}
       // The width the reader dragged it to, else the app's own: wider than the kit's 16rem, so a
@@ -353,9 +521,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       style={
         {
           "--sidebar-width":
-            sidebarWidth.width === null
+            sidebarWidth === null
               ? DEFAULT_SIDEBAR_WIDTH
-              : `${Math.max(SIDEBAR_MIN_WIDTH, sidebarWidth.width)}px`,
+              : `${Math.max(SIDEBAR_MIN_WIDTH, sidebarWidth)}px`,
           "--sidebar-width-icon": "calc(var(--spacing) * 10.5)",
         } as CSSProperties
       }
@@ -365,128 +533,11 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       <AppShell
         ref={shellRef}
         className="ui-shell"
-        variant={background.image === null ? "sheet" : "flat"}
+        variant={wallpaper ? "flat" : "sheet"}
         data-sidebar={fullScreen ? "none" : shownCollapsed ? "collapsed" : "expanded"}
-        {...(background.image === null ? {} : { "data-wallpaper": "" })}
+        {...(wallpaper ? { "data-wallpaper": "" } : {})}
       >
-        {/* The keyboard's first stop: past the title bar and the sidebar to the page
-            (p4-r1-a11y-005). The target is PageArea's <main>. */}
-        <AppShellSkipLink target={PAGE_MAIN_ID} />
-        {background.image !== null && (
-          <div
-            aria-hidden="true"
-            data-wallpaper-layer
-            className="pointer-events-none absolute inset-0"
-            style={backgroundStyle(background.image, background.settings)}
-          />
-        )}
-        {!fullScreen && <WindowNav />}
-        <AppShellBody>
-          <FoldMotion folded={shownCollapsed} recessed={recessed} />
-          {!fullScreen && (
-            <KitSidebar collapsible="icon">
-              <SidebarColumn />
-              {/* The rail has no edge to drag. A double click drops the kept width, so the
-                  column follows the app's own again. */}
-              {!shownCollapsed && (
-                <SidebarResizeHandle
-                  min={SIDEBAR_MIN_WIDTH}
-                  max={SIDEBAR_MAX_WIDTH}
-                  onValueCommitted={sidebarWidth.onChange}
-                  onReset={() => sidebarWidth.onChange(null)}
-                />
-              )}
-            </KitSidebar>
-          )}
-          {/* Clear over a wallpaper, so the image shows behind the page (the UI package's
-              wallpaper rules, keyed on `.ui-shell[data-wallpaper]`, clear the surfaces inside). */}
-          <SidebarInset
-            render={<div />}
-            data-has-banner={passwordBannerMounted ? "" : undefined}
-            className={cn(
-              "min-h-0 overflow-hidden",
-              background.image === null ? "bg-background" : "bg-transparent",
-            )}
-          >
-            {/* The outermost menu on a phone: it carries a dot for EITHER trail, so its wording
-                is the combined one — naming one of two updates would point at the wrong trail.
-                Both trails continue inside the sheet's sidebar (the Agents entry, the user row's
-                App info entry). */}
-            {!fullScreen && (
-              <PhoneTopBar
-                label={column.menuNote !== null ? `${menuName} · ${column.menuNote}` : menuName}
-                dot={column.menuNote !== null}
-              />
-            )}
-
-            {/* Initial-password notice banner (seed/admin-set password): disappears once
-                passwordIsInitial clears after a successful change. Hidden in the desktop shell's own
-                window — the seed password there is random and never shown, so "change it" is meaningless
-                nagging. Permanently dismissible (per-user ui_prefs); only rendered once hydrated
-                prefs confirm it was never dismissed, so it does not flash-then-vanish on load. */}
-            <div ref={noticesRef} data-shell-notices="" className="shrink-0">
-              {passwordBannerMounted && (
-                <AlertBanner
-                  ref={passwordBannerRef}
-                  variant="warning"
-                  data-banner
-                  inert={!showPasswordBanner}
-                >
-                  <TriangleAlertIcon />
-                  <AlertDescription className="flex flex-wrap items-center gap-x-3">
-                    {S.account.initialPasswordBanner}
-                    <Button
-                      variant="link"
-                      size="sm"
-                      className="h-auto p-0"
-                      onClick={() => setChangePasswordOpen(true)}
-                    >
-                      {S.account.changeNow}
-                    </Button>
-                  </AlertDescription>
-                  <AlertAction>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={S.common.close}
-                      onClick={dismissPasswordBanner}
-                    >
-                      <XIcon />
-                    </Button>
-                  </AlertAction>
-                </AlertBanner>
-              )}
-
-              {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
-              <HostCommandNotice />
-            </div>
-
-            <PageArea
-              renderRoute={renderRoute}
-              layers={layers.map(
-                ({ id, Component, area }) => area === "page" && <Component key={id} />,
-              )}
-            />
-          </SidebarInset>
-        </AppShellBody>
-        {/* The update flow's owner (its polling and toasts; the account menu's App info row and
-            the update button open Settings › About) and the one-time notice after an update. */}
-        <UpdateFlowOwner />
-        <UpdateNotice />
-        <ChangePasswordDialog
-          open={changePasswordOpen}
-          onClose={() => setChangePasswordOpen(false)}
-        />
-        {/* The find bar (`find.open` / `find.all`): in the layout, so it serves every route that
-            mounts a [data-find-region] container, not only the chat page. */}
-        <FindBar />
-        {/* The search palette with every source (⌘K, ⌘⇧P, the sidebar's Search row): here, inside
-            the Project and its Session list, it stands in for the root's commands-only host. */}
-        <ShellPalette />
-        {/* The layers modules contributed (WebAppModule.layers): overlays and headless runtimes,
-            mounted once here, outside every page, so navigating never remounts or re-parents
-            one — a terminal would reconnect, a built-in browser's webview would reload. */}
-        {layers.map(({ id, Component, area }) => area === "shell" && <Component key={id} />)}
+        {children}
       </AppShell>
     </SidebarProvider>
   );
@@ -500,11 +551,14 @@ function ShellLayout({ renderRoute }: LayoutProps) {
 function SidebarColumn() {
   const { sidebar } = webAppDeps.useDeps();
   const { isMobile, setOpenMobile } = useSidebar();
+  // One element at every fold: this reads the sidebar's state for the phone's sheet alone, and
+  // folding must not render the lists again.
+  const column = useMemo(() => <sidebar.Column />, [sidebar]);
   if (isMobile) return <sidebar.Column onNavigate={() => setOpenMobile(false)} />;
   return (
     // The kit's own icon layout stands down: folding is the card passing over this column.
     <div data-sidebar-layout="expanded" className="flex min-h-0 flex-1 flex-col">
-      <sidebar.Column />
+      {column}
     </div>
   );
 }

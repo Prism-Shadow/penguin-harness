@@ -4,7 +4,6 @@ import { sidebarDeps } from "./deps";
 import type { MainSidebarProps } from "../../lib/main-sidebar-bindings";
 import { useOnSystemApp } from "../../lib/system-apps";
 import { usePageWorkspace } from "../../lib/page-workspace-context";
-import { useSidebarFolded } from "./fold-row";
 import { createMainSidebarNavigation } from "./main-navigation";
 import { renderMainSidebarFrame } from "./main-frame";
 
@@ -17,6 +16,5 @@ export function Sidebar(props: MainSidebarProps) {
   const workspace = usePageWorkspace();
   const { rows } = useSidebarApps(workspace?.layout.pages);
   const appRowLit = rows.some((row) => row.page.id === workspace?.current?.id);
-  const folded = useSidebarFolded();
-  return renderMainSidebarFrame(createMainSidebarNavigation(state, onSystemApp, appRowLit, folded));
+  return renderMainSidebarFrame(createMainSidebarNavigation(state, onSystemApp, appRowLit));
 }

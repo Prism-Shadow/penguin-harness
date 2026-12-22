@@ -97,7 +97,7 @@ export function renderMainChatToolbar(scope: MainChatView) {
           data-wallpaper-surface="canvas"
           className={BAR}
         >
-          <ChatHeaderContent>
+          <ChatHeaderContent data-fold-title="">
             <ToolbarTitle title={archivedRow.title} />
           </ChatHeaderContent>
         </PhoneBarHeader>
@@ -109,7 +109,7 @@ export function renderMainChatToolbar(scope: MainChatView) {
           data-wallpaper-surface="canvas"
           className={BAR}
         >
-          <ChatHeaderContent className="flex-row items-center gap-3">
+          <ChatHeaderContent data-fold-title="" className="flex-row items-center gap-3">
             <ToolbarTitle title={selected.title} />
             {/* Session-level state: the run indicator (run-status.tsx). */}
             <RunStatus activity={headerActivity} waiting={stream.pendingApprovals.size > 0} />

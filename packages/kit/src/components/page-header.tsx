@@ -90,7 +90,7 @@ function PageBar({
       {/* Kept while disabled, so that turning the bar on never waits for it and remounts the page. */}
       <div ref={setBar} hidden={disabled} data-slot="page-bar-row" className="pk-page-bar-row" />
       {/* `relative`: a page drawn as an absolute sheet (an app's window) fills this, not the bar. */}
-      <div data-slot="page-bar-content" className="relative min-h-0 min-w-0 flex-1">
+      <div data-slot="page-bar-content" className="pk-page-bar-content relative min-h-0 min-w-0 flex-1">
         {/* The page mounts once its bar is there, in the same paint: its header never moves. */}
         <PageBarContext value={disabled ? null : bar}>{bar && children}</PageBarContext>
       </div>

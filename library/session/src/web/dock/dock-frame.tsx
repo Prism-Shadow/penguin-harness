@@ -466,6 +466,7 @@ export function DockFrame({
         >
           {header}
           <div
+            data-dock-body=""
             data-fold-column={position === "right" && lifted ? "" : undefined}
             className="flex min-h-0 flex-1 flex-col"
           >

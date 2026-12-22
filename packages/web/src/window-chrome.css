@@ -12,7 +12,12 @@
 
 /* The fold as one number: 1 open, 0 folded. Every part that follows it carries the same value on
    the same transition, so they move as one, and turning back halfway continues from where it is.
-   Neither property inherits: a frame of the fold restyles these parts alone, never the page. */
+   None of the fold's properties inherits: a frame of it restyles these parts alone, never the page.
+
+   For the same reason every rule under the fold's state (`data-sidebar`, `data-page-beside`,
+   `data-folding` on the shell) ends in a class or an attribute that only its own parts have. A
+   change of the state restyles whatever such a rule could end in: `*`, `:first-child` or
+   `[data-slot]` there is the whole page, on the frame that should answer the press. */
 @property --fold {
   syntax: "<number>";
   inherits: false;
@@ -31,11 +36,17 @@
   inherits: false;
   initial-value: 0px;
 }
-/* How much of a list's rows the card's edge has passed over: none while the sidebar is open,
-   whatever its width, so the rows are not restyled as it is dragged. */
-@property --row-cut {
+/* The length of a list's rows in the open sidebar, for what they hold once the card's edge has
+   passed over their ends. None while the edge is dragged, so they are not restyled. */
+@property --row-open {
   syntax: "<length>";
   inherits: true;
+  initial-value: 0px;
+}
+/* The own inset of a scroller that reaches back over the sidebar's place (`data-fold-reach`). */
+@property --fold-inset {
+  syntax: "<length>";
+  inherits: false;
   initial-value: 0px;
 }
 /* The left edge of a dock grown over the page (dock-frame.tsx), animated with it. */
@@ -100,20 +111,16 @@
   .ui-shell
     :is(
       .shell-card,
-      [data-slot="sidebar-container"],
-      [data-slot="page-bar-row"],
-      [data-top-row],
-      [data-top-row] > :first-child,
-      [data-slot="page-bar-row"] > [data-slot="page-header"] > *,
-      [data-slot="dock-header"],
-      [data-slot="page-bar-content"],
-      [data-slot="page-frame-content"],
-      [data-slot="message-scroller-content"],
-      [data-fold-column],
-      [data-fold],
-      [data-fold-rows],
+      .pk-sidebar-container,
+      [data-fold-title],
+      .pk-page-bar-row :is(.pk-page-header-media, .pk-page-header-content),
+      .pk-dock-header,
+      .pk-sidebar-container [data-fold],
+      [data-fold-rows] .sidebar-row,
       [data-fold="open"] [data-active]
-    ) {
+    ),
+  .ui-shell
+    :is(.pk-page-bar-row, [data-top-row], .pk-dock[data-side="right"] .pk-dock-header)::before {
     --fold: 1;
     --fold-x: calc(
       var(--sidebar-width-icon) + (var(--sidebar-width) - var(--sidebar-width-icon)) * var(--fold)
@@ -123,20 +130,16 @@
   .ui-shell[data-sidebar="collapsed"]
     :is(
       .shell-card,
-      [data-slot="sidebar-container"],
-      [data-slot="page-bar-row"],
-      [data-top-row],
-      [data-top-row] > :first-child,
-      [data-slot="page-bar-row"] > [data-slot="page-header"] > *,
-      [data-slot="dock-header"],
-      [data-slot="page-bar-content"],
-      [data-slot="page-frame-content"],
-      [data-slot="message-scroller-content"],
-      [data-fold-column],
-      [data-fold],
-      [data-fold-rows],
+      .pk-sidebar-container,
+      [data-fold-title],
+      .pk-page-bar-row :is(.pk-page-header-media, .pk-page-header-content),
+      .pk-dock-header,
+      .pk-sidebar-container [data-fold],
+      [data-fold-rows] .sidebar-row,
       [data-fold="open"] [data-active]
-    ) {
+    ),
+  .ui-shell[data-sidebar="collapsed"]
+    :is(.pk-page-bar-row, [data-top-row], .pk-dock[data-side="right"] .pk-dock-header)::before {
     --fold: 0;
   }
 
@@ -190,6 +193,10 @@
     overflow: clip;
     clip-path: inset(0 1px);
   }
+  /* The rail has no edge to drag. */
+  .ui-shell[data-sidebar="collapsed"] .pk-sidebar-resize-handle {
+    display: none;
+  }
   /* The page, over the card and clear, so what it stands on is the card or the chrome. */
   .ui-shell > .pk-app-shell-body > [data-slot="sidebar-inset"] {
     margin-block: var(--shell-gap) var(--card-gap);
@@ -198,7 +205,7 @@
     background-color: transparent;
     box-shadow: none;
   }
-  .ui-shell[data-sidebar="none"] > .pk-app-shell-body > [data-slot="sidebar-inset"] {
+  .ui-shell[data-sidebar="none"] > .pk-app-shell-body > .pk-sidebar-inset {
     margin-inline-start: var(--card-gap);
   }
   .ui-shell :is([data-wallpaper-surface="canvas"], [data-top-row]) {
@@ -227,7 +234,6 @@
     background-color: var(--border);
   }
   .ui-shell .pk-dock[data-side="right"][data-state="open"] [data-slot="dock-header"]::before {
-    --fold: inherit;
     inset-block: 0 -1px;
     opacity: var(--fold);
   }
@@ -278,18 +284,17 @@
   .ui-shell[data-sidebar="collapsed"]
     .pk-dock[data-side="right"]
     [data-fullscreen]
-    [data-slot="dock-header"]
-    ~ *,
+    [data-dock-body],
   .ui-shell[data-sidebar="collapsed"]
     [data-page-viewport]:has(.pk-dock[data-side="right"][data-fullscreen="full"])
     > [data-pane="right"] {
     border-start-start-radius: var(--card-radius);
   }
-  .ui-shell[data-folding] [data-fullscreen="full"] > [data-dock-content] {
+  .ui-shell[data-folding="page"] [data-fullscreen="full"] > [data-dock-content] {
     overflow: visible;
   }
   /* An app's page in the right dock is laid over it, and is cut to the same corners. */
-  .ui-shell:not([data-folding])
+  .ui-shell:not([data-folding="page"])
     [data-page-viewport]:has(.pk-dock[data-side="right"] [aria-owns])
     > [data-pane="right"] {
     overflow: clip;
@@ -304,90 +309,65 @@
     > [data-pane="right"] {
     border-end-start-radius: var(--card-radius);
   }
-  /* A bottom dock's start moves with the card's edge, on top of its own opening and closing. */
-  .ui-shell .pk-dock[data-fold-column]:not([data-resizing], .transition-none) {
-    transition:
-      --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
-      height var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
-  }
-
   /* What a page draws to its edges is cut to the card's corners. A page that draws its own top row
      has only docks there; one in a dock (its bar is disabled) stands on none of the card's. */
-  .ui-shell:not([data-folding])
+  .ui-shell:not([data-folding="page"])
     [data-slot="page-bar"]:not([data-disabled])
-    > [data-slot="page-bar-content"]:not(:has(> [data-page-top], > * > [data-page-top])),
-  .ui-shell [data-slot="page-bar-content"][data-fold-moving],
+    > .pk-page-bar-content:not(:has(> [data-page-top], > * > [data-page-top])),
+  .ui-shell .pk-page-bar-content[data-fold-moving],
   .ui-shell .pk-dock[data-side="bottom"] {
     overflow: clip;
     border-end-start-radius: var(--card-radius);
   }
-  .ui-shell[data-sidebar="collapsed"]
+  .ui-shell[data-page-beside="rail"]
     :is(
       [data-slot="page-bar"]:not([data-disabled])
-        > [data-slot="page-bar-content"]:not(:has(> [data-page-top], > * > [data-page-top])),
+        > .pk-page-bar-content:not(:has(> [data-page-top], > * > [data-page-top])),
       [data-shell-notices]
     ) {
     border-start-start-radius: var(--card-radius);
     border-start-end-radius: var(--card-radius);
   }
-  .ui-shell[data-sidebar="collapsed"] .pk-dock[data-side="right"] [data-slot="dock-header"] ~ * {
+  .ui-shell[data-sidebar="collapsed"] .pk-dock[data-side="right"] [data-dock-body] {
     border-start-end-radius: var(--card-radius);
     overflow: clip;
   }
 
-  /* The page takes its final width at once. While the fold runs its columns are carried there from
-     where they stood (shell-fold.tsx); what they pass over is cut, not scrolled. */
-  .ui-shell[data-sidebar="expanded"]
-    :is([data-slot="page-bar"]:not([data-disabled]), [data-shell-notices]) {
+  /* The page takes its final width at once, a frame after the press (`data-page-beside`): the press
+     itself is answered by the card and the sidebar. While the fold runs its columns are carried
+     there from where they stood (shell-fold.tsx); what they pass over is cut, not scrolled. */
+  .ui-shell[data-page-beside="sidebar"]
+    :is(.pk-page-bar:not([data-disabled]), [data-shell-notices]) {
     width: auto;
     margin-inline-start: calc(var(--sidebar-width) - var(--sidebar-width-icon));
   }
-  .ui-shell [data-fold-moving] {
-    translate: calc(var(--fold-shift) * (1 - var(--fold)));
-    will-change: translate;
-  }
-  .ui-shell[data-sidebar="collapsed"] [data-fold-moving] {
-    translate: calc(var(--fold-shift) * var(--fold));
-  }
-  /* A bottom dock is carried whole, but for its buttons: they stand at its end, which is still. */
-  .ui-shell .pk-dock[data-side="bottom"] [data-slot="dock-actions"] {
-    --fold: inherit;
-  }
-  .ui-shell[data-folding] .pk-dock[data-side="bottom"] [data-slot="dock-actions"] {
-    translate: calc(var(--fold-shift, 0px) * (var(--fold) - 1));
-  }
-  .ui-shell[data-folding][data-sidebar="collapsed"]
-    .pk-dock[data-side="bottom"]
-    [data-slot="dock-actions"] {
-    translate: calc(var(--fold-shift, 0px) * var(--fold) * -1);
-  }
-
-  .ui-shell[data-folding]
-    :is([data-slot="page-frame"], [data-slot="message-scroller-viewport"], [data-slot="start"]) {
+  .ui-shell[data-folding="page"]
+    :is(.pk-page-frame, .pk-message-scroller-viewport, [data-fold-scroller]) {
     overflow-x: hidden;
   }
   /* Unfolding, a column starts out left of the page's new box: the scroller that would cut it there
      reaches back to the rail, with the same room inside. */
-  .ui-shell[data-folding] [data-slot="message-scroller"] {
+  .ui-shell[data-folding="page"] .pk-message-scroller {
     overflow: visible;
   }
   .ui-shell [data-fold-reach] {
-    --reach: calc(var(--sidebar-width) - var(--sidebar-width-icon));
-    width: calc(100% + var(--reach));
-    margin-inline-start: calc(var(--reach) * -1);
-    padding-inline-start: calc(var(--reach) + var(--fold-inset));
+    width: calc(100% + var(--sidebar-width) - var(--sidebar-width-icon));
+    margin-inline-start: calc(var(--sidebar-width-icon) - var(--sidebar-width));
+    padding-inline-start: calc(
+      var(--sidebar-width) - var(--sidebar-width-icon) + var(--fold-inset)
+    );
   }
   /* Folding, a column or a bottom dock starts out past the conversation's end: it is cut there, not
      drawn through the dock beside it. */
-  .ui-shell[data-folding] [data-session-column] {
+  .ui-shell[data-folding="page"] [data-session-column] {
     clip-path: inset(-100vh 0 -100vh -100vw);
   }
-  .ui-shell[data-folding] [data-session-column]:dir(rtl) {
+  .ui-shell[data-folding="page"] [data-session-column]:dir(rtl) {
     clip-path: inset(-100vh -100vw -100vh 0);
   }
   /* The dock's floating button rests at the page's end, which does not move: no glide after the
      page's new width. */
-  .ui-shell[data-folding] [data-slot="floating-ball-wrapper"] {
+  .ui-shell[data-folding="page"] .pk-floating-ball-wrapper {
     transition: none;
   }
 
@@ -396,11 +376,12 @@
      follows the card's edge, and stops at the row's buttons. */
   .ui-shell
     :is(
-      [data-slot="page-bar-row"],
+      .pk-page-bar-row,
       [data-top-row],
-      [data-top-row] > :first-child,
-      [data-slot="page-bar-row"] > [data-slot="page-header"] > *
-    ) {
+      [data-fold-title],
+      .pk-page-bar-row :is(.pk-page-header-media, .pk-page-header-content)
+    ),
+  .ui-shell :is(.pk-page-bar-row, [data-top-row])::before {
     --shell-bar-start: max(var(--sidebar-width), var(--shell-nav-end));
   }
   .ui-shell :is([data-slot="page-bar-row"], [data-top-row]) {
@@ -408,25 +389,25 @@
     width: auto;
     border-color: transparent;
   }
-  .ui-shell[data-sidebar="expanded"] :is([data-slot="page-bar-row"], [data-top-row]) {
+  .ui-shell[data-page-beside="sidebar"] :is(.pk-page-bar-row, [data-top-row]) {
     margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width));
   }
-  .ui-shell[data-sidebar="collapsed"] :is([data-slot="page-bar-row"], [data-top-row]) {
+  .ui-shell[data-page-beside="rail"] :is(.pk-page-bar-row, [data-top-row]) {
     margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width-icon));
   }
   /* A full page has no sidebar and no buttons on its row but the traffic lights. */
   :root[data-window-platform="mac"]
     .ui-shell[data-sidebar="none"]
-    :is([data-slot="page-bar-row"], [data-top-row]) {
+    :is(.pk-page-bar-row, [data-top-row]) {
     padding-inline-start: calc(var(--shell-nav-start) - var(--card-gap));
   }
-  .ui-shell:not([data-sidebar="none"]) [data-top-row] > :first-child {
+  .ui-shell:not([data-sidebar="none"]) [data-fold-title] {
     margin-inline-start: calc(max(var(--fold-x), var(--shell-nav-end)) - var(--shell-bar-start));
   }
   .ui-shell:not([data-sidebar="none"])
-    [data-slot="page-bar-row"]
-    > [data-slot="page-header"]
-    > :not([data-slot="page-header-actions"]) {
+    .pk-page-bar-row
+    > .pk-page-header
+    > :is(.pk-page-header-media, .pk-page-header-content) {
     position: relative;
     inset-inline-start: calc(max(var(--fold-x), var(--shell-nav-end)) - var(--shell-bar-start));
   }
@@ -436,9 +417,6 @@
       [data-slot="page-bar-row"]:not(:empty),
       [data-top-row]:not([data-top-row="blank"])
     )::before {
-    --fold: inherit;
-    --fold-x: inherit;
-    --shell-bar-start: inherit;
     content: "";
     position: absolute;
     pointer-events: none;
@@ -478,20 +456,25 @@
   /* Lists whose rows stay: laid out once at the open width, each row as long as the edge leaves it,
      so its fill and its focus ring are the rail's when folded. */
   .ui-shell [data-slot="sidebar-container"] [data-fold-rows] {
-    --row-cut: calc((var(--sidebar-width) - var(--sidebar-width-icon)) * (1 - var(--fold)));
+    --row-open: calc(var(--sidebar-width) - var(--spacing) * 4);
     width: var(--sidebar-width);
   }
+  [data-resizing] > .ui-shell [data-fold-rows] {
+    --row-open: 0px;
+  }
   .ui-shell [data-fold-rows] .sidebar-row {
-    width: calc(100% - var(--row-cut));
+    width: calc(100% - (100% + var(--spacing) * 4 - var(--sidebar-width-icon)) * (1 - var(--fold)));
+    transition-property: --fold, color, background-color;
+    transition-duration:
+      var(--duration-spring-spatial-default), var(--duration-spring-effects-fast);
+    transition-timing-function: var(--ease-spring-spatial-default), var(--ease-spring-effects-fast);
   }
   .ui-shell [data-slot="sidebar-container"] [data-fold-rows] [data-fold="open"] {
     width: auto;
   }
   /* While it folds the lists are cut where a row's end is, not at the card's edge, and the current
      row keeps its round end. */
-  .ui-shell[data-folding]
-    [data-slot="sidebar-container"]
-    [data-slot="sidebar-content"][data-fold="open"] {
+  .ui-shell[data-folding] [data-slot="sidebar-container"] .pk-sidebar-content[data-fold="open"] {
     clip-path: inset(
       0
         calc(
@@ -518,6 +501,19 @@
   .ui-shell[data-sidebar="collapsed"] [data-slot="sidebar-container"] [data-fold="open"] {
     visibility: hidden;
     transition-property: --fold, visibility;
+  }
+  /* The lists have the most in them, and `visibility` is inherited: turning it restyles every
+     element there, on the press and on the last frame. Skipping them hides them as well, from the
+     keyboard and from a screen reader too, and touches the one box. It keeps their scroll. */
+  @supports (transition-behavior: allow-discrete) {
+    .ui-shell[data-sidebar="collapsed"]
+      .pk-sidebar-container
+      .pk-sidebar-content[data-fold="open"] {
+      visibility: visible;
+      content-visibility: hidden;
+      transition-property: --fold, content-visibility;
+      transition-behavior: allow-discrete;
+    }
   }
   .ui-shell[data-sidebar="collapsed"] [data-slot="sidebar-container"] [data-fold="rail"] {
     visibility: visible;
@@ -567,7 +563,7 @@
   flex-basis: calc(var(--sidebar-width) - var(--spacing) * 4);
 }
 .ui-shell [data-slot="sidebar-container"] [data-fold-rows] .sidebar-row-fill {
-  flex-basis: calc(100% + var(--row-cut));
+  flex-basis: max(100%, var(--row-open));
 }
 /* What stands at such a row's end beside it, an action or a count, in a wrapper of its own that
    goes when the sidebar folds: on the row's line, with the row's text kept clear of it. */
@@ -666,9 +662,7 @@
   );
 }
 :root[data-window-controls] .ui-shell [data-dock-row] [data-top-row] {
-  transition:
-    --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
-    padding-inline-end var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
+  transition: padding-inline-end var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
 }
 :root[data-window-controls]
   .ui-shell

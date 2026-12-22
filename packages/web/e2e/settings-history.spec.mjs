@@ -156,7 +156,7 @@ for (const platform of ["darwin", "win32"]) {
     const last = open.at(-1);
     expect((await pane.boundingBox()).x).toBeGreaterThan(last.right);
     await fold.click();
-    await expect(page.locator('[data-slot="sidebar"][data-state="collapsed"]')).toHaveCount(1);
+    await expect(page.locator('[data-slot="app-shell"][data-sidebar="collapsed"]')).toHaveCount(1);
     await expect.poll(async () => (await pane.boundingBox()).y).toBeGreaterThan(last.bottom);
     expect(
       await nav

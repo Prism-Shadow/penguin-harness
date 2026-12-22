@@ -1,4 +1,4 @@
-import type { MouseEvent as ReactMouseEvent } from "react";
+import type { ComponentProps, MouseEvent as ReactMouseEvent } from "react";
 import { Link } from "react-router";
 import {
   SidebarMenuButton,
@@ -15,7 +15,7 @@ import { isPlainClick } from "../../lib/shortcuts/plain-click";
 import { pageTitle } from "../index";
 import { isCurrentPath } from "./router-link";
 import { UpdateDot } from "./account-avatar";
-import { SIDEBAR_ROW, RowFill } from "./fold-row";
+import { SIDEBAR_ROW, RowFill, useSidebarFolded } from "./fold-row";
 import { DestinationIcon } from "./nav-icon";
 import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
 
@@ -35,6 +35,36 @@ interface NavEntryView {
 }
 
 /**
+ * A page entry's row. It reads the fold itself, for what is lit and what the hint says in each
+ * state, so that folding renders these rows and not the column around them.
+ */
+function NavRow({
+  to,
+  active,
+  activeFolded,
+  hint,
+  ...props
+}: Omit<ComponentProps<typeof SidebarMenuButton>, "isActive" | "tooltip" | "render"> & {
+  to: string;
+  active: boolean;
+  activeFolded: boolean;
+  hint: (folded: boolean) => ComponentProps<typeof SidebarMenuButton>["tooltip"];
+}) {
+  const folded = useSidebarFolded();
+  const lit = folded ? activeFolded : active;
+  return (
+    <SidebarMenuButton
+      size="compact"
+      className={SIDEBAR_ROW}
+      isActive={lit}
+      render={<Link to={to} aria-current={lit ? "page" : undefined} />}
+      tooltip={hint(folded)}
+      {...props}
+    />
+  );
+}
+
+/**
  * The nav as the sidebar draws it. `onSystemApp`: the page on screen is a system app or lies under
  * one (lib/system-apps.ts), where the App Center's row is lit, since that is where those open.
  * `appRowLit`: an app's own row in the Apps list is the current page (an app window is open under
@@ -46,7 +76,6 @@ export function createMainSidebarNavigation(
   scope: MainSidebarState,
   onSystemApp = false,
   appRowLit = false,
-  folded = false,
 ) {
   const {
     location,
@@ -125,18 +154,16 @@ export function createMainSidebarNavigation(
       );
     }
     const note = currentMode < 0 ? (notes.get(key) ?? null) : null;
-    const childOpen =
-      folded &&
-      (children ?? []).some(
-        (child) => child.to !== null && isCurrentPath(child.to, location.pathname),
-      );
-    const active =
-      childOpen ||
-      (pendingNavPath !== null
+    const current =
+      pendingNavPath !== null
         ? pendingNavPath === to
-        : to === APP_CENTER_PATH
-          ? !(appRowLit && !folded) && (isCurrentPath(to, location.pathname) || onSystemApp)
-          : isCurrentPath(to, location.pathname));
+        : isCurrentPath(to, location.pathname) || (to === APP_CENTER_PATH && onSystemApp);
+    // An app's own row is lit in its place while the sidebar shows one; folded, it shows neither
+    // that row nor the entry's children, and the entry stands for them.
+    const ownRowLit = pendingNavPath === null && to === APP_CENTER_PATH && appRowLit;
+    const childOpen = (children ?? []).some(
+      (child) => child.to !== null && isCurrentPath(child.to, location.pathname),
+    );
     const handleNavClick = (e: ReactMouseEvent<HTMLElement>) => {
       if (!e.defaultPrevented && isPlainClick(e) && to !== location.pathname) {
         e.preventDefault();
@@ -148,14 +175,15 @@ export function createMainSidebarNavigation(
     const name = note !== null ? `${label} · ${note}` : label;
     return (
       <SidebarMenuItem key={key}>
-        <SidebarMenuButton
-          size="compact"
-          className={SIDEBAR_ROW}
-          isActive={active}
-          render={<Link to={to} aria-current={active ? "page" : undefined} />}
+        <NavRow
+          to={to}
+          active={current && !ownRowLit}
+          activeFolded={current || childOpen}
           onClick={handleNavClick}
           {...(note !== null ? { "aria-label": name } : {})}
-          tooltip={note !== null ? { hidden: false, children: folded ? name : note } : label}
+          hint={(folded) =>
+            note !== null ? { hidden: false, children: folded ? name : note } : label
+          }
         >
           <RowFill
             icon={
@@ -167,10 +195,10 @@ export function createMainSidebarNavigation(
           >
             <span>{label}</span>
           </RowFill>
-        </SidebarMenuButton>
+        </NavRow>
         {children !== undefined && children.length > 0 && (
           /* A child is a plain indented row under its parent, the open sidebar's alone. */
-          <SidebarMenuSub data-fold="open" inert={folded}>
+          <SidebarMenuSub data-fold="open">
             {children.map((child) => {
               const childActive = child.to !== null && isCurrentPath(child.to, location.pathname);
               return (
