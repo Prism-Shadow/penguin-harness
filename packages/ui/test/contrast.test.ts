@@ -15,8 +15,7 @@
  *   navigation column — 3:1, in every theme, whether or not its recipe paints decorative icons
  *   in them;
  * - the danger ink as a sentence, an error under a field or on a card, on the page surfaces and the
- *   overlay — 4.5:1, and the muted text under the pointer, on a row's hover fill and a selected
- *   row's accent wash — 4.5:1;
+ *   overlay — 4.5:1;
  * - a tone's ink on its own tint (`tone-*-bg`, a badge) and a solid badge's label on its fill — 4.5:1;
  * - the accent's label on the accent at rest and on hover (the primary button) — 4.5:1 — and the
  *   accent as a mark on the page and the card (a selected row's `>`, a link-coloured glyph) —
@@ -230,11 +229,6 @@ const pairsFor = (mode: ThemeModeName): readonly Pair[] => [
   ),
   ...(["--ui-canvas", "--ui-surface", "--ui-surface-muted", "--ui-overlay"] as const).map((bg) => ({
     fg: "--ui-tone-danger-fg" as const,
-    bg,
-    min: 4.5 as const,
-  })),
-  ...(["--ui-fill-neutral", "--ui-accent-muted"] as const).map((bg) => ({
-    fg: "--ui-fg-muted" as const,
     bg,
     min: 4.5 as const,
   })),

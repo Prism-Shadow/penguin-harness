@@ -65,8 +65,7 @@
   /* ---- Colour — text ---- */
   --ui-fg: var(--color-gray-900);
   --ui-fg-emphasis: var(--ui-fg);
-  /* A step under gray-500: also read on a row's hover fill and a selected row's wash. */
-  --ui-fg-muted: oklch(52% 0.027 264.364);
+  --ui-fg-muted: var(--color-gray-500);
   --ui-fg-subtle: var(--color-gray-400);
   --ui-fg-link: #0b57d0; /* brand-700 */
   --ui-fg-link-hover: #1a73e8; /* brand-600 */
