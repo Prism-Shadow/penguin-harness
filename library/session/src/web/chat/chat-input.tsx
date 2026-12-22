@@ -2174,20 +2174,21 @@ export function ChatInput({
 
   // Cursor placement on mount: restore saved selection range across session unmount, or move the
   // cursor to the end of a restored draft (by default the browser places the cursor at the start
-  // when focusing a textarea that already has content), so typing continues naturally.
+  // when focusing a textarea that already has content), so typing continues naturally. Once: a page
+  // that was only hidden runs its effects again when it comes back, and its text kept its caret.
   const initialSelectionRef = useRef(savedComposer?.selection);
+  const caretPlacedRef = useRef(false);
   useEffect(() => {
     const el = textareaRef.current;
-    if (el && el.value.length > 0) {
-      const savedSel = initialSelectionRef.current;
-      const start =
-        savedSel !== undefined ? Math.min(savedSel.start, el.value.length) : el.value.length;
-      const end =
-        savedSel !== undefined ? Math.min(savedSel.end, el.value.length) : el.value.length;
-      el.setSelectionRange(start, end);
-      el.scrollTop = el.scrollHeight;
-      setCaret(end);
-    }
+    if (!el || caretPlacedRef.current) return;
+    caretPlacedRef.current = true;
+    const { length } = el.value;
+    if (length === 0) return;
+    const saved = initialSelectionRef.current;
+    const end = Math.min(saved?.end ?? length, length);
+    el.setSelectionRange(Math.min(saved?.start ?? length, length), end, saved?.direction);
+    el.scrollTop = saved?.top ?? el.scrollHeight;
+    setCaret(end);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -2236,6 +2237,8 @@ export function ChatInput({
         snap.composer.selection = {
           start: el.selectionStart ?? cur.text.length,
           end: el.selectionEnd ?? cur.text.length,
+          direction: el.selectionDirection,
+          top: el.scrollTop,
         };
       }
     };
