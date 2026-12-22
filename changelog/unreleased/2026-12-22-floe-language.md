@@ -1,0 +1,17 @@
+# Floe: native UI in a reply
+
+- **Date:** 2026-12-22
+- **Type:** feat
+- **Scope:** `floe`, `cli`, `messaging`
+- **PR:** [#2351](https://github.com/Prism-Shadow/penguin-harness/pull/2351)
+
+[中文版](2026-12-22-floe-language.zh.md)
+
+A reply can carry native UI: figures with their change and source, charts, steps, timelines, choices, forms, and small calculators whose figures follow a slider. The agent writes them as tags in ordinary Markdown. No code from the model runs.
+
+## Details
+
+- `@prismshadow/floe` is the language: a parser that has a tree for any part of a reply that has arrived, expressions with a fixed set of functions and a step limit, checked props for each component, a text form, and the texts an answer puts in the message box. A mistake costs one attribute, never the reply.
+- `@penguinharness/floe` is a built-in plugin, preinstalled in every Project and pre-selected for new agents. Its `floe` Skill teaches the language. An agent that also has the A2UI Skill uses Floe; A2UI blocks still work.
+- The CLI and the messaging channels show the blocks as text: a figure with its change and source, a chart as its table, a question as numbered options. While a reply streams in a terminal, text prints at once and a block prints when it closes.
+- `Evolution` is the report of a self-evolution run as a block: scores before and after, the check on another task, the outcome and what was learned.
