@@ -5,7 +5,13 @@
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { SkippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
-import type { ApprovalMode, SessionInfo, SessionResponse, SessionSandbox } from "./session.js";
+import type {
+  ApprovalMode,
+  SessionInfo,
+  SessionResponse,
+  SessionSandbox,
+  ShownPermission,
+} from "./session.js";
 
 /** Session grouping category: active (normal) vs archived. */
 export type SessionCategory = "active" | "archived";
@@ -154,10 +160,7 @@ export interface SessionCreateRequest {
    * a page leaves out the half the person picked. `main` calls the mode's half
    * `shownApprovalMode` (#2342): one name is enough, so a merge from there keeps this one only.
    */
-  noLooserThan?: {
-    approvalMode?: ApprovalMode;
-    sandbox?: Partial<Pick<SessionSandbox, "mode" | "network">>;
-  };
+  noLooserThan?: ShownPermission;
   /**
    * Creating-client hint stored on the Session row: "cli" when the CLI creates the
    * Session through the API, "org" when the organization runtime opened it (a desk or a
@@ -324,6 +327,8 @@ export interface SteerRequest {
    * An image or a file may name a staged upload (`{ uploadId }`), as a task input's part can.
    */
   files?: ({ fileName: string; dataUrl: string } | { fileName: string; uploadId: string })[];
+  /** What the sender's page showed of the Session's permission, as TaskCreateRequest.noLooserThan. */
+  noLooserThan?: ShownPermission;
 }
 
 /**

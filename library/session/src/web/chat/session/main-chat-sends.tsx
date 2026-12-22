@@ -12,6 +12,7 @@ import {
   S,
   api,
   machineForSession,
+  shownPermission,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { switchDeskModel } from "@prismshadow/penguin-web/internal-hub";
@@ -136,7 +137,11 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         // No thinking level rides a task: the level belongs to the model context (pinned on
         // the Session through PATCH, see applyTurnThinkingLevel).
         const res = await sendHere(selected.sessionId, sent, posted, () =>
-          api.postTask(selected.sessionId, { input, ...how }),
+          api.postTask(selected.sessionId, {
+            input,
+            ...how,
+            noLooserThan: shownPermission(selected),
+          }),
         );
         await syncHealedSessionId(selected.sessionId, res.sessionId);
         return true;
@@ -399,6 +404,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
             text,
             ...(images.length > 0 ? { images } : {}),
             ...(files.length > 0 ? { files } : {}),
+            noLooserThan: shownPermission(selected),
           }),
         );
         return "queued";
