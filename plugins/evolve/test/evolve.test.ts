@@ -205,6 +205,20 @@ describe("a task the Agent does not get better at", () => {
     expect(stage.version()).toBe(4);
   });
 
+  it("tries no second lesson once both judges gave the current version full marks", () => {
+    const kinds: string[] = [];
+    const report = stage.session().evolve(TASK, {
+      old: [3, 5],
+      fresh: [
+        [5, 5],
+        [5, 5],
+      ],
+      act: (job) => void kinds.push(job.kind),
+    });
+    expect(report).toContain('outcome="rolled_back"');
+    expect(kinds.filter((kind) => kind === "lesson")).toHaveLength(1);
+  });
+
   it("is not left at full marks by one reviewer: the faults a second one finds are learned from", () => {
     const report = stage.session().evolve(TASK, {
       old: [5, 3],

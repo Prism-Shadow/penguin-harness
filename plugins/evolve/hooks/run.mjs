@@ -525,6 +525,9 @@ function step(run) {
     if (judgeAttempt(run, n, { tries, earlier, exam, oldCheck, newCheck })) {
       return adopt(run, n, lesson, exam);
     }
+    // Both judges gave a try of the old version full marks: no lesson can score higher than that.
+    const { judges } = run.attempts[n - 1];
+    if (["base-1", "base-2"].some((t) => judges.every((sheet) => sheet[t].total === FULL))) break;
   }
   finish(run, "rolled_back", {});
 }
