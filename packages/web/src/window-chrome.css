@@ -136,7 +136,7 @@
 :root[data-window-controls] [data-slot="sidebar-inset"] :is(.pk-chat-header, .pk-app-shell-header),
 :root[data-window-controls]
   [data-slot="sidebar-inset"]
-  .pk-page-frame-content
+  :is(.pk-page-frame-content, .pk-page-frame-content > :first-child)
   > .pk-page-header:first-child {
   -webkit-app-region: drag;
   app-region: drag;
@@ -145,7 +145,9 @@
   :is(
     [data-window-drag],
     [data-slot="sidebar-inset"] :is(.pk-chat-header, .pk-app-shell-header),
-    [data-slot="sidebar-inset"] .pk-page-frame-content > .pk-page-header:first-child
+    [data-slot="sidebar-inset"]
+      :is(.pk-page-frame-content, .pk-page-frame-content > :first-child)
+      > .pk-page-header:first-child
   )
   :is(
     button,

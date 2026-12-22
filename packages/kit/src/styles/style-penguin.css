@@ -4740,10 +4740,18 @@
 
   /* Without a title bar: a desktop window whose caption buttons (Windows, Linux) lie over the end of
      the main column's top row. The app sets `data-window-controls` on the root and writes how far
-     they reach over it (--window-row-inset-end); a ChatHeader there keeps that much clear. `!`
-     because a bar's padding is otherwise its call site's utility. */
+     they reach over it (--window-row-inset-end); its ChatHeader, or the PageHeader that opens a
+     PageFrame, keeps that much clear. `!` because a bar's padding is otherwise its call site's
+     utility. */
   :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] .pk-chat-header:not(.pk-dock *) {
     padding-inline-end: calc(var(--window-row-inset-end, 0px) + --spacing(4)) !important;
+  }
+
+  /* A page's header sits in the frame's centred column: it gives up only what the buttons reach
+     past that column's end (the frame's side padding, and half of what the frame has beyond its
+     64rem column). The header may stand in a wrapper that opens the frame. */
+  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] :is(.pk-page-frame-content, .pk-page-frame-content > :first-child) > .pk-page-header:first-child {
+    padding-inline-end: max(0px, var(--window-row-inset-end, 0px) - max(0px, (100cqw - 64rem) / 2) - --spacing(4));
   }
 
   /* variant="sheet" (DESIGN.md §Elevation): the window is the chrome plane, the title bar and the
