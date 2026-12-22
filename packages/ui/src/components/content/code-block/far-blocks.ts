@@ -6,6 +6,9 @@
  * looked into. The blocks in view and near it are never touched: a block that is skipped keeps its
  * children's margins inside itself, and would stand elsewhere. One is laid out again before it can
  * be seen, and all of them, a few at a time, once the width rests.
+ *
+ * What is left out is missing from a selection's text, wherever that goes: a copy, a drag out of the
+ * window, a menu for the selected text. So a block that is selected is never left out.
  */
 
 /** Under this many blocks the whole text is laid out: there is little to leave out. */
@@ -22,6 +25,8 @@ export interface FarBlocks {
   /** Takes back the nearest ones, about two views of text; true while there are more. */
   revealSome(): boolean;
   revealAll(): void;
+  /** Takes back what the selection has come to hold since; true where that was something. */
+  revealSelected(): boolean;
 }
 
 /** The far blocks of the rendered text that `find` gives, as seen in the scroll box `box`. */
@@ -35,6 +40,14 @@ export function farBlocks(box: HTMLElement, find: () => Element | null): FarBloc
       block.style.containIntrinsicBlockSize = "";
     }
     return blocks.length > 0;
+  };
+  /** Whether a block holds a part of what is selected. */
+  const selected = () => {
+    const selection = document.getSelection();
+    const ranges = Array.from({ length: selection?.rangeCount ?? 0 }, (_, i) =>
+      selection!.getRangeAt(i),
+    ).filter((range) => !range.collapsed);
+    return (block: HTMLElement) => ranges.some((range) => range.intersectsNode(block));
   };
   /** The view and half its height on both sides. */
   const near = () => {
@@ -51,6 +64,7 @@ export function farBlocks(box: HTMLElement, find: () => Element | null): FarBloc
       below = [];
       const heights = new Map<HTMLElement, number>();
       const back: HTMLElement[] = [];
+      const held = selected();
       for (const block of blocks) {
         if (!(block instanceof HTMLElement)) continue;
         const rect = block.getBoundingClientRect();
@@ -58,7 +72,7 @@ export function farBlocks(box: HTMLElement, find: () => Element | null): FarBloc
         // Some may still be left out from before.
         const out = block.style.contentVisibility === "hidden";
         // The element with the focus would lose it.
-        if (side === null || block.contains(document.activeElement)) {
+        if (side === null || block.contains(document.activeElement) || held(block)) {
           if (out) back.push(block);
           continue;
         }
@@ -97,6 +111,13 @@ export function farBlocks(box: HTMLElement, find: () => Element | null): FarBloc
     },
     revealAll() {
       take([...above.splice(0), ...below.splice(0)]);
+    },
+    revealSelected() {
+      const held = selected();
+      const back = [...above, ...below].filter(held);
+      above = above.filter((block) => !back.includes(block));
+      below = below.filter((block) => !back.includes(block));
+      return take(back);
     },
   };
 }

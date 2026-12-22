@@ -85,6 +85,8 @@ export interface KeptPlace {
 const REST_MS = 120;
 /** How long a width rests before the text far from the view is laid out for it. */
 const WIDTH_REST_MS = 300;
+/** Before one of these a new selection may not have been heard of yet, and its text is read. */
+const READS_SELECTION = ["selectionchange", "copy", "cut", "contextmenu", "pointerdown"];
 /** How far from its place a box may stand and still be at it: less than a row. */
 const SAME_PX = 8;
 
@@ -117,6 +119,17 @@ export function keepReadingPlace(
     // A few blocks for each frame, so none of them is late for what the person does next.
     settling = far.revealSome() ? setTimeout(settle, 16) : undefined;
     if (place !== null && resting === undefined) restore(place);
+  };
+  const onSelection = () => {
+    if (settling !== undefined && far.revealSelected() && place !== null && resting === undefined)
+      restore(place);
+  };
+  /** A page is printed whole. */
+  const onPrint = () => {
+    if (settling === undefined) return;
+    clearTimeout(settling);
+    far.revealAll();
+    settle();
   };
   // Where the text above changed its height the browser scrolls too, to hold what is in view: still
   // the same place, and reading it again at another width would round it.
@@ -165,6 +178,8 @@ export function keepReadingPlace(
         });
   box.addEventListener("scroll", onScroll, { passive: true });
   observer?.observe(box);
+  for (const type of READS_SELECTION) document.addEventListener(type, onSelection, true);
+  window.addEventListener("beforeprint", onPrint);
   return {
     box,
     release: () => {
@@ -173,6 +188,8 @@ export function keepReadingPlace(
       far.revealAll();
       observer?.disconnect();
       box.removeEventListener("scroll", onScroll);
+      for (const type of READS_SELECTION) document.removeEventListener(type, onSelection, true);
+      window.removeEventListener("beforeprint", onPrint);
     },
   };
 }

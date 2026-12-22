@@ -10,7 +10,7 @@
  * - Given a place saved from another box, a new box starts there.
  * - Given a long text whose width goes on changing, the blocks far from the view are left out of
  *   layout, one that comes near is back in the same step, and all of them are soon after it rests.
- *   The block with the focus always stays.
+ *   The block with the focus always stays, and so does what is selected; a print has all of them.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -231,5 +231,32 @@ describe("a kept place", () => {
     expect(out()).toEqual([]);
     // The same twentieth of block 20 is above the edge.
     expect(blocks[20]!.getBoundingClientRect().top).toBeCloseTo(-5, 1);
+
+    // Everything selected while the width is changing is back before its text can be read.
+    const range = (from: number, to: number) => {
+      const all = document.createRange();
+      all.setStartBefore(blocks[from]!);
+      all.setEndAfter(blocks[to]!);
+      return all;
+    };
+    const selection = document.getSelection()!;
+    to(410);
+    to(400);
+    expect(out()).toContain(0);
+    selection.removeAllRanges();
+    selection.addRange(range(0, 39));
+    document.dispatchEvent(new Event("copy"));
+    expect(out()).toEqual([]);
+    expect(blocks[20]!.getBoundingClientRect().top).toBeCloseTo(-5, 1);
+    // What was selected before is never left out, the rest is.
+    vi.advanceTimersByTime(1000);
+    selection.removeAllRanges();
+    selection.addRange(range(5, 12));
+    to(410);
+    to(400);
+    expect(out().filter((i) => i >= 5 && i <= 12)).toEqual([]);
+    expect(out()).toContain(0);
+    window.dispatchEvent(new Event("beforeprint"));
+    expect(out()).toEqual([]);
   });
 });

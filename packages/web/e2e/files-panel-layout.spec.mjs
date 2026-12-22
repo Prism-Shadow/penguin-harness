@@ -12,6 +12,8 @@
  * - What is being read in the open file stays at its top edge while the window gets narrower, past
  *   the width where the panel moves to the bottom, and wide again.
  * - The same holds when the window crosses that width eight times in a row, however fast.
+ * - While the panel's edge is dragged, all of a long file can be copied, dragged out, found and
+ *   printed, though most of it is not laid out then.
  * - The panel is the same one there: the file is on screen in every frame, nothing is read again,
  *   and the keyboard stays in the field it was in.
  */
@@ -300,6 +302,98 @@ test("the panel moves to the bottom of a narrow window and back as it is", async
   await expect(find).toBeFocused();
   expect(asked).toEqual([]);
 });
+
+test("the whole of a long file can be taken along while the panel's edge is dragged", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await openGuide(page, LONG);
+  const text = reader(page);
+  /** The words of the file, without the marks of its headings. */
+  const file = LONG.replaceAll("## ", "").split(/\s+/);
+  const words = (value) => value.trim().split(/\s+/);
+  const out = () =>
+    text.evaluate(
+      (box) =>
+        [...box.querySelectorAll("*")].filter((el) => el.style.contentVisibility === "hidden")
+          .length,
+    );
+  const select = () =>
+    text.evaluate((box) => getSelection().selectAllChildren(box.querySelector("h2").parentElement));
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+
+  let stop = await sway(page);
+  await expect.poll(out).toBeGreaterThan(10);
+  // Selected while the edge is held, and copied with the key.
+  await select();
+  await page.keyboard.press("ControlOrMeta+c");
+  expect(words(await clipboard())).toEqual(file);
+  // Selected and copied in one go, as a menu of the app's or the system's does it.
+  await page.evaluate(() => navigator.clipboard.writeText(""));
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await expect.poll(out).toBeGreaterThan(10);
+  await text.evaluate((box) => {
+    getSelection().selectAllChildren(box.querySelector("h2").parentElement);
+    document.execCommand("copy");
+  });
+  expect(words(await clipboard())).toEqual(file);
+  // It stays whole at each step that follows. The text of the selection is what a right click and
+  // a drag out of the window are given.
+  for (let i = 0; i < 5; i += 1) {
+    await page.waitForTimeout(100);
+    expect(words(await page.evaluate(() => String(getSelection())))).toEqual(file);
+  }
+  await stop();
+  await text.evaluate((box) =>
+    box.addEventListener("dragstart", (event) => {
+      window.dragged = event.dataTransfer.getData("text/plain");
+      event.preventDefault();
+    }),
+  );
+  const line = await text.locator("p").first().boundingBox();
+  await page.mouse.move(line.x + 40, line.y + 10);
+  await page.mouse.down();
+  // macOS drags text only after a short hold.
+  await page.waitForTimeout(300);
+  await page.mouse.move(line.x + 90, line.y + 40, { steps: 5 });
+  await page.mouse.up();
+  expect(words(await page.evaluate(() => window.dragged))).toEqual(file);
+
+  // A word far below is found while the edge is held.
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await text.click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("ControlOrMeta+f");
+  const find = panel(page).locator('[data-slot="find-bar"]');
+  await expect(find.locator("input")).toBeFocused();
+  stop = await sway(page);
+  await expect.poll(out).toBeGreaterThan(10);
+  await find.locator("input").fill("p58w7");
+  await expect(find).toContainText(/1\s*\/\s*1/);
+  await expect.poll(() => text.evaluate((box) => box.scrollTop)).toBeGreaterThan(3000);
+  // And a page is printed whole.
+  await expect.poll(out).toBeGreaterThan(10);
+  const printed = await text.evaluate((box) => {
+    window.dispatchEvent(new Event("beforeprint"));
+    return [...box.querySelectorAll("*")].every((el) => el.style.contentVisibility !== "hidden");
+  });
+  expect(printed).toBe(true);
+  await stop();
+});
+
+/** Drags the panel's edge to and fro, a few px each frame, until it is told to stop. */
+async function sway(page) {
+  const drag = await press(page, panelEdge(page));
+  let on = true;
+  const moving = (async () => {
+    for (let i = 0; on; i += 1) await drag.by(-40 - 30 * Math.sin(i / 4), 1);
+  })();
+  return async () => {
+    on = false;
+    await moving;
+    await drag.release();
+  };
+}
 
 /** Drags the panel's edge to one column, does `narrow`, drags back to two and does `wide`. */
 async function throughOneColumn(page, narrow, wide) {
