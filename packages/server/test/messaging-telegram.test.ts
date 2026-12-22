@@ -67,7 +67,7 @@ import type {
   TelegramBindingResponse,
   TelegramTestResponse,
 } from "../src/api/types.js";
-import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
+import type { Projects } from "@prismshadow/penguin-library-project";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { INLINE_IMAGE_MAX_BYTES } from "@prismshadow/penguin-library-setting/attachment-limits";
 import {
@@ -563,7 +563,7 @@ describe("telegram binding routes and connector loop", () => {
     runs = [];
     cases += 1;
     projectId = `birder-case-${cases}`;
-    wire(ProjectsRepo, { db: t.deps.db }).insert({
+    t.deps.tree.api<Projects>("ProjectsModule", "Projects").insert({
       projectId,
       ownerUserId: "birder",
       createdAt: new Date().toISOString(),

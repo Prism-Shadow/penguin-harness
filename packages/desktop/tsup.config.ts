@@ -59,8 +59,8 @@ export default defineConfig([
     // `electron` is a runtime builtin inside the Electron main process, and its npm package is
     // only a shim that reads the binary's path from disk — bundling that shim is what a bare
     // `noExternal: [/.*/]` gets you. Everything else is bundled by default: tsup externalizes
-    // this package's `dependencies`, and the only ones it declares are the data-only plugin
-    // packages, which nothing imports.
+    // this package's `dependencies` — the data-only plugin packages and fs-native-extensions,
+    // both resolved from root node_modules at runtime.
     external: ["electron"],
     define: buildGitDefine(),
   },
