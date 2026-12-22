@@ -138,6 +138,7 @@ jobs:
             scripts/test/offline-archives.test.mjs
             scripts/test/build-plugins.test.mjs
             scripts/test/declarations.test.mjs
+            scripts/test/table-runs.test.mjs
             scripts/test/check-native-glibc.test.mjs
             scripts/test/stage-linux-pty.test.mjs
             scripts/test/ripgrep-payload.test.mjs
