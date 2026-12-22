@@ -22,6 +22,12 @@ export interface FsStat {
   size: number;
   /** The permission bits, for an overwrite that keeps them. */
   mode: number;
+  /**
+   * Another one means the file was written or replaced in between (see `writeFileAtomic`).
+   * Only a write in place that keeps the size, within the same tick of the file system's clock
+   * (a few ms) as the write before it, goes unnoticed.
+   */
+  version: string;
 }
 
 export interface FsDirent {
@@ -42,18 +48,22 @@ export interface FsPort {
   stat(target: string): Promise<FsStat>;
   /** The whole file; the caller has checked the size. */
   readFile(target: string): Promise<Buffer>;
-  /** Up to `length` bytes from `position`; fewer at the end of the file, none past it. */
+  /** `length` bytes from `position`; fewer only at the end of the file, none past it. */
   readRange(target: string, position: number, length: number): Promise<Buffer>;
   readdir(target: string): Promise<FsDirent[]>;
   realpath(target: string): Promise<string>;
   readlink(target: string): Promise<string>;
   /** Creates the directory and its missing parents. */
   mkdir(target: string): Promise<void>;
-  /** Writes atomically (temp file + rename); `followSymlinks` lands the content where a link points (see atomic-write.ts). */
+  /**
+   * Writes atomically (temp file + rename); `followSymlinks` lands the content where a link
+   * points (see atomic-write.ts). With `ifVersion`, a file that is no longer the one `stat`
+   * described stays as it is, and the write rejects with code `ECHANGED`.
+   */
   writeFileAtomic(
     target: string,
     content: Buffer,
-    opts: { mode?: number; followSymlinks?: boolean },
+    opts: { mode?: number; followSymlinks?: boolean; ifVersion?: string },
   ): Promise<void>;
   /** Downloads `url` whole; `maxBytes` caps the body, a declared or actual size beyond it rejects with code `ETOOBIG`. */
   fetch(url: string, opts: { maxBytes: number; signal?: AbortSignal }): Promise<FsFetchResult>;
@@ -68,16 +78,27 @@ export interface ToolFs extends FsPort {
 export const localFsPort: ToolFs = {
   sandboxed: false,
   async stat(target) {
-    const st = await stat(target);
-    return { isFile: st.isFile(), isDirectory: st.isDirectory(), size: st.size, mode: st.mode };
+    const st = await stat(target, { bigint: true });
+    return {
+      isFile: st.isFile(),
+      isDirectory: st.isDirectory(),
+      size: Number(st.size),
+      mode: Number(st.mode),
+      version: `${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}`,
+    };
   },
   readFile: (target) => readFile(target),
   async readRange(target, position, length) {
     const fd = await open(target, "r");
     try {
       const buf = Buffer.alloc(length);
-      const { bytesRead } = await fd.read(buf, 0, length, position);
-      return buf.subarray(0, bytesRead);
+      let filled = 0;
+      while (filled < length) {
+        const { bytesRead } = await fd.read(buf, filled, length - filled, position + filled);
+        if (bytesRead === 0) break;
+        filled += bytesRead;
+      }
+      return buf.subarray(0, filled);
     } finally {
       await fd.close();
     }
@@ -91,7 +112,11 @@ export const localFsPort: ToolFs = {
   async mkdir(target) {
     await mkdir(target, { recursive: true });
   },
-  writeFileAtomic: (target, content, opts) => atomicWriteFile(target, content, opts),
+  writeFileAtomic: (target, content, { ifVersion, ...opts }) =>
+    atomicWriteFile(target, content, {
+      ...opts,
+      ...(ifVersion === undefined ? {} : { verify: () => assertVersion(target, ifVersion) }),
+    }),
   async fetch(url, opts) {
     const res = await fetch(url, opts.signal ? { signal: opts.signal } : {});
     const declared = Number(res.headers.get("content-length") ?? "");
@@ -126,6 +151,12 @@ export function lazyToolFs(resolve: () => ToolFs): ToolFs {
     writeFileAtomic: (target, content, opts) => get().writeFileAtomic(target, content, opts),
     fetch: (url, opts) => get().fetch(url, opts),
   };
+}
+
+async function assertVersion(target: string, version: string): Promise<void> {
+  const now = await localFsPort.stat(target).catch(() => null);
+  if (now?.version === version) return;
+  throw Object.assign(new Error("the file changed in the meantime"), { code: "ECHANGED" });
 }
 
 /** The error a fetch past `maxBytes` rejects with: `size` is what was declared or read. */

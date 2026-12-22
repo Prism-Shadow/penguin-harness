@@ -38,9 +38,6 @@ const EXT_TO_MIME: Record<string, string> = {
   ".webp": "image/webp",
 };
 
-/** Bytes that decide every supported magic number (the WebP RIFF header is the longest). */
-const SNIFF_BYTES = 12;
-
 /**
  * Sniffs the mime type from the file header's magic number: one of the four formats generally
  * accepted across providers (png, jpeg, gif, webp), or null for anything else.
@@ -102,22 +99,9 @@ export function isHttpUrl(source: string): boolean {
   return /^https?:\/\//i.test(source);
 }
 
-/**
- * Whether a local file takes the image branch: judged by its leading bytes, then by its
- * extension (`loadImage` then holds the bytes to a supported format). A file that cannot be
- * opened is judged by extension alone — the caller's own read reports the error afterwards.
- */
-export async function looksLikeImageFile(
-  filePath: string,
-  fs: FsPort = localFsPort,
-): Promise<boolean> {
-  let head: Buffer;
-  try {
-    head = await fs.readRange(filePath, 0, SNIFF_BYTES);
-  } catch {
-    return imageMimeFromExt(filePath) !== null;
-  }
-  return sniffImageMime(head) !== null || imageMimeFromExt(filePath) !== null;
+/** Whether a local file is named like an image; it then takes the image branch, and `loadImage` holds its bytes to a supported format. */
+export function namedLikeImage(filePath: string): boolean {
+  return imageMimeFromExt(filePath) !== null;
 }
 
 /** Byte count -> human-readable size (B / kB / MB, one decimal place). */

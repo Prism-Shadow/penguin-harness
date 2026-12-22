@@ -10,8 +10,8 @@
  * bundle that inlines core; it uses only builtin modules and syntax an older Node in a
  * sandbox distro understands. One helper serves a Session, started at its first confined
  * file operation and kept for the next ones; it is started over when the confiner's answer
- * changes (the policy was edited), after a crash, and after an abort, which kills it so an
- * operation the sandbox is stalling cannot outlive the call.
+ * changes (the policy was edited), after a crash, and after an abort, which kills it (when no
+ * other call has work in it) so an operation the sandbox is stalling cannot outlive the call.
  *
  * Paths cross as the host spells them. Inside a Linux distro serving a Windows host (the
  * WSL backend), a drive path is mapped to its `/mnt/<drive>` spelling on the way in and
@@ -70,7 +70,17 @@ function fromLocal(p, like) {
   }
   return p;
 }
-async function writeAtomic(target, content, mode, followSymlinks) {
+async function stat(p) {
+  const s = await fs.stat(p, { bigint: true });
+  return {
+    isFile: s.isFile(),
+    isDirectory: s.isDirectory(),
+    size: Number(s.size),
+    mode: Number(s.mode),
+    version: [s.ino, s.size, s.mtimeNs, s.ctimeNs].join(":"),
+  };
+}
+async function writeAtomic(target, content, mode, followSymlinks, ifVersion) {
   let dest = target;
   if (followSymlinks) {
     for (let hop = 0; hop < 40; hop += 1) {
@@ -90,6 +100,12 @@ async function writeAtomic(target, content, mode, followSymlinks) {
   try {
     await fs.writeFile(tmp, content, mode === undefined ? { flush: true } : { mode, flush: true });
     if (mode !== undefined) await fs.chmod(tmp, mode);
+    if (ifVersion !== undefined) {
+      const now = await stat(dest).catch(() => null);
+      if (!now || now.version !== ifVersion) {
+        throw Object.assign(new Error("the file changed in the meantime"), { code: "ECHANGED" });
+      }
+    }
     await fs.rename(tmp, dest);
   } catch (err) {
     await fs.rm(tmp, { force: true }).catch(() => undefined);
@@ -98,8 +114,7 @@ async function writeAtomic(target, content, mode, followSymlinks) {
 }
 const ops = {
   async stat({ p }) {
-    const s = await fs.stat(toLocal(p));
-    return { isFile: s.isFile(), isDirectory: s.isDirectory(), size: s.size, mode: s.mode };
+    return await stat(toLocal(p));
   },
   async readFile({ p }) {
     return (await fs.readFile(toLocal(p))).toString("base64");
@@ -108,8 +123,13 @@ const ops = {
     const fh = await fs.open(toLocal(p), "r");
     try {
       const buf = Buffer.alloc(length);
-      const { bytesRead } = await fh.read(buf, 0, length, position);
-      return buf.subarray(0, bytesRead).toString("base64");
+      let filled = 0;
+      while (filled < length) {
+        const { bytesRead } = await fh.read(buf, filled, length - filled, position + filled);
+        if (bytesRead === 0) break;
+        filled += bytesRead;
+      }
+      return buf.subarray(0, filled).toString("base64");
     } finally {
       await fh.close();
     }
@@ -127,8 +147,8 @@ const ops = {
   async mkdir({ p }) {
     await fs.mkdir(toLocal(p), { recursive: true });
   },
-  async writeFileAtomic({ p, content, mode, followSymlinks }) {
-    await writeAtomic(toLocal(p), Buffer.from(content, "base64"), mode, followSymlinks === true);
+  async writeFileAtomic({ p, content, mode, followSymlinks, ifVersion }) {
+    await writeAtomic(toLocal(p), Buffer.from(content, "base64"), mode, followSymlinks === true, ifVersion);
   },
   async fetch({ url, maxBytes }) {
     const res = await fetch(url);
@@ -218,6 +238,7 @@ export class SandboxedFsHost {
           content: content.toString("base64"),
           ...(opts.mode !== undefined ? { mode: opts.mode } : {}),
           ...(opts.followSymlinks !== undefined ? { followSymlinks: opts.followSymlinks } : {}),
+          ...(opts.ifVersion !== undefined ? { ifVersion: opts.ifVersion } : {}),
         });
       },
       fetch: async (url, opts) => {
@@ -256,8 +277,11 @@ export class SandboxedFsHost {
     const id = this.nextId++;
     return new Promise<unknown>((resolve, reject) => {
       const onAbort = (): void => {
-        // The sandbox may be stalling the operation; the helper goes with the call.
-        this.stop(abortError());
+        // The sandbox may be stalling the operation, so the helper goes with the call — unless
+        // it is at work for another call too, which this one's end must not fail.
+        worker.pending.delete(id);
+        reject(abortError());
+        if (this.worker === worker && worker.pending.size === 0) this.stop(abortError());
       };
       signal?.addEventListener("abort", onAbort, { once: true });
       worker.pending.set(id, {

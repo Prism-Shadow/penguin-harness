@@ -19,6 +19,7 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
@@ -94,6 +95,21 @@ describe("the helper's port", () => {
     if (process.platform !== "win32")
       expect((await localFsPort.stat(file)).mode & 0o777).toBe(0o600);
     expect(await readFile(path.join(tmp, "link.txt"), "utf8")).toBe("gamma\n");
+  });
+
+  it("writes over the version it was given, and leaves any other as it is", async () => {
+    const file = path.join(tmp, "a.txt");
+    for (const fs of [localFsPort, port]) {
+      await writeFile(file, "one\n");
+      const seen = (await fs.stat(file)).version;
+      await fs.writeFileAtomic(file, Buffer.from("two\n"), { ifVersion: seen });
+      expect(await readFile(file, "utf8")).toBe("two\n");
+      // The same length as before: size alone cannot tell the versions apart.
+      const late = fs.writeFileAtomic(file, Buffer.from("SIX\n"), { ifVersion: seen });
+      await expect(late).rejects.toMatchObject({ code: "ECHANGED" });
+      expect(await readFile(file, "utf8")).toBe("two\n");
+      expect(await readdir(tmp)).toEqual(["a.txt"]);
+    }
   });
 
   it("carries an error's code across, so the tools diagnose as they do in-process", async () => {
@@ -199,6 +215,34 @@ describe("one helper per Session", () => {
       expect(host.running).toBe(false);
       expect((await port.stat(tmp)).isDirectory).toBe(true);
       expect(started).toBe(2);
+    } finally {
+      host.dispose();
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("an abort leaves the work the helper does for other calls alone", async () => {
+    // Two downloads at once: one is aborted, the other finishes afterwards.
+    let finish: (() => void) | undefined;
+    const server = createServer((req, res) => {
+      res.writeHead(200, { "content-type": "image/png" });
+      res.write("partial");
+      if (req.url === "/kept") finish = () => res.end(" and the rest");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const host = new SandboxedFsHost();
+    try {
+      const port = host.portFor(marked());
+      const stop = new AbortController();
+      const kept = port.fetch(`${base}/kept`, { maxBytes: 1000 });
+      const stopped = port.fetch(`${base}/stopped`, { maxBytes: 1000, signal: stop.signal });
+      await expect.poll(() => finish).toBeDefined();
+      stop.abort();
+      await expect(stopped).rejects.toMatchObject({ name: "AbortError" });
+      finish!();
+      expect((await kept).bytes.toString()).toBe("partial and the rest");
     } finally {
       host.dispose();
       server.closeAllConnections();

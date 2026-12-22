@@ -26,9 +26,9 @@
  *   (`modelId: null`) ends with a fatal explanation asking the user to configure one.
  *
  * Robustness properties:
- * - **Bounded read**: a text file is scanned incrementally through a file handle, never loaded
- *   whole — a multi-GB log cannot balloon the process. A hard scan cap (8MB) turns
- *   pathological requests (offsets deeper than the cap, files with no newlines) into a
+ * - **Bounded read**: at most the first 8MB of a text file are read and scanned — a multi-GB
+ *   log cannot balloon the process. They are read in one go, so a save that lands meanwhile
+ *   cannot show up as half of each version. The cap turns pathological requests (offsets deeper than the cap, files with no newlines) into a
  *   clean failure with guidance; a window that already produced lines when the cap hits is
  *   returned as a partial result with a lower-bound line count instead.
  * - **Self-budgeted output**: the rendered window is trimmed to the tool's own
@@ -61,9 +61,16 @@ import type {
   ToolDefinitionConfig,
   VisionDescriberService,
 } from "../../interfaces/index.js";
-import { formatSize, isHttpUrl, loadImage, looksLikeImageFile } from "./image-source.js";
+import {
+  formatSize,
+  isHttpUrl,
+  loadImage,
+  namedLikeImage,
+  sniffImageMime,
+} from "./image-source.js";
 import { missingPathHint } from "./path-hint.js";
 import { describeArgumentError } from "./tool-arguments.js";
+import { pathAccess } from "../execution/call-order.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
 
 /** Tool name constant (used only within this tool module, never exposed to Environment). */
@@ -82,7 +89,7 @@ export const READ_FILE_SCAN_CAP_BYTES = 8 * 1024 * 1024;
 export const DEFAULT_IMAGE_PROMPT =
   "Describe this image in detail, including any visible text, numbers, UI elements and layout.";
 
-/** Bytes read per file-handle read (scan granularity; also the abort-signal check interval). */
+/** Bytes per further read of a file that has grown since its size was taken. */
 const CHUNK_BYTES = 256 * 1024;
 
 /** Per-line byte retention cap: at 4 bytes/char worst-case UTF-8 this always decodes to >= MAX_LINE_LENGTH chars, so char truncation stays exact. */
@@ -169,13 +176,15 @@ interface ScanOutcome {
   sawCRLF: boolean;
   /** Whether a NUL byte was seen (binary content). */
   binary: boolean;
+  /** Whether the content is an image, whatever the file is called; it was not scanned then. */
+  image: boolean;
   /** Scan cap hit before the window produced any line: the request cannot be served. */
   capBeforeWindow: boolean;
   aborted: boolean;
 }
 
 /**
- * Incremental windowed scan: reads the file in chunks through a file handle, splitting on
+ * Windowed scan: reads the file (`size` bytes when it was last looked at), splitting on
  * `\n` at the byte level (always safe in UTF-8), storing only lines inside
  * [offset, offset+limit-1] (each retained up to LINE_BYTE_CAP bytes) and counting the rest.
  * After the window fills, it keeps counting lines until EOF or the scan cap so the
@@ -183,6 +192,7 @@ interface ScanOutcome {
  */
 async function scanWindow(
   filePath: string,
+  size: number,
   offset: number,
   limit: number,
   fs: FsPort,
@@ -195,6 +205,7 @@ async function scanWindow(
     totalKnown: false,
     sawCRLF: false,
     binary: false,
+    image: false,
     capBeforeWindow: false,
     aborted: false,
   };
@@ -231,7 +242,9 @@ async function scanWindow(
       out.aborted = true;
       return out;
     }
-    const toRead = Math.min(CHUNK_BYTES, READ_FILE_SCAN_CAP_BYTES - scanned);
+    // The whole file and one byte more: coming back short is how its end shows.
+    const wanted = scanned === 0 ? size + 1 : CHUNK_BYTES;
+    const toRead = Math.min(wanted, READ_FILE_SCAN_CAP_BYTES - scanned);
     if (toRead <= 0) {
       // Scan cap: with no window line produced the request cannot be served (fails with
       // guidance); with a partial window, return it plus a lower-bound total.
@@ -239,17 +252,12 @@ async function scanWindow(
       out.total = completedLines + (currentHasBytes ? 1 : 0);
       return out;
     }
-    // One chunk per round trip through the port: a confined Session reads through its
-    // sandboxed helper, so the loop asks for a range rather than holding a descriptor.
     const chunk = await fs.readRange(filePath, scanned, toRead);
-    const bytesRead = chunk.length;
-    if (bytesRead === 0) {
-      // EOF: a final line without a trailing newline still counts.
-      if (currentHasBytes) finishLine();
-      out.total = completedLines;
-      out.totalKnown = true;
+    if (scanned === 0 && sniffImageMime(chunk) !== null) {
+      out.image = true;
       return out;
     }
+    const bytesRead = chunk.length;
     scanned += bytesRead;
     let from = 0;
     for (let i = 0; i < bytesRead; i += 1) {
@@ -272,6 +280,13 @@ async function scanWindow(
     if (from < bytesRead) {
       currentHasBytes = true;
       if (inWindow()) appendRun(chunk, from, bytesRead);
+    }
+    if (bytesRead < toRead) {
+      // EOF: a final line without a trailing newline still counts.
+      if (currentHasBytes) finishLine();
+      out.total = completedLines;
+      out.totalKnown = true;
+      return out;
     }
   }
 }
@@ -391,6 +406,7 @@ export function createReadFileTool(
   return {
     name: definition.name,
     definition,
+    fileAccess: (args, workspaceDir) => pathAccess("reads", args, workspaceDir),
     async *execute(
       args: Record<string, unknown>,
       ctx: ToolExecutionContext,
@@ -487,19 +503,20 @@ export function createReadFileTool(
       }
 
       // Images take the image branch whatever offset/limit say; everything else is text.
-      if (await looksLikeImageFile(resolved, fs)) {
+      if (namedLikeImage(resolved)) {
         return yield* readImageSource(filePath, args, ctx, describer, delta);
       }
 
       let scan: ScanOutcome;
       try {
-        scan = await scanWindow(resolved, offset, limit, fs, signal);
+        scan = await scanWindow(resolved, size, offset, limit, fs, signal);
       } catch (err) {
         if (signal?.aborted) return { status: "aborted" };
         yield delta(`Failed to read "${filePath}": ${describeFsError(err, sandboxed)}`);
         return { status: "fatal" };
       }
       if (scan.aborted || signal?.aborted) return { status: "aborted" };
+      if (scan.image) return yield* readImageSource(filePath, args, ctx, describer, delta);
       if (scan.binary) {
         yield delta(
           `"${filePath}" looks like a binary file (contains NUL bytes) and is not a supported image (png/jpeg/gif/webp). Use shell commands to inspect it.`,

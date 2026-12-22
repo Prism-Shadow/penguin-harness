@@ -43,6 +43,11 @@ export interface AtomicWriteOptions {
    * carry the write outside it.
    */
   followSymlinks?: boolean;
+  /**
+   * Runs when the temporary file is complete and closed, BEFORE the atomic `rename` into
+   * `target`. Throwing aborts the promotion and cleans up the temporary file.
+   */
+  verify?: (tempPath: string) => Promise<void>;
 }
 
 /** Writes `content` to `target` atomically. The temp file is removed on failure (best effort). */
@@ -67,6 +72,7 @@ export async function atomicWriteFile(
       flush: true,
     });
     if (opts.mode !== undefined) await chmod(tmp, opts.mode);
+    await opts.verify?.(tmp);
     await rename(tmp, dest);
   } catch (err) {
     await rm(tmp, { force: true }).catch(() => undefined);
@@ -87,11 +93,6 @@ export interface AtomicStreamOptions extends AtomicWriteOptions {
    * the same filesystem as `dest` so the final `rename` stays atomic.
    */
   tempDir?: string;
-  /**
-   * Runs after the handle is synced (`fsync`) and closed, BEFORE the atomic `rename` into
-   * `target`. Throwing aborts the promotion and cleans up the temporary file.
-   */
-  verify?: (tempPath: string) => Promise<void>;
   /**
    * Optional wrapper around the final atomic promotion step (e.g., to hold a lock across
    * promotion and a dependent operation). Calling `commit()` performs the atomic `rename`

@@ -17,6 +17,7 @@ import {
   rm,
   stat,
   symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -30,6 +31,8 @@ import {
 } from "../src/environment/tools/read-file.js";
 import { EDIT_FILE_NAME, createEditFileTool } from "../src/environment/tools/edit-file.js";
 import { WRITE_FILE_NAME, createWriteFileTool } from "../src/environment/tools/write-file.js";
+import { localFsPort } from "../src/environment/tools/fs-port.js";
+import type { ToolFs } from "../src/environment/tools/fs-port.js";
 import type { BuiltinTool, ToolResult } from "../src/environment/tools/types.js";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ToolDefinitionConfig } from "../src/interfaces/index.js";
@@ -40,8 +43,13 @@ function def(name: string, permission: "r" | "rw"): ToolDefinitionConfig {
 }
 
 /** Runs one tool execution: concatenates text deltas and captures the generator's return value. */
-async function run(tool: BuiltinTool, args: Record<string, unknown>, workspaceDir: string) {
-  const gen = tool.execute(args, { workspaceDir, toolCallId: "c1" });
+async function run(
+  tool: BuiltinTool,
+  args: Record<string, unknown>,
+  workspaceDir: string,
+  fs?: ToolFs,
+) {
+  const gen = tool.execute(args, { workspaceDir, toolCallId: "c1", ...(fs ? { fs } : {}) });
   const messages: AmspRecord[] = [];
   let result: ToolResult | void;
   for (;;) {
@@ -918,5 +926,55 @@ describe("edit_file / write_file — one file, concurrent writers", () => {
     for (const { result } of outcomes) expect(result?.status).toBeUndefined();
     // Both names resolve to one lock key, so neither edit was computed from stale content.
     expect(await readFile(path.join(tmp, "real.conf"), "utf8")).toBe("ONE\nTWO\n");
+  });
+
+  /** The local file system, with another program at work: `save` runs right after each read of the file. */
+  const withOutsider = (save: (read: number) => Promise<void>): ToolFs => {
+    let reads = 0;
+    const read = async (bytes: Promise<Buffer>): Promise<Buffer> => {
+      const result = await bytes;
+      await save((reads += 1));
+      return result;
+    };
+    return {
+      ...localFsPort,
+      readFile: (target) => read(localFsPort.readFile(target)),
+      readRange: (...range) => read(localFsPort.readRange(...range)),
+    };
+  };
+
+  it("keeps what another program saves while an edit is under way", async () => {
+    const file = path.join(tmp, "shared.txt");
+    await writeFile(file, "one\ntwo\n");
+    await utimes(file, 0, 0); // Not of this very moment: a file system's clock has ticks
+    const fs = withOutsider(async (read) => {
+      if (read === 1) await writeFile(file, "one\nTWO\n");
+    });
+    const args = { file_path: "shared.txt", old_string: "one", new_string: "ONE" };
+    const { result, text } = await run(edit(), args, tmp, fs);
+    expect(result?.status).toBeUndefined();
+    expect(text).toContain("\n TWO"); // The diff is against what the other program saved
+    expect(await readFile(file, "utf8")).toBe("ONE\nTWO\n");
+  });
+
+  it("still gets an edit done in a file that is saved without a pause", async () => {
+    const file = path.join(tmp, "busy.txt");
+    await writeFile(file, "one\n0\n");
+    const fs = withOutsider((read) => writeFile(file, `one\n${read}\n`));
+    const args = { file_path: "busy.txt", old_string: "one", new_string: "ONE" };
+    const { result } = await run(edit(), args, tmp, fs);
+    expect(result?.status).toBeUndefined();
+    expect(await readFile(file, "utf8")).toMatch(/^ONE\n\d+\n$/);
+  });
+
+  it("reads one version of a file that is replaced meanwhile, never parts of two", async () => {
+    const file = path.join(tmp, "replaced.txt");
+    const version = (name: string) => `${`${name} `.repeat(20)}\n`.repeat(20_000);
+    await writeFile(file, version("old"));
+    const fs = withOutsider(() => writeFile(file, version("new")));
+    const args = { file_path: "replaced.txt", offset: 19_990 };
+    const { text } = await run(createReadFileTool(def(READ_FILE_NAME, "r")), args, tmp, fs);
+    expect(text).toContain("old old");
+    expect(text).not.toContain("new");
   });
 });

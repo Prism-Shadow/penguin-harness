@@ -27,6 +27,7 @@ import path from "node:path";
 import { partialToolCallOutput } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ToolDefinitionConfig } from "../../interfaces/index.js";
+import { pathAccess } from "../execution/call-order.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
 import { fileLockKey, withFileLock } from "../../internal/file-lock.js";
 import { describeFsError, errorCode, localFsPort } from "./fs-port.js";
@@ -43,6 +44,9 @@ const MAX_DIFF_HUNKS = 5;
 
 /** Output-budget headroom reserved for the trailing "…and N more replacements" note. */
 const NOTE_RESERVE = 120;
+
+/** How often an edit starts over because the file was saved while it was being edited. */
+const MAX_ATTEMPTS = 5;
 
 /** Fallback output budget when the definition carries no maxOutputLength (mirrors the default config entry). */
 const DEFAULT_OUTPUT_BUDGET = 16000;
@@ -69,6 +73,7 @@ type EditOutcome =
  * atomically. It returns an outcome instead of yielding because it runs while the file's
  * mutex is held — the deltas go out afterwards, rendered from `content`, the bytes as this
  * call found them (which, queued behind another edit of the same file, already include it).
+ * `changed`: somebody else saved the file after it was read, and nothing was written.
  */
 async function applyEdit(params: {
   resolved: string;
@@ -79,17 +84,21 @@ async function applyEdit(params: {
   /** The file system to work through (see fs-port.ts), and whether it is the sandboxed helper. */
   fs: FsPort;
   sandboxed: boolean;
+  /** Write only over the version that was read. */
+  onlyUnchanged: boolean;
   signal?: AbortSignal;
-}): Promise<EditOutcome> {
+}): Promise<EditOutcome | { kind: "changed" }> {
   const { resolved, filePath, oldString, newString, replaceAll, fs, sandboxed, signal } = params;
   let content: string;
   let fileMode: number | undefined;
+  let version: string;
   try {
     const st = await fs.stat(resolved);
     if (st.isDirectory) {
       return { kind: "fatal", text: `Cannot edit "${filePath}": it is a directory.` };
     }
     fileMode = st.mode & 0o777;
+    version = st.version;
     content = (await fs.readFile(resolved)).toString("utf8");
   } catch (err) {
     if (signal?.aborted) return { kind: "aborted" };
@@ -137,9 +146,11 @@ async function applyEdit(params: {
     await fs.writeFileAtomic(resolved, Buffer.from(newContent, "utf8"), {
       ...(fileMode !== undefined ? { mode: fileMode } : {}),
       followSymlinks: true,
+      ...(params.onlyUnchanged ? { ifVersion: version } : {}),
     });
   } catch (err) {
     if (signal?.aborted) return { kind: "aborted" };
+    if (errorCode(err) === "ECHANGED") return { kind: "changed" };
     return {
       kind: "fatal",
       text: `Failed to write "${filePath}": ${describeFsError(err, sandboxed)}`,
@@ -159,6 +170,7 @@ export function createEditFileTool(definition: ToolDefinitionConfig): BuiltinToo
   return {
     name: definition.name,
     definition,
+    fileAccess: (args, workspaceDir) => pathAccess("writes", args, workspaceDir),
     async *execute(
       args: Record<string, unknown>,
       ctx: ToolExecutionContext,
@@ -220,17 +232,25 @@ export function createEditFileTool(definition: ToolDefinitionConfig): BuiltinToo
       const key = await fileLockKey(resolved);
       const outcome = await withFileLock(
         key,
-        () =>
-          applyEdit({
-            resolved,
-            filePath,
-            oldString,
-            newString,
-            replaceAll,
-            fs,
-            sandboxed,
-            signal,
-          }),
+        async () => {
+          // The lock holds back the file tools only. A running program or an editor can still
+          // save the file between this edit's read and its write; the edit then starts over
+          // from what was saved. For a file saved without a pause, the last attempt no longer asks.
+          for (let attempt = 1; ; attempt += 1) {
+            const outcome = await applyEdit({
+              resolved,
+              filePath,
+              oldString,
+              newString,
+              replaceAll,
+              fs,
+              sandboxed,
+              onlyUnchanged: attempt < MAX_ATTEMPTS,
+              signal,
+            });
+            if (outcome.kind !== "changed") return outcome;
+          }
+        },
         signal,
       ).catch((err: unknown): EditOutcome => {
         // Interrupted while queued behind another writer on the same file — the same
