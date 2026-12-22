@@ -86,6 +86,21 @@ describe("delegated Tooltip, instant closes", () => {
   })
 })
 
+describe("delegated Tooltip, on a control whose popup is open", () => {
+  it("stays shut while the menu it opened is open, and comes back once that has closed", () => {
+    render()
+    const trigger = document.getElementById("a")!
+    trigger.setAttribute("aria-haspopup", "menu")
+    trigger.setAttribute("aria-expanded", "true")
+    hover("a")
+    expect(popup("a tip")).toBeUndefined()
+    act(() => void trigger.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse", relatedTarget: document.body })))
+    trigger.setAttribute("aria-expanded", "false")
+    hover("a")
+    expect(popup("a tip")).toBeDefined()
+  })
+})
+
 describe("delegated Tooltip, keyboard sweep", () => {
   it("opens the first at once with its entrance, then swaps to the next with none", async () => {
     render()

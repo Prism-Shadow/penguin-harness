@@ -181,7 +181,8 @@ function createTooltipManager(
     instant: boolean,
     closeDelay?: number
   ) => {
-    if (record.disabled || !el.isConnected) return
+    // Never over what its own control has open: a menu or a popover says what the tooltip would.
+    if (record.disabled || !el.isConnected || el.matches('[aria-haspopup][aria-expanded="true"]')) return
     clearOpen()
     clearClose()
     clearPolygon()
@@ -607,6 +608,88 @@ function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {
   return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
 }
 
+/**
+ * One tooltip for a whole list of controls, where one each would cost every row its own: spread
+ * `area` on the list and render `tooltip` inside it. `controlOf` finds the control under the
+ * pointer or the focus and `label` what to say of it, null for nothing; both are asked as the
+ * pointer comes to a control. A control that is another tooltip's trigger is left to that one.
+ */
+function useTooltipArea(
+  controlOf: (target: Element) => HTMLElement | null,
+  label: (control: HTMLElement) => string | null | undefined
+) {
+  const manager = React.useContext(TooltipManagerContext)
+  const [record] = React.useState<DelegatedTooltipRecord>(() => ({ disabled: false, disableHoverablePopup: true }))
+  const at = React.useRef<HTMLElement | null>(null)
+  const pressed = React.useRef(false)
+  React.useEffect(() => () => manager?.unmount(record), [manager, record])
+  const leave = (immediate?: boolean) => {
+    at.current = null
+    manager?.leave(record, { immediate })
+  }
+  const enter = (event: React.SyntheticEvent<HTMLElement>, fromFocus?: boolean) => {
+    // What opened from a control (a popover's own list) is in the React tree, not in this list.
+    if (!event.currentTarget.contains(event.target as Node)) return
+    const control = controlOf(event.target as Element)
+    if (control === at.current && !fromFocus) return
+    leave()
+    at.current = control
+    if (!control || control.dataset.slot === "tooltip-trigger" || !label(control)) return
+    manager?.enter(record, control, { fromFocus })
+  }
+  return {
+    area: {
+      // The app-wide hint for clipped text (TooltipHints) leaves this list alone.
+      "data-tooltip-owned": "",
+      onPointerOver: (event: React.PointerEvent<HTMLElement>) => {
+        if (event.pointerType !== "touch") enter(event)
+      },
+      onPointerLeave: () => {
+        pressed.current = false
+        leave()
+      },
+      onPointerDown: () => {
+        pressed.current = true
+        manager?.dismiss(record)
+      },
+      onFocus: (event: React.FocusEvent<HTMLElement>) => {
+        if (isReturnedFocus(event.nativeEvent) || !matchesFocusVisible(event.target, pressed.current)) return
+        enter(event, true)
+      },
+      onBlur: () => {
+        pressed.current = false
+        leave(true)
+      },
+    },
+    tooltip: manager && <TooltipAreaContent record={record} manager={manager} label={label} />,
+  }
+}
+
+function TooltipAreaContent({
+  record,
+  manager,
+  label,
+}: {
+  record: DelegatedTooltipRecord
+  manager: TooltipManager
+  label: (control: HTMLElement) => string | null | undefined
+}) {
+  const snap = React.useSyncExternalStore(
+    React.useCallback((fn: () => void) => manager.subscribeRecord(record, fn), [manager, record]),
+    () => manager.getRecordSnapshot(record)
+  )
+  const text = React.useMemo(() => snap.anchor && label(snap.anchor), [snap.anchor, label])
+  if (!snap.mounted) return null
+  return (
+    <ActiveDelegatedTooltipContent
+      record={record}
+      manager={manager}
+      snap={snap}
+      contentProps={{ className: "whitespace-pre-line wrap-anywhere", children: text }}
+    />
+  )
+}
+
 function ActiveDelegatedTooltipContent({
   record,
   manager,
@@ -749,7 +832,7 @@ function TooltipContent(allProps: TooltipContentProps) {
   return tooltipPortal(allProps)
 }
 
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider }
+export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider, useTooltipArea }
 
 interface TooltipHint {
   anchor: Element
