@@ -468,22 +468,14 @@ function step(run) {
         ...(exam.id === "sibling" ? {} : { kept_from: exam.id }),
       };
     }
-    const works = ["base-1", "base-2", ...tries, ...(exam ? [oldCheck, newCheck] : [])];
-    if (!works.every((s) => doneJob(run, s))) return;
-
     // The version rejected before stands in the same line-up, so every point of the chart
     // comes from the same two judges.
     const earlier = run.attempts.slice(0, n - 1).map((a) => a.shown);
-    wantJudges(
-      run,
-      `judge-${n}`,
-      ["base-1", "base-2", ...earlier, ...tries],
-      task,
-      criteria,
-      null,
-      lesson,
-    );
-    if (exam) {
+    const line = ["base-1", "base-2", ...earlier, ...tries];
+    const ready = (steps) => steps.every((s) => doneJob(run, s));
+    // Either set is judged as soon as it is complete, without waiting for the other.
+    if (ready(line)) wantJudges(run, `judge-${n}`, line, task, criteria, null, lesson);
+    if (exam && ready([oldCheck, newCheck])) {
       wantJudges(
         run,
         `judge-check-${n}`,

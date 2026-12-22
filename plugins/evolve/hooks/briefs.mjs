@@ -117,7 +117,7 @@ ${rubricSection(criteria)}
 4. For what failed, name the cause: which step of the work was skipped or done wrong. Not the correct figure, not advice.
 
 ## How to hand it in
-Fill in ${dir}/review.json, which is already there: \`expected\` (what is correct, from step 1), \`pass\` and \`evidence\` for every check, and \`causes\`: one short sentence per cause, the most costly first, at most 4, an empty list when nothing failed. ${languageRule(lang)}
+Fill in ${dir}/review.json, which is already there: \`expected\` (what is correct, from step 1), \`pass\` and \`why\` (your evidence, one sentence) for every check, and \`causes\`: one short sentence per cause, the most costly first, at most 4, an empty list when nothing failed. ${languageRule(lang)}
 ${RULES}
 
 ${closing(check, "that every check is decided")}`;
