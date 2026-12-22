@@ -18,6 +18,12 @@ interface Options {
   change: (px: number, done?: boolean) => void
 }
 
+// Whether `el` draws a scrollbar: it takes more than two borders do. An inline box has no inside.
+const hasBar = (el: Element) =>
+  el instanceof HTMLElement &&
+  el.clientWidth > 0 &&
+  Math.max(el.offsetWidth - el.clientWidth, el.offsetHeight - el.clientHeight) > 4
+
 // What the sidebar's handle and the dock's share. During a drag the handle writes the size and the
 // value it reports to the DOM and renders nothing; React hears of the size at the end.
 //
@@ -71,8 +77,11 @@ export function useResizeHandle(options: Options) {
     // The handle reaches over the scrollbar beside it. The browser gives it a point up to a px before
     // its box, while the bar, pressed on its own, ends at the whole px: up to there the press is the
     // bar's, which would scroll along with the drag.
+    const { clientX: x, clientY: y } = event
     const reach = handle.getBoundingClientRect()
-    if (event.clientX < Math.round(reach.left) || event.clientY < Math.round(reach.top)) return
+    if (x < Math.round(reach.left) || y < Math.round(reach.top)) {
+      if (document.elementsFromPoint(x, y).some(hasBar)) return
+    }
     // At rest a box may be drawn a pixel off its size (a part of a pixel, a margin around it).
     const start = size !== null && Math.abs(size - drawn) <= 1 ? size : drawn
     const grab = start - at(event.nativeEvent)

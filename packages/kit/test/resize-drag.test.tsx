@@ -262,11 +262,23 @@ describe("dragging an edge", () => {
       const { handle, root, at } = edge(which)
       const line = which === "sidebar" ? 400 : 1200
       handle.getBoundingClientRect = () => ({ left: line - 1.4, top: 0 }) as DOMRect
-      pointer(handle, "pointerdown", line - 2)
-      expect(root.hasAttribute("data-resizing")).toBe(false)
-      pointer(handle, "pointerdown", line - 1)
-      expect(root.hasAttribute("data-resizing")).toBe(true)
-      pointer(handle, "pointerup", at(400))
+      const scroller = document.createElement("div")
+      const under = { offsetWidth: 611, clientWidth: 600, offsetHeight: 900, clientHeight: 900 }
+      for (const [key, value] of Object.entries(under)) {
+        Object.defineProperty(scroller, key, { configurable: true, value })
+      }
+      document.elementsFromPoint = () => [handle, scroller]
+      const takes = (x: number) => {
+        pointer(handle, "pointerdown", x)
+        const took = root.hasAttribute("data-resizing")
+        if (took) pointer(handle, "pointerup", at(400))
+        return took
+      }
+      expect(takes(line - 2)).toBe(false)
+      expect(takes(line - 1)).toBe(true)
+      // With no bar drawn there, all the px that show the edge's cursor take the edge.
+      Object.defineProperty(scroller, "clientWidth", { value: 611 })
+      expect(takes(line - 2)).toBe(true)
     })
 
     it("lies over every web page in the app until it is over, however it ends", () => {
