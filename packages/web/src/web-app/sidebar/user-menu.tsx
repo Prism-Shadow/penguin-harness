@@ -81,18 +81,15 @@ export function UserMenu({
   return (
     <>
       <DropdownMenu open={open} onOpenChange={setOpen}>
-        {tooltip === undefined ? (
-          <DropdownMenuTrigger render={trigger({ open })}>{children}</DropdownMenuTrigger>
-        ) : (
-          <Tooltip>
-            <TooltipTrigger render={<DropdownMenuTrigger render={trigger({ open })} />}>
-              {children}
-            </TooltipTrigger>
-            <TooltipContent side="right" hidden={open}>
-              {tooltip}
-            </TooltipContent>
-          </Tooltip>
-        )}
+        {/* The same elements with and without a hint: the row keeps its focus as the sidebar folds. */}
+        <Tooltip>
+          <TooltipTrigger render={<DropdownMenuTrigger render={trigger({ open })} />}>
+            {children}
+          </TooltipTrigger>
+          <TooltipContent side="right" hidden={open || tooltip === undefined}>
+            {tooltip}
+          </TooltipContent>
+        </Tooltip>
         <DropdownMenuContent
           {...(folded
             ? { side: "right" as const, align: "end" as const }
