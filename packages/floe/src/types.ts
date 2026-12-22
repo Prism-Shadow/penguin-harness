@@ -75,6 +75,8 @@ export interface FloeElement<N extends FloeComponentName = FloeComponentName> {
   /** Attributes received so far, unresolved. An unfinished one is absent, or a shorter array. */
   readonly attrs: Readonly<Record<string, FloeExpr>>;
   readonly children: readonly FloeNode[];
+  /** The opening tag has fully arrived: no attribute is still to come. */
+  readonly tagDone: boolean;
   /** The closing tag has not arrived. False once the reply ends, closed or not. */
   readonly open: boolean;
   /** Syntax problems in this element. `resolve` adds the problems of its values. */
@@ -360,6 +362,17 @@ export interface FloeEvolutionScore {
   readonly total: boolean;
 }
 
+/**
+ * A second task of the same kind, kept sealed from whoever wrote the lesson and done by both
+ * versions. `from` is the old version's score and `to` the new one's, in points out of `max`.
+ */
+export interface FloeEvolutionCheck {
+  readonly name: string;
+  readonly from: number;
+  readonly to: number;
+  readonly max: number;
+}
+
 /** One run of Self-Evolution Mode. What is not known yet is absent, never zero. */
 export interface FloeEvolutionProps {
   phase: FloeEvolutionPhase;
@@ -370,6 +383,8 @@ export interface FloeEvolutionProps {
   versions: readonly string[];
   scores: readonly FloeEvolutionScore[];
   causes: readonly string[];
+  /** Absent until both versions have been scored on it. */
+  check?: FloeEvolutionCheck;
   lesson?: {
     readonly kind: "skill" | "agents_md";
     readonly name?: string;
@@ -399,6 +414,12 @@ export interface FloeEvolutionView {
     /** Last scored point minus the first, in points; absent with fewer than two scores. */
     readonly change?: number;
   }[];
+  /** The second task, worked out like a row. `held`: the new version did no worse on it. */
+  readonly check?: FloeEvolutionCheck & {
+    readonly percents: { readonly from: number; readonly to: number };
+    readonly change: number;
+    readonly held: boolean;
+  };
 }
 
 /* ----------------------------------------------------------------- name → props --- */
