@@ -76,8 +76,27 @@ interface PartialField {
   complete: boolean;
 }
 
-/** Extract a string field from a possibly-incomplete JSON object string, reporting completeness. */
+/** The arguments as the tools read them, once all of them are here; null while they still arrive. */
+function wholeArguments(argsJson: string): Record<string, unknown> | null {
+  if (!argsJson.trimEnd().endsWith("}")) return null;
+  try {
+    return JSON.parse(argsJson) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Extract a string field from a possibly-incomplete JSON object string, reporting completeness.
+ * Complete arguments are parsed: of a name sent twice the tool gets the last one, and the first
+ * must not go on standing for it.
+ */
 function extractField(argsJson: string, field: string): PartialField | null {
+  const whole = wholeArguments(argsJson);
+  if (whole !== null) {
+    const value = whole[field];
+    return typeof value === "string" ? { value, complete: true } : null;
+  }
   const key = `"${field}"`;
   const keyIndex = argsJson.indexOf(key);
   if (keyIndex === -1) return null;
