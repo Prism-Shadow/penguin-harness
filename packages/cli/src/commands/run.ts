@@ -71,7 +71,7 @@ import {
 } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
 import type { TaskEnd } from "../task-outcome.js";
-import { hasTerminal, modeAsks, UnaskedApproval } from "../unasked-approval.js";
+import { hasTerminal, leaveBehind, modeAsks, UnaskedApproval } from "../unasked-approval.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
@@ -166,6 +166,8 @@ export function registerRunCommand(run: Command, t: Messages): void {
       const client = new ServerClient(await resolveConnection({ server: opts.server }, t), t);
       const projectId = resolveProjectId(opts.projectId);
       const agentId = resolveAgentId(opts.agentId);
+      /** Nobody follows the run from here. */
+      const left = opts.background === true || timeoutMs === 0;
 
       let session;
       let callerThinking: string | undefined;
@@ -201,14 +203,19 @@ export function registerRunCommand(run: Command, t: Messages): void {
               : {}),
           source: "cli",
         });
-        // Nobody follows a run left on the server, and its Session is archived: a call it asked
-        // about would wait unseen. A mode named here is the caller's own choice, and stands.
-        const left = opts.background === true || timeoutMs === 0;
+        // Archived from the start, a new Session would ask where nobody looks. A mode named here
+        // is the caller's own choice, and stands.
         if (left && opts.approve === undefined && modeAsks(session.approvalMode)) {
-          await client
-            .request("DELETE", `/api/sessions/${session.sessionId}`)
-            .catch(() => undefined);
-          process.stderr.write(`${t.error(t.run.approvalUnseen(session.approvalMode))}\n`);
+          const { sessionId } = session;
+          await client.request("DELETE", `/api/sessions/${sessionId}`).catch(() => {
+            process.stderr.write(`${dim(t.run.emptySessionLeft(sessionId))}\n`);
+          });
+          const message = t.run.approvalUnseen(session.approvalMode);
+          process.stderr.write(`${t.error(message)}\n`);
+          if (json) {
+            const error = { code: "approval_no_terminal", message };
+            process.stdout.write(`${JSON.stringify({ status: "aborted", text: "", error })}\n`);
+          }
           process.exitCode = 1;
           return;
         }
@@ -230,12 +237,18 @@ export function registerRunCommand(run: Command, t: Messages): void {
         ...(goalBudget !== null ? { goal: { budget: goalBudget } } : {}),
       };
 
+      const postAndLeave = async () => {
+        await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
+        return leaveBehind(client, session.sessionId, t);
+      };
       if (opts.background === true) {
         // POST and leave: the task runs on the server; the id is what `penguin session
         // input` / `penguin session log` address later.
-        await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
+        const approvals = await postAndLeave();
         process.stdout.write(
-          json ? `${JSON.stringify({ sessionId: session.sessionId })}\n` : `${session.sessionId}\n`,
+          json
+            ? `${JSON.stringify({ sessionId: session.sessionId, ...approvals })}\n`
+            : `${session.sessionId}\n`,
         );
         return;
       }
@@ -245,10 +258,10 @@ export function registerRunCommand(run: Command, t: Messages): void {
         // same return-after-POST shape `input --timeout 0` has. `--background` remains
         // the idiomatic fire-and-forget for NEW tasks (it prints the bare session id for
         // scripts); the zero timeout exists for symmetry with the wait budget.
-        await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
+        const approvals = await postAndLeave();
         if (json) {
           process.stdout.write(
-            `${JSON.stringify({ sessionId: session.sessionId, status: "running" })}\n`,
+            `${JSON.stringify({ sessionId: session.sessionId, status: "running", ...approvals })}\n`,
           );
         } else {
           process.stdout.write(
@@ -259,6 +272,8 @@ export function registerRunCommand(run: Command, t: Messages): void {
       }
 
       const out = process.stdout;
+      // Under --json, stdout holds the object alone.
+      const asking = { t, output: json ? process.stderr : out };
       if (!json) {
         out.write(
           `${t.header(
@@ -304,10 +319,10 @@ export function registerRunCommand(run: Command, t: Messages): void {
           ...(renderer ? { renderer } : {}),
           approvalPrompt: (toolCall, rule) => {
             const tool = toolCall.payload.name;
-            if (hasTerminal()) return promptApproval({ t });
+            if (hasTerminal()) return promptApproval(asking);
             // --approve chose a mode that asks: the answers are on the input. A rule that asks in
             // one that never does was nobody's choice here, so no answer is waiting there.
-            if (opts.approve !== undefined && modeAsks(mode)) return promptApproval({ t });
+            if (opts.approve !== undefined && modeAsks(mode)) return promptApproval(asking);
             return unasked.stop(
               rule !== undefined
                 ? t.run.approvalRule(tool, rule)
@@ -325,9 +340,15 @@ export function registerRunCommand(run: Command, t: Messages): void {
         });
         if (result.timedOut && unasked.error === null) {
           // Soft yield, not an error: detach and leave the task running server-side.
+          const approvals = await leaveBehind(client, session.sessionId, t);
           if (json) {
             out.write(
-              `${JSON.stringify({ sessionId: session.sessionId, status: "running", text: texts.join("\n") })}\n`,
+              `${JSON.stringify({
+                sessionId: session.sessionId,
+                status: "running",
+                text: texts.join("\n"),
+                ...approvals,
+              })}\n`,
             );
           } else {
             out.write(`${dim(t.client.stillRunning(shortSessionId(session.sessionId)))}\n`);

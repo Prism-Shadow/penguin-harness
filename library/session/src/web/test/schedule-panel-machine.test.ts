@@ -46,9 +46,9 @@ function switchOf(label: string): HTMLElement {
 
 /** The row of the open menu whose text is `label` (the kit's menu rows hold their label as text). */
 function menuRow(label: string): HTMLElement {
-  const found = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].find(
-    (row) => row.textContent?.trim() === label,
-  );
+  const found = [
+    ...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]'),
+  ].find((row) => row.textContent?.trim() === label);
   if (found === undefined) throw new Error(`no menu row ${JSON.stringify(label)}`);
   return found;
 }

@@ -1028,18 +1028,22 @@ export function panelDock(id: PanelId): DockPosition | null {
 }
 
 /**
- * Whether this conversation has a panel open (shown or not): its own tab, or a Session workbench
- * page standing in for it (`openDockPage`'s native id). A panel opened beside the Session, as
- * its Shortcuts and `openPanel` do, sits in the dock under the page's key rather than the
- * panel's id, so `panelDock` alone reads it as closed, and a body that only loads once its panel
- * is open would wait forever.
+ * The key of the tab a panel has in this conversation, shown or not: its own, or that of a Session
+ * workbench page standing in for it (`openDockPage`'s native id); null while it is closed. A panel
+ * opened beside the Session, as its Shortcuts and `openPanel` do, sits in the dock under the
+ * page's key rather than the panel's id, so `panelDock` alone reads it as closed.
  */
-export function isPanelOpen(id: PanelId): boolean {
-  if (tabHome(id) !== null) return true;
+export function panelTabKey(id: PanelId): string | null {
+  if (tabHome(id) !== null) return id;
   for (const [key, panel] of contextualPanels.get(layout) ?? []) {
-    if (panel.id === id && tabHome(key) !== null) return true;
+    if (panel.id === id && tabHome(key) !== null) return key;
   }
-  return false;
+  return null;
+}
+
+/** Whether this conversation has a panel open (shown or not): a body that loads with it asks this. */
+export function isPanelOpen(id: PanelId): boolean {
+  return panelTabKey(id) !== null;
 }
 
 let sessionPanelOpener: ((id: PanelId, position?: DockPosition) => boolean) | null = null;
@@ -1105,15 +1109,16 @@ export function setShownShell(id: string | null, owner = scope): void {
  * to the front. False when this conversation has no tab of it — the caller then opens it.
  */
 export function togglePanelShown(id: PanelId): boolean {
-  const home = tabHome(id);
-  if (home === null) return false;
-  if (isTabShown(id)) {
+  const key = panelTabKey(id);
+  const home = key === null ? null : tabHome(key);
+  if (key === null || home === null) return false;
+  if (isTabShown(key)) {
     if (narrow) putAway("right", "bottom");
     else putAway(home);
     commit();
     return true;
   }
-  activateTab(id);
+  activateTab(key);
   return true;
 }
 

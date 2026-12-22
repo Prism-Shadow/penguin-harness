@@ -34,8 +34,9 @@ import { terminalWorld } from "@prismshadow/penguin-web/test-helpers/terminal-wo
 // The list reads only the machine map, the sign-in probe and the answer deadline from the app's
 // face; each test re-imports it for a fresh store, and the whole face per test was what made this
 // suite slow (test-helpers/terminal-internal.ts). The modules behind the slice are the real ones.
-vi.mock("@prismshadow/penguin-web/internal", () =>
-  import("@prismshadow/penguin-web/test-helpers/terminal-internal"),
+vi.mock(
+  "@prismshadow/penguin-web/internal",
+  () => import("@prismshadow/penguin-web/test-helpers/terminal-internal"),
 );
 
 /** The list and the machine map, fresh and from one module graph. */

@@ -50,9 +50,7 @@ function useCoverFocus(
     } else if (was.current && held.current !== null && lost) {
       const before = left.current;
       const back =
-        before !== null && before.isConnected && content?.contains(before) === true
-          ? before
-          : null;
+        before !== null && before.isConnected && content?.contains(before) === true ? before : null;
       back?.focus();
     }
     if (!covered) {

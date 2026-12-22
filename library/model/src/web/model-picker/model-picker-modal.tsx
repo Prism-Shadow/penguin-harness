@@ -340,7 +340,9 @@ export function ModelPickerBody({
         }}
       />
       <ModelSelectorList ref={listRef}>
-        <ModelSelectorEmpty>{searching ? S.models.noSearchResults : S.models.empty}</ModelSelectorEmpty>
+        <ModelSelectorEmpty>
+          {searching ? S.models.noSearchResults : S.models.empty}
+        </ModelSelectorEmpty>
         {shown.map((group, index) => (
           <ModelSelectorGroup
             key={group.id}

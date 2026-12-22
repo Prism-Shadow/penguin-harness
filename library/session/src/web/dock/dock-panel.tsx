@@ -458,7 +458,8 @@ export function DockPanel({
   };
 
   const composer = useComposerHeight();
-  const bottomSpace = { ...column, composer };
+  const coarsePointer = useCoarsePointer();
+  const bottomSpace = { ...column, composer, touch: coarsePointer };
   const bottomMax = bottomDockMaxHeight(bottomSpace);
   const bottomHeight = bottomDockHeight(bottomRatio(), bottomSpace);
   const bottomBox = bottomDockHeightCss(bottomRatio(), bottomSpace);
@@ -473,7 +474,6 @@ export function DockPanel({
   // The header's button toggles in place (corners out ↔ corners in): a flip made there keeps the
   // focus where it is, and a quick second click lands on the same button rather than on whatever
   // slid into its slot. The header button toggles the fullscreen surface.
-  const coarsePointer = useCoarsePointer();
   const toggleFullscreen = () => setDockFullscreen(fullscreen ? null : position);
   // A layer that lays content over a panel's slot by coordinates caches, per slot, which
   // ancestors clip it and whether it sits in a lifted surface. The frame's phase — not the store's
@@ -919,7 +919,7 @@ function DockEdge({
     <DockResizeHandle
       data-testid="dock-resizer"
       aria-label={S.dock.resize}
-      min={bottomMax === null ? 320 : DOCK_MIN_HEIGHT_PX}
+      min={bottomMax === null ? 320 : Math.min(DOCK_MIN_HEIGHT_PX, bottomMax)}
       max={bottomMax ?? rightMax}
       {...props}
     />
