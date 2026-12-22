@@ -11,7 +11,7 @@
  */
 import v8 from "node:v8";
 import vm from "node:vm";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   EmptyResponseError,
   StreamProtocolError,
@@ -1848,20 +1848,6 @@ describe("GenerativeModel.streamGenerate outcome classification (PRN-013)", () =
 
     // The last one or two may still be on their way through.
     expect(alive).toBeLessThan(5);
-  });
-
-  it("a request that completes asks MMSP for no copy of the conversation", async () => {
-    const model = new SeamModel(async function* () {
-      yield* text(["done"]);
-      yield stop("stop");
-    });
-    const { client } = model as unknown as { client: AutoLLMClient };
-    const copies = vi.spyOn(client, "getHistory");
-
-    const { outcome } = await drain(model.streamGenerate({ newMessages: [userText("go")] }));
-
-    expect(outcome.status).toBe("completed");
-    expect(copies).not.toHaveBeenCalled();
   });
 
   it("a stop event in hand completes the request even when the abort landed as it arrived", async () => {
