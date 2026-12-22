@@ -2230,12 +2230,8 @@
     @apply relative ring-sidebar-ring hover:bg-sidebar-foreground/4 hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground data-active:bg-sidebar-foreground/14 data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-foreground/4 data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
   }
 
-  .pk-sidebar-menu-button-variant-default {
-    @apply hover:not-data-active:bg-sidebar-foreground/4;
-  }
-
   .pk-sidebar-menu-button-variant-outline {
-    @apply bg-background hover:bg-sidebar-accent hover:text-sidebar-accent-foreground shadow-[0_0_0_1px_var(--sidebar-border)] hover:shadow-[0_0_0_1px_var(--sidebar-accent)];
+    @apply bg-background hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed shadow-[0_0_0_1px_var(--sidebar-border)] hover:shadow-[0_0_0_1px_var(--sidebar-accent)];
   }
 
   /* The current item of a settings list: a soft grey fill, flat, its label and icon in the
