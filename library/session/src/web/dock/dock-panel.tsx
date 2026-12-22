@@ -603,8 +603,7 @@ export function DockPanel({
       const tab = stripRef.current
         ?.querySelector(`[data-tab-id="${CSS.escape(key)}"]`)
         ?.closest<HTMLElement>("[data-slot='dock-tab']");
-      // The first tab takes the start page's header label's place: it waits for the label to go.
-      if (tab) fade(tab, false, before.size === 0);
+      if (tab) fade(tab);
       if (before.size === 0) continue;
       const body = rootRef.current?.querySelector<HTMLElement>(
         `[data-dock-panel="${CSS.escape(key)}"]:not([hidden])`,
@@ -635,8 +634,8 @@ export function DockPanel({
   // the closed tab's × had, never focus that is somewhere else (the composer).
   //
   // The other way, a pick on the start page fades through: the page and its header label stay
-  // where they were, lifted out of the flow and out of reach, and fade out on effects.fast; the
-  // tabs and the pane fade in where they were once they have gone; then they go.
+  // where they were, lifted out of the flow and out of reach, and are gone within a few frames
+  // while the tabs and the pane fade in there from the same frame.
   const startRef = useRef<HTMLDivElement | null>(null);
   const startLabelRef = useRef<HTMLSpanElement | null>(null);
   const [hadTabs, setHadTabs] = useState(tabs.length > 0);
@@ -666,11 +665,9 @@ export function DockPanel({
   const leaving = startLeaving !== null;
   useLayoutEffect(() => {
     if (!leaving) return;
-    // A fade-through: the pane comes in once the start page has gone, never drawn over it.
-    const pane = coveredPaneRef.current;
-    if (pane) fade(pane, false, true);
+    if (coveredPaneRef.current) fade(coveredPaneRef.current);
     const outs = [startRef.current, startLabelRef.current]
-      .map((el) => (el ? fade(el, true) : undefined))
+      .map((el) => (el ? fade(el, true, true) : undefined))
       .filter((animation): animation is Animation => animation !== undefined);
     let done = false;
     void Promise.all(outs.map((animation) => animation.finished)).then(

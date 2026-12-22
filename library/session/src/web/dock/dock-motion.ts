@@ -10,18 +10,17 @@
  */
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { fadeIn, fadeOut, fadeThroughDelay } from "@prismshadow/penguin-kit";
+import { fadeIn, fadeOut } from "@prismshadow/penguin-kit";
 
 /**
  * Fades `el` in from transparent on effects.default (effects.fast under reduced motion), or with
- * `out` to transparent on effects.fast, held there until the node goes. With `afterOut`, an
- * entrance waits, transparent, for an exit in the same place to have all but ended (the kit's
- * `--delay-fade-through`): a fade-through, so two panels' texts are never drawn over each other.
+ * `out` to transparent on effects.fast, held there until the node goes. `through`: something else
+ * fades in at its place, so the exit is the much shorter effects.through and the two texts never
+ * show together.
  */
-export function fade(el: Element, out = false, afterOut = false): Animation | undefined {
+export function fade(el: Element, out = false, through = false): Animation | undefined {
   if (typeof el.animate !== "function") return undefined;
-  if (out) return fadeOut(el);
-  return fadeIn(el, "effects-default", afterOut ? fadeThroughDelay(el) : 0);
+  return out ? fadeOut(el, through ? "effects-through" : "effects-fast") : fadeIn(el);
 }
 
 /**
