@@ -19,12 +19,12 @@ import { removePinnedSession, savePinnedSessions } from "./pinned-sessions";
 import {
   DRAFT_SESSION_ID,
   clearDraft,
+  findForkPosition,
   sessionDraftKey,
   removeDraftSession,
   prepareNewChatDraft,
   hasUnsentDraft,
 } from "../chat";
-import { findForkPosition } from "../chat/fork-position";
 import { releaseSessionCache } from "../lib/session-cache-release";
 import { docksOnScreen, openPanel, dockWorkspace } from "../dock";
 import type { useMainSidebarFetchScope } from "./main-sidebar-fetch-scope";
