@@ -158,7 +158,11 @@ export function GroupBlock({
     <SidebarMenuButton
       size="compact"
       // The "more" button takes the end box (as on a conversation's row without a mark).
-      className={cn(menu !== undefined && ["max-md:pe-7 md:pe-1", ROW_MENU_MARK])}
+      className={cn(
+        // A right-click where there is no menu selects no word of the heading either.
+        "select-none",
+        menu !== undefined && ["max-md:pe-7 md:pe-1", ROW_MENU_MARK],
+      )}
     />
   );
   const content = (

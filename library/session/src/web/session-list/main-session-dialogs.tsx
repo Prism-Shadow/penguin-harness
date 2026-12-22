@@ -66,6 +66,8 @@ function RenameWorkspaceDialog(props: {
               value={form.draft}
               placeholder={workspaceLabel(path)}
               autoFocus
+              // The whole old name is chosen, so typing replaces it.
+              onFocus={(e) => e.currentTarget.select()}
               maxLength={80}
               onChange={(e) => form.setDraft(e.target.value)}
             />
@@ -86,6 +88,7 @@ function RenameWorkspaceDialog(props: {
 export function renderMainSessionDialogs(scope: MainSidebarState) {
   const {
     conversationDialogs,
+    settleFocus,
     deletingWorkspace,
     setDeletingWorkspace,
     deletingWorkspaceBusy,
@@ -137,6 +140,7 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
         }
         busy={deletingWorkspaceBusy}
         onClose={() => setDeletingWorkspace(null)}
+        onClosed={settleFocus}
         onConfirm={() => void confirmDeleteWorkspace()}
       />
 
@@ -150,6 +154,7 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
             : null
         }
         onClose={() => setDeletingDraft(null)}
+        onClosed={settleFocus}
         onConfirm={confirmDeleteDraft}
       />
     </>

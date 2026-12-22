@@ -7,6 +7,7 @@
  *   built-in it stands for, or joins the ones that change the conversation.
  * - Fork is off, and says why, while the conversation runs and before it has a reply.
  * - The merged temporary folder is no one directory: a new chat and a pin alone.
+ * - A parked draft can be discarded, with the key that deletes everywhere.
  */
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { S, menuGroups, type RowActionItem } from "@prismshadow/penguin-web/internal";
@@ -14,6 +15,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   agentMenu,
   conversationMenu,
+  draftMenu,
   folderMenu,
 } from "@prismshadow/penguin-library-session/web/session-list/menus";
 
@@ -50,7 +52,8 @@ const folder = (over: Partial<Parameters<typeof folderMenu>[0]> = {}) =>
     onDelete: noop,
     ...over,
   });
-const agent = () => agentMenu({ pinned: false, onNewChat: noop, onTogglePin: noop, onSettings: noop });
+const agent = () =>
+  agentMenu({ pinned: false, onNewChat: noop, onTogglePin: noop, onSettings: noop });
 
 const order = (items: RowActionItem[]) => menuGroups(items).map((group) => group.map((i) => i.id));
 const find = (items: RowActionItem[], id: string) => items.find((item) => item.id === id)!;
@@ -118,5 +121,16 @@ describe("folderMenu", () => {
 
   it("offers the merged temporary folder a new chat and a pin alone", () => {
     expect(order(folder({ target: null }))).toEqual([["new-chat"], ["pin"]]);
+  });
+});
+
+describe("draftMenu", () => {
+  it("discards the draft", () => {
+    const onDelete = vi.fn();
+    const [entry, ...rest] = draftMenu({ onDelete });
+    expect(rest).toEqual([]);
+    expect(entry).toMatchObject({ hotkey: find(folder(), "delete").hotkey, danger: true });
+    entry!.onSelect();
+    expect(onDelete).toHaveBeenCalledOnce();
   });
 });

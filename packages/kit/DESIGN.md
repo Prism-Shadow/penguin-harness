@@ -282,7 +282,7 @@ A thing (a conversation, a folder, a file, a running app, a message) has one men
   | Key | Verb | Key | Verb |
   | --- | --- | --- | --- |
   | O | Open | M | Move |
-  | W | Open in a new window | F | Fork |
+  | W | Open in a new window, or tab | F | Fork |
   | N | New, inside the thing | C | Copy |
   | B | Browse | L | Copy the link |
   | P | Pin, unpin | Q | Quote |
@@ -292,7 +292,7 @@ A thing (a conversation, a folder, a file, a running app, a message) has one men
 
   A letter serves a second verb only where the first can't stand: a running app has X Close, F Full screen, R Reload and M Mute, and a reply has T Copy as plain text beside its C. A submenu shows its chevron alone, and an item that is chosen rather than run (a check, a radio) has no letter. A shortcut that works everywhere is shown as it is (⌘N), never as a letter.
 - **Off, and why.** An entry that can't be used now is dimmed and says why where its key would stand ("No reply yet"). One that can never be used here is left out.
-- **The focus stays with the writer.** A right-click takes it from nobody, and a menu gives it back with the press that closes it, to where it was or to where the entry put it. The kit's menus do this by themselves.
+- **The focus stays with the writer.** A right-click takes it from nobody, and a menu gives it back with the press that closes it, to where it was or to where the entry put it. The kit's menus do this by themselves. A row that leaves by its own menu hands the focus to the next one.
 - **A slip costs nothing.** ⌫ asks first. An entry that acts at once and takes the thing out of sight (Archive) can be undone from its toast.
 
 ## Motion

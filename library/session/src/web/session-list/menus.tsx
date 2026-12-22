@@ -173,6 +173,21 @@ export function folderMenu({
   ];
 }
 
+/** A parked draft's menu. A click on the row opens it, so what is left is to discard it. */
+export function draftMenu({ onDelete }: { onDelete: () => void }): RowActionItem[] {
+  return [
+    {
+      id: "delete",
+      label: S.chat.deleteDraft,
+      icon: <LineIcon icon={TrashIcon} />,
+      group: "remove",
+      hotkey: MENU_KEY.remove,
+      danger: true,
+      onSelect: onDelete,
+    },
+  ];
+}
+
 /** An Agent's menu in the list: a new chat with it, its pin, its settings. */
 export function agentMenu({
   pinned,

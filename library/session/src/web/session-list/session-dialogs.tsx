@@ -96,6 +96,8 @@ export function RenameSessionDialog(props: {
               id="rename-session"
               value={form.draft}
               autoFocus
+              // The whole old name is chosen, so typing replaces it.
+              onFocus={(e) => e.currentTarget.select()}
               maxLength={120}
               aria-invalid={error ? true : undefined}
               onChange={(e) => {
