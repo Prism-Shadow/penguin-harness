@@ -74,8 +74,11 @@ const KINDS: Readonly<Record<string, Source["kind"]>> = {
 
 const extension = (path: string) => /\.(\w+)$/.exec(path)?.[1]?.toLowerCase() ?? "";
 
-/** Whether the scanner reads files of this name. */
-export const readable = (path: string): boolean => extension(path) in KINDS;
+/** Someone else's code, kept as it came: nobody here writes it, so no rule asks anything of it. */
+const VENDORED = /(^|\/)(vendor|third[-_]party|node_modules)\/|[.-]min\.\w+$/;
+
+/** Whether the scanner reads a file of this path. */
+export const readable = (path: string): boolean => extension(path) in KINDS && !VENDORED.test(path);
 
 const kebab = (name: string) =>
   name.startsWith("--") ? name : name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);

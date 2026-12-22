@@ -11,6 +11,17 @@ describe("what is read", () => {
     expect(() => plain({ path: "ui/deck.json", text: "{}" })).toThrow(NothingScanned);
   });
 
+  it("leaves a library's own files alone", () => {
+    const text = ".a { color: red }";
+    const { files, findings } = plain(
+      css(".a {}"),
+      { path: "ui/vendor/reveal.css", text },
+      { path: "ui/chart.min.css", text },
+    );
+    expect(files).toEqual(["ui/style.css"]);
+    expect(findings).toEqual([]);
+  });
+
   it("refuses a rule it does not have", () => {
     expect(() => scan([css("a{}")], { surface: "app-plain", rules: ["fixed-colour"] })).toThrow(
       /fixed-colour/,

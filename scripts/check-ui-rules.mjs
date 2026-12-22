@@ -33,7 +33,7 @@ for (const flag of flags)
 
 const TEST = /(^|\/)(test|tests|__tests__|fixtures)\/|\.(test|spec)\.\w+$/;
 const PRODUCT = /^(packages\/web\/src|(library|plugins)\/[^/]+\/src\/web)\//;
-const PAGE = /^(plugins\/[^/]+\/workbenches\/[^/]+)\/ui\/(?!(.*\/)?vendor\/)(?!.*\.min\.)/;
+const PAGE = /^(plugins\/[^/]+\/workbenches\/[^/]+)\/ui\//;
 
 const listed = execFileSync(
   "git",
