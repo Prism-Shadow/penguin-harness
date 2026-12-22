@@ -18,11 +18,18 @@ async function openImage(page, name, dataBase64, theme = null) {
   // null being the default (account-prefs.mjs).
   await setAccountPrefs(page.request, { themeId: theme });
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
-  const created = await page.request.post(
-    `${BASE}/api/projects/${projects[0].projectId}/agents/default_agent/sessions`,
-    { data: {} },
-  );
-  expect(created.ok()).toBeTruthy();
+  const project = `${BASE}/api/projects/${projects[0].projectId}`;
+  // A conversation is only started where a model is set.
+  const model = { provider: "custom", modelId: "claude-4-8" };
+  const put = await page.request.put(`${project}/models`, {
+    data: {
+      defaultModel: model,
+      models: [{ ...model, apiKey: "sk-mock", baseUrl: process.env.MOCK_URL }],
+    },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
+  const created = await page.request.post(`${project}/agents/default_agent/sessions`, { data: {} });
+  expect(created.ok(), await created.text()).toBeTruthy();
   const { session } = await created.json();
   const uploaded = await page.request.put(
     `${BASE}/api/sessions/${session.sessionId}/files/content?path=${name}`,
