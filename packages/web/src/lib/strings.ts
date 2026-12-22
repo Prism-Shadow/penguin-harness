@@ -716,6 +716,7 @@ export const zh = {
     startPage: "启动页",
     /** A panel tab's × (its content closes; terminal tabs use terminal.killShell instead). */
     closeTab: "关闭面板",
+    closeOtherTabs: "关闭其他面板",
     /** The dock header's ×: the dock hides, its tabs stay for the next open. */
     hideDock: "收起侧边栏",
     moveToRight: "移到右侧",
