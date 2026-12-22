@@ -34,6 +34,7 @@ import { isCompleteModelMessage, isEventMessage, isSessionMeta } from "@prismsha
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import { formatLocalDate } from "../internal/dates.js";
 import { formatTraceFileName, traceCopyFileName } from "./file-name.js";
+import { RECORD_UNSAVED } from "../interfaces/record-unsaved.js";
 import { unsavedReasonOf, type UnsavedTrace } from "./unsaved.js";
 
 /** How often a writer whose files lack records tries to bring them in. */
@@ -45,6 +46,9 @@ const COPY_RETRY_MS = 60_000;
 /** Room that bringing records in leaves on the disk, so that it does not cost the next records theirs. */
 const SPARE_BYTES = 4 * 1024 * 1024;
 
+/** Room that a write has to leave to hold place keepers too: on a disk fuller than that, their bytes are a later record's. */
+const KEEPER_SPARE_BYTES = 64 * 1024;
+
 const NEWLINE = 0x0a;
 
 /** A record the disk refused: the file it is missing from, and its place there. */
@@ -53,8 +57,12 @@ interface MissingRecord {
   /** Byte offset the record belongs at, ahead of what was written later; null until the file could be looked at. */
   at: number | null;
   line: Buffer;
-  /** What an attempt left of it in the file at `at`, up to all of it when only closing the file failed. */
-  piece: Buffer | null;
+  /** The line that keeps its place while something is written behind it (`placeKeeper`). */
+  keeper: Buffer;
+  /** What the file has at `at` instead of the record: its keeper, or what an attempt left of either. */
+  stand: Buffer | null;
+  /** Whether `stand` counts as a record to a reader, so that the ones behind keep their ordinals once the record is in. */
+  counted: boolean;
 }
 
 /** How a file ends: its size, and whether the last line is torn (no newline), so that the next record starts a fresh one. */
@@ -156,11 +164,14 @@ function isRecordable(msg: AmspRecord): boolean {
  *
  * Error semantics: a record the disk does not take (no space, no permission, …) is not lost and
  * not an error to its caller. The writer holds it in memory with its place in the file, and goes
- * on: every later record is tried in its turn, so what fits is on disk at once, behind a gap if
- * need be. Every few seconds, and as it is closed, the writer brings the missing records in: at
- * the end of the file when nothing was written after them, else with a copy of the file that has
- * them in their place and is renamed over it, so a reader sees the file with the gap or without
- * it, and never a record out of order. Both leave some room on the disk (`SPARE_BYTES`), or wait.
+ * on: every later record is tried in its turn, so what fits is on disk at once. A line of its own
+ * (`placeKeeper`, about a hundred bytes) keeps a missing record's place ahead of it, so that no
+ * record's position in the file changes; only a nearly full disk goes without
+ * (`KEEPER_SPARE_BYTES`), and there the later ones move up when the missing one comes in. Every
+ * few seconds, and as it is closed, the writer brings the missing records in: at the end of the file when nothing was written after them, else
+ * with a copy of the file that has them in their place and is renamed over it, so a reader sees
+ * the file with the gap or without it, and never a record out of order. Both leave some room on
+ * the disk (`SPARE_BYTES`), or wait.
  * `unsaved()` says that records are missing, and why, and `onUnsavedChange` when that begins,
  * changes and ends; what is missing is gone only with the process. A record that cannot be
  * serialized rejects its caller and is not held. A **hung** append blocks the Session's chain
@@ -241,7 +252,14 @@ export class Writer {
     if (!isRecordable(msg)) return;
     return this.enqueue(async () => {
       const line = Buffer.from(`${JSON.stringify(msg)}\n`, "utf8");
-      const record: MissingRecord = { index: this.index, at: null, line, piece: null };
+      const record: MissingRecord = {
+        index: this.index,
+        at: null,
+        line,
+        keeper: placeKeeper(msg.timestamp),
+        stand: null,
+        counted: false,
+      };
       try {
         await this.prepare();
         await this.append(this.currentPath(), this.tail, record);
@@ -273,7 +291,7 @@ export class Writer {
   /**
    * Attaches the single listener for the moments `unsaved()` begins, changes its reason and ends,
    * and for those between when some of the missing records came in. `filled`: some did, so who
-   * read a file before lacks them, and counts the records behind them wrong.
+   * read a file before lacks them.
    */
   onUnsavedChange(listener: (filled: boolean) => void): void {
     this.unsavedListener = listener;
@@ -340,7 +358,8 @@ export class Writer {
     const path = this.pathOf(index);
     const gaps = this.missing.filter((record) => record.index === index);
     await mkdir(dirname(path), { recursive: true });
-    let room = await this.room(dirname(path));
+    // The last attempt of a Session that ends needs to leave nothing.
+    let room = await this.room(dirname(path), this.closed ? 0 : SPARE_BYTES);
     const tail = await this.probe(path);
     const written = new Set<MissingRecord>();
     let refusal: unknown;
@@ -351,14 +370,17 @@ export class Writer {
         this.preparedIndex = -1; // the next record looks at the file's new end
         for (const gap of gaps) {
           gap.at = tail.size;
+          gap.stand = null;
+          gap.counted = false;
           if (refusal !== undefined && refusal !== NO_ROOM) continue;
           if (gap.line.length > room) {
             refusal = NO_ROOM;
             continue;
           }
           try {
+            const size = tail.size;
             await this.append(path, tail, gap);
-            room -= gap.line.length;
+            room -= tail.size - size;
             written.add(gap);
           } catch (err) {
             refusal = err;
@@ -404,12 +426,11 @@ export class Writer {
     }
   }
 
-  /** Bytes that bringing records in may take on the disk; no limit where the file system names none. */
-  private async room(dir: string): Promise<number> {
+  /** Bytes that may go on the disk while `spare` stay free; no limit where the file system names none. */
+  private async room(dir: string, spare: number): Promise<number> {
     try {
       const { bavail, blocks, bsize } = await statfs(dir);
-      // The last attempt of a Session that ends needs to leave nothing.
-      if (blocks > 0) return bavail * bsize - (this.closed ? 0 : SPARE_BYTES);
+      if (blocks > 0) return bavail * bsize - spare;
     } catch {
       // Not every file system answers.
     }
@@ -454,8 +475,11 @@ export class Writer {
     // Whatever this file lacks belongs ahead of what is written from here on, also when the file
     // is another, shorter one by now.
     for (const record of this.missing) {
-      if (record.index === this.index && (record.at ?? Infinity) > this.tail.size)
+      if (record.index === this.index && (record.at ?? Infinity) > this.tail.size) {
         record.at = this.tail.size;
+        record.stand = null;
+        record.counted = false;
+      }
     }
     this.preparedIndex = this.index;
   }
@@ -488,12 +512,40 @@ export class Writer {
    * Appends one record through a single `write(2)` on an O_APPEND handle (see the class docs
    * for why `appendFile`'s 512 KiB chunking is unacceptable here). The short-write loop is a
    * safety net only — one iteration is the norm. What a refusal left of the record in the file is
-   * taken out again; when even that fails, the record remembers it, for `withRecords` to drop.
+   * taken out again; when even that fails, the record remembers it, for `withRecords` to replace.
+   *
+   * Missing records that were last in the file until now go ahead of it as their keepers, in the
+   * same write, where the disk has room to spare for them. A quota can refuse that all the same,
+   * and then the record is tried without them (`keep` false).
    */
-  private async append(path: string, tail: Tail, record: MissingRecord): Promise<void> {
-    const { line } = record;
+  private async append(
+    path: string,
+    tail: Tail,
+    record: MissingRecord,
+    keep = true,
+  ): Promise<void> {
     record.at = tail.size;
-    const data = tail.torn ? Buffer.concat([Buffer.from("\n"), line]) : line;
+    const own = this.missing.indexOf(record);
+    let ahead = (own < 0 ? this.missing : this.missing.slice(0, own)).filter(
+      (gap) =>
+        keep &&
+        gap.index === record.index &&
+        !gap.counted &&
+        gap.at! + (gap.stand?.length ?? 0) === tail.size,
+    );
+    if (ahead.length > 0) {
+      const size = ahead.reduce((sum, gap) => sum + gap.keeper.length, record.line.length);
+      if (size > (await this.room(dirname(path), KEEPER_SPARE_BYTES))) ahead = [];
+    }
+    const parts = [
+      ...ahead.map((gap) => ({ gap, bytes: gap.keeper })),
+      { gap: record, bytes: record.line },
+    ];
+    const start = tail.size + (tail.torn ? 1 : 0);
+    const data = Buffer.concat([
+      Buffer.from(tail.torn ? "\n" : ""),
+      ...parts.map(({ bytes }) => bytes),
+    ]);
     const fh = await open(path, "a");
     let written = 0;
     try {
@@ -512,12 +564,28 @@ export class Writer {
         }
       } catch (err) {
         if (written > 0 && (await takeBack(fh, tail.size, written))) written = 0;
-        throw err;
+        if (written > 0 || ahead.length === 0 || unsavedReasonOf(err) !== "disk_full") throw err;
+        keep = false;
       }
     } finally {
-      record.piece = written > 0 ? data.subarray(0, written) : null;
+      let at = start;
+      for (const { gap, bytes } of parts) {
+        const there = bytes.subarray(0, Math.max(0, tail.size + written - at));
+        if (there.length > 0) {
+          if (gap.stand !== null) {
+            // What an earlier attempt left of it ends where this one began.
+            gap.stand = Buffer.concat([gap.stand, Buffer.from("\n"), there]);
+          } else {
+            gap.at = at;
+            gap.stand = there;
+          }
+          gap.counted = there.length >= bytes.length - 1; // whole, but for the newline
+        }
+        at += bytes.length;
+      }
       await fh.close();
     }
+    if (written === 0) return this.append(path, tail, record, false);
     tail.size += data.length;
     tail.torn = false;
   }
@@ -549,6 +617,16 @@ export class Writer {
 const NO_ROOM = Object.assign(new Error("not enough space on the disk for the missing records"), {
   code: "ENOSPC",
 });
+
+/**
+ * The line written in a missing record's place when another record goes behind it: a record of a
+ * type that every reader passes over, so that the ordinals behind it are right already and the
+ * record can take its line later.
+ */
+function placeKeeper(timestamp: string): Buffer {
+  const keeper = { timestamp, type: "event_msg", payload: { type: RECORD_UNSAVED } };
+  return Buffer.from(`${JSON.stringify(keeper)}\n`, "utf8");
+}
 
 /** Cuts the `written` bytes behind `size` off the file again; false when something else follows them, or the disk refuses. */
 async function takeBack(fh: FileHandle, size: number, written: number): Promise<boolean> {
@@ -586,8 +664,8 @@ function withRecords(
     const fits = record.line.length <= room;
     let at = Math.max(from, Math.min(record.at ?? file.length, file.length));
     let next = at;
-    if (record.piece && file.subarray(at, at + record.piece.length).equals(record.piece)) {
-      if (fits) next = at + record.piece.length;
+    if (record.stand && file.subarray(at, at + record.stand.length).equals(record.stand)) {
+      if (fits) next = at + record.stand.length;
     } else if (at > 0 && file[at - 1] !== NEWLINE) {
       const end = file.indexOf(NEWLINE, at);
       next = at = end < 0 ? file.length : end + 1;

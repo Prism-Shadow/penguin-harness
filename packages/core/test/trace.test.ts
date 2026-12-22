@@ -26,6 +26,7 @@ import {
   withOrigin,
 } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
+import { isRecordUnsaved } from "../src/interfaces/index.js";
 import {
   Writer,
   forgetTraces,
@@ -305,7 +306,9 @@ describe("Writer", () => {
       await rm(dateDirPath);
       const recovered = assistantText("after recovery");
       await writer.write(recovered);
-      expect(await readTrace(writer.currentPath())).toEqual([recovered]);
+      const waiting = await readTrace(writer.currentPath());
+      expect(waiting.map(isRecordUnsaved)).toEqual([true, true, false]);
+      expect(waiting.at(-1)).toEqual(recovered);
       expect(await writer.saveUnsaved()).toBe(true);
       expect(await readTrace(writer.currentPath())).toEqual([head, blocked, recovered]);
     });
@@ -351,12 +354,11 @@ describe("Writer", () => {
         // The next record is on disk at once, and the late one gets the place it had.
         await writer.write(next!);
         const [a, b, c] = [first, torn, next].map((record) => `${JSON.stringify(record)}\n`);
+        const mark = `{"timestamp":"${torn!.timestamp}","type":"event_msg","payload":{"type":"record_unsaved"}}\n`;
         const left = canTruncate ? "" : `${piece}\n`;
-        expect(await readFile(writer.currentPath(), "utf8")).toBe(`${a}${left}${c}`);
+        expect(await readFile(writer.currentPath(), "utf8")).toBe(`${a}${left}${mark}${c}`);
         expect(await writer.saveUnsaved()).toBe(true);
-        expect(await readFile(writer.currentPath(), "utf8")).toBe(
-          `${a}${b}${canTruncate ? "" : "\n"}${c}`,
-        );
+        expect(await readFile(writer.currentPath(), "utf8")).toBe(`${a}${b}${c}`);
       },
     );
 
@@ -411,9 +413,11 @@ describe("Writer", () => {
         .mockResolvedValue({ bavail: bytes, bsize: 1, blocks: 1 } as Awaited<
           ReturnType<typeof statfs>
         >);
-    /** The first letter of each record in a file. */
+    /** The first letter of each record in a file, `_` for the mark of one that is missing. */
     const letters = async (path: string) =>
-      (await readTrace(path)).map((m) => (m.payload as { text: string }).text[0]).join("");
+      (await readTrace(path))
+        .map((m) => (isRecordUnsaved(m) ? "_" : (m.payload as { text: string }).text[0]))
+        .join("");
     const newWriter = () =>
       new Writer({ tracesDir, sessionId: SESSION_ID, date: new Date(2026, 0, 9) });
 
@@ -436,7 +440,8 @@ describe("Writer", () => {
       const big = assistantText(`b${"x".repeat(2000)}`);
       await writer.write(big);
       for (const text of ["c", "d", "e"]) await writer.write(assistantText(text));
-      expect(await letters(writer.currentPath())).toBe("acde");
+      // A mark keeps its place, so no later record's position changes when it comes in.
+      expect(await letters(writer.currentPath())).toBe("a_cde");
       expect(writer.unsaved()).toMatchObject({ reason: "disk_full", records: 1 });
       // Who builds on the current file reads it whole (the compaction's hand-off does).
       const whole = parseTraceLines(await writer.contents());
@@ -466,13 +471,30 @@ describe("Writer", () => {
       // Room for the small one alone, then for both behind another record.
       freeSpace(4 * 1024 * 1024 + 10_000);
       expect(await writer.saveUnsaved()).toBe(false);
-      expect(await letters(writer.currentPath())).toBe("ac");
+      expect(await letters(writer.currentPath())).toBe("a_c");
       await writer.write(assistantText("d"));
       expect(writer.unsaved()).toMatchObject({ reason: "disk_full", records: 1 });
       // The last attempt of a Session that ends needs no spare room.
       freeSpace(60_000);
       expect(await writer.close()).toBe(true);
       expect(await letters(writer.currentPath())).toBe("abcd");
+    });
+
+    it.each([
+      ["on a disk so full that it would take a later record's room", 60_000],
+      ["where a quota refuses only that", 16 * 1024 * 1024],
+    ])("leaves the mark out %s", async (_where, free) => {
+      const writer = newWriter();
+      const disk = await refusingDisk("ENOSPC", free === 60_000 ? 1000 : 150);
+      freeSpace(free);
+      await writer.write(assistantText(`a${"x".repeat(2000)}`));
+      await writer.write(assistantText("b"));
+      disk.free();
+      freeSpace(16 * 1024 * 1024);
+      await writer.write(assistantText("c"));
+      expect(await letters(writer.currentPath())).toBe("bc");
+      expect(await writer.saveUnsaved()).toBe(true);
+      expect(await letters(writer.currentPath())).toBe("abc");
     });
 
     it("keeps each record in its file over a file split, and one refused file holds back no other", async () => {
@@ -548,7 +570,7 @@ describe("Writer", () => {
       expect(await writer.saveUnsaved()).toBe(false);
       expect(await writer.saveUnsaved()).toBe(false);
       expect(writeFile).toHaveBeenCalledTimes(1);
-      expect(await letters(path)).toBe("ac");
+      expect(await letters(path)).toBe("a_c");
       expect(await writer.close()).toBe(true);
       expect(await letters(path)).toBe("abc");
     });
@@ -612,9 +634,9 @@ describe("Writer", () => {
           return handle;
         });
         const onDisk = async (path: string) =>
-          parseTraceLines(await readFile(path, "utf8").catch(() => "")).map(
-            (m) => (m.payload as { text: string }).text,
-          );
+          parseTraceLines(await readFile(path, "utf8").catch(() => ""))
+            .filter((m) => !isRecordUnsaved(m))
+            .map((m) => (m.payload as { text: string }).text);
         for (let i = 0; i < 20; i++) {
           freeSpace(chance() < 0.5 ? 0 : 1e9);
           if (chance() < 0.08) {
