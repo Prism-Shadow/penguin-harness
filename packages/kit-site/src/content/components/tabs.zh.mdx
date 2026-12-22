@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/tabs#api-reference
 ---
 
-{/* en: sha256:1cdca22c36c7 */}
+{/* en: sha256:b21e45d106aa */}
 
 
 <ComponentPreview
@@ -72,6 +72,12 @@ Tabs
   </TabsList>
 </Tabs>
 ```
+
+## 放不下时 \{#overflow\}
+
+列表太窄、放不下全部标签页时，会横向滚动，并在边缘渐隐。如果实际使用中会出现这种情况，请在 `TabsList` 上设置 `overflow="menu"`：列表后面的按钮会打开一个菜单，列出全部标签页，并勾选当前的那个。只有存在看不到的标签页时，才显示这个按钮。
+
+<ComponentPreview name="tabs-overflow" />
 
 ## 垂直 \{#vertical\}
 

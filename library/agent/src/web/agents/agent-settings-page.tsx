@@ -494,7 +494,7 @@ export function AgentSettingsPage() {
             if (next !== tab) switchTab(next as TabKey);
           }}
         >
-          <TabsList variant="line" className="w-full justify-start">
+          <TabsList variant="line" overflow="menu" className="w-full justify-start">
             {tabs.map((t) => (
               <TabsTrigger key={t.key} value={t.key}>
                 {t.label}
