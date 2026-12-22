@@ -128,7 +128,13 @@
   font-weight: var(--ui-weight-strong);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
+  /* A unit stays in one piece ("570万元"); only a figure wider than its place breaks. */
+  word-break: keep-all;
   overflow-wrap: anywhere;
+}
+/* Four and more share the width of three: a step smaller, so each still fits on its line. */
+.floe-stats:has(> :nth-child(4)) .floe-figure {
+  font-size: 1.375rem;
 }
 .floe-figure-text {
   font-size: 1.125rem;
