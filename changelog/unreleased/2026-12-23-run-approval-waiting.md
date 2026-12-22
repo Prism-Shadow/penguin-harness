@@ -11,7 +11,7 @@
 ## Details
 
 - Exit 3 is for commands that waited: at the end of `--timeout`, from `penguin session input` without `-m`, and after a message to a Session that was already running, without a terminal. That last case was exit 1. With `--json`, `pendingApprovals` counts the waiting calls, and `error.code` is `approval_waiting`.
-- `--background` and `--timeout 0` exit 0 once the Task has started. If a call waits already, they print the same command on stderr, and `--json` has `pendingApprovals`.
+- `--background` and `--timeout 0` do not wait, so they exit 0. If a call waits already, they print the same command on stderr, and `--json` has `pendingApprovals`.
 - If the Session asks but nothing waits yet, the exit code is 0, the command is printed as well, and `--json` has `mayWaitForApproval: true`.
 - `penguin run --approve always-ask` asks on its own input. If nobody answered there, neither `--timeout` nor the end of the run ended the command. Both do now. Under `--json` the question is printed on stderr, so stdout holds only the JSON object.
 - When `penguin run --background` starts nothing because the Project's mode asks, `--json` prints that error on stdout too.

@@ -7,8 +7,8 @@
  *   the code `approval_no_terminal` under `--json`.
  * - The command leaves a run behind. It says on stderr what waits for an answer, or may come to,
  *   and names the command that shows the question and takes the answer. A command that waited for
- *   the run and leaves it with a question open exits 3 (`approval_waiting`). One that only starts
- *   a Task (`--background`, `--timeout 0`) has done so, and exits 0.
+ *   the run and leaves it with a question open exits 3 (`approval_waiting`). One that does
+ *   not wait (`--background`, `--timeout 0`) has done what it was asked, and exits 0.
  */
 import { terminalInput, type Messages, type ServerClient } from "@prismshadow/penguin-server/cli";
 import { dim } from "./render.js";

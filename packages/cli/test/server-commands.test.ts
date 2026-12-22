@@ -21,7 +21,7 @@
  * - Given a command that leaves a run on the server, it names the command that shows the question
  *   and takes the answer, and `--json` counts the calls that wait, or says that one may. After a
  *   wait (`--timeout`, a poll) an open question is exit 3 with `approval_waiting`; `--background`
- *   and `--timeout 0` started the Task and exit 0. A Session that never asks, or whose calls are
+ *   and `--timeout 0` do not wait and exit 0. A Session that never asks, or whose calls are
  *   refused rather than asked about, is left without a word.
  * - Given a question on this command's own input that gets no answer: `--timeout` still ends the
  *   command, which leaves the call undecided, and so does the end of the run; a second question
@@ -1393,11 +1393,19 @@ describe("penguin session input (bare poll form)", () => {
       source: "subagent",
     });
     server.pendingApprovals = [{ type: "approval_request", toolCall: waitingCall }];
-    for (const timeout of ["0", "1"]) {
-      expect(await cli(["session", "input", "b0110006", "--timeout", timeout, "--json"])).toBe(3);
+    // A poll that takes its snapshot at once has not waited.
+    for (const [timeout, code] of [
+      ["0", 0],
+      ["1", 3],
+    ] as const) {
+      expect(await cli(["session", "input", "b0110006", "--timeout", timeout, "--json"])).toBe(
+        code,
+      );
       // Once, though it is said before the wait and holds after it.
       expect(stderr.join("").split(waits)).toHaveLength(2);
-      expect(JSON.parse(out())).toMatchObject({ status: "running", pendingApprovals: 1 });
+      const said = JSON.parse(out()) as { error?: { code: string } };
+      expect(said).toMatchObject({ status: "running", pendingApprovals: 1 });
+      expect(said.error?.code).toBe(code === 3 ? "approval_waiting" : undefined);
       stdout.length = stderr.length = 0;
     }
     // Answered while the poll waits: nothing is held at the end.

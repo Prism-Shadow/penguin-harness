@@ -28,8 +28,8 @@
  * compaction summaries are skipped), mirroring `input_subagent`'s empty-prompt semantics.
  * Nothing is queued or steered. A running session is waited on (silently, no rendering) up
  * to the window before the snapshot is taken; still running at expiry prints the current
- * latest text plus the still-running note, exit 0 (`--timeout 0` snapshots immediately), or 3
- * when it waits for an approval, which is said as soon as it is known.
+ * latest text plus the still-running note, exit 0, or 3 when it waits for an approval, which is
+ * said as soon as it is known. `--timeout 0` snapshots immediately and has not waited: exit 0.
  *
  * The fragment search scopes to the project (PENGUIN_PROJECT_ID / default_project);
  * a full session id needs no scope.
@@ -163,7 +163,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
         const text = latestAssistantText(await getSessionMessages(client, sessionId));
         const approvals =
           status === "running"
-            ? await leaveBehind(client, sessionId, t, { waited: true, said })
+            ? await leaveBehind(client, sessionId, t, { waited: timeoutMs !== 0, said })
             : {};
         if (json) {
           out.write(`${JSON.stringify({ sessionId, status, text: text ?? "", ...approvals })}\n`);
