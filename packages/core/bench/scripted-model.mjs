@@ -1,0 +1,243 @@
+/**
+ * A provider whose every reply is written in the prompt: the model side of the runtime benchmark.
+ *
+ * It speaks the Chat Completions stream over real HTTP, so a run goes through the whole path — the
+ * MMSP client, core's LLM object, the engine, the tools — and only the thinking is missing. It is a
+ * process of its own: its work is never counted as the harness's, and its clock (CLOCK_MONOTONIC,
+ * `process.hrtime`) is the one the benchmarked process reads, so "the reply ended here, the next
+ * request arrived there" is one subtraction.
+ *
+ * It keeps no conversation. A user message carries the script (`scriptPrompt`), and the reply to a
+ * request is the step whose index is the number of assistant messages behind the latest one. A
+ * subagent's prompt is a script of its own, so any number of Sessions run at once without a word
+ * about them here.
+ *
+ * A script is a list of steps, one per model reply; `{ repeat, step }` stands for the same step
+ * many times. A step is a list of parts, streamed in order:
+ *
+ *   { text: n, size }                    n text deltas of `size` characters
+ *   { think: n, size }                   n reasoning deltas
+ *   { call, args, deltas, count }        `count` tool calls, each one's arguments in `deltas` pieces;
+ *                                        "{i}" and "{turn}" in a string argument are filled in
+ *   { wait: ms }                         silence
+ *   { hang: true }                       silence until the client goes away
+ *   { fail: status }                     an HTTP error, when it is the first part
+ *
+ * A request past the script's end is answered with a short text, which ends the Task.
+ */
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const BEGIN = "@@script ";
+const END = " @@end";
+/** Deltas written to the socket at once: large enough that this process never sets the pace. */
+const BATCH = 256;
+
+/**
+ * The user text that makes the model follow `steps`. The script is not on the first line, which is
+ * what the harness quotes when it reports on a subagent.
+ */
+export const scriptPrompt = (steps) => `Follow the script.\n${BEGIN}${JSON.stringify(steps)}${END}`;
+
+export const now = () => Number(process.hrtime.bigint()) / 1e6;
+
+const textOf = (content) =>
+  typeof content === "string"
+    ? content
+    : Array.isArray(content)
+      ? content.map((part) => part.text ?? "").join("")
+      : "";
+
+/** The step this request is answered with, read off its messages. */
+function stepOf(messages) {
+  let turn = 0;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const { role, content } = messages[i];
+    if (role === "assistant") turn += 1;
+    if (role !== "user") continue;
+    const text = textOf(content);
+    const from = text.indexOf(BEGIN);
+    const to = text.lastIndexOf(END);
+    if (from < 0 || to < from) continue;
+    const script = text.slice(from + BEGIN.length, to);
+    let index = turn;
+    for (const entry of JSON.parse(script)) {
+      const times = entry.repeat ?? 1;
+      if (index < times) return { script, turn, parts: entry.step ?? entry };
+      index -= times;
+    }
+    return { script, turn, parts: null };
+  }
+  return { script: null, turn, parts: null };
+}
+
+const fill = (value, vars) =>
+  typeof value === "string"
+    ? value.replace(/\{(i|turn)\}/g, (_, name) => String(vars[name]))
+    : value;
+
+const chunk = (delta, more = {}) =>
+  `data: ${JSON.stringify({
+    id: "chatcmpl-bench",
+    object: "chat.completion.chunk",
+    created: 0,
+    model: "bench-model",
+    choices: [{ index: 0, delta, finish_reason: null }],
+    ...more,
+  })}\n\n`;
+
+async function write(res, data) {
+  if (!res.write(data)) await Promise.race([once(res, "drain"), once(res, "close")]);
+}
+
+async function writeDeltas(res, count, line) {
+  for (let sent = 0; sent < count && !res.closed; sent += BATCH) {
+    await write(res, line.repeat(Math.min(BATCH, count - sent)));
+  }
+}
+
+async function reply(req, res, body, log) {
+  const { script, turn, parts } = stepOf(body.messages);
+  const entry = { ...log.open, script, turn, marks: [] };
+  log.entries.push(entry);
+  const steps = parts ?? [{ text: 1, size: 4 }];
+  if (steps[0]?.fail) {
+    res.writeHead(steps[0].fail, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: { message: "scripted failure", type: "server_error" } }));
+    entry.end = now();
+    return;
+  }
+  res.writeHead(200, { "content-type": "text/event-stream" });
+  let calls = 0;
+  let output = 0;
+  for (const part of steps) {
+    if (res.closed) return;
+    entry.marks.push(now());
+    if (part.wait !== undefined) await sleep(part.wait);
+    else if (part.hang) {
+      res.write(chunk({ role: "assistant", content: "" }));
+      await once(res, "close");
+      return;
+    } else if (part.text !== undefined) {
+      output += part.text;
+      await writeDeltas(
+        res,
+        part.text,
+        chunk({ content: "word ".repeat(200).slice(0, part.size ?? 4) }),
+      );
+    } else if (part.think !== undefined) {
+      output += part.think;
+      const text = "idea ".repeat(200).slice(0, part.size ?? 4);
+      await writeDeltas(res, part.think, chunk({ reasoning_content: text }));
+    } else if (part.call !== undefined) {
+      for (let i = 0; i < (part.count ?? 1); i++) {
+        const index = calls++;
+        const args = JSON.stringify(
+          Object.fromEntries(
+            Object.entries(part.args ?? {}).map(([key, value]) => [key, fill(value, { i, turn })]),
+          ),
+        );
+        const pieces = Math.min(part.deltas ?? 1, args.length);
+        const size = Math.ceil(args.length / pieces);
+        const id = `call_${turn}_${index}`;
+        let data = chunk({
+          tool_calls: [
+            { index, id, type: "function", function: { name: part.call, arguments: "" } },
+          ],
+        });
+        for (let at = 0; at < args.length; at += size) {
+          const piece = args.slice(at, at + size);
+          data += chunk({ tool_calls: [{ index, function: { arguments: piece } }] });
+          if (data.length > 65_536) {
+            await write(res, data);
+            data = "";
+          }
+        }
+        output += pieces;
+        await write(res, data);
+      }
+    }
+  }
+  entry.last = now();
+  const usage = {
+    prompt_tokens: Math.ceil(log.open.bytes / 4),
+    completion_tokens: Math.max(1, output),
+    total_tokens: Math.ceil(log.open.bytes / 4) + Math.max(1, output),
+  };
+  res.end(
+    `data: ${JSON.stringify({
+      id: "chatcmpl-bench",
+      object: "chat.completion.chunk",
+      created: 0,
+      model: "bench-model",
+      choices: [{ index: 0, delta: {}, finish_reason: calls > 0 ? "tool_calls" : "stop" }],
+    })}\n\n` +
+      `data: ${JSON.stringify({
+        id: "chatcmpl-bench",
+        object: "chat.completion.chunk",
+        created: 0,
+        model: "bench-model",
+        choices: [],
+        usage,
+      })}\n\ndata: [DONE]\n\n`,
+  );
+  entry.end = now();
+}
+
+/**
+ * Starts the server on a free loopback port. `take()` hands over what was recorded since the last
+ * call: one entry per request — `script` and `turn` (what it was answered by), `arrive` (its headers), `body` (its last byte), `marks` (each part's
+ * start), `last` (the last part written), `end` (the reply closed) — and the connections opened.
+ */
+export async function startScriptedModel() {
+  let entries = [];
+  let connections = 0;
+  let lastBody = null;
+  const server = createServer((req, res) => {
+    const open = { arrive: now() };
+    const chunks = [];
+    req.on("data", (data) => chunks.push(data));
+    req.on("end", () => {
+      open.body = now();
+      const raw = Buffer.concat(chunks);
+      open.bytes = raw.length;
+      lastBody = raw;
+      reply(req, res, JSON.parse(raw.toString("utf8")), { open, entries }).catch((err) => {
+        res.destroy(err);
+      });
+    });
+  });
+  server.on("connection", (socket) => {
+    connections += 1;
+    socket.setNoDelay(true);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return {
+    baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    take() {
+      const taken = { entries, connections };
+      entries = [];
+      connections = 0;
+      return taken;
+    },
+    lastBody: () => lastBody?.toString("utf8") ?? null,
+    close() {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
+
+// As a child process (see `spawnScriptedModel`): the base URL is the first message, `take` a
+// request answered with the log.
+if (process.argv[2] === "--serve") {
+  const model = await startScriptedModel();
+  process.on("message", (message) => {
+    if (message === "take") process.send({ taken: model.take() });
+    if (message === "body") process.send({ body: model.lastBody() });
+  });
+  process.on("disconnect", () => process.exit(0));
+  process.send({ baseUrl: model.baseUrl });
+}
