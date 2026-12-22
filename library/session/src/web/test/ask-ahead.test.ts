@@ -31,7 +31,7 @@ vi.mock("@prismshadow/penguin-web/internal", () => ({
     };
   },
 }));
-vi.mock("../chat/use-session-stream", () => ({
+vi.mock("../chat", () => ({
   isConversationKept: (id: string) => id === "kept",
 }));
 

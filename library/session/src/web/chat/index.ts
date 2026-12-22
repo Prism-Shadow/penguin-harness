@@ -3,7 +3,8 @@
  * the new-chat draft's route and cache for the
  * surfaces that seed it (an Agent card, a plugin's quick start, "Create with AI", the Project's
  * chat defaults), the draft storage an organization channel's composer shares, the Skill text
- * helpers, the transcript's follow-the-bottom scroller and the short Session id.
+ * helpers, the transcript's follow-the-bottom scroller, which conversations are still in memory
+ * and the short Session id.
  */
 export { ChatDrafts } from "./iface";
 export type { ParkedDraft } from "./iface";
@@ -27,6 +28,7 @@ export {
   localizedText,
 } from "@prismshadow/penguin-web/internal";
 export { createStreamFollow, stickToBottom } from "./stream-follow";
+export { isConversationKept } from "./use-session-stream";
 
 export { shortSessionId } from "./agent-topology";
 

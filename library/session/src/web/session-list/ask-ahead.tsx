@@ -12,7 +12,7 @@
 import { FIRST_READ, machineForSession, openVisitAhead } from "@prismshadow/penguin-web/internal";
 import { useEffect, useRef } from "react";
 
-import { isConversationKept } from "../chat/use-session-stream";
+import { isConversationKept } from "../chat";
 import { createAskAhead } from "./ask-ahead-pointer";
 
 /** The row a pointer event is on, when its conversation is one to ask for. */
