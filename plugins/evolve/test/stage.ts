@@ -297,7 +297,28 @@ export class Chat {
     });
     this.command = /`(\S+\/evolve\/evolve) /.exec(context)?.[1] ?? this.command;
     this.offer = / begin ([\w-]+)`/.exec(context)?.[1] ?? "";
-    return context;
+    return `${context}\n${this.onPrompt(prompt)}`;
+  }
+
+  /** The user sends a message with the mode off; returns what the hook adds to it. */
+  sendPlain(prompt: string): string {
+    this.event_({ type: "task_begin" });
+    this.message({ type: "text", role: "user", text: prompt });
+    return this.onPrompt(prompt);
+  }
+
+  /** The hook that hears every message. */
+  private onPrompt(prompt: string): string {
+    const input = { hook: "user_prompt", scratchpad_dir: this.scratchpad, prompt };
+    return this.hook("undo.mjs", input)?.context ?? "";
+  }
+
+  /** Sends what a report's button puts in the composer and runs the command the hook names. */
+  press(button: string, { mode = false } = {}): string {
+    const context = mode ? this.send(button) : this.sendPlain(button);
+    const [, command, args] = /`(\S+\/evolve\/evolve) (undo[^`]*)`/.exec(context)!;
+    this.command = command!;
+    return this.run(...args!.split(" "));
   }
 
   /** Runs the mode's command as the main Agent's tool call and does what it prints. */

@@ -4,12 +4,13 @@
 // one step at a time.
 //
 //   evolve.mjs run <scratchpad> begin <run>
-//   evolve.mjs run <scratchpad> next|report|status|stop|undo
+//   evolve.mjs run <scratchpad> next|report|status|stop
+//   evolve.mjs run <scratchpad> undo <run>
 //   evolve.mjs check <job folder>        a subagent's last step
-//   evolve.mjs undo <agent folder>       takes back the last accepted version
+//   evolve.mjs undo <agent folder> <run> takes back the upgrade that run made
 import fs from "node:fs";
 import path from "node:path";
-import { holdsAgent, recover, undo } from "./agent-state.mjs";
+import { holdsAgent, recover, undo, upgradeInUse } from "./agent-state.mjs";
 import { readJson, readText, visiblePath } from "./files.mjs";
 import { checkJob } from "./jobs.mjs";
 import {
@@ -75,7 +76,7 @@ function bestSoFar(run) {
 const reportInstruction = (run) =>
   `The run is over. ${
     run.outcome === "improved"
-      ? `If the user later asks to take this upgrade back, run \`${run.command} undo\`. `
+      ? `If the user later asks to take this upgrade back, run \`${run.command} undo ${run.run}\`. `
       : ""
   }${finalInstruction(run)}`;
 
@@ -99,8 +100,14 @@ function nextText(run, phaseBefore) {
   return start ? `${start}\n\n${end}` : end;
 }
 
-function undoText(agentDir) {
-  const done = undo(agentDir);
+function undoText(agentDir, run) {
+  if (!run) {
+    const last = upgradeInUse(agentDir);
+    return last
+      ? `Nothing was undone: it was not said which upgrade is meant. The one in use took the Agent from version ${last.agent.from} to ${last.agent.to}, for the task “${last.request.slice(0, 80)}”. Ask the user whether to take that one back; only on a yes, run this command again with ${last.run} at its end.`
+      : "Nothing was undone: this Agent is not on a version that Self-Evolution Mode made. Tell the user so in one sentence.";
+  }
+  const done = undo(agentDir, run);
   if (done.refused) return `Nothing was undone: ${done.refused}. Tell the user so in one sentence.`;
   const what =
     done.lesson?.kind === "skill"
@@ -116,7 +123,7 @@ function undoText(agentDir) {
 const standOf = (run) => run.phase + run.jobs.map((j) => j.state).join();
 
 function runCommand(scratchpad, command, id) {
-  if (command === "undo") return undoText(path.dirname(path.dirname(scratchpad)));
+  if (command === "undo") return undoText(path.dirname(path.dirname(scratchpad)), id);
   const run = command === "begin" ? loadOffer(scratchpad, id) : loadRun(scratchpad);
   if (!run)
     throw new RunError(
@@ -167,10 +174,10 @@ function main([mode, target, command, id]) {
       : { text: "OK", code: 0 };
   }
   if (mode === "undo" && target && fs.existsSync(target))
-    return { text: undoText(target), code: 0 };
+    return { text: undoText(target, command), code: 0 };
   if (mode === "run" && target) return { text: runCommand(target, command ?? "next", id), code: 0 };
   return {
-    text: "usage: evolve.mjs run <scratchpad> begin <run>|next|report|status|stop|undo",
+    text: "usage: evolve.mjs run <scratchpad> begin <run>|next|report|status|stop|undo <run>",
     code: 2,
   };
 }

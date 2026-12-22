@@ -320,19 +320,35 @@ export function recover(agentDir) {
   }
 }
 
-/**
- * Takes back the latest accepted version. `{ from, to, kept }` names the files left alone because
- * someone edited them since; `{ refused }` says why nothing was done.
- */
-export function undo(agentDir) {
-  const record = accepted(agentDir).at(-1);
-  if (!record) return { refused: "no accepted self-evolution run to take back" };
+/** The accepted run that made the version in use, or null: the only one that can be taken back. */
+export const upgradeInUse = (agentDir) => {
   const version = versionOf(agentDir);
-  if (version !== record.agent.to) {
-    return {
-      refused: `the Agent is at version ${version}, and the last self-evolution run made version ${record.agent.to}; something else changed the version since`,
-    };
-  }
+  return accepted(agentDir).findLast((r) => r.agent.to === version) ?? null;
+};
+
+/** Why the upgrade of `run` cannot be taken back, or null. */
+function notUndoable(agentDir, run, record) {
+  if (!record?.files) return `this Agent has no upgrade from the run ${run}`;
+  const { from, to } = record.agent;
+  if (record.state === "undone")
+    return `that upgrade, from version ${from} to ${to}, was already taken back on ${record.undone_at.slice(0, 10)}`;
+  const version = versionOf(agentDir);
+  if (version > to)
+    return `the Agent has moved on from version ${to} to version ${version} since, and going back to version ${from} would throw away the later work`;
+  // Numbers come back after an undo, so the same number is not yet the same version.
+  if (upgradeInUse(agentDir)?.run !== run)
+    return `the version ${to} that upgrade made is no longer in use; the Agent is at version ${version} from elsewhere`;
+  return null;
+}
+
+/**
+ * Takes back the upgrade the run `run` made. `{ from, to, kept }` names the files left alone
+ * because someone edited them since; `{ refused }` says why nothing was done.
+ */
+export function undo(agentDir, run) {
+  const record = records(agentDir).find((r) => r.run === run);
+  const refused = notUndoable(agentDir, run, record);
+  if (refused) return { refused };
   const kept = restore(agentDir, record);
   writeRecord(agentDir, {
     ...record,

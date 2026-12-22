@@ -62,10 +62,10 @@ const TEXT = {
     untested: (r) =>
       `${r.untested} ${r.untested === 1 ? "file of this Agent was" : "files of this Agent were"} changed without a test since version ${r.agent.from} was accepted.`,
     left: (files) => `Not overwritten, because you changed them meanwhile: ${files.join(", ")}.`,
-    missedLabel: "The standard missed something",
+    missedLabel: "Add to the standard",
     missed: "The standard missed: ",
-    undoLabel: "Undo this upgrade",
     undo: "Undo this upgrade",
+    which: (r) => ` (v${r.agent.from} → v${r.agent.to}, ${r.run})`,
   },
   zh: {
     standard: "评分标准",
@@ -119,18 +119,26 @@ const TEXT = {
     open: (names) => `以下各项未经核实，没有人能找到依据或实际验证：${names.join("、")}。`,
     untested: (r) => `版本 ${r.agent.from} 通过之后，有 ${r.untested} 个文件未经测试就改动过。`,
     left: (files) => `以下文件你在此期间改过，没有覆盖：${files.join("、")}。`,
-    missedLabel: "评分标准漏了什么",
+    missedLabel: "补充评分标准",
     missed: "评分标准漏了：",
-    undoLabel: "撤销这次升级",
     undo: "撤销这次升级",
+    which: (r) => `（v${r.agent.from} → v${r.agent.to}，${r.run}）`,
   },
 };
 
-/** The two messages the report's buttons put in the composer, recognised in either language. */
+const RUN_ID = /\d{8}-\d{6}-[0-9a-f]{8}/;
+
+/**
+ * The two messages the report's buttons put in the composer, recognised in either language.
+ * `undo` is the run whose upgrade is meant, or "" when the message names none.
+ */
 export function readRequest(prompt) {
   const text = prompt.trim();
   for (const t of Object.values(TEXT)) {
-    if (text.replace(/[。.!！]$/, "") === t.undo) return { undo: true };
+    if (text.startsWith(t.undo)) {
+      const run = RUN_ID.exec(text)?.[0];
+      if (run || text.replace(/[。.!！]$/, "") === t.undo) return { undo: run ?? "" };
+    }
     const start = t.missed.trim().replace(/[:：]$/, "");
     if (text.toLowerCase().startsWith(start.toLowerCase())) {
       const rule = text
@@ -242,8 +250,8 @@ export function evolutionBlock(run) {
   return ["<Evolution", ...props, "/>"].join("\n");
 }
 
-const button = (label, send) =>
-  `<Button label=${JSON.stringify(label)} send=${JSON.stringify(send)} />`;
+const button = (label, send, more = "") =>
+  `<Button label=${JSON.stringify(label)} send=${JSON.stringify(send)}${more} />`;
 
 /** The finished report: what happened in words, the block, and the buttons. */
 export function reportText(run) {
@@ -276,7 +284,8 @@ export function reportText(run) {
   if (run.delivered?.left.length > 0) lines.push(t.left(run.delivered.left));
   const buttons = [
     button(t.missedLabel, t.missed),
-    ...(run.outcome === "improved" ? [button(t.undoLabel, t.undo)] : []),
+    // `anytime`: it names its run, so it stays right when the conversation has moved on.
+    ...(run.outcome === "improved" ? [button(t.undo, t.undo + t.which(run), " anytime")] : []),
   ];
   return [lines.join("\n\n"), evolutionBlock(run), ...buttons].join("\n\n");
 }

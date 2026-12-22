@@ -5,8 +5,9 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
  * Self-Evolution Mode: a switch of the composer (`composerMode`), shown as a button under the text
  * box (`composerButton`). A task sent with it on is done by background subagents, reviewed, turned
  * into a lesson and done again with that lesson; the Agent's version goes up only when blind judges
- * score the new one higher. `hooks/start.mjs` opens a run, `hooks/stop.mjs` keeps it going, and
- * `hooks/evolve.mjs` holds every decision. Data only: the class has no body and the package no
+ * score the new one higher. `hooks/start.mjs` opens a run, `hooks/stop.mjs` keeps it going,
+ * `hooks/undo.mjs` answers a report's undo button with the mode on or off, and `hooks/evolve.mjs`
+ * holds every decision. Data only: the class has no body and the package no
  * entry point; `build` writes this literal into `ifaces.json`.
  */
 @Component({
@@ -41,7 +42,10 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         id: "evolve.hooks",
         version: "2026.12.22.1",
         path: "hooks",
-        user_prompt: [{ command: "start.mjs", timeout: 30, trigger: "host" }],
+        user_prompt: [
+          { command: "start.mjs", timeout: 30, trigger: "host" },
+          { command: "undo.mjs", timeout: 15 },
+        ],
         stop: [{ command: "stop.mjs", timeout: 60 }],
       },
     ],

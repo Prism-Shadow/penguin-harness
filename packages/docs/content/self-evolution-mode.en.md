@@ -42,13 +42,13 @@ A script, not a model, decides which step is next, does the arithmetic and write
 | Kept | Two reviewers took no points off the first answer. Nothing was changed. This is not proof that the answer is correct. |
 | Rolled back | The new version was not better. Nothing was changed, and you get the best answer there was. |
 
-The report shows the points per criterion and version. Something that no reviewer could hold against a source or a test earns no points and is listed as not verified. **The standard missed something** starts the next message for you: say what was missing, and the same task is judged again with your rule as a mandatory criterion.
+The report shows the points per criterion and version. Something that no reviewer could hold against a source or a test earns no points and is listed as not verified. **Add to the standard** starts the next message for you: say what was missing, and the same task is judged again with your rule as a mandatory criterion.
 
 A new version applies to new conversations at once, and to the current one after its context is next compacted.
 
 ## Undo an upgrade
 
-Select **Undo this upgrade** in the report and send the message. The lesson is removed and the version goes back. A file you have edited since stays as it is, and the agent tells you which.
+Select **Undo this upgrade** in the report and send the message. This also works later, and with the mode off. The lesson is removed and the version goes back. If the agent has moved on to a newer version since, nothing is undone and the agent says why; take the newer upgrade back first. A file you have edited since stays as it is, and the agent tells you which.
 
 ## Limits
 

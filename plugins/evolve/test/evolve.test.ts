@@ -687,21 +687,64 @@ describe("subagents that do not do their part", () => {
 });
 
 describe("after an upgrade", () => {
-  it("undo takes the lesson and the version back", () => {
+  const undoOf = (report: string) =>
+    /label="Undo[^"]*" send="([^"]+)" anytime \/>/.exec(report)![1]!;
+  const named = (name: string): Script => ({ ...BETTER, lesson: () => skillLesson(name) });
+
+  it.each([true, false])("undo takes the lesson and the version back, mode on: %s", (mode) => {
     const before = stage.bytes();
     const chat = stage.session();
     const report = chat.evolve(TASK, BETTER);
-    const send = /label="Undo[^"]*" send="([^"]+)"/.exec(report)![1]!;
-    expect(chat.send(send)).toContain(" undo`");
-    expect(chat.run("undo")).toContain("back at version 4");
+    expect(chat.press(undoOf(report), { mode })).toContain("back at version 4");
     expect(stage.bytes()).toEqual(before);
+  });
+
+  it("undo works where the Agent never heard of the mode", () => {
+    const report = stage.session("s1").evolve(TASK, BETTER);
+    expect(stage.session("s2").press(undoOf(report))).toContain("back at version 4");
+    expect(stage.version()).toBe(4);
+  });
+
+  it("undo from an older report leaves the later version alone and says why", () => {
+    const [first, second] = ["first", "second"].map((name) =>
+      stage.session(name).evolve(`${TASK} Case ${name}.`, named(name)),
+    );
+    const before = stage.bytes();
+    const chat = stage.session("s3");
+    expect(chat.press(undoOf(first!))).toContain("moved on from version 5 to version 6");
+    expect(stage.bytes()).toEqual(before);
+    // One by one, the latest first, both can be taken back.
+    expect(chat.press(undoOf(second!))).toContain("back at version 5");
+    expect(chat.press(undoOf(first!))).toContain("back at version 4");
+  });
+
+  it("undo of an upgrade already taken back leaves the new version of that number alone", () => {
+    const chat = stage.session();
+    const first = chat.evolve(TASK, named("first"));
+    chat.press(undoOf(first));
+    chat.evolve(`${TASK} Again.`, named("second"));
+    expect(stage.version()).toBe(5);
+    const before = stage.bytes();
+    expect(chat.press(undoOf(first))).toContain("already taken back");
+    expect(stage.bytes()).toEqual(before);
+  });
+
+  it("undo that does not say which upgrade is meant changes nothing and asks", () => {
+    const chat = stage.session();
+    chat.evolve(TASK, BETTER);
+    expect(chat.press("Undo this upgrade")).toContain("Ask the user");
+    expect(stage.version()).toBe(5);
+  });
+
+  it("nothing is added to other messages while the mode is off", () => {
+    expect(stage.session().sendPlain("Undo this upgrade of my database, please")).toBe("");
   });
 
   it("undo leaves a Skill the user edited since, and says so", () => {
     const chat = stage.session();
-    chat.evolve(TASK, BETTER);
+    const report = chat.evolve(TASK, BETTER);
     stage.write("skills/refund-dates-1/SKILL.md", "my own text");
-    expect(chat.run("undo")).toContain("skills/refund-dates-1/SKILL.md");
+    expect(chat.press(undoOf(report))).toContain("skills/refund-dates-1/SKILL.md");
     expect(stage.read("skills/refund-dates-1/SKILL.md")).toBe("my own text");
     expect(stage.version()).toBe(4);
   });
@@ -736,7 +779,7 @@ describe("after an upgrade", () => {
   it("what the user says the standard missed becomes a rule of the next run on the same task", () => {
     const chat = stage.session();
     const report = chat.evolve(TASK, BETTER);
-    const send = /label="The standard[^"]*" send="([^"]+)"/.exec(report)![1]!;
+    const send = /label="Add to the standard" send="([^"]+)" \/>/.exec(report)![1]!;
     const context = chat.send(`${send}say when the money arrives`);
     expect(context).toContain('"mandatory": true');
     expect(context).toContain("the amount is right");
@@ -750,6 +793,6 @@ it("reports in Chinese to a Chinese request", () => {
   const chat = stage.session();
   const report = chat.evolve("顾客退三件商品，一共退多少钱？", BETTER);
   expect(report).toContain("智能体从版本 4 升级到版本 5");
-  const undo = /label="撤销[^"]*" send="([^"]+)"/.exec(report)![1]!;
-  expect(chat.send(undo)).toContain(" undo`");
+  const undo = /label="撤销这次升级" send="([^"]+)" anytime/.exec(report)![1]!;
+  expect(chat.press(undo)).toContain("back at version 4");
 });

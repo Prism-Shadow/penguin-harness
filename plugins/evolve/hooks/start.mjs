@@ -33,10 +33,10 @@ if (last?.status === "running") {
     `Only if the message is about the run: \`${command} status\` says where it is, \`${command} stop\` ends it when the user wants that.`,
     `If no subagent of the run is at work any more (after a restart, for example), run \`${command} next\` once you have answered.`,
   ]);
-} else if (undo) {
+} else if (undo !== undefined) {
+  // `undo.mjs` says how, with the mode on or off.
   answer([
-    "Self-Evolution Mode: the user wants the last accepted upgrade of this Agent taken back.",
-    `Run \`${command} undo\` and do what it prints. Do not change any file yourself.`,
+    "Self-Evolution Mode: this message is no task, so no run starts for it. Do only what the note about the upgrade says that comes with this message.",
   ]);
 } else {
   // "The standard missed: …" is the last task again, with the user's rule added to the standard.
