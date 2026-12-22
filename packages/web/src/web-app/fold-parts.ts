@@ -3,7 +3,7 @@
  * what only one of its states shows, and the title and the rule of the page's top row. The
  * stylesheet (window-chrome.css) says where each rests, open and folded; this is the way between.
  */
-import { run, type Edge, type Path } from "./fold-edge.js";
+import { run, type Edge, type Path } from "./fold-edge";
 
 /** The lengths the ways are made of, in px, from the card's own style. */
 interface Lengths {

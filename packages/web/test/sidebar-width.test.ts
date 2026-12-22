@@ -15,6 +15,7 @@
  *   has no edge to drag.
  * - Given the phone's sheet, the sidebar in it has no edge to drag.
  */
+import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
@@ -94,7 +95,11 @@ describe("the sidebar's width", () => {
     await load();
     await dragEdgeTo(360);
     await click(named(en.nav.collapseSidebar)[0]!);
-    expect(edges()).toEqual([]);
+    // The edge stays in the page, and the shell's stylesheet takes it away (jsdom reads none).
+    expect(document.querySelector<HTMLElement>(".ui-shell")!.dataset.sidebar).toBe("collapsed");
+    expect(readFileSync(new URL("../src/window-chrome.css", import.meta.url), "utf8")).toMatch(
+      /\.ui-shell\[data-sidebar="collapsed"\] \.pk-sidebar-resize-handle \{\s*display: none;/,
+    );
 
     await click(named(en.nav.expandSidebar)[0]!);
     expect(drawn()).toBe("360px");

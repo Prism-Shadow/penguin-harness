@@ -12,9 +12,9 @@
  */
 import { useLayoutEffect, useRef } from "react";
 import { useSidebar } from "@prismshadow/penguin-kit";
-import { carry, snapshot, type Carried, type Snapshot } from "./fold-carry.js";
-import { edgeNow, edgeOf, type Edge } from "./fold-edge.js";
-import { runParts } from "./fold-parts.js";
+import { carry, snapshot, type Carried, type Snapshot } from "./fold-carry";
+import { edgeNow, edgeOf, type Edge } from "./fold-edge";
+import { runParts } from "./fold-parts";
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -71,7 +71,7 @@ class Fold {
     // is read in between, once that frame is drawn; one that is moving is read where it has come to.
     this.frame = requestAnimationFrame(() => {
       this.frame = requestAnimationFrame(() => this.follow(turn));
-      if (this.carried === null)
+      if (this.carried === null && edge !== null)
         this.task = window.setTimeout(() => (this.before = snapshot(this.shell)));
     });
   }

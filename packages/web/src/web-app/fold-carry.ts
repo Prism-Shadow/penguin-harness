@@ -12,7 +12,7 @@
  * shrinks to the new one: a message box beside a dock, the cards of a row. What it holds is laid
  * out with it, so only small boxes do that, and none in a transcript.
  */
-import { run, type Edge, type Path } from "./fold-edge.js";
+import { run, type Edge, type Path } from "./fold-edge";
 
 /** Where a part stood: its box and, for a part that holds text, where the text begins. */
 interface Place {
