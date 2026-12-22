@@ -229,15 +229,16 @@ let reachChecked = false;
  * go on every element. Asking for a name nobody styles tells an answer from no answer.
  */
 function reachEveryElement(): void {
-  if (reachChecked || !("adoptedStyleSheets" in document)) return;
+  if (reachChecked || typeof document === "undefined") return;
+  if (!("adoptedStyleSheets" in document)) return;
   reachChecked = true;
   const wash = (name: string) =>
     getComputedStyle(document.body, `::highlight(${name})`).backgroundColor;
   if (wash(HIGHLIGHT_ALL) !== wash("penguin-find-unstyled")) return;
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(
-    `::highlight(${HIGHLIGHT_ALL}) { background-color: var(--ui-find-hit); color: inherit; }
-     ::highlight(${HIGHLIGHT_CURRENT}) { background-color: var(--ui-find-current); color: inherit; }`,
+    `::highlight(${HIGHLIGHT_ALL}) { background-color: var(--penguin-find-hit); color: inherit; }
+     ::highlight(${HIGHLIGHT_CURRENT}) { background-color: var(--penguin-find-current); color: inherit; }`,
   );
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 }
