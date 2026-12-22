@@ -178,16 +178,14 @@ test("an administrator activates the bundled Computer Use module from the market
     data: { name: "computer-use", action: "install" },
   });
   expect(await retry.json()).toMatchObject({ ok: false, message: "Computer Use is off." });
+  // The detail is the page's address: it is open again after the reload.
   await page.reload();
-  await expect(row.locator('[data-market-action="open"]')).toBeVisible();
   expect((await status())?.active).toBe(true);
-
-  await row.locator("[data-store-open]").click();
   await page
     .getByRole("button", { name: "Disable server module computer-use", exact: true })
     .click();
   await page
-    .getByRole("dialog", { name: "Disable the server module of computer-use", exact: true })
+    .getByRole("alertdialog", { name: "Disable the server module of computer-use", exact: true })
     .getByRole("button", { name: "Disable server module", exact: true })
     .click();
   await expect.poll(status).toBeUndefined();
