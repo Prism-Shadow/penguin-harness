@@ -55,8 +55,8 @@ describe("workbench theme", () => {
   it.each(THEME_IDS.flatMap((id) => THEME_MODES.map((mode) => [id, mode] as const)))(
     "keeps quiet text readable over a wallpaper: %s, %s",
     (id, mode) => {
-      const of = (name: string) =>
-        resolveThemeValue(name, mode, analyzePack(id), analyzePack(INITIAL_THEME_ID), null) ?? "";
+      const [pack, base] = [analyzePack(id), analyzePack(INITIAL_THEME_ID)];
+      const of = (name: string) => resolveThemeValue(name, mode, pack, base, null) ?? "";
       const { vars } = readAppTheme(appRoot([], "16px"), of, "", null, true);
       const canvas = parseColor(of("--ui-canvas"))!;
       // The picture shows through at a quarter in its lightest and darkest places.
