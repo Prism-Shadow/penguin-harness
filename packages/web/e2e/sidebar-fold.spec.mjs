@@ -504,6 +504,27 @@ for (const [name, platform] of [
   });
 }
 
+test("a full page has its title on the row, after the traffic lights", async ({ page }) => {
+  await provisionAndLogin(page.request, "fold_full", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/apps`);
+  await expect(page.locator(".shell-card")).toBeVisible();
+  // As a page's full screen opens it (lib/page-workspace.tsx).
+  await page.evaluate(() => {
+    const state = { nativeAppFullScreen: "app:system_agent/usage", returnTo: "/apps" };
+    history.pushState({ usr: state, key: "full", idx: history.state.idx + 1 }, "", "/usage");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(page.locator('.ui-shell[data-sidebar="none"]')).toBeVisible();
+  const row = page.locator('[data-pane="full"] [data-slot="page-bar-row"]');
+  const title = await row.getByRole("heading", { level: 1 }).boundingBox();
+  const [box, card] = [await row.boundingBox(), await page.locator(".shell-card").boundingBox()];
+  expect(title.x).toBeGreaterThan(68);
+  expect(title.x).toBeLessThan(100);
+  expect(Math.abs(title.y + title.height / 2 - box.y - box.height / 2)).toBeLessThan(1);
+  expect(box.x).toBeCloseTo(card.x, 0);
+});
+
 test("a notice stands under the row, and the page's title and actions stay on it", async ({
   page,
 }) => {

@@ -396,6 +396,12 @@
   .ui-shell[data-sidebar="collapsed"] :is([data-slot="page-bar-row"], [data-top-row]) {
     margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width-icon));
   }
+  /* A full page has no sidebar and no buttons on its row but the traffic lights. */
+  :root[data-window-platform="mac"]
+    .ui-shell[data-sidebar="none"]
+    :is([data-slot="page-bar-row"], [data-top-row]) {
+    padding-inline-start: calc(var(--shell-nav-start) - var(--card-gap));
+  }
   .ui-shell:not([data-sidebar="none"]) [data-top-row] > :first-child {
     margin-inline-start: calc(max(var(--fold-x), var(--shell-nav-end)) - var(--shell-bar-start));
   }
