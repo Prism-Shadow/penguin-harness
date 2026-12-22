@@ -214,9 +214,10 @@ test("Browse files on a Workspace group opens a draft on that folder, whose pane
   await page.getByPlaceholder(/输入消息/).waitFor();
 
   await page
-    .locator('div[class*="group/header"]')
+    .locator("[data-session-group-head]")
     .filter({ hasText: "alpha-proj" })
     .getByRole("button", { name: "工作区选项" })
+    .first()
     .click();
   await page.getByRole("menuitem", { name: "浏览文件" }).click();
   await expect(page).toHaveURL(/\/chat\/new/);
@@ -252,9 +253,10 @@ test("a workspace directory renders full HTML, keeps its source bounded and repo
   await page.goto(`${BASE}/chat/${session}`);
   await page.getByText("presentation-preview", { exact: true }).first().hover();
   await page
-    .locator('div[class*="group/header"]')
+    .locator("[data-session-group-head]")
     .filter({ hasText: "presentation-preview" })
     .getByRole("button", { name: "工作区选项" })
+    .first()
     .click();
   await page.getByRole("menuitem", { name: "浏览文件" }).click();
   await expect(page).toHaveURL(/\/chat\/new/);
