@@ -16,8 +16,9 @@
  * - Given a Project config that cannot be read, a create naming no mode is refused and leaves no
  *   Session, rather than starting one without the pin; the read of the pin alone failing is
  *   enough, since every other read of the file would refuse it too.
- * - Given a Trace this server has no Session for, the Session adopted from it takes the pin; an
- *   organization's takes `allow-all`; and one of a Project whose config cannot be read asks.
+ * - Given a Trace this server has no Session for, the Session adopted from it takes the pin; one of
+ *   a Project whose config cannot be read asks, and so does an organization's, until its runtime
+ *   gives it the organization's mode (organizations-routes.test.ts).
  *
  * One app for the file; every case works in a Project of its own.
  */
@@ -165,35 +166,41 @@ describe("a Project's pinned approval mode", () => {
     expect(await storedMode(MODEL)).toBe("always-ask");
   });
 
-  /** Leaves the Trace of a Session no server knows, and has the startup sweep adopt it. */
+  /** The head of the Trace of a Session no server knows. */
+  const head = (sessionId: string, source: SessionMetaPayload["source"]) =>
+    sessionMeta({
+      session_id: sessionId,
+      model_id: MODEL.modelId,
+      provider: MODEL.provider,
+      model_context_window: 1000,
+      system_prompt: "",
+      agent_state: "/a",
+      workspace: "/w",
+      source,
+    });
+  /** Leaves such a Trace on disk, and has the startup sweep adopt it. */
   const adopt = async (source: SessionMetaPayload["source"]) => {
     const sessionId = uniqueSessionId();
     await writeTraceFile(t.root, projectId, "default_agent", sessionId.slice(8, 18), sessionId, 1, [
-      sessionMeta({
-        session_id: sessionId,
-        model_id: MODEL.modelId,
-        provider: MODEL.provider,
-        model_context_window: 1000,
-        system_prompt: "",
-        agent_state: "/a",
-        workspace: "/w",
-        source,
-      }),
+      head(sessionId, source),
     ]);
     expect(await t.deps.sessionService.adoptUnmanagedTraceSessions()).toBe(1);
     return t.deps.sessionsRepo.findById(sessionId)?.approvalMode;
   };
 
-  it("reaches a Session adopted from its Trace, but not an organization's", async () => {
+  it("reaches a Session adopted from its Trace", async () => {
     expect(await adopt("user")).toBe("allow-all");
     await pin("read-only");
     expect(await adopt("user")).toBe("read-only");
-    expect(await adopt("company")).toBe("allow-all");
   });
 
-  it("is unknown to a Session adopted while the Project's config cannot be read, which asks", async () => {
+  it("is unknown while the Project's config cannot be read: the adopted Session asks", async () => {
     const file = path.join(t.root, "projects", projectId, ".project_config.toml");
     await fs.appendFile(file, "\n[default_chat\n");
     expect(await adopt("user")).toBe("always-ask");
+  });
+
+  it("is not an organization's: its adopted Session asks", async () => {
+    expect(await adopt("company")).toBe("always-ask");
   });
 });

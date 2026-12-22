@@ -1084,10 +1084,14 @@ export class SessionService {
       provider: facts.provider,
       modelId: facts.modelId,
       workspace: facts.workspace,
-      // An organization's keeps the mode its runtime would give it, and a subagent's has none of
-      // its own: it runs under its parent's (SessionRow.approvalMode).
+      // A subagent's has no mode of its own: it runs under its parent's (SessionRow.approvalMode).
+      // An organization's asks until its runtime names it as its own, and gives it its mode.
       approvalMode:
-        facts.source === "company" || facts.source === "subagent" ? "allow-all" : approvalMode,
+        facts.source === "subagent"
+          ? "allow-all"
+          : facts.source === "company"
+            ? "always-ask"
+            : approvalMode,
       title: null,
       // Adopted = a Trace this server never created, i.e. a legacy CLI-direct run: the
       // row keeps that provenance, and lists serve it like any other.
