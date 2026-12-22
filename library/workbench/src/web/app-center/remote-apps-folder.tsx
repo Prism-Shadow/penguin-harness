@@ -49,7 +49,7 @@ function MachineSection({
       aria-busy={machine.state === "loading" || undefined}
       data-machine={machine.machineId}
       data-state={machine.state}
-      className="flex flex-col gap-1"
+      className="flex flex-col gap-2"
     >
       <h3 className="flex min-w-0 items-center gap-1.5 px-4 text-xs font-medium text-muted-foreground">
         <ServerIcon aria-hidden className="size-3.5 shrink-0" />
@@ -59,7 +59,7 @@ function MachineSection({
         <p className="flex items-center gap-2 px-4 text-xs text-muted-foreground">
           {line}
           {machine.state === "failed" && (
-            <Button variant="link" size="sm" className="h-auto p-0" onClick={machine.retry}>
+            <Button variant="link" size="sm" className="h-auto min-h-0 p-0" onClick={machine.retry}>
               {S.common.retry}
             </Button>
           )}

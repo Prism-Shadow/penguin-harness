@@ -214,7 +214,7 @@ function TileMarks({ kind, running }: { kind: TileBadgeKind | null; running: boo
 export function TilePlaceholder() {
   return (
     <DestinationItem>
-      <DestinationCard render={<Skeleton className="pointer-events-none" />}>
+      <DestinationCard render={<Skeleton className="pointer-events-none rounded-3xl" />}>
         <DestinationCardTitle />
         <DestinationCardIcon className="h-[2.5rem]" />
       </DestinationCard>
@@ -340,11 +340,11 @@ export const folderTriggerId = (id: string) => `app-center-trigger-${id}`;
 export const folderPanelId = (id: string) => `app-center-folder-${id}`;
 
 /**
- * A folder's card and, open, its panel: a kit Popover on the side of the card with more room,
- * centred on it, since a panel opened below a first-row folder would land on the next section's
- * head. Where neither side has room for it, as on a phone, it lies over the card, whole. The panel
- * is as wide as its apps and at most as tall as the window: the folder's name stays, and its apps
- * scroll under it. Its corner runs round its cards' corner.
+ * A folder's card and, open, its panel: a kit Popover beside the card, on the side where the page
+ * has more room, centred on it, since a panel opened below a first-row folder would land on the next
+ * section's head. Where neither side has room for it, as on a phone, it lies over the card, whole.
+ * The panel is as wide as its apps and at most as tall as the window: the folder's name stays, and
+ * its apps scroll under it. Its corner runs round its cards' corner.
  */
 export function FolderCard({
   id,
@@ -378,9 +378,11 @@ export function FolderCard({
   const item = useRef<HTMLLIElement>(null);
   const [side, setSide] = useState<"left" | "right">("right");
   useLayoutEffect(() => {
-    if (!expanded || item.current === null) return;
+    // The page's own room, so the panel covers the sidebar beside it only where it must.
+    const page = item.current?.closest("[data-app-center-scroll]")?.getBoundingClientRect();
+    if (!expanded || item.current === null || page === undefined) return;
     const { left, right } = item.current.getBoundingClientRect();
-    setSide(left > window.innerWidth - right ? "left" : "right");
+    setSide(left - page.left > page.right - right ? "left" : "right");
   }, [expanded]);
   /** A press on another folder is switching to it: this one closes by the page, not by itself. */
   const switching = useRef(false);
