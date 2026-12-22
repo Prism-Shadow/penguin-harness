@@ -43,14 +43,25 @@ const PAGES = [
   "about",
 ];
 
-test.use({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+test.use({
+  viewport: { width: 1280, height: 800 },
+  contextOptions: { reducedMotion: "reduce" },
+});
 
 test.beforeEach(async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
 });
 
-/** Moves within the app, so a sweep is one page load: the router follows a popstate. */
+/** The title of the page on screen; one that is leaving is inert until it is gone. */
+const titleOf = (page) => page.locator("h1:not([inert] *)");
+
+/** What scrolls on the page on screen. */
+const frameOf = (page) =>
+  page.locator('[data-settings-page] [data-slot="page-frame"]:not([inert] *)');
+
+/** Moves within the app, so a sweep is one page load: the router, once mounted, follows a popstate. */
 async function go(page, path) {
+  await expect(titleOf(page)).toBeVisible();
   await page.evaluate((to) => {
     history.pushState(null, "", to);
     dispatchEvent(new PopStateEvent("popstate"));
@@ -65,13 +76,15 @@ for (const width of [320, 1280])
     await page.setViewportSize({ width, height: 720 });
     await page.goto(`${BASE}/settings/account`);
     const tops = new Map();
+    let last = "";
     for (const path of PAGES) {
       await go(page, `/settings/${path}`);
       await expect(page).toHaveURL(
         (url) => decodeURIComponent(url.pathname) === `/settings/${decodeURIComponent(path)}`,
       );
-      const title = page.locator("h1");
-      await expect(title).toHaveCount(1);
+      const title = titleOf(page);
+      if (path !== PAGES[0]) await expect(title).not.toHaveText(last);
+      last = await title.innerText();
       const icon = page.locator('[data-slot="settings-hero-media"] svg').first();
       await expect(icon).toBeVisible();
       const [t, i] = [await title.boundingBox(), await icon.boundingBox()];
@@ -92,8 +105,8 @@ for (const width of [320, 1280]) {
   test(`a long page's rows fade at its edges at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
     await page.goto(`${BASE}/settings/keyboard`);
-    const frame = page.locator('[data-settings-page] [data-slot="page-frame"]');
-    await expect(page.locator("h1")).toBeVisible();
+    const frame = frameOf(page);
+    await expect(titleOf(page)).toBeVisible();
     const fade = (side) =>
       frame.evaluate(
         (e, name) => Number.parseFloat(getComputedStyle(e).getPropertyValue(name)),
@@ -173,7 +186,7 @@ test("a storage cleanup is a page: linked to, left and come back to as it was", 
   await page.goto(`${BASE}/settings/conversations#storage`);
   const row = page.locator('[data-settings-anchor="all-chats"]');
   await row.scrollIntoViewIfNeeded();
-  const frame = page.locator('[data-settings-page] [data-slot="page-frame"]');
+  const frame = frameOf(page);
   const before = await frame.evaluate((e) => e.scrollTop);
   await row.click();
   await expect(page).toHaveURL(/\/settings\/conversations\/storage\/all-chats$/);
@@ -194,10 +207,10 @@ test("a storage cleanup is a page: linked to, left and come back to as it was", 
 test("Esc returns to where Settings was opened from, also after a reload", async ({ page }) => {
   await page.goto(`${BASE}/models`);
   await go(page, "/settings/general");
-  await expect(page.locator("h1")).toHaveText(/通用|General/);
+  await expect(titleOf(page)).toHaveText(/通用|General/);
   await page.reload();
-  await expect(page.locator("h1")).toHaveText(/通用|General/);
-  await page.locator("h1").click();
+  await expect(titleOf(page)).toHaveText(/通用|General/);
+  await titleOf(page).click();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/models$/);
 });
