@@ -146,9 +146,12 @@ export function WorkbenchAppPage() {
 
   return (
     // A window of its own (`isolate`): its layers order only among themselves, under the
-    // palette and every other overlay in the portal root. The theme's canvas shows through a
-    // page that paints no background of its own.
-    <div className="relative isolate flex h-full w-full flex-col bg-background pt-(--window-band-height,0px)">
+    // palette and every other overlay in the portal root. The theme's canvas, or the reader's
+    // wallpaper, shows through a page that paints no background of its own.
+    <div
+      data-wallpaper-surface="canvas"
+      className="relative isolate flex h-full w-full flex-col bg-background pt-(--window-band-height,0px)"
+    >
       {/* The page's heading is the workbench page's name; its own headings are inside the frame
           (p4-r1-a11y-015). */}
       {(tab?.title ?? workbench?.name) && (
