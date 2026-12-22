@@ -246,21 +246,28 @@ describe("session-title", () => {
     ).toBe("Build a landing page");
   });
 
-  it("sanitizeTitle: caps length without splitting a surrogate pair or ending on a space", () => {
-    expect(sanitizeTitle("x".repeat(50))).toHaveLength(30);
+  it("sanitizeTitle: caps width at 60 columns without splitting a surrogate pair or ending on a space", () => {
+    expect(sanitizeTitle("x".repeat(80))).toBe("x".repeat(60));
     // The emoji straddles the boundary: a plain slice would leave its high half alone, which
     // has no UTF-8 encoding — SQLite and the SSE frame both carry U+FFFD in its place.
-    const emoji = sanitizeTitle(`${"a".repeat(29)}🎉x`)!;
-    expect(emoji).toBe("a".repeat(29));
+    const emoji = sanitizeTitle(`${"a".repeat(59)}🎉x`)!;
+    expect(emoji).toBe("a".repeat(59));
     expect(emoji).not.toMatch(/[\uD800-\uDFFF]/);
-    // The 6-word rule routinely produces titles past the cap; the cut backs off the word it
-    // lands in, and never leaves the space in front of it behind.
+    // A title of the six words the Prompt asks for fits.
     expect(sanitizeTitle("Debugging the Telegram poller conflict")).toBe(
-      "Debugging the Telegram poller",
+      "Debugging the Telegram poller conflict",
     );
-    // CJK has no spaces and every character stands alone, so the cap is a plain character cut.
+    // Past the cap the cut backs off the word it lands in, and never leaves the space in front
+    // of it behind.
+    expect(sanitizeTitle("Debugging the Telegram poller conflict after the server restarts")).toBe(
+      "Debugging the Telegram poller conflict after the server",
+    );
+    // CJK has no spaces and every character stands alone, so the cap is a plain character cut; a
+    // character takes two columns, so thirty of them fit.
     const cjk = "帮我修复数据库连接超时的问题然后写一个测试用例覆盖它再检查一下配置文件";
     expect(sanitizeTitle(cjk)).toBe(cjk.slice(0, 30));
+    // Mixed text is counted character by character: 11 + 2 × 24 columns, and no room for one more.
+    expect(sanitizeTitle(`PostgreSQL ${cjk}`)).toBe(`PostgreSQL ${cjk.slice(0, 24)}`);
   });
 
   it("Session.generateTitle: sends via createBareLLM; returns null when no factory is provided", async () => {

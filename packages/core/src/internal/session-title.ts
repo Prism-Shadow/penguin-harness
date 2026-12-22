@@ -27,8 +27,8 @@ import type { LLMInterface } from "../interfaces/index.js";
 
 /** Cap on conversation text spliced into the title request (user/model each truncated separately, to control cost). */
 const EXCERPT_MAX_CHARS = 2000;
-/** Cap on title length (fallback truncation for when the model occasionally ignores the constraint, and the bound a host's own fallback title is cut to). */
-const TITLE_MAX_CHARS = 30;
+/** Cap on title width in columns, a CJK character or an emoji taking two (fallback truncation for when the model occasionally ignores the constraint, and the bound a host's own fallback title is cut to). */
+const TITLE_MAX_COLUMNS = 60;
 
 /**
  * Quoting, bracketing and markdown a model wraps a title in, stripped from the front of one —
@@ -163,21 +163,22 @@ export function sanitizeTitle(raw: string): string | null {
 }
 
 /**
- * Truncates a title to `TITLE_MAX_CHARS`, avoiding a mid-word cut: when the boundary splits an
+ * Truncates a title to `TITLE_MAX_COLUMNS`, avoiding a mid-word cut: when the boundary splits an
  * ASCII word the cut backs up to the last space instead. CJK text has no spaces and every
- * character stands alone, so a plain character cut is already a word cut there.
+ * character stands alone, so a plain character cut is already a word cut there. The bound is a
+ * width, not a count, so an English title and a Chinese one take the same room in the session list.
  *
  * A character outside the BMP (an emoji, a rare CJK ideograph) is two UTF-16 units, and a cut
  * between them leaves a lone surrogate, which has no UTF-8 encoding: SQLite stores U+FFFD in
- * its place and the SSE frame carries the same replacement. The boundary therefore steps back
- * one unit rather than splitting the pair.
+ * its place and the SSE frame carries the same replacement. The width is therefore counted by
+ * code point, and the cut falls between two of them.
  *
  * Both titles a Session can end up with are cut here — the model's own output, and the host's
  * fallback taken from the user's first line — so neither can be the one that gets it wrong.
  */
 export function truncateTitle(text: string): string {
-  if (text.length <= TITLE_MAX_CHARS) return text;
-  const end = splitsSurrogatePair(text, TITLE_MAX_CHARS) ? TITLE_MAX_CHARS - 1 : TITLE_MAX_CHARS;
+  const end = lengthWithin(text, TITLE_MAX_COLUMNS);
+  if (end === text.length) return text;
   const cut = text.slice(0, end);
   const wordChar = /[A-Za-z0-9'’_-]/;
   if (wordChar.test(text[end]!) && wordChar.test(cut[cut.length - 1]!)) {
@@ -187,11 +188,21 @@ export function truncateTitle(text: string): string {
   return cut.trimEnd();
 }
 
-/** True when index `i` falls between the high and low halves of one surrogate pair. */
-function splitsSurrogatePair(text: string, i: number): boolean {
-  const high = text.charCodeAt(i - 1);
-  const low = text.charCodeAt(i);
-  return high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff;
+/** How many UTF-16 units of `text`, in whole code points, fit in `columns`. */
+function lengthWithin(text: string, columns: number): number {
+  let end = 0;
+  let width = 0;
+  for (const char of text) {
+    width += isWide(char.codePointAt(0)!) ? 2 : 1;
+    if (width > columns) return end;
+    end += char.length;
+  }
+  return end;
+}
+
+/** Whether a code point takes two columns: Hangul jamo, and from the CJK radicals on, emoji included. */
+function isWide(code: number): boolean {
+  return (code >= 0x1100 && code <= 0x115f) || code >= 0x2e80;
 }
 
 /**
