@@ -164,7 +164,7 @@ describe("a fatal error's line", () => {
     expect(
       inLang("en", () => llmErrorNotice(fatal({ errorCode: undefined, errorMessage: "boom" }))),
     ).toMatchObject({
-      text: "[Failed]: The request failed without a reason. You can retry. The full record is in Details.",
+      text: "[Failed]: The request failed. You can retry. The full record is in Details.",
     });
   });
 });
