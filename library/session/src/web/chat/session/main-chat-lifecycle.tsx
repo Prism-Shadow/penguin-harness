@@ -7,6 +7,7 @@ import {
   latestConversation,
   machineForSession,
   noteSessionSeen,
+  scopeKey,
   scoped,
   toastApiError,
   usePageWorkspace,
@@ -47,6 +48,7 @@ import { advancePanelTaskScope, createPanelTaskScope } from "../panel-task-scope
 import { type AgentConfigRefresher, createAgentConfigRefresher } from "../agent-config-refresh";
 import { exitedProcessIds, reportableProcessFailure } from "../process-list";
 import { PROCESS_POLL_MS, STAT_PATHS_PER_REQUEST } from "./main-chat-helpers";
+import { lastAgentSettings, lastModels } from "./last-read";
 import type { useMainChatTranscript } from "./main-chat-transcript";
 
 /** Exact consecutive main ChatPage statements 76..128; called once, in original order. */
@@ -228,10 +230,17 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // level until touched, see turnThinkingLevel). The configured compaction threshold is the
   // basis the composer's context ring fills against, and the number its small-window notice is
   // judged against. A failed fetch leaves both unset (the picker shows an em dash until picked;
-  // the ring falls back to the model window and the notice stays down).
-  const [agentThinkingLevel, setAgentThinkingLevel] = useState("");
-  const [compactionLimit, setCompactionLimit] = useState<number | undefined>(undefined);
-  // Cleared on an Agent switch only. A plain refresh must not blank values that are about to
+  // the ring falls back to the model window and the notice stays down). Until the read answers,
+  // both stand as the last page read them for this Agent (last-read.ts).
+  const userId = user?.userId;
+  const settingsScope = scopeKey(projectId, selectedAgentId);
+  const [agentThinkingLevel, setAgentThinkingLevel] = useState(
+    () => lastAgentSettings.get(userId, settingsScope)?.thinkingLevel ?? "",
+  );
+  const [compactionLimit, setCompactionLimit] = useState(
+    () => lastAgentSettings.get(userId, settingsScope)?.compactionLimit,
+  );
+  // Exchanged on an Agent switch only. A plain refresh must not blank values that are about to
   // come back unchanged: doing that inside the fetch effect would flash the thinking picker's
   // em dash and drop the ring to the window basis on every refetch.
   const prevAgentConfigKeyRef = useRef(`${projectId ?? ""}\0${selectedAgentId ?? ""}`);
@@ -239,9 +248,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     const key = `${projectId ?? ""}\0${selectedAgentId ?? ""}`;
     if (prevAgentConfigKeyRef.current === key) return;
     prevAgentConfigKeyRef.current = key;
-    setAgentThinkingLevel("");
-    setCompactionLimit(undefined);
-  }, [projectId, selectedAgentId]);
+    const last = lastAgentSettings.get(userId, settingsScope);
+    setAgentThinkingLevel(last?.thinkingLevel ?? "");
+    setCompactionLimit(last?.compactionLimit);
+  }, [projectId, selectedAgentId, userId, settingsScope]);
   // Re-read on focus as well as on an Agent switch: the threshold is edited on another page, so
   // the value this composer holds can go stale under it. Routing to the settings page and back
   // remounts this page and refetches anyway; the focus listener covers the other tab editing the
@@ -254,8 +264,13 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     const refresher = createAgentConfigRefresher(
       () => api.getAgentConfig(projectId, selectedAgentId, null),
       (res) => {
-        setAgentThinkingLevel(res.config.model?.thinkingLevel ?? "");
-        setCompactionLimit(configuredCompactionLimit(res.config.compaction?.maxContextLength));
+        const read = {
+          thinkingLevel: res.config.model?.thinkingLevel ?? "",
+          compactionLimit: configuredCompactionLimit(res.config.compaction?.maxContextLength),
+        };
+        if (settingsScope !== null) lastAgentSettings.set(userId, settingsScope, read);
+        setAgentThinkingLevel(read.thinkingLevel);
+        setCompactionLimit(read.compactionLimit);
       },
     );
     agentConfigRefresher.current = refresher;
@@ -267,7 +282,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       refresher.dispose();
       if (agentConfigRefresher.current === refresher) agentConfigRefresher.current = null;
     };
-  }, [projectId, selectedAgentId]);
+  }, [projectId, selectedAgentId, userId, settingsScope]);
   /**
    * Commits the threshold the context panel's cutter proposed, then re-reads the Agent config
    * this page holds so the ring, the cutter and the small-window notice all move together.
@@ -829,6 +844,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       try {
         const res = await api.getModels(projectId, null);
         if (cancelled) return;
+        lastModels.set(userId, projectId, res);
         setModels(scoped(projectId, res));
         const { prefs } = await api.getPrefs();
         if (cancelled || prefs.credentialGuideSeen) return;
@@ -845,7 +861,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, userId]);
 
   // Project new-chat defaults saved in this tab (project-settings dialog) with a CHANGED
   // default model: refetch the model config so the "project default" marker and a later
@@ -860,11 +876,14 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     const onEvent = (e: Event) => {
       const detail = chatDefaultsChangedDetail(e, projectId);
       if (!detail || detail.defaultModel === undefined) return;
+      lastModels.forget(userId, projectId);
       setModels(null);
       api
         .getModels(projectId, null)
         .then((res) => {
-          if (!cancelled) setModels(scoped(projectId, res));
+          if (cancelled) return;
+          lastModels.set(userId, projectId, res);
+          setModels(scoped(projectId, res));
         })
         .catch(() => undefined);
     };
@@ -873,7 +892,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       cancelled = true;
       window.removeEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
     };
-  }, [projectId]);
+  }, [projectId, userId]);
 
   const pageWorkspace = usePageWorkspace();
   const uiScopeKey = pageWorkspace ? `${pageWorkspace.accountScope}:${pageWorkspace.scope}` : null;

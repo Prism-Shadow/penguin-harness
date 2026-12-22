@@ -63,6 +63,14 @@ export function usePresence(
   const exit = useRef(0);
   const running = useRef<Animation[]>([]);
   if (open && !mounted) setMounted(true);
+  // A page kept alive off screen runs its layout effects again when it is shown: that is its first
+  // frame, and what it shows stands there without an entrance, like on the first render.
+  useLayoutEffect(
+    () => () => {
+      first.current = true;
+    },
+    [],
+  );
   useLayoutEffect(() => {
     const isFirst = first.current;
     first.current = false;
@@ -86,6 +94,10 @@ export function usePresence(
       return;
     }
     if (!mounted) return;
+    if (isFirst) {
+      setMounted(false);
+      return;
+    }
     const anims = [fade(el, false), height ? resize(el, false) : undefined].filter(
       (a): a is Animation => a !== undefined,
     );
@@ -152,8 +164,20 @@ export function Presence({
  */
 export function useSwapFade(ref: RefObject<HTMLElement | null>, key: unknown): void {
   const lastKey = useRef(key);
+  const shown = useRef(false);
+  useLayoutEffect(
+    () => () => {
+      shown.current = false;
+    },
+    [],
+  );
   useLayoutEffect(() => {
     const el = ref.current;
+    if (!shown.current) {
+      shown.current = true;
+      lastKey.current = key;
+      return;
+    }
     if (Object.is(lastKey.current, key)) return;
     lastKey.current = key;
     if (!el || typeof el.animate !== "function") return;

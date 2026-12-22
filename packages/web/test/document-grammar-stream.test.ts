@@ -624,7 +624,12 @@ describe("ReplyMarkdown reveals only what arrives live", () => {
         React.createElement(
           SessionUiStateProvider,
           { scopeKey: "reveal-test", sessionId: "s1" } as never,
-          React.createElement(ReplyMarkdown, { key, text: "Arriving", streaming: true, persistKey }),
+          React.createElement(ReplyMarkdown, {
+            key,
+            text: "Arriving",
+            streaming: true,
+            persistKey,
+          }),
         ),
       );
     const revealed = () =>

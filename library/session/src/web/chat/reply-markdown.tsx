@@ -61,7 +61,9 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
     () => readRowDisclosure(uiCtx, persistKey) ?? false,
   );
   const revealAttr =
-    arriving && !(blockRevealed && reveal !== "fade" && reveal !== "typewriter") ? reveal : undefined;
+    arriving && !(blockRevealed && reveal !== "fade" && reveal !== "typewriter")
+      ? reveal
+      : undefined;
   // Pin newly added or changed `[data-arrive]` elements via `MutationObserver` before paint,
   // setting exact `animation.startTime = at` without scanning untouched elements each frame.
   // Also re-runs synchronously before paint on `<Activity mode="hidden" -> "visible">` reveal
