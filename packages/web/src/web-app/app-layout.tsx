@@ -315,7 +315,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // The other way about, a conversation never takes the column from under the pointer that chose
   // it: one with a dock that needs the room comes with it kept back (`keepDockBack`). The first
   // one after loading comes as it was left, since no column was on screen yet.
-  const wouldFold = useRef(() => false);
+  const wouldFold = useRef<() => boolean>(() => false);
   wouldFold.current = () => !shownCollapsed && dockCrowdsChat(sidebarWidth.width);
   useEffect(() => dock.keepDockBack(() => wouldFold.current()), []);
   // The reader's fold control acts on what they see: from a stepped rail it unfolds (and keeps
