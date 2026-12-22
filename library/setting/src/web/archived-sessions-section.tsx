@@ -198,8 +198,8 @@ export function ArchivedSessionsSection() {
     <section className="flex h-full min-h-0 flex-col gap-4">
       <div className="flex shrink-0 flex-col gap-3">
         {/* One toolbar size. The search takes the room the filters leave; when the row is too
-            narrow for all three, the two filters move to the next line together; on a phone each
-            takes a line of its own once their choices do not fit side by side. */}
+            narrow for all three, the two filters move to the next line together, and each takes a
+            line of its own once they do not fit side by side. */}
         <div className="flex flex-wrap items-center gap-2">
           <SearchInput
             size="sm"
@@ -210,7 +210,7 @@ export function ArchivedSessionsSection() {
             autoFocus={autoFocus}
             className="min-w-0 flex-[4_1_13rem]"
           />
-          <div className="flex min-w-0 flex-[1_0_calc(var(--spacing)*78)] items-center gap-2 max-sm:flex-[1_1_100%] max-sm:flex-wrap">
+          <div className="flex min-w-0 flex-[1_0_min(100%,calc(var(--spacing)*78))] flex-wrap items-center gap-2 max-sm:flex-[1_1_100%]">
             {/* ALL stands for "every source" / "every Project" inside the pickers; the filters hold null. */}
             <ChoiceSelect<typeof ALL | Source>
               aria-label={S.archivedSessions.sourceFilter}
