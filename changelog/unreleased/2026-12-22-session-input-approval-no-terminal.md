@@ -10,6 +10,6 @@ Without a terminal, `penguin session input -m` could wait for ever at a call tha
 
 ## Details
 
-- A run the message started is stopped on the server. The error names `penguin run --session <id> --approve <mode>` for scripts that set the mode or answer through a pipe.
+- A run the message started is stopped on the server. The error names `penguin run --session <id> --approve <mode>` for scripts that set the mode or answer through a pipe, and says that the Session then keeps that mode. `penguin run --session` without `--approve` gives the same advice.
 - A run the message only steered goes on, and the call stays undecided for whoever follows the Session. Before, the command answered for them.
 - Under `--json` the object has an `error` with the code `approval_no_terminal`, and the status is `aborted` or `running`.

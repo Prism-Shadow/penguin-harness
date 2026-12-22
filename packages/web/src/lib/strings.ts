@@ -2172,6 +2172,7 @@ export const zh = {
     close: "关闭",
     create: "创建",
     delete: "删除",
+    undo: "撤销",
     edit: "编辑",
     settings: "设置",
     confirm: "确认",
@@ -5940,7 +5941,10 @@ export const zh = {
     contextThresholdField: "压缩阈值（Token）",
     contextThresholdInvalid: "请输入大于 0 的整数，例如 120000。",
     contextThresholdCapped: (n: string): string => `超出模型窗口，实际生效的阈值是 ${n}`,
-    contextThresholdSaved: (n: string): string => `压缩阈值已改为 ${n}，立即生效`,
+    /** Toast after a change of the threshold, with Undo (`common.undo`) beside it. */
+    contextThresholdChanged: (from: string, to: string): string =>
+      `已将这个 Agent 的压缩阈值从 ${from} 改为 ${to}，对它的所有对话生效。`,
+    contextThresholdRestored: (n: string): string => `已将这个 Agent 的压缩阈值恢复为 ${n}。`,
     /** Composer notice: the model's window is below the compaction threshold the user set (`set`); `startsAt` is the size in force. */
     contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
       `对话变长时，压缩会精简较早的消息。你为该 Agent 设置在 ${set} Token 时开始压缩，但当前模型最多容纳 ${window}，因此会在 ${startsAt} 时开始。`,
@@ -7938,6 +7942,8 @@ export const zh = {
      * An answer that is not the server's: no JSON came back. Something between the page and the
      * server answered in its place, and the generic failure would blame the server.
      */
+    projectConfigUnreadable: (file: string, line: string) =>
+      `这个 Project 的配置文件第 ${line} 行有语法错误，读不出来：${file}。改好后请重试。`,
     notTheServer: {
       /** A web page came back: a dev server or reverse proxy in front did not forward the request. */
       page: (status: number) =>
@@ -8074,6 +8080,8 @@ export const zh = {
       wechat_send_failed: "微信消息发送失败。",
       wechat_needs_recent_message:
         "微信暂时不接受机器人发消息：先在微信里给机器人发一条消息，再发送测试消息。",
+      approval_follows_parent:
+        "子 Agent 的会话不能比派生它的会话更宽松：请在派生它的会话里修改审批模式。",
       another_channel_enabled: "该会话已启用另一渠道的连接：先停用它，再启用当前渠道。",
       // Deliberately names nothing about the other conversation: it may live in a Project
       // this user cannot see, and the remedy does not depend on knowing which one it is.
