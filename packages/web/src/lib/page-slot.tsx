@@ -163,7 +163,7 @@ export function PageSlot({
     : {};
   // A page leaves under the one arriving (the page area is its own stacking context). A docked app
   // leaves in front, in its own box: the conversation behind it may be staying.
-  if (!shown && !box) style.zIndex = -1;
+  if (!shown && !box) style.zIndex = layer("behind");
   if (veiled) style.opacity = 0;
   const activate = () => {
     if (page && shown && !focused) workspace.focus(page);
