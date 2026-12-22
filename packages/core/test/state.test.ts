@@ -2111,6 +2111,26 @@ describe("default_chat (new-chat defaults block)", () => {
   });
 
   it.each([
+    [
+      "a mode there is not",
+      '[default_chat]\napproval_mode = "always_ask"\n',
+      'approval_mode = "always_ask" is none of allow-all, deny-all, read-only, always-ask; always-ask is used instead.',
+    ],
+    [
+      "a mode in the wrong place",
+      'default_chat = "always-ask"\n',
+      'default_chat = "always-ask" is not a [default_chat] table, so nothing is read from it; always-ask is used until approval_mode is set in one.',
+    ],
+  ])("the log says what is wrong and what is used instead: %s", async (_what, text, line) => {
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, text, "utf8");
+    await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    expect(said.mock.calls).toEqual([[`[project-config] ${file}: ${line}`]]);
+  });
+
+  it.each([
     ["empty", 'approval_mode = ""'],
     ["in capitals", 'approval_mode = "Always-Ask"'],
     ["a boolean", "approval_mode = true"],

@@ -663,12 +663,15 @@ export function readChatApprovalMode(block: unknown): {
   return { mode: "always-ask", unread: settingAsWritten("approval_mode", value) };
 }
 
-/** Says in the log that a Project's approval mode could not be read, and what stands in for it. */
-export function reportUnreadApprovalMode(file: string, unread: string | undefined): void {
+/** Says in the log that a Project's `[default_chat]` holds no approval mode anyone can read, and what stands in for it. */
+export function reportUnreadApprovalMode(file: string, block: unknown): void {
+  const { unread } = readChatApprovalMode(block);
   if (unread === undefined) return;
   reportUnreadSetting(
     file,
-    `${unread} names no approval mode (${CHAT_APPROVAL_MODES.join(", ")}); it counts as always-ask.`,
+    isTable(block)
+      ? `${unread} is none of ${CHAT_APPROVAL_MODES.join(", ")}; always-ask is used instead.`
+      : `${unread} is not a [default_chat] table, so nothing is read from it; always-ask is used until approval_mode is set in one.`,
   );
 }
 
@@ -686,7 +689,7 @@ function parseDefaultChat(file: string, value: unknown): ProjectChatDefaults | u
   if (typeof t.agent_id === "string" && t.agent_id !== "") out.agent_id = t.agent_id;
   if (typeof t.workspace === "string" && t.workspace !== "") out.workspace = t.workspace;
   const approval = readChatApprovalMode(value);
-  reportUnreadApprovalMode(file, approval.unread);
+  reportUnreadApprovalMode(file, value);
   if (approval.mode !== undefined) out.approval_mode = approval.mode;
   if (
     typeof t.thinking_level === "string" &&

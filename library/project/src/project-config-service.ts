@@ -1370,7 +1370,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     const agentId = optStr(t.agent_id);
     const workspace = optStr(t.workspace);
     const approval = readChatApprovalMode(raw.default_chat);
-    reportUnreadApprovalMode(this.filePath(projectId), approval.unread);
+    reportUnreadApprovalMode(this.filePath(projectId), raw.default_chat);
     const thinking = optStr(t.thinking_level);
     return {
       ...(agentId !== undefined ? { agentId } : {}),
