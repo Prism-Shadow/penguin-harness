@@ -1,0 +1,9 @@
+# Drag the sidebar wider to read long conversation titles
+
+- **Date:** 2026-12-22
+- **Type:** fix
+- **Scope:** `ui`, `web`
+
+[中文版](2026-12-22-sidebar-width.zh.md)
+
+The sidebar now uses the space available beside the main page. You can drag its edge or use the arrow keys to widen it past the previous limit. Shrinking the window temporarily narrows the sidebar without changing your saved width.

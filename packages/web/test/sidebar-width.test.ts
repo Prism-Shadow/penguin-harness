@@ -6,7 +6,7 @@
  * real layout on the fake server, without a desktop bridge. jsdom lays nothing out, so the
  * column starts at the window's left edge and the pointer's x is the width a drag asks for.
  *
- * - Given the sidebar's edge dragged, the width is kept, and a reload opens the sidebar at it.
+ * - Given the sidebar dragged past half the window, a reload opens the sidebar at that width.
  * - Given a double click on the edge, the kept width is dropped, and a reload opens the sidebar
  *   at the theme's own width.
  * - Given a kept width that does not read as a width, the sidebar opens at the theme's width.
@@ -14,7 +14,7 @@
  *   has no edge to drag.
  * - Given the phone's drawer, the sidebar in it has no edge to drag.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { SIDEBAR_WIDTH_KEY } from "../src/lib/sidebar-width";
@@ -56,15 +56,16 @@ afterEach(async () => {
 });
 
 describe("the sidebar's width", () => {
-  it("is kept once dragged, and a reload opens the sidebar at it", async () => {
+  it("keeps a sidebar wider than half the window across reloads", async () => {
+    vi.stubGlobal("innerWidth", 1024);
     await load();
     expect(drawn()).toBe("theme");
-    await dragEdgeTo(340);
-    expect(drawn()).toBe("340px");
+    await dragEdgeTo(528);
+    expect(drawn()).toBe("528px");
 
     await load();
-    expect(drawn()).toBe("340px");
-    expect(edges()[0]!.getAttribute("aria-valuenow")).toBe("340");
+    expect(drawn()).toBe("528px");
+    expect(edges()[0]!.getAttribute("aria-valuenow")).toBe("528");
   });
 
   it("goes back to the theme's on a double click, and stays there after a reload", async () => {
