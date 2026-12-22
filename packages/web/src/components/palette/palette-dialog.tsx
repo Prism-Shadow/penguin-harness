@@ -991,8 +991,13 @@ function PaletteTabs({ tabs, wide }: { tabs: readonly PaletteTab[]; wide: boolea
     const { offsetLeft: start, offsetWidth: width } = pressed;
     const least = start + width + beside - box.clientWidth;
     const most = start - beside;
-    if (box.scrollLeft < least || box.scrollLeft > most)
-      box.scrollTo({ left: Math.min(most, Math.max(least, box.scrollLeft)), behavior: "smooth" });
+    if (box.scrollLeft < least || box.scrollLeft > most) {
+      const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      box.scrollTo({
+        left: Math.min(most, Math.max(least, box.scrollLeft)),
+        behavior: still ? "auto" : "smooth",
+      });
+    }
   }, [tab, strip, wide]);
   return (
     <div data-palette-foot="" className={FOOT_BOX}>
