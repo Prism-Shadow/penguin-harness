@@ -21,6 +21,7 @@
  * - After the language is changed the language select has focus again, though the app is redrawn.
  * - After Escape closes the dialog that adds a user, the button that opened it has focus again.
  * - Each option on Plugin sources has a drawing of its own.
+ * - Where the plugins' settings cannot be read, the page says why and asks again on request.
  * - On the Agent sandbox page the sandbox's switch saves alone; a backend's line opens its page.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -184,6 +185,8 @@ function server(
     holdLibrary?: boolean;
     requests?: PluginModuleRequestsResponse;
     entries?: PluginConfigEntry[];
+    /** The plugins' settings cannot be read, for as long as `now` holds. */
+    unread?: { now: boolean };
   } = {},
 ) {
   let releaseLibrary: () => void = () => {};
@@ -213,6 +216,7 @@ function server(
       return json(opts.requests);
     }
     if (request.path === "/api/admin/plugin-config") {
+      if (opts.unread?.now === true) return apiError(500, "internal");
       return me.user.isAdmin
         ? json({ plugins: opts.entries ?? ENTRIES })
         : apiError(403, "forbidden");
@@ -384,6 +388,26 @@ describe("Settings as a route", () => {
     await open(settingsRequestPath(key));
     expect(here()).toBe(path);
   });
+
+  it.each([
+    ["Agent sandbox", "/settings/sandbox", () => document.querySelector('[role="switch"]')],
+    ["Plugins", "/settings/plugins", () => document.querySelector(`a[href$="${HELPER}"]`)],
+  ])(
+    "says on %s that the plugins' settings could not be read, and asks again",
+    async (_, path, content) => {
+      const unread = { now: true };
+      server(ADMIN_ME, { unread });
+      await open(path);
+      await waitFor(() => hasButton(en.common.retry));
+      const reason = en.plugins.machineUnreadable(en.plugins.thisServer, "");
+      expect(document.body.textContent).toContain(reason);
+      expect(content()).toBeNull();
+      unread.now = false;
+      await click(button(en.common.retry));
+      await waitFor(() => content() !== null);
+      expect(document.body.textContent).not.toContain(reason);
+    },
+  );
 
   it("saves the sandbox's switch alone, and opens a backend's page from its line", async () => {
     const { fetch } = server(ADMIN_ME);

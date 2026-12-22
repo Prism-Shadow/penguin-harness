@@ -3,6 +3,7 @@
  * library (any signed-in viewer: the pages' names and icons) and, for an admin, this server's
  * plugin settings (which plugin declares which group). Both are this server's own answers, read
  * side by side; a read that fails counts as empty, so a page still opens from what did answer.
+ * Why the settings could not be read is said beside them (`failed`), with a way to ask again.
  * Null until both have answered — the rail draws its plugin group only then, so a page's name
  * never changes under the reader.
  *
@@ -11,7 +12,7 @@
  * has gets its page then. A machine never holds back this server's pages; one that fails or does
  * not answer adds nothing, and one that leaves the Project takes its pages with it.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PluginConfigEntry, PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
 
@@ -20,6 +21,10 @@ export interface PluginPagesIndex {
   entries: PluginConfigEntry[];
   /** The machines that have answered, in the Project's order, each with its settings groups. */
   machines: Array<{ machine: string; entries: PluginConfigEntry[] }>;
+  /** Why this server's plugin settings could not be read, in words. */
+  failed?: string;
+  /** Asks this server again. */
+  retry: () => void;
 }
 
 const NO_MACHINES: readonly string[] = [];
@@ -29,7 +34,9 @@ export function usePluginPagesIndex(
   isAdmin: boolean,
   machineIds: readonly string[] = NO_MACHINES,
 ): PluginPagesIndex | null {
-  const [local, setLocal] = useState<Omit<PluginPagesIndex, "machines"> | null>(null);
+  const [local, setLocal] = useState<Omit<PluginPagesIndex, "machines" | "retry"> | null>(null);
+  const [asked, setAsked] = useState(0);
+  const retry = useCallback(() => setAsked((n) => n + 1), []);
   const [answers, setAnswers] = useState<ReadonlyMap<string, PluginConfigEntry[]>>(new Map());
   const localSnapRef = useRef<{ isAdmin: boolean; sig: string } | null>(null);
   useEffect(() => {
@@ -46,21 +53,21 @@ export function usePluginPagesIndex(
     );
     const entries = isAdmin
       ? api.adminGetPluginConfig(null).then(
-          (r) => r.plugins,
-          () => [],
+          (r) => ({ entries: r.plugins }),
+          (e: unknown) => ({ entries: [], failed: api.apiErrorText(e) }),
         )
-      : Promise.resolve([]);
-    void Promise.all([library, entries]).then(([lib, ents]) => {
+      : Promise.resolve({ entries: [] });
+    void Promise.all([library, entries]).then(([lib, read]) => {
       if (cancelled) return;
-      const sig = JSON.stringify([lib, ents]);
+      const sig = JSON.stringify([lib, read]);
       if (localSnapRef.current?.isAdmin === isAdmin && localSnapRef.current.sig === sig) return;
       localSnapRef.current = { isAdmin, sig };
-      setLocal({ library: lib, entries: ents });
+      setLocal({ library: lib, ...read });
     });
     return () => {
       cancelled = true;
     };
-  }, [open, isAdmin]);
+  }, [open, isAdmin, asked]);
 
   // A new array with the same machines is the same question.
   const machinesKey = machineIds.join("\0");
@@ -91,6 +98,6 @@ export function usePluginPagesIndex(
       const entries = answers.get(machine);
       return entries === undefined ? [] : [{ machine, entries }];
     });
-    return { ...local, machines };
-  }, [local, machinesKey, answers]);
+    return { ...local, machines, retry };
+  }, [local, machinesKey, answers, retry]);
 }

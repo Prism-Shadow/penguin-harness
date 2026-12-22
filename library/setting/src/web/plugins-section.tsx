@@ -61,7 +61,9 @@ import { withLiveParts } from "./plugin-config-live";
 import { SandboxBackendPrompt } from "./sandbox-backend-prompt";
 import {
   Alert,
+  AlertAction,
   AlertDescription,
+  Button,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -135,6 +137,30 @@ export function ConfigMachinePicker({
 const NO_MACHINES: readonly string[] = [];
 const NO_LABELS: ReadonlyMap<string, string> = new Map();
 
+/** Where plugin settings would stand: why they could not be read, and a way to ask again. */
+export function SettingsUnread({
+  name,
+  reason,
+  onRetry,
+}: {
+  /** The machine asked. */
+  name: string;
+  reason: string;
+  onRetry: () => void;
+}) {
+  return (
+    <Alert variant="warning">
+      <TriangleAlertIcon />
+      <AlertDescription>{S.plugins.machineUnreadable(name, reason)}</AlertDescription>
+      <AlertAction>
+        <Button size="sm" variant="outline" onClick={onRetry}>
+          {S.common.retry}
+        </Button>
+      </AlertAction>
+    </Alert>
+  );
+}
+
 export function PluginsSection({
   focus,
   plugin,
@@ -142,6 +168,7 @@ export function PluginsSection({
   host = "sources",
   onOpenSources,
   onCloseDialog,
+  onRetry,
 }: {
   focus?: string;
   /** On a plugin's page: its package — only its settings groups. */
@@ -154,6 +181,8 @@ export function PluginsSection({
   onOpenSources?: (targetMachine: string | null) => boolean | void | Promise<boolean | void>;
   /** Guarded close of the parent Settings dialog; returns false if cancelled by unsaved-changes guard. */
   onCloseDialog?: () => boolean | void | Promise<boolean | void>;
+  /** The settings that could not be read are asked for again: what the page read beside them too. */
+  onRetry?: () => void;
 } = {}) {
   const page: GroupPage =
     plugin !== undefined
@@ -192,6 +221,7 @@ export function PluginsSection({
   }, [initialMachine]);
   /** Why the picked machine's settings could not be read, when they could not. */
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [asked, setAsked] = useState(0);
   const nameOf = (id: string) => machineLabels.get(id) ?? id;
   const projectCtx = useProjectIfAny();
   const projectId = projectCtx?.currentProject?.projectId ?? null;
@@ -240,12 +270,9 @@ export function PluginsSection({
       },
       (e: unknown) => {
         if (cancelled) return;
-        if (machine === null) {
-          toastApiError(e);
-          return;
-        }
         // A machine that cannot answer — no connection, or a build without these routes —
-        // shows an empty page with the reason, not this server's settings under its name.
+        // shows an empty page with the reason, not this server's settings under its name; this
+        // server too, so what is missing is said for as long as it is missing.
         adopt([]);
         setLoadError(apiErrorText(e));
       },
@@ -253,7 +280,7 @@ export function PluginsSection({
     return () => {
       cancelled = true;
     };
-  }, [machine]);
+  }, [machine, asked]);
 
   /**
    * While any group reports work in progress (an install it started), its notices and actions
@@ -466,13 +493,15 @@ export function PluginsSection({
       {(picker !== null || loadError !== null || cards.length > 0 || sourcesPage) && (
         <div className={partClass}>
           {picker}
-          {machine !== null && loadError !== null && (
-            <Alert variant="warning">
-              <TriangleAlertIcon />
-              <AlertDescription>
-                {S.plugins.machineUnreadable(nameOf(machine), loadError)}
-              </AlertDescription>
-            </Alert>
+          {loadError !== null && (
+            <SettingsUnread
+              name={machine === null ? S.plugins.thisServer : nameOf(machine)}
+              reason={loadError}
+              onRetry={() => {
+                setAsked((n) => n + 1);
+                onRetry?.();
+              }}
+            />
           )}
           <FocusCard focus={focus} ready={entries.length > 0} />
           {plugin !== undefined &&
