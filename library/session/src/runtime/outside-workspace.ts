@@ -9,7 +9,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { pathArguments, readToolRequest } from "@prismshadow/penguin-core/interfaces";
+import { isFetchedUrl, pathArguments, readToolRequest } from "@prismshadow/penguin-core/interfaces";
 import type { OutsidePath } from "@prismshadow/penguin-core/interfaces";
 
 /** Links followed before a chain is taken for a loop. */
@@ -42,8 +42,8 @@ export function outsideWorkspace(tool: string, argsJson: string, workspace: stri
   if (named.length === 0) return [];
   const root = landsAt(path.resolve(workspace));
   return readToolRequest(tool, argsJson).fields.flatMap(({ name, kind, value }) => {
-    // read_file fetches an http(s) URL: that is no place on this disk.
-    if (kind !== "path" || value === "" || /^https?:\/\//i.test(value)) return [];
+    // A URL that is fetched is no place on this disk.
+    if (kind !== "path" || value === "" || isFetchedUrl(tool, value)) return [];
     const lands = landsAt(path.resolve(workspace, value));
     const inside = path.relative(root, lands);
     const outside =

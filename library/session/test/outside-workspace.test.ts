@@ -6,8 +6,10 @@
  * - Given a path that climbs out, an absolute one elsewhere, or one through a link that leads out,
  *   then the argument is named with the place it leads to; so is a link to a file not there yet.
  * - Given a workspace that is itself reached through a link, then its own files are inside.
- * - Given a command, then only its working directory is looked at; a URL is no path, and a tool
- *   this module does not know is left alone.
+ * - Given a command, then only its working directory is looked at; a URL read_file fetches is no
+ *   path, and a tool this module does not know is left alone.
+ * - Given a path that only begins like a URL, for a tool that fetches none, then it is read as the
+ *   tool reads it.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -65,6 +67,16 @@ describe("outsideWorkspace", () => {
     ]);
     // A link to itself leads nowhere: it stays where it is.
     expect(write("loop")).toEqual([]);
+  });
+
+  it("reads what begins like a URL as a path where the tool fetches none", () => {
+    const out = "https://../../out/x.txt";
+    expect(write(out)).toEqual([{ argument: "file_path", path: path.join(root, "out", "x.txt") }]);
+    expect(write("https://a/x.txt")).toEqual([]);
+    const command = JSON.stringify({ cmd: "ls", workdir: "http://../.." });
+    expect(outsideWorkspace("exec_command", command, workspace)).toEqual([
+      { argument: "workdir", path: root },
+    ]);
   });
 
   it("looks at a command's working directory, and at no URL or unknown tool", () => {
