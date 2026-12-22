@@ -1430,7 +1430,16 @@ export function ChatInput({
   // blur is judged a task later, after the focus it hands over to has landed; a window that lost
   // focus keeps the composer as it was.
   const stackRef = useRef<HTMLDivElement>(null);
-  const transcript = useTranscriptAway(restAgainst, () => stackRef.current?.offsetHeight ?? 0);
+  const transcript = useTranscriptAway(
+    restAgainst,
+    () => stackRef.current?.offsetHeight ?? 0,
+    savedComposer?.away,
+  );
+  useLayoutEffect(() => {
+    if (!persistUi) return;
+    const snap = ensureSessionUiSnapshot(persistUi.scopeKey, persistUi.sessionId);
+    if (snap) snap.composer.away = transcript.away || undefined;
+  }, [persistUi, transcript.away]);
   const [engaged, setEngaged] = useState(false);
   useEffect(hearReaderInput, []);
   const blurTimerRef = useRef<number | null>(null);
