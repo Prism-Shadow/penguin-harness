@@ -23,7 +23,7 @@
  * and all, and reattaches on its own. Nothing is started on a machine the list has not heard
  * from: its absence from the list says nothing about the shells it holds.
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PlusIcon, SquareTerminalIcon } from "lucide-react";
 import {
   Button,
@@ -42,7 +42,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, machineForTerminal } from "@prismshadow/penguin-web/internal";
 import {
   createShell,
   dockVersion,
@@ -70,10 +70,11 @@ import {
 } from "./terminal-list";
 import type { TerminalInfo } from "./terminal-view";
 import {
-  claimTerminalView,
+  dismissEndedTerminal,
+  endedTerminals,
+  showTerminalView,
   subscribeTerminalCloseRequests,
   subscribeTerminalViewStates,
-  terminalViewContainer,
   terminalViewState,
 } from "./terminal-view-pool";
 
@@ -83,10 +84,9 @@ function shellLabel(info: TerminalInfo, ordinal: number): string {
 }
 
 /**
- * The shown shell's screen: adopts the pooled container while on screen. A hidden dock is not on
- * screen either: the claim goes with it and the pool disposes the view, building a fresh
- * container on the way back (the shell keeps running server-side and its screen is restored on
- * reattach; xterm refits once the container has real size again).
+ * The shown shell's screen: holds the pooled view while on screen. A hidden dock is not on screen
+ * either: the view goes back to the pool, which keeps it for the way back (terminal-view-pool.tsx).
+ * Taken and given back before the paint, so the first frame of a panel has its screen in it.
  */
 function TerminalScreen({ id, active }: { id: string; active: boolean }) {
   // Machine-readable connection state on the body root, for tests and tooling — the screen
@@ -95,19 +95,10 @@ function TerminalScreen({ id, active }: { id: string; active: boolean }) {
     terminalViewState(active ? id : null),
   );
   const bodyRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const body = bodyRef.current;
     if (!body || !active) return;
-    const release = claimTerminalView(id);
-    const container = terminalViewContainer(id);
-    body.appendChild(container);
-    container
-      .querySelector<HTMLTextAreaElement>(".xterm-helper-textarea")
-      ?.focus({ preventScroll: true });
-    return () => {
-      if (container.parentElement === body) body.removeChild(container);
-      release();
-    };
+    return showTerminalView(id, body);
   }, [id, active]);
   return (
     <div
@@ -148,21 +139,25 @@ export function TerminalPanel({
   const machine = terminalMachineOf(group);
   const heard = useSyncExternalStore(subscribeTerminals, () => terminalSourceAnswered(machine));
   const owner = JSON.stringify([group?.projectId, group?.machineId, sessionId]);
+  const ended = useSyncExternalStore(subscribeTerminalViewStates, endedTerminals).filter(
+    (shell) => shell.sessionId === sessionId && machineForTerminal(shell.id) === machine,
+  );
   const [checkedOwner, setCheckedOwner] = useState<string | null>(null);
-  const latestGroup = useRef(group);
-  latestGroup.current = group;
+  const latest = useRef({ group, ended });
+  latest.current = { group, ended };
   // A scoped page is opened explicitly beside its Session. Polls, a hidden panel and the
   // resource directory never allocate. Closing the last tab does not re-run this effect; the
   // cover going does, for a panel first shown while its machine was out of reach.
   useEffect(() => {
     if (!active || !sessionId || covered) return;
     let left = false;
-    const asked = latestGroup.current;
+    const asked = latest.current.group;
     setCheckedOwner(null);
     void refreshTerminals().then(async () => {
       if (left) return;
-      if (ownTerminals(asked).length === 0 && heardFrom(terminalMachineOf(asked)))
-        await createShell(asked, true, docked);
+      // One that ended meanwhile is there to be seen first; the next one is the reader's to start.
+      const none = ownTerminals(asked).length === 0 && latest.current.ended.length === 0;
+      if (none && heardFrom(terminalMachineOf(asked))) await createShell(asked, true, docked);
       if (!left) setCheckedOwner(owner);
     });
     return () => {
@@ -170,8 +165,10 @@ export function TerminalPanel({
     };
   }, [active, sessionId, owner, covered, docked]);
   const hold = leaving || covered || (machine !== null && !heard);
-  const shells = useHeld(ownTerminals(group), hold);
-  const shown = useHeld(shownTerminalId(group, docked), hold);
+  // The list may still have a shell whose end the view has just heard of.
+  const live = ownTerminals(group).filter((shell) => !ended.some(({ id }) => id === shell.id));
+  const shells = useHeld([...live, ...ended], hold);
+  const shown = useHeld(shownTerminalId(group, docked, ended), hold);
   const drawn = useHeld(active, leaving);
 
   // A shell's × ends the shell itself (server-side) — an easy mis-click beside its tab, so it
@@ -179,10 +176,13 @@ export function TerminalPanel({
   const [confirmKill, setConfirmKill] = useState<{ id: string; label: string } | null>(null);
   const items = shells.map((info, index) => ({
     key: info.id,
-    label: shellLabel(info, index + 1),
+    label: ended.includes(info)
+      ? `${shellLabel(info, index + 1)} (${S.terminal.status.exited})`
+      : shellLabel(info, index + 1),
     title: `${info.name} — ${info.cwd}`,
   }));
   const askKill = (id: string): void => {
+    if (ended.some((shell) => shell.id === id)) return dismissEndedTerminal(id);
     const item = items.find((candidate) => candidate.key === id);
     if (item !== undefined) setConfirmKill({ id, label: item.label });
   };

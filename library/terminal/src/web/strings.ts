@@ -28,6 +28,8 @@ export const terminalZh = {
   },
   /** Suffix shown after `status.exited`; `code` is the shell's numeric exit code. */
   exitedWithCode: (code: string): string => `退出码 ${code}`,
+  /** The last line of a shell that ended while its conversation was off screen. */
+  endedAway: (code: string): string => `此终端在你离开期间已结束（退出码 ${code}）`,
   /**
    * The touch key bar (terminal-keybar.tsx), shown only under `(pointer: coarse)`: the
    * keys a phone's soft keyboard has none of. Cap faces are the key names themselves
@@ -75,6 +77,7 @@ export const terminalEn: TerminalStrings = {
     error: "error",
   },
   exitedWithCode: (code: string): string => `exit code ${code}`,
+  endedAway: (code: string): string => `This shell ended while you were away (exit code ${code})`,
   touchKeys: {
     label: "Terminal keys",
     esc: "Escape",

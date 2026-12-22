@@ -564,6 +564,8 @@ export const en: Strings = {
     },
     /** Suffix shown after `status.exited`; `code` is the shell's numeric exit code. */
     exitedWithCode: (code: string): string => `exit code ${code}`,
+    /** The last line of a shell that ended while its conversation was off screen. */
+    endedAway: (code: string): string => `This shell ended while you were away (exit code ${code})`,
     touchKeys: {
       label: "Terminal keys",
       esc: "Escape",
