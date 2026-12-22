@@ -146,14 +146,13 @@
 @source inline("after:bg-(--drawer-bleed-background,var(--color-popover))");
 @source inline("after:bg-muted");
 @source inline("after:border");
-@source inline("after:border-border");
+@source inline("after:border-foreground/10");
 @source inline("after:content-['']");
 @source inline("after:h-[calc(var(--gap)+1px)]");
 @source inline("after:inset-0");
 @source inline("after:inset-y-0");
 @source inline("after:left-0");
 @source inline("after:left-1/2");
-@source inline("after:mix-blend-darken");
 @source inline("after:pointer-events-none");
 @source inline("after:right-0");
 @source inline("after:select-none");
@@ -228,7 +227,6 @@
 @source inline("cursor-ew-resize");
 @source inline("cursor-grab");
 @source inline("cursor-text");
-@source inline("dark:after:mix-blend-lighten");
 @source inline("dark:hover:text-foreground");
 @source inline("data-[active=false]:duration-(--duration-exit)");
 @source inline("data-[active=false]:opacity-0");
