@@ -458,6 +458,18 @@ describe("useSessionStream parked controller lifecycle", () => {
       expect(mocks.historyCalls).toHaveLength(2);
     });
 
+    it("is asked for anew when its load failed behind, not shown empty", async () => {
+      await visit("early");
+      await unmountAll();
+      await run(() =>
+        mocks.historyCalls[0]!.handlers.onError({ code: "test_failure", message: "cut off" }),
+      );
+      expect(getParkedControllerStatsForTest().total).toBe(0);
+      await visit("early");
+      expect(latest.loading).toBe(true);
+      expect(mocks.historyCalls).toHaveLength(2);
+    });
+
     it("is not kept a second time when it is reconnected instead", async () => {
       await visit("early");
       await run(() => latest.reconnect());
