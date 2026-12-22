@@ -649,10 +649,11 @@
     }
   }
 
-  /* A reply in a fading theme reveals by the run (`data-arrive`, below): its `data-reveal` names
-     the stream style the reader sheet keys on, and a block reveal over it would fade the first
-     words twice. */
-  [data-reveal]:not(.pk-markdown[data-reveal="fade"]) {
+  /* A reply in a fading theme reveals by the run (`data-arrive`, below), and in a typewriter theme
+     by the character: its `data-reveal` names the stream style the reader sheet keys on, and a
+     block reveal over it would show the first words twice, and again on every return to a
+     conversation still streaming. */
+  [data-reveal]:not(.pk-markdown:is([data-reveal="fade"], [data-reveal="typewriter"])) {
     animation: ui-reveal var(--ui-dur-reveal) var(--ui-ease-out) backwards;
   }
   @keyframes ui-reveal {

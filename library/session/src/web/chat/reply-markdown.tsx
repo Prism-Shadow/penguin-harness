@@ -47,8 +47,9 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
   // conversation shown again (a switch, a return from `<Activity hidden>`, which restarts CSS
   // animations) renders settled. Where the block itself fades in on arrival (a theme that shows
   // the stream at once), that runs once: the attribute goes when it has played, so a return to a
-  // conversation still streaming does not play it again. The fading themes reveal by the run
-  // instead, which the UI package's `ui-reveal` leaves alone on a reply (theme.css).
+  // conversation still streaming does not play it again. A fading theme reveals by the run and a
+  // typewriter theme by the character instead: the attribute stays, for the reader sheet, and the
+  // UI package's `ui-reveal` leaves those replies alone (theme.css).
   const arriving = live || settling || arrivals.length > 0;
   const [blockRevealed, setBlockRevealed] = useState(false);
   const revealAttr =
