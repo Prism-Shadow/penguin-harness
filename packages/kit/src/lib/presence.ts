@@ -21,7 +21,8 @@ type Opts = {
   fade?: boolean
 }
 
-const SPRING_TOKENS = [
+// The tokens read when a motion starts, warmed together.
+const MOTION_TOKENS = [
   "--duration-spring-effects-fast",
   "--ease-spring-effects-fast",
   "--duration-spring-effects-default",
@@ -30,6 +31,7 @@ const SPRING_TOKENS = [
   "--ease-spring-spatial-fast",
   "--duration-spring-spatial-default",
   "--ease-spring-spatial-default",
+  "--delay-fade-through",
 ] as const
 
 const tokenCache = new Map<string, string>()
@@ -39,7 +41,7 @@ let tokenWarmQueued = false
 function warmTokens() {
   if (typeof document === "undefined" || !document.documentElement) return
   const cs = getComputedStyle(document.documentElement)
-  for (const name of SPRING_TOKENS) {
+  for (const name of MOTION_TOKENS) {
     tokenCache.set(name, cs.getPropertyValue(name).trim())
   }
 }
@@ -81,7 +83,7 @@ function readToken(el: Element, name: string) {
     const value = cs.getPropertyValue(name).trim()
     if (watching) {
       tokenCache.set(name, value)
-      for (const token of SPRING_TOKENS) {
+      for (const token of MOTION_TOKENS) {
         if (!tokenCache.has(token)) tokenCache.set(token, cs.getPropertyValue(token).trim())
       }
     }
