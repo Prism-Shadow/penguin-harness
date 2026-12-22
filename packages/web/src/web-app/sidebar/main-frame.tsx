@@ -16,7 +16,7 @@
  * scroll area is one find-in-page region (components/find/). The column paints no fill of its
  * own: the kit's Sidebar (or, on a phone, its sheet) does.
  */
-import type { ReactNode, RefObject } from "react";
+import { useLayoutEffect, type ReactNode, type RefObject } from "react";
 import {
   DropdownMenuGroup,
   DropdownMenuLabel,
@@ -49,6 +49,24 @@ import { SidebarToggle } from "../window-chrome";
 import { useSwapFade } from "../../lib/swap-fade";
 import { SidebarAccountFooter } from "./account-footer";
 
+/** Where the list was last left, and in which work mode. */
+let left = { modeKey: "", top: 0 };
+
+/**
+ * The column is mounted afresh when it comes back, from the rail or from Settings: its list is
+ * scrolled to where it was left before the first frame.
+ */
+function useListPlace(rootRef: RefObject<HTMLDivElement | null>, modeKey: string) {
+  useLayoutEffect(() => {
+    const list = rootRef.current?.querySelector('[data-slot="sidebar-content"]');
+    if (!list) return;
+    if (left.modeKey === modeKey && left.top > 0) list.scrollTop = left.top;
+    return () => {
+      left = { modeKey, top: list.scrollTop };
+    };
+  }, [rootRef, modeKey]);
+}
+
 /**
  * The column's root. Switching the work mode swaps its sections, header and nav in one commit;
  * the root fades the new set in on that same commit, so what left goes under the incoming fade
@@ -65,6 +83,7 @@ function ModeFrame({
   children: ReactNode;
 }) {
   useSwapFade(rootRef, modeKey);
+  useListPlace(rootRef, modeKey);
   return (
     <div ref={rootRef} className="flex min-h-0 w-full flex-1 flex-col">
       {children}

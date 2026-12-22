@@ -19,14 +19,7 @@ import { backgroundStyle, useBackground } from "../state/background";
  * `SidebarTrigger`: in that row in the desktop window, else at the top of the column (and of the
  * rail). The app's keymap owns its shortcut.
  */
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Location } from "react-router";
 import type { CSSProperties, ReactNode } from "react";
 import { PageWorkspace } from "../lib/page-workspace";
@@ -714,17 +707,6 @@ function FoldPane({
     const pane = ref.current;
     return whenWidthSettled(pane, () => setLeaving(false));
   }, [leaving]);
-  // What it holds is mounted afresh when it comes back, and scrolled to where it was left.
-  const scrolled = useRef(0);
-  const attach = useCallback((pane: HTMLDivElement) => {
-    ref.current = pane;
-    const list = pane.querySelector('[data-slot="sidebar-content"]');
-    if (list !== null && scrolled.current > 0) list.scrollTop = scrolled.current;
-    return () => {
-      scrolled.current = pane.querySelector('[data-slot="sidebar-content"]')?.scrollTop ?? 0;
-      ref.current = null;
-    };
-  }, []);
   if (!shown && !leaving) return null;
   // A leaving pane rests at opacity 0 at the end of its fade, which fills both ways, so the time it
   // waits for the width after the fade has ended never shows it again, and its removal cuts nothing.
@@ -734,7 +716,7 @@ function FoldPane({
     // The pane takes the sidebar's width and what it holds does not inherit it, so dragging the
     // edge restyles the pane and not every row (styles.css has the same line for the page).
     <div
-      ref={attach}
+      ref={ref}
       data-sidebar-layout={layout}
       inert={!shown}
       className={cn(
