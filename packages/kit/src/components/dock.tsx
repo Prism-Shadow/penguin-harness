@@ -24,6 +24,12 @@ import { useKitStrings } from "./kit-provider"
  * sizes it with a `DockResizeHandle`; the size lives in `--dock-size` on the root. What the dock
  * holds does not inherit it, so a drag restyles the dock's box and not its content.
  *
+ * A dock that gives way as its parent shrinks also takes `--dock-box`: the size of its box as a
+ * share of the parent, such as `min(640px, calc(100% - 486px))`. The box then follows the window in
+ * the same layout, and its motion is left to opening, closing and a size chosen on purpose.
+ * `--dock-size` stays the size in px the inside is laid out at; writing a size that follows the
+ * window there alone would start the motion again on every step.
+ *
  * In a window narrower than 38rem a right dock lies over the main column instead of beside it, the
  * way the sidebar becomes a sheet on a phone: beside it, the main column would have no room. It
  * lies in its parent, never over the page: the kit makes the dock's parent its containing block
