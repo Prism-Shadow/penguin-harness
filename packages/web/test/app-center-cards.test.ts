@@ -160,8 +160,9 @@ it("changes only the marks on the cards concerned while one is dragged over the 
         `${type} ${attributeName} ${(target as HTMLElement).dataset["app"]?.replace(`${AGENT_ID}/`, "")}`,
       );
   });
-  await drag(item("alpha"), "dragstart");
+  // From before the drag: the card is marked a frame after it begins, which may pass within it.
   watch.observe(document.body, { attributes: true, childList: true, subtree: true });
+  await drag(item("alpha"), "dragstart");
   await drag(item("beta"), "dragover", 112 + 50);
   expect(marks()).toEqual(["into beta"]);
   await drag(item("beta"), "dragover", 112 + 95);
