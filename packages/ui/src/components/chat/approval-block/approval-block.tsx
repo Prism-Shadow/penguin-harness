@@ -12,6 +12,9 @@
  * The buttons are words at every breakpoint: an action a person presses reads as "Allow" and
  * "Deny", never as a glyph. Both stay disabled while the decision is being submitted.
  *
+ * `data-approval-block` marks it for the transcript, which keeps a waiting question in view while
+ * the reply goes on below it.
+ *
  * The amber band names its tone as a notice does and declares itself a tone surface, so on a
  * custom background its tint thins over the image the way a notice's does (wallpaper.css).
  *
@@ -95,6 +98,7 @@ export function ApprovalBlock({
 }: ApprovalBlockProps) {
   return (
     <div
+      data-approval-block=""
       data-wallpaper-surface="tone"
       data-tone="warning"
       className="border-t border-line-muted bg-tone-attention-bg px-3 py-2"

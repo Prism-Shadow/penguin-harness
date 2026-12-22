@@ -424,7 +424,17 @@ describe("a stop while calls wait", () => {
     expect(names.at(-1)).toBe("abort");
     expect(names.some((name) => name.startsWith("approval_decision"))).toBe(false);
 
-    const resumed = resumeTrace([sessionMeta({ sessionId: "s", agentId: "a" }), ...trace.written]);
+    const meta = sessionMeta({
+      session_id: "s",
+      provider: "custom",
+      model_id: "m",
+      model_context_window: 1000,
+      system_prompt: "",
+      agent_state: "/a",
+      workspace: "/w",
+      source: "user",
+    });
+    const resumed = resumeTrace([meta, ...trace.written]);
     await drain(engine.run([], { approve: host.approve }));
     const outputs = (records: AmspRecord[]): [string, string][] =>
       records.map((r) => {

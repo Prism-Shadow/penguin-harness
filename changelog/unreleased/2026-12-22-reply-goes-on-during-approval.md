@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** feature
 - **Scope:** `core`, `amsp`, `web`, `cli`, `library/session`, `library/agent`, `library/trace`, `docs`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2368](https://github.com/Prism-Shadow/penguin-harness/pull/2368)
 
 [中文版](2026-12-22-reply-goes-on-during-approval.zh.md)
 

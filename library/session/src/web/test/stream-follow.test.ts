@@ -16,6 +16,10 @@
  *   scroll event yet is left where it is and stops following; a view at the old bottom snaps
  *   to the new one; before any position was reported (entering a conversation) the reading
  *   decides nothing and the view still lands at the bottom.
+ * - A tool call waits for the reader's approval while the reply goes on below it: the view stops
+ *   with the question in sight and goes to the bottom once it is answered; it opens there too
+ *   when the conversation is entered meanwhile. A reader who scrolls down from it is left where
+ *   they read, and one at the bottom follows it.
  * - While held (the selection menu is open) the view does not snap, the user's own scrolling
  *   still decides the intent, and the release catches a following view up.
  */
@@ -232,6 +236,60 @@ describe("followToBottom", () => {
     followToBottom(el, f);
     expect(el.scrollTop).toBe(1540);
     expect(f.stick).toBe(true);
+  });
+});
+
+describe("a tool call waiting for approval", () => {
+  /** A view following a reply whose call, 100px above the bottom, now waits; then 2000px more arrive. */
+  function askedThenMoreText() {
+    const f = createStreamFollow();
+    const el = fakeContainer(2000, 460);
+    stickToBottom(el, f);
+    const questionTop = 1900;
+    followToBottom(el, f, questionTop);
+    el.scrollHeight += 2000;
+    followToBottom(el, f, questionTop);
+    f.scrolled(el.metrics()); // the snap's own event
+    return { f, el, questionTop };
+  }
+
+  it("stays in sight while the reply goes on, and the answer takes the view to the bottom", () => {
+    const { f, el, questionTop } = askedThenMoreText();
+    expect(el.scrollTop).toBeLessThanOrEqual(questionTop);
+    expect(el.scrollTop + el.clientHeight).toBeGreaterThan(questionTop + 200);
+    expect(f.atQuestion).toBe(true);
+
+    followToBottom(el, f, null);
+    expect(el.scrollTop).toBe(3540);
+    expect(f.atQuestion).toBe(false);
+  });
+
+  it("a conversation entered while it waits opens at the question", () => {
+    const f = createStreamFollow();
+    const el = fakeContainer(4000, 460);
+    followToBottom(el, f, 1900);
+    f.scrolled(el.metrics());
+    expect(el.scrollTop).toBeLessThanOrEqual(1900);
+    expect(el.scrollTop).toBeGreaterThan(1700);
+    expect(f.stick).toBe(true);
+  });
+
+  it("leaves a reader who scrolled down from it where they read", () => {
+    const { f, el, questionTop } = askedThenMoreText();
+    el.scrollTop = 2400;
+    f.scrolled(el.metrics());
+    el.scrollHeight += 300;
+    followToBottom(el, f, questionTop);
+    expect(el.scrollTop).toBe(2400);
+  });
+
+  it("follows the bottom for a reader who went there", () => {
+    const { f, el, questionTop } = askedThenMoreText();
+    el.scrollTop = 3540;
+    f.scrolled(el.metrics());
+    el.scrollHeight += 300;
+    followToBottom(el, f, questionTop);
+    expect(el.scrollTop).toBe(3840);
   });
 });
 

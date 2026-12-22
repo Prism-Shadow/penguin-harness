@@ -376,6 +376,13 @@ export interface OlderHistoryControls {
   held?: boolean;
 }
 
+/** Where the first tool call waiting for approval starts in the content of `el`; null when none waits. */
+function questionTopIn(el: HTMLElement): number | null {
+  const question = el.querySelector("[data-approval-block]");
+  if (question === null) return null;
+  return el.scrollTop + question.getBoundingClientRect().top - el.getBoundingClientRect().top;
+}
+
 /** Distance from the top (px) at which scrolling starts fetching the previous history window. */
 const OLDER_TRIGGER_PX = 300;
 
@@ -424,8 +431,8 @@ export function MessageStream({
   const followRef = useRef<StreamFollow | null>(null);
   const follow = (followRef.current ??= createStreamFollow());
   // Back-to-bottom button visibility (React state — the follow object mutates outside React):
-  // shown only when follow is off AND there is actually content below the fold. The second
-  // condition matters: a wheel-up flick over a list that already fits the viewport exits follow
+  // shown only when follow is off, or stopped at a waiting question, AND there is actually
+  // content below the fold. The second condition matters: a wheel-up flick over a list that already fits the viewport exits follow
   // (stream-follow.ts keeps that rule deliberately) but must not surface a "jump to latest"
   // button with nothing to jump to. Synced after every event that can change either input
   // (wheel-up at the very top fires no scroll event, so syncing on scroll alone is not enough)
@@ -458,10 +465,18 @@ export function MessageStream({
     const el = scrollRef.current;
     setShowJump(
       !returningRef.current &&
-        !follow.stick &&
+        (!follow.stick || follow.atQuestion) &&
         el !== null &&
         el.scrollHeight - el.scrollTop - el.clientHeight > 1,
     );
+  };
+
+  /** Follows the stream, stopping at a tool call that waits for the reader (see stream-follow.ts). */
+  const asksRef = useRef(false);
+  asksRef.current = ctx.pendingApprovals.size > 0;
+  const followStream = (el: HTMLDivElement) => {
+    if (returningRef.current) return;
+    followToBottom(el, follow, asksRef.current ? questionTopIn(el) : null);
   };
 
   /** Held refs for prepend scroll anchoring (see the layout effect below). */
@@ -522,9 +537,10 @@ export function MessageStream({
     follow.hold(menuOpen);
     if (menuOpen) return;
     const el = scrollRef.current;
-    if (el && !returningRef.current) followToBottom(el, follow);
+    if (el) followStream(el);
     syncJump();
-    // syncJump is recreated per render; the effect keys on the menu's open state only.
+    // followStream and syncJump are recreated per render; the effect keys on the menu's open
+    // state only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menuOpen, follow]);
 
@@ -563,10 +579,11 @@ export function MessageStream({
     }
     lastPrependedRef.current = prepended;
     if (el) lastHeightRef.current = el.scrollHeight;
-    if (el && !returningRef.current) followToBottom(el, follow);
+    if (el) followStream(el);
     if (el) recordAnchor(el);
     syncJump();
-    // syncJump is recreated per render; the effect intentionally keys on stream growth only.
+    // followStream and syncJump are recreated per render; the effect intentionally keys on
+    // stream growth only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, follow, older?.prependedCount]);
 
@@ -582,7 +599,7 @@ export function MessageStream({
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => {
       lastHeightRef.current = el.scrollHeight;
-      if (!returningRef.current) followToBottom(el, follow);
+      followStream(el);
       syncJump();
     });
     ro.observe(el);
@@ -590,7 +607,8 @@ export function MessageStream({
     // component's whole lifetime, so observing it once covers all content growth.
     if (el.firstElementChild) ro.observe(el.firstElementChild);
     return () => ro.disconnect();
-    // syncJump is recreated per render; the observer only needs the stable follow object.
+    // followStream and syncJump are recreated per render but read only refs, state setters and
+    // the stable follow object.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow]);
 

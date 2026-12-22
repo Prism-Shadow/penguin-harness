@@ -559,7 +559,10 @@ describe("trace-service", () => {
       at("2026-07-05T10:00:06.000Z", tokenUsage(counts(500), buckets(0, 0, 500))),
       at("2026-07-05T10:00:06.000Z", requestEnd("completed")),
       at("2026-07-05T10:01:06.000Z", approvalDecision("allow", "tc-1")),
-      at("2026-07-05T10:01:07.000Z", toolCallOutput({ output: "ok", toolCallId: "tc-1" })),
+      at(
+        "2026-07-05T10:01:07.000Z",
+        toolCallOutput({ output: "ok", toolCallId: "tc-1", status: "completed" }),
+      ),
       at("2026-07-05T10:01:08.000Z", requestBegin()),
       at("2026-07-05T10:01:13.000Z", assistantText("done")),
       at("2026-07-05T10:01:13.000Z", tokenUsage(counts(1000), buckets(0, 0, 500))),

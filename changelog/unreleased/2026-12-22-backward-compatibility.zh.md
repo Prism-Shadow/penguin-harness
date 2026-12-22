@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** feature
 - **Scope:** `amsp`, `library/trace`, `web`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2368](https://github.com/Prism-Shadow/penguin-harness/pull/2368)
 
 [English](2026-12-22-backward-compatibility.md)
 
