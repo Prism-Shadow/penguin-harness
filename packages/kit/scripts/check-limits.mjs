@@ -42,11 +42,11 @@ budget(
   js.reduce((sum, f) => sum + size(f.contents), 0),
   256 * 1024,
 );
-// 74 KiB since the new message box: with App Center and Settings in, 74,328 bytes were used, and the
-// box brings 0.8 KiB after its own trims. 73 KiB came with the owner's December shell requests
-// (settings v2, sidebar v2, the destination grid). Raise it again only with the same kind of
-// accounting; rules nobody uses any more are being cleared out, to bring it back down.
-budget("Kit CSS (gzip)", size(css), 74 * 1024);
+// 71 KiB: 70,694 bytes are in use since the fallbacks no supported browser reads, the second copies
+// and the unused utilities went (74,386 before), the new message box brings 0.8 KiB more, and about
+// 1 KiB is room. Before raising it, look for what nobody uses any more or what stands there twice;
+// then raise it only with the same kind of accounting.
+budget("Kit CSS (gzip)", size(css), 71 * 1024);
 // 328 KiB since the App Center's grid (+2.3 KB) and Settings (+0.4 KB) reached 328,005 bytes; the
 // message box (+1.9 KB), the context menus and the overlays (+2.0 KB each) are measured to follow.
 // No page loads the declarations: the type check does, and an agent that writes an app.
