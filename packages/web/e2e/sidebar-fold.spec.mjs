@@ -10,6 +10,7 @@
  * - And every control of the sidebar and of the row can be pressed where it stands, open and folded.
  * - And the content card's edges end where they belong: beside the sidebar and up to the window's
  *   top gap when open, beside the icons and under the row when folded; never outside that way.
+ * - And a notice of the shell's stands under the row, whose title and actions stay on it.
  * - With every theme pack, at the default and at a dragged sidebar width, and at the smallest and
  *   the largest text; on a conversation, a page with a header, Settings and company mode; on macOS,
  *   on Windows (whose window buttons stand clear of the page's actions) and in a browser.
@@ -114,6 +115,11 @@ function installRecorder() {
         title: title === null || title === undefined ? null : box(title),
         /** The lines of text or controls that stand above the page's content. */
         contentTop: box(content.querySelector('[data-slot="page-bar-content"]')).top,
+        /** The top of the first thing a framed page shows. */
+        firstLine:
+          [...content.querySelectorAll('[data-slot="page-frame-content"] > *')]
+            .map(box)
+            .find((r) => r.bottom > r.top)?.top ?? null,
         icons: window.__fold.shared.map(([el]) => (el.isConnected ? box(el) : null)),
       };
     },
@@ -138,6 +144,8 @@ function installRecorder() {
         const frames = [];
         let turned = turnAt === null;
         let still = 0;
+        /** The state it comes to rest in: turned back, the one it starts from. */
+        const end = turnAt === null ? !window.__fold.folded() : window.__fold.folded();
         window.__fold.toggle();
         const tick = () => {
           const frame = window.__fold.sample();
@@ -148,7 +156,8 @@ function installRecorder() {
             window.__fold.toggle();
           }
           still = last !== undefined && last.fold === frame.fold ? still + 1 : 0;
-          if (still > 8 && turned) resolve(frames);
+          const there = window.__fold.folded() === end && frame.fold === (end ? 0 : 1);
+          if (still > 8 && turned && there) resolve(frames);
           else requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
@@ -223,6 +232,8 @@ async function holdStill(page, { expected, title = true }) {
       expect(Math.abs(frame.contentTop - frame.bar.bottom)).toBeLessThan(1);
     }
     expect(Math.abs(frame.contentTop - rest.contentTop)).toBeLessThan(STILL);
+    if (rest.firstLine !== null)
+      expect(Math.abs(frame.firstLine - rest.firstLine)).toBeLessThan(STILL);
     if (title) {
       expect(frame.title.left).toBeGreaterThan(frame.row.end);
       expect(frame.title.left).toBeGreaterThan(frame.card.left);
@@ -333,11 +344,21 @@ for (const theme of THEMES) {
 test("a page with a header of its own keeps its title and actions on the window's row", async ({
   page,
 }) => {
+  test.setTimeout(180_000);
   await provisionAndLogin(page.request, "fold_pages", P);
   await prepare(page, {});
-  await page.goto(`${BASE}/agents`);
-  await expect(page.locator('[data-slot="page-bar-row"] h1')).toBeVisible();
-  await holdStill(page, { expected: [...WINDOW, ...NAV, "page: "] });
+  // The largest text too: the page then takes its narrow layout beside the open sidebar only.
+  for (const size of ["m", "xl"]) {
+    await setAccountPrefs(page.request, { textSize: size });
+    await page.goto(`${BASE}/agents`);
+    await expect(page.locator('[data-slot="page-bar-row"] h1')).toBeVisible();
+    await expect(
+      page.locator('[data-slot="page-frame-content"] [data-slot="item"]'),
+    ).not.toHaveCount(0);
+    await holdStill(page, { expected: [...WINDOW, ...NAV, "page: "] });
+    // It ends folded, and the next load starts as this one did.
+    await page.evaluate(() => localStorage.setItem("penguin.sidebarCollapsed", "0"));
+  }
   // The page itself holds no second header.
   await expect(
     page.locator('[data-slot="page-bar-content"] [data-slot="page-header"]'),
@@ -404,6 +425,48 @@ for (const [name, platform] of [
     expect(await clear()).toBeCloseTo(folded, 0);
   });
 }
+
+test("a notice stands under the row, and the page's title and actions stay on it", async ({
+  page,
+}) => {
+  await provisionAndLogin(page.request, "fold_notice", P);
+  await prepare(page, { prefs: { initialPasswordBannerDismissed: false } });
+  // The notice of an account still on its first password.
+  await page.route("**/api/me", async (route) => {
+    const response = await route.fetch();
+    const me = await response.json();
+    if (me.user) me.user.passwordIsInitial = true;
+    await route.fulfill({ response, json: me });
+  });
+  const chat = await conversation(page);
+  for (const path of [chat, "/agents"]) {
+    await page.goto(`${BASE}${path}`);
+    const title = page.locator(
+      ':is([data-slot="page-bar-row"], [data-session-toolbar]) h1:visible',
+    );
+    await expect(title).toBeVisible();
+    await expect(page.locator("[data-shell-notices] [data-banner]")).toBeVisible();
+    const places = () =>
+      page.evaluate(() => {
+        const at = (selector) =>
+          [...document.querySelectorAll(selector)]
+            .map((el) => el.getBoundingClientRect())
+            .find((r) => r.height > 0);
+        const middle = (r) => (r.top + r.bottom) / 2;
+        const row = at('[data-slot="window-nav"] button');
+        const title = at(':is([data-slot="page-bar-row"], [data-session-toolbar]) h1');
+        const notice = at("[data-shell-notices]");
+        return { off: Math.abs(middle(title) - middle(row)), under: notice.top - title.bottom };
+      });
+    for (let state = 0; state < 2; state++) {
+      const { off, under } = await places();
+      expect(off, `${path}: the title is on the row`).toBeLessThan(1);
+      expect(under, `${path}: the notice is under it`).toBeGreaterThan(0);
+      await page.evaluate(() => window.__fold.icons());
+      await page.evaluate(() => window.__fold.record(null));
+    }
+  }
+});
 
 test("reduced motion folds at once", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
