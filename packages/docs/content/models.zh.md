@@ -616,7 +616,7 @@ MiniMax 的官方客户端读取 `MINIMAX_API_KEY`。内置的 MiniMax 预置模
 
 列表并未穷尽所有模型。
 
-使用 Kimi K3.2 Flash（`kimi-k3.2-flash`）需要在 Moonshot 单独开通权限。它支持文本和图像输入，上下文窗口为 1,048,576 Token。预设记录的价格为每百万 Token 输入 2 元、输出 8 元、缓存命中 0.04 元。
+使用 Kimi K3.2 Flash（`kimi-k3.2-flash`）需要在 Moonshot 单独开通权限。它支持文本和图像输入，上下文窗口为 1,048,576 Token。每百万 Token 输入 2 元、输出 8 元、缓存命中 0.04 元。
 
 Claude Opus 5.6 和 Sonnet 5.6 均支持图像输入，上下文窗口为 1,000,000 Token。Anthropic 分组使用 `claude-opus-5-6` 和 `claude-sonnet-5-6`，OpenRouter 分组使用 `anthropic/claude-opus-5.6` 和 `anthropic/claude-sonnet-5.6`。两个分组都按 5 分钟缓存写入价估算未命中缓存的输入成本，Opus 每百万 Token 5 美元，Sonnet 每百万 Token 2.50 美元。
 
