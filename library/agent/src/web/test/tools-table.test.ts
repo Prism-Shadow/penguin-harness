@@ -93,7 +93,9 @@ describe("the built-in tools table", () => {
     const { server } = await openTools();
     await type(timeout(), "90000");
     await click(button(en.agent.deleteToolNamed("read_file")));
-    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("can no longer use");
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+      "can no longer use",
+    );
     await click(button(en.common.cancel));
     expect(server.writes()).toEqual([]);
     await click(button(en.agent.deleteToolNamed("read_file")));

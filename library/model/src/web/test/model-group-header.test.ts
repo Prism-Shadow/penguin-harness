@@ -131,7 +131,9 @@ const noActions = { onConnect: () => {}, onSyncModels: () => {}, onDisconnect: (
 const openMenu = (body: ReactNode) => mount(createElement(DropdownMenu, { open: true }, body));
 
 /** The rows of the open menu, in order. */
-const menuRows = () => [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')];
+const menuRows = () => [
+  ...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]'),
+];
 const rowText = (row: HTMLElement) => row.textContent?.trim() ?? "";
 
 describe("the group header's actions, in order, by group kind", () => {

@@ -182,9 +182,6 @@ test("a phone conversation with a notice over its composer stays at its end", as
     for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
   });
   expect(await gap()).toBeLessThanOrEqual(1);
-  await expect(page.locator('[data-slot="prompt-input"]').first()).not.toHaveAttribute(
-    "data-collapsed",
-  );
 });
 
 test("phone chat follows a reflow until the reader scrolls up", async ({ page }) => {

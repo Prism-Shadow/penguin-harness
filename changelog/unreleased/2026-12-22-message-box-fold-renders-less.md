@@ -1,4 +1,4 @@
-# Scrolling a long conversation renders less while the message box folds
+# A message box that grows or shrinks renders less of the page
 
 - **Date:** 2026-12-22
 - **Type:** fix
@@ -6,7 +6,7 @@
 
 [中文版](2026-12-22-message-box-fold-renders-less.zh.md)
 
-Scrolling near the end of a long conversation, where the message box folds and opens, stays smooth. The whole conversation page had rendered again on every frame of the fold.
+Typing a message that grows the box stays smooth in a long conversation. The whole conversation page had rendered again on every frame in which the box changed height.
 
 ## Details
 

@@ -4,10 +4,9 @@
  * dashboard (start-dashboard.tsx: the brand above the card, examples and shortcuts
  * below it); this module keeps the draft itself. Before sending,
  * this is where Agent / Workspace / approval mode / Model are all
- * chosen in one place — the composer's floating capsules hold where the conversation runs, above
- * the card: the Agent dialog, Workspace directory selection (the menu browses server-side directories, and the
- * current path can be edited directly), the Files panel toggle and the machine; the model picker
- * lives in the input card's bottom toolbar, left of the send button (with a vendor logo). The Session is only
+ * chosen in one place, the row under the message box: the Agent dialog, Workspace directory
+ * selection (the menu browses server-side directories, and the current path can be edited
+ * directly), the machine, the permission and the model. The Session is only
  * created when **the first message is sent**; once created, Agent / Workspace /
  * Model are locked in via meta, and only approval mode remains editable (in the
  * session-mode input area).
@@ -81,18 +80,8 @@ import {
   type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router";
-import {
-  Alert,
-  AlertAction,
-  AlertBanner,
-  AlertDescription,
-  Button,
-  StatusDot,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@prismshadow/penguin-kit";
-import { ChevronDownIcon, FolderIcon, MonitorIcon, TriangleAlertIcon } from "lucide-react";
+import { Alert, AlertAction, AlertDescription, Button } from "@prismshadow/penguin-kit";
+import { FolderIcon, TriangleAlertIcon } from "lucide-react";
 import type {
   AgentSummary,
   ApprovalMode,
@@ -137,8 +126,9 @@ import { requestedApproval, shownApproval, useTargetDefaults } from "../draft-pe
 import { useAgentSkills } from "../use-agent-skills";
 import { useSendWait } from "../use-send-wait";
 
-import { FilesPanelToggle } from "../dock-toggles";
 import { onPageLeave } from "../on-page-leave";
+import { DetailTip } from "./detail-tip";
+import { MachineFact } from "./machine-fact";
 import { toastError } from "@prismshadow/penguin-ui";
 
 /** Coalescing window for writing body text to the cache: keystrokes are frequent, so a short batch accumulates before persisting (option changes are still written immediately). */
@@ -1003,6 +993,7 @@ export function DraftView({
    * through this handle.
    */
   const ownComposerRef = useRef<ComposerControl | null>(null);
+  /** The composer of the page around this one, where that hands its own down; else this one's. */
   const composerRef = pageComposerRef ?? ownComposerRef;
   const fillComposer = useCallback((prompt: string, skills: readonly string[]) => {
     requestedExample.current = prompt;
@@ -1025,13 +1016,13 @@ export function DraftView({
   const vision = modelInfo?.vision !== false;
 
   // No default model, and none chosen for this chat: Send waits for one (ChatInput's canSend),
-  // and the composer's top band says so, with the way to the Default model settings dialog for
+  // and a notice over the box says so, with the way to the Default model settings dialog for
   // the owner (a member is told whom to ask).
   const noDefaultBanner = models &&
     chatModels.length > 0 &&
     !models.defaultModel &&
     modelRef === null && (
-      <AlertBanner variant="warning" data-slot="banner">
+      <Alert variant="warning" role="status" data-slot="banner" className="mb-2">
         <TriangleAlertIcon />
         <AlertDescription>
           {currentProject?.role === "owner"
@@ -1045,13 +1036,13 @@ export function DraftView({
             </Button>
           </AlertAction>
         )}
-      </AlertBanner>
+      </Alert>
     );
 
   // The Project's defaults could not be read: a message would wait for them in vain, and this says
   // so before one is written.
   const defaultsBanner = defaultsFailed && (
-    <AlertBanner variant="warning" data-slot="banner">
+    <Alert variant="warning" role="status" data-slot="banner" className="mb-2">
       <TriangleAlertIcon />
       <AlertDescription>{S.chat.start.defaultsNotRead}</AlertDescription>
       <AlertAction>
@@ -1059,25 +1050,18 @@ export function DraftView({
           {S.common.retry}
         </Button>
       </AlertAction>
-    </AlertBanner>
+    </Alert>
   );
-  const banner = defaultsBanner || noDefaultBanner;
 
-  // The composer's capsules: where the conversation runs. The Agent, the Workspace and its files,
-  // then the machine (with its connection); pickers drawn as floating capsules, the composer's
-  // card under them holds how it runs. The machine opens the same finder as the Workspace, on its
-  // Machines section: a workspace is a directory on a machine, so the two are chosen together.
+  // Where the conversation runs, at the start of the row under the message box: the Agent, the
+  // Workspace, then the machine (with its connection), each a picker. The machine opens the same
+  // finder as the Workspace, on its Machines section: a workspace is a directory on a machine, so
+  // the two are chosen together.
   const machineName =
     workspaceMachine === null
       ? S.chat.start.thisMachine
       : (machineLabels.get(workspaceMachine) ?? workspaceMachine);
-  const machineDot =
-    workspaceMachine === null || remoteLink === "connected"
-      ? "success"
-      : remoteLink === "reconnecting" || remoteLink === "unknown"
-        ? "pending"
-        : "idle";
-  const pills = (
+  const details = (
     <>
       <AgentSelect
         agents={agents}
@@ -1087,6 +1071,12 @@ export function DraftView({
           remoteLink === "connected" && remoteAgentsFailure !== null
             ? remoteAgentsFailure
             : remoteAgentsEmpty(remoteLink, null)
+        }
+        // A machine out of reach has none to load: its name beside this one says so.
+        loading={
+          remoteLink === null ||
+          remoteLink === "unknown" ||
+          (remoteLink === "connected" && remoteAgentsFailure === null)
         }
         machineId={workspaceMachine}
       />
@@ -1098,12 +1088,9 @@ export function DraftView({
         chooseMachine
         {...(agentId ? { agentId } : {})}
         trigger={(open, toggle) => (
-          <WorkspacePill workspace={workspace} open={open} onToggle={toggle} />
+          <WorkspaceFact workspace={workspace} open={open} onToggle={toggle} />
         )}
       />
-      {/* The dock's Files panel on the folder picked beside it; a temporary Workspace has
-          none yet (see FilesPanelToggle). */}
-      <FilesPanelToggle available={workspace.trim() !== ""} />
       <WorkspaceSelect
         projectId={projectId}
         workspace={workspace}
@@ -1112,36 +1099,13 @@ export function DraftView({
         chooseMachine
         {...(agentId ? { agentId } : {})}
         trigger={(open, toggle) => (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={S.chat.start.machinePill(machineName)}
-                  aria-haspopup="dialog"
-                  aria-expanded={open}
-                  onClick={toggle}
-                  className="max-w-48 min-w-0"
-                />
-              }
-            >
-              <MonitorIcon />
-              {/* On a narrow row (a phone) the mark and the dot stand for it; the name stays in
-                  the button's accessible name and the picker it opens. */}
-              <span className="min-w-0 truncate @max-[26rem]/tray:hidden">{machineName}</span>
-              <StatusDot status={machineDot} className="size-1.5" />
-              <ChevronDownIcon />
-            </TooltipTrigger>
-            <TooltipContent>{S.chat.start.machine}</TooltipContent>
-          </Tooltip>
+          <MachineFact name={machineName} link={remoteLink} open={open} onPress={toggle} />
         )}
       />
     </>
   );
 
-  // The composer under its capsules, which the dashboard pins at the page's foot, where a conversation has it.
+  // The message box and its row, which the dashboard pins at the page's foot, where a conversation has it.
   const composer = (
     <>
       {models && chatModels.length === 0 && (
@@ -1155,6 +1119,7 @@ export function DraftView({
           </AlertAction>
         </Alert>
       )}
+      {defaultsBanner || noDefaultBanner}
       <ChatInput
         {...(uploads ? { draftUploads: uploads } : {})}
         resizableDraft
@@ -1190,13 +1155,11 @@ export function DraftView({
         {...(cached.goal === true ? { initialGoal: true } : {})}
         goalPlugin={goalPlugin}
         switches={switches}
-        {...(banner ? { banner } : {})}
         onSkillsChange={onSkillsChange}
         initialText={cached.text ?? ""}
         onTextChange={onTextChange}
-        pills={pills}
+        details={details}
       />
-
     </>
   );
 
@@ -1214,11 +1177,10 @@ export function DraftView({
 }
 
 /**
- * The draft's Workspace pill, the Agent pill's twin: the folder's name in the UI face (its last
- * segment; the whole path is the tooltip, in the code face) or "Temporary workspace", opening
- * the finder.
+ * The draft's Workspace in the row under the message box: the folder's name (its last segment; the
+ * whole path is the hint, in the code face) or "Temporary workspace", opening the finder.
  */
-function WorkspacePill({
+function WorkspaceFact({
   workspace,
   open,
   onToggle,
@@ -1228,32 +1190,29 @@ function WorkspacePill({
   onToggle: () => void;
 }) {
   const path = workspace.trim();
-  const name = path === "" ? S.chat.workspaceAuto : (path.split(/[\\/]/).filter(Boolean).at(-1) ?? path);
-  const pill = (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      // The name starts with the words on the pill, so saying them reaches it (WCAG 2.5.3).
-      aria-label={`${name}, ${S.chat.workspace}`}
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      onClick={onToggle}
-      // The one capsule that gives way on a narrow row (its name truncates), so the machine
-      // after it stays in view.
-      className="max-w-56 min-w-0 shrink"
-    >
-      <FolderIcon />
-      <span className="min-w-0 truncate">{name}</span>
-      <ChevronDownIcon />
-    </Button>
-  );
+  const name =
+    path === "" ? S.chat.workspaceAuto : (path.split(/[\\/]/).filter(Boolean).at(-1) ?? path);
   return (
-    <Tooltip>
-      <TooltipTrigger render={pill} />
-      <TooltipContent className={path !== "" && path !== name ? "max-w-96 font-mono wrap-anywhere" : undefined}>
-        {path !== "" && path !== name ? path : S.chat.workspace}
-      </TooltipContent>
-    </Tooltip>
+    <DetailTip
+      name={path === "" ? name : path}
+      {...(path === "" ? { does: S.chat.workspace } : { mono: true })}
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        data-shorten="5"
+        // The name starts with the words on screen, so saying them reaches it (WCAG 2.5.3).
+        aria-label={`${name}, ${S.chat.workspace}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="max-w-56"
+      >
+        <FolderIcon />
+        <span data-leave="6" className="min-w-0 truncate">
+          {name}
+        </span>
+      </Button>
+    </DetailTip>
   );
 }

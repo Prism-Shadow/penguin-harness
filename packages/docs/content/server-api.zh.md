@@ -940,7 +940,7 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 | GET | `/agents/:agentId/traces/:sessionId/:index` | 读取 Trace 事件（`offset` / `limit` 分页，由按文件维护的行索引提供） |
 | GET | `/agents/:agentId/traces/:sessionId/:index/analysis` | Trace 性能分析 |
 | GET | `/agents/:agentId/traces/:sessionId/:index/download` | 下载原始 Trace 文件（JSONL 附件） |
-| POST | `/agents/:agentId/traces/import` | 导入 Trace 文件：`{dataBase64}` → `{sessionId, index, date}` |
+| POST | `/agents/:agentId/traces/import` | 导入 Trace 文件，生成的 Session 采用 Project 的审批模式：`{dataBase64}` → `{sessionId, index, date}` |
 
 `GET /usage` 接受以下查询参数：
 

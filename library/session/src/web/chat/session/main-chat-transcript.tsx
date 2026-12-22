@@ -111,10 +111,12 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [stream.version, routeSessionId],
   );
+  // `loading` too: a history just read shows its rows before the version moves on, and the outline's
+  // button in the header comes in with them.
   const outline = useMemo(
     () => buildOutline(allItems),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stream.version, routeSessionId],
+    [stream.version, stream.loading, routeSessionId],
   );
   // The subagents panel's model view: the live model, with backfilled windows' items and
   // nested subagent models merged in — a chip clicked on a backfilled turn must still
@@ -186,7 +188,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   // Which outline shape fits: the gutter tick rail, or (exactly when it can't show —
   // phones without hover, and any window whose gutter a docked panel ate) the toolbar's
   // dropdown index button.
-  const railFit = useOutlineRailFit(streamScrollRef, stream.version);
+  const railFit = useOutlineRailFit(streamScrollRef, stream.version, stream.loading);
   return {
     ...scope,
     offlineHistory,

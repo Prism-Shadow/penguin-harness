@@ -6,9 +6,7 @@
  *   panel's 12px face with the ranking's row padding, so swatch x = title x and both lists'
  *   figures end on the header's edge.
  * - The permission chip's built-in "workspace-write-ask" preset reads "Write with ask" in
- *   English (whole beside the model's name at 1440); its name still truncates as the safety net
- *   d3 gave it, and it hides below a full-width composer (48rem, d5; 47rem since its card stands on the tray, E4), fading out on `motion-fit`, before the select values
- *   (45rem) and the model name (30.5rem).
+ *   English (whole beside the model's name at 1440).
  * - The call graph's node times use the app's duration notation ("1m5s"), not the kit's
  *   default ("1m 05s" / "1 分 05 秒").
  */
@@ -44,16 +42,15 @@ describe("permission chip name", () => {
     expect(preset?.name).toBe("Write with ask");
     expect(preset?.nameZh).toBe("仅工作区可写并询问");
   });
-  // Since the composer redesign the level is a quiet icon button, as skills beside it: its shield
-  // (shape and tone) shows the level, its name lives in the tooltip and the accessible name, so
-  // nothing in the row truncates or steps out at a width.
-  it("is a quiet icon button whose name is the tooltip and the accessible name", () => {
+  // In the row under the box the level is its shield (shape and tone) and its name. On a narrow row
+  // the name goes and stays the tooltip and the accessible name, so nothing is cut or steps out.
+  it("is a shield and a word whose name is the tooltip and the accessible name", () => {
     const select = source("../chat/permission-select.tsx");
-    expect(select).toContain('size="icon-sm"');
+    expect(select).toContain('variant="ghost"');
     expect(select).toContain("aria-label={trigger}");
     expect(select).toContain("const trigger = `${P.label}: ${levelName}`");
+    expect(select).toContain('data-leave="3"');
     expect(select).not.toContain("max-w-36");
-    expect(select).not.toContain("45rem");
     expect(select).not.toMatch(/@max-2xl|@2xl:/);
   });
 });

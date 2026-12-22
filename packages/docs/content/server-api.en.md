@@ -940,7 +940,7 @@ The paths below omit the `/api/projects/:projectId` prefix.
 | GET | `/agents/:agentId/traces/:sessionId/:index` | Reads Trace events (`offset` / `limit` pagination, served from a per-file line index) |
 | GET | `/agents/:agentId/traces/:sessionId/:index/analysis` | Trace performance analysis |
 | GET | `/agents/:agentId/traces/:sessionId/:index/download` | Downloads the raw Trace file (JSONL attachment) |
-| POST | `/agents/:agentId/traces/import` | Imports a Trace file: `{dataBase64}` → `{sessionId, index, date}` |
+| POST | `/agents/:agentId/traces/import` | Imports a Trace file as a Session on the Project's approval mode: `{dataBase64}` → `{sessionId, index, date}` |
 
 `GET /usage` takes these query parameters:
 

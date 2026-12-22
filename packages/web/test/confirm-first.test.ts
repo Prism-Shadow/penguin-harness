@@ -71,7 +71,9 @@ function rowSwitch(label: string): HTMLElement {
   const title = [...document.querySelectorAll("label")].find((l) =>
     l.textContent?.startsWith(label),
   );
-  const found = title?.closest('[data-slot="field"]')?.querySelector<HTMLElement>('[role="switch"]');
+  const found = title
+    ?.closest('[data-slot="field"]')
+    ?.querySelector<HTMLElement>('[role="switch"]');
   if (found == null) throw new Error(`no switch in the row ${JSON.stringify(label)}`);
   return found;
 }
