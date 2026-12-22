@@ -16,6 +16,7 @@ import {
   useStreamStyle,
 } from "@prismshadow/penguin-ui";
 import { documentGrammar, renderDocumentFence } from "@prismshadow/penguin-web/internal";
+import { readRowDisclosure, useSessionUiContext, writeRowDisclosure } from "./session-ui-state";
 
 type BlockPluginsCache = Map<
   number,
@@ -26,10 +27,13 @@ type BlockPluginsCache = Map<
 export const ReplyMarkdown = memo(function ReplyMarkdown({
   text,
   streaming,
+  persistKey,
   children,
 }: {
   text: string;
   streaming: boolean;
+  /** The reply's own key in the conversation's kept UI state (session-ui-state.ts). */
+  persistKey?: string;
   children?: ReactNode;
 }) {
   const { revealed, arrivals } = useStreamReveal(text, streaming);
@@ -46,12 +50,16 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
   // it streams, settles or still has runs fading in, and never on a finished reply, which a
   // conversation shown again (a switch, a return from `<Activity hidden>`, which restarts CSS
   // animations) renders settled. Where the block itself fades in on arrival (a theme that shows
-  // the stream at once), that runs once: the attribute goes when it has played, so a return to a
-  // conversation still streaming does not play it again. A fading theme reveals by the run and a
+  // the stream at once), that runs once: the attribute goes when it has played, and that is kept
+  // with the conversation, whose page unmounts when it is left, so a return to one still streaming
+  // does not play it again. A fading theme reveals by the run and a
   // typewriter theme by the character instead: the attribute stays, for the reader sheet, and the
   // UI package's `ui-reveal` leaves those replies alone (theme.css).
   const arriving = live || settling || arrivals.length > 0;
-  const [blockRevealed, setBlockRevealed] = useState(false);
+  const uiCtx = useSessionUiContext();
+  const [blockRevealed, setBlockRevealed] = useState(
+    () => readRowDisclosure(uiCtx, persistKey) ?? false,
+  );
   const revealAttr =
     arriving && !(blockRevealed && reveal !== "fade" && reveal !== "typewriter") ? reveal : undefined;
   // Pin newly added or changed `[data-arrive]` elements via `MutationObserver` before paint,
@@ -175,8 +183,9 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
       className="my-3"
       data-reveal={revealAttr}
       onAnimationEnd={(event: AnimationEvent<HTMLDivElement>) => {
-        if (event.target === event.currentTarget && event.animationName === "ui-reveal")
-          setBlockRevealed(true);
+        if (event.target !== event.currentTarget || event.animationName !== "ui-reveal") return;
+        setBlockRevealed(true);
+        writeRowDisclosure(uiCtx, persistKey, true);
       }}
       data-state={live ? "streaming" : "done"}
       data-settling={settling ? "" : undefined}
