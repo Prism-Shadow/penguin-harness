@@ -312,11 +312,7 @@ export function PluginModuleRequests({
                       </ItemTitle>
                       <ItemDescription>{metaOf(row)}</ItemDescription>
                     </ItemContent>
-                    {actions !== null && (
-                      <ItemActions className="max-sm:basis-full max-sm:ps-12">
-                        {actions}
-                      </ItemActions>
-                    )}
+                    {actions !== null && <ItemActions>{actions}</ItemActions>}
                   </Item>
                 );
               })
