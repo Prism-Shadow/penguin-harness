@@ -24,6 +24,7 @@
  */
 import { useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from "react";
 
+import { visibleLines } from "@prismshadow/penguin-core/interfaces";
 import {
   Alert,
   AlertDescription,
@@ -55,6 +56,7 @@ import {
 import { CircleAlertIcon, PlayIcon, SquareIcon } from "lucide-react";
 import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import {
+  ExactInline,
   S,
   TEXT_ONLY_BOX,
   formatBytes,
@@ -236,10 +238,11 @@ function itemContent(row: TryItemRow, live: boolean, onApprove: ApiTryViewProps[
             {args === "" && caret}
           </p>
           {args !== "" && (
-            <pre className="break-words whitespace-pre-wrap text-muted-foreground">
-              {args}
+            <div className="text-muted-foreground">
+              {/* What the buttons below decide on: every character of it is there to see. */}
+              <ExactInline lines={visibleLines(args)} />
               {caret}
-            </pre>
+            </div>
           )}
           {approval?.pending === true && (
             <TryApproval
