@@ -173,53 +173,54 @@ export function evolutionSentence(props: FloeEvolutionProps, lang: FloeLang): st
   const zh = lang === "zh";
   const total = evolutionTotal(props);
   const points = (value: number): string => formatFigure(value, {}, lang);
-  const change =
+  const scores =
     total === null ? "" : `${points(total.from)} → ${points(total.to)} / ${points(total.max)}`;
+  const inside = scores === "" ? "" : zh ? `（${scores}）` : ` (${scores})`;
   const { from, to } = props.agent ?? {};
+  const stays =
+    from === undefined ? "" : zh ? `Agent 保持 v${from}。` : ` The Agent stays on v${from}.`;
   switch (props.outcome) {
     case "improved": {
       const rise =
         total === null
           ? ""
           : zh
-            ? `，总分 ${change}（${formatChange(total.from, total.to, {}, lang).text}）`
-            : `: the total went ${change} (${formatChange(total.from, total.to, {}, lang).text})`;
+            ? `：总分 ${scores}（${formatChange(total.from, total.to, {}, lang).text}）`
+            : `: the total went ${scores} (${formatChange(total.from, total.to, {}, lang).text})`;
       const version =
         from === undefined
           ? ""
           : zh
             ? `Agent 从 v${from} 升级到 v${to}。`
-            : ` The Agent is now v${to} (was v${from}).`;
-      return zh ? `已改进${rise}。${version}` : `Improved${rise}.${version}`;
+            : ` The Agent moved up from v${from} to v${to}.`;
+      return zh
+        ? `这次考得更好${rise}。${version}`
+        : `It scored higher this time${rise}.${version}`;
     }
     case "rolled_back": {
-      // With two judges a run can be refused although the mean rose and the check held.
-      const higher = total !== null && total.to > total.from;
-      const why = worseOnCheck(props)
-        ? zh
-          ? `本题更高（${change}），但检验题变差`
-          : `it scored higher here (${change}) but worse on the check`
-        : higher
-          ? zh
-            ? `分数更高（${change}），但提升未得到确认`
-            : `it scored higher (${change}), but the gain was not confirmed`
-          : zh
-            ? `新版本没有得到更高的分数${change === "" ? "" : `（${change}）`}`
-            : `the new version did not score higher${change === "" ? "" : ` (${change})`}`;
-      const version =
-        from === undefined ? "" : zh ? `Agent 仍是 v${from}。` : ` The Agent is still v${from}.`;
-      return zh ? `未采用：${why}。${version}` : `Not adopted: ${why}.${version}`;
-    }
-    case "kept": {
-      const version =
-        from === undefined ? "" : zh ? `Agent 仍是 v${from}。` : ` The Agent is still v${from}.`;
-      const full = total !== null && total.from === total.max;
-      if (full)
+      if (worseOnCheck(props)) {
         return zh
-          ? `初版已是满分，没有改动。${version}`
-          : `The first answer already had full marks, so nothing was changed.${version}`;
-      return zh ? `没有改动。${version}` : `Nothing was changed.${version}`;
+          ? `本题得分更高${inside}，但没有通过检验题。${stays}`
+          : `It scored higher here${inside} but did not pass the check.${stays}`;
+      }
+      // With two judges a run can be refused although the mean rose and the check held.
+      if (total !== null && total.to > total.from) {
+        return zh
+          ? `提高没有得到确认${inside}。${stays}`
+          : `The gain was not confirmed${inside}.${stays}`;
+      }
+      return zh
+        ? `这次没有考得更好${inside}。${stays}`
+        : `It did not score higher this time${inside}.${stays}`;
     }
+    case "kept":
+      // Full marks say what this review found, not that the answer is beyond question.
+      if (total !== null && total.from === total.max) {
+        return zh
+          ? `这次评审没有丢分，未作改动。${stays}`
+          : `No points were lost in this review, so nothing was changed.${stays}`;
+      }
+      return zh ? `未作改动。${stays}` : `Nothing was changed.${stays}`;
     default:
       return zh ? "自进化已结束。" : "The self-evolution run is over.";
   }
