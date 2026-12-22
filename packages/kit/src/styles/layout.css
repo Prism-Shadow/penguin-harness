@@ -661,7 +661,8 @@
 @source inline("ml-4");
 @source inline("ml-auto");
 @source inline("motion-chevron");
-@source inline("motion-reduce:delay-0");
+@source inline("motion-reduce:duration-(--duration-spring-effects-fast)!");
+@source inline("motion-reduce:ease-(--ease-spring-effects-fast)!");
 @source inline("motion-reduce:hidden");
 @source inline("motion-reduce:inline");
 @source inline("motion-reduce:shimmer-none");

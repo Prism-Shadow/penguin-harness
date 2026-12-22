@@ -381,10 +381,11 @@ function useLeavePlace(ref: React.RefObject<HTMLElement | null>, style: unknown)
  * Base UI panel classes for a fade-through between sibling panels (tabs, dock tabs): the old panel
  * fades out on effects.fast and the new one starts fading in half that time later, on
  * effects.default, so the two texts never show at once at any strength (no double image). Under
- * reduced motion the new one does not wait.
+ * reduced motion both fades stay, on effects.fast, and so does the wait (as in `fadeThroughDelay`);
+ * `!` outranks the kit's reduced-motion jump.
  */
 const panelFadeThrough: string =
-  "transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) delay-(--delay-fade-through) motion-reduce:delay-0 data-starting-style:opacity-0 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-ending-style:delay-0 data-ending-style:duration-(--duration-spring-effects-fast) data-ending-style:ease-(--ease-spring-effects-fast)"
+  "transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) delay-(--delay-fade-through) motion-reduce:duration-(--duration-spring-effects-fast)! motion-reduce:ease-(--ease-spring-effects-fast)! data-starting-style:opacity-0 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-ending-style:delay-0 data-ending-style:duration-(--duration-spring-effects-fast) data-ending-style:ease-(--ease-spring-effects-fast)"
 
 // For a dialog's `open`: a dialog that mounts already open (`{x && <Dialog open />}`) opens a
 // moment after it mounts, before the first paint, so Base UI plays its enter as for any open.

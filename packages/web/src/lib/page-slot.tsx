@@ -53,7 +53,8 @@ export function useNarrow() {
  * kit's effects.fast spring, and the page coming on screen waits `--delay-fade-through` (half of
  * that, where the old one is all but gone) before it fades in on effects.default, so two pages'
  * texts are never drawn over each other. Under reduced motion both fades stay, on effects.fast,
- * and so does the wait (`!` so they outrank the kit's reduced-motion jump: ML5 keeps a plain fade). A switch from one conversation to another (the page area marks it
+ * and so does the wait, as in every fade-through of the kit (`!` so they outrank its
+ * reduced-motion jump). A switch from one conversation to another (the page area marks it
  * `data-page-switch="conversation"`) is the frequent case, often from the keyboard: the old one
  * goes at once and the new one fades in on effects.fast with no wait, so the switch reads as
  * instant without a cut. A view transition, when the router plays one, photographs the change
