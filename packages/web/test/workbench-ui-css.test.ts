@@ -133,7 +133,7 @@ describe("workbench-ui.css", () => {
           new RegExp(`^var\\(\\s*--ui-tone-${tone}-${part}\\s*,`),
         );
       }
-      expect(css).toContain(`.wb-badge:where([data-tone="${tone}"])`);
+      expect(css).toContain(`.wb-badge[data-tone="${tone}"]`);
     }
   });
 
@@ -152,31 +152,69 @@ describe("workbench-ui.css", () => {
     for (const [selector, weight] of weights) expect(weigh(selector), selector).toEqual(weight);
   });
 
+  const STATE = /:(hover|active|focus|focus-visible|focus-within|checked)\b/;
+
+  it("changes a colour in a state without weighing more than at rest", () => {
+    // A page that gives its buttons a background chose the label's colour for it. A heavier rule
+    // that changes only the background under the pointer takes the label with it.
+    const states = rules.filter(
+      ({ selector, body }) =>
+        STATE.test(selector) && /(^|;|\s)(background|color|border)[\w-]*\s*:/.test(body),
+    );
+    expect(states.map(({ selector }) => selector)).toEqual([
+      "button:where(:hover:not(:disabled))",
+      "button.wb-primary:where(:hover:not(:disabled))",
+    ]);
+    for (const { selector } of states) {
+      const atRest = selector.replace(/:where\(.*\)$/, "");
+      expect(STATE.test(atRest), selector).toBe(false);
+      expect(weigh(selector), selector).toEqual(weigh(atRest));
+    }
+  });
+
+  it("weighs more at rest than a page's own class only where that keeps something whole", () => {
+    const heavy = rules.filter(
+      ({ selector }) => !STATE.test(selector) && heavier(weigh(selector), [0, 1, 0]) > 0,
+    );
+    expect(heavy.map(({ selector }) => selector)).toEqual([
+      ":root:not(.light)",
+      ":root.dark",
+      "ul.wb-rows",
+      "ul.wb-rows > li",
+      "ul.wb-rows > li:first-child",
+      'input[type="checkbox"]',
+      'input[type="radio"]',
+      "button:disabled",
+      // Fill and ink stay together beside a page's `.btn { background: … }`.
+      "button.wb-primary",
+      ...TONES.map((tone) => `.wb-badge[data-tone="${tone}"]`),
+      '[hidden]:not([hidden="until-found"])',
+    ]);
+  });
+
   /** The keyboard's ring, by the element it is for. */
   const ring = new Map(
     rules.flatMap(({ selector, body }) => {
-      const tag = /^([a-z]+):focus-visible$/.exec(selector)?.[1];
-      return tag === undefined ? [] : [[tag, { selector, body }] as const];
+      if (!/:focus-visible$/.test(selector)) return [];
+      const tags = /^(?::where\()?([a-z, ]+)\)?:/.exec(selector)![1]!;
+      return tags.split(", ").map((tag) => [tag, { weight: weigh(selector), body }] as const);
     }),
   );
 
-  it("never outweighs one class of the page's own, which comes after it, the ring apart", () => {
-    expect(rules.length).toBeGreaterThan(50);
-    const stronger = rules.filter(({ selector }) => heavier(weigh(selector), [0, 1, 0]) > 0);
-    expect(stronger.map(({ selector }) => selector)).toEqual(
-      [...ring.values()].map(({ selector }) => selector),
-    );
-  });
-
-  it("leaves a ring where a page writes `outline: none`, and gives way to a ring of its own", () => {
-    for (const tag of ["input", "select", "textarea", "button", "a", "summary"]) {
-      const { selector, body } = ring.get(tag)!;
+  it("leaves a ring where a page writes `outline: none` for a control at rest", () => {
+    expect([...ring.keys()]).toEqual(["input", "select", "textarea", "button", "a", "summary"]);
+    for (const [tag, { weight, body }] of ring) {
       expect(body).toMatch(/outline: 2px solid /);
-      const weight = weigh(selector);
-      for (const off of ["*", tag, ".field", ":focus", ":focus-visible"])
-        expect(heavier(weight, weigh(off)), `${selector} over ${off}`).toBeGreaterThan(0);
-      for (const own of [`${tag}:focus-visible`, ".field:focus", ".field:focus-visible"])
-        expect(heavier(weight, weigh(own)), `${own} over ${selector}`).toBeLessThanOrEqual(0);
+      const link = tag === "a" || tag === "summary";
+      for (const off of ["*", tag, ...(link ? [] : [".field", ":focus", ":focus-visible"])])
+        expect(heavier(weight, weigh(off)), `${tag} over ${off}`).toBeGreaterThan(0);
+      // A ring the page draws itself comes later and is kept.
+      for (const own of [
+        `${tag}:focus-visible`,
+        ".field:focus",
+        ...(link ? [":focus-visible"] : []),
+      ])
+        expect(heavier(weight, weigh(own)), `${own} over ${tag}`).toBeLessThanOrEqual(0);
     }
   });
 
@@ -197,20 +235,6 @@ describe("workbench-ui.css", () => {
           expect(contrastRatio(colour(line), colour(band)), `${id} ${mode}`).toBeGreaterThan(9);
         }
     }
-  });
-
-  it("gives a state a background only where the page gave the element none", () => {
-    // A page that colours `button { background; color }` has chosen the two together, and the one
-    // of them changed under the pointer takes the label with it.
-    const states = rules.filter(
-      ({ selector, body }) =>
-        /:(hover|active|focus|focus-visible|disabled|checked)\b/.test(selector) &&
-        /(^|;|\s)(background|color)[\w-]*\s*:/.test(body) &&
-        !selector.includes(".wb-"),
-    );
-    expect(states.map(({ selector }) => selector)).not.toEqual([]);
-    for (const { selector } of states)
-      expect(heavier(weigh(selector), [0, 0, 1]), selector).toBeLessThanOrEqual(0);
   });
 
   it("insists only on what the reader or the page itself has asked for", () => {

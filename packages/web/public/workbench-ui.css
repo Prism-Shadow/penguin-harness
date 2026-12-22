@@ -29,16 +29,13 @@
  * and any background a page sets on its own wins. Opened on its own, the page paints `--wb-canvas`.
  *
  * This is a floor, not a framework: it styles the plain HTML an agent writes (headings, lists,
- * forms, tables, code) and gets out of the way. A page's own rules win: this sheet is injected
- * FIRST in the head, and no selector in it weighs more than one class. What would weigh more
- * stands in `:where()`, which weighs nothing.
- * - A state's own sign (a link's underline, a disabled button's fading) weighs one class:
- *   `button { cursor: pointer }` leaves it standing, any class of the page replaces it.
- * - A state's background weighs no more than the bare element. A page that gives its buttons a
- *   background chose the label's colour for it, so the background may not change under the pointer
- *   behind the page's back: the label would be gone.
- * - The keyboard's ring alone weighs more. `outline: none` on a field or a button is written
- *   against a ring after a click, and would leave someone at the keyboard with no sign at all.
+ * forms, tables, code) and gets out of the way. It is injected FIRST in the head, so a page's own
+ * rules win.
+ * - Under the pointer a fill weighs what it weighs at rest: the state stands in `:where()`, which
+ *   weighs nothing. A page that gives its buttons a background chose the label's colour for it, so
+ *   the background may not change behind the page's back: the label would be gone.
+ * - What a page asks for by a name of this sheet (`wb-primary`, `data-tone`) keeps its fill and its
+ *   ink together, also beside a general class of the page's own such as `.btn { background }`.
  */
 
 :root {
@@ -150,12 +147,12 @@
 /* The app stamps `dark` or `light` on the root; `prefers-color-scheme` only decides for a
    page opened on its own, where no class is stamped at all. */
 @media (prefers-color-scheme: dark) {
-  :root:where(:not(.light)) {
+  :root:not(.light) {
     color-scheme: dark;
   }
 }
 
-:root:where(.dark) {
+:root.dark {
   color-scheme: dark;
 }
 
@@ -230,13 +227,13 @@ li {
   margin: 4px 0;
 }
 /* A list used as a row list rather than prose: the page opts in. */
-:where(ul).wb-rows {
+ul.wb-rows {
   list-style: none;
   padding: 0;
   border: 1px solid var(--wb-border);
   border-radius: var(--wb-radius);
 }
-:where(ul).wb-rows > :where(li) {
+ul.wb-rows > li {
   margin: 0;
   padding: 8px 12px;
   display: flex;
@@ -244,7 +241,7 @@ li {
   gap: 8px;
   border-top: 1px solid var(--wb-border);
 }
-:where(ul).wb-rows > :where(li:first-child) {
+ul.wb-rows > li:first-child {
   border-top: 0;
 }
 
@@ -300,21 +297,21 @@ textarea {
   border-radius: var(--wb-radius);
   padding: 5px 8px;
 }
-/* The ring is stronger than a class on purpose: see the head of this file. A page's own rule for
-   the focus of a class still replaces it. It is drawn in two colours, the text's and the page's,
-   far enough apart that one of them stands out from any fill, a page's own included. */
+/* The keyboard's ring weighs more than a class: `outline: none` on a field or a button is written
+   against a ring after a click, and would leave someone at the keyboard with no sign at all. It is
+   drawn in two colours, the text's and the page's, far enough apart that one of them stands out
+   from any fill, a page's own included. */
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 button:focus-visible,
-a:focus-visible,
-summary:focus-visible {
+:where(a, summary):focus-visible {
   outline: 2px solid var(--wb-fg);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--wb-canvas);
 }
-:where(input)[type="checkbox"],
-:where(input)[type="radio"] {
+input[type="checkbox"],
+input[type="radio"] {
   accent-color: var(--wb-accent);
   padding: 0;
 }
@@ -333,16 +330,16 @@ button {
 button:where(:hover:not(:disabled)) {
   background: var(--wb-hover);
 }
-:where(button):disabled {
+button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
-:where(button).wb-primary {
+button.wb-primary {
   background: var(--wb-accent);
   border-color: var(--wb-accent);
   color: var(--wb-accent-fg);
 }
-:where(button).wb-primary:where(:hover:not(:disabled)) {
+button.wb-primary:where(:hover:not(:disabled)) {
   background: var(--wb-accent);
   opacity: 0.9;
 }
@@ -382,32 +379,32 @@ button:where(:hover:not(:disabled)) {
   line-height: var(--ui-badge-lh, 1rem);
   font-weight: var(--ui-badge-weight, 600);
 }
-.wb-badge:where([data-tone="success"]) {
+.wb-badge[data-tone="success"] {
   --_wb-badge-fg: var(--wb-tone-success-fg);
   --_wb-badge-bg: var(--wb-tone-success-bg);
   --_wb-badge-line: var(--wb-tone-success-line);
 }
-.wb-badge:where([data-tone="attention"]) {
+.wb-badge[data-tone="attention"] {
   --_wb-badge-fg: var(--wb-tone-attention-fg);
   --_wb-badge-bg: var(--wb-tone-attention-bg);
   --_wb-badge-line: var(--wb-tone-attention-line);
 }
-.wb-badge:where([data-tone="danger"]) {
+.wb-badge[data-tone="danger"] {
   --_wb-badge-fg: var(--wb-tone-danger-fg);
   --_wb-badge-bg: var(--wb-tone-danger-bg);
   --_wb-badge-line: var(--wb-tone-danger-line);
 }
-.wb-badge:where([data-tone="done"]) {
+.wb-badge[data-tone="done"] {
   --_wb-badge-fg: var(--wb-tone-done-fg);
   --_wb-badge-bg: var(--wb-tone-done-bg);
   --_wb-badge-line: var(--wb-tone-done-line);
 }
-.wb-badge:where([data-tone="neutral"]) {
+.wb-badge[data-tone="neutral"] {
   --_wb-badge-fg: var(--wb-tone-neutral-fg);
   --_wb-badge-bg: var(--wb-tone-neutral-bg);
   --_wb-badge-line: var(--wb-tone-neutral-line);
 }
-.wb-badge:where([data-tone="info"]) {
+.wb-badge[data-tone="info"] {
   --_wb-badge-fg: var(--wb-tone-info-fg);
   --_wb-badge-bg: var(--wb-tone-info-bg);
   --_wb-badge-line: var(--wb-tone-info-line);
@@ -421,6 +418,6 @@ button:where(:hover:not(:disabled)) {
 }
 
 /* App layouts must not override the native hidden state of an alert or empty view. */
-[hidden]:where(:not([hidden="until-found"])) {
+[hidden]:not([hidden="until-found"]) {
   display: none !important;
 }
