@@ -835,9 +835,7 @@
   }
 
   /* A search overlay (CommandDialog variant="search", an app's search palette): its field is a
-     plain row over a hairline, as a search panel's, and its scrim softly blurs the page behind.
-     The blur is a backdrop filter on the scrim alone, which fades with it; reduced transparency
-     drops it to the plain dim. */
+     plain row over a hairline, as a search panel's. Its scrim is every dialog's plain dim. */
   .pk-dialog-content[data-variant=search] .pk-command {
     @apply p-0;
   }
@@ -849,27 +847,6 @@
   .pk-dialog-content[data-variant=search] .pk-command-input-group {
     @apply h-12! rounded-none! border-0! bg-transparent! ring-0! *:data-[slot=input-group-addon]:pl-4!;
   }
-
-  .pk-dialog-overlay[data-command-dialog=search] {
-    --overlay-backdrop-blur: --spacing(1.5);
-    backdrop-filter: blur(var(--overlay-backdrop-blur));
-    /* The blur grows in with the scrim's fade, in three steps from none: the opening frames
-       (where the scrim is still all but transparent, and a blur would cost them their time and
-       show nothing) draw no blur at all. */
-    animation: pk-search-scrim-blur var(--duration-spring-effects-fast) steps(3) both;
-    /* Reduced transparency, and a host that composites in software (it sets
-       data-software-compositing on the root), keep the plain dim: a blur redrawn on the CPU
-       every frame costs more than it gives. */
-    @media (prefers-reduced-transparency: reduce) {
-      backdrop-filter: none;
-      animation: none;
-    }
-    :root[data-software-compositing] & {
-      backdrop-filter: none;
-      animation: none;
-    }
-  }
-
 
   /* The palette's search field is a quiet well, not a bordered control: the control-edge token
      would make it read as a disabled field. */
@@ -1205,7 +1182,13 @@
 
   .pk-dropdown-menu-checkbox-item,
   .pk-dropdown-menu-radio-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+  }
+  /* Two selectors, not one variant on the pair: an `:is()` list before `*` is tried in full on
+     every element in the page. */
+  .pk-dropdown-menu-checkbox-item:focus *,
+  .pk-dropdown-menu-radio-item:focus * {
+    @apply text-accent-foreground;
   }
 
   .pk-dropdown-menu-item-indicator {
@@ -6666,14 +6649,21 @@
   }
 
   /* Hits are painted with the CSS Custom Highlight API (useFind), so only colour can change: a
-     glacier wash on every hit, a stronger one on the current. */
-  ::highlight(pk-find) {
-    background-color: color-mix(in oklab, var(--ring) 22%, transparent);
+     glacier wash on every hit, a stronger one on the current. The rules are on the styled root alone
+     and elements inherit them: a bare `::highlight()` is styled again with every element on every
+     change, open find or not. useFind covers an engine that does not inherit highlights. */
+  & {
+    --find-hit: color-mix(in oklab, var(--ring) 22%, transparent);
+    --find-current: color-mix(in oklab, var(--ring) 55%, transparent);
+  }
+
+  &::highlight(pk-find) {
+    background-color: var(--find-hit);
     color: inherit;
   }
 
-  ::highlight(pk-find-current) {
-    background-color: color-mix(in oklab, var(--ring) 55%, transparent);
+  &::highlight(pk-find-current) {
+    background-color: var(--find-current);
     color: inherit;
   }
 
@@ -6813,15 +6803,6 @@
      paragraph ends on one character ("…状/态。") or one short word. */
   :is(.pk-card-description, .pk-dialog-description, .pk-sheet-description, .pk-drawer-description, .pk-empty-description, .pk-field-description, .pk-item-description, .pk-popover-description, .pk-attachment-description, .pk-confirmation-description, .pk-plan-description, .pk-chat-header-description, .pk-page-header-description, .pk-section-description, .pk-stat-description, .pk-timeline-description, .pk-entity-card-description, .pk-stepper-description, .pk-citation-description, .pk-questionnaire-choice-description, .pk-floating-panel-description, .pk-reasoning-content) {
     @apply text-pretty;
-  }
-}
-
-/* The search overlay's scrim (MARK: Command): its blur steps in from none over the scrim's fade.
-   At the top level, as every keyframes rule must be: one nested in a layer block does not survive
-   the build (scripts/build-css.mjs checks every animation name has its keyframes). */
-@keyframes pk-search-scrim-blur {
-  from {
-    backdrop-filter: blur(0);
   }
 }
 
