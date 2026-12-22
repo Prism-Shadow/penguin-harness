@@ -107,7 +107,8 @@ export interface ActivityGroupProps {
   rows?: readonly ActivityGroupRow[];
   displayMode?: ActivityDisplayMode;
   terminal?:
-    { state: "done" | "failed" | "stopped"; label: string; durationMs?: number } | undefined;
+    | { state: "done" | "failed" | "stopped" | "denied"; label: string; durationMs?: number }
+    | undefined;
   stepNavigation?: ActivityStepNavigation;
   /** Stable key within the session for persisting expand/collapse disclosures across unmounts. */
   persistKey?: string;
