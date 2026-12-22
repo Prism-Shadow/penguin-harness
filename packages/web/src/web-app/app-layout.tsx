@@ -10,7 +10,7 @@ import { backgroundStyle, useBackground } from "../state/background";
  *           │     the pinned column, or the rail while folded; on a phone, the kit's sheet
  *           └── SidebarInset
  *               ├── AppShellHeader md:hidden   (the phone's way to the sheet)
- *               ├── AlertBanner                (the initial-password notice)
+ *               ├── AlertBanner                (PenguinHarness out of reach, the initial password)
  *               └── the page
  *
  * The desktop window has no title band: its top row is the sidebar's top row (the traffic
@@ -61,6 +61,7 @@ import { ChangePasswordDialog } from "../components/account/change-password-dial
 import { UpdateFlowOwner } from "../lib/use-update-flow";
 import { UpdateNotice } from "../components/account/update-notice";
 import { HostCommandNotice } from "./host-command-notice";
+import { ServerAwayNotice } from "./server-away-notice";
 
 import { FindBar } from "../components/find/find-bar";
 import { ShellPalette } from "./palette/shell-palette";
@@ -238,6 +239,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // It closes on its height as it fades, so the page below moves up with it (lib/swap-fade.ts).
   const passwordBannerRef = useRef<HTMLDivElement>(null);
   const passwordBannerMounted = usePresence(passwordBannerRef, showPasswordBanner);
+  // One banner at a time (Notification hierarchy, rule 13): out of reach comes before the rest.
+  const [serverAwayShown, setServerAwayShown] = useState(false);
+  const bannerShown = serverAwayShown || passwordBannerMounted;
   const dismissPasswordBanner = () => {
     setPasswordBannerDismissed(true);
     // Fire-and-forget: PUT /me/prefs merges shallowly; a lost write only costs persistence,
@@ -366,12 +370,12 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   }, [shownCollapsed]);
   // Mirror banner presence onto <html> so view-transition rules do not need :root:has(...).
   useLayoutEffect(() => {
-    if (!passwordBannerMounted) return;
+    if (!bannerShown) return;
     document.documentElement.setAttribute("data-has-shell-banner", "");
     return () => {
       document.documentElement.removeAttribute("data-has-shell-banner");
     };
-  }, [passwordBannerMounted]);
+  }, [bannerShown]);
   return (
     <SidebarProvider
       open={!shownCollapsed}
@@ -443,7 +447,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
               wallpaper rules, keyed on `.ui-shell[data-wallpaper]`, clear the surfaces inside). */}
           <SidebarInset
             render={<div />}
-            data-has-banner={passwordBannerMounted ? "" : undefined}
+            data-has-banner={bannerShown ? "" : undefined}
             className={cn(
               "min-h-0 overflow-hidden",
               background.image === null ? "bg-background" : "bg-transparent",
@@ -460,12 +464,15 @@ function ShellLayout({ renderRoute }: LayoutProps) {
               />
             )}
 
+            {/* PenguinHarness itself out of reach: said here, for every page, while it lasts. */}
+            <ServerAwayNotice onShown={setServerAwayShown} />
+
             {/* Initial-password notice banner (seed/admin-set password): disappears once
                 passwordIsInitial clears after a successful change. Hidden in the desktop shell's own
                 window — the seed password there is random and never shown, so "change it" is meaningless
                 nagging. Permanently dismissible (per-user ui_prefs); only rendered once hydrated
                 prefs confirm it was never dismissed, so it does not flash-then-vanish on load. */}
-            {passwordBannerMounted && (
+            {passwordBannerMounted && !serverAwayShown && (
               <AlertBanner
                 ref={passwordBannerRef}
                 variant="warning"
@@ -498,7 +505,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             )}
 
             {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
-            <HostCommandNotice />
+            {!serverAwayShown && <HostCommandNotice />}
 
             <PageArea
               renderRoute={renderRoute}

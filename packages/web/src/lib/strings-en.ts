@@ -5261,8 +5261,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /**
      * Abort banner (user interruptions, and the turn cap). The cause localizes from
      * `errorCode`; `errorMessage` (raw, untranslatable) rides verbatim. The turn cap's line is
-     * localized whole (its message only restates the cap in English). A legacy Trace without a
-     * code renders its English `reason` prose as-is.
+     * localized whole (its message only restates the cap in English). A code this build does not
+     * know (a newer writer's) is never shown raw: the marker keeps only `errorMessage`, bare when
+     * there is none. A legacy Trace without a code renders its English `reason` prose as-is.
      */
     aborted: (item?: { errorCode?: string; errorMessage?: string; reason?: string }) => {
       if (item?.errorCode === "max_turns") return "Stopped: reached the maximum turns per task";
@@ -5273,8 +5274,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
             ? "stopped while waiting to retry"
             : item?.errorCode === "compaction_interrupted"
               ? "stopped during compaction"
-              : (item?.errorCode ?? item?.reason ?? "");
-      const text = cause ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}` : "";
+              : item?.errorCode === "server_shutdown"
+                ? "PenguinHarness was closed or restarted"
+                : item?.errorCode === undefined
+                  ? (item?.reason ?? "")
+                  : "";
+      // A code this build does not know drops out; its free-text detail still shows.
+      const text = cause
+        ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}`
+        : (item?.errorMessage ?? "");
       return `Interrupted${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
@@ -7550,6 +7558,19 @@ Example: Optimize the current app's interface so complete beginners with no tech
     copied: "Paths copied",
     copyFailed: "Could not copy; select the paths and copy them by hand",
     close: "OK",
+  },
+  /** The banner while the page cannot reach the server it came from. */
+  serverAway: {
+    title: "Can’t reach PenguinHarness",
+    /** While the page itself asked for the restart (an update being installed). */
+    restarting: "PenguinHarness is restarting",
+    trying:
+      "It was closed, or the connection was lost. This page keeps trying, and what you typed stays here.",
+    /** Once it has lasted: what the person can do. */
+    long: "If it doesn’t come back, start PenguinHarness again on the computer it runs on. What you typed stays here.",
+    longDesktop: "If it doesn’t come back, quit PenguinHarness and open it again.",
+    tryNow: "Try now",
+    tryingNow: "Trying…",
   },
   errors: {
     networkError: "Network error, please check your connection",

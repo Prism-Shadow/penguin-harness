@@ -1,7 +1,8 @@
 /**
  * The API socket client (api/socket.ts) against a scripted WebSocket: frames out, answers
  * in, streams that outlive the socket, the identity it settles by itself, and a socket that
- * is retried on the backoff however often its handshake fails. A read already sent when
+ * is retried on the backoff however often its handshake fails, and how long the server has been
+ * out of reach meanwhile. A read already sent when
  * the identity changes is rejected without retrying under the new cookie.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -445,6 +446,62 @@ describe("reconnect backoff", () => {
     vi.advanceTimersByTime(1); // t = 1000 ms: the drop's own step, not 400 ms after the last call
     await settle();
     expect(FakeSocket.instances).toHaveLength(2);
+  });
+});
+
+describe("how long the server has been out of reach", () => {
+  it("counts from the drop to the next open socket, and tells whoever asked", async () => {
+    await openViaReady();
+    const told: (number | null)[] = [];
+    socket.onAway(() => told.push(socket.awaySince()));
+    const dropped = Date.now();
+    last().drop();
+    expect(socket.awaySince()).toBe(dropped);
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(FakeSocket.instances).toHaveLength(1 + attempt);
+      last().drop();
+    }
+    expect(socket.awaySince()).toBe(dropped); // one outage, however many attempts
+    await vi.advanceTimersByTimeAsync(9_000);
+    last().open();
+    expect(told).toEqual([dropped, null]);
+  });
+
+  it("keeps trying for whoever watches, though nothing waits to be carried", async () => {
+    await openViaReady();
+    last().drop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeSocket.instances).toHaveLength(1); // nobody asks, nobody waits
+    await openViaReady();
+    const stop = socket.onAway(() => undefined);
+    last().drop();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(FakeSocket.instances).toHaveLength(3);
+    last().open();
+    stop();
+  });
+
+  it("makes the booked attempt at once when asked to", async () => {
+    await openViaReady();
+    socket.onAway(() => undefined);
+    last().drop();
+    await vi.advanceTimersByTimeAsync(1_000);
+    last().drop();
+    expect(FakeSocket.instances).toHaveLength(2); // the next one is booked for later
+    socket.retryNow();
+    await settle();
+    expect(FakeSocket.instances).toHaveLength(3);
+  });
+
+  it("does not take a sign-out or an account change for an outage", async () => {
+    await openViaReady();
+    socket.identityIs(null);
+    expect(socket.awaySince()).toBeNull();
+    socket.identityIs("admin");
+    await openViaReady();
+    last().drop({ code: 1008, reason: "revoked", wasClean: true });
+    expect(socket.awaySince()).toBeNull();
   });
 });
 

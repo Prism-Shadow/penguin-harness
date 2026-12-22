@@ -91,6 +91,7 @@ export { markHueOf } from "./lib/app-mark-hue";
 export { useImagesSettled } from "./lib/use-images-settled";
 export * from "./lib/todo-dismissals";
 export * from "./lib/toast-api-error";
+export * from "./lib/server-reach";
 export * from "./lib/deletion-leftovers";
 export * from "./lib/tone";
 export * from "./lib/use-document-title";

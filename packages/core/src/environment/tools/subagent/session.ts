@@ -385,11 +385,17 @@ export class ManagedSubagentSession {
     };
   }
 
-  /** Cleanup: aborts the current run, denies pending approvals, releases child Session resources; idempotent. */
-  kill(): void {
+  /**
+   * Cleanup: aborts the current run, denies pending approvals, releases child Session resources;
+   * idempotent. `reason` is the abort reason the run sees (a server shutdown's makes its Trace
+   * record `server_shutdown`); the child's own children are ended with it first, so they record
+   * the same cause.
+   */
+  kill(reason?: unknown): void {
     if (this.killed) return;
     this.killed = true;
-    this.abortCtrl.abort();
+    if (reason !== undefined) void this.handle.disposeSubagents?.(reason).catch(() => {});
+    this.abortCtrl.abort(reason);
     for (const req of [...this.approvals]) this.settle(req, "deny");
     // If running, released by pump's finally after it finishes; otherwise released immediately.
     if (!this.isRunning) this.settled = Promise.resolve(this.handle.dispose());
