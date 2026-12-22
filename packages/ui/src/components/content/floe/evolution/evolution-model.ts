@@ -168,3 +168,27 @@ export function spread(
   );
   return out;
 }
+
+/**
+ * Every version's marks, spread: `columns[version][series]`. A score that did not change stays
+ * level: it keeps the larger of the shifts its versions needed, so making room for another line
+ * never reads as a rise or a fall.
+ */
+export function spreadColumns(
+  columns: readonly (readonly (number | null)[])[],
+  gap: number,
+  lo: number,
+  hi: number,
+): (number | null)[][] {
+  const placed = columns.map((ys) => spread(ys, gap, lo, hi));
+  const shift = (column: number, series: number) =>
+    (placed[column]![series] ?? 0) - (columns[column]![series] ?? 0);
+  return placed.map((ys, column) =>
+    ys.map((y, series) => {
+      const own = columns[column]![series];
+      if (y === null || own === null || own === undefined) return null;
+      const level = columns.flatMap((each, i) => (each[series] === own ? [shift(i, series)] : []));
+      return own + level.reduce((far, each) => (Math.abs(each) > Math.abs(far) ? each : far), 0);
+    }),
+  );
+}

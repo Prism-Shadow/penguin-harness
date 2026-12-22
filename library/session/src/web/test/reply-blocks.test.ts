@@ -9,6 +9,7 @@ import type { ReplyBlocks } from "@prismshadow/penguin-web-plugin";
 import { setRunningServerModules, setServerModuleGates } from "@prismshadow/penguin-web/internal";
 import {
   ReplyText,
+  plainReply,
   setReplyBlocks,
 } from "@prismshadow/penguin-library-session/web/chat/reply-blocks";
 
@@ -37,6 +38,13 @@ describe("a reply with blocks of a contributed language", () => {
     expect(plain).not.toContain("<aside>");
     expect(plain).toContain("Bring water");
     expect(plain).not.toContain("Note");
+  });
+
+  it("is copied and read aloud as text while its blocks are drawn", () => {
+    setServerModuleGates(new Map([["NotesWebModule", ["NotesModule"]]]));
+    setReplyBlocks([{ blocks: notes, from: "NotesWebModule" }]);
+    setRunningServerModules(["NotesModule"]);
+    expect(plainReply("<Note>Bring water</Note>", "en")).toBe("Bring water");
   });
 
   it("is ordinary Markdown when nothing contributes a language", () => {

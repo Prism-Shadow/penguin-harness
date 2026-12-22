@@ -209,9 +209,14 @@ function tidy(read: AttrReader, data: Data, kind: FloeChartKind): Data {
   const { labels } = data;
   const uneven = series.find(({ values }) => values.length !== x.length);
   if (uneven !== undefined) {
+    // One that ends early is a record next to a forecast, or a value forgotten: drawn, and said.
+    const long = uneven.values.length > x.length;
     read.problem(
       "uneven_series",
-      `"${uneven.name}" has ${uneven.values.length} values for ${x.length} entries of \`x\`; give one value for each, null where there is none`,
+      `"${uneven.name}" has ${uneven.values.length} values for ${x.length} entries of \`x\`; ${
+        long ? "the ones past the end are not drawn" : "the rest of its line is empty"
+      }`,
+      long ? "error" : "warning",
     );
   }
   if (series.length > MAX_SERIES || x.length > MAX_POINTS) {

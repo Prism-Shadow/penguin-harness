@@ -50,7 +50,7 @@ export const isControl = (name: FloeName): name is FloeControlName =>
 export function closest(name: string, names: readonly string[]): string | undefined {
   const wanted = name.toLowerCase();
   let best: string | undefined;
-  let least = Math.ceil(wanted.length / 3) + 1;
+  let least = Math.max(1, Math.floor(wanted.length / 2.5)) + 1;
   for (const each of names) {
     const d = distance(wanted, each.toLowerCase());
     if (d < least) [best, least] = [each, d];

@@ -113,6 +113,19 @@ export function elementFallback(element: FloeElement, scope: FloeScope, lang: Fl
   return new Writer(scope, lang).blocks([element], false);
 }
 
+/**
+ * The text of the blocks in `block`, a piece of a reply that begins after `before`. State the
+ * earlier part declared is read from it.
+ */
+export function blockFallback(before: string, block: string): string {
+  const earlier = parseFloe(before);
+  const doc = parseFloe(block);
+  const known = new Set(earlier.state.map(({ name }) => name));
+  const own = doc.state.filter(({ name }) => name.startsWith("#") || !known.has(name));
+  const scope = createScope({ state: [...earlier.state, ...own] });
+  return new Writer(scope, detectLang(parseFloe(before + block))).blocks(doc.nodes, false);
+}
+
 class Writer {
   constructor(
     private readonly scope: FloeScope,

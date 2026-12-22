@@ -46,6 +46,11 @@ function sentenceOf(view: EvolutionView, t: FloeStrings["evolution"]): string {
         ? t.result.checkWorse
         : t.result.notConfirmed;
   }
+  // Full marks say what this review found, not that the answer is beyond question.
+  const { total } = view;
+  if (view.state === "kept" && total?.from !== undefined && total.from >= total.max) {
+    return t.result.noPointsLost;
+  }
   return t.result[view.state];
 }
 

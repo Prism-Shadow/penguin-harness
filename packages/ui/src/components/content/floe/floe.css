@@ -384,6 +384,11 @@
 .floe .floe-md :is(p, li) {
   line-height: 1.6;
 }
+/* Code in a block is short. The prose rule stands a guessed 400px in for code that is off screen,
+   which makes the whole plate jump as the code first comes into view. */
+.floe .floe-md pre {
+  content-visibility: visible;
+}
 .floe .floe-md > :first-child {
   margin-top: 0;
 }

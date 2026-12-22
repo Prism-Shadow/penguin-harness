@@ -17,7 +17,7 @@ import { makeRangeGeom } from "../../../charts/chart-frame/chart-geom";
 import { Legend } from "../../../charts/legend/legend";
 import { ChartLabel, ChartLine, ChartPoint } from "../../../charts/marks/marks";
 import { useFloeStrings } from "../host";
-import { shareOf, spread } from "./evolution-model";
+import { shareOf, spreadColumns } from "./evolution-model";
 import { TOTAL_PAINT, criterionPaint } from "./score-paint";
 import type { ScorePaint } from "./score-paint";
 
@@ -110,16 +110,16 @@ export function ScoreChart({
 
   const geom = makeRangeGeom(versions.length, 0, 100, width, 12, { h: HEIGHT, padL: PAD_LEFT });
   // The marks of one version, moved apart where they tie.
-  const columns = versions.map((_, i) =>
-    spread(
+  const columns = spreadColumns(
+    versions.map((_, i) =>
       series.map(({ score }) => {
         const share = shareOf(score.values[i], score.max);
         return share === null ? null : geom.y(share);
       }),
-      TIE_GAP,
-      geom.y(100),
-      geom.y(0),
     ),
+    TIE_GAP,
+    geom.y(100),
+    geom.y(0),
   );
   const names = versions.map((name, i) =>
     rejected.has(i) ? `${name} (${t.evolution.notAdopted})` : name,

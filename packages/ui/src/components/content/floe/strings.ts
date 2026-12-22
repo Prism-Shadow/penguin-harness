@@ -44,6 +44,7 @@ export interface FloeStrings {
     result: {
       improved: string;
       kept: string;
+      noPointsLost: string;
       notHigher: string;
       checkWorse: string;
       notConfirmed: string;
@@ -115,8 +116,9 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         verify: "Redoing the task with the lesson, then scoring both blind",
       },
       result: {
-        improved: "The Agent got better, and the new version is saved",
-        kept: "Full marks already, so nothing was changed",
+        improved: "The new version scored higher, and it is saved",
+        kept: "Nothing was changed",
+        noPointsLost: "No points lost in this review, so nothing was changed",
         notHigher: "The score did not rise, so the Agent stays as it was",
         checkWorse: "Better here but not on the check, so the Agent stays as it was",
         notConfirmed: "The gain was not confirmed, so the Agent stays as it was",
@@ -188,8 +190,9 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         verify: "正在带着新经验重做，并对两版盲评打分",
       },
       result: {
-        improved: "智能体变强了，新版本已保存",
-        kept: "初版已是满分，未作改动",
+        improved: "新版本得分更高，已保存",
+        kept: "未作改动",
+        noPointsLost: "这次评审没有丢分，未作改动",
         notHigher: "分数没有提高，智能体保持原版本",
         checkWorse: "本题有提高，但检查题没有通过，智能体保持原版本",
         notConfirmed: "提高没有得到确认，智能体保持原版本",

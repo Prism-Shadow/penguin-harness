@@ -31,8 +31,8 @@ import { Segmented } from "../../forms/segmented/segmented";
 import { Select } from "../../forms/select/select";
 import { Slider } from "../../forms/slider/slider";
 import { Switch } from "../../forms/switch/switch";
-import { displayWidth } from "../a2ui/parts";
-import { submitOnModEnter } from "../a2ui/form-fields";
+import { displayWidth } from "../display-width";
+import { submitOnModEnter } from "../submit-on-mod-enter";
 import { useFloeHost, useFloeStrings } from "./host";
 import { useFloeScope } from "./scope";
 

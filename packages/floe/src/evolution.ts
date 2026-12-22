@@ -192,13 +192,19 @@ export function evolutionSentence(props: FloeEvolutionProps, lang: FloeLang): st
       return zh ? `已改进${rise}。${version}` : `Improved${rise}.${version}`;
     }
     case "rolled_back": {
+      // With two judges a run can be refused although the mean rose and the check held.
+      const higher = total !== null && total.to > total.from;
       const why = worseOnCheck(props)
         ? zh
           ? `本题更高（${change}），但检验题变差`
           : `it scored higher here (${change}) but worse on the check`
-        : zh
-          ? `新版本没有得到更高的分数${change === "" ? "" : `（${change}）`}`
-          : `the new version did not score higher${change === "" ? "" : ` (${change})`}`;
+        : higher
+          ? zh
+            ? `分数更高（${change}），但提升未得到确认`
+            : `it scored higher (${change}), but the gain was not confirmed`
+          : zh
+            ? `新版本没有得到更高的分数${change === "" ? "" : `（${change}）`}`
+            : `the new version did not score higher${change === "" ? "" : ` (${change})`}`;
       const version =
         from === undefined ? "" : zh ? `Agent 仍是 v${from}。` : ` The Agent is still v${from}.`;
       return zh ? `未采用：${why}。${version}` : `Not adopted: ${why}.${version}`;
