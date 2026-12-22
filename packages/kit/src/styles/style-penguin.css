@@ -5035,17 +5035,30 @@
     @apply @container/page-frame flex h-(--pane-header-height) shrink-0 items-center border-b px-4 empty:border-transparent;
 
     > .pk-page-header {
-      @apply flex-1 flex-nowrap;
+      @apply flex-1 flex-nowrap justify-end;
+
+      > .pk-page-header-content {
+        @apply basis-0;
+      }
 
       .pk-page-header-title {
         @apply min-h-0 flex-nowrap text-sm font-medium whitespace-nowrap;
       }
 
+      /* As wide as they are: a narrow bar takes the room from the fields and the selects. */
       &[data-collapse-below] > .pk-page-header-actions {
-        @apply flex-none flex-nowrap basis-auto self-center;
+        @apply max-w-none flex-none flex-nowrap basis-auto self-center;
 
         > * {
-          @apply order-none basis-auto grow-0!;
+          @apply order-none basis-auto! grow-0!;
+        }
+
+        > [data-slot="search-input"] {
+          width: clamp(6rem, 22cqi, 12rem) !important;
+        }
+
+        > [data-slot="select-trigger"] {
+          max-width: max(5.5rem, 22cqi);
         }
       }
     }
