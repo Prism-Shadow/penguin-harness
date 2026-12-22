@@ -13,3 +13,4 @@ When you stopped a run whose subagent waited for your approval, the question sta
 - The same holds when only the subagent is stopped. A subagent in the background is not stopped with its parent, so its question stays.
 - A new server event, `approval_closed`, names the call. It is also sent when a run is stopped at a question of its own.
 - `ApproveFn` receives `context.signal` for a subagent's call. It aborts when the question needs no answer any more, so that a host can take it back.
+- The subagent's steps read "Stopped" at once. Before, they read "Running", with a clock that counted on until the page was reloaded, and "Done" after that. A subagent whose run failed reads "Run failed" there.
