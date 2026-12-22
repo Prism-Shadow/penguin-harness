@@ -117,6 +117,38 @@ describe("Alert actions stack when the title would wrap beside them (d5 K2-03)",
     layout(533)
     expect("stacked" in render(100, 304.8).dataset).toBe(true)
   })
+
+  // The class is the kit Button's for an icon alone, on the button itself or on a tooltip's trigger.
+  const close = <button className="pk-button-size-icon-xs" aria-label="Close" />
+  const withClose = (alertWidth: number, actionsWidth: number, before?: React.ReactNode) => {
+    layout(alertWidth)
+    return mount(
+      <Alert style={{ columnGap: "8px" }}>
+        <AlertTitle data-w={600}>A title longer than the alert is wide</AlertTitle>
+        <AlertAction data-w={actionsWidth}>
+          {before}
+          {close}
+        </AlertAction>
+      </Alert>
+    ).querySelector<HTMLElement>("[data-slot=alert]")!
+  }
+
+  it("leaves a close button by itself beside the text, however long the title", () => {
+    const alert = withClose(300, 24)
+    expect(alert.dataset.close).toBe("alone")
+    expect("stacked" in alert.dataset).toBe(false)
+  })
+
+  it("tells a close button after other buttons apart, and measures it in their row", () => {
+    const alert = withClose(300, 160, <button>Update now</button>)
+    expect(alert.dataset.close).toBe("last")
+    expect("stacked" in alert.dataset).toBe(true)
+    expect(alert.querySelector("[data-one-row]")).toBeNull()
+  })
+
+  it("marks no alert whose last button has words", () => {
+    expect("close" in render(100, 60).dataset).toBe(false)
+  })
 })
 
 describe("Popup gutters (d5 K2-05)", () => {
