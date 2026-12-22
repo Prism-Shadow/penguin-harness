@@ -110,6 +110,11 @@ a.download {
 a.download:hover {
   background: var(--wb-hover);
 }
+/* The shared stylesheet's own hover leaves a button with a background of its own alone. */
+button:hover:not(:disabled, .wb-primary),
+a.download:hover {
+  background: var(--wb-hover);
+}
 button:disabled {
   opacity: 0.58;
   cursor: default;
