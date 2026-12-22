@@ -1026,7 +1026,7 @@ describe("StreamRenderer", () => {
       r.endUserPrompt();
     };
     ask("tw1");
-    const asked = "exec_command <- $ rm -rf out\ncmd: rm -rf out\n";
+    const asked = `exec_command <- $ rm -rf out\ncmd: rm -rf out\n${t.approveRepeated("cmd")}\n`;
     expect(stripAnsi(text())).toBe(`[tool-tw1] ${asked}`);
     // Streamed, the first one is on screen before the second arrives: the label is written anew.
     const delta = (part: string) =>
@@ -1076,9 +1076,7 @@ describe("StreamRenderer", () => {
     // At approval time, the full call line is re-rendered in place from the complete message, right next to
     // the result; after unlocking, the late tail is deduped and must not start a duplicate call line after
     // the result line.
-    expect(s).toContain(
-      "[tool-h7] exec_command <- $ git status\ncmd: git status\n✓ [approved]\n",
-    );
+    expect(s).toContain("[tool-h7] exec_command <- $ git status\ncmd: git status\n✓ [approved]\n");
     expect(s.slice(s.indexOf("[approved]"))).not.toContain("[tool-h7]");
   });
 
