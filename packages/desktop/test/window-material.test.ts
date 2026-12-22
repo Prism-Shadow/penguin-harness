@@ -7,6 +7,8 @@
  *   asked for before that counts, and it is told the material is there, so its first frame is the
  *   one it keeps; a mode it chose by then changes the fill. A page that asks for nothing (the one
  *   that says the app did not load) gets no material.
+ * - Given another page takes a window that shows the material (a reload), the window is filled again
+ *   until that page is on screen and has asked for the material, and stays filled if it never asks.
  * - Given the page asks for the material off, the window drops it, gets an opaque fill and the
  *   page is told; asked on again, it comes back and the page is told. Asking again for what the
  *   shell last set changes nothing and tells nothing.
@@ -181,6 +183,36 @@ describe("installWindowMaterial: the material", () => {
     expect(window.calls.slice(1)).toEqual([
       ["setVibrancy", "sidebar"],
       ["setBackgroundColor", "#00000000"],
+    ]);
+  });
+
+  it("goes while another page loads, and comes back once that one is on screen and asks", () => {
+    const { window, second, lifecycle, send, invoke, page } = setup("darwin");
+    lifecycle.replaced(window);
+    expect(window.calls).toEqual([
+      ["setVibrancy", null],
+      ["setBackgroundColor", WINDOW_FILL.light],
+    ]);
+    expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, page)).toBe(true);
+    window.calls.length = 0;
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, true);
+    expect(window.calls).toEqual([]);
+    lifecycle.painted(window);
+    expect(window.calls).toEqual([
+      ["setVibrancy", "sidebar"],
+      ["setBackgroundColor", "#00000000"],
+    ]);
+    expect(changes(window)).toEqual([[WINDOW_MATERIAL_CHANNEL.vibrancyChanged, true]]);
+    expect(second.calls).toEqual([]);
+  });
+
+  it("stays away when the page that came instead asks for nothing", () => {
+    const { window, lifecycle } = setup("darwin");
+    lifecycle.replaced(window);
+    lifecycle.painted(window);
+    expect(window.calls).toEqual([
+      ["setVibrancy", null],
+      ["setBackgroundColor", WINDOW_FILL.light],
     ]);
   });
 

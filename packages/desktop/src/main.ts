@@ -454,10 +454,16 @@ function adoptAppWindow(host: BrowserWindow): void {
   host.once("closed", () => appWindows.delete(host));
   // A window can be on screen some frames before its page is: only then can a pixel of the page be
   // copied, and only then may the desktop come behind it. A copy that fails must not keep it out.
-  host.once("show", () => {
+  // A page loaded into a window on screen (a reload, a server that came back) starts over.
+  const whenPainted = () => {
+    if (host.isDestroyed() || !host.isVisible()) return;
     const painted = () => materialPage?.painted(host);
     host.webContents.capturePage({ x: 0, y: 0, width: 1, height: 1 }).then(painted, painted);
-  });
+  };
+  host.on("show", whenPainted);
+  host.on("restore", whenPainted);
+  host.webContents.on("did-navigate", () => materialPage?.replaced(host));
+  host.webContents.on("dom-ready", whenPainted);
   reportMaximized(host);
   const stayOnApp = (event: {
     readonly url: string;
