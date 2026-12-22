@@ -7,6 +7,7 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import {
   Button,
+  FieldHint,
   FieldLabel,
   InfoPopover,
   Select,
@@ -118,9 +119,13 @@ export function ChatDefaultsSection({
       ? appliedLevel(draftModelInfo, thinking)
       : modelDefaultLevel(draftModelInfo, thinkingLevels)
     : thinking;
+  // An approval mode the file misspells shows as what stands in for it, and is shown, not stored:
+  // Save is open to write the one meant, "Always ask" included.
+  const unreadApproval = saved?.approvalModeUnread;
   const blockDirty =
     saved !== null &&
-    (agentId !== stored.agentId ||
+    (unreadApproval !== undefined ||
+      agentId !== stored.agentId ||
       workspace.trim() !== stored.workspace ||
       approval !== stored.approval ||
       shownThinking !== stored.thinking);
@@ -247,6 +252,9 @@ export function ChatDefaultsSection({
               size="sm"
               value={approval}
               onChange={(e) => form.patch({ approval: e.target.value })}
+              {...(unreadApproval !== undefined
+                ? { hint: S.project.chatDefaultsApprovalUnread(unreadApproval) }
+                : {})}
             >
               <option value="">{S.project.chatDefaultsApprovalNotSet}</option>
               {APPROVAL_MODES.map((m) => (
@@ -350,6 +358,9 @@ export function ChatDefaultsSection({
               <span className="min-w-0 flex-1 break-all">{value}</span>
             </div>
           ))}
+          {unreadApproval !== undefined && (
+            <FieldHint>{S.project.chatDefaultsApprovalUnread(unreadApproval)}</FieldHint>
+          )}
         </div>
       )}
     </div>
