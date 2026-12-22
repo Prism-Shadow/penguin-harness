@@ -1,7 +1,7 @@
 /**
  * API error → display text: the server's `{error:{code,message}}` message is
  * **English-only**, but the UI language may be Chinese — so for any error the
- * user might actually hit, we derive localized text from the **code** (the two
+ * user might actually hit, we derive localized text from the **code** (the
  * context-dependent cases below, then the S.errors.byCode table); the raw
  * server message is only a fallback for codes we haven't mapped yet.
  */
@@ -21,6 +21,9 @@ export function apiErrorText(err: unknown, ctx?: { modelId?: string }): string {
     return ctx?.modelId ? S.errors.modelCredentialMissing(ctx.modelId) : err.message;
   }
   if (err.code === "no_default_model") return S.errors.noDefaultModel;
+  if (err.code === "project_config_unreadable" && err.details !== undefined) {
+    return S.errors.projectConfigUnreadable(err.details.file ?? "", err.details.line ?? "");
+  }
   // Code → localized text; the map is a plain object, indexed by the runtime code string. A
   // plugin web half brings the codes its own routes answer with (its string table's apiErrors).
   const byCode = S.errors.byCode as Record<string, string | undefined>;

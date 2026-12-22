@@ -138,6 +138,7 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
     return Promise.resolve("deny");
   }
   const rl = createInterface({ input, output });
+  const other = otherAnswer(input);
   return new Promise<ApprovalDecision>((resolve) => {
     let resolved = false;
     const finish = (decision: ApprovalDecision) => {
@@ -156,11 +157,19 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
     // is likewise treated as a deny, to avoid hanging.
     activePromptDeny = deny;
     rl.on("close", () => finish("deny"));
-    rl.question(t.approvePrompt(), (answer) => {
-      // Tool approval defaults to allow: a bare Enter (empty input) counts as allow.
-      finish(parseApprovalAnswer(answer, "allow"));
+    rl.question(t.approvePrompt(other === "deny"), (answer) => {
+      finish(parseApprovalAnswer(answer, other));
     });
   });
+}
+
+/**
+ * What an answer to a tool approval means when it is neither yes nor no. In a terminal a person
+ * looks at the question, so a bare Enter approves. A line from a pipe or a file may have been
+ * written for something else: there only a yes does.
+ */
+export function otherAnswer(input: NodeJS.ReadableStream): ApprovalDecision {
+  return (input as { isTTY?: boolean }).isTTY === true ? "allow" : "deny";
 }
 
 /** Whether nothing more can come from `input`. */
@@ -171,9 +180,9 @@ function hasEnded(input: NodeJS.ReadableStream): boolean {
 
 /**
  * Parse an approval/confirmation answer (trimmed, case-insensitive): `y`/`yes` → allow,
- * `n`/`no` → deny, everything else (including empty input/bare Enter) → `fallback`. Tool
- * approval defaults to allow (pass `"allow"`); exit/restart-style confirmations default to no
- * (the default `"deny"`).
+ * `n`/`no` → deny, everything else (including empty input/bare Enter) → `fallback`. A tool
+ * approval passes `otherAnswer`; exit/restart-style confirmations default to no (the default
+ * `"deny"`).
  */
 export function parseApprovalAnswer(
   answer: string,

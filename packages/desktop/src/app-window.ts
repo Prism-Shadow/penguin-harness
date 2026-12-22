@@ -29,8 +29,8 @@ export interface AppWindowLook {
   /** The preload's path: the window bridge (preload.ts). */
   preload: string;
   platform: NodeJS.Platform;
-  /** macOS's "Reduce transparency", under which there is no material. */
-  reducedTransparency: boolean;
+  /** The app's mode, in which the window is filled until its page paints. */
+  dark: boolean;
 }
 
 /**
@@ -44,7 +44,7 @@ export function appWindowOptions(look: AppWindowLook): BrowserWindowConstructorO
     ...APP_WINDOW_OPTIONS,
     show: false,
     ...titleBarWindowOptions(look.platform),
-    ...materialWindowOptions(look.platform, look.reducedTransparency),
+    ...materialWindowOptions(look.platform, look.dark),
     webPreferences: {
       preload: look.preload,
       additionalArguments: [SECOND_WINDOW_ARGUMENT],
@@ -64,6 +64,10 @@ export interface AppWindowDeps<W> {
   /** The rules every window this app opens lives under (guardOpenedWindow in main.ts). */
   guard(window: W): void;
   load(window: W, url: string): Promise<void>;
+  /** Calls back each time the window's page fails to load, with the network's reason. */
+  whenFailed(window: W, then: (reason: string) => void): void;
+  /** What the window shows then: a page that says so and loads the App again on Retry. */
+  failedPage: string;
   /** Calls back at the page's first paint. */
   whenPainted(window: W, then: () => void): void;
   /** Puts the window on screen, unless it is there or gone. */
@@ -93,9 +97,14 @@ export function openAppWindow<W>(deps: AppWindowDeps<W>): W | null {
   };
   const patience = setTimeout(show, SHOW_ANYWAY_MS);
   deps.whenPainted(window, show);
-  deps.load(window, `${deps.origin}/`).catch((err: unknown) => {
-    deps.log(`[shell] the new window did not load: ${String(err)}`);
-    show();
+  deps.whenFailed(window, (reason) => {
+    deps.log(`[shell] the new window did not load: ${reason}`);
+    void deps
+      .load(window, deps.failedPage)
+      .catch(() => {})
+      .then(show);
   });
+  // A failure has been told above by the time this rejects.
+  deps.load(window, `${deps.origin}/`).catch(() => {});
   return window;
 }
