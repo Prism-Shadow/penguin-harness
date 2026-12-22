@@ -8,8 +8,8 @@
  * A create request names what the person picked and leaves the rest to the server, which applies the
  * Project's mode and its own default preset as they are by then. Sending the defaults back would
  * pin whatever this page last read over a stricter setting made since. A looser one made since is
- * the other way round: nobody at this page has seen it, so the request names what the button
- * showed (requestedPermission).
+ * the other way round: nobody at this page has seen it, so the request also says what the button
+ * showed, and the server starts the Session no looser than that (requestedPermission).
  *
  * A block that is late or could not be read is not known, which is never the same as a block with
  * nothing in it: nobody can say then that the Project has no approval mode of its own.
@@ -18,6 +18,7 @@ import { useCallback, useEffect, useState } from "react";
 import type {
   ApprovalMode,
   ChatDefaultsDto,
+  SessionCreateRequest,
   SessionSandbox,
 } from "@prismshadow/penguin-server/api";
 import { UNCONFINED, api, useReadAgainOnReturn } from "@prismshadow/penguin-web/internal";
@@ -111,19 +112,6 @@ export interface PermissionPicked {
   sandbox: Partial<SessionSandbox>;
 }
 
-/** The loosest value first: a value that is not listed counts as looser still. */
-const APPROVALS: readonly ApprovalMode[] = ["allow-all", "read-only", "always-ask", "deny-all"];
-const FILES: readonly SessionSandbox["mode"][] = [
-  "danger-full-access",
-  "workspace-write",
-  "read-only",
-];
-const NETWORKS: readonly SessionSandbox["network"][] = ["open", "local", "none"];
-
-/** `shown` when `now` is looser than it, else nothing: what a request has to hold a server to. */
-const heldTo = <T>(looseFirst: readonly T[], now: T, shown: T | undefined): T | undefined =>
-  shown !== undefined && looseFirst.indexOf(now) < looseFirst.indexOf(shown) ? shown : undefined;
-
 /** What `server` starts a Session with that names nothing, in a Project whose mode is `mode`. */
 const startsWith = (mode: ApprovalMode | undefined, server: ChatDefaultsDto): DraftPermission => ({
   approvalMode: mode ?? server.sandbox?.defaultApprovalMode ?? "allow-all",
@@ -150,38 +138,48 @@ export function shownPermission(
   };
 }
 
+/** The loosest mode first. */
+const APPROVALS: readonly ApprovalMode[] = ["allow-all", "read-only", "always-ask", "deny-all"];
+
 /**
- * What a draft's create request names: the person's pick, and nothing else while the server would
- * start the Session as strict as `shown`, the button when the message was sent. Someone may have
- * changed the defaults since this page read them, so they are read again: whatever is looser now is
- * named as it was shown, and whatever is stricter is the server's to apply. A machine applies its
- * own copy of the Project's mode, which can be older, so there the mode is always named.
+ * The mode a create on a machine names when nobody picked one: the machine applies its own copy of
+ * the Project's, which can be older. An older machine also passes over `noLooserThan`, so a mode
+ * looser than the button showed is named as it was shown.
+ */
+async function modeForMachine(
+  projectId: string,
+  shown: DraftPermission | null,
+): Promise<ApprovalMode | undefined> {
+  const now = (await api.getChatDefaults(projectId, null)).approvalMode;
+  if (now === undefined || shown === null) return now;
+  const held = APPROVALS.indexOf(now) < APPROVALS.indexOf(shown.approvalMode);
+  return held ? shown.approvalMode : now;
+}
+
+/**
+ * What a draft's create request says: the person's pick, and for the halves nobody picked, what the
+ * button showed when the message was sent, which the Session is not to be looser than.
  */
 export async function requestedPermission(
   projectId: string,
   machine: string | null,
   picked: PermissionPicked,
   shown: DraftPermission | null,
-): Promise<{ approvalMode?: ApprovalMode; sandbox?: Partial<SessionSandbox> }> {
-  const [project, there] = await Promise.all([
-    api.getChatDefaults(projectId, null),
-    // A machine that has not said what it starts with showed nothing to hold it to.
-    machine === null || shown === null ? null : api.getChatDefaults(projectId, machine),
-  ]);
-  const now = startsWith(project.approvalMode ?? there?.approvalMode, there ?? project);
+): Promise<Pick<SessionCreateRequest, "approvalMode" | "sandbox" | "noLooserThan">> {
   const approvalMode =
-    picked.approvalMode ??
-    heldTo(APPROVALS, now.approvalMode, shown?.approvalMode) ??
-    (machine === null ? undefined : project.approvalMode);
-  const mode = heldTo(FILES, now.sandbox.mode, shown?.sandbox.mode);
-  const network = heldTo(NETWORKS, now.sandbox.network, shown?.sandbox.network);
+    picked.approvalMode ?? (machine === null ? undefined : await modeForMachine(projectId, shown));
+  const { mode, network } = picked.sandbox;
   const sandbox = {
-    ...(mode === undefined ? {} : { mode }),
-    ...(network === undefined ? {} : { network }),
-    ...picked.sandbox,
+    ...(shown && mode === undefined ? { mode: shown.sandbox.mode } : {}),
+    ...(shown && network === undefined ? { network: shown.sandbox.network } : {}),
+  };
+  const noLooserThan = {
+    ...(shown && picked.approvalMode === null ? { approvalMode: shown.approvalMode } : {}),
+    ...(Object.keys(sandbox).length > 0 ? { sandbox } : {}),
   };
   return {
     ...(approvalMode === undefined ? {} : { approvalMode }),
-    ...(Object.keys(sandbox).length === 0 ? {} : { sandbox }),
+    ...(Object.keys(picked.sandbox).length > 0 ? { sandbox: picked.sandbox } : {}),
+    ...(Object.keys(noLooserThan).length > 0 ? { noLooserThan } : {}),
   };
 }

@@ -925,6 +925,9 @@ export function DraftView({
     };
   }, []);
 
+  /** The create is on its way with the permission it was given: a pick now would be lost. */
+  const [creating, setCreating] = useState(false);
+
   // First message sent: only now is the Session created (Agent / Workspace / Model / approval
   // mode are all locked in together), then the route jumps once sent; returns false on any
   // failure, so the input area keeps the draft and can resend.
@@ -939,6 +942,7 @@ export function DraftView({
       // guard holds because the composer stays busy until this returns.
       if (!resolvedAgentId || !modelInfo || sendingRef.current) return false;
       sendingRef.current = true;
+      setCreating(true);
       // The draft's own docks, named now: the send takes round trips, and the user may be on
       // another conversation by the time it has a Session to hand them to. It is also the scope
       // whatever other modules keep for the draft hands over from (`ChatModule.sessionHandovers`).
@@ -1005,6 +1009,7 @@ export function DraftView({
         return false;
       } finally {
         sendingRef.current = false;
+        setCreating(false);
       }
     },
     [
@@ -1311,7 +1316,7 @@ export function DraftView({
         approvalModes={APPROVAL_MODES}
         sandbox={{ ...(target.answer?.sandbox ?? UNCONFINED), ...sandboxPick }}
         onChangePermission={changePermission}
-        modeSaving={false}
+        modeSaving={creating}
         autoFocus
         agents={agents}
         agentsMachineId={workspaceMachine}

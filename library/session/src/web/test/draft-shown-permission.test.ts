@@ -5,11 +5,13 @@
  * stay open for hours while someone else changes the Project's approval mode or the server's
  * Sandbox defaults.
  *
- * - Given an approval mode made stricter since the page read it, the create on this server names
- *   none, so the server applies the Project's; on a machine, whose copy may be older, it names it.
- * - Given one made looser since, the create names the one the button showed, here and on a machine.
- * - Given a Sandbox default made looser since, the create names the level the button showed.
- * - Given a level the person picked, the create names it, whatever the Project's is by now.
+ * - Given an approval mode nobody picked, the create on this server names none and says which one
+ *   the button showed: the server starts the Session no looser (session-approval-pin.test.ts).
+ * - On a machine, whose copy of the Project's mode may be older, the create names the Project's as
+ *   it is now, or the one the button showed when that is stricter.
+ * - Given a level the person picked, the create names it and holds only the other half to what was
+ *   shown.
+ * - Given the create on its way, the permission can no longer be picked: it would be lost.
  * - Given a message that waited, what the button showed when it was sent counts, not what it shows
  *   by the time it goes.
  * - Given the person back on the page, the button shows the Project's mode as it is now.
@@ -17,7 +19,11 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toastStore } from "@prismshadow/penguin-ui";
-import type { ChatDefaultsDto, SessionSandbox } from "@prismshadow/penguin-server/api";
+import type {
+  ChatDefaultsDto,
+  SessionCreateRequest,
+  SessionSandbox,
+} from "@prismshadow/penguin-server/api";
 import { S } from "@prismshadow/penguin-web/internal";
 import { draftKey, saveDraft } from "@prismshadow/penguin-library-session/web";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
@@ -65,9 +71,14 @@ const shows = (mode: Mode) =>
 /** Each create so far: the server it reached, and the permission it named. */
 const creates = (world: DraftWorld) =>
   world.creates().map((r) => {
-    const { approvalMode, sandbox } = r.body as { approvalMode?: Mode; sandbox?: unknown };
-    return [r.machine, approvalMode, sandbox];
+    const { approvalMode, sandbox, noLooserThan } = r.body as SessionCreateRequest;
+    return { machine: r.machine, approvalMode, sandbox, noLooserThan };
   });
+/** What a create says the button showed. */
+const shown = (approvalMode?: Mode, sandbox: Partial<SessionSandbox> = OPEN) => ({
+  ...(approvalMode === undefined ? {} : { approvalMode }),
+  sandbox,
+});
 
 /** The draft page with a message typed, once its button shows `mode`. */
 async function draftShowing(mode: Mode, machine: string | null, draft = {}) {
@@ -108,11 +119,23 @@ afterEach(async () => {
 
 describe("a new Session's permission, on a page left open", () => {
   it.each<[string, string | null, Mode, Mode, Mode | undefined]>([
-    ["leaves a stricter mode to this server", null, "allow-all", "always-ask", undefined],
-    ["names a stricter mode for a machine", MACHINE, "allow-all", "always-ask", "always-ask"],
-    ["holds this server to the stricter mode shown", null, "always-ask", "allow-all", "always-ask"],
-    ["holds a machine to the stricter mode shown", MACHINE, "read-only", "allow-all", "read-only"],
-  ])("%s", async (_, machine, before, after, named) => {
+    [
+      "names none for this server when it is stricter by now",
+      null,
+      "allow-all",
+      "always-ask",
+      undefined,
+    ],
+    [
+      "names none for this server when it is looser by now",
+      null,
+      "always-ask",
+      "allow-all",
+      undefined,
+    ],
+    ["names a stricter one for a machine", MACHINE, "allow-all", "always-ask", "always-ask"],
+    ["holds a machine to the stricter one shown", MACHINE, "read-only", "allow-all", "read-only"],
+  ])("%s, and says what the button showed", async (_, machine, before, after, named) => {
     let mode = before;
     const world = draftWorld({
       // The machine keeps the copy it got before the change.
@@ -122,27 +145,38 @@ describe("a new Session's permission, on a page left open", () => {
     mode = after;
     await click(send());
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    expect(creates(world)).toEqual([[machine, named, undefined]]);
+    expect(creates(world)).toEqual([
+      { machine, approvalMode: named, sandbox: undefined, noLooserThan: shown(before) },
+    ]);
   });
 
-  it("names the Sandbox level shown when the default is looser by now", async () => {
-    let sandbox: SessionSandbox = { mode: "workspace-write", network: "none" };
-    const world = draftWorld({ chatDefaults: () => pinned("always-ask", sandbox) });
-    const router = await draftShowing("always-ask", null);
-    sandbox = { mode: "read-only", network: "open" };
+  it("names the level the person picked, and holds the rest to what was shown", async () => {
+    const world = draftWorld({ chatDefaults: () => pinned("always-ask") });
+    const router = await draftShowing("allow-all", null, {
+      approvalMode: "allow-all",
+      sandbox: { network: "none" },
+    });
     await click(send());
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    expect(creates(world)).toEqual([[null, undefined, { network: "none" }]]);
+    expect(creates(world)).toEqual([
+      {
+        machine: null,
+        approvalMode: "allow-all",
+        sandbox: { network: "none" },
+        noLooserThan: { sandbox: { mode: "danger-full-access" } },
+      },
+    ]);
   });
 
-  it("names the level the person picked, though the Project asks for more", async () => {
-    let mode: Mode = "allow-all";
-    const world = draftWorld({ chatDefaults: () => pinned(mode) });
-    const router = await draftShowing("allow-all", null, { approvalMode: "allow-all" });
-    mode = "always-ask";
+  it("takes no pick while the create is on its way", async () => {
+    const world = draftWorld({ chatDefaults: () => pinned("allow-all") });
+    const router = await draftShowing("allow-all", null);
+    expect(permission().disabled).toBe(false);
+    world.hold("create");
     await click(send());
+    await waitFor(() => permission().disabled, 40);
+    await run(() => world.release());
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    expect(creates(world)).toEqual([[null, "allow-all", undefined]]);
   });
 
   it("holds a message that waited to what the button showed when it was sent", async () => {
@@ -155,7 +189,7 @@ describe("a new Session's permission, on a page left open", () => {
     await waitFor(() => shows("allow-all"), 40);
     await run(() => world.giveModels(MODELS));
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    expect(creates(world)).toEqual([[null, "always-ask", undefined]]);
+    expect(creates(world).map((c) => c.noLooserThan)).toEqual([shown("always-ask")]);
   });
 
   it("is shown as it is now once the person is back on the page", async () => {

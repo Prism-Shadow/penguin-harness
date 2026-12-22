@@ -49,6 +49,7 @@ import type {
   RecalledMessageResponse,
   SessionBatchResult,
   SessionContextResponse,
+  SessionCreateRequest,
   SessionCreateResponse,
   SessionDeleteResponse,
   SessionForkResponse,
@@ -255,6 +256,25 @@ export const APPROVAL_MODES: readonly ApprovalMode[] = [
   "read-only",
   "always-ask",
 ];
+
+/** What the sender's page showed of a new Session's permission: absent, or checked. */
+function parseShownPermission(body: unknown): SessionCreateRequest["noLooserThan"] {
+  const shown = (body as Record<string, unknown>).noLooserThan;
+  if (shown === undefined) return undefined;
+  if (shown === null || typeof shown !== "object" || Array.isArray(shown)) {
+    throw badRequest("noLooserThan must be an object with approvalMode and/or sandbox.");
+  }
+  const approvalMode = optionalEnum(
+    shown as Record<string, unknown>,
+    "approvalMode",
+    APPROVAL_MODES,
+  );
+  const sandbox = parseSandboxPick(shown);
+  return {
+    ...(approvalMode !== undefined ? { approvalMode } : {}),
+    ...(sandbox !== undefined ? { sandbox } : {}),
+  };
+}
 
 /**
  * Where compaction will fire for one Session, in tokens of occupancy: the Agent's configured
@@ -833,6 +853,7 @@ export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     }
     const approvalMode = optionalEnum(body, "approvalMode", APPROVAL_MODES);
     const sandbox = parseSandboxPick(body);
+    const noLooserThan = parseShownPermission(body);
     // Creating-client hint stored on the row ("cli" from the CLI; default "web"). Provenance:
     // only "org", which no request may send, is ever read back as a filter.
     const client = optionalEnum(body, "client", ["web", "cli"] as const);
@@ -858,6 +879,7 @@ export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       ...(workspace !== undefined ? { workspace } : {}),
       ...(approvalMode !== undefined ? { approvalMode } : {}),
       ...(sandbox !== undefined ? { sandbox, isAdmin: c.var.user.isAdmin } : {}),
+      ...(noLooserThan !== undefined ? { noLooserThan } : {}),
       ...(client !== undefined ? { client } : {}),
       ...(source !== undefined ? { source } : {}),
     });

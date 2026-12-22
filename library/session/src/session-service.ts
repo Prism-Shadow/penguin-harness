@@ -15,7 +15,7 @@
  * Project's default reference, 400 if there is none); the new Session is
  * added to session-manager's active table (state idle).
  */
-import type { SessionCategory, SessionCategoryCounts } from "./contract.js";
+import type { SessionCategory, SessionCategoryCounts, SessionCreateRequest } from "./contract.js";
 import type { TraceIndex, TraceIndexStore } from "@prismshadow/penguin-library-trace";
 import type { SessionSource } from "@prismshadow/amsp";
 import fs from "node:fs/promises";
@@ -72,6 +72,7 @@ import { sessionIdCreatedAt } from "./session-id.js";
 export { sessionIdCreatedAt };
 import { matchesWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-group";
 import { aboveSandboxCeiling } from "./sandbox-ceiling.js";
+import { stricterApproval, stricterSandbox } from "./starting-permission.js";
 import { refuseSystemAgentSessions } from "./system-agent.js";
 
 /** A stored policy's network level as the composer names it. */
@@ -836,6 +837,8 @@ export class SessionService {
     approvalMode?: ApprovalMode;
     /** The composer's sandbox picks; omitted halves take the server's settings. */
     sandbox?: Partial<SessionSandbox>;
+    /** What the creator's page showed: neither half starts looser (starting-permission.ts). */
+    noLooserThan?: SessionCreateRequest["noLooserThan"];
     /** Whether the creator is an administrator (may loosen past the settings). Default false. */
     isAdmin?: boolean;
     /**
@@ -868,7 +871,10 @@ export class SessionService {
     // Checked before anything is created: a refused pick, or a pin that cannot be read, must not
     // leave a Session behind.
     const sandbox = this.snapshotSandbox(args);
-    const approvalMode = await this.startApproval(args);
+    const approvalMode = stricterApproval(
+      await this.startApproval(args),
+      args.noLooserThan?.approvalMode,
+    );
     let modelId: string;
     let provider: string;
     if (args.modelId !== undefined && args.provider !== undefined) {
@@ -964,18 +970,18 @@ export class SessionService {
   /** A new Session's snapshot: the settings, with the creator's picks (checked) on top. */
   private snapshotSandbox(args: {
     sandbox?: Partial<SessionSandbox>;
+    noLooserThan?: SessionCreateRequest["noLooserThan"];
     isAdmin?: boolean;
   }): SandboxSettings {
     const defaults = this.defaultSandbox();
-    return args.sandbox === undefined
-      ? defaults
-      : applySandboxPick(
-          defaults,
-          args.sandbox,
-          defaults,
-          args.isAdmin ?? false,
-          this.localNetworkSupported(),
-        );
+    const pick = (base: SandboxSettings, picked: Partial<SessionSandbox>) =>
+      applySandboxPick(base, picked, defaults, args.isAdmin ?? false, this.localNetworkSupported());
+    const policy = args.sandbox === undefined ? defaults : pick(defaults, args.sandbox);
+    const tighter = stricterSandbox(
+      { mode: policy.mode, network: networkOf(policy) },
+      args.noLooserThan?.sandbox ?? {},
+    );
+    return Object.keys(tighter).length === 0 ? policy : pick(policy, tighter);
   }
 
   /**

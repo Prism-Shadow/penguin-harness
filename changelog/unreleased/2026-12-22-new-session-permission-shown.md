@@ -10,6 +10,7 @@ A home page left open sent the approval mode it had read, even after someone set
 
 ## Details
 
-- The defaults are read again when a message goes out. If they are looser by then, the Session starts with what the button showed when the message was sent. This covers the approval mode, file access and network.
+- The request also says what the button showed when the message was sent, in the new field `noLooserThan`. If the defaults are looser by the time the server creates the Session, it starts with what was shown. This covers the approval mode, file access and network.
+- While the Session is being created, the permission can no longer be changed. A change made then was lost.
 - On a machine, the request names the Project's current approval mode, because the machine's copy can be older.
 - The button reads the defaults again when the person comes back to the page.

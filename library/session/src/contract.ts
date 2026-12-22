@@ -149,6 +149,15 @@ export interface SessionCreateRequest {
    */
   sandbox?: Partial<SessionSandbox>;
   /**
+   * What the sender's page showed of the two: the Session starts with this or stricter, whatever
+   * the defaults have become since the page read them. It holds for a value named above too, so
+   * a page leaves out the half the person picked.
+   */
+  noLooserThan?: {
+    approvalMode?: ApprovalMode;
+    sandbox?: Partial<Pick<SessionSandbox, "mode" | "network">>;
+  };
+  /**
    * Creating-client hint stored on the Session row: "cli" when the CLI creates the
    * Session through the API, "org" when the organization runtime opened it (a desk or a
    * ticket session — company mode's own, kept out of development mode's lists whether or
