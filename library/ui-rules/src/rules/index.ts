@@ -7,6 +7,7 @@ import { rawError } from "./errors.js";
 import { drawnIcon, emojiIcon, letterIcon } from "./icons.js";
 import { fixedWidth, pageBackground, rawLayer, windowWidth } from "./layout.js";
 import { fixedDuration, reducedMotion, transitionAll } from "./motion.js";
+import { SWITCHES, type Switch } from "./switches.js";
 import { fixedFont, pixelText, smallText } from "./type.js";
 
 export const RULES: readonly Rule[] = [
@@ -38,8 +39,16 @@ const BY_ID = new Map(RULES.map((rule) => [rule.id, rule]));
 
 export const ruleOf = (id: string): Rule | undefined => BY_ID.get(id);
 
-export const rulesFor = (surface: Surface): readonly Rule[] =>
-  RULES.filter((rule) => rule.surfaces.includes(surface));
+export type Switches = Readonly<Partial<Record<string, Switch>>>;
 
+/** The rules a scan of this surface runs. */
+export const rulesFor = (surface: Surface, switches: Switches = SWITCHES): readonly Rule[] =>
+  RULES.filter((rule) => rule.surfaces.includes(surface) && switches[rule.id] !== "off");
+
+/** The rules an Agent hears of: a doubtful answer never reaches one (./switches.ts). */
+export const rulesTold = (surface: Surface, switches: Switches = SWITCHES): readonly Rule[] =>
+  rulesFor(surface, switches).filter((rule) => switches[rule.id] !== "report");
+
+export { SWITCHES, type Switch } from "./switches.js";
 export { WB_VARIABLES } from "./color.js";
 export { COMPONENTS, WIDGETS } from "./controls.js";
