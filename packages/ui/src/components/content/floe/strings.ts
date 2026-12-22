@@ -1,0 +1,213 @@
+/**
+ * The words Floe blocks say on their own: the names of what a model does not write (a chart's
+ * table switch, an evolution's facts, a control's fallback label). One dictionary per language,
+ * read by the language the host gives (`useFloeHost().lang`), so a page outside the Web App (the
+ * public site's replays) draws the blocks without a dictionary of its own.
+ */
+import type { FloeLang } from "@prismshadow/floe";
+
+export interface FloeStrings {
+  source: string;
+  asOf: (when: string) => string;
+  from: (figure: string) => string;
+  showTable: string;
+  hideTable: string;
+  noReading: string;
+  /** The first column of a chart's table, when its axis has no name. */
+  item: string;
+  value: string;
+  share: string;
+  chart: string;
+  chartKeys: string;
+  tabs: string;
+  steps: string;
+  timeline: string;
+  statusDone: string;
+  statusNow: string;
+  statusTodo: string;
+  tone: { info: string; success: string; warning: string; danger: string };
+  choose: string;
+  submit: string;
+  missing: (count: number) => string;
+  required: string;
+  increase: string;
+  decrease: string;
+  /** A block that cannot be drawn shows its text; this says so to a screen reader. */
+  shownAsText: string;
+  evolution: {
+    name: string;
+    running: string;
+    outcome: { improved: string; kept: string; rolled_back: string };
+    phase: { baseline: string; review: string; optimize: string; verify: string };
+    /** What the run is doing now, in one sentence. */
+    doing: { baseline: string; review: string; optimize: string; verify: string };
+    result: {
+      improved: string;
+      kept: string;
+      notHigher: string;
+      checkWorse: string;
+      notConfirmed: string;
+    };
+    score: string;
+    points: (n: string) => string;
+    agent: string;
+    unchanged: string;
+    learned: string;
+    nothingSaved: string;
+    skill: string;
+    agentsMd: string;
+    chart: string;
+    axis: string;
+    criterion: string;
+    change: string;
+    outOf: (max: string) => string;
+    baseline: string;
+    adopted: string;
+    notAdopted: string;
+    sibling: string;
+    retest: string;
+    checkPassed: string;
+    checkFailed: string;
+    causes: string;
+    lesson: string;
+  };
+}
+
+export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
+  en: {
+    source: "Source",
+    asOf: (when) => `As of ${when}`,
+    from: (figure) => `from ${figure}`,
+    showTable: "Show table",
+    hideTable: "Hide table",
+    noReading: "—",
+    item: "Item",
+    value: "Value",
+    share: "Share",
+    chart: "Chart",
+    chartKeys: "Use the arrow keys to read the values",
+    tabs: "Views",
+    steps: "Steps",
+    timeline: "Timeline",
+    statusDone: "Done",
+    statusNow: "In progress",
+    statusTodo: "To do",
+    tone: { info: "Note", success: "Good", warning: "Caution", danger: "Warning" },
+    choose: "Choose…",
+    submit: "Put in the message box",
+    missing: (count) => (count === 1 ? "1 answer is missing" : `${count} answers are missing`),
+    required: "Required",
+    increase: "Increase",
+    decrease: "Decrease",
+    shownAsText: "Shown as text",
+    evolution: {
+      name: "Self-evolution",
+      running: "Running",
+      outcome: { improved: "Improved", kept: "Unchanged", rolled_back: "Rolled back" },
+      phase: { baseline: "Answer", review: "Review", optimize: "Learn", verify: "Retest" },
+      doing: {
+        baseline: "Doing the task properly first",
+        review: "Scoring the first answer and finding why points were lost",
+        optimize: "Turning the causes into a lesson the Agent can reuse",
+        verify: "Redoing the task with the lesson, then scoring both blind",
+      },
+      result: {
+        improved: "The Agent got better, and the new version is saved",
+        kept: "Full marks already, so nothing was changed",
+        notHigher: "The score did not rise, so the Agent stays as it was",
+        checkWorse: "Better here but not on the check, so the Agent stays as it was",
+        notConfirmed: "The gain was not confirmed, so the Agent stays as it was",
+      },
+      score: "Blind score",
+      points: (n) => `${n} points`,
+      agent: "Agent version",
+      unchanged: "not changed",
+      learned: "Learned",
+      nothingSaved: "Nothing saved",
+      skill: "Skill",
+      agentsMd: "Standing rule",
+      chart: "Score by version",
+      axis: "Share of full marks, %",
+      criterion: "Criterion",
+      change: "Change",
+      outOf: (max) => `of ${max}`,
+      baseline: "Before",
+      adopted: "Adopted",
+      notAdopted: "Not adopted",
+      sibling: "Checked on another task",
+      retest: "Second independent retest",
+      checkPassed: "Passed",
+      checkFailed: "Not passed",
+      causes: "Why points were lost",
+      lesson: "What it learned",
+    },
+  },
+  zh: {
+    source: "来源",
+    asOf: (when) => `截至 ${when}`,
+    from: (figure) => `原 ${figure}`,
+    showTable: "查看表格",
+    hideTable: "收起表格",
+    noReading: "—",
+    item: "项目",
+    value: "数值",
+    share: "占比",
+    chart: "图表",
+    chartKeys: "用方向键逐点查看数值",
+    tabs: "视图",
+    steps: "步骤",
+    timeline: "时间线",
+    statusDone: "已完成",
+    statusNow: "进行中",
+    statusTodo: "待办",
+    tone: { info: "说明", success: "好消息", warning: "注意", danger: "警告" },
+    choose: "请选择…",
+    submit: "填入输入框",
+    missing: (count) => `还有 ${count} 项未填`,
+    required: "必填",
+    increase: "增加",
+    decrease: "减少",
+    shownAsText: "以文本显示",
+    evolution: {
+      name: "自进化",
+      running: "进行中",
+      outcome: { improved: "有提升", kept: "未改动", rolled_back: "已退回" },
+      phase: { baseline: "作答", review: "评审", optimize: "学习", verify: "复测" },
+      doing: {
+        baseline: "先认真完成一遍任务",
+        review: "正在给初版打分，并找出丢分原因",
+        optimize: "正在把丢分原因整理成可复用的经验",
+        verify: "正在带着新经验重做，并对两版盲评打分",
+      },
+      result: {
+        improved: "智能体变强了，新版本已保存",
+        kept: "初版已是满分，未作改动",
+        notHigher: "分数没有提高，智能体保持原版本",
+        checkWorse: "本题有提高，但检查题没有通过，智能体保持原版本",
+        notConfirmed: "提高没有得到确认，智能体保持原版本",
+      },
+      score: "盲评总分",
+      points: (n) => `${n} 分`,
+      agent: "智能体版本",
+      unchanged: "未变",
+      learned: "学到",
+      nothingSaved: "未保存内容",
+      skill: "Skill",
+      agentsMd: "长期规则",
+      chart: "各版本得分",
+      axis: "得分占满分的比例，%",
+      criterion: "指标",
+      change: "变化",
+      outOf: (max) => `满分 ${max}`,
+      baseline: "改进前",
+      adopted: "已采用",
+      notAdopted: "未采用",
+      sibling: "换一道同类题检查",
+      retest: "第二次独立复测",
+      checkPassed: "通过",
+      checkFailed: "未通过",
+      causes: "丢分原因",
+      lesson: "学到的经验",
+    },
+  },
+};

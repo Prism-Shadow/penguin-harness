@@ -1,0 +1,341 @@
+/**
+ * The tree as components: each element resolved against the reply's state and drawn by its block.
+ * An element is keyed and memoised by its own node, which the parser keeps identical while nothing
+ * in it changes, so a long reply redraws only what the last words touched.
+ */
+import { createContext, memo, useContext } from "react";
+import type { ReactNode } from "react";
+import { elementFallback, formatFigure, markdownOf, resolveProps } from "@prismshadow/floe";
+import type {
+  FloeElement,
+  FloeMarkdown,
+  FloeName,
+  FloeNode,
+  FloePropsMap,
+} from "@prismshadow/floe";
+import { Badge } from "../../feedback/badge/badge";
+import { ProgressBar } from "../../feedback/progress-bar/progress-bar";
+import { FloeButton, FloeForm } from "./actions";
+import { Chart } from "./chart";
+import { FloeCallout, FloeDetails, FloeTabs } from "./containers";
+import { FloeChoice, FloeInput, FloeSelect, FloeSlider, FloeToggle } from "./controls";
+import { EvolutionCard } from "./evolution/evolution-card";
+import { Evidence, hasEvidence } from "./evidence";
+import { flowGroups, holdsPlates } from "./flow";
+import type { FlowGroup } from "./flow";
+import { useFloeHost, useFloeMarkdown } from "./host";
+import { Plate, useFloeDepth } from "./plate";
+import type { RevealArrival } from "../prose/stream-arrivals";
+import { useFloeScope } from "./scope";
+import { Stat } from "./stat";
+import { Step, TimelineEvent } from "./steps";
+import { TONE_INK, TONE_NAME } from "./tone";
+
+/** The reply is still being written: text in a block that is not closed keeps growing. */
+export const FloeStreaming = createContext(false);
+
+/** The runs just arrived in the reply's prose, by the id of the node they fell in. */
+export const FloeArrivals = createContext<ReadonlyMap<string, readonly RevealArrival[]>>(new Map());
+
+/** Prose on the page fades in as every reply's text does; text in a block comes with the block. */
+function PageProse({ node }: { node: FloeMarkdown }) {
+  const arrivals = useContext(FloeArrivals).get(node.id);
+  return <MarkdownNode node={node} {...(arrivals !== undefined ? { arrivals } : {})} />;
+}
+
+const MarkdownNode = memo(function MarkdownNode({
+  node,
+  arrivals,
+}: {
+  node: FloeMarkdown;
+  arrivals?: readonly RevealArrival[];
+}) {
+  const Markdown = useFloeMarkdown();
+  const streaming = useContext(FloeStreaming);
+  const { scope } = useFloeScope();
+  const depth = useFloeDepth();
+  const body = (
+    <Markdown
+      text={markdownOf(node, scope)}
+      streaming={streaming}
+      {...(arrivals !== undefined ? { arrivals } : {})}
+    />
+  );
+  return depth > 0 ? <div className="floe-md">{body}</div> : body;
+});
+
+/** Siblings, grouped as they are laid out. */
+export function FloeFlow({ nodes }: { nodes: readonly FloeNode[] }) {
+  const depth = useFloeDepth();
+  return flowGroups(nodes, depth === 0).map((group) => <Group key={group.key} group={group} />);
+}
+
+function Group({ group }: { group: FlowGroup }) {
+  if (group.kind === "node") {
+    return group.node.kind === "markdown" ? (
+      <PageProse node={group.node} />
+    ) : (
+      <ElementNode node={group.node} {...(group.actions ? { actions: group.actions } : {})} />
+    );
+  }
+  const items = group.nodes.map((node) => <ElementNode key={node.id} node={node} />);
+  if (group.kind === "stats") return <div className="floe-stats">{items}</div>;
+  if (group.kind === "inline") return <div className="floe-inline">{items}</div>;
+  return (
+    <Plate kind="Group">
+      <FloeFlow nodes={group.nodes} />
+    </Plate>
+  );
+}
+
+const ElementNode = memo(function ElementNode({
+  node,
+  actions,
+}: {
+  node: FloeElement;
+  /** An Evolution's buttons, drawn in its foot. */
+  actions?: readonly FloeElement[];
+}) {
+  const Markdown = useFloeMarkdown();
+  const { scope } = useFloeScope();
+  const { lang } = useFloeHost();
+  const resolved = resolveProps(node, scope);
+  if (resolved.hidden) return null;
+  if (resolved.props === null) {
+    // Nothing to draw yet: the place stays empty while the block is written, and a block that
+    // never became drawable is read as text.
+    if (node.open) return null;
+    const text = elementFallback(node, scope, lang);
+    return text === "" ? null : (
+      <div className="floe-md">
+        <Markdown text={text} streaming={false} />
+      </div>
+    );
+  }
+  return draw(node, resolved.props, actions);
+});
+
+/** A block and the props of its own name, so each case below is typed by its name. */
+type Drawn = { [Name in FloeName]: { name: Name; props: FloePropsMap[Name] } }[FloeName];
+
+function draw(
+  node: FloeElement,
+  resolved: FloePropsMap[FloeName],
+  actions: readonly FloeElement[] | undefined,
+) {
+  const block = { name: node.name, props: resolved } as Drawn;
+  const busy = node.open;
+  const children = node.children.length > 0 ? <FloeFlow nodes={node.children} /> : null;
+  switch (block.name) {
+    case "Card": {
+      const { title, subtitle, tone } = block.props;
+      return (
+        <Plate
+          kind="Card"
+          busy={busy}
+          {...(title !== undefined
+            ? { title: tone === undefined ? title : <Toned tone={tone}>{title}</Toned> }
+            : {})}
+          {...(subtitle !== undefined ? { subtitle } : {})}
+          {...(hasEvidence(block.props) ? { foot: <Evidence {...block.props} /> } : {})}
+        >
+          {children}
+        </Plate>
+      );
+    }
+    case "Row":
+      return (
+        <Layout node={node} busy={busy}>
+          <div className="floe-row" data-align={block.props.align}>
+            {children}
+          </div>
+        </Layout>
+      );
+    case "Stack":
+      return (
+        <Layout node={node} busy={busy}>
+          <div className="floe-stack">{children}</div>
+        </Layout>
+      );
+    case "Grid":
+      return (
+        <Layout node={node} busy={busy}>
+          <div className="floe-grid" data-columns={block.props.columns}>
+            {node.children.map((child) => (
+              <GridCell key={child.id} node={child} />
+            ))}
+          </div>
+        </Layout>
+      );
+    case "Tabs":
+      return <TabsNode node={node} />;
+    case "Tab":
+      return children;
+    case "Details":
+      return (
+        <FloeDetails {...block.props} busy={busy}>
+          {children}
+        </FloeDetails>
+      );
+    case "Stat":
+      return <Stat {...block.props} />;
+    case "Chart":
+      return <Chart {...block.props} busy={busy} />;
+    case "Steps":
+    case "Timeline": {
+      const { title } = block.props;
+      const Thread = block.name === "Steps" ? "ol" : "ul";
+      return (
+        <Plate kind={block.name} busy={busy} {...(title !== undefined ? { title } : {})}>
+          <Thread className="floe-thread" data-kind={block.name}>
+            {children}
+          </Thread>
+        </Plate>
+      );
+    }
+    case "Step":
+      return <Step {...block.props}>{children}</Step>;
+    case "Event":
+      return <TimelineEvent {...block.props}>{children}</TimelineEvent>;
+    case "Callout":
+      return (
+        <FloeCallout {...block.props} busy={busy}>
+          {children}
+        </FloeCallout>
+      );
+    case "Progress":
+      return <ProgressRow {...block.props} />;
+    case "Badge":
+      return <Badge tone={TONE_NAME[block.props.tone]}>{block.props.label}</Badge>;
+    case "Slider":
+      return <FloeSlider {...block.props} />;
+    case "Select":
+      return <FloeSelect {...block.props} />;
+    case "Choice":
+      return <FloeChoice {...block.props} />;
+    case "Toggle":
+      return <FloeToggle {...block.props} />;
+    case "Input":
+      return <FloeInput {...block.props} />;
+    case "Form":
+      return (
+        <FloeForm {...block.props} node={node} busy={busy}>
+          {children}
+        </FloeForm>
+      );
+    case "Button":
+      return <FloeButton {...block.props} />;
+    case "Evolution":
+      return (
+        <EvolutionCard
+          {...block.props}
+          busy={busy}
+          {...(actions !== undefined && actions.length > 0
+            ? {
+                actions: actions.map((button, i) => (
+                  <ReportButton key={button.id} node={button} quiet={i > 0} />
+                )),
+              }
+            : {})}
+        />
+      );
+    case "State":
+      return null;
+  }
+}
+
+/** A report's button: the first is the one asked for, the ones after it are quieter. */
+const ReportButton = memo(function ReportButton({
+  node,
+  quiet,
+}: {
+  node: FloeElement;
+  quiet: boolean;
+}) {
+  const { scope } = useFloeScope();
+  const { props, hidden } = resolveProps(node, scope);
+  return hidden || props === null ? null : (
+    <FloeButton {...(props as FloePropsMap["Button"])} quiet={quiet} />
+  );
+});
+
+function Toned({ tone, children }: { tone: keyof typeof TONE_INK; children: string }) {
+  return <span className={TONE_INK[tone]}>{children}</span>;
+}
+
+/** On the page a layout of loose blocks is one plate; a layout of plates only places them. */
+function Layout({
+  node,
+  busy,
+  children,
+}: {
+  node: FloeElement;
+  busy: boolean;
+  children: ReactNode;
+}) {
+  const depth = useFloeDepth();
+  if (depth > 0) return children;
+  const plates = holdsPlates(node);
+  if (plates === undefined) return null;
+  return plates ? (
+    children
+  ) : (
+    <Plate kind="Group" busy={busy}>
+      {children}
+    </Plate>
+  );
+}
+
+function GridCell({ node }: { node: FloeNode }) {
+  const nodes = [node];
+  if (flowGroups(nodes, false).length === 0) return null;
+  return (
+    <div className="floe-cell">
+      <FloeFlow nodes={nodes} />
+    </div>
+  );
+}
+
+function TabsNode({ node }: { node: FloeElement }) {
+  const { scope } = useFloeScope();
+  const panels = node.children.flatMap((child) => {
+    if (child.kind !== "element" || child.name !== "Tab") return [];
+    const { props, hidden } = resolveProps(child, scope);
+    if (hidden || props === null) return [];
+    return [
+      {
+        key: child.id,
+        label: (props as FloePropsMap["Tab"]).label,
+        body: <FloeFlow nodes={child.children} />,
+      },
+    ];
+  });
+  return panels.length === 0 ? null : <FloeTabs panels={panels} busy={node.open} />;
+}
+
+function ProgressRow(props: FloePropsMap["Progress"]) {
+  const { lang } = useFloeHost();
+  const { label, value, max, tone } = props;
+  const share = `${Math.round((max > 0 ? value / max : 0) * 100)}%`;
+  const plain = props.format === undefined && props.unit === undefined;
+  const shown = plain
+    ? max === 100
+      ? share
+      : `${formatFigure(value, props, lang)} / ${formatFigure(max, props, lang)}`
+    : formatFigure(value, props, lang);
+  return (
+    <div data-floe="Progress" className="flex flex-col gap-1.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0">{label}</span>
+        <span className="font-medium tabular-nums">{shown}</span>
+      </div>
+      <ProgressBar
+        size="md"
+        value={value}
+        max={max}
+        label={label ?? shown}
+        tone={tone === undefined || tone === "neutral" ? "accent" : TONE_NAME[tone]}
+      />
+    </div>
+  );
+}

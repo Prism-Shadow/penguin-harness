@@ -582,6 +582,14 @@
   letter-spacing: -0.02em;
 }
 
+/* Floe blocks: a white plate with a hairline firm enough to be seen on the page in both modes. */
+:root[data-theme-base="modern"] .ui-floe {
+  border-color: var(--ui-line-emphasis);
+}
+:root[data-theme-base="modern"] .ui-floe [data-figure] {
+  letter-spacing: -0.02em;
+}
+
 /* MiSans ships Regular (400) and Medium (500) only. A heavier request renders in Medium rather
    than as a synthesized bold, which smears Han strokes; Frost's own weights stop at 500. */
 :root[data-theme-base="modern"] {

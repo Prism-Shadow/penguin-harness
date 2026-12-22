@@ -222,10 +222,27 @@ export function ChartArea({
   );
 }
 
+/** A point's outline. Shapes tell series apart where colour alone would have to. */
+export type ChartPointShape = "round" | "diamond" | "triangle";
+
+/** The outline of a point whose area is about a circle's of radius `r`. */
+function pointPath(shape: ChartPointShape, cx: number, cy: number, r: number): string {
+  if (shape === "diamond") {
+    const d = r * 1.3;
+    return `M${cx},${cy - d} L${cx + d},${cy} L${cx},${cy + d} L${cx - d},${cy} Z`;
+  }
+  if (shape === "triangle") {
+    const d = r * 1.3;
+    return `M${cx},${cy - d} L${cx + d},${cy + d * 0.8} L${cx - d},${cy + d * 0.8} Z`;
+  }
+  return `M${cx - r},${cy} a${r},${r} 0 1 0 ${2 * r},0 a${r},${r} 0 1 0 ${-2 * r},0 Z`;
+}
+
 /**
  * A data point at (cx, cy), at the theme's point radius (`scale` for a sparkline; `grow` for
  * the hovered one). Drawn as a rect whose corner radius is its radius — a circle — so a theme
- * can square it in CSS.
+ * can square it in CSS. A `shape` of its own keeps that shape in every theme; a `hollow` point
+ * is an outline on the surface (a value that was measured and not kept).
  */
 export function ChartPoint({
   cx,
@@ -234,6 +251,8 @@ export function ChartPoint({
   scale = 1,
   grow = false,
   opacity,
+  shape = "round",
+  hollow = false,
 }: {
   cx: number;
   cy: number;
@@ -241,10 +260,27 @@ export function ChartPoint({
   scale?: number;
   grow?: boolean;
   opacity?: number;
+  shape?: ChartPointShape;
+  hollow?: boolean;
 }) {
   const chart = useChartStyle();
   const { color, className: ink } = resolvePaint(chart, paint);
   const r = chart.pointRadius * scale + (grow ? 1.5 : 0);
+  if (shape !== "round" || hollow) {
+    return (
+      <path
+        data-part="point"
+        data-shape={shape}
+        {...seriesAttr(paint)}
+        d={pointPath(shape, cx, cy, r)}
+        opacity={opacity}
+        stroke="currentColor"
+        strokeWidth={hollow ? chart.lineWidth : 0}
+        className={`${ink} ${hollow ? "fill-surface" : "fill-current"}`.trim()}
+        style={color !== undefined ? { color } : undefined}
+      />
+    );
+  }
   return (
     <rect
       data-part="point"
@@ -342,11 +378,14 @@ export function ChartLabel({
   x,
   y,
   anchor = "middle",
+  strong = false,
   children,
 }: {
   x: number;
   y: number;
   anchor?: "start" | "middle" | "end";
+  /** The one value the chart is about: larger, in the body ink. */
+  strong?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -355,8 +394,8 @@ export function ChartLabel({
       x={x}
       y={y}
       textAnchor={anchor}
-      fontSize={11}
-      className="fill-fg-muted tabular-nums"
+      fontSize={strong ? 14 : 11}
+      className={`tabular-nums ${strong ? "fill-fg-emphasis font-semibold" : "fill-fg-muted"}`}
     >
       {children}
     </text>
@@ -368,20 +407,32 @@ export function ChartCursor({ x, y1, y2 }: { x: number; y1: number; y2: number }
   return <line x1={x} x2={x} y1={y1} y2={y2} className="stroke-line-emphasis" strokeWidth={1} />;
 }
 
-/** An axis label (a tick value or a date), in the axis ink at the chart's small size. */
+/**
+ * An axis label (a tick value or a date), in the axis ink at the chart's small size, or at `size`
+ * where the chart is content a person reads rather than a dashboard's cell.
+ */
 export function ChartAxis({
   x,
   y,
   anchor,
+  size = 9,
   children,
 }: {
   x: number;
   y: number;
   anchor: "start" | "middle" | "end";
+  size?: number;
   children: ReactNode;
 }) {
   return (
-    <text data-part="axis" x={x} y={y} textAnchor={anchor} className="fill-chart-axis" fontSize={9}>
+    <text
+      data-part="axis"
+      x={x}
+      y={y}
+      textAnchor={anchor}
+      className="fill-chart-axis"
+      fontSize={size}
+    >
       {children}
     </text>
   );

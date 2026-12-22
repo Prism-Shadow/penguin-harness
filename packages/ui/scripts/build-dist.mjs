@@ -63,6 +63,7 @@ const { version } = JSON.parse(readFileSync(join(PKG, "package.json"), "utf8"));
 const ENTRIES = {
   index: "src/index.ts",
   a2ui: "src/a2ui.ts",
+  floe: "src/floe.ts",
   "chat-markdown": "src/markdown/index.ts",
   highlighter: "src/components/content/code-block/highlighter-core.ts",
 };
@@ -88,9 +89,9 @@ const RUNTIME_TYPE_PACKAGES = ["@types/react", "@types/react-dom", "csstype"];
 
 const isBare = (spec) => !spec.startsWith(".") && !isAbsolute(spec) && !spec.startsWith("\0");
 /**
- * The published JS bundles the A2UI grammar. The chat dialect’s micromark dependencies stay imports.
+ * The published JS bundles the A2UI and Floe grammars. The chat dialect’s micromark dependencies stay imports.
  */
-const isBundled = (spec) => spec === "@prismshadow/a2ui" || spec.startsWith("@prismshadow/a2ui/");
+const isBundled = (spec) => /^@prismshadow\/(?:a2ui|floe)(?:\/|$)/.test(spec);
 
 /** Keeps every npm dependency an import of the published modules. */
 const externalDependencies = {

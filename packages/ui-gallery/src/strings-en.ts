@@ -429,6 +429,8 @@ export const en: GalleryStrings = {
       "ui-chart": "a chart: its grid, axes, lines, areas, bars and points",
       "ui-widget":
         "a reading in a reply taken in at a glance: weather, a clock, a countdown, metrics",
+      "ui-floe":
+        "a solid block of a Floe reply: an edge all round, told apart from the prose at a glance",
       "ui-edge":
         "the edge of a box a person presses, types into or wrote: a boxed button, a text field or select, a checkbox, a radio, a switch, the start page's pickers and their own message bubble",
       "ui-start":
