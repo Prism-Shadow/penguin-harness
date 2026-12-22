@@ -253,12 +253,21 @@ function observeOverflow(
   }
 }
 
+/**
+ * Keeps the fade of a scroller with a `scroll-fade-*` class true to what lies past its edges: at
+ * rest, as it scrolls, and as its content grows. Without this (or a component that has it) the
+ * class alone draws no fade. Returns the way to stop.
+ */
+export function watchScrollFade(el: HTMLElement, axis: FadeAxis = "both"): () => void {
+  return observeOverflow(el, undefined, false, axis)
+}
+
 export function useScrollFade<T extends HTMLElement>(axis: FadeAxis = "both") {
   const ref = React.useRef<T>(null)
   React.useEffect(() => {
     const el = ref.current
     if (!el) return
-    return observeOverflow(el, undefined, false, axis)
+    return watchScrollFade(el, axis)
   }, [axis])
   return ref
 }

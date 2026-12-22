@@ -42,7 +42,9 @@ An icon-only option needs an `aria-label`.
 
 ## Full Width and Disabled
 
-Add `className="w-full"` to fill the row. In a narrow row, labels wrap instead of overflowing. Set `disabled` on a `SegmentedItem` to turn off one option.
+Add `className="w-full"` to fill the row. Set `disabled` on a `SegmentedItem` to turn off one option.
+
+A label is never broken or cut. In an [Item](/docs/components/item) or a horizontal [Field](/docs/components/field), a control that does not fit beside its label moves under it at full width. Where one row is still too narrow, it wraps between options into even rows.
 
 <ComponentPreview name="segmented-full-width" />
 

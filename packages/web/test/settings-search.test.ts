@@ -12,22 +12,133 @@
  * - Given a result inside Settings, it opens the category at the row's anchor; a category's own
  *   result opens the category; a sub-page's, the sub-page.
  * - Given an empty query, nothing is found.
+ * - Given a word for something that is on a page (a user name, a limit, a permission, a link), it is
+ *   found; what a contributed page says it holds is found at its row, or at its sub-page.
+ * - Given a plugin's name in either language, its page is found; given an option of a plugin, an
+ *   admin finds it on that plugin's page, which the result names, and a member does not.
+ * - No two results read the same, in either language.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  SEARCH_ROWS,
   pinyinInitials,
   searchSettings,
   type SearchContext,
+  type SearchRow,
 } from "@prismshadow/penguin-library-setting/web/settings-search";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { visibleSettingsCategories, type SettingsViewer } from "../src/lib/settings-categories";
+import {
+  contributedRows,
+  pluginRows,
+} from "@prismshadow/penguin-library-setting/web/settings-search-index";
+import { contributionsOf } from "@prismshadow/penguin-library-setting/web/settings-model";
+import type { ContributedSection } from "@prismshadow/penguin-library-setting/web/contributed-sections";
+import type { SettingsSectionData } from "@prismshadow/penguin-web-plugin";
+import type { PluginConfigEntry, PluginItem } from "@prismshadow/penguin-server/api";
+import { backupSettingsPage } from "../../../plugins/backup/src/web/settings-page";
+import {
+  browserSettingsPage,
+  chromeExtensionSettingsPage,
+} from "../../../plugins/browser-automation/src/web/settings-pages";
+import { storageSettingsPage } from "../../../plugins/storage/src/web/settings-page";
+
+const BROWSER = "@penguinharness/browser-automation";
+const COMPUTER = "@penguinharness/computer-use";
+
+const section = (
+  key: string,
+  code: ContributedSection["code"],
+  data: Partial<SettingsSectionData>,
+): ContributedSection => ({
+  from: "Test",
+  code,
+  data: { key, group: "personal", visibility: "everyone", icon: "appWindow", order: 1, ...data },
+});
+/** What ships, as its web halves declare it. */
+const SHIPPED = [
+  section("storage", storageSettingsPage, { category: "conversations" }),
+  section("backup", backupSettingsPage, { category: "backup", visibility: "admin" }),
+  section("browser", browserSettingsPage, { group: "plugin", plugin: BROWSER }),
+  section("chromeExtension", chromeExtensionSettingsPage, {
+    group: "plugin",
+    plugin: BROWSER,
+    visibility: "admin",
+  }),
+];
+const ENTRIES: PluginConfigEntry[] = [
+  {
+    name: "computer-use",
+    plugin: COMPUTER,
+    configuration: {
+      title: "Computer use",
+      titleZh: "电脑操作",
+      switch: "enabled",
+      properties: {
+        enabled: { type: "boolean", title: "Enable", titleZh: "启用" },
+        capture: {
+          type: "enum",
+          options: [
+            { value: "window", title: "Window" },
+            { value: "screen", title: "Screen" },
+          ],
+          default: "window",
+          title: "Capture",
+          titleZh: "采集方式",
+        },
+      },
+    },
+    values: { enabled: true, capture: "window" },
+  },
+  {
+    name: "plugin-mirrors",
+    configuration: {
+      title: "Plugin mirrors",
+      properties: { mirrors: { type: "string", title: "Mirrors", titleZh: "插件镜像" } },
+    },
+    values: {},
+  },
+];
 
 const viewer = (isAdmin: boolean, sessionVia: SettingsViewer["sessionVia"] = "password") => {
   const v: SettingsViewer = { isAdmin, sessionVia };
-  const context: SearchContext = { viewer: v, categories: visibleSettingsCategories(v) };
+  const context: SearchContext = {
+    viewer: v,
+    categories: visibleSettingsCategories(v, contributionsOf(SHIPPED, v)),
+    companyMode: true,
+  };
   return context;
 };
+
+/** The plugin library, which names each plugin in the language on screen. */
+const LIBRARY: PluginItem[] = [
+  {
+    name: "browser-automation",
+    package: BROWSER,
+    title: "Browser automation",
+    titleZh: "浏览器自动化",
+    description: "",
+    version: "1.0.0",
+    source: "builtin",
+    skills: [],
+    hooks: [],
+    mcpServers: [],
+  },
+];
+
+const rowsFor = (context: SearchContext) => {
+  const model = { viewer: context.viewer, contributed: SHIPPED };
+  const { rows, names } = pluginRows(model, {
+    entries: context.viewer.isAdmin ? ENTRIES : [],
+    library: LIBRARY,
+    machines: [],
+  });
+  return [...SEARCH_ROWS, ...contributedRows(model, names), ...rows];
+};
+const labelOf = (row: SearchRow) =>
+  typeof row.label === "function" ? row.label(zh) : row.label.zh;
+const find = (query: string, context = admin) => searchSettings(query, context, rowsFor(context));
 const admin = viewer(true);
 const member = viewer(false);
 
@@ -84,5 +195,55 @@ describe("settings search", () => {
 
   it("finds nothing for an empty query", () => {
     expect(searchSettings("   ", admin)).toEqual([]);
+  });
+
+  it.each([
+    ["用户名", "/settings/account#profile"],
+    ["系统权限", "/settings/notifications#notification-permission"],
+    ["终端数", "/settings/network#limit-terminals"],
+    ["附件合计", "/settings/network#upload-total"],
+    ["导入到 Agent", "/settings/conversations#import-trace"],
+    ["GitHub", "/settings/about#links"],
+    ["新增用户", "/settings/users#users"],
+    ["release notes", "/settings/about#release-notes"],
+    ["插件镜像", "/settings/plugins/sources#field:plugin-mirrors.mirrors"],
+    ["主页", "/settings/about#links"],
+    ["清理临时文件", "/settings/conversations/storage/temporary-files"],
+    ["存储空间", "/settings/conversations#storage"],
+    ["浏览器自动化", `/settings/plugins/${encodeURIComponent(BROWSER)}`],
+    ["Chrome 扩展", `/settings/plugins/${encodeURIComponent(BROWSER)}#chrome-extension`],
+    ["采集", `/settings/plugins/${encodeURIComponent(COMPUTER)}#field:computer-use.capture`],
+  ])("finds %s", (query, to) => {
+    expect(find(query).map((r) => decodeURIComponent(r.to))).toContain(decodeURIComponent(to));
+  });
+
+  it("names the plugin whose page a result is on, and finds it by that name", () => {
+    const capture = find("采集")[0];
+    expect(capture?.where).toBe("插件 › 电脑操作");
+    expect(find("插件镜像")[0]?.where).toBe("插件 › 插件源");
+    // A category's own row has no second line, which would only say its name again.
+    expect(find("网络与限制")[0]).toMatchObject({ label: "网络与限制", to: "/settings/network" });
+    expect(find("网络与限制")[0]?.where).toBeUndefined();
+    expect(find("computer use").map((r) => r.label)).toEqual(["电脑操作", "启用", "采集方式"]);
+    setActiveStrings(en);
+    expect(find("电脑操作")[0]?.label).toBe("Computer use");
+  });
+
+  it("keeps the options of plugins and the server's pages from a member", () => {
+    expect(find("采集", member)).toEqual([]);
+    expect(find("Chrome 扩展", member).map((r) => r.row.id)).not.toContain(
+      "chromeExtension:chrome-extension",
+    );
+    expect(find("备份", member)).toEqual([]);
+    expect(find("备份").length).toBeGreaterThan(0);
+  });
+
+  it.each([zh, en])("has no two results that read the same (%#)", (dictionary) => {
+    setActiveStrings(dictionary);
+    const everything: SearchContext = { ...admin, viewer: { ...admin.viewer } };
+    const read = rowsFor(everything)
+      .flatMap((row) => searchSettings(labelOf(row), everything, [row]))
+      .map((r) => `${r.label} — ${r.where}`);
+    expect(read.filter((text, i) => read.indexOf(text) !== i)).toEqual([]);
   });
 });
