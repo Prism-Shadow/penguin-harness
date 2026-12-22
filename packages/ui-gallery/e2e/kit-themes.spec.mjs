@@ -105,15 +105,20 @@ for (const width of [390, 1440]) {
       const row = page.locator('[data-slot="item"]').filter({ has: button });
       const said = row.getByRole("alert");
       await expect(said).toBeInViewport();
-      for (const el of [said, button])
-        expect(
-          await el.evaluate((node) => {
-            const rect = node.getBoundingClientRect();
-            return node.contains(
-              document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2),
-            );
-          }),
-        ).toBe(true);
+      for (const el of [said, button]) {
+        // The words push the button down a line, which can take it past a phone's edge.
+        await el.evaluate((node) => node.scrollIntoView({ block: "center" }));
+        await expect
+          .poll(() =>
+            el.evaluate((node) => {
+              const rect = node.getBoundingClientRect();
+              return node.contains(
+                document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2),
+              );
+            }),
+          )
+          .toBe(true);
+      }
       await expect(page.locator('[data-slot="toast"]')).toHaveCount(0);
     },
   );
