@@ -38,11 +38,10 @@ afterEach(async () => {
 });
 
 const page = (shown: boolean, notice: boolean) =>
-  h(
-    Activity,
-    { mode: shown ? "visible" : "hidden" },
-    h(Presence, { show: notice, children: h("p", { id: "notice" }, "Notice") }),
-  );
+  h(Activity, {
+    mode: shown ? "visible" : "hidden",
+    children: h(Presence, { show: notice, children: h("p", { id: "notice" }, "Notice") }),
+  });
 const notice = () => document.getElementById("notice");
 
 it("shows a notice that was up without an entrance when its page comes back", async () => {
@@ -79,7 +78,7 @@ it("fades a swap on screen, and not one made off screen", async () => {
     return h("span", { ref }, name);
   };
   const label = (shown: boolean, name: string) =>
-    h(Activity, { mode: shown ? "visible" : "hidden" }, h(Label, { name }));
+    h(Activity, { mode: shown ? "visible" : "hidden", children: h(Label, { name }) });
   const view = await mount(label(true, "one"));
   await view.rerender(label(false, "one"));
   await view.rerender(label(false, "two"));

@@ -10,7 +10,8 @@
  *
  * - The message box has its height and its place from the first frame, at the conversation's end
  *   and where the reader left it in the middle (there it rests as the low bar).
- * - The rows on screen keep their place; none is mounted a second time, none fades or slides in.
+ * - The rows on screen keep their place; none is mounted a second time, none fades or slides in,
+ *   nor does the text in them or anything in the message box.
  * - A message sent there still rises in.
  * - Given a compaction threshold above the model's window, the notice about it stands over the
  *   message box from the first frame of the next conversation opened, and does not unfold there.
@@ -69,10 +70,21 @@ const watch = (page, id) =>
     let made = 0;
     const idOf = (el) => ids.get(el) ?? (ids.set(el, (made += 1)), made);
     const frames = [];
+    /** What veils a part of the page: every opacity and filter on it, in it and above it. */
+    const veils = (part, pane) => {
+      const above = [];
+      for (let el = part.parentElement; el !== pane; el = el.parentElement) above.push(el);
+      return [...above, part, ...part.querySelectorAll("*")]
+        .map((el) => [el, getComputedStyle(el)])
+        .filter(([, style]) => style.opacity !== "1" || style.filter !== "none")
+        .map(([el, style]) => `${el.dataset.slot ?? el.localName} ${style.opacity} ${style.filter}`)
+        .join(", ");
+    };
     const read = () => {
       const pane = document.querySelector(`[data-workspace-page="chat:${sessionId}"][data-pane]`);
       const scroller = pane?.querySelector("[data-find-region=conversation]");
-      const box = pane?.querySelector('[data-slot="composer"]')?.getBoundingClientRect();
+      const composer = pane?.querySelector('[data-slot="composer"]');
+      const box = composer?.getBoundingClientRect();
       const at = scroller?.getBoundingClientRect();
       if (!at?.height || !box?.height) return;
       const rows = {};
@@ -82,13 +94,14 @@ const watch = (page, id) =>
         rows[el.dataset.streamBlock] = {
           element: idOf(el),
           bottom: Math.round(r.bottom),
-          opacity: Number(getComputedStyle(el).opacity),
+          veils: veils(el, pane),
         };
       }
       if (Object.keys(rows).length === 0) return;
       frames.push({
         t: Math.round(performance.now()),
         box: Math.round(box.height),
+        boxVeils: veils(composer, pane),
         foot: Math.round(at.bottom),
         rows,
       });
@@ -136,6 +149,8 @@ async function open(page, id) {
   for (const [i, frame] of seen.entries()) {
     if (frame.box !== last.box)
       moved.push(`frame ${i}: message box ${frame.box} px, then ${last.box}`);
+    if (frame.boxVeils !== last.boxVeils)
+      moved.push(`frame ${i}: message box "${frame.boxVeils}", then "${last.boxVeils}"`);
     if (frame.foot !== last.foot)
       moved.push(`frame ${i}: transcript ends at ${frame.foot}, then ${last.foot}`);
     for (const [key, is] of Object.entries(last.rows)) {
@@ -144,7 +159,9 @@ async function open(page, id) {
       else if (was.element !== is.element) moved.push(`frame ${i}: ${key} is mounted again later`);
       else if (Math.abs(was.bottom - is.bottom) > 1) {
         moved.push(`frame ${i}: ${key} ends at ${was.bottom}, then ${is.bottom}`);
-      } else if (was.opacity !== 1) moved.push(`frame ${i}: ${key} at opacity ${was.opacity}`);
+      } else if (was.veils !== is.veils) {
+        moved.push(`frame ${i}: ${key} is veiled by "${was.veils}", then "${is.veils}"`);
+      }
     }
   }
   return { moved, last };
