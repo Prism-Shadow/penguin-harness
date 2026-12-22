@@ -877,7 +877,7 @@ export function AppCenterPage() {
               <div
                 inert={searching}
                 className={cn(
-                  "flex flex-1 flex-col gap-8",
+                  "flex flex-1 flex-col gap-6",
                   searching && "absolute inset-x-0 top-0 [content-visibility:hidden]",
                 )}
               >
