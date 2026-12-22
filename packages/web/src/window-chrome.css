@@ -243,6 +243,13 @@
     background-color: var(--border);
     opacity: var(--fold);
   }
+  /* A block that held the page's header and the notices under it, once it holds nothing. */
+  .ui-shell
+    .pk-page-bar
+    [data-slot="page-frame-content"]
+    > :has(> [data-slot="page-header-intro"]):not(:has(> :not(:empty))) {
+    display: none;
+  }
   /* A page that draws its own top row (a chat) covers the empty one the shell keeps for the rest. */
   .ui-shell [data-page-top] {
     height: calc(100% + var(--pane-header-height));
