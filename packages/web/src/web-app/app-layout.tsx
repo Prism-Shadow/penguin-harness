@@ -63,6 +63,7 @@ import { UpdateNotice } from "../components/account/update-notice";
 import { HostCommandNotice } from "./host-command-notice";
 
 import { FindBar } from "../components/find/find-bar";
+import { ShellPalette } from "./palette/shell-palette";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { windowBridge } from "../lib/window-bridge";
 import { fadeIn, leaveInPlace, springMs, usePresence } from "../lib/swap-fade";
@@ -518,6 +519,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
         {/* The find bar (`find.open` / `find.all`): in the layout, so it serves every route that
             mounts a [data-find-region] container, not only the chat page. */}
         <FindBar />
+        {/* The search palette with every source (⌘K, ⌘⇧P, the sidebar's Search row): here, inside
+            the Project and its Session list, it stands in for the root's commands-only host. */}
+        <ShellPalette />
         {/* The layers modules contributed (WebAppModule.layers): overlays and headless runtimes,
             mounted once here, outside every page, so navigating never remounts or re-parents
             one — a terminal would reconnect, a built-in browser's webview would reload. */}

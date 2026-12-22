@@ -25,12 +25,19 @@ export const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = [
     overDialogs: true,
   },
   {
+    id: "search.open",
+    scope: "global",
+    group: "general",
+    // The search palette, on the chord every app's search panel uses. In a browser tab it takes
+    // over the browser's web search (⌘K, Ctrl+K), as the palette's ⌘⇧P takes over Firefox's.
+    defaults: { default: "Mod+KeyK" },
+    overDialogs: true,
+  },
+  {
     id: "sessions.search",
     scope: "global",
     group: "general",
-    // Mod+K is the browser's web search.
     defaults: { default: "Mod+Alt+KeyS" },
-    desktopDefault: "Mod+KeyK",
   },
   {
     id: "chat.new",

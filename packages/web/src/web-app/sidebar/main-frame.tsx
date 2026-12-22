@@ -41,7 +41,7 @@ import {
 } from "@prismshadow/penguin-library-session/web";
 import { sectionsIn } from "../../lib/sidebar-modes";
 import { S } from "../../lib/strings";
-import { SIDEBAR_SEARCH_COMMAND, openSidebarSearch } from "../../lib/sidebar-search";
+import { openPalette } from "../../lib/palette/palette-store";
 import type { MainSidebarView } from "./main-navigation";
 import { ControlIcon } from "./nav-icon";
 import { CommandKbd } from "../../components/ui/chord-kbd";
@@ -147,16 +147,11 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
             activeSessionId === DRAFT_SESSION_ID,
           )}
           {navEntries.map(renderNavEntry)}
-          {controlRow(
-            "search",
-            SearchIcon,
-            S.nav.search,
-            <CommandKbd id={SIDEBAR_SEARCH_COMMAND} />,
-            () => {
-              openSidebarSearch();
-              onNavigate?.();
-            },
-          )}
+          {controlRow("search", SearchIcon, S.nav.search, <CommandKbd id="search.open" />, () => {
+            // Opens the search palette on All; a second click leaves it open (never a toggle).
+            openPalette();
+            onNavigate?.();
+          })}
         </SidebarMenu>
       </nav>
     </SidebarGroup>

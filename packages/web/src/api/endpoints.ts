@@ -1091,12 +1091,23 @@ export const batchSessions = (
   projectId: string,
   requests: SessionBatchPageRequest[],
   machineId: string | null,
-) =>
-  apiFetch<SessionsBatchResponse>(`/api/projects/${encodeURIComponent(projectId)}/sessions/batch`, {
-    method: "POST",
-    body: { requests } satisfies SessionsBatchRequest,
-    server: machineId,
-  });
+  /**
+   * Aborts the request (the search palette's superseded query). An abortable call goes over
+   * HTTP: the socket has no way to take a request back.
+   */
+  signal?: AbortSignal,
+) => {
+  const path = `/api/projects/${encodeURIComponent(projectId)}/sessions/batch`;
+  const body = { requests } satisfies SessionsBatchRequest;
+  return signal === undefined
+    ? apiFetch<SessionsBatchResponse>(path, { method: "POST", body, server: machineId })
+    : abortableJson<SessionsBatchResponse>(path, {
+        method: "POST",
+        body,
+        server: machineId,
+        signal,
+      });
+};
 
 /**
  * Archives every active conversation of one Workspace group (its path, or `temp`) on the server
@@ -2091,11 +2102,17 @@ export const deleteWorkspaceDirFile = (dir: WorkspaceDir, path: string, ifVersio
     server: dir.machineId,
   });
 
-export const searchWorkspaceDirFiles = (dir: WorkspaceDir, q: string) =>
-  apiFetch<WorkspaceSearchResponse>(`${workspaceDirBase(dir)}/search`, {
-    query: { workspace: dir.workspace, q },
-    server: dir.machineId,
-  });
+/** `signal` aborts it (over HTTP, as {@link batchSessions} says). */
+export const searchWorkspaceDirFiles = (dir: WorkspaceDir, q: string, signal?: AbortSignal) =>
+  signal === undefined
+    ? apiFetch<WorkspaceSearchResponse>(`${workspaceDirBase(dir)}/search`, {
+        query: { workspace: dir.workspace, q },
+        server: dir.machineId,
+      })
+    : abortableJson<WorkspaceSearchResponse>(
+        `${workspaceDirBase(dir)}/search?${new URLSearchParams({ workspace: dir.workspace, q })}`,
+        { server: dir.machineId, signal },
+      );
 
 export const revealWorkspaceDirFile = (dir: WorkspaceDir, path: string) =>
   apiFetch<void>(`${workspaceDirBase(dir)}/reveal`, {

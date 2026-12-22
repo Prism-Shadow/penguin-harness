@@ -30,6 +30,10 @@ export interface WindowBridge {
   isVibrant?(): boolean;
   /** Calls `listener` each time the material comes or goes. */
   onVibrancyChange?(listener: (vibrant: boolean) => void): () => void;
+  /** Whether Chromium composites on the GPU (`app.getGPUFeatureStatus().gpu_compositing`). */
+  gpuCompositing?(): Promise<boolean>;
+  /** Calls `listener` when that changes (a GPU process that falls back to software). */
+  onGpuCompositingChange?(listener: (on: boolean) => void): () => void;
 }
 
 /** The bridge, when the page runs in the desktop shell's main window; null anywhere else. */

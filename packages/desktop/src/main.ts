@@ -141,7 +141,12 @@ import { ServerStartFailure } from "./start-failure.js";
 import { openStartWindow } from "./start-window.js";
 import type { StartWindow } from "./start-window.js";
 import { titleBarWindowOptions } from "./title-bar.js";
-import { installWindowMaterial, materialWindowOptions } from "./window-material.js";
+import {
+  WINDOW_MATERIAL_CHANNEL,
+  gpuCompositingOn,
+  installWindowMaterial,
+  materialWindowOptions,
+} from "./window-material.js";
 import { resolveTrayLocale } from "./tray-menu.js";
 import { afterUnloadAnswer, unloadPrompt } from "./unload-prompt.js";
 import { installWindowControls, reportMaximized } from "./window-controls.js";
@@ -1357,7 +1362,23 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       // own page alone (window-controls.ts).
       installWindowControls(ipcMain, () => win, logLine);
       // The page's say over the macOS material and where the traffic lights sit (window-material.ts).
-      installWindowMaterial(ipcMain, () => win, nativeTheme, process.platform, logLine);
+      installWindowMaterial(
+        ipcMain,
+        () => win,
+        nativeTheme,
+        process.platform,
+        logLine,
+        () => gpuCompositingOn(app.getGPUFeatureStatus().gpu_compositing),
+      );
+      // A GPU process that falls back to software after launch (a crash, a lost device) is told
+      // to the page, which then drops its backdrop blurs.
+      app.on("gpu-info-update", () => {
+        if (win !== null && !win.isDestroyed())
+          win.webContents.send(
+            WINDOW_MATERIAL_CHANNEL.gpuCompositingChanged,
+            gpuCompositingOn(app.getGPUFeatureStatus().gpu_compositing),
+          );
+      });
       // Downloads in the app's session, listed in the page's download panel (shell-downloads.ts).
       installShellDownloads({ session, ipcMain, app, shell }, () => win, logLine, fs.existsSync);
       // Standard menu plus native desktop-only actions.

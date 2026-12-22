@@ -21,7 +21,19 @@ export const WINDOW_MATERIAL_CHANNEL = {
   setVibrancy: "penguin-window:set-vibrancy",
   isVibrant: "penguin-window:is-vibrant",
   vibrancyChanged: "penguin-window:vibrancy-changed",
+  /** Whether Chromium composites on the GPU; the page drops its backdrop blurs when it does not. */
+  gpuCompositing: "penguin-window:gpu-compositing",
+  gpuCompositingChanged: "penguin-window:gpu-compositing-changed",
 } as const;
+
+/**
+ * Whether `app.getGPUFeatureStatus().gpu_compositing` says the GPU composites: `enabled` and its
+ * variants (`enabled_force`, `enabled_on`, `enabled_readback`); `disabled_software`,
+ * `unavailable_software` and the rest mean the CPU does.
+ */
+export function gpuCompositingOn(status: string | undefined): boolean {
+  return status === undefined || status.startsWith("enabled");
+}
 
 /** The material macOS draws behind the window's clear parts. */
 const MATERIAL = "sidebar";
@@ -80,6 +92,8 @@ export function installWindowMaterial(
   appearance: MaterialAppearance,
   platform: NodeJS.Platform,
   log: (line: string) => void,
+  /** Whether the GPU composites now (gpuCompositingOn of the app's feature status). */
+  gpuCompositing: () => boolean = () => true,
 ): void {
   const ownWindow = (event: MaterialEvent): MaterialWindow | null => {
     const target = currentWindow();
@@ -126,6 +140,10 @@ export function installWindowMaterial(
     if (target === null) return;
     stateOf(target).wanted = on === true;
     apply(target);
+  });
+  ipc.handle(WINDOW_MATERIAL_CHANNEL.gpuCompositing, (event) => {
+    // Another page is told nothing it could use: the hardware answer, which changes nothing.
+    return ownWindow(event) === null ? true : gpuCompositing();
   });
   ipc.handle(WINDOW_MATERIAL_CHANNEL.isVibrant, (event) => {
     const target = ownWindow(event);

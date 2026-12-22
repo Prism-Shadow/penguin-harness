@@ -387,6 +387,11 @@ export * from "./lib/machine-catalogs";
 export * from "./lib/page-frame";
 export * from "./lib/page-workspace";
 export * from "./lib/palette-actions";
+// The search palette: `openPalette({ scope, query })` opens it from anywhere (the sidebar's Search
+// row); `registerPaletteSource` adds a domain's rows to it.
+export * from "./lib/palette/palette-store";
+export * from "./lib/palette/palette-types";
+export { matchItems } from "./lib/palette/palette-match";
 export * from "./lib/web-app-pages";
 export * from "./lib/work-mode";
 export * from "./lib/workbench-actions";
