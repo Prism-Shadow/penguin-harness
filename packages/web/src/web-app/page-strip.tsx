@@ -30,14 +30,25 @@ const TOUCH = 2;
 const onScreen = (el: HTMLElement) =>
   el.checkVisibility?.({ visibilityProperty: true }) ?? el.isConnected;
 
-/** The air under a page's head: down to the next box drawn after it. */
+/** Where what a page's head holds ends: under it may be padding of its own, where nothing is drawn. */
+function footOf(head: HTMLElement): number {
+  const held = document.createRange();
+  held.selectNodeContents(head);
+  return held.getBoundingClientRect().bottom;
+}
+
+/** The air under a page's head: down to what the next box after it holds. */
 function airUnder(head: HTMLElement, area: Element): number {
-  const { bottom } = head.getBoundingClientRect();
-  for (let at: Element | null = head; at !== null && at !== area; at = at.parentElement)
+  const foot = footOf(head);
+  for (let at: Element | null = head; at !== null && at !== area; at = at.parentElement) {
+    let air = Infinity;
     for (let next = at.nextElementSibling; next !== null; next = next.nextElementSibling) {
       const box = next.getBoundingClientRect();
-      if (box.height > 0 && box.top >= bottom) return box.top - bottom;
+      if (box.height > 0 && box.top >= foot)
+        air = Math.min(air, box.top + parseFloat(getComputedStyle(next).paddingTop) - foot);
     }
+    if (air !== Infinity) return air;
+  }
   return Infinity;
 }
 
@@ -59,7 +70,7 @@ function hang(strip: HTMLElement, anchor: HTMLElement, area: Element): void {
       ? `${column.top - from.top}px`
       : header !== undefined
         ? // A header scrolled off takes the strip up with it, as far as the page's top edge.
-          `${Math.max(0, header.getBoundingClientRect().bottom - from.top)}px`
+          `${Math.max(0, footOf(header) - from.top)}px`
         : "0px";
 }
 
