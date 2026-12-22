@@ -17,6 +17,7 @@ import fsp from "node:fs/promises";
 import type { Resources, Opaque } from "@prismshadow/penguin-core/kernel";
 import path from "node:path";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { busyShells } from "./foreground.js";
 import { spawnHelperHint } from "./spawn-helper.js";
 import { loadedNodePtyDir } from "./pty-module.js";
 import {
@@ -269,6 +270,12 @@ export class TerminalManager {
     return this.list(userId).map((session) => session.info());
   }
 
+  /** How many live terminals, of every user, have a program in front (foreground.ts). */
+  async countBusy(): Promise<number> {
+    const live = [...this.sessions.values()].filter((session) => session.alive);
+    return (await busyShells(live.map((session) => session.info().pid))).length;
+  }
+
   /** Files one of the user's shells under another conversation (a self-healed Session id). */
   reown(id: string, userId: string, sessionId: string | null): TerminalSession {
     const session = this.require(id, userId);
@@ -377,6 +384,8 @@ export abstract class Terminals {
   abstract get(id: string): Terminal | undefined;
   abstract list(userId: string): Terminal[];
   abstract listInfo(userId: string): TerminalSessionInfo[];
+  /** How many live terminals, of every user, have a program in front. */
+  abstract countBusy(): Promise<number>;
   abstract kill(id: string, userId: string): void;
   abstract disposeAll(): void;
 }

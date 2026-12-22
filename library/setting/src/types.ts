@@ -171,6 +171,8 @@ export interface DesktopWorkResponse {
   messages: number;
   /** Commands conversations left running in the background. */
   commands: number;
+  /** Terminals with a program in the foreground; one at its prompt loses nothing. */
+  terminals: number;
 }
 
 /**

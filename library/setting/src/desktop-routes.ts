@@ -35,7 +35,7 @@ export interface DesktopRouteDeps {
 
 export interface DesktopStopDeps extends DesktopRouteDeps {
   /** What a stop of this server would cut off right now, over every Project. */
-  work: () => DesktopWorkResponse;
+  work: () => Promise<DesktopWorkResponse>;
 }
 
 /** Delay between answering 202 and starting shutdown: lets the response flush. */
@@ -60,9 +60,9 @@ export function desktopRoutes(deps: DesktopStopDeps): Hono<AppEnv> {
     }
   };
 
-  app.get("/work", (c) => {
+  app.get("/work", async (c) => {
     requireShell(c);
-    return c.json(deps.work() satisfies DesktopWorkResponse);
+    return c.json((await deps.work()) satisfies DesktopWorkResponse);
   });
 
   app.post("/shutdown", (c) => {
