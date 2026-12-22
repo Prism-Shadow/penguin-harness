@@ -7,6 +7,8 @@
  * - However the box changes its height, nothing in it is drawn outside it on the way, and words
  *   that stay are on the screen in every frame.
  * - A hint of the row under the box stands under the row, and never takes a press meant for the box.
+ *   A name the row cut opens that one hint and no second one, and clear of the row while its line
+ *   fits the window.
  * - The skills list opened from "+" has the keyboard at once, and picks by keys; a subagent's box has
  *   the same list on a button of its own.
  * - Text put in place of selected text: the transcript stays at its end. (A browser takes the
@@ -17,6 +19,9 @@
  * - A list opened with the mouse gives the keyboard back to the text, however it is closed; one
  *   opened with the keyboard gives it back to its button.
  */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 
@@ -39,7 +44,11 @@ const picture = (page) =>
 
 test.use({ viewport: { width: 1080, height: 720 } });
 
-async function conversation(page, words = "Some words to read here.\n".repeat(60)) {
+async function conversation(
+  page,
+  words = "Some words to read here.\n".repeat(60),
+  workspace = undefined,
+) {
   await provisionAndLogin(page.request, "boxuser", "password123");
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const project = `${BASE}/api/projects/${projects[0].projectId}`;
@@ -53,7 +62,7 @@ async function conversation(page, words = "Some words to read here.\n".repeat(60
   });
   expect(put.ok(), await put.text()).toBeTruthy();
   const made = await page.request.post(`${project}/agents/default_agent/sessions`, {
-    data: { ...MODEL, approvalMode: "allow-all" },
+    data: { ...MODEL, approvalMode: "allow-all", ...(workspace && { workspace }) },
   });
   expect(made.ok(), await made.text()).toBeTruthy();
   const id = (await made.json()).session.sessionId;
@@ -208,6 +217,31 @@ test("a hint of the row stands under it, and a press beside it lands", async ({ 
   await page.mouse.down();
   await page.mouse.up();
   await expect(text).toHaveValue("");
+});
+
+test("a folder whose name is cut opens one hint, its whole path", async ({ page }) => {
+  const folder = path.join(
+    fs.mkdtempSync(path.join(os.tmpdir(), "e2e-hint-")),
+    "the-quarterly-report-drafts-of-the-finance-team-and-their-sources",
+  );
+  fs.mkdirSync(folder);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await conversation(page, undefined, folder);
+  const item = page.locator('[data-pane] [data-slot="prompt-input-details"] [data-shorten="5"]');
+  expect(await item.locator(".truncate").evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+    true,
+  );
+  const hint = page.locator('[data-slot="tooltip-content"]');
+  await item.hover();
+  await expect(hint).toBeVisible();
+  // The app's own hint for clipped text comes half a second after the pointer.
+  await page.waitForTimeout(900);
+  await expect(hint).toHaveCount(1);
+  await expect(hint).toHaveText(fs.realpathSync(folder));
+  const at = await hint.boundingBox();
+  const name = await item.boundingBox();
+  expect(at.y).toBeGreaterThanOrEqual(name.y + name.height - 1);
+  expect(at.y + at.height).toBeLessThanOrEqual(720);
 });
 
 /** The skills list, once it has been read, and the chips over the message that say which are picked. */

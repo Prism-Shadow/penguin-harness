@@ -429,7 +429,8 @@ function PromptInputDetailsHint({ className, ...props }: React.ComponentProps<ty
       side="bottom"
       sideOffset={-5}
       collisionPadding={0}
-      collisionAvoidance={{ side: "shift" }}
+      // Never beside the item: a name as wide as the window would then lie over the row.
+      collisionAvoidance={{ side: "shift", fallbackAxisSide: "none" }}
       className={cn("max-w-(--available-width) py-0.5 [&>.pk-tooltip-arrow]:hidden", className)}
       {...props}
     />
