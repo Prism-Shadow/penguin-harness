@@ -37,24 +37,34 @@ export function Chart(props: FloeChartProps & { busy?: boolean }) {
   const [open, setOpen] = useState(false);
   const tableId = useId();
   const { title, busy = false } = props;
-  return (
-    <Plate
-      kind="Chart"
-      {...(title !== undefined ? { title } : { label: t.chart })}
-      busy={busy}
-      aside={
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-expanded={open}
-          aria-controls={tableId}
-          onClick={() => setOpen((was) => !was)}
-        >
-          {open ? t.hideTable : t.showTable}
-        </Button>
-      }
-      {...(hasEvidence(props) ? { foot: <Evidence {...props} /> } : {})}
+  const toggle = (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-expanded={open}
+      aria-controls={tableId}
+      className="ml-auto"
+      onClick={() => setOpen((was) => !was)}
     >
+      {open ? t.hideTable : t.showTable}
+    </Button>
+  );
+  // Beside the title where there is one; an untitled chart does not open with a row for a button.
+  const evidence = hasEvidence(props) ? <Evidence {...props} /> : undefined;
+  const slots =
+    title !== undefined
+      ? { title, aside: toggle, ...(evidence !== undefined ? { foot: evidence } : {}) }
+      : {
+          label: t.chart,
+          foot: (
+            <>
+              {evidence}
+              {toggle}
+            </>
+          ),
+        };
+  return (
+    <Plate kind="Chart" {...slots} busy={busy}>
       <Plot {...props} />
       <div id={tableId} className={open ? "" : "sr-only"}>
         <ChartTable {...props} />

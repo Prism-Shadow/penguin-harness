@@ -91,16 +91,17 @@ test("a form fills the message box, sends nothing, and keeps unused answers", as
   await send(page, "floe reply trip-zh");
   const form = block(page, "Form");
   await expect(form).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator("pre").filter({ hasText: '<Card title="this is code">' })).toBeVisible({
-    timeout: 30_000,
-  });
+  // Answers are kept from the moment the reply is whole, which is when its footer appears.
+  await expect(page.getByRole("button", { name: "复制回复" })).toBeAttached({ timeout: 30_000 });
+  await expect(page.locator("pre")).toContainText('<Card title="this is code">');
   const submit = form.getByRole("button", { name: "就这样定" });
   await expect(submit).toBeDisabled();
   await form.getByText("高铁", { exact: true }).click();
   await expect(submit).toBeEnabled();
 
   await page.reload();
-  await expect(block(page, "Form").getByRole("radio", { name: "高铁" })).toBeChecked();
+  const picked = block(page, "Form").getByRole("button", { name: "高铁" });
+  await expect(picked).toHaveAttribute("aria-pressed", "true");
   await block(page, "Form").getByRole("button", { name: "就这样定" }).click();
   await expect(composer(page)).toHaveValue(/出行方式.*高铁/);
   await expect(page.getByRole("button", { name: "发送", exact: true })).toBeEnabled();
@@ -118,7 +119,13 @@ test("a self-evolution report keeps its buttons in the card", async ({ page }) =
 test("a subagent's panel draws the same card", async ({ page }) => {
   await openChat(page, "floechild");
   await send(page, "delegate floe reply evolution");
-  await expect(block(page, "Evolution")).toContainText("v5", { timeout: 40_000 });
+  // The panel opens by itself for a child seen live; a quick one may be over before that.
+  await expect(page.getByRole("button", { name: "复制回复" })).toBeAttached({ timeout: 30_000 });
+  if ((await page.getByRole("tab", { name: "智能体面板", exact: true }).count()) === 0) {
+    await page.getByRole("button", { name: "快捷方式", exact: true }).click();
+    await page.getByTestId("dock-launcher-open-agents").click();
+  }
+  await expect(block(page, "Evolution")).toContainText("v5");
 });
 
 test("with the plugin off a reply reads as text, and draws again once it is back", async ({
