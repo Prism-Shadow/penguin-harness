@@ -13,7 +13,7 @@
  * filtered out (deletedKeys) — the row disappears here just as it does from the panel's list;
  * the whole card hides when nothing survives.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Button,
   Changes,
@@ -25,6 +25,7 @@ import {
   ChangesList,
   ChangesPath,
   ChangesTitle,
+  whenOffScreen,
 } from "@prismshadow/penguin-kit";
 import { BrainIcon, FilePlusIcon, FolderIcon, PenLineIcon, UserIcon } from "lucide-react";
 import { S, memoryRowKey, orderUnderTopics } from "@prismshadow/penguin-web/internal";
@@ -66,13 +67,23 @@ export function MemoryChangesCard({
   const uiCtx = useSessionUiContext();
   const [initialExpanded] = useState(() => readRowDisclosure(uiCtx, persistKey) ?? false);
   const [expanded, setExpanded] = useState(initialExpanded);
+  // The rows left out. What a later listing says takes its place once the card is off the screen,
+  // so the text around it never moves under the reader.
+  const [gone, setGone] = useState(deletedKeys);
+  const placeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!deletedKeys) return;
+    const keys = rows.map(memoryRowKey);
+    if (keys.every((key) => deletedKeys.has(key) === (gone?.has(key) ?? false))) return;
+    return whenOffScreen(placeRef.current, () => setGone(deletedKeys));
+  }, [rows, deletedKeys, gone]);
   const alive = orderUnderTopics(
-    deletedKeys ? rows.filter((row) => !deletedKeys.has(memoryRowKey(row))) : rows,
+    gone ? rows.filter((row) => !gone.has(memoryRowKey(row))) : rows,
   );
   if (alive.length === 0) return null;
 
   return (
-    <Changes className="my-3">
+    <Changes ref={placeRef} className="my-3">
       <ChangesHeader>
         <BrainIcon />
         <ChangesTitle>{S.chat.memoryChangesTitle(alive.length)}</ChangesTitle>
