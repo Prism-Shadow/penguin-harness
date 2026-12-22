@@ -33,13 +33,13 @@
  *   own scrolling still exits or resumes follow during a hold, and releasing it lets a view that
  *   was following catch up with whatever arrived meanwhile.
  * - Question: the reply goes on while one of its tool calls waits for the reader's approval, and
- *   the text below would push the question out of sight. A following view stops at the question
- *   instead (`followToBottom`); it still follows, and goes to the bottom once the call is
- *   decided. A reader who scrolls down from there to read is at a place of their own, and one
- *   who reaches the bottom follows it as ever.
+ *   the text below would push the question out of sight. A following view stands at the question
+ *   instead (`followToBottom`), wherever in the reply it is; it still follows, and goes to the
+ *   bottom once the call is decided. A reader who moves on from a question is not brought back to
+ *   it: one who scrolls down from there to read is at a place of their own, and one who reaches
+ *   the bottom follows it as ever. A question asked while the reader is elsewhere is likewise
+ *   theirs to go to. The next question is a new one.
  */
-/** What stays in sight above a waiting question: the row of the call it is about. */
-const QUESTION_HEADROOM_PX = 56;
 
 export interface ScrollMetrics {
   scrollTop: number;
@@ -47,13 +47,23 @@ export interface ScrollMetrics {
   clientHeight: number;
 }
 
+/** A tool call that waits for the reader's approval, as the transcript shows it. */
+export interface WaitingQuestion {
+  /** Tells one question from the next: the same for as long as its call waits. */
+  key: unknown;
+  /** The scroll position that has the question in sight. */
+  scrollTop: number;
+}
+
 export interface StreamFollow {
   /** Whether the user's intent is to follow: auto-stick to bottom on streaming updates. */
   readonly stick: boolean;
   /** Whether a streaming update may snap the view to the bottom right now: following, and not held. */
   readonly snaps: boolean;
-  /** Whether a following view stands at a waiting question, above the bottom. */
+  /** Whether a following view stands at a waiting question instead of at the bottom. */
   readonly atQuestion: boolean;
+  /** Whether the reader has moved on from this question. */
+  hasLeft(question: WaitingQuestion): boolean;
   /** Hold the view where it is (true) or release it (false); see the header for what a hold leaves alone. */
   hold(held: boolean): void;
   /** wheel: deltaY < 0 is scroll-up intent, exits follow immediately. */
@@ -70,8 +80,10 @@ export interface StreamFollow {
    * only a real scroll event or a snap may seed the model.
    */
   observed(m: ScrollMetrics): void;
-  /** A following view was put at a waiting question: `scrollTop` as it landed. */
-  stoppedAtQuestion(scrollTop: number): void;
+  /** A following view was put at a waiting question: its `scrollTop` is where the view landed. */
+  stoppedAt(question: WaitingQuestion): void;
+  /** The reader is somewhere else than at this question. */
+  left(question: WaitingQuestion): void;
   /** Explicit re-entry (the back-to-bottom button): resumes follow immediately — the caller scrolls to the bottom right after, and the resulting scroll event sees a bottom position, keeping it stuck. */
   resume(): void;
 }
@@ -81,24 +93,28 @@ export function createStreamFollow(): StreamFollow {
   let held = false;
   let lastTop: number | null = null;
   let touchY: number | null = null;
-  let atQuestion = false;
+  /** The last question the view met, and whether the reader has moved on from it. */
+  let stop: { key: unknown; left: boolean } | null = null;
+  const atQuestion = () => stop !== null && !stop.left;
   const scrolled = (m: ScrollMetrics) => {
     const dist = m.scrollHeight - m.scrollTop - m.clientHeight;
     const prev = lastTop;
     lastTop = m.scrollTop;
-    const leftQuestion = atQuestion && m.scrollTop !== prev;
-    if (leftQuestion || dist <= 1) atQuestion = false;
     if (prev === null) {
       stick = dist < 80;
       return;
     }
-    if (m.scrollTop < prev && dist > 1) {
-      stick = false;
+    if (m.scrollTop === prev) return;
+    const up = m.scrollTop < prev;
+    if (up && dist <= 1) {
+      // The content shrank and the browser clamped the view to its new end: nobody scrolled.
+      stick = true;
       return;
     }
-    if (m.scrollTop === prev) return;
-    if (dist < 80) stick = true;
-    else if (leftQuestion) stick = false;
+    if (up) stick = false;
+    else if (dist < 80) stick = true;
+    else if (atQuestion()) stick = false;
+    if (stop !== null) stop.left = true;
   };
   return {
     get stick() {
@@ -108,7 +124,10 @@ export function createStreamFollow(): StreamFollow {
       return stick && !held;
     },
     get atQuestion() {
-      return atQuestion;
+      return atQuestion();
+    },
+    hasLeft(question) {
+      return stop !== null && stop.left && stop.key === question.key;
     },
     hold(next) {
       held = next;
@@ -130,12 +149,16 @@ export function createStreamFollow(): StreamFollow {
     observed(m) {
       if (lastTop !== null) scrolled(m);
     },
-    stoppedAtQuestion(scrollTop) {
-      atQuestion = true;
-      lastTop = scrollTop;
+    stoppedAt(question) {
+      stop = { key: question.key, left: false };
+      lastTop = question.scrollTop;
+    },
+    left(question) {
+      stop = { key: question.key, left: true };
     },
     resume() {
       stick = true;
+      if (stop !== null) stop.left = true;
       // Forget the last position: the caller jumps to the bottom right after, and that large
       // downward scroll must not be judged against a stale historical scrollTop.
       lastTop = null;
@@ -172,26 +195,26 @@ export function stickToBottom(el: ScrollContainer, follow: StreamFollow): void {
  * The snap a following view takes when the transcript grows or resizes (a stream commit, a
  * resize, the selection menu letting go): the live position is judged first (`observed`), so a
  * move the browser has made but not reported yet exits follow instead of being undone, and the
- * view snaps only if it still follows after that. `questionTop` is where the first tool call
- * waiting for the reader's approval starts in the content, null when none waits: while it is in
- * sight or still below, the view goes no further than it.
+ * view snaps only if it still follows after that. While a tool call waits for the reader's
+ * approval (`question`) the view goes to the question instead of past it, unless the reader has
+ * moved on from that one.
  */
 export function followToBottom(
   el: ScrollContainer,
   follow: StreamFollow,
-  questionTop: number | null = null,
+  question: WaitingQuestion | null = null,
 ): void {
-  if (!follow.snaps) return;
-  follow.observed(metricsOf(el));
-  if (!follow.snaps) return;
-  const stop = questionTop === null ? null : questionTop - QUESTION_HEADROOM_PX;
-  const bottom = el.scrollHeight - el.clientHeight;
-  if (stop === null || stop >= bottom || questionTop! < el.scrollTop) {
+  if (follow.snaps) follow.observed(metricsOf(el));
+  if (!follow.snaps) {
+    if (question !== null && !follow.stick) follow.left(question);
+    return;
+  }
+  if (question === null || follow.hasLeft(question)) {
     stickToBottom(el, follow);
     return;
   }
-  el.scrollTop = Math.max(el.scrollTop, stop);
-  follow.stoppedAtQuestion(el.scrollTop);
+  el.scrollTop = question.scrollTop; // Clamped to the bottom while little stands below the question.
+  follow.stoppedAt({ key: question.key, scrollTop: el.scrollTop });
 }
 
 function metricsOf(el: ScrollContainer): ScrollMetrics {

@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-22
 - **Type:** feature
-- **Scope:** `core`, `amsp`, `web`, `cli`, `library/session`, `library/agent`, `library/trace`, `docs`
+- **Scope:** `core`, `amsp`, `web`, `cli`, `library/session`, `library/agent`, `library/trace`, `ui`, `docs`
 - **PR:** [#2368](https://github.com/Prism-Shadow/penguin-harness/pull/2368)
 
 [English](2026-12-22-reply-goes-on-during-approval.md)
@@ -14,6 +14,7 @@
 - 调用仍按次序逐个决定；调用先于其决策落盘，决策先于工具启动落盘；下一次请求仍等待全部调用的结果。获批的调用立即开始执行，回复仍在输出时也是如此。
 - `approval_decision` 现在可能出现在所属请求的 `request_end` 之后。[消息流与顺序](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/docs/content/message-flow.zh.md)列出了全部顺序保证。
 - 请求失败或被停止时仍在等待的调用随之作废：不再决定、不执行，也不告诉重试的请求，由重试产生自己的调用。失败前已经获批的调用会执行到结束，结果交给重试。
+- 在 Web App 中，跟随最新内容的对话会停在等待答复的询问处，使其保持可见，回复在其下方继续输出；点按「回到最新消息」按钮可查看最新文本。作答后对话回到底部。
 - 作废调用的询问会被撤回。Web App 撤下对应的卡片；`penguin chat`、`run`、`input` 关闭提示，转而询问重试的调用；SDK 宿主通过审批回调第二个参数中新增的 `signal` 得知。
 - 使用 `@prismshadow/amsp` 编写的客户端在 `onApproval` 的第三个参数中得到同样的 `signal`；即使被撤回的询问始终无人作答，也会继续询问重试的调用。
 - pre-tool-use 钩子的答复无法读取时，只有该调用失败，模型会读到错误；此前会结束整次运行。

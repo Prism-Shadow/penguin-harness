@@ -55,7 +55,7 @@ import { SessionWorkGroup, isWorkItem } from "./work-group";
 import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
 import { createStreamFollow, followToBottom, stickToBottom } from "./stream-follow";
-import type { StreamFollow } from "./stream-follow";
+import type { StreamFollow, WaitingQuestion } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { openLinkByContributor } from "./link-actions";
@@ -376,11 +376,15 @@ export interface OlderHistoryControls {
   held?: boolean;
 }
 
-/** Where the first tool call waiting for approval starts in the content of `el`; null when none waits. */
-function questionTopIn(el: HTMLElement): number | null {
-  const question = el.querySelector("[data-approval-block]");
-  if (question === null) return null;
-  return el.scrollTop + question.getBoundingClientRect().top - el.getBoundingClientRect().top;
+/** The first tool call in `el` that waits for approval; null when none does. */
+function waitingQuestionIn(el: HTMLElement): WaitingQuestion | null {
+  const block = el.querySelector("[data-approval-block]");
+  if (block === null) return null;
+  const { top, height } = block.getBoundingClientRect();
+  const start = el.scrollTop + top - el.getBoundingClientRect().top;
+  // Below the rows pinned over it; a block taller than the view shows its end, the buttons.
+  const pinned = parseFloat(getComputedStyle(block).scrollMarginTop);
+  return { key: block, scrollTop: Math.max(start - pinned, start + height - el.clientHeight) };
 }
 
 /** Distance from the top (px) at which scrolling starts fetching the previous history window. */
@@ -432,7 +436,8 @@ export function MessageStream({
   const follow = (followRef.current ??= createStreamFollow());
   // Back-to-bottom button visibility (React state — the follow object mutates outside React):
   // shown only when follow is off, or stopped at a waiting question, AND there is actually
-  // content below the fold. The second condition matters: a wheel-up flick over a list that already fits the viewport exits follow
+  // content below the fold. The second condition matters: a wheel-up flick over a list that
+  // already fits the viewport exits follow
   // (stream-follow.ts keeps that rule deliberately) but must not surface a "jump to latest"
   // button with nothing to jump to. Synced after every event that can change either input
   // (wheel-up at the very top fires no scroll event, so syncing on scroll alone is not enough)
@@ -476,7 +481,11 @@ export function MessageStream({
   asksRef.current = ctx.pendingApprovals.size > 0;
   const followStream = (el: HTMLDivElement) => {
     if (returningRef.current) return;
-    followToBottom(el, follow, asksRef.current ? questionTopIn(el) : null);
+    followToBottom(el, follow, asksRef.current ? waitingQuestionIn(el) : null);
+    // A following view is moved from here alone. The browser's scroll anchoring moves it too when
+    // something above folds, and with text arriving in the same frame that reads as the reader
+    // scrolling up.
+    el.style.overflowAnchor = follow.snaps ? "none" : "";
   };
 
   /** Held refs for prepend scroll anchoring (see the layout effect below). */

@@ -39,6 +39,9 @@ export const DISCLOSURE_ROW_CLASS =
  */
 export const DISCLOSURE_ROW_STICKY_CLASS = "sticky top-4 z-sticky";
 
+/** What stands right under such a row and is scrolled to: clear of the pinned head and row, 2rem each. */
+export const DISCLOSURE_ROW_UNDER_SCROLL_CLASS = "scroll-mt-16";
+
 /**
  * The row's text label, minus the state's ink the row appends: the muted ink, the danger ink
  * when the step failed, so a failure is said by the words as well as by the icon.
