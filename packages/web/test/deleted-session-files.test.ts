@@ -54,6 +54,12 @@ it("forgets the files of every conversation of a group deleted in Settings", asy
 
 it("forgets the files of one deleted on a machine, and keeps those of one archived", async () => {
   hear(deleted("s3"), "m1");
-  hear({ type: "session_archived", sessionId: "s2", projectId: "p", archived: true });
+  hear({
+    type: "session_archived",
+    sessionId: "s2",
+    projectId: "p",
+    agentId: "a",
+    archived: true,
+  });
   await vi.waitFor(() => expect(kept()).toEqual(["s1.csv", "s2.csv", "new.csv"]));
 });
