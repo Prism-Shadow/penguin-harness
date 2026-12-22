@@ -11,7 +11,7 @@ const repository = (
   more?: Text,
   parent = "repositories",
 ): MapNodeInput => ({
-  id: `repositories/${name}`,
+  id: `repositories/${name.toLowerCase()}`,
   parent,
   kind: "repository",
   title: t(name, name),

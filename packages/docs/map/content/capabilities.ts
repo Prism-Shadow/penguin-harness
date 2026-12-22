@@ -971,7 +971,7 @@ const setup: MapNodeInput[] = [
         "What a plugin carries decides where it goes. Skills, hooks, MCP servers and workbenches go into one Agent. Server modules go into the server, and only an admin installs them. One plugin can carry both.",
       ),
       code: [
-        at("library/plugin/src/web/plugins-page.tsx", "插件市场页面", "The Plugins page"),
+        at("library/plugin/src/web", "插件市场页面", "The Plugins page"),
         at(
           "library/plugin/src/plugin-library.ts",
           "列出可安装的插件",
@@ -1116,6 +1116,7 @@ const hands: MapNodeInput[] = [
         at("plugins/sandbox-bwrap/src", "Linux 后端", "The Linux backend"),
         at("plugins/sandbox-seatbelt/src", "macOS 后端", "The macOS backend"),
         at("plugins/sandbox-wsl/src", "Windows 后端", "The Windows backend"),
+        at("plugins/sandbox-dsh/src", "通用后端", "The portable backend"),
       ],
       links: [doc("settings", "沙箱设置", "Sandbox settings")],
     },
@@ -1430,7 +1431,7 @@ const run: MapNodeInput[] = [
           "注册机器的 HTTP 接口",
           "Registers the HTTP routes for machines",
         ),
-        at("library/machine/src/web/machines-page.tsx", "机器管理页面", "The Machines page"),
+        at("library/machine/src/web", "机器管理页面", "The Machines page"),
       ],
       links: [doc("security", "SSH 与安全", "SSH and security")],
     },
@@ -1665,11 +1666,7 @@ const run: MapNodeInput[] = [
           "注册任务树的 HTTP 接口",
           "Registers the HTTP routes for the task tree",
         ),
-        at(
-          "plugins/task-manager/src/web/task-manager-page.tsx",
-          "任务管理器页面",
-          "The Task Manager page",
-        ),
+        at("plugins/task-manager/src/web", "任务管理器页面", "The Task Manager page"),
       ],
     },
   ),
