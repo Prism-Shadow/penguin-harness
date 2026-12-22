@@ -613,6 +613,14 @@
   }
 }
 
+/* An endless animation nobody sees stands still (lib/out-of-sight.ts). */
+[data-out-of-sight],
+[data-out-of-sight]::before,
+[data-out-of-sight]::after,
+[data-out-of-sight] > [data-shimmer="text"] {
+  animation-play-state: paused !important;
+}
+
 /* A line under the pointer takes the full ink, the text outside the band too. */
 :is(a, button):hover .pk-trace-line > * > [data-shimmer="band"] {
   --_rest: 1;
