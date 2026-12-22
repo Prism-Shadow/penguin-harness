@@ -2,7 +2,7 @@
  * Where an open conversation runs, in the capsules over the composer. The home's pickers
  * (draft-view.tsx) are fixed once a Session starts, so here each leads to what it names: the Agent
  * to its page, the Workspace's folder to its files. The machine is named only when it is another
- * one. All of it, this machine included, is also in the header's details card.
+ * one, here as in the header's details card.
  */
 import { AgentAvatar, Button, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 import {
