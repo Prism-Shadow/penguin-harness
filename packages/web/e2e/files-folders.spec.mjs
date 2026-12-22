@@ -218,7 +218,7 @@ test("Browse files on a Workspace group opens a draft on that folder, whose pane
     .filter({ hasText: "alpha-proj" })
     .getByRole("button", { name: "工作区选项" })
     .click();
-  await page.getByRole("menuitem", { name: "打开文件浏览" }).click();
+  await page.getByRole("menuitem", { name: "浏览文件" }).click();
   await expect(page).toHaveURL(/\/chat\/new/);
   const dock = page.getByTestId("dock");
   await expect(dock.locator('[data-tree-path="README.md"]')).toBeVisible();
@@ -256,7 +256,7 @@ test("a workspace directory renders full HTML, keeps its source bounded and repo
     .filter({ hasText: "presentation-preview" })
     .getByRole("button", { name: "工作区选项" })
     .click();
-  await page.getByRole("menuitem", { name: "打开文件浏览" }).click();
+  await page.getByRole("menuitem", { name: "浏览文件" }).click();
   await expect(page).toHaveURL(/\/chat\/new/);
   const dock = page.getByTestId("dock");
   await dock.locator('[data-tree-path="short.html"]').click();

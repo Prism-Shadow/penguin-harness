@@ -64,7 +64,7 @@ test("sidebar slots: the row menu's contributed entry, and the list surviving a 
   await row.click({ button: "right" });
   // The row's menu is the kit's context menu, its rows menu items top to bottom in menu order.
   const entry = (name) => page.getByRole("menuitem", { name, exact: true });
-  const order = ["置顶", "重命名对话", "远程控制", "复制会话 ID", "删除对话"];
+  const order = ["置顶", "重命名", "远程控制", "复制会话 ID", "删除"];
   await expect(entry("远程控制")).toBeVisible();
   const tops = [];
   for (const name of order) tops.push((await entry(name).last().boundingBox()).y);

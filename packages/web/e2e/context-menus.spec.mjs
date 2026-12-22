@@ -1,0 +1,305 @@
+/**
+ * The right-click menus and their keys, place by place, in a real browser.
+ *
+ * Seeded: two folders of two conversations each, one of them with a finished reply.
+ *
+ * - A right-click on a conversation, a folder, an Agent's group or the New chat row opens the menu
+ *   at the pointer, inside the window, and the row stays marked until it closes. Search, which has
+ *   nothing of its own to offer, opens none.
+ * - The row's "…" opens the same entries with the same keys, on a click and on a right-click.
+ * - Each key does its entry's work: from the right-click menu, from "…", and with a Chinese input
+ *   method on. ⌫ asks before anything goes; archiving can be taken back from its toast.
+ * - The same key pressed with no menu open does nothing.
+ * - An entry that can't be used now says why where its key would stand.
+ * - Every key drawn in a menu is the key that menu answers to.
+ */
+import { test, expect, request } from "@playwright/test";
+import { mkdir, mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { login, provisionAndLogin } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
+
+const BASE = process.env.BASE_URL;
+const MOCK = process.env.MOCK_URL;
+// One user per worker process: a failed test restarts the worker, which seeds again.
+const U = `contextmenus${process.pid}`;
+const P = "password123";
+const REPLIED = "Tides at the harbour";
+const QUIET = "Letters to the lighthouse";
+/** The folder the two titled conversations are in, set as the data is made. */
+let folderPath = "";
+/** The conversations' ids by title. */
+const ids = {};
+
+test.use({ permissions: ["clipboard-read", "clipboard-write"], locale: "en-US" });
+
+test.beforeAll(async () => {
+  test.setTimeout(240_000);
+  const ctx = await request.newContext();
+  await provisionAndLogin(ctx, U, P);
+  const projectId = (await (await ctx.get(`${BASE}/api/projects`)).json()).projects[0].projectId;
+  const put = await ctx.put(`${BASE}/api/projects/${projectId}/models`, {
+    data: {
+      defaultModel: { provider: "custom", modelId: "claude-4-8" },
+      models: [
+        {
+          provider: "custom",
+          modelId: "claude-4-8",
+          apiKey: "sk-mock",
+          baseUrl: MOCK,
+          contextWindow: 200000,
+        },
+      ],
+    },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
+  // Real directories: a Workspace is validated by realpath and must exist.
+  const root = await mkdtemp(join(tmpdir(), "penguin-menus-"));
+  const create = async (workspace, title) => {
+    const res = await ctx.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {
+      data: { workspace },
+    });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    const { session } = await res.json();
+    if (title !== undefined)
+      await ctx.patch(`${BASE}/api/sessions/${session.sessionId}`, { data: { title } });
+    return session;
+  };
+  const other = join(root, "other");
+  const harbour = join(root, "harbour");
+  await mkdir(other);
+  await mkdir(harbour);
+  await create(other);
+  await create(other);
+  ids[QUIET] = (await create(harbour, QUIET)).sessionId;
+  const replied = await create(harbour, REPLIED);
+  ids[REPLIED] = replied.sessionId;
+  folderPath = replied.workspace;
+  const sent = await ctx.post(`${BASE}/api/sessions/${replied.sessionId}/tasks`, {
+    data: { input: [{ type: "text", text: "Hello" }] },
+  });
+  expect(sent.ok(), await sent.text()).toBeTruthy();
+  await expect
+    .poll(async () => {
+      const { session } = await (await ctx.get(`${BASE}/api/sessions/${replied.sessionId}`)).json();
+      return session.status === "idle" && session.hasTrace;
+    })
+    .toBe(true);
+  await ctx.dispose();
+});
+
+const sidebarOf = (page) => page.getByRole("complementary");
+const chat = (page, title) => sidebarOf(page).locator(`[data-session-id="${ids[title]}"]`);
+const folderRow = (page, name) =>
+  sidebarOf(page).locator("[data-session-group-head]").getByRole("button", { name, exact: true });
+const openMenu = (page) => page.locator('[role="menu"][data-open]');
+const entry = (page, name) => openMenu(page).getByRole("menuitem", { name });
+
+async function openApp(page, prefs = {}) {
+  await login(page.request, U, P);
+  await setAccountPrefs(page.request, { lang: "en", ...prefs });
+  await page.goto(`${BASE}/chat`);
+  await expect(chat(page, REPLIED)).toBeVisible({ timeout: 60_000 });
+}
+
+/** Right-clicks 60px into a row, once it is at rest, waits for its menu, and says where it clicked. */
+async function rightClick(page, row) {
+  await row.click({ button: "right", position: { x: 60, y: 12 } });
+  await expect(openMenu(page)).toBeVisible();
+  const box = await row.boundingBox();
+  return { x: box.x + 60, y: box.y + 12 };
+}
+
+/** What a menu offers: each entry's words and the key it answers to. */
+const entriesOf = (page) =>
+  openMenu(page)
+    .getByRole("menuitem")
+    .evaluateAll((items) =>
+      items.map((item) => {
+        const key = item.querySelector('[data-slot="menu-hotkey"]');
+        const words = [...item.childNodes].filter((n) => n !== key).map((n) => n.textContent);
+        return [words.join(" "), key?.textContent ?? null, item.getAttribute("data-hotkey")];
+      }),
+    );
+
+const CHAT_ENTRIES = [
+  ["Open in a new window", "W", "w"],
+  ["Pin", "P", "p"],
+  ["Rename", "R", "r"],
+  ["Remote control", "T", "t"],
+  ["Fork", "F", "f"],
+  ["Copy session ID", "C", "c"],
+  ["Archive", "A", "a"],
+  ["Delete", process.platform === "darwin" ? "⌫" : "Del", "backspace"],
+];
+
+test("a conversation's menu opens at the pointer, marks its row, and is the same from its button", async ({
+  page,
+}) => {
+  await openApp(page);
+  const row = chat(page, REPLIED);
+  const rest = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const at = await rightClick(page, row);
+  const box = await openMenu(page).boundingBox();
+  expect(Math.abs(box.x - at.x), "opens at the pointer, across").toBeLessThan(8);
+  expect(Math.abs(box.y - at.y), "opens at the pointer, down").toBeLessThan(8);
+  expect(await entriesOf(page)).toEqual(CHAT_ENTRIES);
+  // The pointer leaves the row for the menu: the mark is the menu's, not the hover's.
+  await entry(page, "Rename").hover();
+  await expect
+    .poll(() => row.evaluate((el) => getComputedStyle(el).backgroundColor))
+    .not.toBe(rest);
+  await page.keyboard.press("Escape");
+  await expect(openMenu(page)).toHaveCount(0);
+
+  const more = row.locator("xpath=ancestor::li").getByRole("button", { name: "More actions" });
+  for (const button of ["left", "right"]) {
+    await row.hover();
+    await more.click({ button });
+    expect(await entriesOf(page), `${button}-click on the button`).toEqual(CHAT_ENTRIES);
+    await page.keyboard.press("Escape");
+    await expect(openMenu(page)).toHaveCount(0);
+  }
+});
+
+test("each key on a conversation does its entry's work, and only while the menu is open", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  const row = () => chat(page, QUIET);
+  const first = sidebarOf(page).locator('[data-testid="session-row"]').first();
+  const dialog = page.locator('[data-slot="dialog-content"]');
+
+  // With no menu open the letters are only letters.
+  await row().focus();
+  for (const key of ["p", "r", "a", "Backspace"]) await page.keyboard.press(key);
+  await expect(dialog).toHaveCount(0);
+  await expect(row()).toBeVisible();
+
+  await rightClick(page, row());
+  await page.keyboard.press("p");
+  await expect(first).toContainText(QUIET);
+  await rightClick(page, row());
+  await expect(entry(page, "Unpin")).toBeVisible();
+  await page.keyboard.press("p");
+  await expect(first).not.toContainText(QUIET);
+
+  await rightClick(page, row());
+  await page.keyboard.press("c");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(ids[QUIET]);
+
+  // An input method swallows the letter: the press says "Process" and the key's place.
+  await rightClick(page, row());
+  await page.evaluate(() =>
+    document.activeElement.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Process",
+        code: "KeyR",
+        bubbles: true,
+        cancelable: true,
+      }),
+    ),
+  );
+  await expect(dialog).toBeVisible();
+  await expect(openMenu(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  // Deleting asks first; Escape keeps the conversation.
+  await rightClick(page, row());
+  await page.keyboard.press("Backspace");
+  const ask = page.getByRole("alertdialog");
+  await expect(ask).toContainText(QUIET);
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  await expect(row()).toBeVisible();
+
+  // Archiving does not ask; its toast takes it back.
+  await rightClick(page, row());
+  await page.keyboard.press("a");
+  await expect(row()).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(row()).toBeVisible();
+
+  const opened = page.waitForEvent("popup");
+  await rightClick(page, row());
+  await page.keyboard.press("w");
+  expect((await opened).url()).toContain(`/chat/${ids[QUIET]}`);
+});
+
+test("Fork copies a conversation with a reply, and says why it can't on one without", async ({
+  page,
+}) => {
+  await openApp(page);
+  await rightClick(page, chat(page, QUIET));
+  await expect(entry(page, "Fork")).toHaveAttribute("aria-disabled", "true");
+  await expect(entry(page, "Fork")).toContainText("No reply yet");
+  await page.keyboard.press("f");
+  await expect(openMenu(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await rightClick(page, chat(page, REPLIED));
+  await page.keyboard.press("f");
+  const copy = sidebarOf(page).locator('[data-testid="session-row"]', {
+    hasText: `${REPLIED} (1)`,
+  });
+  await expect(copy).toHaveAttribute("aria-current", "page");
+});
+
+test("a folder's menu, from the row and from its button", async ({ page }) => {
+  await openApp(page);
+  const row = folderRow(page, "harbour");
+  await rightClick(page, row);
+  const entries = await entriesOf(page);
+  expect(entries.map(([words, , key]) => [words, key])).toEqual([
+    ["New chat", "n"],
+    ["Browse files", "b"],
+    ["Pin", "p"],
+    ["Rename", "r"],
+    ["Copy path", "c"],
+    ["Delete workspace", "backspace"],
+  ]);
+  await page.keyboard.press("c");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(folderPath);
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+
+  await row.hover();
+  await row.locator("xpath=ancestor::li").getByRole("button", { name: "Workspace options" }).click();
+  expect(await entriesOf(page)).toEqual(entries);
+  await page.keyboard.press("Backspace");
+  const ask = page.getByRole("alertdialog");
+  await expect(ask).toContainText("harbour");
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+
+  await rightClick(page, row);
+  await page.keyboard.press("n");
+  await expect(page).toHaveURL(/\/chat\/new$/);
+});
+
+test("New chat opens in a window of its own, and Search has no menu", async ({ page }) => {
+  await openApp(page);
+  const nav = (name) => sidebarOf(page).getByRole("button", { name, exact: true });
+  const opened = page.waitForEvent("popup");
+  await rightClick(page, nav("New chat"));
+  await page.keyboard.press("w");
+  expect((await opened).url()).toContain("/chat/new");
+  await nav("Search").click({ button: "right" });
+  await expect(openMenu(page)).toHaveCount(0);
+});
+
+test("the menu stays inside a small window and shows its last entry", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 420 });
+  await openApp(page);
+  await rightClick(page, chat(page, REPLIED));
+  const box = await openMenu(page).boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(800);
+  expect(box.y + box.height).toBeLessThanOrEqual(420);
+  await page.keyboard.press("End");
+  await expect(entry(page, "Delete")).toBeFocused();
+  await expect(entry(page, "Delete")).toBeInViewport({ ratio: 1 });
+});
