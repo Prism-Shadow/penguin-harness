@@ -15,12 +15,7 @@
 
 /** What an expression evaluates to, and what the reader's state holds: plain JSON-like data. */
 export type FloeValue =
-  | null
-  | boolean
-  | number
-  | string
-  | readonly FloeValue[]
-  | { readonly [key: string]: FloeValue };
+  null | boolean | number | string | readonly FloeValue[] | { readonly [key: string]: FloeValue };
 
 /** A parsed expression. Opaque to a renderer: `evaluate` reads it. */
 export type FloeExpr =
@@ -38,20 +33,7 @@ export type FloeExpr =
   | { op: "each"; params: readonly string[]; body: FloeExpr };
 
 export type FloeBinary =
-  | "+"
-  | "-"
-  | "*"
-  | "/"
-  | "%"
-  | "=="
-  | "!="
-  | "<"
-  | "<="
-  | ">"
-  | ">="
-  | "&&"
-  | "||"
-  | "??";
+  "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | "<=" | ">" | ">=" | "&&" | "||" | "??";
 
 /** The names an expression can read: the reply's state, with the reader's changes on top. */
 export interface FloeScope {
@@ -101,6 +83,11 @@ export interface FloeElement<Name extends FloeName = FloeName> extends FloeNodeB
   /** The attributes as written, by their written names. */
   attrs: Readonly<Record<string, FloeExpr>>;
   children: readonly FloeNode[];
+  /**
+   * The opening tag is complete, so no attribute can still arrive. Before that a list being
+   * written already gives its finished items.
+   */
+  tagDone: boolean;
   /** What the parser found wrong in the tag itself; `resolveProps` adds what it finds in a value. */
   issues: readonly FloeIssue[];
 }

@@ -65,11 +65,43 @@ interface FloeFunction {
 const many: [number, number] = [1, 64];
 
 export const FUNCTIONS: ReadonlyMap<string, FloeFunction> = new Map<string, FloeFunction>([
-  ["min", { args: many, run: (args) => numbers(args).reduce<number | null>((a, b) => (a === null || b < a ? b : a), null) }],
-  ["max", { args: many, run: (args) => numbers(args).reduce<number | null>((a, b) => (a === null || b > a ? b : a), null) }],
+  [
+    "min",
+    {
+      args: many,
+      run: (args) =>
+        numbers(args).reduce<number | null>((a, b) => (a === null || b < a ? b : a), null),
+    },
+  ],
+  [
+    "max",
+    {
+      args: many,
+      run: (args) =>
+        numbers(args).reduce<number | null>((a, b) => (a === null || b > a ? b : a), null),
+    },
+  ],
   ["sum", { args: many, run: (args) => numbers(args).reduce((a, b) => a + b, 0) }],
-  ["avg", { args: many, run: (args) => { const n = numbers(args); return n.length === 0 ? null : n.reduce((a, b) => a + b, 0) / n.length; } }],
-  ["round", { args: [1, 2], run: ([value, digits]) => { const x = toNumber(value); return x === null ? null : round(x, toNumber(digits) ?? 0); } }],
+  [
+    "avg",
+    {
+      args: many,
+      run: (args) => {
+        const n = numbers(args);
+        return n.length === 0 ? null : n.reduce((a, b) => a + b, 0) / n.length;
+      },
+    },
+  ],
+  [
+    "round",
+    {
+      args: [1, 2],
+      run: ([value, digits]) => {
+        const x = toNumber(value);
+        return x === null ? null : round(x, toNumber(digits) ?? 0);
+      },
+    },
+  ],
   ["floor", { args: [1, 1], run: math(Math.floor) }],
   ["ceil", { args: [1, 1], run: math(Math.ceil) }],
   ["abs", { args: [1, 1], run: math(Math.abs) }],
@@ -82,8 +114,24 @@ export const FUNCTIONS: ReadonlyMap<string, FloeFunction> = new Map<string, Floe
   ["sin", { args: [1, 1], run: math(Math.sin) }],
   ["cos", { args: [1, 1], run: math(Math.cos) }],
   ["tan", { args: [1, 1], run: math(Math.tan) }],
-  ["pow", { args: [2, 2], run: ([a, b]) => { const x = toNumber(a); const y = toNumber(b); return x === null || y === null ? null : x ** y; } }],
-  ["length", { args: [1, 1], run: ([value]) => (typeof value === "string" ? value.length : list(value).length) }],
+  [
+    "pow",
+    {
+      args: [2, 2],
+      run: ([a, b]) => {
+        const x = toNumber(a);
+        const y = toNumber(b);
+        return x === null || y === null ? null : x ** y;
+      },
+    },
+  ],
+  [
+    "length",
+    {
+      args: [1, 1],
+      run: ([value]) => (typeof value === "string" ? value.length : list(value).length),
+    },
+  ],
   ["number", { args: [1, 2], run: ([value]) => toNumber(value) }],
   ["text", { args: [1, 1], run: ([value]) => toText(value) }],
   [
@@ -115,13 +163,24 @@ export const FUNCTIONS: ReadonlyMap<string, FloeFunction> = new Map<string, Floe
   ["upper", { args: [1, 1], run: ([value]) => toText(value).toUpperCase() }],
   ["lower", { args: [1, 1], run: ([value]) => toText(value).toLowerCase() }],
   ["trim", { args: [1, 1], run: ([value]) => toText(value).trim() }],
-  ["join", { args: [1, 2], run: ([value, separator]) => list(value).map(toText).join(separator === undefined ? ", " : toText(separator)) }],
+  [
+    "join",
+    {
+      args: [1, 2],
+      run: ([value, separator]) =>
+        list(value)
+          .map(toText)
+          .join(separator === undefined ? ", " : toText(separator)),
+    },
+  ],
   [
     "includes",
     {
       args: [2, 2],
       run: ([value, item]) =>
-        typeof value === "string" ? value.includes(toText(item)) : list(value).includes(item ?? null),
+        typeof value === "string"
+          ? value.includes(toText(item))
+          : list(value).includes(item ?? null),
     },
   ],
   [

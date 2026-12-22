@@ -1,0 +1,221 @@
+import { describe, expect, it } from "vitest";
+import {
+  checkFloe,
+  createScope,
+  parseFloe,
+  resolveProps,
+  type FloeElement,
+  type FloeName,
+  type FloePropsMap,
+  type FloeValue,
+} from "../src/index.js";
+
+/** The props of the first element of that name, for what the reader changed. */
+function props<Name extends FloeName>(
+  name: Name,
+  text: string,
+  changes: Record<string, FloeValue> = {},
+): FloePropsMap[Name] | null {
+  const doc = parseFloe(text);
+  const find = (nodes: typeof doc.nodes): FloeElement | undefined => {
+    for (const node of nodes) {
+      if (node.kind !== "element") continue;
+      const found = node.name === name ? node : find(node.children);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  return resolveProps(find(doc.nodes) as FloeElement<Name>, createScope(doc, changes)).props;
+}
+
+const problems = (text: string): string[] => checkFloe(text).issues.map(({ code }) => code);
+
+describe("a Stat", () => {
+  it("shows what changed when it knows the value before", () => {
+    expect(
+      props("Stat", '<Stat label="Rent" value={1200} from={1000} format="usd" better="down" />'),
+    ).toEqual({
+      label: "Rent",
+      value: 1200,
+      from: 1000,
+      format: "usd",
+      better: "down",
+    });
+  });
+
+  it("reads a figure written as text", () => {
+    expect(props("Stat", '<Stat label="Rent" value="$1,200.50" from="$1,000" />')).toMatchObject({
+      value: 1200.5,
+      from: 1000,
+      format: "usd",
+      digits: 2,
+    });
+    expect(props("Stat", "<Stat label='Next train'>10:42</Stat>")).toMatchObject({
+      value: "10:42",
+    });
+  });
+
+  it("keeps where a figure is from, and only a real address", () => {
+    expect(
+      props("Stat", '<Stat value={1} source="BLS" href="https://www.bls.gov/x" asOf="Nov 2026" />'),
+    ).toMatchObject({ source: "BLS", href: "https://www.bls.gov/x", asOf: "Nov 2026" });
+    const bad = '<Stat value={1} source="BLS" href="javascript:alert(1)" />';
+    expect(props("Stat", bad)).not.toHaveProperty("href");
+    expect(problems(bad)).toEqual(["bad_value"]);
+  });
+
+  it("shows an unknown figure as unknown", () => {
+    expect(props("Stat", '<Stat label="Rent" value={null} />')).toMatchObject({ value: "—" });
+  });
+});
+
+describe("a Chart's data", () => {
+  const sales = { x: ["Jan", "Feb"], series: [{ name: "Sales", values: [3, 5] }] };
+
+  it.each([
+    '<Chart x={["Jan", "Feb"]} series={[{name: "Sales", values: [3, 5]}]} />',
+    '<Chart x={["Jan", "Feb"]} series={[{label: "Sales", data: [3, 5]}]} />',
+    '<Chart x={["Jan", "Feb"]} series={{Sales: [3, 5]}} />',
+    '<Chart title="Sales" x={["Jan", "Feb"]} y={[3, 5]} />',
+    '<Chart data={[{month: "Jan", Sales: 3}, {month: "Feb", Sales: 5}]} x="month" y="Sales" />',
+    '<Chart data={[{month: "Jan", Sales: 3}, {month: "Feb", Sales: 5}]} />',
+    '<Chart data={[{month: "Jan", v: 3}, {month: "Feb", v: 5}]} x="month" series={[{key: "v", name: "Sales"}]} />',
+  ])("is one shape however it was written: %s", (text) => {
+    expect(props("Chart", text)).toMatchObject(sales);
+    expect(checkFloe(text).ok).toBe(true);
+  });
+
+  it("follows the state", () => {
+    const text =
+      '<State n={2} /><Chart x={range(1, n)} series={[{name: "a", values: map(range(1, n), i => i * 10)}]} />';
+    expect(props("Chart", text)).toMatchObject({ x: [1, 2], series: [{ values: [10, 20] }] });
+    expect(props("Chart", text, { n: 3 })).toMatchObject({
+      x: [1, 2, 3],
+      series: [{ values: [10, 20, 30] }],
+    });
+  });
+
+  it("leaves a gap where a value is missing, and says so", () => {
+    const text = '<Chart x={["a", "b", "c"]} series={[{name: "s", values: [1, 2]}]} />';
+    expect(props("Chart", text)).toMatchObject({ series: [{ values: [1, 2, null] }] });
+    expect(problems(text)).toEqual(["uneven_series"]);
+  });
+
+  it("names the points of a scatter", () => {
+    const text =
+      '<Chart kind="scatter" data={[{city: "Oslo", rent: 10, pay: 20}, {city: "Rome", rent: 7, pay: 11}]} x="rent" y="pay" />';
+    expect(props("Chart", text)).toMatchObject({
+      x: [10, 7],
+      labels: ["Oslo", "Rome"],
+      series: [{ values: [20, 11] }],
+    });
+  });
+
+  it("is nothing to draw without data, and the author is told how to write it", () => {
+    expect(props("Chart", '<Chart title="Sales" />')).toBeNull();
+    expect(checkFloe('<Chart title="Sales" />').issues[0]!.message).toContain("series={[");
+  });
+});
+
+describe("a control", () => {
+  it("changes the state it is bound to, whichever way that was written", () => {
+    for (const text of [
+      '<Slider label="Nights" bind="nights" min={1} max={10} />',
+      "<Slider label='Nights' bind={nights} min={1} max={10} />",
+      "<State nights={1} /><Slider label='Nights' value={nights} min={1} max={10} />",
+    ]) {
+      expect(props("Slider", text)).toMatchObject({ bind: "nights", min: 1, max: 10, step: 1 });
+    }
+  });
+
+  it("works without a name", () => {
+    const doc = parseFloe('<Toggle label="Lunch" value />');
+    const { bind } = props("Toggle", '<Toggle label="Lunch" value />')!;
+    expect(createScope(doc).get(bind)).toBe(true);
+    expect(createScope(doc, { [bind]: false }).get(bind)).toBe(false);
+  });
+
+  it("takes options as words or with a value", () => {
+    expect(
+      props(
+        "Select",
+        '<Select bind="a" options={["One", {label: "Two", value: 2, description: "more"}]} />',
+      ),
+    ).toMatchObject({
+      options: [
+        { label: "One", value: "One" },
+        { label: "Two", value: 2, description: "more" },
+      ],
+    });
+  });
+});
+
+describe("a Button", () => {
+  it("computes what it sets from the state as it is now", () => {
+    const text = "<State n={1} /><Button set={{n: n + 1}}>More</Button>";
+    expect(props("Button", text)).toEqual({ label: "More", set: { n: 2 } });
+    expect(props("Button", text, { n: 5 })).toEqual({ label: "More", set: { n: 6 } });
+  });
+
+  it("is reported when it would do nothing", () => {
+    expect(problems("<Button onClick={() => go()}>Go</Button>")).toEqual([
+      "bad_expression",
+      "button_does_nothing",
+    ]);
+  });
+});
+
+describe("names a model brings from elsewhere", () => {
+  it("are read as what they mean here", () => {
+    expect(props("Callout", '<Callout type="error" title="Stop">x</Callout>')).toMatchObject({
+      tone: "danger",
+    });
+    expect(props("Step", '<Step title="a" status="in_progress" />')).toMatchObject({
+      status: "now",
+    });
+    expect(props("Chart", '<Chart type="pie" data={[{name: "a", value: 1}]} />')).toMatchObject({
+      kind: "donut",
+    });
+  });
+
+  it("are named when they mean nothing here", () => {
+    const { ok, issues } = checkFloe('<Card title="a" style={{color: "red"}} titel="b">x</Card>');
+    expect(ok).toBe(true);
+    expect(issues.map(({ message }) => message).join()).toMatch(
+      /theme decides[^]*did you mean `title`\?/,
+    );
+  });
+});
+
+describe("an Evolution", () => {
+  const block = (rest: string): string =>
+    `<Evolution phase="done" scores={[{name: "Total", values: [60, 100], max: 100, total: true}]} versions={["V1", "V2"]} ${rest} />`;
+
+  it("leaves out what it does not know", () => {
+    const read = props(
+      "Evolution",
+      '<Evolution phase="verify" agent={{from: 4}} check={{name: "Clerk", from: 70}} />',
+    );
+    expect(read).toEqual({
+      phase: "verify",
+      versions: [],
+      scores: [],
+      causes: [],
+      rejected: [],
+      check: { name: "Clerk", from: 70, max: 100, kind: "sibling" },
+    });
+  });
+
+  it("knows which attempts were not adopted", () => {
+    expect(props("Evolution", block('outcome="improved"'))?.rejected).toEqual([]);
+    expect(props("Evolution", block('outcome="rolled_back"'))?.rejected).toEqual([1]);
+    const three = '<Evolution phase="done" outcome="improved" versions={["V1", "V2", "V3"]} />';
+    expect(props("Evolution", three)?.rejected).toEqual([1]);
+  });
+
+  it("has no outcome before it is over", () => {
+    expect(
+      props("Evolution", '<Evolution phase="review" outcome="improved" />'),
+    ).not.toHaveProperty("outcome");
+  });
+});

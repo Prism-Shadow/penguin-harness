@@ -72,13 +72,13 @@ class Parser {
   }
 
   parse(): FloeExpr {
-    if (this.token.type === "end") {
+    if (this.isOver()) {
       if (this.partial) throw new Unfinished();
       throw new ExprError("the braces are empty; write a value or a name inside");
     }
     const expr = this.expression(0);
     if (this.cut) return expr;
-    if (this.token.type !== "end") throw this.unexpected();
+    if (!this.isOver()) throw this.unexpected();
     // Whatever stands at the very end may still go on; only a closed list or object is shown early.
     if (this.partial && !/[\]}]\s*$/.test(this.source)) throw new Unfinished();
     return expr;
@@ -196,6 +196,10 @@ class Parser {
     return { type: "template", parts, at };
   }
 
+  private isOver(): boolean {
+    return this.token.type === "end";
+  }
+
   private is(op: string): boolean {
     return this.token.type === "op" && this.token.value === op;
   }
@@ -277,7 +281,10 @@ class Parser {
 
   private unary(): FloeExpr {
     const { token } = this;
-    if (token.type === "op" && (token.value === "-" || token.value === "+" || token.value === "!")) {
+    if (
+      token.type === "op" &&
+      (token.value === "-" || token.value === "+" || token.value === "!")
+    ) {
       this.next();
       this.depth++;
       if (this.depth > MAX_DEPTH) throw new ExprError("the expression is nested too deeply");
@@ -340,7 +347,8 @@ class Parser {
         this.next();
         if (token.value === "true") return { op: "value", value: true };
         if (token.value === "false") return { op: "value", value: false };
-        if (token.value === "null" || token.value === "undefined") return { op: "value", value: null };
+        if (token.value === "null" || token.value === "undefined")
+          return { op: "value", value: null };
         if (token.value === "function" || token.value === "new") {
           throw new ExprError(
             `\`${token.value}\` is not supported; an expression only computes a value`,
@@ -453,7 +461,10 @@ function resolveMathConstant(name: string): FloeExpr {
 function constant(expr: FloeExpr): FloeExpr {
   if (expr.op === "array") {
     if (!expr.items.every((item) => item.op === "value")) return expr;
-    return { op: "value", value: expr.items.map((item) => (item.op === "value" ? item.value : null)) };
+    return {
+      op: "value",
+      value: expr.items.map((item) => (item.op === "value" ? item.value : null)),
+    };
   }
   if (expr.op === "object") {
     if (!expr.entries.every(([, value]) => value.op === "value")) return expr;
@@ -509,6 +520,10 @@ export function closingBrace(text: string, open: number, nested = 0): number {
   return -1;
 }
 
+/** The index after a quoted text or template that starts at `at`. */
+export const skipQuoted = (text: string, at: number): number =>
+  text[at] === "`" ? skipTemplate(text, at, 0) : skipString(text, at);
+
 /** The index after a quoted text; the text's end when it is not closed. */
 function skipString(text: string, at: number): number {
   const quote = text[at];
@@ -534,7 +549,11 @@ function skipTemplate(text: string, at: number, nested: number): number {
 }
 
 /** The state names an expression reads. */
-export function namesIn(expr: FloeExpr, into = new Set<string>(), local: readonly string[] = []): Set<string> {
+export function namesIn(
+  expr: FloeExpr,
+  into = new Set<string>(),
+  local: readonly string[] = [],
+): Set<string> {
   const each = (...parts: readonly FloeExpr[]): void => {
     for (const part of parts) namesIn(part, into, local);
   };
