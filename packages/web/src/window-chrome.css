@@ -82,8 +82,11 @@
       [data-slot="page-bar-row"],
       [data-top-row],
       [data-slot="page-bar-content"],
-      [data-fold-body],
-      [data-fold]
+      [data-slot="page-frame-content"],
+      [data-slot="message-scroller-content"],
+      [data-fold-column],
+      [data-fold],
+      [data-fold="open"] [data-active]
     ) {
     --fold: 1;
     --fold-x: calc(
@@ -98,8 +101,11 @@
       [data-slot="page-bar-row"],
       [data-top-row],
       [data-slot="page-bar-content"],
-      [data-fold-body],
-      [data-fold]
+      [data-slot="page-frame-content"],
+      [data-slot="message-scroller-content"],
+      [data-fold-column],
+      [data-fold],
+      [data-fold="open"] [data-active]
     ) {
     --fold: 0;
   }
@@ -113,6 +119,9 @@
     inset-block: calc(var(--card-gap) + (var(--shell-row) - var(--card-gap)) * (1 - var(--fold)))
       var(--card-gap);
     inset-inline: var(--fold-x) var(--card-gap);
+  }
+  .shell-card[data-recessed] {
+    background-color: color-mix(in oklab, var(--surface) 40%, var(--background));
   }
   .ui-shell[data-variant="flat"] .shell-card {
     border-radius: 0;
@@ -133,12 +142,21 @@
   }
   .ui-shell [data-slot="sidebar-container"] {
     inset-block-start: var(--shell-row);
-    width: var(--fold-x);
+    /* One pixel short of the card, whose ring it would paint over. */
+    width: calc(var(--fold-x) - 1px);
   }
   .ui-shell [data-slot="sidebar-container"] > [data-slot="sidebar-inner"] {
+    width: calc(100% + 1px);
     background-color: transparent;
   }
-
+  .ui-shell [data-slot="sidebar-inner"] > * {
+    min-width: 0;
+  }
+  /* Cut, not scrolled: bringing a row into view must not slide the folded column sideways. */
+  .ui-shell [data-slot="sidebar-container"],
+  .ui-shell [data-slot="sidebar-inner"] {
+    overflow: clip;
+  }
   /* The page, over the card and clear, so what it stands on is the card or the chrome. */
   .ui-shell > .pk-app-shell-body > [data-slot="sidebar-inset"] {
     margin-block: var(--shell-gap) var(--card-gap);
@@ -165,8 +183,8 @@
     background: linear-gradient(var(--background) 0 0) 0 var(--pane-header-height) no-repeat;
   }
 
-  /* The page takes its final width at once. While the fold runs its body is carried there from
-     where it stood (shell-fold.tsx). */
+  /* The page takes its final width at once. While the fold runs its columns are carried there from
+     where they stood (shell-fold.tsx); what they pass over is cut, not scrolled. */
   .ui-shell[data-sidebar="expanded"] :is([data-slot="page-bar"], [data-shell-notices]) {
     width: auto;
     margin-inline-start: calc(var(--sidebar-width) - var(--sidebar-width-icon));
@@ -179,18 +197,51 @@
     translate: calc(var(--fold-shift) * var(--fold));
   }
 
-  /* The page's header: it starts at the card's edge and stops at the row's buttons. Its rule fades
-     as the card's top edge comes down to the same line. Its end never moves. */
+  .ui-shell[data-folding]
+    :is([data-slot="page-frame"], [data-slot="message-scroller-viewport"], [data-slot="start"]) {
+    overflow-x: hidden;
+  }
+  /* Unfolding, a column starts out left of the page's new box: the scroller that would cut it there
+     reaches back to the rail, with the same room inside. */
+  .ui-shell[data-folding] [data-slot="message-scroller"] {
+    overflow: visible;
+  }
+  .ui-shell [data-fold-reach] {
+    --reach: calc(var(--sidebar-width) - var(--sidebar-width-icon));
+    width: calc(100% + var(--reach));
+    margin-inline-start: calc(var(--reach) * -1);
+    padding-inline-start: calc(var(--reach) + var(--fold-inset));
+  }
+  /* The dock's floating button rests at the page's end, which does not move: no glide after the
+     page's new width. */
+  .ui-shell[data-folding] [data-slot="floating-ball-wrapper"] {
+    transition: none;
+  }
+
+  /* The page's header: it starts at the card's edge and stops at the row's buttons. Its end never
+     moves. */
   .ui-shell :is([data-slot="page-bar-row"], [data-top-row]) {
+    position: relative;
     width: auto;
     margin-inline-start: calc(max(var(--fold-x), var(--shell-nav-end)) - var(--sidebar-width));
-    border-color: color-mix(in oklab, var(--border) calc(var(--fold) * 100%), transparent);
+    border-color: transparent;
   }
   .ui-shell[data-sidebar="collapsed"] :is([data-slot="page-bar-row"], [data-top-row]) {
     margin-inline-start: calc(max(var(--fold-x), var(--shell-nav-end)) - var(--sidebar-width-icon));
   }
-  .ui-shell [data-slot="page-bar-row"]:empty {
-    border-color: transparent;
+  /* The rule under it runs from the card's edge, and fades as the card's top comes down to it. */
+  .ui-shell
+    :is([data-slot="page-bar-row"]:not(:empty), [data-top-row]:not([data-top-row="blank"]))::before {
+    --fold: inherit;
+    --fold-x: inherit;
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset-block-end: -1px;
+    inset-inline: min(0px, var(--fold-x) - var(--shell-nav-end)) 0;
+    height: 1px;
+    background-color: var(--border);
+    opacity: var(--fold);
   }
   /* A page that draws its own top row (a chat) covers the empty one the shell keeps for the rest. */
   .ui-shell [data-page-top] {
@@ -204,6 +255,24 @@
   .ui-shell [data-slot="sidebar-container"] [data-fold="open"] {
     width: var(--sidebar-width);
     opacity: calc(var(--fold) * 1.8 - 0.8);
+  }
+  /* While it folds the lists are cut where a row's end is, not at the card's edge, and the current
+     row keeps its round end. */
+  .ui-shell[data-folding] [data-slot="sidebar-container"] [data-slot="sidebar-content"][data-fold="open"] {
+    clip-path: inset(
+      0
+        calc(
+          var(--sidebar-width) - var(--fold-x) + min(var(--spacing) * 2, (1 - var(--fold)) * 20rem)
+        )
+        0 0
+    );
+  }
+  .ui-shell[data-folding] .sidebar-search {
+    overflow: clip;
+    border-radius: var(--radius-md);
+  }
+  .ui-shell[data-folding] [data-fold="open"] [data-active] {
+    clip-path: inset(0 calc(var(--sidebar-width) - var(--fold-x)) 0 0 round var(--radius-md));
   }
   .ui-shell [data-slot="sidebar-container"] [data-fold="rail"] {
     opacity: calc(1 - var(--fold) * 1.8);
@@ -235,7 +304,7 @@
    laid out at the open width, all of it cut at the row's end. The lists' rows put their icons and
    labels on the same two lines. */
 .sidebar-row {
-  overflow: hidden;
+  overflow: clip;
   padding: 0;
 }
 .sidebar-row-fill {
@@ -260,6 +329,31 @@
 .ui-shell [data-slot="sidebar-container"] .sidebar-row-fill {
   flex-basis: calc(var(--sidebar-width) - var(--spacing) * 4);
 }
+/* A search field as such a row: the field fades as the edge comes over it, and its magnifier, in
+   the icon column, is a row's icon that stays. */
+.sidebar-search,
+.sidebar-search [data-slot="search-input"] {
+  height: calc(var(--spacing) * 6.5);
+}
+.ui-shell [data-slot="sidebar-container"] .sidebar-search > [data-fold="open"] {
+  width: calc(var(--sidebar-width) - var(--spacing) * 4);
+}
+.sidebar-search [data-slot="input-group-addon"]:first-child {
+  display: none;
+}
+.sidebar-search [data-slot="input-group-control"] {
+  padding-inline-start: calc(var(--spacing) * 7.5 - 1px);
+}
+.sidebar-search > .sidebar-row-icon {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+.sidebar-search > button:hover ~ .sidebar-row-icon {
+  color: inherit;
+}
 [data-sidebar-layout="expanded"] .pk-sidebar-menu-button-size-compact:not(.sidebar-row) {
   gap: calc(var(--spacing) * 4.25 - 8px);
   padding-inline-start: calc(var(--spacing) * 3.25 - 8px);
@@ -275,6 +369,9 @@
   }
   .sidebar-row-fill > .sidebar-row-icon {
     margin-inline-end: 0;
+  }
+  .sidebar-search [data-slot="input-group-control"] {
+    padding-inline-start: calc(var(--spacing) * 4 + 15px);
   }
 }
 

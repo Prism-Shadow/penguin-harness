@@ -66,6 +66,7 @@ import { HostCommandNotice } from "./host-command-notice";
 import { FindBar } from "../components/find/find-bar";
 import { ShellPalette } from "./palette/shell-palette";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
+import { useRouteSidebar } from "../lib/route-sidebar";
 import { fadeIn, leaveInPlace, usePresence } from "../lib/swap-fade";
 import { FoldMotion } from "./shell-fold";
 import { WindowNav } from "./window-chrome";
@@ -170,6 +171,7 @@ let shellLeft = false;
 
 function ShellLayout({ renderRoute }: LayoutProps) {
   const fullScreen = !!usePageWorkspace()?.exitFullScreen;
+  const recessed = useRouteSidebar()?.recessed === true;
   // Going full screen (or back) drops or restores the shell around the page. The router plays
   // the theme's page transition for it (lib/page-workspace.tsx); where none is playing (a router
   // with no window to run one in), the shell fades through instead, on effects.default.
@@ -380,7 +382,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
         )}
         {!fullScreen && <WindowNav />}
         <AppShellBody>
-          <FoldMotion folded={shownCollapsed} />
+          <FoldMotion folded={shownCollapsed} recessed={recessed} />
           {!fullScreen && (
             <KitSidebar collapsible="icon">
               <SidebarColumn />

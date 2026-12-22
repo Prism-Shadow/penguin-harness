@@ -144,7 +144,9 @@ function SettingsIndex() {
   return (
     <PageFrame contentClassName="max-w-2xl">
       <h1 className="sr-only">{S.settingsPage.title}</h1>
-      <SettingsNavList current={null} />
+      <div className="px-2">
+        <SettingsNavList current={null} />
+      </div>
     </PageFrame>
   );
 }
@@ -232,17 +234,20 @@ function SettingsFrame({
 
   return (
     <SettingsNavigationProvider value={navigation}>
-      {/* The pane leans 40% toward the recessed plane (surface), about 251 under 255 cards in
+      {/* The page leans 40% toward the recessed plane (surface), about 251 under 255 cards in
           light, as the reference, so a card lifts off it by more than its ring; in dark the
-          recessed plane is darker still, so the cards stand further above it. */}
+          recessed plane is darker still, so the cards stand further above it. The shell's content
+          card carries the tone (module.ts, `recessed`); this one is for a phone and a wallpaper,
+          which have no card. */}
       <div
-        className="flex h-full min-h-0 flex-col rounded-[inherit] bg-surface/40"
+        data-page-top=""
+        className="flex h-full min-h-0 flex-col max-md:bg-surface/40 [[data-wallpaper]_&]:bg-surface/40"
         data-settings-page={category}
       >
-        {/* The page's top bar: back and forward through the history. In the desktop window the
-            window's own top row has them (WindowNav), and this bar only drags the window. */}
+        {/* The window's top row over the page: back and forward through the history. In the
+            desktop window the row has its own (WindowNav), and this end of it only drags. */}
         <div
-          data-window-drag
+          data-top-row="blank"
           className="flex h-(--pane-header-height) shrink-0 items-center gap-2 px-3 md:px-4"
         >
           <ButtonGroup
@@ -256,12 +261,13 @@ function SettingsFrame({
         {fillsPane(category, sub) ? (
           <div
             ref={root}
-            className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 px-4 pb-4 md:px-6"
+            data-fold-column=""
+            className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 px-4 pb-4 md:px-6 md:pt-6"
           >
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </div>
         ) : (
-          <PageFrame ref={root} contentClassName="max-w-3xl gap-6 pt-2 pb-10">
+          <PageFrame ref={root} contentClassName="max-w-3xl gap-6 pt-2 pb-10 md:pt-6">
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </PageFrame>
         )}

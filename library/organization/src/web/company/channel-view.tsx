@@ -667,7 +667,7 @@ export function ChannelView() {
             </AlertDescription>
           </Alert>
         )}
-        <div data-fold-body="" className="relative flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 flex-1">
         <div
           ref={gutter.column}
           className="flex min-h-0 min-w-0 flex-1 flex-col px-3 pb-3 md:px-4 md:pb-4"

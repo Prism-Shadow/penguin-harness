@@ -72,7 +72,7 @@ export function ChatDropRegion({
 }) {
   const [region, setRegion] = useState<HTMLElement | null>(null);
   return (
-    <div data-fold-body="" className={className} ref={setRegion}>
+    <div className={className} ref={setRegion}>
       <ChatDropRegionContext.Provider value={region}>{children}</ChatDropRegionContext.Provider>
     </div>
   );

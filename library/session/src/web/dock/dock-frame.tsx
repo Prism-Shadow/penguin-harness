@@ -410,8 +410,8 @@ export function DockFrame({
         if (typeof next === "string") onValueChange(next);
       }}
       data-testid="dock"
-      // A bottom dock spans the page: its edge follows the content card's as the sidebar folds.
-      {...(position === "bottom" ? { "data-fold-body": "" } : {})}
+      // A bottom dock spans the page, so its start moves with the content card's (shell-fold.tsx).
+      {...(position === "bottom" ? { "data-fold-column": "" } : {})}
       data-position={position}
       data-open={open}
       data-fullscreen={lifted ? phase : undefined}

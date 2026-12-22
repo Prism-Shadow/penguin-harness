@@ -83,7 +83,10 @@ export function StartDashboard({
         data-slot="start"
         className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 scrollbar-thin [scrollbar-gutter:stable] md:px-6"
       >
-        <div className="mx-auto my-auto flex w-full max-w-3xl min-w-0 flex-col items-center gap-6 py-8">
+        <div
+          data-fold-column=""
+          className="mx-auto my-auto flex w-full max-w-3xl min-w-0 flex-col items-center gap-6 py-8"
+        >
           {/* A calm mark and one line: the app's tile lifted as a card (shadow-4, the soft
               edge), the same in both modes, and the question the composer answers. */}
           <div data-slot="brand" className="flex flex-col items-center gap-4 text-center">

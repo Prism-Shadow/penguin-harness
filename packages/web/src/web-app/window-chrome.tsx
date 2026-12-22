@@ -195,7 +195,7 @@ export function WindowNav() {
   useTrafficLightsOn(line, bridge);
   return (
     <div
-      data-slot="shell-nav"
+      data-slot="window-nav"
       className="shell-nav"
       {...(bridge === null ? {} : { "data-window-drag": "" })}
     >

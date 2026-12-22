@@ -26,10 +26,11 @@ import {
   SearchInput,
   useSidebar,
 } from "@prismshadow/penguin-kit";
-import { ArrowLeftIcon } from "kubai-icons-react/line";
+import { ArrowLeftIcon, SearchIcon } from "kubai-icons-react/line";
 import {
   ControlIcon,
   RowFill,
+  RowIcon,
   S,
   SIDEBAR_ROW,
   parseSettingsPath,
@@ -88,10 +89,10 @@ export function SettingsNavList({
 }) {
   const { groups } = useSettingsModel();
   // One list, so the current row's fill is one pill that slides between rows, groups included.
-  // Rows are the reference's density: about 30px a row, no gap between them.
+  // Rows are the app column's own, so the density is the reference's: about 30px from row to row.
   return (
-    <nav aria-label={S.settingsPage.nav} className="px-2">
-      <SidebarMenu indicator className="gap-0">
+    <nav aria-label={S.settingsPage.nav}>
+      <SidebarMenu indicator>
         {groups.flatMap((group, i) => [
           group.key === "about" ? (
             <li key="gap-about" role="none" aria-hidden className="h-3" />
@@ -113,7 +114,8 @@ export function SettingsNavList({
             <SidebarMenuItem key={category}>
               <SidebarMenuButton
                 variant="filled"
-                className={`h-7 ${SIDEBAR_ROW}`}
+                size="compact"
+                className={SIDEBAR_ROW}
                 tooltip={categoryTitle(category)}
                 isActive={current === category}
                 aria-current={current === category ? "page" : undefined}
@@ -209,7 +211,7 @@ function SearchRow(props: Omit<ComponentProps<typeof SearchInput>, "ref">) {
   const field = useRef<HTMLInputElement | null>(null);
   return (
     <div className="sidebar-search relative">
-      <div inert={folded}>
+      <div data-fold="open" inert={folded}>
         <SearchInput ref={field} size="sm" {...props} />
       </div>
       {folded && (
@@ -224,6 +226,9 @@ function SearchRow(props: Omit<ComponentProps<typeof SearchInput>, "ref">) {
           }}
         />
       )}
+      <RowIcon>
+        <ControlIcon icon={SearchIcon} />
+      </RowIcon>
     </div>
   );
 }

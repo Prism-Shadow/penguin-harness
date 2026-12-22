@@ -1073,20 +1073,6 @@ export function ModelsPage() {
   /** Target group (provider id) for adding a model: taken from the group header entry point, falling back to custom when empty. */
   const [addingTo, setAddingTo] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  /** The header is stuck (something has scrolled under it): it draws its hairline. */
-  // The sentinel as state: the page mounts its frame only once it has a Project to show.
-  const [headerSentinel, setHeaderSentinel] = useState<HTMLDivElement | null>(null);
-  const [headerStuck, setHeaderStuck] = useState(false);
-  useEffect(() => {
-    const sentinel = headerSentinel;
-    if (sentinel === null || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      ([entry]) => setHeaderStuck(entry !== undefined && !entry.isIntersecting),
-      { root: sentinel.closest('[data-slot="page-frame"]'), threshold: 0 },
-    );
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [headerSentinel]);
   /** The header's secondary actions are folded away (a narrow frame): its menu offers them. */
   const secondaryProbe = useRef<HTMLButtonElement>(null);
   const [secondaryFolded, setSecondaryFolded] = useState(false);
@@ -1896,18 +1882,10 @@ export function ModelsPage() {
             waiting, the create pair (the group form and the AI path, the one primary) and, for the
             owner, a menu with Restore defaults. In a narrow frame search and the one primary stay, and the rest
             fold into the menu. A member reads why nothing here is editable behind the title's
-            "?". From a tablet's width up the header sticks to the top of the page while the
-            groups scroll under it, with a hairline once something is under it; on a phone its
-            two rows would take too much of the screen. The notices sit under it. */}
-      {/* Where the header's top edge rests: once it scrolls out, the header is stuck. */}
-      <div ref={setHeaderSentinel} aria-hidden className="-mt-px -mb-6 h-px" />
-      <PageHeader
-        data-stuck={headerStuck ? "" : undefined}
-        // The rule under the header fades in as it sticks and out as it settles.
-        className={`bg-background z-sticky -my-3 border-b py-3 transition-[border-color] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) @min-[40rem]/page-frame:sticky @min-[40rem]/page-frame:top-0 ${
-          headerStuck ? "border-border" : "border-transparent"
-        }`}
-      >
+            "?". The groups scroll under the header, which stands on the window's top row; on a
+            phone it scrolls with them, as its two rows would take too much of the screen. The
+            notices sit under it. */}
+      <PageHeader>
         {/* The title takes its own width, so the actions stay on its row in both languages. */}
         <PageHeaderContent className="basis-auto">
           <PageHeaderTitle>
