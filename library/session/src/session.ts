@@ -10,6 +10,7 @@ import type {
   ApproveFn,
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
+  BackgroundTaskDoneEvent,
   CompactAvailability,
   SessionTitleResult,
   StopReason,
@@ -44,6 +45,8 @@ export interface PendingSteeringInfo {
   text: string;
   /** Number of images that rode along. */
   images: number;
+  /** Audio clips queued for the model, omitted when there are none. */
+  audio?: number;
   /** Number of file attachments that rode along. */
   files: number;
 }
@@ -55,6 +58,8 @@ export interface PendingFollowUpInfo {
   text: string;
   /** Number of images in the queued input. */
   images: number;
+  /** Audio clips queued for the model, omitted when there are none. */
+  audio?: number;
   /** Number of file attachments in the queued input. */
   files: number;
   /** An interrupt waiting for the run it aborted to settle: it starts first, and no other interrupt can move it. */
@@ -281,6 +286,8 @@ export interface RecallableFile {
 export interface RecallStore {
   text: string;
   images: string[];
+  /** The audio clips as submitted (WAV / MP3 data URLs, PRFC-0041); absent = none. */
+  audio?: string[];
   files: RecallableFile[];
 }
 
@@ -553,6 +560,10 @@ export interface RuntimeSession {
   takeBackgroundNotices?(): AmspRecord[];
   /** Whether completion notices are still queued (core `Session.hasPendingBackgroundNotices`); pins the entry against idle eviction. Optional, like onBackgroundNotice. */
   hasPendingBackgroundNotices?(): boolean;
+  /** Queues completion reports rebuilt from Traces after the runtime that owed them is gone (core `Session.recoverBackgroundNotices`). Optional, like onBackgroundNotice. */
+  recoverBackgroundNotices?(events: readonly BackgroundTaskDoneEvent[]): void;
+  /** Whether background results are still owed — a queued notice, or reporting work still running (core `Session.hasOutstandingBackgroundWork`); an idle Session without them is quiescent. Optional: a fake without it reads as quiescent. */
+  hasOutstandingBackgroundWork?(): boolean;
   /** Refreshes the listen-port probes behind the process list's `serviceUrl` (core `Session.probeBackgroundCommandServices`). Optional: test fakes may omit it. */
   probeBackgroundCommandServices?(): Promise<void>;
   /** Subscribes live-forwarded background-subagent messages (core `Session.onBackgroundMessage`); the manager publishes them to the session channel. Optional: test fakes may omit it. */
@@ -575,8 +586,8 @@ export interface RuntimeSession {
   detachSubagentToolCall?(childSessionId: string, toolCallId: string): ToolDetachResult;
   /** Whether a background subagent is mid-round (core `Session.hasRunningBackgroundSubagents`); pins the entry against idle eviction. Optional, like listBackgroundCommands. */
   hasRunningBackgroundSubagents?(): boolean;
-  /** Immediately stop accepting children and wait for any outstanding host revival or run. */
-  disposeSubagents?(): Promise<void>;
+  /** Immediately stop accepting children and wait for any outstanding host revival or run; `reason` is their abort reason (core `Session.disposeSubagents`). */
+  disposeSubagents?(reason?: unknown): Promise<void>;
   /** All live subagent child sessions of the Session's environment (core `Session.listBackgroundSubagents`). Optional, like listBackgroundCommands. */
   setSubagentResolver?(resolve: SubagentResolver): void;
   listBackgroundSubagents?(): BackgroundSubagentInfo[];

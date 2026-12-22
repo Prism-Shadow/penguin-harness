@@ -12,6 +12,8 @@
  *
  * - **our artwork** (`art`, a plugin we ship, from the icon registry): the full-colour icon on
  *   its tile, the field tinted with its hue;
+ * - **the subject's full-colour icon** (`colorIcon`, the one its maker drew to fill a tile): it
+ *   fills the tile, on the calm untinted field; one that fails to load gives way to what follows;
  * - **the subject's own picture** (`icon`, a raster or coloured image): the finished mark fills
  *   the tile, on the calm untinted field;
  * - **its own monochrome SVG** (`icon` with `tint`): its mark in white on the saturated tile its
@@ -28,6 +30,7 @@
  * (`app-art-palette.ts`), the same on both. A `ui-showcase` host (hooks.ts).
  */
 import { useState, type CSSProperties } from "react";
+import type { ShowcaseTileWrapper } from "./product-page";
 import { ImageIcon, type ImageIconSource } from "../icons/image-icon/image-icon";
 import { AppArtSvg } from "../icons/app-tile-icon/app-art-svg";
 import { appArtHue, type AppArt } from "../icons/app-tile-icon/app-art";
@@ -36,17 +39,22 @@ import { APP_TILE_ART_FRACTION } from "../icons/app-tile-icon/app-tile-icon";
 import { DEFAULT_APP_ART } from "../icons/app-tile-icon/default-app-icon";
 import { AppGlyphIcon } from "../icons/app-tile-icon/app-glyph-icon";
 import { markTileHue, markTileOf, type MarkTile } from "../icons/app-tile-icon/mark-tile";
+import { ColorIconPicture, type ColorIconSource } from "../icons/app-tile-icon/color-icon-picture";
 
 export interface CoverProps {
   /** Our artwork for the subject (`pluginArtOf`): drawn in preference to any image. */
   art?: AppArt | null | undefined;
   /** The subject's own icon, when it has no artwork of ours; absent, null or broken, the default. */
   icon?: ImageIconSource | null;
+  /** The subject's full-colour icon, when it has no artwork of ours: drawn before `icon`. */
+  colorIcon?: ColorIconSource | null;
   /**
    * A real screenshot of the subject's UI, worn in place of the icon; absent, null or broken, the
    * icon stands. `eager` loads it at once (a page's hero), else lazily.
    */
   shot?: { src: string; eager?: boolean } | null;
+  /** A decorated icon takes the place of a screenshot, in the same field. */
+  wrapTile?: ShowcaseTileWrapper | undefined;
   className?: string;
 }
 
@@ -83,10 +91,12 @@ function MarkTileArt({ tile, image }: { tile: MarkTile; image: ImageIconSource }
   );
 }
 
-export function Cover({ art, icon, shot, className = "" }: CoverProps) {
+export function Cover({ art, icon, colorIcon, shot, wrapTile, className = "" }: CoverProps) {
   // The src that failed, not a flag: a new screenshot or picture gets its own try.
   const [failed, setFailed] = useState<string | null>(null);
-  if (shot != null && shot.src !== "" && failed !== shot.src) {
+  // Apart, so a colour icon that failed stays failed while the picture after it is tried.
+  const [colorFailed, setColorFailed] = useState<string | null>(null);
+  if (!wrapTile && shot != null && shot.src !== "" && failed !== shot.src) {
     return (
       <div
         className={`showcase showcase-cover ui-showcase ${className}`}
@@ -106,13 +116,32 @@ export function Cover({ art, icon, shot, className = "" }: CoverProps) {
       </div>
     );
   }
-  const picture = art == null && icon != null && !icon.tint && failed !== icon.url ? icon : null;
+  const color =
+    art == null && colorIcon != null && colorFailed !== colorIcon.url ? colorIcon : null;
+  const picture =
+    color ?? (art == null && icon != null && !icon.tint && failed !== icon.url ? icon : null);
+  const failPicture = (url: string) => (url === color?.url ? setColorFailed(url) : setFailed(url));
   const drawn = art ?? DEFAULT_APP_ART;
-  const mark = art == null && icon?.tint === true ? icon : null;
+  const mark = art == null && picture === null && icon?.tint === true ? icon : null;
   const markTile = mark === null ? null : markTileOf(mark.url);
   const hue = markTile === null ? appArtHue(drawn) : markTileHue(markTile);
   const field: CSSProperties | undefined =
     picture === null ? ({ "--showcase-cover-hue": hue } as CSSProperties) : undefined;
+  const tile =
+    picture !== null ? (
+      // A picture icon is already a finished mark: it fills the tile, as an app icon does.
+      <span className="showcase-art-tile" data-part="tile" data-kind="picture">
+        <ColorIconPicture
+          key={picture.url}
+          icon={picture}
+          onError={() => failPicture(picture.url)}
+        />
+      </span>
+    ) : markTile !== null && mark !== null ? (
+      <MarkTileArt tile={markTile} image={mark} />
+    ) : (
+      <ArtTile art={drawn} />
+    );
   return (
     <div
       className={`showcase showcase-cover ui-showcase ${className}`}
@@ -121,23 +150,7 @@ export function Cover({ art, icon, shot, className = "" }: CoverProps) {
       style={field}
     >
       <div className="showcase-art" data-part="art" aria-hidden>
-        {picture !== null ? (
-          // A picture icon is already a finished mark: it fills the tile, as an app icon does.
-          <span className="showcase-art-tile" data-part="tile" data-kind="picture">
-            <img
-              className="showcase-art-picture"
-              src={picture.url}
-              alt=""
-              draggable={false}
-              decoding="async"
-              onError={() => setFailed(picture.url)}
-            />
-          </span>
-        ) : markTile !== null && mark !== null ? (
-          <MarkTileArt tile={markTile} image={mark} />
-        ) : (
-          <ArtTile art={drawn} />
-        )}
+        {wrapTile ? wrapTile(tile) : tile}
       </div>
     </div>
   );

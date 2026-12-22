@@ -28,10 +28,17 @@
  *   wrong key 401, a Web App Session's id 404.
  * - A windowed history page's image references point at the key door's own trace-image route,
  *   which answers the bytes.
+ * - Given a run with a pasted image, no `penguin-file:` reference leaves the API: the run stream
+ *   echoes the input as sent, the full history read carries the door's own `trace-image?name=`
+ *   URL, which answers the bytes, and a record published with a reference reaches the key door's
+ *   stream and the cookie door's `/amsp` as each door's own URL — while the Trace and the channel
+ *   keep the reference. A name that is not a bare file name is 404, and a name with a position
+ *   is 400.
  * - A `Last-Event-ID` the buffer no longer holds is refused 409 `resync_required` in JSON on both
  *   doors, header or query parameter, before any stream; an id it holds still resumes.
  * - The cookie door's `/amsp` and the key door's `/stream` write the same bytes for the same
- *   channel events, and neither writes a server event.
+ *   channel events (an image's URL aside, which names each door's own route), and neither writes
+ *   a server event.
  * - The approvals resource refuses a `wait` that is not a number.
  */
 import fs from "node:fs/promises";
@@ -488,6 +495,72 @@ describe("AMSP on the wire", () => {
     expect(bytes.status).toBe(200);
     expect(bytes.headers.get("content-type")).toBe("image/png");
     expect(Buffer.from(await bytes.arrayBuffer()).toString("base64")).toBe(png);
+  });
+
+  it("a pasted image leaves the API as its trace-image URL on the full read and the Session streams; the Trace keeps the reference", async () => {
+    const png =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    const input = (text: string) => [
+      { type: "text", text },
+      { type: "image_url", image_url: `data:image/png;base64,${png}` },
+    ];
+    const imageUrls = (records: AmspRecord[]): string[] =>
+      records.flatMap((r) => {
+        const p = r.payload as { type?: string; image_url?: string };
+        return p.type === "image_url" ? [p.image_url!] : [];
+      });
+    const named = (base: string, sessionId: string) =>
+      new RegExp(`^${base}/sessions/${sessionId}/trace-image\\?name=upload-[0-9a-f]{8}\\.png$`);
+
+    // The run stream echoes the input as it was sent; no frame names a reference.
+    const { frames, text } = await readAll(await run(A, { input: input("What is this?") }));
+    const sessionId = sessionOf(frames);
+    expect(text).not.toContain("penguin-file:");
+
+    // The full read carries the URL; the Trace the reference it stands for; the URL the bytes.
+    const full = (await (
+      await amsp(keys[A]!, `/sessions/${sessionId}/messages`)
+    ).json()) as MessagesResponse;
+    const [read] = imageUrls(full.messages);
+    expect(read).toMatch(named(PREFIX, sessionId));
+    const name = read!.slice(read!.indexOf("name=") + "name=".length);
+    expect(imageUrls((await traceFiles(t.root, A, sessionId)).flat())).toEqual([
+      `penguin-file:${name}`,
+    ]);
+    const served = await amsp(keys[A]!, read!.slice(PREFIX.length));
+    expect(served.status).toBe(200);
+    expect(served.headers.get("content-type")).toBe("image/png");
+    expect(Buffer.from(await served.arrayBuffer()).toString("base64")).toBe(png);
+
+    // A record the Session publishes with a reference (a steering image, folded by core):
+    // each door's stream frame names its own route, and the channel keeps the reference.
+    const key = follow(await amsp(keys[A]!, `/sessions/${sessionId}/stream`));
+    const cookie = follow(await admin.get(`/api/sessions/${sessionId}/amsp`));
+    for (const door of [key, cookie]) {
+      await door.until((f) => f.kind === "control" && f.control.kind === "ping");
+    }
+    t.deps.channels.get(sessionId).publish(imageUrlMessage(`penguin-file:${name}`));
+    for (const [door, base] of [
+      [key, PREFIX],
+      [cookie, "/api"],
+    ] as const) {
+      const frame = await door.until(isRecord("image_url"));
+      expect(imageUrls(recordsOf([frame]))).toEqual([
+        `${base}/sessions/${sessionId}/trace-image?name=${name}`,
+      ]);
+      await door.close();
+    }
+
+    // Only a bare file name names an image, and it names it alone.
+    const refused = [
+      [`name=${encodeURIComponent("../secret.png")}`, 404],
+      [`name=${name}&file=1&ordinal=2`, 400],
+    ] as const;
+    for (const [query, status] of refused) {
+      expect((await amsp(keys[A]!, `/sessions/${sessionId}/trace-image?${query}`)).status).toBe(
+        status,
+      );
+    }
   });
 
   it("a Last-Event-ID the buffer no longer holds is refused 409 resync_required on both doors, and one it holds resumes", async () => {

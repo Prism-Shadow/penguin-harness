@@ -16,6 +16,7 @@ import { Link } from "react-router";
 import type { ReactNode } from "react";
 import {
   AssistantText,
+  AttachmentAudio,
   AttachmentFile,
   AttachmentImage,
   AttachmentList,
@@ -32,6 +33,7 @@ import {
 import {
   S,
   attachmentFileName,
+  attachedFileUrl,
   formatMessageTime,
   parseSkillsMessage,
   routedUrl,
@@ -39,6 +41,7 @@ import {
   useLocale,
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, ReconnectItem } from "@prismshadow/penguin-web/internal";
+import { isAudioFileName } from "./audio-clips";
 
 import { MessageFilesCard } from "./message-files-card";
 import { MemoryChangesCard } from "./memory-changes-card";
@@ -46,6 +49,7 @@ import { fatalFailure, ladderFailure, llmErrorNotice, requestNotice } from "./re
 import { SessionThinking } from "./thinking-block";
 import { SessionToolCall } from "./tool-call-card";
 import { SessionSubagentChip } from "./subagent-chip";
+import { childRunning } from "./agent-topology";
 import { CompactionBanner } from "./compaction-banner";
 import { McpConnectBanner } from "./mcp-connect-banner";
 import { HandoffBanner, ModelSwitchBanner } from "./handoff-banner";
@@ -110,9 +114,21 @@ function SentAttachments({
       unavailableLabel={S.chat.imageUnavailable}
     />
   ));
-  const fileTiles = files.map((path, i) => (
-    <AttachmentFile key={`file-${i}`} name={attachmentFileName(path)} />
-  ));
+  const fileTiles = files.map((path, i) => {
+    const name = attachmentFileName(path);
+    const src = isAudioFileName(name) ? attachedFileUrl(path) : null;
+    return src !== null ? (
+      <AttachmentAudio
+        key={`file-${i}`}
+        name={name}
+        src={src}
+        playLabel={S.chat.playAudio}
+        pauseLabel={S.chat.pauseAudio}
+      />
+    ) : (
+      <AttachmentFile key={`file-${i}`} name={name} />
+    );
+  });
   return (
     <MessageAttachments>
       {imageTiles.length > 0 && <AttachmentList align="end">{imageTiles}</AttachmentList>}
@@ -156,24 +172,19 @@ function RetryRunButton({ onRetry }: { onRetry: () => Promise<void> }) {
   );
 }
 
-/**
- * "Edit" beside the stop marker's Retry: the message the stopped run holds goes back to the
- * composer. The same text action as Retry; it spins while the message's images and files are
- * read back, and once the message is in the composer it stays disabled, so a second press
- * cannot put it there twice. A refusal (the composer was mid-send) enables it again.
- */
+/** Edit can restore the same message again as soon as the previous restore settles. */
 function EditStoppedButton({ onEdit }: { onEdit: () => Promise<boolean> }) {
-  const [state, setState] = useState<"idle" | "reading" | "done">("idle");
+  const [restoring, setRestoring] = useState(false);
+  const finish = () => setRestoring(false);
   return (
     <TextAction
-      busy={state === "reading"}
-      disabled={state === "done"}
+      // On phones the launcher floats over the transcript. Let Retry and Edit wrap together
+      // before the last action reaches the launcher or its caption.
+      className="max-sm:mr-[var(--launcher-gutter,0px)]"
+      busy={restoring}
       onClick={() => {
-        setState("reading");
-        void onEdit().then(
-          (placed) => setState(placed ? "done" : "idle"),
-          () => setState("idle"),
-        );
+        setRestoring(true);
+        void onEdit().then(finish, finish);
       }}
     >
       {S.chat.editStopped}
@@ -328,10 +339,12 @@ function UserText({ text }: { text: string }) {
  * the footer under it.
  *
  * `body` is the text as sent, any origin block already taken off. Its attachment lines come out
- * as tiles: for a model without vision, images were written to disk and named by path there; a
- * vision model gets them as image items behind the text instead (`images`), and both draw the
- * same row. Uploaded files come out of the same pass, as the row of file tiles under it — the
- * pieces the composer showed.
+ * as tiles: every input image is written to the session scratchpad and named by a path line. A
+ * Trace written before that, on a vision model, delivered them only as image items behind the
+ * text (`images`). A message that has path lines has its image items too (a vision model's
+ * references to the same files), so the lines alone are drawn — once. Either way they make the
+ * same row of tiles. Uploaded files come out of the same pass, as the row of file tiles under
+ * it — the pieces the composer showed.
  */
 export function SentMessage({
   body,
@@ -340,7 +353,10 @@ export function SentMessage({
   animate = true,
 }: {
   body: string;
-  /** Images that arrived as their own items: inline bytes, or a history page's Trace references. */
+  /**
+   * Images that arrived as their own items: the live stream's links, a history page's Trace
+   * references, or inline bytes.
+   */
   images?: readonly string[];
   /** When it was sent. */
   atMs?: number | undefined;
@@ -349,7 +365,7 @@ export function SentMessage({
 }) {
   const skills = parseSkillsMessage(body);
   const { text, images: written, files } = splitAttachments(skills ? skills.rest : body);
-  const shown = [...written, ...images.map(routedUrl)];
+  const shown = written.length > 0 ? written : images.map(routedUrl);
   const carried = shown.length > 0 || files.length > 0;
   return (
     <>
@@ -390,8 +406,9 @@ export function MessageItem({
   stopped?: StoppedMessage;
   /**
    * A prompt's images that arrived as image items right behind it (`user_text` / `user_image`):
-   * drawn with it, in one row above its text. Inline bytes live, or a windowed history page's
-   * reference to the Trace record, fetched from the machine the Session lives on.
+   * drawn with it, in one row above its text. The live stream's link or a windowed history page's
+   * reference to the Trace record, fetched from the machine the Session lives on; inline bytes
+   * otherwise.
    */
   images?: readonly string[];
 }) {
@@ -450,11 +467,12 @@ export function MessageItem({
       // Mid-run steering ([user_steering]-wrapped user text delivered between turns): the
       // person's message, drawn exactly as a prompt is, where the agent received it — it starts
       // no Task, which the stream's grouping and the outline already know (the Trace page still
-      // shows the raw marker text as-is). Its images on a vision model came as image messages
-      // right behind the text (`item.images`, possibly a history page's Trace references);
-      // without vision they are path lines in the text, like a prompt's. A delivery that took
-      // the place of its queued row is drawn at once, in the same update the row leaves, with no
-      // entrance.
+      // shows the raw marker text as-is). Its images are path lines in the text, like a
+      // prompt's; on a vision model they also came as image messages right behind the text
+      // (`item.images`: the live stream's links or a history page's Trace references), which a
+      // Trace written before every image got a line has alone. SentMessage draws the lines when
+      // there are any. A delivery that took the place of its queued row is drawn at once, in
+      // the same update the row leaves, with no entrance.
       return (
         <SentMessage
           body={item.text}
@@ -464,10 +482,10 @@ export function MessageItem({
         />
       );
     case "user_image":
-      // A prompt with no text: its first image, with the ones behind it. Inline bytes live, or
-      // a windowed history page's reference to the Trace record
-      // (`/api/sessions/<id>/trace-image?…`), which the browser must fetch from the machine the
-      // Session lives on.
+      // A prompt with no text: its first image, with the ones behind it. The live stream's link
+      // (`/api/sessions/<id>/stream-image/<sha256>`) or a windowed history page's reference to
+      // the Trace record (`/api/sessions/<id>/trace-image?…`), which the browser must fetch from
+      // the machine the Session lives on; inline bytes otherwise.
       return (
         <MessageRow>
           <SentAttachments images={[item.imageUrl, ...followingImages].map(routedUrl)} files={[]} />
@@ -508,7 +526,7 @@ export function MessageItem({
           <SessionSubagentChip
             sessionId={item.sessionId}
             model={item.model}
-            running={false}
+            running={childRunning(item.sessionId, item.model, ctx.listedSubagents)}
             ctx={ctx}
           />
         </div>

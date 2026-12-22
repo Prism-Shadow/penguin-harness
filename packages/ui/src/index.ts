@@ -152,6 +152,8 @@ export * from "./motion/use-arrived";
 export * from "./components/feedback/notice/notice-strip";
 export * from "./components/overlays/toaster/toaster";
 export * from "./components/overlays/progress-toasts/progress-toasts";
+export * from "./components/overlays/corner-window/corner-window";
+export * from "./components/overlays/download-panel/download-panel";
 
 // W5 — content: Markdown as reading text and its pipeline, the code surface and block with the
 // language tables, the type roles, and the diff viewer. The Shiki engine is not here: it is the
@@ -288,6 +290,7 @@ export * from "./components/chat/composer/record-button";
 export * from "./components/chat/composer/microphone-meter";
 export * from "./components/chat/composer/microphone-levels";
 export * from "./components/chat/menu-select/menu-select";
+export * from "./components/chat/menu-select/menu-toggle-row";
 export * from "./components/chat/context-ring/context-ring";
 export * from "./components/chat/model-select/model-select";
 export * from "./components/forms/tag-input/tag-input";
@@ -321,7 +324,6 @@ export * from "./components/content/prose/frontmatter";
 export * from "./components/navigation/dock-tabs/dock-tabs";
 export * from "./components/navigation/panel-tabs/panel-tabs";
 export * from "./components/shell/dock-frame/dock-frame";
-export * from "./components/shell/download-panel/download-panel";
 export * from "./components/shell/dock-picker/dock-picker";
 export * from "./components/shell/launch-grid/launch-grid";
 export * from "./components/shell/panels-toolbar/panels-toolbar";

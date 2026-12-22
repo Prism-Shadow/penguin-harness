@@ -109,5 +109,9 @@ function sentMessage(raw: string, following: string[]): StoppedMessage | null {
   const names = skills?.skills ?? [];
   // A Skills-only send carried the composer's own line in place of a body; nobody typed it.
   const typed = names.length > 0 && text === S.chat.skillsAutoMessage(names) ? "" : text;
-  return { text: typed, images: [...images, ...following], files, skills: names };
+  // The transcript's rule (SentMessage): a message whose text names its images by path line has
+  // image items too, references to the same files, so only the lines count; a Trace written
+  // before every image got a line has the items alone.
+  const shown = images.length > 0 ? images : following;
+  return { text: typed, images: shown, files, skills: names };
 }

@@ -26,6 +26,12 @@
  */
 import fs from "node:fs/promises";
 import type { AmspRecord } from "@prismshadow/penguin-core";
+import {
+  SUBAGENT_NOTE_TOOLS,
+  subagentNoteOfNotice,
+  subagentNoteOfOutput,
+  type SubagentNote,
+} from "./subagent-notes.js";
 
 /**
  * How many files keep their index (least recently used is dropped first). Enough for a Session
@@ -58,6 +64,12 @@ export interface TraceLineIndexEntry {
     alias?: string;
   }>;
   pointers: Array<{ ordinal: number; sessionId: string; timestamp: string }>;
+  /** The harness's run-state words about subagent handles, in file order (see subagent-notes.ts). */
+  subagentNotes: Array<{ ordinal: number } & SubagentNote>;
+  /** Ids of the run_subagent / input_subagent calls seen so far, so a later output can be matched to its tool. */
+  subagentCalls: Set<string>;
+  /** The Session's own Task-boundary records (`task_begin`, `task_end`, `abort`), in file order: all `taskRunState` reads. */
+  taskRecords: Array<{ ordinal: number; record: AmspRecord }>;
 }
 
 export interface TraceLineIndexOptions {
@@ -195,6 +207,9 @@ export class TraceLineIndex {
         provisionalTail: false,
         pointers: [],
         childContext: [],
+        subagentNotes: [],
+        subagentCalls: new Set(),
+        taskRecords: [],
       };
       await this.scan(path, entry, stat.size);
     } else if (stat.size > entry.size) {
@@ -210,6 +225,9 @@ export class TraceLineIndex {
           provisionalTail: false,
           pointers: [],
           childContext: [],
+          subagentNotes: [],
+          subagentCalls: new Set(),
+          taskRecords: [],
         };
         await this.scan(path, entry, stat.size);
       }
@@ -243,6 +261,8 @@ export class TraceLineIndex {
       entry.ends.pop();
       if (entry.pointers.at(-1)?.ordinal === entry.starts.length) entry.pointers.pop();
       if (entry.childContext.at(-1)?.ordinal === entry.starts.length) entry.childContext.pop();
+      if (entry.subagentNotes.at(-1)?.ordinal === entry.starts.length) entry.subagentNotes.pop();
+      if (entry.taskRecords.at(-1)?.ordinal === entry.starts.length) entry.taskRecords.pop();
       entry.provisionalTail = false;
     }
     const spawnIds = new Set<string>();
@@ -253,10 +273,46 @@ export class TraceLineIndex {
       const rec = record as Partial<AmspRecord> | null;
       if (rec && !rec.origin?.length) {
         const payload = rec.payload as
-          { type?: string; name?: string; tool_call_id?: string; output?: unknown } | undefined;
+          | {
+              type?: string;
+              name?: string;
+              tool_call_id?: string;
+              output?: unknown;
+              role?: string;
+              text?: unknown;
+            }
+          | undefined;
         const ordinal = entry.starts.length;
+        if (rec.type === "model_msg" && typeof payload?.tool_call_id === "string") {
+          if (payload.type === "tool_call" && SUBAGENT_NOTE_TOOLS.has(payload.name ?? ""))
+            entry.subagentCalls.add(payload.tool_call_id);
+          else if (
+            payload.type === "tool_call_output" &&
+            typeof payload.output === "string" &&
+            entry.subagentCalls.has(payload.tool_call_id)
+          ) {
+            const note = subagentNoteOfOutput(payload.output);
+            if (note) entry.subagentNotes.push({ ordinal, ...note });
+          }
+        }
+        if (
+          rec.type === "model_msg" &&
+          payload?.type === "text" &&
+          payload.role === "user" &&
+          typeof payload.text === "string"
+        ) {
+          const note = subagentNoteOfNotice(payload.text);
+          if (note) entry.subagentNotes.push({ ordinal, ...note });
+        }
         if (rec.type === "event_msg" && payload?.type === "task_begin")
           entry.childContext.push({ ordinal, kind: "task", id: "" });
+        if (
+          rec.type === "event_msg" &&
+          (payload?.type === "task_begin" ||
+            payload?.type === "task_end" ||
+            payload?.type === "abort")
+        )
+          entry.taskRecords.push({ ordinal, record: rec as AmspRecord });
         if (
           rec.type === "model_msg" &&
           payload?.type === "tool_call" &&

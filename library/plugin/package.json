@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-plugin",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "description": "The plugin domain: the plugin library, its install and uninstall paths, the market and registry readers, and the plugin host loader. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -71,6 +71,10 @@
     "./install": {
       "types": "./dist/install.d.ts",
       "import": "./dist/install.js"
+    },
+    "./install-transaction": {
+      "types": "./dist/install-transaction.d.ts",
+      "import": "./dist/install-transaction.js"
     },
     "./library-host": {
       "types": "./dist/library-host.d.ts",

@@ -14,6 +14,11 @@
  * - DOM results come back as HTML (an element as its outerHTML, a NodeList as a list of them),
  *   everything else as JSON.
  *
+ * It runs in the page's own world (driver.ts's evaluateMain), since the agent's script has to see
+ * the page's state, and leaves nothing there: the helpers are local to the wrapping function, and
+ * the script's own `var` and function declarations stay inside it (a direct `eval` in a function
+ * declares into that function).
+ *
  * A thrown error is caught and returned as `{ ok: false, error: { name, message } }`, so the
  * caller can tell "the script failed" from "the page could not run it". A JavaScript SOURCE
  * STRING, for the reason simplify.ts gives; the script travels inside it as a JSON string.

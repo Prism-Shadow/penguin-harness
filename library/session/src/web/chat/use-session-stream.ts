@@ -110,8 +110,8 @@ export interface SessionStreamState {
   pendingFollowUps: PendingFollowUpInfo[];
   /**
    * Live subagent children of this session's runtime (from task_state events and the
-   * subscribe snapshot): the panel's structural running marks. Empty for dead/unloaded
-   * runtimes and on old servers — the topology then falls back to its text heuristics.
+   * subscribe snapshot): the only source of the panel's and call graph's running marks.
+   * Empty for unloaded runtimes (after a restart, for one): then no child reads as running.
    */
   subagents: SubagentRuntimeInfo[];
   /** approvalKey(origin, toolCallId) → pending approval. */

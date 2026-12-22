@@ -1,7 +1,7 @@
 /**
  * Chat input area: a unified input card —
- * a multi-line textarea occupies the card's top area (auto-grows; Enter sends, Shift+Enter
- * inserts a newline, image paste supported), with all controls collected onto a **single bottom
+ * a multi-line textarea occupies the card's top area (auto-grows, uses the account's send
+ * shortcut, supports image paste), with all controls collected onto a **single bottom
  * row** that never shares a line with the text body: attachments + approval mode (saved
  * immediately on change) + help text (to the right of approval mode) | context usage (ring
  * indicator) + Model + send (up arrow);
@@ -25,7 +25,7 @@
  * page's own selectors. Both are staged rather than immediate: running one consumes its token
  * and opens a picker (agents / models), and the pick becomes a highlighted chip above the text
  * body instead of switching on the spot. The user
- * keeps typing; **Enter/Send** performs the switch — an agent chip hands the conversation off to
+ * keeps typing; **Send** performs the switch — an agent chip hands the conversation off to
  * a new chat for that agent (the current Session is not sent to), a model chip opens a new
  * conversation on the picked model that continues this one, which itself stays as it is (the
  * toolbar's model picker is the in-place switch). A model fork additionally waits for this
@@ -58,8 +58,9 @@
  * an empty composer shows Stop (abort), and typing turns that same button into Send, which
  * follows the remembered mid-run send mode — steer (delivered between turns as a
  * [user_steering] user message) or queue-as-follow-up — chosen from the "+" menu's settings
- * row (available in draft state too, persisted in localStorage); sending is disabled with a
- * reason shown while compacting.
+ * rows (available in draft state too, a preference of the account); sending is disabled with a
+ * reason shown while compacting. The same rows hold "Upload original images", which decides how
+ * the images picked next are sent (upload-original.ts).
  * The toolbar is a single left/right row: settings controls left (scrolling horizontally when
  * the card is too narrow), status + model + the action button right (never shrinking), so a
  * phone viewport never pushes the action button off-screen.
@@ -104,6 +105,7 @@ import type {
 import type { SkillMetadataItem, TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 import {
   AgentAvatar,
+  AttachmentAudio,
   AttachmentFile,
   AttachmentImage,
   AttachmentList,
@@ -119,6 +121,7 @@ import {
   ICONS,
   ICON_SIZE,
   MenuSelect,
+  MenuToggleRow,
   Notice,
   MenuTitle,
   PickerList,
@@ -138,19 +141,25 @@ import {
   S,
   agentDisplayName,
   buildSkillsMessage,
+  currentPlatform,
   fitTextarea,
   formatBytes,
   humanizeTokens,
   isImageFile,
   isLongPaste,
   isPhotoFile,
+  isSendShortcut,
   localizedShortText,
   longPasteFileName,
+  newlineShortcutLabel,
+  sendShortcutLabel,
   skillSlashItems,
   splitDroppedFiles,
   useAgentAvatarSrc,
   useAuth,
+  useKeepCornerClear,
   useLocale,
+  useSendShortcut,
 } from "@prismshadow/penguin-web/internal";
 import {
   ModelCatalogSelect,
@@ -176,6 +185,8 @@ import type {
 } from "@prismshadow/penguin-web/internal";
 
 import { useDictation } from "./voice/dictation";
+import { useClipRecording } from "./voice/clip-recording";
+import { audioClipMime, isAudioFileName, splitAudioClips } from "./audio-clips";
 import { useDraftHeight } from "./use-draft-height";
 
 import { PermissionSelect } from "./permission-select";
@@ -202,6 +213,7 @@ import {
 
 import { isStopAction, midRunAction } from "./composer-send";
 import { composerNotice } from "./composer-notice";
+import { useComposerAutoFocus } from "./composer-autofocus";
 import { RefusedHandoffNotice } from "./refused-handoff-notice";
 import { FileDropZone } from "./drop-zone";
 import { ContextGauge } from "./context-gauge";
@@ -209,7 +221,8 @@ import { ContextGauge } from "./context-gauge";
 import { ReferenceChip } from "./reference-chip";
 import { readSteerMode, writeSteerMode } from "./steer-mode";
 import type { SteerMode } from "./steer-mode";
-import { QueuedSteering } from "./queued-steering";
+import { imageQualityOf, useUploadOriginal } from "./upload-original";
+import { attachmentCounts, QueuedSteering } from "./queued-steering";
 
 /**
  * Agent candidate panel for the `/agent` switch picker, on the shared PickerList (search, scroll
@@ -320,6 +333,25 @@ function SteerModeRow({
 }
 
 /**
+ * "Upload original images", the "+" menu's second settings row: the image glyph, the name with
+ * its "?" and a switch, in the shared menu toggle row. What turning it on changes sits behind the
+ * "?" (a tap opens it on a touch screen); a tap on the name flips the switch. A click commits at
+ * once and keeps the menu open (a setting, not an action); it is settable before and during a
+ * run and applies to the images picked after it.
+ */
+function UploadOriginalRow({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <MenuToggleRow
+      glyph={ICONS.image}
+      label={S.chat.uploadOriginal}
+      info={S.chat.uploadOriginalInfo}
+      checked={on}
+      onChange={onChange}
+    />
+  );
+}
+
+/**
  * Multi-select skills dropdown (bottom toolbar, after approval mode): the book icon in the +
  * button's square, the selected count on its corner (none at 0); the menu body is the
  * shared SkillPickList (search box + toggle rows), without its bulk row — picking skills to send
@@ -387,7 +419,7 @@ interface PlusMenuItem {
 /**
  * The composer's "+" extension menu: a general-purpose entry point for input add-ons (goal
  * mode today; future modes, plugins, apps, files slot in as further items) plus input
- * settings (`footer`, currently the mid-run send mode row). Data-driven — the caller passes
+ * settings (`footer`: the mid-run send mode and "Upload original images" rows). Data-driven — the caller passes
  * the item list and footer; the menu itself knows nothing about the entries. The button is
  * never disabled: settings must stay reachable during a run, so unavailable *items* gray out
  * individually instead.
@@ -436,8 +468,9 @@ interface SlashCommand {
  * The upload caps are not compiled in here: they are admin-settable and arrive on `/api/me` (see
  * state/auth uploadLimits), so the tray's intake check and the server's cannot drift apart and the
  * toast can name the number actually in force. The attachments themselves live in an
- * AttachmentTray (lib/attachment-tray): each image is normalized off the main thread and every
- * attachment uploads on its own before the message that names it.
+ * AttachmentTray (lib/attachment-tray): each image is prepared off the main thread — normalized,
+ * or at original quality with "Upload original images" on — and every attachment uploads on its
+ * own before the message that names it.
  */
 
 /** The toast for a batch the tray did not take all of. */
@@ -494,14 +527,10 @@ function trayStatus(
   }
 }
 
-/** One-line summary of a queued follow-up: its text, then image/file counts for what the text cannot show. */
-function queuedSummary(p: { text: string; images: number; files: number }): string {
-  const parts: string[] = [];
+/** A queued follow-up can consist entirely of attachments. */
+function queuedSummary(p: PendingFollowUpInfo): string {
   const line = p.text.replace(/\s+/g, " ").trim();
-  if (line) parts.push(line);
-  if (p.images > 0) parts.push(S.chat.imagesInMessage(p.images));
-  if (p.files > 0) parts.push(S.chat.filesInMessage(p.files));
-  return parts.join(" \u00b7 ");
+  return [line, attachmentCounts(p)].filter(Boolean).join(" · ");
 }
 
 /**
@@ -564,7 +593,7 @@ function QueuedMessageLine({
 }
 
 /**
- * Appends the draft's attachments to a task input — images first (in pick order), then files —
+ * Appends the draft's attachments to a task input — images first (in pick order), then audio and files —
  * as a message to `target` names them: by upload id where they are staged there, inline
  * otherwise. One place, because every send path submits the same draft: the normal send, the
  * follow-up queue, the @ handoff and the `/model` switch.
@@ -575,6 +604,7 @@ async function appendAttachmentParts(
   target: string | null,
 ): Promise<void> {
   for (const part of await tray.imageParts(target)) input.push({ type: "image_url", ...part });
+  for (const dataUrl of await tray.audioParts()) input.push({ type: "audio", dataUrl });
   for (const part of await tray.fileParts(target)) input.push({ type: "file", ...part });
 }
 
@@ -670,6 +700,7 @@ export function ChatInput({
   contextStale = false,
   sessionId,
   vision,
+  audio = false,
   approvalMode,
   approvalModes,
   sandbox,
@@ -711,7 +742,7 @@ export function ChatInput({
    */
   onSend: (input: TaskInputPart[], goal: { budget: number } | null) => Promise<boolean>;
   /**
-   * Mid-run steering (session state only): while a Task is running, Enter/send queues the
+   * Mid-run steering (session state only): while a Task is running, Send queues the
    * trimmed text **and any attached images and files** for the running agent — delivered
    * between turns as a standalone `[user_steering]` user message followed by its images,
    * with the files riding the text as `[attached file: <path>]` lines (#140: a file-only
@@ -725,6 +756,7 @@ export function ChatInput({
     text: string,
     images: SteerRequest["images"],
     files: SteerRequest["files"],
+    audio?: string[],
   ) => Promise<"queued" | "not_running" | "failed">;
   /**
    * The subagent panel's only: count of user inputs already visible in the child's stream. A
@@ -878,6 +910,11 @@ export function ChatInput({
   sessionId?: string;
   /** Whether the current model supports image input (models config's vision; assumed supported by default). */
   vision: boolean;
+  /**
+   * Whether the current model hears audio (as reported by the server, PRFC-0041): WAV / MP3 files then stage as audio clips sent to the model, and the "+" menu can
+   * record one. Otherwise audio files are ordinary attachments and recording is refused.
+   */
+  audio?: boolean;
   /** Null while it is not known yet (a draft whose server has not answered): no level is drawn. */
   approvalMode: ApprovalMode | null;
   /**
@@ -892,6 +929,7 @@ export function ChatInput({
   /** Saves a preset's approval mode and sandbox together; a returned promise keeps the permission button's pick on screen until the save settles. */
   onChangePermission: (pick: PermissionPick) => void | Promise<unknown>;
   modeSaving: boolean;
+  /** Take the keyboard each time the composer comes on screen, under the rules of composer-autofocus.ts. */
   autoFocus?: boolean;
   /** Agent list of the current Project: the `/agent` command's candidates (without any, the command isn't offered). */
   agents: AgentSummary[];
@@ -963,7 +1001,7 @@ export function ChatInput({
    * Draft restore: the staged `/model` switch target (resolved once models are ready; discarded
    * when that model is gone or is the one this session already runs). Cached for the same
    * reason as the handoff target — the composer text survives an unmount, so its chip must too,
-   * or Enter would post the message to the current session on the old model.
+   * or Send would post the message to the current session on the old model.
    */
   initialPendingModelRef?: ModelRefDto;
   /** Callback when the staged model switch changes (picked/removed; the clear after a successful send does not call back, same as onTextChange). */
@@ -997,6 +1035,7 @@ export function ChatInput({
   cover?: ((drafted: boolean) => ReactNode) | null;
 }) {
   const { locale } = useLocale();
+  const sendShortcut = useSendShortcut();
   const avatarSrc = useAgentAvatarSrc();
   // Admin-settable, delivered on /api/me: the pre-flight checks below and the numbers in their
   // messages both come from here, so what the composer refuses is exactly what the server would.
@@ -1012,7 +1051,11 @@ export function ChatInput({
     () => (draftUploads?.tray === tray ? undefined : () => tray.dispose()),
     [tray, draftUploads],
   );
-  const { images, files: attachments } = useSyncExternalStore(tray.subscribe, tray.getSnapshot);
+  const {
+    images,
+    audio: audioClips,
+    files: attachments,
+  } = useSyncExternalStore(tray.subscribe, tray.getSnapshot);
   /**
    * Quotations staged from the Files panel. Held here rather than in the draft cache, exactly
    * like attachments: what they quote is a file on disk that may have moved on by the time a
@@ -1035,7 +1078,7 @@ export function ChatInput({
   // Staged model switch from /model (chip too), cached in the draft exactly like the handoff
   // target: the composer's text is cached and this component is keyed by session id, so a chip
   // kept only in component state would disappear on a session switch while the text it belongs
-  // to came back — and Enter would then post that text to the current session on the old model.
+  // to came back — and Send would then post that text to the current session on the old model.
   const [pendingModel, setPendingModel] = useState<ModelInfo | null>(null);
   // Selected skills (dropdown checklist, multi-select): initial value comes from draft restore (quick-invoke pre-selection), cleared on successful send.
   const [selectedSkills, setSelectedSkills] = useState<string[]>(initialSkills ?? []);
@@ -1043,6 +1086,13 @@ export function ChatInput({
   // Cursor position (tracked via onChange/onSelect): the slash menu matches the token at the caret.
   const [caret, setCaret] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // The composer, its notices and its send button are never under the corner's progress cards
+  // and download window: the corner column stands above it where they would meet.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useKeepCornerClear(rootRef);
+  // Takes the keyboard each time the composer comes on screen, not only when it mounts: see
+  // composer-autofocus.ts for why the textarea's own `autoFocus` never fired for a Session.
+  useComposerAutoFocus(textareaRef, autoFocus === true);
   // Shell-style ↑/↓ history recall state (null = not navigating); ended by the text-mismatch effect below.
   const historyNavRef = useRef<HistoryStep["nav"]>(null);
   // Short placeholder on narrow screens: a long hint would wrap and get clipped in a single-line textarea.
@@ -1056,6 +1106,7 @@ export function ChatInput({
     text.trim().length > 0 ||
     images.length > 0 ||
     attachments.length > 0 ||
+    audioClips.length > 0 ||
     references.length > 0 ||
     target !== null ||
     pendingModel !== null ||
@@ -1063,8 +1114,8 @@ export function ChatInput({
   // Goal mode (engaged via the "+" menu or /goal): the text body becomes the objective. It is
   // exclusive with a staged /agent or /model switch (engaging either clears the other). Attached
   // images and selected skills ride the round-1 message exactly as in a normal send: the images
-  // as image input (path lines only on a model without vision), the skills as a [use_skills]
-  // block. Later rounds restate the objective text alone.
+  // as image input (saved to the scratchpad and named by path lines, which is all a model
+  // without vision gets), the skills as a [use_skills] block. Later rounds restate the objective text alone.
   const [goalOn, setGoalOn] = useState(initialGoal === true);
   const [goalBudgetText, setGoalBudgetText] = useState("");
   const [goalBudgetOpen, setGoalBudgetOpen] = useState(false);
@@ -1201,7 +1252,7 @@ export function ChatInput({
     [onHandoffTargetChange, onPendingModelChange, tray],
   );
 
-  // Mid-run steering: while running, Enter/send queues the text **and the attached images
+  // Mid-run steering: while running, Send queues the text **and the attached images
   // and files** for the running agent (delivered between turns as a [user_steering] user
   // message followed by its images; files ride the text as [attached file: <path>] lines) —
   // so an image or a file with no caption is a complete steering message on its own (#140).
@@ -1222,6 +1273,9 @@ export function ChatInput({
     setSteerModeState(mode);
     writeSteerMode(mode);
   };
+  // "Upload original images" (upload-original.ts): how the images picked from now on are sent,
+  // a preference of the account switched in the same settings rows.
+  const [uploadOriginal, setUploadOriginal] = useUploadOriginal();
   const followUpMode = steerMode === "followup" && onQueueFollowUp !== undefined;
   const interruptMode = steerMode === "interrupt" && onInterruptSend !== undefined;
   // Which of the two channels this draft can use, or Stop when neither will take it — the whole
@@ -1242,7 +1296,7 @@ export function ChatInput({
     hasPendingModel: pendingModel !== null,
     hasText: text.trim().length > 0 || steeringSkills.some((name) => selectedSkills.includes(name)),
     hasImages: images.length > 0,
-    hasFiles: attachments.length > 0,
+    hasFiles: attachments.length > 0 || audioClips.length > 0,
     hasContent: draftHasContent,
   });
   const steerAction = running && midRun === "steer";
@@ -1310,7 +1364,7 @@ export function ChatInput({
     // A goal draft cannot carry the restored files — release the staged chip rather than
     // strand them behind a dead Send (why: see mergeRecalledDraft).
     if (r.files.length > 0 && dropGoal) toggleGoal(false);
-    tray.restore({ images: r.images, files: r.files });
+    tray.restore(r);
     requestAnimationFrame(() => {
       const el = textareaRef.current;
       if (!el) return;
@@ -1635,11 +1689,11 @@ export function ChatInput({
 
   /**
    * /model pick: **stages** the model as a chip instead of switching on the spot — the user
-   * keeps typing and Enter/Send performs the fork (see sendNormal), so the message that opens
+   * keeps typing and Send performs the fork (see sendNormal), so the message that opens
    * the new session is the one they meant to write. Picking the CURRENT model **clears** the
    * staging: forking a session onto the model it already runs is nothing but a lost
    * conversation, so that pick can only mean "never mind, stay here" — leaving an earlier pick
-   * armed would fork onto it on the next Enter, the opposite of what was just asked for.
+   * armed would fork onto it on the next send, the opposite of what was just asked for.
    * Exclusive with a staged handoff target and with goal mode (the latest pick wins).
    */
   const pickSwitchModel = (m: ModelInfo) => {
@@ -1657,7 +1711,7 @@ export function ChatInput({
 
   /**
    * /agent pick: stages the target agent as the handoff chip — nothing is sent yet, and the
-   * draft text is left alone (Enter/Send hands it to the new chat; an empty body still opens
+   * draft text is left alone (Send hands it to the new chat; an empty body still opens
    * one, carrying just the [handoff_from] block). Exclusive with a staged model switch and with
    * goal mode, exactly like the model pick above; the target is cached in the draft so the chip
    * survives a reload.
@@ -1820,9 +1874,7 @@ export function ChatInput({
         const goalInput: TaskInputPart[] = [
           { type: "text", text: buildSkillsMessage(selectedSkills, t) },
         ];
-        for (const part of await tray.imageParts(machineId)) {
-          goalInput.push({ type: "image_url", ...part });
-        }
+        await appendAttachmentParts(goalInput, tray, machineId);
         const ok = await onSend(goalInput, { budget: goalBudget! });
         if (ok) {
           setText("");
@@ -1941,7 +1993,7 @@ export function ChatInput({
           "uploadId" in p ? { uploadId: p.uploadId } : p.imageUrl,
         );
         const steerFiles = await tray.fileParts(machineId);
-        res = await onSteer!(steerText, steerImages, steerFiles);
+        res = await onSteer!(steerText, steerImages, steerFiles, await tray.audioParts());
         if (res === "queued") {
           // The subagent panel shows the "queued" hint until the steering message shows up in
           // the child's stream (steeringDeliveredCount increases) — see the effect above.
@@ -1997,8 +2049,9 @@ export function ChatInput({
     });
   };
 
+  const clipRecording = useClipRecording({ onClip: (file) => tray.addAudio(file, "audio/wav") });
   const dictation = useDictation({
-    disabled: busy,
+    disabled: busy || clipRecording.active,
     insert: (spoken) => {
       const el = textareaRef.current;
       const current = el?.value ?? text;
@@ -2031,8 +2084,9 @@ export function ChatInput({
   const resizeFromKeyboard = useDraftHeight(textareaRef, text, resizableDraft);
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (resizeFromKeyboard(e)) return;
-    if (dictation.active && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
+    const sends = isSendShortcut(e.nativeEvent, sendShortcut, currentPlatform());
+    if ((dictation.active || clipRecording.active) && e.key === "Enter") {
+      if (sends) e.preventDefault();
       return;
     }
     if (slashOpen) {
@@ -2095,17 +2149,21 @@ export function ChatInput({
       clearSwitchTarget();
       return;
     }
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (sends) {
       e.preventDefault();
       void send();
     }
   };
 
-  /** What the tray needs from this composer at intake: where it uploads, the limits, the toast. */
+  /**
+   * What the tray needs from this composer at intake: where it uploads, the limits, the toast,
+   * and how the images are sent ("Upload original images" as it stands now).
+   */
   const intake = () => ({
     server: machineId,
     limits: uploadLimits,
     refuse: (refusal: IntakeRefusal) => toastError(refusalText(refusal)),
+    quality: imageQualityOf(uploadOriginal),
   });
 
   const addFiles = (files: Iterable<File>) => {
@@ -2125,12 +2183,14 @@ export function ChatInput({
     for (const item of e.clipboardData.items) {
       if (item.kind === "file") {
         const file = item.getAsFile();
-        if (file) files.push(file);
+        if (file && (isImageFile(file) || audioClipMime(file) || isAudioFileName(file.name))) {
+          files.push(file);
+        }
       }
     }
     if (files.length > 0) {
       e.preventDefault();
-      addFiles(files);
+      addDroppedFiles(files);
       return;
     }
     // A paste too long for the text box (a whole log) is attached as a text file instead:
@@ -2158,14 +2218,19 @@ export function ChatInput({
    * message ends up with — follow the order the files were picked in.
    */
   const addAttachments = (files: Iterable<File>) => {
-    if (goalOn) return; // a goal takes no file attachments: the server refuses them
-    tray.addFiles(files, intake());
+    // Audio clips first: like images, a clip rides a goal's first message.
+    const picked = [...files];
+    const { clips, rest } = audio ? splitAudioClips(picked) : { clips: [], rest: picked };
+    for (const { file, mime } of clips) tray.addAudio(file, mime);
+    if (!rest.length) return;
+    if (goalOn) toastInfo(S.chat.dropFilesGoalHint);
+    else tray.addFiles(rest, intake());
   };
 
   const onPickAttachments = (e: ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
       // A photo picked here (on a phone this entry opens the camera too) joins the images: it
-      // is normalized before it leaves the device, as a dropped one is (isPhotoFile).
+      // is prepared before it leaves the device, as a dropped one is (isPhotoFile).
       const picked = [...e.target.files];
       const photos = picked.filter((f) => isPhotoFile(f));
       if (photos.length > 0) addFiles(photos);
@@ -2188,10 +2253,7 @@ export function ChatInput({
     if (variant !== "session") return; // Text-only surface: drops have nowhere to go.
     const batch = splitDroppedFiles(dropped);
     if (batch.images.length > 0) addFiles(batch.images);
-    if (batch.files.length > 0) {
-      if (goalOn) toastInfo(S.chat.dropFilesGoalHint);
-      else addAttachments(batch.files);
-    }
+    if (batch.files.length > 0) addAttachments(batch.files);
   };
   /**
    * The image picker moved into the "+" menu, so the file input can no longer be a `<label>`
@@ -2351,7 +2413,7 @@ export function ChatInput({
   );
 
   return (
-    <div className="relative">
+    <div ref={rootRef} className="relative">
       {/* Drag-and-drop upload: mounted with the composer (chat page and draft page alike, and
           kept while a Task runs), so dropping works exactly when there is a composer to attach
           to — but bounded to the enclosing ChatDropRegion, so only the chat area reacts.
@@ -2481,10 +2543,18 @@ export function ChatInput({
           {S.chat.imagesAsPathHint}
         </p>
       )}
+      {/* The same note for audio (PRFC-0041): when the model does not accept audio, an audio file is an
+          ordinary attachment the Agent opens by path, and this line says so while one is staged. */}
+      {!audio &&
+        (audioClips.length > 0 || attachments.some((file) => isAudioFileName(file.name))) && (
+          <p className="anim-fade mb-1 text-xs text-gray-400 dark:text-gray-500">
+            {S.chat.audioAsFileHint}
+          </p>
+        )}
 
       {/* A staged /model fork that has to wait for this Session to go idle (a run started from
           outside the composer, or a compaction): the Send button is disabled either way, and
-          this is the line that says why — the chip stays staged and goes out on the next Enter
+          this is the line that says why — the chip stays staged and goes out on the next send
           once the Session settles. */}
       {stagedRoute === "blocked" && (
         <p className="anim-fade mb-1 text-xs text-gray-400 dark:text-gray-500">
@@ -2580,6 +2650,7 @@ export function ChatInput({
             text.trim() !== "" ||
               images.length > 0 ||
               attachments.length > 0 ||
+              audioClips.length > 0 ||
               references.length > 0 ||
               selectedSkills.length > 0 ||
               target !== null ||
@@ -2592,7 +2663,7 @@ export function ChatInput({
           // card: the same tiles the message shows once sent. A file's name is the picked
           // file's — the server sanitizes it when writing to the scratchpad, and the sent
           // message then shows the on-disk name.
-          images.length > 0 || attachments.length > 0 ? (
+          images.length > 0 || audioClips.length > 0 || attachments.length > 0 ? (
             <AttachmentList>
               {images.map((image) => {
                 const status = trayStatus(image, uploadLimits.imageMaxMb, () =>
@@ -2611,6 +2682,18 @@ export function ChatInput({
                   />
                 );
               })}
+              {audioClips.map((clip) => (
+                <AttachmentAudio
+                  key={clip.id}
+                  name={clip.name}
+                  size={formatBytes(clip.size)}
+                  src={clip.src}
+                  playLabel={S.chat.playAudio}
+                  pauseLabel={S.chat.pauseAudio}
+                  removeLabel={`${S.chat.removeFile} ${clip.name}`}
+                  onRemove={() => tray.remove(clip.id)}
+                />
+              ))}
               {attachments.map((file) => {
                 const status = trayStatus(file, uploadLimits.attachmentMaxMb, () =>
                   tray.retry(file.id),
@@ -2705,7 +2788,6 @@ export function ChatInput({
             : {}),
           ref: textareaRef,
           value: text,
-          autoFocus,
           onChange: (e) => {
             let value = e.target.value;
             let caretNow = e.target.selectionStart ?? value.length;
@@ -2750,7 +2832,10 @@ export function ChatInput({
                     : S.chat.steerPlaceholder
                   : narrow
                     ? S.chat.inputPlaceholderShort
-                    : S.chat.inputPlaceholder,
+                    : S.chat.inputPlaceholder(
+                        sendShortcutLabel(sendShortcut),
+                        newlineShortcutLabel(sendShortcut),
+                      ),
         }}
         tools={
           // The three icon buttons — +, permission, skills — sit as one tight cluster: the row's
@@ -2759,7 +2844,7 @@ export function ChatInput({
             {/* "+" extension menu, leading the row: input add-ons (image upload, file
                 attachment, goal mode) plus the input settings footer (mid-run send mode —
                 usable while running, which is exactly when it matters, so the button itself
-                never disables). The uploads live in here rather than as their own toolbar
+                never disables — and "Upload original images"). The uploads live in here rather than as their own toolbar
                 buttons: one 8x8 slot instead of three, which is the difference between the
                 phone row scrolling and not. */}
             {variant === "session" && (
@@ -2782,15 +2867,22 @@ export function ChatInput({
                     key: "file",
                     icon: ICONS.paperclip,
                     label: S.chat.uploadFile,
-                    // The description doubles as the explanation of where the file ends up:
-                    // it is filed into the session scratchpad and reached by path, never
-                    // inlined into the conversation.
-                    desc: S.chat.uploadFileDesc,
-                    active: attachments.length > 0,
+                    desc: audio ? S.chat.uploadFileAudioDesc : S.chat.uploadFileDesc,
+                    active: attachments.length > 0 || audioClips.length > 0,
                     // Unlike images, a file cannot ride a goal: the server refuses file
                     // attachments on a goal request.
                     disabled: goalOn,
                     onSelect: () => attachmentInputRef.current?.click(),
+                  },
+                  {
+                    // Keep recording next to Upload file, even when the model does not accept audio.
+                    key: "record",
+                    icon: ICONS.microphone,
+                    label: S.chat.uploadRecording,
+                    desc: audio ? S.chat.recordAudioDesc : S.chat.recordAudioUnsupported,
+                    active: clipRecording.active,
+                    disabled: !audio || busy || clipRecording.active || dictation.active,
+                    onSelect: () => void clipRecording.start(),
                   },
                   {
                     key: "goal",
@@ -2846,7 +2938,12 @@ export function ChatInput({
                     }),
                   ),
                 ]}
-                footer={<SteerModeRow steerMode={steerMode} onChangeSteerMode={setSteerMode} />}
+                footer={
+                  <>
+                    <SteerModeRow steerMode={steerMode} onChangeSteerMode={setSteerMode} />
+                    <UploadOriginalRow on={uploadOriginal} onChange={setUploadOriginal} />
+                  </>
+                }
                 direction={models && onChangeModel ? "down" : "up"}
               />
             )}
@@ -2874,7 +2971,7 @@ export function ChatInput({
         hint={S.chat.slashHint}
         // While a dictation runs, its strip (cancel, time, level) stands in for the tools and the
         // hint; the right group keeps every control, so Send stays where it was.
-        strip={dictation.strip}
+        strip={clipRecording.strip ?? dictation.strip}
         actions={
           <>
             {/* Draft state (model still changeable = no session created yet) has no context usage to speak of: the ring isn't shown, it displays as usual once the session is created. */}
@@ -2961,11 +3058,15 @@ export function ChatInput({
               Merging the pair keeps the running-state row within a 320px viewport. */}
             {/* The record button keeps this slot for the whole dictation, and Send holds still
                   beside it, disabled until the text is in the draft. */}
-            {dictation.trigger}
+            {/* A clip recording uses the same slot for its finish button. */}
+            {clipRecording.trigger ?? dictation.trigger}
             <SendButton
               action={stopAction ? "stop" : "send"}
               label={stopAction ? S.chat.stop : running ? midRunSendLabel : S.chat.send}
-              disabled={(!stopAction && dictation.active) || (running ? !canMidRunSend : !canSend)}
+              disabled={
+                (!stopAction && (dictation.active || clipRecording.active)) ||
+                (running ? !canMidRunSend : !canSend)
+              }
               onClick={() => (stopAction ? void onStop() : void send())}
             />
           </>

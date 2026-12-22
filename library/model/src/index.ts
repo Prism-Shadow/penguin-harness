@@ -45,6 +45,8 @@ export type {
   ModelVisionOutcome,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelProtocolDetectRequest,
   ProtocolProbeOutcome,
   ModelProtocolProbeDto,

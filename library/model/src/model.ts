@@ -127,6 +127,8 @@ export interface ModelInfo {
    * supported. The catalog is not consulted.
    */
   vision?: boolean;
+  /** Read-only chat capability of this connection. Only reported when supported (PRFC-0041). */
+  audio?: boolean;
   /**
    * Per-model max output tokens (TOML `max_tokens` annotation; user-only, never preset by the
    * built-in catalog): when set it wins over the Agent's `system_config.model.max_tokens`;
@@ -279,6 +281,8 @@ export interface ModelUpdateEntry {
   clientType?: string;
   /** Whether image input (vision/multimodal) is supported; omitted = supported (not persisted). */
   vision?: boolean;
+  /** Explicit audio capability on creation. Omit to use the registry for the actual route. */
+  audioInput?: boolean;
   /** Per-model max output tokens, a positive integer (wins over the Agent config); omitted = inherit the Agent value (the annotation is cleared). */
   maxTokens?: number;
   /** Per-model fast mode: only `true` is persisted; omitted or `false` clears the annotation (absent = off). */
@@ -387,11 +391,11 @@ export interface PresetSyncResponse extends ModelsResponse {
   restored: number;
 }
 
-/** A group just became connected and the catalog names a model of that group as its connect default; the write leaves the default as it is and offers this. */
+/** After connection, open default settings or ask before switching from another group. */
 export interface DefaultModelOffer {
   /** The model offered as the default. */
   model: ModelRefDto;
-  /** The default the Project stores now, outside the group; absent when it has none. */
+  /** The default before connecting, absent if the Project had none. */
   current?: ModelRefDto;
 }
 
@@ -467,6 +471,9 @@ export interface ModelVisionDetectResponse {
   outcome: ModelVisionOutcome;
   message?: string;
 }
+
+export type ModelAudioDetectRequest = ModelVisionDetectRequest;
+export type ModelAudioDetectResponse = ModelVisionDetectResponse;
 
 export interface ModelProtocolDetectRequest {
   /** Base URL to probe (as typed in the form); each probe appends its protocol path. */

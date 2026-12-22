@@ -32,8 +32,10 @@
  * It answers the plugin library too: this server's (`library`) and each machine's own, and an
  * install on an Agent takes the named plugins' Skills from the library of the server that holds
  * the Agent, refusing a plugin that library does not have ({@link AgentServer.skillsOn}); like a
- * real install from 2026-12-08 on, every part it writes records the plugin's npm version. An Agent
- * created on this server joins its list under the name it was given, carrying the Skills of the
+ * real install from 2026-12-08 on, every part it writes records the plugin's npm version. The
+ * published index's entries a suite gives (`registry`) list in the market, and a server install
+ * of one (`serverInstalls`) answers the install's event stream and puts its package in this
+ * server's library. An Agent created on this server joins its list under the name it was given, carrying the Skills of the
  * plugins it was created with; a plugin this server's library lacks refuses the create. How the
  * library's server modules stand on this server (`modules`) rides along on every answer of an
  * Agent's plugins, and an ask for one (`POST …/plugins/modules`) applies the server's rule: a
@@ -113,6 +115,8 @@ import type {
   MessagingChannel,
   MessagingChannelState,
   PluginItem,
+  PluginIndexEntry,
+  InstalledPluginsResponse,
   PluginModuleStatus,
   AgentApiKeyInfo,
   AgentApiSettings,
@@ -364,6 +368,14 @@ export function agentServer(
      * groups by category; by default the whole `library` in one group.
      */
     libraryGroups?: { id: string; title: string; plugins: PluginItem[] }[];
+    /** The published index's entries (GET /api/plugins/registry; by default none). */
+    registry?: PluginIndexEntry[];
+    /**
+     * What a server install of a package, by name, puts in this server's library (the install's
+     * event stream, POST …/plugins/installed): the library lists it from then on. A package not
+     * named here is refused as not found.
+     */
+    serverInstalls?: Record<string, PluginItem>;
     /**
      * The plugin market's curation (GET /api/plugins/market), with its popularity figures; by
      * default none, which answers 404 as a server older than the market does.
@@ -430,6 +442,8 @@ export function agentServer(
     options.skills ? [[installKey(null, AGENT_ID), options.skills]] : [],
   );
   const machines = (options.machines ?? []).map((m) => ({ ...m, agents: [...m.agents] }));
+  /** This server's library; a server install adds to it. */
+  const library = [...(options.library ?? [])];
   let apiSettings: AgentApiSettings = {
     enabled: true,
     open: false,
@@ -694,9 +708,7 @@ export function agentServer(
 
   /** The library of the server a request reached. */
   const libraryOf = (machineId: string | null): PluginItem[] =>
-    machineId === null
-      ? (options.library ?? [])
-      : (machines.find((m) => m.machineId === machineId)?.library ?? []);
+    machineId === null ? library : (machines.find((m) => m.machineId === machineId)?.library ?? []);
 
   /**
    * The server's rule over the named plugins' modules that do not run: a member's ask for one that
@@ -782,7 +794,41 @@ export function agentServer(
       }
       return json({ groups: [{ id: "all", title: "All", plugins: libraryOf(request.machine) }] });
     }
-    if (path === "/api/plugins/registry") return json({ plugins: [], failures: [], pending: [] });
+    if (path === "/api/plugins/registry") {
+      return json({ plugins: options.registry ?? [], failures: [], pending: [] });
+    }
+    if (
+      path === `/api/projects/${PROJECT_ID}/plugins/installed` &&
+      method === "POST" &&
+      options.serverInstalls !== undefined
+    ) {
+      const { specifier } = request.body as { specifier: string };
+      // The page names the release it installs: `<name>@<version>`.
+      const item = options.serverInstalls[specifier.replace(/(?<=.)@[^@/]*$/, "")];
+      if (item === undefined) return apiError(404, "plugin_not_found", specifier);
+      if (!library.some((p) => p.name === item.name)) library.push(item);
+      const result: InstalledPluginsResponse = {
+        plugins: [],
+        shipped: [],
+        file: "project.toml",
+        machineId: "local-machine",
+        restartPending: false,
+        installed: {
+          name: specifier,
+          version: item.version ?? null,
+          library: true,
+          modules: false,
+        },
+      };
+      const event = (name: string, data: unknown) =>
+        `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+      return new Response(
+        event("npm", {}) +
+          event("log", { line: `Installed ${specifier} into this server's plugin library.` }) +
+          event("result", result),
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      );
+    }
     if (path === "/api/plugins/market" && options.market !== undefined) return json(options.market);
     if (path === `/api/projects/${PROJECT_ID}/plugins/installed` && method === "GET") {
       return json({
@@ -1550,9 +1596,9 @@ class SilentEventSource {
   }
 }
 
-/** A media query that answers `matches`, and never changes. */
-const mediaQuery = (media: string, matches: boolean) => ({
-  matches,
+/** A media query that never matches, and never changes. */
+const unmatchedQuery = (media: string) => ({
+  matches: false,
   media,
   onchange: null,
   addEventListener: () => {},
@@ -1570,7 +1616,6 @@ export async function mountAgentApp(
     extra = [],
     pages = [],
     layers = [],
-    media = () => false,
   }: {
     route?: string;
     at: string;
@@ -1583,8 +1628,6 @@ export async function mountAgentApp(
     pages?: readonly WebAppPage[];
     /** What the shell mounts beside every page, as its layers are: kept across navigation. */
     layers?: ReactElement[];
-    /** Which media queries the window matches (by default none). */
-    media?: (query: string) => boolean;
   },
 ) {
   const router = createMemoryRouter(
@@ -1622,7 +1665,7 @@ export async function mountAgentApp(
     { initialEntries: ["/chat", at] },
   );
   vi.stubGlobal("EventSource", SilentEventSource);
-  vi.stubGlobal("matchMedia", (query: string) => mediaQuery(query, media(query)));
+  vi.stubGlobal("matchMedia", unmatchedQuery);
   const table = { pages, pending: false, quickStarts: [], refresh: async () => null };
   await mount(
     h(

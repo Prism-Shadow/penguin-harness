@@ -18,6 +18,7 @@
  * The Web App renders it where it used to hand-draw a ring, and the gallery reviews it as the
  * Web App's screens render it — the package ships no demos of its own.
  */
+import type { ReactNode } from "react";
 import type { ToneName } from "../../../tokens";
 
 /** Pixel sizes, the icon-scale convention: a spinner never scales with the root font tier. */
@@ -153,5 +154,105 @@ export function InstallRing({ size, className = "" }: { size: number; className?
         strokeDasharray={`${circumference * ARC} ${circumference}`}
       />
     </svg>
+  );
+}
+
+/** The measured portion of a clockwise disc. A dashed stroke can stop short on small SVGs. */
+function clockFill(share: number) {
+  if (share === 0) return null;
+  const center = 20;
+  const radius = 11;
+  if (share === 1) return <circle cx={center} cy={center} r={radius} fill="white" />;
+  // Measure the endpoint clockwise from twelve. SVG's y-axis points down.
+  const angle = share * 2 * Math.PI;
+  const x = center + radius * Math.sin(angle);
+  const y = center - radius * Math.cos(angle);
+  const sector = `M${center} ${center}V${center - radius}A${radius} ${radius} 0 ${share > 0.5 ? 1 : 0} 1 ${x} ${y}Z`;
+  return <path fill="white" d={sector} />;
+}
+
+/** The last whole percent reached, including exact boundaries such as 29 / 100. */
+export function progressPercent(share: number): number {
+  const whole = Math.floor(share * 100);
+  // Multiplying 0.29 by 100 can give 28.999999999999996. Check the boundary as a share.
+  return (whole + 1) / 100 <= share ? whole + 1 : whole;
+}
+
+/**
+ * A pie anchored at twelve. Only its leading edge moves, and only on a new byte count.
+ * A still ellipsis distinguishes an unknown amount from a measured zero.
+ */
+export function IconProgress({
+  size,
+  value,
+  label,
+  valueText,
+  children,
+}: {
+  /** Edge in pixels, or auto to follow a responsive icon's own dimensions. */
+  size: number | "auto";
+  /** Share completed, from 0 to 1. Omit when only the stage is known. */
+  value?: number | undefined;
+  /** Pass null when the surrounding control already announces the progress. */
+  label: string | null;
+  /** The current stage or amount in the caller's words. */
+  valueText?: string | undefined;
+  children: ReactNode;
+}) {
+  const share =
+    value !== undefined && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : undefined;
+  const waiting = share === undefined;
+  return (
+    <span
+      {...(label === null
+        ? { "aria-hidden": true }
+        : {
+            role: "progressbar",
+            "aria-label": label,
+            "aria-valuemin": 0,
+            "aria-valuemax": 100,
+            "aria-valuenow": waiting ? undefined : progressPercent(share),
+            "aria-valuetext": valueText,
+          })}
+      data-icon-progress={share ?? "indeterminate"}
+      className="relative inline-flex shrink-0 items-center justify-center"
+      style={{ width: size, height: size }}
+    >
+      {children}
+      <svg
+        aria-hidden
+        width="100%"
+        height="100%"
+        viewBox="0 0 40 40"
+        className="pointer-events-none absolute inset-0"
+      >
+        <circle
+          cx="20"
+          cy="20"
+          r="14.5"
+          fill="black"
+          fillOpacity="0.72"
+          stroke="white"
+          strokeWidth="1.5"
+        />
+        {waiting ? (
+          <g fill="white">
+            <circle cx="14" cy="20" r="1.6" />
+            <circle cx="20" cy="20" r="1.6" />
+            <circle cx="26" cy="20" r="1.6" />
+          </g>
+        ) : (
+          <>
+            <g stroke="white" strokeWidth="1.5">
+              <line x1="20" y1="6" x2="20" y2="8.5" />
+              <line x1="34" y1="20" x2="32" y2="20" />
+              <line x1="20" y1="34" x2="20" y2="32" />
+              <line x1="6" y1="20" x2="8" y2="20" />
+            </g>
+            {clockFill(share)}
+          </>
+        )}
+      </svg>
+    </span>
   );
 }

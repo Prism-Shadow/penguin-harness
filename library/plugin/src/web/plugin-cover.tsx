@@ -1,40 +1,30 @@
 /**
- * A plugin's cover, wherever one is drawn: a market card, the detail's hero (the UI package's
- * `Cover`). A plugin whose curation opts into a screenshot cover (`art.coverShot`, one of its own
- * screenshots) wears that screenshot, its small rendition on a card and its full one on the
- * detail. Every other plugin wears its app icon large on a field tinted with the icon's hue: ours
- * our full-colour drawing (`pluginArtOf`, by its full package name, so another scope's plugin of
- * the same short name never takes it), a third party's its package's own icon or the raster icon
- * the market's curation names for an index entry (plugin-market.ts `marketIcon`), else the
- * default app icon. A screenshot that does not load gives way to the icon.
+ * Market cards use the small rendition of a designated screenshot or the plugin's own icon.
+ * The full package name keeps another scope's plugin from claiming our built-in artwork.
  */
 import type { PluginArt } from "@prismshadow/penguin-library-plugin/types";
-import { Cover, pluginArtOf } from "@prismshadow/penguin-ui";
+import { Cover, pluginArtOf, type ShowcaseTileWrapper } from "@prismshadow/penguin-ui";
 import type { PluginRow } from "./plugin-groups";
-import { marketIcon } from "./plugin-market";
+import { marketIcons, rowPackage } from "./plugin-market";
 
 export function PluginCover({
   row,
+  wrapTile,
   art = null,
-  rendition = "thumb",
-  eager = false,
 }: {
   row: PluginRow;
+  /** Show the icon instead of a screenshot while it carries the install progress. */
+  wrapTile?: ShowcaseTileWrapper | undefined;
   /** The curation's art for the row's package: its screenshot cover, its raster icon. */
   art?: PluginArt | null;
-  /** Which rendition of a screenshot cover: a card's small one, or the detail's full one. */
-  rendition?: "thumb" | "full";
-  /** Load a screenshot cover at once (the detail's hero) rather than lazily. */
-  eager?: boolean;
 }) {
   const shot = art?.coverShot;
-  const src =
-    shot === undefined ? undefined : rendition === "full" ? shot.url : (shot.thumbUrl ?? shot.url);
   return (
     <Cover
-      art={pluginArtOf(row.library?.package ?? row.module?.specifier ?? row.name)}
-      icon={marketIcon(row, art) ?? null}
-      shot={src === undefined ? null : { src, eager }}
+      wrapTile={wrapTile}
+      art={pluginArtOf(rowPackage(row) ?? row.name)}
+      {...marketIcons(row, art)}
+      shot={shot ? { src: shot.thumbUrl ?? shot.url } : null}
     />
   );
 }

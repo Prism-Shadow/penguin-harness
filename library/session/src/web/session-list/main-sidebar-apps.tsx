@@ -228,11 +228,14 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
                     appId={appIdOf(row)}
                     art={appArtOfEntry(row)}
                     image={row.icon}
+                    colorImage={row.colorIcon}
                     size={APP_ROW_ICON_PX}
                   />
                 }
                 name={row.title}
-                {...(name !== row.title ? { label: name, hint: name } : {})}
+                // The accessible name adds the state; no hover hint, since the visible title is
+                // the row's name and a hint repeating it adds nothing.
+                {...(name !== row.title ? { label: name } : {})}
                 active={activeAppKey === row.key}
                 running
                 build={row.build}
