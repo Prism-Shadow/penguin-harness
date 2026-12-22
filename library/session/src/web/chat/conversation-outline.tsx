@@ -178,13 +178,14 @@ let lastGutterOk = false;
 
 /**
  * Live rail-fit measurement, owned by the page so the toolbar fallback can render exactly
- * when the rail cannot. Keyed on `version` besides the ref: the scroll container remounts
- * on a session switch (keyed subtree) without the page remounting, and the observer must
- * re-attach to the new element.
+ * when the rail cannot. Keyed on `version` and `loading` besides the ref: the scroll container
+ * remounts on a session switch (keyed subtree) without the page remounting, and comes in with the
+ * history, whose rows show before the version moves on; the observer must attach to it then.
  */
 export function useOutlineRailFit(
   scrollRef: RefObject<HTMLDivElement | null>,
   version: number,
+  loading: boolean,
 ): OutlineRailFit {
   const pointerFine = useSyncExternalStore(subscribeHoverQuery, matchesHoverQuery, () => false);
   const [gutterOk, setGutterOk] = useState(() => lastGutterOk);
@@ -234,9 +235,9 @@ export function useOutlineRailFit(
       ro.unobserve(el);
       outlineFitCallbacks.delete(el);
     };
-    // The element is read from the ref per run; `version` is the remount signal.
+    // The element is read from the ref per run; `version` and `loading` are the remount signals.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scrollRef, version, height]);
+  }, [scrollRef, version, loading, height]);
 
   const shown = pointerFine && gutterOk;
   return useMemo(() => ({ shown, height }), [shown, height]);

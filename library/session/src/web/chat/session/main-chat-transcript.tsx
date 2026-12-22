@@ -188,7 +188,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   // Which outline shape fits: the gutter tick rail, or (exactly when it can't show —
   // phones without hover, and any window whose gutter a docked panel ate) the toolbar's
   // dropdown index button.
-  const railFit = useOutlineRailFit(streamScrollRef, stream.version);
+  const railFit = useOutlineRailFit(streamScrollRef, stream.version, stream.loading);
   return {
     ...scope,
     offlineHistory,
