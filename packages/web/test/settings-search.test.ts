@@ -91,6 +91,14 @@ const ENTRIES: PluginConfigEntry[] = [
     },
     values: { enabled: true, capture: "window" },
   },
+  {
+    name: "plugin-mirrors",
+    configuration: {
+      title: "Plugin mirrors",
+      properties: { mirrors: { type: "string", title: "Mirrors", titleZh: "插件镜像" } },
+    },
+    values: {},
+  },
 ];
 
 const viewer = (isAdmin: boolean, sessionVia: SettingsViewer["sessionVia"] = "password") => {
@@ -196,6 +204,8 @@ describe("settings search", () => {
     ["附件合计", "/settings/network#upload-total"],
     ["导入到 Agent", "/settings/conversations#import-trace"],
     ["GitHub", "/settings/about#links"],
+    ["新增用户", "/settings/users#users"],
+    ["插件镜像", "/settings/plugins/sources#field:plugin-mirrors.mirrors"],
     ["主页", "/settings/about#links"],
     ["清理临时文件", "/settings/conversations/storage/temporary-files"],
     ["存储空间", "/settings/conversations#storage"],
@@ -209,6 +219,7 @@ describe("settings search", () => {
   it("names the plugin whose page a result is on, and finds it by that name", () => {
     const capture = find("采集")[0];
     expect(capture?.where).toBe("插件 › 电脑操作");
+    expect(find("插件镜像")[0]?.where).toBe("插件 › 插件源");
     expect(find("computer use").map((r) => r.label)).toEqual(["电脑操作", "启用", "采集方式"]);
     setActiveStrings(en);
     expect(find("电脑操作")[0]?.label).toBe("Computer use");

@@ -8,8 +8,10 @@
 import { useCallback, useMemo } from "react";
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
 import {
+  en,
   useCompany,
   useSessionsIfAny,
+  zh,
   type SettingsCategoryKey,
 } from "@prismshadow/penguin-web/internal";
 import { pluginDrawing } from "./lib/plugin-drawings";
@@ -32,6 +34,14 @@ const pluginPlace = (pkg: string): { category: SettingsCategoryKey; sub: readonl
   category: isSandboxBackend(pkg) ? "sandbox" : "plugins",
   sub: [pkg],
 });
+
+/** Plugin sources: the page of the options that belong to no plugin. */
+const SOURCES = {
+  category: "plugins" as const,
+  sub: ["sources"],
+  icon: "pluginSources",
+  within: { zh: zh.settings.pluginsTitle, en: en.settings.pluginsTitle },
+};
 
 type Contributions = Pick<SettingsModel, "viewer" | "contributed">;
 
@@ -78,16 +88,16 @@ export function pluginRows(
   index: PluginPagesIndex,
 ): { rows: SearchRow[]; names: ReadonlyMap<string, Named> } {
   const input = { isAdmin: viewer.isAdmin, sections: contributed, ...index };
-  const zh = pluginPages<SettingsSectionCode>({ ...input, locale: "zh" });
-  const en = new Map(
+  const pages = pluginPages<SettingsSectionCode>({ ...input, locale: "zh" });
+  const english = new Map(
     pluginPages<SettingsSectionCode>({ ...input, locale: "en" }).map((p) => [p.package, p.title]),
   );
   const nameOf = (p: PluginPage<SettingsSectionCode>): Named => ({
     zh: p.title,
-    en: en.get(p.package) ?? p.title,
+    en: english.get(p.package) ?? p.title,
   });
-  const names = new Map(zh.map((p) => [p.package, nameOf(p)]));
-  const pages = zh.map((page): SearchRow => ({
+  const names = new Map(pages.map((p) => [p.package, nameOf(p)]));
+  const places = pages.map((page): SearchRow => ({
     id: `plugin:${page.package}`,
     ...pluginPlace(page.package),
     anchor: null,
@@ -111,7 +121,7 @@ export function pluginRows(
           }
         : card.name === SANDBOX_GROUP
           ? { category: "sandbox" as const }
-          : { category: "plugins" as const, sub: ["sources"] };
+          : SOURCES;
     return drawnFields(entry, entry.values).map(([name, field]) => ({
       id: `field:${entry.name}.${name}`,
       ...place,
@@ -120,7 +130,7 @@ export function pluginRows(
       also: [name],
     }));
   });
-  return { rows: [...pages, ...options], names };
+  return { rows: [...places, ...options], names };
 }
 
 /** Searches this viewer's settings; `active` once there is something to search for. */
