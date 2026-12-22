@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { __unstable__loadDesignSystem, compile, optimize, Polyfills } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
 import { dropDeadDeclarations } from "./dedupe-declarations.mjs";
+import { classWordsUsed, NOT_CLASSES } from "./not-classes.mjs";
 import { withoutComments } from "./without-comments.mjs";
 import { optimizeBlinkSelectors } from "./optimize-selectors.mjs";
 
@@ -78,16 +79,28 @@ function collectCandidates() {
   const lister = new Scanner({ sources });
   lister.scan();
   const files = lister.files ?? [];
+  const sourcesOf = files.map((file) => ({
+    content: withoutComments(file, readFileSync(file, "utf8")),
+    extension: path.extname(file).slice(1),
+    file,
+  }));
+  for (const { file, content } of sourcesOf) {
+    const used = classWordsUsed(file, content);
+    if (used.length)
+      throw new Error(
+        `${path.relative(kitRoot, file)} uses ${used.join(", ")} as a class: take it out of ` +
+          "NOT_CLASSES in scripts/not-classes.mjs, or it ships without its rule.",
+      );
+  }
   const candidates = Array.from(
     new Set(
       new Scanner({}).scanFiles(
-        files.map((file) => ({
-          content: withoutComments(file, readFileSync(file, "utf8")),
-          extension: path.extname(file).slice(1),
-        })),
+        sourcesOf.map(({ content, extension }) => ({ content, extension })),
       ),
     ),
-  ).sort();
+  )
+    .filter((candidate) => !NOT_CLASSES.has(candidate))
+    .sort();
   return { candidates, fileCount: files.length };
 }
 
