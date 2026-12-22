@@ -168,6 +168,37 @@ interface Vectors {
       expected_root_files: Record<string, string>;
       expected_child_files: Record<string, string>;
     };
+    failed_record_refuses: {
+      baseline_content: string;
+      challenger_content: string;
+      expected_reasons: string[];
+      expected_approved: boolean;
+    };
+    invalid_score_refuses: {
+      baseline_content: string;
+      challenger_content: string;
+      tampered_case_id: string;
+      tampered_scores: number[];
+      expected_reasons: string[];
+      expected_approved: boolean;
+    };
+    root_reject_when_not_current: {
+      root_content: string;
+      approved_content: string;
+      expected_refusal: string;
+      expected_root_status: string;
+      expected_current_before_reject: number;
+      expected_current_after_reject: number;
+      expected_rejected_version: number;
+    };
+    evaluation_copy: {
+      root_content: string;
+      runs_per_case: number;
+      expected_seen_content: string;
+      expected_root_files: Record<string, string>;
+      expected_failure_code: string;
+      expected_failed_runs: number;
+    };
   };
 }
 
@@ -613,5 +644,112 @@ describe("frozen gate behavior", () => {
     });
     expect(tree.get(1).files).toEqual(s.expected_root_files);
     expect(candidates[0]!.files).toEqual(s.expected_child_files);
+  });
+
+  it("gives every rollout its own snapshot copy when it edits files and fails", async () => {
+    const s = b.evaluation_copy;
+    const tree = new CandidateTree({ "AGENTS.md": s.root_content });
+    const seen: string[] = [];
+    const record = await evaluate({
+      benchmark: vectors.benchmark,
+      candidate: tree.current(),
+      rollout: {
+        async run(input) {
+          seen.push(input.files["AGENTS.md"] ?? "");
+          input.files["AGENTS.md"] = "corrupted";
+          throw new Error("session crashed");
+        },
+      },
+      evaluator: syntheticPorts().evaluator,
+      runs_per_case: s.runs_per_case,
+      concurrency: 1,
+    });
+    expect(record.failure_code).toBe(s.expected_failure_code);
+    expect(record.failed_runs).toHaveLength(s.expected_failed_runs);
+    expect(seen).toEqual(Array(s.expected_failed_runs).fill(s.expected_seen_content));
+    expect(tree.get(1).files).toEqual(s.expected_root_files);
+  });
+
+  it("never rejects the root even when another version is current", async () => {
+    const s = b.root_reject_when_not_current;
+    const tree = new CandidateTree({ "AGENTS.md": s.root_content });
+    const base = await evalRoot(tree);
+    const challenger = await evalContent(tree, s.approved_content);
+    const approved = await update({
+      tree,
+      benchmark: vectors.benchmark,
+      baseline: base,
+      challenger,
+      runtime,
+    });
+    expect(approved.approved).toBe(true);
+    expect(tree.current().version).toBe(s.expected_current_before_reject);
+    expect(() => tree.reject(1, "retire")).toThrow(s.expected_refusal);
+    expect(tree.get(1).status).toBe(s.expected_root_status);
+    expect(tree.get(1).reject_reason).toBeNull();
+    expect(tree.current().version).toBe(s.expected_current_before_reject);
+    tree.reject(s.expected_rejected_version, "withdraw");
+    expect(tree.current().version).toBe(s.expected_current_after_reject);
+    expect(tree.get(s.expected_rejected_version).status).toBe("rejected");
+  });
+
+  it("refuses records that declare failed runs even with intact metrics", async () => {
+    const s = b.failed_record_refuses;
+    const mutations: Array<(record: EvaluationRecord) => EvaluationRecord> = [
+      (record) => ({ ...record, failure_code: "evaluation_failed" }),
+      (record) => ({
+        ...record,
+        failed_runs: [
+          {
+            case_id: "CASE-001",
+            run_index: 0,
+            failure_code: "evaluation_failed",
+            reason: "boom",
+          },
+        ],
+      }),
+    ];
+    for (const side of ["baseline", "challenger"] as const) {
+      for (const mutate of mutations) {
+        const tree = new CandidateTree({ "AGENTS.md": "" });
+        const base = await evalContent(tree, s.baseline_content);
+        const challenger = await evalContent(tree, s.challenger_content);
+        const result = await update({
+          tree,
+          benchmark: vectors.benchmark,
+          baseline: side === "baseline" ? mutate(base) : base,
+          challenger: side === "challenger" ? mutate(challenger) : challenger,
+          runtime,
+        });
+        expect(result.reasons).toEqual(s.expected_reasons);
+        expect(result.approved).toBe(s.expected_approved);
+      }
+    }
+  });
+
+  it("refuses out-of-range run scores on either side before trusting means", async () => {
+    const s = b.invalid_score_refuses;
+    for (const side of ["baseline", "challenger"] as const) {
+      const tree = new CandidateTree({ "AGENTS.md": "" });
+      const base = await evalContent(tree, s.baseline_content);
+      const challenger = await evalContent(tree, s.challenger_content);
+      const tamper = (record: EvaluationRecord): EvaluationRecord => ({
+        ...record,
+        per_case: record.per_case.map((entry) =>
+          entry.case_id === s.tampered_case_id
+            ? { ...entry, scores: [...s.tampered_scores] }
+            : entry,
+        ),
+      });
+      const result = await update({
+        tree,
+        benchmark: vectors.benchmark,
+        baseline: side === "baseline" ? tamper(base) : base,
+        challenger: side === "challenger" ? tamper(challenger) : challenger,
+        runtime,
+      });
+      expect(result.reasons).toEqual(s.expected_reasons);
+      expect(result.approved).toBe(s.expected_approved);
+    }
   });
 });

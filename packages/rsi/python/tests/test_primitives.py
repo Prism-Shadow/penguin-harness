@@ -180,6 +180,25 @@ class TestTree(unittest.IsolatedAsyncioTestCase):
         tree.reject(3, "no")
         self.assertEqual(tree.current()["version"], 1)
 
+    async def test_reject_refuses_the_root_even_when_it_is_not_current(self):
+        tree = CandidateTree({"AGENTS.md": "RSI-OK"})
+        base = await evaluate(BENCHMARK, tree.current(), Rollout(), Evaluator(), runs_per_case=2)
+        v2 = tree.commit(1, {"AGENTS.md": "RSI-GOOD-A RSI-GOOD-B"})
+        challenger = await evaluate(BENCHMARK, v2, Rollout(), Evaluator(), runs_per_case=2)
+        tree.attach_evaluation(challenger)
+        result = await update(tree, BENCHMARK, base, challenger, RUNTIME)
+        self.assertTrue(result["approved"])
+        self.assertEqual(tree.current()["version"], 2)
+        with self.assertRaises(ValueError) as caught:
+            tree.reject(1, "retire")
+        self.assertEqual(str(caught.exception), "cannot reject the root")
+        self.assertEqual(tree.get(1)["status"], "committed")
+        self.assertIsNone(tree.get(1)["reject_reason"])
+        self.assertEqual(tree.current()["version"], 2)
+        tree.reject(2, "withdraw")
+        self.assertEqual(tree.current()["version"], 1)
+        self.assertEqual(tree.get(2)["status"], "rejected")
+
     async def test_reject_validates_the_retreat_before_mutating(self):
         tree = CandidateTree({"AGENTS.md": "RSI-OK"})
         with self.assertRaises(ValueError):
@@ -241,6 +260,30 @@ class TestEvaluate(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(record["failed_runs"]), 1)
         self.assertEqual(record["failed_runs"][0]["reason"], "session crashed")
 
+    async def test_failed_rollout_cannot_change_the_evaluated_snapshot(self):
+        tree = CandidateTree({"AGENTS.md": "RSI-OK"})
+        seen = []
+
+        class Corrupting:
+            async def run(self, input):
+                seen.append(input["files"].get("AGENTS.md"))
+                input["files"]["AGENTS.md"] = "corrupted"
+                raise RuntimeError("session crashed")
+
+        record = await evaluate(
+            BENCHMARK,
+            tree.current(),
+            Corrupting(),
+            Evaluator(),
+            runs_per_case=2,
+            concurrency=1,
+        )
+        self.assertEqual(record["failure_code"], "evaluation_failed")
+        self.assertIsNone(record["metrics"])
+        self.assertEqual(len(record["failed_runs"]), 4)
+        self.assertEqual(seen, ["RSI-OK"] * 4)
+        self.assertEqual(tree.current()["files"], {"AGENTS.md": "RSI-OK"})
+
     async def test_extra_case_fields_never_reach_the_rollout(self):
         tree = CandidateTree({"AGENTS.md": "RSI-OK"})
         benchmark = {
@@ -296,6 +339,87 @@ class TestUpdate(unittest.IsolatedAsyncioTestCase):
         challenger["metrics"]["score"] += 1
         tampered = await update(tree, BENCHMARK, base, challenger, RUNTIME)
         self.assertIn("evaluation_id_mismatch", tampered["reasons"])
+
+    async def test_refuses_failed_records_and_out_of_range_scores_on_either_side(self):
+        benchmark = {
+            "id": "single-case",
+            "status": "published",
+            "cases": [{"id": "CASE-001", "prompt": "Write the report."}],
+        }
+
+        class Rollout70:
+            async def run(self, input):
+                output = input["files"].get("AGENTS.md", "")
+                return {
+                    "output": output,
+                    "cost_usd": 0.001 * len(output),
+                    "duration_ms": 10,
+                    "tokens": {"input": 100, "output": 20},
+                }
+
+        class Evaluator70:
+            async def judge(self, input):
+                return {"score": 70 if input["output"] == "70" else 0}
+
+        async def fresh_single():
+            tree = CandidateTree({"AGENTS.md": "0"})
+            baseline = await evaluate(
+                benchmark, tree.current(), Rollout70(), Evaluator70(), runs_per_case=2
+            )
+            tree.attach_evaluation(baseline)
+            candidate = tree.commit(1, {"AGENTS.md": "70"})
+            challenger = await evaluate(
+                benchmark, candidate, Rollout70(), Evaluator70(), runs_per_case=2
+            )
+            tree.attach_evaluation(challenger)
+            return tree, baseline, challenger
+
+        tree, baseline, challenger = await fresh_single()
+        approved = await update(tree, benchmark, baseline, challenger, RUNTIME)
+        self.assertTrue(approved["approved"])
+
+        def set_scores(value):
+            return lambda r: {
+                **r,
+                "per_case": [{**e, "scores": list(value)} for e in r["per_case"]],
+            }
+
+        scenarios = [
+            (
+                "failure_code",
+                lambda r: {**r, "failure_code": "evaluation_failed"},
+                ["incomplete_matrix"],
+            ),
+            (
+                "failed_runs",
+                lambda r: {
+                    **r,
+                    "failed_runs": [
+                        {
+                            "case_id": "CASE-001",
+                            "run_index": 0,
+                            "failure_code": "evaluation_failed",
+                            "reason": "boom",
+                        }
+                    ],
+                },
+                ["incomplete_matrix"],
+            ),
+            ("out_of_range", set_scores([30, 110]), ["invalid_score"]),
+            ("non_finite", set_scores([float("nan"), 70]), ["invalid_score"]),
+        ]
+        for side in ("baseline", "challenger"):
+            for name, mutate, reasons in scenarios:
+                tree, baseline, challenger = await fresh_single()
+                result = await update(
+                    tree,
+                    benchmark,
+                    mutate(baseline) if side == "baseline" else baseline,
+                    mutate(challenger) if side == "challenger" else challenger,
+                    RUNTIME,
+                )
+                self.assertFalse(result["approved"], "%s: %s" % (side, name))
+                self.assertEqual(result["reasons"], reasons, "%s: %s" % (side, name))
 
     async def test_pareto_refuses_cost_regression(self):
         tree = CandidateTree({"AGENTS.md": ""})

@@ -23,7 +23,7 @@ import {
   update,
   verifyProofIntegrity,
 } from "../src/index.js";
-import type { EvaluationRecord, MutationInput, Runtime } from "../src/index.js";
+import type { Benchmark, EvaluationRecord, MutationInput, Runtime } from "../src/index.js";
 import {
   RUBRIC,
   scriptedMutation,
@@ -199,6 +199,30 @@ describe("evaluate", () => {
         reason: "session crashed",
       },
     ]);
+  });
+
+  it("gives each rollout its own snapshot copy when it edits files and fails", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "RSI-OK" });
+    const seen: string[] = [];
+    const record = await evaluate({
+      benchmark: syntheticBenchmark,
+      candidate: tree.current(),
+      rollout: {
+        async run(input) {
+          seen.push(input.files["AGENTS.md"] ?? "");
+          input.files["AGENTS.md"] = "corrupted";
+          throw new Error("session crashed");
+        },
+      },
+      evaluator: syntheticEvaluator(),
+      runs_per_case: 2,
+      concurrency: 1,
+    });
+    expect(record.failure_code).toBe("evaluation_failed");
+    expect(record.metrics).toBeNull();
+    expect(record.failed_runs).toHaveLength(4);
+    expect(seen).toEqual(["RSI-OK", "RSI-OK", "RSI-OK", "RSI-OK"]);
+    expect(tree.current().files).toEqual({ "AGENTS.md": "RSI-OK" });
   });
 
   it("refuses an invalid benchmark and an out-of-range judge score", async () => {
@@ -378,6 +402,121 @@ describe("update", () => {
       runtime,
     });
     expect(tamperedResult.reasons).toContain("evaluation_id_mismatch");
+  });
+
+  it("refuses failed records and out-of-range run scores on either side", async () => {
+    const singleBenchmark: Benchmark = {
+      id: "single-case",
+      status: "published",
+      cases: [{ id: "CASE-001", prompt: "Write the report." }],
+    };
+    const freshSingle = async () => {
+      const tree = new CandidateTree({ "AGENTS.md": "0" });
+      const ports = {
+        rollout: {
+          async run(input: { files: Record<string, string> }) {
+            const output = input.files["AGENTS.md"] ?? "";
+            return {
+              output,
+              cost_usd: 0.001 * output.length,
+              duration_ms: 10,
+              tokens: { input: 100, output: 20 },
+            };
+          },
+        },
+        evaluator: {
+          async judge(input: { output: string }) {
+            return { score: input.output === "70" ? 70 : 0 };
+          },
+        },
+      };
+      const baseline = await evaluate({
+        benchmark: singleBenchmark,
+        candidate: tree.current(),
+        ...ports,
+        runs_per_case: 2,
+      });
+      tree.attachEvaluation(baseline);
+      const candidate = tree.commit(1, { "AGENTS.md": "70" });
+      const challenger = await evaluate({
+        benchmark: singleBenchmark,
+        candidate,
+        ...ports,
+        runs_per_case: 2,
+      });
+      tree.attachEvaluation(challenger);
+      return { tree, baseline, challenger };
+    };
+
+    const valid = await freshSingle();
+    const approved = await update({
+      tree: valid.tree,
+      benchmark: singleBenchmark,
+      baseline: valid.baseline,
+      challenger: valid.challenger,
+      runtime,
+    });
+    expect(approved.approved).toBe(true);
+
+    const scenarios: Array<{
+      name: string;
+      mutate: (record: EvaluationRecord) => EvaluationRecord;
+      reasons: string[];
+    }> = [
+      {
+        name: "failure_code",
+        mutate: (record) => ({ ...record, failure_code: "evaluation_failed" }),
+        reasons: ["incomplete_matrix"],
+      },
+      {
+        name: "failed_runs",
+        mutate: (record) => ({
+          ...record,
+          failed_runs: [
+            {
+              case_id: "CASE-001",
+              run_index: 0,
+              failure_code: "evaluation_failed",
+              reason: "boom",
+            },
+          ],
+        }),
+        reasons: ["incomplete_matrix"],
+      },
+      {
+        name: "out-of-range scores",
+        mutate: (record) => ({
+          ...record,
+          per_case: record.per_case.map((entry) => ({ ...entry, scores: [30, 110] })),
+        }),
+        reasons: ["invalid_score"],
+      },
+      {
+        name: "non-finite score",
+        mutate: (record) => ({
+          ...record,
+          per_case: record.per_case.map((entry) => ({
+            ...entry,
+            scores: [Number.NaN, entry.mean],
+          })),
+        }),
+        reasons: ["invalid_score"],
+      },
+    ];
+    for (const side of ["baseline", "challenger"] as const) {
+      for (const scenario of scenarios) {
+        const fresh = await freshSingle();
+        const result = await update({
+          tree: fresh.tree,
+          benchmark: singleBenchmark,
+          baseline: side === "baseline" ? scenario.mutate(fresh.baseline) : fresh.baseline,
+          challenger: side === "challenger" ? scenario.mutate(fresh.challenger) : fresh.challenger,
+          runtime,
+        });
+        expect(result.approved, `${side}: ${scenario.name}`).toBe(false);
+        expect(result.reasons, `${side}: ${scenario.name}`).toEqual(scenario.reasons);
+      }
+    }
   });
 
   it("lets pareto refuse a cost regression that score_strict approves", async () => {

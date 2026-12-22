@@ -951,7 +951,7 @@
     }
   },
   "behavior": {
-    "note": "Recipes, all on vectors.benchmark with synthetic_harness and opro_trajectory.runtime, runs_per_case 2 unless stated, each starting a fresh tree with root files {AGENTS.md: ''}. unknown_version/malformed_version: baseline = evaluate(root v1); challenger = baseline copy with agent_state_version replaced; update. rejected_version: baseline = evaluate(root v1); commit v2 content 'RSI-GOOD-A RSI-GOOD-B', evaluate, attach; tree.reject(2, 'test'); update. override_*: baseline = evaluate(v2, content 'RSI-OK'); challenger = evaluate(v3, content ''); update with override = override_base plus acknowledged_regressions. runs_*: evaluate(root v1) with the given runs_per_case. best_tie_shuffled: commit and evaluate v2 then v3, both content 'RSI-OK'; toJSON, reverse the candidates array, fromJSON, best(). rng_fractional_seed: mulberry32(seed), 8 draws. rubric_isolation: evaluate the given benchmark (CASE-001 carries an extra rubric field) on root v1 with files {AGENTS.md: 'RSI-OK'}; collect every rollout input case keyed by id. incomplete_evidence: baseline = evaluate(v2, 'RSI-OK'); challenger = evaluate(v3, 'RSI-GOOD-A RSI-OK'); update must refuse for each challenger mutation (per_case emptied, first entry duplicated over the second, every scores list cut to one) and for the baseline with per_case emptied. rollback_scope: baseline = evaluate(root v1); challenger = evaluate(v2, approved_content); update approves; evaluate and attach v3 (evaluated_only_content) without approval; rollbackTo(3) must throw expected_refusal and leave current at expected_current_after_refusal; rollbackTo(1) then rollbackTo(2) succeed with the frozen current versions. inconsistent_evidence: baseline = evaluate(v2, baseline_content); challenger = evaluate(v3, challenger_content); lift the challenger's per_case entry for tampered_case_id to tampered_mean (scores, metrics and id untouched); update must refuse with expected_reasons and leave current at expected_current_version. inconsistent_evidence_resealed_id: baseline = evaluate(root v1); challenger = evaluate(v2, challenger_content); lift metrics.score by score_lift and recompute evaluation_id over the lifted metrics; update must refuse with expected_reasons. candidate_mismatch: tree A root root_content evaluated, commit v2 unevaluated_content without evaluating; tree B root root_content, evaluate v2 foreign_content; update on A with A's root record as baseline and B's v2 record as challenger must refuse with expected_reasons, leave current at expected_current_version and A's v2 at expected_challenger_status. root_reject_atomic: root root_content evaluated; update with the root record as both baseline and challenger must refuse with expected_gate_reasons; then tree.reject(1, 'no') must throw expected_refusal and leave the root at expected_root_status with reject_reason null and current at expected_current_version. mutation_copy: sample on root_files with seed, one proposal, a mutation that sets parent.files['AGENTS.md'] = 'corrupted' in place and returns {AGENTS.md: 'child'}; the root must keep expected_root_files and the child commit expected_child_files.",
+    "note": "Recipes, all on vectors.benchmark with synthetic_harness and opro_trajectory.runtime, runs_per_case 2 unless stated, each starting a fresh tree with root files {AGENTS.md: ''}. unknown_version/malformed_version: baseline = evaluate(root v1); challenger = baseline copy with agent_state_version replaced; update. rejected_version: baseline = evaluate(root v1); commit v2 content 'RSI-GOOD-A RSI-GOOD-B', evaluate, attach; tree.reject(2, 'test'); update. override_*: baseline = evaluate(v2, content 'RSI-OK'); challenger = evaluate(v3, content ''); update with override = override_base plus acknowledged_regressions. runs_*: evaluate(root v1) with the given runs_per_case. best_tie_shuffled: commit and evaluate v2 then v3, both content 'RSI-OK'; toJSON, reverse the candidates array, fromJSON, best(). rng_fractional_seed: mulberry32(seed), 8 draws. rubric_isolation: evaluate the given benchmark (CASE-001 carries an extra rubric field) on root v1 with files {AGENTS.md: 'RSI-OK'}; collect every rollout input case keyed by id. incomplete_evidence: baseline = evaluate(v2, 'RSI-OK'); challenger = evaluate(v3, 'RSI-GOOD-A RSI-OK'); update must refuse for each challenger mutation (per_case emptied, first entry duplicated over the second, every scores list cut to one) and for the baseline with per_case emptied. rollback_scope: baseline = evaluate(root v1); challenger = evaluate(v2, approved_content); update approves; evaluate and attach v3 (evaluated_only_content) without approval; rollbackTo(3) must throw expected_refusal and leave current at expected_current_after_refusal; rollbackTo(1) then rollbackTo(2) succeed with the frozen current versions. inconsistent_evidence: baseline = evaluate(v2, baseline_content); challenger = evaluate(v3, challenger_content); lift the challenger's per_case entry for tampered_case_id to tampered_mean (scores, metrics and id untouched); update must refuse with expected_reasons and leave current at expected_current_version. inconsistent_evidence_resealed_id: baseline = evaluate(root v1); challenger = evaluate(v2, challenger_content); lift metrics.score by score_lift and recompute evaluation_id over the lifted metrics; update must refuse with expected_reasons. candidate_mismatch: tree A root root_content evaluated, commit v2 unevaluated_content without evaluating; tree B root root_content, evaluate v2 foreign_content; update on A with A's root record as baseline and B's v2 record as challenger must refuse with expected_reasons, leave current at expected_current_version and A's v2 at expected_challenger_status. root_reject_atomic: root root_content evaluated; update with the root record as both baseline and challenger must refuse with expected_gate_reasons; then tree.reject(1, 'no') must throw expected_refusal and leave the root at expected_root_status with reject_reason null and current at expected_current_version. mutation_copy: sample on root_files with seed, one proposal, a mutation that sets parent.files['AGENTS.md'] = 'corrupted' in place and returns {AGENTS.md: 'child'}; the root must keep expected_root_files and the child commit expected_child_files. failed_record_refuses: baseline = evaluate(v2, baseline_content); challenger = evaluate(v3, challenger_content); on each side in turn, set failure_code = 'evaluation_failed' or append one failed_runs entry; update must refuse with expected_reasons (fresh tree per mutation). invalid_score_refuses: baseline = evaluate(v2, baseline_content); challenger = evaluate(v3, challenger_content); on each side in turn, replace the tampered_case_id entry's scores with tampered_scores (entry mean, metrics and id untouched); update must refuse with expected_reasons (fresh tree per mutation). root_reject_when_not_current: root root_content evaluated; evaluate v2 approved_content and update approves so current is expected_current_before_reject; reject(1, 'retire') must throw expected_refusal and leave the root at expected_root_status with reject_reason null; reject(expected_rejected_version, 'withdraw') then succeeds, leaving current at expected_current_after_reject and that version rejected. evaluation_copy: root root_content evaluated with runs_per_case and concurrency 1 by a rollout that records each input files['AGENTS.md'], sets it to 'corrupted' in place and throws; the record must carry expected_failure_code with expected_failed_runs failed runs, every recorded value must equal expected_seen_content, and the root files must stay expected_root_files.",
     "override_base": {
       "approved_by": "ada",
       "approved_at": "2026-12-21T00:00:00.000Z",
@@ -1095,6 +1095,39 @@
       "expected_child_files": {
         "AGENTS.md": "child"
       }
+    },
+    "failed_record_refuses": {
+      "baseline_content": "RSI-OK",
+      "challenger_content": "RSI-GOOD-A RSI-GOOD-B",
+      "expected_reasons": ["incomplete_matrix"],
+      "expected_approved": false
+    },
+    "invalid_score_refuses": {
+      "baseline_content": "RSI-OK",
+      "challenger_content": "RSI-GOOD-A RSI-GOOD-B",
+      "tampered_case_id": "CASE-001",
+      "tampered_scores": [90, 110],
+      "expected_reasons": ["invalid_score"],
+      "expected_approved": false
+    },
+    "root_reject_when_not_current": {
+      "root_content": "RSI-OK",
+      "approved_content": "RSI-GOOD-A RSI-GOOD-B",
+      "expected_refusal": "cannot reject the root",
+      "expected_root_status": "committed",
+      "expected_current_before_reject": 2,
+      "expected_current_after_reject": 1,
+      "expected_rejected_version": 2
+    },
+    "evaluation_copy": {
+      "root_content": "RSI-OK",
+      "runs_per_case": 2,
+      "expected_seen_content": "RSI-OK",
+      "expected_root_files": {
+        "AGENTS.md": "RSI-OK"
+      },
+      "expected_failure_code": "evaluation_failed",
+      "expected_failed_runs": 4
     }
   }
 }

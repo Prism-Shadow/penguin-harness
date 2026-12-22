@@ -155,7 +155,9 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
     cells.map(({ case_, run_index }) => async () => {
       try {
         const rollout = await options.rollout.run({
-          files: candidate.files,
+          // A copy per cell, so an in-place edit by the rollout port — even one that
+          // throws — cannot change the candidate snapshot the tree holds.
+          files: { ...candidate.files },
           agent_state_version: candidate.agent_state_version,
           // Only id and prompt cross the boundary: extra fields a caller attached
           // to a case (a rubric, say) must never reach the rollout port.
@@ -291,7 +293,19 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
   };
 
   const reasons: string[] = [];
-  if (!baseline.metrics || !challenger.metrics) reasons.push("incomplete_matrix");
+  // A record that declares a failed evaluation or carries failed runs is void, even if
+  // someone attached metrics to it: the matrix was never complete.
+  if (
+    [baseline, challenger].some(
+      (record) =>
+        !record.metrics ||
+        record.failure_code !== null ||
+        !Array.isArray(record.failed_runs) ||
+        record.failed_runs.length > 0,
+    )
+  ) {
+    reasons.push("incomplete_matrix");
+  }
   if (baseline.benchmark_content_sha256 !== challenger.benchmark_content_sha256) {
     reasons.push("benchmark_mismatch");
   }
@@ -336,6 +350,16 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
       )
     ) {
       return refuse(["incomplete_evidence"]);
+    }
+  }
+
+  // Every individual run must be a finite score in 0–100 before its mean is trusted:
+  // a record with an out-of-range score is void whatever its means say.
+  for (const record of [baseline, challenger]) {
+    for (const entry of record.per_case) {
+      if (entry.scores.some((s) => !Number.isFinite(s) || s < 0 || s > 100)) {
+        return refuse(["invalid_score"]);
+      }
     }
   }
 

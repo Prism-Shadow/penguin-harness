@@ -391,6 +391,107 @@ class TestFrozenBehavior(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(tree.get(1)["files"], s["expected_root_files"])
         self.assertEqual(candidates[0]["files"], s["expected_child_files"])
 
+    async def test_rollout_copy_protects_the_evaluated_snapshot(self):
+        s = self.b["evaluation_copy"]
+        tree = CandidateTree({"AGENTS.md": s["root_content"]})
+        seen = []
+
+        class Corrupting:
+            async def run(self, input):
+                seen.append(input["files"].get("AGENTS.md"))
+                input["files"]["AGENTS.md"] = "corrupted"
+                raise RuntimeError("session crashed")
+
+        record = await evaluate(
+            VECTORS["benchmark"],
+            tree.current(),
+            Corrupting(),
+            Evaluator(),
+            runs_per_case=s["runs_per_case"],
+            concurrency=1,
+        )
+        self.assertEqual(record["failure_code"], s["expected_failure_code"])
+        self.assertEqual(len(record["failed_runs"]), s["expected_failed_runs"])
+        self.assertEqual(seen, [s["expected_seen_content"]] * s["expected_failed_runs"])
+        self.assertEqual(tree.get(1)["files"], s["expected_root_files"])
+
+    async def test_root_is_never_rejected_even_when_not_current(self):
+        s = self.b["root_reject_when_not_current"]
+        tree = CandidateTree({"AGENTS.md": s["root_content"]})
+        base = await eval_root(tree)
+        challenger = await eval_content(tree, s["approved_content"])
+        approved = await update(tree, VECTORS["benchmark"], base, challenger, self.runtime)
+        self.assertTrue(approved["approved"])
+        self.assertEqual(tree.current()["version"], s["expected_current_before_reject"])
+        with self.assertRaises(ValueError) as caught:
+            tree.reject(1, "retire")
+        self.assertEqual(str(caught.exception), s["expected_refusal"])
+        self.assertEqual(tree.get(1)["status"], s["expected_root_status"])
+        self.assertIsNone(tree.get(1)["reject_reason"])
+        self.assertEqual(tree.current()["version"], s["expected_current_before_reject"])
+        tree.reject(s["expected_rejected_version"], "withdraw")
+        self.assertEqual(tree.current()["version"], s["expected_current_after_reject"])
+        self.assertEqual(tree.get(s["expected_rejected_version"])["status"], "rejected")
+
+    async def test_failed_record_refuses(self):
+        s = self.b["failed_record_refuses"]
+        mutations = [
+            lambda r: {**r, "failure_code": "evaluation_failed"},
+            lambda r: {
+                **r,
+                "failed_runs": [
+                    {
+                        "case_id": "CASE-001",
+                        "run_index": 0,
+                        "failure_code": "evaluation_failed",
+                        "reason": "boom",
+                    }
+                ],
+            },
+        ]
+        for side in ("baseline", "challenger"):
+            for mutate in mutations:
+                tree = CandidateTree({"AGENTS.md": ""})
+                base = await eval_content(tree, s["baseline_content"])
+                challenger = await eval_content(tree, s["challenger_content"])
+                result = await update(
+                    tree,
+                    VECTORS["benchmark"],
+                    mutate(base) if side == "baseline" else base,
+                    mutate(challenger) if side == "challenger" else challenger,
+                    self.runtime,
+                )
+                self.assertEqual(result["reasons"], s["expected_reasons"])
+                self.assertEqual(result["approved"], s["expected_approved"])
+
+    async def test_out_of_range_run_scores_refuse(self):
+        s = self.b["invalid_score_refuses"]
+        for side in ("baseline", "challenger"):
+            tree = CandidateTree({"AGENTS.md": ""})
+            base = await eval_content(tree, s["baseline_content"])
+            challenger = await eval_content(tree, s["challenger_content"])
+
+            def tamper(record):
+                return {
+                    **record,
+                    "per_case": [
+                        {**e, "scores": list(s["tampered_scores"])}
+                        if e["case_id"] == s["tampered_case_id"]
+                        else e
+                        for e in record["per_case"]
+                    ],
+                }
+
+            result = await update(
+                tree,
+                VECTORS["benchmark"],
+                tamper(base) if side == "baseline" else base,
+                tamper(challenger) if side == "challenger" else challenger,
+                self.runtime,
+            )
+            self.assertEqual(result["reasons"], s["expected_reasons"])
+            self.assertEqual(result["approved"], s["expected_approved"])
+
 
 if __name__ == "__main__":
     unittest.main()

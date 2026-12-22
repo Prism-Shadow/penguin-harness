@@ -105,6 +105,19 @@ describe("versions", () => {
     expect(tree.get(v2).parent_version).toBe(1);
   });
 
+  it("never rejects the root even after another version is current", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "RSI-OK" });
+    const v2 = await gateApprove(tree, 1, "RSI-GOOD-A RSI-GOOD-B");
+    expect(tree.current().version).toBe(v2);
+    expect(() => tree.reject(1, "retire")).toThrow(/root/);
+    expect(tree.get(1).status).toBe("committed");
+    expect(tree.get(1).reject_reason).toBeNull();
+    expect(tree.current().version).toBe(v2);
+    tree.reject(v2, "withdraw");
+    expect(tree.current().version).toBe(1);
+    expect(tree.get(v2).status).toBe("rejected");
+  });
+
   it("validates the retreat before mutating when the root is rejected", () => {
     const tree = new CandidateTree({ "AGENTS.md": "RSI-OK" });
     expect(() => tree.reject(1, "no")).toThrow(/root/);

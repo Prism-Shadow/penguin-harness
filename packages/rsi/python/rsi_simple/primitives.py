@@ -126,7 +126,9 @@ async def evaluate(
         try:
             result = await rollout.run(
                 {
-                    "files": candidate["files"],
+                    # A copy per cell, so an in-place edit by the rollout port — even one
+                    # that throws — cannot change the candidate snapshot the tree holds.
+                    "files": dict(candidate["files"]),
                     "agent_state_version": candidate["agent_state_version"],
                     # Only id and prompt cross the boundary: extra fields a caller
                     # attached to a case (a rubric, say) never reach the rollout port.
@@ -250,7 +252,15 @@ async def update(
         return {"approved": False, "proof": None, "regressions": regressions or [], "reasons": reasons}
 
     reasons = []
-    if not baseline["metrics"] or not challenger["metrics"]:
+    # A record that declares a failed evaluation or carries failed runs is void, even if
+    # someone attached metrics to it: the matrix was never complete.
+    if any(
+        not record["metrics"]
+        or record.get("failure_code") is not None
+        or not isinstance(record.get("failed_runs"), list)
+        or bool(record["failed_runs"])
+        for record in (baseline, challenger)
+    ):
         reasons.append("incomplete_matrix")
     if baseline["benchmark_content_sha256"] != challenger["benchmark_content_sha256"]:
         reasons.append("benchmark_mismatch")
@@ -298,6 +308,20 @@ async def update(
             )
         ):
             return refuse(["incomplete_evidence"])
+
+    # Every individual run must be a finite score in 0–100 before its mean is trusted:
+    # a record with an out-of-range score is void whatever its means say.
+    for record in (baseline, challenger):
+        for entry in record["per_case"]:
+            if any(
+                isinstance(score, bool)
+                or not isinstance(score, (int, float))
+                or score < 0
+                or score > 100
+                or not math.isfinite(score)
+                for score in entry["scores"]
+            ):
+                return refuse(["invalid_score"])
 
     # Nor may the evidence contradict the metrics: every per-case mean and the overall
     # score are recomputed from the individual runs, in benchmark order, left to right.

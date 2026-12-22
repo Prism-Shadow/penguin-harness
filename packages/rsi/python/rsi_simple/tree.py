@@ -48,7 +48,16 @@ class CandidateTree:
 
     def reject(self, version: int, reason: str) -> None:
         candidate = self.get(version)
-        # Validate the retreat before mutating: a refusal must never leave the root rejected.
+        # The root is the fallback every retreat depends on, so it is never rejected —
+        # whether or not it is still current.
+        if version == 1:
+            raise ValueError(
+                "cannot reject the root while it is current"
+                if self._current_version == 1
+                else "cannot reject the root"
+            )
+        # Validate the retreat before mutating: a refusal must never leave the tree
+        # without a current version.
         fallback = None
         if self._current_version == version:
             parent = candidate["parent_version"]
@@ -58,7 +67,7 @@ class CandidateTree:
             ):
                 parent = self.get(parent)["parent_version"]
             if parent is None:
-                raise ValueError("cannot reject the root while it is current")
+                raise ValueError("cannot reject v%d: no fallback" % version)
             fallback = parent
         candidate["status"] = "rejected"
         candidate["reject_reason"] = reason
