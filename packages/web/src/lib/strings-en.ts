@@ -7608,11 +7608,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     title: "Can’t reach PenguinHarness",
     /** While the page itself asked for the restart (an update being installed). */
     restarting: "PenguinHarness is restarting",
-    trying:
-      "It was closed, or the connection was lost. This page keeps trying, and what you typed stays here.",
+    /** One line beside the title: the notice lies over the page, so its height is what it covers. */
+    trying: "It was closed, or the connection was lost. This page keeps trying.",
     /** Once it has lasted: what the person can do. */
-    long: "If it doesn’t come back, start PenguinHarness again on the computer it runs on. What you typed stays here.",
-    longDesktop: "If it doesn’t come back, quit PenguinHarness and open it again.",
+    long: "If it doesn’t come back, start it again on the computer it runs on.",
+    longDesktop: "If it doesn’t come back, quit it and open it again.",
     tryNow: "Try now",
     tryingNow: "Trying…",
   },

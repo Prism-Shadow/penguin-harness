@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The notice that PenguinHarness itself is out of reach (lib/server-reach.ts and the shell's
- * banner), over the page's real socket client.
+ * banner), over the page's real socket client. Where it stands, and that it moves nothing, needs a
+ * layout: e2e/server-away.spec.mjs.
  *
  * - Given the connection drops for a moment, when it is back within the grace, then nothing is
  *   said.
@@ -52,6 +53,13 @@ const goAway = () =>
     last().drop();
   });
 
+/** The server is back, and the page finds it within the grace: one reconnect, in small steps. */
+async function backAtOnce(): Promise<void> {
+  up = true;
+  for (let ms = 0; ms < AWAY_GRACE_MS - 200; ms += 100) await pass(100);
+  expect(apiSocket.isOpen()).toBe(true);
+}
+
 const unreached = () => new ApiError(0, "network_error", S.errors.networkError);
 
 beforeEach(async () => {
@@ -63,14 +71,15 @@ beforeEach(async () => {
     return new Response(JSON.stringify({ user: { userId: "admin" } }), { status: 200 });
   });
   toastStore.setState({ items: [] });
-  await mount(createElement(ServerAwayNotice, { onShown: () => undefined }));
+  await mount(createElement(ServerAwayNotice));
   void apiSocket.ready();
   await pass(0);
   expect(apiSocket.isOpen()).toBe(true);
 });
 afterEach(async () => {
+  // Back for the next scenario: no reconnect may still be booked on the clock that goes away.
   up = true;
-  await pass(60_000);
+  for (let i = 0; i < 60 && !apiSocket.isOpen(); i += 1) await pass(1_000);
   await unmountAll();
   apiSocket.identityChanged();
   vi.clearAllTimers();
@@ -79,10 +88,8 @@ afterEach(async () => {
 
 it("says nothing about a drop that is over at once", async () => {
   await goAway();
-  up = true;
-  await pass(1_100); // the first reconnect
+  await backAtOnce();
   await pass(AWAY_LONG_MS);
-  expect(apiSocket.isOpen()).toBe(true);
   expect(banner()).toBeNull();
 });
 
@@ -126,9 +133,7 @@ it("leaves the failures of an outage to the banner", async () => {
 it("reports a request that a blip cost, and whatever the server refused", async () => {
   await goAway();
   act(() => toastApiError(unreached()));
-  up = true;
-  await pass(1_100);
-  await pass(0);
+  await backAtOnce();
   expect(toasts()).toEqual([S.errors.networkError]);
   await goAway();
   await pass(AWAY_GRACE_MS);

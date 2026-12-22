@@ -13,7 +13,7 @@ import { ApiError } from "../api/client";
 import { apiSocket } from "../api/socket";
 
 /** How long the server may be out of reach before the page says so. */
-export const AWAY_GRACE_MS = 1_500;
+export const AWAY_GRACE_MS = 2_000;
 /** After this long, the notice also says what the person can do. */
 export const AWAY_LONG_MS = 30_000;
 

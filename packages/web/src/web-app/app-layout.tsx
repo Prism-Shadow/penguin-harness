@@ -10,7 +10,8 @@ import { backgroundStyle, useBackground } from "../state/background";
  *           │     the pinned column, or the rail while folded; on a phone, the kit's sheet
  *           └── SidebarInset
  *               ├── AppShellHeader md:hidden   (the phone's way to the sheet)
- *               ├── AlertBanner                (PenguinHarness out of reach, the initial password)
+ *               ├── AlertBanner                (the initial-password notice)
+ *               ├── ServerAwayNotice           (over the page: PenguinHarness out of reach)
  *               └── the page
  *
  * The desktop window has no title band: its top row is the sidebar's top row (the traffic
@@ -239,9 +240,6 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // It closes on its height as it fades, so the page below moves up with it (lib/swap-fade.ts).
   const passwordBannerRef = useRef<HTMLDivElement>(null);
   const passwordBannerMounted = usePresence(passwordBannerRef, showPasswordBanner);
-  // One banner at a time (Notification hierarchy, rule 13): out of reach comes before the rest.
-  const [serverAwayShown, setServerAwayShown] = useState(false);
-  const bannerShown = serverAwayShown || passwordBannerMounted;
   const dismissPasswordBanner = () => {
     setPasswordBannerDismissed(true);
     // Fire-and-forget: PUT /me/prefs merges shallowly; a lost write only costs persistence,
@@ -370,12 +368,12 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   }, [shownCollapsed]);
   // Mirror banner presence onto <html> so view-transition rules do not need :root:has(...).
   useLayoutEffect(() => {
-    if (!bannerShown) return;
+    if (!passwordBannerMounted) return;
     document.documentElement.setAttribute("data-has-shell-banner", "");
     return () => {
       document.documentElement.removeAttribute("data-has-shell-banner");
     };
-  }, [bannerShown]);
+  }, [passwordBannerMounted]);
   return (
     <SidebarProvider
       open={!shownCollapsed}
@@ -447,7 +445,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
               wallpaper rules, keyed on `.ui-shell[data-wallpaper]`, clear the surfaces inside). */}
           <SidebarInset
             render={<div />}
-            data-has-banner={bannerShown ? "" : undefined}
+            data-has-banner={passwordBannerMounted ? "" : undefined}
             className={cn(
               "min-h-0 overflow-hidden",
               background.image === null ? "bg-background" : "bg-transparent",
@@ -464,15 +462,12 @@ function ShellLayout({ renderRoute }: LayoutProps) {
               />
             )}
 
-            {/* PenguinHarness itself out of reach: said here, for every page, while it lasts. */}
-            <ServerAwayNotice onShown={setServerAwayShown} />
-
             {/* Initial-password notice banner (seed/admin-set password): disappears once
                 passwordIsInitial clears after a successful change. Hidden in the desktop shell's own
                 window — the seed password there is random and never shown, so "change it" is meaningless
                 nagging. Permanently dismissible (per-user ui_prefs); only rendered once hydrated
                 prefs confirm it was never dismissed, so it does not flash-then-vanish on load. */}
-            {passwordBannerMounted && !serverAwayShown && (
+            {passwordBannerMounted && (
               <AlertBanner
                 ref={passwordBannerRef}
                 variant="warning"
@@ -505,7 +500,10 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             )}
 
             {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
-            {!serverAwayShown && <HostCommandNotice />}
+            <HostCommandNotice />
+
+            {/* PenguinHarness itself out of reach: it lies over the page and moves nothing. */}
+            <ServerAwayNotice />
 
             <PageArea
               renderRoute={renderRoute}

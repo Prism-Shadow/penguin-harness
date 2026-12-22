@@ -7935,10 +7935,11 @@ export const zh = {
     title: "连不上 PenguinHarness",
     /** While the page itself asked for the restart (an update being installed). */
     restarting: "PenguinHarness 正在重启",
-    trying: "它已关闭，或者连接断了。页面会自动重试，你输入的内容都还在。",
+    /** One line beside the title: the notice lies over the page, so its height is what it covers. */
+    trying: "它已关闭，或者连接断了。页面会自动重试。",
     /** Once it has lasted: what the person can do. */
-    long: "如果一直连不上，请在运行 PenguinHarness 的电脑上重新启动它。你输入的内容都还在。",
-    longDesktop: "如果一直连不上，请退出 PenguinHarness 再重新打开。",
+    long: "如果一直连不上，请在运行它的电脑上重新启动它。",
+    longDesktop: "如果一直连不上，请退出后重新打开。",
     tryNow: "立即重试",
     tryingNow: "正在重试…",
   },
