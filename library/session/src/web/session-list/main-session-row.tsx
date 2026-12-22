@@ -183,6 +183,7 @@ const MARKED_ACTION = "md:right-8";
 export const SidebarSessionRow = memo(function SidebarSessionRow({
   ref,
   layoutDependency,
+  inPlace = false,
   s,
   active,
   activity,
@@ -211,6 +212,8 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
    * insert or a removal. A pure reorder is GlidingRows' (it glides off the main thread).
    */
   layoutDependency?: string;
+  /** The row takes a place its list already showed (gradual-rows.tsx): it is there without a fade. */
+  inPlace?: boolean;
   s: SessionInfo;
   active: boolean;
   /** Busy / settled-read / settled-unread / never-ran, already resolved by sessionRowActivity. */
@@ -345,6 +348,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
       >
         <MotionItem
           ref={ref}
+          fadeIn={!inPlace}
           // motion's own prop, passed through to the row's motion element.
           {...({ layoutDependency } as object)}
           render={
