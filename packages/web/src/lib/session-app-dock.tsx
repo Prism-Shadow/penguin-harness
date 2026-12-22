@@ -1,5 +1,6 @@
 import {
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -124,7 +125,13 @@ export function DockAppEdge({ id }: { id: string }) {
     if (handle()?.dispatchEvent(new Kind(nativeEvent.type, nativeEvent)) === false)
       nativeEvent.preventDefault();
   };
-  const hover = (on: boolean) => () => void handle()?.toggleAttribute("data-hover", on);
+  const lit = useRef<Element>(null);
+  const hover = (on: boolean) => () => {
+    lit.current = handle() ?? null;
+    lit.current?.toggleAttribute("data-hover", on);
+  };
+  // Closed under a resting pointer, the app takes the line's light with it.
+  useEffect(() => () => lit.current?.removeAttribute("data-hover"), []);
   return (
     <div
       aria-hidden
