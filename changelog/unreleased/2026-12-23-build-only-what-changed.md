@@ -11,4 +11,6 @@ On a quiet 4-core Linux machine, building and packaging the app took 279 seconds
 - **Plugins** are built together and packed side by side. Each pack is kept, so a change to one plugin builds that plugin: 8 seconds instead of 84.
 - **Interface tables and plugin docs** are generated again only when a file they were made from has changed. The server's and the CLI's tables read the library's sources, not every source file in the repository.
 
+Computer Use goes to version 0.1.7 because its build settings changed. It works as before.
+
 Files are compared by content, never by date. To build everything again, delete `node_modules/.cache/penguin-plugins` and `node_modules/.cache/penguin-tables`.
