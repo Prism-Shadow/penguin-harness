@@ -44,14 +44,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
   ContextMenuTrigger,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   SidebarGroup,
   SidebarGroupAction,
   SidebarGroupContent,
@@ -71,7 +64,6 @@ import {
   ChevronDownIcon,
   CircleAlertIcon,
   CopyIcon,
-  MoreHorizontalIcon,
   SendIcon,
   XIcon,
 } from "kubai-icons-react/line";
@@ -86,6 +78,10 @@ import {
   orgKey,
   toastApiError,
   CornerStatus,
+  MENU_KEY,
+  RowActionsMenu,
+  RowContextMenu,
+  type RowActionItem,
 } from "@prismshadow/penguin-web/internal";
 
 import { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/web";
@@ -173,20 +169,26 @@ function RunMark({ label }: { label: string | null }) {
   );
 }
 
-/** The menu rows of a desk, as either menu draws them. */
-function deskMenuRows(run: (action: DeskAction) => void, Item: typeof ContextMenuItem | typeof DropdownMenuItem) {
-  return (
-    <>
-      <Item onClick={() => run("copy")}>
-        <SidebarGlyph icon={CopyIcon} />
-        {S.chat.copySessionId}
-      </Item>
-      <Item onClick={() => run("messaging")}>
-        <SidebarGlyph icon={SendIcon} />
-        {S.messaging.bindAction}
-      </Item>
-    </>
-  );
+/** What a desk's row offers, from a right-click and from its "…". */
+function deskMenu(run: (action: DeskAction) => void): RowActionItem[] {
+  return [
+    {
+      id: "messaging",
+      label: S.messaging.bindAction,
+      icon: <SidebarGlyph icon={SendIcon} />,
+      group: "change",
+      hotkey: MENU_KEY.remote,
+      onSelect: () => run("messaging"),
+    },
+    {
+      id: "copy",
+      label: S.chat.copyId,
+      icon: <SidebarGlyph icon={CopyIcon} />,
+      group: "copy",
+      hotkey: MENU_KEY.copy,
+      onSelect: () => run("copy"),
+    },
+  ];
 }
 
 /**
@@ -295,10 +297,9 @@ function DeskRow({
         withHint(button)
       ) : (
         // Right-click / press-and-hold open the row's menu.
-        <ContextMenu>
+        <RowContextMenu getItems={() => deskMenu(run)}>
           <ContextMenuTrigger render={withHint(button)} />
-          <ContextMenuContent className="w-44">{deskMenuRows(run, ContextMenuItem)}</ContextMenuContent>
-        </ContextMenu>
+        </RowContextMenu>
       )}
       {/* A deleted Agent's row has no menu: the trailing slot carries the mark saying why it
           does not open. */}
@@ -318,18 +319,7 @@ function DeskRow({
       {sessionId !== null && (
         /* The pointer's and the keyboard's way into the same menu: right-click alone leaves it
            undiscoverable. */
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <SidebarMenuAction showOnHover aria-label={S.chat.moreActions} className="text-muted-foreground" />
-            }
-          >
-            <SidebarGlyph icon={MoreHorizontalIcon} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="right" align="start" className="w-44">
-            {deskMenuRows(run, DropdownMenuItem)}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <RowActionsMenu getItems={() => deskMenu(run)} className="text-muted-foreground" />
       )}
     </SidebarMenuItem>
   );

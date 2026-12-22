@@ -22,10 +22,8 @@ import { useEffect, useState, type ReactElement } from "react";
 import {
   AlarmClockIcon,
   CircleAlertIcon,
-  EllipsisIcon,
   PencilIcon,
   SearchXIcon,
-  Trash2Icon,
   WandSparklesIcon,
 } from "lucide-react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
@@ -45,10 +43,6 @@ import {
   AlertDialogTitle,
   Badge,
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   Empty,
   EmptyContent,
   EmptyHeader,
@@ -80,6 +74,10 @@ import {
   useAgentsOn,
   useLocale,
   useProject,
+  ThingMenu,
+  ThingMenuButton,
+  deleteEntry,
+  editEntry,
 } from "@prismshadow/penguin-web/internal";
 import { describeSchedule } from "./schedule-describe";
 import { ScheduleAiModal } from "./schedule-ai-modal";
@@ -118,31 +116,6 @@ function RowFacts({ item, line }: { item: ScheduleItem; line: string }) {
       </Status>
       <span className="min-w-0 truncate">{item.invalidReason ?? line}</span>
     </ItemDescription>
-  );
-}
-
-/** A row's overflow menu: edit, and delete in the destructive treatment. */
-function RowMenu({ onEdit, onDelete }: { onEdit: () => void; onDelete: () => void }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button variant="ghost" size="icon-sm" aria-label={S.schedule.rowActions}>
-            <EllipsisIcon />
-          </Button>
-        }
-      />
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={onEdit}>
-          <PencilIcon />
-          {S.common.edit}
-        </DropdownMenuItem>
-        <DropdownMenuItem variant="destructive" onClick={onDelete}>
-          <Trash2Icon />
-          {S.common.delete}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
 
@@ -358,7 +331,18 @@ export function SchedulePanel({
       ) : (
         <ItemGroup className="gap-2">
           {visible.map((item) => (
-            <Item key={item.name} variant="outline" size="sm">
+            <ThingMenu
+              key={item.name}
+              getItems={() =>
+                isOwner
+                  ? [
+                      editEntry(() => setForm({ editing: item })),
+                      deleteEntry(() => setDeleting({ agentId: item.agentId, name: item.name })),
+                    ]
+                  : []
+              }
+              render={<Item variant="outline" size="sm" />}
+            >
               <ItemContent className="min-w-0">
                 <ItemTitle className="w-full min-w-0">
                   {/* The name leads the tooltip, then the prompt the row does not show: a task
@@ -378,13 +362,10 @@ export function SchedulePanel({
                     aria-label={item.enabled ? S.schedule.disable : S.schedule.enable}
                     onCheckedChange={() => void toggle(item)}
                   />
-                  <RowMenu
-                    onEdit={() => setForm({ editing: item })}
-                    onDelete={() => setDeleting({ agentId: item.agentId, name: item.name })}
-                  />
+                  <ThingMenuButton label={S.schedule.rowActions} />
                 </ItemActions>
               )}
-            </Item>
+            </ThingMenu>
           ))}
         </ItemGroup>
       )}

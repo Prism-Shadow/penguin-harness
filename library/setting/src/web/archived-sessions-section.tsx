@@ -35,10 +35,6 @@ import {
   Badge,
   Button,
   Checkbox,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -64,13 +60,7 @@ import {
   TooltipTrigger,
   Truncate,
 } from "@prismshadow/penguin-kit";
-import {
-  ArchiveIcon,
-  ArchiveRestoreIcon,
-  EllipsisIcon,
-  FolderIcon,
-  Trash2Icon,
-} from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, FolderIcon, Trash2Icon } from "lucide-react";
 import { useStore } from "zustand/react";
 import {
   failureWords,
@@ -88,6 +78,10 @@ import {
   useWaitingChats,
   WaitingChats,
   WorkMark,
+  MENU_KEY,
+  ThingMenu,
+  ThingMenuButton,
+  deleteEntry,
 } from "@prismshadow/penguin-web/internal";
 import { pageCountOf } from "./archived-sessions-paging";
 import {
@@ -557,7 +551,24 @@ function ArchiveRow({
   const source = programSource(s) ?? "user";
   const work = sessionWork(s);
   return (
-    <Item size="xs" className="flex-nowrap border-x-0 px-0">
+    <ThingMenu
+      getItems={() =>
+        busy
+          ? []
+          : [
+              {
+                id: "unarchive",
+                label: S.chat.unarchiveSession,
+                icon: <ArchiveRestoreIcon />,
+                group: "open",
+                hotkey: MENU_KEY.archive,
+                onSelect: onUnarchive,
+              },
+              deleteEntry(onDelete),
+            ]
+      }
+      render={<Item size="xs" className="flex-nowrap border-x-0 px-0" />}
+    >
       <ItemMedia>
         <Checkbox
           checked={selected}
@@ -591,30 +602,7 @@ function ArchiveRow({
       </ItemContent>
       {/* At phone width: the two actions in one menu, so the title keeps the line. */}
       <ItemActions className="sm:hidden">
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={S.archivedSessions.rowActions(title)}
-                disabled={busy}
-              />
-            }
-          >
-            <EllipsisIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" aria-label={S.archivedSessions.rowActions(title)}>
-            <DropdownMenuItem onClick={onUnarchive}>
-              <ArchiveRestoreIcon />
-              {S.chat.unarchiveSession}
-            </DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onClick={onDelete}>
-              <Trash2Icon />
-              {S.common.delete}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <ThingMenuButton label={S.archivedSessions.rowActions(title)} disabled={busy} />
       </ItemActions>
       <ItemActions className="max-sm:hidden">
         {/* Named with the row's title; the tooltip says the verb alone, which is what the icon is. */}
@@ -638,6 +626,6 @@ function ArchiveRow({
           {S.chat.unarchiveSession}
         </Button>
       </ItemActions>
-    </Item>
+    </ThingMenu>
   );
 }

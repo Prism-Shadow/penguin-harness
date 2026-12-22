@@ -24,8 +24,6 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
 import { toastSuccess } from "@prismshadow/penguin-ui";
-import { DropdownMenuItem, DropdownMenuSeparator } from "@prismshadow/penguin-kit";
-import { DownloadIcon, Trash2Icon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -40,7 +38,7 @@ import {
 import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import { ChatOrZipImportDialog } from "./chat-or-zip-import-dialog";
 import { ConfirmDialog, Tip } from "./kit-parts";
-import { PartRow, RowMenu, SourceMark } from "./part-row";
+import { PartRow, RowMenu, SourceMark, partMenu } from "./part-row";
 import { buildImportPrompt } from "./skill-import-source";
 import type { PartRef, PartSource } from "./plugins-subpages";
 import {
@@ -137,21 +135,15 @@ export function useSkillRows({
         // installed before that spelling; empty when the frontmatter carries none), bare like the
         // library card's.
         meta={skill.version || undefined}
-        trailing={
-          !readOnly && (
-            <RowMenu name={skill.name} disabled={busy}>
-              <DropdownMenuItem onClick={() => void exportSkill(skill.name)}>
-                <DownloadIcon aria-hidden />
-                <span>{S.skills.exportSkill}</span>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={() => setRemoving(skill.name)}>
-                <Trash2Icon aria-hidden />
-                <span>{S.skills.uninstall}</span>
-              </DropdownMenuItem>
-            </RowMenu>
-          )
+        getItems={() =>
+          readOnly || busy
+            ? []
+            : partMenu({
+                onExport: { label: S.skills.exportSkill, run: () => void exportSkill(skill.name) },
+                onUninstall: () => setRemoving(skill.name),
+              })
         }
+        trailing={!readOnly && <RowMenu name={skill.name} disabled={busy} />}
       />
     );
   };

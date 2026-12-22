@@ -32,11 +32,6 @@ import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
 import {
   Badge,
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -59,7 +54,7 @@ import {
   SectionTitle,
   Spinner,
 } from "@prismshadow/penguin-kit";
-import { EllipsisIcon, PlugIcon, PlusIcon, PuzzleIcon, Trash2Icon } from "lucide-react";
+import { PlugIcon, PlusIcon, PuzzleIcon } from "lucide-react";
 import { toastSuccess } from "@prismshadow/penguin-ui";
 import type { Failure } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -74,6 +69,11 @@ import {
   localizedText,
   toastFailure,
   failureOf,
+  MENU_KEY,
+  ThingMenu,
+  ThingMenuButton,
+  deleteEntry,
+  editEntry,
 } from "@prismshadow/penguin-web/internal";
 import { McpServerMarks } from "@prismshadow/penguin-web/internal-hub";
 import { permissionOf, transportOf } from "./mcp-servers-form";
@@ -316,7 +316,28 @@ export function McpServersSection({
             {servers.map((entry, index) => (
               <Fragment key={entry.name}>
                 {index > 0 && <ItemSeparator />}
-                <Item size="sm">
+                <ThingMenu
+                  getItems={() =>
+                    busy
+                      ? []
+                      : [
+                          {
+                            id: "test",
+                            label: S.agent.mcpTest,
+                            icon: <PlugIcon aria-hidden />,
+                            group: "open",
+                            hotkey: MENU_KEY.test,
+                            ...(testAllRunning || testing(entry.name)
+                              ? { disabled: S.agent.mcpTesting }
+                              : {}),
+                            onSelect: () => void testOne(entry),
+                          },
+                          editEntry(() => setDialog({ index })),
+                          deleteEntry(() => setDeleting(index), S.agent.mcpRemove),
+                        ]
+                  }
+                  render={<Item size="sm" />}
+                >
                   <ItemMedia variant="icon">
                     <PlugIcon aria-hidden />
                   </ItemMedia>
@@ -361,41 +382,9 @@ export function McpServersSection({
                     >
                       {S.common.edit}
                     </Button>
-                    <DropdownMenu>
-                      <Tip label={S.agent.actionsFor(entry.name)}>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={S.agent.actionsFor(entry.name)}
-                            />
-                          }
-                        >
-                          <EllipsisIcon aria-hidden />
-                        </DropdownMenuTrigger>
-                      </Tip>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          disabled={busy || testAllRunning || testing(entry.name)}
-                          onClick={() => void testOne(entry)}
-                        >
-                          <PlugIcon aria-hidden />
-                          {S.agent.mcpTest}
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          variant="destructive"
-                          disabled={busy}
-                          onClick={() => setDeleting(index)}
-                        >
-                          <Trash2Icon aria-hidden />
-                          {S.agent.mcpRemove}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    <ThingMenuButton label={S.agent.actionsFor(entry.name)} disabled={busy} />
                   </ItemActions>
-                </Item>
+                </ThingMenu>
               </Fragment>
             ))}
           </ItemGroup>
