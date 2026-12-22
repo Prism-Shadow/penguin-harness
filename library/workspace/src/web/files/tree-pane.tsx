@@ -154,7 +154,9 @@ export function TreePane({
             <SearchIcon />
           </FilesAction>
         )}
-        {tight && !searching && <span aria-hidden className="hidden flex-1 @max-[11.25rem]/file-tree:block" />}
+        {tight && !searching && (
+          <span aria-hidden className="hidden flex-1 @max-[11.25rem]/file-tree:block" />
+        )}
         <div
           className={cn(
             "flex shrink-0 items-center gap-1",

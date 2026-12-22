@@ -9,7 +9,7 @@ import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
-import { ChannelComposer } from "@prismshadow/penguin-library-organization/web/company/channel-composer";
+import { ChannelComposer } from "../company/channel-composer";
 import { mount, settle, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const DRAWN = new File(["x"], "image.png", { type: "image/png" });

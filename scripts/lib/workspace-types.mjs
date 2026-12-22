@@ -59,17 +59,18 @@ function sourceOf(pkg, rel) {
   return fs.existsSync(path.join(at, "index.ts")) ? { module: `${rel}/index` } : null;
 }
 
-/** Every workspace package, by name: its directory and `src/`. */
-function workspacePackages(root = ROOT) {
+/** Every workspace package, by name: its directory, its `src/` and the declarations it exports. */
+export function workspacePackages(root = ROOT) {
   const packages = new Map();
-  for (const parent of PACKAGE_DIRS) {
+  for (const parent of PACKAGE_DIRS.filter((name) => fs.existsSync(path.join(root, name)))) {
     for (const name of fs.readdirSync(path.join(root, parent))) {
       const dir = path.join(root, parent, name);
       const manifest = path.join(dir, "package.json");
       if (!fs.existsSync(manifest)) continue;
       const { name: packageName, exports } = JSON.parse(fs.readFileSync(manifest, "utf8"));
-      const pkg = { name: packageName, dir, src: path.join(dir, "src") };
-      for (const rel of exportedDeclarations(exports ?? null)) {
+      const types = exportedDeclarations(exports ?? null);
+      const pkg = { name: packageName, dir, src: path.join(dir, "src"), types };
+      for (const rel of types) {
         if (sourceOf(pkg, rel) === null) {
           throw new Error(
             `${packageName} exports dist/${rel}.d.ts, and neither src/${rel}.ts nor ` +
@@ -86,11 +87,10 @@ function workspacePackages(root = ROOT) {
 const patched = new WeakSet();
 
 /** Makes `ts`'s programs read the workspace's types from its sources (see the module doc). */
-export function readTypesFromSources(ts, root = ROOT) {
+export function readTypesFromSources(ts, packages = workspacePackages()) {
   const { sys } = ts;
   if (patched.has(sys)) return;
   patched.add(sys);
-  const packages = workspacePackages(root);
   const byDir = new Map(
     [...packages.values()].map((pkg) => [pkg.dir.split(path.sep).join("/"), pkg]),
   );

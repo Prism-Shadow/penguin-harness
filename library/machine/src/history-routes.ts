@@ -405,6 +405,7 @@ export class MachineHistory {
           assembled.response,
           (_m, i) => assembled.sources[i] ?? null,
           assembled.serverNowMs,
+          assembled.namedFiles,
         );
         const projectId =
           assembled.projectId ??

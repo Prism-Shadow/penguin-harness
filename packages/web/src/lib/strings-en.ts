@@ -492,6 +492,7 @@ export const en: Strings = {
       "sidebar.toggle": "Show or hide the sidebar",
       "dock.toggleRight": "Show or hide the right sidebar",
       "dock.toggleBottom": "Show or hide the bottom panel",
+      "dock.closeTab": "Close the current panel tab",
       "terminal.toggle": "Show or hide the terminal",
       "terminal.new": "New terminal",
       "terminal.close": "Close the focused terminal",
@@ -2056,6 +2057,7 @@ export const en: Strings = {
     actions: "Actions",
     created: "Created",
     cost: "Cost",
+    costIn: (currency: string) => `Cost (${currency})`,
     time: "Time",
   },
 
@@ -5235,7 +5237,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "Answering…",
     resizeDraft: "Alt+Shift+Up shortens the input. Alt+Shift+Down makes it taller.",
-    inputPlaceholderShort: "Type a message, / for commands",
+    openFolderFiles: "Open this folder's files",
+    inputPlaceholder: "Type a message, / for commands",
+    inputPlaceholderShort: "Type a message",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "Message the running agent — delivered with the next turn",
     steerPlaceholderShort: "Message the running agent…",
@@ -5417,7 +5421,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     clearTypedTitle: "Clear composer text",
     clearTyped: "Clear",
     clearTypedBody: "Clear what you typed to write your own answer?",
-    statTokens: "Total Tokens",
+    statTokens: "Total Tokens (Token)",
     /** Info-dropdown stats list: the tokens bullet's label and its cache-hit-rate parenthetical (rate = cacheRead ÷ all input, e.g. "68%"). */
     statTotalTokens: "Total Tokens",
     statCacheHit: (pct: string) => `cache hit rate ${pct}`,
@@ -6465,6 +6469,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     root: "Workspace",
     empty: "Empty directory",
     previewUnsupported: "Preview not supported for this type; download instead",
+    /** A file that was there when its row was drawn, and is not when it is opened. */
+    previewMissing: "This file no longer exists",
     previewUnplayable: "The browser can't play this file; download instead",
     uploadedCount: (n: number): string => (n === 1 ? "1 file uploaded" : `${n} files uploaded`),
     uploading: (done: number, total: number): string => `Uploading ${done}/${total}…`,

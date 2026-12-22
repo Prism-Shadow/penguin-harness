@@ -172,9 +172,13 @@ describe("the cache hit-rate curve", () => {
     const items = chart.querySelectorAll<HTMLElement>(".recharts-legend-wrapper [tabindex]");
     const bars = chart.querySelectorAll(".recharts-bar");
     const opacity = () =>
-      [...bars].map((bar) => bar.querySelector(".recharts-bar-rectangle path")?.getAttribute("fill-opacity"));
+      [...bars].map((bar) =>
+        bar.querySelector(".recharts-bar-rectangle path")?.getAttribute("fill-opacity"),
+      );
     const rates = () =>
-      marks(chart, "series").map((line) => line.querySelector("path")?.getAttribute("stroke-opacity"));
+      marks(chart, "series").map((line) =>
+        line.querySelector("path")?.getAttribute("stroke-opacity"),
+      );
     const mouse = (node: Element, event: string) =>
       run(() => node.dispatchEvent(new MouseEvent(event, { bubbles: true })));
 

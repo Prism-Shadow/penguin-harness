@@ -268,7 +268,7 @@ function withStorageShim(html: string): string {
 interface Preview {
   path: string;
   name: string;
-  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported";
+  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "missing" | "unsupported";
   /** Content for kind=text/md/html (may be truncated). */
   content?: string;
   truncated?: boolean;
@@ -1084,8 +1084,10 @@ export function WorkspaceBrowser({
         if (reachRef.current.caught(err)) return;
         reachRef.current.answered();
         // A re-read that fails (the Agent deleted the file mid-turn, a blip) keeps the
-        // preview the user is looking at; only a fresh open reports it as unsupported.
-        if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
+        // preview the user is looking at; only a fresh open reports it.
+        if (refresh) return;
+        const missing = err instanceof ApiError && err.code === "path_not_found";
+        present({ path: filePath, name, kind: missing ? "missing" : "unsupported", nonce });
       }
     },
     [scopeKey, files, waitForMountPaint],
@@ -2687,7 +2689,8 @@ export function WorkspaceBrowser({
         truncatedNote,
       };
     }
-    return { kind: "unsupported", message: S.files.previewUnsupported };
+    const message = p.kind === "missing" ? S.files.previewMissing : S.files.previewUnsupported;
+    return { kind: "unsupported", message };
   };
 
   /**

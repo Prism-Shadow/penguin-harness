@@ -74,6 +74,7 @@ import {
   pageLimit,
 } from "./session-history.js";
 import { withImagesByReference } from "./trace-images.js";
+import { lookAtNamedFiles, type WorkspaceLook } from "./named-files.js";
 
 export type { HistorySessions, HistoryChannels } from "./session-history.js";
 import type { HistorySessions, HistoryChannels } from "./session-history.js";
@@ -90,6 +91,8 @@ export interface HistoryLinesDeps {
   traces: Pick<Traces, "readHistoryWindow" | "historyTraceFiles">;
   manager: HistorySessions;
   channels: HistoryChannels;
+  /** Looks for the files the replies name; without it the page asks for them itself. */
+  workspaceFiles?: WorkspaceLook;
 }
 
 function positiveInt(raw: string, name: string, max: number): number {
@@ -311,6 +314,10 @@ export async function planHistoryLines(
   } else if (q.kind === "full") {
     read = await deps.traces.readHistoryWindow(projectId, agentId, sessionId, { kind: "full" });
   }
+  const namedFiles =
+    read === null
+      ? undefined
+      : await lookAtNamedFiles(deps.workspaceFiles, row.workspace, read.messages);
   const files = await deps.traces.historyTraceFiles(projectId, agentId, sessionId);
   const plans = new Map<string, FilePlan>();
   for (const file of files) {
@@ -493,6 +500,7 @@ export async function planHistoryLines(
       projectId,
       envelope: {
         ...(read?.page !== undefined ? { page: messagesPageInfo(read.page) } : {}),
+        ...(namedFiles !== undefined ? { namedFiles } : {}),
         ...envelope,
         // Only the held inputs this window does not already hold, judged on its raw records —
         // `/messages`' own dedup, before any stub serves a record's image by reference: the hub
