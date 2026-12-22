@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The line above the composer of a conversation whose Trace the disk refuses: it says why the
- * conversation is not being saved, in the page's language.
+ * The line above the composer of a conversation whose Trace the disk refuses in part: it says why,
+ * in the page's language.
  */
 import { createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
