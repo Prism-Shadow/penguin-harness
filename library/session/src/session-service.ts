@@ -91,6 +91,17 @@ function networkOf(policy: SandboxSettings): SessionSandbox["network"] {
  * `applySandboxPick` refuses a non-admin's pick with.
  */
 
+/** The approval modes, the one that asks least first. */
+const APPROVALS_LOOSE_FIRST: readonly ApprovalMode[] = [
+  "allow-all",
+  "read-only",
+  "always-ask",
+  "deny-all",
+];
+
+const stricterApproval = (a: ApprovalMode, b: ApprovalMode): ApprovalMode =>
+  APPROVALS_LOOSE_FIRST.indexOf(a) < APPROVALS_LOOSE_FIRST.indexOf(b) ? b : a;
+
 /**
  * The refusal of a Session created with no model in a Project that has no default model: a new
  * Project starts with none until its owner chooses one. Worded for every caller — the Web App,
@@ -357,7 +368,8 @@ export class SessionService {
    * chats, else the default preset's, else `allow-all`. The pin is read here, not only by the page
    * that prefills from it, so a caller that never learned of it (a page whose read failed, the CLI
    * without `--approve`) cannot start a Session looser than the Project asks. A Project whose
-   * config cannot be read creates no Session: what it pins is unknown, not absent.
+   * config cannot be read creates no Session: what it pins is unknown, not absent. A default
+   * loosened since the caller showed it to a person (`shownApprovalMode`) does not apply.
    *
    * An organization's Session keeps `allow-all`: its runtime names the mode it wants, and nobody
    * is there to answer an ask a pin or a preset might bring. The other unattended creators — a
@@ -366,12 +378,14 @@ export class SessionService {
   private async startApproval(args: {
     projectId: string;
     approvalMode?: ApprovalMode;
+    shownApprovalMode?: ApprovalMode;
     client?: string;
   }): Promise<ApprovalMode> {
     if (args.approvalMode !== undefined) return args.approvalMode;
     if (args.client === "org") return "allow-all";
     const pinned = (await this.deps.projectConfig.getChatDefaults(args.projectId)).approvalMode;
-    return pinned ?? this.deps.sandboxDefaultApproval?.() ?? "allow-all";
+    const byDefault = pinned ?? this.deps.sandboxDefaultApproval?.() ?? "allow-all";
+    return stricterApproval(byDefault, args.shownApprovalMode ?? byDefault);
   }
 
   /** A Session's policy: its snapshot, or — for a row from before snapshots — the settings. */
@@ -834,6 +848,8 @@ export class SessionService {
     workspace?: string;
     thinkingLevel?: ThinkingLevelName;
     approvalMode?: ApprovalMode;
+    /** The default the person saw and left; the Session starts no looser than this. */
+    shownApprovalMode?: ApprovalMode;
     /** The composer's sandbox picks; omitted halves take the server's settings. */
     sandbox?: Partial<SessionSandbox>;
     /** Whether the creator is an administrator (may loosen past the settings). Default false. */

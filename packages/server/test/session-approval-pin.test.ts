@@ -8,6 +8,9 @@
  * - Given a pin, a request that names a mode gets the mode it named, looser or stricter.
  * - Given a pin and a default sandbox preset with another mode, the pin wins; without the pin the
  *   preset's mode stands.
+ * - Given a page that showed a default (`shownApprovalMode`) and a default changed since, the
+ *   Session starts with the stricter of the two, whether the default is a pin or the preset's; a
+ *   mode the request names still wins, and a value that is no mode is refused.
  * - Given a pin, a scheduled run and an organization's Session still start on `allow-all`: nobody
  *   is there to answer. (A workbench's, the Agent API's and a plugin's task are the same, over
  *   their own real paths: workbenches.test.ts, amsp-routes.test.ts, agent-tasks.test.ts.)
@@ -101,11 +104,35 @@ describe("a Project's pinned approval mode", () => {
     expect((await card({ enabled: true, defaultPreset: "read-only", presets })).status).toBe(200);
     try {
       expect(await storedMode({})).toBe("read-only");
+      expect(await storedMode({ shownApprovalMode: "allow-all" })).toBe("read-only");
+      expect(await storedMode({ shownApprovalMode: "always-ask" })).toBe("always-ask");
       await pin("always-ask");
       expect(await storedMode({})).toBe("always-ask");
     } finally {
       expect((await card({ enabled: false })).status).toBe(200);
     }
+  });
+
+  it.each([
+    { shown: "always-ask", pinned: "allow-all", starts: "always-ask" },
+    { shown: "read-only", pinned: undefined, starts: "read-only" },
+    { shown: "allow-all", pinned: "always-ask", starts: "always-ask" },
+    { shown: "read-only", pinned: "deny-all", starts: "deny-all" },
+  ])(
+    "starts on $starts when the page showed $shown and the pin is now $pinned",
+    async ({ shown, pinned, starts }) => {
+      if (pinned !== undefined) await pin(pinned);
+      expect(await storedMode({ shownApprovalMode: shown })).toBe(starts);
+      expect(await storedMode({ shownApprovalMode: shown, approvalMode: "allow-all" })).toBe(
+        "allow-all",
+      );
+    },
+  );
+
+  it("refuses a shown mode that is none", async () => {
+    const res = await owner.post(`${agentUrl()}/sessions`, { shownApprovalMode: "never" });
+    expect(res.status).toBe(400);
+    expect(rows()).toEqual([]);
   });
 
   it("does not reach a scheduled run or an organization's Session", async () => {

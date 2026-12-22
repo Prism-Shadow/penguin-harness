@@ -466,10 +466,13 @@ export function DraftView({
       setWorkspace(chatDefaults.workspace);
     }
   }, [chatDefaults, defaultsApplied, workspaceNamed]);
-  // What the permission button shows, and the approval mode the create request names.
+  // What the permission button shows, and what the create request says of the approval mode.
   const localPin = chatDefaults?.approvalMode;
-  const shownMode = shownApproval(approvalPick, target, localPin);
-  const sentMode = requestedApproval(approvalPick, target, localPin);
+  const shownMode = shownApproval(approvalPick, target);
+  const sentMode = useMemo(
+    () => requestedApproval(approvalPick, target, localPin),
+    [approvalPick, target, localPin],
+  );
 
   const chatModels = useMemo(
     () => models?.models.filter((m) => m.chatEligible !== false) ?? [],
@@ -880,10 +883,7 @@ export function DraftView({
       const dockScope = currentDockScope();
       let createdId: string | null = null;
       try {
-        const body: SessionCreateRequest = {};
-        // Only a choice: without one, the server creating the Session starts it from its own
-        // default preset (draft-permission.ts).
-        if (sentMode !== undefined) body.approvalMode = sentMode;
+        const body: SessionCreateRequest = { ...sentMode };
         if (Object.keys(sandboxPick).length > 0) body.sandbox = sandboxPick;
         body.modelId = modelInfo.modelId;
         body.provider = modelInfo.provider;
