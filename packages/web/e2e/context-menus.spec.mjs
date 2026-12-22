@@ -342,6 +342,8 @@ test("in a conversation the menu is about what is under the pointer", async ({ p
   await expect(openMenu(page)).toHaveCount(0);
   await expect.poll(clipboard).toContain("The tables are in order.");
   await expect.poll(clipboard).toContain("Written to `plan.md`.");
+  // The letter came from the keyboard, but no focus ring lands around the conversation.
+  expect(await page.evaluate(() => document.querySelector(":focus-visible"))).toBeNull();
 
   // Its code block: the same letter copies the code alone.
   const code = reply.locator('[data-slot="code-block-code"]');
@@ -353,7 +355,10 @@ test("in a conversation the menu is about what is under the pointer", async ({ p
   const prompt = page.locator('[data-slot="bubble-content"]').last();
   expect(read(await entries(prompt))).toEqual(["Copy C", "Quote Q"]);
   await page.keyboard.press("q");
-  await expect(page.locator('span[data-tooltip="message menu test"]')).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Remove reference message menu test" }),
+  ).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
 
   // A web link, then a file: from its link and from its card, the same entries.
   const link = reply.getByRole("link", { name: "the harbour office", includeHidden: true });

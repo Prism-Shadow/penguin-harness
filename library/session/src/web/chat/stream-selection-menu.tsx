@@ -290,14 +290,26 @@ export function useStreamSelectionMenu(
    * asks for the menu; that word is nobody's selection, and the message under it is meant.
    */
   const selectedBefore = useRef<Range | null>(null);
-  /** Where Escape hands focus back: the element inside the stream that held it when the menu opened, if any. */
-  const focusBefore = useRef<HTMLElement | null>(null);
+  /**
+   * Where the closing menu hands focus: for a menu the keyboard opened, back to the element inside
+   * the stream that held it. One the pointer opened leaves the focus be: handed to the stream, it
+   * would frame the whole conversation, as the letter that closed the menu came from the keyboard.
+   */
+  const focusAfter = useRef<HTMLElement | boolean>(false);
 
   const { onOpenFile, files, onFork, origin } = ctx;
   const acts: Omit<StreamActs, "desktopShell" | "linkRows"> = {
     ...(onOpenFile ? { onOpenFile } : {}),
     ...(files ? { fileUrl: files.url, revealFile: files.reveal } : {}),
-    ...(onAddExcerpt ? { onQuote: onAddExcerpt } : {}),
+    ...(onAddExcerpt
+      ? {
+          onQuote: (reference) => {
+            // The message box takes the focus with the quote.
+            focusAfter.current = false;
+            onAddExcerpt(reference);
+          },
+        }
+      : {}),
     // A subagent's conversation is the parent's to fork, as its replies' footers have it.
     ...(onFork && origin.length === 0 ? { onFork: (to) => void onFork(to) } : {}),
   };
@@ -366,7 +378,12 @@ export function useStreamSelectionMenu(
       selected !== null ? { text: selectedText, range: selected.cloneRange() } : null;
     setCaptured({ target: found, selection: kept });
     const active = document.activeElement;
-    focusBefore.current = active instanceof HTMLElement && host.contains(active) ? active : null;
+    focusAfter.current =
+      pointerType !== ""
+        ? false
+        : active instanceof HTMLElement && host.contains(active)
+          ? active
+          : true;
     // Put back at once, as the Files preview does: the press that asked for the menu, and the
     // panel taking focus, can each collapse the highlight the menu is about to act on.
     if (kept !== null) restoreSelection(kept.range);
@@ -409,7 +426,6 @@ export function useStreamSelectionMenu(
     return { getBoundingClientRect: () => rect };
   }, [anchor]);
 
-  // Escape hands focus back to what held it in the stream when the menu opened.
   const panel = (
     <DropdownMenu
       open={menu.open && captured !== null}
@@ -420,7 +436,7 @@ export function useStreamSelectionMenu(
       <DropdownMenuContent
         anchor={virtualAnchor}
         className={cn(ROW_MENU_WIDTH, "max-w-[calc(100vw-2rem)]")}
-        finalFocus={() => focusBefore.current ?? true}
+        finalFocus={() => focusAfter.current}
       >
         {captured !== null && (
           <StreamMenuRows

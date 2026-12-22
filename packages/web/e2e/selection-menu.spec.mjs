@@ -1,7 +1,7 @@
 /**
  * The conversation's menu on selected text: a secondary click (and Shift+F10) opens the app's own
  * menu — 复制 / 引用 — instead of the browser's.
- * - 引用 stages the excerpt as a chip in the composer (its tooltip is the whole excerpt), types
+ * - 引用 stages the excerpt as a chip in the composer, types
  *   nothing into the draft, sends nothing, and leaves the text selected; sending then carries the
  *   excerpt as a Markdown blockquote ahead of what was typed.
  * - 复制 writes the selection to the clipboard and confirms with a toast.
@@ -103,9 +103,9 @@ test("selected conversation text offers Copy and Quote", async ({ page }) => {
   await expect(forkRow).toHaveCount(0);
   await quoteRow.click();
 
-  // Staged as a chip whose tooltip is the whole excerpt. The draft stays empty, nothing was
-  // sent, the menu has closed, and the text is still selected.
-  const chip = page.locator(`span[data-tooltip="${SENTENCE}"]`);
+  // Staged as a chip that names the excerpt. The draft stays empty, nothing was sent, the menu
+  // has closed, and the text is still selected.
+  const chip = page.getByRole("button", { name: `移除引用 ${SENTENCE}` });
   await expect(chip).toBeVisible();
   await expect(composer).toHaveValue("");
   await expect(quoteRow).toHaveCount(0);
@@ -206,7 +206,7 @@ test("an open selection menu holds a live reply's auto-follow, and closing it ca
   await expect(async () => {
     const at = await page.evaluate(() => {
       const stream = document.querySelector("[data-outline-anchor]").closest(".overflow-y-auto");
-      const p = [...stream.querySelectorAll("p")].find(
+      const p = [...stream.querySelectorAll('[data-slot="bubble-content"]')].find(
         (el) => el.textContent?.trim() === "slow text test",
       );
       if (!p) throw new Error("prompt bubble not found");
@@ -221,12 +221,8 @@ test("an open selection menu holds a live reply's auto-follow, and closing it ca
     await page.mouse.click(at.x, at.y, { button: "right" });
     await expect(quoteRow).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 10_000 });
-  /** Where the menu panel is pinned (its fixed viewport coordinates). */
-  const pinnedAt = () =>
-    quoteRow.evaluate((row) => {
-      const panel = row.parentElement;
-      return { left: panel.style.left, top: panel.style.top, bottom: panel.style.bottom };
-    });
+  /** Where the menu stands. */
+  const pinnedAt = () => quoteRow.boundingBox();
   const menuAt = await pinnedAt();
   const held = await metrics();
   const chunksAtOpen = await chunks();
