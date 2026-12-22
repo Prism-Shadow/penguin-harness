@@ -899,7 +899,7 @@ export const zh = {
       "terminal.new": "在当前对话的工作区里再开一个终端。",
       "terminal.close": "结束你正在输入的终端，结束前会先询问。",
       "editor.save": "保存你正在编辑的文件。",
-      "settings.open": "从任何页面打开设置。",
+      "settings.open": "外观、键盘、账户等所有选项。",
     } satisfies Record<CommandId, string>,
     /** A plugin's row in Settings, where the plugin does not say what it is. */
     pluginOptions: "这个插件的选项。",

@@ -6,12 +6,14 @@
  * undoes is the user's own setup, and nothing brings it back. Each group is a SettingsGroup whose
  * commands are kit Items: the command, then its reset and its recorder. What a row has to say
  * about its current state comes in two forms. A conflict with another command names that
- * command, so it is a line under the row. A claim on the chord from outside the page (a browser
- * tab never receives ⌘W; ⌘P takes over the browser's Print; the desktop menu also carries ⌘R) is
- * the same sentence on every row it applies to, so it is one small mark after the command, the
- * sentence in its tooltip and its name, and the common one is said once at the top of the page.
+ * command, so it is said in the line under the row's name, in place of what the command does: the
+ * rows stay where they are under a pointer that has just chosen the keys. A claim on the chord from
+ * outside the page (a browser tab never receives ⌘W; ⌘P takes over the browser's Print; the desktop
+ * menu also carries ⌘R) is the same sentence on every row it applies to, so it is one small mark
+ * after the command, the sentence in its tooltip and its name, and the common one is said once at
+ * the top of the page.
  */
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   Button,
   Item,
@@ -23,8 +25,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import { RotateCcwIcon as ResetIcon } from "kubai-icons-react/line";
-import { InfoIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
+import { RotateCcwIcon } from "kubai-icons-react/line";
+import { InfoIcon, TriangleAlertIcon } from "lucide-react";
 import {
   COMMAND_ICONS,
   S,
@@ -118,15 +120,19 @@ function ClaimGlyph({ attention }: { attention: boolean }) {
   );
 }
 
-/** A card whose rows are all as tall as its tallest, where large text wraps one further. */
+/**
+ * A card whose rows are all as tall as its tallest, where large text wraps one further. Under 20rem
+ * the keys stand under their name, and each row is as tall as what it says.
+ */
 const EVEN_ROWS =
-  "*:data-[slot=inset-group-content]:grid *:data-[slot=inset-group-content]:auto-rows-fr *:data-[slot=inset-group-content]:grid-cols-[minmax(0,1fr)]";
+  "@container/keys @xs/keys:*:data-[slot=inset-group-content]:grid @xs/keys:*:data-[slot=inset-group-content]:auto-rows-fr @xs/keys:*:data-[slot=inset-group-content]:grid-cols-[minmax(0,1fr)]";
 
 /**
  * One row of keys: its icon, what they do, and the keys at the end, beside it in a narrow card too
  * and under it in a card under 20rem, where the name would no longer fit beside them.
- * Every row keeps the room of a name and one line under it (two in a narrow card, where that line
- * wraps), however long that line is, so the keys stand at one pitch down the page.
+ * Where the keys stand beside, every row keeps the room of a name and one line under it (two in a
+ * narrow card, where that line wraps), however long that line is, so they stand at one pitch down
+ * the page.
  */
 function KeyRow({
   anchor,
@@ -146,7 +152,7 @@ function KeyRow({
       className="scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset"
     >
       <RowMedia icon={icon} />
-      <ItemContent className="min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*1.5)] justify-center @max-md:min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*3)]">
+      <ItemContent className="justify-center @xs:min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*3)] @md:min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*1.5)]">
         {children}
       </ItemContent>
       <ItemActions className="@xs:ms-auto @xs:max-w-full @xs:basis-auto @xs:justify-end">
@@ -167,6 +173,7 @@ function ShortcutRow({
 }) {
   const hint = rowHint(cmd, chord, conflicts);
   const overridden = isOverridden(cmd.id);
+  const recorder = useRef<HTMLButtonElement>(null);
   // The label's last word (a CJK label's last character) travels with the claim mark.
   const name = S.shortcuts.commands[cmd.id];
   const cut = name.lastIndexOf(" ") + 1 || name.length - 1;
@@ -180,13 +187,22 @@ function ShortcutRow({
         <>
           {overridden && (
             <IconAction
-              label={`${S.shortcuts.resetRow}: ${S.shortcuts.commands[cmd.id]}`}
-              onClick={() => resetBinding(cmd.id)}
+              label={`${S.shortcuts.resetRow}: ${name}`}
+              onClick={() => {
+                resetBinding(cmd.id);
+                // This button goes with the change: the focus stays in the row, on its keys.
+                recorder.current?.focus();
+              }}
             >
               <RotateCcwIcon />
             </IconAction>
           )}
-          <ShortcutRecorder chord={chord} onCommit={(next) => setBinding(cmd.id, next)} />
+          <ShortcutRecorder
+            ref={recorder}
+            name={name}
+            chord={chord}
+            onCommit={(next) => setBinding(cmd.id, next)}
+          />
         </>
       }
     >
@@ -224,9 +240,9 @@ function ShortcutRow({
           )}
         </span>
       </ItemTitle>
-      <ItemDescription>{S.settingsPage.commandHints[cmd.id]}</ItemDescription>
-      {/* A conflict names the other command, so it is said in full under the row. */}
-      {hint !== null && hint.mark === undefined && (
+      {hint === null || hint.mark !== undefined ? (
+        <ItemDescription>{S.settingsPage.commandHints[cmd.id]}</ItemDescription>
+      ) : (
         <ItemDescription className="flex items-start gap-1.5">
           {hint.tone === "attention" && (
             <TriangleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warning" />
@@ -285,12 +301,14 @@ export function KeyboardPage() {
       <SettingsCard>
         <KeyRow
           anchor="reset-shortcuts"
-          icon={ResetIcon}
+          icon={RotateCcwIcon}
           keys={
             <Button
               size="sm"
               variant="outline"
               disabled={overriddenCount === 0}
+              // The question gives the focus back to it, when there is nothing left to reset.
+              focusableWhenDisabled
               aria-label={S.shortcuts.resetAll}
               onClick={() => setConfirmReset(true)}
             >

@@ -82,11 +82,22 @@ describe("ShortcutsSection", () => {
     expect(mac).not.toContain("Ctrl");
   });
 
+  it("names each key button by its command and its keys, for a screen reader", () => {
+    setPlatformForTests("mac");
+    configureKeybindingsStoreForTests({
+      storage: keybindings({ v: 1, mac: { "editor.save": null } }),
+    });
+    const html = render();
+    const { commands, unbound } = S.shortcuts;
+    expect(html).toContain(`aria-label="${commands["palette.toggle"]}: ⇧⌘P"`);
+    expect(html).toContain(`aria-label="${commands["editor.save"]}: ${unbound}"`);
+  });
+
   it("offers the per-row reset only on an overridden row, and Reset all only when something is", () => {
     const clean = render();
     expect(count(clean, `aria-label="${S.shortcuts.resetRow}: `)).toBe(0);
     const resetAll = new RegExp(
-      `<button(?=[^>]* disabled="")[^>]* aria-label="${S.shortcuts.resetAll}"`,
+      `<button(?=[^>]* aria-disabled="true")[^>]* aria-label="${S.shortcuts.resetAll}"`,
     );
     expect(clean).toMatch(resetAll);
 
@@ -160,5 +171,9 @@ describe("ShortcutsSection", () => {
     const html = render();
     expect(html).toContain(S.shortcuts.conflictSame(S.shortcuts.commands["terminal.toggle"]));
     expect(html).toContain(S.shortcuts.conflictSame(S.shortcuts.commands["palette.toggle"]));
+    // In place of what each does: a line more would move every row under the pointer.
+    for (const id of ["terminal.toggle", "palette.toggle"] as const)
+      expect(html).not.toContain(S.settingsPage.commandHints[id]);
+    expect(html).toContain(S.settingsPage.commandHints["chat.new"]);
   });
 });

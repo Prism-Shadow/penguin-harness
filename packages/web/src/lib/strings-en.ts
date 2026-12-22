@@ -772,7 +772,7 @@ export const en: Strings = {
       "terminal.new": "Open one more terminal in this chat’s Workspace.",
       "terminal.close": "End the terminal you are typing in. It asks first.",
       "editor.save": "Save the file you are editing.",
-      "settings.open": "Open Settings from any page.",
+      "settings.open": "Appearance, keyboard, account and every other option.",
     },
     pluginOptions: "This plugin’s options.",
     open: "Open",
