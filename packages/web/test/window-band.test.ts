@@ -2,10 +2,10 @@
 /**
  * The desktop window's top row as the Web App draws it: the window's own buttons
  * (web-app/window-chrome.tsx) and the app window's controls in that row (the app layout's use of
- * them). There is no title band: the row is a strip that is the sidebar's first row while the
- * sidebar is open and a title strip across the window while it is folded.
+ * them). There is no title band: the row holds the window's buttons and the page's title and
+ * actions, in the same places whether the sidebar is open or folded.
  * The desktop shell is faked at its one edge, the bridge its preload hands the page. The layout
- * mounts with the real sidebar column and rail and no contributed section or mode, and a chat
+ * mounts with the real sidebar and no contributed section or mode, and a chat
  * module that opens no draft.
  *
  * - Given the bridge on Windows, minimize, maximize and close are drawn and each reaches the
@@ -16,15 +16,16 @@
  *   system's traffic lights are the window's.
  * - Given no bridge (a browser, or an older desktop shell), nothing is drawn and nothing declared.
  * - Given the bridge, the app window has no title band and no window title; its top row holds the
- *   sidebar toggle, which is then the only fold button anywhere, and drags the window; nothing in
- *   the sidebar's own column does, so no drag region lies over the buttons; back and forward are available only while the window's history
- *   has a page that way, follow it as it changes, and go there.
- * - Given the bridge, folding the sidebar to its rail leaves the toggle, back and forward where
- *   they were: the same elements, still in the top row, which says that it is folded.
+ *   sidebar toggle, which is the only fold button anywhere, and drags the window; nothing in the
+ *   sidebar's own column does, so no drag region lies over the buttons; back and forward are
+ *   available only while the window's history has a page that way, follow it as it changes, and go
+ *   there.
+ * - Given the bridge, folding the sidebar to its icons leaves the toggle, back and forward where
+ *   they were: the same elements, still in the top row, the toggle now naming its way back.
  * - Given the bridge on macOS, the shell is told where the top row's centre is, for the traffic
  *   lights; an older shell without that call is not called.
- * - Given no bridge, the app window has no top-row controls, nothing drags the window, and the
- *   sidebar keeps its own fold button.
+ * - Given no bridge, the top row holds the toggle alone (the browser has its own back and forward),
+ *   and nothing drags the window.
  * - Given no Navigation API to ask, back and forward stay available.
  */
 import { createElement as h } from "react";
@@ -165,9 +166,7 @@ describe("the app window's top row", () => {
     await waitFor(() => band() !== null);
     const toggle = inBand(en.nav.collapseSidebar)!;
     const back = inBand(en.nav.back)!;
-    expect(band()!.dataset.state).toBe("expanded");
     await click(toggle);
-    expect(band()!.dataset.state).toBe("collapsed");
     expect(toggle.isConnected).toBe(true);
     expect(toggle.getAttribute("aria-label")).toBe(en.nav.expandSidebar);
     expect(inBand(en.nav.back)).toBe(back);
@@ -223,11 +222,11 @@ describe("the app window's top row", () => {
     expect(inBand(en.nav.forward)!.disabled).toBe(false);
   });
 
-  it("has no controls without a bridge: nothing drags, and the sidebar keeps its fold button", async () => {
+  it("holds the toggle alone without a bridge, and nothing drags", async () => {
     fakeHistory({ canGoBack: true, canGoForward: true });
     await mountAppWindow();
     await waitFor(() => named(en.nav.collapseSidebar).length > 0);
-    expect(band()).toBeNull();
+    expect([...band()!.querySelectorAll("button")]).toEqual(named(en.nav.collapseSidebar));
     expect(document.querySelector("[data-window-drag]")).toBeNull();
     expect(named(en.nav.collapseSidebar)).toHaveLength(1);
     expect(named(en.nav.back)).toEqual([]);

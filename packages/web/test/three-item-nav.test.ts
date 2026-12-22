@@ -1,18 +1,19 @@
 /** @vitest-environment jsdom */
 /**
- * The three-item nav (PRFC-0033): the real sidebar column and rail over the one fake server, with
+ * The three-item nav (PRFC-0033): the real sidebar, open and folded, over the one fake server, with
  * the page table the features contribute (test/helpers/system-app-pages.ts).
  *
  * - Given development mode, an administrator's column holds New chat, Agents and the App Center
- *   in its fixed block, and nothing to star, drag or fold; the scroll area holds no nav rows. The
- *   rail holds the last conversation, New chat, Agents and the App Center. The system apps are
- *   not among them, though an administrator may open every one.
- * - Given company mode, the organization's rows are plain links at the top of the scroll area,
- *   above the mode's channel list, with nothing to star or fold; there is no fixed block.
+ *   in its fixed block, and nothing to star, drag or fold; the scroll area holds no nav rows.
+ *   Folded, the same rows stand in the same order, and the way back to the last conversation
+ *   comes after them, in the lists' place. The system apps are not among them, though an
+ *   administrator may open every one.
+ * - Given company mode, the organization's rows are plain links in the same fixed block,
+ *   above the mode's channel list, with nothing to star or fold.
  * - Given the favourites and fold choices an earlier build stored in this browser, the nav is the
  *   same three rows, and the stored choices are left where they are, unread.
- * - A column row shows its name, so hovering it shows no hint; the rail draws icons only, so
- *   hovering one of its entries names it.
+ * - An open row shows its name, so hovering it shows no hint; folded, a row is its icon, so
+ *   hovering it names it.
  */
 import { createElement as h, type ComponentType } from "react";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
@@ -25,7 +26,6 @@ import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";
 import { sidebarDeps, type SidebarDeps } from "../src/web-app/sidebar/deps";
 import type { ModeEntry, SectionEntry } from "../src/web-app/sidebar/modes";
-import { CollapsedRail } from "../src/web-app/sidebar/rail";
 import { Sidebar } from "../src/web-app/sidebar/sidebar";
 import { agentServer, mountAgentApp } from "./helpers/agent-app";
 import { unmountAll } from "./helpers/dom";
@@ -81,7 +81,6 @@ async function open(modes: readonly ModeEntry[] = [], sections: readonly Section
     drafts,
   };
   const Column = sidebarDeps.provide(deps, Sidebar);
-  const Rail = sidebarDeps.provide(deps, CollapsedRail);
   await mountAgentApp(
     h(
       ThemeProvider,
@@ -89,9 +88,9 @@ async function open(modes: readonly ModeEntry[] = [], sections: readonly Section
       h(
         CompanyProvider,
         null,
-        // The column and the rail are the kit Sidebar's contents: each reads its provider.
+        // One column, open and folded: each reads its provider.
         h(SidebarProvider, null, h("aside", { "aria-label": "Sidebar" }, h(Column))),
-        h(SidebarProvider, null, h("aside", { "aria-label": "Rail" }, h(Rail))),
+        h(SidebarProvider, { defaultOpen: false }, h("aside", { "aria-label": "Folded" }, h(Column))),
       ),
     ),
     { route: "/home", at: "/home", pages: SYSTEM_APP_PAGES },
@@ -107,11 +106,11 @@ const fixedRows = () =>
     .filter((nav) => !scrollArea().contains(nav))
     .flatMap((nav) => [...nav.querySelectorAll("a, button")])
     .map((el) => el.textContent?.trim());
-/** The rail's entries, by their names. */
-const railEntries = () =>
-  [...document.querySelectorAll('aside[aria-label="Rail"] nav [aria-label]')].map((el) =>
-    el.getAttribute("aria-label"),
-  );
+/** What the folded sidebar offers, by name, top to bottom: the rows both states show, then its own. */
+const foldedEntries = () =>
+  [
+    ...document.querySelectorAll('aside[aria-label="Folded"] :is(nav, [data-fold="rail"]) :is(a, button)'),
+  ].map((el) => el.getAttribute("aria-label") ?? el.textContent?.trim());
 /** Whether the column offers anything that stars or drags a nav row, or folds the nav away. */
 const pinOrFold = () =>
   [...column().querySelectorAll("nav")].some(
@@ -129,7 +128,7 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-it("shows New chat, Agents, the App Center and Search, and on the rail the pages after the last conversation", async () => {
+it("shows New chat, Agents, the App Center and Search, and folded the same rows before the last conversation", async () => {
   await open();
   expect(fixedRows()).toEqual([
     en.chat.newSessionMenu,
@@ -139,35 +138,36 @@ it("shows New chat, Agents, the App Center and Search, and on the rail the pages
   ]);
   expect(scrollArea().children).toHaveLength(0);
   expect(pinOrFold()).toBe(false);
-  expect(railEntries()).toEqual([
-    en.nav.lastConversation,
+  expect(foldedEntries()).toEqual([
     en.chat.newSessionMenu,
     en.nav.agents,
     en.appCenter.title,
+    en.nav.search,
+    en.nav.lastConversation,
   ]);
 });
 
-it("names an entry on hover only on the rail, where it is an icon: the column's rows show their names", async () => {
+it("names an entry on hover only while folded, where it is an icon: the open rows show their names", async () => {
   await open();
-  const entry = (where: "Sidebar" | "Rail") =>
+  const entry = (where: "Sidebar" | "Folded") =>
     document.querySelector<HTMLElement>(`aside[aria-label="${where}"] a[href="/apps"]`)!;
   expect(entry("Sidebar").textContent?.trim()).toBe(en.appCenter.title);
   expect(await hint(entry("Sidebar"))).toBeNull();
-  expect(await hint(entry("Rail"))).toBe(en.appCenter.title);
+  expect(await hint(entry("Folded"))).toBe(en.appCenter.title);
 });
 
-it("draws company mode's rows as plain links at the top of the scroll area, above its channels", async () => {
+it("draws company mode's rows as plain links in the fixed block, above its channels", async () => {
   await open(COMPANY, CHANNELS);
-  // No fixed block: every nav of the column scrolls with the lists.
-  expect([...column().querySelectorAll("nav")].every((nav) => scrollArea().contains(nav))).toBe(
-    true,
+  // The rail keeps these rows, so they never scroll with the lists.
+  expect([...column().querySelectorAll("nav")].some((nav) => scrollArea().contains(nav))).toBe(
+    false,
   );
-  const rows = [...scrollArea().querySelectorAll("nav a")];
+  const rows = [...column().querySelectorAll("nav a")];
   expect(rows.map((a) => [a.textContent?.trim(), a.getAttribute("href")])).toEqual([
     ["Overview", "/org/proj/acme/overview"],
     ["Org Chart", "/org/proj/acme/chart"],
   ]);
-  const text = scrollArea().textContent ?? "";
+  const text = column().textContent ?? "";
   expect(text.indexOf("Org Chart")).toBeLessThan(text.indexOf("Channel list"));
   expect(pinOrFold()).toBe(false);
 });
