@@ -2449,20 +2449,20 @@
      the knob travels exactly its own width and never leaves the track at any --spacing. round()
      keeps the knob on whole pixels when a theme pack sets a fractional unit (0.28rem: 16px knob in
      a 36x20 track).
-     The knob is the light element in both states and both modes; the track alone says on or off.
-     Off: the `input` fill inside the `control-edge` edge (the knob dims to muted-foreground in
-     dark, so off never out-shines on). On: a solid track, `primary` in light and a mid-strong
-     neutral mixed from foreground and background in dark (about oklch 0.63: 3.3:1 under the white
-     knob, 5:1 on canvas and card), which holds under a theme pack whose primary is near-white. */
+     On is the stronger of the two in both modes: a solid track far from its plane, dark in light
+     (`primary`) and light in dark (the ink itself, whatever a pack's accent is), with the knob in
+     the opposite tone. Off is quiet: in light the `input` fill inside the `control-edge` edge; in
+     dark an outline and a knob of the ink at half strength, 3:1 on every plane, over no fill. */
   .pk-switch {
     --switch-thumb: calc(var(--spacing) * 3.5);
     --switch-on: var(--primary);
+    --switch-off: var(--control-edge);
 
     width: calc(var(--switch-thumb) * 2 + 4px);
     height: calc(var(--switch-thumb) + 4px);
     padding: 1px;
 
-    @apply data-checked:bg-(--switch-on) data-unchecked:bg-input data-unchecked:border-control-edge focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive shrink-0 rounded-full border data-checked:border-transparent focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-data-[focus-visible]/field-label:ring-0;
+    @apply data-checked:bg-(--switch-on) data-unchecked:bg-input dark:data-unchecked:bg-transparent data-unchecked:border-(--switch-off) focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive shrink-0 rounded-full border data-checked:border-transparent focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-data-[focus-visible]/field-label:ring-0;
 
     &[data-size="sm"] {
       --switch-thumb: calc(var(--spacing) * 2.5);
@@ -2477,12 +2477,13 @@
     }
 
     &:is(.dark *) {
-      --switch-on: color-mix(in oklab, var(--foreground) 58%, var(--background));
+      --switch-on: var(--foreground);
+      --switch-off: color-mix(in oklab, var(--foreground) 50%, transparent);
     }
   }
 
   .pk-switch-thumb {
-    @apply size-(--switch-thumb) transition-[translate,background-color] duration-(--duration-spring-spatial-fast) ease-(--ease-spring-spatial-fast) bg-control-thumb shadow-sm dark:data-unchecked:bg-muted-foreground rounded-full data-checked:translate-x-(--switch-thumb) data-unchecked:translate-x-0 rtl:data-checked:-translate-x-(--switch-thumb);
+    @apply size-(--switch-thumb) transition-[translate,background-color] duration-(--duration-spring-spatial-fast) ease-(--ease-spring-spatial-fast) bg-control-thumb shadow-sm dark:bg-background dark:data-unchecked:bg-(--switch-off) rounded-full data-checked:translate-x-(--switch-thumb) data-unchecked:translate-x-0 rtl:data-checked:-translate-x-(--switch-thumb);
   }
 
   /* MARK: Table */
