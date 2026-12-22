@@ -5925,7 +5925,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     archivedStub: {
       note: "This chat is archived. Unarchive it to read it; it returns to the sidebar.",
       running: "It is still running.",
-      waiting: "It is waiting for your approval. Unarchive it to answer.",
+      waiting: "It is waiting for your approval.",
     },
     /** The skills note's fixed phrase (the count picks the plural); the skill names follow it as `nameList`. */
     skillsLabel: (count: number): string => `Using skill${count === 1 ? "" : "s"}`,

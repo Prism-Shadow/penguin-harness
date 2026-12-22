@@ -5251,7 +5251,7 @@ export const zh = {
         running > 0 && `${running} 个还在运行`,
         waiting > 0 && `${waiting} 个在等你确认`,
       ].filter(Boolean);
-      const going = now.length > 0 ? `现在有 ${now.join("，")}，归档后都会继续。` : "";
+      const going = now.length > 0 ? `现在有 ${now.join("，")}，归档不会中断。` : "";
       return count > 0
         ? `删除工作区「${name}」？其中的 ${count} 个对话将被归档，磁盘上的文件不受影响。${going}在「已归档对话」中取消归档任一对话，这个工作区会重新出现。`
         : `删除工作区「${name}」？它将从侧边栏移除，磁盘上的文件不受影响。`;
@@ -6279,7 +6279,7 @@ export const zh = {
     archivedStub: {
       note: "这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。",
       running: "它仍在运行。",
-      waiting: "它在等你确认，取消归档后就可以处理。",
+      waiting: "它在等你确认。",
     },
     /** The skills note's fixed phrase (the count picks the en plural); the skill names follow it as `nameList`. */
     skillsLabel: (_count: number): string => "使用技能",
