@@ -10,7 +10,7 @@ import type { ITerminalAddon } from "@xterm/xterm";
 
 /**
  * What the addon's constructor takes. Its typings leave the decoder out, and a provider given
- * first, as they say, is taken for it: every copy then writes an empty text to the clipboard.
+ * first, as they say, is taken for it: no copy arrives then, and one to "c" empties the clipboard.
  */
 type Addon = new (decoder: IBase64 | undefined, provider: IClipboardProvider) => ITerminalAddon;
 

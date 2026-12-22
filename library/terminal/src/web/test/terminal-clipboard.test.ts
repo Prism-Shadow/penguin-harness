@@ -1,7 +1,8 @@
 /**
  * What a program in the terminal may do with the clipboard (terminal-clipboard.ts), with xterm and
  * its addon as they ship.
- * - Given a program copies a text, that text is on the clipboard, whatever its script.
+ * - Given a program copies a text, that text is on the clipboard, whatever its script, and whether
+ *   it names the clipboard (Neovim) or leaves the target out (tmux).
  * - Given a copy holds nothing that can be read, the clipboard keeps what it had.
  * - Given a program asks for the clipboard, it is never read, and the answer is empty.
  */
@@ -30,10 +31,10 @@ afterEach(() => {
 });
 
 const print = (output: string) => new Promise<void>((done) => terminal.write(output, done));
-const osc52 = (data: string) => print(`\x1b]52;c;${data}\x07`);
+const osc52 = (data: string, target = "c") => print(`\x1b]52;${target};${data}\x07`);
 
-it("puts a program's copy on the clipboard", async () => {
-  await osc52(Buffer.from("three words, 三个词").toString("base64"));
+it.each(["c", ""])("puts a program's copy on the clipboard, its target '%s'", async (target) => {
+  await osc52(Buffer.from("three words, 三个词").toString("base64"), target);
 
   expect(copied).toEqual(["three words, 三个词"]);
   expect(writeText).not.toHaveBeenCalled();
