@@ -186,6 +186,8 @@ export interface WatchTaskOptions {
     tc: AmspRecord<ToolCallPayload>,
     rule?: string,
   ) => Promise<ApprovalDecision | null>;
+  /** Told of every `approval_request` a passive watcher leaves pending; the watch goes on. */
+  onApprovalLeft?: () => void;
   /** Goal mode: receives the dim round/summary lines (same rhythm as the core-direct loop had); a minimal sink so --json can swallow them. */
   goal?: { out: { write(text: string): unknown } };
   /** Collects main-session assistant text (complete messages) for `--json` output. */
@@ -281,7 +283,8 @@ export async function watchTask(
 
   const answerApproval = (ev: ServerEventFrame): void => {
     const tc = ev.toolCall;
-    if (tc === undefined || opts.approvalPrompt === undefined) return;
+    if (tc === undefined) return;
+    if (opts.approvalPrompt === undefined) return opts.onApprovalLeft?.();
     const prompt = opts.approvalPrompt;
     const run = async (): Promise<void> => {
       let decision: ApprovalDecision | null = "deny";
