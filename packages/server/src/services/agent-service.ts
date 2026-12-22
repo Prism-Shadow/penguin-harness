@@ -15,7 +15,11 @@ import type { DocsSync } from "./docs-sync.js";
 import type { AgentIndex } from "@prismshadow/penguin-library-project";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
-import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
+import {
+  migrateWorkbenches,
+  serializeAgentWorkbenches,
+} from "@prismshadow/penguin-library-workbench/migrate";
+import type { AgentStateEngines } from "@prismshadow/penguin-library-workbench/engines";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { resolveDirectorySkills } from "@prismshadow/penguin-library-workspace/directory-skills";
 import {
@@ -46,6 +50,7 @@ export class AgentServiceProvider {
   @Use() private readonly snapshots!: Snapshots;
   @Use() private readonly pluginLibrary!: PluginLibrary;
   @Use() private readonly pluginModules!: PluginModules;
+  @Use() private readonly engines!: AgentStateEngines;
   @Use() private readonly docsSync!: DocsSync;
   @Provide() AgentLifecycle!: AgentLifecycle;
   @Provide() AgentService!: AgentService;
@@ -108,7 +113,9 @@ export class AgentServiceProvider {
         },
       },
       workbenches: {
-        migrate: (agentDir: string) => migrateWorkbenches(agentDir),
+        migrate: (agentDir: string) => migrateWorkbenches(agentDir, () => this.engines.current()),
+        serialize: (agentDir: string, run: () => Promise<void>) =>
+          serializeAgentWorkbenches(agentDir, run),
       },
       directorySkills: {
         resolve: (dir: string, names: readonly string[]) => resolveDirectorySkills(dir, names),

@@ -65,6 +65,7 @@ import {
   effectiveMaxContextLength,
 } from "./llm/index.js";
 import { unreachableModel } from "./llm/unreachable-model.js";
+import { registeredChatAudio } from "./llm/model-registry.js";
 import { withholdsThinking } from "./llm/thinking-registry.js";
 import { entryDefaultThinkingLevel, entryThinkingLevel } from "./llm/entry-thinking-level.js";
 import { Environment } from "./environment/index.js";
@@ -199,6 +200,8 @@ export interface AgentAssembly {
    * text. Empty = the prompt is exactly the Agent's own.
    */
   promptSections?(): readonly PromptSection[];
+  /** The host can resolve gateway capabilities for the same connection its model picker shows. */
+  supportsChatAudio?(modelId: string, clientType?: string, baseUrl?: string): boolean;
   /**
    * Resolves a model credential immediately before an upstream request. Hosting processes can
    * rotate short-lived credentials here; core neither knows nor interprets the provider.
@@ -373,6 +376,8 @@ interface SessionRuntime {
 interface AssembledContext {
   /** The model this context runs on: its entry as resolved from the Project config when the context opened — reference, credentials, window and per-model annotations. */
   modelEntry: ModelEntry;
+  /** Shared by input storage and request assembly for the lifetime of this context. */
+  modelHasAudio: boolean;
   systemPrompt: string;
   /** The vault's values, for the Environment's command subprocesses; only the key names enter the prompt. */
   vault: Record<string, string>;
@@ -452,6 +457,15 @@ function entryCredential(
     entry,
     providerConnectionShape(config.providers?.[entry.provider]),
     opts,
+  );
+}
+
+/** An explicit SDK connection override belongs to the creation model alone. */
+function contextCredential(entry: ModelEntry, config: ProjectConfig, spec: SessionSpec) {
+  return entryCredential(
+    entry,
+    config,
+    sameModelRef(entry, spec.creationRef) ? spec.credentialOverride : {},
   );
 }
 
@@ -713,8 +727,15 @@ export class Agent {
       source: spec.source,
     };
 
+    const connection = contextCredential(modelEntry, this.projectConfig, spec);
+    const supportsChatAudio = this.assembly?.supportsChatAudio ?? registeredChatAudio;
     return {
       modelEntry,
+      modelHasAudio:
+        typeof modelEntry.audio_input === "boolean" &&
+        connection.baseUrl === entryCredential(modelEntry, this.projectConfig, {}).baseUrl
+          ? modelEntry.audio_input
+          : supportsChatAudio(modelEntry.model_id, connection.clientType, connection.baseUrl),
       systemPrompt,
       vault,
       toolConfig,
@@ -724,9 +745,7 @@ export class Agent {
       // system_config value; unset inherits the Agent value. This is a ceiling, not the
       // literal wire value: GenerativeModel clamps each request's effective cap to the model's
       // own output limit (`max_output_tokens`) and to what the entry's context window can
-      // still fit (see llm/context-limits.ts, issue #218), so the seeded per-Agent default
-      // (128000) needs no manual per-model override to work against e.g. a 32768-token
-      // window or a 64K output limit — the entry's facts are enough.
+      // still fit (see llm/context-limits.ts, issue #218).
       maxTokens: modelEntry.max_tokens ?? state.systemConfig.model?.max_tokens,
       requestTimeoutMs: state.systemConfig.model?.timeoutMs,
       // Max turns is an Agent runtime parameter (system_config), not a Session option.
@@ -1174,6 +1193,7 @@ export class Agent {
       // Where every input image lands, named by a path line (see SessionConfig.imagesDir).
       imagesDir: scratchpad,
       modelHasVision: context.modelEntry.vision !== false,
+      modelHasAudio: context.modelHasAudio,
       modelSwitch: rt.modelSwitch,
       ...(context.maxTurns !== undefined ? { maxTurns: context.maxTurns } : {}),
       // Sandbox command policy, strict-tier like the rest of the context (though
@@ -1230,11 +1250,7 @@ export class Agent {
     const credentialsFor = (
       entry: ModelEntry,
     ): Pick<GenerativeModelConfig, "apiKey" | "baseUrl" | "clientType" | "resolveApiKey"> => ({
-      ...entryCredential(
-        entry,
-        this.projectConfig,
-        sameModelRef(entry, spec.creationRef) ? spec.credentialOverride : {},
-      ),
+      ...contextCredential(entry, this.projectConfig, spec),
       ...apiKeyResolverFor(entry),
     });
     // A row on an opt-in client (Chat Completions) sends no level until it is opted in, so a
@@ -1413,7 +1429,10 @@ export class Agent {
           // records who actually spoke.
           // Manual iteration so the child run's return value — whether the round was cut
           // off — propagates to the handle's own return for the parent's round report.
-          const it = childSession.run(messages, {
+          // A round is one-shot to the parent, which takes its final answer: it lasts until
+          // the child is quiescent, its own background work reported and acted on in further
+          // Tasks of the round (see Session.runUntilQuiescent).
+          const it = childSession.runUntilQuiescent(messages, {
             ...(signal ? { signal } : {}),
             ...(childApprove ? { approve: childApprove } : {}),
           });
@@ -1472,6 +1491,9 @@ export class Agent {
         },
         onSubagentState(listener) {
           childSession.onSubagentState(listener);
+        },
+        disposeSubagents(reason) {
+          return childSession.disposeSubagents(reason);
         },
         dispose() {
           return childSession.dispose();
@@ -1597,8 +1619,9 @@ export class Agent {
       return new GenerativeModel({
         modelId: entry.model_id,
         toolCallIds,
-        // Where the input images this Session recorded by reference are read back from.
+        // Where the input images and audio this Session recorded by reference are read back from.
         scratchpadDir: scratchpad,
+        audioInput: context.modelHasAudio,
         ...credentials,
         tools,
         systemPrompt: context.systemPrompt,
@@ -1666,6 +1689,7 @@ export class Agent {
       maxTurns: context.maxTurns ?? -1,
       compaction: context.compaction,
       modelHasVision: context.modelEntry.vision !== false,
+      modelHasAudio: context.modelHasAudio,
       hooks: this.sessionHooks(subagentRunner, context.hookPackages, spec),
     });
     // A switch target's entry once the switch is under way (the opener, or the never-run

@@ -79,6 +79,7 @@ import {
   normalizeSessionSource,
   parseInPlaceModelSwitch,
   parseUserSteeringText,
+  serverShutdownAbortReason,
   tracesDir,
   updatedModel,
   userText,
@@ -133,6 +134,10 @@ import type {
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
 import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
+import { QuiescenceWatchers } from "./quiescence-watchers.js";
+import type { QuiescenceEvent } from "./quiescence-watchers.js";
+
+export type { QuiescenceEvent } from "./quiescence-watchers.js";
 import type { LiveRun, LiveTail } from "@prismshadow/penguin-library-session/runtime/live-tail";
 import { unrunSource } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { StreamErrorWatcher } from "@prismshadow/penguin-library-session/runtime/stream-error-watcher";
@@ -187,6 +192,7 @@ import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
+import { supportsChatAudio } from "@prismshadow/penguin-library-model/model-modalities";
 import { MODELSCOPE_PROVIDER_ID } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 
 /**
@@ -451,7 +457,8 @@ export interface UsageRecorderLike {
 }
 
 export interface SessionManagerDeps {
-  traces?: Pick<Traces, "ownedSubagents"> & Partial<Pick<Traces, "readMessagesPage">>;
+  traces?: Pick<Traces, "ownedSubagents"> &
+    Partial<Pick<Traces, "readMessagesPage" | "unsettledSubagents" | "sealInterruptedTasks">>;
   access?: Pick<Access, "canAccess">;
   /** Read a child origin from its actual registered Trace when this process has not seen it. */
   recordedChild?: (row: SessionRow) => Promise<boolean>;
@@ -575,6 +582,7 @@ function followUpInfo(f: QueuedFollowUp): PendingFollowUpInfo {
     id: f.id,
     text: f.recall.text,
     images: f.recall.images.length,
+    ...(f.recall.audio?.length ? { audio: f.recall.audio.length } : {}),
     files: f.recall.files.length,
     ...(f.interrupt ? { interrupt: true as const } : {}),
   };
@@ -748,6 +756,14 @@ export class SessionManager {
   private readonly releasing = new Set<ReleasingRuntime>();
   /** Open streaming fragments and the current run's records (fed by drive, served to GET /messages; see live-tail.ts). */
   private readonly liveTail: LiveTail;
+  /** One-shot callers waiting for a Session to become quiescent (see watchQuiescence). */
+  private readonly quiescence = new QuiescenceWatchers();
+  /**
+   * The `quiescent` value each entry's last idle `task_state` carried (absent once a non-idle
+   * state was published): a background change re-reads it and publishes a fresh idle state
+   * only when the answer moved (see recheckQuiescence).
+   */
+  private readonly idleQuiescent = new WeakMap<RuntimeEntry, boolean>();
   private readonly sweepTimer: NodeJS.Timeout;
   /** Clock for persisted timestamps (see SessionManagerDeps.now); wall clock unless injected. */
   private readonly now: () => Date;
@@ -894,6 +910,59 @@ export class SessionManager {
     if (!entry) return undefined;
     const counts = backgroundTaskCounts(entry.session);
     return counts.processes > 0 || counts.subagents > 0 ? counts : undefined;
+  }
+
+  /**
+   * Whether a Session is quiescent: no Task running, and no background results still owed —
+   * no completion notice queued and no reporting command or subagent round still running (core
+   * `Session.hasOutstandingBackgroundWork`). A caller that takes a single final answer returns
+   * only then. A Session that is not loaded owes nothing: its notices left with its runtime.
+   */
+  isQuiescent(sessionId: string): boolean {
+    if (this.statusOf(sessionId) !== "idle") return false;
+    const entry = this.entries.get(sessionId);
+    return !(entry?.session.hasOutstandingBackgroundWork?.() ?? false);
+  }
+
+  /**
+   * Subscribes to a Session's quiescence pings: `listener` runs (on a later microtask) after
+   * every change that can move `isQuiescent` — a state flip, a background-state change, a
+   * notice arriving — and re-reads it. Returns the unsubscribe.
+   */
+  watchQuiescence(sessionId: string, listener: (event: QuiescenceEvent) => void): () => void {
+    return this.quiescence.watch(sessionId, listener);
+  }
+
+  /**
+   * Ends the waits of the one-shot callers watching an idle Session (an Agent API caller's
+   * abort while its run waits for owed reports): each ends at once with the answer it has.
+   * The background work is not stopped; its report still starts a Task later. False when the
+   * Session is not idle — a running Task is stopped by abortTask instead — or nobody waits.
+   */
+  endQuiescenceWaits(sessionId: string): boolean {
+    if (this.statusOf(sessionId) !== "idle") return false;
+    return this.quiescence.end(sessionId);
+  }
+
+  /** Whether the entry's Session owes no background report right now (see isQuiescent). */
+  private quiescentNow(entry: RuntimeEntry): boolean {
+    return !(entry.session.hasOutstandingBackgroundWork?.() ?? false);
+  }
+
+  /**
+   * After a background change, on a later microtask (the change has finished by then; see
+   * QuiescenceWatchers): an idle entry whose quiescence moved since its last idle `task_state`
+   * publishes a fresh one, so a watcher waiting on `quiescent: true` hears the last owed
+   * report settle without a Task of its own (stopped, or never reporting).
+   */
+  private recheckQuiescence(sessionId: string): void {
+    queueMicrotask(() => {
+      const entry = this.entries.get(sessionId);
+      if (!entry || entry.status !== "idle") return;
+      const now = this.quiescentNow(entry);
+      if (this.idleQuiescent.get(entry) === now) return;
+      this.publishState(entry, "idle", now);
+    });
   }
 
   /** Steering messages queued but not yet delivered to the model (display mirror; see RuntimeEntry.pendingSteering). */
@@ -1184,15 +1253,24 @@ export class SessionManager {
    */
   private registerNoticeListener(sessionId: string, session: RuntimeSession): void {
     session.setSubagentResolver?.((address) => this.resolveSubagent(sessionId, address));
-    session.onBackgroundNotice?.(
-      () => void this.state.current?.startBackgroundNoticeTask(sessionId),
-    );
+    session.onBackgroundNotice?.(() => {
+      this.quiescence.ping(sessionId);
+      void this.state.current?.startBackgroundNoticeTask(sessionId);
+    });
     session.onBackgroundMessage?.((msg) => this.forwardBackgroundMessage(sessionId, msg));
     session.onSubagentState?.(() => {
       const entry = this.entries.get(sessionId);
-      if (entry) this.publishState(entry, entry.status);
+      // A child round settling signals its state before its report is queued, in the same
+      // synchronous step: the idle state republished here keeps the quiescence it last
+      // carried, and the re-read waits for the step to finish.
+      if (entry) this.publishState(entry, entry.status, this.idleQuiescent.get(entry) ?? false);
+      this.recheckQuiescence(sessionId);
     });
-    session.onBackgroundState?.(() => this.publishBackgroundTasks(sessionId));
+    session.onBackgroundState?.(() => {
+      this.publishBackgroundTasks(sessionId);
+      this.quiescence.ping(sessionId);
+      this.recheckQuiescence(sessionId);
+    });
     // The entry-lifetime approve doubles as the children's fallback approval sink: a child
     // approval with no window and no background-launch standing sink escalates to the user
     // (SSE approval_request) instead of parking until the model's next poll — the parent
@@ -2349,6 +2427,7 @@ export class SessionManager {
         id: randomUUID(),
         text: recall.text,
         images: recall.images.length,
+        ...(recall.audio?.length ? { audio: recall.audio.length } : {}),
         files: recall.files.length,
       },
       input,
@@ -2667,7 +2746,7 @@ export class SessionManager {
    * their rounds stop at once, or they go on sending requests while it settles. Resolves
    * once the drive and the children's cancellation writes are done.
    */
-  private disposeRemoved(entry: RuntimeEntry): Promise<void> {
+  private disposeRemoved(entry: RuntimeEntry, reason?: unknown): Promise<void> {
     const runtimes = [entry.session, ...(entry.retired?.keys() ?? [])];
     const pending: Promise<void>[] = [];
     for (const runtime of runtimes) {
@@ -2676,7 +2755,9 @@ export class SessionManager {
         pending.push(cleanup);
         continue;
       }
-      pending.push(...this.endRuntime(runtime, runtime === entry.session ? entry.running : null));
+      pending.push(
+        ...this.endRuntime(runtime, runtime === entry.session ? entry.running : null, reason),
+      );
     }
     return Promise.allSettled(pending).then((results) => {
       for (const [childSessionId, state] of [...this.hostedChildren]) {
@@ -2698,10 +2779,14 @@ export class SessionManager {
    * server processes, the sandbox helper, background processes) is disposed once `drive`, an
    * in-flight run of it, settles. Returns the pending work, one Promise per step.
    */
-  private endRuntime(runtime: RuntimeSession, drive: Promise<void> | null): Promise<void>[] {
+  private endRuntime(
+    runtime: RuntimeSession,
+    drive: Promise<void> | null,
+    reason?: unknown,
+  ): Promise<void>[] {
     const pending: Promise<void>[] = [];
     if (runtime.disposeSubagents) {
-      pending.push(runtime.disposeSubagents());
+      pending.push(runtime.disposeSubagents(reason));
     } else {
       for (const child of runtime.listBackgroundSubagents?.() ?? []) {
         runtime.abortBackgroundSubagentRun?.(child.sessionId);
@@ -2840,14 +2925,18 @@ export class SessionManager {
     const pending = this.releasedFor(() => true);
     for (const entry of this.entries.values()) {
       entry.approvals.denyAll();
-      entry.abort?.abort();
+      // Every run stopped here stops for the shutdown, and its Trace says so
+      // (`server_shutdown`). The children go first: a foreground child's call would
+      // otherwise end it as the parent's abort lands, before the shutdown reason reaches it.
+      const reason = serverShutdownAbortReason();
       // Suspend means the environment too: dispose kills the Session's remaining
       // background processes (a dev server the conversation started, etc.). Without
       // this, a hot swap orphans them — the OS process keeps running while the next
       // App's freshly resumed Session starts with an empty process list, so the stop
       // control has gone blind. Sequenced after the in-flight drive settles, the same
       // ordering disposeRemoved uses.
-      pending.push(this.disposeRemoved(entry));
+      pending.push(this.disposeRemoved(entry, reason));
+      entry.abort?.abort(reason);
     }
     this.entries.clear();
     if (pending.length === 0) return;
@@ -3079,6 +3168,15 @@ export class SessionManager {
     // A switch first loads the Session the ordinary way; only a Session the ordinary load
     // refuses is loaded for the switch alone, and stays stranded on its model until it moves.
     const switchTo = loadOpts?.switchTo;
+    // A Task a process exit left open in this Session's Trace, or in a child's, is closed before
+    // the runtime resumes on it: the Trace then says the Task ended, so its running state, its
+    // transcript and a recovered report all read it as interrupted (TraceService
+    // .sealInterruptedTasks). Best-effort: a Trace that cannot be written still loads.
+    await this.deps.traces?.sealInterruptedTasks?.(row).catch((err: unknown) => {
+      this.log(
+        `[session] open Tasks of ${row.sessionId} not closed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
     let session: RuntimeSession;
     let refusal: HttpError | undefined;
     try {
@@ -3162,7 +3260,59 @@ export class SessionManager {
     this.entries.set(currentId, entry);
     this.registerNoticeListener(currentId, session);
     if (discardedBackgroundTasks !== undefined) this.publishBackgroundTasks(currentId);
+    await this.recoverSubagentReports(entry, {
+      projectId: row.projectId,
+      agentId: row.agentId,
+      sessionId: currentId,
+      createdAt: current.createdAt,
+    });
     return entry;
+  }
+
+  /**
+   * Recovers the completion reports a freshly loaded runtime's background subagents owed it.
+   * A report lives in runtime memory until it is delivered (and so written to the Trace): a
+   * restart, or a runtime replaced while its queue was not yet drained, loses it, and the
+   * parent would wait forever for a child that is no longer running. The parent's Trace says
+   * which children it still believes running (TraceService.unsettledSubagents); the ones not
+   * running anywhere in this process report how their last round ended by their own Traces,
+   * through the ordinary notice queue. Delivery writes the notice, so a later load finds
+   * nothing owed; a restart before delivery recomputes the same reports.
+   */
+  private async recoverSubagentReports(
+    entry: RuntimeEntry,
+    parent: { projectId: string; agentId: string; sessionId: string; createdAt: string },
+  ): Promise<void> {
+    if (!entry.session.recoverBackgroundNotices || !this.deps.traces?.unsettledSubagents) return;
+    let unsettled: Awaited<ReturnType<Traces["unsettledSubagents"]>>;
+    try {
+      unsettled = await this.deps.traces.unsettledSubagents(parent);
+    } catch (err) {
+      this.log(
+        `[background] subagent reports of ${parent.sessionId} not recovered: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return;
+    }
+    if (unsettled.length === 0) return;
+    // A child some runtime of this entry still holds — running, or settled with its report
+    // still queued there — reports the ordinary way; so does one running in its own entry.
+    const live = new Set(this.subagentsOf(entry.sessionId).map((child) => child.sessionId));
+    for (const old of entry.retired?.keys() ?? []) {
+      for (const child of old.listBackgroundSubagents?.() ?? []) live.add(child.sessionId);
+    }
+    const events = unsettled
+      .filter(
+        (child) => !live.has(child.sessionId) && this.entryStatusOf(child.sessionId) === "idle",
+      )
+      .map((child) => ({
+        kind: "subagent" as const,
+        id: child.handle,
+        label: child.prompt,
+        status: child.status,
+        detail: child.detail,
+        output: child.lastText,
+      }));
+    entry.session.recoverBackgroundNotices(events);
   }
 
   /**
@@ -3579,16 +3729,23 @@ export class SessionManager {
     }
   }
 
-  private publishState(entry: RuntimeEntry, state: SessionStatus): void {
+  private publishState(entry: RuntimeEntry, state: SessionStatus, quiescentAs?: boolean): void {
     // Every state flip also reports the queued follow-up count, the undelivered steering
     // mirror, and the live subagent children, so subscribers can render all three hints
-    // without a dedicated event type.
+    // without a dedicated event type. An idle flip also says whether the Session is
+    // quiescent; `quiescentAs` stands in for the live read where it would see a change
+    // half done (see the onSubagentState subscription).
     const subagents = this.subagentsOf(entry.sessionId);
     const meta = entry.session.metaMessage;
+    const quiescent = state === "idle" ? (quiescentAs ?? this.quiescentNow(entry)) : undefined;
+    if (quiescent === undefined) this.idleQuiescent.delete(entry);
+    else this.idleQuiescent.set(entry, quiescent);
+    this.quiescence.ping(entry.sessionId);
     this.publishEvent(entry, {
       type: "task_state",
       ...(meta && isSessionMeta(meta) ? { contextWindow: meta.payload.model_context_window } : {}),
       state,
+      ...(quiescent !== undefined ? { quiescent } : {}),
       queued: entry.followUps.length,
       ...(entry.pendingSteering.length > 0
         ? { pendingSteering: entry.pendingSteering.map((p) => p.info) }
@@ -3893,6 +4050,15 @@ export class SessionManager {
 export abstract class Sessions {
   // —— Query surface (used by Session listing / Agent active-count / SSE subscription replay) ——
   abstract statusOf(sessionId: string): SessionStatus;
+  /** Idle with no background results still owed: when a caller that takes a single final answer has it (05 「一次性调用方等到静默」). */
+  abstract isQuiescent(sessionId: string): boolean;
+  /** Pings `listener` after every change that can move `isQuiescent`, and tells it when its wait is ended; returns the unsubscribe. */
+  abstract watchQuiescence(
+    sessionId: string,
+    listener: (event: QuiescenceEvent) => void,
+  ): () => void;
+  /** Ends the waits of the one-shot callers watching an idle Session (an abort while a run waits for owed reports). */
+  abstract endQuiescenceWaits(sessionId: string): boolean;
   abstract pendingApprovalCount(sessionId: string): number;
   abstract pendingApprovals(sessionId: string): PendingApproval[];
   /** Number of queued follow-up tasks (`queueIfBusy`) awaiting auto-start. */
@@ -4598,6 +4764,7 @@ export class SessionsModule {
     const modelScopeAuth = this.modelScopeAuth;
 
     const assembly: AgentAssembly = {
+      supportsChatAudio,
       // ModelScope's group key is an access token the bridge refreshes, so each request reads
       // it fresh. A model with a key of its own keeps that key (undefined = the credential
       // the client was built with stands); the rest use the group key, refreshed first, and a

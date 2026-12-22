@@ -4,8 +4,8 @@
  * - The routes: only the owner starts, polls and redeems; the key lands once, as the group's key
  *   every model of the group uses, and the Project's open Session channels hear
  *   credentials_updated; a rejected code reaches the dialog through the poll and touches no
- *   model; a malformed link answers a page. TokenDance's first key offers its DeepSeek V4.1
- *   Flash as the default (connect-default-offer.test.ts has the rule) on every done answer of
+ *   model; a malformed link answers a page. TokenDance's first key offers its DeepSeek Flash
+ *   Latest as the default (connect-default-offer.test.ts has the rule) on every done answer of
  *   the poll, like the redeemed code's, and leaves the default as it was. Disconnect (clearing the group key) is all it
  *   takes to undo it: no state of the flow outlives it, and models with their own key keep it.
  * - The redirect receiver answers without a session: the flow id buys a deposit and nothing
@@ -47,11 +47,11 @@ const TOKENDANCE = providerInfo("tokendance")!;
  */
 const TOKENDANCE_MODELS = presetModelEntries().filter((m) => m.provider === "tokendance").length;
 
-/** A new Project's default model, which TokenDance's first key leaves in place. */
+/** The owner's chosen default model, which TokenDance's first key leaves in place. */
 const DEEPSEEK_FLASH = { provider: "deepseek", modelId: "deepseek-flash" };
 /** What TokenDance's first key offers a new Project. */
 const DEFAULT_OFFER = {
-  model: { provider: "tokendance", modelId: "deepseek-v4.1-flash" },
+  model: { provider: "tokendance", modelId: "deepseek-flash-latest" },
   current: DEEPSEEK_FLASH,
 };
 
