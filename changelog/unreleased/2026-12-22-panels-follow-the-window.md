@@ -6,7 +6,7 @@
 
 [中文版](2026-12-22-panels-follow-the-window.zh.md)
 
-With the right panel open, making the window narrower or wider moved the conversation back and forth, and its text wrapped to and fro with it. The panel now follows the window's edge in the same frame.
+With the right panel open, making the window narrower or wider moved the conversation back and forth, and its text wrapped to and fro with it. The panel now follows the window's edge in the same frame, and so does the bottom panel when the window changes its height.
 
 ## Details
 
