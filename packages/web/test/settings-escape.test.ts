@@ -5,13 +5,14 @@
  *
  * - It leaves Settings from wherever the focus is: nothing focused, a category, a switch, a
  *   select's closed trigger, an empty text field.
- * - Text in a field keeps the key: the search field clears first and leaves on the next press; a
- *   setting's field with a value stays as it is.
+ * - Text in a field keeps the key once: the search field clears first; a setting's field stays as
+ *   it is and gives up the focus. The next press leaves.
+ * - It leaves as well where a link put the focus: on a card's button, or in its filled field.
  * - An open list or menu takes the key and closes; the next press leaves.
  * - A key press an input method is composing with, and one something on the page answered, stay.
  */
 import { act, createElement as h } from "react";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { RouterProvider, createMemoryRouter, type DataRouter } from "react-router";
 import {
   DropdownMenu,
@@ -23,18 +24,14 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  SidebarProvider,
 } from "@prismshadow/penguin-kit";
-import { SettingsRoutePage } from "@prismshadow/penguin-library-setting/web/settings-route";
-import { SettingsRuntime } from "@prismshadow/penguin-library-setting/web/settings-runtime";
 import { SettingsSidebarColumn } from "@prismshadow/penguin-library-setting/web/settings-sidebar";
 import { kitLayerOpen } from "../src/lib/kit-layers";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { AuthProvider } from "../src/state/auth";
-import { LocaleProvider } from "../src/state/locale";
 import { adminSettingsServer } from "./helpers/admin-settings";
 import { field, mount, run, settle, type, unmountAll, waitFor } from "./helpers/dom";
+import { settingsTree, stubMatchMedia } from "./helpers/settings-tree";
 
 let router: DataRouter;
 
@@ -65,22 +62,7 @@ function Extras() {
 
 async function open(path: string) {
   adminSettingsServer();
-  const page = h(
-    LocaleProvider,
-    null,
-    h(
-      AuthProvider,
-      null,
-      h(
-        SidebarProvider,
-        null,
-        h(SettingsRuntime),
-        h(SettingsSidebarColumn, {}),
-        h(SettingsRoutePage),
-        h(Extras),
-      ),
-    ),
-  );
+  const page = settingsTree(h(SettingsSidebarColumn, {}), h(Extras));
   router = createMemoryRouter([{ path: "*", element: page }], { initialEntries: ["/chat/abc"] });
   await mount(h(RouterProvider, { router }));
   await settle();
@@ -105,7 +87,12 @@ async function escape(init: KeyboardEventInit = {}): Promise<void> {
 describe("Escape in Settings", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
-  afterEach(unmountAll);
+  beforeEach(stubMatchMedia);
+  afterEach(async () => {
+    await unmountAll();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
 
   it("leaves with nothing focused", async () => {
     await open("/settings/users");
@@ -155,16 +142,37 @@ describe("Escape in Settings", () => {
     expect(here()).toBe("/chat/abc");
   });
 
-  it("stays while a setting's field holds text, and leaves once it is empty", async () => {
+  it("leaves a setting's filled field first, its text kept, and Settings on the next press", async () => {
     await open("/settings/network");
     await waitFor(() => document.querySelector("input:enabled") !== null);
     const proxy = () => field(en.settings.proxyAddress);
     await waitFor(() => proxy().value !== "");
+    const text = proxy().value;
     await focus(proxy());
     await escape();
     expect(here()).toBe("/settings/network");
-    await type(proxy(), "");
+    expect(proxy().value).toBe(text);
+    expect(document.activeElement).toBe(document.body);
     await escape();
+    expect(here()).toBe("/chat/abc");
+  });
+
+  it("leaves from a setting's empty field", async () => {
+    await open("/settings/network");
+    await waitFor(() => field(en.settings.proxyAddress).value !== "");
+    await focus(field(en.settings.proxyAddress));
+    await type(field(en.settings.proxyAddress), "");
+    await escape();
+    expect(here()).toBe("/chat/abc");
+  });
+
+  it.each([
+    ["a card's button", "/settings/account#password", "button", 1],
+    ["a card's filled field", "/settings/network#upload-max", "input", 2],
+  ])("leaves after a link that focused %s", async (_, link, tag, presses) => {
+    await open(link);
+    await waitFor(() => document.activeElement?.matches(tag) === true);
+    for (let i = 0; i < presses; i++) await escape();
     expect(here()).toBe("/chat/abc");
   });
 

@@ -2,6 +2,8 @@
  * Escape leaves Settings for the address it was opened from (settings-route.tsx), from wherever
  * the focus is on the page or in its sidebar. Only three things keep the key: an open popup or
  * layer (a dialog, a list, a menu), a text field with text in it, and an input method composing.
+ * The field keeps it once: it gives up the focus, its text as it was, so the next press leaves. A
+ * link to a setting puts the focus in a filled field by itself, and Escape is never dead there.
  *
  * What is open is read as the key goes down, in the window's capture phase: a list or a menu
  * closes on the same press, and by the time the press comes back up nothing would be open. The
@@ -29,7 +31,7 @@ const NOT_TEXT = new Set([
   "submit",
 ]);
 
-/** Whether the press is in a text field that holds text, which Escape must not leave behind. */
+/** Whether the press is in a text field that holds text, which it must not leave Settings from. */
 function inFilledField(target: EventTarget | null): boolean {
   if (target instanceof HTMLTextAreaElement) return target.value !== "";
   if (target instanceof HTMLInputElement) return !NOT_TEXT.has(target.type) && target.value !== "";
@@ -46,14 +48,17 @@ export function useEscapeLeaves(): void {
   latest.current = leave;
   useEffect(() => {
     let held = false;
+    let filled = false;
     const down = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      held = event.isComposing || hasEscLayers() || kitLayerOpen() || inFilledField(event.target);
+      held = event.isComposing || hasEscLayers() || kitLayerOpen();
+      filled = inFilledField(event.target);
     };
     const answer = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || held || event.defaultPrevented) return;
       event.preventDefault();
-      latest.current();
+      if (filled) (event.target as HTMLElement).blur();
+      else latest.current();
     };
     const root = document.documentElement;
     window.addEventListener("keydown", down, true);
