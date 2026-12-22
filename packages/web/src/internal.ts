@@ -285,6 +285,7 @@ export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
 export * from "./lib/page-slot";
+export { onceLeft } from "./lib/swap-fade";
 export * from "./lib/page-workspace-context";
 export * from "./lib/page-reload";
 export {

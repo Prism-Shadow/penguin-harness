@@ -128,8 +128,10 @@ it("hands the keyboard on to the page when it goes", async () => {
 it("is there for the page's layout until it has closed", async () => {
   let close!: () => void;
   const finished = new Promise<void>((resolve) => (close = resolve));
-  // jsdom has no animations: this one runs until the test lets it end.
+  // jsdom has no animations: this one runs until the test lets it end. Nor has it media queries:
+  // motion is not reduced here.
   Element.prototype.animate = () => ({ finished, cancel: () => {} }) as unknown as Animation;
+  window.matchMedia = () => ({ matches: false }) as MediaQueryList;
   const style = document.documentElement.style;
   for (const spring of ["effects-fast", "spatial-fast"])
     style.setProperty(`--duration-spring-${spring}`, "100ms");
@@ -144,6 +146,7 @@ it("is there for the page's layout until it has closed", async () => {
     expect(page.text()).toBe("");
   } finally {
     Reflect.deleteProperty(Element.prototype, "animate");
+    Reflect.deleteProperty(window, "matchMedia");
     style.removeProperty("--duration-spring-effects-fast");
     style.removeProperty("--duration-spring-spatial-fast");
   }

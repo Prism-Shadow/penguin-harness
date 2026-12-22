@@ -173,6 +173,8 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
   // transcript stays where it is, read-only, and the input box carries the machine's state.
   const offline = offlineHistory && (selected || routeSessionPending) ? offlineHistory : null;
   const liveReady = !stream.loading && !stream.error && filesSettled;
+  // The input box does not wait for the messages: what it shows is known before they are read.
+  const composerStands = !stream.error || offline !== null;
   const copy = offline !== null ? offlineItems(offline) : null;
   // While the live read cannot show (held for the machine, reading again now that it is back,
   // given up), the copy stands in — in the same stream, so the reader stays where they were.
@@ -272,8 +274,6 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           onRetryNow={stream.retryNow}
                         />
                       ) : null}
-                      {/* A resumed pane reopens its stream. Keep the composer mounted while
-                          history loads so its unsent text, files and selection survive. */}
                       <Activity mode={liveReady || showCopy ? "visible" : "hidden"}>
                         {/* The empty state shares the same structure as the message stream (message
                            area + bottom input area). The first message leaves the composer in place. */}
@@ -330,9 +330,10 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           />
                         </Arrival>
                       </Activity>
-                      {/* Its own Activity: the input box stands while the machine is out of
-                          reach, its cover saying where things stand, over the copy or a note. */}
-                      <Activity mode={liveReady || offline !== null ? "visible" : "hidden"}>
+                      {/* Its own Activity: the input box stands while the messages load, and while the
+                          machine is out of reach, its cover saying where things stand, over the
+                          copy or a note. */}
+                      <Activity mode={composerStands ? "visible" : "hidden"}>
                         {/* The page's foot, the home's too (ComposerFooter): the goal bar,
                             notices and composer on the transcript's centred column. */}
                         <Arrival className="shrink-0">

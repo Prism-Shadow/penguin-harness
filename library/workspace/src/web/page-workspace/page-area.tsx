@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Outlet, useLocation, type Location } from "react-router";
 import {
   ErrorBoundary,
   RescuePanel,
   S,
   PageSlot,
+  onceLeft,
+  slotDomId,
   pageSessionId,
   useRunningAppRecords,
   usePageReloads,
@@ -18,7 +20,9 @@ import {
 import { ScopedChat } from "./scoped-chat";
 import { useAppDockDrop } from "./app-dock-drop";
 import { WorkbenchDirectory } from "./workbench-directory";
-import { fadeIn, leaveInPlace, reducedMotion, timing, usePresence, useSwapFade } from "../motion";
+import { timing, usePresence } from "../motion";
+import { HOLDING } from "./composer-hold";
+import { pageOnScreen, usePageSwitch } from "./page-switch";
 import { MAX_MOUNTED_SESSIONS, selectMountedPages, staysOpen } from "./session-mount-cap";
 
 /** A hidden page keeps its own history entry. DraftView uses that entry's key to
@@ -122,35 +126,12 @@ export function PageArea({
     return () => window.removeEventListener("blur", onBlur);
   }, []);
   const here = location.pathname + location.search + location.hash;
-  // A page that is not a workspace page renders through the Outlet: a change of route fades the
-  // new page in on its box (DESIGN.md §Motion, ML5), unless a view transition is already playing.
-  const routeBox = useRef<HTMLDivElement>(null);
-  const routeBoxRef = useCallback((el: HTMLDivElement | null) => {
-    routeBox.current = el;
-    if (el === null) return;
-    return () => {
-      routeBox.current = null;
-      leaveInPlace(el);
-    };
-  }, []);
-  useSwapFade(routeBox, current ? null : location.pathname);
-  // Between a workspace page and an Outlet route: the leaving PageSlot fades out via SLOT_FADE
-  // while the arriving route box fades in via fadeIn, producing a cross-fade matching
-  // startViewTransition without fading the shared <main> container (which would hide the leaving
-  // slot at opacity 0).
   const mainRef = useRef<HTMLElement>(null);
-  const routeShown = useRef(current === null);
-  useLayoutEffect(() => {
-    const route = current === null;
-    if (route === routeShown.current) return;
-    routeShown.current = route;
-    // Towards a workspace page the route's page fades out where it stood (the route box's ref
-    // cleanup) while the slot fades itself in: a cross-fade.
-    if (!route) return;
-    const el = routeBox.current;
-    if (el === null) return;
-    fadeIn(el);
-  }, [current]);
+  usePageSwitch(
+    mainRef,
+    workspace.exitFullScreen ? current : pageOnScreen(layout, current),
+    location.pathname,
+  );
   // The full-page exit fades in with the full page and out when it ends; it keeps its last way
   // out while it leaves.
   const ballBox = useRef<HTMLDivElement>(null);
@@ -163,8 +144,9 @@ export function PageArea({
       page.kind !== "window" ||
       (current?.id === page.id && !apps.some((app) => "app:" + app.key === page.id)),
   );
-  // Retain outgoing sessions only until each slot's SLOT_FADE exit transition completes so
-  // even rapid A -> B -> C switches finish fading smoothly while resting heap stays capped at 1.
+  // A conversation left stays mounted while it stands in for one that loads (page-switch.ts), and
+  // until the page arriving is settled, so that unmounting its transcript does not land in that
+  // page's frames; at rest only MAX_MOUNTED_SESSIONS are kept.
   const activeSessionId =
     current?.kind === "session"
       ? current.id
@@ -197,36 +179,18 @@ export function PageArea({
         cleanups.delete(id);
       }
     }
-    const dur = Number(timing(reducedMotion() ? "effects-fast" : "effects-default").duration) || 0;
+    const wait = Number(timing("effects-default").duration) || 0;
     for (const id of lingeringSessionIds) {
       if (id === activeSessionId || cleanups.has(id)) continue;
-      const clear = () => {
-        const stop = cleanups.get(id);
-        if (stop) {
+      const stop = onceLeft(
+        () => document.getElementById(slotDomId(id)),
+        wait,
+        () => {
           cleanups.delete(id);
-          stop();
-        }
-        setLingeringSessionIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur));
-      };
-      const slot = mainRef.current?.querySelector<HTMLElement>(
-        `[data-workspace-page="${CSS.escape(id)}"]`,
+          setLingeringSessionIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur));
+        },
       );
-      if (!slot || typeof CSSTransition !== "function" || dur <= 0) {
-        const timer = window.setTimeout(clear, 0);
-        cleanups.set(id, () => window.clearTimeout(timer));
-        continue;
-      }
-      const onDone = (event: TransitionEvent) => {
-        if (event.target === slot && event.propertyName === "opacity") clear();
-      };
-      slot.addEventListener("transitionend", onDone);
-      slot.addEventListener("transitioncancel", onDone);
-      const fallback = window.setTimeout(clear, dur + 80);
-      cleanups.set(id, () => {
-        slot.removeEventListener("transitionend", onDone);
-        slot.removeEventListener("transitioncancel", onDone);
-        window.clearTimeout(fallback);
-      });
+      cleanups.set(id, stop);
     }
   }, [lingeringSessionIds, activeSessionId]);
   useEffect(
@@ -251,15 +215,10 @@ export function PageArea({
       tabIndex={-1}
       data-page-viewport
       {...appDrop.events}
-      className={`relative min-h-0 min-w-0 flex-1 overflow-hidden outline-none ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
+      className={`relative isolate min-h-0 min-w-0 flex-1 overflow-hidden outline-none ${HOLDING} ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
     >
       {!current && (
-        <div
-          key={`${mended}:${location.pathname}`}
-          ref={routeBoxRef}
-          data-page-route=""
-          className="h-full"
-        >
+        <div key={`${mended}:${location.pathname}`} data-page-route="" className="relative h-full">
           <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
             <Outlet />
           </ErrorBoundary>

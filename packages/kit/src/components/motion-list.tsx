@@ -76,19 +76,15 @@ const TransitionsContext = React.createContext<ListTransitions | null>(null)
  * few pixels off settles in the token's time instead of a flicker, and a far move does not drag
  * on. A leaving row fades on effects.fast's curve but is removed only once its neighbours have
  * closed the gap (spatial.default), so no collapse around it is cut short. Under
- * `prefers-reduced-motion` nothing travels: the rows close up at once and enter and leave on an
- * effects.fast fade.
+ * `prefers-reduced-motion` a row enters, leaves and gives up its place at once: a fade would leave
+ * it drawn over the row that has already taken its place.
  */
 function useListTransitions(animate: boolean): ListTransitions {
   const reduce = useReducedMotion()
   return React.useMemo(() => {
-    if (!animate) return still
+    if (!animate || reduce) return still
     const root = typeof document === "undefined" ? undefined : document.documentElement
     const tween = (name: string, hold?: string) => (root ? tweenOf(root, name, hold) : undefined)
-    if (reduce) {
-      const fade = tween("effects-fast") ?? spring.effects.fast
-      return { layout: none, enter: fade, exit: fade }
-    }
     return {
       layout: tween("spatial-default") ?? spring.spatial.default,
       enter: spring.effects.default satisfies Transition,

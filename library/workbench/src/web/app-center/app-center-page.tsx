@@ -187,6 +187,7 @@ import { HiddenWorkbenchesDialog } from "./hidden-workbenches-dialog";
 import { LegacyBenchmarkOffer } from "./legacy-benchmark-redirect";
 import { AppMenu, FolderMenu, GridMenu, type GridActions } from "./tile-menus";
 import { DROP_AREA, useTileDrag, type Drop, type Dragged } from "./tile-drag";
+import { useGridGlide } from "./grid-glide";
 import { useArriving } from "./use-arriving";
 import { searchApps } from "./app-search";
 import { useRecentApps } from "./recent-apps";
@@ -415,6 +416,15 @@ export function AppCenterPage() {
    * wait; only a plugin's or a third party's picture can.
    */
   const iconsSettled = useImagesSettled(gridRoot, grid !== null, 300);
+  // The tiles glide to their new cells when the order changes (grid-glide.ts).
+  useGridGlide(
+    gridRoot,
+    (grid ?? [])
+      .map((item) =>
+        item.type === "app" ? item.id : `${item.id}[${item.apps.map((app) => app.id).join()}]`,
+      )
+      .join(),
+  );
   const lastPrune = useRef<{ attempt: string; removed: string[] } | null>(null);
   useEffect(() => {
     if (!layout || !shortcuts || error || !projectId) return;

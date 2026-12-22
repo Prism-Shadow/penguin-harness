@@ -113,6 +113,7 @@ export function createMainChatView(
       known: lastUsage.get(user?.userId, selected?.sessionId ?? null),
       currency,
     }),
+    { counting: !stream.loading, scope: selected?.sessionId ?? null },
   );
   // Read once it stays read: history read again mid-run keeps the header's figures on screen.
   if (selected && (!stream.loading || stream.error || offlineHistory)) {

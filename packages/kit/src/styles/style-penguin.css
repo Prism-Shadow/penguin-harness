@@ -7032,6 +7032,12 @@
     }
   }
 
+  /* A row of the sidebar opens a page, and its press is the first answer: there in the next frame,
+     not faded in. Only its end fades. */
+  :is(.pk-sidebar-menu-button, .pk-sidebar-menu-sub-button):active {
+    transition-property: none;
+  }
+
   /* The labels over a sliding indicator (a segmented option, a tab, a dock tab) change ink on the
      indicator's own spring, so a label is fully dark as the chip arrives under it, not before. */
   :is(.pk-segmented-item, .pk-tabs-trigger, .pk-dock-tab) {

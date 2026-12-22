@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createElement as h } from "react";
+import { createElement as h, useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { assistantText, userText } from "@prismshadow/amsp";
 import type {
@@ -372,6 +372,27 @@ describe("useSessionStream parked controller lifecycle", () => {
           item.kind === "assistant_text" && item.text.includes("Final completion while away"),
       ),
     ).toBe(true);
+  });
+
+  it("is whole in every render of a return, also in one its page makes as it mounts", async () => {
+    let loadingRenders = 0;
+    function Probe({ sessionId }: { sessionId: string }) {
+      const [, render] = useState(0);
+      const state = useSessionStream(sessionId, "idle", () => {}, "src-park-frames", false, 1000);
+      if (state.loading) loadingRenders += 1;
+      useEffect(() => render(1), []);
+      return null;
+    }
+    const sid = "sess-park-frames";
+    await mount(h(Probe, { sessionId: sid }));
+    expect(loadingRenders).toBeGreaterThan(1);
+    await run(() => finishHistory(0));
+    await unmountAll();
+
+    loadingRenders = 0;
+    await mount(h(Probe, { sessionId: sid }));
+    expect(mocks.historyCalls).toHaveLength(1);
+    expect(loadingRenders).toBe(0);
   });
 
   it("S1: never drops a session with older pages loaded even after visiting more than 8 idle sessions", async () => {
