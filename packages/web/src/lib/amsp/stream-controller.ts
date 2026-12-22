@@ -866,7 +866,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
    * the Trace ahead of it, one the disk had refused and had no room to keep the place of.
    */
   const sameRecord = (a: AmspRecord | undefined, b: AmspRecord | undefined): boolean =>
-    a?.timestamp === b?.timestamp && a?.payload.type === b?.payload.type;
+    a?.timestamp === b?.timestamp && a?.type === b?.type;
 
   /** Cursors (`<shard>:<ordinal>`) in Trace order. */
   const compareCursor = (a: string, b: string): number => {
