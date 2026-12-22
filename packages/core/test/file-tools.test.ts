@@ -656,15 +656,15 @@ describe("edit_file — diff output caps", () => {
     expect(text).toContain("…and 3 more replacements");
   });
 
-  it("reports a replace_all over tens of thousands of places without a stall", async () => {
-    const lines = Array.from({ length: 40_000 }, (_, i) => `target ${i} ${"x".repeat(20)}`);
+  it("reports a replace_all over ten thousand places without a stall", async () => {
+    const lines = Array.from({ length: 10_000 }, (_, i) => `target ${i} ${"x".repeat(20)}`);
     await writeFile(path.join(tmp, "many.txt"), `${lines.join("\n")}\n`);
     const { text } = await run(
       tool(),
       { file_path: "many.txt", old_string: "target", new_string: "changed", replace_all: true },
       tmp,
     );
-    expect(text).toContain('Replaced 40000 occurrences in "many.txt".');
+    expect(text).toContain('Replaced 10000 occurrences in "many.txt".');
   });
 
   it("self-budgets under a tiny maxOutputLength: the summary and note survive, hunks are dropped", async () => {

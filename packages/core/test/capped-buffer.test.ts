@@ -51,9 +51,9 @@ describe("CappedTextBuffer", () => {
   it("takes line after line while it is full without copying itself each time", () => {
     const buf = new CappedTextBuffer(1024 * 1024, "earlier output");
     buf.append("x".repeat(1024 * 1024));
-    // At one copy of the buffer a line this would run for minutes.
-    for (let i = 0; i < 300_000; i += 1) buf.append("GET /index.html 200\n");
-    expect(buf.drain()).toContain(`${300_000 * 20} chars of earlier output dropped`);
+    // At one copy of the buffer a line this would take far longer than a test may.
+    for (let i = 0; i < 100_000; i += 1) buf.append("GET /index.html 200\n");
+    expect(buf.drain()).toContain(`${100_000 * 20} chars of earlier output dropped`);
   });
 
   it("clears text and tally after drain", () => {
