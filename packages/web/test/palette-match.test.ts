@@ -9,7 +9,7 @@
  *   a registered source is listed until it is taken out;
  * - recent searches: newest first, once each, at most five, and a blank query is not kept.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clipToMatch,
   litParts,
@@ -21,6 +21,7 @@ import {
 import {
   addedPaletteSources,
   closePalette,
+  hostPaletteField,
   openPalette,
   paletteState,
   registerPaletteSource,
@@ -167,7 +168,11 @@ describe("the palette store", () => {
   afterEach(() => closePalette());
 
   it("opens on the asked tab and text, focuses on a bare second opening, and toggles closed", () => {
+    const takeCaret = vi.fn();
+    const withdraw = hostPaletteField(takeCaret);
     openPalette({ scope: "agents", query: "code" });
+    // The field has the caret before the press that opens the panel is over.
+    expect(takeCaret).toHaveBeenCalledTimes(1);
     const first = paletteState();
     expect(first).toMatchObject({ open: true, tab: "agents", query: "code" });
     // Asked again with nothing named (the sidebar's Search row): it stays as it is and the field
@@ -175,7 +180,7 @@ describe("the palette store", () => {
     openPalette();
     expect(paletteState()).toMatchObject({ open: true, tab: "agents", query: "code" });
     expect(paletteState().opening).toBe(first.opening);
-    expect(paletteState().focus).toBe(first.focus + 1);
+    expect(takeCaret).toHaveBeenCalledTimes(2);
     openPalette({ scope: "all" });
     expect(paletteState()).toMatchObject({ open: true, tab: "all", query: "" });
     expect(paletteState().opening).toBe(first.opening + 1);
@@ -183,6 +188,11 @@ describe("the palette store", () => {
     expect(paletteState().open).toBe(false);
     togglePalette({ scope: "commands" });
     expect(paletteState()).toMatchObject({ open: true, tab: "commands" });
+    // A panel that is gone is asked no more.
+    withdraw();
+    takeCaret.mockClear();
+    openPalette();
+    expect(takeCaret).not.toHaveBeenCalled();
   });
 
   it("lists a registered source until it is taken out, one per id", () => {
