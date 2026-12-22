@@ -89,10 +89,14 @@ const trialFormat = `\`\`\`json
 \`\`\`
 - \`command\` is run by a shell in a fresh folder that holds the result's files and nothing else, without a network. Everything in it (file, function, arguments) must be fixed by the task, so that it works on ANY correct result. For a function: a one-line program that calls it and prints what comes back, or the name of the error it raises.
 - \`stdin\`: the lines typed in, if the result reads any. Where the result answers line by line and the trial is about its answer to the LAST line, add \`"last_line_only": true\`.
-- \`expect\`: the values every correct result must print, whatever else it says: a number as a plain number, a text only where the task fixes its spelling. Leave out a value that a correct result could also put into words, such as zero. At least one of the values must not already stand in the input.
-- \`statement\`, in place of \`expect\`: one yes/no sentence about what is printed, for behaviour without a fixed value. For at most a third of the trials.
+- \`expect\`: the values every correct result must print to standard output, whatever else it says: a number as a plain number, a text only where the task fixes its spelling. Leave out a value that a correct result could also put into words, such as zero. At least one of the values must not already stand in the input.
+- \`statement\`, in place of \`expect\`: one yes/no sentence about what is printed, on standard error too, or about the exit status, for behaviour without a fixed value. For at most a third of the trials.
 - \`criterion\`: the number of the criterion it belongs to.
 - Work every expected value out with a command, never in your head. Use only input whose correct result follows from the task's words; where they leave two readings, choose other input.`;
+
+/** What makes a set of trials worth running. */
+const AWKWARD = `A set that a quick first attempt passes in full measures nothing, so at least two thirds of the trials are awkward ones. Never unfair ones: whoever reads the task closely can pass them all. No two trials for the same thing.
+No two trials may have the same form of input either, and none the wording or layout in which the task states its rules: whoever does the task has those in front of him and tries them himself. Give the input the way it arrives in practice. Text that people write differs from one to the next: another order, another unit or way to write a number or a date, a side remark, half a sentence. Data has empty, repeated, unsorted and extreme entries.`;
 
 const runnable = (criteria) =>
   criteria
@@ -118,7 +122,7 @@ ${runnable(criteria)}
 
 ## What to write
 ${PER_AUTHOR.asked} trials. ${START[author - 1]}
-Make them hard enough that a careless result fails some, but never unfair: whoever reads the task closely can pass them all. No two trials for the same thing.
+${AWKWARD}
 
 ## How to hand them in
 Write ${dir}/trials.json:
@@ -172,7 +176,7 @@ ${rubricSection(criteria)}
 - Its own scoring standard: 3 to 6 criteria, 100 points in total, each with 1 to 5 yes/no checks that name the expected fact. The first standard is your model for what to score.${
     runs
       ? `
-- Its result can be run like the first one's, and the task text fixes how: file, function, arguments or input. Mark the criteria that running it shows with \`"run": true\` and write ${PER_AUTHOR.asked} \`trials\` for them. Cover every rule and every limit, and rules acting together.`
+- Its result can be run like the first one's, and the task text fixes how: file, function, arguments or input. Mark the criteria that running it shows with \`"run": true\` and write ${PER_AUTHOR.asked} \`trials\` for them. Cover every rule and every limit, and rules acting together. ${AWKWARD}`
       : ""
   }
 - The task text must not hint at the answer, the trap or the scoring.

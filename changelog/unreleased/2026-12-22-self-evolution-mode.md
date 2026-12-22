@@ -15,3 +15,4 @@ Added **Self-Evolution Mode**, a button under the composer's text box. A task se
 - An accepted version keeps its task, standard, check task and report beside its snapshot. A later run that changes the same Skill has to pass that check task again.
 - The built-in plugin `evolve` is installed on every new Agent. An existing Agent installs it from the composer's **+** menu or the plugin library.
 - A plugin card with `composerMode` can set `composerButton` to show its switch as a button under the text box.
+- The focus ring of the controls in the composer's toolbar is no longer cut off.

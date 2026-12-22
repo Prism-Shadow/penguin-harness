@@ -5,6 +5,8 @@ export const MIN_CRITERIA = 3;
 export const MAX_CRITERIA = 6;
 export const MAX_CHECKS = 5;
 export const FULL = 100;
+/** A name is a row of the report's chart, not the rule itself. */
+const LONGEST_NAME = 48;
 
 const isText = (value) => typeof value === "string" && value.trim() !== "";
 
@@ -40,6 +42,10 @@ export function readCriteria(value, given) {
     const at = `criteria[${i}]`;
     const e = entry ?? {};
     if (!isText(e.name)) errors.push(`${at}.name is missing`);
+    else if (e.name.trim().length > LONGEST_NAME)
+      errors.push(
+        `${at}.name is a heading of a few words, ${LONGEST_NAME} characters at most; the details belong in \`checks\``,
+      );
     if (!Number.isInteger(e.points) || e.points <= 0) {
       errors.push(`${at}.points must be a whole number above 0`);
     }

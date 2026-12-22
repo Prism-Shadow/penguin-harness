@@ -64,7 +64,7 @@ const TEXT = {
           : ""
       }.`,
     trials: (r) =>
-      `Trials passed: ${r.trials.map((x) => `${x.name} ${x.passed.map((n) => `${n} of ${x.of}`).join(", then ")}`).join("; ")}. ${r.run_on.kept} trials were written from the task alone, before anybody saw a result, and every version ran the same ones${r.run_on.dropped > 0 ? `; ${r.run_on.dropped} more were dropped, because two people did not arrive at the same expected value or both had written the same one` : ""}.`,
+      `Trials passed: ${r.trials.passed.map((n) => `${n} of ${r.trials.total}`).join(", then ")}. ${r.run_on.kept} trials were written from the task alone, before anybody saw a result, and every version ran the same ones${r.run_on.dropped > 0 ? `; ${r.run_on.dropped} more were dropped, because two people did not arrive at the same expected value or both had written the same one` : ""}.`,
     untried: () =>
       "The result could not be measured by running it: too few trials were agreed on. The reviewers judged it.",
     lessonSkill: (l) => `The lesson is saved as the Skill \`${l.name}\`.`,
@@ -139,7 +139,7 @@ const TEXT = {
           : ""
       }。`,
     trials: (r) =>
-      `试题通过情况：${r.trials.map((x) => `${x.name} ${x.passed.map((n) => `${n}/${x.of}`).join(" → ")}`).join("；")}。${r.run_on.kept} 道试题在看到任何结果之前只根据任务写成，每个版本做的是同一套${r.run_on.dropped > 0 ? `；另有 ${r.run_on.dropped} 道因两人算出的结果不一致或内容重复而未采用` : ""}。`,
+      `通过的试题：${r.trials.passed.map((n) => `${n}/${r.trials.total}`).join(" → ")}。${r.run_on.kept} 道试题在看到任何结果之前只根据任务写成，每个版本做的是同一套${r.run_on.dropped > 0 ? `；另有 ${r.run_on.dropped} 道因两人算出的结果不一致或内容重复而未采用` : ""}。`,
     untried: () => "这项结果没能用实际运行来衡量：两人一致认可的试题太少，改由复核者判断。",
     lessonSkill: (l) => `经验已保存为 Skill \`${l.name}\`。`,
     lessonAgents: () => "经验已保存到 AGENTS.md。",
@@ -235,19 +235,22 @@ const standardOf = (run) => run.standard ?? run.rubric.criteria;
 const pointsOf = (run) =>
   run.status !== "done" ? [] : run.outcome === "kept" ? [run.review.score] : (run.points ?? []);
 
-/** `{ name, passed: [per version], of }` for every measured criterion. */
-const trialRows = (run) =>
-  standardOf(run).flatMap((c, i) =>
-    c.trials
-      ? [
-          {
-            name: c.name,
-            passed: pointsOf(run).map((p) => trialsPassed(c, p.points[i])),
-            of: c.trials.length,
-          },
-        ]
-      : [],
-  );
+/**
+ * How many trials of the set each version passed, or undefined without one. The set belongs to
+ * the whole standard; a criterion's points are the share passed of the trials that belong to it,
+ * so the figures here are the same count, added up.
+ */
+function trialsOf(run) {
+  const measured = standardOf(run).flatMap((c, i) => (c.trials ? [{ c, i }] : []));
+  const points = pointsOf(run);
+  if (measured.length === 0 || points.length === 0) return undefined;
+  return {
+    passed: points.map((p) =>
+      measured.reduce((n, { c, i }) => n + trialsPassed(c, p.points[i]), 0),
+    ),
+    total: measured.reduce((n, { c }) => n + c.trials.length, 0),
+  };
+}
 
 /** What is known of a run as the props of the `<Evolution>` block; what is not known is left out. */
 export function evolutionOf(run) {
@@ -262,7 +265,6 @@ export function evolutionOf(run) {
       ? [{ version: `V${i + 2}`, reason: t.why[a.failed[0] ?? "conflict"](a) }]
       : [],
   );
-  const trials = trialRows(run);
   return {
     phase: run.phase,
     outcome: done ? run.outcome : undefined,
@@ -282,14 +284,7 @@ export function evolutionOf(run) {
             })),
           ]
         : undefined,
-    // One set for the whole standard; every criterion has the trials that belong to it.
-    trials:
-      points.length > 0 && trials.length > 0
-        ? {
-            passed: points.map((_, v) => trials.reduce((n, row) => n + row.passed[v], 0)),
-            total: trials.reduce((n, row) => n + row.of, 0),
-          }
-        : undefined,
+    trials: trialsOf(run),
     rejected: rejected.length > 0 ? rejected : undefined,
     check:
       done && last
@@ -329,7 +324,7 @@ export function reportText(run) {
     untested: run.untested_edits,
     check: last && { ...last.check, kept: Boolean(last.check.kept_from) },
     settled: run.jobs.some((j) => j.step === "settle"),
-    trials: trialRows(run),
+    trials: trialsOf(run),
     run_on: run.trials && {
       kept: run.trials.kept,
       dropped: run.trials.written - run.trials.kept,
@@ -339,7 +334,7 @@ export function reportText(run) {
     ? [t.reason.conflict(facts)]
     : (last?.failed ?? []).map((f) => t.reason[f](facts));
   const lines = [t[run.outcome](facts)];
-  if (facts.trials.length > 0) lines.push(t.trials(facts));
+  if (facts.trials) lines.push(t.trials(facts));
   else if (run.trials) lines.push(t.untried());
   if (last) lines.push(t.tested(facts));
   if (run.outcome === "improved") {

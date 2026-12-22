@@ -376,7 +376,7 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
     expect(report).toContain('trials={{"passed":[14,16],"total":16}}');
     expect(report.match(/"measured":true/g)).toHaveLength(1);
     expect(report).toMatch(/"name":"Amount","values":\[35,40\],"max":40,"measured":true/);
-    expect(report).toContain("Trials passed: Amount 14 of 16, then 16 of 16.");
+    expect(report).toContain("Trials passed: 14 of 16, then 16 of 16.");
     expect(report).toContain("16 trials were written from the task alone");
   });
 
@@ -386,13 +386,13 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
       trials: [wrong, second],
       solve: ([line], proposed) => (proposed ? null : right(Number(line))),
     });
-    expect(report).toContain("Amount 13 of 15, then 15 of 15");
+    expect(report).toContain("13 of 15, then 15 of 15");
     expect(report).toContain("1 more were dropped");
   });
 
   it("counts a disputed trial with the value a third person arrives at", () => {
     const wrong = [trial(1, "77"), ...first.slice(1)];
-    expect(evolve({ trials: [wrong, second] }).report).toContain("Amount 14 of 16, then 16 of 16");
+    expect(evolve({ trials: [wrong, second] }).report).toContain("14 of 16, then 16 of 16");
   });
 
   it("is judged by the reviewers when the authors agree on too little, and the report says so", () => {
@@ -416,6 +416,28 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
     expect(report).toContain("could not be measured by running it");
     expect(report).not.toMatch(/trials=|"measured"/);
     expect(report).toContain('outcome="kept"');
+  });
+
+  it("shows a reviewer what a trial without a fixed value printed, its errors and exit status included", () => {
+    const { expect: _, ...rest } = trial(5);
+    const says = { ...rest, statement: "It says that this is no number and fails." };
+    let shown = "";
+    evolve({
+      trials: [[says, ...first.slice(1)], second],
+      fresh: [
+        [5, 5],
+        [5, 5],
+      ],
+      files: () => ({
+        "calc.mjs": `console.error("no number"); process.exit(3);`,
+      }),
+      act: ({ kind, dir }) => {
+        if (kind !== "review") return;
+        const sheet = fs.readFileSync(path.join(dir, "review.json"), "utf8");
+        shown ||= JSON.parse(sheet).checks.t1.output;
+      },
+    });
+    expect(shown).toMatch(/no number[^]*exit status 3/);
   });
 
   it("is done again and learned from by subagents that never get to see a trial", () => {

@@ -219,12 +219,13 @@ function exec(command, cwd, lines) {
         // It ended just now.
       }
     }, TIMEOUT_MS);
-    const done = (problem) => {
+    const done = (status, problem) => {
       clearTimeout(timer);
-      resolve({ out, err: late ? `stopped after ${TIMEOUT_MS / 1000} s` : (problem ?? err) });
+      if (late) resolve({ out, err: `stopped after ${TIMEOUT_MS / 1000} s`, status: "none" });
+      else resolve({ out, err: problem ?? err, status });
     };
-    child.on("error", (e) => done(e.message));
-    child.on("close", () => done());
+    child.on("error", (e) => done("none", e.message));
+    child.on("close", (code) => done(code ?? "none"));
     child.stdin.end(lines.length > 0 ? `${lines.join("\n")}\n` : "");
   });
 }
@@ -249,13 +250,18 @@ async function runOne(files, trial, scratch) {
       fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 5 });
     }
   };
-  const { out, err } = await run(trial.stdin);
+  const { out, err, status } = await run(trial.stdin);
   const said =
     trial.last_line_only && trial.stdin.length > 1
       ? added((await run(trial.stdin.slice(0, -1))).out, out)
       : out;
+  // Whoever reads it sees everything a user of the result would: the errors and the exit status, too.
+  const beside = [
+    ...(err.trim() ? [`[standard error] ${err.trim().slice(-400)}`] : []),
+    ...(status === 0 ? [] : [`[exit status ${status}]`]),
+  ];
   return {
-    output: said.trim().slice(0, 1200) || `(nothing) ${err.trim().slice(-400)}`.trim(),
+    output: [said.trim().slice(0, 1200) || "(nothing printed)", ...beside].join("\n"),
     ...(trial.expect ? { pass: trial.expect.every(({ value }) => says(said, value)) } : {}),
   };
 }

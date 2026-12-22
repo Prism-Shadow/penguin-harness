@@ -63,7 +63,8 @@ export interface Trial {
   criterion: number;
   command: string;
   stdin: string[];
-  expect: { what: string; value: string }[];
+  expect?: { what: string; value: string }[];
+  statement?: string;
   because: string;
 }
 
@@ -193,6 +194,10 @@ export class Stage {
       const file = path.join(dir, "solved.json");
       const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
       for (const row of Object.values<any>(sheet)) {
+        if (row.statement) {
+          row.holds = true;
+          continue;
+        }
         const value = script.solve!(row.stdin, row.expect[0].proposed);
         if (value === null) row.undecided = true;
         else row.expect[0].value = value;
@@ -213,9 +218,8 @@ export class Stage {
       const q = [seen, second, script.settles ?? second][nth]!;
       const file = path.join(dir, "review.json");
       const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
-      CHECK_IDS.forEach((id, i) => {
-        if (sheet.checks[id]) Object.assign(sheet.checks[id], { pass: i < q, why: "seen" });
-      });
+      for (const [id, row] of Object.entries<any>(sheet.checks))
+        Object.assign(row, { pass: CHECK_IDS.indexOf(id) < q, why: "seen" });
       const missed = JSON.parse(read(path.join(dir, "failed-trials.json")) ?? "[]").length > 0;
       sheet.causes = q < 5 || missed ? ["The dates were worked out in the head."] : [];
       write(file, JSON.stringify(sheet));
@@ -234,9 +238,8 @@ export class Stage {
         const other = (onSibling ? script.secondJudgeOnCheck : script.secondJudge) ?? 0;
         const bias = second && text.includes("fresh") ? other : 0;
         const q = this.qualityOf(path.join(dir, letter)) + bias;
-        CHECK_IDS.forEach((id, i) => {
-          if (sheet.checks[id]) sheet.checks[id][letter] = i < q;
-        });
+        for (const [id, row] of Object.entries<any>(sheet.checks))
+          row[letter] = CHECK_IDS.indexOf(id) < q;
       }
       for (const row of Object.values<any>(sheet.checks)) row.why = "compared";
       write(file, JSON.stringify(sheet));
