@@ -17,6 +17,8 @@ import { findDraftSession, removeDraftSession, saveDraftSession } from "./draft-
 export interface SentDraft {
   /** The text body as it stood, unassembled: what the box is compared with afterwards. */
   text: string;
+  /** The text box it was written in, where typing may go on. */
+  box: HTMLTextAreaElement | null;
   /** When it was sent (ISO). */
   sentAt: string;
   /** The staged images and files it carries, by tray id. */

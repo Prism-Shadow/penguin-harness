@@ -273,6 +273,7 @@ import {
 import { isStopAction, midRunAction } from "./composer-send";
 import { composerNotice } from "./composer-notice";
 import { useComposerAutoFocus } from "./composer-autofocus";
+import { typingHeld, useTypeAhead } from "./type-ahead";
 import { RefusedHandoffDetails, RefusedHandoffNotice } from "./refused-handoff-notice";
 import { FileDropZone } from "./drop-zone";
 import { Presence, FadeSwap } from "./presence";
@@ -1494,6 +1495,17 @@ export function ChatInput({
   // Takes the keyboard each time the composer comes on screen, not only when it mounts: see
   // composer-autofocus.ts for why the textarea's own `autoFocus` never fired for a Session.
   useComposerAutoFocus(textareaRef, autoFocus === true);
+  // What was typed for this conversation before its composer was on screen.
+  useTypeAhead(textareaRef, rootRef, sessionId ?? null, (typed) => {
+    if (typed === textRef.current) return;
+    setText(typed);
+    onTextChange?.(typed);
+    setCaret(typed.length);
+  });
+  /** After a send the keyboard is back in the box, unless typing goes on for the conversation it opened. */
+  const focusAfterSend = () => {
+    if (!typingHeld()) textareaRef.current?.focus();
+  };
   // Shell-style ↑/↓ history recall state (null = not navigating); ended by the text-mismatch effect below.
   const historyNavRef = useRef<HistoryStep["nav"]>(null);
   // Short placeholder on narrow screens: a long hint would wrap and get clipped in a single-line textarea.
@@ -2395,6 +2407,7 @@ export function ChatInput({
     };
     return {
       text,
+      box: textareaRef.current,
       sentAt: new Date().toISOString(),
       attachments: tray.ids,
       left,
@@ -2462,7 +2475,7 @@ export function ChatInput({
         }
       } finally {
         setBusy(false);
-        textareaRef.current?.focus();
+        focusAfterSend();
       }
       return;
     }
@@ -2518,7 +2531,7 @@ export function ChatInput({
       }
     } finally {
       setBusy(false);
-      textareaRef.current?.focus();
+      focusAfterSend();
     }
   };
 

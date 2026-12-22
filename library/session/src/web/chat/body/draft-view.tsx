@@ -149,6 +149,7 @@ import {
   type DraftPermission,
 } from "../draft-permission";
 import { takeSentFromDraft, whereUnsent, type SentDraft } from "../sent-draft";
+import { composed, holdTyping } from "../type-ahead";
 import { ensureSessionUiSnapshot } from "../session-ui-state";
 import { useAgentSkills } from "../use-agent-skills";
 import { useSendWait } from "../use-send-wait";
@@ -806,6 +807,13 @@ export function DraftView({
       // Whatever is written from here on (the unmount flush, an option picked) writes these.
       textRef.current = follows ? "" : rest.text;
       skillsRef.current = follows ? [] : rest.skills;
+      const keep = (text: string) => {
+        if (!userId) return;
+        const skills = rest.skills.length > 0 ? { skills: rest.skills } : {};
+        saveDraft(sessionDraftKey(userId, sessionId), { text, ...skills });
+      };
+      // In the same step as `handOver`, so that no key falls between the two boxes.
+      if (follows) holdTyping(sent.box, sessionId, rest.text, keep);
       if (!userId) return;
       // The page was left meanwhile: its slot may have been parked, or hold another draft by now.
       if (!openRef.current) {
@@ -818,13 +826,7 @@ export function DraftView({
         persistRef.current();
         return;
       }
-      if (written) {
-        const { text, skills } = rest;
-        saveDraft(sessionDraftKey(userId, sessionId), {
-          text,
-          ...(skills.length > 0 ? { skills } : {}),
-        });
-      }
+      if (written) keep(rest.text);
       if (tray || rest.references.length > 0) {
         const composer = ensureSessionUiSnapshot(uiScopeKey, sessionId)?.composer;
         if (composer && rest.references.length > 0) composer.references = rest.references;
@@ -980,6 +982,8 @@ export function DraftView({
         // verbatim would list the OLD id — a stale row, and a route naming a Session the
         // list does not contain.
         add(fresh?.session ?? { ...created.session, sessionId: res.sessionId });
+        // A word still being composed belongs to this page's box: the change waits for it.
+        await composed(sent.box);
         // The draft now has an id of its own, so its docks move with it: anything left
         // behind under the draft's scope would surface in the NEXT new conversation
         // instead (dock-state.ts). Only someone still on this draft is taken to the new
