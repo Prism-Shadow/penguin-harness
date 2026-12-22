@@ -10,23 +10,51 @@ interface Size {
   readonly length: Length;
 }
 
+/** Names only a font size has; what reads the variable decides before its name does. */
 const SIZE_VARIABLE =
-  /^--.*(font-?size|text-?size|text-(xs|sm|base|md|lg|xl))$|^--(fs|font-size|text)(-|$)/;
+  /^--([\w-]*-)?((font|text)-?size|fs)(-[\w-]+)?$|^--([\w-]*-)?text-(2xs|xs|sm|base|md|lg|x{1,3}l|\dxl)$/;
 
-/** The variables a `font-size` in any of the files reads, whatever they are called. */
-const sizeVariables = new WeakMap<ScanContext, Set<string>>();
+/** What each custom property is read by, over every file. */
+interface Readers {
+  readonly properties: ReadonlyMap<string, ReadonlySet<string>>;
+  /** Named in a script, which may do sums with it. */
+  readonly scripted: ReadonlySet<string>;
+}
+
+const readersOf = new WeakMap<ScanContext, Readers>();
+function readers(context: ScanContext): Readers {
+  let found = readersOf.get(context);
+  if (found === undefined) {
+    const properties = new Map<string, Set<string>>();
+    const scripted = new Set<string>();
+    for (const source of context.sources) {
+      for (const d of source.declarations)
+        for (const m of d.value.matchAll(/var\(\s*(--[\w-]+)/g)) {
+          const reading = properties.get(m[1]!);
+          if (reading === undefined) properties.set(m[1]!, new Set([d.property]));
+          else reading.add(d.property);
+        }
+      for (const part of source.code)
+        for (const string of part.strings)
+          if (/^--[\w-]+$/.test(string.text)) scripted.add(string.text);
+    }
+    readersOf.set(context, (found = { properties, scripted }));
+  }
+  return found;
+}
+
 function isSizeVariable(name: string, context: ScanContext): boolean {
   if (!name.startsWith("--")) return false;
-  let read = sizeVariables.get(context);
-  if (read === undefined) {
-    read = new Set();
-    for (const source of context.sources)
-      for (const d of source.declarations)
-        if (d.property === "font-size")
-          for (const m of d.value.matchAll(/var\(\s*(--[\w-]+)/g)) read.add(m[1]!);
-    sizeVariables.set(context, read);
-  }
-  return read.has(name) || SIZE_VARIABLE.test(name);
+  const reading = readers(context).properties.get(name);
+  return reading === undefined ? SIZE_VARIABLE.test(name) : reading.has("font-size");
+}
+
+/** Whether another unit changes nothing but the text: no sum, no other property reads the value. */
+function onlyASize(d: Declaration, context: ScanContext): boolean {
+  if (d.shared) return false;
+  if (!d.property.startsWith("--")) return true;
+  const { properties, scripted } = readers(context);
+  return !scripted.has(d.property) && properties.get(d.property)?.size === 1;
 }
 
 /** The font sizes a declaration sets; a line height in a `font` shorthand is not one. */
@@ -63,7 +91,7 @@ function* pixelSizes(source: Source, context: ScanContext): Iterable<Hit> {
           edits.push({ at: from, end: from + height[1]!.length + 2, text: rem(Number(height[1])) });
         }
       }
-      yield { at, found: length.text, write, edits };
+      yield { at, found: length.text, write, ...(onlyASize(d, context) ? { edits } : {}) };
     }
   }
 }
@@ -98,6 +126,7 @@ export const pixelText: Rule = {
         yield {
           at: c.at,
           found: c.token,
+          ...(size[2] === "px" ? {} : { says: "text size outside the type scale" }),
           write:
             surface === "product"
               ? scaleClass(size[1]!, size[2]!)

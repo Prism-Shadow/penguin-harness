@@ -39,6 +39,8 @@ export interface Hit {
   readonly at: number;
   /** The code that breaks the rule, short enough for a message. */
   readonly found: string;
+  /** What is wrong here, where the rule's own words do not fit. */
+  readonly says?: string;
   /** This place's own correction, when the rule can name one: `0.8125rem` for `13px`. */
   readonly write?: string;
   /** What to do or look at here, as a sentence, where nothing can be copied without knowing more. */

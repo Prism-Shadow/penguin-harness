@@ -31,6 +31,8 @@ export interface Declaration {
   readonly number: boolean;
   /** Names what is written together: one rule, one `style`, one object, one target's styles. */
   readonly block: string;
+  /** The code also uses the value for something else: a sum, another property, another file. */
+  readonly shared: boolean;
 }
 
 /** Classes that land on one element together. */
@@ -195,6 +197,31 @@ function constants(part: CodePart): Constant[] {
   return found;
 }
 
+/**
+ * Whether every use of a constant is as a style: the whole object, or one entry as the value of
+ * this very property. An exported one may be read anywhere.
+ */
+function onlyStyles(part: CodePart, { name, range }: Constant, property: string): boolean {
+  const { code } = part;
+  const camel = property.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+  for (const m of code.matchAll(
+    new RegExp(`(?<![\\w$.])${name.replaceAll("$", "\\$")}(?![\\w$])`, "g"),
+  )) {
+    const before = code.slice(Math.max(0, m.index - 60), m.index);
+    const after = code.slice(m.index + name.length);
+    if (/\b(const|let|var)\s+$/.test(before) && m.index < range.at) {
+      if (/\bexport\s+(const|let|var)\s+$/.test(before)) return false;
+      continue;
+    }
+    const whole = /^\s*[,}]/.test(after) && /(\bstyle=\{\s*|\.\.\.)$/.test(before);
+    const entry =
+      new RegExp(`(\\b${camel}\\s*[:=]\\s*)$`).test(before) &&
+      /^(\[[^\][]*\]|\.[\w$]+)?\s*([,};\n]|$)/.test(after);
+    if (!whole && !entry) return false;
+  }
+  return true;
+}
+
 export function readSource(file: ScanFile): Source {
   const { path, text } = file;
   const ext = extension(path);
@@ -211,7 +238,7 @@ export function readSource(file: ScanFile): Source {
     rule: CssRule | null,
     element: Element | null,
     block = rule === null ? `style ${element?.at}` : `rule ${rule.at}`,
-  ) => declarations.push({ ...d, rule, element, number: false, block });
+  ) => declarations.push({ ...d, rule, element, number: false, block, shared: false });
 
   const css = (sheet: string, base: number) => {
     const read = readCss(sheet, base);
@@ -248,6 +275,7 @@ export function readSource(file: ScanFile): Source {
                 element,
                 number: false,
                 block: `style ${element.at}`,
+                shared: false,
               });
         }
       const list = attribute(element, "class");
@@ -265,9 +293,10 @@ export function readSource(file: ScanFile): Source {
     range: Range,
     element: Element | null,
     block: string,
+    shared = false,
   ) => {
     const name = kebab(property);
-    const own = { property: name, at, rule: null, element, block };
+    const own = { property: name, at, rule: null, element, block, shared };
     for (const string of stringsIn(part, {
       at: range.at + part.base,
       end: range.end + part.base,
@@ -293,6 +322,7 @@ export function readSource(file: ScanFile): Source {
     open: number,
     element: Element | null,
     palette: string | null,
+    shared = false,
   ) => {
     const end = closing(part.code, open);
     const block = `object ${part.base + open}`;
@@ -304,9 +334,10 @@ export function readSource(file: ScanFile): Source {
       const at = part.base + next.at;
       const range = { at: next.value, end: next.end };
       const nested = /^\s*\{/.exec(part.code.slice(range.at, range.end));
-      if (isProperty(next.key)) values(part, next.key, at, range, element, block);
-      else if (nested !== null) object(part, range.at + nested[0].length - 1, element, palette);
-      else if (palette !== null) values(part, palette, at, range, element, `entry ${at}`);
+      if (isProperty(next.key)) values(part, next.key, at, range, element, block, shared);
+      else if (nested !== null)
+        object(part, range.at + nested[0].length - 1, element, palette, shared);
+      else if (palette !== null) values(part, palette, at, range, element, `entry ${at}`, shared);
     }
   };
 
@@ -376,6 +407,7 @@ export function readSource(file: ScanFile): Source {
               element,
               number: false,
               block: `style ${element.at}`,
+              shared: false,
             });
         }
       }
@@ -392,7 +424,9 @@ export function readSource(file: ScanFile): Source {
       const range = { at, end: expressionEnd(part.code, at) };
       if (m[1] === "cssText") inline(part, range, target(m.index));
       else {
-        values(part, m[1]!, base + m.index, range, null, target(m.index));
+        // A size a script reads back may be added to.
+        const back = new RegExp(`\\.${m[1]!}\\b(?!\\s*=[^=])`).test(part.code);
+        values(part, m[1]!, base + m.index, range, null, target(m.index), back);
         mention(range, m[1]!);
       }
     }
@@ -452,8 +486,10 @@ export function readSource(file: ScanFile): Source {
       if (!typed && read === undefined) continue;
       const { range } = constant;
       const property = read === undefined || read === "style" ? "color" : read;
-      if (part.code[range.at] === "{") object(part, range.at, null, property);
-      else values(part, property, base + range.at, range, null, `constant ${base + range.at}`);
+      const shared = !onlyStyles(part, constant, kebab(property));
+      if (part.code[range.at] === "{") object(part, range.at, null, property, shared);
+      else
+        values(part, property, base + range.at, range, null, `constant ${base + range.at}`, shared);
     }
     // A component's table of icons or colours, whose entries a helper builds: `page(Mail, "#3b82f6")`.
     if (markup)
@@ -473,6 +509,7 @@ export function readSource(file: ScanFile): Source {
               element: null,
               number: false,
               block: `entry ${string.at}`,
+              shared: true,
             });
       }
     // A function that answers a style: every object literal it can return.

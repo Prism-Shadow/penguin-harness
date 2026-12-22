@@ -57,8 +57,9 @@ export function formatFindings(result: ScanResult, options: FormatOptions = {}):
   for (const finding of result.findings) {
     // The same number is both too small and in px: raising it in rem settles both.
     if (finding.rule === "px-text" && small.has(`${finding.path}:${finding.at}`)) continue;
-    const group = byRule.get(finding.rule);
-    if (group === undefined) byRule.set(finding.rule, [finding]);
+    const key = `${finding.rule} ${finding.says ?? ""}`;
+    const group = byRule.get(key);
+    if (group === undefined) byRule.set(key, [finding]);
     else group.push(finding);
   }
   const groups = [...byRule.values()];
@@ -115,7 +116,7 @@ function line(
     : write === "" && ask === ""
       ? `Write ${rule.instead[surface]!}`
       : [write && `Write ${write}`, ask].filter(Boolean).join(". ");
-  return `${places(findings, detail)} — ${rule.says} [${rule.id}${count}]${advice}. ${how}`;
+  return `${places(findings, detail)} — ${findings[0]!.says ?? rule.says} [${rule.id}${count}]${advice}. ${how}`;
 }
 
 /** `ui/style.css:15,43 +4, ui/app.js:12 +1 file`. */
