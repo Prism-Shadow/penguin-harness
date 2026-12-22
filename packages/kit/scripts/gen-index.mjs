@@ -27,7 +27,9 @@ const lines = [
   // once from the live theme (`timingOf`), the reduced-motion test.
   'export { usePresence, useSwapAnimation, fadeIn, fadeOut, holdClip, panelFadeThrough, prefersReducedMotion, timingOf } from "./lib/presence"',
   'export { moveFocusInGrid } from "./lib/grid-focus"',
-  'export { watchScrollFade } from "./lib/scroll"',
+  // What `scroll-fade-x` and `scroll-fade-y` need on a scroller of a consumer's own: they measure
+  // the edges the fade is drawn at. The hook where a component holds the scroller.
+  'export { useScrollFade, watchScrollFade } from "./lib/scroll"',
   ...files.map((f) => `export * from "./components/${f.replace(/\.tsx$/, "")}"`),
   "",
 ];

@@ -7,6 +7,7 @@ import {
   latestConversation,
   machineForSession,
   noteSessionSeen,
+  onModelsChanged,
   scopeKey,
   scoped,
   toastApiError,
@@ -893,6 +894,28 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       window.removeEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
     };
   }, [projectId, userId]);
+
+  // An open conversation reads the models again when they changed, or when a config file that could
+  // not be read has been mended. A draft is mounted afresh then.
+  useEffect(() => {
+    if (!projectId || !selectedSessionId) return;
+    let cancelled = false;
+    const stop = onModelsChanged((changed) => {
+      if (changed !== projectId) return;
+      api
+        .getModels(projectId, null)
+        .then((res) => {
+          if (cancelled) return;
+          lastModels.set(userId, projectId, res);
+          setModels(scoped(projectId, res));
+        })
+        .catch(() => undefined);
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [projectId, selectedSessionId, userId]);
 
   const pageWorkspace = usePageWorkspace();
   const uiScopeKey = pageWorkspace ? `${pageWorkspace.accountScope}:${pageWorkspace.scope}` : null;

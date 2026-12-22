@@ -4,11 +4,21 @@ import * as React from "react"
 import { hasNativeRO } from "../lib/env"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { cva, type VariantProps } from "class-variance-authority"
+import { ChevronDownIcon } from "lucide-react"
 import { panelFadeThrough, useLeavePlace, useSwapAnimation } from "../lib/presence"
 import { useIndicator } from "../lib/indicator"
 import { useScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
+import { Button } from "./button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "./dropdown-menu"
+import { useKitStrings } from "./kit-provider"
 
 /**
  * When another tab is chosen, the box glides to the new panel's height on spatial.default instead
@@ -65,9 +75,10 @@ const tabsListVariants = cva(
 const REVEAL_MARGIN = 32
 
 /**
- * Keeps the active tab in view in a list that scrolls sideways: at once on mount, and with a
- * glide when the selection changes (a click on a half-hidden tab, an arrow key, a route change).
- * Only the list scrolls, never the page, and a tab already in view stays where it is.
+ * Keeps the active tab in view in a list that scrolls sideways: at once on mount and while the
+ * list is resized, and with a glide when the selection changes (a click on a half-hidden tab, an
+ * arrow key, a route change). Only the list scrolls, never the page, and a tab already in view
+ * stays where it is.
  */
 function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
   React.useEffect(() => {
@@ -100,34 +111,147 @@ function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
         if (list.isConnected) reveal(glide)
       })
     }
-    scheduleReveal(false)
+    // A native observer calls back once at the start and then on each resize, in the frame that
+    // laid the list out.
+    const sized = nativeRO ? new ResizeObserver(() => reveal(false)) : null
+    if (sized) sized.observe(list)
+    else reveal(false)
     const observer = new MutationObserver(() => scheduleReveal(true))
     observer.observe(list, { attributes: true, attributeFilter: ["aria-selected"], subtree: true })
     return () => {
       if (raf) cancelAnimationFrame(raf)
+      sized?.disconnect()
       observer.disconnect()
     }
   }, [ref])
 }
 
+/** What each tab shows, by its element: the menu of tabs shows the same. */
+const TabLabelsContext = React.createContext<WeakMap<Element, React.ReactNode> | null>(null)
+
+/**
+ * The menu at the end of a list that is too narrow for its tabs: every tab, the open one checked,
+ * so its content does not depend on how far the list is scrolled. Choosing an entry presses the
+ * tab itself, and the list brings it into view. The button is there only while a tab is out of
+ * sight; the tabs are measured against the row and not the list, which the button narrows, so it
+ * cannot flicker at the width where they just fit. A row that gets wide enough keeps the button
+ * until its menu, which hangs on it, is closed, and hands the button's focus to the open tab.
+ */
+function TabsMenu({
+  listRef,
+  labels,
+}: {
+  listRef: React.RefObject<HTMLDivElement | null>
+  labels: WeakMap<Element, React.ReactNode>
+}) {
+  const t = useKitStrings()
+  const button = React.useRef<HTMLButtonElement>(null)
+  const [tabs, setTabs] = React.useState<HTMLElement[]>([])
+  const open = React.useRef(false)
+  const sync = React.useCallback(() => {
+    const list = listRef.current
+    const row = list?.parentElement
+    const el = button.current
+    if (!list || !row || !el || open.current) return
+    const fits = list.scrollWidth <= row.clientWidth + 1
+    if (fits && el === document.activeElement) {
+      list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true })
+    }
+    el.hidden = fits
+  }, [listRef])
+  React.useLayoutEffect(() => {
+    const list = listRef.current
+    const row = list?.parentElement
+    if (!list || !row) return
+    if (!hasNativeRO()) sync()
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(sync)
+    const watch = () => {
+      for (const el of [row, ...list.children]) observer.observe(el)
+    }
+    watch()
+    const added = new MutationObserver(watch)
+    added.observe(list, { childList: true })
+    return () => {
+      observer.disconnect()
+      added.disconnect()
+    }
+  }, [listRef, sync])
+  return (
+    <DropdownMenu
+      onOpenChange={(next) => {
+        if (next) setTabs([...(listRef.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])])
+        open.current = next
+      }}
+      // The menu has given its focus back to the button by the next frame.
+      onOpenChangeComplete={(next) => {
+        if (!next) requestAnimationFrame(sync)
+      }}
+    >
+      <DropdownMenuTrigger
+        render={
+          <Button
+            ref={button}
+            hidden
+            variant="ghost"
+            size="icon-sm"
+            data-slot="tabs-menu"
+            aria-label={t.allTabs}
+            title={t.allTabs}
+          />
+        }
+      >
+        <ChevronDownIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuRadioGroup value={tabs.findIndex((tab) => tab.ariaSelected === "true")}>
+          {tabs.map((tab, index) => (
+            <DropdownMenuRadioItem
+              key={index}
+              value={index}
+              closeOnClick
+              disabled={tab.ariaDisabled === "true"}
+              onClick={() => tab.click()}
+            >
+              {labels.get(tab)}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/**
+ * The tabs of a horizontal list keep their width; a list too narrow for them scrolls sideways and
+ * fades at the edge. `overflow="menu"` adds a button after the list that opens a menu of all its
+ * tabs, for a list that may run out of room where people use it: a fade alone is easy to miss, and
+ * a mouse without a sideways wheel cannot scroll it.
+ */
 function TabsList({
   className,
   variant = "default",
+  overflow = "scroll",
   children,
   ref,
   ...props
-}: TabsPrimitive.List.Props & VariantProps<typeof tabsListVariants>) {
+}: TabsPrimitive.List.Props &
+  VariantProps<typeof tabsListVariants> & {
+    overflow?: "scroll" | "menu"
+  }) {
   const listRef = React.useRef<HTMLDivElement | null>(null)
   const fadeRef = useScrollFade<HTMLDivElement>("x")
   const pill = React.useRef<HTMLSpanElement>(null)
+  const [labels] = React.useState(() => new WeakMap<Element, React.ReactNode>())
+  const menu = overflow === "menu"
   useRevealActiveTab(listRef)
   useIndicator(listRef, pill, "[aria-selected=true]")
-  return (
+  const list = (
     <TabsPrimitive.List
       ref={useComposedRefs(ref, listRef, fadeRef)}
       data-slot="tabs-list"
       data-variant={variant}
-      className={cn(tabsListVariants({ variant }), className)}
+      className={cn(tabsListVariants({ variant }), menu && "min-w-0 shrink scroll-px-8", className)}
       {...props}
     >
       {/* The chosen tab is marked by one indicator that slides to it, so the selection visibly
@@ -138,12 +262,27 @@ function TabsList({
       {variant === "line" && <TabsPrimitive.Indicator data-slot="tabs-indicator" className="pk-tabs-indicator" />}
     </TabsPrimitive.List>
   )
+  if (!menu) return list
+  return (
+    <TabLabelsContext.Provider value={labels}>
+      <div data-slot="tabs-row" className="flex w-full min-w-0 shrink-0 items-center gap-1">
+        {list}
+        <TabsMenu listRef={listRef} labels={labels} />
+      </div>
+    </TabLabelsContext.Provider>
+  )
 }
 
 function TabsTrigger(p: TabsPrimitive.Tab.Props) {
-  const { className, ...props } = p
+  const { className, ref, ...props } = p
+  const labels = React.useContext(TabLabelsContext)
+  const tab = React.useRef<HTMLElement>(null)
+  React.useLayoutEffect(() => {
+    if (tab.current) labels?.set(tab.current, props.children)
+  })
   return (
     <TabsPrimitive.Tab
+      ref={useComposedRefs(ref, tab)}
       data-slot="tabs-trigger"
       className={cn("pk-tabs-trigger", className)}
       {...props}
