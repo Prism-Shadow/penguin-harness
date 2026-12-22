@@ -13,8 +13,11 @@ const FOOT = "[data-slot=composer-footer]";
 /** For the page area: the arriving composer is not drawn under the picture that stands for it. */
 export const HOLDING = "[&[data-composer-held]_[data-pane]_[data-slot=composer-footer]]:opacity-0";
 
-/** Past this the conversation is slow to load, and its skeleton stands alone as for any other. */
-const LONGEST_MS = 2000;
+/** The conversation is still loading: its skeleton, then where its messages come from. */
+const LOADING = "[data-pane] :is([data-slot=skeleton], [data-slot=history-loading])";
+
+/** A page that is neither loading nor drawing a composer for this long has none (it failed). */
+const NONE_MS = 2000;
 
 /** The composer on screen in `area`, once it can take over: drawn, its page done fading in. */
 function arrived(area: HTMLElement): boolean {
@@ -66,10 +69,11 @@ export function holdComposer(area: HTMLElement, draftId: string): () => void {
     if (!fading) return still.remove();
     void fading.finished.finally(() => still.remove());
   };
-  const until = performance.now() + LONGEST_MS;
+  let loading = performance.now();
   const check = () => {
+    if (area.querySelector(LOADING)) loading = performance.now();
     if (arrived(area)) release(true);
-    else if (performance.now() > until) release(false);
+    else if (performance.now() - loading > NONE_MS) release(false);
     else frame = requestAnimationFrame(check);
   };
   frame = requestAnimationFrame(check);

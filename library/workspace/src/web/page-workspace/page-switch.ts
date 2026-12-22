@@ -1,10 +1,11 @@
 /**
- * The changes of page that the slots time differently (PageSlot), marked on the page area
- * (`data-page-switch`) from the commit that makes the change until the new page has faded in:
+ * The changes of page that are not like the others:
  *
- * - "conversation": one conversation gives way to another;
- * - "sent": New chat becomes the conversation its first message created. Its composer stays where
- *   it is meanwhile (composer-hold.ts).
+ * - "conversation": one conversation gives way to another. The slots time it differently
+ *   (PageSlot), so it is marked on the page area (`data-page-switch`) from the commit that makes the
+ *   change until the new page has faded in.
+ * - "sent": New chat becomes the conversation its first message created. The slots fade as for any
+ *   page, and the composer stays where it is meanwhile (composer-hold.ts).
  *
  * The mark is set on the element, not rendered: it describes the change, not the page, and taking
  * it away must not render the pages again.
@@ -35,7 +36,7 @@ function isDraft(page: Page): boolean {
 }
 
 /**
- * How `from` gives way to `to`, for the two that are marked. A draft's conversation takes over its
+ * How `from` gives way to `to`, for these two. A draft's conversation takes over its
  * history entry (`replace`); opening another conversation from the draft adds one.
  */
 export function pageSwitch(
@@ -47,7 +48,7 @@ export function pageSwitch(
   return replaced && isDraft(from) && !isDraft(to) ? "sent" : "conversation";
 }
 
-/** Marks `area` with each change of `current` that the slots time differently. */
+/** Marks a switch of conversation on `area`, and holds the composer through a first send. */
 export function usePageSwitch(area: RefObject<HTMLElement | null>, current: OpenPage | null): void {
   const replaced = useNavigationType() === "REPLACE";
   const latest = useRef({ current, replaced });
@@ -63,21 +64,18 @@ export function usePageSwitch(area: RefObject<HTMLElement | null>, current: Open
     shown.current = to;
     const kind = pageSwitch(from, to, byReplace);
     change.current = from && kind ? { kind, from: from.id } : null;
-    if (kind && area.current) area.current.dataset.pageSwitch = kind;
+    if (kind === "conversation" && area.current) area.current.dataset.pageSwitch = kind;
     else delete area.current?.dataset.pageSwitch;
   }, [area, id]);
   useLayoutEffect(() => {
     const el = area.current;
     const made = change.current;
     if (!el || !made) return;
-    const release = made.kind === "sent" ? holdComposer(el, made.from) : undefined;
+    if (made.kind === "sent") return holdComposer(el, made.from);
     const timer = setTimeout(
       () => delete el.dataset.pageSwitch,
       Number(timing("effects-default").duration) || 0,
     );
-    return () => {
-      clearTimeout(timer);
-      release?.();
-    };
+    return () => clearTimeout(timer);
   }, [area, id]);
 }

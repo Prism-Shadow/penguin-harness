@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 /**
- * The page area's changes of page that the slots time differently (page-workspace/page-switch.ts)
- * and the composer that stays through the first send (composer-hold.ts), through a real router:
+ * The switch of conversation, which the page area marks for the slots to time (page-workspace/
+ * page-switch.ts), and the composer that stays through a first send (composer-hold.ts), through a
+ * real router:
  * - One conversation giving way to another marks the area "conversation" until the new page has
  *   faded in, and no longer: a later close is not part of it. The mark is on before any page's
  *   layout effect runs, since one that measures starts the slots' transitions.
  * - A conversation with an app docked beside it gives way as a conversation, the app focused or not.
- * - New chat becoming the conversation it created (the route is replaced) is marked "sent". Opening
- *   another conversation from New chat is an ordinary switch. Any other change has no mark.
+ * - No other change has the mark: not New chat becoming the conversation it created (the route is
+ *   replaced), though opening another conversation from New chat has it.
  * - After a first send there is a composer at full strength in every frame: a still picture of New
  *   chat's, inert, with its typed text, until the conversation draws its own; then only that one.
  * - A conversation that never draws one, or another change of page, lets the picture go.
@@ -170,7 +171,8 @@ describe("the page area's mark", () => {
   it("tells the first send from opening another conversation", async () => {
     await mount("/chat/new");
     await visit("/chat/made", true);
-    expect(mark()).toBe("sent");
+    expect(mark()).toBeUndefined();
+    expect(picture()).not.toBeNull();
     await visit("/chat/new");
     await visit("/chat/other");
     expect(mark()).toBe("conversation");
@@ -216,6 +218,19 @@ describe("the composer through the first send", () => {
     await pass(100);
     expect(picture()).not.toBeNull();
     slot.getAnimations = () => [];
+    await pass(17);
+    expect(picture()).toBeNull();
+  });
+
+  it("stands for as long as the conversation is loading", async () => {
+    await send();
+    const pane = area().querySelector("[data-pane]")!;
+    for (const slot of ["skeleton", "history-loading"]) {
+      pane.innerHTML = `<div data-slot="${slot}">`;
+      await pass(5000);
+      expect(picture()).not.toBeNull();
+    }
+    pane.innerHTML = '<div data-slot="composer-footer">';
     await pass(17);
     expect(picture()).toBeNull();
   });

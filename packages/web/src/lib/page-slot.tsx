@@ -53,15 +53,15 @@ export function useNarrow() {
  * page arriving comes in on effects.default, drawn over the one leaving, which is gone within a few
  * frames (effects.through). Reduced motion keeps both (`!` outranks the kit's jump).
  *
- * The page area marks two changes for as long as they take (`data-page-switch`, page-switch.ts), and
- * both bring the new page in on effects.fast. In a "conversation" switch, the frequent one, often
- * from the keyboard, what leaves goes at once, the app docked beside it included.
+ * A switch of conversation, the frequent one, often from the keyboard, is quicker: the page area
+ * marks it for as long as it takes (`data-page-switch`, page-switch.ts), what leaves goes at once,
+ * the app docked beside it included, and the new page comes in on effects.fast.
  *
  * A view transition, when the router plays one, photographs the change instead (styles.css turns
  * this off meanwhile), so the two never fade the same page twice.
  */
 const SLOT_ENTER =
-  "duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) in-data-page-switch:duration-(--duration-spring-effects-fast) in-data-page-switch:ease-(--ease-spring-effects-fast) motion-reduce:duration-(--duration-spring-effects-fast)! motion-reduce:ease-(--ease-spring-effects-fast)!";
+  "duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) in-data-[page-switch=conversation]:duration-(--duration-spring-effects-fast) in-data-[page-switch=conversation]:ease-(--ease-spring-effects-fast) motion-reduce:duration-(--duration-spring-effects-fast)! motion-reduce:ease-(--ease-spring-effects-fast)!";
 const SLOT_LEAVE =
   "pointer-events-none opacity-0 duration-0 ease-(--ease-spring-effects-through) not-in-data-[page-switch=conversation]:duration-(--duration-spring-effects-through)!";
 
