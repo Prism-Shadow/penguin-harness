@@ -27,14 +27,15 @@ export type Tone = "busy" | "attention" | "success" | "link" | "danger" | "muted
 
 /**
  * Ink for a glyph or a line of status text: the kit's status tokens, which every theme sets for
- * both modes. `busy` and `success` deliberately share one: the app has never told them apart by
+ * both modes. `attention` reads the theme's own ink instead: the kit's `--warning` is a fill made
+ * to carry dark text, too pale to be read on a light page (1.7 : 1 in Frost). `busy` and `success` deliberately share one: the app has never told them apart by
  * colour, and separate hues would invent a difference the user is not being asked to read.
  * `muted` may only mark a state already spelled out in adjacent text or in the mark's own
  * accessible name — receding is its entire job.
  */
 export const toneInk: Record<Tone, string> = {
   busy: "text-success",
-  attention: "text-warning",
+  attention: "text-(--ui-tone-attention-fg)",
   success: "text-success",
   link: "text-info",
   danger: "text-destructive",
@@ -43,7 +44,8 @@ export const toneInk: Record<Tone, string> = {
 
 const SURFACE = {
   success: "bg-success/12 text-[color-mix(in_oklab,var(--success)_70%,var(--foreground))]",
-  warning: "bg-warning/12 text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]",
+  warning:
+    "bg-warning/12 text-[color-mix(in_oklab,var(--ui-tone-attention-fg)_70%,var(--foreground))]",
   info: "bg-info/12 text-[color-mix(in_oklab,var(--info)_70%,var(--foreground))]",
   danger: "bg-destructive/12 text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))]",
   muted: "bg-muted text-muted-foreground",
@@ -65,9 +67,9 @@ export const toneSurface: Record<Tone, string> = {
  */
 export const toneDot: Record<Tone, string> = {
   busy: "bg-success",
-  attention: "bg-warning",
+  attention: "bg-(--ui-tone-attention-fg)",
   success: "bg-success",
   link: "bg-info",
   danger: "bg-destructive",
-  muted: "bg-muted-foreground/60",
+  muted: "bg-muted-foreground/70",
 };

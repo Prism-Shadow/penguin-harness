@@ -103,7 +103,6 @@ const KIT_TOKEN_NAMES = [
   "--primary-foreground",
   "--destructive",
   "--success",
-  "--warning",
   "--info",
   "--font-sans",
   "--font-mono",
@@ -130,7 +129,7 @@ const KIT_OVERLAY: Readonly<Record<string, readonly [KitToken, (value: string) =
   "--ui-focus-ring-input": ["--ring", (v) => `0 0 0 2px ${v}`],
   "--ui-tone-danger-fg": ["--destructive", (v) => v],
   "--ui-tone-success-fg": ["--success", (v) => v],
-  "--ui-tone-attention-fg": ["--warning", (v) => v],
+  // Not `--ui-tone-attention-fg`: the kit's `--warning` is a fill under dark text, not an ink.
   "--ui-tone-info-fg": ["--info", (v) => v],
   "--ui-font-ui": ["--font-sans", (v) => v],
   "--ui-font-sans": ["--font-sans", (v) => v],
