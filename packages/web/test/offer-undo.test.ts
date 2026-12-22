@@ -1,14 +1,15 @@
 /**
  * @vitest-environment jsdom
  *
- * The line that offers to undo (lib/offer-undo.ts): one at a time, by its button or by Cmd+Z.
+ * The line that offers to undo (lib/offer-undo.tsx): one at a time, by its button or by the `undo`
+ * shortcut, which a text field with text in it keeps for itself.
  */
-import { createElement as h } from "react";
-import { act } from "react";
+import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@prismshadow/penguin-kit";
 
 import { offerUndo } from "../src/lib/offer-undo";
+import { currentPlatform } from "../src/lib/shortcuts/platform";
 import { S } from "../src/lib/strings";
 import { mount, settle, unmountAll } from "./helpers/dom";
 
@@ -16,12 +17,20 @@ const toastApiError = vi.hoisted(() => vi.fn());
 vi.mock("../src/lib/toast-api-error", () => ({ toastApiError }));
 
 const button = () =>
-  [...document.querySelectorAll<HTMLButtonElement>("button")].filter(
-    (b) => b.textContent === S.common.undo,
+  [...document.querySelectorAll<HTMLButtonElement>("button")].filter((b) =>
+    b.textContent?.startsWith(S.common.undo),
   );
-const press = async (init: KeyboardEventInit, on: Element = document.body) => {
-  const e = new KeyboardEvent("keydown", { key: "z", bubbles: true, cancelable: true, ...init });
-  await act(async () => void on.dispatchEvent(e));
+const mod = currentPlatform() === "mac" ? "metaKey" : "ctrlKey";
+const press = async (init: KeyboardEventInit = {}) => {
+  const e = new KeyboardEvent("keydown", {
+    key: "z",
+    code: "KeyZ",
+    [mod]: true,
+    bubbles: true,
+    cancelable: true,
+    ...init,
+  });
+  await act(async () => void (document.activeElement ?? document.body).dispatchEvent(e));
   return e;
 };
 const say = async (text: string, undo: () => void | Promise<unknown>) => {
@@ -34,7 +43,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   // Whatever is still offered goes with its test.
-  await press({ metaKey: true });
+  await press();
   await unmountAll();
   toastApiError.mockClear();
 });
@@ -45,7 +54,7 @@ describe("offerUndo", () => {
     await say("Archived one chat.", undo);
     expect(document.body.textContent).toContain("Archived one chat.");
     await act(async () => button()[0]!.click());
-    await press({ metaKey: true });
+    await press();
     expect(undo).toHaveBeenCalledTimes(1);
   });
 
@@ -55,27 +64,31 @@ describe("offerUndo", () => {
     await say("Second.", second);
     expect(button()).toHaveLength(1);
     expect(document.body.textContent).not.toContain("First.");
-    await press({ ctrlKey: true });
+    await press();
     expect(second).toHaveBeenCalledTimes(1);
     expect(first).not.toHaveBeenCalled();
   });
 
-  it("leaves Cmd+Z to a text field, and to the page once nothing is offered", async () => {
+  it("leaves the shortcut to a field with text in it, and to the page once nothing is offered", async () => {
     const undo = vi.fn();
     await say("Archived.", undo);
     const field = document.body.appendChild(document.createElement("textarea"));
-    expect((await press({ metaKey: true }, field)).defaultPrevented).toBe(false);
-    expect((await press({ metaKey: true, shiftKey: true })).defaultPrevented).toBe(false);
+    field.value = "half a sentence";
+    field.focus();
+    expect((await press()).defaultPrevented).toBe(false);
+    expect((await press({ shiftKey: true })).defaultPrevented).toBe(false);
     expect(undo).not.toHaveBeenCalled();
+    field.value = "";
+    expect((await press()).defaultPrevented).toBe(true);
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect((await press()).defaultPrevented).toBe(false);
     field.remove();
-    expect((await press({ metaKey: true })).defaultPrevented).toBe(true);
-    expect((await press({ metaKey: true })).defaultPrevented).toBe(false);
   });
 
   it("reports an undo that failed", async () => {
     const failure = new Error("offline");
     await say("Archived.", () => Promise.reject(failure));
-    await press({ metaKey: true });
+    await press();
     await settle();
     expect(toastApiError).toHaveBeenCalledWith(failure);
   });
