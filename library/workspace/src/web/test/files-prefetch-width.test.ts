@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Unit tests for file-preview click prefetch (`files-prefetch.ts`) and dock initial width
- * estimation (`estimateDockFilesWidth` + `useMeasuredWidth`).
+ * estimation (`estimateDockFilesWidth` + `useElementWidth`).
  */
 import { act, createElement as h, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +11,8 @@ import {
   takePrefetchedDir,
   takePrefetchedTextPreview,
 } from "@prismshadow/penguin-library-workspace/web/files/files-prefetch";
-import { useMeasuredWidth } from "@prismshadow/penguin-library-workspace/web/files/frame";
+import { useElementWidth } from "@prismshadow/penguin-library-workspace/web/files/frame";
+import { useLiveSize } from "@prismshadow/penguin-ui";
 import {
   dockBodyWidthFor,
   dockWidthFor,
@@ -190,7 +191,7 @@ describe("files-prefetch", () => {
   });
 });
 
-describe("S8: dockBodyWidthFor & useMeasuredWidth", () => {
+describe("S8: dockBodyWidthFor & useElementWidth", () => {
   it("computes right, bottom, fullscreen, dragged-width, and sidebar-rail widths from the same dockWidthFor logic", () => {
     Object.defineProperty(window, "innerWidth", { value: 1280, configurable: true });
     resetPanelWidth();
@@ -298,7 +299,7 @@ describe("S8: dockBodyWidthFor & useMeasuredWidth", () => {
     let latestWidth = -1;
     function Probe({ initial }: { initial: number }) {
       const ref = useRef<HTMLDivElement>(null);
-      latestWidth = useMeasuredWidth(ref, initial);
+      latestWidth = useLiveSize(useElementWidth(ref, initial), (px) => px ?? 0);
       renders += 1;
       return h("div", { ref });
     }
@@ -332,7 +333,7 @@ describe("S8: dockBodyWidthFor & useMeasuredWidth", () => {
     let latestWidth = -1;
     function Probe({ initial }: { initial: number }) {
       const ref = useRef<HTMLDivElement>(null);
-      latestWidth = useMeasuredWidth(ref, initial);
+      latestWidth = useLiveSize(useElementWidth(ref, initial), (px) => px ?? 0);
       return h("div", { ref, "data-w": String(latestWidth) });
     }
 
