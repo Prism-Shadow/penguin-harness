@@ -258,6 +258,32 @@ describe("dragging an edge", () => {
       expect(size()).toBe(before)
     })
 
+    it("lands where it is let go without a transition, and moves as before after that", async () => {
+      const during: string[] = []
+      const { handle, root, at } = edge(which, { onValueCommitted: () => during.push(root.style.transition) })
+      pointer(handle, "pointerdown", at(400))
+      pointer(handle, "pointermove", at(440))
+      pointer(handle, "pointerup", at(440))
+      expect(during).toEqual(["none"])
+      await Promise.resolve()
+      expect(root.style.transition).toBe("")
+      // Both of these go on to another size than the one on screen, so they move there.
+      const back: Array<() => void> = [
+        () => pointer(handle, "pointerup", at(400)),
+        () => void press(document.body, "Escape"),
+      ]
+      for (const end of back) {
+        pointer(handle, "pointerdown", at(400))
+        pointer(handle, "pointermove", at(440))
+        pointer(handle, "pointermove", at(400))
+        const set = vi.spyOn(root.style, "transition", "set")
+        end()
+        await Promise.resolve()
+        expect(set).not.toHaveBeenCalled()
+        set.mockRestore()
+      }
+    })
+
     it("leaves a press to the scrollbar it reaches over, up to the px the bar ends at", () => {
       const { handle, root, at } = edge(which)
       const line = which === "sidebar" ? 400 : 1200

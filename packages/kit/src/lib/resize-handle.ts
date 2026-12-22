@@ -105,20 +105,33 @@ export function useResizeHandle(options: Options) {
       next = bound(at(e) + grab)
       if (!frame) frame = requestAnimationFrame(write)
     }
-    const stop = () => {
+    const stop = (event?: Event) => {
       cancelAnimationFrame(frame)
       write()
       end.current = null
       sheet.remove()
+      // At rest the box may have this size in other words (a dock's --dock-box). To its transition
+      // that is another size: it would lay the page out for a third of a second and move nothing.
+      // Escape, a box that closes and one let go where it was taken as it opened do move.
+      const landed = event !== undefined && last !== start
+      if (landed) box.style.transition = "none"
       box.removeAttribute("data-resizing")
       handle.removeEventListener("pointermove", move)
       handle.removeEventListener("pointerup", stop)
       handle.removeEventListener("pointercancel", stop)
       handle.removeEventListener("lostpointercapture", stop)
       window.removeEventListener("keydown", escape, true)
-      if (last === start) return void box.style.setProperty(property, before.size)
-      setSize(last)
-      change(last, true)
+      if (last === start) box.style.setProperty(property, before.size)
+      else {
+        setSize(last)
+        change(last, true)
+      }
+      // React and the app have drawn that size by then. Reading a style takes it in.
+      if (landed)
+        queueMicrotask(() => {
+          void getComputedStyle(box).transitionProperty
+          box.style.transition = ""
+        })
     }
     // A web page that has the focus keeps the key: taking the focus for the drag would cost the page
     // its caret, for good.
