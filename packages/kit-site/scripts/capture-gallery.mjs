@@ -156,6 +156,7 @@ function frameUrl(base, surface, mode, lang) {
   url.searchParams.set("route", surface.route);
   url.searchParams.set("mode", mode);
   url.searchParams.set("lang", lang);
+  url.searchParams.set("still", "1");
   if (surface.signedOut) url.searchParams.set("auth", "out");
   if (surface.open) url.searchParams.set("open", surface.open);
   if (surface.window) url.searchParams.set("window", surface.window);

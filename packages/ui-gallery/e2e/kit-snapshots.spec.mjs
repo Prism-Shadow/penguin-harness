@@ -21,7 +21,7 @@ for (const [view, viewport] of Object.entries(views)) {
         });
         for (const surface of SURFACES) {
           test(surface.id, async ({ page }, testInfo) => {
-            const query = new URLSearchParams({ route: surface.route, mode, lang });
+            const query = new URLSearchParams({ route: surface.route, mode, lang, still: "1" });
             if (surface.signedOut) query.set("auth", "out");
             if (surface.open) query.set("open", surface.open);
             if (surface.window) query.set("window", surface.window);
