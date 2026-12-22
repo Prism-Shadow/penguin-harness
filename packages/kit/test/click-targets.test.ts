@@ -15,4 +15,16 @@ describe("click targets of 24px", () => {
   it("lays a 24px square around the middle of the info popover's mark, out of the flow", () => {
     expect(rule(".pk-info-popover-trigger")).toMatch(/@apply relative after:absolute after:inset-\[calc\(50%-12px\)\] /)
   })
+
+  it("pads a work row to 24px and takes the padding back as margin, so no row moves", () => {
+    const r = rule(".pk-trace-collapsible-trigger")
+    expect(r).toContain("padding-block: max(0px, (24px - 1lh) / 2);")
+    expect(r).toContain("margin-block: min(0px, (1lh - 24px) / 2);")
+    // Else the body under an open row lies over the row's lower 2px.
+    expect(r).toContain("@apply relative ")
+  })
+
+  it("draws the floating ball's handle 24px wide at any spacing unit", () => {
+    expect(rule(".pk-floating-ball-handle")).toContain(" min-w-[24px] ")
+  })
 })
