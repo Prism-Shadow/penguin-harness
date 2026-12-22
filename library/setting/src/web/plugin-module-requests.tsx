@@ -292,12 +292,7 @@ export function PluginModuleRequests({
                 const puzzle = <PageIconMark name="puzzle" box={16} />;
                 const actions = actionsOf(row);
                 return (
-                  <Item
-                    key={row.package}
-                    role="listitem"
-                    size="sm"
-                    className="flex-wrap sm:flex-nowrap"
-                  >
+                  <Item key={row.package} role="listitem" size="sm">
                     <ItemMedia variant="icon">
                       {plugin?.icon !== undefined && plugin.icon !== null ? (
                         <PluginImage icon={plugin.icon} size={16} fallback={puzzle} />
