@@ -2187,6 +2187,9 @@ export const en: Strings = {
     chatDefaultsAgent: "Agent",
     chatDefaultsNotSet: "Not set",
     chatDefaultsApprovalNotSet: "Not set (defaults to allow all)",
+    /** The Project's config file names no approval mode there is; `setting` is the line as written there. */
+    chatDefaultsApprovalUnread: (setting: string): string =>
+      `The approval mode in the Project's config file could not be read (${setting}), so new conversations always ask.`,
     chatDefaultsThinkingNotSet: "Not set (follow the agent's config)",
     /** The model default is single-sourced with the Models page (the same default_model); this is just another entry point. */
     chatDefaultsModelHint: "Same default model as the Models page",
@@ -2204,6 +2207,13 @@ export const en: Strings = {
     /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
     commandPolicyEnableInfo:
       "On: a command that matches a rule below is refused, or waits for a person's go-ahead. Off: only the approval mode applies.",
+    /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
+    commandPolicySwitchUnread: (setting: string): string =>
+      `The Project's config file does not say whether the policy is on (${setting}), so it is on.`,
+    commandPolicyRulesUnread: (setting: string): string =>
+      `The rules in the Project's config file are not a list (${setting}), so the default rules apply.`,
+    commandPolicyRulesNoPattern: (names: readonly string[]): string =>
+      `These rules in the Project's config file have no regular expression, so they guard nothing: ${names.join(", ")}.`,
     commandPolicyRules: "Rules",
     commandPolicyRestore: "Restore defaults",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */

@@ -145,12 +145,18 @@ export type UtilityCompletion =
  * 0-based place in the list (`index`) and the engine's reason (`reason`).
  */
 export interface CommandPolicyDto {
-  /** Effective master switch: on only for a stored `enabled = true`; anything else reads as off. */
+  /** Effective master switch: a stored `false` and an absent key are off, a value that is no boolean is on. */
   enabled: boolean;
   /** The effective rule list — the factory set when the project predates seeding and has none stored. */
   rules: CommandPolicyRuleDto[];
   /** The factory set, served for the settings UI's "restore defaults". */
   defaultRules: CommandPolicyRuleDto[];
+  /**
+   * What the file holds that could not be read, absent when all of it could: the switch as
+   * written (the policy is on), a `rules` that is no list (the factory set applies), and the
+   * rules without a pattern (they guard nothing). The next PUT writes the block anew.
+   */
+  unread?: { enabled?: string; rules?: string; noPattern?: string[] };
 }
 
 /** Per-Project new-chat defaults: prefill for the chat draft page. Every key is optional —
@@ -166,9 +172,15 @@ export interface ChatDefaultsDto {
   workspace?: string;
   /**
    * Prefilled approval mode, and the one a Session created without a mode starts with; absent =
-   * the default sandbox preset's, else "allow-all".
+   * the default sandbox preset's, else "allow-all". One the file states in a way that cannot be
+   * read is "always-ask".
    */
   approvalMode?: ApprovalMode;
+  /**
+   * Read-only: the file's approval mode as written (`approval_mode = "alway-ask"`), when it could
+   * not be read and `approvalMode` stands in for it. PUT ignores it, and writes the block anew.
+   */
+  approvalModeUnread?: string;
   /**
    * Fallback thinking level for Agents whose config has no explicit `model.thinking_level`
    * (resolution chain: Agent explicit > this project default > built-in "medium"). Any of the
