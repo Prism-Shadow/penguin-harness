@@ -14,6 +14,8 @@
  * - Given such a shell has been looked at, it is gone the next time.
  * - Given a conversation is archived or deleted, its shell's view goes with it: at once when it was
  *   off screen, and when it leaves the screen otherwise. Another conversation's stays.
+ * - Given the server restarts and no longer has the shell, its view goes too; the panel that comes
+ *   back does not show a screen that nothing answers.
  * - Given a program asks the terminal something, it is answered on screen; asked off screen, the
  *   view that comes back sends no late answer.
  * - Given a program copies something, that reaches the clipboard on screen; copied off screen, it
@@ -58,6 +60,8 @@ interface Stream {
   asked: number;
   print(text: string): void;
   end(code: number, signal?: number): void;
+  /** The link goes down. */
+  drop(): void;
 }
 
 let streams: Stream[] = [];
@@ -117,6 +121,7 @@ beforeEach(() => {
         shells.delete(id);
         receive(encodeFrame(TerminalOpcode.Exit, JSON.stringify({ exitCode, signal })));
       },
+      drop: () => handlers.onClose(),
     };
     streams.push(stream);
     queueMicrotask(() => {
@@ -349,6 +354,25 @@ it("lets the views of an archived or deleted conversation go", async () => {
   expect(open()).toEqual(["b", "c"]);
   await show(null);
   expect(open()).toEqual(["b"]);
+});
+
+it("lets the view of a shell go that a restarted server no longer has", async () => {
+  const [session] = conversations("a");
+  const show = await app();
+  await show(session!);
+  await waitFor(() => attached("a").length === 1);
+  await show(null);
+  const parked = () => document.querySelector("[data-terminal-parking] .xterm");
+  expect(parked()).not.toBeNull();
+
+  shells.delete("a");
+  await run(() => attached("a")[0]!.drop());
+  await waitFor(() => parked() === null);
+  await show(session!);
+
+  expect(tabs()).toEqual([]);
+  expect(screen()).toBeNull();
+  expect(attached("a")).toHaveLength(1);
 });
 
 it("answers a program's question on screen, and not late", async () => {
