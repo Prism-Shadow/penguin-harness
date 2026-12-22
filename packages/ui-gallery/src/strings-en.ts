@@ -620,6 +620,11 @@ export const en: GalleryStrings = {
         description:
           "What the app draws over a page it does not own while an agent operates it: the agent's cursor with its label and click ring, the shield that holds back the user's input, and the bar floating at the top of the page with Take control and Hand back to Agent.",
       },
+      guide: {
+        title: "New-user guide",
+        description:
+          "The task panel in the page's corner: one step open at a time, each with one line, one button and Skip; the pill it folds into, which reads 2/6; and the line it ends on.",
+      },
       retry: {
         title: "Retry",
         description:
@@ -2464,6 +2469,32 @@ export const en: GalleryStrings = {
         unknown: "State unknown",
       },
       checkState: { ok: "OK", action: "Needs action", unknown: "Unknown", na: "Not applicable" },
+    },
+    guide: {
+      panel: "Panel",
+      panelHint: "Open a step that is undone or skipped; its button ticks it",
+      room: "Short of room, the body scrolls inside",
+      pill: "Folded into its pill",
+      closing: "The closing line",
+      title: "Get started",
+      progress: (done: number, total: number) => `Get started: ${done} of ${total} done`,
+      fold: "Fold",
+      close: "Close",
+      skip: "Skip",
+      again: "Start over",
+      states: { todo: "To do", done: "Done", skipped: "Skipped" },
+      end: "Those are the first steps. You can find them again in Settings.",
+      steps: {
+        model: ["Set up a model", "Connect a provider or add your own API key.", "Set up a model"],
+        message: ["Send your first message", "An example is written for you.", "Open a new chat"],
+        evolve: [
+          "Run your first self-evolution",
+          "Slower than a normal answer, and it costs more.",
+          "Open the example",
+        ],
+        app: ["Install your first app", "Pick one from the plugin market.", "Pick an app"],
+      },
+      outcome: "Rolled back",
     },
     driving: {
       cursor: "Agent cursor",

@@ -25,6 +25,19 @@ export interface ServerModuleData {
   module: string;
 }
 
+/** `pending`: cannot be told yet; `active`: taking the account through its first run; `idle`: not. */
+export type FirstRunGuideStatus = "pending" | "active" | "idle";
+
+/**
+ * `WebAppModule.firstRunGuides`, code half: a guide through a new account's first run. While it is
+ * `active` the app's own first-run prompt stays away, so a new user meets one prompt; while it is
+ * `pending` that prompt waits a few seconds for it.
+ */
+export interface FirstRunGuide {
+  status(): FirstRunGuideStatus;
+  subscribe(listener: () => void): () => void;
+}
+
 // ------------------------------------------------------------------ DockModule
 
 /** `DockModule.panels`, data half: the panel's identity wherever it is named. */

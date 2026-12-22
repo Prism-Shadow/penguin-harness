@@ -11,6 +11,7 @@
  *   rows, 14rem), and never more than the room its column leaves it (a column capped in height,
  *   `ProgressToasts`' `place`, shrinks this window first); past that the body scrolls inside
  *   while the header stays.
+ *   With `fill` its caller caps it instead: as tall as its content, up to the box it stands in.
  * - The header is one line: the title, then a muted note (a count) cut off rather than wrapped,
  *   then the caller's flat icon buttons, named by their tooltips, and the close cross, which
  *   needs no hint beside the window it closes.
@@ -43,6 +44,8 @@ export interface CornerWindowProps {
   actions?: readonly CornerWindowAction[];
   onClose: () => void;
   closeLabel: string;
+  /** As tall as the content, up to the caller's own box, rather than up to 40% of the window. */
+  fill?: boolean;
   /** The body's scroller, for a caller that scrolls something into view inside it. */
   bodyRef?: Ref<HTMLDivElement>;
   children: ReactNode;
@@ -56,6 +59,7 @@ export function CornerWindow({
   actions = [],
   onClose,
   closeLabel,
+  fill = false,
   bodyRef,
   children,
   rootProps,
@@ -68,7 +72,7 @@ export function CornerWindow({
       data-presence="enter"
       data-side="bottom"
       {...rootProps}
-      className="pointer-events-auto flex max-h-[min(40dvh,14rem)] min-h-0 w-full flex-col rounded-lg border border-line bg-overlay shadow-lg sm:max-h-[40dvh] sm:w-[20rem]"
+      className={`pointer-events-auto flex min-h-0 w-full flex-col rounded-lg border border-line bg-overlay shadow-lg sm:w-[20rem] ${fill ? "" : "max-h-[min(40dvh,14rem)] sm:max-h-[40dvh]"}`}
     >
       <header className="flex min-h-10 shrink-0 items-center gap-1 py-1.5 pl-3 pr-1.5">
         <h2
@@ -97,7 +101,11 @@ export function CornerWindow({
         ))}
         <CloseButton onClose={onClose} label={closeLabel} className="shrink-0" />
       </header>
-      <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto border-t border-line-muted">
+      <div
+        ref={bodyRef}
+        data-corner-scroll=""
+        className="min-h-0 flex-1 overflow-y-auto border-t border-line-muted"
+      >
         {children}
       </div>
     </section>

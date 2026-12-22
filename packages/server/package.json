@@ -103,6 +103,7 @@
     "@penguinharness/browser-automation": "workspace:*",
     "@penguinharness/computer-use": "workspace:*",
     "@penguinharness/data-analysis": "workspace:*",
+    "@penguinharness/getting-started": "workspace:*",
     "@penguinharness/goal": "workspace:*",
     "@penguinharness/model-development": "workspace:*",
     "@penguinharness/multimodal-tools": "workspace:*",
