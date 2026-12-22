@@ -2,7 +2,9 @@
  * Landing on a row: `/settings/<category>#<anchor>` scrolls the row or card named by `anchor`
  * (`data-settings-anchor`) to the middle of the page and lights it for a moment, then moves focus
  * to its control when it has one. A page whose rows arrive later (a read from the server) is
- * watched until the row is there, or given up on after a few seconds. Once landed, the row is held
+ * watched until the row is there, or given up on after a few seconds; a card that is there first
+ * and draws its controls later (Storage, while it measures) is watched the same way for its first
+ * control, until the reader takes over. Once landed, the row is held
  * where it landed while the page settles (a card above it that loads late, such as the proxy
  * probe's rows, would push it off screen): for a moment it is centred again whenever it moves,
  * until the reader scrolls, presses a key or touches the page. Each landing (a new history entry,
@@ -47,6 +49,34 @@ const INTENT = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 const FOCUSABLE =
   'input:not([disabled]):not([type="hidden"]), button:not([disabled]), [role=switch], [tabindex]:not([tabindex="-1"]), a[href]';
 
+/**
+ * Moves focus to the row, when it is itself a link or a button, or to its first control. False
+ * when it has none yet. Focus that is somewhere else by now (a field, a dialog) is left alone.
+ */
+function focusControl(target: HTMLElement, scroller: HTMLElement): boolean {
+  const active = document.activeElement;
+  if (active !== null && active !== document.body && !scroller.contains(active)) return true;
+  const control = target.matches(FOCUSABLE) ? target : target.querySelector<HTMLElement>(FOCUSABLE);
+  control?.focus({ preventScroll: true });
+  return control !== null;
+}
+
+/** Waits for `target`'s first control to focus it, for `WAIT_MS` or until the reader takes over. */
+function focusWhenDrawn(target: HTMLElement, scroller: HTMLElement): () => void {
+  const observer = new MutationObserver(() => {
+    if (focusControl(target, scroller)) stop();
+  });
+  const giveUp = window.setTimeout(() => stop(), WAIT_MS);
+  const stop = () => {
+    observer.disconnect();
+    clearTimeout(giveUp);
+    for (const type of INTENT) window.removeEventListener(type, stop, true);
+  };
+  for (const type of INTENT) window.addEventListener(type, stop, { capture: true, passive: true });
+  observer.observe(target, { childList: true, subtree: true });
+  return stop;
+}
+
 export function useSettingsAnchor(anchor: string, key: string) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -55,6 +85,7 @@ export function useSettingsAnchor(anchor: string, key: string) {
     let lit: HTMLElement | null = null;
     let unlit = 0;
     let release: (() => void) | null = null;
+    let unwatch: (() => void) | null = null;
     const land = (): boolean => {
       const target = scroller.querySelector<HTMLElement>(
         `[data-settings-anchor="${CSS.escape(anchor)}"]`,
@@ -65,19 +96,13 @@ export function useSettingsAnchor(anchor: string, key: string) {
       target.setAttribute("data-highlight", "");
       lit = target;
       unlit = window.setTimeout(() => target.removeAttribute("data-highlight"), LIT_MS);
-      // The row itself is a link or a button; else its control. Never steals focus from a field.
-      const active = document.activeElement;
-      if (active === null || active === document.body || scroller.contains(active)) {
-        const control = target.matches(FOCUSABLE)
-          ? target
-          : target.querySelector<HTMLElement>(FOCUSABLE);
-        control?.focus({ preventScroll: true });
-      }
+      if (!focusControl(target, scroller)) unwatch = focusWhenDrawn(target, scroller);
       return true;
     };
     if (land()) {
       return () => {
         release?.();
+        unwatch?.();
         clearTimeout(unlit);
         lit?.removeAttribute("data-highlight");
       };
@@ -89,6 +114,7 @@ export function useSettingsAnchor(anchor: string, key: string) {
     const giveUp = window.setTimeout(() => observer.disconnect(), WAIT_MS);
     return () => {
       release?.();
+      unwatch?.();
       observer.disconnect();
       clearTimeout(giveUp);
       clearTimeout(unlit);
