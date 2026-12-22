@@ -7,49 +7,51 @@
  * motion the tiles take their new cells at once.
  *
  * React keeps a keyed tile's element across a reorder, so a tile is followed by its element. The
- * cells are read after every commit (a couple of dozen boxes, relative to the grid's own box, so a
- * scroll between two commits moves nothing) and again when the grid resizes.
+ * tiles are measured only for a change of order: where they are drawn in the render that brings
+ * the new order (the document still shows the old one, mid-glide included), and their new cells
+ * once it is committed. Any other commit, a drag's drop mark among them, measures nothing.
+ * Places are relative to the grid's own box, so a scroll in between moves nothing.
  */
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { prefersReducedMotion, timingOf } from "@prismshadow/penguin-kit";
 
 const TILES = '[data-slot="destination-grid"] > li';
 
+type Place = { x: number; y: number };
+
+function placesOf(root: HTMLElement): Map<HTMLElement, Place> {
+  const origin = root.getBoundingClientRect();
+  const places = new Map<HTMLElement, Place>();
+  for (const tile of root.querySelectorAll<HTMLElement>(TILES)) {
+    const box = tile.getBoundingClientRect();
+    places.set(tile, { x: box.left - origin.left, y: box.top - origin.top });
+  }
+  return places;
+}
+
 export function useGridGlide(ref: RefObject<HTMLElement | null>, order: string): void {
-  const cells = useRef(new WeakMap<Element, { x: number; y: number }>());
   const lastOrder = useRef(order);
-  const measure = (root: HTMLElement) => {
-    const origin = root.getBoundingClientRect();
-    for (const tile of root.querySelectorAll(TILES)) {
-      const box = tile.getBoundingClientRect();
-      cells.current.set(tile, { x: box.left - origin.left, y: box.top - origin.top });
-    }
-  };
-  useEffect(() => {
-    const root = ref.current;
-    if (!root || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => measure(root));
-    ro.observe(root);
-    return () => ro.disconnect();
-  }, [ref]);
+  const drawn = useRef<Map<HTMLElement, Place> | null>(null);
+  const gliding = useRef<Animation[]>([]);
+  if (lastOrder.current !== order && ref.current !== null) drawn.current = placesOf(ref.current);
   useLayoutEffect(() => {
-    const root = ref.current;
-    if (!root) return;
-    const moved = lastOrder.current !== order;
+    if (lastOrder.current === order) return;
     lastOrder.current = order;
-    if (!moved || prefersReducedMotion(root)) {
-      measure(root);
-      return;
-    }
+    const root = ref.current;
+    const from = drawn.current;
+    drawn.current = null;
+    if (root === null || from === null || from.size === 0 || prefersReducedMotion(root)) return;
     const timing = timingOf(root, "spatial-default");
-    const origin = root.getBoundingClientRect();
+    if (!timing.duration) return;
+    // A tile still on its way starts again from where it is drawn: its cell is read without the
+    // running transform.
+    for (const glide of gliding.current) glide.cancel();
+    gliding.current = [];
     const moves: [HTMLElement, number, number][] = [];
-    for (const tile of root.querySelectorAll<HTMLElement>(TILES)) {
-      const was = cells.current.get(tile);
-      const box = tile.getBoundingClientRect();
-      const now = { x: box.left - origin.left, y: box.top - origin.top };
-      cells.current.set(tile, now);
-      if (!was || !timing.duration || typeof tile.animate !== "function") continue;
+    for (const [tile, now] of placesOf(root)) {
+      tile.style.zIndex = "";
+      const was = from.get(tile);
+      if (!was || typeof tile.animate !== "function") continue;
       const dx = was.x - now.x;
       const dy = was.y - now.y;
       if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) moves.push([tile, dx, dy]);
@@ -59,13 +61,12 @@ export function useGridGlide(ref: RefObject<HTMLElement | null>, order: string):
     const furthest = Math.max(0, ...moves.map(([, dx, dy]) => Math.hypot(dx, dy)));
     for (const [tile, dx, dy] of moves) {
       const glide = tile.animate({ transform: [`translate(${dx}px, ${dy}px)`, "none"] }, timing);
+      gliding.current.push(glide);
       if (Math.hypot(dx, dy) < furthest) continue;
       tile.style.zIndex = "1";
-      const settle = () => {
+      glide.addEventListener("finish", () => {
         tile.style.zIndex = "";
-      };
-      glide.addEventListener("finish", settle);
-      glide.addEventListener("cancel", settle);
+      });
     }
-  });
+  }, [ref, order]);
 }
