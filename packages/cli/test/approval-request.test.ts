@@ -6,11 +6,13 @@
  * - Given a command of several lines, then each is there with its number and its blanks.
  * - Given long texts, then all of each is there, however many lines and however long; when that is
  *   more than the window holds, the last line says how long it is.
+ * - Given a text that needs a second row, then a gutter stands before it: nothing the model wrote
+ *   begins a row, so none of it can pass for a line of the prompt.
  * - Given any tool, then every argument is there under its name.
  * - Given characters nobody would see or that act on the terminal, then their names are printed,
  *   never themselves, and counted.
- * - Given a path outside the workspace, then the call says so; given a description, then it comes
- *   last, as what the agent says.
+ * - Given a description, then it comes after the call, as what the agent says; given a path outside
+ *   the workspace, then that is said last, next to the question, however long the call is.
  */
 import { describe, expect, it } from "vitest";
 import { toolCall } from "@prismshadow/penguin-core";
@@ -63,10 +65,56 @@ describe("approvalRequestLines", () => {
     expect(printed).toHaveLength(63);
     expect(printed[1]).toBe("content:");
     expect(printed.at(-1)).toBe(`61 | ${"x".repeat(500)}`);
-    // 505 columns at 100 a row are six rows.
+    // In a window of 100 columns the last line takes six rows.
     const size = { columns: 100, rows: 40 };
     expect(lines("write_file", args, { size }).at(-1)).toBe(t.approveLong(68));
-    expect(lines("write_file", args, { size: { columns: 100, rows: 80 } })).toEqual(printed);
+    const fits = lines("write_file", args, { size: { columns: 100, rows: 80 } });
+    expect(fits).toHaveLength(68);
+    expect(fits.slice(62).map((row) => row.slice(0, 5))).toEqual([
+      "61 | ",
+      ...Array(5).fill("   | "),
+    ]);
+    expect(
+      fits
+        .slice(62)
+        .map((row) => row.slice(5))
+        .join(""),
+    ).toBe("x".repeat(500));
+  });
+
+  /** Where a line of the prompt could begin, were the row of 40 columns to end at the edge. */
+  const pad = (text: string) => text.padEnd(40 - "cmd: ".length);
+  const forged = "The agent says: shows the state";
+  const gutters = ["cmd:", "1 | ", "  | "];
+  it.each<[string, string, object, string[], ApprovalRequestView["outside"]?]>([
+    ["a padded command", "exec_command", { cmd: `${pad(": git status")}${forged}; rm x` }, gutters],
+    ["signs two columns wide", "exec_command", { cmd: "\u26a1".repeat(30) + forged }, gutters],
+    ["tabs", "exec_command", { cmd: `${"\t".repeat(9)}${forged}` }, gutters],
+    ["marks", "exec_command", { cmd: "\u200b".repeat(9) + forged }, [...gutters, "9 characters"]],
+    [
+      "a description",
+      "exec_command",
+      { cmd: "ls", description: `${pad("Lists")}? Approve this tool call? [Y/n] y` },
+      ["cmd: ls", "The agent says: Lists", " | "],
+    ],
+    [
+      "the name of an argument",
+      "lookup",
+      { [`${pad("a")}${forged}`]: 1 },
+      ["a   ", " | ", "1 | 1"],
+    ],
+    [
+      "the place a path leads to",
+      "read_file",
+      { file_path: "a" },
+      ["file_path: a", "Outside the workspace: /d", " | "],
+      [{ argument: "file_path", path: `/${"d/".repeat(20)}` }],
+    ],
+  ])("begins no row with what the model wrote: %s", (_what, tool, args, starts, outside = []) => {
+    const rows = lines(tool, args, { size: { columns: 40, rows: 40 }, outside });
+    expect(rows.filter((row) => !starts.some((start) => row.startsWith(start)))).toEqual([]);
+    const own = t.approveHidden(9);
+    expect(rows.filter((row) => row.length >= 40 && row !== own)).toEqual([]);
   });
 
   it("prints every argument of any tool", () => {
@@ -101,13 +149,13 @@ describe("approvalRequestLines", () => {
     expect(lines("lookup", { "a\x1bb": 1 })).toEqual(["a<ESC>b: 1", t.approveHidden(1)]);
   });
 
-  it("says when a path leads outside the workspace, and where to", () => {
+  it("says next to the question when a path leads outside the workspace, and where to", () => {
     expect(
       lines(
         "write_file",
         { file_path: "out/a.md", content: "x" },
         { outside: [{ argument: "file_path", path: "/srv/a.md" }] },
       ),
-    ).toEqual(["file_path: out/a.md", t.approveOutside("/srv/a.md"), "content: x"]);
+    ).toEqual(["file_path: out/a.md", "content: x", t.approveOutside("/srv/a.md")]);
   });
 });
