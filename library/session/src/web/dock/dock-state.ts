@@ -430,12 +430,20 @@ export function frontDockPages(): DockedPage[] {
 /** Tabs the last load of the window left here, until they are closed or opened by hand. */
 const broughtBack = new WeakMap<ScopeLayout, Set<string>>();
 
+/** The key of a panel's tab, or of the page standing in for it. */
+function standingFor(panel: string): string {
+  const loans = [...(contextualPanels.get(layout) ?? [])];
+  return loans.find(([, loan]) => loan.id === panel)?.[0] ?? panel;
+}
+
 /** Whether a panel's tab (or the page standing in for it) came back with the window's load. */
 export function panelBroughtBack(panel: string): boolean {
-  const back = broughtBack.get(layout);
-  if (!back?.size) return false;
-  const standsIn = [...(contextualPanels.get(layout) ?? [])].find(([, loan]) => loan.id === panel);
-  return back.has(standsIn?.[0] ?? panel);
+  return broughtBack.get(layout)?.has(standingFor(panel)) ?? false;
+}
+
+/** A panel that came back is in use: from now on it is like one opened by hand. */
+export function panelInUse(panel: string): void {
+  broughtBack.get(layout)?.delete(standingFor(panel));
 }
 
 function storedArea(area: DockAreaState, pages: ReadonlyMap<string, unknown>) {
