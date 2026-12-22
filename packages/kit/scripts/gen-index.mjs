@@ -27,6 +27,7 @@ const lines = [
   // once from the live theme (`timingOf`), the reduced-motion test.
   'export { usePresence, useSwapAnimation, fadeIn, fadeOut, holdClip, panelFadeThrough, prefersReducedMotion, timingOf } from "./lib/presence"',
   'export { moveFocusInGrid } from "./lib/grid-focus"',
+  'export { watchScrollFade } from "./lib/scroll"',
   ...files.map((f) => `export * from "./components/${f.replace(/\.tsx$/, "")}"`),
   "",
 ];

@@ -91,28 +91,35 @@ test("Appearance keeps pack names and choices readable at 320 px and XL text", a
 
 for (const width of [390, 1440]) {
   test(
-    "An invalid theme file shows the error above the open dialog at " + width + "px",
+    "An invalid theme file is explained in its row, and the button beside it stays free, at " +
+      width +
+      "px",
     async ({ page }) => {
       await openAppearance(page, width);
+      const button = page.getByRole("button", { name: /choose file/i });
       const choose = page.waitForEvent("filechooser");
-      await page.getByRole("button", { name: /choose file/i }).click();
+      await button.click();
       await (
         await choose
       ).setFiles({ name: "wrong.txt", mimeType: "text/plain", buffer: Buffer.from("invalid") });
-      const toast = page.locator('[data-slot="toast"]').last();
-      await expect(toast).toHaveCSS("opacity", "1");
-      await expect(toast).toBeInViewport();
-      await expect
-        .poll(() =>
-          toast.evaluate((node) => {
-            const rect = node.getBoundingClientRect();
-            return node.contains(
-              document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2),
-            );
-          }),
-        )
-        .toBe(true);
-      await expect(page.getByRole("dialog").first()).toBeVisible();
+      const row = page.locator('[data-slot="item"]').filter({ has: button });
+      const said = row.getByRole("alert");
+      await expect(said).toBeInViewport();
+      for (const el of [said, button]) {
+        // The words push the button down a line, which can take it past a phone's edge.
+        await el.evaluate((node) => node.scrollIntoView({ block: "center" }));
+        await expect
+          .poll(() =>
+            el.evaluate((node) => {
+              const rect = node.getBoundingClientRect();
+              return node.contains(
+                document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2),
+              );
+            }),
+          )
+          .toBe(true);
+      }
+      await expect(page.locator('[data-slot="toast"]')).toHaveCount(0);
     },
   );
 }

@@ -644,7 +644,7 @@ export const en: Strings = {
     openAppCenter: "Open App Center",
     launcherShow: "Show launcher",
     launcherHide: "Hide launcher",
-    launcherHiddenToast: "Launcher hidden — turn it back on in Settings › Appearance",
+    launcherHiddenToast: "Launcher hidden — turn it back on in Settings › General",
     fullscreen: "Full screen",
     exitFullscreen: "Exit full screen",
     panelUnavailable: "This panel isn't available",
@@ -707,7 +707,6 @@ export const en: Strings = {
     opensElsewhere: "Opens its own page",
     scopeYou: "Only you",
     scopeServer: "Everyone on this server",
-    scopeDevice: "Only this device",
     /** This device: the `penguin` command. */
     cli: "Command-line tool",
     /** About: the update flow's card. */
@@ -725,6 +724,7 @@ export const en: Strings = {
       "The permission belongs to the browser or desktop app on this device; each device asks once.",
     sections: {
       interface: "Interface",
+      taskAlerts: "Task alerts",
       costs: "Costs",
       conversations: "Conversations",
       text: "Text",
@@ -743,6 +743,7 @@ export const en: Strings = {
       language: "The interface's language; Follow system uses your browser's or system's.",
       colorMode: "Follow system switches with your system's light or dark appearance.",
       textSize: "All the interface's text grows or shrinks together.",
+      resetShortcuts: "Every shortcut you changed goes back to its default keys.",
       fontLatin: "The face for Latin letters and digits.",
       fontCjk: "The face for Chinese text.",
       terminalTheme: "Follows the app's light or dark mode unless you pin one.",
@@ -894,7 +895,7 @@ export const en: Strings = {
     proxyForAgent: "Agent environment uses the proxy",
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "Proxy address",
-    proxyAddressPlaceholder: "Empty = follow system proxy",
+    proxyAddressPlaceholder: "Empty = system proxy",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "Save the proxy address first",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
@@ -1135,7 +1136,6 @@ export const en: Strings = {
     themePacks: {
       title: "Theme packs",
       versionLabel: (version: string) => `v${version}`,
-      idHint: (id: string) => `id: ${id}`,
       base: { root: "Base", modern: "On Frost", foundation: "Standalone" },
       baseHint: {
         root: "Every other pack builds on Frost: a token or recipe a pack leaves out shows Frost's.",
@@ -2126,7 +2126,7 @@ export const en: Strings = {
     /** Nickname row: the field, and its length and blank-clears rule, disclosed by the "?" (user decision, 2026-10-03). */
     displayName: "Nickname",
     displayNameInfo: "1–32 characters; leave blank to clear",
-    displayNamePlaceholder: "Blank shows the username",
+    displayNamePlaceholder: "Blank = username",
   },
 
   account: {
@@ -2743,7 +2743,7 @@ export const en: Strings = {
     kernelListSeparator: ", ",
     apiEnable: "Enable API access",
     apiEnableHint:
-      "External programs can talk to this Agent with the URL, a key and the Agent ID; the conversations are archived, listed in Settings › Archived chats.",
+      "External programs can talk to this Agent with the URL, a key and the Agent ID; the conversations are archived, listed in Settings › Conversations & storage › Archived chats.",
     apiOwnerOnly: "Only the Project owner can change these settings.",
     apiAdminOff:
       "An admin has turned the Agent API off for this server: every API request is refused, and the settings and keys here are kept.",
