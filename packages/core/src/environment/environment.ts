@@ -61,7 +61,7 @@ import type { ToolFs } from "./tools/fs-port.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
-import { CallOrder, type FileAccess } from "./execution/call-order.js";
+import { CallOrder } from "./execution/call-order.js";
 import { archiveMarker, closingText, judge } from "./execution/outcome.js";
 import { OutputWindow } from "./execution/output-window.js";
 import { RunningCall } from "./execution/running-call.js";
