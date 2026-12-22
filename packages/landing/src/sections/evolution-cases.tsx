@@ -20,7 +20,8 @@ import { usePrefersReducedMotion } from "../lib/reduced-motion";
 import { useVisibleActivity } from "../lib/visible-activity";
 import { Section } from "../components/section";
 
-const ReplayTranscript = lazy(() => import("../components/replay-transcript"));
+const loadTranscript = () => import("../components/replay-transcript");
+const ReplayTranscript = lazy(loadTranscript);
 
 const TICK_MS = 50;
 /** How far below the screen the section starts to load. */
@@ -68,7 +69,8 @@ function Player({ cases }: { cases: ReturnType<typeof recordedCases> }) {
   useEffect(() => {
     if (!near) return;
     let current = true;
-    void chosen.load().then((recording) => {
+    // Together with the renderer: the replay's time starts when both are here.
+    void Promise.all([chosen.load(), loadTranscript()]).then(([recording]) => {
       if (current) setLoaded({ id: chosen.id, recording });
     });
     return () => {

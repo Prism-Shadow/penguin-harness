@@ -13,8 +13,12 @@ const open = async (page, lang = "en") => {
   await page.goto("/?replay-sample");
   const section = page.locator("section", { has: page.locator("#evolution-cases") });
   await section.getByRole("tabpanel").scrollIntoViewIfNeeded();
+  // The renderer is many modules on a cold dev server.
+  await expect(section.getByRole("region")).toBeVisible({ timeout: 45_000 });
   return section;
 };
+test.setTimeout(120_000);
+
 const card = (section) => section.locator('[data-floe="Evolution"]');
 
 test("a run plays to its result by itself, and can be paused and replayed", async ({ page }) => {
@@ -26,6 +30,7 @@ test("a run plays to its result by itself, and can be paused and replayed", asyn
   await section.getByRole("button", { name: "Pause" }).click();
   const messages = section.locator(".md-body");
   const shown = await messages.count();
+  // Longer than any wait between two messages.
   await page.waitForTimeout(2500);
   expect(await messages.count()).toBe(shown);
 
