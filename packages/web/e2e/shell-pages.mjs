@@ -40,8 +40,8 @@ export async function allowCompanyMode() {
 
 /**
  * Signs in as `user` with one of everything the pages show, and lists the pages: `{ name, path,
- * mode, ready, enter }`. `ready` is in the page once it is drawn; `enter` does what the address
- * does not (a dock opened).
+ * mode, ready, enter }`. `ready` is in the page once it is drawn; `enter(page)` does what the
+ * address does not (a dock opened).
  */
 export async function shellPages(page, user, password) {
   await allowCompanyMode();
@@ -91,7 +91,7 @@ export async function shellPages(page, user, password) {
     }),
     409,
   );
-  const dock = (side) => async () => {
+  const dock = (side) => async (page) => {
     const open = page.locator(`.pk-dock[data-side="${side}"][data-state="open"]`);
     // A conversation opens as it was left: with its dock, from the second visit on.
     if ((await open.count()) === 0) await page.getByTestId(`dock-toggle-${side}`).click();
@@ -99,7 +99,7 @@ export async function shellPages(page, user, password) {
     await page.waitForTimeout(600);
   };
   // A long reply, once: the transcript is there on every later visit.
-  const talk = async () => {
+  const talk = async (page) => {
     const messages = page.locator('[data-slot="message"]');
     await page.waitForTimeout(500);
     if ((await messages.count()) > 0) return;
@@ -110,6 +110,8 @@ export async function shellPages(page, user, password) {
       timeout: 60_000,
     });
   };
+  /** SHELL_PAGES="models,usage" looks at these alone, while one of them is worked on. */
+  const only = process.env.SHELL_PAGES?.split(",");
   const HEADER = '[data-slot="page-bar-row"] h1';
   const TOOLBAR = "[data-session-toolbar] h1";
   const org = (path) => ({
@@ -142,7 +144,9 @@ export async function shellPages(page, user, password) {
     org("finance"),
     org("handbook"),
     org("channels/release"),
-  ].map((entry) => ({ mode: "dev", ...entry }));
+  ]
+    .map((entry) => ({ mode: "dev", ...entry }))
+    .filter(({ name }) => !only || only.includes(name));
 }
 
 /**
@@ -171,13 +175,28 @@ export function shellRoutes() {
   }));
 }
 
-/** Opens one of `shellPages` with the sidebar open, and waits until it has settled. */
-export async function openShellPage(page, entry) {
-  await setAccountPrefs(page.request, { workMode: entry.mode });
-  await page.goto(`${BASE}${entry.path}`);
-  await expect(page.locator(entry.ready).first()).toBeVisible();
+/**
+ * Opens one of `shellPages` with the sidebar open, and waits until it has settled. With `inApp` the
+ * app that is running goes there, as one of its links would, instead of being loaded again.
+ */
+export async function openShellPage(page, entry, { inApp = false } = {}) {
+  if (inApp) {
+    const title = () => document.querySelector("h1")?.textContent ?? null;
+    const was = await page.evaluate(title);
+    await page.evaluate((path) => {
+      history.pushState(null, "", path);
+      dispatchEvent(new PopStateEvent("popstate"));
+    }, entry.path);
+    await expect.poll(() => page.evaluate(title), { message: entry.name }).not.toBe(was);
+  } else {
+    // `page` is a page, or the frame of one.
+    const { request: signedIn } = "page" in page ? page.page() : page;
+    await setAccountPrefs(signedIn, { workMode: entry.mode });
+    await page.goto(`${BASE}${entry.path}`);
+  }
+  await expect(page.locator(entry.ready).first(), entry.name).toBeVisible({ timeout: 60_000 });
   await page.evaluate(() => document.fonts.ready);
-  await entry.enter?.();
+  await entry.enter?.(page);
   await foldSidebar(page, false);
   await page.waitForTimeout(500);
 }
@@ -189,4 +208,57 @@ export async function foldSidebar(page, folded) {
     await page.locator('[data-slot="window-nav"] button').first().dispatchEvent("click");
   await expect(shell).toBeVisible();
   await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+}
+
+/**
+ * Opens each of `shellPages` once and calls `visit(page, entry)` on it, some of them side by side:
+ * each lane has a context of its own, signed in as `page` is, with `script` (a source text) run in
+ * its page, and loads the app once for the pages it takes. With `framed` the app runs in a frame
+ * whose width the page can set by itself (`frameElement.style.width`), and `visit` gets the frame.
+ */
+export async function eachShellPage(
+  page,
+  entries,
+  script,
+  visit,
+  { lanes = 3, framed = false } = {},
+) {
+  const viewport = page.viewportSize();
+  const storageState = await page.context().storageState();
+  const failed = [];
+  // The mode is the account's, so the lanes share it.
+  for (const mode of new Set(entries.map((entry) => entry.mode))) {
+    const waiting = entries.filter((entry) => entry.mode === mode);
+    await Promise.all(
+      Array.from({ length: Math.min(lanes, waiting.length) }, async () => {
+        const context = await page.context().browser().newContext({ viewport, storageState });
+        const tab = await context.newPage();
+        await tab.addInitScript({ content: script });
+        let app = tab;
+        if (framed) {
+          const { width, height } = viewport;
+          const body = `<!doctype html><body style="margin:0"><iframe name="app" style="border:0;width:${width}px;height:${height}px"></iframe>`;
+          await tab.route("**/frame-of-the-app", (route) =>
+            route.fulfill({ contentType: "text/html", body }),
+          );
+          await tab.goto(`${BASE}/frame-of-the-app`);
+          app = tab.frame("app");
+        }
+        let inApp = false;
+        for (let entry = waiting.shift(); entry !== undefined; entry = waiting.shift()) {
+          // One page that does not open is told with the rest, once they have been seen.
+          try {
+            await openShellPage(app, entry, { inApp });
+            inApp = true;
+            await visit(app, entry);
+          } catch (error) {
+            failed.push(`${entry.name}: ${error.message}`);
+            inApp = false;
+          }
+        }
+        await context.close();
+      }),
+    );
+  }
+  expect(failed).toEqual([]);
 }

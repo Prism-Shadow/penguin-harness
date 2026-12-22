@@ -9,7 +9,13 @@
  * - And in a conversation the message box keeps to the messages' edge in every frame.
  */
 import { test, expect } from "@playwright/test";
-import { foldSidebar, openShellPage, shellPages, standInBridge } from "./shell-pages.mjs";
+import {
+  eachShellPage,
+  foldSidebar,
+  openShellPage,
+  shellPages,
+  standInBridge,
+} from "./shell-pages.mjs";
 
 /** Sub-pixel layout, and text that is centred in a box of a fractional width. */
 const STILL = 1.5;
@@ -92,29 +98,33 @@ function partsOfPage(STILL) {
   };
 }
 
-for (const width of [1440, 1280, 1024, 900])
-  test(`nothing on a page jumps as the sidebar folds: ${width} px`, async ({ page }) => {
-    test.setTimeout(900_000);
-    await page.setViewportSize({ width, height: 860 });
-    await page.addInitScript(standInBridge, "darwin");
-    await page.addInitScript(partsOfPage, STILL);
-    for (const entry of await shellPages(page, `still_${width}`, "password123")) {
-      await openShellPage(page, entry);
+test("nothing on a page jumps as the sidebar folds", async ({ page }) => {
+  test.setTimeout(900_000);
+  await page.setViewportSize({ width: 1440, height: 860 });
+  const pages = await shellPages(page, "still_pages", "password123");
+  const script = `(${standInBridge})("darwin"); (${partsOfPage})(${STILL})`;
+  await eachShellPage(page, pages, script, async (tab, entry) => {
+    for (const width of [1440, 1280, 1024, 900]) {
+      await tab.setViewportSize({ width, height: 860 });
+      await foldSidebar(tab, false);
+      await tab.waitForTimeout(400);
       const turn = async (what) => {
-        const { parts, off } = await page.evaluate(() => window.__page.turn());
-        expect(parts, `${entry.name}, ${what}`).toBeGreaterThan(3);
-        expect.soft(off, `${entry.name}, ${what}`).toEqual([]);
+        const { parts, off } = await tab.evaluate(() => window.__page.turn());
+        const where = `${entry.name} at ${width}, ${what}`;
+        expect.soft(parts, where).toBeGreaterThan(3);
+        expect.soft(off, where).toEqual([]);
       };
       await turn("folding");
-      await page.evaluate(() => window.__page.finish());
-      await foldSidebar(page, true);
+      await tab.evaluate(() => window.__page.finish());
+      await foldSidebar(tab, true);
       await turn("unfolding");
-      await page.evaluate(() => window.__page.at(0.4));
+      await tab.evaluate(() => window.__page.at(0.4));
       await turn("turned back halfway");
-      await page.evaluate(() => window.__page.finish());
-      await page.waitForTimeout(200);
+      await tab.evaluate(() => window.__page.finish());
+      await tab.waitForTimeout(200);
     }
   });
+});
 
 test("the message box keeps to the messages' edge in every frame", async ({ page }) => {
   test.setTimeout(300_000);

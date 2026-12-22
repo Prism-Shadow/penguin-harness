@@ -11,19 +11,24 @@
  * - And the same holds at the extra large text size.
  */
 import { test, expect } from "@playwright/test";
-import {
-  foldSidebar,
-  openShellPage,
-  shellPages,
-  shellRoutes,
-  standInBridge,
-} from "./shell-pages.mjs";
+import { eachShellPage, shellPages, shellRoutes, standInBridge } from "./shell-pages.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
-const WIDTHS = [1440, 1360, 1280, 1200, 1100, 1024, 960, 900, 840, 780, 768, 640, 480, 320];
+/** Every 40 px, and the widths at which something changed or broke once. */
+const WIDTHS = [
+  ...new Set([
+    ...Array.from({ length: 29 }, (_, i) => 1440 - 40 * i),
+    1100,
+    1024,
+    900,
+    860,
+    780,
+    768,
+  ]),
+].sort((a, b) => b - a);
 
 /** What is wrong with the header now, and the names of its actions. */
-function header({ phone }) {
+function header(phone) {
   const seen = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   const nameOf = (el) =>
     (el.getAttribute("aria-label") ?? el.placeholder ?? el.textContent).trim().slice(0, 40);
@@ -115,22 +120,53 @@ test("every page the shell has is in the list these specs walk", async ({ page }
   expect(missing.map(({ path }) => path)).toEqual([]);
 });
 
-/** Waits until a new width has been answered: a dock closes, the sidebar folds beside one. */
-const settled = () =>
-  new Promise((done) => {
-    const until = performance.now() + 3000;
-    const look = () => {
-      const runs = document
-        .getAnimations()
-        .some(
-          (run) =>
-            run.playState === "running" && run.effect.getComputedTiming().endTime !== Infinity,
-        );
-      if (runs && performance.now() < until) requestAnimationFrame(look);
-      else requestAnimationFrame(() => setTimeout(done, 30));
-    };
-    setTimeout(look, 100);
-  });
+/** The page's header at every width, open and folded: what is wrong and the widths it is wrong at. */
+async function survey(widths) {
+  const drawn = () =>
+    new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done))),
+    );
+  const turn = async (folded) => {
+    const state = folded ? "collapsed" : "expanded";
+    if (!document.querySelector(`.ui-shell[data-sidebar="${state}"]`))
+      document.querySelector('[data-slot="window-nav"] button').click();
+    await drawn();
+  };
+  const at = async (width) => {
+    window.frameElement.style.width = `${width}px`;
+    await drawn();
+  };
+  const wrong = {};
+  let whole = null;
+  let cut = null;
+  for (const folded of [false, true]) {
+    await at(widths[0]);
+    await turn(folded);
+    for (const width of widths) {
+      const phone = width < 768;
+      if (phone && folded) continue;
+      await at(width);
+      const now = header(phone);
+      whole ??= now.names;
+      const gone = whole.filter((name) => !now.names.includes(name));
+      for (const fault of [...now.faults, ...gone.map((name) => `${name} is gone`)])
+        (wrong[fault] ??= []).push(`${width}${folded ? " folded" : ""}`);
+      if (now.cut !== null && !phone) cut ??= { width, text: now.cut };
+    }
+    await at(widths[0]);
+  }
+  await turn(false);
+  if (cut !== null) await at(cut.width);
+  return { wrong, cut };
+}
+
+/** No motion: a width or a fold is answered in the frame it comes in. */
+function still() {
+  const style = document.createElement("style");
+  style.textContent =
+    "*, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; animation-duration: 0s !important; animation-delay: 0s !important; }";
+  document.addEventListener("DOMContentLoaded", () => document.head.append(style));
+}
 
 for (const [platform, locale, textSize] of [
   ["darwin", "zh", "m"],
@@ -142,40 +178,35 @@ for (const [platform, locale, textSize] of [
 ])
   test(`the header at every width: ${platform}, ${locale}, text ${textSize}`, async ({ page }) => {
     test.setTimeout(900_000);
-    await page.addInitScript(standInBridge, platform);
+    await page.setViewportSize({ width: WIDTHS[0], height: 900 });
     const pages = await shellPages(page, `heads_${platform}`, "password123");
     await setAccountPrefs(page.request, { lang: locale, textSize });
-    for (const entry of pages) {
-      await page.setViewportSize({ width: WIDTHS[0], height: 900 });
-      await openShellPage(page, entry);
-      const whole = await page.evaluate(header, { phone: false });
-      let hinted = false;
-      for (const folded of [false, true]) {
-        await page.setViewportSize({ width: WIDTHS[0], height: 900 });
-        await foldSidebar(page, folded);
-        for (const width of WIDTHS) {
-          const phone = width < 768;
-          if (phone && folded) continue;
-          await page.setViewportSize({ width, height: 900 });
-          await page.evaluate(settled);
-          const { faults, names, cut } = await page.evaluate(header, { phone });
-          const where = `${entry.name} at ${width}, ${folded ? "folded" : "open"}`;
-          expect.soft(faults, where).toEqual([]);
-          expect
-            .soft(
-              whole.names.filter((name) => !names.includes(name)),
-              `${where}: actions that are gone`,
-            )
-            .toEqual([]);
-          if (cut === null || hinted) continue;
-          // It says the whole of it when pointed at.
-          hinted = true;
-          await page.locator(':is([data-slot="page-header"], [data-session-toolbar]) h1').hover();
-          await expect
-            .soft(page.locator('[data-slot="tooltip-content"]').first(), `${where}: the hint`)
-            .toContainText(cut);
-          await page.mouse.move(5, 895);
-        }
-      }
-    }
+    const script = `(${standInBridge})("${platform}"); (${still})(); ${header} window.survey = ${survey};`;
+    const visit = async (app, entry) => {
+      const { wrong, cut } = await app.evaluate((widths) => window.survey(widths), WIDTHS);
+      expect.soft(wrong, entry.name).toEqual({});
+      const shoot = async (width) => {
+        await app.evaluate((to) => (window.frameElement.style.width = `${to}px`), width);
+        const body = await app.page().screenshot({ clip: { x: 0, y: 0, width, height: 240 } });
+        await test.info().attach(`${entry.name} at ${width}`, { body, contentType: "image/png" });
+      };
+      for (const width of new Set(Object.values(wrong).map(([first]) => Number.parseInt(first))))
+        await shoot(width);
+      if (cut === null) return;
+      // The whole of a title that is cut is there when it is pointed at.
+      await app
+        .locator("[data-session-toolbar] h1, .pk-page-header h1")
+        .filter({ visible: true })
+        .first()
+        .hover({ timeout: 15_000 });
+      await expect
+        .soft(
+          app.locator('[data-slot="tooltip-content"]', { hasText: cut.text }).first(),
+          `${entry.name} at ${cut.width}: the whole title`,
+        )
+        .toBeVisible();
+      await app.page().mouse.move(5, 895);
+      await app.evaluate((to) => (window.frameElement.style.width = `${to}px`), WIDTHS[0]);
+    };
+    await eachShellPage(page, pages, script, visit, { framed: true });
   });

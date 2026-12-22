@@ -7,7 +7,7 @@
  * - And the row's empty part does drag the window.
  */
 import { test, expect } from "@playwright/test";
-import { foldSidebar, openShellPage, shellPages, standInBridge } from "./shell-pages.mjs";
+import { eachShellPage, foldSidebar, shellPages, standInBridge } from "./shell-pages.mjs";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -42,19 +42,17 @@ function dragged() {
 for (const platform of ["win32", "linux", "darwin"])
   test(`no control lies in a drag region: ${platform}`, async ({ page }) => {
     test.setTimeout(600_000);
-    await page.addInitScript(standInBridge, platform);
     const pages = await shellPages(page, `drag_${platform}`, "password123");
-    for (const entry of pages) {
-      await openShellPage(page, entry);
+    await eachShellPage(page, pages, `(${standInBridge})("${platform}")`, async (tab, entry) => {
       for (const folded of [false, true]) {
-        await foldSidebar(page, folded);
-        const found = await page.evaluate(dragged);
+        await foldSidebar(tab, folded);
+        const found = await tab.evaluate(dragged);
         const where = `${entry.name}, ${folded ? "folded" : "open"}`;
-        expect(found.count, where).toBeGreaterThan(8);
-        expect(found.drags, `${where}: the row drags the window`).toBe(true);
+        expect.soft(found.count, where).toBeGreaterThan(8);
+        expect.soft(found.drags, `${where}: the row drags the window`).toBe(true);
         expect.soft(found.dragged, where).toEqual([]);
         if (platform !== "darwin")
-          await expect(page.locator('[data-slot="title-bar-controls"] button')).toHaveCount(3);
+          await expect(tab.locator('[data-slot="title-bar-controls"] button')).toHaveCount(3);
       }
-    }
+    });
   });
