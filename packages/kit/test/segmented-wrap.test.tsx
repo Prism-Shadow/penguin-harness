@@ -16,11 +16,13 @@ const PAD = 3
 let room = 1000
 let root: Root | null = null
 let host: HTMLDivElement
-let resized: Array<() => void> = []
+let resized: Array<{ run: () => void; watched: Set<Element> }> = []
+/** Pixels to a character: another font has other widths. */
+let advance = 10
 
 const isWell = (el: Element) => el.getAttribute("data-slot") === "segmented"
 const items = (el: Element) => [...el.querySelectorAll("[data-slot=segmented-item]")]
-const wide = (el: Element) => el.textContent!.length * 10
+const wide = (el: Element) => el.textContent!.length * advance
 /** One row of options, all as wide as the widest. */
 const oneRow = (el: Element) => {
   const all = items(el)
@@ -59,13 +61,17 @@ afterAll(() => {
 
 beforeEach(() => {
   resized = []
+  advance = 10
   vi.stubGlobal(
     "ResizeObserver",
     class {
+      watched = new Set<Element>()
       constructor(callback: () => void) {
-        resized.push(callback)
+        resized.push({ run: callback, watched: this.watched })
       }
-      observe() {}
+      observe(el: Element) {
+        this.watched.add(el)
+      }
       unobserve() {}
       disconnect() {}
     }
@@ -99,7 +105,7 @@ function show(labels: string[]) {
 const cols = (el: HTMLElement) => (el.hasAttribute("data-wrap") ? el.style.getPropertyValue("--cols") : null)
 const resize = (to: number) => {
   room = to
-  act(() => resized.forEach((run) => run()))
+  act(() => resized.forEach(({ run }) => run()))
 }
 
 describe("a Segmented too narrow for its options", () => {
@@ -139,5 +145,15 @@ describe("a Segmented too narrow for its options", () => {
     expect(cols(show(["Always", "Never", "Automatic"]))).toBe("1")
     expect(el.isConnected).toBe(true)
     expect(cols(show(["On", "Off", "Auto"]))).toBeNull()
+  })
+
+  it("measures again when a font arrives that sets its labels wider", () => {
+    // Across the full width the well keeps its own size: only its options grow.
+    room = 200
+    const el = show(["Light", "Dark", "System"])
+    expect(cols(el)).toBeNull()
+    advance = 12
+    act(() => resized.filter(({ watched }) => watched.has(items(el)[0]!)).forEach(({ run }) => run()))
+    expect(cols(el)).toBe("2")
   })
 })

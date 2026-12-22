@@ -27,8 +27,9 @@ const SegmentedContext = React.createContext<{ size: "default" | "sm" | "lg" }>(
 /**
  * Wraps the options into even rows (`data-wrap`, `--cols`) while one row is too narrow for their
  * whole labels, and puts them back on one row once it is not. Each measure starts from that one
- * row, so the answer never depends on what stood there before; it runs when the control resizes or
- * its labels change, before that frame paints, and writes nothing where one row fits.
+ * row, so the answer never depends on what stood there before; it runs when the control or an option
+ * resizes (a font arriving) or its labels change, before that frame paints, and writes nothing where
+ * one row fits.
  */
 function useWrap(root: React.RefObject<HTMLElement | null>) {
   const measured = React.useRef<string | null>(null)
@@ -56,6 +57,7 @@ function useWrap(root: React.RefObject<HTMLElement | null>) {
     if (!root.current || typeof ResizeObserver === "undefined") return
     const ro = new ResizeObserver(fit)
     ro.observe(root.current)
+    for (const item of root.current.querySelectorAll("[data-slot=segmented-item]")) ro.observe(item)
     return () => ro.disconnect()
   }, [root, fit])
 }
