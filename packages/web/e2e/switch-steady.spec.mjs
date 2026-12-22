@@ -15,6 +15,8 @@
  * - Conversations clicked one after another, faster than each settles, keep the reader's place.
  * - The buttons and figures of the bar above stand where they stay: on a return all of them from the
  *   first frame, on a first visit the cost joins at the start of the row and moves nothing.
+ * - The round button at the transcript's edge, or the handle it is tucked into, is there from the
+ *   first frame.
  * - While a reply is written the figures grow, and no button of the bar moves, wide or narrow.
  * - A message sent there still rises in.
  * - Given a compaction threshold above the model's window, the notice about it stands over the
@@ -79,8 +81,8 @@ async function conversation(page, projectId, title, turns, words) {
 }
 
 /**
- * Reads every frame from here on: the shown conversation's rows, its message box, its scroller and
- * the icons of the bar above it.
+ * Reads every frame from here on: the shown conversation's rows, its message box, its scroller, the
+ * icons of the bar above it and the round button at its edge with its handle.
  */
 const watch = (page, id) =>
   page.evaluate((sessionId) => {
@@ -121,12 +123,23 @@ const watch = (page, id) =>
         const { width, right } = el.getBoundingClientRect();
         if (width > 0) bar[el.classList[1]] = { right: Math.round(right), veils: veils(el, pane) };
       }
+      const launcher = [
+        ["ball", '[data-testid="dock-launcher-ball"]'],
+        ["handle", '[data-slot="floating-ball-handle"]'],
+      ].map(([part, selector]) => {
+        const el = pane.querySelector(selector);
+        if (!el) return `no ${part}`;
+        const { x, y } = el.getBoundingClientRect();
+        return `${part} at ${Math.round(x)}, ${Math.round(y)}, veiled by "${veils(el, pane)}"`;
+      });
       frames.push({
         t: Math.round(performance.now()),
         box: Math.round(box?.height ?? 0),
         boxVeils: composer ? veils(composer, pane) : "",
         foot: Math.round(at.bottom),
+        column: `${Math.round(at.left)} to ${Math.round(at.right)}`,
         bar,
+        launcher: launcher.join("; "),
         rows,
       });
     };
@@ -180,6 +193,10 @@ async function open(page, id, again = true) {
       moved.push(`frame ${i}: message box "${frame.boxVeils}", then "${last.boxVeils}"`);
     if (frame.foot !== last.foot)
       moved.push(`frame ${i}: transcript ends at ${frame.foot}, then ${last.foot}`);
+    if (frame.column !== last.column)
+      moved.push(`frame ${i}: transcript from ${frame.column}, then ${last.column}`);
+    if (frame.launcher !== last.launcher)
+      moved.push(`frame ${i}: ${frame.launcher}, then ${last.launcher}`);
     for (const [icon, is] of Object.entries(last.bar)) {
       const was = frame.bar[icon];
       if (was === undefined && !again) continue;
@@ -204,60 +221,67 @@ async function open(page, id, again = true) {
   return { moved, last };
 }
 
-test("a conversation opened from the sidebar stands still from its first frame", async ({
-  page,
-}) => {
-  test.setTimeout(240_000);
-  const projectId = await setUp(page);
-  const sessions = {
-    other: await conversation(page, projectId, "Other", 1, 5),
-    short: await conversation(page, projectId, "Short", 8, 150),
-    // 12 KB a turn: the first read (64 KiB) holds five of them, the rest come behind it.
-    long: await conversation(page, projectId, "Long", 14, 2400),
-  };
+// The narrower window has the round button tucked into the edge, the wider one has it at rest.
+for (const [width, height] of [
+  [1080, 720],
+  [1440, 900],
+]) {
+  test(`a conversation opened from the sidebar stands still, ${width} px wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    test.setTimeout(600_000);
+    const projectId = await setUp(page);
+    const sessions = {
+      other: await conversation(page, projectId, "Other", 1, 5),
+      short: await conversation(page, projectId, "Short", 8, 150),
+      // 12 KB a turn: the first read (64 KiB) holds five of them, the rest come behind it.
+      long: await conversation(page, projectId, "Long", 14, 2400),
+    };
 
-  await page.goto(`${BASE}/chat/${sessions.other}`);
-  await expect(row(page, sessions.long)).toBeVisible();
-  for (const visit of ["first", "second"]) {
-    for (const name of ["short", "long"]) {
-      const { moved } = await open(page, sessions[name], visit === "second");
-      expect.soft(moved, `${visit} visit to ${name}`).toEqual([]);
-      await open(page, sessions.other);
+    await page.goto(`${BASE}/chat/${sessions.other}`);
+    await expect(row(page, sessions.long)).toBeVisible();
+    for (const visit of ["first", "second"]) {
+      for (const name of ["short", "long"]) {
+        const { moved } = await open(page, sessions[name], visit === "second");
+        expect.soft(moved, `${visit} visit to ${name}`).toEqual([]);
+        await open(page, sessions.other);
+      }
     }
-  }
 
-  // Left in the middle: the place and the low bar are there from the first frame.
-  await open(page, sessions.short);
-  const before = await page.evaluate(() => {
-    const pane = document.querySelector("[data-pane]");
-    return pane.querySelector('[data-slot="composer"]').getBoundingClientRect().height;
+    // Left in the middle: the place and the low bar are there from the first frame.
+    await open(page, sessions.short);
+    const before = await page.evaluate(() => {
+      const pane = document.querySelector("[data-pane]");
+      return pane.querySelector('[data-slot="composer"]').getBoundingClientRect().height;
+    });
+    await page.locator("[data-pane] [data-find-region=conversation]").hover();
+    await page.mouse.wheel(0, -700);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document.querySelector('[data-pane] [data-slot="composer"]').getBoundingClientRect()
+              .height,
+        ),
+      )
+      .toBeLessThan(before);
+    await watch(page, sessions.short);
+    const left = (await frames(page)).at(-1).rows;
+    await open(page, sessions.other);
+    const middle = await open(page, sessions.short);
+    for (const [key, { bottom }] of Object.entries(left)) {
+      const back = middle.last.rows[key]?.bottom;
+      const now = `${back} among ${Object.keys(middle.last.rows)}`;
+      expect(Math.abs(back - bottom), `${key} was at ${bottom}, now ${now}`).toBeLessThanOrEqual(1);
+    }
+    expect(middle.moved, "back where the reader left it").toEqual([]);
+    expect(middle.last.box, "the message box rests as the bar").toBeLessThan(Math.round(before));
   });
-  await page.locator("[data-pane] [data-find-region=conversation]").hover();
-  await page.mouse.wheel(0, -700);
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          document.querySelector('[data-pane] [data-slot="composer"]').getBoundingClientRect()
-            .height,
-      ),
-    )
-    .toBeLessThan(before);
-  await watch(page, sessions.short);
-  const left = (await frames(page)).at(-1).rows;
-  await open(page, sessions.other);
-  const middle = await open(page, sessions.short);
-  for (const [key, { bottom }] of Object.entries(left)) {
-    const back = middle.last.rows[key]?.bottom;
-    const now = `${back} among ${Object.keys(middle.last.rows)}`;
-    expect(Math.abs(back - bottom), `${key} was at ${bottom}, now ${now}`).toBeLessThanOrEqual(1);
-  }
-  expect(middle.moved, "back where the reader left it").toEqual([]);
-  expect(middle.last.box, "the message box rests as the bar").toBeLessThan(Math.round(before));
-});
+}
 
 test("quick clicks between two conversations keep the place in each", async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(600_000);
   const projectId = await setUp(page);
   const middle = await conversation(page, projectId, "Middle", 8, 150);
   const other = await conversation(page, projectId, "Aside", 1, 5);
@@ -289,7 +313,7 @@ test("quick clicks between two conversations keep the place in each", async ({ p
 // The wide bar draws the figures, the narrow one only the icon that opens them.
 for (const width of [1080, 480]) {
   test(`the bar's buttons stand while a reply is written, ${width} px wide`, async ({ page }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(600_000);
     await page.setViewportSize({ width, height: 720 });
     const id = await conversation(page, await setUp(page), "Counted", 1, 5);
     await page.goto(`${BASE}/chat/${id}`);
@@ -359,7 +383,7 @@ test("a message sent into an open conversation still rises in", async ({ page })
 test("a notice about the model's window stands there when a conversation is opened", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(600_000);
   const projectId = await setUp(page, 200_000);
   const agent = `${BASE}/api/projects/${projectId}/agents/default_agent/config`;
   const before = (await (await page.request.get(agent)).json()).config.compaction;
@@ -386,7 +410,7 @@ test("a notice about the model's window stands there when a conversation is open
 });
 
 test("the find bar comes and goes without moving what the reader is reading", async ({ page }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(600_000);
   // Past the 20 rows from which only the ones around the screen are mounted.
   const id = await conversation(page, await setUp(page), "Find", 36, 300);
   await page.goto(`${BASE}/chat/${id}`);

@@ -100,7 +100,8 @@ function FloatingBall({
     return () => observer.disconnect()
   }, [])
 
-  const shown = width > 0 && (hideBelow == null || width >= hideBelow)
+  // Without a limit it needs no width: it is there in the first frame.
+  const shown = hideBelow == null || width >= hideBelow
   // Whole inside the area at every width: the usual inset where it fits, else centred between the
   // minimum insets, never past an edge.
   const inset = `max(${MIN_INSET}px, min(${INSET}px, (100cqw - ${BALL}px) / 2))`
