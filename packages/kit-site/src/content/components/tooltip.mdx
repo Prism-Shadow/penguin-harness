@@ -90,3 +90,16 @@ See the [Base UI Tooltip](https://base-ui.com/react/components/tooltip#api-refer
 Mount `TooltipHints` once for clipped labels or content drawn outside React. After `delay` (500 ms by default), `resolve(element)` returns an anchor and label, or `null` to stay closed.
 
 Set `side` to place the hint and `code` for monospace text. Elements with their own `TooltipTrigger` or title keep their own hint.
+
+### useTooltipArea
+
+One tooltip for a whole list, where a `Tooltip` around each row would cost too much. Spread `area` on the list and render `tooltip` beside its rows.
+
+```tsx
+const { area, tooltip } = useTooltipArea(
+  (target) => target.closest<HTMLElement>("[data-hint]"),
+  (row) => row.dataset.hint
+)
+```
+
+The first function finds the control under the pointer or the focus. The second returns what to say of it, or `null` for nothing. A control with its own `TooltipTrigger` keeps its own hint.
