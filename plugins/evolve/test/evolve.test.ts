@@ -158,6 +158,21 @@ describe("a task the Agent does not get better at", () => {
     expect(chat.event).toMatchObject({ outcome: "rolled_back", from: 4, to: 4 });
   });
 
+  it("is not said to have done worse on the other task when only one judge thinks so", () => {
+    const report = stage.session().evolve(TASK, {
+      old: [2, 3],
+      fresh: [
+        [5, 5],
+        [5, 5],
+      ],
+      oldCheck: 3,
+      freshCheck: [5, 5],
+      secondJudgeOnCheck: -3,
+    });
+    expect(report).toContain("One of the two judges found it worse on another task of this kind.");
+    expect(report).not.toContain("it did worse");
+  });
+
   it("stays as it was when a rule the user called mandatory loses points", () => {
     const strict = criteria.map((c) => (c.name === "Tone" ? { ...c, mandatory: true } : c));
     const chat = stage.session();
@@ -637,6 +652,17 @@ describe("subagents that do not do their part", () => {
     chat.step(BETTER);
     const works = chat.current().jobs.filter((j: { step: string }) => j.step === "base-1");
     expect(works.map((j: { state: string }) => j.state)).toEqual(["void", "started"]);
+  });
+
+  it("the work of one that mistyped its own folder's name counts", () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.endTurn(chat.reply(chat.begin()));
+    const [, job] = [...chat.working][0]!;
+    chat.childTrace(job.session, `rm -rf ${job.dir.slice(0, -2)}`);
+    chat.step(BETTER);
+    const works = chat.current().jobs.filter((j: { step: string }) => j.step === "base-1");
+    expect(works.map((j: { state: string }) => j.state)).toEqual(["done"]);
   });
 
   it("a lesson that repeats this case's figures is sent back to its author", () => {

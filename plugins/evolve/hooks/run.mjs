@@ -246,6 +246,7 @@ export function observe(run, records) {
  */
 function trespassed(run, job) {
   if (!job.session) return false;
+  const ids = new Set(run.jobs.map((j) => j.id));
   return toolCalls(readSession(run.agent_dir, job.session)).some(({ args }) => {
     const text = args.replace(/\\+/g, "/");
     if (/evolve\/jobs\/+\w+\/+\.\.|\.\.\/+(\*|[0-9a-f]{8}\b)/.test(text)) return true;
@@ -254,7 +255,8 @@ function trespassed(run, job) {
     // A bare listing of the jobs shows names only; a search through them reads what is inside.
     const deep = /\b(find|grep|rg|tar|cp|cat|xargs)\b|\s-\w*[rR]/.test(text);
     return [...text.matchAll(/evolve\/jobs(?:\/+([\w*?.[\]-]*)|(?=["'\s;]))/g)].some(
-      (m) => m[1] !== job.id && (m[1] || deep),
+      // A mistyped id is no job's folder, and nothing can be read there.
+      ([, id]) => (id ? /\W/.test(id) || (id !== job.id && ids.has(id)) : deep),
     );
   });
 }

@@ -43,6 +43,8 @@ export interface Script {
   freshCheck?: number[];
   /** What the second judge sees differently: added to the quality of an answer with a lesson. */
   secondJudge?: number;
+  /** The same on the check task. */
+  secondJudgeOnCheck?: number;
   lesson?: (attempt: number) => { meta: Record<string, unknown>; text: string };
   sibling?: Record<string, unknown>;
   /** Files a version's answer comes with. */
@@ -199,7 +201,8 @@ export class Stage {
       const letters = Object.keys(sheet.checks["1a"]).filter((k) => /^[A-H]$/.test(k));
       for (const letter of letters) {
         const text = read(path.join(dir, letter, "answer.md"))!;
-        const bias = second && !onSibling && text.includes("fresh") ? (script.secondJudge ?? 0) : 0;
+        const other = (onSibling ? script.secondJudgeOnCheck : script.secondJudge) ?? 0;
+        const bias = second && text.includes("fresh") ? other : 0;
         const q = this.qualityOf(path.join(dir, letter)) + bias;
         CHECK_IDS.forEach((id, i) => (sheet.checks[id][letter] = i < q));
       }
