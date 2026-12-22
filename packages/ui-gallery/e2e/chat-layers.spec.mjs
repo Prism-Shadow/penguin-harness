@@ -341,7 +341,7 @@ for (const platform of ["win32", "linux", "darwin"]) {
           )
           .map(([el]) => el.getAttribute("aria-label") ?? el.textContent.trim());
       });
-    for (const route of ["/plugins", "/agents", "/models", "/usage"]) {
+    for (const route of ["/plugins", "/agents", "/models", "/usage", "/session-tools/terminal"]) {
       await page.setViewportSize({ width: 1440, height: 844 });
       await page.goto(`/app.html?route=${route}&window=${platform}&mode=light&lang=en`);
       await expect(page.locator('main [data-slot="page-header-title"]').first()).toBeVisible();

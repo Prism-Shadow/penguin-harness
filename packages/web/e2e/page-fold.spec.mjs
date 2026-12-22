@@ -56,6 +56,8 @@ function partsOfPage(STILL) {
     async turn() {
       const before = places();
       press();
+      // The state turns once this script yields; held before that, the fold would be back at its start.
+      await null;
       // The page follows some frames after the press; until it has, nothing on it moves either.
       for (let i = 0; i < 8; i += 1) {
         hold(0);
@@ -90,7 +92,9 @@ function partsOfPage(STILL) {
       press();
       const until = performance.now() + 1200;
       while (performance.now() < until) {
-        seen.push(left(".pk-prompt-input-group") - left('[data-slot="message"]'));
+        // The lines, not the message's box: of a message taller than the window the fold moves only
+        // what is on screen.
+        seen.push(left(".pk-prompt-input-group") - left('[data-slot="message"] p'));
         await new Promise((done) => requestAnimationFrame(done));
       }
       return seen;
