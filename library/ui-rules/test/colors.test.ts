@@ -49,6 +49,18 @@ describe("the pairs an answer can name", () => {
   );
 });
 
+it("an answer can be typed as it stands: a value, or whole declarations", () => {
+  const written = [
+    ".slip { color: light-dark(#543e2d, #efdfca); background: light-dark(#fbf2df, #372e24) }",
+    ".slip { border-color: light-dark(#dbbea0, #776047) }",
+    ":root { --slip: light-dark(#fbf2df, #372e24) } .slip { background: var(--slip) }",
+  ].flatMap((text) => answers(css(text), "app-plain", "fixed-color"));
+  expect(written).toHaveLength(4);
+  for (const answer of written)
+    for (const part of answer!.split("; "))
+      expect(part).toMatch(/^(-{0,2}[a-z][\w-]*: )?(var|color-mix)\([^:;]*\)$/);
+});
+
 /** A background with its text, the way pages write them. */
 const PAIRS = [
   ".btn { background: #4f46e5; color: #fff }",

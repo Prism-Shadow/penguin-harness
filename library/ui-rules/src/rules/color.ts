@@ -187,7 +187,7 @@ function* inStyles(source: Source, context: ScanContext, surface: Themed): Itera
       at: d.valueAt + literal.at,
       found: `${name}: ${whole || /^(box-shadow|background)/.test(name) ? brief(value) : literal.text}`,
       ...answer,
-      ...(whole && !answer.write!.startsWith(name.slice(0, 5))
+      ...(whole && !/^-{0,2}[a-z][\w-]*: /.test(answer.write!)
         ? { write: `${name}: ${answer.write!}` }
         : {}),
     };
