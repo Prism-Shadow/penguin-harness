@@ -62,6 +62,7 @@ import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
 import { reportLabel } from "./tools/background/limits.js";
+import { armCommandDoneReport } from "./tools/exec-command.js";
 import {
   TRUNCATED_TOOL_OUTPUT_FILE_LIMIT_BYTES,
   TruncatedToolOutputArchive,
@@ -451,8 +452,7 @@ export class Environment implements EnvironmentInterface {
   /** Running background work from both registries, and whether each piece reports its end (see EnvironmentInterface.listBackgroundWork). */
   listBackgroundWork(): BackgroundWorkInfo[] {
     const work: BackgroundWorkInfo[] = [];
-    for (const { processId, session } of this.commandSessions.list()) {
-      if (!session.running) continue;
+    for (const { processId, session } of this.commandSessions.listAlive()) {
       work.push({
         kind: "command",
         id: processId,
@@ -472,6 +472,15 @@ export class Environment implements EnvironmentInterface {
     return work;
   }
 
+  /** Arms the completion reports of the named commands that have none (see EnvironmentInterface.reportBackgroundWork). */
+  reportBackgroundWork(refs: readonly BackgroundWorkRef[]): void {
+    for (const ref of refs) {
+      if (ref.kind !== "command") continue;
+      const session = this.commandSessions.find(ref.id);
+      if (session && !session.hasExitReport) armCommandDoneReport(session, ref.id, this.services);
+    }
+  }
+
   /** Disarms the completion reports of the named work, leaving it running (see EnvironmentInterface.silenceBackgroundWork). */
   silenceBackgroundWork(refs: readonly BackgroundWorkRef[]): void {
     const subagents = new Map(
@@ -480,7 +489,7 @@ export class Environment implements EnvironmentInterface {
         .map(({ subagentId, session }) => [subagentId, session]),
     );
     for (const ref of refs) {
-      if (ref.kind === "command") this.commandSessions.get(ref.id)?.clearExitWatchers();
+      if (ref.kind === "command") this.commandSessions.find(ref.id)?.clearExitWatchers();
       else subagents.get(ref.id)?.clearSettleWatcher();
     }
   }
@@ -502,10 +511,7 @@ export class Environment implements EnvironmentInterface {
 
   /** Whether a command or child that will report its completion is still running (see EnvironmentInterface.hasReportingBackgroundWork). */
   hasReportingBackgroundWork(): boolean {
-    const command = this.commandSessions
-      .list()
-      .some(({ session }) => session.running && session.hasExitReport);
-    return command || this.subagentSessions.hasReportingRound();
+    return this.commandSessions.hasReporting() || this.subagentSessions.hasReportingRound();
   }
 
   /** All live subagent child sessions, foreground-window ones included (see EnvironmentInterface.listBackgroundSubagents). */

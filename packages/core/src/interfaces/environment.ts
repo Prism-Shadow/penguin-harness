@@ -524,7 +524,7 @@ export interface BackgroundWorkInfo {
   reports: boolean;
 }
 
-/** Names one piece of background work (see EnvironmentInterface.silenceBackgroundWork). */
+/** Names one piece of background work (see EnvironmentInterface.reportBackgroundWork). */
 export type BackgroundWorkRef = Pick<BackgroundWorkInfo, "kind" | "id">;
 
 /**
@@ -601,10 +601,19 @@ export interface EnvironmentInterface {
   /**
    * The background work running right now, commands and subagent rounds alike, and whether
    * each piece reports its end (see BackgroundWorkInfo). The registries are the authority on
-   * what is alive: work that ended or was lost is simply absent. Optional, like
-   * listBackgroundCommands.
+   * what is alive: work that ended or was lost is simply absent, and a command somebody
+   * stopped is present until its process is gone, as long as it will report that. Optional,
+   * like listBackgroundCommands.
    */
   listBackgroundWork?(): BackgroundWorkInfo[];
+  /**
+   * Makes the named commands report their end, as a `run_in_background` launch does. A command
+   * that merely outlived its foreground window otherwise ends in silence, which a host that
+   * waits for it would never hear. One that has ended since it was listed reports at once.
+   * Commands that report already are left alone, and so are subagents, which report on their
+   * own. Unknown names are ignored. Optional, like listBackgroundCommands.
+   */
+  reportBackgroundWork?(refs: readonly BackgroundWorkRef[]): void;
   /**
    * Stops the named background work from reporting: its end produces no completion report,
    * as a kill through `input_command` produces none. Nothing is stopped — the work keeps

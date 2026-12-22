@@ -1588,6 +1588,11 @@ export class Session {
     return this.environment.listBackgroundWork?.() ?? [];
   }
 
+  /** Makes the named commands report their end, where they would have ended in silence (see EnvironmentInterface.reportBackgroundWork). */
+  reportBackgroundWork(refs: readonly BackgroundWorkRef[]): void {
+    this.environment.reportBackgroundWork?.(refs);
+  }
+
   /**
    * Stops the named background work from reporting (see EnvironmentInterface.silenceBackgroundWork),
    * and drops the reports from it already queued for delivery, so none reaches a later Task. The

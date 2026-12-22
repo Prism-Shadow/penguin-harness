@@ -6,6 +6,12 @@
  *   exited it is not listed.
  * - Given a background subagent round, it is listed as reporting under the prompt's first line.
  * - Given a Task that ends while background work runs, the stop hook is told that work.
+ * - Given a command that outlived its window, once a host asks for its report its end is
+ *   reported, once, also when it ended before the host asked; one that reports already is not
+ *   reported twice.
+ * - Given a reporting command somebody stops, it stays listed and its report stays owed until its
+ *   process is gone, and it can still be silenced; one the model stops itself reports nothing
+ *   and leaves the list at once.
  * - Given silenced work, its end produces no report, it keeps running and stays listed (no
  *   longer reporting), and a report from it already queued on the Session is dropped while
  *   other reports stay queued.
@@ -152,6 +158,107 @@ describe("listing background work", () => {
     await waitFor(() => gates.size === 1);
     [...gates.values()][0]!();
     await waitFor(() => env.listBackgroundWork().length === 0);
+  });
+});
+
+describe("asking for a command's report", () => {
+  it("a command that outlived its window reports its end once asked, one that reports already only once", async () => {
+    const env = await makeEnv();
+    const events: BackgroundTaskDoneEvent[] = [];
+    env.setBackgroundTaskListener((e) => events.push(e));
+    const polled = idOf(
+      await runTool(env, "exec_command", { cmd: "sleep 0.5; echo slow", yield_time_ms: 250 }),
+      "process_id",
+    );
+    const launched = idOf(
+      await runTool(env, "exec_command", { cmd: "sleep 0.2", run_in_background: true }),
+      "process_id",
+    );
+    env.reportBackgroundWork([
+      { kind: "command", id: polled },
+      { kind: "command", id: launched },
+      { kind: "command", id: "proc-unknown" },
+    ]);
+    expect(env.listBackgroundWork().every((w) => w.reports)).toBe(true);
+    await waitFor(() => env.listBackgroundWork().length === 0);
+    await waitFor(() => events.length === 2);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(events.map((e) => e.id).sort()).toEqual([polled, launched].sort());
+    expect(events.find((e) => e.id === polled)).toMatchObject({
+      status: "completed",
+      output: expect.stringContaining("slow"),
+    });
+  });
+
+  it("a command that ended before the host asked is reported at once", async () => {
+    const env = await makeEnv();
+    const events: BackgroundTaskDoneEvent[] = [];
+    env.setBackgroundTaskListener((e) => events.push(e));
+    const id = idOf(
+      await runTool(env, "exec_command", { cmd: "sleep 0.4", yield_time_ms: 250 }),
+      "process_id",
+    );
+    await waitFor(() => env.listBackgroundWork().length === 0);
+    expect(events).toEqual([]);
+    env.reportBackgroundWork([{ kind: "command", id }]);
+    await waitFor(() => events.length === 1);
+    expect(events[0]).toMatchObject({ kind: "command", id, status: "completed" });
+  });
+});
+
+describe("a command that is being stopped", () => {
+  /** One that ignores the first signal of a stop, and so outlives it by a second. */
+  async function stubborn() {
+    const env = await makeEnv();
+    const events: BackgroundTaskDoneEvent[] = [];
+    env.setBackgroundTaskListener((e) => events.push(e));
+    const cmd = "trap '' TERM; while :; do sleep 0.05; done";
+    const id = idOf(
+      await runTool(env, "exec_command", { cmd, run_in_background: true }),
+      "process_id",
+    );
+    const { pid } = env.listBackgroundCommands()[0]!;
+    const gone = () =>
+      waitFor(() => {
+        try {
+          process.kill(pid!, 0);
+          return false;
+        } catch {
+          return true;
+        }
+      });
+    return { env, events, id, cmd, gone };
+  }
+
+  it("stays listed, its report owed, until its process is gone", async () => {
+    const { env, events, id, cmd } = await stubborn();
+    env.killBackgroundCommand(id);
+    expect(env.listBackgroundCommands()).toEqual([]);
+    expect(env.listBackgroundWork()).toEqual([{ kind: "command", id, label: cmd, reports: true }]);
+    expect(env.hasReportingBackgroundWork()).toBe(true);
+    await waitFor(() => events.length === 1);
+    expect(events[0]).toMatchObject({ id, status: "stopped" });
+    expect(env.listBackgroundWork()).toEqual([]);
+    expect(env.hasReportingBackgroundWork()).toBe(false);
+  });
+
+  it("silenced meanwhile, it ends without a report", async () => {
+    const { env, events, id, gone } = await stubborn();
+    env.killBackgroundCommand(id);
+    env.silenceBackgroundWork(env.listBackgroundWork());
+    expect(env.hasReportingBackgroundWork()).toBe(false);
+    await gone();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(events).toEqual([]);
+  });
+
+  it("stopped by the model, it owes nothing and leaves the list at once", async () => {
+    const { env, events, id, gone } = await stubborn();
+    await runTool(env, "input_command", { process_id: id, kill: true });
+    expect(env.listBackgroundWork()).toEqual([]);
+    expect(env.hasReportingBackgroundWork()).toBe(false);
+    await gone();
+    expect(events).toEqual([]);
   });
 });
 
