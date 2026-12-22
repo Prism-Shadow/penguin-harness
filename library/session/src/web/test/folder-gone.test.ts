@@ -11,7 +11,13 @@
  *   to the button. Any other refusal is not the line's to say.
  * - Given another conversation, what was known of the first is not said of it.
  */
-import { act, createElement as h, type ReactElement } from "react";
+import {
+  act,
+  createElement as h,
+  type FunctionComponent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FolderGoneLine } from "@prismshadow/penguin-library-session/web/chat/body/folder-gone-line";
 import { useFolderGone } from "@prismshadow/penguin-library-session/web/chat/session/use-folder-gone";
@@ -79,15 +85,19 @@ function Chat({ id, running }: { id: string; running: boolean }) {
     : null;
 }
 /** The folder picker behind the button reads the Sessions, so the chat stands in the whole page. */
+const PAGE: FunctionComponent<{ children: ReactNode }>[] = [
+  ({ children }) => h(SessionsProvider, { userEvents: [], children }),
+  MachinesProvider,
+  ProjectProvider,
+  SignedIn,
+  AuthProvider,
+  LocaleProvider,
+];
 const chat = (id = "s-1", running = false) =>
-  [
-    SessionsProvider,
-    MachinesProvider,
-    ProjectProvider,
-    SignedIn,
-    AuthProvider,
-    LocaleProvider,
-  ].reduce<ReactElement>((inside, Provider) => h(Provider, null, inside), h(Chat, { id, running }));
+  PAGE.reduce<ReactElement>(
+    (inside, Provider) => h(Provider, null, inside),
+    h(Chat, { id, running }),
+  );
 const line = () => document.querySelector<HTMLElement>("[data-folder-gone]");
 const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
 

@@ -84,7 +84,7 @@ const tool = (done: boolean): ChatItem => ({
   outputComplete: done,
 });
 const openings: [string, ChatItem][] = [
-  ["a thought", { kind: "thinking", id: 2, text: "Let me see", streaming: true }],
+  ["a thought", { kind: "thinking", id: 2, thinking: "Let me see", streaming: true }],
   ["a tool", tool(false)],
   ["its words", { kind: "assistant_text", id: 2, text: "Done", streaming: true }],
 ];
