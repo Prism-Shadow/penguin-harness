@@ -1,7 +1,6 @@
 import { Activity, type ReactNode } from "react";
 import { WallpaperSurface, Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
-import { ModelPickerModal } from "@prismshadow/penguin-web/internal-hub";
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
@@ -30,6 +29,7 @@ import {
 import { ChatDockProvider } from "../session/main-dock-context";
 import {
   ConversationCitedFiles,
+  ModelPickerModal,
   PathCapsulesProvider,
 } from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";
