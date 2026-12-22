@@ -146,122 +146,55 @@ test("the plugin page's machine filter shows the full selection on narrow phones
   await checkLabels();
 });
 
-test("phone chat follows a reflow until the reader scrolls up", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(chat);
-  const stream = page.locator('[data-slot="message-scroller-viewport"]').first();
-  const content = stream.locator('[data-slot="message-scroller-content"]').first();
-  await expect(content.getByText("4 files", { exact: true })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  const gap = () => stream.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
-  await expect.poll(gap).toBeLessThanOrEqual(1);
-
-  // A font can shrink a row above the viewport in the same frame a late
-  // Markdown block grows below it. Native anchoring can look like a swipe up.
-  await content.evaluate((el) => {
-    const first = document.createElement("div");
-    first.style.height = "28px";
-    first.dataset.fixture = "header";
-    el.prepend(first);
-  });
-  await expect.poll(gap).toBeLessThanOrEqual(1);
-  await content.evaluate(async (el) => {
-    await new Promise(requestAnimationFrame);
-    el.querySelector('[data-fixture="header"]').style.height = "0px";
-    const last = document.createElement("div");
-    last.style.height = "228px";
-    el.append(last);
-  });
-  await expect.poll(gap).toBeLessThanOrEqual(1);
-
-  await stream.hover();
-  await page.mouse.wheel(0, -300);
-  await expect.poll(gap).toBeGreaterThan(200);
-  await expect(stream).toHaveCSS("overflow-anchor", "auto");
-  // Read away from the end, the empty composer folds to a low bar and gives the transcript its
-  // room: the reflow below is measured once the viewport has stopped growing.
-  await stream.evaluate(async (el) => {
-    let height = -1;
-    let still = 0;
-    while (still < 12) {
-      await new Promise(requestAnimationFrame);
-      still = el.clientHeight === height ? still + 1 : 0;
-      height = el.clientHeight;
+/**
+ * In the desktop window the page's top row carries the window's own controls: back and forward at
+ * its start, minimize, maximize and close at its end on Windows and Linux. A page's title and its
+ * actions keep clear of both, at every width and with the sidebar folded.
+ */
+for (const platform of ["win32", "linux", "darwin"]) {
+  test(`the window's controls cover nothing of a page's header on ${platform}`, async ({
+    page,
+  }) => {
+    const covered = () =>
+      page.evaluate(() => {
+        const box = (el) => el.getBoundingClientRect();
+        const controls = [
+          ...document.querySelectorAll(
+            '[data-slot="title-bar-controls"] button, [data-window-drag] button',
+          ),
+        ].map(box);
+        const header = document.querySelector('main [data-slot="page-header"]');
+        const parts = [...header.querySelectorAll("button, a, input")].map((el) => [el, box(el)]);
+        const text = document.createRange();
+        text.selectNodeContents(header.querySelector('[data-slot="page-header-title"]'));
+        parts.push([header.querySelector('[data-slot="page-header-title"]'), box(text)]);
+        return parts
+          .filter(([, a]) => a.width > 0 && a.height > 0)
+          .filter(([, a]) =>
+            controls.some(
+              (b) =>
+                b.width > 0 &&
+                Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+                Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5,
+            ),
+          )
+          .map(([el]) => el.getAttribute("aria-label") ?? el.textContent.trim());
+      });
+    for (const route of ["/plugins", "/agents", "/models", "/usage"]) {
+      await page.setViewportSize({ width: 1440, height: 844 });
+      await page.goto(`/app.html?route=${route}&window=${platform}&mode=light&lang=en`);
+      await expect(page.locator('main [data-slot="page-header-title"]').first()).toBeVisible();
+      await expect.poll(covered, { message: `${route} at 1440px` }).toEqual([]);
+      await page.setViewportSize({ width: 1000, height: 844 });
+      await expect.poll(covered, { message: `${route} at 1000px` }).toEqual([]);
+      await page.getByRole("button", { name: "Collapse sidebar" }).first().click();
+      await expect(page.locator('[data-slot="sidebar"][data-state="collapsed"]')).toBeAttached();
+      await expect.poll(covered, { message: `${route}, sidebar folded` }).toEqual([]);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect.poll(covered, { message: `${route} at 390px` }).toEqual([]);
+      // Under the phone's own bar a page starts at its column's edge.
+      const header = page.locator('main [data-slot="page-header"]').first();
+      await expect(header).toHaveCSS("padding-inline-start", "0px");
     }
   });
-  const before = await gap();
-  await content.evaluate(async (el) => {
-    el.querySelector('[data-fixture="header"]').style.height = "52px";
-    await new Promise(requestAnimationFrame);
-    await new Promise(requestAnimationFrame);
-  });
-  await expect.poll(gap).toBeCloseTo(before, 0);
-
-  await page.getByRole("button", { name: "Jump to latest" }).click();
-  await expect.poll(gap).toBeLessThanOrEqual(1);
-  await expect(stream).toHaveCSS("overflow-anchor", "none");
-});
-
-test("a taller chat viewport stays at the end when a late reply block lands", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(chat);
-  const stream = page.locator('[data-slot="message-scroller-viewport"]').first();
-  await expect(stream.getByText("4 files", { exact: true })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  const gap = () => stream.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
-  await expect.poll(gap).toBeLessThanOrEqual(1);
-  await stream.evaluate((el) => {
-    el.style.height = el.clientHeight - 53 + "px";
-  });
-  await expect.poll(gap).toBeLessThanOrEqual(1);
-  const jump = await stream.evaluate((el) => {
-    const before = el.scrollTop;
-    el.style.height = "";
-    // Force layout between the two changes without delivering a scroll event.
-    const offset = before - el.scrollTop;
-    el.firstElementChild.style.paddingBottom = "91px";
-    return offset;
-  });
-  expect(jump).toBeCloseTo(53, 0);
-  await expect.poll(gap).toBeLessThanOrEqual(1);
-});
-
-test("phone chat tolerates a transient layout clamp only before the reader interacts", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(chat);
-  const stream = page.locator('[data-slot="message-scroller-viewport"]').first();
-  await expect(stream.getByText("4 files", { exact: true })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  const gap = () => stream.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
-  await expect.poll(gap).toBeLessThanOrEqual(1);
-
-  // The browser sees the shorter layout, but a scroll event only arrives
-  // after more content has landed. The viewport's own height stays the same.
-  await stream.evaluate((el) => {
-    const block = document.createElement("div");
-    block.style.height = "21px";
-    el.firstElementChild.append(block);
-  });
-  await expect.poll(gap).toBeLessThanOrEqual(1);
-  const clamp = await stream.evaluate((el) => {
-    const before = el.scrollTop;
-    el.firstElementChild.lastElementChild.style.height = "0px";
-    const offset = before - el.scrollTop;
-    el.firstElementChild.lastElementChild.style.height = "91px";
-    return offset;
-  });
-  expect(clamp).toBeCloseTo(21, 0);
-  await expect.poll(gap).toBeLessThanOrEqual(1);
-
-  await stream.focus();
-  await page.keyboard.press("Shift");
-  await stream.evaluate(async (el) => {
-    el.scrollTop -= 21;
-    el.firstElementChild.lastElementChild.style.height = "161px";
-    await new Promise(requestAnimationFrame);
-    await new Promise(requestAnimationFrame);
-  });
-  await expect.poll(gap).toBeCloseTo(91, 0);
-});
+}

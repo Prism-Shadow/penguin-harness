@@ -466,7 +466,7 @@ export function UsagePage() {
   return (
     // The dashboard block's frame: the page scrolls (its rows keep their height), and they
     // answer the width they are given.
-    <div className="@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 *:shrink-0 md:gap-6 lg:p-6">
+    <div className="@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 [--window-row-side:--spacing(4)] *:shrink-0 md:gap-6 lg:p-6">
       <PageHeader>
         <PageHeaderContent>
           <PageHeaderTitle>{S.usage.title}</PageHeaderTitle>
