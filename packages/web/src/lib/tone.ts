@@ -28,10 +28,11 @@ export type Tone = "busy" | "attention" | "success" | "link" | "danger" | "muted
 /**
  * Ink for a glyph or a line of status text: the kit's status tokens, which every theme sets for
  * both modes. `attention` reads the theme's own ink instead: the kit's `--warning` is a fill made
- * to carry dark text, too pale to be read on a light page (1.7 : 1 in Frost). `busy` and `success` deliberately share one: the app has never told them apart by
- * colour, and separate hues would invent a difference the user is not being asked to read.
- * `muted` may only mark a state already spelled out in adjacent text or in the mark's own
- * accessible name — receding is its entire job.
+ * to carry dark text, too pale to be read on a light page (1.7 : 1 in Frost).
+ * `busy` and `success` deliberately share one: the app has never told them apart by colour, and
+ * separate hues would invent a difference the user is not being asked to read. `muted` may only
+ * mark a state already spelled out in adjacent text or in the mark's own accessible name —
+ * receding is its entire job.
  */
 export const toneInk: Record<Tone, string> = {
   busy: "text-success",
