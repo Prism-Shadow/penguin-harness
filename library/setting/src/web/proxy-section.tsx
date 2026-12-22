@@ -339,73 +339,67 @@ export function ProxySection({ children }: { children?: ReactNode }) {
       </SettingsCard>
 
       {/* The test measures the SAVED configuration, so it follows the form and its Save. */}
-      {targets === null ? (
-        <SettingsCard anchor="proxy-probe" title={S.settings.proxyProbe}>
-          {Object.keys(PROVIDER_LABEL).map((id) => (
-            <SettingsRowSkeleton key={id} />
-          ))}
-        </SettingsCard>
-      ) : (
-        <SettingsCard anchor="proxy-probe" title={S.settings.proxyProbe}>
-          {targets.map((t) => {
-            // This row's own answer, shown the moment it exists; the rows still waiting say so.
-            const probe = results?.get(t.provider);
-            const outcomeText =
-              probe !== undefined
-                ? probe.outcome === "reachable"
-                  ? S.settings.proxyProbeLatency(probe.ms)
-                  : S.settings.proxyProbeFailure[probe.outcome]
-                : probing
-                  ? S.settings.proxyProbeRunning
-                  : S.settings.proxyProbeIdle;
-            const reachable = probe !== undefined && probe.outcome === "reachable";
-            return (
-              <Item key={t.provider} size="sm">
-                <ItemMedia variant="icon">
-                  <ProviderMark id={MODEL_GROUP[t.provider]} label={PROVIDER_LABEL[t.provider]} />
-                </ItemMedia>
-                <ItemContent className="min-w-0">
-                  <ItemTitle className="font-normal">{PROVIDER_LABEL[t.provider]}</ItemTitle>
-                  {/* The whole URL, since it is what the probe requests. */}
-                  <ItemDescription className="font-mono wrap-break-word">
-                    {breakableUrl(t.url)}
-                  </ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <span
-                    className={`text-sm tabular-nums transition-colors ${
-                      probe === undefined
-                        ? // No verdict yet: secondary text, not a status tone.
-                          "text-muted-foreground"
-                        : reachable
-                          ? "text-success"
-                          : "text-destructive"
-                    }`}
-                  >
-                    {outcomeText}
-                    {/* A bare number does not say "reachable"; the word travels with it. */}
-                    {reachable && (
-                      <span className="sr-only"> · {S.settings.proxyProbeReachableState}</span>
-                    )}
-                  </span>
-                </ItemActions>
-              </Item>
-            );
-          })}
-          <SettingsRow icon={GaugeIcon} label={S.settings.proxyProbe}>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!hydrated || targets.length === 0 || probing}
-              aria-busy={probing}
-              onClick={runProbe}
-            >
-              {probing && <Spinner />}
-              {probing ? S.settings.proxyProbeRunning : S.settings.proxyProbeRun}
-            </Button>
-          </SettingsRow>
-        </SettingsCard>
-      )}
+      <SettingsCard anchor="proxy-probe" title={S.settings.proxyProbe}>
+        {targets === null &&
+          Object.keys(PROVIDER_LABEL).map((id) => <SettingsRowSkeleton key={id} />)}
+        {targets?.map((t) => {
+          // This row's own answer, shown the moment it exists; the rows still waiting say so.
+          const probe = results?.get(t.provider);
+          const outcomeText =
+            probe !== undefined
+              ? probe.outcome === "reachable"
+                ? S.settings.proxyProbeLatency(probe.ms)
+                : S.settings.proxyProbeFailure[probe.outcome]
+              : probing
+                ? S.settings.proxyProbeRunning
+                : S.settings.proxyProbeIdle;
+          const reachable = probe !== undefined && probe.outcome === "reachable";
+          return (
+            <Item key={t.provider} size="sm">
+              <ItemMedia variant="icon">
+                <ProviderMark id={MODEL_GROUP[t.provider]} label={PROVIDER_LABEL[t.provider]} />
+              </ItemMedia>
+              <ItemContent className="min-w-0">
+                <ItemTitle className="font-normal">{PROVIDER_LABEL[t.provider]}</ItemTitle>
+                {/* The whole URL, since it is what the probe requests. */}
+                <ItemDescription className="font-mono wrap-break-word">
+                  {breakableUrl(t.url)}
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <span
+                  className={`text-sm tabular-nums transition-colors ${
+                    probe === undefined
+                      ? // No verdict yet: secondary text, not a status tone.
+                        "text-muted-foreground"
+                      : reachable
+                        ? "text-success"
+                        : "text-destructive"
+                  }`}
+                >
+                  {outcomeText}
+                  {/* A bare number does not say "reachable"; the word travels with it. */}
+                  {reachable && (
+                    <span className="sr-only"> · {S.settings.proxyProbeReachableState}</span>
+                  )}
+                </span>
+              </ItemActions>
+            </Item>
+          );
+        })}
+        <SettingsRow icon={GaugeIcon} label={S.settings.proxyProbe}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!hydrated || targets === null || targets.length === 0 || probing}
+            aria-busy={probing}
+            onClick={runProbe}
+          >
+            {probing && <Spinner />}
+            {probing ? S.settings.proxyProbeRunning : S.settings.proxyProbeRun}
+          </Button>
+        </SettingsRow>
+      </SettingsCard>
       {arrived && children}
     </>
   );
