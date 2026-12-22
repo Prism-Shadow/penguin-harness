@@ -14,12 +14,16 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
   "main": "./dist/index.js",
   "exports": {
     "./package.json": "./package.json",
+    "./plugin": {
+      "import": "./dist/plugin.js"
+    },
     "./web": "./src/web/index.ts",
     "./web/agents/agent-groups": "./src/web/agents/agent-groups.ts",
     "./web/agents/agent-select": "./src/web/agents/agent-select.tsx",
@@ -183,7 +187,7 @@
     }
   },
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && node ../../scripts/lib/app-plugins.mjs .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests"
   },

@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
@@ -22,10 +23,13 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./plugin": {
+      "import": "./dist/plugin.js"
     }
   },
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && node ../../scripts/lib/app-plugins.mjs .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests"
   },

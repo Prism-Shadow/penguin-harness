@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE",
     "src/web",
     "tsconfig.web.json",
@@ -24,6 +25,9 @@
   "type": "module",
   "exports": {
     "./package.json": "./package.json",
+    "./plugin": {
+      "import": "./dist/plugin.js"
+    },
     "./builtin": {
       "types": "./dist/builtin.d.ts",
       "import": "./dist/builtin.js"
@@ -308,7 +312,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "tsup && node ../../scripts/lib/app-plugins.mjs ."
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",

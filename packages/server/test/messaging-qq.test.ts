@@ -435,7 +435,7 @@ describe("qq binding routes and the passive reply budget", () => {
     runs = [];
     cases += 1;
     projectId = `birder-case-${cases}`;
-    t.deps.tree.api<Projects>("ProjectsModule", "Projects").insert({
+    t.deps.tree.api<Projects>("ProjectsStoreModule", "Projects").insert({
       projectId,
       ownerUserId: "birder",
       createdAt: new Date().toISOString(),

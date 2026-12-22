@@ -386,8 +386,8 @@ export abstract class UsageRecording {
 /**
  * The clock the usage statistics read time through — "today", "last 7 days" and the default
  * series window all start from it. A structural port: the server's `Clock` capability
- * satisfies it (the Provider in packages/server binds the service's field by hand; tests
- * pass a stub). Declared here so the package never imports the server.
+ * satisfies it (the kernel wires it structurally; tests pass a stub). Declared here so the
+ * package never imports the server.
  */
 @Interface()
 export abstract class UsageClock {

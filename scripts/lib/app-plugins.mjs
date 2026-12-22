@@ -83,13 +83,16 @@ export function buildLibraryPlugin(pluginDir, root, env = process.env) {
   const entry = pluginExportEntry(pkg.exports?.["./plugin"]);
   if (entry === null) throw new Error(`${pkg.name} does not expose a ./plugin export`);
 
+  const projectConfig = fs.existsSync(path.join(dir, "tsconfig.plugin.json"))
+    ? "tsconfig.plugin.json"
+    : "tsconfig.json";
   const kit = spawnSync(
     process.execPath,
     [
       path.join(root, "scripts", "penguin-kit.mjs"),
       "build",
       "--project",
-      "tsconfig.json",
+      projectConfig,
       "--sources",
       "src",
       "--exclude",

@@ -292,11 +292,11 @@ export function resolvePluginPackage(
   return null;
 }
 
-/** Where a specifier resolves from — the entry file and the base that found it — or null. */
+/** Where a specifier resolves from — the entry file and the base that found it — or an entry error / null. */
 function resolvePlugin(
   specifier: string,
   bases: readonly PluginBase[],
-): { file: string; base: PluginBase } | null {
+): { file: string; base: PluginBase } | { error: string } | null {
   // A path IS the entry: what the operator named is the file to import, whatever the
   // package above it declares (the dev-checkout path).
   if (path.isAbsolute(specifier)) {
@@ -309,9 +309,11 @@ function resolvePlugin(
   if (!PACKAGE_NAME.test(specifier)) return null;
   const found = resolvePluginPackage(specifier, bases);
   if (found === null) return null;
-  // core's rule: `exports["."]`, else `main`, else `index.js` (a package of content alone has none).
-  const file = packageEntry(found.dir);
-  if (file === null) return null;
+  // core's rule: declared `exports["./plugin"]` when present, else `exports["."]`, `main`, or `index.js`.
+  const file = packageEntry(found.dir, { preferPluginExport: true });
+  if (file === null) {
+    return { error: `'${specifier}' declares an invalid or missing plugin entry` };
+  }
   if (found.base.flat === true) {
     if (!existsSync(file)) return null;
     let realEntry: string;
@@ -377,6 +379,9 @@ async function importPlugin(
 ): Promise<{ module: unknown; file: string | null; stamp: number | null }> {
   const resolved = resolvePlugin(specifier, bases);
   if (resolved !== null) {
+    if ("error" in resolved) {
+      throw new Error(resolved.error);
+    }
     if (!existsSync(resolved.file)) {
       throw new Error(`the package's entry file does not exist: ${resolved.file}`);
     }
@@ -421,6 +426,9 @@ export async function readPluginDeclaration(
     return {
       error: `'${specifier}' is not installed on this machine (nothing under <root>/plugins, the shipped plugins or the installation resolves it)`,
     };
+  }
+  if ("error" in resolved) {
+    return { error: resolved.error };
   }
   if (!existsSync(resolved.file)) {
     return { error: `the package's entry file does not exist: ${resolved.file}` };
@@ -587,10 +595,14 @@ export async function loadPluginSpecifiers(
     }
     const held = reuse.get(specifier);
     const heldFile = held?.file;
+    const resolved =
+      held !== undefined && heldFile != null ? resolvePlugin(specifier, bases) : null;
     if (
       held !== undefined &&
       heldFile != null &&
-      heldFile === resolvePlugin(specifier, bases)?.file &&
+      resolved !== null &&
+      "file" in resolved &&
+      heldFile === resolved.file &&
       held.stamp === entryStamp(heldFile)
     ) {
       loaded.push(held);
