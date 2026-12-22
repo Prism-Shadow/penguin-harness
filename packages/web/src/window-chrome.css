@@ -161,6 +161,11 @@
   :root[data-window-controls] [data-slot="sidebar-inset"] .pk-chat-header[data-phone-bar] {
     --window-row-pad: 2.75rem;
   }
+  :root[data-window-controls]
+    [data-slot="sidebar-inset"][data-phone-count]
+    .pk-chat-header[data-phone-bar] {
+    --window-row-pad: 4.75rem;
+  }
 }
 
 /* macOS's sidebar material behind the chrome (web-app/window-material.ts sets `data-vibrancy` only
