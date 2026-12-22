@@ -16,6 +16,7 @@
  *   printed, though most of it is not laid out then.
  * - A scroll by a pixel or two at a time that begins just after a drag goes all the way, and a
  *   jump to a word found in the file ends at that word.
+ * - A file that stands at its end stands there again after a rest at a wider width and the way back.
  * - The panel is the same one there: the file is on screen in every frame, nothing is read again,
  *   and the keyboard stays in the field it was in.
  */
@@ -488,6 +489,33 @@ test("a jump just after the panel's edge is let go arrives where it goes", async
     expect(landed).toBeGreaterThan(100);
     expect(landed).toBeLessThan(800);
   }
+});
+
+test("the end of the open file is still its end after a rest at a wider width", async ({
+  page,
+}) => {
+  await openGuide(page, LONG);
+  const text = reader(page);
+  await text.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await page.waitForTimeout(400);
+  const place = () =>
+    text.evaluate((el) => ({
+      top: el.scrollTop,
+      left: el.scrollHeight - el.clientHeight - el.scrollTop,
+    }));
+  const before = await place();
+  expect(before.top).toBeGreaterThan(1000);
+  const drag = await press(page, panelEdge(page));
+  // Wider, until the text far from the view is laid out again; narrower; and where it began.
+  for (const dx of [-80, 20, 0]) {
+    await drag.by(dx, 16);
+    await page.waitForTimeout(1000);
+  }
+  await drag.release();
+  await page.waitForTimeout(1000);
+  const after = await place();
+  expect(Math.abs(after.top - before.top), "the end moved").toBeLessThan(2);
+  expect(Math.abs(after.left), "short of the end").toBeLessThan(2);
 });
 
 /** How far `word` stands from the top of `text`, in px. */

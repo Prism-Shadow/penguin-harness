@@ -6,7 +6,8 @@
  * - Given rendered text scrolled into the middle of a list row, the place put back at another width
  *   brings the same share of that row to the top edge, and the way back ends where it began.
  * - Given a scroll box whose width changes, it stays at what the person last scrolled to; a scroll
- *   of the browser's own that ends at the same text is not taken for another place.
+ *   of the browser's own that ends at the same text is not taken for another place, and neither is
+ *   the end of the text, where a wider box shows all that is left of it.
  * - Given a place saved from another box, a new box starts there.
  * - Given a long text whose width goes on changing, the blocks far from the view are left out of
  *   layout, one that comes near is back in the same step, and all of them are soon after it rests.
@@ -38,7 +39,7 @@ function build(): { box: HTMLElement; widen: (px: number) => void } {
     configurable: true,
     get: () => scrollTop,
     set: (value: number) => {
-      scrollTop = value;
+      scrollTop = Math.max(0, Math.min(value, box.scrollHeight - 300));
     },
   });
   const leaves = [...box.querySelectorAll<HTMLElement>("[data-rows]")];
@@ -46,6 +47,11 @@ function build(): { box: HTMLElement; widen: (px: number) => void } {
   const rect = (top: number, height: number) =>
     ({ top, bottom: top + height, height, left: 0, right: width, width }) as DOMRect;
   box.getBoundingClientRect = () => rect(TOP, 300);
+  Object.defineProperty(box, "clientHeight", { configurable: true, get: () => 300 });
+  Object.defineProperty(box, "scrollHeight", {
+    configurable: true,
+    get: () => leaves.reduce((px, leaf) => px + heightOf(leaf), 0),
+  });
   for (const el of box.querySelectorAll<HTMLElement>(".md-body, .md-body *")) {
     el.getBoundingClientRect = () => {
       const own = leaves.filter((leaf) => el === leaf || el.contains(leaf));
@@ -154,6 +160,26 @@ describe("a kept place", () => {
     expect(box.scrollTop).toBe(160);
   });
 
+  it("holds the end of the text through a rest at a width that shows more of it", () => {
+    const { box, widen } = build();
+    kept.push(keepReadingPlace(box));
+    widen(401);
+    scrollTo(box, 360);
+    vi.advanceTimersByTime(200);
+    // All that is left of the text fits in before the place gets to the edge.
+    widen(800);
+    expect(box.scrollTop).toBe(40);
+    // The text above gets a row shorter there, and the browser goes along with the end.
+    const row = box.querySelector<HTMLElement>("li")!;
+    row.dataset["rows"] = "2";
+    scrollTo(box, 20);
+    vi.advanceTimersByTime(1000);
+    row.dataset["rows"] = "4";
+    widen(300);
+    widen(401);
+    expect(box.scrollTop).toBe(360);
+  });
+
   it("starts at the place another box was left at", () => {
     const left = build();
     left.box.scrollTop = 160;
@@ -172,6 +198,7 @@ describe("a kept place", () => {
     let scrollTop = 0;
     Object.defineProperty(box, "clientWidth", { get: () => width });
     Object.defineProperty(box, "clientHeight", { get: () => 400 });
+    Object.defineProperty(box, "scrollHeight", { get: () => sum(blocks) });
     Object.defineProperty(box, "scrollTop", {
       get: () => scrollTop,
       set: (value: number) => (scrollTop = value),

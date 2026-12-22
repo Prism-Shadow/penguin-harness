@@ -154,9 +154,13 @@ export function keepReadingPlace(
     if (settling !== undefined) holding(far.revealAll);
   };
   // Where the text above changed its height the browser scrolls too, to hold what is in view: still
-  // the same place, and reading it again at another width would round it.
-  const atPlace = () =>
-    place?.block !== undefined && Math.abs(offsetOf(box, place) - box.scrollTop) < SAME_PX;
+  // the same place, and reading it again at another width would round it. So is the end of the text,
+  // where a wider box shows all that is left before the place gets to the top edge.
+  const atPlace = () => {
+    if (place?.block === undefined) return false;
+    const end = box.scrollHeight - box.clientHeight;
+    return Math.abs(Math.min(offsetOf(box, place), end) - box.scrollTop) < SAME_PX;
+  };
   const read = () => {
     clearTimeout(resting);
     resting = undefined;
