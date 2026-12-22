@@ -42,7 +42,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { modelLabel, sameModelRef } from "@prismshadow/penguin-web/internal-hub";
 
-import { LiveNumber } from "../live-number";
+import { CountRoom, LiveNumber } from "../live-number";
 import { Presence } from "../presence";
 import { SessionStatsList } from "../session-stats";
 import type { MainChatView } from "../body/main-chat-view";
@@ -121,14 +121,6 @@ function CreatedAt({ iso }: { iso: string }) {
   );
 }
 
-/**
- * The room a counting figure keeps while a Task runs (5ch, its longest form: `999.9k`, `$0.123`).
- * It is given back one effects.slow after the Task ends, once the last count has settled: at once,
- * the shorter figures on the way would let the chip jump.
- */
-const countRoom = (taskOpen: boolean) =>
-  `text-start transition-[min-width] duration-0 ${taskOpen ? "min-w-[5ch]" : "min-w-0 delay-(--duration-spring-effects-slow)"}`;
-
 const countTokens = (n: number) => humanizeTokens(Math.round(n));
 
 export function renderMainSessionDetails(scope: MainChatView) {
@@ -190,12 +182,11 @@ export function renderMainSessionDetails(scope: MainChatView) {
         <span className="flex items-center gap-3 whitespace-nowrap px-0.5 text-xs motion-fit @max-lg/session-toolbar:absolute @max-lg/session-toolbar:start-1 @max-lg/session-toolbar:hidden @max-lg/session-toolbar:opacity-0">
           {/* The token and cost figures count to each new value during a run (LiveNumber), on
               tabular digits. While a Task runs each keeps room for its longest form, so a count does
-              not push the chips beside it; at rest the row is tight (countRoom). */}
+              not push the chips beside it; at rest the row is tight (CountRoom). */}
           <StatChip
             icon={DatabaseIcon}
-            value={tokensNumber}
+            value={<CountRoom counting={hs.taskOpen}>{tokensNumber}</CountRoom>}
             label={`${S.chat.statTokens}（Token）`}
-            valueClassName={countRoom(hs.taskOpen)}
           />
           {/* A chip that arrives with the run (the first cost, background work starting) fades
               in where it sits, and fades out when it goes. */}
@@ -204,7 +195,7 @@ export function renderMainSessionDetails(scope: MainChatView) {
               icon={CircleDollarSignIcon}
               value={
                 <>
-                  <span className={`inline-block ${countRoom(hs.taskOpen)}`}>{costNumber}</span>
+                  <CountRoom counting={hs.taskOpen}>{costNumber}</CountRoom>
                   {hs.costUncosted ? " *" : ""}
                 </>
               }

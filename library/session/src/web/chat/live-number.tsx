@@ -5,8 +5,8 @@
  * (a placeholder giving way to the loaded total is not a change anyone watched), and for another
  * conversation (`scope`). Reduced motion shows it at once too (the kit's own rule).
  */
-import { useState } from "react";
-import { AnimatedNumber } from "@prismshadow/penguin-kit";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { AnimatedNumber, timingOf } from "@prismshadow/penguin-kit";
 
 export function LiveNumber({
   value,
@@ -39,5 +39,29 @@ export function LiveNumber({
   }
   return (
     <AnimatedNumber key={seen.epoch} value={value} formatter={format} className={className} />
+  );
+}
+
+/**
+ * Room for a figure's longest form (5ch: `999.9k`, `$0.123`) while it may count, so the figures on
+ * the way do not push what stands beside it. The room goes a moment after `counting` ends,
+ * when the last count has settled: at once, that count would make the figure jump.
+ */
+export function CountRoom({ counting, children }: { counting: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [kept, setKept] = useState(counting);
+  if (counting && !kept) setKept(true);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (counting || !kept || !el) return;
+    // Twice the spring's length: a count retargeted on the way settles later than one from rest.
+    const wait = 2 * (Number(timingOf(el, "effects-default").duration) || 0);
+    const timer = setTimeout(() => setKept(false), wait);
+    return () => clearTimeout(timer);
+  }, [counting, kept]);
+  return (
+    <span ref={ref} className={`inline-block text-start ${kept ? "min-w-[5ch]" : ""}`}>
+      {children}
+    </span>
   );
 }

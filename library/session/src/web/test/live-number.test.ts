@@ -8,11 +8,14 @@
  * - Given the history is still loading, the loaded value mounts a fresh AnimatedNumber (it shows
  *   at once), including on the render that turns counting on.
  * - Given another conversation (`scope`), the new value shows at once.
+ *
+ * CountRoom keeps room for the longest figure while it may count: none at rest, and after a run
+ * only until the last count has settled.
  */
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LiveNumber } from "../chat/live-number";
+import { CountRoom, LiveNumber } from "../chat/live-number";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -85,5 +88,26 @@ describe("LiveNumber", () => {
     const other = show(500, true, "s2");
     expect(other).not.toBe(one);
     expect(other?.querySelector("[aria-hidden]")?.textContent).toBe("500");
+  });
+});
+
+describe("CountRoom", () => {
+  it("keeps its room through a run and a moment after, and none at rest", () => {
+    vi.useFakeTimers();
+    document.documentElement.style.setProperty("--duration-spring-effects-default", "230ms");
+    try {
+      const reserved = (counting: boolean) => {
+        act(() => root.render(h(CountRoom, { counting, children: "0" })));
+        return host.querySelector("span")!.className.includes("min-w-");
+      };
+      expect(reserved(false)).toBe(false);
+      expect(reserved(true)).toBe(true);
+      expect(reserved(false)).toBe(true);
+      act(() => vi.advanceTimersByTime(1000));
+      expect(reserved(false)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      document.documentElement.style.cssText = "";
+    }
   });
 });
