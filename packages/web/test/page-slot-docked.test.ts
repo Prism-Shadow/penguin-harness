@@ -60,7 +60,7 @@ const area = (docked: OpenPage | null, full: OpenPage = chat) => {
     h(
       "main",
       { "data-page-viewport": "" },
-      ...pages.map((page) => h(PageSlot, { key: page.id, id: page.id }, page.title)),
+      ...pages.map((page) => h(PageSlot, { key: page.id, id: page.id, children: page.title })),
       docked &&
         h(
           "div",

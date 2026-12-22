@@ -89,7 +89,10 @@ function setWaiting(next: boolean): void {
   for (const notify of listeners) notify();
 }
 
-/** Whether a conversation stands in for the one arriving, which is laid out unseen. */
+/**
+ * Whether what is on screen stands while the next page gets there: a conversation until the one
+ * arriving, laid out unseen, takes its place, and any page between a new address and its layout.
+ */
 export const pageWaits = () => waiting;
 export function subscribePageWaits(onChange: () => void): () => void {
   listeners.add(onChange);
@@ -154,6 +157,13 @@ export function usePageSwitch(
   // Read while the change is rendered, the last moment the document still holds what it replaces.
   const before = useRef<readonly Element[]>([]);
   if (shown.current.id !== id) before.current = area.current ? onScreen(area.current) : [];
+  // The shell renders with the layout, before `standIn` has begun: it is told at the address.
+  const between = page === undefined;
+  useLayoutEffect(() => {
+    if (!between) return;
+    setWaiting(true);
+    return () => setWaiting(false);
+  }, [between]);
   // Before any layout effect: one inside a page that measures something makes the browser start
   // the slots' transitions there and then, so the mark that stands them down must already be on.
   useInsertionEffect(() => {

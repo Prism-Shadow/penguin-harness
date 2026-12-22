@@ -11,7 +11,8 @@
  * - Any other change: the arriving page comes up from a visible strength at once, and nothing stands.
  *   So does New chat becoming the conversation it created (the route is replaced).
  * - The mark is on before any page's layout effect runs, since one that measures starts the slots'
- *   own fades, and while the address is ahead of the layout there is no change yet.
+ *   own fades, and while the address is ahead of the layout there is no change yet. The shell is
+ *   told to stand from there on, and that it may change in the frame that shows the arriving page.
  * - After a first send there is a composer at full strength in every frame: a still picture of New
  *   chat's, inert, with its typed text, until the conversation draws its own; then only that one.
  * - A conversation that never draws one, or another change of page, lets the picture go.
@@ -23,7 +24,13 @@ import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from "r
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ComposerFooter } from "@prismshadow/penguin-library-session/web/chat/body/composer-footer";
 import type { OpenPage } from "@prismshadow/penguin-web/internal";
-import { pageOnScreen, pageSwitch, usePageSwitch } from "../page-workspace/page-switch";
+import {
+  pageOnScreen,
+  pageSwitch,
+  pageWaits,
+  subscribePageWaits,
+  usePageSwitch,
+} from "../page-workspace/page-switch";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -255,6 +262,28 @@ describe("one conversation for another", () => {
     unsettled = true;
     await visit("/chat/b");
     expect([mark(), waits()]).toEqual([undefined, false]);
+  });
+
+  it("has the shell stand with it, from the new address until the other is shown", async () => {
+    await mount("/chat/a");
+    expect(pageWaits()).toBe(false);
+    unsettled = true;
+    await visit("/chat/b");
+    expect(pageWaits()).toBe(true);
+    unsettled = false;
+    await visit("/chat/b");
+    expect([pageWaits(), stand()]).toEqual([true, ["chat:a"]]);
+    // The shell is told in the frame that shows the other, with nothing standing any more.
+    const told: unknown[] = [];
+    const off = subscribePageWaits(() => told.push([pageWaits(), stand()]));
+    await frame();
+    expect(told).toEqual([]);
+    await frame();
+    expect(told).toEqual([[false, []]]);
+    off();
+    // Nothing stands before a page of the app's own.
+    await visit("/agents");
+    expect(pageWaits()).toBe(false);
   });
 
   it("takes a conversation with a focused app docked beside it for the conversation", () => {

@@ -1,20 +1,22 @@
 /**
- * In a window without room for the sidebar, a conversation and its open side panel, the sidebar is
- * its rail beside such a conversation and the whole column beside every other page. Changing pages
- * must not slide anything on the way: the sidebar is the one the page has from the frame that page
- * comes on screen in, and the page being left stands where it stood until it has faded.
+ * In a window without room for the sidebar, a conversation and its open side panel, changing pages
+ * never folds the sidebar: the list one chooses in stays, and the panel is kept back until its
+ * button is pressed or the window has room for both. With the sidebar folded for a panel, a page
+ * without one brings it back. Nothing slides on the way.
  *
  * Every painted frame is read between its layout and its paint (an observer made in the frame's
  * own callback runs behind the app's): the sidebar's width and which of its two sides are drawn,
- * the window's own buttons, and for each page drawn, the one being left included, its text column
- * and where its title starts. Each is held against the same page at rest.
+ * the window's own buttons, and for each page drawn its text column and where its title starts.
+ * Together they are the frame's picture, and each frame of a change is the picture of the page
+ * before it at rest or that of the page after it, once and for all.
  *
- * - From a conversation without a panel to one with it, back, forward, and five of those faster
- *   than a page fades; the same against Agents, a page without docks.
+ * - From the panel by the command palette, by a click in the list, back, forward, and five clicks
+ *   faster than a page loads; the same against Agents, a page without docks.
  * - At 1080 px, and on both sides of the width from which there is room (1126 px, with the
  *   sidebar's own 320), in the desktop window and in a browser.
- * - An app docked in the side panel, left for Agents, fades out over the panel.
+ * - A reload shows the panel as it was; a wider window brings one that is kept back.
  * - The fold button, and opening and closing the panel by hand, still move the sidebar with a motion.
+ * - The list is where it was left when the sidebar comes back.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -25,9 +27,11 @@ const MOCK = process.env.MOCK_URL;
 const MODEL = { provider: "custom", modelId: "claude-4-8" };
 const HEIGHT = 720;
 
+const TITLES = { panel: "Harbour notes", plain: "Meadow notes" };
+
 /** Two short conversations of a new account; answers their ids by name. */
-async function setUp(page, name) {
-  await provisionAndLogin(page.request, `${name}${process.pid}`, "password123");
+async function setUp(page, account) {
+  await provisionAndLogin(page.request, `${account}${process.pid}`, "password123");
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const project = `${BASE}/api/projects/${projects[0].projectId}`;
   const put = await page.request.put(`${project}/models`, {
@@ -38,17 +42,17 @@ async function setUp(page, name) {
   });
   expect(put.ok(), "put models").toBeTruthy();
   const ids = {};
-  for (const title of ["panel", "plain"]) {
+  for (const [name, title] of Object.entries(TITLES)) {
     const made = await page.request.post(`${project}/agents/default_agent/sessions`, {
       data: { ...MODEL, approvalMode: "allow-all" },
     });
     expect(made.ok(), await made.text()).toBeTruthy();
-    ids[title] = (await made.json()).session.sessionId;
-    const sent = await page.request.post(`${BASE}/api/sessions/${ids[title]}/tasks`, {
+    ids[name] = (await made.json()).session.sessionId;
+    const sent = await page.request.post(`${BASE}/api/sessions/${ids[name]}/tasks`, {
       data: { input: [{ type: "text", text: `${title}, some words to read here` }] },
     });
     expect(sent.ok(), await sent.text()).toBeTruthy();
-    await page.request.patch(`${BASE}/api/sessions/${ids[title]}`, { data: { title } });
+    await page.request.patch(`${BASE}/api/sessions/${ids[name]}`, { data: { title } });
   }
   return ids;
 }
@@ -94,6 +98,10 @@ const watch = (page) =>
         ),
         buttons: [...document.querySelectorAll('[data-slot="window-nav"] button')].map(left),
       });
+      const list = document.querySelector(
+        '[data-sidebar-layout="expanded"] [data-slot="sidebar-content"]',
+      );
+      frame.list = list?.scrollTop ?? null;
       frames.push(frame);
     };
     const tick = () => {
@@ -121,24 +129,12 @@ async function during(page, act) {
   return page.evaluate(() => window.__frames());
 }
 
-/** What on the way is not as the same page stands at rest (`stands`, by page). */
-function wrong(frames, stands) {
-  const found = [];
-  for (const [i, { on, sidebar, pages }] of frames.entries()) {
-    const at = `frame ${i} of ${frames.length}`;
-    if (sidebar !== stands[on].sidebar)
-      found.push(`${at}, sidebar: ${sidebar}, not ${stands[on].sidebar}`);
-    for (const [name, is] of Object.entries(pages))
-      if (is !== stands[name].page)
-        found.push(`${at}, ${name} (column, title): ${is}, not ${stands[name].page}`);
-  }
-  return found;
-}
-
+const shows = (frame) => JSON.stringify([frame.sidebar, frame.pages]);
 const width = ({ sidebar }) => JSON.parse(sidebar).width;
 const pane = (page, id) => page.locator(`[data-workspace-page="chat:${id}"][data-pane]`);
 const row = (page, id) => page.locator(`[data-slot=sidebar] [data-session-id="${id}"]`).first();
 const move = (page, by) => page.evaluate((by) => history.go(by), by);
+const chat = (id) => `${BASE}/chat/${id}`;
 
 for (const [where, size] of [
   ["the desktop window", 1080],
@@ -146,95 +142,142 @@ for (const [where, size] of [
   ["the desktop window", 1126],
   ["a browser", 1080],
 ])
-  test(`${where}, ${size} px: the sidebar changes with the page, at once`, async ({ page }) => {
+  test(`${where}, ${size} px: a change of page never folds the sidebar`, async ({ page }) => {
     test.setTimeout(480_000);
     if (where !== "a browser") await page.addInitScript(standInBridge);
+    const roomy = size >= 1126;
     // The panel is opened where there is room for it and the sidebar.
     await page.setViewportSize({ width: 1440, height: HEIGHT });
     const { panel, plain } = await setUp(page, `step${size}${where.at(-1)}`);
-    await page.goto(`${BASE}/chat/${panel}`);
+    await page.goto(chat(panel));
     const toggle = pane(page, panel).getByTestId("dock-toggle-right");
     await toggle.click();
     const dock = pane(page, panel).locator('[data-position="right"][data-open="true"]');
     await expect(dock).toBeVisible();
     await page.setViewportSize({ width: size, height: HEIGHT });
 
-    /** How each page stands at rest: read once, held against in every frame after. */
-    const stands = {};
-    for (const [name, path] of [
-      [panel, `/chat/${panel}`],
-      ["route", "/agents"],
-      [plain, `/chat/${plain}`],
-    ]) {
-      await page.goto(BASE + path);
-      if (name === panel) await expect(dock).toBeVisible();
+    /** Each page at rest: read once, held against in every frame after. */
+    const rest = {};
+    const read = async (name) => {
       await expect(page.locator(".pk-chat-header, .pk-page-header").first()).toBeVisible();
-      await page.waitForTimeout(1500);
-      const rest = (await during(page, async () => {})).at(-1);
-      expect(rest.on).toBe(name);
-      stands[name] = { sidebar: rest.sidebar, page: rest.pages[name] };
-    }
-    const stepped = width(stands[panel]) < width(stands[plain]);
-    expect(stepped, "the sidebar is its rail beside the panel").toBe(size < 1126);
-
-    // Loaded on `plain` a moment ago, so the first visit is one.
-    const check = async (what, act, to) => {
-      const frames = await during(page, act);
-      expect(frames.at(-1).on, `${what}: the page is on screen`).toBe(to);
-      expect.soft(wrong(frames, stands), what).toEqual([]);
+      await page.waitForTimeout(1200);
+      rest[name] = (await during(page, async () => {})).at(-1);
     };
+    const agents = page.locator('[data-slot=sidebar] a[href="/agents"]').first();
+    await agents.click();
+    await read("agents");
+    await row(page, plain).click();
+    await read("plain");
+    await row(page, panel).click();
+    await expect(toggle).toHaveAccessibleName(roomy ? /^右侧栏$/ : /此对话已打开/);
+    await expect(dock).toHaveCount(roomy ? 1 : 0);
+    await read("chosen");
+    await page.reload();
+    await expect(dock).toBeVisible();
+    await read("panel");
+    expect(width(rest.panel) < width(rest.plain), "folded for the panel").toBe(!roomy);
+    expect(width(rest.chosen), "the list stays").toBe(width(rest.plain));
+
+    /** `on` is the way there: the pages that may be seen, each until the next is. */
+    const check = async (what, act, ...on) => {
+      const frames = (await during(page, act)).map(shows);
+      const seen = frames.filter((frame, i) => frame !== frames[i - 1]);
+      const may = on.map((name) => shows(rest[name]));
+      expect.soft(seen.at(-1), `${what}: at the end`).toBe(may.at(-1));
+      expect.soft(seen.length, `${what}: pictures`).toBeLessThanOrEqual(on.length);
+      expect
+        .soft(
+          seen.filter((frame) => !may.includes(frame)),
+          what,
+        )
+        .toEqual([]);
+    };
+    /** Enter in the palette, on the conversation it has found; the palette is not looked at. */
+    const byPalette = async (name) => {
+      await page.keyboard.press("ControlOrMeta+K");
+      const palette = page.getByRole("dialog");
+      await palette.getByRole("combobox").fill(TITLES[name]);
+      const found = palette.getByRole("option", { name: TITLES[name] }).first();
+      await expect(found).toHaveAttribute("aria-selected", "true");
+      return () => page.keyboard.press("Enter");
+    };
+    await check("from the panel, by the palette", await byPalette("plain"), "panel", "plain");
+    await check("to it, by the palette", await byPalette("panel"), "plain", "chosen");
+    await check("back", () => move(page, -1), "chosen", "plain");
     await row(page, panel).hover();
-    await check("to the panel", () => row(page, panel).click(), panel);
-    await check("back", () => move(page, -1), plain);
-    await check("forward", () => move(page, 1), panel);
+    await check("by a click in the list", () => row(page, panel).click(), "plain", "chosen");
+    await check("back again", () => move(page, -1), "chosen", "plain");
+    await check("forward", () => move(page, 1), "plain", "chosen");
     const quick = async () => {
-      for (const by of [-1, 1, -1, 1, -1]) {
-        await move(page, by);
+      for (const id of [plain, panel, plain, panel, plain]) {
+        await row(page, id).click({ noWaitAfter: true });
         await page.waitForTimeout(60);
       }
     };
-    await check("five quick ones", quick, plain);
-    const agents = page.locator('[data-slot=sidebar] a[href="/agents"]').first();
-    await check("to a page without docks", () => agents.click(), "route");
-    await check("back from it", () => move(page, -1), plain);
+    const there = ["chosen", "plain"];
+    await check("five quick clicks", quick, ...there, ...there, ...there);
+    await check("to a page without docks", () => agents.click(), "plain", "agents");
     await row(page, panel).click();
-    await expect(dock).toBeVisible();
+    await expect(pane(page, panel)).toBeVisible();
     await page.waitForTimeout(900);
-    await check("from the panel to it", () => agents.click(), "route");
-    await check("back to the panel", () => move(page, -1), panel);
-    if (!stepped) return;
+    if (roomy) return;
 
-    // A person's own press is a motion still, right after a switch that had none.
+    // A person's own press is a motion still, right after a change that had none.
     const byHand = async (what, act, at) => {
       const last = (await during(page, act)).at(-1);
       expect(last.motions, `${what}: the sidebar moves there`).toBeGreaterThan(0);
-      expect(last.sidebar, what).toBe(stands[at].sidebar);
+      expect(last.sidebar, what).toBe(rest[at].sidebar);
     };
+    await byHand("the panel by its button", () => toggle.click(), "panel");
+    await check("from the panel to a page without docks", () => agents.click(), "panel", "agents");
+    await check("back from it", () => move(page, -1), "agents", "chosen");
+    await page.setViewportSize({ width: 1440, height: HEIGHT });
+    await expect(dock, "a wider window brings it").toBeVisible();
+    await page.waitForTimeout(900);
+    const narrower = () => page.setViewportSize({ width: size, height: HEIGHT });
+    await byHand("the window narrower, with both open", narrower, "panel");
     const unfold = page.getByRole("button", { name: "展开侧栏" });
-    await byHand("unfolded by hand", () => unfold.click(), plain);
+    await byHand("unfolded by hand", () => unfold.click(), "plain");
     await toggle.click();
     await page.waitForTimeout(900);
-    await byHand("the panel opened by hand", () => toggle.click(), panel);
-    await byHand("the panel closed by hand", () => toggle.click(), plain);
+    await byHand("the panel opened by hand", () => toggle.click(), "panel");
+    await byHand("the panel closed by hand", () => toggle.click(), "plain");
   });
 
-test("an app docked in the side panel is left where it stood", async ({ page }) => {
+test("a docked app leaves from where it stood, and is kept back on the way back", async ({
+  page,
+}) => {
   test.setTimeout(480_000);
-  await page.setViewportSize({ width: 1080, height: HEIGHT });
-  const { panel } = await setUp(page, "stepdocked");
-  await page.goto(`${BASE}/models?beside=${panel}`);
+  // Low enough for the list to scroll.
+  await page.setViewportSize({ width: 1080, height: 330 });
+  const { panel, plain } = await setUp(page, "stepdocked");
+  await page.goto(chat(plain));
+  await expect(row(page, panel)).toBeVisible();
+  const list = page.locator('[data-sidebar-layout="expanded"] [data-slot="sidebar-content"]');
+  await list.evaluate((el) => (el.scrollTop = 1000));
+  const left = await list.evaluate((el) => el.scrollTop);
+  expect(left, "the list scrolls").toBeGreaterThan(0);
+
+  await page.evaluate((to) => {
+    history.pushState({ ...history.state, key: "beside" }, "", to);
+    dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+  }, `/models?beside=${panel}`);
   const app = page.locator('[data-workspace-page="app:system_agent/models"]');
-  await expect(app).toHaveAttribute("data-pane", "right", { timeout: 60_000 });
+  const toggle = pane(page, panel).getByTestId("dock-toggle-right");
+  await expect(toggle, "nothing folds the sidebar").toHaveAccessibleName(/此对话已打开/);
+  await toggle.click();
+  await expect(app).toHaveAttribute("data-pane", "right");
   await expect(app.getByRole("heading").first()).toBeVisible();
   await page.waitForTimeout(1500);
   const stood = (await during(page, async () => {})).at(-1).pages;
   expect(Object.keys(stood), "the conversation and the app beside it").toHaveLength(2);
-  const frames = await during(page, () =>
-    page.locator('[data-slot=sidebar] a[href="/agents"]').first().click(),
-  );
-  expect(frames.at(-1).on).toBe("route");
+
+  const frames = await during(page, () => move(page, -1));
+  expect(frames.at(-1).on).toBe(plain);
   for (const [name, place] of Object.entries(stood)) {
     const places = frames.map(({ pages }) => pages[name]).filter(Boolean);
     expect.soft([...new Set(places)], `${name}, to its last frame`).toEqual([place]);
   }
+  const lists = frames.filter(({ list }) => list !== null).map(({ list }) => list);
+  expect([...new Set(lists)], "the list, from its first frame").toEqual([left]);
 });
