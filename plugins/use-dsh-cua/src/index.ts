@@ -21,8 +21,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         quickStart: {
           prompt:
             "Use DSH to read the Calculator display in the background. If Calculator is closed, stop. Leave my mouse and keyboard alone.",
-          promptZh:
-            "用 DSH 在后台读取计算器当前显示的数字。如果计算器没打开就停下，不要动我的鼠标和键盘。",
+          promptZh: "用 DSH 在后台读取计算器上的数字。没打开就停下，不要动鼠标和键盘。",
           skills: ["dsh-computer-use"],
         },
       },
