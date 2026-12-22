@@ -13,11 +13,17 @@ const FOOT = "[data-slot=composer-footer]";
 /** For the page area: the arriving composer is not drawn under the picture that stands for it. */
 export const HOLDING = "[&[data-composer-held]_[data-pane]_[data-slot=composer-footer]]:opacity-0";
 
-/** The conversation is still loading: its skeleton, then where its messages come from. */
-const LOADING = "[data-pane] :is([data-slot=skeleton], [data-slot=history-loading])";
+/** Skeletons, where a conversation's messages come from, the room left for what comes next. */
+const LOADING =
+  "[data-pane]:not([data-pane=right]) :is([data-slot=skeleton], [data-slot=history-loading], [data-slot=page-loading]):not([data-dock-content] *)";
 
 /** A page that is neither loading nor drawing a composer for this long has none (it failed). */
 const NONE_MS = 2000;
+
+/** Whether the conversation in `area` is still loading. What its dock loads is not waited for. */
+export function isLoading(area: HTMLElement): boolean {
+  return [...area.querySelectorAll(LOADING)].some((part) => part.checkVisibility());
+}
 
 /** The composer on screen in `area`, once it can take over: drawn, its page done fading in. */
 function arrived(area: HTMLElement): boolean {
@@ -71,7 +77,7 @@ export function holdComposer(area: HTMLElement, draftId: string): () => void {
   };
   let loading = performance.now();
   const check = () => {
-    if (area.querySelector(LOADING)) loading = performance.now();
+    if (isLoading(area)) loading = performance.now();
     if (arrived(area)) release(true);
     else if (performance.now() - loading > NONE_MS) release(false);
     else frame = requestAnimationFrame(check);

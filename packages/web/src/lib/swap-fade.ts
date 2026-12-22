@@ -97,6 +97,18 @@ export function usePresence(ref: RefObject<HTMLElement | null>, show: boolean): 
   return mounted;
 }
 
+/**
+ * Calls `done` in `ms`, when the page that left in `slot` need not be drawn any more; not while it
+ * still stands in for the one arriving (`data-stands`, page-switch.ts). Returns its cancel.
+ */
+export function onceLeft(slot: () => Element | null, ms: number, done: () => void): () => void {
+  let timer = setTimeout(function check() {
+    if (slot()?.hasAttribute("data-stands")) timer = setTimeout(check, ms);
+    else done();
+  }, ms);
+  return () => clearTimeout(timer);
+}
+
 /** A view transition already moves the whole page: a second fade under it would double it. */
 function inViewTransition(): boolean {
   try {

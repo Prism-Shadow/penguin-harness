@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 /**
- * The switch of conversation, which the page area marks for the slots to time (page-workspace/
- * page-switch.ts), and the composer that stays through a first send (composer-hold.ts), through a
- * real router:
- * - One conversation giving way to another marks the area "conversation" until the new page has
- *   faded in, and no longer: a later close is not part of it. The mark is on before any page's
- *   layout effect runs, since one that measures starts the slots' transitions.
- * - A conversation with an app docked beside it gives way as a conversation, the app focused or not.
- * - No other change has the mark: not New chat becoming the conversation it created (the route is
- *   replaced), though opening another conversation from New chat has it.
+ * How one page gives way to another (page-workspace/page-switch.ts), and the composer that stays
+ * through a first send (composer-hold.ts), through a real router:
+ * - One conversation for another: the one on screen stands, and the arriving one is unseen, until it
+ *   has loaded and been laid out for one frame more. Then they change places in one frame, with
+ *   everything that moved in the arriving one at its end. No page fades.
+ * - It stands for a second at most, and for the next one too when the reader goes on before that.
+ *   Going back to it, or deleting it, waits for nothing. An app docked beside both stays as it is.
+ * - Any other change: the arriving page comes up from a visible strength at once, and nothing stands.
+ *   So does New chat becoming the conversation it created (the route is replaced).
+ * - The mark is on before any page's layout effect runs, since one that measures starts the slots'
+ *   own fades, and while the address is ahead of the layout there is no change yet.
  * - After a first send there is a composer at full strength in every frame: a still picture of New
  *   chat's, inert, with its typed text, until the conversation draws its own; then only that one.
  * - A conversation that never draws one, or another change of page, lets the picture go.
@@ -44,9 +46,17 @@ function Measures({ on }: { on: boolean }) {
   return null;
 }
 
-/** A page area as PageArea draws it: a slot per page, the one on screen with `data-pane`. */
+/** The pages dropped: a conversation that was deleted. */
+let deleted: string[] = [];
+/** An app docked beside every conversation. */
+let docked = false;
+/** The layout has not followed the address yet. */
+let unsettled = false;
+
+/** A page area as PageArea draws it: a slot per page visited, those on screen with `data-pane`. */
 function Area() {
   const area = useRef<HTMLElement>(null);
+  const visited = useRef(new Set(["chat:new"]));
   go = useNavigate();
   const { pathname } = useLocation();
   const current = (
@@ -56,11 +66,13 @@ function Area() {
         ? { id: "catalog", kind: "catalog", title: "", path: pathname }
         : null
   ) as OpenPage | null;
-  usePageSwitch(area, current);
-  const ids = [...new Set(["chat:new", current?.id].filter((id) => id !== undefined))];
+  usePageSwitch(area, unsettled ? undefined : current, pathname);
+  if (current) visited.current.add(current.id);
+  const ids = [...visited.current].filter((id) => !deleted.includes(id));
   return h(
     "main",
     { ref: area },
+    !current && h("div", { key: pathname, "data-page-route": pathname }),
     ids.map((id) =>
       h(
         "div",
@@ -70,14 +82,25 @@ function Area() {
           "data-pane": id === current?.id ? "full" : undefined,
         },
         (id === "chat:new" || (id.startsWith("chat:") && loaded)) && foot(id),
+        id.startsWith("chat:") && !loaded && h("div", { "data-slot": "skeleton" }),
         h(Measures, { on: id === current?.id }),
       ),
     ),
+    docked && h("div", { "data-workspace-page": "app", "data-pane": "right" }),
   );
 }
 
 const area = () => host.querySelector("main")!;
 const mark = () => area().dataset.pageSwitch;
+const slot = (id: string) => area().querySelector<HTMLElement>(`[data-workspace-page="${id}"]`)!;
+const waits = () => area().dataset.pageWait !== undefined;
+/** The pages standing in for one being laid out. */
+const stand = () =>
+  [...area().querySelectorAll<HTMLElement>("[data-stands]")].map((el) => el.dataset.workspacePage);
+/** Every fade of a whole page: which page, from what strength, and whether it was called off. */
+let fades: { page: string; from: number; cancelled: boolean }[] = [];
+/** A frame of the screen, as the faked clock counts them. */
+const frame = () => pass(16);
 /** The composers drawn: the picture held in place, or the one of the page on screen. */
 const picture = () => area().querySelector<HTMLElement>(":scope > [data-slot=composer-footer]");
 const visit = (to: string, replace = false) => act(async () => go(to, { replace }));
@@ -105,9 +128,16 @@ beforeEach(() => {
       return this.isConnected;
     },
     getAnimations: () => [],
-    animate: () => ({ finished: Promise.resolve() }),
+    animate(this: HTMLElement, { opacity }: { opacity: number[] }) {
+      const page = this.dataset.workspacePage ?? this.dataset.pageRoute;
+      if (!page) return { finished: Promise.resolve() };
+      const fade = { page, from: opacity[0]!, cancelled: false };
+      fades.push(fade);
+      return { cancel: () => (fade.cancelled = true) };
+    },
   });
   loaded = true;
+  [deleted, fades, docked, unsettled] = [[], [], false, false];
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -121,27 +151,94 @@ afterEach(async () => {
   document.documentElement.style.cssText = "";
 });
 
-describe("the page area's mark", () => {
-  it("is on a switch of conversation while it lasts", async () => {
+describe("one conversation for another", () => {
+  /** On conversation a, then on b, which loads. */
+  async function opens() {
     await mount("/chat/a");
-    expect(mark()).toBeUndefined();
+    loaded = false;
     await visit("/chat/b");
+  }
+  /** What b loads has come. */
+  const load = () => slot("chat:b").querySelector("[data-slot=skeleton]")!.remove();
+
+  it("stands until the other has loaded and been laid out, then both change in one frame", async () => {
+    await opens();
     expect(found).toBe("conversation");
+    expect([waits(), stand()]).toEqual([true, ["chat:a"]]);
+    await pass(500);
+    expect([waits(), stand()]).toEqual([true, ["chat:a"]]);
+    load();
+    await frame();
+    expect([waits(), stand()]).toEqual([true, ["chat:a"]]);
+    await frame();
+    expect([waits(), stand()]).toEqual([false, []]);
+    // The slots' own fades stay off for the change itself, and come back after it.
     expect(mark()).toBe("conversation");
-    await pass(231);
-    expect(mark()).toBe("conversation");
-    await pass(1);
+    await pass(232);
     expect(mark()).toBeUndefined();
+    expect(fades).toEqual([]);
   });
 
-  it("is not on a change to or from another kind of page", async () => {
+  it("is laid out unseen for a frame also when it has nothing to load", async () => {
     await mount("/chat/a");
-    await visit("/apps");
-    expect(mark()).toBeUndefined();
     await visit("/chat/b");
-    expect(mark()).toBeUndefined();
-    await visit("/agents");
-    expect(mark()).toBeUndefined();
+    expect(stand()).toEqual(["chat:a"]);
+    await frame();
+    await frame();
+    expect([waits(), stand()]).toEqual([false, []]);
+  });
+
+  it("is shown with everything that moved in it at its end, but for what never ends", async () => {
+    await opens();
+    const motion = (endTime: number) => ({
+      timeline: document.timeline,
+      effect: { getComputedTiming: () => ({ endTime }) },
+      finish: vi.fn(),
+    });
+    const [fade, spinner] = [motion(232), motion(Infinity)];
+    slot("chat:b").getAnimations = () => [fade, spinner] as unknown as Animation[];
+    load();
+    await frame();
+    expect(fade.finish).not.toHaveBeenCalled();
+    await frame();
+    expect(fade.finish).toHaveBeenCalledTimes(1);
+    expect(spinner.finish).not.toHaveBeenCalled();
+  });
+
+  it("stands for a second at most", async () => {
+    await opens();
+    await pass(990);
+    expect(stand()).toEqual(["chat:a"]);
+    await pass(40);
+    expect([waits(), stand()]).toEqual([false, []]);
+  });
+
+  it("stands for the next one too when the reader goes on, never one that was not seen", async () => {
+    await opens();
+    await visit("/chat/c");
+    expect([waits(), stand()]).toEqual([true, ["chat:a"]]);
+    await visit("/chat/a");
+    expect([waits(), stand()]).toEqual([false, []]);
+  });
+
+  it("keeps an app docked beside both on screen", async () => {
+    docked = true;
+    await opens();
+    expect(stand()).toEqual(["chat:a", "app"]);
+  });
+
+  it("waits for nothing when the one on screen was deleted", async () => {
+    await mount("/chat/a");
+    [deleted, loaded] = [["chat:a"], false];
+    await visit("/chat/b");
+    expect([waits(), stand()]).toEqual([false, []]);
+  });
+
+  it("is told once the layout has followed the address", async () => {
+    await mount("/chat/a");
+    unsettled = true;
+    await visit("/chat/b");
+    expect([mark(), waits()]).toEqual([undefined, false]);
   });
 
   it("takes a conversation with a focused app docked beside it for the conversation", () => {
@@ -151,27 +248,53 @@ describe("the page area's mark", () => {
       { id: "catalog", kind: "catalog", title: "", path: "/apps", catalogDock: true },
     ] as OpenPage[] as [OpenPage, OpenPage, OpenPage];
     const pages = [a, b, app];
-    const showing = (current: OpenPage, ...visible: OpenPage[]) =>
-      pageOnScreen(
-        { pages, visible: visible.map((page) => page.id), focus: current.id } as never,
-        current,
-      );
-    expect(pageSwitch(showing(app, a, app), showing(b, b), false)).toBe("conversation");
-    // Shown alone, the app is the page.
+    const showing = (current: OpenPage | null, ...visible: OpenPage[]) =>
+      pageOnScreen({ pages, visible: visible.map((page) => page.id), focus: "" } as never, current);
+    expect(showing(app, a, app)).toBe(a);
+    expect(pageSwitch(a, b, false)).toBe("conversation");
+    // Shown alone, the app is the page; at an address outside the workspace there is none.
     expect(showing(app, app)).toBe(app);
+    expect(showing(null, a, app)).toBeNull();
+    // The address is already b's, the slots still show a.
+    expect(showing(b, a)).toBeUndefined();
+  });
+});
+
+describe("any other change of page", () => {
+  it("brings the arriving page up from a visible strength at once, and nothing stands", async () => {
+    await mount("/chat/a");
+    expect(fades).toEqual([]);
+    loaded = false;
+    for (const [to, page] of [
+      ["/apps", "catalog"],
+      ["/agents", "/agents"],
+      ["/agents/one", "/agents/one"],
+      ["/chat/b", "chat:b"],
+    ] as const) {
+      await visit(to);
+      expect(mark()).toBe("page");
+      expect([waits(), stand()]).toEqual([false, []]);
+      expect(fades.at(-1)).toEqual({ page, from: 0.6, cancelled: false });
+    }
+    // One change ends the fade of the one before: a page left is gone at once.
+    expect(fades.map((fade) => fade.cancelled)).toEqual([true, true, true, false]);
+    await pass(232);
+    expect(mark()).toBeUndefined();
   });
 
-  it("goes when the next change is an ordinary one", async () => {
+  it("ends the wait of a conversation left before it was seen", async () => {
     await mount("/chat/a");
+    loaded = false;
     await visit("/chat/b");
     await visit("/apps");
-    expect(mark()).toBeUndefined();
+    expect([mark(), waits(), stand()]).toEqual(["page", false, []]);
   });
 
   it("tells the first send from opening another conversation", async () => {
     await mount("/chat/new");
     await visit("/chat/made", true);
-    expect(mark()).toBeUndefined();
+    expect(mark()).toBe("sent");
+    expect([waits(), fades.at(-1)?.page]).toEqual([false, "chat:made"]);
     expect(picture()).not.toBeNull();
     await visit("/chat/new");
     await visit("/chat/other");

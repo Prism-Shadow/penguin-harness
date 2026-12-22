@@ -11,7 +11,7 @@ import { layer } from "@prismshadow/penguin-ui";
 import { useDockBounds, sessionAppPair, slotDomId, contextualDockPage } from "./session-app-dock";
 import { PaneFocus, PageArrival, PageIdentity } from "./page-focus";
 import { PageWorkspaceContext, usePageWorkspace } from "./page-workspace-context";
-import { leaveInPlace, springMs } from "./swap-fade";
+import { leaveInPlace, onceLeft, springMs } from "./swap-fade";
 
 const narrowQuery = "(max-width: 767px)";
 let narrowMatchMedia: typeof window.matchMedia | null = null;
@@ -49,21 +49,23 @@ export function useNarrow() {
 }
 
 /**
- * A change of page is a fade-through (DESIGN.md §Motion). Both fades start on the same frame: the
- * page arriving comes in on effects.default, drawn over the one leaving, which is gone within a few
- * frames (effects.through). Reduced motion keeps both (`!` outranks the kit's jump).
+ * What changes with the page around it does so at once: page-switch.ts plays that change and marks
+ * the page area for it (`data-page-switch`). While it waits (`data-page-wait`) only what was on
+ * screen before is seen (`data-stands`), not the page being laid out.
  *
- * A switch of conversation, the frequent one, often from the keyboard, is quicker: the page area
- * marks it for as long as it takes (`data-page-switch`, page-switch.ts), what leaves goes at once,
- * the app docked beside it included, and the new page comes in on effects.fast.
+ * What comes or goes beside a page that stays (an app in the dock, a stand-in replaced) is a
+ * fade-through (DESIGN.md §Motion). Both fades start on the same frame: what arrives comes in on
+ * effects.default, drawn over what leaves, which is gone within a few frames (effects.through).
+ * Reduced motion keeps both (`!` outranks the kit's jump).
  *
  * A view transition, when the router plays one, photographs the change instead (styles.css turns
  * this off meanwhile), so the two never fade the same page twice.
  */
 const SLOT_ENTER =
-  "duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) in-data-[page-switch=conversation]:duration-(--duration-spring-effects-fast) in-data-[page-switch=conversation]:ease-(--ease-spring-effects-fast) motion-reduce:duration-(--duration-spring-effects-fast)! motion-reduce:ease-(--ease-spring-effects-fast)!";
+  "transition-opacity starting:opacity-0 duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) motion-reduce:duration-(--duration-spring-effects-fast)! motion-reduce:ease-(--ease-spring-effects-fast)! in-data-page-wait:not-data-stands:pointer-events-none in-data-page-wait:not-data-stands:opacity-0";
 const SLOT_LEAVE =
-  "pointer-events-none opacity-0 duration-0 ease-(--ease-spring-effects-through) not-in-data-[page-switch=conversation]:duration-(--duration-spring-effects-through)!";
+  "pointer-events-none transition-opacity opacity-0 duration-(--duration-spring-effects-through)! ease-(--ease-spring-effects-through) data-stands:opacity-100";
+const SLOT_AT_ONCE = "in-data-page-switch:transition-none!";
 
 /** Positioned siblings keep their React and iframe instances when they change sides. */
 export function PageSlot({
@@ -94,13 +96,13 @@ export function PageSlot({
   const focused = shown && layout.focus === id;
   const slotRef = useRef<HTMLDivElement>(null);
   // A slot its parent drops while it is on screen (an app's window closed, a stand-in replaced)
-  // fades out where it stood rather than vanishing, except in a switch of conversation.
+  // fades out where it stood rather than vanishing, except when the page changes with it.
   useLayoutEffect(() => {
     const slot = slotRef.current;
     return () =>
       leaveInPlace(
         slot,
-        (area) => area instanceof HTMLElement && area.dataset.pageSwitch === "conversation",
+        (area) => area instanceof HTMLElement && area.dataset.pageSwitch !== undefined,
       );
   }, []);
   const [lingering, setLingering] = useState(false);
@@ -112,9 +114,9 @@ export function PageSlot({
     setLingering(!shown);
     if (shown) setArrival((n) => n + 1);
   }
-  // A page leaving stays drawn (its Activity visible) until the arriving one has faded in, though
-  // its own fade ends well before: hiding it tears down the effects of a whole transcript, work
-  // that would otherwise land in the arriving page's frames.
+  // A page leaving stays drawn (its Activity visible) until the arriving one is settled, though it
+  // is out of sight well before: hiding it tears down the effects of a whole transcript, work that
+  // would otherwise land in the arriving page's frames.
   useLayoutEffect(() => {
     if (!lingering) return;
     const wait = slotRef.current ? springMs(slotRef.current, "effects-default") : 0;
@@ -122,8 +124,11 @@ export function PageSlot({
       setLingering(false);
       return;
     }
-    const timer = setTimeout(() => setLingering(false), wait);
-    return () => clearTimeout(timer);
+    return onceLeft(
+      () => slotRef.current,
+      wait,
+      () => setLingering(false),
+    );
   }, [lingering]);
   // An app's window drawn by the page area rather than by the running app is its stand-in while
   // the app starts: the running app's own slot replaces it a moment later. It stays clear for one
@@ -174,7 +179,7 @@ export function PageSlot({
       data-workspace-page={id}
       data-pane={shown ? (pair ? (docked ? "right" : "left") : "full") : undefined}
       ref={slotRef}
-      className={`absolute inset-0 min-w-0 transition-opacity starting:opacity-0 ${shown ? SLOT_ENTER : SLOT_LEAVE} ${hidden ? "invisible" : ""}`}
+      className={`absolute inset-0 min-w-0 ${shown ? SLOT_ENTER : SLOT_LEAVE} ${SLOT_AT_ONCE} ${hidden ? "invisible" : ""}`}
       inert={!shown}
       style={style}
       onPointerDownCapture={activate}

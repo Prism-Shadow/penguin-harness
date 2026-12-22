@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Outlet, useLocation, type Location } from "react-router";
 import {
   ErrorBoundary,
   RescuePanel,
   S,
   PageSlot,
-  leaveInPlace,
+  onceLeft,
+  slotDomId,
   pageSessionId,
   useRunningAppRecords,
   usePageReloads,
@@ -19,7 +20,7 @@ import {
 import { ScopedChat } from "./scoped-chat";
 import { useAppDockDrop } from "./app-dock-drop";
 import { WorkbenchDirectory } from "./workbench-directory";
-import { fadeIn, timing, usePresence } from "../motion";
+import { timing, usePresence } from "../motion";
 import { HOLDING } from "./composer-hold";
 import { pageOnScreen, usePageSwitch } from "./page-switch";
 import { MAX_MOUNTED_SESSIONS, selectMountedPages } from "./session-mount-cap";
@@ -122,28 +123,12 @@ export function PageArea({
     return () => window.removeEventListener("blur", onBlur);
   }, []);
   const here = location.pathname + location.search + location.hash;
-  // A page that is not a workspace page renders through the Outlet, and changes as the slots do
-  // (PageSlot, a fade-through): it fades in from the first frame, over what it replaces, and is
-  // gone within a few frames when it leaves. The page area's first render does not fade: nothing
-  // animates on load.
-  const routeBox = useRef<HTMLDivElement>(null);
-  const areaMounted = useRef(false);
-  useLayoutEffect(() => {
-    areaMounted.current = true;
-  }, []);
-  const routeBoxRef = useCallback((el: HTMLDivElement | null) => {
-    routeBox.current = el;
-    if (el === null) return;
-    const entrance = areaMounted.current ? fadeIn(el) : undefined;
-    return () => {
-      routeBox.current = null;
-      leaveInPlace(el);
-      // A development remount runs this again on the same box: two entrances would multiply.
-      entrance?.cancel();
-    };
-  }, []);
   const mainRef = useRef<HTMLElement>(null);
-  usePageSwitch(mainRef, workspace.exitFullScreen ? current : pageOnScreen(layout, current));
+  usePageSwitch(
+    mainRef,
+    workspace.exitFullScreen ? current : pageOnScreen(layout, current),
+    location.pathname,
+  );
   // The full-page exit fades in with the full page and out when it ends; it keeps its last way
   // out while it leaves.
   const ballBox = useRef<HTMLDivElement>(null);
@@ -156,8 +141,9 @@ export function PageArea({
       page.kind !== "window" ||
       (current?.id === page.id && !apps.some((app) => "app:" + app.key === page.id)),
   );
-  // A conversation left stays mounted until the page arriving has faded in, so that unmounting its
-  // transcript does not land in that page's frames; at rest only MAX_MOUNTED_SESSIONS are kept.
+  // A conversation left stays mounted while it stands in for one that loads (page-switch.ts), and
+  // until the page arriving is settled, so that unmounting its transcript does not land in that
+  // page's frames; at rest only MAX_MOUNTED_SESSIONS are kept.
   const activeSessionId =
     current?.kind === "session"
       ? current.id
@@ -193,11 +179,15 @@ export function PageArea({
     const wait = Number(timing("effects-default").duration) || 0;
     for (const id of lingeringSessionIds) {
       if (id === activeSessionId || cleanups.has(id)) continue;
-      const timer = window.setTimeout(() => {
-        cleanups.delete(id);
-        setLingeringSessionIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur));
-      }, wait);
-      cleanups.set(id, () => window.clearTimeout(timer));
+      const stop = onceLeft(
+        () => document.getElementById(slotDomId(id)),
+        wait,
+        () => {
+          cleanups.delete(id);
+          setLingeringSessionIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur));
+        },
+      );
+      cleanups.set(id, stop);
     }
   }, [lingeringSessionIds, activeSessionId]);
   useEffect(
@@ -225,7 +215,7 @@ export function PageArea({
       className={`relative isolate min-h-0 min-w-0 flex-1 overflow-hidden outline-none ${HOLDING} ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
     >
       {!current && (
-        <div key={location.pathname} ref={routeBoxRef} data-page-route="" className="relative h-full">
+        <div key={location.pathname} data-page-route="" className="relative h-full">
           <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
             <Outlet />
           </ErrorBoundary>

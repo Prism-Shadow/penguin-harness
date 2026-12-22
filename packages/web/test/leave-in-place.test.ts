@@ -1,15 +1,19 @@
 // @vitest-environment jsdom
 /**
- * leaveInPlace (lib/swap-fade.ts), which lets a page slot its parent drops fade out where it
- * stood (the motion audit's F5):
+ * What a page slot does once its page has left (lib/swap-fade.ts).
+ *
+ * leaveInPlace lets a slot its parent drops fade out where it stood (the motion audit's F5):
  * - Given a slot that is inert (it stopped being the shown page in an earlier commit) but still
  *   drawn, mid-fade, it is put back where it was, under what replaced it, and fades from the
  *   strength it was drawn at, on effects.through, rather than being cut.
  * - Given a slot that is not drawn (hidden, or at no strength), it just goes.
  * - Given a page that is to be cut, it is not put back.
+ *
+ * onceLeft tells when a page that left can go: after the wait, or, while it stands in for the one
+ * arriving, one wait after that ends at the latest; and never once cancelled.
  */
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { leaveInPlace } from "../src/lib/swap-fade";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { leaveInPlace, onceLeft } from "../src/lib/swap-fade";
 
 beforeAll(() => {
   document.documentElement.style.setProperty("--duration-spring-effects-through", "51ms");
@@ -74,5 +78,36 @@ describe("leaveInPlace", () => {
     await Promise.resolve();
     expect(el.parentNode).toBeNull();
     expect(animate).not.toHaveBeenCalled();
+  });
+});
+
+describe("onceLeft", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("waits as long as the page stands", () => {
+    const { el } = slot({});
+    const done = vi.fn();
+    el.dataset.stands = "";
+    onceLeft(() => el, 232, done);
+    vi.advanceTimersByTime(1000);
+    expect(done).not.toHaveBeenCalled();
+    delete el.dataset.stands;
+    vi.advanceTimersByTime(232);
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells once the wait is over, unless it was cancelled, also in a later round", () => {
+    const { el } = slot({});
+    const [done, never] = [vi.fn(), vi.fn()];
+    onceLeft(() => null, 232, done);
+    el.dataset.stands = "";
+    const cancel = onceLeft(() => el, 232, never);
+    vi.advanceTimersByTime(300);
+    expect(done).toHaveBeenCalledTimes(1);
+    cancel();
+    delete el.dataset.stands;
+    vi.advanceTimersByTime(1000);
+    expect(never).not.toHaveBeenCalled();
   });
 });

@@ -259,8 +259,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       ) : stream.loading ? (
                         stream.parkedReady ? (
                           // Parked controller is already in memory and hydrates on the very next
-                          // frame: skip mounting/unmounting the skeleton DOM on Frame 1.
-                          <div className="min-h-0 flex-1" />
+                          // frame: skip mounting/unmounting the skeleton DOM on Frame 1. It is
+                          // marked as loading: a page empty for that frame is not to be shown.
+                          <div data-slot="page-loading" className="min-h-0 flex-1" />
                         ) : (
                           // The skeleton, and past a second, for a conversation on a machine, how far
                           // its newest messages have come over and how the link stands.

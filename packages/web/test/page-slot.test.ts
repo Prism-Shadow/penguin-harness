@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 /**
- * PageSlot (lib/page-slot.tsx) as the page on screen changes:
- * - Both fades start together: no entrance waits, and the page leaving goes on the short
- *   effects.through, inert, under the one arriving.
- * - The page leaving stays drawn until the arriving one has faded in, then hides.
+ * PageSlot (lib/page-slot.tsx) as what is on screen changes:
+ * - Both fades start together: no entrance waits, and what leaves goes on the short
+ *   effects.through, inert, under what arrives. Under the mark of a change of page
+ *   (page-switch.ts) neither fades.
+ * - What leaves stays drawn until what arrives has faded in, then hides; a page that stands in for
+ *   the arriving one stays for as long as it does.
  * - An app docked beside a conversation leaves from its dock's box, never from the whole page.
  * - The page leaving still reads the workspace it was last shown in, so a conversation keeps its dock
  *   under its fade; once hidden it reads the one on screen.
- * - When one conversation gives way to another, what leaves is cut (page-switch.ts marks the
- *   area), and a slot dropped in that change leaves no copy. Any other page dropped while on screen
- *   is put back to fade out where it stood.
+ * - A slot dropped in a change of page leaves no copy. One dropped beside a page that stays (an
+ *   app closed in its dock) is put back to fade out where it stood.
  */
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -50,7 +51,7 @@ let root: Root;
 function show(
   current: OpenPage,
   mounted: OpenPage[],
-  { dock, pageSwitch }: { dock?: OpenPage; pageSwitch?: "conversation" } = {},
+  { dock, pageSwitch }: { dock?: OpenPage; pageSwitch?: "conversation" | "page" } = {},
 ) {
   const workspace = {
     layout: { pages, visible: [current.id, ...(dock ? [dock.id] : [])], focus: current.id },
@@ -111,17 +112,18 @@ afterEach(() => {
   document.documentElement.style.cssText = "";
 });
 
-const through =
-  "not-in-data-[page-switch=conversation]:duration-(--duration-spring-effects-through)!";
+const through = "duration-(--duration-spring-effects-through)!";
+const atOnce = "in-data-page-switch:transition-none!";
 
 describe("PageSlot", () => {
-  it("starts both fades at once, the page leaving on the short exit and underneath", () => {
+  it("starts both fades at once, what leaves on the short exit and underneath", () => {
     show(a, [a, agents]);
     show(agents, [a, agents]);
     expect(slot(agents)!.className).not.toMatch(/delay-/);
     expect(classes(agents)).not.toContain("opacity-0");
     expect(slot(agents)!.hasAttribute("inert")).toBe(false);
-    expect(classes(a)).toEqual(expect.arrayContaining(["opacity-0", through]));
+    expect(classes(a)).toEqual(expect.arrayContaining(["opacity-0", through, atOnce]));
+    expect(classes(agents)).toContain(atOnce);
     expect(slot(a)!.hasAttribute("inert")).toBe(true);
     expect(slot(a)!.style.zIndex).toBe(layer("behind"));
     expect(slot(agents)!.style.zIndex).toBe("");
@@ -133,6 +135,17 @@ describe("PageSlot", () => {
     act(() => void vi.advanceTimersByTime(231));
     expect(classes(a)).not.toContain("invisible");
     act(() => void vi.advanceTimersByTime(1));
+    expect(classes(a)).toContain("invisible");
+  });
+
+  it("keeps the page that left drawn for as long as it stands in for the next", () => {
+    show(a, [a, b]);
+    show(b, [a, b], { pageSwitch: "conversation" });
+    slot(a)!.dataset.stands = "";
+    act(() => void vi.advanceTimersByTime(900));
+    expect(classes(a)).not.toContain("invisible");
+    delete slot(a)!.dataset.stands;
+    act(() => void vi.advanceTimersByTime(232));
     expect(classes(a)).toContain("invisible");
   });
 
@@ -169,10 +182,17 @@ describe("PageSlot", () => {
     expect(slot(app)).toBeNull();
   });
 
-  it("fades out any other page dropped while on screen", async () => {
+  it("leaves no copy of any other page dropped as the next one takes its place", async () => {
     show(agents, [agents, a]);
+    show(a, [a], { pageSwitch: "page" });
+    await act(async () => {});
+    expect(slot(agents)).toBeNull();
+  });
+
+  it("fades out an app dropped from the dock of a conversation that stays", async () => {
+    show(a, [a, app], { dock: app });
     show(a, [a]);
     await act(async () => {});
-    expect(slot(agents)!.style.position).toBe("fixed");
+    expect(slot(app)!.style.position).toBe("fixed");
   });
 });
