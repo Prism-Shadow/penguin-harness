@@ -58,6 +58,10 @@ interface TooltipManager {
   getRecordSnapshot: (record: DelegatedTooltipRecord) => RecordSnapshot
 }
 
+/** How long a pointer rests before the first tooltip, and how long the next ones open at once. */
+const DELAY = 500
+const TIMEOUT = 400
+
 const TooltipManagerContext = React.createContext<TooltipManager | null>(null)
 const DelegatedTooltipContext = React.createContext<DelegatedTooltipRecord | null>(null)
 
@@ -426,9 +430,9 @@ function createTooltipManager(
  * neighbours open at once and without animation.
  */
 function TooltipProvider({
-  delay = 500,
+  delay = DELAY,
   closeDelay = 0,
-  timeout = 400,
+  timeout = TIMEOUT,
   children,
   ...props
 }: TooltipPrimitive.Provider.Props) {
@@ -608,6 +612,11 @@ function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {
   return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
 }
 
+/** A list outside any TooltipProvider has its tooltip all the same, as a Tooltip there does. */
+let ownManager: TooltipManager | undefined
+const managerOutside = () =>
+  (ownManager ??= createTooltipManager(() => ({ delay: DELAY, closeDelay: 0, timeout: TIMEOUT })))
+
 /**
  * One tooltip for a whole list of controls, where one each would cost every row its own: spread
  * `area` on the list and render `tooltip` inside it. `controlOf` finds the control under the
@@ -618,14 +627,14 @@ function useTooltipArea(
   controlOf: (target: Element) => HTMLElement | null,
   label: (control: HTMLElement) => string | null | undefined
 ) {
-  const manager = React.useContext(TooltipManagerContext)
+  const manager = React.useContext(TooltipManagerContext) ?? managerOutside()
   const [record] = React.useState<DelegatedTooltipRecord>(() => ({ disabled: false, disableHoverablePopup: true }))
   const at = React.useRef<HTMLElement | null>(null)
   const pressed = React.useRef(false)
-  React.useEffect(() => () => manager?.unmount(record), [manager, record])
+  React.useEffect(() => () => manager.unmount(record), [manager, record])
   const leave = (immediate?: boolean) => {
     at.current = null
-    manager?.leave(record, { immediate })
+    manager.leave(record, { immediate })
   }
   const enter = (event: React.SyntheticEvent<HTMLElement>, fromFocus?: boolean) => {
     // What opened from a control (a popover's own list) is in the React tree, not in this list.
@@ -635,7 +644,7 @@ function useTooltipArea(
     leave()
     at.current = control
     if (!control || control.dataset.slot === "tooltip-trigger" || !label(control)) return
-    manager?.enter(record, control, { fromFocus })
+    manager.enter(record, control, { fromFocus })
   }
   return {
     area: {
@@ -650,7 +659,7 @@ function useTooltipArea(
       },
       onPointerDown: () => {
         pressed.current = true
-        manager?.dismiss(record)
+        manager.dismiss(record)
       },
       onFocus: (event: React.FocusEvent<HTMLElement>) => {
         if (isReturnedFocus(event.nativeEvent) || !matchesFocusVisible(event.target, pressed.current)) return
@@ -661,7 +670,7 @@ function useTooltipArea(
         leave(true)
       },
     },
-    tooltip: manager && <TooltipAreaContent record={record} manager={manager} label={label} />,
+    tooltip: <TooltipAreaContent record={record} manager={manager} label={label} />,
   }
 }
 

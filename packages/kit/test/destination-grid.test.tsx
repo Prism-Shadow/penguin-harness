@@ -6,7 +6,8 @@
  * When the pointer or the keyboard comes to a card,
  * Then a cut name shows whole, a hint shows under it, a hint that already says the name stands
  *   alone, and a card with neither shows nothing;
- * and a card that is another tooltip's trigger is left to that one, as is what opens from a card.
+ * and a card that is another tooltip's trigger is left to that one, as is what opens from a card;
+ * and a grid outside any TooltipProvider has its hints as well.
  */
 import { act, type ReactNode } from "react"
 import { createPortal } from "react-dom"
@@ -92,6 +93,15 @@ it("shows a cut name whole, a card's hint, or both, and nothing where the card s
   expect(shown()).toEqual([`${LONG} is building`])
   enter("short")
   expect(document.querySelector('[data-slot="tooltip-content"]:not([data-closed])')).toBeNull()
+})
+
+it("shows its hints without a TooltipProvider around it", async () => {
+  vi.useFakeTimers()
+  act(() => root.render(<DestinationGrid aria-label="Apps">{card("hinted", "Plugins", "3 updates")}</DestinationGrid>))
+  enter("hinted")
+  act(() => void vi.advanceTimersByTime(600))
+  expect(shown()).toEqual(["3 updates"])
+  vi.useRealTimers()
 })
 
 it("leaves a card with a tooltip of its own, and what opens from a card, alone", () => {
