@@ -164,6 +164,11 @@ test("a conversation's menu opens at the pointer, marks its row, and is the same
   // The pointer leaves the row for the menu: the mark is the menu's, not the hover's.
   await entry(page, "Rename").hover();
   await expect.poll(fill).not.toBe(rest);
+  // Its fill is the row's one mark: a second layer over it reads as the open conversation.
+  const layers = await quiet.evaluate((el) =>
+    [el.closest("li"), el].map((part) => getComputedStyle(part).backgroundImage),
+  );
+  expect(layers).toEqual(["none", "none"]);
   await page.keyboard.press("Escape");
   await expect(openMenu(page)).toHaveCount(0);
 
@@ -527,7 +532,7 @@ test("in a conversation the menu is about what is under the pointer", async ({ p
   const read = (texts) => texts.map((text) => text.replace(/\s+/g, " "));
 
   // What the menu is about is marked while it is open, and only then.
-  const marked = page.locator("[data-menu-open]");
+  const marked = page.locator("[data-menu-about]");
 
   // The reply: a press on a word acts on the whole of it, and leaves no word selected.
   expect(read(await entries(words))).toEqual([

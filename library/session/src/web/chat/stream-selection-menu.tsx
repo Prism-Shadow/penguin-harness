@@ -223,7 +223,7 @@ const wordsOf = (block: Element): Element[] =>
   );
 
 /** On what the menu is about while it is open (styles.css). */
-const MARK = "data-menu-open";
+const MARK = "data-menu-about";
 
 /** What of the page the entries for `found` are about: the narrowest thing that has them. */
 function partsOf(
