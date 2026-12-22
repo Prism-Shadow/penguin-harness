@@ -42,8 +42,8 @@
  *   (lib/host-history.ts), and the focus goes back to the tile.
  * - A tile whose app is building shows a turning ring and does not open; it turns live by itself
  *   when the build ends (use-app-center.ts follows the server's workbench news).
- * - A system app with something waiting on its page wears the update dot the App Center's nav
- *   entry carries, with the same sentence, and so does a folder holding one
+ * - A system app with something waiting on its page says how many, with the same sentence as the
+ *   App Center's nav entry, and so does a folder holding one
  *   (lib/system-app-notes.ts); the page clears it.
  * - Every tile, every folder and the grid's empty space have a context menu: right-click,
  *   Shift+F10 or the ContextMenu key, or press and hold on touch. It is also the keyboard's and
@@ -128,6 +128,8 @@ import {
   S,
   useSystemApps,
   useSystemAppNotes,
+  joinedNote,
+  type NavNote,
   toastApiError,
   useLocale,
   useProject,
@@ -314,10 +316,10 @@ export function AppCenterPage() {
   const [newFolderPicked, setNewFolderPicked] = useState<string[] | null>(null);
 
   const systemApps = useSystemApps();
-  /** What waits on each system app's page, by its key: its tile's dot (lib/system-app-notes.ts). */
+  /** What waits on each system app's page, by its key, for its tile (lib/system-app-notes.ts). */
   const notes = useSystemAppNotes();
-  /** The sentence on an app's dot: a system app's trail; a workbench has none. */
-  const noteOf = (app: GridApp): string | null =>
+  /** What waits on an app's page: a system app's trail; a workbench has none. */
+  const noteOf = (app: GridApp): NavNote | null =>
     app.shortcut.system === undefined ? null : (notes.get(app.shortcut.workbenchId) ?? null);
   /**
    * The system apps' shortcuts, the same objects from one render to the next as the server's are:
@@ -824,7 +826,7 @@ export function AppCenterPage() {
                               renderMenu={() =>
                                 actions && <FolderMenu folder={item} actions={actions} />
                               }
-                              notes={item.apps.flatMap((app) => noteOf(app) ?? [])}
+                              note={joinedNote(item.apps.flatMap((app) => noteOf(app) ?? []))}
                               renderPanel={() => (
                                 <FolderPanel
                                   folder={item}

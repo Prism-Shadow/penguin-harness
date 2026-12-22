@@ -13,10 +13,10 @@
  *   live by itself when the build ends. An app whose last load failed wears a warning mark there:
  *   it still opens, and its menu shows the error. A system app's card is always ready; its hint
  *   says it is a system app instead of naming an Agent.
- * - A system app with something waiting on its page wears the update dot in the card's corner, and
- *   its hint and accessible name add that trail's sentence (lib/system-app-notes.ts). A folder
- *   holding such an app wears the dot too, with the sentences of the apps inside.
- * - An app running behind the grid (its window minimized) has a small mark in the card's bottom
+ * - A system app with something waiting on its page says how many in the card's corner, and its
+ *   hint and accessible name add that trail's sentence (lib/system-app-notes.ts). A folder holding
+ *   such apps says how many wait in all of them, with their sentences.
+ * - An app running behind the grid (its window minimized) has a window in the card's bottom
  *   corner, and says so in its accessible name; a click brings its window back, even while it
  *   builds. A folder holding one has the mark too, and says how many.
  * - A folder card shows the first four of its apps' icons in a row; it opens the folder in a kit
@@ -61,8 +61,8 @@ import {
   TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
-import { TriangleAlertIcon } from "lucide-react";
-import { S, useSystemApps } from "@prismshadow/penguin-web/internal";
+import { AppWindowIcon, TriangleAlertIcon } from "lucide-react";
+import { CornerCount, S, useSystemApps, type NavNote } from "@prismshadow/penguin-web/internal";
 
 import type { GridApp, GridFolder, LocatedShortcut, Side } from "./arrangement";
 import { PhraseText } from "./phrase-text";
@@ -176,16 +176,16 @@ export function TileIcon({
 
 /**
  * The one mark in a card's top-end corner (the kit's `DestinationCardBadge`): what the card has to
- * say. A failed load outranks a build, and a build the update dot (the sidebar's dot). It fades in
+ * say. A failed load outranks a build, and a build the count of what waits. It fades in
  * and out, and one mark gives way to the next with a fade (DESIGN.md §Motion, presence).
  */
 type TileBadgeKind = "failed" | "building" | "update";
 
-function TileBadge({ kind }: { kind: TileBadgeKind | null }) {
+function TileBadge({ kind, count = 0 }: { kind: TileBadgeKind | null; count?: number }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const last = useRef<TileBadgeKind>(kind ?? "update");
-  if (kind !== null) last.current = kind;
-  const shown = last.current;
+  const last = useRef({ kind: kind ?? "update", count });
+  if (kind !== null) last.current = { kind, count };
+  const { kind: shown, count: shownCount } = last.current;
   const mounted = usePresence(ref, kind !== null);
   useSwapFade(ref, shown);
   if (!mounted) return null;
@@ -194,36 +194,39 @@ function TileBadge({ kind }: { kind: TileBadgeKind | null }) {
       ref={ref}
       aria-hidden
       data-tile-badge={shown}
-      className="pointer-events-none flex size-4 items-center justify-center [&_svg]:size-4"
+      className="pointer-events-none relative flex size-4 items-center justify-center [&_svg]:size-4"
     >
       {shown === "failed" ? (
         <TriangleAlertIcon className="text-warning" />
       ) : shown === "building" ? (
         <StatusIcon status="running" />
       ) : (
-        <span data-update-dot className="size-2 rounded-full bg-info" />
+        <CornerCount count={shownCount} />
       )}
     </span>
   );
 }
 
-/** A small mark in the card's bottom-end corner while the app (or one in the folder) runs behind the grid. */
+/**
+ * A window in the card's bottom-end corner while the app (or one in the folder) runs behind the
+ * grid: there is one to bring back.
+ */
 function RunningMark({ on }: { on: boolean }) {
   return (
-    <span
+    <AppWindowIcon
       aria-hidden
       data-running-mark={on || undefined}
       className={cn(
-        "absolute end-4 bottom-4 size-1.5 rounded-full transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
-        on ? "bg-muted-foreground" : "bg-transparent",
+        "absolute end-3 bottom-3 size-4 text-muted-foreground transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+        on ? "opacity-100" : "opacity-0",
       )}
     />
   );
 }
 
 /** A tile's hint or name with the sentence of what waits on its page, when something does. */
-function withNote(text: string, note: string | null): string {
-  return note === null ? text : S.todo.joined([text, note]);
+function withNote(text: string, note: NavNote | null): string {
+  return note === null ? text : S.todo.joined([text, note.text]);
 }
 
 export const appTriggerId = (id: string) => `app-center-app-${id}`;
@@ -298,8 +301,8 @@ export function AppTile({
   showMachine?: boolean;
   /** The title in the reader's language. */
   title: string;
-  /** What is waiting on the app's page (a system app's trail), for its dot; null for none. */
-  note?: string | null;
+  /** What is waiting on the app's page (a system app's trail); null for nothing. */
+  note?: NavNote | null;
   /** How it drags; none for a tile outside the arrangement (a machine's, a search result). */
   drag?: TileDragProps | undefined;
   mark: TileMark;
@@ -328,7 +331,7 @@ export function AppTile({
         : null;
   const system = shortcut.system !== undefined;
   // A hover hint says only what the tile does not show: why a building tile does not open, what
-  // a failed tile's mark means, and what waits on its page (the dot). The title is on the tile;
+  // a failed tile's mark means, and what waits on its page (the count). The title is on the tile;
   // its Agent and its state are in the accessible name, so a ready or running tile has no hint.
   const stateTip =
     system || running
@@ -338,7 +341,7 @@ export function AppTile({
         : failed
           ? S.appCenter.failedTip(title, owner)
           : null;
-  const tip = stateTip === null ? note : withNote(stateTip, note);
+  const tip = stateTip === null ? (note?.text ?? null) : withNote(stateTip, note);
   const name = withNote(
     system ? S.appCenter.systemTileName(title, state) : S.appCenter.tileName(title, owner, state),
     note,
@@ -397,6 +400,7 @@ export function AppTile({
             <DestinationCardBadge>
               <TileBadge
                 kind={failed ? "failed" : building ? "building" : note !== null ? "update" : null}
+                count={note?.count ?? 0}
               />
             </DestinationCardBadge>
             <RunningMark on={running} />
@@ -427,7 +431,7 @@ export function FolderTile({
   running,
   menuItems,
   renderMenu,
-  notes = [],
+  note = null,
   panel,
   renderPanel,
 }: {
@@ -437,8 +441,8 @@ export function FolderTile({
   expanded: boolean;
   /** Opens or closes the folder (a press on the tile, Esc, a press outside). */
   onExpandedChange: (open: boolean) => void;
-  /** What is waiting on the pages of the apps inside, in their order, for the folder's dot. */
-  notes?: readonly string[];
+  /** What is waiting on the pages of the apps inside, together; null for nothing. */
+  note?: NavNote | null;
   drag: TileDragProps;
   mark: TileMark;
   lifted: boolean;
@@ -490,18 +494,18 @@ export function FolderTile({
           }}
         >
           {/* The name and the previews are on the card, the count and what runs in the accessible
-              name: the hint only says what waits inside (the dot), when something does. */}
-          <Tooltip disabled={guard.menuOpen || notes.length === 0}>
+              name: the hint only says what waits inside (the count), when something does. */}
+          <Tooltip disabled={guard.menuOpen || note === null}>
             <TooltipTrigger
               render={
                 <PopoverTrigger
                   render={
                     <DestinationCard
                       id={folderTriggerId(folder.id)}
-                      aria-label={S.todo.joined([
+                      aria-label={withNote(
                         S.appCenter.folderName(folder.name, count, running),
-                        ...notes,
-                      ])}
+                        note,
+                      )}
                       {...guard.pressProps}
                     />
                   }
@@ -522,13 +526,11 @@ export function FolderTile({
                 ))}
               </DestinationCardIcon>
               <DestinationCardBadge>
-                <TileBadge kind={notes.length > 0 ? "update" : null} />
+                <TileBadge kind={note !== null ? "update" : null} count={note?.count ?? 0} />
               </DestinationCardBadge>
               <RunningMark on={running > 0} />
             </TooltipTrigger>
-            {notes.length > 0 && (
-              <TooltipContent className="max-w-64">{S.todo.joined(notes)}</TooltipContent>
-            )}
+            {note !== null && <TooltipContent className="max-w-64">{note.text}</TooltipContent>}
           </Tooltip>
           {/* Beside the folder (flipping to its other side, and below it when neither side has
               room, as on a phone), centred on it: a panel opened below a first-row folder would

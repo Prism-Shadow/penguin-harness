@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 /**
- * The system apps' update dots (lib/system-app-notes.ts, PRFC-0033): the trails that end on a
+ * What waits on the system apps' pages (lib/system-app-notes.ts, PRFC-0033): the trails that end on a
  * system app's page have no nav row of their own, so they ride on the App Center's entry, then on
  * the app's tile, then on the page's notice. The world is the real sidebar column and rail with
  * the sidebar badges' module, the real App Center and Cost Center pages and the real badge stores,
@@ -8,12 +8,14 @@
  *
  * Given an Agent behind on a plugin, one unexpected error in the Cost Center's window, nothing
  * dismissed, and a folder holding the Plugins tile:
- * - the App Center's entry, in the column and on the rail, wears one dot whose hint names both
- *   trails; the Cost Center tile and the folder each carry their own trail's sentence and dot, the
- *   Plugins tile inside the folder its own, and the Models tile, with nothing waiting, neither —
- *   a tile's hint is that sentence alone, never its title again;
- * - when the errors are marked read on the Cost Center, the entry names only the plugin's trail,
- *   and back in the App Center the Cost Center tile has no dot while the folder keeps its own.
+ * - the App Center's entry says "2 waiting" at its end while the sidebar is open and 2 on its
+ *   icon's corner while it is folded, never a bare dot, and its hint names both trails; the Cost
+ *   Center tile and the folder each carry their own trail's sentence and count, the Plugins tile
+ *   inside the folder its own, and the Models tile, with nothing waiting, neither — a tile's hint
+ *   is that sentence alone, never its title again;
+ * - when the errors are marked read on the Cost Center, the entry says "1 update" and names only
+ *   the plugin's trail, and back in the App Center the Cost Center tile has no count while the
+ *   folder keeps its own.
  */
 import { createElement as h, type ReactElement } from "react";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
@@ -109,9 +111,12 @@ const appCenterEntry = (where: "Sidebar" | "Rail") =>
 const tile = (key: string) =>
   document.querySelector<HTMLButtonElement>(`li[data-app="${key}"] > button`)!;
 const folder = () => document.querySelector<HTMLButtonElement>('li[data-folder="tools"] > button')!;
-/** Whether a tile or an entry wears the update dot. */
-const dotted = (el: Element) => el.querySelector(".bg-mark-new, [data-update-dot]") !== null;
-/** What the sidebar's entry names: its label, then what waits behind its dot. */
+/** The count on a tile's or a folded entry's corner; null for none. */
+const count = (el: Element) => el.querySelector("[data-corner-count]")?.textContent ?? null;
+/** The count and its word at the open entry's end. */
+const words = () =>
+  appCenterEntry("Sidebar").parentElement!.querySelector("[data-nav-count]")?.textContent ?? null;
+/** What the sidebar's entry names: its label, then what waits behind its count. */
 const entryName = (where: "Sidebar" | "Rail") => appCenterEntry(where)?.getAttribute("aria-label");
 
 beforeAll(() => setActiveStrings(en));
@@ -141,11 +146,13 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   const both = en.todo.joined([plugin, error]);
   await waitFor(() => entryName("Sidebar") === `${en.appCenter.title} · ${both}`, 60);
 
-  // The entry, in the column and on the rail: one dot, both trails named.
+  // The entry, in the column and on the rail: one count, both trails named.
   expect(appCenterEntry("Sidebar").getAttribute("aria-label")).toBe(
     `${en.appCenter.title} · ${both}`,
   );
-  expect(dotted(appCenterEntry("Sidebar").parentElement!)).toBe(true);
+  expect(words()).toBe(en.todo.countWaiting(2));
+  expect(count(appCenterEntry("Rail"))).toBe("2");
+  expect(document.querySelector("aside [data-update-dot]")).toBeNull();
   expect(appCenterEntry("Rail").getAttribute("aria-label")).toBe(`${en.appCenter.title} · ${both}`);
 
   // Each tile its own trail; the folder the trails of the apps inside it.
@@ -155,14 +162,14 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   // carries both.
   expect(await hint(tile(USAGE))).toBe(error);
   expect(tile(USAGE).getAttribute("aria-label")).toBe(en.todo.joined([costCenter, error]));
-  expect(dotted(tile(USAGE))).toBe(true);
+  expect(count(tile(USAGE))).toBe("1");
   expect(await hint(folder())).toBe(plugin);
-  expect(dotted(folder())).toBe(true);
+  expect(count(folder())).toBe("1");
   expect(await hint(tile(MODELS))).toBeNull();
-  expect(dotted(tile(MODELS))).toBe(false);
+  expect(count(tile(MODELS))).toBeNull();
   await click(folder());
   expect(await hint(tile(PLUGINS))).toBe(plugin);
-  expect(dotted(tile(PLUGINS))).toBe(true);
+  expect(count(tile(PLUGINS))).toBe("1");
   // Esc where focus is closes the folder (the kit's layers hear it on the document).
   await run(() =>
     (document.activeElement ?? document.body).dispatchEvent(
@@ -179,10 +186,11 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   expect(appCenterEntry("Rail").getAttribute("aria-label")).toBe(
     `${en.appCenter.title} · ${plugin}`,
   );
+  expect(words()).toBe(en.todo.countUpdates(1));
   await click(appCenterEntry("Sidebar"));
   await waitFor(() => tile(USAGE) !== null, 40);
   expect(await hint(tile(USAGE))).toBeNull();
   expect(tile(USAGE).getAttribute("aria-label")).toBe(costCenter);
-  expect(dotted(tile(USAGE))).toBe(false);
-  expect(dotted(folder())).toBe(true);
+  expect(count(tile(USAGE))).toBeNull();
+  expect(count(folder())).toBe("1");
 });

@@ -1820,7 +1820,7 @@ export const en: Strings = {
   /**
    * The four DISMISSIBLE badge trails (Agents / Skill library / model library / cost center),
    * the controls that clear them and the control that acts on all of one at once. The tooltip
-   * sentences below are what each dot says; the page notice restates the same count in its own
+   * sentences below are what each count stands for; the page notice restates the same count in its own
    * `changes*` wording, since a block that can act needs to say what it would act on.
    */
   todo: {
@@ -1828,7 +1828,11 @@ export const en: Strings = {
     presetUpdates: (n: number) =>
       n === 1 ? "1 new preset model to add" : `${n} new preset models to add`,
     unexpectedErrors: (n: number) => (n === 1 ? "1 unexpected error" : `${n} unexpected errors`),
-    /** Several trails' sentences under one dot (the App Center's entry, a folder), or a tile's name with its trail's. */
+    /** A count with its word, on an entry with room for one: every one of them an update… */
+    countUpdates: (n: number) => (n === 1 ? "1 update" : `${n} updates`),
+    /** …or some of them only waiting to be looked at (errors, requests). */
+    countWaiting: (n: number) => `${n} waiting`,
+    /** Several trails' sentences behind one entry (the App Center's, a folder's), or a tile's name with its trail's. */
     joined: (parts: readonly string[]) => parts.join("; "),
     /** Combined anchor whose trails are not all updates — an unexpected error is not one. */
     pending: "Something needs attention",

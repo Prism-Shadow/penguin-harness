@@ -10,17 +10,17 @@ import {
 } from "@prismshadow/penguin-web/internal";
 /** Main AppLayout previously owned this eager hook. Keep one signed-in owner as a slot provider. */
 function MainUpdateBadgesOwner({ children }: { children: ReactNode }) {
-  // The administrator's owner also reads the server module requests that wait (the Plugins dot).
+  // The administrator's owner also reads the server module requests that wait (the Plugins count).
   useUpdateBadges(true, useAuth().user?.isAdmin === true);
   return children;
 }
 
 /**
- * The dots on the sidebar's anchors (06 「角标」): Agents' kernel trail on its row; the system apps'
- * trails (Plugins, Models and the Cost Center, which have no rows of their own) on the App
- * Center's row, as one dot whose hint joins their sentences, and from there on each app's tile
+ * The counts on the sidebar's anchors (06 「角标」): Agents' kernel trail on its row; the system
+ * apps' trails (Plugins, Models and the Cost Center, which have no rows of their own) on the App
+ * Center's row, as one count whose hint joins their sentences, and from there on each app's tile
  * (lib/system-app-notes.ts); and every trail, the software update included, on the phone's
- * drawer button. The software update has no dot on the account row: its anchor there is the
+ * drawer button. The software update has no count on the account row: its anchor there is the
  * update button beside the account.
  */
 @Module({

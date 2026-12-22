@@ -16,7 +16,7 @@
  * Built from the kit's Sidebar parts, as the shell's own nav is, with Kubai line marks in the
  * text colour (sidebar-glyph.tsx).
  */
-import { useRef, useState, type Ref } from "react";
+import { useRef, useState } from "react";
 import { NavLink, useMatch, useNavigate } from "react-router";
 import type { OrgChannelItem } from "@prismshadow/penguin-library-organization/types";
 import {
@@ -47,7 +47,15 @@ import {
 import { ChevronDownIcon, HashIcon, LogInIcon, PlusIcon, UsersIcon } from "kubai-icons-react/line";
 import { CircleAlertIcon } from "lucide-react";
 import type { KubaiIconComponent } from "kubai-icons-react";
-import { api, S, useAuth, orgChannelPath, toastApiError } from "@prismshadow/penguin-web/internal";
+import {
+  CornerCount,
+  S,
+  api,
+  orgChannelPath,
+  shownCount,
+  toastApiError,
+  useAuth,
+} from "@prismshadow/penguin-web/internal";
 
 import { usePresence } from "@prismshadow/penguin-library-workspace/web/motion";
 import { useCompany } from "./company-state";
@@ -158,7 +166,7 @@ function UnreadBadge({ show, count }: { show: boolean; count: number }) {
   if (!usePresence(ref, show)) return null;
   return (
     <SidebarMenuBadge ref={ref} aria-hidden>
-      {shown > 99 ? "99+" : shown}
+      {shownCount(shown)}
     </SidebarMenuBadge>
   );
 }
@@ -193,7 +201,10 @@ function ChannelRow({
   );
   const content = (
     <>
-      <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} className="text-muted-foreground" />
+      <SidebarGlyph
+        icon={sidebarChannelGlyph(channel.channelId)}
+        className="text-muted-foreground"
+      />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <MentionBadge show={channel.mentionsMe > 0} />
     </>
@@ -351,12 +362,19 @@ export function ChannelSidebar({
         </SidebarGroup>
       )}
       {groups.archived.length > 0 && (
-        <Collapsible open={archivedOpen} onOpenChange={setArchivedOpen} className="group/collapsible">
+        <Collapsible
+          open={archivedOpen}
+          onOpenChange={setArchivedOpen}
+          className="group/collapsible"
+        >
           <SidebarGroup className="px-0">
             <SidebarGroupLabel render={<CollapsibleTrigger />} className="w-full gap-1.5">
               {S.company.channels.archivedGroup}
               <span className="tabular-nums">{groups.archived.length}</span>
-              <SidebarGlyph icon={ChevronDownIcon} className="ml-auto motion-chevron group-data-open/collapsible:rotate-180" />
+              <SidebarGlyph
+                icon={ChevronDownIcon}
+                className="ml-auto motion-chevron group-data-open/collapsible:rotate-180"
+              />
             </SidebarGroupLabel>
             <CollapsibleContent>
               <SidebarGroupContent>
@@ -379,37 +397,21 @@ export function ChannelSidebar({
 }
 
 /**
- * The count on a rail entry's corner, not a bare dot: the rail is the whole sidebar while
- * collapsed, and "something is waiting" without "how much" sends the reader back to expanding
- * it just to look. A mention takes the warning hue; the entry's name says it in words.
+ * The count on a rail entry's corner: the rail is the whole sidebar while collapsed. A mention
+ * takes the warning hue; the entry's name says it in words.
  */
 function RailCount({ count, mention }: { count: number; mention: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   const show = count > 0;
   const last = useLastWhile({ count, mention }, show);
   if (!usePresence(ref, show)) return null;
-  return <RailCountMark ref={ref} count={last.count} mention={last.mention} />;
-}
-
-function RailCountMark({
-  ref,
-  count,
-  mention,
-}: {
-  ref: Ref<HTMLSpanElement>;
-  count: number;
-  mention: boolean;
-}) {
   return (
-    <span
+    <CornerCount
       ref={ref}
-      aria-hidden
-      className={`pointer-events-none absolute -end-0.5 -top-0.5 min-w-4 rounded-full px-1 text-center text-xs leading-4 font-semibold tabular-nums transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) ${
-        mention ? "bg-warning text-background" : "bg-muted-foreground/25 text-foreground"
-      }`}
-    >
-      {count > 99 ? "99+" : count}
-    </span>
+      count={last.count}
+      tone={last.mention ? "attention" : "neutral"}
+      className="-end-1.25"
+    />
   );
 }
 
