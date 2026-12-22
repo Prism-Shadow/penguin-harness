@@ -23,13 +23,14 @@ import {
   dockVersion,
   isDockVisible,
   isNarrow,
-  isTabShown,
+  isPanelShown,
   mergedDockOpen,
   openPanel,
   panelDock,
   subscribeDock,
   toggleDock,
   toggleMergedView,
+  togglePanelShown,
   type DockPosition,
   panelLabel,
 } from "../dock";
@@ -162,17 +163,14 @@ export function DockToggles({ agentsPending }: DockTogglesProps) {
 export function FilesPanelToggle({ folder, path }: { folder?: string; path?: string }) {
   useSyncExternalStore(subscribeDock, dockVersion);
   const label = panelLabel("workspace");
-  const shown = isTabShown("workspace");
   const toggle = (
     <Toggle
       variant="outline"
       size="sm"
       data-testid="dock-toggle-files"
-      pressed={shown}
+      pressed={isPanelShown("workspace")}
       onPressedChange={() => {
-        const home = panelDock("workspace");
-        if (shown && home !== null) toggleDock(home);
-        else openPanel("workspace");
+        if (!togglePanelShown("workspace")) openPanel("workspace");
       }}
       // The name starts with the words on the capsule, so saying them reaches it (WCAG 2.5.3).
       aria-label={folder === undefined ? label : `${folder}, ${label}`}

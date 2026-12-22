@@ -16,6 +16,8 @@ export { currentDockScope } from "./dock-state";
 
 export { isTabShown } from "./dock-state";
 
+export { isPanelShown, togglePanelShown } from "./dock-state";
+
 export { dockPanelDefinition } from "./panel-registry";
 
 export { panelLabel } from "./panel-registry";
