@@ -34,7 +34,14 @@
  * fragments and later goal rounds carry anchors too, and crossing one of those must
  * highlight the entry that covers it rather than nothing.
  */
-import { memo, useEffect, useState, useSyncExternalStore, type RefObject } from "react";
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from "react";
 
 import { TableOfContentsIcon } from "lucide-react";
 import {
@@ -61,6 +68,7 @@ import {
   railWindowHalf,
   windowOutline,
 } from "./outline-model";
+import { LiveSize, useLiveSize } from "@prismshadow/penguin-ui";
 import { tokenMs } from "../lib/motion-token";
 
 /** Distance of the scrollspy "reading line" below the scrollport top: the entry whose anchor last crossed it counts as active. */
@@ -85,8 +93,8 @@ const HOVER_QUERY = "(hover: hover) and (pointer: fine)";
 export interface OutlineRailFit {
   /** Whether the rail can show: hover-capable pointer AND a wide-enough measured gutter. */
   shown: boolean;
-  /** Stream container height (the tick pitch divides it). */
-  height: number;
+  /** The stream container's height, live: the rail takes its tick count and pitch from it. */
+  height: LiveSize;
 }
 
 let hoverMatchMedia: typeof window.matchMedia | null = null;
@@ -173,16 +181,16 @@ export function useOutlineRailFit(
   version: number,
 ): OutlineRailFit {
   const pointerFine = useSyncExternalStore(subscribeHoverQuery, matchesHoverQuery, () => false);
-  const [fit, setFit] = useState<{ gutterOk: boolean; height: number }>({
-    gutterOk: false,
-    height: 0,
-  });
+  const [gutterOk, setGutterOk] = useState(false);
+  // Outside React: the page renders when the rail comes or goes, not on every frame in which the
+  // composer folds or a panel is dragged and the stream's height follows.
+  const [height] = useState(() => new LiveSize());
 
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const measure = (entry?: ResizeObserverEntry) => {
-      const height = entry?.contentRect ? entry.contentRect.height : el.clientHeight;
+      const tall = entry?.contentRect ? entry.contentRect.height : el.clientHeight;
       const rem = getRootRem();
       // The left margin the column actually has: the stream's padding plus half the room the
       // column leaves inside it. The right padding is not always the left's — it grows to keep
@@ -193,11 +201,9 @@ export function useOutlineRailFit(
       const inner = entry?.contentRect
         ? entry.contentRect.width
         : el.clientWidth - padLeft - (parseFloat(style.paddingRight) || 0);
-      if (inner <= 0 && height === 0) return;
-      const gutterOk = padLeft + Math.max(0, inner - COLUMN_MAX_REM * rem) / 2 >= GUTTER_MIN_PX;
-      setFit((prev) =>
-        prev.gutterOk === gutterOk && prev.height === height ? prev : { gutterOk, height },
-      );
+      if (inner <= 0 && tall === 0) return;
+      height.set(tall);
+      setGutterOk(padLeft + Math.max(0, inner - COLUMN_MAX_REM * rem) / 2 >= GUTTER_MIN_PX);
     };
     const hasNativeRO =
       typeof ResizeObserver !== "undefined" && String(ResizeObserver).includes("[native code]");
@@ -218,9 +224,10 @@ export function useOutlineRailFit(
     };
     // The element is read from the ref per run; `version` is the remount signal.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scrollRef, version]);
+  }, [scrollRef, version, height]);
 
-  return { shown: pointerFine && fit.gutterOk, height: fit.height };
+  const shown = pointerFine && gutterOk;
+  return useMemo(() => ({ shown, height }), [shown, height]);
 }
 
 /**
@@ -458,16 +465,12 @@ export const ConversationOutline = memo(function ConversationOutline({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fit.shown, scrollRef, entries.length, turnOffset, version]);
 
-  // The gate counts the WHOLE conversation (loaded + unloaded turns): a long session
-  // whose tail window happens to hold few entries still deserves its index.
-  if (!fit.shown || !outlineVisible(turnOffset, entries.length)) return null;
-
   // The rail renders a sliding window around the reading position, not every turn: an
   // unbounded stack would outgrow the rail (and creep over the toolbar and composer) no
   // matter how hard the pitch compresses. The half-width adapts to the measured rail
   // height so the stack always fits; `start` is the windowed ticks' global offset —
   // labels and active tracking stay in global turn numbers.
-  const half = railWindowHalf(fit.height);
+  const half = useLiveSize(fit.height, (height) => railWindowHalf(height ?? 0));
   const { start, end } = windowOutline(
     entries.length,
     entries.findIndex((en) => en.anchorId === activeId),
@@ -477,8 +480,12 @@ export const ConversationOutline = memo(function ConversationOutline({
   const visible = entries.slice(start, end);
 
   // Pitch compresses toward MIN as the window outgrows the rail; railWindowHalf already
-  // sized the window so the stack (plus edge dots) fits fit.height at minimum pitch.
-  const pitch = railTickPitch(fit.height, visible.length);
+  // sized the window so the stack (plus edge dots) fits the height at minimum pitch.
+  const pitch = useLiveSize(fit.height, (height) => railTickPitch(height ?? 0, visible.length));
+
+  // The gate counts the WHOLE conversation (loaded + unloaded turns): a long session
+  // whose tail window happens to hold few entries still deserves its index.
+  if (!fit.shown || !outlineVisible(turnOffset, entries.length)) return null;
 
   return (
     // Hit-transparent overlay (pointer events only on the tick buttons): the wheel keeps

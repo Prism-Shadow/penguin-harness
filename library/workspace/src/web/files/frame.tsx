@@ -29,6 +29,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -60,6 +61,7 @@ import {
   isNarrowLayout,
   maxTreeWidth,
 } from "@prismshadow/penguin-web/internal";
+import { LiveSize, useLiveSize } from "@prismshadow/penguin-ui";
 import { reducedMotion, timing, useChildPresence, useSwapFade } from "../motion";
 
 /**
@@ -68,73 +70,73 @@ import { reducedMotion, timing, useChildPresence, useSwapFade } from "../motion"
  */
 export const FILES_GUTTER = "px-[var(--dock-gutter,calc(var(--spacing)*3))]";
 
-/** The width of `ref`, kept current by a ResizeObserver; `initialWidth` (default 0) until measured. */
-export function useMeasuredWidth(
+/** The width of `ref`, live, kept current by a ResizeObserver; `initialWidth` (default 0) until measured. */
+export function useElementWidth(
   ref: RefObject<HTMLElement | null>,
   initialWidth = 0,
-): number {
-  const [width, setWidth] = useState(initialWidth);
-  const widthRef = useRef(width);
-  widthRef.current = width;
+): LiveSize {
+  const [width] = useState(() => new LiveSize(initialWidth));
   useLayoutEffect(() => {
     const el = ref.current;
     if (el === null) return;
-    if (!hasNativeResizeObserver()) setWidth(el.getBoundingClientRect().width);
+    if (!hasNativeResizeObserver()) width.set(el.getBoundingClientRect().width);
     if (typeof ResizeObserver === "undefined") return;
     let first = true;
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
       const next = entry?.borderBoxSize?.[0]?.inlineSize ?? entry?.contentRect.width;
       if (next === undefined) return;
-      const prevWidth = widthRef.current;
-      if (prevWidth === next) {
-        first = false;
-        return;
-      }
-      const apply = () => setWidth((prev) => (prev === next ? prev : next));
       // The first size lands before the first paint whenever unmeasured or different from the seed,
       // so the frame never flashes a wrong-width layout (and skips flushSync when seed === measured).
-      if (first) flushSync(apply);
-      else apply();
+      if (first && next !== width.value) flushSync(() => width.set(next));
+      else width.set(next);
       first = false;
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [ref]);
+  }, [ref, width]);
   return width;
 }
 
-/** How a files browser lays out at its measured width. */
+/**
+ * How a files browser lays out at its measured width. The two widths change on every frame of a
+ * drag, so they stay outside React's state: the browser renders when `narrow` changes, and the
+ * split alone follows the widths.
+ */
 export interface FilesLayout {
-  /** The root's width in px; 0 until measured. */
-  width: number;
   /** Too narrow for the tree beside the preview: one column holds one of them. */
   narrow: boolean;
-  /** The tree pane's width on a wide frame: the dragged one, else the default, within bounds. */
-  treeWidth: number;
-  /** The widest the divider may take the tree at this width. */
-  maxTreeWidth: number;
-  /** A dragged width brought within this width's bounds. */
-  clamp: (px: number) => number;
+  /** The root's width in px, live; 0 until measured. */
+  width: LiveSize;
+  /** The width the tree was given by hand, live; null until it was. */
+  treeWidth: LiveSize;
 }
 
-/** Measures `ref` and lays a files browser out at its width, with the tree at `preferredTreeWidth` when it was ever dragged. */
+/** Measures `ref` and lays a files browser out at its width, with the tree at `treeWidth` when it was ever dragged. */
 export function useFilesLayout(
   ref: RefObject<HTMLElement | null>,
-  preferredTreeWidth: number | null,
+  treeWidth: LiveSize,
   initialWidth = 0,
 ): FilesLayout {
-  const width = useMeasuredWidth(ref, initialWidth);
-  const treeWidth = clampTreeWidth(preferredTreeWidth ?? defaultTreeWidth(width), width);
-  return {
-    width,
-    narrow: isNarrowLayout(width),
-    treeWidth,
-    // Before the first measurement there is no ceiling yet (clampTreeWidth applies none), so the
-    // current width is the honest maximum for that frame.
-    maxTreeWidth: Math.max(maxTreeWidth(width), treeWidth),
-    clamp: (px) => clampTreeWidth(px, width),
-  };
+  const width = useElementWidth(ref, initialWidth);
+  const narrow = useLiveSize(width, (px) => isNarrowLayout(px ?? 0));
+  return useMemo(() => ({ narrow, width, treeWidth }), [narrow, width, treeWidth]);
+}
+
+/** The tree pane of a wide frame at the widths it has now. */
+interface TreeBounds {
+  /** The dragged width, else the default, within bounds. */
+  width: number;
+  /** The widest the divider may take the tree. */
+  max: number;
+}
+
+function treeBounds(layout: FilesLayout): TreeBounds {
+  const room = layout.width.value ?? 0;
+  const width = clampTreeWidth(layout.treeWidth.value ?? defaultTreeWidth(room), room);
+  // Before the first measurement there is no ceiling yet (clampTreeWidth applies none), so the
+  // current width is the honest maximum for that frame.
+  return { width, max: Math.max(maxTreeWidth(room), width) };
 }
 
 /** An icon action of the panel: its name is its accessible name and its tooltip. */
@@ -409,8 +411,6 @@ export interface FilesPanesProps {
   preview: ReactNode;
   /** The divider's accessible name. */
   dividerLabel: string;
-  /** A width during a drag or per arrow key, already within bounds. */
-  onTreeWidthChange: (px: number) => void;
   /** The width to keep once a drag or a key is done with, already within bounds. */
   onTreeWidthCommit?: (px: number) => void;
   /** The tree was dragged shut past its narrowest width. */
@@ -426,7 +426,6 @@ export function FilesPanes({
   tree,
   preview,
   dividerLabel,
-  onTreeWidthChange,
   onTreeWidthCommit,
   onTreeCollapsed,
   children,
@@ -442,7 +441,6 @@ export function FilesPanes({
           tree={tree}
           preview={preview}
           dividerLabel={dividerLabel}
-          onTreeWidthChange={onTreeWidthChange}
           onTreeWidthCommit={onTreeWidthCommit}
           onTreeCollapsed={onTreeCollapsed}
         />
@@ -464,10 +462,20 @@ function TreeSplit({
   tree,
   preview,
   dividerLabel,
-  onTreeWidthChange,
   onTreeWidthCommit,
   onTreeCollapsed,
 }: Omit<FilesPanesProps, "treeAlone" | "children">): ReactElement {
+  const [bounds, setBounds] = useState(() => treeBounds(layout));
+  useLayoutEffect(() => {
+    const follow = () => {
+      const next = treeBounds(layout);
+      setBounds((prev) => (prev.width === next.width && prev.max === next.max ? prev : next));
+    };
+    follow();
+    const offs = [layout.width.subscribe(follow), layout.treeWidth.subscribe(follow)];
+    return () => offs.forEach((off) => off());
+  }, [layout]);
+  const clamp = (px: number) => clampTreeWidth(px, layout.width.value ?? 0);
   const panel = useRef<PanelHandle | null>(null);
   const treeEl = useRef<HTMLDivElement | null>(null);
   const previewEl = useRef<HTMLDivElement | null>(null);
@@ -475,7 +483,7 @@ function TreeSplit({
   /** The tree's content: held at the open width while the pane folds, so nothing in it reflows. */
   const treeBody = useRef<HTMLDivElement | null>(null);
   /** The width last reported while the tree was open: what a release keeps. */
-  const lastWidth = useRef(layout.treeWidth);
+  const lastWidth = useRef(bounds.width);
   // The divider leaves the row once the tree has folded away, not before.
   const [dividerShown, setDividerShown] = useState(treeVisible);
   const folding = useRef<Animation[]>([]);
@@ -587,23 +595,23 @@ function TreeSplit({
   useEffect(() => {
     const handle = panel.current;
     if (handle === null || !treeVisible || handle.isCollapsed()) return;
-    if (Math.abs(lastWidth.current - layout.treeWidth) > 1) handle.resize(layout.treeWidth);
-  }, [layout.treeWidth, treeVisible]);
+    if (Math.abs(lastWidth.current - bounds.width) > 1) handle.resize(bounds.width);
+  }, [bounds.width, treeVisible]);
   return (
     <ResizablePanelGroup
       orientation="horizontal"
       className="min-h-0 min-w-0 flex-1"
       onLayoutChanged={() => {
-        if (treeVisible) onTreeWidthCommit?.(layout.clamp(lastWidth.current));
+        if (treeVisible) onTreeWidthCommit?.(clamp(lastWidth.current));
       }}
     >
       <ResizablePanel
         id="files-tree"
         panelRef={panel}
         elementRef={treeEl}
-        defaultSize={treeVisible ? layout.treeWidth : 0}
+        defaultSize={treeVisible ? bounds.width : 0}
         minSize={TREE_MIN_WIDTH}
-        maxSize={layout.maxTreeWidth}
+        maxSize={bounds.max}
         collapsible
         collapsedSize={0}
         onResize={(size) => {
@@ -614,7 +622,7 @@ function TreeSplit({
             return;
           }
           lastWidth.current = px;
-          if (Math.abs(px - layout.treeWidth) > 1) onTreeWidthChange(layout.clamp(px));
+          if (Math.abs(px - bounds.width) > 1) layout.treeWidth.set(clamp(px));
         }}
         // Hidden, the tree stays mounted with what it holds, out of reach of focus and readers.
         inert={!treeVisible}
