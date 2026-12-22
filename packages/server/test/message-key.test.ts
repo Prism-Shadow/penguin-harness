@@ -72,7 +72,7 @@ describe("a message sent under a key", () => {
       ...(messageKey === undefined ? {} : { messageKey }),
       ...more,
     });
-    return { status: res.status, body: await res.json() };
+    return { status: res.status, body: (await res.json()) as { sessionId?: string } };
   };
   const steer = async (messageKey: string) =>
     (await member.post(`/api/sessions/${sessionId}/steer`, { text: "alpha once", messageKey }))
@@ -110,19 +110,18 @@ describe("a message sent under a key", () => {
   });
 
   it("is taken once while the first is still being taken in, which a page waits for", async () => {
-    const taken = Promise.withResolvers<void>();
-    const began = Promise.withResolvers<void>();
+    let take = () => {};
+    const held = new Promise<void>((resolve) => (take = resolve));
     start.mockImplementationOnce(async (id) => {
       took.push(id);
-      began.resolve();
-      await taken.promise;
+      await held;
       return { sessionId: id, queued: true };
     });
     const first = task("k4");
-    await began.promise;
+    await vi.waitFor(() => expect(took).toEqual([sessionId]));
     const again = task("k4");
     const asked = askAfter("k4");
-    taken.resolve();
+    take();
     expect(await again).toEqual(await first);
     expect((await asked).taken).toEqual({ sessionId, queued: true });
     expect(took).toEqual([sessionId]);
