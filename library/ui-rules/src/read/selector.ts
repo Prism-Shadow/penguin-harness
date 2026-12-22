@@ -1,5 +1,5 @@
 /** Selectors as what they ask of an element, far enough to say that two rules meet on one. */
-import { splitTop, type CssRule } from "./css.js";
+import { splitTop, writtenOut, type CssRule } from "./css.js";
 import { ancestors, attribute, HOLE, type Element } from "./markup.js";
 
 /** One element's part of a selector: `button.primary:hover::before`. */
@@ -77,7 +77,8 @@ export function specificity(selector: string): number {
 export function fullSelectors(rule: CssRule): string[] {
   let outer = [""];
   for (const parent of [...rule.parents, null]) {
-    const own = parent === null ? rule.selectors : splitTop(parent, ",").map((p) => p.text);
+    const own =
+      parent === null ? rule.selectors : splitTop(parent, ",").flatMap((p) => writtenOut(p.text));
     outer = outer.flatMap((above) =>
       own.map((s) =>
         above === "" ? s : s.includes("&") ? s.replaceAll("&", above) : `${above} ${s}`,

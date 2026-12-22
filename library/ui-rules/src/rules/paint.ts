@@ -238,7 +238,8 @@ export class Painter {
       if (colorsIn(set.value).length > 0 && !MIX.test(set.value.trim())) {
         const own = this.role(token);
         const ink = colorsIn(set.value)[0]!.ink;
-        return own.fill ?? fillOf(ink, { text, name: token, rest: this.#rest(d) });
+        const turned = this.block(d).some((x) => x.property === "color");
+        return own.fill ?? fillOf(ink, { text, name: token, rest: this.#rest(d), turned });
       }
       return this.#fillOfValue(set.value, d, text, hops - 1);
     }
@@ -249,6 +250,7 @@ export class Painter {
     const ink = colorsIn(value)[0]?.ink;
     if (ink === undefined) return null;
     return fillOf(ink, {
+      turned: this.block(d).some((x) => x.property === "color"),
       text,
       name: d.rule === null ? classesNamed(d.element) : `${d.rule.selector} ${token ?? ""}`,
       rest: this.#rest(d),

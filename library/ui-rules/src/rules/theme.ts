@@ -131,7 +131,10 @@ export function background(fill: Fill, surface: Themed): string {
 
 /** Below this a text is a grey to anyone who is not told otherwise, however it is tinted. */
 const TINT = 0.055;
-export const isNeutral = (ink: Ink): boolean => ink.chroma < TINT;
+const isGrey = (ink: Ink): boolean => ink.chroma < TINT;
+/** A grey, or a colour so deep that it reads as ink: a slate, a navy. */
+export const isNeutral = (ink: Ink): boolean =>
+  isGrey(ink) || (ink.light < 0.36 && ink.chroma < 0.1);
 
 /** The meaning a hue has in every theme. */
 export function toneOfHue(hue: number): Tone {
@@ -151,7 +154,7 @@ export function textOn(fill: Fill, ink: Ink | null, surface: Themed): string {
   }
   if (fill === "hover" || fill === "pressed" || fill === "soft-neutral") return use(names.text);
   if (fill.startsWith("soft-"))
-    return ink !== null && isNeutral(ink) ? use(names.text) : use(names.tone(toneOf(fill), "fg"));
+    return ink !== null && isGrey(ink) ? use(names.text) : use(names.tone(toneOf(fill), "fg"));
   if (ink === null) return use(names.text);
   if (!isNeutral(ink)) return use(names.tone(toneOfHue(ink.hue), "fg"));
   return use(ink.light >= 0.42 && ink.light < 0.86 ? names.quiet : names.text);
@@ -173,6 +176,8 @@ export interface FillHint {
   readonly name: string;
   /** What the same thing rests on, for a hovered or pressed state. */
   readonly rest: Fill | null;
+  /** The state sets a text of its own: a button turned inside out, not the same one hovered. */
+  readonly turned?: boolean;
 }
 
 /** Names for a page's own main colour, whatever its hue. */
@@ -181,15 +186,18 @@ const BUTTON = /btn|button|primary|submit|\bcta\b|active|selected|current|checke
 const BUBBLE = /tooltip|toast|snack|bubble|popper|\btip\b/i;
 
 /** What a background of this colour is for, going by how it looks, its text and its name. */
-export function fillOf(ink: Ink, { text, name, rest }: FillHint): Fill {
+export function fillOf(ink: Ink, { text, name, rest, turned }: FillHint): Fill {
   const { light, chroma, hue, alpha } = ink;
-  const tone = toneOfHue(hue);
+  const colouredText = text !== null && !isNeutral(text);
+  const pale = light >= 0.8 && chroma < 0.125;
+  // A faint tint takes its meaning from the text on it: a pink under red text is red.
+  const tone = toneOfHue(pale && chroma < 0.045 && colouredText ? text.hue : hue);
+  if (rest !== null && isStrong(rest) && rest !== "inverse" && turned !== true && alpha >= 0.35)
+    return /^accent/.test(rest) ? "accent-hover" : (`solid-hover-${toneOf(rest)}` as Fill);
   if (alpha < 0.35) {
     if (chroma >= (light < 0.4 ? 0.1 : 0.05)) return `soft-${tone}`;
     return rest === "hover" ? "pressed" : "hover";
   }
-  const colouredText = text !== null && !isNeutral(text);
-  const pale = light >= 0.8 && chroma < 0.125;
   // Paper, cream and a white with a hint of blue are surfaces, unless the text has that meaning.
   if (pale && (chroma < 0.02 || (chroma < 0.035 && tone === "attention")) && !colouredText) {
     if (light >= 0.955) return rest === "hover" || rest === "surface" ? "hover" : "surface";

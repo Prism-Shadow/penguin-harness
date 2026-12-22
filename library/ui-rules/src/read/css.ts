@@ -140,7 +140,7 @@ export function readCss(input: string, base = 0): Stylesheet {
       const name = selector ?? "";
       rules.push({
         selector: name,
-        selectors: splitTop(name, ",").map((part) => part.text),
+        selectors: splitTop(name, ",").flatMap((part) => writtenOut(part.text)),
         atRules,
         parents,
         declarations,
@@ -153,6 +153,25 @@ export function readCss(input: string, base = 0): Stylesheet {
   while (i < css.length) block([], [], null, base);
   rules.sort((a, b) => a.at - b.at);
   return { rules, comments };
+}
+
+/** `:is(button, a.btn) b` as the selectors it stands for: `button b`, `a.btn b`. */
+export function writtenOut(selector: string): string[] {
+  const at = selector.indexOf(":is(");
+  if (at < 0) return [selector];
+  let end = at + 4;
+  for (let open = 1; end < selector.length; end++) {
+    if (selector[end] === "(") open++;
+    else if (selector[end] === ")" && --open === 0) break;
+  }
+  const before = selector.slice(0, at);
+  const after = selector.slice(end + 1);
+  const inner = splitTop(selector.slice(at + 4, end), ",").map((part) => part.text);
+  // Inside `:not(…)`, or a tag name after a class, it cannot simply be put in place.
+  const stuck = /[^\s>+~]$/.test(before) && inner.some((s) => /^[\w*]/.test(s));
+  if (stuck || before.split("(").length !== before.split(")").length || inner.length > 12)
+    return [selector];
+  return inner.flatMap((s) => writtenOut(before + s + after)).slice(0, 24);
 }
 
 /** The declarations of a `style="…"` value. */

@@ -76,7 +76,9 @@ function* pixelSizes(source: Source, context: ScanContext): Iterable<Hit> {
     for (const { length } of sizes(d, context)) {
       if (length.unit !== "px" || length.number <= 2) continue;
       if (d.property !== "font" && follows(d.value)) continue;
-      const write = rem(length.number);
+      // Under 12px the size itself is wrong, and `small-text` says so with the same answer.
+      const small = length.number < 12;
+      const write = rem(small ? 12 : length.number);
       const at = d.valueAt + length.at;
       const edits = [
         d.number
@@ -91,7 +93,12 @@ function* pixelSizes(source: Source, context: ScanContext): Iterable<Hit> {
           edits.push({ at: from, end: from + height[1]!.length + 2, text: rem(Number(height[1])) });
         }
       }
-      yield { at, found: length.text, write, ...(onlyASize(d, context) ? { edits } : {}) };
+      yield {
+        at,
+        found: length.text,
+        write,
+        ...(!small && onlyASize(d, context) ? { edits } : {}),
+      };
     }
   }
 }
@@ -130,7 +137,7 @@ export const pixelText: Rule = {
           write:
             surface === "product"
               ? scaleClass(size[1]!, size[2]!)
-              : `font-size: ${rem(Number(size[1]))}`,
+              : `font-size: ${rem(Math.max(12, Number(size[1])))}`,
         };
       }
   },

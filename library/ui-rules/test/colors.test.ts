@@ -377,3 +377,87 @@ describe("a state keeps its text readable", () => {
     ).toEqual([]);
   });
 });
+
+describe("answers that keep what a page means", () => {
+  const said = (text: string) =>
+    colors(text, "app-plain")
+      .filter((f) => f.write !== undefined)
+      .map((f) => `${f.found.split(":")[0]!} ${f.write}`);
+
+  it.each([
+    // a layer that covers the page, in a deep blue
+    [
+      ".modal{position:fixed;inset:0;background:rgba(9,30,66,.54)}",
+      ["background background: var(--ui-overlay-backdrop)"],
+    ],
+    // a deep blue-grey is ink, not information
+    [
+      ".col{background:#f7f8f9;color:#172b4d}",
+      ["background background: var(--wb-surface); color: var(--wb-fg)"],
+    ],
+    [
+      ".a{background:#fff;color:#1d4ed8}",
+      ["background background: var(--wb-canvas); color: var(--wb-tone-info-fg)"],
+    ],
+    // the hovered button is the same button, however light it turns
+    [
+      ".next{background:#38bdf8;color:#0f172a}.next:hover{background:#7dd3fc}",
+      [
+        "background background: var(--wb-accent); color: var(--wb-accent-fg)",
+        "background background: var(--ui-accent-hover, var(--wb-accent)); color: var(--wb-accent-fg)",
+      ],
+    ],
+    // unless it is turned inside out
+    [
+      ".next{background:#4f46e5;color:#fff}.next:hover{background:#fff;color:#4f46e5}",
+      [
+        "background background: var(--wb-accent); color: var(--wb-accent-fg)",
+        "background background: var(--wb-canvas); color: var(--wb-tone-info-fg)",
+      ],
+    ],
+    // a faint pink under red text is red
+    [
+      ".b{background:#fff;color:#ef476f}.b:hover{background:#ffe5ec}",
+      [
+        "background background: var(--wb-canvas); color: var(--wb-tone-danger-fg)",
+        "background background: var(--wb-tone-danger-bg)",
+      ],
+    ],
+    // the text of `:is(button, a.btn)` is the text of both
+    [
+      ":is(button,a.btn){background:#7c3aed;color:#fff}.danger{background:crimson}",
+      [
+        "background background: var(--wb-accent); color: var(--wb-accent-fg)",
+        "background background: var(--wb-tone-danger-fg); color: var(--wb-canvas)",
+      ],
+    ],
+    // the line under the open tab is as strong as its text
+    [".tab.on{color:#111;border-bottom:2px solid #111}", ["border-bottom currentColor"]],
+    [".box{color:#111;border:1px solid #ddd}", ["border var(--wb-border)"]],
+  ])("%s", (text, expected) => {
+    expect([...new Set(said(text))]).toEqual(expected);
+  });
+
+  it("knows the text a button has from `:is()`", () => {
+    const text =
+      "<style>:is(button,a.btn){background:#7c3aed;color:#fff}.danger{background:crimson}</style><button class=danger>x</button>";
+    const { findings } = scan([{ path: "ui/index.html", text }], {
+      surface: "app-plain",
+      rules: ["fixed-color", "color-pair"],
+    });
+    expect(findings.filter((f) => f.rule === "color-pair" && /page's/.test(f.found))).toEqual([]);
+  });
+
+  it("asks for one size, not two, where text is both small and in px", () => {
+    const file = css(".pill{font-size:11px}\n.note{font-size:13px}");
+    const { findings } = scan([file], {
+      surface: "app-plain",
+      rules: ["small-text", "px-text"],
+    });
+    expect(findings.map((f) => `${f.line} ${f.write}`).sort()).toEqual([
+      "1 0.75rem",
+      "1 0.75rem",
+      "2 0.8125rem",
+    ]);
+  });
+});

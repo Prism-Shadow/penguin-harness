@@ -245,9 +245,19 @@ function answerFor(
   if (/^box-shadow$/.test(d.property)) return { write: `box-shadow: ${shadow(value, surface)}` };
   if (/shadow$|filter$/.test(d.property))
     return { write: `color-mix(in srgb, var(${names.text}) 25%, transparent)` };
-  if (LINE.test(d.property)) return { write: lineFor(ink, surface) };
-  if (d.property === "accent-color") return { write: `var(${names.accent})` };
   const block = painter.block(d);
+  if (LINE.test(d.property)) {
+    // One side in the text's own colour marks the open tab; a hairline there would not.
+    const marks =
+      /^border-(top|right|bottom|left|block-(start|end)|inline-(start|end))(-color)?$/.test(
+        d.property,
+      ) &&
+      block.some(
+        (x) => x.property === "color" && x.value.toLowerCase() === literal.text.toLowerCase(),
+      );
+    return { write: marks ? "currentColor" : lineFor(ink, surface) };
+  }
+  if (d.property === "accent-color") return { write: `var(${names.accent})` };
   if (/^background/.test(d.property)) {
     if (block.some((x) => /background-clip$/.test(x.property) && x.value.includes("text")))
       return { todo: `drop the gradient in the letters and write \`color: var(${names.text})\`` };
@@ -275,14 +285,17 @@ function answerFor(
 
 /** A layer that dims the page: it covers everything and says nothing itself. */
 function isScrim(d: Declaration, block: readonly Declaration[], ink: Ink): boolean {
-  if (ink.alpha >= 0.95 || ink.alpha < 0.15 || ink.light > 0.4 || ink.chroma > 0.05) return false;
+  if (ink.alpha >= 0.95 || ink.alpha < 0.15 || ink.light > 0.4 || ink.chroma > 0.12) return false;
   if (block.some((x) => x.property === "color")) return false;
   const covers = block.some(
     (x) =>
       (x.property === "inset" && /^0/.test(x.value)) ||
       (x.property === "position" && x.value === "fixed"),
   );
-  return covers || /backdrop|overlay|scrim|mask|dim|modal/i.test(d.rule?.selector ?? "");
+  return (
+    covers ||
+    (ink.chroma <= 0.05 && /backdrop|overlay|scrim|mask|dim|modal/i.test(d.rule?.selector ?? ""))
+  );
 }
 
 /** The background, and with it the text that belongs to it. */
