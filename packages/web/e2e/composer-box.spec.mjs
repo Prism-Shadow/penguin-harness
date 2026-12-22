@@ -4,6 +4,11 @@
  *
  * - A picture staged beside a file: the box takes its new height once, however long the picture
  *   is being made ready.
+ * - However the box changes its height, nothing in it is drawn outside it on the way, and words
+ *   that stay are on the screen in every frame.
+ * - A hint of the row under the box stands under the row, and never takes a press meant for the box.
+ * - The skills list opened from "+" has the keyboard at once, and picks by keys; a subagent's box has
+ *   the same list on a button of its own.
  * - Text put in place of selected text: the transcript stays at its end. (A browser takes the
  *   selection out and lays the page out before it puts the new text in.)
  * - Expanded by its button: one movement up and one back down, the transcript under it unmoved and
@@ -26,20 +31,24 @@ const picture = (page) =>
       pen.fillStyle = `hsl(${x / 7} 60% 60%)`;
       pen.fillRect(x, 0, 40, 1350);
     }
-    const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
+    const bytes = new Uint8Array(
+      await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer(),
+    );
     return Array.from(bytes);
   });
 
 test.use({ viewport: { width: 1080, height: 720 } });
 
-async function conversation(page) {
+async function conversation(page, words = "Some words to read here.\n".repeat(60)) {
   await provisionAndLogin(page.request, "boxuser", "password123");
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const project = `${BASE}/api/projects/${projects[0].projectId}`;
   const put = await page.request.put(`${project}/models`, {
     data: {
       defaultModel: MODEL,
-      models: [{ ...MODEL, apiKey: "sk-mock", baseUrl: process.env.MOCK_URL, contextWindow: 1_000_000 }],
+      models: [
+        { ...MODEL, apiKey: "sk-mock", baseUrl: process.env.MOCK_URL, contextWindow: 1_000_000 },
+      ],
     },
   });
   expect(put.ok(), await put.text()).toBeTruthy();
@@ -49,11 +58,14 @@ async function conversation(page) {
   expect(made.ok(), await made.text()).toBeTruthy();
   const id = (await made.json()).session.sessionId;
   const sent = await page.request.post(`${BASE}/api/sessions/${id}/tasks`, {
-    data: { input: [{ type: "text", text: "Some words to read here.\n".repeat(60) }] },
+    data: { input: [{ type: "text", text: words }] },
   });
   expect(sent.ok(), await sent.text()).toBeTruthy();
   await expect
-    .poll(async () => (await (await page.request.get(`${BASE}/api/sessions/${id}`)).json()).session.status)
+    .poll(
+      async () =>
+        (await (await page.request.get(`${BASE}/api/sessions/${id}`)).json()).session.status,
+    )
     .toBe("idle");
   await page.goto(`${BASE}/chat/${id}`);
   const text = page.locator('[data-pane] [data-slot="composer"] textarea');
@@ -100,7 +112,10 @@ test("a staged picture changes the box's height once", async ({ page }) => {
   await conversation(page);
   const buffer = Buffer.from(await picture(page));
   const seen = await heights(page, async () => {
-    await page.locator("[data-pane] input[type=file]").first().setInputFiles([{ name: "a.png", mimeType: "image/png", buffer }]);
+    await page
+      .locator("[data-pane] input[type=file]")
+      .first()
+      .setInputFiles([{ name: "a.png", mimeType: "image/png", buffer }]);
     await expect(page.locator('[data-pane] [data-slot="attachment-media"] img')).toBeVisible();
     await page.waitForTimeout(500);
   });
@@ -110,7 +125,8 @@ test("a staged picture changes the box's height once", async ({ page }) => {
 
 test("text put in place of a selection leaves the transcript at its end", async ({ page }) => {
   const text = await conversation(page);
-  const long = "A question long enough that it does not fit the one line of a box this wide, not even nearly so";
+  const long =
+    "A question long enough that it does not fit the one line of a box this wide, not even nearly so";
   for (const [first, then] of [
     [long, "one\ntwo\nthree\nfour"],
     ["one\ntwo\nthree\nfour\nfive", "one"],
@@ -126,9 +142,13 @@ test("text put in place of a selection leaves the transcript at its end", async 
   }
 });
 
-test("after a list opened with the mouse, what is typed goes into the message", async ({ page }) => {
+test("after a list opened with the mouse, what is typed goes into the message", async ({
+  page,
+}) => {
   const text = await conversation(page);
-  const name = page.locator('[data-pane] [data-slot="prompt-input-details"] button').filter({ hasText: "claude-4-8" });
+  const name = page
+    .locator('[data-pane] [data-slot="prompt-input-details"] button')
+    .filter({ hasText: "claude-4-8" });
   const list = page.locator('[data-slot="model-selector-content"]');
   const ways = {
     "a row pressed": () => list.locator('[data-slot="model-selector-item"]').first().click(),
@@ -155,6 +175,114 @@ test("after a list opened with the mouse, what is typed goes into the message", 
   await expect(name).toBeFocused();
 });
 
+test("a hint of the row stands under it, and a press beside it lands", async ({ page }) => {
+  const text = await conversation(page);
+  const row = page.locator('[data-pane] [data-slot="prompt-input-details"]');
+  const items = await row.locator(":scope > *").filter({ visible: true }).all();
+  expect(items.length).toBeGreaterThan(4);
+  const hint = page.locator('[data-slot="tooltip-content"]');
+  for (const item of items) {
+    await page.mouse.move(700, 200);
+    await expect(hint).toHaveCount(0);
+    await item.hover();
+    await expect(hint).toBeVisible();
+    const box = await item.boundingBox();
+    const words = await hint.innerText();
+    await expect
+      .poll(async () => (await hint.boundingBox()).y - (box.y + box.height), { message: words })
+      .toBeGreaterThan(-6);
+    const at = await hint.boundingBox();
+    expect(at.y + at.height, words).toBeLessThanOrEqual(720);
+  }
+  // From the last one straight up to Send.
+  await text.fill("on its way");
+  await items.at(-1).hover();
+  await expect(hint).toBeVisible();
+  const send = await page
+    .locator("[data-pane] .pk-prompt-input")
+    .getByRole("button", { name: "发送" })
+    .boundingBox();
+  await page.mouse.move(send.x + send.width / 2, send.y + send.height / 2, { steps: 6 });
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(text).toHaveValue("");
+});
+
+/** The skills list, and the chips over the message that say which are picked. */
+const skillsList = (page) => page.getByRole("dialog", { name: "技能" });
+const chip = (box, name) => box.locator(".pk-prompt-input-header").getByText(name, { exact: true });
+
+test("the skills list has the keyboard while it is open, and the message after it", async ({
+  page,
+}) => {
+  const text = await conversation(page);
+  const box = page.locator("[data-pane] .pk-prompt-input");
+  const plus = box.getByRole("button", { name: "更多输入方式" });
+  const search = skillsList(page).getByRole("searchbox", { name: "搜索技能" });
+
+  await plus.click();
+  await page.getByRole("menuitemcheckbox", { name: "技能" }).click();
+  await expect(search).toBeFocused();
+  await page.waitForTimeout(500);
+  await expect(search).toBeFocused();
+  await page.keyboard.type("agent-e");
+  await page.keyboard.press("Enter");
+  await expect(chip(box, "agent-evaluation")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(skillsList(page)).toBeHidden();
+  await expect(text).toBeFocused();
+
+  // By keys alone, down to the rows.
+  await plus.focus();
+  await page.keyboard.press("Enter");
+  const entry = page.getByRole("menuitemcheckbox", { name: "技能" });
+  await expect(async () => {
+    await page.keyboard.press("ArrowDown");
+    await expect(entry).toBeFocused({ timeout: 300 });
+  }).toPass();
+  await page.keyboard.press("Enter");
+  await expect(search).toBeFocused();
+  await page.keyboard.type("agent-");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(chip(box, "agent-initialization")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(text).toBeFocused();
+
+  // An entry that is a switch leaves the keyboard with the message too.
+  await plus.click();
+  await page.getByRole("menuitemcheckbox", { name: "目标模式" }).click();
+  await expect(text).toBeFocused();
+  await page.keyboard.type("reach it");
+  await expect(text).toHaveValue("reach it");
+});
+
+test("a subagent's box offers its skills on a button of their own", async ({ page }) => {
+  await conversation(page, "run a subagent");
+  const row = page.getByRole("button", { name: /子会话/ }).first();
+  await expect(async () => {
+    const done = page.getByRole("button", { name: /运行完毕/ }).last();
+    if (!(await row.isVisible()) && (await done.isVisible())) await done.click();
+    await row.click({ timeout: 2000 });
+  }).toPass({ timeout: 60_000 });
+
+  const box = page.getByTestId("dock").locator(".pk-prompt-input").filter({ visible: true });
+  const own = box.getByRole("button", { name: "技能" });
+  await expect(own).toBeVisible();
+  await expect(own).toBeEnabled({ timeout: 60_000 });
+  await own.click();
+  await expect(skillsList(page)).toBeVisible();
+  await own.click();
+  await expect(skillsList(page)).toBeHidden();
+  await own.click();
+  await page.keyboard.type("agent-e");
+  await page.keyboard.press("Enter");
+  await expect(chip(box, "agent-evaluation")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(box.locator("textarea")).toBeFocused();
+});
+
 /** Every painted frame while `act` runs: the box's drawn top edge, the text's, the transcript's rows. */
 async function frames(page, act) {
   await page.evaluate(() => {
@@ -163,14 +291,18 @@ async function frames(page, act) {
     const text = form.querySelector("textarea");
     const surface = form.querySelector(".pk-prompt-input-surface");
     const row = document.querySelector("[data-pane] [data-stream-block]");
-    const down = (el, pseudo) => parseFloat(getComputedStyle(el, pseudo).translate.split(" ")[1] ?? 0) || 0;
+    const down = (el, pseudo) =>
+      parseFloat(getComputedStyle(el, pseudo).translate.split(" ")[1] ?? 0) || 0;
     const seen = (window.__frames = []);
     const tick = () => {
       if (window.__frames !== seen) return;
       const after = new ResizeObserver(() => {
         after.disconnect();
         const frame = {
-          top: Math.round(box.getBoundingClientRect().top + (form.hasAttribute("data-moving") ? down(surface, "::before") : 0)),
+          top: Math.round(
+            box.getBoundingClientRect().top +
+              (form.hasAttribute("data-moving") ? down(surface, "::before") : 0),
+          ),
           foot: Math.round(box.getBoundingClientRect().bottom),
           text: Math.round(text.getBoundingClientRect().top),
           row: Math.round(row.getBoundingClientRect().top),
@@ -191,30 +323,213 @@ async function frames(page, act) {
   });
 }
 
+/**
+ * Every painted frame while `act` runs, by what is drawn: how far the text and the files over it
+ * reach out of the drawn box (px), and whether the first line is inside the clips over it.
+ */
+async function drawn(page, act) {
+  await page.evaluate(() => {
+    const form = document.querySelector("[data-pane] .pk-prompt-input");
+    const box = form.querySelector(".pk-prompt-input-group");
+    const seen = (window.__drawn = []);
+    const num = (v) => parseFloat(v) || 0;
+    const rect = (el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom };
+    };
+    // `inset(<top> <side> <bottom>)`: negative reaches out of the element.
+    const clip = (el) => {
+      const cut = getComputedStyle(el)
+        .clipPath.match(/inset\(([^)]*)\)/)?.[1]
+        .split(" ");
+      const r = rect(el);
+      return cut
+        ? { top: r.top + num(cut[0]), bottom: r.bottom - num(cut[2] ?? cut[0]) }
+        : { top: -Infinity, bottom: Infinity };
+    };
+    const tick = () => {
+      if (window.__drawn !== seen) return;
+      const after = new ResizeObserver(() => {
+        after.disconnect();
+        const surface = form.querySelector(".pk-prompt-input-surface");
+        const travel = form.hasAttribute("data-moving")
+          ? num(getComputedStyle(surface, "::before").translate.split(" ")[1])
+          : 0;
+        const edge = rect(box).top + travel;
+        const foot = rect(box).bottom;
+        const text = form.querySelector("textarea");
+        const cs = getComputedStyle(text);
+        const at = rect(text);
+        const line = num(cs.lineHeight);
+        const first = at.top + num(cs.borderTopWidth) + num(cs.paddingTop) - text.scrollTop;
+        const outer = clip(form.querySelector(".pk-prompt-input-body"));
+        const inner = clip(form.querySelector(".pk-prompt-input-body > div"));
+        const cut = {
+          top: Math.max(outer.top, inner.top, at.top),
+          bottom: Math.min(outer.bottom, inner.bottom, at.bottom),
+        };
+        const lines = text.value ? text.value.split("\n").length : 1;
+        const ink = [Math.max(first, cut.top), Math.min(first + lines * line, cut.bottom)];
+        let out = ink[1] > ink[0] ? Math.max(edge - ink[0], ink[1] - foot) : 0;
+        const head = form.querySelector(".pk-prompt-input-header");
+        if (head?.offsetHeight) {
+          const over = clip(head);
+          for (const el of head.children) {
+            const r = rect(el);
+            const top = Math.max(r.top, over.top);
+            if (Math.min(r.bottom, over.bottom) > top) out = Math.max(out, edge - top);
+          }
+        }
+        const words = first + line * 0.25 >= cut.top - 1 && first + line * 0.75 <= cut.bottom + 1;
+        seen.push({
+          out: Math.round(out),
+          words,
+          moving: form.getAttribute("data-moving") ?? "",
+          first: Math.round(first),
+          edge: Math.round(edge),
+        });
+      });
+      after.observe(document.documentElement);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await act();
+  await page.waitForTimeout(700);
+  return page.evaluate(() => {
+    const seen = window.__drawn;
+    window.__drawn = null;
+    return seen;
+  });
+}
+
+test("on the way to another height nothing is drawn outside the box, and words that stay are seen", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const text = await conversation(page);
+  const expand = page.locator("[data-pane] .pk-prompt-input-expand");
+  const attach = () =>
+    page
+      .locator("[data-pane] input[type=file]")
+      .nth(1)
+      .setInputFiles([{ name: "s1.log", mimeType: "text/plain", buffer: Buffer.alloc(900, "x") }]);
+  const long = Array.from({ length: 14 }, (_, i) => `Line ${i + 1}`).join("\n");
+  /** [what happens, the text before, the act, whether the first line stays on the screen] */
+  const changes = [
+    [
+      "a second line",
+      "Word",
+      async () => {
+        await page.keyboard.press("Shift+Enter");
+        await page.keyboard.type("n");
+      },
+      true,
+    ],
+    [
+      "back to one line",
+      "Word\nn",
+      async () => {
+        await page.keyboard.press("Backspace");
+        await page.keyboard.press("Backspace");
+      },
+      true,
+    ],
+    [
+      "five lines over a word",
+      "Word",
+      async () => {
+        await text.selectText();
+        await page.keyboard.insertText("one\ntwo\nthree\nfour\nfive");
+      },
+      false,
+    ],
+    [
+      "a letter over 14 lines",
+      long,
+      async () => {
+        await text.selectText();
+        await page.keyboard.type("x");
+      },
+      false,
+    ],
+    ["a file", "", attach, true],
+    [
+      "the file taken away",
+      null,
+      () => page.locator('[data-pane] [data-slot="attachment-action"]').click(),
+      true,
+    ],
+    ["the list of commands", "", () => page.keyboard.type("/"), true],
+    ["the list closed", null, () => page.keyboard.press("Escape"), true],
+    ["expanded", long, () => expand.click(), false],
+    ["folded back", null, () => page.keyboard.press("Escape"), false],
+    ["sent", "Word\nn", () => page.keyboard.press("Enter"), false],
+  ];
+  for (const [what, before, act, stays] of changes) {
+    if (before !== null) await text.fill(before);
+    await text.focus();
+    if (before !== null) await page.keyboard.press("ControlOrMeta+End");
+    await page.waitForTimeout(700);
+    const seen = await drawn(page, act);
+    expect(
+      seen.some((f) => f.moving),
+      `${what}: the box travels`,
+    ).toBe(true);
+    expect(
+      Math.max(...seen.map((f) => f.out)),
+      `${what}: ${JSON.stringify(seen.filter((f) => f.out > 1).slice(0, 4))}`,
+    ).toBeLessThanOrEqual(1);
+    if (stays)
+      expect(seen.filter((f) => !f.words).slice(0, 4), `${what}: the first line`).toEqual([]);
+  }
+});
+
 /** One way only, and its end reached once. */
 function oneMovement(values, up) {
-  const wrong = values.filter((v, i) => i > 0 && (up ? v > values[i - 1] + 1 : v < values[i - 1] - 1));
+  const wrong = values.filter(
+    (v, i) => i > 0 && (up ? v > values[i - 1] + 1 : v < values[i - 1] - 1),
+  );
   expect(wrong, values.join(" ")).toEqual([]);
 }
 
-test("the expanded box: one movement each way, nothing under it moves, nothing typed is lost", async ({ page }) => {
+/** The box's foot (`foot`) or the transcript (`row`) stands in one place. */
+function still(seen, part) {
+  const places = seen.map((f) => f[part]);
+  expect(new Set(places).size, `${part}: ${places.join(" ")}`).toBe(1);
+}
+
+test("the expanded box: one movement each way, nothing under it moves, nothing typed is lost", async ({
+  page,
+}) => {
   test.setTimeout(180_000);
   const text = await conversation(page);
   const form = page.locator("[data-pane] .pk-prompt-input");
-  const expand = page.locator('[data-pane] [data-slot="prompt-input-expand"]');
-  const caret = () => text.evaluate((el) => [el.selectionStart, el.selectionEnd, document.activeElement === el]);
-  await page.locator("[data-pane] input[type=file]").last().setInputFiles([{ name: "s1.log", mimeType: "text/plain", buffer: Buffer.alloc(900, "x") }]);
+  const expand = page.locator("[data-pane] .pk-prompt-input-expand");
+  const caret = () =>
+    text.evaluate((el) => [el.selectionStart, el.selectionEnd, document.activeElement === el]);
+  await page
+    .locator("[data-pane] input[type=file]")
+    .nth(1)
+    .setInputFiles([{ name: "s1.log", mimeType: "text/plain", buffer: Buffer.alloc(900, "x") }]);
   await text.fill("one two three");
   await page.keyboard.press("Home");
   await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(600);
 
   const grown = await frames(page, () => expand.click());
   await expect(form).toHaveAttribute("data-expanded", "");
   expect(await caret()).toEqual([1, 1, true]);
-  oneMovement(grown.map((f) => f.top), true);
-  oneMovement(grown.map((f) => f.text), true);
-  expect(new Set(grown.map((f) => f.foot)).size, "the box's foot stays").toBe(1);
-  expect(new Set(grown.map((f) => f.row)).size, "the transcript stays").toBe(1);
+  oneMovement(
+    grown.map((f) => f.top),
+    true,
+  );
+  oneMovement(
+    grown.map((f) => f.text),
+    true,
+  );
+  still(grown, "foot");
+  still(grown, "row");
   const room = await page.locator("[data-pane] [data-prompt-input-room]").boundingBox();
   const box = await page.locator("[data-pane] .pk-prompt-input-group").boundingBox();
   expect(box.height).toBeGreaterThan(room.height * 0.85);
@@ -225,7 +540,9 @@ test("the expanded box: one movement each way, nothing under it moves, nothing t
     const lost = await page.evaluate(() => {
       const at = document.activeElement;
       const room = document.querySelector("[data-pane] [data-prompt-input-room]");
-      return room.contains(at) && !at.closest('[data-slot="prompt-input-dock"]') ? at.outerHTML.slice(0, 120) : null;
+      return room.contains(at) && !at.closest('[data-slot="prompt-input-dock"]')
+        ? at.outerHTML.slice(0, 120)
+        : null;
     });
     expect(lost).toBeNull();
   }
@@ -242,9 +559,12 @@ test("the expanded box: one movement each way, nothing under it moves, nothing t
   await expect(form).toHaveAttribute("data-expanded", "");
   const shrunk = await frames(page, () => page.keyboard.press("Escape"));
   await expect(form).not.toHaveAttribute("data-expanded", "");
-  oneMovement(shrunk.map((f) => f.top), false);
-  expect(new Set(shrunk.map((f) => f.foot)).size, "the box's foot stays").toBe(1);
-  expect(new Set(shrunk.map((f) => f.row)).size, "the transcript stays").toBe(1);
+  oneMovement(
+    shrunk.map((f) => f.top),
+    false,
+  );
+  still(shrunk, "foot");
+  still(shrunk, "row");
   await expect(text).toHaveValue("one two three /");
   await expect(page.getByText("s1.log")).toBeVisible();
   expect((await caret())[2]).toBe(true);

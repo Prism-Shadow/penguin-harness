@@ -85,11 +85,13 @@ import {
   useSyncExternalStore,
   type ChangeEvent,
   type ClipboardEvent,
+  type ComponentProps,
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 
 import type {
   AgentSummary,
@@ -183,6 +185,7 @@ import {
   PromptInputActionMenuContent,
   PromptInputActionMenuTrigger,
   PromptInputBody,
+  PromptInputButton,
   PromptInputDetails,
   PromptInputExpand,
   PromptInputFooter,
@@ -196,6 +199,7 @@ import {
   TooltipTrigger,
   Truncate,
   cn,
+  useKitStrings,
 } from "@prismshadow/penguin-kit";
 // Non-visual helpers (the app's toasts, focus across the machine cover).
 import { toastError, toastInfo, useCoverFocus } from "@prismshadow/penguin-ui";
@@ -212,13 +216,13 @@ import {
   isPhotoFile,
   localizedShortText,
   longPasteFileName,
+  onCommand,
   skillSlashItems,
   splitDroppedFiles,
   useAgentAvatarSrc,
   useAuth,
   useKeepCornerClear,
   useLocale,
-  useRegionRevealed,
 } from "@prismshadow/penguin-web/internal";
 import {
   ModelCatalogSelect,
@@ -611,7 +615,7 @@ function SkillPicker({
   direction,
 }: {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onOpenChange: ComponentProps<typeof Popover>["onOpenChange"];
   anchor: RefObject<HTMLElement | null>;
   returnFocus: RefObject<HTMLElement | null>;
   skills: SkillMetadataItem[];
@@ -652,6 +656,8 @@ interface PlusMenuItem {
   active: boolean;
   /** Grayed out and inert (e.g. goal mode while a run is in progress); the menu still opens. */
   disabled?: boolean;
+  /** Opens a list of its own, which takes the keyboard; after any other pick the text has it. */
+  opens?: boolean;
   /** Drawn greyed but still picked: an offer whose pick does what `trailing` names (an install). */
   offer?: boolean;
   /** Words at the row's end: what picking an offer does. */
@@ -671,26 +677,37 @@ function PlusMenu({
   footer,
   direction = "up",
   triggerRef,
-  onClosed,
+  returnFocus,
 }: {
   items: PlusMenuItem[];
   footer?: ReactNode;
   direction?: "up" | "down";
   triggerRef?: RefObject<HTMLButtonElement | null>;
-  /** The menu is off the screen, its focus given back. */
-  onClosed?: () => void;
+  /** The text of the message, which has the keyboard once an entry is picked. */
+  returnFocus: RefObject<HTMLElement | null>;
 }) {
+  // The entry picked: closed without one, the menu gives the keyboard back to its button.
+  const pickedRef = useRef<PlusMenuItem | null>(null);
   // Every entry is a toggle checked while engaged, and a pick closes the menu as it acts — an
   // upload entry opens the file dialog, which must happen inside the click. A description, where
   // an entry has one, sits under the name, muted.
   return (
-    <PromptInputActionMenu onOpenChangeComplete={(open) => !open && onClosed?.()}>
+    <PromptInputActionMenu
+      onOpenChange={(open) => {
+        if (open) pickedRef.current = null;
+      }}
+    >
       <ToolbarTip label={S.chat.plusMenu}>
         <PromptInputActionMenuTrigger ref={triggerRef} aria-label={S.chat.plusMenu} />
       </ToolbarTip>
       <PromptInputActionMenuContent
         side={direction === "up" ? "top" : "bottom"}
         className="w-80 max-w-[calc(100vw-2rem)]"
+        finalFocus={(by) => {
+          if (pickedRef.current?.opens) return false;
+          // A tap leaves the on-screen keyboard down.
+          return pickedRef.current && by !== "touch" ? returnFocus.current : true;
+        }}
       >
         {items.map((item) => (
           <DropdownMenuCheckboxItem
@@ -698,7 +715,10 @@ function PlusMenu({
             checked={item.active}
             disabled={item.disabled ?? false}
             closeOnClick
-            onClick={() => item.onSelect()}
+            onClick={() => {
+              pickedRef.current = item;
+              item.onSelect();
+            }}
             className="items-start"
           >
             <span className="mt-0.5 flex shrink-0 text-muted-foreground [&_svg]:size-4">
@@ -760,6 +780,8 @@ function refusalText(refusal: IntakeRefusal): string {
 interface TileStatus {
   state: "processing" | "uploading" | "error";
   label: string;
+  /** How far the upload is, short enough to stand on a picture. */
+  percent?: string;
   onRetry?: () => void;
 }
 
@@ -782,6 +804,7 @@ function trayStatus(
       return {
         state: "uploading",
         label: S.chat.attachmentUploading(Math.round(item.progress * 100)),
+        percent: `${Math.round(item.progress * 100)}%`,
       };
     case "error": {
       const reason = item.error?.reason;
@@ -823,7 +846,9 @@ const pictureClass = "aspect-auto h-11 w-20 rounded-[inherit]";
  * One staged attachment in the composer's header band, on the kit's Attachment: its picture or
  * file mark, the file's name and size, and — until it is uploaded — what it is doing (processing,
  * the upload's percent, or why it stopped, with Retry where one helps). The picture waits on a
- * spinner while its thumbnail is made off the main thread.
+ * spinner while its thumbnail is made off the main thread. A tile has its final width from the
+ * start, so the ones beside it stand still: a picture carries its percent on itself, and only words
+ * about a failure stand beside it.
  */
 function StagedTile({
   status,
@@ -842,6 +867,7 @@ function StagedTile({
   onRemove: () => void;
 }) {
   const line = status?.label ?? size;
+  const failed = status?.state === "error";
   return (
     <Attachment
       size="sm"
@@ -850,13 +876,23 @@ function StagedTile({
       className={`rounded-lg ${title === undefined ? "p-0" : "max-w-60"}`}
     >
       {media}
-      {(title !== undefined || status !== undefined) && (
+      {title === undefined && status !== undefined && !failed && (
+        <span
+          role="status"
+          className="absolute inset-0 grid place-content-center rounded-[inherit] font-medium tabular-nums data-[percent]:bg-background/70"
+          {...(status.percent !== undefined ? { "data-percent": "" } : {})}
+        >
+          <span aria-hidden>{status.percent}</span>
+          <span className="sr-only">{status.label}</span>
+        </span>
+      )}
+      {(title !== undefined || failed) && (
         // Clear of the ×, which stands over the tile's corner.
-        <AttachmentContent className={title === undefined ? "pe-4" : "pe-2"}>
+        <AttachmentContent className={title === undefined ? "pe-4" : "min-w-24 pe-2"}>
           {title !== undefined && <AttachmentTitle>{title}</AttachmentTitle>}
           {line !== undefined && (
             <AttachmentDescription
-              className={status?.state === "error" ? "text-destructive" : undefined}
+              className={failed ? "text-destructive" : undefined}
               aria-live="polite"
             >
               {line}
@@ -1414,6 +1450,7 @@ export function ChatInput({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // The box filling the conversation's room for long writing.
   const [expanded, setExpanded] = useState(false);
+  const kitStrings = useKitStrings();
   // The composer, its notices and its send button are never under the corner's progress cards
   // and download window: the corner column stands above it where they would meet.
   const rootRef = useRef<HTMLDivElement>(null);
@@ -2658,17 +2695,20 @@ export function ChatInput({
   const covered = coverNode !== undefined && coverNode !== null && coverNode !== false;
   const editorRef = useRef<HTMLDivElement>(null);
   const coverRef = useRef<HTMLDivElement>(null);
-  // A search of the conversation the expanded box lies over needs it in view.
-  const [conversationRef] = useState<RefObject<Element | null>>(() => ({
-    get current() {
-      const room = editorRef.current?.closest("[data-prompt-input-room]");
-      return room?.querySelector("[data-find-region]") ?? null;
-    },
-  }));
-  const searched = useRegionRevealed(conversationRef);
   useEffect(() => {
-    if (covered || searched) setExpanded(false);
-  }, [covered, searched]);
+    if (covered) setExpanded(false);
+  }, [covered]);
+  // A search needs the conversation the expanded box lies over: the box folds back, then the
+  // find bar takes the command and finds the conversation on the screen.
+  useEffect(() => {
+    if (!expanded) return;
+    const fold = () => {
+      flushSync(() => setExpanded(false));
+      return false;
+    };
+    const offs = [onCommand("find.open", fold), onCommand("find.all", fold)];
+    return () => offs.forEach((off) => off());
+  }, [expanded]);
   // Focus in the editor when a cover comes moves to the cover; focus in the cover when it goes
   // returns to the text body.
   const coverFocus = useCoverFocus(covered, editorRef, coverRef, () => textareaRef.current);
@@ -3360,9 +3400,8 @@ export function ChatInput({
     [effort, effortSuffix, modelRow, busy],
   );
 
-  // The skills list opens once the "+" menu that asked for it is gone, on the menu's own button.
+  // The skills list stands on the "+" button, or on the subagent's own.
   const plusRef = useRef<HTMLButtonElement>(null);
-  const skillsAskedRef = useRef(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const footerNode = useMemo(
     () => (
@@ -3371,93 +3410,103 @@ export function ChatInput({
           className={cn("overflow-x-visible", dictation.strip ? "shrink-0" : "flex-none")}
         >
           {dictation.strip ??
-            (variant === "session" && (
-                <PlusMenu
-                  items={[
-                    {
-                      key: "image",
-                      icon: <ImageIcon />,
-                      label: S.chat.uploadImage,
-                      ...(vision ? {} : { desc: S.chat.imagesAsPathHint }),
-                      active: hasImages,
-                      onSelect: () => imageInputRef.current?.click(),
-                    },
-                    {
-                      key: "file",
-                      icon: <PaperclipIcon />,
-                      label: S.chat.uploadFile,
-                      active: hasAttachments,
-                      disabled: goalOn,
-                      onSelect: () => attachmentInputRef.current?.click(),
-                    },
-                    {
-                      key: "skills",
-                      icon: <BookOpenIcon />,
-                      label: S.chat.skillsSelect,
-                      active: selectedSkills.length > 0,
-                      disabled: running || compacting || busy,
-                      onSelect: () => {
-                        skillsAskedRef.current = true;
-                      },
-                    },
-                    {
-                      key: "goal",
-                      icon: <GoalIcon />,
-                      label: S.chat.goalMode,
-                      desc: S.chat.goalModeDesc,
-                      active: goalOn,
-                      disabled: running || compacting || busy,
-                      onSelect: () => liveRef.current.toggleGoal(!goalOn),
-                    },
-                    ...(switches?.modes ?? []).map((mode) => ({
-                      key: `switch:${mode.name}`,
+            (variant === "session" ? (
+              <PlusMenu
+                items={[
+                  {
+                    key: "image",
+                    icon: <ImageIcon />,
+                    label: S.chat.uploadImage,
+                    ...(vision ? {} : { desc: S.chat.imagesAsPathHint }),
+                    active: hasImages,
+                    onSelect: () => imageInputRef.current?.click(),
+                  },
+                  {
+                    key: "file",
+                    icon: <PaperclipIcon />,
+                    label: S.chat.uploadFile,
+                    active: hasAttachments,
+                    disabled: goalOn,
+                    onSelect: () => attachmentInputRef.current?.click(),
+                  },
+                  {
+                    key: "skills",
+                    icon: <BookOpenIcon />,
+                    label: S.chat.skillsSelect,
+                    active: selectedSkills.length > 0,
+                    disabled: running || compacting || busy,
+                    opens: true,
+                    onSelect: () => setSkillsOpen(true),
+                  },
+                  {
+                    key: "goal",
+                    icon: <GoalIcon />,
+                    label: S.chat.goalMode,
+                    desc: S.chat.goalModeDesc,
+                    active: goalOn,
+                    disabled: running || compacting || busy,
+                    onSelect: () => liveRef.current.toggleGoal(!goalOn),
+                  },
+                  ...(switches?.modes ?? []).map((mode) => ({
+                    key: `switch:${mode.name}`,
+                    icon: modeIcon(mode.icon),
+                    label: mode.title,
+                    desc: mode.description,
+                    active: switches?.on.includes(mode.name) === true,
+                    disabled: goalOn,
+                    onSelect: () => liveRef.current.flipSwitch(mode.name),
+                  })),
+                  ...(switches?.install !== undefined ? (switches.offers ?? []) : []).map(
+                    (mode) => ({
+                      key: `offer:${mode.name}`,
                       icon: modeIcon(mode.icon),
                       label: mode.title,
                       desc: mode.description,
-                      active: switches?.on.includes(mode.name) === true,
-                      disabled: goalOn,
-                      onSelect: () => liveRef.current.flipSwitch(mode.name),
-                    })),
-                    ...(switches?.install !== undefined ? (switches.offers ?? []) : []).map(
-                      (mode) => ({
-                        key: `offer:${mode.name}`,
-                        icon: modeIcon(mode.icon),
-                        label: mode.title,
-                        desc: mode.description,
-                        active: false,
-                        offer: true,
-                        trailing: mode.installing ? (
-                          <span className="text-muted-foreground">{S.chat.switchInstalling}</span>
-                        ) : (
-                          <span className="font-medium text-foreground underline underline-offset-2">
-                            {S.chat.switchInstall}
-                          </span>
-                        ),
-                        disabled: goalOn || mode.installing,
-                        onSelect: () => liveRef.current.installSwitch(mode.name),
-                      }),
-                    ),
-                  ]}
-                  footer={
-                    <>
-                      <SteerModeMenu
-                        steerMode={steerMode}
-                        onChangeSteerMode={(m) => liveRef.current.setSteerMode(m)}
-                      />
-                      <UploadOriginalRow
-                        on={uploadOriginal}
-                        onChange={(on) => liveRef.current.setUploadOriginal(on)}
-                      />
-                    </>
-                  }
-                  direction={direction}
-                  triggerRef={plusRef}
-                  onClosed={() => {
-                    if (!skillsAskedRef.current) return;
-                    skillsAskedRef.current = false;
-                    setSkillsOpen(true);
-                  }}
-                />
+                      active: false,
+                      offer: true,
+                      trailing: mode.installing ? (
+                        <span className="text-muted-foreground">{S.chat.switchInstalling}</span>
+                      ) : (
+                        <span className="font-medium text-foreground underline underline-offset-2">
+                          {S.chat.switchInstall}
+                        </span>
+                      ),
+                      disabled: goalOn || mode.installing,
+                      onSelect: () => liveRef.current.installSwitch(mode.name),
+                    }),
+                  ),
+                ]}
+                footer={
+                  <>
+                    <SteerModeMenu
+                      steerMode={steerMode}
+                      onChangeSteerMode={(m) => liveRef.current.setSteerMode(m)}
+                    />
+                    <UploadOriginalRow
+                      on={uploadOriginal}
+                      onChange={(on) => liveRef.current.setUploadOriginal(on)}
+                    />
+                  </>
+                }
+                direction={direction}
+                triggerRef={plusRef}
+                returnFocus={textareaRef}
+              />
+            ) : (
+              // A subagent takes text and skills: the one entry of the menu is a button of its own.
+              <ToolbarTip label={S.chat.skillsSelect}>
+                <PromptInputButton
+                  ref={plusRef}
+                  size="icon-sm"
+                  aria-label={S.chat.skillsSelect}
+                  aria-haspopup="dialog"
+                  aria-expanded={skillsOpen}
+                  disabled={running || compacting || busy}
+                  onClick={() => setSkillsOpen((open) => !open)}
+                >
+                  <BookOpenIcon />
+                </PromptInputButton>
+              </ToolbarTip>
             ))}
         </PromptInputTools>
         <div className="relative ms-auto flex items-center gap-1">
@@ -3501,6 +3550,7 @@ export function ChatInput({
       actionLabel,
       stopAction,
       actionDisabled,
+      skillsOpen,
     ],
   );
 
@@ -3602,10 +3652,7 @@ export function ChatInput({
   );
 
   return (
-    <div
-      ref={rootRef}
-      className="relative"
-    >
+    <div ref={rootRef} className="relative">
       {dropZoneNode}
       {modelPickerNode}
       {alertsBandNode}
@@ -3708,7 +3755,14 @@ export function ChatInput({
                 />
               </PromptInputBody>
               {/* A list over the text takes the corner's room, and closes before the box does. */}
-              {!commandLists && <PromptInputExpand />}
+              {!commandLists && (
+                <ToolbarTip
+                  label={expanded ? kitStrings.collapseInput : kitStrings.expandInput}
+                  {...(expanded ? { keys: "Esc" } : {})}
+                >
+                  <PromptInputExpand />
+                </ToolbarTip>
+              )}
               {footerNode}
             </PromptInput>
           </div>
@@ -3749,7 +3803,12 @@ export function ChatInput({
       </div>
       <SkillPicker
         open={skillsOpen}
-        onOpenChange={setSkillsOpen}
+        onOpenChange={(open, details) => {
+          // A press on the subagent's own button closes the list by itself.
+          const own = variant !== "session" && details.reason === "outside-press";
+          if (own && plusRef.current?.contains(details.event.target as Node)) return;
+          setSkillsOpen(open);
+        }}
         anchor={plusRef}
         returnFocus={textareaRef}
         skills={skills}
