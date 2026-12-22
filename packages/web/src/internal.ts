@@ -182,6 +182,7 @@ export type {
   ReconnectItem,
   StreamModel,
   SubagentItem,
+  TaskStatsItem,
   ThinkingItem,
   ToolCallItem,
 } from "./lib/amsp/stream-model";

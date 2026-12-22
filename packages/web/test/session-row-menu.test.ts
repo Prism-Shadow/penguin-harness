@@ -14,6 +14,7 @@ import {
   CONTEXT_MENU_ACTIONS,
   sessionRowActions,
   sessionRowMenuItem,
+  type RowActionItem,
 } from "../src/components/ui/session-row-menu";
 import { menuGroups } from "../src/lib/menu-keys";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -67,8 +68,8 @@ describe("sessionRowMenuItem", () => {
 });
 
 describe("menuGroups", () => {
-  const ids = (entries: Parameters<typeof menuGroups>[0]) =>
-    menuGroups(entries as { id: string }[]).map((group) => group.map((item) => item.id));
+  const ids = (entries: readonly RowActionItem[]) =>
+    menuGroups(entries).map((group) => group.map((item) => item.id));
 
   it("cuts a Session's menu into opening, changing, copying and ending", () => {
     expect(ids(sessionRowActions(CONTEXT_MENU_ACTIONS, RESTING, () => undefined))).toEqual([

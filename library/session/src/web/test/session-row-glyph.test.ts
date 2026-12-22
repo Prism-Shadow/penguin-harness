@@ -63,6 +63,7 @@ async function renderRow(props: {
             onTogglePin: noop,
             onRename: noop,
             onMessaging: noop,
+            onFork: noop,
             onDelete: noop,
             onArchive: noop,
           }),
