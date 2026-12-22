@@ -10,6 +10,7 @@ import {
   isExternalScheme,
   isLocalSurfaceUrl,
   parsePortFile,
+  putAway,
   rendererGoneLine,
   rendererReloadDelayMs,
   restartDelayMs,
@@ -62,6 +63,44 @@ describe("isLocalSurfaceUrl", () => {
     expect(isLocalSurfaceUrl("https://localhost:7364/", origin)).toBe(false);
     expect(isLocalSurfaceUrl("not a url", origin)).toBe(false);
     expect(isLocalSurfaceUrl("http://localhost:7364/", null)).toBe(false);
+  });
+});
+
+describe("putAway", () => {
+  function window(fullScreen: boolean) {
+    const calls: string[] = [];
+    let left: (() => void) | undefined;
+    return {
+      calls,
+      leave: () => left?.(),
+      target: {
+        isDestroyed: () => false,
+        isFullScreen: () => fullScreen,
+        setFullScreen: (on: boolean) => calls.push(`full screen ${on}`),
+        once: (_event: "leave-full-screen", listener: () => void) => (left = listener),
+        hide: () => calls.push("hide"),
+      },
+    };
+  }
+
+  it("takes a window out of full screen on macOS before it hides it", () => {
+    const { calls, leave, target } = window(true);
+    putAway(target, "darwin");
+    // Hidden now, it would leave its Space standing, black.
+    expect(calls).toEqual(["full screen false"]);
+    leave();
+    expect(calls).toEqual(["full screen false", "hide"]);
+  });
+
+  it("hides any other window at once", () => {
+    for (const [fullScreen, platform] of [
+      [false, "darwin"],
+      [true, "win32"],
+    ] as const) {
+      const { calls, target } = window(fullScreen);
+      putAway(target, platform);
+      expect(calls).toEqual(["hide"]);
+    }
   });
 });
 
