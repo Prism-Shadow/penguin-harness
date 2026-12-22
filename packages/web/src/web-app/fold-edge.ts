@@ -1,0 +1,65 @@
+/**
+ * The sidebar's fold as it runs: the content card's edge, and how other parts go with it.
+ *
+ * The card carries `--fold` on a transition (window-chrome.css: 1 open, 0 folded), and that is the
+ * fold's clock. Everything else runs an animation of its own plain properties with the same start,
+ * duration and curve. Not `--fold` again: an element that animates a custom property has all of its
+ * style worked out on every frame, and a `translate` or an `opacity` beside it cannot be left to
+ * the compositor.
+ */
+
+/** From where to where the fold goes, and where it stands now (1 open, 0 folded). */
+export interface Edge {
+  animation: Animation;
+  from: number;
+  to: number;
+  now: number;
+}
+
+/**
+ * Null once the card has arrived, and in a theme or a system without motion. A fold that has just
+ * begun is started here, at the time of the press: left to the browser it would show its first
+ * movement a frame later, and later still for the parts the compositor plays beside it.
+ */
+export function edgeOf(card: HTMLElement): Edge | null {
+  const animation = card
+    .getAnimations?.()
+    .find((running) => (running as Partial<CSSTransition>).transitionProperty === "--fold");
+  const effect = animation?.effect as KeyframeEffect | null | undefined;
+  if (animation === undefined || !effect) return null;
+  animation.startTime ??= document.timeline.currentTime;
+  const [from, to] = effect.getKeyframes().map((frame) => Number(frame["--fold"]));
+  if (from === undefined || to === undefined) return null;
+  return edgeNow({ animation, from, to, now: from });
+}
+
+/** The same edge where it stands by now, or null once it has arrived. Reads no style. */
+export function edgeNow({ animation, from, to }: Edge): Edge | null {
+  const now = from + (to - from) * (animation.effect?.getComputedTiming().progress ?? 1);
+  return Math.abs(now - to) < 0.001 ? null : { animation, from, to, now };
+}
+
+/** How a part is drawn with the edge at `fold`: in a straight line, but for the `bends` in it. */
+export interface Path {
+  at: (fold: number) => Record<string, string | number>;
+  bends?: number[];
+  pseudoElement?: string;
+}
+
+/** Runs a part along with the edge, on the edge's own curve and clock. */
+export function run(el: Element, { at, bends = [], pseudoElement }: Path, edge: Edge): Animation {
+  const { from, to, animation } = edge;
+  const { duration, easing } = animation.effect!.getTiming();
+  const way = (fold: number) => (fold - from) / (to - from);
+  const between = bends.filter((fold) => way(fold) > 0 && way(fold) < 1);
+  const frames = [
+    { ...at(from), offset: 0 },
+    ...between.sort((a, b) => way(a) - way(b)).map((fold) => ({ ...at(fold), offset: way(fold) })),
+    { ...at(to), offset: 1 },
+  ];
+  const running = el.animate(frames, { id: "fold", duration, easing, pseudoElement });
+  // Started when the edge was, so the two never part, whenever this one gets to run.
+  if (animation.startTime === null) running.currentTime = animation.currentTime;
+  else running.startTime = animation.startTime;
+  return running;
+}

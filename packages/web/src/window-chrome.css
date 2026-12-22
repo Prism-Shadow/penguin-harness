@@ -10,14 +10,17 @@
    chrome beside the window's buttons. Every icon both states show stays where it is: the sidebar
    is one column with its icons on the rail's centre line, and only the card moves. */
 
-/* The fold as one number: 1 open, 0 folded. Every part that follows it carries the same value on
-   the same transition, so they move as one, and turning back halfway continues from where it is.
-   None of the fold's properties inherits: a frame of it restyles these parts alone, never the page.
+/* The fold as one number: 1 open, 0 folded. The content card carries it on a transition, and that
+   is the fold's clock. The rules here say where every other part rests, open and folded; the way
+   between runs on the same clock (web-app/fold-parts.ts), so they move as one, and turning back
+   halfway continues from where it is. The number does not inherit: a frame of it restyles the card
+   alone, never the page.
 
-   For the same reason every rule under the fold's state (`data-sidebar`, `data-page-beside`,
-   `data-folding` on the shell) ends in a class or an attribute that only its own parts have. A
-   change of the state restyles whatever such a rule could end in: `*`, `:first-child` or
-   `[data-slot]` there is the whole page, on the frame that should answer the press. */
+   For the same reason every rule under the fold's state (on the shell: `data-sidebar` and
+   `data-page-beside`, and while it runs `data-folding` and `data-page-folding`) ends in a class or
+   an attribute that only its own parts have. A change of the state restyles whatever such a rule
+   could end in: `*`, `:first-child` or `[data-slot]` there is the whole page, on the frame that
+   should answer the press. */
 @property --fold {
   syntax: "<number>";
   inherits: false;
@@ -41,6 +44,28 @@
 @property --row-open {
   syntax: "<length>";
   inherits: true;
+  initial-value: 0px;
+}
+/* The fold's lengths in px, which the parts' ways are made of: the sidebar's width in both states,
+   where the row's buttons end, and the room beside a list's rows. */
+@property --fold-open {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fold-rail {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fold-stop {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fold-gap {
+  syntax: "<length>";
+  inherits: false;
   initial-value: 0px;
 }
 /* The own inset of a scroller that reaches back over the sidebar's place (`data-fold-reach`). */
@@ -107,45 +132,27 @@
 }
 
 @media (width >= 48rem) {
-  /* The parts that follow the fold. */
-  .ui-shell
-    :is(
-      .shell-card,
-      .pk-sidebar-container,
-      [data-fold-title],
-      .pk-page-bar-row :is(.pk-page-header-media, .pk-page-header-content),
-      .pk-dock-header,
-      .pk-sidebar-container [data-fold],
-      [data-fold-rows] .sidebar-row,
-      [data-fold="open"] [data-active]
-    ),
-  .ui-shell
-    :is(.pk-page-bar-row, [data-top-row], .pk-dock[data-side="right"] .pk-dock-header)::before {
+  /* The clock, and a right dock's header, which has more than one thing to follow. */
+  .ui-shell :is(.shell-card, .pk-dock-header),
+  .ui-shell .pk-dock-header::before {
     --fold: 1;
     --fold-x: calc(
       var(--sidebar-width-icon) + (var(--sidebar-width) - var(--sidebar-width-icon)) * var(--fold)
     );
     transition: --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
   }
-  .ui-shell[data-sidebar="collapsed"]
-    :is(
-      .shell-card,
-      .pk-sidebar-container,
-      [data-fold-title],
-      .pk-page-bar-row :is(.pk-page-header-media, .pk-page-header-content),
-      .pk-dock-header,
-      .pk-sidebar-container [data-fold],
-      [data-fold-rows] .sidebar-row,
-      [data-fold="open"] [data-active]
-    ),
-  .ui-shell[data-sidebar="collapsed"]
-    :is(.pk-page-bar-row, [data-top-row], .pk-dock[data-side="right"] .pk-dock-header)::before {
+  .ui-shell[data-sidebar="collapsed"] :is(.shell-card, .pk-dock-header),
+  .ui-shell[data-sidebar="collapsed"] .pk-dock-header::before {
     --fold: 0;
   }
 
   /* The card. Over a wallpaper it is a window in the chrome: what surrounds it is filled, and the
      image shows through. */
   .shell-card {
+    --fold-open: var(--sidebar-width);
+    --fold-rail: var(--sidebar-width-icon);
+    --fold-stop: var(--shell-nav-end);
+    --fold-gap: calc(var(--spacing) * 2);
     display: block;
     position: absolute;
     pointer-events: none;
@@ -180,7 +187,11 @@
   }
   .ui-shell [data-slot="sidebar-container"] {
     inset-block-start: var(--shell-row);
-    width: var(--fold-x);
+    width: var(--sidebar-width);
+    transition: none;
+  }
+  .ui-shell[data-sidebar="collapsed"] .pk-sidebar-container {
+    width: var(--sidebar-width-icon);
   }
   .ui-shell [data-slot="sidebar-container"] > [data-slot="sidebar-inner"] {
     background-color: transparent;
@@ -290,11 +301,11 @@
     > [data-pane="right"] {
     border-start-start-radius: var(--card-radius);
   }
-  .ui-shell[data-folding="page"] [data-fullscreen="full"] > [data-dock-content] {
+  .ui-shell[data-page-folding] [data-fullscreen="full"] > [data-dock-content] {
     overflow: visible;
   }
   /* An app's page in the right dock is laid over it, and is cut to the same corners. */
-  .ui-shell:not([data-folding="page"])
+  .ui-shell:not([data-page-folding])
     [data-page-viewport]:has(.pk-dock[data-side="right"] [aria-owns])
     > [data-pane="right"] {
     overflow: clip;
@@ -309,9 +320,14 @@
     > [data-pane="right"] {
     border-end-start-radius: var(--card-radius);
   }
+  /* A bottom dock opens and closes by its height; its width is the page's, and takes the fold's
+     room beside it (`data-fold-reach`) at once. */
+  .ui-shell .pk-dock[data-side="bottom"]:not([data-resizing], .transition-none) {
+    transition-property: height;
+  }
   /* What a page draws to its edges is cut to the card's corners. A page that draws its own top row
      has only docks there; one in a dock (its bar is disabled) stands on none of the card's. */
-  .ui-shell:not([data-folding="page"])
+  .ui-shell:not([data-page-folding])
     [data-slot="page-bar"]:not([data-disabled])
     > .pk-page-bar-content:not(:has(> [data-page-top], > * > [data-page-top])),
   .ui-shell .pk-dock[data-side="bottom"] {
@@ -340,13 +356,13 @@
     width: auto;
     margin-inline-start: calc(var(--sidebar-width) - var(--sidebar-width-icon));
   }
-  .ui-shell[data-folding="page"]
+  .ui-shell[data-page-folding]
     :is(.pk-page-frame, .pk-message-scroller-viewport, [data-fold-scroller]) {
     overflow-x: hidden;
   }
   /* Unfolding, a column starts out left of the page's new box: the scroller that would cut it there
      reaches back to the rail, with the same room inside. */
-  .ui-shell[data-folding="page"] .pk-message-scroller {
+  .ui-shell[data-page-folding] .pk-message-scroller {
     overflow: visible;
   }
   .ui-shell [data-fold-reach] {
@@ -358,19 +374,19 @@
   }
   /* Folding, a column or a bottom dock starts out past the conversation's end: it is cut there, not
      drawn through the dock beside it. */
-  .ui-shell[data-folding="page"] [data-session-column] {
+  .ui-shell[data-page-folding] [data-session-column] {
     clip-path: inset(-100vh 0 -100vh -100vw);
   }
-  .ui-shell[data-folding="page"] [data-session-column]:dir(rtl) {
+  .ui-shell[data-page-folding] [data-session-column]:dir(rtl) {
     clip-path: inset(-100vh -100vw -100vh 0);
   }
   /* The dock's floating button rests at the page's end, which does not move: no glide after the
      page's new width. */
-  .ui-shell[data-folding="page"] .pk-floating-ball-wrapper {
+  .ui-shell[data-page-folding] .pk-floating-ball-wrapper {
     transition: none;
   }
   /* A dock beside a narrow page gets another width with it: at once, and the fold carries it. */
-  .ui-shell[data-folding="page"] .pk-dock[data-side="right"] {
+  .ui-shell[data-page-folding] .pk-dock[data-side="right"] {
     transition: none;
   }
 
@@ -404,15 +420,24 @@
     :is(.pk-page-bar-row, [data-top-row]) {
     padding-inline-start: calc(var(--shell-nav-start) - var(--card-gap));
   }
-  .ui-shell:not([data-sidebar="none"]) [data-fold-title] {
-    margin-inline-start: calc(max(var(--fold-x), var(--shell-nav-end)) - var(--shell-bar-start));
+  .ui-shell[data-sidebar="collapsed"] [data-fold-title] {
+    margin-inline-start: calc(
+      max(var(--sidebar-width-icon), var(--shell-nav-end)) - var(--shell-bar-start)
+    );
   }
   .ui-shell:not([data-sidebar="none"])
     .pk-page-bar-row
     > .pk-page-header
     > :is(.pk-page-header-media, .pk-page-header-content) {
     position: relative;
-    inset-inline-start: calc(max(var(--fold-x), var(--shell-nav-end)) - var(--shell-bar-start));
+  }
+  .ui-shell[data-sidebar="collapsed"]
+    .pk-page-bar-row
+    > .pk-page-header
+    > :is(.pk-page-header-media, .pk-page-header-content) {
+    inset-inline-start: calc(
+      max(var(--sidebar-width-icon), var(--shell-nav-end)) - var(--shell-bar-start)
+    );
   }
   /* The rule under it runs from the card's edge, and fades as the card's top comes down to it. */
   .ui-shell
@@ -424,10 +449,13 @@
     position: absolute;
     pointer-events: none;
     inset-block-end: -1px;
-    inset-inline: calc(var(--fold-x) - var(--shell-bar-start)) 0;
+    inset-inline: calc(var(--sidebar-width) - var(--shell-bar-start)) 0;
     height: 1px;
     background-color: var(--border);
-    opacity: var(--fold);
+  }
+  .ui-shell[data-sidebar="collapsed"] :is(.pk-page-bar-row, [data-top-row])::before {
+    inset-inline-start: calc(var(--sidebar-width-icon) - var(--shell-bar-start));
+    opacity: 0;
   }
   /* A block that held the page's header and the notices under it, once it holds nothing. */
   .ui-shell
@@ -450,11 +478,10 @@
   }
 
   /* The sidebar's own parts. What only the open sidebar shows is laid out at its open width and
-     fades as the edge passes over it; what only the rail shows fades in as that has gone. A part
-     that leaves is hidden once it has faded; one that comes is there from the first frame. */
+     fades as the edge passes over it; what only the rail shows fades in as that has gone. Either is
+     there for as long as the fold runs, and hidden at rest in the other state. */
   .ui-shell [data-slot="sidebar-container"] [data-fold="open"] {
     width: var(--sidebar-width);
-    opacity: calc(var(--fold) * 1.8 - 0.8);
   }
   /* Lists whose rows stay: laid out once at the open width, each row as long as the edge leaves it,
      so its fill and its focus ring are the rail's when folded. */
@@ -466,61 +493,35 @@
     --row-open: 0px;
   }
   .ui-shell [data-fold-rows] .sidebar-row {
-    width: calc(100% - (100% + var(--spacing) * 4 - var(--sidebar-width-icon)) * (1 - var(--fold)));
-    transition-property: --fold, color, background-color;
-    transition-duration:
-      var(--duration-spring-spatial-default), var(--duration-spring-effects-fast);
-    transition-timing-function: var(--ease-spring-spatial-default), var(--ease-spring-effects-fast);
+    width: 100%;
+    transition: none var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
+    transition-property: color, background-color;
+  }
+  .ui-shell[data-sidebar="collapsed"] [data-fold-rows] .sidebar-row {
+    width: calc(var(--sidebar-width-icon) - var(--spacing) * 4);
   }
   .ui-shell [data-slot="sidebar-container"] [data-fold-rows] [data-fold="open"] {
     width: auto;
-  }
-  /* While it folds the lists are cut where a row's end is, not at the card's edge, and the current
-     row keeps its round end. */
-  .ui-shell[data-folding] [data-slot="sidebar-container"] .pk-sidebar-content[data-fold="open"] {
-    clip-path: inset(
-      0
-        calc(
-          var(--sidebar-width) - var(--fold-x) + min(var(--spacing) * 2, (1 - var(--fold)) * 20rem)
-        )
-        0 0
-    );
   }
   .ui-shell[data-folding] .sidebar-search {
     overflow: clip;
     border-radius: var(--radius-md);
   }
-  .ui-shell[data-folding] [data-fold="open"] [data-active] {
-    clip-path: inset(
-      0 calc((100% + var(--spacing) * 4 - var(--sidebar-width-icon)) * (1 - var(--fold))) 0 0 round
-        var(--radius-md)
-    );
+  .ui-shell[data-sidebar="expanded"] .pk-sidebar-container [data-fold="rail"],
+  .ui-shell[data-sidebar="collapsed"] .pk-sidebar-container [data-fold="open"] {
+    opacity: 0;
   }
-  .ui-shell [data-slot="sidebar-container"] [data-fold="rail"] {
-    opacity: calc(1 - var(--fold) * 1.8);
+  .ui-shell[data-sidebar="expanded"]:not([data-folding]) .pk-sidebar-container [data-fold="rail"],
+  .ui-shell[data-sidebar="collapsed"]:not([data-folding])
+    .pk-sidebar-container
+    [data-fold="open"]:not(.pk-sidebar-content) {
     visibility: hidden;
-    transition-property: --fold, visibility;
-  }
-  .ui-shell[data-sidebar="collapsed"] [data-slot="sidebar-container"] [data-fold="open"] {
-    visibility: hidden;
-    transition-property: --fold, visibility;
   }
   /* The lists have the most in them, and `visibility` is inherited: turning it restyles every
-     element there, on the press and on the last frame. Skipping them hides them as well, from the
-     keyboard and from a screen reader too, and touches the one box. It keeps their scroll. */
-  @supports (transition-behavior: allow-discrete) {
-    .ui-shell[data-sidebar="collapsed"]
-      .pk-sidebar-container
-      .pk-sidebar-content[data-fold="open"] {
-      visibility: visible;
-      content-visibility: hidden;
-      transition-property: --fold, content-visibility;
-      transition-behavior: allow-discrete;
-    }
-  }
-  .ui-shell[data-sidebar="collapsed"] [data-slot="sidebar-container"] [data-fold="rail"] {
-    visibility: visible;
-    transition-property: --fold;
+     element there. Skipping them hides them as well, from the keyboard and from a screen reader
+     too, and touches the one box. It keeps their scroll. */
+  .ui-shell[data-sidebar="collapsed"]:not([data-folding]) .pk-sidebar-content[data-fold="open"] {
+    content-visibility: hidden;
   }
 
   /* The notices lie under the top row, over the page, whose header keeps their height free. */

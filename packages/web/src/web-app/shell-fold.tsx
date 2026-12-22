@@ -12,14 +12,21 @@
  */
 import { useLayoutEffect, useRef } from "react";
 import { useSidebar } from "@prismshadow/penguin-kit";
-import { carry, edgeOf, snapshot, type Carried } from "./fold-carry.js";
+import { carry, snapshot, type Carried, type Snapshot } from "./fold-carry.js";
+import { edgeNow, edgeOf, type Edge } from "./fold-edge.js";
+import { runParts } from "./fold-parts.js";
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** One shell's fold. `turn` starts it, or turns a running one back. */
 class Fold {
+  private edge: Edge | null = null;
+  private parts: Animation[] = [];
   private carried: Carried | null = null;
+  /** Where everything on the page stood when the press was answered. */
+  private before: Snapshot | null = null;
   private frame = 0;
+  private task = 0;
   /** Counts the turns, so what an earlier one still waits for is known to be over. */
   private turns = 0;
 
@@ -48,44 +55,69 @@ class Fold {
   turn(folded: boolean): void {
     const turn = ++this.turns;
     this.folded = folded;
-    cancelAnimationFrame(this.frame);
+    this.stop();
     if (reducedMotion()) {
       this.rest();
       this.place();
       return;
     }
-    if (!this.shell.hasAttribute("data-folding")) this.shell.setAttribute("data-folding", "");
-    // The first callback runs in the frame that answers the press, the second in the next.
+    this.shell.setAttribute("data-folding", "");
+    const edge = (this.edge = edgeOf(this.card));
+    const before = this.parts;
+    this.parts = edge === null ? [] : runParts(this.shell, this.card, edge);
+    for (const part of before) part.cancel();
+    if (edge !== null) this.carried?.turn(edge);
+    // The first callback runs in the frame that answers the press, the second in the next. The page
+    // is read in between, once that frame is drawn; one that is moving is read where it has come to.
     this.frame = requestAnimationFrame(() => {
-      const edge = this.carried && edgeOf(this.card);
-      if (edge !== null) this.carried?.turn(edge);
       this.frame = requestAnimationFrame(() => this.follow(turn));
+      if (this.carried === null)
+        this.task = window.setTimeout(() => (this.before = snapshot(this.shell)));
     });
   }
 
   /** The page's turn: its final width, and what it shows on its way there. */
   private follow(turn: number): void {
-    const edge = edgeOf(this.card);
+    clearTimeout(this.task);
+    // Nothing is read here before the page is turned, so its style is worked out once.
+    const edge = this.edge && edgeNow(this.edge);
     if (edge === null) {
       this.rest();
       this.place();
       return;
     }
-    const before = snapshot(this.shell);
+    const before = this.before ?? snapshot(this.shell);
+    this.before = null;
     this.carried?.end();
-    this.shell.setAttribute("data-folding", "page");
+    this.shell.setAttribute("data-page-folding", "");
     this.place();
     this.carried = carry(before, edge);
     void edge.animation.finished.then(
-      () => this.turns === turn && this.rest(),
+      // Everything stands where it belongs; the frame after next has the time to let go of it.
+      () => this.turns === turn && this.later(() => this.rest()),
       // Cancelled: turned back, or the card is gone. What did that has seen to the rest.
       () => undefined,
     );
   }
 
+  private later(then: () => void): void {
+    this.frame = requestAnimationFrame(() => {
+      this.frame = requestAnimationFrame(then);
+    });
+  }
+
+  private stop(): void {
+    cancelAnimationFrame(this.frame);
+    clearTimeout(this.task);
+    this.before = null;
+  }
+
   /** Everything is where it belongs. */
   private rest(): void {
     this.shell.removeAttribute("data-folding");
+    this.shell.removeAttribute("data-page-folding");
+    for (const part of this.parts) part.cancel();
+    this.parts = [];
     this.carried?.end();
     this.carried = null;
   }
@@ -93,7 +125,7 @@ class Fold {
   /** The card is gone, and the fold with it. */
   end(): void {
     this.turns++;
-    cancelAnimationFrame(this.frame);
+    this.stop();
     this.rest();
   }
 }
