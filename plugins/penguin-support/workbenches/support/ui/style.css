@@ -226,6 +226,11 @@ button.danger {
     opacity: 0.3;
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  #activity::before {
+    animation: none;
+  }
+}
 #draft {
   color: var(--wb-muted);
 }

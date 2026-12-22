@@ -63,14 +63,18 @@ async function api(route, body) {
   try {
     data = JSON.parse(await response.text());
   } catch {
-    throw new Error(copy.connectionError(response.status));
+    throw new Told(copy.connectionError(response.status));
   }
-  if (!response.ok) throw new Error(data.error?.message || data.error || copy.error);
+  if (!response.ok) throw new Told(data.error?.message || data.error || copy.error);
   return data;
 }
 
+/** An error whose message is a sentence for the person; any other's is for the console. */
+class Told extends Error {}
+
 function report(id, error) {
-  $(id).textContent = error.message || copy.error;
+  if (!(error instanceof Told)) console.error(error);
+  $(id).textContent = error instanceof Told ? error.message : copy.error;
   $(id).hidden = false;
 }
 
@@ -258,7 +262,7 @@ function renderTicket() {
     $("messages").replaceChildren(...messages);
     const error = errorText(ticket);
     $("dialog-error").hidden = !error;
-    if (error) report("dialog-error", new Error(error));
+    if (error) report("dialog-error", new Told(error));
   }
   const disabled = busy || ticket.status === "running";
   $("resolve").textContent = ticket.status === "resolved" ? copy.reopen : copy.resolve;
@@ -574,7 +578,7 @@ $("stop-yes").onclick = async () => {
     if (!(await sdk.abortSession(ticket.sessionId))) stopping = null;
   } catch {
     stopping = null;
-    report("dialog-error", new Error(copy.error));
+    report("dialog-error", new Told(copy.error));
   }
   await refresh();
 };
