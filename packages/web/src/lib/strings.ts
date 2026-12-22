@@ -6116,6 +6116,8 @@ export const zh = {
     toolParamContent: "内容",
     toolParamChange: "修改",
     workRunning: "运行中",
+    /** The row under a message the model has not answered yet; its time follows after a few seconds. */
+    awaitingAnswer: "等待回答",
     /** A group of thinking alone names what it is doing, then what it did; the run's state is the title bar's. */
     workThinking: "思考中",
     workThought: "思考",

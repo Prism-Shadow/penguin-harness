@@ -60,6 +60,7 @@ import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
 import { readOnlyActions } from "./a2ui-answered";
 
+import { WaitingRow, awaitedAnswer } from "./waiting-row";
 import { SessionWorkGroup, isWorkItem } from "./work-group";
 import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
@@ -1452,6 +1453,9 @@ export const MessageStream = memo(function MessageStream({
     older !== undefined &&
     (older.loading || (older.error === null && (older.transfer?.fill ?? null) !== null));
 
+  // Where the answer will be, until the model sends the first of it (waiting-row.tsx).
+  const awaited = awaitedAnswer(items, ctx.taskRunning);
+
   // The back-to-bottom button fades in and out (DESIGN.md §Motion, presence), out of reach while
   // it leaves. It stays the scroller's own child, which the kit's mask band looks for.
   const jumpRef = useRef<HTMLButtonElement | null>(null);
@@ -1614,6 +1618,7 @@ export const MessageStream = memo(function MessageStream({
                     <ReplyTableRule>
                       <MessageItems items={items} ctx={ctx} />
                     </ReplyTableRule>
+                    {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
                   </VirtualScrollContext.Provider>
                 </EnterRefContext.Provider>
               </ElidedBodiesContext.Provider>

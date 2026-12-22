@@ -5803,6 +5803,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     toolParamContent: "Content",
     toolParamChange: "Change",
     workRunning: "Running",
+    awaitingAnswer: "Waiting for the answer",
     workThinking: "Thinking",
     workThought: "Thought",
     workDone: "Done",
