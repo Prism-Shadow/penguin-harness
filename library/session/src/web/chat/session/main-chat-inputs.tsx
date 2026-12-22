@@ -31,7 +31,8 @@ export function useMainChatInputs() {
   const { user } = useAuth();
   const company = useCompany();
   const { currency } = useTheme();
-  const { currentProject, currentAgent, setCurrentAgentId, reloadAgents, agents } = useProject();
+  const { currentProject, currentAgent, setCurrentAgentId, reloadAgents, agents, agentsLoading } =
+    useProject();
   const projectId = currentProject?.projectId ?? null;
   const agentId = currentAgent?.agentId ?? null;
   const {
@@ -72,6 +73,8 @@ export function useMainChatInputs() {
     return held !== null && projectId !== null ? scoped(projectId, held) : null;
   });
   const localModels = scopedValue(localModelsRead, projectId);
+  /** The last read of the models failed: none are on their way. */
+  const [modelsFailed, setModelsFailed] = useState(false);
   // Background processes the conversation started (the details popover list), refreshed by
   // the polling effect below; procBusy marks the rows whose Stop / Remove requests are in
   // flight (every exited row at once while "clear exited" runs).
@@ -121,6 +124,7 @@ export function useMainChatInputs() {
     setCurrentAgentId,
     reloadAgents,
     agents,
+    agentsLoading,
     projectId,
     agentId,
     sessions,
@@ -148,6 +152,8 @@ export function useMainChatInputs() {
     setModeSaving,
     models: localModels,
     setModels: setLocalModels,
+    modelsLoading: localModels === null && !modelsFailed,
+    setModelsFailed,
     processes,
     setProcesses,
     procBusy,

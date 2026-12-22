@@ -76,6 +76,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     setCredentialGuide,
     infoOpen,
     setModels,
+    setModelsFailed,
     processes,
     setProcesses,
     procBusy,
@@ -810,6 +811,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       prevModelsProjectRef.current = projectId;
       setModels(null);
     }
+    setModelsFailed(false);
     void (async () => {
       try {
         const res = await api.getModels(projectId, null);
@@ -826,6 +828,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         void api.putPrefs({ credentialGuideSeen: true }).catch(() => undefined);
       } catch {
         // A failed fetch doesn't affect the rest of the page.
+        if (!cancelled) setModelsFailed(true);
       }
     })();
     return () => {
@@ -848,6 +851,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       if (!detail || detail.defaultModel === undefined) return;
       lastModels.forget(userId, projectId);
       setModels(null);
+      setModelsFailed(false);
       api
         .getModels(projectId, null)
         .then((res) => {
@@ -855,7 +859,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
           lastModels.set(userId, projectId, res);
           setModels(scoped(projectId, res));
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (!cancelled) setModelsFailed(true);
+        });
     };
     window.addEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
     return () => {

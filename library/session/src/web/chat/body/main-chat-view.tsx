@@ -41,6 +41,8 @@ export function createMainChatView(
     user,
     modeSaving,
     models,
+    modelsLoading,
+    agentsLoading,
     usageBuckets,
     selected,
     pageAgentId,
@@ -170,6 +172,7 @@ export function createMainChatView(
       onCompact={onCompact}
       modelRef={activeModelRef}
       {...(models !== null ? { models: models.models } : {})}
+      modelsLoading={modelsLoading}
       {...(models?.defaultModel !== undefined ? { defaultModel: models.defaultModel } : {})}
       onSwitchModel={onSwitchModel}
       onPickSessionModel={onPickSessionModel}
@@ -202,6 +205,7 @@ export function createMainChatView(
       modeSaving={modeSaving}
       autoFocus
       agents={agents}
+      agentsLoading={agentsLoading}
       machineId={machineForSession(selected.sessionId)}
       currentAgentId={selected.agentId}
       skills={agentSkills}
