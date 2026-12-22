@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `core`, `docs`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2376](https://github.com/Prism-Shadow/penguin-harness/pull/2376)
 
 [English](2026-12-22-file-writes-in-order.md)
 
