@@ -497,7 +497,8 @@ export function TranscriptRows({
       let changed = false;
       for (const entry of entries) {
         const key = (entry.target as HTMLElement).dataset.streamBlock;
-        const h = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
+        // To the fraction: a spacer stands for many rows, and rounding each would add up.
+        const h = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
         if (key === undefined || h <= 0 || heightsRef.current.get(key) === h) continue;
         heightsRef.current.set(key, h);
         changed = true;

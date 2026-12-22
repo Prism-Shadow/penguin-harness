@@ -488,7 +488,7 @@ describe("S4: useMainChatActions ctx updates when models load for an unpriced ac
       setMemoryRequest: vi.fn(),
       setSubagentFocus: vi.fn(),
       setSubagentTaskScope: vi.fn(),
-      statFiles: vi.fn(),
+      files: { known: vi.fn(), ask: vi.fn() },
       onStop: vi.fn(),
       onRetry: vi.fn(),
       onApprove: vi.fn(),

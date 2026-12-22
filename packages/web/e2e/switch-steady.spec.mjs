@@ -23,10 +23,13 @@
  * - A message sent there still rises in.
  * - Given a compaction threshold above the model's window, the notice about it stands over the
  *   message box from the first frame of the next conversation opened, and does not unfold there.
+ * - The card that lists the files a reply names is there from the first frame, on a first visit, on
+ *   a return and on a return to the middle, however late the server says which of them exist.
  * - Opening the find bar in the middle of a long conversation and closing it again mounts every row
  *   and then the ones on screen: the reader stays at the rows they were reading on every frame.
  */
 import { test, expect } from "@playwright/test";
+import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -511,4 +514,49 @@ test("the find bar comes and goes without moving what the reader is reading", as
   expect.soft(await press("Escape"), "the find bar closes").toEqual([]);
   await expect(page.getByRole("search")).toBeHidden();
   await expect(left.first(), "rows are left out again").toBeAttached();
+});
+
+test("the files a reply names are listed from the first frame", async ({ page }) => {
+  test.setTimeout(600_000);
+  const projectId = await setUp(page);
+  const other = await conversation(page, projectId, "Aside", 1, 5);
+  // The mock answers these words with a reply that names two files; only the one put here exists.
+  const report = await conversation(page, projectId, "files card test", 6, 150);
+  const put = await page.request.put(
+    `${BASE}/api/sessions/${report}/files/content?path=demo.html`,
+    { data: { dataBase64: Buffer.from("<p>Report</p>").toString("base64") } },
+  );
+  expect(put.ok(), await put.text()).toBeTruthy();
+  // Later than the messages by many frames: a card that waits for it is seen to arrive.
+  const socket = await watchSocket(page);
+  socket.slowDown((call) => (call.path.endsWith("/files/stat") ? 250 : 0));
+
+  await page.goto(`${BASE}/chat/${other}`);
+  await expect(row(page, report)).toBeVisible();
+  const card = page.locator("[data-pane] [data-slot=changes]").last();
+  for (const visit of ["first", "second"]) {
+    const { moved } = await open(page, report, visit === "second");
+    await expect(card).toContainText("demo.html");
+    expect.soft(moved, `${visit} visit`).toEqual([]);
+    await open(page, other);
+  }
+
+  await open(page, report);
+  await page.locator("[data-pane] [data-find-region=conversation]").hover();
+  await page.mouse.wheel(0, -700);
+  await page.waitForTimeout(500);
+  await watch(page, report);
+  const left = (await frames(page)).at(-1).rows;
+  for (const visit of ["first", "second"]) {
+    await open(page, other);
+    const back = await open(page, report);
+    expect.soft(back.moved, `${visit} return to the middle`).toEqual([]);
+    for (const [key, { bottom }] of Object.entries(left)) {
+      const now = `${back.last.rows[key]?.bottom} among ${Object.keys(back.last.rows)}`;
+      expect(
+        Math.abs(back.last.rows[key]?.bottom - bottom),
+        `${visit} return: ${key} was at ${bottom}, now ${now}`,
+      ).toBeLessThanOrEqual(1);
+    }
+  }
 });

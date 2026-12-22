@@ -55,6 +55,7 @@ import type {
 
 import type { ElidedBodies, HistoryTransfer, PendingApproval } from "./use-session-stream";
 import { MessageItem } from "./message-item";
+import type { NamedFiles } from "./named-files";
 import type { RequestFailure } from "./request-failure-report";
 import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
@@ -205,7 +206,8 @@ function captureAnchorBlock(
     const key = node.dataset.streamBlock;
     if (!key) continue;
     const rel = measureBlockRelativeTop(scroller, node);
-    last = { anchorBlockKey: key, anchorOffsetPx: Math.round(rel.top) };
+    // To the fraction: rounded, a place would be off by up to a pixel more on every visit.
+    last = { anchorBlockKey: key, anchorOffsetPx: rel.top };
     if (rel.bottom > 0) return last;
   }
   return last;
@@ -293,8 +295,8 @@ export interface StreamRenderContext {
   deletedMemoryKeys?: ReadonlySet<string>;
   /** Absolute Workspace path of the current Session (used by the file-summary card to normalize body paths). */
   workspace?: string | null;
-  /** Batch file-existence check (with session-level caching); the card doesn't render if this isn't wired up. */
-  statFiles?: (paths: string[]) => Promise<ReadonlySet<string>>;
+  /** Which of the files its replies name exist; the card doesn't render if this isn't wired up. */
+  files?: NamedFiles;
   /** Creates a new root Session through the selected completed assistant turn. */
   onFork?: (target: ForkTarget) => Promise<void>;
   /**
@@ -1317,7 +1319,7 @@ export const MessageStream = memo(function MessageStream({
         if (node) {
           const rel = measureBlockRelativeTop(el, node);
           const drift = rel.top - sliceAnchor.anchorOffsetPx;
-          if (Math.abs(drift) > 1) {
+          if (Math.abs(drift) >= 0.5) {
             el.scrollTop = Math.max(0, el.scrollTop + drift);
             lastTopRef.current = el.scrollTop;
           }
