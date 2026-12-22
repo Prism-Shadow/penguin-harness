@@ -802,12 +802,12 @@ function trayStatus(
 }
 
 /**
- * A quiet line above the box, on the queued messages' surface: the transcript ends at its edge, so
+ * A quiet line above the box, a row like the queued messages': the transcript ends at its edge, so
  * no line of text is cut across in the open.
  */
 function BoxHint({ children }: { children: ReactNode }) {
   return (
-    <Item size="xs" variant="muted" className="mb-2">
+    <Item size="xs" variant="outline" className="mb-2">
       <ItemContent>
         <ItemDescription>{children}</ItemDescription>
       </ItemContent>
@@ -845,12 +845,13 @@ function StagedTile({
     <Attachment
       size="sm"
       state={status?.state ?? "done"}
-      className={`rounded-lg ${title === undefined && status === undefined ? "p-0" : "max-w-60"}`}
+      // A picture fills its tile with or without a line beside it: the box keeps its height.
+      className={`rounded-lg ${title === undefined ? "p-0" : "max-w-60"}`}
     >
       {media}
       {(title !== undefined || status !== undefined) && (
         // Clear of the ×, which stands over the tile's corner.
-        <AttachmentContent className="pe-2">
+        <AttachmentContent className={title === undefined ? "pe-4" : "pe-2"}>
           {title !== undefined && <AttachmentTitle>{title}</AttachmentTitle>}
           {line !== undefined && (
             <AttachmentDescription
@@ -3158,7 +3159,7 @@ export function ChatInput({
                       </AttachmentMedia>
                     )
                   ) : (
-                    <AttachmentMedia variant="icon">
+                    <AttachmentMedia variant="icon" className={pictureClass}>
                       <Spinner />
                     </AttachmentMedia>
                   )
