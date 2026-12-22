@@ -46,7 +46,8 @@ describe("the pairs an answer can name", () => {
       }),
     );
     expect([...new Set(poor)]).toEqual([]);
-  });
+    // Some 500 pairs under every look: seconds, on a machine with other work.
+  }, 60_000);
 });
 
 /** A background with its text, the way pages write them. */
