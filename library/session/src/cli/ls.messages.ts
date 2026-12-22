@@ -21,6 +21,8 @@ export interface LsText {
     colWorkspace(): string;
     stateIdle(): string;
     stateRunning(): string;
+    /** Running, but held by a tool call that needs a person's approval. */
+    stateWaiting(): string;
   };
 }
 
@@ -40,6 +42,7 @@ export const lsEn: LsText = {
     colWorkspace: () => "WORKSPACE",
     stateIdle: () => "idle",
     stateRunning: () => "running",
+    stateWaiting: () => "needs approval",
   },
 };
 
@@ -59,5 +62,6 @@ export const lsZh: LsText = {
     colWorkspace: () => "WORKSPACE",
     stateIdle: () => "空闲",
     stateRunning: () => "运行中",
+    stateWaiting: () => "等待审批",
   },
 };

@@ -18,6 +18,9 @@
  *   the real bindings table for an organization written straight to disk.
  * - The sessions route finds an employee's desk and a ticket's session, company Sessions that
  *   the employee's own session list leaves out of every category and total.
+ * - Given an older database put back, the desk and the ticket Session adopted from their Traces take
+ *   the organization's approval mode, looser or stricter than asking, once: a mode a person sets
+ *   afterwards stands, and a person's own conversation on the ticket keeps the one it has.
  */
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -825,4 +828,97 @@ describe("organization sessions route over the real service", () => {
       await t.cleanup();
     }
   });
+
+  it.each(["deny-all", "allow-all"] as const)(
+    "gives Sessions adopted from their Traces the organization's %s",
+    async (approvalMode) => {
+      const t = await createTestApp();
+      try {
+        t.deps.serverSettingsRepo.setCompanyMode(true);
+        const api = apiClient(t.app, (await provisionUser(t.app, "quinn")).cookie);
+        const projectId = "quinn-default_project";
+        const agentId = "acme_ceo";
+        expect((await api.post(`/api/projects/${projectId}/agents`, { agentId })).status).toBe(201);
+        const desk = "session-2026-09-01-09-00-00-0abc0041";
+        const ticketSession = "session-2026-09-02-10-00-00-0abc0042";
+        const own = "session-2026-09-03-11-00-00-0abc0043";
+
+        const store = new OrgStore(t.deps.config.root);
+        const dir = store.dir(projectId, "acme");
+        const workspace = path.join(dir, "workspace");
+        await store.createLayout(dir);
+        await store.writeConfig(dir, {
+          ...ORG_CONFIG_DEFAULTS,
+          name: "Acme",
+          mission: "Ship the site",
+          timezone: "UTC",
+          createdBy: "quinn",
+          approvalMode,
+        });
+        await store.writeChart(dir, {
+          employees: [{ agentId, title: "CEO", reportsTo: null, workspace: "." }],
+        });
+        const openedAt = "2026-09-01T09:00:00.000Z";
+        await store.writeDesks(dir, {
+          [agentId]: { sessionId: desk, workspace, openedAt, previous: [] },
+        });
+        await store.writeTicket(dir, "2026-09-02-site", "in_progress", {
+          title: "Launch the site",
+          status: "in_progress",
+          owner: `agent:${agentId}`,
+          notify: [],
+          priority: "P2",
+          sessions: [ticketSession, own],
+          history: [],
+          goal: "",
+          acceptanceCriteria: "",
+          progress: [],
+          result: "",
+          extra: {},
+          extraSections: [],
+        });
+        for (const [sessionId, source] of [
+          [desk, "company"],
+          [ticketSession, "company"],
+          [own, "cli"],
+        ] as const) {
+          await writeTraceFile(t.root, projectId, agentId, sessionId.slice(8, 18), sessionId, 1, [
+            sessionMeta({
+              session_id: sessionId,
+              model_id: "m-org",
+              provider: "custom",
+              model_context_window: 1000,
+              system_prompt: "",
+              agent_state: "/tmp/a",
+              workspace,
+              source,
+            }),
+          ]);
+        }
+        // The database knows none of the three, as an older copy of it would not.
+        expect(await t.deps.sessionService.adoptUnmanagedTraceSessions()).toBe(3);
+        const mode = (id: string) => t.deps.sessionsRepo.findById(id)?.approvalMode;
+        expect([desk, ticketSession].map(mode)).toEqual(["always-ask", "always-ask"]);
+        t.deps.sessionsRepo.updateApprovalMode(own, "read-only");
+
+        const pass = async () =>
+          expect(
+            (await api.get(`/api/projects/${projectId}/organizations/acme/sessions`)).status,
+          ).toBe(200);
+        await pass();
+        expect([desk, ticketSession, own].map(mode)).toEqual([
+          approvalMode,
+          approvalMode,
+          "read-only",
+        ]);
+        expect(
+          (await api.patch(`/api/sessions/${desk}`, { approvalMode: "read-only" })).status,
+        ).toBe(200);
+        await pass();
+        expect(mode(desk)).toBe("read-only");
+      } finally {
+        await t.cleanup();
+      }
+    },
+  );
 });
