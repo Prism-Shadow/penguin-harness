@@ -283,7 +283,7 @@ export async function watchTask(
   let queuedIn: string | undefined;
   let withdrawn = false;
   let timedOut = false;
-  /** The run is over: an answer given now has no use. */
+  /** The run is over, or the stream lost for good: an answer given now has no use. */
   let ended = false;
   /** Idle after a completed Task while background reports are owed (see `untilQuiescent`). */
   let awaitingReports = false;
@@ -334,8 +334,23 @@ export async function watchTask(
     promptChain = promptChain.then(run, run);
   };
 
+  /** At the end of the watch: takes an open question back, and waits for any prompt in flight. */
+  const settlePrompts = async (): Promise<void> => {
+    // A question still open here has no use for an answer once the watch is over, and at the
+    // deadline the command leaves it to others: the input, which may never answer, is not waited
+    // for.
+    if (timedOut || ended) takenBack = denyActivePrompt();
+    // The cursor stands behind the question; without a renderer (--json) that is on stderr.
+    if (takenBack) (renderer === undefined ? process.stderr : process.stdout).write("\n");
+    await promptChain.catch(() => undefined);
+  };
+
   for (;;) {
-    const frame = await nextFrameOrDeadline(stream, opts.deadlineMs);
+    const frame = await nextFrameOrDeadline(stream, opts.deadlineMs).catch(async (err: unknown) => {
+      ended = true;
+      await settlePrompts();
+      throw err;
+    });
     if (frame === "timeout") {
       timedOut = true;
       break;
@@ -439,13 +454,7 @@ export async function watchTask(
     }
     renderer?.handle(msg);
   }
-  // A question still open here has no use for an answer once the run is over, and at the deadline
-  // the command leaves it to others: the input, which may never answer, is not waited for.
-  if (timedOut || ended) takenBack = denyActivePrompt();
-  // The cursor stands behind the question; without a renderer (--json) that is on stderr.
-  if (takenBack) (renderer === undefined ? process.stderr : process.stdout).write("\n");
-  // Settle any prompt still in flight.
-  await promptChain.catch(() => undefined);
+  await settlePrompts();
   renderer?.endTask(Date.now() - segmentStartedAt);
   if (opts.goal && outcome) {
     opts.goal.out.write(

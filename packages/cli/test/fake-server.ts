@@ -500,6 +500,7 @@ export class FakeServer {
   latencyMs = 0;
   private readonly subscribers = new Map<string, Subscriber[]>();
   private savedFetch: typeof globalThis.fetch | null = null;
+  private gone = false;
   private savedEnv = new Map<string, string | undefined>();
   private scratch: string | null = null;
 
@@ -569,6 +570,10 @@ export class FakeServer {
       else process.env[key] = value;
     }
     if (this.scratch) fs.rmSync(this.scratch, { recursive: true, force: true });
+    this.closeStreams();
+  }
+
+  private closeStreams(): void {
     for (const subs of this.subscribers.values()) {
       for (const sub of subs) {
         if (!sub.closed) {
@@ -581,6 +586,12 @@ export class FakeServer {
         }
       }
     }
+  }
+
+  /** The server is gone, as after a crash: its streams end, and no request reaches it any more. */
+  vanish(): void {
+    this.gone = true;
+    this.closeStreams();
   }
 
   /**
@@ -2032,6 +2043,7 @@ export class FakeServer {
   }
 
   private async handle(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+    if (this.gone) throw new TypeError("fetch failed");
     // An optional answering delay: with one set, a request waits it out — slow enough
     // for a `--timeout` budget to expire.
     if (this.latencyMs > 0) {

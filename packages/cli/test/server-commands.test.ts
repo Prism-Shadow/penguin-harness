@@ -24,8 +24,8 @@
  *   and `--timeout 0` do not wait and exit 0. A Session that never asks, or whose calls are
  *   refused rather than asked about, is left without a word.
  * - Given a question on this command's own input that gets no answer: `--timeout` still ends the
- *   command, which leaves the call undecided, and so does the end of the run; a second question
- *   whose turn comes after the deadline is not asked.
+ *   command, which leaves the call undecided, and so do the end of the run and the loss of the
+ *   server (exit 1); a second question whose turn comes after the deadline is not asked.
  * - A log tail starting inside a compaction hides its draft in text and retains all raw JSON records.
  * - Given session log --timeout without -f, it is refused before any request, naming -f/--follow.
  */
@@ -48,7 +48,7 @@ import {
   userText,
   type AmspRecord,
 } from "@prismshadow/penguin-core";
-import { apiTokenPath, getMessages } from "@prismshadow/penguin-server/cli";
+import { apiTokenPath, denyActivePrompt, getMessages } from "@prismshadow/penguin-server/cli";
 import { cli } from "../src/index.js";
 
 import { SESSION_TITLE_MAX } from "../src/server-session.js";
@@ -917,8 +917,8 @@ describe("penguin schedule ls", () => {
 
 describe("an approval nobody here can give", () => {
   /** Runs `argv` over an input that is no terminal: a pipe holding `piped`, left open. */
-  async function runPiped(argv: string[], piped = ""): Promise<number> {
-    const stdin = new PassThrough();
+  async function runPiped(argv: string[], piped = "", isTTY = false): Promise<number> {
+    const stdin = Object.assign(new PassThrough(), { isTTY });
     stdin.write(piped);
     const realStdin = process.stdin;
     Object.defineProperty(process, "stdin", { value: stdin, configurable: true });
@@ -1050,6 +1050,32 @@ describe("an approval nobody here can give", () => {
     expect(await runPiped([...run, "--approve", "always-ask"])).toBe(0);
     expect(decisions).toEqual([]);
   });
+
+  it.each([
+    ["run", [...run, "--approve", "always-ask", "--timeout", "30"]],
+    ["session input", ["session", "input", "a99a0003", "-m", "clean up"]],
+  ])(
+    "%s ends with an error when the server goes away behind its question",
+    async (_, argv) => {
+      server.addSession({
+        sessionId: "session-2026-08-25-10-00-00-a99a0003",
+        approvalMode: "always-ask",
+      });
+      const asks = server.onTask;
+      server.onTask = (session, body) => {
+        setTimeout(() => server.vanish(), 50);
+        return asks(session, body);
+      };
+      // `session input` asks on a terminal only.
+      expect(await runPiped(argv, "", true)).toBe(1);
+      expect(decisions).toEqual([]);
+      expect(out()).toContain(t.approvePrompt());
+      expect(err()).toContain(t.client.streamLost("fetch failed"));
+      // An open question would hold the input, and the process with it.
+      expect(denyActivePrompt()).toBe(false);
+    },
+    20_000,
+  );
 
   describe("in a Session that is there already", () => {
     const ID = "session-2026-08-25-10-00-00-a99a0002";
