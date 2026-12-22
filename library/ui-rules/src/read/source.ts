@@ -48,6 +48,15 @@ export interface CodePart extends Script {
   readonly base: number;
 }
 
+/** `import { card } from "./styles"` where a style reads `card`. */
+export interface Want {
+  readonly from: string;
+  /** The name it has there: `default` for the default export. */
+  readonly name: string;
+  /** The property it was read for. */
+  readonly property: string;
+}
+
 export interface Source {
   readonly path: string;
   readonly text: string;
@@ -58,6 +67,8 @@ export interface Source {
   readonly classes: readonly ClassGroup[];
   readonly code: readonly CodePart[];
   readonly comments: readonly Comment[];
+  /** Names it takes from other files and styles with. */
+  readonly wants: readonly Want[];
   line(at: number): number;
   column(at: number): number;
 }
@@ -178,7 +189,7 @@ interface Constant {
   readonly range: Range;
 }
 
-/** Every `const NAME = {…}`, `[…]` or string, offsets in the part's code. */
+/** Every `const NAME = {…}`, `[…]`, string or number, offsets in the part's code. */
 function constants(part: CodePart): Constant[] {
   const found: Constant[] = [];
   const declaration =
@@ -194,7 +205,52 @@ function constants(part: CodePart): Constant[] {
     );
     found.push({ name: m[1]!, type: `${m[2] ?? ""} ${tail?.[1] ?? ""}`, range: { at, end } });
   }
+  for (const m of part.code.matchAll(/\bexport\s+default\s+(?=\{)/g)) {
+    const at = m.index + m[0].length;
+    found.push({ name: "default", type: "", range: { at, end: closing(part.code, at) + 1 } });
+  }
   return found;
+}
+
+/** Every `const NAME = 13` that is, as it stands, the value of a style's property. */
+function numbers(part: CodePart, styled: ReadonlyMap<string, string>) {
+  return [
+    ...part.code.matchAll(
+      /\bconst\s+([\w$]+)\s*(?::\s*number\s*)?=\s*(-?\d+(?:\.\d+)?)\s*(?=[;\n])/g,
+    ),
+  ].flatMap((m) => {
+    const property = styled.get(m[1]!);
+    if (property === undefined || property === "style") return [];
+    const name = m[1]!.replaceAll("$", "\\$");
+    const alone = new RegExp(
+      `\\b${property}\\s*[:=]\\s*(${name}\\s*[,};\\n]|\`\\s*\\$\\{\\s*${name}\\s*\\}\\s*\`)`,
+    );
+    if (!alone.test(part.code)) return [];
+    const at = m.index + m[0].lastIndexOf(m[2]!);
+    return [{ name: m[1]!, property, range: { at, end: at + m[2]!.length } }];
+  });
+}
+
+/** What this part takes from other files and reads in a style. */
+function wanted(part: CodePart, styled: ReadonlyMap<string, string>): Want[] {
+  const wants: Want[] = [];
+  for (const m of part.code.matchAll(/\bimport\s+([^;"'`]*?)\s*from\s*(?=["'`])/g)) {
+    const at = part.base + m.index + m[0].length;
+    const from = stringsIn(part, { at, end: at + 2 })[0]?.text;
+    if (from === undefined || !from.startsWith(".")) continue;
+    const [, main, all, named] =
+      /^(?!type\b)([\w$]+)?\s*,?\s*(?:\*\s*as\s+([\w$]+)|\{([^}]*)\})?$/.exec(m[1]!.trim()) ?? [];
+    if (main !== undefined && styled.has(main))
+      wants.push({ from, name: "default", property: styled.get(main)! });
+    if (all !== undefined && styled.has(all))
+      for (const [name, property] of styled) wants.push({ from, name, property });
+    for (const one of named?.split(",") ?? []) {
+      const [name, as = name] = one.trim().split(/\s+as\s+/);
+      const property = as === undefined ? undefined : styled.get(as);
+      if (property !== undefined) wants.push({ from, name: name!, property });
+    }
+  }
+  return wants;
 }
 
 /**
@@ -222,7 +278,11 @@ function onlyStyles(part: CodePart, { name, range }: Constant, property: string)
   return true;
 }
 
-export function readSource(file: ScanFile): Source {
+/** Reads a file; `outside` holds the names other files take from it and style with. */
+export function readSource(
+  file: ScanFile,
+  outside: ReadonlyMap<string, string> = new Map(),
+): Source {
   const { path, text } = file;
   const ext = extension(path);
   const kind = KINDS[ext] ?? "script";
@@ -232,6 +292,7 @@ export function readSource(file: ScanFile): Source {
   const classes: ClassGroup[] = [];
   const code: CodePart[] = [];
   const comments: Comment[] = [];
+  const wants: Want[] = [];
 
   const fromCss = (
     d: CssDeclaration,
@@ -482,15 +543,22 @@ export function readSource(file: ScanFile): Source {
     // A style object or a table of colours kept in a constant, once something styles with it.
     for (const constant of constants(part)) {
       const typed = /\bCSSProperties\b/.test(constant.type);
-      const read = styled.get(constant.name);
+      const taken = outside.get(constant.name);
+      const read = styled.get(constant.name) ?? taken;
       if (!typed && read === undefined) continue;
       const { range } = constant;
       const property = read === undefined || read === "style" ? "color" : read;
-      const shared = !onlyStyles(part, constant, kebab(property));
+      const shared = taken !== undefined || !onlyStyles(part, constant, kebab(property));
       if (part.code[range.at] === "{") object(part, range.at, null, property, shared);
       else
         values(part, property, base + range.at, range, null, `constant ${base + range.at}`, shared);
     }
+    for (const { name, property, range } of numbers(part, styled)) {
+      const shared = !onlyStyles(part, { name, type: "", range }, kebab(property));
+      const block = `constant ${base + range.at}`;
+      values(part, property, base + range.at, range, null, block, shared);
+    }
+    wants.push(...wanted(part, styled));
     // A component's table of icons or colours, whose entries a helper builds: `page(Mail, "#3b82f6")`.
     if (markup)
       for (const { name, range } of constants(part)) {
@@ -612,6 +680,7 @@ export function readSource(file: ScanFile): Source {
     classes,
     code,
     comments,
+    wants,
     line,
     column: (at) => at - starts[line(at) - 1]! + 1,
   };

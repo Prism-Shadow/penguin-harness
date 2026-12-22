@@ -8,6 +8,38 @@ type Case = readonly [rule: string, surface: Surface, path: string, text: string
 const P = "library/x/src/web/a.tsx";
 
 const CASES: readonly Case[] = [
+  // a value that reaches the style by a name
+  [
+    "px-text",
+    "app-tsx",
+    "ui/app.tsx",
+    `const SMALL = 13;\nexport const A = () => <p style={{ fontSize: SMALL }}>a</p>;`,
+  ],
+  ["px-text", "app-plain", "ui/app.js", "const SMALL = 13;\nel.style.fontSize = `${SMALL}px`;"],
+  [
+    "",
+    "app-tsx",
+    "ui/app.tsx",
+    `const STEP = 13;\nexport const A = ({ n }) => <p style={{ fontSize: STEP * n + "rem" }}>a</p>;`,
+  ],
+  [
+    "",
+    "app-tsx",
+    "ui/app.tsx",
+    `const ROWS = 13;\nexport const A = () => <p style={{ opacity: 1 }}>{ROWS}</p>;`,
+  ],
+  [
+    "fixed-color",
+    "app-tsx",
+    "ui/app.tsx",
+    "export const Tag = ({ hue }) => <p className={`p-2 bg-${hue}-100`}>a</p>;",
+  ],
+  [
+    "",
+    "app-tsx",
+    "ui/app.tsx",
+    "export const Tag = ({ n }) => <p className={`col-${n}-100`}>a</p>;",
+  ],
   // the page's own background, whichever box paints it
   ["page-background", "app-plain", "ui/style.css", `.shell{height:100%;background:#fff}`],
   [

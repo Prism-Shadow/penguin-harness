@@ -144,6 +144,30 @@ function allowances(source: Source): Allowance[] {
 const isReason = (text: string) =>
   (text.match(/[\p{L}\p{N}]/gu) ?? []).length >= (/\p{Script=Han}/u.test(text) ? 4 : 10);
 
+/**
+ * Reads the files, and once more the ones another file takes a style from: `styles.ts` is a table
+ * of data until somebody writes `style={styles.card}`.
+ */
+function readAll(files: readonly ScanFile[]): Source[] {
+  const sources = files.map((file) => readSource(file));
+  const byPath = new Map(files.map((file, i) => [file.path.replace(/(\/index)?\.\w+$/, ""), i]));
+  const taken = new Map<number, Map<string, string>>();
+  for (const source of sources)
+    for (const { from, name, property } of source.wants) {
+      const parts = source.path.split("/").slice(0, -1);
+      for (const step of from.split("/"))
+        if (step === "..") parts.pop();
+        else if (step !== ".") parts.push(step);
+      const path = parts.join("/");
+      const file = byPath.get(path) ?? byPath.get(path.replace(/(\/index)?\.\w+$/, ""));
+      if (file === undefined) continue;
+      const names = taken.get(file) ?? new Map<string, string>();
+      taken.set(file, names.set(name, property));
+    }
+  for (const [file, names] of taken) sources[file] = readSource(files[file]!, names);
+  return sources;
+}
+
 export function scan(files: readonly ScanFile[], options: ScanOptions): ScanResult {
   const { surface } = options;
   const wanted = files.filter((file) => readable(file.path));
@@ -154,7 +178,7 @@ export function scan(files: readonly ScanFile[], options: ScanOptions): ScanResu
     (rule) => options.rules === undefined || options.rules.includes(rule.id),
   );
 
-  const sources = wanted.map(readSource);
+  const sources = readAll(wanted);
   const declared = new Set<string>();
   for (const source of sources)
     for (const d of source.declarations) if (d.property.startsWith("--")) declared.add(d.property);

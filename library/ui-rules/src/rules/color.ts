@@ -443,7 +443,19 @@ function kitFill(utility: string, surface: Themed): Fill | null {
   return kind.startsWith("solid-") ? (kind.replace("solid", "soft") as Fill) : "surface";
 }
 
+/** A palette class put together from parts: `bg-${color}-100`. */
+const BUILT = /\b(bg|text|border|ring|fill|stroke|from|via|to)-\u0000+-\d{2,3}\b/g;
+
 function* inClasses(source: Source, context: ScanContext, surface: Themed): Iterable<Hit> {
+  for (const part of source.code)
+    for (const string of part.strings)
+      if (string.quote === "`")
+        for (const m of string.text.matchAll(BUILT))
+          yield {
+            at: string.at + m.index,
+            found: m[0],
+            todo: "keep a table of whole classes, one for each meaning, in the theme’s colours: a class put together from parts is not even generated",
+          };
   for (const group of source.classes) {
     const literals = group.classes.map(colorClass).filter((c) => c !== null);
     if (literals.length > 0) yield* classAnswers(group, literals, context, surface);

@@ -6,6 +6,45 @@ const css = (text: string): ScanFile => ({ path: "ui/style.css", text });
 const plain = (...files: ScanFile[]) => scan(files, { surface: "app-plain" });
 
 describe("what is read", () => {
+  it.each([
+    [
+      'import { card } from "./styles";\nexport const A = () => <p style={card}>a</p>;',
+      'export const card = { color: "#a13f38", fontSize: 13 };\nexport const unused = { color: "#a13f38" };',
+    ],
+    [
+      'import * as look from "./styles.js";\nexport const A = () => <p style={look.card}>a</p>;',
+      'export const card = { color: "#a13f38", fontSize: 13 };',
+    ],
+    [
+      'import styles from "./styles";\nexport const A = () => <p style={styles.card}>a</p>;',
+      'export default { card: { color: "#a13f38", fontSize: 13 } };',
+    ],
+  ])("follows a style object to the file it is written in", (page, styles) => {
+    const { findings } = scan(
+      [
+        { path: "ui/app.tsx", text: page },
+        { path: "ui/styles.ts", text: styles },
+      ],
+      { surface: "app-tsx" },
+    );
+    expect(findings.map((f) => `${f.path}:${f.line} ${f.rule}`)).toEqual([
+      "ui/styles.ts:1 fixed-color",
+      "ui/styles.ts:1 px-text",
+    ]);
+    expect(findings.every((f) => f.edits === undefined)).toBe(true);
+  });
+
+  it("leaves a data file with colours in it alone when no style reads it", () => {
+    const { findings } = scan(
+      [
+        { path: "ui/app.tsx", text: 'import { ink } from "./deck";\nsave(ink);' },
+        { path: "ui/deck.ts", text: 'export const ink = { color: "#a13f38" };' },
+      ],
+      { surface: "app-tsx" },
+    );
+    expect(findings).toEqual([]);
+  });
+
   it("fails when no file is one it reads", () => {
     expect(() => plain()).toThrow(NothingScanned);
     expect(() => plain({ path: "ui/deck.json", text: "{}" })).toThrow(NothingScanned);
