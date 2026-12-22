@@ -88,14 +88,14 @@ function rowHint(
   if (chord === null) return null;
   const platform = currentPlatform();
   if (currentHost() === "desktop") {
-    return desktopReserved(chord, platform) === "menu"
+    return desktopReserved(chord, platform) === "menu" && !cmd.sharesKey
       ? { text: S.shortcuts.desktopMenuReserved, mark: "reserved" }
       : null;
   }
   if (browserReserved(chord, platform)) {
     return { text: S.shortcuts.browserReserved, tone: "attention", mark: "reserved" };
   }
-  return browserCommon(chord, platform)
+  return browserCommon(chord, platform) && !cmd.sharesKey
     ? { text: S.shortcuts.browserCommon, mark: "browserCommon" }
     : null;
 }
