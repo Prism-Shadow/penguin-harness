@@ -5802,7 +5802,7 @@
   }
 
   .pk-image-lightbox-img {
-    @apply cursor-zoom-in rounded-md object-contain;
+    @apply cursor-zoom-in rounded-md object-contain outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid;
   }
 
   .pk-image-lightbox-content[data-zoom='fit'] .pk-image-lightbox-img {
