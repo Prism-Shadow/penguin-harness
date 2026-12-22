@@ -131,8 +131,11 @@ const watch = (page, id) =>
       ].map(([part, selector]) => {
         const el = pane.querySelector(selector);
         if (!el) return `no ${part}`;
-        const { x, y } = el.getBoundingClientRect();
-        return `${part} at ${Math.round(x)}, ${Math.round(y)}, veiled by "${veils(el, pane)}"`;
+        const { x, y, height } = el.getBoundingClientRect();
+        const area = el.closest('[data-slot="floating-ball"]').getBoundingClientRect();
+        // The kit places it for a 48 px button; a larger text size makes it a few pixels larger.
+        const middle = Math.abs(y + height / 2 - (area.top + area.height / 2)) < 6;
+        return `${part} at ${Math.round(x)}, ${Math.round(y)}${middle ? ", half way down" : ""}, veiled by "${veils(el, pane)}"`;
       });
       frames.push({
         t: Math.round(performance.now()),
@@ -275,8 +278,9 @@ for (const [width, height, panels] of [
     await expect(row(page, sessions.long)).toBeVisible();
     for (const visit of ["first", "second"]) {
       for (const name of ["short", "long"]) {
-        const { moved } = await open(page, sessions[name], visit === "second");
+        const { moved, last } = await open(page, sessions[name], visit === "second");
         expect.soft(moved, `${visit} visit to ${name}`).toEqual([]);
+        if (!panels) expect.soft(last.launcher).toContain("half way down");
         await open(page, sessions.other);
       }
     }
@@ -340,6 +344,38 @@ test("quick clicks between two conversations keep the place in each", async ({ p
       ).toBeLessThanOrEqual(1);
     }
   }
+});
+
+test("the round button stays where the reader put it, in every conversation", async ({ page }) => {
+  test.setTimeout(600_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const projectId = await setUp(page);
+  const one = await conversation(page, projectId, "One", 1, 5);
+  const two = await conversation(page, projectId, "Two", 8, 150);
+  await page.goto(`${BASE}/chat/${one}`);
+  await expect(row(page, two)).toBeVisible();
+  const ball = page.locator('[data-pane] [data-testid="dock-launcher-ball"]');
+  const from = await ball.boundingBox();
+  await page.mouse.move(from.x + 24, from.y + 24);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 700, from.y - 120, { steps: 8 });
+  await page.mouse.up();
+  await watch(page, one);
+  const { launcher } = (await frames(page)).at(-1);
+  const there = await ball.boundingBox();
+  expect(there.x, "it settled against the left side").toBeLessThan(from.x - 700);
+  for (const id of [two, one]) {
+    const { moved, last } = await open(page, id);
+    expect(last.launcher).toBe(launcher);
+    expect(moved.filter((line) => line.includes("ball"))).toEqual([]);
+  }
+  await ball.hover();
+  await page.locator('[data-pane] [data-slot="floating-ball-tuck"]').click();
+  await open(page, two);
+  await expect(page.locator('[data-pane] [data-slot="floating-ball-handle"]')).toBeVisible();
+  await expect(page.locator('[data-pane] [data-slot="floating-ball-wrapper"]')).toHaveAttribute(
+    "data-tucked",
+  );
 });
 
 // The wide bar draws the figures, the narrow one only the icon that opens them.

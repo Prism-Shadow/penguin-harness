@@ -100,6 +100,27 @@ function FloatingBall({
     return () => observer.disconnect()
   }, [])
 
+  // It travels only to another place it is given (a drop, a tuck). When its area changes size it is
+  // at its place in the same frame, so a page that is still being laid out never sets it sliding.
+  const place = drag ? null : `${value.side} ${value.y} ${value.tucked}`
+  const [stands, setStands] = React.useState(place)
+  if (drag && stands !== null) setStands(null)
+  const moving = place !== null && place !== stands
+  React.useEffect(() => {
+    if (!moving) return
+    let current = true
+    // By the next frame its transitions have begun, or there is nothing to travel.
+    const frame = requestAnimationFrame(async () => {
+      const running = ballRef.current?.getAnimations?.() ?? []
+      await Promise.allSettled(running.map((animation) => animation.finished))
+      if (current) setStands(place)
+    })
+    return () => {
+      current = false
+      cancelAnimationFrame(frame)
+    }
+  }, [moving, place])
+
   // Without a limit it needs no width: it is there in the first frame.
   const shown = hideBelow == null || width >= hideBelow
   // Whole inside the area at every width: the usual inset where it fits, else centred between the
@@ -138,6 +159,7 @@ function FloatingBall({
             ref={ballRef}
             data-slot="floating-ball-wrapper"
             data-dragging={drag ? "" : undefined}
+            data-moving={moving ? "" : undefined}
             data-tucked={value.tucked ? "" : undefined}
             inert={value.tucked}
             aria-hidden={value.tucked || undefined}

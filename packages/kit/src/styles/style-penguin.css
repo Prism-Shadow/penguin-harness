@@ -5229,9 +5229,10 @@
   /* A released ball settles on the overlay's enter timing; tucking slides it past its edge and fades
      it on the exit timing, and restoring slides it back in. A drag follows the pointer at once. */
   .pk-floating-ball-wrapper {
-    /* Following its anchor (a sidebar folding, a dock opening) the ball moves with the layout that
-       moves it, on the spatial spring; its fades keep the tap curve. */
-    @apply [transition:transform_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),opacity_var(--duration-enter)_var(--ease-out)] data-dragging:transition-none data-tuck-zone:opacity-60 data-tucked:pointer-events-none data-tucked:opacity-0 data-tucked:[transition:transform_var(--duration-exit)_var(--ease-out),opacity_var(--duration-exit)_var(--ease-out)];
+    /* Given another place (`data-moving`) the ball travels there on the spatial spring; its fades
+       keep the tap curve. With its area (a sidebar folding, a dock opening) it moves in the
+       area's own frames, without a motion of its own. */
+    @apply [transition:opacity_var(--duration-enter)_var(--ease-out)] data-dragging:transition-none data-moving:[transition:transform_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),opacity_var(--duration-enter)_var(--ease-out)] data-tuck-zone:opacity-60 data-tucked:pointer-events-none data-tucked:opacity-0 data-moving:data-tucked:[transition:transform_var(--duration-exit)_var(--ease-out),opacity_var(--duration-exit)_var(--ease-out)];
   }
 
   .pk-floating-ball-trigger {
