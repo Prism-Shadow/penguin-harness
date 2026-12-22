@@ -7,7 +7,13 @@ import type { ReactNode } from "react";
 import { AppTileIcon, Fold } from "@prismshadow/penguin-ui/site";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
 import { REGION_IDS } from "../../../../docs/map/src/types";
-import type { CodePlace, MapNode, NodeSummary, RegionId } from "../../../../docs/map/src/types";
+import type {
+  CodePlace,
+  Fact,
+  MapNode,
+  NodeSummary,
+  RegionId,
+} from "../../../../docs/map/src/types";
 import { siteHref } from "../../lib/map/address";
 import { loadRegion, world } from "../../lib/map/data";
 import type { NodeIndex, Thread } from "../../lib/map/thread";
@@ -145,6 +151,50 @@ function About({ text }: { text: string }) {
   );
 }
 
+/** A value that gets the line under its label: a list, or more than half the panel's width. */
+const isLong = (value: string) => value.includes(", ") || textWidth(value, 1) > 17;
+
+const SOURCE_KIND: Record<string, string> = {
+  library: "library",
+  packages: "package",
+  plugins: "plugin",
+};
+
+/** The places a value names by their directories (`library/http, packages/core`), if it does. */
+function placesNamed(value: string, nodes: NodeIndex): NodeSummary[] | null {
+  const parts = value.split(", ").map((part) => part.split("/"));
+  if (!parts.every(([root, name]) => name !== undefined && root! in SOURCE_KIND)) return null;
+  const wanted = new Set(parts.map(([root, name]) => `${SOURCE_KIND[root!]}:${name}`));
+  const found = [...nodes.values()].filter((node) => node.source && wanted.has(node.source));
+  return found.length === wanted.size ? found : null;
+}
+
+function FactValue({ fact, nodes, locale }: { fact: Fact; nodes: NodeIndex; locale: SiteLocale }) {
+  const value = fact.value[locale];
+  const places = placesNamed(value, nodes);
+  if (places)
+    return (
+      <span className="map-names">
+        {places.map((node) => (
+          <PlaceLink key={node.id} id={node.id}>
+            {node.title[locale]}
+          </PlaceLink>
+        ))}
+      </span>
+    );
+  if (!fact.path) return value;
+  return (
+    <a
+      href={sourceUrl(fact.path, fact.line)}
+      target="_blank"
+      rel="noreferrer"
+      title={`${fact.path}${fact.line === undefined ? "" : `:${fact.line}`}`}
+    >
+      {value}
+    </a>
+  );
+}
+
 /** What a thread touches, by layer, top to bottom as on the map; commands and plugins last. */
 function threadLayers(thread: Thread, nodes: NodeIndex, locale: SiteLocale) {
   const all = [...thread.ids].map((id) => nodes.get(id)!);
@@ -179,7 +229,12 @@ export function DetailPanel({
   onEnter: () => void;
   onClose: () => void;
 }) {
-  const layers = thread ? threadLayers(thread, nodes, locale) : [];
+  // Its numbers already say which libraries and packages a library or a package depends on, and
+  // which way round.
+  const built = node.kind === "library" || node.kind === "package";
+  const layers = (thread ? threadLayers(thread, nodes, locale) : []).filter(
+    ({ key }) => !built || (key !== "libraries" && key !== "engine"),
+  );
   const withCommands = layers.some((layer) => layer.key === "commands");
   const regions = new Set<RegionId>([regionOf(node.id)]);
   if (withCommands) regions.add("entrances");
@@ -190,7 +245,6 @@ export function DetailPanel({
   const parent = node.parent === null ? undefined : nodes.get(node.parent);
   const art = artOf(node.id, node.source);
   const icon = art ? null : iconOf(node);
-  const layered = node.layer !== undefined || node.kind === "library" || node.kind === "package";
   return (
     <div className="map-detail">
       <header>
@@ -228,24 +282,10 @@ export function DetailPanel({
         <Block title={S.map.panel.facts}>
           <dl className="map-facts">
             {facts.map((fact) => (
-              <div
-                key={fact.label.en}
-                data-long={textWidth(fact.value[locale], 1) > 17 ? "" : undefined}
-              >
+              <div key={fact.label.en} data-long={isLong(fact.value[locale]) ? "" : undefined}>
                 <dt>{fact.label[locale]}</dt>
                 <dd>
-                  {fact.path ? (
-                    <a
-                      href={sourceUrl(fact.path, fact.line)}
-                      target="_blank"
-                      rel="noreferrer"
-                      title={`${fact.path}${fact.line === undefined ? "" : `:${fact.line}`}`}
-                    >
-                      {fact.value[locale]}
-                    </a>
-                  ) : (
-                    fact.value[locale]
-                  )}
+                  <FactValue fact={fact} nodes={nodes} locale={locale} />
                 </dd>
               </div>
             ))}
@@ -254,7 +294,7 @@ export function DetailPanel({
       )}
 
       {layers.length > 0 && (
-        <Block title={layered ? S.map.panel.connected : S.map.panel.thread}>
+        <Block title={built ? S.map.panel.connected : S.map.panel.thread}>
           <dl className="map-layers">
             {layers.map((layer) => (
               <div key={layer.key}>
