@@ -82,6 +82,34 @@ describe("what an Agent is told", () => {
   });
 });
 
+describe("what an Agent is told as things stand", () => {
+  // Image Studio as it once was: its own palette, and a label that is gone under the pointer
+  // because the app's stylesheet paints the hover of a button.
+  const studio = css(
+    [
+      ":root { --panel: #fff; --accent: #585786; background: #f5f5f8; }",
+      ".primary, .primary:hover { background: var(--accent); color: var(--panel); }",
+    ].join("\n"),
+  );
+  const page = {
+    path: "ui/index.html",
+    text: '<link rel="stylesheet" href="style.css"><button class="primary">Generate</button>',
+  };
+
+  it("is the label nobody can read under the pointer, with a line to paste", () => {
+    const said = hintsFor([[page, studio]]);
+    expect(said[0]).toContain("[color-pair]");
+    expect(said[0]).toContain("button.primary:hover:not(:disabled) {");
+  });
+
+  it("is not a page's own colours: the answers made real apps look worse", () => {
+    const { findings } = scan([page, studio], { surface: "app-plain" });
+    expect(findings.map((f) => f.rule)).toContain("fixed-color");
+    expect(findings.map((f) => f.rule)).toContain("page-background");
+    expect(hintsFor([[page, studio]]).join("\n")).not.toMatch(/fixed-color|page-background/);
+  });
+});
+
 describe("a rule that is taken back", () => {
   it("names only rules there are", () => {
     const ids = RULES.map((rule) => rule.id);

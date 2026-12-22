@@ -428,13 +428,13 @@ Keep empty alerts hidden. A component rule such as `.notice { display: flex }` o
 
 ### Hints about the pages
 
-`penguin plugin build` and the server read every page under `ui/` for faults a person will trip over: text that cannot be read on its background, colours and sizes that ignore the theme and the text size the user chose, a control the keyboard cannot reach, a raw error on the screen. Both say `<file>:<line>`, the fault and what to write there, worst first and one line per kind (`×40` counts the places); a clean page says nothing. The build prints them; the server puts them into the copy's `.build/status.json`, among `hints`, a moment after each load (`pending` stands there until they are in).
+`penguin plugin build` and the server read every page under `ui/` for theme colours that do not belong together, a text and the background it stands on, at rest, under the pointer or disabled, so that some theme makes the text unreadable: a class of yours that colours a button's label, for example, while the shared stylesheet still paints its hover. Both say `<file>:<line>`, the fault and what to write there, worst first and one line per kind (`×40` counts the places). No line means that this fault was not found, not that the page is right: whether it follows the theme and the text size (*Theme*), works with the keyboard and says an error in plain words is still yours to check. The build prints them; the server puts them into the copy's `.build/status.json`, among `hints`, a moment after each load (`pending` stands there until they are in).
 
 They fail nothing, and exit 0 does not wait for them, so settle them yourself: write what the line says, everywhere it applies. Where the page is right as it is, say why on the line above, and the hint does not come back:
 
 ```css
-/* ui-allow fixed-color: the brand's own red, the same on every theme */
-.logo { color: #a13f38; }
+/* ui-allow color-pair: the bar holds no text, its label stands beside it */
+.bar { background: var(--wb-accent); color: var(--wb-fg); }
 ```
 
 `<!-- ui-allow <rule>: <reason> -->` in HTML, `{/* … */}` between JSX tags. The comment covers the element, stylesheet rule or table of values under it, and needs a reason in words. It is for what is meant, not for a hint that is work to settle.

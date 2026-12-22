@@ -215,10 +215,10 @@ Every save reloads the workbench. \`.build/status.json\` says what came of it: \
 \`hints\` — things that loaded but are probably not what you meant, each with the edit that
 settles it. Read it after every edit before telling anyone the work is done.
 
-Most hints are about the pages: what a person will trip over in them (text nobody can read on its
-background, a control the keyboard cannot reach, colours that ignore the theme), as
-\`ui/<file>:<line>\` and what to write there. They follow the load by a moment; \`pending\` says so
-until they are in. Settle each one. Where the page is right as it is, say why in a comment on the
+Hints about the pages name a text and a background whose theme colours do not belong together, at
+rest or under the pointer, so that some theme makes the text unreadable: \`ui/<file>:<line>\` and
+what to write there. They follow the load by a moment; \`pending\` says so until they are in. Settle
+each one; without any, the rest of the page is still yours to look at. Where the page is right as it is, say why in a comment on the
 line above, in the form the last hint gives (\`ui-allow <rule>: <reason>\`): the hint does not come
 back, and the next reader knows. A whole stylesheet rule or table takes one comment.
 `;
