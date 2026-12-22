@@ -277,6 +277,7 @@ describe("the palette panel", () => {
       field().dispatchEvent(new Event("input", { bubbles: true }));
       field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
+    await settle();
     expect(ran).toEqual(["agents:Researcher"]);
   });
 
@@ -318,14 +319,15 @@ describe("the palette panel", () => {
       await open();
       await act(async () => {
         const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-        set.call(field(), "resea");
+        // One that the recents do not list, so nothing of it is on the page yet.
+        set.call(field(), "command 30");
         field().dispatchEvent(new Event("input", { bubbles: true }));
         field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-        expect(option("agents:Researcher")).toBeNull();
+        expect(option("commands:Zeta command 30")).toBeNull();
         expect(ran).toEqual([]);
       });
       await settle();
-      expect(ran).toEqual(["agents:Researcher"]);
+      expect(ran).toEqual(["commands:Zeta command 30"]);
     });
 
     it("keeps it lit and in its place when a better find comes later: that joins below", async () => {
@@ -556,6 +558,7 @@ describe("the palette panel", () => {
       await act(async () => {
         field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       });
+      await settle();
       expect(ran).toEqual(["conversations:Redesign the palette"]);
     });
   });
