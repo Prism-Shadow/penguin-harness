@@ -688,7 +688,8 @@
    page's app regions in document order, a later region over an earlier one, whatever paints on
    top; the page's bar starts after the row's buttons, so it never takes their clicks. A drag region
    swallows the pointer, so anything floating over one is marked no-drag too: a menu, a popover or
-   a dialog opened over the row stays usable. A dock's header is dragged itself, to move the dock. */
+   a dialog opened over the row stays usable. The window's own buttons on Windows and Linux are kept
+   by the kit (pk-title-bar-controls). A dock's header is dragged itself, to move the dock. */
 :root[data-window-controls] .window-drag-strip {
   height: var(--window-top-gap);
 }

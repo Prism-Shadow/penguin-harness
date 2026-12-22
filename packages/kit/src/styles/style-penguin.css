@@ -4600,7 +4600,7 @@
     app-region: drag;
   }
 
-  :is(.pk-title-bar, [data-window-drag]) :is(button, a, input, select, textarea, [role="button"], [role="tab"], [role="separator"], [tabindex], [data-no-drag]) {
+  :is(.pk-title-bar, .pk-title-bar-controls, [data-window-drag]) :is(button, a, input, select, textarea, [role="button"], [role="tab"], [role="separator"], [tabindex], [data-no-drag]) {
     -webkit-app-region: no-drag;
     app-region: no-drag;
   }
