@@ -69,23 +69,24 @@ const box = (el: Element, width: number, right = width) =>
     value: () => ({ x: right - width, y: 0, top: 0, left: right - width, right, bottom: 800, width, height: 800, toJSON() {} }),
   })
 
-/** Each edge and what it sizes. */
+/** An app that keeps the width each edge commits, and can close or fold what the edge sizes. */
 const edges = {
-  sidebar: (props: EdgeProps) => (
-    <SidebarProvider>
+  sidebar: ({ shown = true, ...props }: EdgeProps) => (
+    <SidebarProvider open={shown}>
       <Sidebar>
         <SidebarContent />
         <SidebarResizeHandle {...props} />
       </Sidebar>
     </SidebarProvider>
   ),
-  dock: (props: EdgeProps) => (
-    <Dock side="right">
+  dock: ({ shown = true, ...props }: EdgeProps) => (
+    <Dock side="right" open={shown}>
       <DockResizeHandle {...props} />
     </Dock>
   ),
 }
 type EdgeProps = {
+  shown?: boolean
   onValueChange?: (px: number) => void
   onValueCommitted?: (px: number) => void
 }
@@ -94,6 +95,7 @@ type EdgeProps = {
 function edge(which: keyof typeof edges, props: EdgeProps = {}) {
   const Edge = edges[which]
   render(<Edge {...props} />)
+  const mounted = root!
   const left = which === "sidebar"
   const sized = host!.querySelector<HTMLElement>(left ? '[data-slot="sidebar-wrapper"]' : '[data-slot="dock"]')!
   box(left ? host!.querySelector('[data-slot="sidebar-container"]')! : sized, 400, left ? 400 : 1600)
@@ -103,6 +105,7 @@ function edge(which: keyof typeof edges, props: EdgeProps = {}) {
     size: () => sized.style.getPropertyValue(left ? "--sidebar-width" : "--dock-size"),
     /** Where the pointer is for a box `px` wide. */
     at: (px: number) => (left ? px : 1600 - px),
+    set: (next: EdgeProps) => act(() => mounted.render(<Edge {...props} {...next} />)),
   }
 }
 
@@ -205,6 +208,16 @@ describe("dragging an edge", () => {
       pointer(handle, "pointermove", at(440))
       pointer(handle, "pointerup", at(440))
       pointer(handle, "lostpointercapture", at(440))
+      expect(committed.mock.calls).toEqual([[440]])
+    })
+
+    it("ends when the edge goes, and keeps the size", () => {
+      const committed = vi.fn()
+      const { handle, root, at, set } = edge(which, { onValueCommitted: committed })
+      pointer(handle, "pointerdown", at(400))
+      pointer(handle, "pointermove", at(440))
+      set({ shown: false })
+      expect(root.hasAttribute("data-resizing")).toBe(false)
       expect(committed.mock.calls).toEqual([[440]])
     })
   })

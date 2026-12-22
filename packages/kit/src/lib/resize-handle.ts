@@ -3,6 +3,8 @@ import * as React from "react"
 interface ResizeHandleOptions {
   /** The handle. */
   ref: React.RefObject<HTMLElement | null>
+  /** Whether the edge is there to drag. */
+  shown: boolean
   /** The element that carries the size, and `data-resizing` during a drag. */
   root: () => HTMLElement | null | undefined
   /** The custom property that holds the size there. */
@@ -17,10 +19,12 @@ interface ResizeHandleOptions {
  * What the sidebar's handle and the dock's share. During a drag the handle writes the size and the
  * value it reports to the DOM and renders nothing; React hears of the size at the end.
  *
- * A drag ends with the button, and also when the pointer is lost: the size it reached is kept.
+ * A drag ends with the button, and also when the pointer is lost or the edge goes (its box closed
+ * or folded): the size it reached is kept.
  */
 export function useResizeHandle({
   ref,
+  shown,
   root,
   property,
   bound,
@@ -28,6 +32,9 @@ export function useResizeHandle({
   onValueCommitted,
 }: ResizeHandleOptions) {
   const [size, setSize] = React.useState<number | null>(null)
+  const end = React.useRef<(() => void) | null>(null)
+
+  React.useLayoutEffect(() => () => end.current?.(), [shown])
 
   const show = (px: number) => {
     root()?.style.setProperty(property, `${px}px`)
@@ -54,6 +61,7 @@ export function useResizeHandle({
   ) => {
     const box = root()
     if (!box) return
+    end.current?.()
     event.preventDefault()
     const handle = event.currentTarget
     let last = start
@@ -73,6 +81,7 @@ export function useResizeHandle({
     const stop = () => {
       cancelAnimationFrame(frame)
       write()
+      end.current = null
       box.removeAttribute("data-resizing")
       handle.removeEventListener("pointermove", move)
       handle.removeEventListener("pointerup", stop)
@@ -81,6 +90,7 @@ export function useResizeHandle({
       setSize(Math.round(last))
       if (last !== start) onValueCommitted?.(last)
     }
+    end.current = stop
     handle.setPointerCapture(event.pointerId)
     box.setAttribute("data-resizing", "")
     handle.addEventListener("pointermove", move)

@@ -979,6 +979,7 @@ function SidebarResizeHandle({
   }
   const { size: width, setSize: setWidth, apply, drag } = useResizeHandle({
     ref,
+    shown: !isMobile && state === "expanded",
     root: () => parts().wrapper,
     property: "--sidebar-width",
     bound: (px) => Math.round(Math.min(Math.min(max, window.innerWidth * 0.6), Math.max(min, px))),

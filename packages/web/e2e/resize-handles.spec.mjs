@@ -114,5 +114,29 @@ for (const edge of ["sidebar", "panel"]) {
       await page.mouse.up();
       expect(await reported(handle(page))).toBeCloseTo(before + grown(-40), 0);
     });
+
+    test("ends its drag as it goes, and keeps the width", async ({ page }) => {
+      await open(page);
+      const before = await widthOf(box(page));
+      const drag = await press(page, handle(page));
+      await drag.by(-60);
+      if (edge === "panel") {
+        await panel(page).getByTestId("dock-close").evaluate((el) => el.click());
+        await expect(panel(page)).not.toHaveAttribute("data-open", "true");
+      } else {
+        await page.getByRole("button", { name: /收起侧栏/ }).first().evaluate((el) => el.click());
+        await expect(sidebarEdge(page)).toHaveCount(0);
+      }
+      await expect(resizing(page)).toHaveCount(0);
+      await drag.release();
+      if (edge === "panel") {
+        await page.getByTestId("dock-toggle-right").click();
+      } else {
+        await page.getByRole("button", { name: /展开侧栏/ }).first().click();
+      }
+      await expect(handle(page)).toBeVisible();
+      await settled(box(page));
+      expect(await widthOf(box(page))).toBeCloseTo(before + grown(-60), 0);
+    });
   });
 }

@@ -465,6 +465,7 @@ function DockResizeHandle({
   }
   const { size, setSize, apply, drag } = useResizeHandle({
     ref,
+    shown: open,
     root: dock,
     property: "--dock-size",
     bound: (px) => {
