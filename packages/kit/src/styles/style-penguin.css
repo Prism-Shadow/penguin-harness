@@ -4528,7 +4528,7 @@
   }
 
   .pk-plan-step {
-    @apply data-[step-status=done]:*:data-[slot=trace-title]:text-muted-foreground;
+    @apply data-[step-status=done]:*:[.pk-trace-title]:text-muted-foreground;
   }
 
   /* MARK: Suggestions */

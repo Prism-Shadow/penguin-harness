@@ -300,7 +300,7 @@
 @source inline("data-[state=idle]:border-dashed");
 @source inline("data-[status=error]:*:data-[slot=trace-icon]:text-destructive");
 @source inline("data-[status=pending]:*:data-[slot=trace-icon]:opacity-60");
-@source inline("data-[status=running]:*:data-[slot=trace-title]:shimmer");
+@source inline("data-[status=running]:*:[.pk-trace-title]:shimmer");
 @source inline("data-[swipe-axis=x]:[--drawer-content-width:75%]");
 @source inline("data-[swipe-axis=x]:after:inset-y-0");
 @source inline("data-[swipe-axis=x]:after:w-(--bleed)");

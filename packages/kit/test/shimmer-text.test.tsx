@@ -3,6 +3,8 @@
  * The light that passes over a running line (`shimmer`, base.css): only transforms move.
  * - Given a running line, an uploading file's name or a marker with the class, its words stand in
  *   the band and the text layer the class moves, and are read as one text.
+ * - Given a title under a name of its own (a tool's, a plan's), it still has the class by which a
+ *   running line finds it.
  * - Given a line cut while it runs, the pointer over it finds the whole text as its title: the text
  *   layer is what is cut then, and the band around it runs past both ends of the line.
  */
@@ -11,6 +13,8 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
 import { Attachment, AttachmentTitle } from "../src/components/attachment"
 import { MarkerContent } from "../src/components/marker"
+import { PlanStepTitle, PlanTitle } from "../src/components/plan"
+import { ToolTitle } from "../src/components/tool"
 import { TraceLine, TraceTitle } from "../src/components/trace"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -48,6 +52,20 @@ it("puts the words of every line that can shimmer into the two layers that move"
     expect(line.querySelector(":scope > [data-shimmer=band] > [data-shimmer=text]")?.textContent).toBe(words)
     expect(line.textContent).toBe(words)
   }
+})
+
+it("finds the title of a running line under every name it goes by", () => {
+  render(
+    <TraceLine status="running">
+      <TraceTitle>Searched</TraceTitle>
+      <ToolTitle>Running pnpm test</ToolTitle>
+      <PlanTitle>Plan</PlanTitle>
+      <PlanStepTitle>Read the tests</PlanStepTitle>
+    </TraceLine>
+  )
+  const line = host.querySelector("[data-slot=trace-line]")!
+  expect(line.className).toContain("data-[status=running]:*:[.pk-trace-title]:shimmer")
+  expect(line.querySelectorAll(":scope > .pk-trace-title")).toHaveLength(4)
 })
 
 it("gives a line cut while it runs its whole text as the title, and no other", async () => {
