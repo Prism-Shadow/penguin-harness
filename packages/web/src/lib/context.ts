@@ -69,7 +69,13 @@ export function contextFillBasis(
 }
 
 /**
- * Whether the selected model cannot hold what the Agent is configured to compact at: the model
+ * The thresholds Agents are created with: 256,000, and 128,000 before 0.2.4 (an Agent keeps the
+ * one it was created with). Nobody chose them, and a smaller window caps them as it should.
+ */
+const SEEDED_THRESHOLDS: readonly number[] = [DEFAULT_MAX_CONTEXT_LENGTH, 128000];
+
+/**
+ * Whether the selected model cannot hold what the user set the Agent to compact at: the model
  * declares a window smaller than the Agent's configured `compaction.max_context_length`.
  *
  * Judged on the CONFIGURED threshold, never the effective one — the effective value is already
@@ -78,14 +84,16 @@ export function contextFillBasis(
  * threshold the user set is not the threshold in force, and lowering it below the window is
  * what makes their number real again.
  *
- * False when the model has no configured window (nothing to compare) and when compaction is
- * off (`<= 0`), where no threshold is in force to disagree with.
+ * False for a threshold an Agent was created with, when the model has no configured window
+ * (nothing to compare) and when compaction is off (`<= 0`), where no threshold is in force to
+ * disagree with.
  */
 export function modelWindowBelowCompactionLimit(
   modelContextWindow: number | undefined,
   compactionLimit: number | undefined,
 ): boolean {
   if (modelContextWindow === undefined || compactionLimit === undefined) return false;
+  if (SEEDED_THRESHOLDS.includes(compactionLimit)) return false;
   return compactionLimit > 0 && modelContextWindow < compactionLimit;
 }
 

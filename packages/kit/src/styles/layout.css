@@ -742,7 +742,6 @@
 @source inline("ring-offset-background");
 @source inline("rotate-45");
 @source inline("rotate-90");
-@source inline("rounded");
 @source inline("rounded-(--cell-radius)");
 @source inline("rounded-[2px]");
 @source inline("rounded-[inherit]");
@@ -764,7 +763,6 @@
 @source inline("scale-50");
 @source inline("scroll-fade");
 @source inline("scroll-fade-x");
-@source inline("scroll-fade-y");
 @source inline("scroll-m-20");
 @source inline("scroll-my-1");
 @source inline("scroll-px-8");
