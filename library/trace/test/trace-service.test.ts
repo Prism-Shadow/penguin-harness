@@ -1530,6 +1530,41 @@ describe("trace-service", () => {
     expect(a.toolCalls.find((c) => c.toolCallId === "t0")?.status).toBe("completed");
   });
 
+  it.each([
+    // A stop writes an output that says so; a Trace that lacks it ends with the abort alone.
+    [
+      "stopped before anyone decided it",
+      (id: string) => [
+        toolCallOutput({ output: "[not run]", toolCallId: id, status: "aborted" }),
+        abortEvent(),
+      ],
+    ],
+    ["stopped, with no output on record", () => [abortEvent()]],
+    ["left behind by a process that died", () => []],
+  ])("a call %s gets no lane, and its wait is no tool time", async (_what, end) => {
+    const T = (sec: string) => `2026-07-05T10:${sec}.000Z`;
+    await writeTraceFile(root, P, A, "2026-07-05", S, 9, [
+      sessionMeta(metaPayload()),
+      at(T("00:00"), userText("q")),
+      at(T("00:01"), requestBegin()),
+      at(T("00:02"), toolCall({ name: "exec_command", arguments: "{}", toolCallId: "ran" })),
+      at(T("00:02"), toolCall({ name: "exec_command", arguments: "{}", toolCallId: "asked" })),
+      at(T("00:03"), requestEnd("completed")),
+      at(T("00:04"), approvalDecision("allow", "ran")),
+      at(T("00:06"), toolCallOutput({ output: "ok", toolCallId: "ran", status: "completed" })),
+      // Ten minutes at the question of the second call.
+      ...end("asked").map((record) => at(T("10:00"), record)),
+      at(T("11:00"), userText("never mind")),
+      at(T("11:01"), requestBegin()),
+      at(T("11:02"), assistantText("ok")),
+      at(T("11:02"), requestEnd("completed")),
+    ]);
+    const a = await service.analyze(P, A, S, 9);
+    expect(a.toolSpans.map((sp) => sp.toolCallId)).toEqual(["ran"]);
+    const page = await service.readMessagesPage(P, A, S, { kind: "tail", limit: 1 });
+    expect(page.prior.toolMs).toBe(2_000);
+  });
+
   it("each request carries the thinking level its request_begin records; a request written before the field carries none", async () => {
     const T = (sec: string) => `2026-07-05T10:03:${sec}Z`;
     await writeTraceFile(root, P, A, "2026-07-05", S, 11, [

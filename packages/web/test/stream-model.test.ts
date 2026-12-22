@@ -3858,6 +3858,22 @@ describe("thinking/tool durations (collapsed-row display data)", () => {
     expect(card.outputStatus).toBe("aborted");
   });
 
+  it("a call stopped before anyone decided it shows its output as aborted, and the wait as no duration", () => {
+    const m = createStreamModel();
+    pushMessage(m, at(userText("Q"), T0));
+    pushMessage(m, at(requestBegin(), T0));
+    pushMessage(m, at(toolCall({ name: "exec_command", arguments: "{}", toolCallId: "ta" }), T1));
+    pushMessage(m, at(requestEnd("completed"), T1));
+    const card = items(m).find((i) => i.kind === "tool_call") as ToolCallItem;
+    expect(card.outputComplete).toBe(false);
+    const never = toolCallOutput({ output: "[not run]", toolCallId: "ta", status: "aborted" });
+    pushMessage(m, at(never, T2));
+    pushMessage(m, at(abortEvent(), T2));
+    expect(card).toMatchObject({ output: "[not run]", outputComplete: true });
+    expect(card.outputStatus).toBe("aborted");
+    expect(card.durationMs).toBeUndefined();
+  });
+
   it("Task close-out (task_state:idle) also closes running tool cards", () => {
     const m = createStreamModel();
     pushMessage(m, at(userText("Q"), T0));

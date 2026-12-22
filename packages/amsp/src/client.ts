@@ -7,6 +7,8 @@
 import { RunCollector } from "./collect.js";
 import type { RunResult } from "./collect.js";
 import { AmspHttpError, AmspStreamError } from "./errors.js";
+import { endsQuestion } from "./records/index.js";
+import type { CallRef } from "./records/index.js";
 import { HttpTransport } from "./transport.js";
 import type { HttpTransportOptions, Transport } from "./transport.js";
 import type {
@@ -94,9 +96,8 @@ const approvalPath = (sessionId: string, toolCallId: string) =>
 const APPROVAL_WAIT_S = 30;
 
 /** One tool call, as approvals are told apart: its Session chain and its id. */
-const originKey = (origin: MessageOrigin[] | undefined): string => origin?.join("/") ?? "";
 const approvalKey = (origin: MessageOrigin[] | undefined, toolCallId: string): string =>
-  `${originKey(origin)} ${toolCallId}`;
+  `${origin?.join("/") ?? ""} ${toolCallId}`;
 
 type Outcome = { ok: true } | { ok: false; error: unknown };
 
@@ -106,9 +107,9 @@ const END: IteratorResult<AmspRecord> = { value: undefined, done: true };
  * The approval loop of one run. While the run is open and some completed `tool_call` on the stream
  * has no `approval_decision` yet, it keeps one look open on `GET …/sessions/:id/approvals?wait=30`
  * and hands every call that look returns to `onApproval` once, posting the answer. It stops when
- * every call it saw has its decision or ended with a Request that did not complete, or the run
- * ends. The engine records a decision for every call it runs, the automatic ones included, so
- * the loop always comes to rest.
+ * every call it saw has its decision or is over (`endsQuestion`), or the run ends. The engine
+ * records a decision for every call it runs, the automatic ones included, so the loop always
+ * comes to rest.
  *
  * No look is opened while an answer is being decided or posted: the server still lists that call
  * until the answer lands, and the look would come back with it at once, over and over. A call that
@@ -120,8 +121,8 @@ class ApprovalLoop {
   readonly #fail: (error: unknown) => void;
   readonly #runSignal: AbortSignal;
   #sessionId: string | null = null;
-  /** Completed calls seen on the stream with no decision yet: approvalKey → originKey. */
-  readonly #undecided = new Map<string, string>();
+  /** The calls with no decision yet, seen on the stream or handed to `onApproval`, by approvalKey. */
+  readonly #undecided = new Map<string, CallRef>();
   /** Calls this loop has answered, or is answering. */
   readonly #answered = new Set<string>();
   /** The questions being decided or posted, by approvalKey; aborted once nobody needs the answer. */
@@ -147,18 +148,12 @@ class ApprovalLoop {
   }
 
   record(rec: AmspRecord): void {
-    const p = rec.payload as { type?: string; tool_call_id?: string; status?: string };
+    for (const [key, call] of this.#undecided) if (endsQuestion(rec, call)) this.#settled(key);
+    const p = rec.payload as { type?: string; tool_call_id?: string };
     if (rec.type === "model_msg" && p.type === "tool_call") {
-      // A decision follows every call of a Request that completes, perhaps after its end.
-      this.#undecided.set(approvalKey(rec.origin, p.tool_call_id ?? ""), originKey(rec.origin));
+      const toolCallId = p.tool_call_id ?? "";
+      this.#undecided.set(approvalKey(rec.origin, toolCallId), { toolCallId, origin: rec.origin });
       this.#kick();
-    } else if (rec.type === "event_msg" && p.type === "approval_decision") {
-      this.#settled(approvalKey(rec.origin, p.tool_call_id ?? ""));
-    } else if (rec.type === "event_msg" && p.type === "request_end" && p.status !== "completed") {
-      // A Request that did not complete: a call of its Session still undecided was closed with
-      // it (cut short, or its question withdrawn) and is never dispatched.
-      const origin = originKey(rec.origin);
-      for (const [key, from] of this.#undecided) if (from === origin) this.#settled(key);
     }
   }
 
@@ -220,6 +215,10 @@ class ApprovalLoop {
         const key = approvalKey(approval.origin, approval.tool_call.tool_call_id);
         if (this.#answered.has(key)) continue;
         this.#answered.add(key);
+        this.#undecided.set(key, {
+          toolCallId: approval.tool_call.tool_call_id,
+          origin: approval.origin,
+        });
         void this.#answer(sessionId, approval, key);
       }
     }

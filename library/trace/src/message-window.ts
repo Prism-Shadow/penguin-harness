@@ -55,7 +55,13 @@ import {
   parseInPlaceModelSwitch,
   parseModelSwitchMessage,
 } from "@prismshadow/amsp/markers";
-import { generationMs, noteProduced, openReplyTiming } from "@prismshadow/amsp/records";
+import {
+  endsCall,
+  generationMs,
+  neverRan,
+  noteProduced,
+  openReplyTiming,
+} from "@prismshadow/amsp/records";
 import type { ReplyTiming } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { MessageCursor, WindowPriorStats } from "./trace.js";
@@ -89,11 +95,11 @@ interface TaskCarry {
   /** This Task's model-API time so far (ms; mirrors task-stats taskLlmMs). */
   apiMs: number;
   /**
-   * Tool executions still open, keyed by tool_call_id, holding each one's execution start (ms):
-   * the tool_call's own timestamp, moved forward to the approval moment once one arrives. A
+   * The calls still open (see `endsCall`), keyed by tool_call_id, each with its execution start
+   * (ms): the tool_call's own timestamp, moved forward to its decision once that arrives. A
    * plain object rather than a Map because a shard is cached mid-Task and this state is JSON.
    */
-  openTools: Record<string, number>;
+  openTools: Record<string, { startMs: number; decided: boolean }>;
   /** This Task's settled tool execution intervals (ms), unioned when it closes (mirrors task-stats taskToolIntervals). */
   toolIntervals: Array<[number, number]>;
 }
@@ -422,7 +428,7 @@ export async function scanMessages(
         // Execution starts here unless an approval follows and moves it (mirrors
         // stream-model's settleToolDuration, which prefers approvalAtMs over callStartedAtMs).
         if (ms !== null && typeof p.tool_call_id === "string" && p.tool_call_id !== "") {
-          state.task.openTools[p.tool_call_id] = ms;
+          state.task.openTools[p.tool_call_id] = { startMs: ms, decided: false };
         }
         breakRuns(state);
         continue;
@@ -432,10 +438,11 @@ export async function scanMessages(
         // — the window a positionally-recognized notice keys on (see turnToolOutputs).
         touchTask(state, ms);
         if (ms !== null && typeof p.tool_call_id === "string") {
-          const startMs = state.task.openTools[p.tool_call_id];
-          if (startMs !== undefined) {
+          const open = state.task.openTools[p.tool_call_id];
+          if (open !== undefined) {
             delete state.task.openTools[p.tool_call_id];
-            if (ms > startMs) state.task.toolIntervals.push([startMs, ms]);
+            if (ms > open.startMs && !neverRan(p.status, open.decided))
+              state.task.toolIntervals.push([open.startMs, ms]);
           }
         }
         state.task.turnToolOutputs = true;
@@ -448,6 +455,8 @@ export async function scanMessages(
 
     if (msg.type === "event_msg") {
       touchTask(state, ms);
+      for (const [toolCallId, { decided }] of Object.entries(state.task.openTools))
+        if (endsCall(msg, { toolCallId }, decided)) delete state.task.openTools[toolCallId];
       const t = p.type;
       if (t === "compaction_begin") {
         state.compactionActive = true;
@@ -522,14 +531,13 @@ export async function scanMessages(
         continue;
       }
       if (t === "request_begin") {
-        // A step boundary: the request that carries the previous one's tool outputs, every
-        // call of the open Task answered, outside a compaction span.
+        // A step boundary: the request that carries the previous one's tool outputs, outside a
+        // compaction span. No call is open past it (see `endsCall`).
         if (
           onStep !== undefined &&
           !state.compactionActive &&
           state.task.open &&
-          state.task.turnToolOutputs &&
-          Object.keys(state.task.openTools).length === 0
+          state.task.turnToolOutputs
         ) {
           onStep(i, {
             stats: {
@@ -553,10 +561,10 @@ export async function scanMessages(
         // stream-model noteApprovalWait + settleToolDuration).
         const id = (p as { tool_call_id?: unknown }).tool_call_id;
         if (ms !== null && typeof id === "string") {
-          const calledMs = state.task.openTools[id];
-          if (calledMs !== undefined) {
-            if (ms > calledMs) state.task.request?.waits.push([calledMs, ms]);
-            state.task.openTools[id] = ms;
+          const open = state.task.openTools[id];
+          if (open !== undefined) {
+            if (ms > open.startMs) state.task.request?.waits.push([open.startMs, ms]);
+            state.task.openTools[id] = { startMs: ms, decided: true };
           }
         }
         continue;

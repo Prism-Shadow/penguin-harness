@@ -46,7 +46,13 @@ import type {
 } from "./trace.js";
 import { noteNamesChild, type SubagentNote } from "./subagent-notes.js";
 import { lastRoundOutcome } from "./subagent-outcome.js";
-import { heldBackMs, noteProduced, openReplyTiming } from "@prismshadow/amsp/records";
+import {
+  endsCall,
+  heldBackMs,
+  neverRan,
+  noteProduced,
+  openReplyTiming,
+} from "@prismshadow/amsp/records";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -2043,7 +2049,11 @@ export class TraceService implements Traces {
     const modelSegments: TraceModelSegment[] = [];
     const toolSpans: TraceToolSpan[] = [];
     const otherSpans: TraceOtherSpan[] = [];
+    /** The lanes of the calls still open (see `endsCall`), by tool_call_id. */
     const openSpansById = new Map<string, TraceToolSpan>();
+    // A call that never ran — its Request failed or the run was stopped before anyone decided
+    // it — keeps no lane: one would render as an execution, or as a wait without an end.
+    const dropLane = (lane: TraceToolSpan) => void toolSpans.splice(toolSpans.indexOf(lane), 1);
     // Open mcp_connect_begin (first-run MCP connect + discovery), closed by its end event
     // into a synthetic tool span so the timeline shows the wait ahead of the next Task.
     let openMcpConnect: { beginTs: string } | null = null;
@@ -2062,8 +2072,6 @@ export class TraceService implements Traces {
     /** Inside the image run that follows a `[user_steering]` text (see the turn-start rule below). */
     let steeringImages = false;
     let sawToolCallThisRequest = false;
-    /** The main Request's tool calls so far (cleared at its request_begin). */
-    let requestCallIds: string[] = [];
     // Compaction interval (compaction_begin..compaction_end): the compaction
     // request's request_begin/request_end and token_usage all fall inside it (see
     // core context-engine's summarize flow), which is used to exclude the
@@ -2223,12 +2231,17 @@ export class TraceService implements Traces {
       if (!hasOrigin && pendingFrom === null) msgTask[mi] = taskIndex;
 
       if (msg.type === "event_msg") {
+        for (const [toolCallId, lane] of openSpansById) {
+          const decided = lane.approvalTs !== undefined;
+          if (!endsCall(msg, { toolCallId }, decided)) continue;
+          openSpansById.delete(toolCallId);
+          if (!decided) dropLane(lane);
+        }
         if (p.type === "request_begin") {
           if (!hasOrigin) {
             prevSerialTs = msg.timestamp;
             if (!continuation) taskIndex++; // Not a continuation -> a new Task
             sawToolCallThisRequest = false;
-            requestCallIds = [];
           }
           // Settle taskIndex before opening the span: the span belongs directly to
           // the current Task. Nearest-neighbor pairing: if the previous begin was
@@ -2304,18 +2317,6 @@ export class TraceService implements Traces {
           if (!hasOrigin) {
             prevSerialTs = null;
             continuation = sawToolCallThisRequest || retryable;
-            // A Request that did not complete: a call of it with no approval decision was
-            // closed with it and never dispatched (nothing is decided once a Request failed or
-            // was stopped), so it gets no timeline lane — one would render as an execution
-            // spanning the rest of the timeline.
-            if (status !== undefined && status !== "completed") {
-              for (const id of requestCallIds) {
-                const lane = openSpansById.get(id);
-                if (lane === undefined || lane.approvalTs !== undefined) continue;
-                openSpansById.delete(id);
-                toolSpans.splice(toolSpans.indexOf(lane), 1);
-              }
-            }
           }
           if (retryable) reconnectCount++;
           if (openRequest) {
@@ -2480,10 +2481,8 @@ export class TraceService implements Traces {
         };
         openToolCalls.set(p.tool_call_id, span);
         toolCalls.push(span);
-        // A timeline lane, until the call's Request ends without completing and without having
-        // dispatched it (see request_end).
+        // A timeline lane, unless the call turns out never to have run (see dropLane).
         if (!hasOrigin) {
-          requestCallIds.push(p.tool_call_id);
           const timeline: TraceToolSpan = {
             toolCallId: p.tool_call_id,
             name: typeof p.name === "string" ? p.name : "",
@@ -2503,9 +2502,11 @@ export class TraceService implements Traces {
           span.status = typeof p.status === "string" ? p.status : "completed";
         }
         const timeline = openSpansById.get(p.tool_call_id);
-        if (timeline && timeline.outputTs === undefined) {
+        if (timeline) {
+          openSpansById.delete(p.tool_call_id);
           timeline.outputTs = msg.timestamp;
           timeline.status = typeof p.status === "string" ? p.status : "completed";
+          if (neverRan(timeline.status, timeline.approvalTs !== undefined)) dropLane(timeline);
         }
       }
     }

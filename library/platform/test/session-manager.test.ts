@@ -1088,6 +1088,72 @@ describe("session-manager", () => {
     expect(childTitle!.req.notifyOn).toBe("session-1");
   });
 
+  it("a sub-session takes the prompt of the call that spawned it, not of one denied or over before it ran", async () => {
+    const spawn = (id: string): AmspRecord =>
+      toolCall({
+        name: "run_subagent",
+        arguments: JSON.stringify({ prompt: `prompt of ${id}` }),
+        toolCallId: id,
+      });
+    const childOf = (id: string): AmspRecord =>
+      withOrigin(
+        sessionMeta({
+          session_id: `child-${id}`,
+          model_id: "m-child",
+          provider: "custom",
+          model_context_window: 1000,
+          system_prompt: "sys",
+          agent_state: "/root/p1/child_agent/agent_state",
+          workspace: "/tmp/w-child",
+          source: "subagent",
+        }),
+        `child-${id}`,
+      );
+    const ends = (id: string, status: "completed" | "aborted" | "fatal"): AmspRecord =>
+      toolCallOutput({ output: "x", toolCallId: id, status });
+    const fake: RuntimeSession = fakeSession("session-1", {
+      async *run() {
+        // The Request fails while a person still thinks about the second call; the first runs on.
+        yield requestBegin();
+        yield spawn("running");
+        yield approvalDecision("allow", "running");
+        yield spawn("withdrawn");
+        yield requestEnd("retryable", { errorCode: "network" });
+        yield childOf("running");
+        yield ends("running", "completed");
+        yield requestBegin();
+        for (const id of ["denied", "broken", "retried"]) yield spawn(id);
+        yield requestEnd("completed");
+        yield approvalDecision("deny", "denied");
+        yield ends("denied", "aborted");
+        yield approvalDecision("allow", "broken");
+        yield ends("broken", "fatal");
+        yield approvalDecision("allow", "retried");
+        yield childOf("retried");
+        yield ends("retried", "completed");
+      },
+    });
+    const titles = new Map<string, string>();
+    const manager = new SessionManager({
+      sessions,
+      channels,
+      sources,
+      loader: loaderOf(fake),
+      recorder: { record: async () => {} },
+      titles: {
+        maybeGenerate: (ctx, _session, req) => titles.set(ctx.sessionId, req.fallbackText),
+      },
+      log: () => {},
+    });
+    await manager.startTask("session-1", [userText("go")]);
+    await waitFor(() => manager.statusOf("session-1") === "idle");
+    titles.delete("session-1");
+    expect([...titles]).toEqual([
+      ["child-running", "prompt of running"],
+      ["child-retried", "prompt of retried"],
+    ]);
+  });
+
   it("approval mode takes effect immediately: after a mid-run PATCH, the next decision uses the new mode", async () => {
     // A fake Session that requests approval twice.
     const fake: RuntimeSession = fakeSession("session-1", {
