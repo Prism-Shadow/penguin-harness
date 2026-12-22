@@ -47,3 +47,10 @@ describe("click targets of 24px", () => {
     expect(rule(".pk-permission-rule-actions")).toContain("gap-1;")
   })
 })
+
+// The sidebar's border faded into the page as the pointer reached it, at 1.2:1 to its own rest.
+it("lights the sidebar's edge under the pointer as the dock's", () => {
+  const light = " hover:after:bg-ring/60 "
+  expect(rule(".pk-sidebar-resize-handle")).toContain(light)
+  expect(rule(".pk-dock-resize-handle")).toContain(light)
+})

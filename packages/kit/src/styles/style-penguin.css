@@ -4833,7 +4833,7 @@
   /* The handle holds the pointer while it is dragged, so it alone carries the cursor and keeps the
      text from being selected: both are inherited, and on the wrapper they restyled the page. */
   .pk-sidebar-resize-handle {
-    @apply cursor-col-resize select-none outline-none after:absolute after:inset-y-0 after:start-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors hover:after:bg-sidebar-border focus-visible:after:bg-ring focus-visible:after:w-0.5;
+    @apply cursor-col-resize select-none outline-none after:absolute after:inset-y-0 after:start-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors hover:after:bg-ring/60 focus-visible:after:bg-ring focus-visible:after:w-0.5;
   }
 
   [data-slot="sidebar-wrapper"][data-resizing] {
