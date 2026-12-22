@@ -133,15 +133,16 @@ describe("bottomDockHeightCss", () => {
     ) as number;
 
   it("draws the height the px rule gives, at every size of the window", () => {
-    for (const composer of [96, COMPOSER, 320])
-      for (const ratio of [0.15, 0.4, 0.6, DOCK_RATIO_MAX])
-        for (let host = 160; host <= 2160; host += 7) {
-          const space = column(host, composer);
-          const css = bottomDockHeightCss(ratio, space).replace("down,", "null,");
-          expect(drawn(css, space.area), `${host} ${composer} ${ratio}`).toBe(
-            bottomDockHeight(ratio, space),
-          );
-        }
+    for (const touch of [false, true])
+      for (const composer of [96, COMPOSER, 320])
+        for (const ratio of [0.15, 0.4, 0.6, DOCK_RATIO_MAX])
+          for (let host = 160; host <= 2160; host += 7) {
+            const space = { ...column(host, composer), touch };
+            const css = bottomDockHeightCss(ratio, space).replace("down,", "null,");
+            expect(drawn(css, space.area), `${host} ${composer} ${ratio} ${touch}`).toBe(
+              bottomDockHeight(ratio, space),
+            );
+          }
   });
 
   it("keeps its text while the window changes its height", () => {

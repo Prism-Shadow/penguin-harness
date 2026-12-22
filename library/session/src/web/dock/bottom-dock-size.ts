@@ -70,11 +70,14 @@ export function bottomDockHeight(ratio: number, space: BottomDockSpace): number 
  * changes its height in the area's own layout, without the dock's motion and without waiting for a
  * measurement; the text itself changes only with the ratio, the composer and the toolbar.
  */
-export function bottomDockHeightCss(ratio: number, { host, area, composer }: BottomDockSpace) {
+export function bottomDockHeightCss(
+  ratio: number,
+  { host, area, composer, touch }: BottomDockSpace,
+) {
   const column = `(100% + ${host - area}px)`;
   const room = `(100% - ${composer}px)`;
   const asked = `max(${DOCK_MIN_HEIGHT_PX}px, ${ratio} * ${column})`;
-  const least = `min(${DOCK_MIN_HEIGHT_PX}px, max(0px, ${room}))`;
+  const least = `min(${touch ? DOCK_MIN_HEIGHT_PX : DOCK_BAR_HEIGHT_PX}px, max(0px, ${room}))`;
   const ceiling = `max(${room} - ${CONVERSATION_MIN_HEIGHT_PX}px, ${least})`;
   return `min(round(${asked}, 1px), round(down, min(${DOCK_RATIO_MAX} * ${column}, ${ceiling}), 1px))`;
 }
