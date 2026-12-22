@@ -78,6 +78,7 @@ vi.mock("@prismshadow/penguin-web/test/sse", async (importOriginal) => {
 });
 
 import {
+  MAX_LOADING_BEHIND,
   MAX_RETAINED_OLDER_PAGES_CONTROLLERS,
   getParkedControllerStatsForTest,
   useSessionStream,
@@ -272,8 +273,7 @@ describe("useSessionStream parked controller lifecycle", () => {
 
   it("S1: keeps a running session's live stream parked across eviction, applies events arriving while away, and returns with no skeleton", async () => {
     let latest: SessionStreamState | null = null;
-    let firstRenderLoading: boolean | null = null;
-    let firstRenderParkedReady: boolean | undefined;
+    let firstRender: { loading: boolean; queued: number; texts: string[] } | null = null;
     function Probe({
       sessionId,
       status = "running",
@@ -291,10 +291,11 @@ describe("useSessionStream parked controller lifecycle", () => {
         false,
         lastActiveAt,
       );
-      if (firstRenderLoading === null) {
-        firstRenderLoading = state.loading;
-        firstRenderParkedReady = state.parkedReady;
-      }
+      firstRender ??= {
+        loading: state.loading,
+        queued: state.queuedFollowUps,
+        texts: state.model.items.flatMap((i) => (i.kind === "assistant_text" ? [i.text] : [])),
+      };
       latest = state;
       return null;
     }
@@ -331,13 +332,16 @@ describe("useSessionStream parked controller lifecycle", () => {
       "1-12",
     );
 
-    // Return to the running session: NO history refetch, NO skeleton (parkedReady on Render 1),
-    // and ALL events received while away are immediately shown!
-    firstRenderLoading = null;
-    firstRenderParkedReady = undefined;
+    // Return to the running session: NO history refetch, NO skeleton, and ALL events received
+    // while away are there in the very first render, before any effect has run.
+    firstRender = null;
     await mount(h(Probe, { sessionId: sid, status: "running", lastActiveAt: 2000 }));
     expect(mocks.historyCalls).toHaveLength(1);
-    expect(firstRenderParkedReady).toBe(true);
+    expect(firstRender).toEqual({
+      loading: false,
+      queued: 1,
+      texts: ["Live answer streamed while away"],
+    });
     expect(latest!.loading).toBe(false);
     expect(latest!.taskState).toBe("running");
     expect(latest!.queuedFollowUps).toBe(1);
@@ -371,27 +375,107 @@ describe("useSessionStream parked controller lifecycle", () => {
     ).toBe(true);
   });
 
-  it("stays in memory for every render until its messages are on the page", async () => {
-    const loadingRenders: (boolean | undefined)[] = [];
+  it("is whole in every render of a return, also in one its page makes as it mounts", async () => {
+    let loadingRenders = 0;
     function Probe({ sessionId }: { sessionId: string }) {
       const [, render] = useState(0);
       const state = useSessionStream(sessionId, "idle", () => {}, "src-park-frames", false, 1000);
-      if (state.loading) loadingRenders.push(state.parkedReady);
-      // The page renders again before the messages do: a state of its own, set as it mounts.
+      if (state.loading) loadingRenders += 1;
       useEffect(() => render(1), []);
       return null;
     }
     const sid = "sess-park-frames";
     await mount(h(Probe, { sessionId: sid }));
-    expect(loadingRenders).not.toContain(true);
+    expect(loadingRenders).toBeGreaterThan(1);
     await run(() => finishHistory(0));
     await unmountAll();
 
-    loadingRenders.length = 0;
+    loadingRenders = 0;
     await mount(h(Probe, { sessionId: sid }));
     expect(mocks.historyCalls).toHaveLength(1);
-    expect(loadingRenders.length).toBeGreaterThan(1);
-    expect(new Set(loadingRenders)).toEqual(new Set([true]));
+    expect(loadingRenders).toBe(0);
+  });
+
+  describe("a conversation left before its history is there", () => {
+    let latest: SessionStreamState;
+    let loadingRenders = 0;
+    function Probe({ sessionId }: { sessionId: string }) {
+      latest = useSessionStream(sessionId, "idle", () => {}, "src-left-early", false, 1000);
+      if (latest.loading) loadingRenders += 1;
+      return null;
+    }
+    const visit = (sessionId: string) => mount(h(Probe, { sessionId }));
+
+    it("goes on loading behind, and is whole in every render of the return", async () => {
+      await visit("early");
+      await unmountAll();
+      expect(mocks.liveCalls[0]!.closed).toBe(false);
+
+      await run(() => finishHistory(0));
+      expect(mocks.liveCalls[0]!.closed).toBe(true);
+
+      loadingRenders = 0;
+      await visit("early");
+      expect(mocks.historyCalls).toHaveLength(1);
+      expect(loadingRenders).toBe(0);
+    });
+
+    it("waits for the same load when it is back before the load has ended", async () => {
+      mocks.goalResponse = { goal: { objective: "Ship it", status: "active" } };
+      await visit("early");
+      await unmountAll();
+      await run(() => mocks.liveCalls[0]!.handlers.onOpen?.());
+      expect(latest.goal).toBeNull();
+
+      await visit("early");
+      expect(latest.loading).toBe(true);
+      // The stream opened while nobody was there to ask for the goal.
+      expect(latest.goal?.objective).toBe("Ship it");
+      await run(() => finishHistory(0));
+      expect(latest.loading).toBe(false);
+      expect(mocks.historyCalls).toHaveLength(1);
+      expect(mocks.liveCalls).toHaveLength(1);
+    });
+
+    it("goes on for the last few alone when the list is walked down", async () => {
+      const walked = Array.from({ length: MAX_LOADING_BEHIND + 2 }, (_, i) => `walked-${i}`);
+      for (const sessionId of walked) {
+        await visit(sessionId);
+        await unmountAll();
+      }
+      expect(mocks.liveCalls.map((call) => call.closed)).toEqual(
+        walked.map((_, i) => i < walked.length - MAX_LOADING_BEHIND),
+      );
+    });
+
+    it("is asked for anew when its load has hung", async () => {
+      await visit("early");
+      await unmountAll();
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+      await visit("early");
+      vi.restoreAllMocks();
+      expect(mocks.liveCalls[0]!.closed).toBe(true);
+      expect(mocks.historyCalls).toHaveLength(2);
+    });
+
+    it("is asked for anew when its load failed behind, not shown empty", async () => {
+      await visit("early");
+      await unmountAll();
+      await run(() =>
+        mocks.historyCalls[0]!.handlers.onError({ code: "test_failure", message: "cut off" }),
+      );
+      expect(getParkedControllerStatsForTest().total).toBe(0);
+      await visit("early");
+      expect(latest.loading).toBe(true);
+      expect(mocks.historyCalls).toHaveLength(2);
+    });
+
+    it("is not kept a second time when it is reconnected instead", async () => {
+      await visit("early");
+      await run(() => latest.reconnect());
+      expect(mocks.liveCalls.map((call) => call.closed)).toEqual([true, false]);
+      expect(getParkedControllerStatsForTest().total).toBe(0);
+    });
   });
 
   it("S1: never drops a session with older pages loaded even after visiting more than 8 idle sessions", async () => {
