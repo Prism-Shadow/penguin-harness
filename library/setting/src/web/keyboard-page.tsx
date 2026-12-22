@@ -109,6 +109,10 @@ function ClaimGlyph({ attention }: { attention: boolean }) {
   );
 }
 
+/** A card whose rows are all as tall as its tallest, where large text wraps one further. */
+const EVEN_ROWS =
+  "*:data-[slot=inset-group-content]:grid *:data-[slot=inset-group-content]:auto-rows-fr *:data-[slot=inset-group-content]:grid-cols-[minmax(0,1fr)]";
+
 /**
  * One row of keys: what they do, and the keys at the end, beside it in a narrow card too. Every
  * row keeps the room of a name and one line under it (two in a narrow card, where that line
@@ -243,6 +247,7 @@ export function KeyboardPage() {
       {groups.map(({ group, commands }, i) => (
         <SettingsCard
           key={group}
+          className={EVEN_ROWS}
           title={S.shortcuts.groups[group]}
           // The legend for the browser's mark, over the first card while some row carries it.
           description={
