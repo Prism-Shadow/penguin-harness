@@ -3,8 +3,8 @@
  *
  * The header lays the slot out by its own width and gives it a line of its own where the title and
  * the buttons leave no room, so the bar never stands over either. That line makes the header
- * taller; `openSlot` moves the transcript's scroll offset by the same amount in the same frame,
- * so the text being read stays where it is.
+ * taller, and the text being read stays where it is: the transcript answers for its own offset
+ * whenever its top edge moves (`holdPlace`, stream-follow.ts), so nothing here may touch it.
  */
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { usePaneFocus } from "../../lib/page-focus";
@@ -81,51 +81,9 @@ export function pageHeaderShown(): boolean {
   );
 }
 
-/**
- * Opens the slot's line in its header (`data-find-open`) and keeps the transcript under it where
- * it is while the header's height changes; the returned function closes the line again.
- */
+/** Opens the slot in its header (`data-find-open`); the returned function closes it again. */
 export function openSlot(slot: HTMLElement): () => void {
   const header = headerOf(slot);
-  const page: HTMLElement | Document = slot.closest<HTMLElement>(PAGE) ?? document;
-  const transcript = () => page.querySelector<HTMLElement>('[data-find-region="conversation"]');
-  let height = 0;
-  let top = 0;
-  let atEnd = false;
-  const read = (el: HTMLElement): void => {
-    top = el.scrollTop;
-    atEnd = el.scrollHeight - el.clientHeight - top <= 1;
-  };
-  const settle = (): void => {
-    const next = header.getBoundingClientRect().height;
-    const el = transcript();
-    if (el !== null && next !== height) {
-      // Read before the change: a header that shrank let the browser clamp the offset already. A
-      // view at the end stays there, whatever a streaming reply added in the same frame.
-      el.scrollTop = atEnd ? el.scrollHeight : top + next - height;
-      read(el);
-    }
-    height = next;
-  };
-  const onScroll = (event: Event): void => {
-    const el = transcript();
-    if (el !== null && event.target === el) read(el);
-  };
-
-  height = header.getBoundingClientRect().height;
-  const el = transcript();
-  if (el !== null) read(el);
   header.setAttribute("data-find-open", "");
-  settle();
-  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(settle);
-  observer?.observe(header);
-  page.addEventListener("scroll", onScroll, { capture: true, passive: true });
-  return () => {
-    observer?.disconnect();
-    page.removeEventListener("scroll", onScroll, { capture: true });
-    const last = transcript();
-    if (last !== null) read(last);
-    header.removeAttribute("data-find-open");
-    if (header.isConnected) settle();
-  };
+  return () => header.removeAttribute("data-find-open");
 }

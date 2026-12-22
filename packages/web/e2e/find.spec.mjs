@@ -364,9 +364,9 @@ test("the bar stands in the header at every width, and nothing moves for it", as
   };
   for (const width of [1280, 1000, 820, 560, 390]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const place of ["end", "middle"]) {
+    for (const place of ["end", "middle", "top"]) {
       await page.locator('[data-find-region="conversation"]').evaluate((el, at) => {
-        el.scrollTop = at === "end" ? el.scrollHeight : el.scrollHeight / 2;
+        el.scrollTop = { end: el.scrollHeight, middle: el.scrollHeight / 2, top: 0 }[at];
       }, place);
       await page.waitForTimeout(500);
       const before = await read();
@@ -376,13 +376,13 @@ test("the bar stands in the header at every width, and nothing moves for it", as
       const open = await read();
       expect.soft(open.covered, `${width} ${place}: covered`).toBe(0);
       expect.soft(open.buttons, `${width} ${place}: buttons`).toEqual(before.buttons);
-      expect.soft(moved(before, open), `${width} ${place}: opened`).toBeLessThanOrEqual(2);
+      expect.soft(moved(before, open), `${width} ${place}: opened`).toBeLessThanOrEqual(1);
       if (width <= 820)
         expect.soft(open.line, `${width}: a second line`).toBeGreaterThan(before.line);
       await page.keyboard.press("Escape");
       await expect(bar).toHaveCount(0);
       const closed = await read();
-      expect.soft(moved(before, closed), `${width} ${place}: closed`).toBeLessThanOrEqual(2);
+      expect.soft(moved(before, closed), `${width} ${place}: closed`).toBeLessThanOrEqual(1);
       expect.soft(closed.line, `${width} ${place}: the header's height`).toBe(before.line);
     }
   }

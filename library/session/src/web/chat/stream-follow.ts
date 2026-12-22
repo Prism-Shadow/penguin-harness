@@ -106,10 +106,6 @@ export function createStreamFollow(
       if (!beforeInput?.()) stick = dist < 80;
       return;
     }
-    // The viewport's top edge moved and the offset with it (the header took a line for the find
-    // bar, or gave it back): the text stands still, so nobody scrolled to or from the end.
-    if (prevHeight !== m.clientHeight && m.scrollTop !== prev && Math.abs(dist - prevDist) <= 1)
-      return;
     if (m.scrollTop < prev && dist > 1) {
       if (rewrapped) return;
       // During initial layout, fonts, the composer and Markdown may all reflow
