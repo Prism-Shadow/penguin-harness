@@ -50,6 +50,7 @@ import {
   isConversationAgent,
   machineLink,
   onPluginConfigSaved,
+  releaseDraftUploads,
   rememberMachineAgents,
   rememberSessionMachine,
   remoteAgentsEmpty,
@@ -57,6 +58,7 @@ import {
   toastApiError,
   useAuth,
   useMachines,
+  usePageWorkspace,
   usePaneFocus,
   useProject,
   useSessions,
@@ -119,7 +121,14 @@ import { APPROVAL_MODES } from "../approval-mode";
 
 import { adoptDockScope, currentDockScope, setDockConversation } from "../../dock";
 import { StartDashboard } from "../start-dashboard";
-import { clearDraft, draftKey, loadDraft, saveDraft, type DraftCache } from "../draft-cache";
+import {
+  clearDraft,
+  draftKey,
+  loadDraft,
+  saveDraft,
+  sessionDraftKey,
+  type DraftCache,
+} from "../draft-cache";
 
 import {
   DRAFT_FLUSH_EVENT,
@@ -134,6 +143,8 @@ import {
 } from "../chat-defaults-event";
 import { newChatAgentId } from "../new-chat";
 import { requestedApproval, shownApproval, useTargetDefaults } from "../draft-permission";
+import { takeSentFromDraft, type SentDraft } from "../sent-draft";
+import { ensureSessionUiSnapshot } from "../session-ui-state";
 import { useAgentSkills } from "../use-agent-skills";
 import { useSendWait } from "../use-send-wait";
 
@@ -755,35 +766,71 @@ export function DraftView({
     return () => window.removeEventListener(DRAFT_FLUSH_EVENT, onFlush);
   }, []);
 
+  const pageWorkspace = usePageWorkspace();
+  const uiScopeKey = pageWorkspace ? `${pageWorkspace.accountScope}:${pageWorkspace.scope}` : null;
   /**
-   * Discard the draft after a successful send: first cancels the pending save timer, otherwise
-   * it would write the just-cleared draft back. The **model selection carries over** as the
-   * next conversation's default (review: switching the model, like switching the thinking
-   * level, makes the switched-to value the new default — the level persists on the Agent
-   * config, the model here in the per-user draft cache); everything else clears.
+   * The first message went, and leaves the draft with everything it carried. What was typed or
+   * attached while it was on its way is the next message's: it goes to the new Session's composer
+   * with the person (`follows`), else it stays here. The **model selection carries over** as the
+   * next conversation's default (review: switching the model, like switching the thinking level,
+   * makes the switched-to value the new default — the level persists on the Agent config, the
+   * model here in the per-user draft cache); everything else clears.
    */
-  const discardDraft = useCallback(() => {
-    cancelPendingSave();
-    // Clear the preselected skills too: any subsequent write (e.g. the unmount flush) must not resurrect a selection that's already been sent.
-    skillsRef.current = [];
-    // A sent prefill has done its job; the unmount that follows has nothing left to drop.
-    aiPrefillRef.current = false;
-    // The unmount flush routes through persistNow, which would otherwise write the
-    // just-sent content back (into the parked entry, resurrecting a deleted row): with
-    // the text gone the flush becomes an idempotent empty-shell write.
-    textRef.current = "";
-    if (!userId) return;
-    if (draftId !== undefined) {
-      // A sent parked draft simply disappears from the list; the ACTIVE slot is not
-      // touched — it may hold a different conversation-in-the-making.
-      removeDraftSession(userId, projectId, draftId);
-      return;
-    }
-    // The server consumed what the message named on its machine; anything sent inline is dropped.
-    uploads?.tray.clear({ consumedOn: workspaceMachine });
-    if (modelRef) saveDraft(draftKey(userId, projectId), { modelRef });
-    else clearDraft(draftKey(userId, projectId));
-  }, [cancelPendingSave, userId, projectId, draftId, modelRef, uploads, workspaceMachine]);
+  const settleDraft = useCallback(
+    (sent: SentDraft, sessionId: string, follows: boolean) => {
+      // The pending save would write the message back.
+      cancelPendingSave();
+      // A sent prefill has done its job; the unmount that follows has nothing left to drop.
+      aiPrefillRef.current = false;
+      uploads?.tray.clearSent(sent.attachments, workspaceMachine);
+      const rest = follows ? sent.handOver() : sent.left();
+      // Whatever is written from here on (the unmount flush, an option picked) writes these.
+      textRef.current = follows ? "" : rest.text;
+      skillsRef.current = follows ? [] : rest.skills;
+      if (!userId) return;
+      // The page was left meanwhile: its slot may have been parked, or hold another draft by now.
+      if (!openRef.current) {
+        takeSentFromDraft(userId, projectId, draftId, sent);
+        return;
+      }
+      const written = rest.text !== "" || rest.skills.length > 0;
+      const tray = uploads !== undefined && !uploads.tray.isEmpty ? uploads.tray : undefined;
+      if (!follows && (written || tray)) {
+        persistRef.current();
+        return;
+      }
+      if (written) {
+        const { text, skills } = rest;
+        saveDraft(sessionDraftKey(userId, sessionId), {
+          text,
+          ...(skills.length > 0 ? { skills } : {}),
+        });
+      }
+      if (tray || rest.references.length > 0) {
+        const composer = ensureSessionUiSnapshot(uiScopeKey, sessionId)?.composer;
+        if (composer && rest.references.length > 0) composer.references = rest.references;
+        if (composer && tray) {
+          composer.tray = tray;
+          releaseDraftUploads(userId, projectId, draftId);
+        }
+      }
+      // A sent parked draft simply disappears from the list; the ACTIVE slot is not touched: it
+      // may hold a different conversation-in-the-making.
+      if (draftId !== undefined) removeDraftSession(userId, projectId, draftId);
+      else if (modelRef) saveDraft(draftKey(userId, projectId), { modelRef });
+      else clearDraft(draftKey(userId, projectId));
+    },
+    [
+      cancelPendingSave,
+      userId,
+      projectId,
+      draftId,
+      modelRef,
+      uploads,
+      workspaceMachine,
+      uiScopeKey,
+    ],
+  );
 
   const selectAgent = (a: AgentSummary) => {
     setAgentId(a.agentId);
@@ -861,7 +908,11 @@ export function DraftView({
   // mode are all locked in together), then the route jumps once sent; returns false on any
   // failure, so the input area keeps the draft and can resend.
   const sendNow = useCallback(
-    async (input: TaskInputPart[], goal: { budget: number } | null = null): Promise<boolean> => {
+    async (
+      input: TaskInputPart[],
+      goal: { budget: number } | null,
+      sent: SentDraft,
+    ): Promise<boolean> => {
       // Reached only through onSend below, which waits for the Agent and model; the in-flight
       // guard holds because the composer stays busy until this returns.
       if (!agentId || !modelInfo || sendingRef.current) return false;
@@ -908,14 +959,14 @@ export function DraftView({
         // verbatim would list the OLD id — a stale row, and a route naming a Session the
         // list does not contain.
         add(fresh?.session ?? { ...created.session, sessionId: res.sessionId });
-        discardDraft();
         // The draft now has an id of its own, so its docks move with it: anything left
         // behind under the draft's scope would surface in the NEXT new conversation
         // instead (dock-state.ts). Only someone still on this draft is taken to the new
         // Session; whoever moved to another conversation stays there, and the Session waits
         // in the sidebar.
-        if (adoptDockScope(dockScope, res.sessionId, openRef.current))
-          navigate(`/chat/${res.sessionId}`, { replace: true });
+        const follows = adoptDockScope(dockScope, res.sessionId, openRef.current);
+        settleDraft(sent, res.sessionId, follows);
+        if (follows) navigate(`/chat/${res.sessionId}`, { replace: true });
         return true;
       } catch (e) {
         // The Session was created but its first Task was refused or failed (postTask failed):
@@ -947,7 +998,7 @@ export function DraftView({
       userId,
       add,
       remove,
-      discardDraft,
+      settleDraft,
       navigate,
     ],
   );
@@ -965,7 +1016,11 @@ export function DraftView({
   const latestSend = useRef(now);
   latestSend.current = now;
   const onSend = useCallback(
-    async (input: TaskInputPart[], goal: { budget: number } | null = null): Promise<boolean> => {
+    async (
+      input: TaskInputPart[],
+      goal: { budget: number } | null,
+      sent: SentDraft,
+    ): Promise<boolean> => {
       if (!latestSend.current.ready) {
         // Given up on before: asked for once more, since someone is waiting for it now.
         if (latestSend.current.defaultsFailed) latestSend.current.reloadHere();
@@ -979,7 +1034,7 @@ export function DraftView({
         }
         if (end !== "ready") return false;
       }
-      return latestSend.current.sendNow(input, goal);
+      return latestSend.current.sendNow(input, goal, sent);
     },
     [waitToSend],
   );

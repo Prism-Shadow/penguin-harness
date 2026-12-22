@@ -42,6 +42,11 @@ export function parkDraftUploads(user: string, project: string, id: string): voi
   }
 }
 
+/** Takes a draft's tray out of the store, untouched, for the conversation the draft became. */
+export function releaseDraftUploads(user: string, project: string, id?: string): void {
+  uploads.delete(uploadKey(user, project, id));
+}
+
 export function clearDraftUploads(): void {
   for (const value of uploads.values()) value.tray.dispose();
   uploads.clear();

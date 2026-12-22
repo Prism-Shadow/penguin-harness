@@ -245,6 +245,7 @@ import type {
 
 import { useDictation } from "./voice/dictation";
 import { useDraftHeight } from "./use-draft-height";
+import { textAfterSend, type DraftRest, type SentDraft } from "./sent-draft";
 import { hearReaderInput, readerJustTabbed, useTranscriptAway } from "./transcript-away";
 
 import { PermissionSelect } from "./permission-select";
@@ -878,8 +879,10 @@ async function appendAttachmentParts(
   tray: AttachmentTray,
   target: string | null,
 ): Promise<void> {
-  for (const part of await tray.imageParts(target)) input.push({ type: "image_url", ...part });
-  for (const part of await tray.fileParts(target)) input.push({ type: "file", ...part });
+  // Both read the tray now: what is staged while an inline picture is encoded is the next message's.
+  const [images, files] = await Promise.all([tray.imageParts(target), tray.fileParts(target)]);
+  for (const part of images) input.push({ type: "image_url", ...part });
+  for (const part of files) input.push({ type: "file", ...part });
 }
 
 /**
@@ -1017,7 +1020,11 @@ export function ChatInput({
    * `goal` is non-null when goal mode is engaged: the text is the objective and the server
    * loops the Session until the goal reaches a terminal state (budget -1 = unlimited).
    */
-  onSend: (input: TaskInputPart[], goal: { budget: number } | null) => Promise<boolean>;
+  onSend: (
+    input: TaskInputPart[],
+    goal: { budget: number } | null,
+    sent: SentDraft,
+  ) => Promise<boolean>;
   /**
    * Mid-run steering (session state only): while a Task is running, Enter/send queues the
    * trimmed text **and any attached images and files** for the running agent — delivered
@@ -2254,8 +2261,8 @@ export function ChatInput({
 
   // Persist live composer UI state (text, references, goal toggle & budget, selection) into the
   // in-memory session UI store on cleanup/unmount so evicting a background session loses nothing.
-  const composerUiMirrorRef = useRef({ text, references, goalOn, goalBudgetText });
-  composerUiMirrorRef.current = { text, references, goalOn, goalBudgetText };
+  const composerUiMirrorRef = useRef({ text, references, goalOn, goalBudgetText, selectedSkills });
+  composerUiMirrorRef.current = { text, references, goalOn, goalBudgetText, selectedSkills };
   useLayoutEffect(() => {
     if (persistUi === null) return undefined;
     const { scopeKey, sessionId: sid } = persistUi;
@@ -2368,6 +2375,43 @@ export function ChatInput({
     if (restored && !sameModelRef(restored, modelRef)) setPendingModel(restored);
   }, [models, initialPendingModelRef, modelRef, onSwitchModel, staged]);
 
+  /** What a message sent now takes from the composer (sent-draft.ts), `skills` included. */
+  const takeDraft = (skills: readonly string[]): SentDraft => {
+    let handedOver = false;
+    const left = (): DraftRest => {
+      if (handedOver) return { text: "", references: [], skills: [] };
+      const now = composerUiMirrorRef.current;
+      return {
+        text: textAfterSend(now.text, text),
+        references: now.references.filter((r) => !references.includes(r)),
+        skills: now.selectedSkills.filter((name) => !skills.includes(name)),
+      };
+    };
+    return {
+      text,
+      sentAt: new Date().toISOString(),
+      attachments: tray.ids,
+      left,
+      handOver: () => {
+        const rest = left();
+        handedOver = true;
+        return rest;
+      },
+    };
+  };
+  /** An accepted message leaves the composer, whose stored copies follow; the rest stays. */
+  const clearSent = (sent: SentDraft, consumedOn: string | null) => {
+    const left = sent.left();
+    setText(left.text);
+    setReferences(left.references);
+    setSelectedSkills(left.skills);
+    tray.clearSent(sent.attachments, consumedOn);
+    // The host dropped its cached copy with the message: what stayed is written again, unless
+    // the conversation is no longer the one on screen, whose cache is another's by now.
+    if (left.text !== "" && textareaRef.current !== null) onTextChange?.(left.text);
+    if (persistUi) clearComposerUiSnapshot(persistUi.scopeKey, persistUi.sessionId, left);
+  };
+
   /**
    * The full normal send path (task / handoff / model switch), also the follow-up queue path
    * and the fallback target when a steer hits the completion race: assembles the [use_skills]
@@ -2380,9 +2424,14 @@ export function ChatInput({
   // `post` accepts onSend's goal parameter so onSend can be its default; the follow-up queue
   // (fewer params) is assignable too. Non-goal calls always pass null.
   const sendNormal = async (
-    post: (input: TaskInputPart[], goal: { budget: number } | null) => Promise<boolean> = onSend,
+    post: (
+      input: TaskInputPart[],
+      goal: { budget: number } | null,
+      sent: SentDraft,
+    ) => Promise<boolean> = onSend,
   ) => {
     const t = text.trim();
+    const sent = takeDraft(selectedSkills);
     // Goal mode: the trimmed text is the objective (no file attachments, no staged switch —
     // both are cleared when the chip goes on). Selected skills prefix the round-1 message as a
     // [use_skills] block, exactly like a normal send — the server strips leading marker blocks
@@ -2399,14 +2448,11 @@ export function ChatInput({
         for (const part of await tray.imageParts(machineId)) {
           goalInput.push({ type: "image_url", ...part });
         }
-        const ok = await onSend(goalInput, { budget: goalBudget! });
+        const ok = await onSend(goalInput, { budget: goalBudget! }, sent);
         if (ok) {
-          setText("");
-          tray.clear({ consumedOn: machineId });
-          setSelectedSkills([]);
           setSteeringSkills([]);
           toggleGoal(false);
-          if (persistUi) clearComposerUiSnapshot(persistUi.scopeKey, persistUi.sessionId);
+          clearSent(sent, machineId);
         }
       } finally {
         setBusy(false);
@@ -2456,17 +2502,13 @@ export function ChatInput({
               { provider: switchModel.provider, modelId: switchModel.modelId },
               input,
             )
-          : await post(input, null);
+          : await post(input, null, sent);
       // Only clear the draft after a successful send: on failure (network / conflict / server error) keep the user's input and attachments.
       if (ok) {
-        setText("");
-        tray.clear({ consumedOn: destination });
-        setReferences([]);
         setTarget(null);
         setPendingModel(null);
-        setSelectedSkills([]);
         setSteeringSkills([]);
-        if (persistUi) clearComposerUiSnapshot(persistUi.scopeKey, persistUi.sessionId);
+        clearSent(sent, destination);
       }
     } finally {
       setBusy(false);
@@ -2512,13 +2554,17 @@ export function ChatInput({
         invoked,
         typed || (invoked.length ? S.chat.skillsAutoMessage(invoked) : ""),
       );
+      const sent = takeDraft(invoked);
       setBusy(true);
       let res: "queued" | "not_running" | "failed" = "failed";
       try {
-        const steerImages = (await tray.imageParts(machineId)).map((p) =>
+        const [imageParts, steerFiles] = await Promise.all([
+          tray.imageParts(machineId),
+          tray.fileParts(machineId),
+        ]);
+        const steerImages = imageParts.map((p) =>
           "uploadId" in p ? { uploadId: p.uploadId } : p.imageUrl,
         );
-        const steerFiles = await tray.fileParts(machineId);
         res = await onSteer!(steerText, steerImages, steerFiles);
         if (res === "queued") {
           // The subagent panel shows the "queued" hint until the steering message shows up in
@@ -2527,14 +2573,9 @@ export function ChatInput({
             steerBaseline.current = steeringDeliveredCount;
             setSteerPending(true);
           }
-          const remaining = selectedSkills.filter((name) => !invoked.includes(name));
-          setSelectedSkills(remaining);
           setSteeringSkills([]);
-          if (selectedSkills.length > 0) onSkillsChange?.(remaining, []);
-          setText("");
-          tray.clear({ consumedOn: machineId });
-          setReferences([]);
-          if (persistUi) clearComposerUiSnapshot(persistUi.scopeKey, persistUi.sessionId);
+          if (selectedSkills.length > 0) onSkillsChange?.(sent.left().skills, []);
+          clearSent(sent, machineId);
         }
       } finally {
         setBusy(false);

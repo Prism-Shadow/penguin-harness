@@ -190,6 +190,11 @@ export class AttachmentTray {
     return this.#images.length === 0 && this.#files.length === 0;
   }
 
+  /** Every staged item's id: what a message sent now takes along. */
+  get ids(): string[] {
+    return this.#all().map((i) => i.id);
+  }
+
   /** Items still being processed or uploaded: a message cannot carry them yet. */
   get busy(): number {
     return this.#all().filter((i) => i.state === "processing" || i.state === "uploading").length;
@@ -372,23 +377,26 @@ export class AttachmentTray {
   }
 
   /**
-   * Empties the tray once a message carrying it was accepted. The server consumed the staged
-   * copies it named; any it did not (an item sent inline) is dropped here.
+   * Takes out what an accepted message carried (`ids`, as they stood when it was sent); what was
+   * staged since stays. The server consumed the staged copies the message named on `consumedOn`;
+   * any it did not (an item sent inline) is dropped here.
    */
-  clear(sent: { consumedOn: string | null } | null = null): void {
+  clearSent(ids: readonly string[], consumedOn: string | null): void {
     for (const item of this.#all()) {
-      const consumed =
-        sent !== null && item.upload !== null && item.upload.server === sent.consumedOn;
-      this.#release(item, !consumed);
+      if (!ids.includes(item.id)) continue;
+      this.#release(item, !(item.upload !== null && item.upload.server === consumedOn));
     }
-    this.#images = [];
-    this.#files = [];
+    this.#images = this.#images.filter((i) => !ids.includes(i.id));
+    this.#files = this.#files.filter((f) => !ids.includes(f.id));
     this.#emit();
   }
 
   /** Throws everything away, staged copies included (a discarded draft, an unmounted composer that owned its tray). */
   dispose(): void {
-    this.clear(null);
+    for (const item of this.#all()) this.#release(item, true);
+    this.#images = [];
+    this.#files = [];
+    this.#emit();
   }
 
   /** Retries a failed upload (an image that could not be decoded has nothing to retry). */
