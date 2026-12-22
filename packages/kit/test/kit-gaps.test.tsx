@@ -13,7 +13,14 @@ import { Fold, FoldContent, FoldTrigger } from "../src/components/fold"
 import { InfoPopover } from "../src/components/info-popover"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../src/components/popover"
 import { KitProvider } from "../src/components/kit-provider"
-import { Sidebar, SidebarProvider, SidebarResizeHandle, SidebarTrigger } from "../src/components/sidebar"
+import {
+  Sidebar,
+  SidebarMenuAction,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarResizeHandle,
+  SidebarTrigger,
+} from "../src/components/sidebar"
 import { TitleBar, TitleBarControl, TitleBarControls } from "../src/components/title-bar"
 import {
   INFO_POPOVER_CLOSED,
@@ -386,6 +393,57 @@ describe("in the DOM", () => {
     expect(committed).toHaveBeenCalledWith(256)
     expect(wrapperWidth()).toBe("256px")
     expect(handle.getAttribute("aria-valuenow")).toBe("256")
+  })
+
+  it("an action shown on hover follows the keyboard's focus, never a focus the mouse left behind", () => {
+    act(() =>
+      root.render(
+        <SidebarProvider>
+          <SidebarMenuItem>
+            <SidebarMenuAction showOnHover aria-label="More" />
+          </SidebarMenuItem>
+        </SidebarProvider>
+      )
+    )
+    const action = document.querySelector<HTMLElement>('[data-slot="sidebar-menu-action"]')!
+    // A menu closed by a click elsewhere hands the focus back to the action that opened it: with
+    // `:focus-within` the action would stay on the row after the pointer had left it.
+    expect(action.className).not.toContain("focus-within")
+    expect(action.classList).toContain("group-has-[:focus-visible]/menu-item:opacity-100")
+  })
+
+  it("the phone's sheet takes the focus itself, so no row in it shows a tooltip as it opens", async () => {
+    const width = window.innerWidth
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 })
+    const mm = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    })) as unknown as typeof window.matchMedia
+    try {
+      act(() =>
+        root.render(
+          <SidebarProvider>
+            <Sidebar>
+              <button>New chat</button>
+            </Sidebar>
+            <SidebarTrigger />
+          </SidebarProvider>
+        )
+      )
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('[data-slot="sidebar-trigger"]')!.click()
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      })
+      const sheet = document.querySelector('[data-mobile="true"]')
+      expect(sheet).not.toBeNull()
+      expect(document.activeElement).toBe(sheet)
+    } finally {
+      window.matchMedia = mm
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: width })
+    }
   })
 
   it("SidebarTrigger says what it opens: a dialog sheet on a phone, expanded or not (p4-r1-a11y-018)", () => {

@@ -235,6 +235,7 @@ function Sidebar(
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
   const mobileWidth = React.useContext(SidebarMobileWidthContext)
   const sidebarRef = React.useRef<HTMLDivElement>(null)
+  const sheetRef = React.useRef<HTMLDivElement>(null)
   useAncestorFlag(sidebarRef, '[data-slot="sidebar-wrapper"]', "data-has-inset", variant === "inset")
 
   if (collapsible === "none") {
@@ -269,6 +270,10 @@ function Sidebar(
             } as React.CSSProperties
           }
           side={side}
+          ref={sheetRef}
+          // The sheet itself, not its first row: a row's tooltip opens with the keyboard's focus,
+          // and would cover the rows beside it before anyone asked.
+          initialFocus={sheetRef}
         >
           <SheetHeader className="sr-only">
             <SheetTitle>{t.sidebar}</SheetTitle>
@@ -730,7 +735,7 @@ function SidebarMenuAction(
         className: cn(
           "pk-sidebar-menu-action flex items-center justify-center outline-hidden transition-transform sidebar-icon:hidden after:absolute after:-inset-2 md:after:hidden [&>svg]:shrink-0",
           showOnHover &&
-            "group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 md:opacity-0",
+            "group-has-[:focus-visible]/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 md:opacity-0",
           className
         ),
       },
