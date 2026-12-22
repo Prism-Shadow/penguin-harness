@@ -23,6 +23,9 @@ function offsetOf(column: HTMLElement): [number, number] {
 /** How long the page around the control may take to reach its new size. */
 const SETTLES = 1000;
 
+/** What stays free between the control and the page's edge. */
+const EDGE = 16;
+
 /** The middle of what the pointer rests on. */
 function middle(el: Element): [number, number] {
   const box = el.getBoundingClientRect();
@@ -55,7 +58,11 @@ export function useHoldInPlace(
         const [nowLeft, nowTop] = middle(pressed);
         const scroll = frame.scrollTop - y + nowTop - top;
         frame.scrollTop = Math.max(0, scroll);
-        x += left - nowLeft;
+        // As far as the whole control stays on the page: its other options are to be pressed too.
+        const [box, page] = [el.getBoundingClientRect(), frame.getBoundingClientRect()];
+        const back = page.left + EDGE - box.left;
+        const on = page.right - EDGE - box.right;
+        if (back <= on) x += Math.min(Math.max(left - nowLeft, back), on);
         y = frame.scrollTop - scroll;
         column.style.translate = `${x}px ${y}px`;
       };
@@ -71,14 +78,23 @@ export function useHoldInPlace(
       };
       next.current = requestAnimationFrame(follow);
       if (release.current !== null) return;
+      // A page that moves under a hand at rest sends `pointerleave` too: only a hand that moves
+      // off the control, or presses beside it, lets go.
+      const away = (event: PointerEvent) => {
+        if (!(event.target instanceof Node && el.contains(event.target))) go();
+      };
       const go = () => {
         cancelAnimationFrame(next.current);
-        el.removeEventListener("pointerleave", go);
+        window.removeEventListener("pointermove", away);
+        window.removeEventListener("pointerdown", away);
+        document.documentElement.removeEventListener("pointerleave", go);
         release.current = null;
         column.style.transition = HOME;
         column.style.translate = "";
       };
-      el.addEventListener("pointerleave", go);
+      window.addEventListener("pointermove", away);
+      window.addEventListener("pointerdown", away);
+      document.documentElement.addEventListener("pointerleave", go);
       release.current = go;
     },
     [control],
