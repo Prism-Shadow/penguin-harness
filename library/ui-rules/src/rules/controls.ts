@@ -213,6 +213,24 @@ function holdsControl(element: Element): boolean {
   );
 }
 
+const SHAPES = /^(g|path|rect|circle|ellipse|line|polygon|polyline|use|svg|image|text|tspan)$/;
+
+/** What takes the click instead: a table row, a list item or a shape cannot become a button. */
+function pressed(tag: string, surface: Surface): Pick<Hit, "write" | "todo"> {
+  const button =
+    surface === "product" || surface === "app-tsx"
+      ? '<Button variant="ghost">'
+      : '<button type="button">';
+  if (tag === "tr") return { todo: `keep the row and put a \`${button}\` in its first cell` };
+  if (/^(li|td|th|dd|dt)$/.test(tag))
+    return { todo: `keep the <${tag}> and put a \`${button}\` inside it` };
+  if (SHAPES.test(tag))
+    return {
+      todo: 'add `role="button" tabindex="0"`, a label, and a key handler for Enter and Space',
+    };
+  return { write: button };
+}
+
 export const clickableBox: Rule = {
   id: "clickable-box",
   level: "problem",
@@ -237,7 +255,7 @@ export const clickableBox: Rule = {
     path: "index.html",
     text: '<button type="button" class="tile" onclick="openTile()">Reports</button>\n',
   },
-  *find(source) {
+  *find(source, { surface }) {
     for (const element of source.elements) {
       // A link without an address is a word: Tab passes it by.
       const link = element.tag === "a" && attribute(element, "href") === undefined;
@@ -259,7 +277,11 @@ export const clickableBox: Rule = {
         continue;
       const label = `${literal(attribute(element, "class")) ?? ""} ${source.text.slice(click.range.at, click.range.end)}`;
       if (/backdrop|overlay|scrim/i.test(label)) continue;
-      yield { at: element.at, found: `<${element.tag}> with a click handler`, write: "<button>" };
+      yield {
+        at: element.at,
+        found: `<${element.tag}> with a click handler`,
+        ...pressed(element.tag, surface),
+      };
     }
     for (const part of source.code) {
       const made = /\b(?:const|let|var)\s+([\w$]+)\s*=\s*document\.createElement\(\s*(?=["'])/g;
@@ -292,7 +314,9 @@ export const clickableBox: Rule = {
           yield {
             at: part.base + at,
             found: `<${tag.text}> with a click handler`,
-            write: 'document.createElement("button")',
+            ...(tag.text === "li" || tag.text === "tr" || tag.text === "td"
+              ? pressed(tag.text, surface)
+              : { write: 'document.createElement("button")' }),
           };
       }
     }
@@ -326,13 +350,16 @@ export const imageText: Rule = {
   surfaces: ["product", "app-tsx", "app-plain", "standalone"],
   says: "image without a description",
   why: "A screen reader reads the file name aloud, and a picture that fails to load leaves nothing.",
-  how: "An img tag, or one made in a script, with no alt; attributes that come in through a spread are trusted.",
+  how: "An img tag, or one made in a script, with no alt, or with a placeholder for one; attributes that come in through a spread are trusted.",
   instead: {
-    product: '`alt="What the picture shows"`, or `alt=""` when the text beside it says the same',
-    "app-tsx": '`alt="What the picture shows"`, or `alt=""` when the text beside it says the same',
+    product:
+      '`alt="…"` (what the picture shows), or `alt=""` when the text beside it says the same',
+    "app-tsx":
+      '`alt="…"` (what the picture shows), or `alt=""` when the text beside it says the same',
     "app-plain":
-      '`alt="What the picture shows"`, or `alt=""` when the text beside it says the same',
-    standalone: '`alt="What the picture shows"`, or `alt=""` when the text beside it says the same',
+      '`alt="…"` (what the picture shows), or `alt=""` when the text beside it says the same',
+    standalone:
+      '`alt="…"` (what the picture shows), or `alt=""` when the text beside it says the same',
   },
   bad: {
     surface: "standalone",
@@ -346,8 +373,14 @@ export const imageText: Rule = {
   },
   *find(source) {
     for (const element of source.elements) {
-      if (element.tag !== "img" || element.spread || attribute(element, "alt") !== undefined)
+      if (element.tag !== "img" || element.spread) continue;
+      const alt = attribute(element, "alt");
+      if (alt !== undefined) {
+        // The place for a description, not one.
+        if (/^\s*(…|\.{3}|<.*>|\[.*\]|image|img|picture|photo)\s*$/i.test(literal(alt) ?? ""))
+          yield { at: alt.at, found: `alt="${literal(alt)}"` };
         continue;
+      }
       if (
         literal(attribute(element, "aria-hidden")) === "true" ||
         /^(none|presentation)$/.test(literal(attribute(element, "role")) ?? "")
