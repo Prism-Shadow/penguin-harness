@@ -136,7 +136,7 @@ function laneTiming(el: Element, lane: "layout" | "exit", spring: string): Keyfr
 function prefersReducedMotion(el: Element) {
   const reducedQuery = getReducedMotionQuery()
   if (reducedQuery && el.ownerDocument === document) return reducedQuery.matches
-  return el.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches ?? false
+  return el.ownerDocument.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false
 }
 
 // Fades the element in from transparent on a kit spring (`effects-default` unless named).
