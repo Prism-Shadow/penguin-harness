@@ -11,7 +11,7 @@ body {
 /* The base stylesheet pads a page's body; this page is a shell that fills its frame. */
 body {
   padding: 0;
-  font: 14px/1.5 var(--wb-font);
+  font: 0.875rem/1.5 var(--wb-font);
   color: var(--wb-fg);
 }
 .app {
@@ -40,7 +40,7 @@ body {
   gap: 6px;
   min-height: 34px;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .bar svg {
   width: 16px;
@@ -71,7 +71,7 @@ body {
 }
 .deck-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
 }
 .deck-title,
@@ -81,7 +81,7 @@ body {
   white-space: nowrap;
 }
 .sync {
-  font-size: 11px;
+  font-size: 0.75rem;
   color: var(--wb-muted);
 }
 .sync[data-tone="attention"] {
@@ -114,7 +114,7 @@ body {
 }
 .file-menu {
   position: absolute;
-  z-index: 20;
+  z-index: 1;
   inset-block-start: calc(100% + 5px);
   inset-inline-start: 0;
   width: max-content;
@@ -155,12 +155,12 @@ body {
   background: transparent;
   color: var(--wb-muted);
   font: inherit;
-  font-size: 11px;
+  font-size: 0.75rem;
 }
 .notice {
   margin: 0;
   padding: 6px 12px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--wb-tone-attention-fg);
   background: var(--wb-tone-attention-bg);
   border-bottom: 1px solid var(--wb-tone-attention-line);
@@ -175,7 +175,7 @@ body {
 .editor {
   flex: 1;
   min-width: 0;
-  background: #f5f6fa;
+  background: var(--wb-surface);
 }
 .editor iframe {
   display: block;
@@ -202,7 +202,7 @@ body {
 }
 .rail-head h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 .link {
@@ -210,7 +210,7 @@ body {
   border: 0;
   background: none;
   color: var(--wb-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   cursor: pointer;
 }
 .link:hover {
@@ -241,7 +241,7 @@ body {
 }
 .talk .hint {
   color: var(--wb-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .ask {
   display: flex;
@@ -254,7 +254,7 @@ body {
   margin: 0;
   min-height: 18px;
   color: var(--wb-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .ask textarea,
 .start-ask textarea {
@@ -284,7 +284,7 @@ body {
 .start h1,
 .unsupported h1 {
   margin: 0;
-  font-size: 24px;
+  font-size: 1.5rem;
 }
 .start p,
 .unsupported p {
@@ -317,8 +317,10 @@ body {
 .app[data-view="loading"] .bar {
   display: none;
 }
+/* A stacking context of its own, so the rail over the editor stays under the bar's file menu. */
 .stage {
   position: relative;
+  isolation: isolate;
 }
 #create-dialog,
 #history-dialog,
@@ -330,7 +332,7 @@ body {
   padding: 0;
 }
 dialog::backdrop {
-  background: rgb(18 24 30 / 0.48);
+  background: var(--ui-overlay-backdrop, rgb(18 24 30 / 0.48));
 }
 #create-dialog {
   margin: auto;
@@ -362,7 +364,7 @@ dialog::backdrop {
   gap: 8px;
   margin-top: 6px;
   color: var(--wb-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 #preview-caption {
   min-width: 0;
@@ -375,7 +377,7 @@ dialog::backdrop {
 .preview-paging button {
   border: 0;
   background: none;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 #create-error {
   color: var(--wb-tone-danger-fg);
@@ -386,7 +388,7 @@ dialog::backdrop {
 }
 #create-form h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: 1.25rem;
 }
 #create-form label {
   display: grid;
@@ -440,7 +442,7 @@ dialog::backdrop {
 }
 #history-dialog h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 1rem;
 }
 #history-status {
   margin: 12px 0 0;
@@ -459,7 +461,7 @@ dialog::backdrop {
 #history-menu time {
   grid-column: 1;
   color: var(--wb-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 #history-menu button {
   grid-area: 1 / 2 / span 2;
@@ -469,7 +471,7 @@ dialog::backdrop {
     position: absolute;
     inset: 0 0 0 auto;
     width: min(320px, 100%);
-    z-index: 10;
+    z-index: 1;
     background: var(--wb-canvas);
   }
 }
