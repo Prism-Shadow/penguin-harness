@@ -28,7 +28,8 @@ export const ASIDE = -10;
 export interface Placed {
   entry: PaletteEntry;
   top: number;
-  text: string;
+  /** The view it was written from. */
+  view: PaletteView;
   /** Where a row stands among its view's rows, from 1, and how many those are. */
   place: number;
   of: number;
@@ -60,8 +61,8 @@ export function placedAt({ view, from, to, fresh, before }: Drawn): Map<number, 
   for (let i = from; i < Math.min(fresh, to); i++) {
     const entry = view.entries[i]!;
     const top = view.tops[i]!;
-    const { rows, text } = view;
-    out.set(i, { entry, top, text, place: rows.indexOf(i) + 1, of: rows.length });
+    const { rows } = view;
+    out.set(i, { entry, top, view, place: rows.indexOf(i) + 1, of: rows.length });
     floor = top + heightOf(entry);
   }
   // A row the new ones already reach over is not left under them, nor is its element given up.
@@ -103,7 +104,7 @@ function costOf(view: PaletteView, i: number, old: Placed | undefined): number {
   const { icon, id } = entry.item;
   if (old?.entry.kind === "row") {
     const same = old.entry.item.id === id;
-    if (same && old.text === view.text && old.top === view.tops[i]) return 0;
+    if (same && old.view.text === view.text && old.top === view.tops[i]) return 0;
     if (same || old.entry.item.icon === icon) return COST.words;
   }
   const shares = (other: PaletteEntry | undefined) =>

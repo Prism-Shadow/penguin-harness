@@ -55,7 +55,7 @@ import { S } from "../../lib/strings";
 import { currentPlatform } from "../../lib/shortcuts/platform";
 import { commandKeyHeld, modHeld } from "../../lib/shortcuts/mod-held";
 import { afterPaint } from "../../lib/palette/frames";
-import { arrangeSections } from "../../lib/palette/palette-arrange";
+import { arrangeSections, type StandingRow } from "../../lib/palette/palette-arrange";
 import {
   closePalette,
   paletteGone,
@@ -335,19 +335,32 @@ function PalettePanel({
   /**
    * An Enter pressed before the row it means could be seen. It opens the first row once no answer
    * can put another before it and it has been drawn: never a row the reader did not have before
-   * them. Typing on, another tab or place, a key for the highlight and closing call it off.
+   * them. Until then the best find still takes the first place. Typing on, another tab or place, a
+   * key for the highlight and closing call it off.
    */
   const early = useRef<{ second: boolean } | null>(null);
   const openEarly = useCallback(() => {
     const press = early.current;
     if (press === null || link.current?.certain !== true) return;
-    return afterPaint(() => {
+    let stop: () => void;
+    const open = () => {
       if (early.current !== press || link.current?.certain !== true) return;
+      const item = paletteState().open ? list.current?.first() : null;
+      if (item === undefined) {
+        stop = afterPaint(open);
+        return;
+      }
       early.current = null;
-      const item = paletteState().open ? (list.current?.first() ?? null) : null;
       if (item !== null) link.current.run(item, press.second && item.secondary !== undefined);
-    });
+    };
+    stop = afterPaint(open);
+    return () => stop();
   }, []);
+  /** The rows that keep their place. None while an Enter waits: it asked for the best find. */
+  const standing = useCallback(
+    (key: string) => (early.current === null ? list.current?.standing(key) : undefined),
+    [],
+  );
   // The field paints first. The frame after it is the dialog's own, which starts its motion there;
   // then the list, then the heavier sources join it.
   useEffect(() => {
@@ -433,15 +446,18 @@ function PalettePanel({
       cycle(event.key === "ArrowLeft" ? -1 : 1);
     } else if (event.key === "Enter") {
       take();
-      const seen = list.current?.lit()?.id;
-      const ahead = catchUp();
-      const item = list.current?.lit() ?? null;
       const second = modHeld(event);
-      const certain = link.current?.certain === true;
-      if (item !== null && (!ahead || certain || item.id === seen))
-        link.current?.run(item, second && item.secondary !== undefined);
-      else if (certain) link.current?.instead?.();
-      else if (!event.repeat) early.current = { second };
+      const lit = list.current?.lit() ?? null;
+      const ahead = catchUp();
+      const next = list.current?.next() ?? null;
+      // What is lit on the page: of this list, or of the last one and lit in this one as well.
+      const item = lit?.answers === true && !ahead ? lit.item : lit?.item.id === next?.id ? next : null;
+      if (item !== null) link.current?.run(item, second && item.secondary !== undefined);
+      else if (next === null && link.current?.certain === true) link.current.instead?.();
+      else if (!event.repeat) {
+        early.current = { second };
+        openEarly();
+      }
     } else if (
       event.key === "Backspace" &&
       text === "" &&
@@ -571,6 +587,7 @@ function PalettePanel({
           due={due}
           onGo={go}
           onLit={onLit}
+          standing={standing}
           onDrawn={openEarly}
           onCommit={onResultsCommit}
         />
@@ -623,6 +640,7 @@ const PaletteResults = memo(function PaletteResults({
   due,
   onGo,
   onLit,
+  standing,
   onDrawn,
   onCommit,
 }: {
@@ -639,6 +657,8 @@ const PaletteResults = memo(function PaletteResults({
   due: () => boolean;
   onGo: (next: { tab?: PaletteTab; text?: string }) => void;
   onLit: (lit: { id: string; item: PaletteItem } | null) => void;
+  /** The rows on the page for the view with this key that keep their place in the next one. */
+  standing: (key: string) => readonly StandingRow[] | undefined;
   /** These results are in the page. Returns the way to call off what it started. */
   onDrawn: () => (() => void) | undefined;
   onCommit?: (() => void) | undefined;
@@ -667,10 +687,17 @@ const PaletteResults = memo(function PaletteResults({
   const recent = text === "";
   const perSource = tab === "all" ? (recent ? ALL_RECENT_ROWS : ALL_RESULT_ROWS) : TAB_ROWS;
   const active = sources.filter((s) => answers.has(s.id));
+  const placeKey = `${query.place.projectId ?? ""}\n${query.place.machine ?? ""}`;
+  const key = `${tab}\n${placeKey}\n${text}`;
   const sections = arrangeSections(
     active.map((s) => ({ id: s.id, heading: s.heading(), items: answers.get(s.id)!.items })),
     text,
-    { perSource, others: S.commandPalette.headings.others },
+    {
+      perSource,
+      others: S.commandPalette.headings.others,
+      // On the page they are what the reader sees: read as this list is made, never kept.
+      standing: standing(key) ?? [],
+    },
   );
   const listed = sections.reduce((n, s) => n + s.items.length, 0);
   const pending = active.some((s) => answers.get(s.id)!.pending === true);
@@ -690,7 +717,11 @@ const PaletteResults = memo(function PaletteResults({
   const entries: PaletteEntry[] = [];
   const queries = recent && tab === "all" ? recentQueries.slice(0, RECENT_QUERY_ROWS) : [];
   // Headings tell the groups apart; a tab that shows one group says what it is in its own name.
-  const headed = sections.length + (queries.length > 0 ? 1 : 0) > 1;
+  // Where a second group may still come the first has its heading from the start: one that joined
+  // it later would push the rows down.
+  const headed =
+    sections.length + (queries.length > 0 ? 1 : 0) > 1 ||
+    (active.length > 1 && (tab === "all" || !recent));
   const forget = (q?: string) => {
     forgetQuery(userId, q);
     setRecentQueries(readRecentQueries(userId));
@@ -750,7 +781,7 @@ const PaletteResults = memo(function PaletteResults({
       kind: "note",
       text: recent ? S.commandPalette.latestListed(listed) : S.commandPalette.firstListed(listed),
     });
-  const view = layOut(`${tab}\n${text}`, text, entries);
+  const view = layOut(key, text, entries);
 
   const run = (item: PaletteItem, second: boolean) => {
     const act = second && item.secondary !== undefined ? item.secondary.run : item.run;
@@ -768,10 +799,18 @@ const PaletteResults = memo(function PaletteResults({
   // Nothing found yet with a source that cannot tell: "0+" says nothing the empty list does not.
   const untold = total === 0 && more;
   const says = untold ? S.commandPalette.noResults : S.commandPalette.count(total, more);
-  // With nothing typed the groups keep their order and later rows join after the first ones: the
-  // leading group's first row stays first. Finds are ordered by how well they match, so any
-  // answer still on its way may bring a better one.
-  const certain = (query.ready && !pending) || (recent && sections[0]?.source === active[0]?.id);
+  // Finds are ordered by how well they match, so any answer still on its way may bring a better
+  // one. With nothing typed the groups keep their order: the first row is known once no group
+  // before it can still bring any.
+  const leads = () => {
+    for (const s of active) {
+      const { items, pending: due } = answers.get(s.id)!;
+      if (items.length > 0) return true;
+      if (due === true || (s.defer === true && !query.ready)) return false;
+    }
+    return query.ready;
+  };
+  const certain = recent ? leads() : query.ready && !pending;
   link.current = { tabs, run, instead: searchAll, certain };
   useEffect(onDrawn);
 
@@ -816,8 +855,10 @@ const PaletteResults = memo(function PaletteResults({
         id={listId}
         label={S.commandPalette.title}
         view={view}
-        place={`${query.place.projectId ?? ""}\n${query.place.machine ?? ""}`}
+        place={placeKey}
         waits={!query.ready}
+        // The last conversations lead: until they are here no other row is lit in their place.
+        unlit={recent && !certain}
         superseded={due}
         wide={wide}
         describe={(section) => `${listId}-in-${section}`}

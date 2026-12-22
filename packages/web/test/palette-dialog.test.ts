@@ -15,11 +15,13 @@
  * - the count is what there is; a group with more leads to its tab, a tab with none to All;
  * - recent searches stand under the first group, two of them, forgotten one by one or at once;
  * - a key that acts on the list acts on the list of what is typed, however fast it follows;
+ * - Enter opens the row that is lit on the page; an answer that lands later joins below that row;
  * - an Enter ahead of the finds opens the first row once it is certain and drawn, and typing on, a
  *   key that moves the highlight, another tab and closing call it off.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement, useReducer } from "react";
+import { flushSync } from "react-dom";
 import { mount, pressEscape, settle as settleOnce, type, unmountAll } from "./helpers/dom";
 import { PaletteDialog } from "../src/components/palette/palette-dialog";
 import {
@@ -275,6 +277,127 @@ describe("the palette panel", () => {
       field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     expect(ran).toEqual(["agents:Researcher"]);
+  });
+
+  describe("a row that is lit stays under the hand", () => {
+    const [UPLOAD] = items("conversations", ["Fix the flaky upload test on Windows"]);
+    const [QUEUE] = items("commands", ["upload-queue.ts"]);
+    const lit = "conversations:Fix the flaky upload test on Windows";
+    /** The conversation is found at once; the file, whose name starts with the word, is not yet. */
+    const search = async () => {
+      told.set("conversations", { items: [UPLOAD!] });
+      told.set("commands", { items: [], pending: true });
+      await open();
+      await type(field(), "upload");
+      await settle();
+      expect(highlighted()).toBe(lit);
+    };
+    /** An answer lands, and Enter comes before a frame has drawn it. */
+    const landsUnderEnter = (id: string, says: Partial<PaletteSourceResult>) =>
+      act(async () => {
+        told.set(id, says);
+        flushSync(() => redraws.get(id)!());
+        expect(highlighted()).toBe(lit);
+        field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+
+    it("opens what is lit on the page when a better find lands under the press", async () => {
+      await search();
+      await landsUnderEnter("commands", { items: [QUEUE!] });
+      expect(ran).toEqual([lit]);
+    });
+
+    it("opens what is lit on the page when its answer has just been replaced", async () => {
+      await search();
+      await landsUnderEnter("conversations", { items: items("conversations", ["Upload"]) });
+      expect(ran).toEqual([lit]);
+    });
+
+    it("draws the first find of a new word before an Enter opens it", async () => {
+      await open();
+      await act(async () => {
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        set.call(field(), "resea");
+        field().dispatchEvent(new Event("input", { bubbles: true }));
+        field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        expect(option("agents:Researcher")).toBeNull();
+        expect(ran).toEqual([]);
+      });
+      await settle();
+      expect(ran).toEqual(["agents:Researcher"]);
+    });
+
+    it("keeps it lit and in its place when a better find comes later: that joins below", async () => {
+      await search();
+      const top = option(lit)!.style.top;
+      await answer("commands", { items: [QUEUE!] });
+      expect(highlighted()).toBe(lit);
+      expect(option(lit)!.style.top).toBe(top);
+      expect(rows()).toEqual([lit, "commands:upload-queue.ts"]);
+      await key("Enter");
+      expect(ran).toEqual([lit]);
+    });
+
+    it("keeps the row a key went to, and all above it, where they are", async () => {
+      told.set("agents", { items: items("agents", ["Upload helper", "Upload checker"]) });
+      told.set("conversations", { items: [], pending: true });
+      told.set("commands", { items: [] });
+      await open();
+      await type(field(), "upload");
+      await key("ArrowDown");
+      expect(highlighted()).toBe("agents:Upload checker");
+      const top = option("agents:Upload checker")!.style.top;
+      await answer("agents", {
+        items: items("agents", ["Upload", "Upload helper", "Upload checker"]),
+      });
+      await answer("conversations", { items: items("conversations", ["Upload"]) });
+      expect(highlighted()).toBe("agents:Upload checker");
+      expect(option("agents:Upload checker")!.style.top).toBe(top);
+      expect(rows()).toEqual([
+        "agents:Upload helper",
+        "agents:Upload checker",
+        "agents:Upload",
+        "conversations:Upload",
+      ]);
+    });
+
+    it("puts the best first again for the next letter", async () => {
+      await search();
+      await answer("commands", { items: [QUEUE!] });
+      await type(field(), "upload-");
+      await settle();
+      expect(highlighted()).toBe("commands:upload-queue.ts");
+    });
+  });
+
+  it("lights nothing in an empty field until the last conversations have answered", async () => {
+    told.set("conversations", { items: [], pending: true });
+    await open();
+    expect(rows().length).toBeGreaterThan(0);
+    expect(highlighted()).toBeUndefined();
+    expect(field().hasAttribute("aria-activedescendant")).toBe(false);
+    await key("Enter");
+    expect(ran).toEqual([]);
+    await answer("conversations", null);
+    expect(ran).toEqual(["conversations:Redesign the palette"]);
+  });
+
+  it("goes to the rows that are there before that, when a key asks for one", async () => {
+    told.set("conversations", { items: [], pending: true });
+    await open();
+    await key("ArrowDown");
+    expect(highlighted()).toBe("agents:Code Reviewer");
+    await answer("conversations", null);
+    expect(highlighted()).toBe("agents:Code Reviewer");
+    await key("Enter");
+    expect(ran).toEqual(["agents:Code Reviewer"]);
+  });
+
+  it("lights the next group's first row when there are no conversations", async () => {
+    told.set("conversations", { items: [] });
+    told.set("commands", { pending: true });
+    await open();
+    expect(highlighted()).toBe("agents:Code Reviewer");
   });
 
   describe("an Enter ahead of the finds", () => {

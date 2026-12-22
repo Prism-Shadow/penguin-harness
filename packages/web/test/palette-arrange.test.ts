@@ -3,7 +3,11 @@
  * name goes before a match in the grey detail, across sources.
  */
 import { describe, expect, it } from "vitest";
-import { arrangeSections, type SourceRows } from "../src/lib/palette/palette-arrange";
+import {
+  arrangeSections,
+  type SourceRows,
+  type StandingRow,
+} from "../src/lib/palette/palette-arrange";
 import { matchItems } from "../src/lib/palette/palette-match";
 import type { PaletteItem } from "../src/lib/palette/palette-types";
 
@@ -15,11 +19,16 @@ const item = (title: string, more: Partial<PaletteItem> = {}): PaletteItem => ({
 });
 
 /** The sections as `heading: title, title`. */
-function drawn(sources: SourceRows[], text: string, perSource = 5): string[] {
+function drawn(
+  sources: SourceRows[],
+  text: string,
+  perSource = 5,
+  standing: readonly StandingRow[] = [],
+): string[] {
   return arrangeSections(
     sources.map((s) => ({ ...s, items: matchItems(s.items, text) })),
     text,
-    { perSource, others: "others" },
+    { perSource, others: "others", standing },
   ).map((s) => `${s.heading}: ${s.items.map((i) => i.title).join(", ")}`);
 }
 
@@ -110,5 +119,76 @@ describe("arrangeSections", () => {
         others: "others",
       })[0]!.items.map((i) => i.title),
     ).toEqual(["Harbour", "harbour in the notes"]);
+  });
+});
+
+describe("arrangeSections with rows that stand on the page", () => {
+  const at = (section: string, title: string): StandingRow => ({ section, id: `${title}|` });
+
+  it("keeps the row that stands first there, and ranks what is below it", () => {
+    expect(
+      drawn(
+        [
+          conversations(item("Fix the upload"), item("Upload")),
+          agents(item("An uploader")),
+          commands(item("upload-queue.ts")),
+        ],
+        "upload",
+        5,
+        [at("conversations", "Fix the upload")],
+      ),
+    ).toEqual([
+      "conversations: Fix the upload, Upload",
+      "commands: upload-queue.ts",
+      "agents: An uploader",
+    ]);
+  });
+
+  it("leaves a section above the lit row as it is: what else its source found goes last", () => {
+    expect(
+      drawn(
+        [
+          conversations(item("Upload plan"), item("Upload")),
+          agents(item("Uploader"), item("Upload helper")),
+        ],
+        "upload",
+        5,
+        [at("conversations", "Upload plan"), at("agents", "Uploader")],
+      ),
+    ).toEqual(["conversations: Upload plan", "agents: Uploader, Upload helper", "others: Upload"]);
+  });
+
+  it("holds to the rows a section may list", () => {
+    expect(
+      drawn([conversations(item("Upload c"), item("Upload a"), item("Upload b"))], "upload", 2, [
+        at("conversations", "Upload b"),
+      ]),
+    ).toEqual(["conversations: Upload b, Upload c"]);
+  });
+
+  it("lets go of a row its source no longer finds", () => {
+    expect(
+      drawn([conversations(item("Upload a"))], "upload", 5, [at("conversations", "Upload gone")]),
+    ).toEqual(["conversations: Upload a"]);
+  });
+
+  it("adds nothing above a lit row of a section that is no source's", () => {
+    expect(
+      drawn([conversations(item("One"), item("Two")), agents(item("General"))], "", 5, [
+        at("conversations", "One"),
+        { section: "recent-queries", id: "recent-query:harbour" },
+      ]),
+    ).toEqual(["conversations: One", "agents: General"]);
+  });
+
+  it("keeps the sources' order for the rest while nothing is typed", () => {
+    expect(
+      drawn(
+        [conversations(item("One")), agents(item("General")), commands(item("Settings"))],
+        "",
+        5,
+        [at("agents", "General")],
+      ),
+    ).toEqual(["agents: General", "conversations: One", "commands: Settings"]);
   });
 });

@@ -44,6 +44,7 @@ import {
   type PaletteMove,
   type PaletteView,
 } from "../../lib/palette/palette-view";
+import type { StandingRow } from "../../lib/palette/palette-arrange";
 import type { PaletteItem } from "../../lib/palette/palette-types";
 
 /** The list's height before it is measured, in rem: what its box is given on a tall window. */
@@ -51,11 +52,35 @@ const FULL_ROOM_REM = 26;
 
 export interface PaletteListHandle {
   move: (move: PaletteMove) => void;
-  /** The lit row. */
-  lit: () => PaletteItem | null;
-  /** The first row, while it is drawn and lit and the reader has not moved the highlight. */
-  first: () => PaletteItem | null;
+  /**
+   * The row that is lit on the page, which is what Enter opens: never one that only the data has.
+   * `answers` says whether it is of the list of what is asked now, or left from the last one.
+   */
+  lit: () => { item: PaletteItem; answers: boolean } | null;
+  /** The row the newest list lights, on the page or still waiting for its frame. */
+  next: () => PaletteItem | null;
+  /**
+   * The first row once it is lit on the page; undefined while it waits for its frame. Null with
+   * none, and once the reader moved the highlight.
+   */
+  first: () => PaletteItem | null | undefined;
+  /** The rows on the page for the view with this key, from the first down to the lit one. */
+  standing: (key: string) => readonly StandingRow[];
 }
+
+/** The lit row as it was last written on the page. */
+interface LitRow {
+  item: PaletteItem;
+  view: PaletteView;
+  /** Its entry in that view. */
+  at: number;
+}
+
+const NONE: readonly StandingRow[] = [];
+const rowOf = (view: PaletteView, at: number): PaletteItem | null => {
+  const entry = view.entries[at];
+  return entry?.kind === "row" ? entry.item : null;
+};
 
 export function PaletteRows({
   ref,
@@ -64,6 +89,7 @@ export function PaletteRows({
   view,
   place,
   waits,
+  unlit,
   superseded,
   wide,
   describe,
@@ -81,6 +107,8 @@ export function PaletteRows({
   place: string;
   /** More of the view comes in the next frame: rows drawn now would only move. */
   waits: boolean;
+  /** Which row comes first is not known yet: none is lit until it is, or the reader picks one. */
+  unlit: boolean;
   /** Another view is due in this very frame: writing more of this one would be for nothing. */
   superseded: () => boolean;
   /** Whether a row has room for a long detail. */
@@ -100,6 +128,8 @@ export function PaletteRows({
   /** The lit entry, and the element that shows it. */
   const at = useRef(-1);
   const shown = useRef<{ element: Element; item: PaletteItem } | null>(null);
+  /** The row last lit on the page. It stays so when it is scrolled out of sight. */
+  const litRow = useRef<LitRow | null>(null);
   /** The reader moved the highlight since the view last started over. */
   const moved = useRef(false);
 
@@ -115,8 +145,11 @@ export function PaletteRows({
   /** Puts the highlight's marks on the row that is lit, when it is drawn. */
   const light = useCallback(() => {
     const element = box.current?.querySelector(`[data-at="${at.current}"][role=option]`) ?? null;
-    const entry = placedRef.current.get(at.current)?.entry;
-    const item = entry?.kind === "row" ? entry.item : null;
+    const there = placedRef.current.get(at.current);
+    const item = there?.entry.kind === "row" ? there.entry.item : null;
+    if (there !== undefined && item !== null)
+      litRow.current = { item, view: there.view, at: at.current };
+    else if (at.current === -1) litRow.current = null;
     const last = shown.current;
     if (last !== null && last.element !== element)
       last.element.setAttribute("aria-selected", "false");
@@ -143,11 +176,12 @@ export function PaletteRows({
         if (room.current.top !== 0 && box.current !== null) box.current.scrollTop = 0;
         room.current.top = 0;
       }
-      const lit = shown.current?.item.id;
+      const lit = litRow.current?.item.id;
       const same = view.entries.findIndex((e) => e.kind === "row" && e.item.id === lit);
       // A row that is gone (a search forgotten) leaves the highlight to the one after it.
       const next = view.rows.find((i) => i >= at.current) ?? view.rows.at(-1);
-      at.current = (!moved.current ? view.rows[0] : same !== -1 ? same : next) ?? -1;
+      const first = unlit ? -1 : view.rows[0];
+      at.current = (!moved.current ? first : same !== -1 ? same : next) ?? -1;
     }
     light();
   });
@@ -194,13 +228,25 @@ export function PaletteRows({
       light();
       if (scrolls && box.current !== null) box.current.scrollTop = top * room.current.rem;
     },
-    // Of the view, drawn or still waiting for its frame: a key means what is typed.
     lit: () => {
-      const entry = view.entries[at.current];
-      return entry?.kind === "row" ? entry.item : null;
+      const row = litRow.current;
+      return row === null ? null : { item: row.item, answers: row.view.key === view.key };
     },
-    first: () =>
-      !moved.current && at.current === view.rows[0] ? (shown.current?.item ?? null) : null,
+    next: () => rowOf(view, at.current),
+    first: () => {
+      const first = rowOf(view, at.current);
+      if (first === null || moved.current || at.current !== view.rows[0]) return null;
+      const row = litRow.current;
+      if (row !== null && row.view.key === view.key && row.item.id === first.id) return first;
+      return waits || unfinished ? undefined : null;
+    },
+    standing: (key) => {
+      const row = litRow.current;
+      if (row === null || row.view.key !== key) return NONE;
+      return row.view.entries
+        .slice(0, row.at + 1)
+        .flatMap((e) => (e.kind === "row" ? [{ section: e.section, id: e.item.id }] : []));
+    },
   }));
 
   /** The row under the pointer, when it is one. */
@@ -240,14 +286,14 @@ export function PaletteRows({
     >
       {listed ? (
         <div className="relative" style={{ height: `${view.height}rem` }}>
-          {[...placed].map(([i, { entry, top, text, place: at, of }]) =>
+          {[...placed].map(([i, { entry, top, view: from, place: at, of }]) =>
             entry.kind === "row" ? (
               <PaletteRow
                 key={i - now.base}
                 at={i}
                 id={`${id}-${encodeURIComponent(entry.item.id)}`}
                 item={entry.item}
-                text={text}
+                text={from.text}
                 top={top}
                 wide={wide}
                 place={at}

@@ -19,7 +19,7 @@ export type PaletteEntry =
   | { kind: "note"; text: string };
 
 export interface PaletteView {
-  /** The tab and the text it answers: a view of another starts over at the top. */
+  /** The tab, the text and the place it answers: a view of another starts over at the top. */
   key: string;
   text: string;
   entries: readonly PaletteEntry[];
