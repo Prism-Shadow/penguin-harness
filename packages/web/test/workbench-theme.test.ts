@@ -6,7 +6,14 @@
  * root carries them, its link goes in after the components' stylesheet, a replace moves the link
  * to the new address, and a built-in pack takes it out.
  */
-import { INITIAL_THEME_ID } from "@prismshadow/penguin-ui";
+import { INITIAL_THEME_ID, THEME_IDS, THEME_MODES } from "@prismshadow/penguin-ui";
+import {
+  analyzePack,
+  composite,
+  contrastRatio,
+  parseColor,
+  resolveThemeValue,
+} from "@prismshadow/penguin-ui/testing";
 import { describe, expect, it } from "vitest";
 import {
   applyWorkbenchTheme,
@@ -44,6 +51,22 @@ describe("workbench theme", () => {
     // A kit token the app does not define leaves the UI package's value alone.
     expect(theme.vars["--ui-canvas"]).toBeUndefined();
   });
+
+  it.each(THEME_IDS.flatMap((id) => THEME_MODES.map((mode) => [id, mode] as const)))(
+    "keeps quiet text readable over a wallpaper: %s, %s",
+    (id, mode) => {
+      const of = (name: string) =>
+        resolveThemeValue(name, mode, analyzePack(id), analyzePack(INITIAL_THEME_ID), null) ?? "";
+      const { vars } = readAppTheme(appRoot([], "16px"), of, "", null, true);
+      const canvas = parseColor(of("--ui-canvas"))!;
+      // The picture shows through at a quarter in its lightest and darkest places.
+      for (const spot of ["#ffffff", "#000000"]) {
+        const ground = composite({ ...parseColor(spot)!, a: 0.25 }, canvas);
+        for (const name of ["--ui-fg-muted", "--ui-fg-subtle"])
+          expect(contrastRatio(parseColor(vars[name]!)!, ground), name).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
 
   it("reads the resolved appearance rather than recomputing it", () => {
     // A token of the contract, and two names published pages read from before it: the body

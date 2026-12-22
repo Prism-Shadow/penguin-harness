@@ -47,6 +47,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import { WorkbenchExitBall } from "./exit-ball";
+import { FullPage } from "./full-page";
 import { useAppPageTab } from "./use-app-page-tab";
 import { WorkbenchFrame } from "./workbench-frame";
 import { WorkbenchPageStatus } from "./workbench-page-status";
@@ -145,13 +146,7 @@ export function WorkbenchAppPage() {
   if (safe) return <div role="status">{S.rescue.marker}</div>;
 
   return (
-    // A window of its own (`isolate`): its layers order only among themselves, under the
-    // palette and every other overlay in the portal root. The theme's canvas, or the reader's
-    // wallpaper, shows through a page that paints no background of its own.
-    <div
-      data-wallpaper-surface="canvas"
-      className="relative isolate flex h-full w-full flex-col bg-background pt-(--window-band-height,0px)"
-    >
+    <FullPage className="flex flex-col">
       {/* The page's heading is the workbench page's name; its own headings are inside the frame
           (p4-r1-a11y-015). */}
       {(tab?.title ?? workbench?.name) && (
@@ -193,6 +188,6 @@ export function WorkbenchAppPage() {
       </div>
       <WorkbenchExitBall label={S.workbenches.exitFullPageButton} onExit={() => exit[0]!.run()} />
       {modals}
-    </div>
+    </FullPage>
   );
 }
