@@ -163,6 +163,7 @@ import { resolveTrayLocale, TRAY_NAV_PATHS } from "./tray-menu.js";
 import { afterUnloadAnswer, unloadPrompt } from "./unload-prompt.js";
 import { installWindowControls, reportMaximized } from "./window-controls.js";
 import {
+  besideWindow,
   followWindowPlace,
   readWindowPlace,
   windowOpening,
@@ -925,6 +926,7 @@ function hostCommandsFrame(): ReturnType<typeof hostCommandsMessage> {
 /** Another window on the App (app-window.ts): on its front page, for New Window, or on the given one. */
 function newAppWindow(page?: string): void {
   const iconPath = resolveWindowIcon(app.getAppPath(), process.platform);
+  const from = frontAppWindow() ?? (win?.isVisible() ? win : null);
   openAppWindow(
     {
       origin: appOrigin,
@@ -937,6 +939,15 @@ function newAppWindow(page?: string): void {
         // A window of the full App can hold unsaved edits like the main one can: answer the
         // page's refusal the same way instead of letting Electron cancel the close silently.
         armUnloadPrompt(child);
+      },
+      place: (child) => {
+        if (from === null) return;
+        const area = screen.getDisplayMatching(from.getBounds()).workArea;
+        child.setBounds(besideWindow(from.getNormalBounds(), area));
+      },
+      painted: (child, show) => child.once("ready-to-show", show),
+      show: (child) => {
+        if (!child.isDestroyed()) child.show();
       },
       load: (child, url) => child.loadURL(url),
       log: logLine,

@@ -6,6 +6,8 @@
  *   one preload it runs is the one it is given.
  * - It is guarded before it loads, and loads the App's front page or the page it is given; before
  *   the server has an origin nothing is created.
+ * - It opens in its place, out of sight, and shows once its page has painted, or when that page
+ *   could not be loaded.
  */
 import { describe, expect, it, vi } from "vitest";
 import { appWindowOptions, openAppWindow, parseOpenWindowRequest } from "../src/app-window.js";
@@ -38,10 +40,10 @@ describe("appWindowOptions", () => {
       webviewTag: false,
     });
     // The App needs more room than a preview does, so its smallest size is its own.
-    const { minWidth, minHeight, ...pinned } = APP_WINDOW_OPTIONS;
-    expect(options).toMatchObject(pinned);
-    expect(options.minWidth).toBeGreaterThan(minWidth);
-    expect(options.minHeight).toBeGreaterThan(minHeight);
+    const { minWidth, minHeight } = options;
+    expect(options).toMatchObject({ ...APP_WINDOW_OPTIONS, minWidth, minHeight, show: false });
+    expect(minWidth).toBeGreaterThan(APP_WINDOW_OPTIONS.minWidth);
+    expect(minHeight).toBeGreaterThan(APP_WINDOW_OPTIONS.minHeight);
     expect(options.icon).toBe("/icons/app.png");
     expect(appWindowOptions(null, "/app/menu-preload.cjs")).not.toHaveProperty("icon");
   });
@@ -50,8 +52,10 @@ describe("appWindowOptions", () => {
 describe("openAppWindow", () => {
   function deps(origin: string | null) {
     const calls: string[] = [];
+    const paint: { now?: () => void } = {};
     return {
       calls,
+      paint,
       log: vi.fn(),
       deps: {
         origin,
@@ -64,6 +68,15 @@ describe("openAppWindow", () => {
         guard: () => {
           calls.push("guard");
         },
+        place: () => {
+          calls.push("place");
+        },
+        painted: (_window: { id: number }, show: () => void) => {
+          paint.now = show;
+        },
+        show: () => {
+          calls.push("show");
+        },
         load: (_window: { id: number }, url: string) => {
           calls.push(`load ${url}`);
           return Promise.resolve();
@@ -72,10 +85,10 @@ describe("openAppWindow", () => {
     };
   }
 
-  it("guards the window, then loads the front page", () => {
+  it("guards the window and puts it in its place, then loads the front page", () => {
     const { calls, log, deps: d } = deps("http://127.0.0.1:4100");
     expect(openAppWindow({ ...d, log })).toEqual({ id: 1 });
-    expect(calls).toEqual(["create", "guard", "load http://127.0.0.1:4100/"]);
+    expect(calls).toEqual(["create", "guard", "place", "load http://127.0.0.1:4100/"]);
     expect(log).not.toHaveBeenCalled();
   });
 
@@ -92,11 +105,22 @@ describe("openAppWindow", () => {
     expect(log).toHaveBeenCalledOnce();
   });
 
-  it("logs a window that does not load", async () => {
-    const { log, deps: d } = deps("http://127.0.0.1:4100");
+  it("shows the window once its page has painted, and not before", () => {
+    const { calls, paint, log, deps: d } = deps("http://127.0.0.1:4100");
+    openAppWindow({ ...d, log });
+    expect(appWindowOptions(null, d.preload).show).toBe(false);
+    expect(calls).not.toContain("show");
+    paint.now?.();
+    expect(calls.at(-1)).toBe("show");
+  });
+
+  it("logs a window that does not load, and shows it once all the same", async () => {
+    const { calls, paint, log, deps: d } = deps("http://127.0.0.1:4100");
     openAppWindow({ ...d, load: () => Promise.reject(new Error("ERR_FAILED")), log });
     await Promise.resolve();
     await Promise.resolve();
     expect(log).toHaveBeenCalledWith(expect.stringContaining("ERR_FAILED"));
+    paint.now?.();
+    expect(calls.filter((call) => call === "show")).toHaveLength(1);
   });
 });
