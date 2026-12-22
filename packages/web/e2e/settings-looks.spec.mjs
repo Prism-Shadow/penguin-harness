@@ -756,7 +756,7 @@ for (const lang of ["zh", "en"]) {
                 row.querySelector(`:scope > [data-slot=item-${part}]`)?.getBoundingClientRect(),
               );
               if (text === undefined || control.top >= text.bottom - 1) return [];
-              return text.width < 12 * rem - 1 ? [row.textContent.slice(0, 20)] : [];
+              return text.width < 11 * rem - 1 ? [row.textContent.slice(0, 20)] : [];
             });
           });
         for (const row of rows) (squeezed[`${path}: ${row}`] ??= []).push(width);
