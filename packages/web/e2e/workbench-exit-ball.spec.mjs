@@ -84,7 +84,7 @@ test("the exit ball drags to the other edge, tucks away and comes back, and stil
   await expectReadableExit(handle);
 
   await page.keyboard.press("ControlOrMeta+Shift+KeyP");
-  await expect(page.getByPlaceholder("Type to filter commands…")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Search and commands" })).toBeFocused();
   await expect(
     page.getByRole("option", { name: "Exit full screen (back to the app window)", exact: true }),
   ).toBeVisible();

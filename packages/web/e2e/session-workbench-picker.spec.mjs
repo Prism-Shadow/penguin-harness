@@ -187,9 +187,10 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   await expect(match).toContainText("1 open terminal");
   await match.focus();
   await page.keyboard.press("Enter");
-  const attached = page.locator(
-    '[data-testid="dock-tab"][data-tab-id^=":app:session-tool/terminal"]',
-  );
+  // The conversations left behind keep their docks, hidden.
+  const attached = page
+    .locator('[data-testid="dock-tab"][data-tab-id^=":app:session-tool/terminal"]')
+    .filter({ visible: true });
   await expect(attached).toBeVisible();
   await expect(
     page.locator('[data-pane="left"][data-workspace-page*="' + second.sessionId + '"]'),
@@ -310,7 +311,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   const moved = right.getByRole("textbox", editorName);
   await expect(moved).toHaveValue("Draft in my original Files tab");
   expect(await moved.evaluate((node, original) => node === original, originalNode)).toBe(true);
-  await right.getByRole("button", { name: "Close panel: Files", exact: true }).click();
+  await right.locator('[data-slot="dock-tab-close"][aria-label="Close panel: Files"]').click();
   await expect(page).toHaveURL(new RegExp("/chat/" + none.sessionId));
   expect(
     await originalNode.evaluate(
