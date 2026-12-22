@@ -30,7 +30,10 @@
  *   --quality   WebP quality, 0–100               (default 74)
  *   --port      the --ref server's port           (default 7430)
  *   --commit    with --base, the commit the served app was built from (default: this checkout's HEAD)
- *   --settle    ms to wait after the app is ready (default 1500)
+ *   --settle    ms to wait after the app and its lazy code have loaded (default 1500)
+ *
+ * Every shot is taken at one moment and in one timezone (`CAPTURE_CLOCK`), as the comparison that
+ * holds the app to the `after` set is (packages/ui-gallery/e2e/kit-snapshots.spec.mjs).
  *
  * Sizes: the desktop window is shot at 1× (1440 × 900): the page shows it at most ~1100 CSS px
  * wide, so 1× is already more pixels than a 1× screen shows, and a 2× set would triple the
@@ -44,7 +47,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 // Pure data, read by Node's type stripping (the module documents that it carries no value import).
-import { SURFACE_IDS, surfaceById } from "../../ui-gallery/src/app/surfaces.ts";
+import { CAPTURE_CLOCK, SURFACE_IDS, surfaceById } from "../../ui-gallery/src/app/surfaces.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const site = path.resolve(here, "..");
@@ -208,8 +211,10 @@ try {
     const context = await browser.newContext({
       viewport: { width: frame.width, height: frame.height },
       deviceScaleFactor: frame.scale,
+      timezoneId: CAPTURE_CLOCK.timezoneId,
     });
     const page = await context.newPage();
+    await page.clock.setFixedTime(new Date(CAPTURE_CLOCK.time));
     for (const mode of modes) {
       for (const lang of langs) {
         const dir = path.join(root, view, `${mode}-${lang}`);
@@ -220,6 +225,7 @@ try {
           await page.waitForSelector("html[data-gallery-ready]", { timeout: 60_000 });
           // A surface that opens Settings is not ready until its page is on screen.
           if (surface.open) await page.waitForSelector("[data-settings-page]", { timeout: 30_000 });
+          await page.waitForLoadState("networkidle");
           await page.waitForTimeout(settle);
           const png = await page.screenshot();
           const file = path.join(dir, `${id}.webp`);

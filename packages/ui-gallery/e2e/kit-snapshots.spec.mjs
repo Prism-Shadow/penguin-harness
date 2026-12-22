@@ -5,7 +5,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
-import { SURFACES } from "../src/app/surfaces.ts";
+import { CAPTURE_CLOCK, SURFACES } from "../src/app/surfaces.ts";
 
 const views = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
 
@@ -13,7 +13,11 @@ for (const [view, viewport] of Object.entries(views)) {
   for (const mode of ["light", "dark"]) {
     for (const lang of ["en", "zh"]) {
       test.describe(`Gallery ${view} ${mode} ${lang}`, () => {
-        test.use({ viewport, deviceScaleFactor: view === "phone" ? 2 : 1 });
+        test.use({
+          viewport,
+          deviceScaleFactor: view === "phone" ? 2 : 1,
+          timezoneId: CAPTURE_CLOCK.timezoneId,
+        });
         for (const surface of SURFACES) {
           test(surface.id, async ({ page }, testInfo) => {
             const query = new URLSearchParams({ route: surface.route, mode, lang });
@@ -21,11 +25,14 @@ for (const [view, viewport] of Object.entries(views)) {
             if (surface.open) query.set("open", surface.open);
             if (surface.window) query.set("window", surface.window);
             if (surface.company) query.set("company", "1");
+            await page.clock.setFixedTime(new Date(CAPTURE_CLOCK.time));
             await page.goto(`/app.html?${query}`);
             await page.locator("html[data-gallery-ready]").waitFor();
             if (surface.open) await page.locator("[data-settings-page]").waitFor();
             await page.evaluate(() => document.fonts.ready.then(() => undefined));
-            // Match capture-gallery.mjs, including the wait for lazy plugin sections.
+            // Match capture-gallery.mjs, including the wait for lazy plugin sections: first their
+            // code, however slow the machine, then the time their data takes to land.
+            await page.waitForLoadState("networkidle");
             await page.waitForTimeout(1500);
             await expect(
               page.getByText(/Something broke the page|页面出错了/, { exact: true }),

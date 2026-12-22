@@ -9,6 +9,13 @@
  * store's (src/app/mock/ids.ts).
  */
 
+/**
+ * The moment and the timezone the Gallery's still pictures are taken at, and compared at
+ * (kit-site's capture-gallery.mjs, e2e/kit-snapshots.spec.mjs): the demo's dates, its charts by
+ * day and its calendar then draw the same on any day and any machine.
+ */
+export const CAPTURE_CLOCK = { time: "2026-12-22T14:30:00Z", timezoneId: "UTC" } as const;
+
 export const SURFACE_GROUP_IDS = [
   "conversation",
   "workbench",
