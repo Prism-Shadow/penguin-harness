@@ -38,11 +38,15 @@
  * running then (the terminal that started its Task closed, or another surface started one)
  * needs nothing of its own: the view joins the run under way and the chat follows it before
  * its first prompt, as it follows any run.
+ * At an approval question only a clear yes allows and a clear no denies (approval-answer.ts in
+ * the session library); anything else asks again. A message being typed when the question comes
+ * is set aside and comes back after it; the end of the input denies.
  * Ctrl-C behavior (state-dependent): buffer has content -> clear it; awaiting approval
  * -> deny; running -> abort the current turn; empty buffer -> y/N exit confirmation.
  * Docs: /docs/cli § "penguin chat".
  */
 import { clearLine, createInterface, cursorTo, type Interface, type Key } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Command } from "commander";
 import type {
   ApprovalDecision,
@@ -52,9 +56,12 @@ import type {
 } from "@prismshadow/penguin-core";
 import { buildInfo } from "@prismshadow/penguin-core";
 
-import type { SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
+import type { BareEnter, SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
 import {
-  parseApprovalAnswer,
+  approvalAnswer,
+  BARE_ENTER,
+  confirmed,
+  TYPE_AHEAD_MS,
   resolveApprovalMode,
   ApiError,
   connectionLabel,
@@ -474,6 +481,8 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       let abortTurn: (() => void) | null = null;
       let pendingLine: ((line: string | null | typeof BUSY) => void) | null = null;
       let pendingApproval: ((decision: ApprovalDecision) => void) | null = null;
+      /** What Enter alone does at the open approval question. */
+      let bareEnter: BareEnter = BARE_ENTER;
       /** Settles when readline closes: `/exit` typed while a run is followed leaves it running. */
       let markClosed: () => void = () => {};
       const closing = new Promise<void>((resolve) => {
@@ -627,7 +636,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
 
       rl.on("line", (line) => {
         if (state === "confirming-exit") {
-          if (parseApprovalAnswer(line) === "allow") {
+          if (confirmed(line)) {
             rl.close();
           } else {
             state = "idle";
@@ -652,10 +661,16 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           return;
         }
         if (state === "approving" && pendingApproval) {
+          const decision = approvalAnswer(line, bareEnter);
+          if (decision === null) {
+            // Neither yes nor no: the call goes on waiting, and the question comes again.
+            out.write(`${t.approveUnclear()}\n`);
+            rl.prompt();
+            return;
+          }
           const resolve = pendingApproval;
           pendingApproval = null;
-          // Tool approval defaults to allow: pressing Enter (empty input) is treated as allow.
-          resolve(parseApprovalAnswer(line, "allow"));
+          resolve(decision);
           return;
         }
         // running: a non-empty message becomes a steering message for the running Task, a
@@ -719,6 +734,12 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       rl.on("close", () => {
         closed = true;
         markClosed();
+        // The end of the input is no yes.
+        if (pendingApproval) {
+          const resolve = pendingApproval;
+          pendingApproval = null;
+          resolve("deny");
+        }
         if (pendingLine) {
           const resolve = pendingLine;
           pendingLine = null;
@@ -769,13 +790,23 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         });
 
       // Interactive approval prompt: reuses the persistent readline; the tool call is
-      // already rendered above via streaming, so it is not re-rendered here.
-      const interactivePrompt = (_tc: AmspRecord<ToolCallPayload>): Promise<ApprovalDecision> =>
-        new Promise((resolve) => {
+      // already rendered above via streaming, so it is not re-rendered here. What was typed before
+      // the question is no answer to it: keys still on their way go to the line they were typed
+      // for, and that line steps aside whole and comes back once the question is answered. The
+      // Enter meant to send it may be the next key, so over a waiting message Enter alone answers
+      // nothing.
+      const interactivePrompt = async (
+        _tc: AmspRecord<ToolCallPayload>,
+      ): Promise<ApprovalDecision> => {
+        if (isTTY) await delay(TYPE_AHEAD_MS);
+        if (closed) return "deny";
+        return new Promise((resolve) => {
+          hideSteeringPrompt();
           const { line, cursor } = rli;
           rli.line = "";
           rli.cursor = 0;
           state = "approving";
+          bareEnter = line.length > 0 || composer.hasPending() ? "ask" : BARE_ENTER;
           pendingApproval = (decision) => {
             state = "running";
             rli.line = line;
@@ -784,11 +815,14 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             // and drains what queued during the question.
             syncInputHold();
             resolve(decision);
-            if (line.length > 0 || composer.hasPending()) queueMicrotask(showSteeringPrompt);
+            if (!closed && (line.length > 0 || composer.hasPending())) {
+              queueMicrotask(showSteeringPrompt);
+            }
           };
-          rl.setPrompt(t.approvePrompt());
+          rl.setPrompt(t.approvePrompt(bareEnter));
           rl.prompt();
         });
+      };
 
       /** The view of `current`, joined now when the chat has none on it (a Session just created or switched to). */
       const viewOn = async (current: SessionInfo): Promise<SessionView> => {

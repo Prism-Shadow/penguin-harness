@@ -4,6 +4,7 @@
  */
 
 import { DEFAULT_CHAT_THINKING_LEVELS } from "@prismshadow/penguin-core";
+import { type BareEnter, answerKeys, BARE_ENTER } from "./approval-answer.js";
 
 const EN_LEVELS = `${DEFAULT_CHAT_THINKING_LEVELS.slice(0, -1).join(", ")}, or ${DEFAULT_CHAT_THINKING_LEVELS.at(-1)}`;
 const ZH_LEVELS = DEFAULT_CHAT_THINKING_LEVELS.join("、");
@@ -94,8 +95,14 @@ export interface SessionRuntimeText {
     tokens: string,
   ): string;
 
-  /** Approval prompt text (the tool call is already streamed above and directly precedes this prompt, so no index and no re-rendering). */
-  approvePrompt(): string;
+  /**
+   * Approval prompt text (the tool call is already streamed above and directly precedes this prompt,
+   * so no index and no re-rendering). `bareEnter` is what Enter alone does at this question, shown
+   * in its keys; the ordinary question's by default.
+   */
+  approvePrompt(bareEnter?: BareEnter): string;
+  /** A line that was neither yes nor no: the question follows again. */
+  approveUnclear(): string;
 
   /** Prompt for an invalid --approve mode. */
   approveModeInvalid(value: string): string;
@@ -144,7 +151,9 @@ export const sessionruntimeEn: SessionRuntimeText = {
     return `[goal] ${label} · ${rounds} round${rounds === 1 ? "" : "s"} · tokens ${tokens}`;
   },
 
-  approvePrompt: () => "? Approve this tool call? [Y/n] ",
+  approvePrompt: (bareEnter = BARE_ENTER) => `? Approve this tool call? ${answerKeys(bareEnter)} `,
+  approveUnclear: () =>
+    "That is neither yes nor no, so nothing has run. Type y to approve or n to deny.",
 
   approveModeInvalid: (value) =>
     `Invalid approval mode "${value}". Use allow-all, deny-all, read-only, or always-ask.`,
@@ -191,7 +200,9 @@ export const sessionruntimeZh: SessionRuntimeText = {
     return `[目标] ${label} · 共 ${rounds} 轮 · tokens ${tokens}`;
   },
 
-  approvePrompt: () => "? 批准此工具调用？[Y/n] ",
+  approvePrompt: (bareEnter = BARE_ENTER) => `? 批准此工具调用？${answerKeys(bareEnter)} `,
+  approveUnclear: () =>
+    "这既不是“是”也不是“否”，因此尚未执行。输入 y 或“是”批准，输入 n 或“否”拒绝。",
 
   approveModeInvalid: (value) =>
     `无效的审批模式 "${value}"。请使用 allow-all、deny-all、read-only 或 always-ask。`,
