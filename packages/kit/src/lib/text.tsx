@@ -80,11 +80,30 @@ type OverflowEntry = { deep: boolean; lines: boolean; owned: string | null }
 const overflowTargets = new WeakMap<HTMLElement, OverflowEntry>()
 let overflowListening = false
 
+/**
+ * Text that the `shimmer` class can pass its light over: the band and, in it, the text, which move
+ * against each other (base.css). A line that takes the class puts its text in one. Without the
+ * class neither has a box, and the text is laid out as the line's own.
+ */
+export function ShimmerText({ children }: { children?: React.ReactNode }) {
+  return (
+    <span data-shimmer="band">
+      <span data-shimmer="text">{children}</span>
+    </span>
+  )
+}
+
+/** The box that cuts `el`'s text: its own, or the one of the text under a running shimmer. */
+function textBox(el: HTMLElement) {
+  const text = el.querySelector<HTMLElement>(":scope > [data-shimmer] > [data-shimmer]")
+  return text && text.offsetWidth > 0 ? text : el
+}
+
 function checkOverflow(el: HTMLElement, entry: OverflowEntry) {
   const cut = (node: HTMLElement) =>
     node.scrollWidth > node.clientWidth + 1 ||
     (entry.lines && node.scrollHeight > node.clientHeight + 1)
-  const over = cut(el) ? el : entry.deep ? Array.from(el.querySelectorAll("span")).find(cut) : undefined
+  const over = cut(textBox(el)) ? el : entry.deep ? Array.from(el.querySelectorAll("span")).find(cut) : undefined
   const text = over?.textContent?.trim()
   if (text) {
     if (el.title !== text) el.title = text

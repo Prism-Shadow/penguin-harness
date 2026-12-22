@@ -1,7 +1,7 @@
 import { ChevronRightIcon } from "lucide-react"
 import * as React from "react"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
-import { useComposedRefs, useOverflowTitle } from "../lib/text"
+import { ShimmerText, useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import {
@@ -263,7 +263,7 @@ function TraceIcon({ className, ref, ...props }: React.ComponentProps<"span">) {
   )
 }
 
-function TraceTitle({ className, ref, ...props }: React.ComponentProps<"span">) {
+function TraceTitle({ className, ref, children, ...props }: React.ComponentProps<"span">) {
   const titleRef = useOverflowTitle<HTMLSpanElement>({ title: props.title })
   const composedRef = useComposedRefs(titleRef, ref)
   return (
@@ -271,11 +271,13 @@ function TraceTitle({ className, ref, ...props }: React.ComponentProps<"span">) 
       ref={composedRef}
       data-slot="trace-title"
       className={cn(
-        "pk-trace-title min-w-0 motion-reduce:shimmer-none",
+        "pk-trace-title min-w-0",
         className
       )}
       {...props}
-    />
+    >
+      <ShimmerText>{children}</ShimmerText>
+    </span>
   )
 }
 

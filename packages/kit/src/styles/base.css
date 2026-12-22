@@ -517,99 +517,111 @@
   --scroll-fade-mask: none;
 }
 
-/* shimmer */
+/*
+ * shimmer: a soft band of light passes over a line of text while its work runs. Only two transforms
+ * move, which the graphics process does without a style or a paint per frame: `ShimmerText` puts
+ * the text in a band wide enough to hold the pass, the band carries the light as a mask and travels
+ * across, and the text inside travels back by as much, so it stands still under it. Without the
+ * class both layers are `display: contents`, and the text is laid out as if they were not there.
+ *   --shimmer-duration  one pass
+ *   --shimmer-spread    half the width of the band
+ *   --shimmer-angle     its slant
+ *   --shimmer-rest, --shimmer-peak  the strength of the text outside the band and at its middle
+ */
 @property --shimmer-angle {
   syntax: "<angle>";
   inherits: true;
   initial-value: 20deg;
 }
-@property --shimmer-image {
-  syntax: "*";
-  inherits: false;
-}
-@property --shimmer-text-fill {
-  syntax: "*";
-  inherits: false;
+
+@keyframes tw-shimmer-band {
+  to {
+    transform: translateX(calc(50% + var(--_spread)));
+  }
 }
 
-@theme inline {
-  @keyframes tw-shimmer {
-    from {
-      background-position: 100% 0;
-    }
-    to {
-      background-position: 0 0;
-    }
+@keyframes tw-shimmer-text {
+  to {
+    transform: translateX(calc(-100% - var(--_spread) * 2));
   }
 }
 
 @utility shimmer {
-  --_spread: var(--shimmer-spread, calc(3ch + 40px));
-  --_base: currentColor;
-  --_highlight: var(
-    --shimmer-color,
-    oklch(from currentColor l c h / calc(alpha* 0.2))
-  );
+  /* The band is laid out past both ends of the text. */
+  overflow: clip;
+  --shimmer-box: block;
+  --shimmer-band: tw-shimmer-band;
+  --shimmer-text: tw-shimmer-text;
 
-  background-image: var(
-    --shimmer-image,
-    linear-gradient(
-      calc(90deg + var(--shimmer-angle)),
-      var(--_base) calc(50% - var(--_spread)),
-      color-mix(in oklab, var(--_highlight), var(--_base) 50%)
-        calc(50% - var(--_spread) * 0.5),
-      var(--_highlight) 50%,
-      color-mix(in oklab, var(--_highlight), var(--_base) 50%)
-        calc(50% + var(--_spread) * 0.5),
-      var(--_base) calc(50% + var(--_spread))
-    )
-  );
-  background-repeat: no-repeat;
-  background-size: calc(200% + var(--_spread) * 2) 100%;
-  background-position: 0 0;
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: var(--shimmer-text-fill, transparent);
-  animation: tw-shimmer var(--shimmer-duration, var(--duration-shimmer)) linear infinite;
-
+  /* On a dark ground the light is brighter than the text: the text takes the bright ink, and rests
+     at the strength that reads as its own (exact for the muted ink of the stock theme). */
   @variant dark {
-    --_highlight: var(
-      --shimmer-color,
-      oklch(from currentColor max(0.8, calc(l + 0.4)) c h / calc(alpha + 0.4))
-    );
+    --shimmer-ink: oklch(from currentColor max(0.8, calc(l + 0.4)) c h);
+    --shimmer-rest: 0.625;
+    --shimmer-peak: 1;
   }
 
   &:where([dir="rtl"], [dir="rtl"] *) {
-    animation-direction: reverse;
+    --shimmer-direction: reverse;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    animation: none;
-    background-image: none;
-    -webkit-text-fill-color: currentColor;
+    --shimmer-box: contents;
+    --shimmer-band: none;
+    --shimmer-text: none;
   }
 }
 
+[data-shimmer] {
+  --_spread: var(--shimmer-spread, calc(3ch + 40px));
+  display: var(--shimmer-box, contents);
+  animation-duration: var(--shimmer-duration, var(--duration-shimmer));
+  animation-timing-function: linear;
+  animation-iteration-count: var(--shimmer-count, infinite);
+  animation-direction: var(--shimmer-direction, normal);
+}
+
+[data-shimmer="band"] {
+  --_rest: var(--shimmer-rest, 1);
+  --_peak: var(--shimmer-peak, 0.2);
+  --_between: rgb(0 0 0 / calc((var(--_rest) + var(--_peak)) / 2));
+  margin-left: calc(-100% - var(--_spread) * 2);
+  padding-left: calc(100% + var(--_spread) * 2);
+  mask-image: linear-gradient(
+    calc(90deg + var(--shimmer-angle)),
+    rgb(0 0 0 / var(--_rest)) calc(50% - var(--_spread)),
+    var(--_between) calc(50% - var(--_spread) * 0.5),
+    rgb(0 0 0 / var(--_peak)) 50%,
+    var(--_between) calc(50% + var(--_spread) * 0.5),
+    rgb(0 0 0 / var(--_rest)) calc(50% + var(--_spread))
+  );
+  animation-name: var(--shimmer-band, none);
+}
+
+/* A line under the pointer takes the full ink, the text outside the band too. */
+:is(a, button):hover .pk-trace-line > * > [data-shimmer="band"] {
+  --_rest: 1;
+}
+
+[data-shimmer="text"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--shimmer-ink, inherit);
+  animation-name: var(--shimmer-text, none);
+}
+
 @utility shimmer-once {
-  animation-iteration-count: 1;
+  --shimmer-count: 1;
 }
 
 @utility shimmer-reverse {
-  animation-direction: reverse;
+  --shimmer-direction: reverse;
 }
 
 @utility shimmer-none {
-  --shimmer-image: none;
-  --shimmer-text-fill: currentColor;
-}
-
-@utility shimmer-color-* {
-  --shimmer-color: --value(--color, [color]);
-  --shimmer-color: color-mix(
-    in oklab,
-    --value(--color, [color]) calc(--modifier(integer) * 1%),
-    transparent
-  );
+  --shimmer-box: contents;
+  --shimmer-band: none;
+  --shimmer-text: none;
 }
 
 @utility shimmer-duration-* {
@@ -623,16 +635,6 @@
 
 @utility shimmer-angle-* {
   --shimmer-angle: calc(--value(integer) * 1deg);
-}
-
-/* Kept for backwards compatibility. Unlayered, so it still wins over other
-   utilities on a plain .shimmer element. Variants are handled in the utility. */
-@media (prefers-reduced-motion: reduce) {
-  .shimmer {
-    animation: none;
-    background-image: none;
-    -webkit-text-fill-color: currentColor;
-  }
 }
 
 /*
