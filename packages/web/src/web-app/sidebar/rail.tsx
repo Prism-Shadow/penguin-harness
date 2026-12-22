@@ -4,6 +4,7 @@ import { useLocale } from "../../state/locale";
 import { useMemo } from "react";
 import { Link, useLocation, useMatch, useNavigate } from "react-router";
 import {
+  ContextMenuTrigger,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
@@ -11,6 +12,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  cn,
 } from "@prismshadow/penguin-kit";
 import { ArchiveIcon, HistoryIcon, SettingsIcon, SquarePenIcon } from "kubai-icons-react/line";
 
@@ -30,6 +32,8 @@ import { UserMenu } from "./user-menu";
 import { isCurrentPath } from "./router-link";
 import { AccountAvatar } from "./account-avatar";
 import { CornerCount } from "../../components/ui/corner-mark";
+import { ROW_MENU_MARK, RowContextMenu, pageMenu } from "../../components/ui/session-row-menu";
+import { isDesktopShellWindow } from "../../lib/account-menu";
 import type { NavNote } from "../../lib/nav-note";
 import { ControlIcon, DestinationIcon } from "./nav-icon";
 import { RailUpdate } from "./update-button";
@@ -67,7 +71,8 @@ const RAIL_ITEM = "justify-center";
  * strings as the pinned nav's, so the rail follows the UI language with it.
  */
 export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
-  const { user } = useAuth();
+  const { user, sessionVia } = useAuth();
+  const ownMenus = isDesktopShellWindow({ sessionVia });
   const navPages = navPagesOf(useWebAppPages());
   /** On a system app's page the App Center's entry is lit (lib/system-apps.ts). */
   const onSystemApp = useOnSystemApp();
@@ -206,23 +211,29 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
                 mode leaves this slot empty — a channel is made rarely, from the channel list's
                 own header, and the rail carries no create control of its own. */}
               {!inCompany && (
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    aria-label={S.chat.newSessionMenu}
-                    tooltip={{
-                      children: (
-                        <>
-                          {S.chat.newSessionMenu} <CommandKbd id="chat.new" />
-                        </>
-                      ),
-                    }}
-                    isActive={activeSessionId === DRAFT_SESSION_ID}
-                    className={RAIL_ITEM}
-                    onClick={newChat}
-                  >
-                    <ControlIcon icon={SquarePenIcon} />
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
+                <RowContextMenu getItems={() => pageMenu(`/chat/${DRAFT_SESSION_ID}`)}>
+                  <SidebarMenuItem>
+                    <ContextMenuTrigger
+                      render={
+                        <SidebarMenuButton
+                          aria-label={S.chat.newSessionMenu}
+                          tooltip={{
+                            children: (
+                              <>
+                                {S.chat.newSessionMenu} <CommandKbd id="chat.new" />
+                              </>
+                            ),
+                          }}
+                          isActive={activeSessionId === DRAFT_SESSION_ID}
+                          className={cn(RAIL_ITEM, ROW_MENU_MARK)}
+                          onClick={newChat}
+                        />
+                      }
+                    >
+                      <ControlIcon icon={SquarePenIcon} />
+                    </ContextMenuTrigger>
+                  </SidebarMenuItem>
+                </RowContextMenu>
               )}
               {/* 3 onward. Page entries. Two sit on badge trails — Agents (an outdated kernel) and
                 the App Center, whose one count covers the system apps' trails (Plugins, Models and
@@ -237,26 +248,31 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
                     isCurrentPath(to, location.pathname),
                   ) ||
                     (item.to === APP_CENTER_PATH && onSystemApp));
-                return (
-                  <SidebarMenuItem key={item.key}>
-                    <SidebarMenuButton
-                      aria-label={label}
-                      tooltip={label}
-                      isActive={active}
-                      disabled={item.to === null}
-                      {...(item.to !== null
-                        ? {
-                            render: (
-                              <Link to={item.to} aria-current={active ? "page" : undefined} />
-                            ),
-                          }
-                        : {})}
-                      className={`relative overflow-visible ${RAIL_ITEM}`}
-                    >
-                      <DestinationIcon name={item.icon} />
-                      {item.note !== null && <CornerCount count={item.note.count} />}
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
+                const { to } = item;
+                const button = (
+                  <SidebarMenuButton
+                    aria-label={label}
+                    tooltip={label}
+                    isActive={active}
+                    disabled={to === null}
+                    {...(to !== null
+                      ? { render: <Link to={to} aria-current={active ? "page" : undefined} /> }
+                      : {})}
+                    className={cn("relative overflow-visible", RAIL_ITEM, ROW_MENU_MARK)}
+                  >
+                    <DestinationIcon name={item.icon} />
+                    {item.note !== null && <CornerCount count={item.note.count} />}
+                  </SidebarMenuButton>
+                );
+                // In a browser a link keeps the browser's own menu (main-navigation.tsx).
+                return to === null || !ownMenus ? (
+                  <SidebarMenuItem key={item.key}>{button}</SidebarMenuItem>
+                ) : (
+                  <RowContextMenu key={item.key} getItems={() => pageMenu(to)}>
+                    <SidebarMenuItem>
+                      <ContextMenuTrigger render={button} />
+                    </SidebarMenuItem>
+                  </RowContextMenu>
                 );
               })}
             </SidebarMenu>
