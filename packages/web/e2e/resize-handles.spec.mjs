@@ -353,3 +353,97 @@ test("a drag goes on over a web page in the panel, which has its pointer back af
   await answers("after a release outside the window");
   expect(await widthOf(panel(page))).toBeCloseTo(before - 220 + 44, 0);
 });
+
+/** What lies over `handle`: asked at every px across it, 39 times along it. */
+const over = (handle) =>
+  handle.evaluate((el) => {
+    const { left, top, width, height } = el.getBoundingClientRect();
+    const upright = height > width;
+    const found = new Set();
+    for (let across = 0.5; across < Math.min(width, height); across += 1) {
+      for (let along = 1 / 40; along < 1; along += 1 / 40) {
+        const at = upright
+          ? document.elementFromPoint(left + across, top + height * along)
+          : document.elementFromPoint(left + width * along, top + across);
+        // An app docked in the panel carries this part of the edge itself.
+        if (at !== el && !at?.hasAttribute("data-dock-edge")) {
+          found.add(at?.outerHTML.slice(0, 160) ?? "nothing");
+        }
+      }
+    }
+    return [...found];
+  });
+
+for (const position of ["right", "bottom"]) {
+  test(`nothing lies over the ${position} panel's edge, whichever page it holds`, async ({
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    await openChat(page);
+    const dock = page.locator(`[data-testid="dock"][data-position="${position}"]`);
+    const edge = dock.getByTestId("dock-resizer");
+    await page.getByTestId(`dock-toggle-${position}`).click();
+    const picks = dock.locator('[data-testid^="dock-pick-"]');
+    await expect(picks.first()).toBeVisible();
+    await settled(dock);
+    expect.soft(await over(edge), "the start page").toEqual([]);
+    const APPS = "dock-pick-app-center";
+    const names = await picks.evaluateAll((all) => all.map((el) => el.dataset.testid));
+    expect(names.length).toBeGreaterThan(5);
+    for (const name of names.filter((one) => one !== APPS)) {
+      await dock.getByTestId(name).click();
+      await expect(dock.locator('[role="tab"]')).toHaveCount(1);
+      await expect(picks).toHaveCount(0);
+      await settled(dock);
+      expect.soft(await over(edge), name).toEqual([]);
+      await dock
+        .locator('[data-slot="dock-tab-close"]')
+        .first()
+        .evaluate((el) => el.click());
+      await expect(picks.first()).toBeVisible();
+    }
+    // The App Center opens at the side only, and the apps it holds in its place.
+    if (!names.includes(APPS)) return;
+    await dock.getByTestId(APPS).click();
+    const catalog = page.locator('[data-workspace-page="catalog"]');
+    const tiles = catalog.locator("li[data-app]");
+    await expect(tiles.first()).toBeVisible();
+    await settled(dock);
+    expect.soft(await over(edge), APPS).toEqual([]);
+    const apps = await tiles.evaluateAll((all) => [...new Set(all.map((el) => el.dataset.app))]);
+    for (const app of apps) {
+      await catalog.locator(`li[data-app="${app}"] > button`).first().click();
+      const opened = page.locator(`[data-workspace-page="app:${app}"]`);
+      await expect(opened).toHaveAttribute("data-pane", "right");
+      expect.soft(await over(edge), app).toEqual([]);
+      await page.goBack();
+      await expect(catalog).toHaveAttribute("data-pane", "right");
+    }
+  });
+}
+
+test("nothing lies over the sidebar's edge, on any page", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openChat(page);
+  // Long enough to scroll, and for the outline that floats at the conversation's start.
+  for (let turn = 0; turn < 4; turn += 1) {
+    await composer(page).fill("follow resize test");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("End of the steps.")).toHaveCount(turn + 1, { timeout: 30_000 });
+  }
+  expect.soft(await over(sidebarEdge(page)), "a long conversation").toEqual([]);
+  await page.getByTestId("dock-toggle-right").click();
+  await settled(panel(page));
+  expect.soft(await over(panelEdge(page)), "the panel beside it").toEqual([]);
+  const links = await page
+    .getByRole("navigation", { name: "主导航" })
+    .getByRole("link")
+    .evaluateAll((all) => all.map((el) => el.getAttribute("href")));
+  expect(links.length).toBeGreaterThan(1);
+  for (const path of [...links, "/settings"]) {
+    await page.goto(`${BASE}${path}`);
+    await expect(sidebarEdge(page)).toBeVisible();
+    await settled(sidebar(page));
+    expect.soft(await over(sidebarEdge(page)), path).toEqual([]);
+  }
+});
