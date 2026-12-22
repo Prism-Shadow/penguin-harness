@@ -8,7 +8,8 @@
  *   everything to manual approval. Routing to manual approval registers a pending entry
  *   and pushes an `approval_request` via SSE, suspending until the frontend decides via
  *   `POST /approvals/:toolCallId`; no timeout — pending approvals are resolved to deny
- *   when the Task is interrupted (then proceeds through the abort flow).
+ *   when the Task is interrupted (then proceeds through the abort flow). A question put a
+ *   second time, as a subagent's is when it moves to the background, stays the one it was.
  *
  * An unattended Session takes that one route differently: there is no frontend to ask, so
  * the call is denied on the spot instead of suspending forever (see `unattended` below).
@@ -35,6 +36,8 @@ import type {
 export type { Approvals, PendingApproval };
 
 interface PendingEntry extends PendingApproval {
+  /** The one answer, whoever waits for it: a question put again waits for the same one. */
+  answer: Promise<ApprovalDecision>;
   resolve: (decision: ApprovalDecision) => void;
 }
 
@@ -45,6 +48,12 @@ interface PendingEntry extends PendingApproval {
  */
 const callKey = (origin: readonly string[] | undefined, toolCallId: string): string =>
   `${origin?.join("/") ?? ""} ${toolCallId}`;
+
+/** Whether two calls are the same one, asked about again: same caller, same id, same request. */
+const isSameCall = (a: AmspRecord<ToolCallPayload>, b: AmspRecord<ToolCallPayload>): boolean =>
+  callKey(a.origin, a.payload.tool_call_id) === callKey(b.origin, b.payload.tool_call_id) &&
+  a.payload.name === b.payload.name &&
+  a.payload.arguments === b.payload.arguments;
 
 /** Pending approval registry (see `callKey`), one per Session runtime. */
 export class ApprovalRegistry implements Approvals {
@@ -71,27 +80,35 @@ export class ApprovalRegistry implements Approvals {
     }));
   }
 
-  /** Register and wait for a decision. Re-registering the same call (defensive) resolves the old entry as deny. */
+  /**
+   * Register and wait for a decision. A call that waits already keeps its entry and gets the
+   * same answer: a subagent's question is put again when the parent's call that held it returns
+   * (sent to the background, or its waiting time up). Another call under the same key, which
+   * core's ids rule out, resolves the old entry as deny.
+   */
   wait(toolCall: AmspRecord<ToolCallPayload>, reason?: ApprovalReason): Promise<ApprovalDecision> {
-    const id = callKey(toolCall.origin, toolCall.payload.tool_call_id);
-    return this.batch(
-      () =>
-        new Promise<ApprovalDecision>((resolve) => {
-          this.pending.get(id)?.resolve("deny");
-          const entry: PendingEntry = {
-            toolCall,
-            ...(toolCall.origin !== undefined ? { origin: toolCall.origin } : {}),
-            ...(reason !== undefined ? { reason } : {}),
-            resolve: (decision) => {
-              if (this.pending.get(id) !== entry) return;
-              this.pending.delete(id);
-              this.changed();
-              resolve(decision);
-            },
-          };
-          this.pending.set(id, entry);
-        }),
-    );
+    const key = callKey(toolCall.origin, toolCall.payload.tool_call_id);
+    const open = this.pending.get(key);
+    if (open !== undefined && isSameCall(open.toolCall, toolCall)) return open.answer;
+    return this.batch(() => {
+      open?.resolve("deny");
+      let resolve!: (decision: ApprovalDecision) => void;
+      const answer = new Promise<ApprovalDecision>((settle) => (resolve = settle));
+      const entry: PendingEntry = {
+        toolCall,
+        ...(toolCall.origin !== undefined ? { origin: toolCall.origin } : {}),
+        ...(reason !== undefined ? { reason } : {}),
+        answer,
+        resolve: (decision) => {
+          if (this.pending.get(key) !== entry) return;
+          this.pending.delete(key);
+          this.changed();
+          resolve(decision);
+        },
+      };
+      this.pending.set(key, entry);
+      return answer;
+    });
   }
 
   /** Submit a decision for the call of `origin` (none: the Session's own); returns false if not found (already decided/unknown). */
@@ -176,13 +193,17 @@ export function makeApprove(args: {
     reason?: ApprovalReason,
   ): Promise<ApprovalDecision> => {
     if (unattended?.() === true) return Promise.resolve<ApprovalDecision>("deny");
-    const promise = registry.wait(toolCall, reason);
-    publishRequest({
-      toolCall,
-      ...(toolCall.origin !== undefined ? { origin: toolCall.origin } : {}),
-      ...(reason !== undefined ? { reason } : {}),
-    });
-    return promise;
+    const open = registry.list().some((pending) => isSameCall(pending.toolCall, toolCall));
+    const answer = registry.wait(toolCall, reason);
+    // Asked once: the pages, the terminal and the messaging bridge have this question already.
+    if (!open) {
+      publishRequest({
+        toolCall,
+        ...(toolCall.origin !== undefined ? { origin: toolCall.origin } : {}),
+        ...(reason !== undefined ? { reason } : {}),
+      });
+    }
+    return answer;
   };
   return async (toolCall, context) => {
     const mode = getMode(toolCall);

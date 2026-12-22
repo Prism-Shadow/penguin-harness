@@ -1,13 +1,24 @@
 /**
- * A subagent's open question, on real core Sessions on the loopback model (live-session.ts),
- * driven over HTTP.
+ * What becomes of a subagent's open question when the call it was asked in ends: the user sends
+ * the subagent to the background, its parent stops waiting for it, or the run is stopped.
  *
+ * Real core Sessions on the loopback model (live-session.ts), driven over HTTP.
+ *
+ * - Given a subagent that waits for a person, when it is sent to the background, the question
+ *   stays open under the same call, is not asked a second time, and nothing is recorded as
+ *   decided; allowed then, the command runs.
+ * - The same when the parent's call has waited its time and hands the turn back.
  * - Given two subagents whose calls have the same id (a provider without ids is given the
  *   function's name), both questions stay open; an answer says which one it means, and one that
  *   does not is refused (409).
+ * - Given a subagent in the background, stopping its parent's run leaves its question open.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { ProjectCreateResponse, SessionCreateResponse } from "../src/api/types.js";
+import type {
+  ProjectCreateResponse,
+  ServerEvent,
+  SessionCreateResponse,
+} from "../src/api/types.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { MOCK_MODEL_ID, startMockLLM } from "./live-session.js";
@@ -16,8 +27,8 @@ import type { MockLLM } from "./live-session.js";
 const PROJECT = "asker-questions";
 
 /**
- * "spawn" starts a subagent and waits for it, "spawn aside" starts it in the background; the
- * subagent runs a command that leaves a line.
+ * "spawn" starts a subagent and waits for it, "spawn briefly" waits 1 s, "spawn aside" starts it
+ * in the background, "spawn two" starts two; the subagent runs a command that leaves a line.
  */
 function script(request: { messages?: unknown[] } | undefined, n: number) {
   const last = JSON.stringify(request?.messages?.at(-1) ?? "");
@@ -30,6 +41,7 @@ function script(request: { messages?: unknown[] } | undefined, n: number) {
       input: { description: "d", prompt: "run it", ...over },
     },
   });
+  if (last.includes("spawn briefly")) return spawn({ yield_time_ms: 1000 });
   if (last.includes("spawn aside")) return spawn({ run_in_background: true });
   if (last.includes("spawn")) return spawn();
   if (last.includes("run it"))
@@ -48,6 +60,7 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
   let api: ReturnType<typeof apiClient>;
   let mock: MockLLM;
   let parent: string;
+  let events: ServerEvent[];
 
   beforeAll(async () => {
     mock = await startMockLLM((n) => script(mock.requests[n - 1], n));
@@ -96,6 +109,8 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
       .map((p) => p.origin![0]!)
       .find((id) => !before.includes(id))!;
   };
+  const spawnCall = () =>
+    mock.requests.findLastIndex((r) => JSON.stringify(r.messages?.at(-1)).includes("spawn")) + 1;
   const messagesOf = async (id: string) =>
     (
       (await (await api.get(`/api/sessions/${id}/messages`)).json()) as {
@@ -104,10 +119,31 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
     ).messages;
   const recordOf = async (id: string) => JSON.stringify(await messagesOf(id));
   const idle = (id: string) => waitFor(() => t.deps.manager.statusOf(id) === "idle", 20_000);
+  const asked = () =>
+    events.filter((e) => e.type === "approval_request" && (e.origin?.length ?? 0) > 0);
 
   beforeEach(async () => {
     parent = await open();
+    events = [];
+    const heard = events;
+    t.deps.channels.get(parent).subscribe((evt) => {
+      if (evt.event === "server_event") heard.push(JSON.parse(evt.data) as ServerEvent);
+    });
   });
+
+  /** The question stands as it was asked, and an answer to it is the answer. */
+  const staysOpenAndRuns = async (child: string) => {
+    expect(ofChild()).toHaveLength(1);
+    expect(asked()).toHaveLength(1);
+    expect(await recordOf(child)).not.toContain("approval_decision");
+    expect((await answer("toolu_same", "allow")).status).toBe(204);
+    await idle(child);
+    const record = await recordOf(child);
+    expect(record).toContain("it-ran\\n");
+    expect(record).not.toContain("denied");
+    expect(pending()).toEqual([]);
+    await idle(parent);
+  };
 
   it("is one of two under the same call id: an answer reaches the one it names", async () => {
     const first = await untilItAsks("spawn aside");
@@ -133,5 +169,32 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
     expect(await recordOf(first)).toContain("denied by user");
     expect(pending()).toEqual([]);
     await idle(parent);
+  });
+
+  it("stays open when the subagent is sent to the background, and its answer counts", async () => {
+    const child = await untilItAsks("spawn");
+    const res = await api.post(
+      `/api/sessions/${parent}/tool-calls/toolu_${spawnCall()}/background`,
+      {},
+    );
+    expect(res.status).toBe(204);
+    await idle(parent);
+    await staysOpenAndRuns(child);
+  });
+
+  it("stays open when its parent stops waiting for the subagent", async () => {
+    const child = await untilItAsks("spawn briefly");
+    await idle(parent);
+    await staysOpenAndRuns(child);
+  });
+
+  it("stays with a subagent in the background when its parent's run is stopped", async () => {
+    const child = await untilItAsks("spawn aside");
+    await idle(parent);
+    await send(parent, "spawn");
+    await waitFor(() => pending().length === 2, 20_000);
+    expect((await api.post(`/api/sessions/${parent}/abort`)).status).toBe(202);
+    await idle(parent);
+    await staysOpenAndRuns(child);
   });
 });
