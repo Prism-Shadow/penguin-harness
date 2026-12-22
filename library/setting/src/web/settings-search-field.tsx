@@ -72,7 +72,9 @@ function SearchResults({
               />
               <span className="grid min-w-0 flex-1 leading-tight">
                 <span className="truncate">{result.label}</span>
-                <span className="truncate text-xs text-muted-foreground">{result.where}</span>
+                {result.where !== undefined && (
+                  <span className="truncate text-xs text-muted-foreground">{result.where}</span>
+                )}
               </span>
             </SidebarMenuButton>
           </SidebarMenuItem>

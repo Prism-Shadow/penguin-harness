@@ -44,7 +44,7 @@ function useSettingsRows(
       items: search(text).map((result): PaletteItem => ({
         id: `setting:${result.row.id}`,
         title: result.label,
-        detail: result.where,
+        ...(result.where !== undefined ? { detail: result.where } : {}),
         icon: <PageIconMark name={result.row.icon ?? result.row.category} />,
         run: () => void navigate(result.to),
       })),

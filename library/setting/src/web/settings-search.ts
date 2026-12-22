@@ -434,7 +434,7 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     id: "release-notes",
     category: "about",
     label: (d) => d.appInfo.releaseNotes,
-    also: ["更新日志", "版本说明", "changelog", "what's new"],
+    also: ["更新日志", "版本说明", "release notes", "changelog", "what's new"],
   },
   {
     id: "licenses",
@@ -506,8 +506,8 @@ export interface SearchResult {
   row: SearchRow;
   /** The row's name in the interface's language. */
   label: string;
-  /** Its category's name, or "opens its own page" for a screen outside Settings. */
-  where: string;
+  /** Its category's name, or "opens its own page" for a screen outside Settings; a category has none. */
+  where?: string;
   /** The address choosing it opens. */
   to: string;
 }
@@ -563,12 +563,11 @@ export function searchSettings(
         (row.when?.(context) ?? true),
     )
     .sort((a, b) => b.score - a.score || a.index - b.index)
-    .map(({ row }) => ({
-      row,
-      label: namesOf(row)[lang],
-      where: whereOf(row, lang),
-      to: addressOf(row, returnPath),
-    }));
+    .map(({ row }) => {
+      const label = namesOf(row)[lang];
+      const where = whereOf(row, lang);
+      return { row, label, to: addressOf(row, returnPath), ...(where === label ? {} : { where }) };
+    });
 }
 
 /** Where the row is, as the result's second line says it. */

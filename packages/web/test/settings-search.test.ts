@@ -205,6 +205,7 @@ describe("settings search", () => {
     ["导入到 Agent", "/settings/conversations#import-trace"],
     ["GitHub", "/settings/about#links"],
     ["新增用户", "/settings/users#users"],
+    ["release notes", "/settings/about#release-notes"],
     ["插件镜像", "/settings/plugins/sources#field:plugin-mirrors.mirrors"],
     ["主页", "/settings/about#links"],
     ["清理临时文件", "/settings/conversations/storage/temporary-files"],
@@ -220,6 +221,9 @@ describe("settings search", () => {
     const capture = find("采集")[0];
     expect(capture?.where).toBe("插件 › 电脑操作");
     expect(find("插件镜像")[0]?.where).toBe("插件 › 插件源");
+    // A category's own row has no second line, which would only say its name again.
+    expect(find("网络与限制")[0]).toMatchObject({ label: "网络与限制", to: "/settings/network" });
+    expect(find("网络与限制")[0]?.where).toBeUndefined();
     expect(find("computer use").map((r) => r.label)).toEqual(["电脑操作", "启用", "采集方式"]);
     setActiveStrings(en);
     expect(find("电脑操作")[0]?.label).toBe("Computer use");
