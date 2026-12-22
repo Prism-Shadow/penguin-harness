@@ -496,24 +496,24 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   });
   expect(put.ok(), "put models").toBeTruthy();
 
-  // --- No sessions yet: the rail renders all 4 entries, "last conversation" disabled ---
+  // --- No sessions yet: the rail renders all 5 entries, "last conversation" disabled ---
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${BASE}/chat`);
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
   // The rail's own pane: the column's pane stays in the document only while it fades out.
   const rail = page.locator('[data-sidebar-layout="icon"] nav');
   const entries = rail.locator("a, button");
-  await expect(entries).toHaveCount(4);
+  await expect(entries).toHaveCount(5);
   await expect(rail.getByRole("button", { name: "Last chat" })).toBeDisabled();
 
   // --- Order and tooltips (en): aria-label defines the order, and the styled tooltip shows the
   // same copy on hover. Traces has no rail entry — the Trace panel lives in the chat toolbar's
   // panel switcher. ---
-  const EN = ["Last chat", "New chat", "Agents", "App Center"];
+  const EN = ["Project", "Last chat", "New chat", "Agents", "App Center"];
   const attrs = (name) =>
     entries.evaluateAll((els, n) => els.map((el) => el.getAttribute(n)), name);
-  // An entry on a badge trail appends what is waiting (" · …") to its name. The order is about
-  // the names.
+  // The switcher appends the current Project (" · …") to its name, and an entry on a badge trail
+  // what is waiting. The order is about the names.
   const names = async () => (await attrs("aria-label")).map((label) => label.split(" · ")[0]);
   expect(await names(), "rail order (en)").toEqual(EN);
   // No native title anywhere on the rail: it would open a second, slower tooltip under the
@@ -582,8 +582,8 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   // --- zh: tooltips follow the product-specified wording ---
   await setAccountPrefs(page.request, { lang: "zh" });
   await page.reload();
-  await expect(entries).toHaveCount(4);
-  const ZH = ["最近一次对话", "新建对话", "Agent", "应用中心"];
+  await expect(entries).toHaveCount(5);
+  const ZH = ["Project", "最近一次对话", "新建对话", "Agent", "应用中心"];
   expect(await names(), "rail order (zh)").toEqual(ZH);
   expect(await attrs("title"), "rail carries no native tooltips (zh)").toEqual(ZH.map(() => null));
   await rail.getByRole("link", { name: "应用中心" }).hover();
