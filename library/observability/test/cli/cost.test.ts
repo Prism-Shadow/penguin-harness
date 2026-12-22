@@ -44,6 +44,7 @@ const en: CostMessages = {
     timeoutInvalid: (value) => `invalid timeout: ${value}`,
     stillRunning: (shortId) => `still running: ${shortId}`,
     callerDefaultsFailed: (sessionId) => `caller defaults failed: ${sessionId}`,
+    callerUnreadable: (sessionId) => `caller unreadable: ${sessionId}`,
     latestSession: (sessionId) => `latest session: ${sessionId}`,
     noSessionsYet: (agentId, projectId) => `no sessions yet for ${agentId} in ${projectId}`,
   },
