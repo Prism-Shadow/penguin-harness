@@ -63,6 +63,7 @@ import {
 } from "../../lib/palette/palette-arrange";
 import {
   closePalette,
+  dismissPalette,
   hostPaletteField,
   paletteGone,
   paletteState,
@@ -206,7 +207,7 @@ export function PaletteDialog({
     <CommandDialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) closePalette();
+        if (!next) dismissPalette();
       }}
       onOpenChangeComplete={(next: boolean) => {
         // The panel is told of its close before it leaves the page: a frame later it has.

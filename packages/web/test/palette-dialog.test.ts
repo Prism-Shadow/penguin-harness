@@ -1017,6 +1017,37 @@ describe("the palette panel", () => {
     expect(shown(S.commandPalette.keyTabs)).toBe(true);
   });
 
+  describe("closing", () => {
+    const box = () => document.querySelector<HTMLInputElement>("[data-test-box]")!;
+    beforeEach(() => {
+      const input = document.createElement("input");
+      input.setAttribute("data-test-box", "");
+      document.body.append(input);
+      input.focus();
+    });
+    afterEach(() => box().remove());
+    const press = (k: string) =>
+      act(async () => {
+        field().dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+        // Still inside the press: whatever is typed next goes there.
+        flushSync(() => undefined);
+      });
+
+    it("gives the caret back within the press that dismisses it", async () => {
+      await open();
+      expect(document.activeElement).toBe(field());
+      await press("Escape");
+      expect(paletteState().open).toBe(false);
+      expect(document.activeElement).toBe(box());
+      await settle();
+      expect(document.activeElement).toBe(box());
+      // The chord that opened it closes it: the same.
+      await open();
+      act(() => togglePalette());
+      expect(document.activeElement).toBe(box());
+    });
+  });
+
   it("asked to open while open, keeps its tab and text and takes the caret back", async () => {
     await open({ scope: "agents" });
     await type(field(), "co");
