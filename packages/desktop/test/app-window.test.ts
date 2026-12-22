@@ -5,6 +5,7 @@
  * - The window has no Node and no <webview>, and none of the options a page could hide it with.
  * - It looks like the main one: no system title bar, the macOS material behind it, and the window
  *   bridge, told that this is not the main window. It shows once its page has painted.
+ * - A window whose page fails says so and offers to load it again, each time it fails.
  * - A window whose page fails, or never answers, is shown all the same, and shown once: what comes
  *   later must not bring back a window put away meanwhile.
  * - It is guarded before it loads, and loads the App's front page; before the server has an
@@ -41,7 +42,7 @@ const LOOK = {
   iconPath: null,
   preload: "/app/dist/preload.cjs",
   platform: "darwin",
-  reducedTransparency: false,
+  dark: false,
 } as const;
 
 describe("appWindowOptions", () => {
@@ -61,10 +62,10 @@ describe("appWindowOptions", () => {
   });
 
   it.each(["darwin", "win32", "linux"] as const)("looks like the main window on %s", (platform) => {
-    for (const reducedTransparency of [false, true]) {
-      expect(appWindowOptions({ ...LOOK, platform, reducedTransparency })).toMatchObject({
+    for (const dark of [false, true]) {
+      expect(appWindowOptions({ ...LOOK, platform, dark })).toMatchObject({
         ...titleBarWindowOptions(platform),
-        ...materialWindowOptions(platform, reducedTransparency),
+        ...materialWindowOptions(platform, dark),
       });
     }
   });
@@ -74,9 +75,11 @@ describe("openAppWindow", () => {
   function deps(origin: string | null) {
     const calls: string[] = [];
     const painted: (() => void)[] = [];
+    const failed: ((reason: string) => void)[] = [];
     return {
       calls,
       painted,
+      failed,
       log: vi.fn(),
       deps: {
         origin,
@@ -87,6 +90,10 @@ describe("openAppWindow", () => {
         },
         guard: () => {
           calls.push("guard");
+        },
+        failedPage: "data:text/html,failed",
+        whenFailed: (_window: { id: number }, then: (reason: string) => void) => {
+          failed.push(then);
         },
         whenPainted: (_window: { id: number }, then: () => void) => {
           painted.push(then);
@@ -109,12 +116,18 @@ describe("openAppWindow", () => {
     expect(log).not.toHaveBeenCalled();
   });
 
-  it("shows a window whose page did not load, which would never paint", async () => {
-    const { calls, log, deps: d } = deps("http://127.0.0.1:4100");
-    const load = () => Promise.reject(new Error("ERR_CONNECTION_REFUSED"));
-    openAppWindow({ ...d, load, log });
+  it("says that the page did not load, each time it does not, and shows the window", async () => {
+    const { calls, failed, log, deps: d } = deps("http://127.0.0.1:4100");
+    openAppWindow({ ...d, log });
+    failed[0]?.("ERR_CONNECTION_REFUSED");
     await vi.waitFor(() => expect(calls).toContain("show"));
-    expect(log).toHaveBeenCalledOnce();
+    expect(calls.slice(-2)).toEqual(["load data:text/html,failed", "show"]);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("ERR_CONNECTION_REFUSED"));
+
+    // Retry on that page failed too.
+    failed[0]?.("ERR_CONNECTION_REFUSED");
+    expect(calls.at(-1)).toBe("load data:text/html,failed");
+    expect(calls.filter((call) => call === "show")).toHaveLength(1);
   });
 
   it("shows a window whose page never answers, and shows it once", () => {
@@ -145,13 +158,5 @@ describe("openAppWindow", () => {
     expect(openAppWindow({ ...d, log })).toBeNull();
     expect(calls).toEqual([]);
     expect(log).toHaveBeenCalledOnce();
-  });
-
-  it("logs a window that does not load", async () => {
-    const { log, deps: d } = deps("http://127.0.0.1:4100");
-    openAppWindow({ ...d, load: () => Promise.reject(new Error("ERR_FAILED")), log });
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(log).toHaveBeenCalledWith(expect.stringContaining("ERR_FAILED"));
   });
 });

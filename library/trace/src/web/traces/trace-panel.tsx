@@ -206,15 +206,19 @@ export function TracePanel({
         </SelectContent>
       </Select>
     ) : (
-      // The file's three facts as the kit's meta line (ruled apart, not a chain of dots).
-      // The date goes last: the kit's meta line shrinks only its last item, and a cut date
-      // still says the day while a cut size says nothing.
-      <MetaLine className="tabular-nums">
+      // The file's three facts as the kit's meta line (ruled apart, not a chain of dots). A
+      // toolbar too narrow for all three drops the last one whole, never cuts one ("1…"): what
+      // does not fit wraps to a second line, which the line's own height clips. The size goes
+      // last, so what stays is what the picker above names a file by; the title keeps all three.
+      <MetaLine
+        className="h-[1lh] flex-wrap tabular-nums"
+        title={`${fileName(activeFile)} · ${formatBytes(activeFile.sizeBytes)}`}
+      >
         <MetaLineItem className="text-foreground">
           <FileTextIcon aria-hidden />#{String(activeFile.index).padStart(3, "0")}
         </MetaLineItem>
-        <MetaLineItem>{formatBytes(activeFile.sizeBytes)}</MetaLineItem>
         <MetaLineItem>{formatMonthDay(activeFile.date, locale)}</MetaLineItem>
+        <MetaLineItem>{formatBytes(activeFile.sizeBytes)}</MetaLineItem>
       </MetaLine>
     );
   // Raw-file download for the selected Trace file: an icon button, named by its tooltip, through

@@ -3,7 +3,8 @@
  * to and how long each kind stays, and the stack as it is drawn — a polite live region named in
  * the interface's words, each toast a notice-strip button on an opaque backing. An error toast
  * that carries a problem report holds two presses — its words, which dismiss it, and
- * 「[报告问题]」, which opens the report — and stays longer, so the second can be reached.
+ * 「[报告问题]」, which opens the report — and stays longer, so the second can be reached. So does a
+ * toast that carries an action of its own, such as Undo.
  *
  * The portal itself needs a document, which this suite has not; `ToastStack` is what `Toaster`
  * portals, so the markup is asserted on it.
@@ -77,6 +78,14 @@ describe("the toast store", () => {
     vi.advanceTimersByTime(6000);
     expect(items()[0]?.leaving).toBeUndefined();
     vi.advanceTimersByTime(4000);
+    expect(items()[0]?.leaving).toBe(true);
+  });
+
+  it("keeps a toast that offers Undo for 10 s as well", () => {
+    toastSuccess("Threshold changed", { action: { label: "Undo", onPress: () => {} } });
+    vi.advanceTimersByTime(9999);
+    expect(items()[0]?.leaving).toBeUndefined();
+    vi.advanceTimersByTime(1);
     expect(items()[0]?.leaving).toBe(true);
   });
 });
@@ -154,6 +163,17 @@ describe("an error toast that carries a report", () => {
     const plain = stack([{ id: 1, kind: "error", text: "No access to this Project" }]);
     expect(plain.match(/<button\b/g)).toHaveLength(1);
     expect(plain).not.toContain('aria-label="Report"');
+  });
+});
+
+describe("a toast that carries an action", () => {
+  it("dismisses by its words and offers the action beside them", () => {
+    const action = { label: "Undo", onPress: () => {} };
+    const html = stack([{ id: 1, kind: "success", text: "Threshold changed", action }]);
+    const buttons = [...html.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g)];
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]![1]).toContain('<span data-slot="body">Threshold changed</span>');
+    expect(buttons[1]![0]).toContain('aria-label="Undo"');
   });
 });
 

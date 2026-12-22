@@ -42,8 +42,8 @@ budget(
   js.reduce((sum, f) => sum + size(f.contents), 0),
   256 * 1024,
 );
-// 71 KiB: 70,694 bytes are in use since the fallbacks no supported browser reads, the second copies
-// and the unused utilities went (74,386 before), the new message box brings 0.8 KiB more, and about
+// 71 KiB: 70,788 bytes are in use since the fallbacks no supported browser reads, the second copies
+// and the unused utilities went (74,394 before), the new message box brings 0.8 KiB more, and about
 // 1 KiB is room. Before raising it, look for what nobody uses any more or what stands there twice;
 // then raise it only with the same kind of accounting.
 budget("Kit CSS (gzip)", size(css), 71 * 1024);

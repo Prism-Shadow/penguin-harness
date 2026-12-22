@@ -17,7 +17,6 @@ export const NOT_CLASSES = new Set([
   "paused",
   "resize",
   "running",
-  "shrink",
   "static",
   "table",
   "table-caption",
