@@ -542,10 +542,10 @@ import {
 <ContextMenu>
   <ContextMenuTrigger>Right click here</ContextMenuTrigger>
   <ContextMenuContent>
-    <ContextMenuItem>Rename</ContextMenuItem>
-    <ContextMenuItem>Pin</ContextMenuItem>
-    <ContextMenuItem>Copy link</ContextMenuItem>
-    <ContextMenuItem>Archive</ContextMenuItem>
+    <ContextMenuItem hotkey="p">Pin</ContextMenuItem>
+    <ContextMenuItem hotkey="r">Rename</ContextMenuItem>
+    <ContextMenuItem hotkey="l">Copy link</ContextMenuItem>
+    <ContextMenuItem hotkey="a">Archive</ContextMenuItem>
   </ContextMenuContent>
 </ContextMenu>
 ```

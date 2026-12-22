@@ -1,0 +1,20 @@
+---
+title: Menus
+titleZh: 菜单
+description: "One menu per thing: words, groups and a key for every action."
+descriptionZh: "每个对象一份菜单：文字、分组，每个操作一个键。"
+---
+
+{/* en: sha256:346ef59c85d9 */}
+
+<ComponentPreview name="context-menu-shortcuts" caption="右键打开，再按一个字母。" />
+
+## 规则 \{#rules\}
+
+- 在一个对象上右键，和点它的「…」，打开的是同一组菜单项。
+- 顺序是打开、更改、移动、复制、移除，组与组之间用一条线隔开。
+- 操作只有文字和快捷键，没有图标。
+- 同一个动作在每份菜单里都是同一个字母：R 重命名，C 复制，⌫ 删除。
+- 按错了也没关系：⌫ 会先询问，归档可以撤销。
+
+<FullRules />
