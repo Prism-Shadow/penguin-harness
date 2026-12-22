@@ -79,7 +79,7 @@ function raw(
 }
 
 const SINK =
-  /(?:\.(?:textContent|innerText|innerHTML)\s*=(?!=)\s*|(?<![\w$])(?:set\w*(?:Error|Message|Failure|Problem|Notice|Status)|show(?:Error|Message|Toast|Notice)|notify|alert|toast(?:Error|Message|Warning)?(?:\.\w+)?)\()/g;
+  /(?:\.(?:textContent|innerText|innerHTML)\s*=(?!=)\s*|(?<![\w$])(?:set\w*(?:Err|Error|Message|Failure|Problem|Notice|Status)|show(?:Error|Message|Toast|Notice)|notify|alert|toast(?:Error|Message|Warning)?(?:\.\w+)?)\()/g;
 
 /** Functions of the page that put an argument into it as text, with which argument: `problem(message)`. */
 function writers(part: CodePart): [string, number][] {

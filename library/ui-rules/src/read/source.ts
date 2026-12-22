@@ -204,7 +204,8 @@ export function readSource(file: ScanFile): Source {
     }
   };
 
-  const html = (markup: string, base: number) => {
+  /** Markup, in a file or in a string of `part`, whose `${…}` may hold more strings. */
+  const html = (markup: string, base: number, part?: CodePart) => {
     const read = readHtml(markup, base);
     comments.push(...read.comments);
     for (const style of read.styles) css(style.text, style.at);
@@ -212,7 +213,22 @@ export function readSource(file: ScanFile): Source {
       elements.push(element);
       const style = attribute(element, "style");
       if (typeof style?.value === "string")
-        for (const d of readInlineStyle(style.value, style.range.at)) fromCss(d, null, element);
+        for (const d of readInlineStyle(style.value, style.range.at)) {
+          fromCss(d, null, element);
+          if (part === undefined || !d.value.includes(HOLE)) continue;
+          // `color: ${failed ? "red" : "inherit"}`: each string is a value the property can take.
+          for (const string of stringsIn(part, { at: d.valueAt, end: d.valueAt + d.value.length }))
+            if (isOperand(part, string))
+              declarations.push({
+                property: d.property,
+                value: string.text,
+                at: d.at,
+                valueAt: string.at,
+                rule: null,
+                element,
+                number: false,
+              });
+        }
       const list = attribute(element, "class");
       if (typeof list?.value === "string")
         classes.push({ classes: classesIn(list.value, list.range.at, HOLE, true), element });
@@ -452,7 +468,7 @@ export function readSource(file: ScanFile): Source {
     for (const string of part.strings) {
       if (string.attribute || claimed.has(string)) continue;
       if (/<[a-z][\w-]*(\s|>|\/>|\u0000)/i.test(string.text) && /[>]/.test(string.text)) {
-        html(string.text, string.at);
+        html(string.text, string.at, part);
         continue;
       }
       if (string.quote === "`" && looksLikeCss(string.text)) {

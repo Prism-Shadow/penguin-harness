@@ -1,6 +1,6 @@
 /** Layout: what is on top, how wide a page may insist on being, and what lies under it. */
-import { attribute, type Element } from "../read/markup.js";
-import type { Declaration, Source } from "../read/source.js";
+import { ancestors, attribute, type Element } from "../read/markup.js";
+import { componentAt, type Declaration, type Source } from "../read/source.js";
 import type { Rule, ScanContext } from "../types.js";
 import { lengthsIn, widthLimits } from "./values.js";
 
@@ -33,7 +33,7 @@ export const rawLayer: Rule = {
   *find(source, { surface }) {
     const allowed = (n: number) => surface !== "product" && Math.abs(n) < 10;
     for (const d of source.declarations) {
-      if (d.property !== "z-index" && !/^--.*z-?index/.test(d.property)) continue;
+      if (d.property !== "z-index" && !/^--(.*z-?index|(z|layer)-)/.test(d.property)) continue;
       const number = /^-?\d+$/.exec(d.value.replace(/\s*!important$/, ""));
       if (number !== null && !allowed(Number(number[0])))
         yield { at: d.valueAt, found: `z-index: ${number[0]}` };
@@ -48,6 +48,20 @@ export const rawLayer: Rule = {
   },
 };
 
+/** What is laid over the app, or is the app's own frame: its room is the window. */
+const OVERLAY = /(Dialog|Sheet|Drawer|Modal|Popover|Lightbox|Menu|Toast|Command|Palette)\w*$/;
+const WINDOWED =
+  /(dialog|sheet|drawer|modal|popover|lightbox|palette)[\w-]*\.\w+$|(^|\/)(web-app|rescue|pages)\/|(^|\/)window-/;
+/** Whether the file draws one overlay, or a page with a window of its own. */
+const windowed = ({ path, text, elements }: Source) =>
+  WINDOWED.test(path) ||
+  /\b(min-)?h-(screen|dvh|\[100[ds]?vh\])/.test(text) ||
+  (elements.some((e) => /^(Dialog|Sheet|Drawer)Content$/.test(e.tag)) &&
+    (text.match(/^export (default )?(async )?(function|const) [A-Z][a-z]/gm) ?? []).length === 1);
+/** Classes that change where things go; a wider gap, padding or cap in a wide window harms nobody. */
+const PLACES =
+  /^-?(grid|flex|inline|block|hidden|table|contents|col|row|order|basis|w|min-w|size|float|absolute|fixed|static|relative|sticky|justify|items|self|place)\b/;
+
 export const windowWidth: Rule = {
   id: "window-width",
   level: "advice",
@@ -55,7 +69,7 @@ export const windowWidth: Rule = {
   surfaces: ["product", "app-tsx"],
   says: "laid out by the window's width, not by the room it has",
   why: "A panel beside the chat is narrow in a wide window: the layout meant for a wide one squeezes into it.",
-  how: "A sm:… to 2xl: variant, a width media query, vw in a width, window.innerWidth or matchMedia on a width. A workbench page is a frame, whose window is the page itself, so only what is drawn in the app's own document (`src/web/`) is asked; an overlay is sized by the window.",
+  how: "A sm:… to 2xl: variant, on a class that places things, a width media query, or a script that compares the window's width. A workbench page is a frame, whose window is the page itself, so only what is drawn in the app's own document (`src/web/`) is asked; an overlay and the app's own frame are sized by the window.",
   instead: {
     product: "`@container` on the parent and `@md:` in place of `md:`",
     "app-tsx": "`container-type: inline-size` on the parent and `@container (min-width: 40rem)`",
@@ -72,16 +86,24 @@ export const windowWidth: Rule = {
   },
   *find(source, { surface }) {
     if (surface !== "product" && !/(^|\/)src\/web\//.test(source.path)) return;
+    if (windowed(source)) return;
     for (const { classes, element } of source.classes) {
+      const c = classes.find(
+        (x) =>
+          PLACES.test(x.utility) &&
+          x.variants.some((v) => /^(max-)?(sm|md|lg|xl|2xl)$|^(min|max)-\[/.test(v)),
+      );
+      if (c === undefined) continue;
       if (
         element !== null &&
-        /(Dialog|Sheet|Drawer|Modal|Popover|Lightbox|Menu|Toast|Command)\w*$/.test(element.tag)
+        [element, ...ancestors(element)].some(
+          // `side`: a popup, placed beside what opened it.
+          (e) => OVERLAY.test(e.tag) || attribute(e, "side") !== undefined,
+        )
       )
         continue;
-      const c = classes.find((x) =>
-        x.variants.some((v) => /^(max-)?(sm|md|lg|xl|2xl)$|^(min|max)-\[/.test(v)),
-      );
-      if (c !== undefined) yield { at: c.at, found: c.token };
+      if (OVERLAY.test(componentAt(source, c.at))) continue;
+      yield { at: c.at, found: c.token };
     }
     let media = "";
     for (const rule of source.rules) {
@@ -89,9 +111,10 @@ export const windowWidth: Rule = {
       if (query !== undefined && query !== media) yield { at: rule.at, found: query };
       media = query ?? "";
     }
-    for (const part of source.code)
-      for (const m of part.code.matchAll(/\bwindow\.innerWidth\b/g))
+    for (const part of source.code) {
+      for (const m of part.code.matchAll(/\bwindow\.innerWidth\s*[<>]=?\s*\d+/g))
         yield { at: part.base + m.index, found: m[0] };
+    }
   },
 };
 
@@ -196,7 +219,8 @@ export const fixedWidth: Rule = {
     }
     for (const { classes, element, handed } of source.classes)
       for (const c of classes) {
-        const width = step(c.utility);
+        const grid = /^grid-cols-\[(.+)\]$/.exec(c.utility)?.[1];
+        const width = grid === undefined ? step(c.utility) : columns(grid.replaceAll("_", " "));
         if (
           width === null ||
           width <= WIDEST ||
@@ -217,7 +241,11 @@ export const fixedWidth: Rule = {
         // A constant's class string may meet its cap where it is used, and a component may bring one.
         if (handed === undefined && (element === null || (!/^[a-z]/.test(element.tag) && !least)))
           continue;
-        yield { at: c.at, found: c.token, write: least ? undefined : `w-full max-${c.utility}` };
+        yield {
+          at: c.at,
+          found: c.token,
+          write: least || grid !== undefined ? undefined : `w-full max-${c.utility}`,
+        };
       }
   },
 };

@@ -567,6 +567,8 @@ export const focusHidden: Rule = {
       const bare = rule.selectors.find(
         (s) =>
           !/:not\(:focus-visible\)|tabindex=["']?-1|::-moz-focus|:(active|hover)\b/.test(s) &&
+          // Only a script moves focus to a landmark or a heading, to start reading there.
+          !/(^|[\s>+~])(main|section|article|h[1-6])(:focus(-visible)?)?$/.test(s) &&
           !replaced(
             rule,
             rule.parents.length > 0 ? s.replace("&", rule.parents[rule.parents.length - 1]!) : s,
