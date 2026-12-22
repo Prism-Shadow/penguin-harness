@@ -17,6 +17,13 @@ export function WorkspaceWindows({ children }: { children?: ReactNode }): ReactN
   );
 }
 
+/** A menu entry's words, without the key that stands at its end. */
+export function entryWords(entry: Element) {
+  const words = entry.cloneNode(true) as Element;
+  words.querySelector('[data-slot$="menu-shortcut"]')?.remove();
+  return words.textContent?.trim();
+}
+
 /**
  * Does what a running app's sidebar row offers under `action`: its own button by that name (the
  * close button), else the entry of that name in its menu.
@@ -35,7 +42,7 @@ export async function pageAction(title: string, action: string) {
   if (!trigger) throw new Error("No menu on the row of " + title);
   await click(trigger);
   const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-    (el) => el.textContent?.trim() === action,
+    (el) => entryWords(el) === action,
   );
   if (!item) throw new Error("No page action named " + action);
   await click(item);
