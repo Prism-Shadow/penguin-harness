@@ -199,7 +199,7 @@ export const journeys: Journey[] = [
           "On a new chat, select Publish App and pick it. You need a GitHub account.",
         ),
         t(
-          "一段提示：提交两个 Pull Request，审核后供人安装。",
+          "一段提示：开两个 Pull Request，审核后别人就能安装。",
           "A prompt to open two pull requests. Once reviewed, others can install the app.",
         ),
       ),
