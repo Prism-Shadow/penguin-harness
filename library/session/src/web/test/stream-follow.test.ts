@@ -16,6 +16,9 @@
  *   scroll event yet is left where it is and stops following; a view at the old bottom snaps
  *   to the new one; before any position was reported (entering a conversation) the reading
  *   decides nothing and the view still lands at the bottom.
+ * - The header takes a line for the find bar and gives it back: the viewport's top edge and the
+ *   offset move together, so a reader just above the end is not taken for one who came back to it,
+ *   and one at the end goes on following.
  * - A transcript whose width changed is another layout of the same text: a position lower than the
  *   last one is that layout's doing, and following goes on. A move up at the new width exits.
  * - While held (the selection menu is open) the view does not snap, the user's own scrolling
@@ -74,6 +77,26 @@ describe("createStreamFollow", () => {
     // doesn't change, following isn't mistakenly resumed.
     f.scrolled({ scrollHeight: 900, clientHeight: 460, scrollTop: 0 });
     expect(f.stick).toBe(false);
+  });
+
+  it("the viewport's top edge moving with the offset leaves the intent alone, both ways", () => {
+    const f = createStreamFollow();
+    const view = (rest: number, clientHeight: number) => ({
+      scrollHeight: 2000,
+      clientHeight,
+      scrollTop: 2000 - clientHeight - rest,
+    });
+    f.scrolled(view(0, 460));
+    f.scrolled(view(0, 415));
+    f.scrolled(view(0, 460));
+    expect(f.stick).toBe(true);
+    f.scrolled(view(50, 460)); // the reader goes up a little, and stays there.
+    f.scrolled(view(50, 415));
+    expect(f.stick).toBe(false);
+    f.scrolled(view(50, 460));
+    expect(f.stick).toBe(false);
+    f.scrolled(view(10, 460)); // coming back down still resumes.
+    expect(f.stick).toBe(true);
   });
 
   it("the user scrolling back near the bottom (within 80px) resumes following", () => {

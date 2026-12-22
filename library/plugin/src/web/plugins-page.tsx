@@ -2172,7 +2172,7 @@ export function PluginsPage() {
             })()}
           {sections.length > 0 && (
             <Tabs value={activeTab} onValueChange={(key) => selectTab(String(key))}>
-              <TabsList variant="line" className="w-full justify-start overflow-x-auto">
+              <TabsList variant="line" overflow="menu" className="w-full justify-start">
                 {tabs.map((t) => (
                   <TabsTrigger key={t.key} value={t.key} className="flex-none">
                     {t.label}

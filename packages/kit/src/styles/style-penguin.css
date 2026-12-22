@@ -5477,6 +5477,10 @@
   }
 
   /* MARK: FloatingBall */
+  .pk-floating-ball {
+    --floating-ball-size: --spacing(12);
+  }
+
   /* At rest the ball springs to its edge on --ease-out; while a pointer drags it, it follows with no
      transition. */
   /* A released ball settles on the overlay's enter timing; tucking slides it past its edge and fades
@@ -5491,7 +5495,7 @@
   .pk-floating-ball-trigger {
     /* Raised and neutral, never a filled primary: the ball stays over every page, and the page's
        own primary (Send, a create button) is the one filled action in view (DESIGN.md). */
-    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 focus-visible:ring-ring focus-visible:ring-offset-background size-12 rounded-full shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-offset-2 active:not-focus-visible:scale-98 in-data-dragging:cursor-grabbing [&_svg:not([class*='size-'])]:size-5;
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 focus-visible:ring-ring focus-visible:ring-offset-background size-(--floating-ball-size) rounded-full shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-offset-2 active:not-focus-visible:scale-98 in-data-dragging:cursor-grabbing [&_svg:not([class*='size-'])]:size-5;
   }
 
   .pk-floating-ball-tuck {

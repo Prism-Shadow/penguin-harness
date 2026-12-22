@@ -28,7 +28,8 @@ type FloatingBallValue = {
   tucked: boolean
 }
 
-const BALL = 48
+/** The ball's size follows the text size, so its place is worked out in CSS from the box it has. */
+const BALL = "var(--floating-ball-size)"
 const INSET = 16
 /** The least the resting ball keeps from either side edge, however narrow its area. */
 const MIN_INSET = 8
@@ -124,15 +125,16 @@ function FloatingBall({
   // Without a limit it needs no width: it is there in the first frame.
   const shown = hideBelow == null || width >= hideBelow
   // Whole inside the area at every width: the usual inset where it fits, else centred between the
-  // minimum insets, never past an edge.
-  const inset = `max(${MIN_INSET}px, min(${INSET}px, (100cqw - ${BALL}px) / 2))`
-  const left = value.side === "left" ? inset : `max(${inset}, 100cqw - ${BALL}px - ${inset})`
-  const top = `calc(${INSET}px + ${value.y} * max(0px, 100cqh - ${BALL + INSET * 2}px))`
+  // minimum insets, never past an edge. In a translate, 100% is the ball's own box.
+  const inset = `clamp(${MIN_INSET}px, (100cqw - 100%) / 2, ${INSET}px)`
+  const left = value.side === "left" ? inset : `max(${inset}, 100cqw - 100% - ${inset})`
+  const topFor = (size: string) =>
+    `calc(${INSET}px + ${value.y} * max(0px, 100cqh - ${INSET * 2}px - ${size}))`
   // Tucked, the ball waits just past its edge, so tucking and restoring slide it in and out.
-  const away = value.side === "left" ? `${-BALL - INSET}px` : `calc(100cqw + ${INSET}px)`
+  const away = value.side === "left" ? `calc(-100% - ${INSET}px)` : `calc(100cqw + ${INSET}px)`
   const position = drag
     ? { x: `${drag.x}px`, y: `${drag.y}px` }
-    : { x: value.tucked ? away : left, y: top }
+    : { x: value.tucked ? away : left, y: topFor("100%") }
 
   const context = React.useMemo(
     () => ({ value, commit, areaRef, ballRef, handleRef, drag, setDrag }),
@@ -198,7 +200,7 @@ function FloatingBall({
               }
             }}
             className="pk-floating-ball-handle pointer-events-auto absolute flex items-center justify-center data-[side=left]:left-0 data-[side=right]:right-0"
-            style={{ top, height: BALL }}
+            style={{ top: topFor(BALL), height: BALL }}
           >
             {value.side === "left" ? <ChevronRightIcon /> : <ChevronLeftIcon />}
           </button>
@@ -238,6 +240,7 @@ function FloatingBallTrigger({
         dragged.current = false
         const box = area.getBoundingClientRect()
         const start = ball.getBoundingClientRect()
+        const size = start.width
         const grab = { x: event.clientX - start.left, y: event.clientY - start.top }
         const origin = { x: event.clientX, y: event.clientY }
         let last: { x: number; y: number } | null = null
@@ -245,12 +248,12 @@ function FloatingBallTrigger({
           if (!dragged.current && Math.hypot(e.clientX - origin.x, e.clientY - origin.y) < DRAG_THRESHOLD) return
           dragged.current = true
           last = {
-            x: Math.min(box.width - BALL / 2, Math.max(-BALL / 2, e.clientX - box.left - grab.x)),
-            y: Math.min(box.height - BALL - INSET, Math.max(INSET, e.clientY - box.top - grab.y)),
+            x: Math.min(box.width - size / 2, Math.max(-size / 2, e.clientX - box.left - grab.x)),
+            y: Math.min(box.height - size - INSET, Math.max(INSET, e.clientY - box.top - grab.y)),
           }
           ball.toggleAttribute(
             "data-tuck-zone",
-            last.x + BALL / 2 < TUCK_ZONE || box.width - (last.x + BALL / 2) < TUCK_ZONE
+            last.x + size / 2 < TUCK_ZONE || box.width - (last.x + size / 2) < TUCK_ZONE
           )
           setDrag(last)
         }
@@ -261,9 +264,9 @@ function FloatingBallTrigger({
           ball.removeAttribute("data-tuck-zone")
           setDrag(null)
           if (!last) return
-          const centre = last.x + BALL / 2
+          const centre = last.x + size / 2
           const side = centre < box.width / 2 ? "left" : "right"
-          const span = Math.max(1, box.height - BALL - INSET * 2)
+          const span = Math.max(1, box.height - size - INSET * 2)
           const y = Math.min(1, Math.max(0, (last.y - INSET) / span))
           const tucked = centre < TUCK_ZONE || box.width - centre < TUCK_ZONE
           commit({ side, y, tucked: tucked || value.tucked })
