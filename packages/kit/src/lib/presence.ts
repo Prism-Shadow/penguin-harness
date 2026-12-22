@@ -33,7 +33,6 @@ const MOTION_TOKENS = [
   "--ease-spring-spatial-fast",
   "--duration-spring-spatial-default",
   "--ease-spring-spatial-default",
-  "--delay-fade-through",
 ] as const
 
 const tokenCache = new Map<string, string>()
@@ -140,22 +139,14 @@ function prefersReducedMotion(el: Element) {
   return el.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches ?? false
 }
 
-// How long a fade-through's entrance waits for the exit in its place (`--delay-fade-through`,
-// half of effects.fast), in ms. Reduced motion keeps the wait: both fades stay there (on
-// effects.fast), and without it the two texts would show at once.
-function fadeThroughDelay(el: Element) {
-  return toMs(readToken(el, "--delay-fade-through"))
-}
-
-// Fades the element in from transparent on a kit spring (`effects-default` unless named), after
-// `delay` ms (held transparent meanwhile: `fadeThroughDelay` for a fade-through).
+// Fades the element in from transparent on a kit spring (`effects-default` unless named).
 // Uses an implicit final keyframe (WAAPI neutral keyframe) so the browser resolves the element's
 // underlying opacity during its normal style pass without forcing synchronous getComputedStyle().
-function fadeIn(el: Element, spring = "effects-default", delay = 0) {
+function fadeIn(el: Element, spring = "effects-default") {
   const reduce = prefersReducedMotion(el)
   const timing = timingOf(el, reduce ? "effects-fast" : spring)
   if (!timing.duration) return undefined
-  return el.animate([{ opacity: 0, offset: 0 }], delay > 0 ? { ...timing, delay, fill: "backwards" } : timing)
+  return el.animate([{ opacity: 0, offset: 0 }], timing)
 }
 
 function useSwapAnimation(
@@ -399,4 +390,4 @@ function useOpenAfterMount(open: boolean | undefined) {
   return ready || !open ? open : false
 }
 
-export { fadeThroughDelay, holdClip, laneTiming, prefersReducedMotion, useHeightTween, useOpenAfterMount, useSwapAnimation, usePresence, useLeavePlace, timingOf, fadeIn, fadeOut, panelFadeThrough }
+export { holdClip, laneTiming, prefersReducedMotion, useHeightTween, useOpenAfterMount, useSwapAnimation, usePresence, useLeavePlace, timingOf, fadeIn, fadeOut, panelFadeThrough }

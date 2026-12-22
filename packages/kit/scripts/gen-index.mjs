@@ -24,8 +24,8 @@ const lines = [
   'export { spring, type SpringPreset } from "./lib/spring"',
   'export { formatTokenCount } from "./lib/format"',
   // Presence and the kit's motion timing, for an app's own Web Animations: the spring tokens read
-  // once from the live theme (`timingOf`), the reduced-motion test, the fade-through's wait.
-  'export { usePresence, useSwapAnimation, fadeIn, fadeOut, fadeThroughDelay, holdClip, panelFadeThrough, prefersReducedMotion, timingOf } from "./lib/presence"',
+  // once from the live theme (`timingOf`), the reduced-motion test.
+  'export { usePresence, useSwapAnimation, fadeIn, fadeOut, holdClip, panelFadeThrough, prefersReducedMotion, timingOf } from "./lib/presence"',
   ...files.map((f) => `export * from "./components/${f.replace(/\.tsx$/, "")}"`),
   "",
 ];
