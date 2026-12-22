@@ -37,7 +37,7 @@
   --window-controls-width: 138px;
 }
 :root[data-window-platform="linux"] body {
-  --window-controls-width: 102px;
+  --window-controls-width: calc(var(--spacing) * 25.5);
 }
 @media (width < 48rem) {
   :root[data-window-controls] body {

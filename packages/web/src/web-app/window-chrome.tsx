@@ -57,34 +57,37 @@ export function WindowChrome() {
 }
 
 /**
- * Minimize, maximize or restore, and close, pinned to the window's corner above every page. Each
- * box runs from the window's top edge down the whole row, its glyph on the content header's line.
+ * Minimize, maximize or restore, and close, pinned to the window's corner above every page, their
+ * glyphs on the content header's line. On Windows each box runs from the window's top edge down the
+ * whole row; on Linux each is a round button on that line.
  */
 function WindowButtons({ bridge }: { bridge: WindowBridge }) {
   const maximized = useWindowMaximized(bridge);
   const middle = maximized ? "restore" : "maximize";
-  const onHeaderLine = "pt-(--window-top-gap)";
+  const platform = kitPlatform(bridge.platform);
+  const belowGap = "pt-(--window-top-gap)";
+  const tall = platform === "windows" ? belowGap : undefined;
   return (
     <TitleBarControls
-      platform={kitPlatform(bridge.platform)}
-      className="fixed end-0 top-0 z-window-controls h-(--window-top-row)"
+      platform={platform}
+      className={`fixed end-0 top-0 z-window-controls h-(--window-top-row) ${tall ? "" : belowGap}`}
     >
       <TitleBarControl
-        className={onHeaderLine}
+        className={tall}
         action="minimize"
         aria-label={S.window.minimize}
         title={S.window.minimize}
         onClick={() => bridge.minimize()}
       />
       <TitleBarControl
-        className={onHeaderLine}
+        className={tall}
         action={middle}
         aria-label={S.window[middle]}
         title={S.window[middle]}
         onClick={() => bridge.toggleMaximize()}
       />
       <TitleBarControl
-        className={onHeaderLine}
+        className={tall}
         action="close"
         aria-label={S.window.close}
         title={S.window.close}
