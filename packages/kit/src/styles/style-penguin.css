@@ -3820,13 +3820,13 @@
   /* MARK: Prompt Input Stack
      The floating composer (PromptInputStack): a line over the raised card (PromptInputPills) of
      where the message goes, its facts quiet text and what can be pressed floating capsules, with
-     no plane under them. The card's corner is half the collapsed bar (11 units and its 1px edges),
-     so the bar is a stadium and the card that grows out of it keeps the same corners, concentric
-     with the 32px toolbar pills 1.5 units in. A pack with a smaller radius scales it down, a
-     square pack squares it. Written as plain declarations: Tailwind's ring, shadow and variant
+     no plane under them. The card's corner is half the collapsed bar's 11 units, so the bar is a
+     stadium and the card that grows out of it keeps the same corners, concentric with the 32px
+     toolbar pills 1.5 units in. A pack with a smaller radius scales it down, a square pack
+     squares it. Written as plain declarations: Tailwind's ring, shadow and variant
      stacks would cost the kit's CSS budget several times over. */
   .pk-prompt-input-stack .pk-prompt-input-group {
-    border-radius: min(calc(var(--spacing) * 5.5 + 1px), calc(var(--radius) * 2.3));
+    border-radius: min(calc(var(--spacing) * 5.5), calc(var(--radius) * 2.3));
     justify-content: end !important;
   }
 
@@ -3836,8 +3836,15 @@
     flex: none !important;
   }
 
+  /* The controls stand 1.5 units in from the card's outer edge, its 1px border included, on every
+     side they are near: in the card's corners, and all round in the bar (below). */
   .pk-prompt-input-stack .pk-prompt-input-footer {
-    padding: var(--spacing) calc(var(--spacing) * 1.5) calc(var(--spacing) * 1.5);
+    padding: var(--spacing) calc(var(--spacing) * 1.5 - 1px) calc(var(--spacing) * 1.5 - 1px);
+  }
+
+  /* The first line starts on the "+" glyph's own edge under it, as far in as it is down. */
+  .pk-prompt-input-stack .pk-prompt-input-textarea {
+    padding-inline: calc(var(--spacing) * 4);
   }
 
   /* The row and the gap under it (the frame's `pb-1`) fold together, so the card never jumps.
@@ -3902,19 +3909,20 @@
   }
 
   /* The bar: one row, 11 units tall: the footer's start (the "+") and end (the model label, the
-     mic, send) in its corners 1.5 units in, the text on a single line between them (placed in the
-     middle column, so the footer's two groups fall into the first and the last). Both ends sit
-     where the open card's toolbar row has them, so while the card folds only the text travels.
+     mic, send) at its ends, the text on a single line between them (placed in the middle column,
+     so the footer's two groups fall into the first and the last). The row is centred, so its
+     8-unit controls have 1.5 units above, below and beside them: where the open card's toolbar
+     row has them, so while the card folds only the text travels.
      `!important`: InputGroup draws itself as a flex column with utilities, which outrank this
      layer. */
   .pk-prompt-input[data-collapsed] {
     & > .pk-prompt-input-group {
       display: grid !important;
       grid-template-columns: max-content minmax(0, 1fr) max-content;
-      align-content: end;
+      align-content: center;
       align-items: center;
       min-height: calc(var(--spacing) * 11);
-      padding-inline: calc(var(--spacing) * 1.5);
+      padding-inline: calc(var(--spacing) * 1.5 - 1px);
 
       & .pk-prompt-input-footer {
         display: contents !important;

@@ -104,8 +104,8 @@ describe("the floating composer", () => {
     // The bar: one grid cell, 11 units, the extras folded away.
     expect(css).toMatch(/\.pk-prompt-input\[data-collapsed\] \{\n\s*& > \.pk-prompt-input-group \{\n\s*display: grid !important;/)
     expect(css).toContain("min-height: calc(var(--spacing) * 11);")
-    // The corner is the bar's half height (11 units and its 1px edges), capped by the pack's radius.
-    expect(css).toContain("border-radius: min(calc(var(--spacing) * 5.5 + 1px), calc(var(--radius) * 2.3));")
+    // The corner is half the bar's 11 units, capped by the pack's radius.
+    expect(css).toContain("border-radius: min(calc(var(--spacing) * 5.5), calc(var(--radius) * 2.3));")
   })
 
 })

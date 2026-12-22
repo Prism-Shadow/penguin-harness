@@ -16,6 +16,9 @@
  *   the model's name whole (the effort beside it never squeezes it away).
  * - Given the folded bar, when the reader picks a model from the menu its label opens, the bar
  *   stays folded: a press inside that menu is not a press on the composer.
+ * - The box's controls stand evenly in it: in the bar the row has the same room above, below and
+ *   at its ends, with the text on the row's centre line; in the open card the toolbar keeps that
+ *   inset, so nothing in it moves between the two.
  * - Under reduced motion the fold and the opening change at once.
  */
 import { test, expect } from "@playwright/test";
@@ -303,6 +306,52 @@ test("picking a model from the folded bar's menu keeps the bar folded", async ({
   expect(await folded(page)).toBe(true);
   expect(await motionSeen(page), JSON.stringify(await page.evaluate(() => window.__composerMotionWhat))).toBe(0);
 });
+
+/** Where the box's first and last controls and its first line stand, from the box's own edges. */
+const boxGeometry = (page) =>
+  page.locator(`${PANE} [data-slot="prompt-input-group"]`).evaluate((group) => {
+    const box = group.getBoundingClientRect();
+    const from = (el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top - box.top, bottom: box.bottom - r.bottom, start: r.left - box.left, end: box.right - r.right };
+    };
+    const text = group.querySelector("textarea");
+    const css = getComputedStyle(text);
+    const lineTop = text.getBoundingClientRect().top + parseFloat(css.borderTopWidth) + parseFloat(css.paddingTop);
+    return {
+      plus: from(group.querySelector('[data-slot="prompt-input-tools"] button')),
+      send: from(group.querySelector(".pk-prompt-input-submit")),
+      height: box.height,
+      line: lineTop + parseFloat(css.lineHeight) / 2 - box.top,
+    };
+  });
+
+for (const width of [1440, 390]) {
+  test(`the controls stand evenly in the box, folded and open, at ${width}`, async ({ page }) => {
+    await setUp(page, `composereven${width}`);
+    await longConversation(page);
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(600);
+
+    const open = await boxGeometry(page);
+    // The toolbar's corners: as far in from the side as from the bottom.
+    expect(Math.abs(open.plus.start - open.plus.bottom), JSON.stringify(open)).toBeLessThanOrEqual(1);
+    expect(Math.abs(open.send.end - open.send.bottom), JSON.stringify(open)).toBeLessThanOrEqual(1);
+
+    await wheelUp(page);
+    await expect.poll(() => folded(page)).toBe(true);
+    await page.waitForTimeout(800);
+    const bar = await boxGeometry(page);
+    for (const [end, side] of [["plus", "start"], ["send", "end"]]) {
+      const at = bar[end];
+      expect(Math.abs(at.top - at.bottom), `${end} ${JSON.stringify(bar)}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(at[side] - at.bottom), `${end} ${JSON.stringify(bar)}`).toBeLessThanOrEqual(1);
+      // The row keeps its place while the card folds onto it.
+      expect(Math.abs(at.bottom - open[end].bottom), `${end} ${JSON.stringify({ open, bar })}`).toBeLessThanOrEqual(1);
+    }
+    expect(Math.abs(bar.line - bar.height / 2), JSON.stringify(bar)).toBeLessThanOrEqual(1);
+  });
+}
 
 test.describe("under reduced motion", () => {
   test("folds and opens at once", async ({ page }) => {
