@@ -8,7 +8,13 @@
  *   alone, and a card with neither shows nothing;
  * and a card that is another tooltip's trigger is left to that one, as is what opens from a card;
  * and a grid outside any TooltipProvider has its hints as well.
+ *
+ * Given a pointer that travels over many cards,
+ * When it comes to one,
+ * Then the card's fill changes at once and nothing in the card is restyled.
  */
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import { act, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { createRoot, type Root } from "react-dom/client"
@@ -126,4 +132,15 @@ it("leaves a card with a tooltip of its own, and what opens from a card, alone",
   expect(shown()).toEqual([])
   enter("own")
   expect(shown()).toEqual(["⌘J"])
+})
+
+it("a card under the pointer changes its own fill at once, and restyles nothing in it", () => {
+  const css = readFileSync(fileURLToPath(new URL("../src/styles/style-penguin.css", import.meta.url)), "utf8")
+  const rules = [...css.matchAll(/^ {2}(.*\.pk-destination-card(?!-).*) \{\n([\s\S]*?)\n {2}\}/gm)]
+  expect(rules.map(([, selector]) => selector).join()).toContain(":hover")
+  for (const [, selector, body] of rules) {
+    // A custom property set here is handed to every element of the icon's drawing.
+    expect(body, selector).not.toMatch(/^\s*--/m)
+    expect(body, selector).not.toMatch(/transition:[^;]*background/)
+  }
 })

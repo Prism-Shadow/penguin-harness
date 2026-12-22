@@ -313,13 +313,14 @@
     inset-inline: auto --spacing(-1.75);
   }
 
-  /* A soft raised fill and no edge: muted, `--wash` of the way to the ink, further under the pointer
-     and further still pressed. The card stretches to its row (its item is a one-cell grid) and
+  /* A soft raised fill and no edge: muted, a little of the way to the ink, further under the pointer
+     and further still pressed. The fill changes at once and is written out in each state: a fade
+     paints every card a scroll moves under the pointer again and again, and a custom property would
+     restyle the whole drawing in it. The card stretches to its row (its item is a one-cell grid) and
      keeps two lines for its name, so every icon in a grid sits on one line; 3:2 is its least
      height, and a narrow card grows to its content. The name and the badge share the first row, so
      a name never runs under a badge, whatever its width. */
   .pk-destination-card {
-    --wash: 3%;
     position: relative;
     display: grid;
     grid-template: auto 1fr / minmax(0, 1fr) auto;
@@ -329,20 +330,20 @@
     aspect-ratio: 3 / 2;
     padding: --spacing(4);
     border-radius: var(--radius-3xl);
-    background: color-mix(in oklab, var(--muted), var(--foreground) var(--wash));
+    background: color-mix(in oklab, var(--muted), var(--foreground) 3%);
     text-align: start;
     outline: none;
-    transition: background-color var(--duration-state) var(--ease-out), scale var(--duration-press) var(--ease-out);
+    transition: scale var(--duration-press) var(--ease-out);
   }
 
   /* A folder's card keeps the look while its panel is open. */
   .pk-destination-card[data-popup-open],
   :not([data-lifted], [data-lifted] > *) > .pk-destination-card:hover {
-    --wash: 7%;
+    background: color-mix(in oklab, var(--muted), var(--foreground) 7%);
   }
 
   :not([data-lifted], [data-lifted] > *) > .pk-destination-card:active:not(:focus-visible) {
-    --wash: 12%;
+    background: color-mix(in oklab, var(--muted), var(--foreground) 12%);
     scale: 0.98;
   }
 
