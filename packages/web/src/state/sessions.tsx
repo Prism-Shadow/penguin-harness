@@ -99,6 +99,7 @@ import {
   subscribeMachineAgentsChanged,
 } from "../lib/machine-agent-lists";
 import { setTerminalMachines } from "../lib/terminal-machines";
+import { forgetSessionUploads } from "../lib/draft-uploads";
 import { noteLocalShown, useLocalShown } from "../lib/local-first";
 import { machineIdOf } from "../lib/workspace-machines";
 import {
@@ -798,6 +799,7 @@ export function createSessionsStore() {
         gen += 1;
         if (reloadsInFlight > 0) fetchUnheld = true;
       }
+      gone.forEach(forgetSessionUploads);
       set({
         sessions: rows,
         ...(gone.length > 0
@@ -1456,6 +1458,7 @@ export function createSessionsStore() {
         gen += 1;
         const row = get().sessions.find((s) => s.sessionId === sessionId);
         if (row) adjustCount(row, sessionCategory(row), -1);
+        forgetSessionUploads(sessionId);
         // Tombstone BEFORE pruning the list, in the same update: consumers re-render on the
         // pruned list, and any of them that reacts to the row's disappearance (the chat
         // page's deep-link lookup) must already be able to see that the id is dead rather

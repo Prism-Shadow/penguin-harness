@@ -1,11 +1,14 @@
 import { AttachmentTray } from "./attachment-tray/tray";
 
 /**
- * Files and pasted images stay in this window: each draft keeps its composer's tray, uploads in
- * flight included, while the draft is parked. Only the text/options of a parked draft go to disk.
+ * Files and pasted images stay in this window: each unsent message keeps its composer's tray,
+ * uploads in flight included, while a draft is parked or a conversation's page is hidden or
+ * closed. Only the text/options go to disk.
  */
 export interface DraftUploads {
   tray: AttachmentTray;
+  /** The conversation the message is written in; none for a draft. */
+  sessionId?: string;
 }
 
 const uploads = new Map<string, DraftUploads>();
@@ -20,6 +23,29 @@ export function draftUploads(user: string, project: string, id?: string): DraftU
     uploads.set(key, value);
   }
   return value;
+}
+
+/**
+ * What waits with a conversation's unsent text. A page that keeps a text of its own, beside the
+ * conversation's (`isolatedDraft`), keeps its files under its own id too.
+ */
+export function sessionUploads(user: string, sessionId: string, ownPage?: string): DraftUploads {
+  const key = JSON.stringify([user, "session", sessionId, ...(ownPage ? [ownPage] : [])]);
+  let value = uploads.get(key);
+  if (!value) {
+    value = { tray: new AttachmentTray(), sessionId };
+    uploads.set(key, value);
+  }
+  return value;
+}
+
+/** The conversation is gone, whoever deleted it: so is everything that waited in it. */
+export function forgetSessionUploads(sessionId: string): void {
+  for (const [key, value] of uploads) {
+    if (value.sessionId !== sessionId) continue;
+    value.tray.dispose();
+    uploads.delete(key);
+  }
 }
 
 export function hasDraftUploads(user: string, project: string): boolean {

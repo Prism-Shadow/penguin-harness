@@ -1,9 +1,11 @@
-import { useMemo, useRef } from "react";
+import { useContext, useMemo, useRef } from "react";
 import {
   aggregateMemoryChanges,
   machineForSession,
+  PageIdentity,
   sameMemoryChanges,
   sessionKnownHere,
+  sessionUploads,
 } from "@prismshadow/penguin-web/internal";
 import type { StreamModel } from "@prismshadow/penguin-web/internal";
 
@@ -74,6 +76,15 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     onSkillsChange: onDraftSkillsChange,
     discard: discardSessionDraft,
   } = useSessionDraft(scope.scopedHost?.isolatedDraft ? null : (selected?.sessionId ?? null));
+  // What is attached to that text waits with it, in this window. A page whose text is its own has
+  // files of its own.
+  const page = useContext(PageIdentity);
+  const ownPage = scope.scopedHost?.isolatedDraft ? page?.id : undefined;
+  const userId = scope.user?.userId;
+  const draftUploads = useMemo(
+    () => (userId && sessionId ? sessionUploads(userId, sessionId, ownPage) : undefined),
+    [userId, sessionId, ownPage],
+  );
 
   // The rendered transcript: backfilled older windows (frozen items, negative ids) ahead
   // of the live tail model's items. Keyed on the prefix's identity as well as the stream
@@ -196,6 +207,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     onDraftPendingModelChange,
     onDraftSkillsChange,
     discardSessionDraft,
+    draftUploads,
     allItems,
     inputHistory,
     outline,

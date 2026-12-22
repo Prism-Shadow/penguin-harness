@@ -13,8 +13,8 @@
  * hand-off), or whose server has no staging at all, goes inline as a data URL instead.
  *
  * It is a plain object outside React, with a subscribe/snapshot pair for useSyncExternalStore,
- * because its work outlives a render: a parked draft (draft-uploads.ts) keeps its tray, and an
- * upload that finishes while the composer is unmounted lands in it all the same.
+ * because its work outlives a render: an unsent message (draft-uploads.ts) keeps its tray, and an
+ * upload that finishes while the composer is hidden or unmounted lands in it all the same.
  *
  * The heavy edges — decoding and the network — are ports, so the tray's rules can be exercised
  * with fakes: a picked batch is tiled before any image is touched, the per-message caps refuse
@@ -437,7 +437,7 @@ export class AttachmentTray {
     this.#emit();
   }
 
-  /** Throws everything away, staged copies included (a discarded draft, an unmounted composer that owned its tray). */
+  /** Throws everything away, staged copies included (a discarded draft, a deleted conversation, a sign-out). */
   dispose(): void {
     this.clear(null);
   }
