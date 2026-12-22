@@ -14,4 +14,5 @@ export { formatChange, formatFigure } from "./format.js";
 export { detectLang } from "./lang.js";
 export { createFloeParser, parseFloe, type FloeParser } from "./parser.js";
 export { markdownOf, resolveProps } from "./props.js";
+export { FallbackStream } from "./stream.js";
 export { createScope } from "./scope.js";

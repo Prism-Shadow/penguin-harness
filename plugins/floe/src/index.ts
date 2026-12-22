@@ -22,13 +22,16 @@ import { FloeModule } from "./server/module.js";
         category: "office-productivity",
         icon: "icon.svg",
         preinstall: true,
+        defaultInstall: true,
         quickStart: {
           prompt:
             "I put $500 a month into savings at 4% a year. Show how it grows over 20 years and let me change the amount.",
           promptZh: "我每月存 3000 元，年利率 2.5%。展示 20 年里怎么增长，并让我能调整每月金额。",
+          skills: ["floe"],
         },
       },
     ],
+    "PluginLibraryModule.skills": [{ id: "floe.skill.floe", name: "floe", path: "skills/floe" }],
   },
 })
 export class FloePlugin {}
