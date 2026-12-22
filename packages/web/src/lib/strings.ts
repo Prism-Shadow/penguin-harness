@@ -1667,7 +1667,7 @@ export const zh = {
     workbenches: "工作台",
     separate: "在新窗口打开",
     /** The same in a browser, which opens a tab for it. */
-    separateTab: "在新标签页打开",
+    separateTab: "在新标签页中打开",
     empty: "此 Agent 没有可打开的工作台。",
   },
   sidebarApps: {

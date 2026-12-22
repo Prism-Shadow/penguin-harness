@@ -22,8 +22,9 @@
  * - A menu opened while a person writes gives the message box its focus back as it closes, on a key,
  *   on Escape and on a press beside it: what is typed next is in the message.
  * - In a conversation the menu is about the thing under the pointer: a message or its code block
- *   (copy, quote, fork at a reply), a web link, a file from its link or its card. A press selects
- *   no word the menu would then be about, and a place with nothing to act on opens no menu.
+ *   (copy, quote, fork at a reply), a web link, a file from its link or its card, marked while the
+ *   menu is open. A press selects no word the menu would then be about, and a place with nothing to
+ *   act on opens no menu.
  */
 import { test, expect, request } from "@playwright/test";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
@@ -141,7 +142,7 @@ const entriesOf = (page) =>
     );
 
 const CHAT_ENTRIES = [
-  ["Open in a new tab", "W", "w"],
+  ["Open in new tab", "W", "w"],
   ["Pin", "P", "p"],
   ["Rename", "R", "r"],
   ["Remote control", "T", "t"],
@@ -525,6 +526,9 @@ test("in a conversation the menu is about what is under the pointer", async ({ p
   };
   const read = (texts) => texts.map((text) => text.replace(/\s+/g, " "));
 
+  // What the menu is about is marked while it is open, and only then.
+  const marked = page.locator("[data-menu-open]");
+
   // The reply: a press on a word acts on the whole of it, and leaves no word selected.
   expect(read(await entries(words))).toEqual([
     "Copy C",
@@ -532,9 +536,13 @@ test("in a conversation the menu is about what is under the pointer", async ({ p
     "Quote Q",
     "Fork chat from here F",
   ]);
+  await expect(marked).toHaveCount(1);
+  await expect(marked).toContainText("The tables are in order.");
+  await expect(marked).toContainText("pnpm run harbour");
   expect(await page.evaluate(() => getSelection().toString())).toBe("");
   await page.keyboard.press("c");
   await expect(openMenu(page)).toHaveCount(0);
+  await expect(marked).toHaveCount(0);
   await expect.poll(clipboard).toContain("The tables are in order.");
   await expect.poll(clipboard).toContain("Written to `plan.md`.");
   // The letter came from the keyboard, but no focus ring lands around the conversation: the focus
@@ -553,12 +561,14 @@ test("in a conversation the menu is about what is under the pointer", async ({ p
   // Its code block: the same letter copies the code alone.
   const code = reply.locator('[data-slot="code-block-code"]');
   expect(read(await entries(code))[0]).toBe("Copy code C");
+  await expect(marked).toHaveAttribute("data-slot", "code-block");
   await page.keyboard.press("c");
   await expect.poll(clipboard).toMatch(/^pnpm run harbour\n?$/);
 
   // What the person wrote can be copied and quoted; a fork is cut at a reply.
   const prompt = page.locator('[data-slot="bubble-content"]').last();
   expect(read(await entries(prompt))).toEqual(["Copy C", "Quote Q"]);
+  await expect(marked).toHaveAttribute("data-slot", "bubble-content");
   await page.keyboard.press("q");
   await expect(
     page.getByRole("button", { name: "Remove reference message menu test" }),
@@ -568,6 +578,7 @@ test("in a conversation the menu is about what is under the pointer", async ({ p
   // A web link, then a file: from its link and from its card, the same entries.
   const link = reply.getByRole("link", { name: "the harbour office", includeHidden: true });
   expect(read(await entries(link))).toEqual(["Open in new tab W", "Copy link address L"]);
+  await expect(marked).toHaveAttribute("href", "https://example.com/tides");
   await page.keyboard.press("l");
   await expect.poll(clipboard).toBe("https://example.com/tides");
   const file = reply.getByRole("link", { name: "the plan", includeHidden: true });

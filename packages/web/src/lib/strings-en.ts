@@ -1529,7 +1529,7 @@ export const en: Strings = {
     restore: "Restore",
     workbenches: "Workbenches",
     separate: "Open in a new window",
-    separateTab: "Open in a new tab",
+    separateTab: "Open in new tab",
     empty: "This Agent has no workbenches to open.",
   },
   sidebarApps: {

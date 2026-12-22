@@ -8,7 +8,8 @@
  *
  * The things are read off the page at the gesture, from what they already say there: a link's
  * address, `data-file-path` on a row that stands for a file, `data-stream-block` on the stream's
- * blocks. So a message carries no menu of its own and renders nothing for one.
+ * blocks. So a message carries no menu of its own and renders nothing for one; what the menu is
+ * about is marked on the page while it is open, as a whole reply is copied from any of its lines.
  *
  * The menu uses the clicked point or the thing itself as a virtual anchor. The stream restores
  * the selection when the menu takes focus. Electron raises no context menu of its own, so in the
@@ -26,6 +27,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -214,17 +216,40 @@ function thingAt(
   return code ? { ...message, text: { of: "code", value: code } } : message;
 }
 
+/** The words of a reply, in the block of its turn: without those of its tools' rows. */
+const wordsOf = (block: Element): Element[] =>
+  [...block.querySelectorAll('[data-slot="markdown"]')].filter(
+    (part) => part.closest('[data-slot="activity-card"]') === null,
+  );
+
+/** On what the menu is about while it is open (styles.css). */
+const MARK = "data-menu-open";
+
+/** What of the page the entries for `found` are about: the narrowest thing that has them. */
+function partsOf(
+  found: StreamTarget,
+  node: Element,
+  link: HTMLAnchorElement | null,
+): readonly Element[] {
+  const near = (selector: string) => [node.closest(selector) ?? node];
+  if (found.image !== undefined) return near('[data-slot="image-lightbox-trigger"]');
+  if (found.file !== undefined) return [node.closest("[data-file-path]") ?? link ?? node];
+  if (found.linkHref !== undefined) return [link ?? node];
+  if (found.text?.of === "code") return near('[data-slot="code-block"]');
+  const block = node.closest("[data-stream-block]");
+  const sent = block?.querySelector('[data-slot="bubble-content"]');
+  return sent ? [sent] : block ? wordsOf(block) : [];
+}
+
 /** A reply's words as the page shows them: what selecting them and pressing ⌘C gives. */
 function shownWords(block: HTMLElement): string {
   const selection = window.getSelection();
   if (selection === null) return "";
   const kept = selectedRange()?.cloneRange() ?? null;
-  const words = [...block.querySelectorAll('[data-slot="markdown"]')]
-    .filter((part) => part.closest('[data-slot="activity-card"]') === null)
-    .map((part) => {
-      selection.selectAllChildren(part);
-      return selection.toString().trim();
-    });
+  const words = wordsOf(block).map((part) => {
+    selection.selectAllChildren(part);
+    return selection.toString().trim();
+  });
   selection.removeAllRanges();
   if (kept !== null) selection.addRange(kept);
   return words.filter((part) => part !== "").join("\n\n");
@@ -258,6 +283,8 @@ function selectedRange(): Range | null {
 /** What the open menu acts on, captured at the gesture, with the selection to put back. */
 interface CapturedMenu {
   target: StreamTarget;
+  /** What the menu is about, on the page; nothing for a selection, which shows by itself. */
+  marked: readonly Element[];
   selection: CapturedSelection | null;
   byKey: boolean;
 }
@@ -288,6 +315,7 @@ export function useStreamSelectionMenu(
   // the point the menu hangs off, so it closes the menu.
   const host = useRef<HTMLElement | null>(null);
   const [anchor, setAnchor] = useState<AnchorRect | null>(null);
+  const [captured, setCaptured] = useState<CapturedMenu | null>(null);
   const menu = {
     open: anchor !== null,
     anchorOwner: () => host.current,
@@ -301,10 +329,17 @@ export function useStreamSelectionMenu(
     el.addEventListener("scroll", close, { passive: true });
     return () => el.removeEventListener("scroll", close);
   }, [anchor]);
+  // On the elements themselves: the stream renders nothing for its menu.
+  useLayoutEffect(() => {
+    if (anchor === null || captured === null) return;
+    for (const el of captured.marked) el.setAttribute(MARK, "");
+    return () => {
+      for (const el of captured.marked) el.removeAttribute(MARK);
+    };
+  }, [anchor, captured]);
   const hostRef = useCallback((el: HTMLElement | null) => {
     host.current = el;
   }, []);
-  const [captured, setCaptured] = useState<CapturedMenu | null>(null);
   /**
    * The pointer that last pressed inside the stream. A `contextmenu` event is a PointerEvent in
    * current Chromium, which names its pointer itself; elsewhere it is a plain MouseEvent, and
@@ -393,7 +428,12 @@ export function useStreamSelectionMenu(
           : toAnchor(element.getBoundingClientRect());
     const kept: CapturedSelection | null =
       selected !== null ? { text: selectedText, range: selected.cloneRange() } : null;
-    setCaptured({ target: found, selection: kept, byKey: pointerType === "" });
+    setCaptured({
+      target: found,
+      marked: kept === null ? partsOf(found, element, link) : [],
+      selection: kept,
+      byKey: pointerType === "",
+    });
     // Put back at once, as the Files preview does: the press that asked for the menu, and the
     // panel taking focus, can each collapse the highlight the menu is about to act on.
     if (kept !== null) restoreSelection(kept.range);
