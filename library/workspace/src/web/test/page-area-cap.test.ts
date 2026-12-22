@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 /**
  * Session mount cap (`selectMountedPages`) and Files panel view persistence (`files-view-state`
- * + `WorkspaceBrowser` in-dock unmount/remount).
+ * + `WorkspaceBrowser` in-dock unmount/remount, and after the window loads again).
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AuthProvider,
+  S,
   PageWorkspaceContext,
   filesScopeKey,
   usePageWorkspace,
@@ -126,7 +127,7 @@ describe("WorkspaceBrowser view persistence across dock unmount + remount", () =
     current: null,
   } as unknown as NonNullable<ReturnType<typeof usePageWorkspace>>;
 
-  function stubFiles() {
+  function stubFiles(gone: readonly string[] = []) {
     stubFetch(async ({ method, path, query }) => {
       if (path === "/api/me") return json(ADMIN_ME);
       if (path === "/api/me/prefs") return json({ prefs: {} });
@@ -151,6 +152,8 @@ describe("WorkspaceBrowser view persistence across dock unmount + remount", () =
           });
         }
       }
+      if (path === `${base}/content` && gone.includes(query.get("path") ?? ""))
+        return apiError(404, "not_found");
       if (path === `${base}/content` && method === "GET") {
         return new Response("# Guide\n\nBody text.\n", {
           headers: { "content-type": "text/plain", etag: 'W/"1"' },
@@ -259,6 +262,66 @@ describe("WorkspaceBrowser view persistence across dock unmount + remount", () =
     await mount(standalone());
     await waitFor(() => document.querySelector('[data-tree-path="README.md"]') !== null);
     expect(document.querySelector("[data-slot='document-reader-content']")).toBeNull();
+  });
+
+  /** The window loads again: what it held is gone, what it stored is there. */
+  function reload() {
+    const stored = Object.entries({ ...localStorage });
+    resetAllFilesViewSnapshots();
+    for (const [key, value] of stored) localStorage.setItem(key, value);
+  }
+  const docked = (workspace = fakeWorkspace) =>
+    h(
+      AuthProvider,
+      null,
+      h(
+        SignedIn,
+        null,
+        h(
+          PageWorkspaceContext.Provider,
+          { value: workspace },
+          h(WorkspaceBrowser, {
+            scope: { kind: "session", sessionId: SESSION },
+            active: true,
+            inDock: true,
+          }),
+        ),
+      ),
+    );
+  /** Opens docs/guide.md, then the window goes without unmounting anything first, as in a quit. */
+  async function readGuideAndQuit() {
+    await mount(docked());
+    await waitFor(() => document.querySelector('[data-tree-path="docs"]') !== null);
+    await click(document.querySelector('[data-tree-path="docs"]')!);
+    await waitFor(() => document.querySelector('[data-tree-path="docs/guide.md"]') !== null);
+    await click(document.querySelector('[data-tree-path="docs/guide.md"]')!);
+    await waitFor(() => document.querySelector("[data-slot='document-reader-content']") !== null);
+    const atQuit = Object.entries({ ...localStorage });
+    await unmountAll();
+    localStorage.clear();
+    for (const [key, value] of atQuit) localStorage.setItem(key, value);
+    reload();
+  }
+
+  it("shows the file it showed after a quit, in this account only", async () => {
+    stubFiles();
+    await readGuideAndQuit();
+    const again = await mount(docked());
+    await waitFor(() => document.querySelector("[data-slot='document-reader-content']") !== null);
+    expect(document.querySelector('[data-tree-path="docs/guide.md"]')).not.toBeNull();
+    await again.unmount();
+    await mount(docked({ ...fakeWorkspace, accountScope: "acct-2" } as never));
+    await waitFor(() => document.querySelector('[data-tree-path="docs"]') !== null);
+    expect(document.querySelector('[data-tree-path="docs/guide.md"]')).toBeNull();
+  });
+
+  it("says that the file is gone when it was deleted meanwhile", async () => {
+    stubFiles();
+    await readGuideAndQuit();
+    stubFiles(["docs/guide.md"]);
+    await mount(docked());
+    await waitFor(() => document.body.textContent!.includes(S.files.previewGone));
+    expect(document.querySelector(`button[aria-label="${S.files.download}"]`)).toBeNull();
   });
 
   it("S3: survives a session switch (dock scope changes) while starting fresh when the Files tab is closed and re-added", async () => {

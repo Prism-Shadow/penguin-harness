@@ -543,6 +543,7 @@ export const en: Strings = {
     newShell: "New terminal",
     /** The terminal panel with no shell open yet, above its New terminal button. */
     noShells: "No terminal open yet",
+    shellEnded: "The terminal that was open here has ended",
     /** The terminal panel's name: its dock tab, its "+" menu row, picker row and launcher entry. */
     shellEntry: "Terminal",
     /** The terminal panel's strip of shells, for assistive technology. */
@@ -1514,6 +1515,7 @@ export const en: Strings = {
     title: "App Center",
     loading: "Loading…",
     emptyTitle: "The App Center is empty",
+    appGone: "This app is not in the App Center now. It may have been removed or hidden.",
     empty:
       "A workbench is a page an Agent hosts beside the chat. The ones your Agents create appear here.",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
@@ -6416,6 +6418,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     root: "Workspace",
     empty: "Empty directory",
     previewUnsupported: "Preview not supported for this type; download instead",
+    previewGone: "This file is no longer here. It may have been moved or deleted.",
     previewUnplayable: "The browser can't play this file; download instead",
     uploadedCount: (n: number): string => (n === 1 ? "1 file uploaded" : `${n} files uploaded`),
     uploading: (done: number, total: number): string => `Uploading ${done}/${total}…`,

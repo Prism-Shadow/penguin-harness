@@ -43,17 +43,30 @@ import {
   type Workspace,
 } from "./page-workspace-context";
 
+/** The docks a conversation's page uses: its own, or its window's (dock-scope.tsx). */
+const dockOwner = (page: OpenPage) =>
+  page.id.startsWith("scoped-chat:") ? page.id : pageSessionId(page);
+
 interface DockOperations {
   clearDockPages(): void;
   closeDockPage(key: string): void;
   dockActiveKey(position: "right"): string | null;
+  /** What a page's tab in a conversation's docks (or its window's, by page id) kept of the page. */
+  keptDockPage(key: string, owner: string): { title: string } | null;
   openPanel(key: string, position: "right"): void;
   /** The user asked for this page: its pairing brings the dock forward even if put away. */
   revealDockPage(key: string): void;
 }
 
 export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: DockOperations }) {
-  const { clearDockPages, closeDockPage, dockActiveKey, openPanel, revealDockPage } = dock;
+  const {
+    clearDockPages,
+    closeDockPage,
+    dockActiveKey,
+    keptDockPage,
+    openPanel,
+    revealDockPage,
+  } = dock;
   const userId = useAuth().user?.userId ?? null;
   const projectId = useProject().currentProject?.projectId ?? null;
   const location = useLocation();
@@ -91,6 +104,16 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   const sys = systems.find((entry) =>
     matchPath({ path: entry.path, end: false }, location.pathname),
   );
+  /** A page's name on its tab beside the conversation, for an app that has not started yet. */
+  const tabTitle = (id: string) => {
+    if (!beside) return undefined;
+    const window =
+      dockProject && hostMachine !== null
+        ? scopedChatId(dockProject, hostMachine || null, beside)
+        : beside;
+    const key = dockPageKey(id);
+    return (keptDockPage(key, beside) ?? keptDockPage(key, window))?.title;
+  };
   const hosts = useRef(new Map<string, OpenPage>());
   const resourceOwners = useRef(new Map<string, NonNullable<OpenPage["resourceHost"]>>());
   let current: OpenPage | null = null;
@@ -101,7 +124,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       path: contentPath,
       title: app
         ? localizedText(locale, app.shortcut.title, app.shortcut.titleZh)
-        : win.split("/").at(-1)!,
+        : (tabTitle("app:" + win) ?? win.split("/").at(-1)!),
     };
   else if (sessionId)
     current = (qualified && hosts.current.get(qualified)) || {
@@ -179,11 +202,15 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     }
   }
   const lastScope = useRef(lifetime.scope);
+  // Another account finds none of this one's pages. Another Project leaves each conversation its
+  // tabs: they come back with it, as after a reload.
+  const lastAccount = useRef(lifetime.accountScope);
   useLayoutEffect(() => {
-    if (lastScope.current === lifetime.scope) return;
     lastScope.current = lifetime.scope;
+    if (lastAccount.current === lifetime.accountScope) return;
+    lastAccount.current = lifetime.accountScope;
     clearDockPages();
-  }, [lifetime.scope]);
+  }, [lifetime.scope, lifetime.accountScope]);
   const currentId = current?.id;
   const title = current?.title;
   const nativeFullScreen =
@@ -297,7 +324,9 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     )
       return known;
     const path = "/chat/" + encodeURIComponent(id);
-    if (fromCatalog && dockProject && hostMachine !== null) {
+    // Coming back from a reload, the conversation whose docks hold the page is the one it was beside.
+    const kept = keptDockPage(dockPageKey(appId), id) !== null;
+    if (!kept && fromCatalog && dockProject && hostMachine !== null) {
       const key = scopedChatId(dockProject, hostMachine || null, id);
       return (
         pageForDrag(key) ?? {
@@ -403,16 +432,21 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       go(paired(ref.current, session, page), target === id && currentId === page.id);
     }
     const ordinary = pageForDrag("chat:" + id);
+    const here = pair?.session ?? (current?.kind === "session" ? current : undefined);
+    const shownHere = here && pageSessionId(here) === id ? here : undefined;
+    // The tab came back with this very conversation after a reload; nothing has opened it since.
+    const kept = !!shownHere && !!keptDockPage(dockPageKey(page.id), dockOwner(shownHere));
     const path = "/chat/" + encodeURIComponent(id);
     if (!source) {
-      if (target && !hosts.current.has(page.id)) {
+      if (target && !kept && !hosts.current.has(page.id)) {
         revealDockPage(dockPageKey(page.id));
         go(visitPage(ref.current, page));
         return;
       }
       attach(
         hosts.current.get(page.id) ??
-          (pair && pageSessionId(pair.session) === id ? pair.session : ordinary) ?? {
+          shownHere ??
+          ordinary ?? {
             id: "chat:" + id,
             kind: "session",
             title: S.chat.defaultSessionTitle,
@@ -455,14 +489,16 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
         currentId === ordinary.id &&
         ref.current.visible.includes(ordinary.id) &&
         machineForSession(id) === requested.machineId;
+      // After a reload on the tool's address, its tab says which page of the Session it was beside.
+      const ordinaryKept = !existing && keptDockPage(dockPageKey(page.id), id) !== null;
       const isolatedDraft = existing
         ? (existing.sessionHost?.isolatedDraft ?? existing.id !== "chat:" + id)
-        : !ordinaryInView;
+        : !ordinaryInView && !ordinaryKept;
       attach({
         id:
           existing?.id ??
-          (ordinaryInView
-            ? ordinary.id
+          (!isolatedDraft
+            ? "chat:" + id
             : scopedChatId(requested.projectId, requested.machineId, id)),
         kind: "session",
         path: isolatedDraft
@@ -489,6 +525,13 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
           )
             toastApiError(error);
         });
+  }
+  function resumeDockedPage(page: OpenPage) {
+    if (pair || current?.kind !== "session") return;
+    const next = paired(ref.current, current, page);
+    // An app starts from its window's address; the other pages are drawn where they are.
+    if (page.kind === "window") go(next, true);
+    else publish(next);
   }
   const focus = (page: OpenPage) => {
     if (pair && pair.app.id === page.id && pair.app.catalogDock) {
@@ -687,6 +730,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     pageForDrag,
     resumeDraft,
     openBesideSession,
+    resumeDockedPage,
     focus,
     openPage,
     canDockRunningApp,

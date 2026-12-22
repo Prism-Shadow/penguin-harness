@@ -113,6 +113,7 @@ import {
 import {
   api,
   agentSettingsPath,
+  pageSessionId,
   sessionAppPair,
   usePageWorkspace,
   APP_CENTER_PATH,
@@ -167,6 +168,7 @@ import {
   type LocatedShortcut,
 } from "./arrangement";
 import { BuildErrorDialog } from "./build-error-dialog";
+import { DockedAppStatus } from "./docked-app-status";
 import { FolderNameDialog } from "./folder-name-dialog";
 import { FolderPanel } from "./folder-panel";
 import { NewFolderDialog } from "./new-folder-dialog";
@@ -242,7 +244,8 @@ export function AppCenterPage() {
   const { locale } = useLocale();
   const navigate = useNavigate();
   const workspace = usePageWorkspace();
-  const docked = workspace != null && sessionAppPair(workspace.layout)?.app.kind === "catalog";
+  const pair = workspace && sessionAppPair(workspace.layout);
+  const docked = pair != null && pair.app.kind === "catalog";
   const coarse = useCoarsePointer();
   const gridRoot = useRef<HTMLDivElement>(null);
   const [params, setParams] = useSearchParams();
@@ -717,6 +720,23 @@ export function AppCenterPage() {
       }}
     />
   );
+
+  // In a conversation's panel an app's tab is the app's alone: until its window is up (after a
+  // reload the list comes first) the tab says that it opens, or that there is no such app.
+  if (openKey !== null && !windowShown && error === null && pair?.app.kind === "window") {
+    const machine = isRemoteAppKey(openKey)
+      ? machines.find((m) => openKey.startsWith(m.machineId + ":"))
+      : null;
+    const answered = machine
+      ? machine.state !== "loading"
+      : machine === null || !awaitedApp(openKey);
+    return (
+      <DockedAppStatus
+        gone={grid !== null && windowApp === null && answered}
+        onAppCenter={() => workspace.openAppCenterBesideSession(pageSessionId(pair.session))}
+      />
+    );
+  }
 
   return (
     <WindowStack className="h-full">

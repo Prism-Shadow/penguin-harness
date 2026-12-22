@@ -623,6 +623,8 @@ export const zh = {
     newShell: "新建终端",
     /** The terminal panel with no shell open yet, above its New terminal button. */
     noShells: "还没有打开的终端",
+    /** The same place when the shell it showed ended while the app was closed or restarted. */
+    shellEnded: "之前打开的终端已经结束",
     /** The terminal panel's name: its dock tab, its "+" menu row, picker row and launcher entry. */
     shellEntry: "命令行终端",
     /** The terminal panel's strip of shells, for assistive technology. */
@@ -1650,6 +1652,8 @@ export const zh = {
     title: "应用中心",
     loading: "加载中…",
     emptyTitle: "应用中心还是空的",
+    /** An app's tab in a conversation's panel, when the App Center no longer lists the app. */
+    appGone: "应用中心里现在没有这个应用，它可能已被删除或隐藏。",
     empty: "工作台是 Agent 托管、嵌在对话旁的页面。Agent 创建的工作台会出现在这里。",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
     broken: "加载失败",
@@ -6744,6 +6748,7 @@ export const zh = {
     root: "工作区",
     empty: "空目录",
     previewUnsupported: "该类型不支持预览，请下载查看",
+    previewGone: "这个文件已经不在了，可能已被移动或删除。",
     /** A video or audio file whose encoding the browser cannot decode. */
     previewUnplayable: "浏览器无法播放该文件，请下载查看",
     uploadedCount: (n: number): string => `已上传 ${n} 个文件`,

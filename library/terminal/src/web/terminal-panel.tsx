@@ -8,7 +8,8 @@
  * machine (dock-terminal.ts `ownTerminals`): a shell opened for it on another device shows up
  * here too, and no other conversation's ever does. The shown one is kept per conversation in the
  * dock store, falling back to the newest. An explicitly opened Session panel starts its first shell
- * if necessary. With no shell — the last one closed or exited — the strip goes and the panel
+ * if necessary; one that came back with the window, after a restart ended its shell, says so and
+ * starts none by itself. With no shell — the last one closed or exited — the strip goes and the panel
  * shows one centred "New terminal" button, the way the browser panel does with no page, however
  * the panel was opened.
  *
@@ -48,6 +49,7 @@ import {
   dockVersion,
   ownTerminals,
   selectTerminal,
+  shellEndedAway,
   shownTerminalId,
   subscribeDock,
   terminalMachineOf,
@@ -159,14 +161,17 @@ export function TerminalPanel({
     setCheckedOwner(null);
     void refreshTerminals().then(async () => {
       if (left) return;
-      if (ownTerminals(group).length === 0 && heardFrom(terminalMachineOf(group)))
-        await createShell(group, true);
+      const none = ownTerminals(group).length === 0 && !shellEndedAway(group);
+      if (none && heardFrom(terminalMachineOf(group))) await createShell(group, true);
       if (!left) setCheckedOwner(owner);
     });
     return () => {
       left = true;
     };
   }, [active, sessionId, owner, covered]);
+  const endedAway = shellEndedAway(scope);
+  // A panel that came back with the window waits for its Session before it speaks of its shells.
+  const checking = sessionId === null ? endedAway : checkedOwner !== owner;
   const hold = covered || (machine !== null && !heard);
   const shells = useHeld(ownTerminals(scope), hold);
   const shown = useHeld(shownTerminalId(scope), hold);
@@ -258,7 +263,7 @@ export function TerminalPanel({
       )}
       {shown !== null ? (
         <TerminalScreen key={shown} id={shown} active={active} />
-      ) : sessionId && checkedOwner !== owner ? (
+      ) : checking ? (
         <Empty className="flex-1">
           <EmptyHeader>
             <EmptyMedia>
@@ -273,7 +278,7 @@ export function TerminalPanel({
             <EmptyMedia variant="icon">
               <SquareTerminalIcon />
             </EmptyMedia>
-            <EmptyTitle>{S.terminal.noShells}</EmptyTitle>
+            <EmptyTitle>{endedAway ? S.terminal.shellEnded : S.terminal.noShells}</EmptyTitle>
           </EmptyHeader>
           <EmptyContent>
             <Button

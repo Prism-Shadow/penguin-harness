@@ -1,11 +1,14 @@
 /**
- * In-memory Files panel view-state store for lossless session unmount.
+ * Files panel view-state store for lossless session unmount, and for a reload.
  *
  * When PageArea evicts an inactive session's `<Activity>` subtree, the Files dock panel unmounts
  * with it. While unsaved editor drafts already survive in `unsavedDrafts`, this module keeps the
  * rest of the panel's view state (expanded directories, current directory, selected file,
  * rendered/source toggle, and tree/preview scroll positions) scoped to the workspace and file
- * scope so reopening the session restores the panel where the user left it.
+ * scope so reopening the session restores the panel where the user left it. The last state of each
+ * file scope is also written to localStorage as it changes, and read back where the window has none
+ * of its own yet: after a reload the panel shows the file it showed. Another account signing in
+ * starts without them.
  *
  * Active only when mounted inside a dock under `PageWorkspace` (`inDock && workspace !== null`),
  * so standalone renders and unit tests never share state across mounts.
@@ -24,6 +27,59 @@ export interface FilesViewSnapshot {
 }
 
 const workspaces = new Map<string, Map<string, FilesViewSnapshot>>();
+
+const STORAGE_KEY = "penguin.files.view";
+
+/** A stored view, field by field; null for anything else. */
+function sanitize(raw: unknown): FilesViewSnapshot | null {
+  const view = (raw ?? {}) as Partial<Record<keyof FilesViewSnapshot, unknown>>;
+  const { expanded, currentDir, selectedPath, richView, previewScrollTop, treeScrollTop } = view;
+  if (!Array.isArray(expanded) || typeof currentDir !== "string") return null;
+  return {
+    expanded: expanded.filter((dir): dir is string => typeof dir === "string"),
+    currentDir,
+    selectedPath: typeof selectedPath === "string" ? selectedPath : null,
+    richView: richView === "source" ? "source" : "rendered",
+    previewScrollTop: Number(previewScrollTop) || 0,
+    treeScrollTop: Number(treeScrollTop) || 0,
+  };
+}
+
+let stored: Map<string, FilesViewSnapshot> | null = null;
+let storedFor = "";
+/** The stored views, least recently used first; emptied when the account in the window changes. */
+function storedViews(workspaceKey: string): Map<string, FilesViewSnapshot> {
+  const account = workspaceKey.split(":")[0]!;
+  if (stored === null) {
+    stored = new Map();
+    try {
+      const raw: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+      for (const [scopeKey, value] of Array.isArray(raw) ? raw : []) {
+        const view = sanitize(value);
+        if (typeof scopeKey === "string" && view) stored.set(scopeKey, view);
+      }
+    } catch {
+      // Unreadable: the panels start fresh.
+    }
+  } else if (storedFor !== account) stored.clear();
+  storedFor = account;
+  return stored;
+}
+
+function store(workspaceKey: string, scopeKey: string, view: FilesViewSnapshot | null): void {
+  const views = storedViews(workspaceKey);
+  if (!views.delete(scopeKey) && view === null) return;
+  if (view) views.set(scopeKey, view);
+  for (const oldest of views.keys()) {
+    if (views.size <= MAX_STORED_FILE_SCOPES) break;
+    views.delete(oldest);
+  }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([...views]));
+  } catch {
+    // No room or no storage: the views last as long as the window.
+  }
+}
 
 function getWorkspaceMap(
   workspaceKey: string,
@@ -52,12 +108,10 @@ export function readFilesViewSnapshot(
 ): FilesViewSnapshot | null {
   if (!workspaceKey || !scopeKey) return null;
   const map = getWorkspaceMap(workspaceKey, false);
-  if (!map) return null;
-  const snap = map.get(scopeKey) ?? null;
-  if (snap) {
-    map.delete(scopeKey);
-    map.set(scopeKey, snap);
-  }
+  const snap = map?.get(scopeKey) ?? null;
+  if (!map || !snap) return storedViews(workspaceKey).get(scopeKey) ?? null;
+  map.delete(scopeKey);
+  map.set(scopeKey, snap);
   return snap;
 }
 
@@ -67,8 +121,8 @@ export function writeFilesViewSnapshot(
   patch: Partial<FilesViewSnapshot>,
 ): void {
   if (!workspaceKey || !scopeKey) return;
+  const prev = readFilesViewSnapshot(workspaceKey, scopeKey);
   const map = getWorkspaceMap(workspaceKey, true)!;
-  const prev = map.get(scopeKey);
   const next: FilesViewSnapshot = {
     expanded: patch.expanded ?? prev?.expanded ?? [],
     currentDir: patch.currentDir ?? prev?.currentDir ?? "",
@@ -79,6 +133,7 @@ export function writeFilesViewSnapshot(
   };
   map.delete(scopeKey);
   map.set(scopeKey, next);
+  store(workspaceKey, scopeKey, next);
   while (map.size > MAX_STORED_FILE_SCOPES) {
     const oldest = map.keys().next().value;
     if (oldest === undefined) break;
@@ -91,11 +146,12 @@ export function deleteFilesViewSnapshot(
   scopeKey: string,
 ): void {
   if (!workspaceKey || !scopeKey) return;
-  const map = workspaces.get(workspaceKey);
-  if (!map) return;
-  map.delete(scopeKey);
+  workspaces.get(workspaceKey)?.delete(scopeKey);
+  store(workspaceKey, scopeKey, null);
 }
 
 export function resetAllFilesViewSnapshots(): void {
   workspaces.clear();
+  stored = null;
+  localStorage.removeItem(STORAGE_KEY);
 }
