@@ -110,3 +110,26 @@ test("schedule form pickers and details Session-id copy", async ({ page }) => {
   // The section label above the id is not the feedback target — it stays "Session id".
   await expect(page.getByText("Session id", { exact: true })).toBeVisible();
 });
+
+test("the thinking level can be changed while the Agent works", async ({ page }) => {
+  await provisionAndLogin(page.request, "levelwhilerunning", P);
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const project = `${BASE}/api/projects/${projects[0].projectId}`;
+  const model = { provider: "custom", modelId: "claude-4-8" };
+  await page.request.put(`${project}/models`, {
+    data: { defaultModel: model, models: [{ ...model, apiKey: "sk-mock", baseUrl: MOCK }] },
+  });
+  const { session } = await (
+    await page.request.post(`${project}/agents/default_agent/sessions`, {
+      data: { ...model, approvalMode: "always-ask" },
+    })
+  ).json();
+  await page.goto(`${BASE}/chat/${session.sessionId}`);
+  await page.getByPlaceholder(/输入消息/).fill("Help me set up @theme");
+  await page.getByRole("button", { name: "发送" }).click();
+  // The Task waits for an approval, so it runs for as long as this takes.
+  await expect(page.getByRole("button", { name: /^允许/ })).toBeVisible();
+  await page.getByRole("button", { name: /, 选择模型$/ }).click();
+  const levels = page.getByRole("radiogroup", { name: "思考等级" });
+  await expect(levels.getByRole("radio").last()).toBeEnabled();
+});
