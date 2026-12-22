@@ -58,7 +58,9 @@ function inView(card: HTMLElement): boolean {
     return card.contains(hit);
   };
   const tall = card.getBoundingClientRect().height > window.innerHeight / 2;
-  return seen(action(card)) && (tall || seen(card.querySelector('[data-slot="confirmation-title"]')));
+  return (
+    seen(action(card)) && (tall || seen(card.querySelector('[data-slot="confirmation-title"]')))
+  );
 }
 
 /** Off a Mac a focused shell keeps every Alt chord: the keys never get here, so none show. */

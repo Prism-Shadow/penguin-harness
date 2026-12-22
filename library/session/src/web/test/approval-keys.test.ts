@@ -45,14 +45,20 @@ function Page({ waits }: { waits: string[] }) {
     null,
     h("textarea"),
     model.items.map((item) =>
-      h("div", { key: item.id, "data-call": "" }, h(SessionToolCall, { item: item as ToolCallItem, ctx })),
+      h(
+        "div",
+        { key: item.id, "data-call": "" },
+        h(SessionToolCall, { item: item as ToolCallItem, ctx }),
+      ),
     ),
   );
 }
 
 const box = () => document.querySelector("textarea")!;
 const card = (at: number) =>
-  document.querySelectorAll("[data-call]")[at]!.querySelector<HTMLElement>("[data-slot=confirmation]")!;
+  document
+    .querySelectorAll("[data-call]")
+    [at]!.querySelector<HTMLElement>("[data-slot=confirmation]")!;
 /** The keys a card's buttons show now, Deny before Allow. */
 const keysOf = (at: number) =>
   [...card(at).querySelectorAll("[data-slot=confirmation-action-key]:not([data-idle])")].map(
