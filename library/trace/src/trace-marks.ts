@@ -9,24 +9,28 @@
  *
  * Marks lie `SEGMENT_BYTES` apart, always behind a line's end. A read that goes past the last one
  * leaves new ones; they are kept with the file's index row (trace_files.marks), a derived cache
- * like the row itself. A Trace file only grows, so a mark stays true for good, with three checks:
+ * like the row itself. None may outlive what it was made from, so three things are checked before
+ * one is used:
  *
- * - `guard` is a digest of the bytes in front of the mark. A file replaced or shortened from
- *   outside fails it (`MarksOutdated`), and its marks are made again.
- * - `children` names the Trace files of the subagents counted since the mark before, with their
- *   sizes: a subagent that wrote more since then voids the marks behind its pointer.
- * - The numbers go on from those of the Session's files before this one. The marks are kept with
- *   a digest of these, and count for nothing once they differ.
+ * - The file. The marks are kept with its stamp (`fileStamp`), and an unchanged stamp is an
+ *   unchanged file. Under another stamp the file was appended to, or cut, replaced, restored or
+ *   edited: every mark holds a checksum of the bytes since the mark before, so these are read
+ *   again (not parsed), and the marks from the first difference on are dropped. A read checks the
+ *   bytes it passes the same way: a file replaced under it is read again (`MarksOutdated`).
+ * - The Session's files before this one, whose numbers these go on from (`start`). Other numbers
+ *   there void all marks here.
+ * - The Trace files of the subagents counted since the mark before (`children`), by their stamps.
  */
-import { createHash } from "node:crypto";
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
+import { crc32 } from "node:zlib";
 import { CACHE_VERSION } from "./message-window.js";
 import type { ScanState } from "./message-window.js";
+import { cacheable } from "@prismshadow/penguin-library-session/mtime-gate";
 
 /** How far marks lie apart: a segment costs a few milliseconds to parse. */
 export const SEGMENT_BYTES = 256 * 1024;
 
-const GUARD_BYTES = 256;
 const NEWLINE = 0x0a;
 
 /** What the records before a place in a Trace file leave to a read that starts there. */
@@ -43,36 +47,86 @@ export interface TraceCarry {
 export interface TraceMark extends TraceCarry {
   /** Byte offset in the file, just behind a newline. */
   at: number;
-  guard: string;
+  /** CRC-32 of the bytes from the mark before (or the file's start) to here. */
+  sum: number;
   /** The files of each subagent (and of those below it) counted since the mark before. */
   children: Array<[sessionId: string, files: string]>;
 }
 
-/** The bytes in front of a mark are not the ones it was made behind. */
+/** The bytes before a mark are not the ones it was made behind. */
 export class MarksOutdated extends Error {}
 
-const digest = (bytes: string | Buffer): string =>
-  createHash("sha1").update(bytes).digest("base64url");
-
-/** Marks as they are kept, with what the file's first record goes on from. */
-export function serializeMarks(start: ScanState, marks: readonly TraceMark[]): string {
-  return JSON.stringify({ v: CACHE_VERSION, start: digest(JSON.stringify(start)), marks });
+/** What a cached record about a file was made from. */
+export interface MadeFrom {
+  /** What the files before this one leave to its first record. */
+  start: ScanState;
+  /** The file itself (`fileStamp`). */
+  stamp: string;
 }
 
+const digest = (text: string): string => createHash("sha1").update(text).digest("base64url");
+
 /**
- * The marks kept for a file that goes on from `start`, in file order; none when the record is
- * absent, unreadable, of another version, or made behind another start.
+ * Tells one state of a file from any other without reading it: its identity, size and times. A
+ * write from anywhere changes them, one that puts the old modification time back included. Times
+ * are coarse, so a file written just now gets a stamp that is never seen again (mtime-gate.ts).
  */
-export function deserializeMarks(raw: string | null, start: ScanState): TraceMark[] {
-  if (raw === null) return [];
+export function fileStamp(path: string): string {
+  const stat = statSync(path, { bigint: true, throwIfNoEntry: false });
+  if (stat === undefined) return "";
+  const { ino, size, mtimeNs, ctimeNs } = stat;
+  const written = Number(stat.mtimeMs > stat.ctimeMs ? stat.mtimeMs : stat.ctimeMs);
+  return cacheable(written) === written ? `${ino}.${size}.${mtimeNs}.${ctimeNs}` : randomUUID();
+}
+
+interface CachedRecord {
+  v: number;
+  /** Digest of `MadeFrom.start`. */
+  start: string;
+  stamp: string;
+}
+
+const headerOf = ({ start, stamp }: MadeFrom): CachedRecord => ({
+  v: CACHE_VERSION,
+  start: digest(JSON.stringify(start)),
+  stamp,
+});
+
+/** A cached record made behind these files; null when it is absent, unreadable or made from others. */
+function recordOf<T extends CachedRecord>(raw: string | null, from: MadeFrom): T | null {
+  if (raw === null) return null;
   try {
-    const record = JSON.parse(raw) as { v?: unknown; start?: unknown; marks?: unknown };
-    if (record.v !== CACHE_VERSION || !Array.isArray(record.marks)) return [];
-    if (record.start !== digest(JSON.stringify(start))) return [];
-    return record.marks as TraceMark[];
+    const record = JSON.parse(raw) as T;
+    const { v, start } = headerOf(from);
+    return record.v === v && record.start === start ? record : null;
   } catch {
-    return [];
+    return null;
   }
+}
+
+/** The marks of a file as they are kept. */
+export function serializeMarks(from: MadeFrom, marks: readonly TraceMark[]): string {
+  return JSON.stringify({ ...headerOf(from), marks });
+}
+
+/** The marks kept for a file, in file order, and whether it still is the file they were made in. */
+export function deserializeMarks(
+  raw: string | null,
+  from: MadeFrom,
+): { marks: TraceMark[]; sameFile: boolean } {
+  const record = recordOf<CachedRecord & { marks: TraceMark[] }>(raw, from);
+  return { marks: record?.marks ?? [], sameFile: record?.stamp === from.stamp };
+}
+
+/** What a file leaves to the next one, as it is kept for a file that a later one follows (trace_files.page_stats). */
+export function serializePrefix(from: MadeFrom, state: ScanState): string {
+  return JSON.stringify({ ...headerOf(from), state });
+}
+
+/** Null unless the record was made from exactly this file behind these. */
+export function deserializePrefix(raw: string | null, from: MadeFrom): ScanState | null {
+  const record = recordOf<CachedRecord & { state: ScanState }>(raw, from);
+  return record?.stamp === from.stamp ? record.state : null;
 }
 
 /** Bytes [from, to) of an open file; fewer where the file ends earlier. */
@@ -87,52 +141,66 @@ function bytesOf(fd: number, from: number, to: number): Buffer {
   return buf.subarray(0, filled);
 }
 
-function guardAt(fd: number, at: number): string {
-  return digest(bytesOf(fd, Math.max(0, at - GUARD_BYTES), at));
+/** Mark by mark, whether the bytes it closes are the ones it was made behind. */
+export function* marksHold(path: string, marks: readonly TraceMark[]): Generator<boolean> {
+  const fd = openSync(path, "r");
+  try {
+    let from = 0;
+    for (const { at, sum } of marks) {
+      yield crc32(bytesOf(fd, from, at)) === sum;
+      from = at;
+    }
+  } finally {
+    closeSync(fd);
+  }
 }
 
-function check(fd: number, mark: Pick<TraceMark, "at" | "guard"> | undefined): void {
-  if (mark !== undefined && guardAt(fd, mark.at) !== mark.guard) throw new MarksOutdated();
+/** The bytes from `from` to a mark, which must be the ones it was made behind. */
+function bytesTo(fd: number, from: number, mark: TraceMark): Buffer {
+  const bytes = bytesOf(fd, from, mark.at);
+  if (crc32(bytes) !== mark.sum) throw new MarksOutdated();
+  return bytes;
 }
 
 /** The text between two marks, or from the file's start (no `from`) to a mark. */
 export function readBetween(path: string, from: TraceMark | undefined, to: TraceMark): string {
   const fd = openSync(path, "r");
   try {
-    check(fd, from);
-    check(fd, to);
-    return bytesOf(fd, from?.at ?? 0, to.at).toString("utf8");
+    return bytesTo(fd, from?.at ?? 0, to).toString("utf8");
   } finally {
     closeSync(fd);
   }
 }
 
 /**
- * The text from a mark (or the file's start) to the file's end, cut into segments of whole lines.
- * Each start but the first is a place for a mark. The last segment takes what is left, a line
- * without its newline included.
+ * The text from the last of `marks` (or the file's start) to the file's end, cut into segments of
+ * whole lines. Each start but the first is a place for a mark, with the checksum of the segment
+ * before it. The last segment takes what is left, a line without its newline included.
  */
 export function* readOnward(
   path: string,
-  from: TraceMark | undefined,
+  marks: readonly TraceMark[],
   segmentBytes: number,
-): Generator<{ at: number; bytes: number; guard: string; text: string }> {
+): Generator<{ at: number; bytes: number; sum: number; text: string }> {
   const fd = openSync(path, "r");
   try {
-    check(fd, from);
-    let at = from?.at ?? 0;
-    for (let last = false; !last;) {
+    const last = marks.at(-1);
+    if (last !== undefined) bytesTo(fd, marks.at(-2)?.at ?? 0, last);
+    let at = last?.at ?? 0;
+    let sum = 0;
+    for (let ended = false; !ended;) {
       const { size } = fstatSync(fd);
       let buf: Buffer;
       let end: number;
       let span = segmentBytes;
       do {
         buf = bytesOf(fd, at, Math.min(size, at + span));
-        last = at + buf.length >= size;
-        end = last ? buf.length : buf.lastIndexOf(NEWLINE) + 1;
+        ended = at + buf.length >= size;
+        end = ended ? buf.length : buf.lastIndexOf(NEWLINE) + 1;
         span *= 2;
-      } while (end === 0 && !last);
-      yield { at, bytes: end, guard: guardAt(fd, at), text: buf.toString("utf8", 0, end) };
+      } while (end === 0 && !ended);
+      yield { at, bytes: end, sum, text: buf.toString("utf8", 0, end) };
+      sum = ended ? 0 : crc32(buf.subarray(0, end));
       at += end;
     }
   } finally {

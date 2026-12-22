@@ -10,11 +10,15 @@
  *   model switches, subagents, a rotated file), the pages are the same while the marks are made,
  *   when they are used, and after a restart.
  * - Given marks, the newest page reads the end of the file only, also when one Task alone fills it.
- * - Given a file that grew, an earlier file of the Session that did, a subagent that went on, a
- *   file rewritten in place or cut short, the pages are those of the files as they are.
+ * - Given a file that grew, an earlier file of the Session that did, a subagent that went on, the
+ *   pages are those of the files as they are.
+ * - Given a file rewritten, cut short, put back from a copy, or edited by hand so that its size
+ *   and its modification time stay the same, before a read or in the middle of one, no page shows
+ *   what was there before; a file written a moment ago is never taken for unchanged.
  */
+import { renameSync } from "node:fs";
 import fs from "node:fs/promises";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   assistantText,
   compactionBegin,
@@ -37,6 +41,7 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { decodeCursor } from "../src/message-window.js";
 import { TraceIndexService } from "../src/trace-index.js";
+import { fileStamp } from "../src/trace-marks.js";
 import { TraceService } from "../src/trace-service.js";
 import type { MessagesPageRequest, MessagesPageResult } from "../src/trace.js";
 import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
@@ -115,7 +120,8 @@ function conversation(roll: (n: number) => number, units: number, children: stri
 
 let root: string;
 let h: ReturnType<typeof makeTraceHarness>;
-/** Reads whole files, and leaves no marks. */
+let plain: ReturnType<typeof makeTraceHarness>;
+/** Reads whole files, over index rows of its own that keep nothing about them. */
 let whole: TraceService;
 let marked: TraceService;
 let bytesRead: number;
@@ -131,14 +137,21 @@ function service(segmentBytes: number): TraceService {
 
 beforeEach(async () => {
   root = await makeTempRoot();
+  // A minute later than the files say: one written just now is trusted less (fileStamp).
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 60_000 });
   h = makeTraceHarness(root);
-  whole = service(Infinity);
+  plain = makeTraceHarness(root);
+  whole = plain.service;
+  whole.segmentBytes = Infinity;
+  vi.spyOn(plain.traceIndex.repo, "getPageStats").mockReturnValue(null);
   marked = service(2000);
   bytesRead = 0;
   marked.observeShardRead = (_path, bytes) => (bytesRead += bytes);
 });
 afterEach(async () => {
+  vi.useRealTimers();
   h.close();
+  plain.close();
   await fs.rm(root, { recursive: true, force: true });
 });
 
@@ -268,5 +281,86 @@ describe("marks and files that change", () => {
     // Torn in the middle of a record, as a crash leaves it.
     await fs.writeFile(file, text.slice(0, Math.floor(text.length / 2)));
     await walks();
+  });
+
+  /** The file's first Task starts a minute earlier; the size and the modification time stay. */
+  async function edit(file: string): Promise<void> {
+    const { atime, mtime, size } = await fs.stat(file);
+    let left = 3;
+    const text = (await fs.readFile(file, "utf8")).replace(/T09:00:0\d\.\d{3}Z/g, (time) =>
+      left-- > 0 ? "T08:59:00.000Z" : time,
+    );
+    await fs.writeFile(file, text);
+    await fs.utimes(file, atime, mtime);
+    expect((await fs.stat(file)).size).toBe(size);
+  }
+
+  const elapsed = async () => (await walk(1))[0]!.prior.elapsedMs;
+
+  it("sees an edit that leaves the size and the modification time as they were", async () => {
+    const file = await write(S, 1, [meta(S), ...conversation(dice(16), 12, [])]);
+    await walks();
+    const before = await elapsed();
+    await edit(file);
+    expect(await elapsed()).toBeGreaterThan(before + 55_000);
+    await walks();
+  });
+
+  it("sees such an edit in an earlier file of the Session", async () => {
+    const roll = dice(17);
+    const file = await write(S, 1, [meta(S), ...conversation(roll, 8, [])]);
+    await write(S, 2, [meta(S), ...conversation(roll, 8, [])]);
+    await walks();
+    const before = await elapsed();
+    await edit(file);
+    expect(await elapsed()).toBeGreaterThan(before + 55_000);
+    await walks();
+  });
+
+  it("reads a file put back from a copy as it was then", async () => {
+    const roll = dice(18);
+    const file = await write(S, 1, [meta(S), ...conversation(roll, 8, [])]);
+    await fs.cp(file, `${file}.bak`, { preserveTimestamps: true });
+    await edit(file);
+    const more = conversation(roll, 8, []);
+    await fs.appendFile(file, more.map((record) => `${JSON.stringify(record)}\n`).join(""));
+    await walks();
+    const before = await elapsed();
+    await fs.rename(`${file}.bak`, file);
+    expect(await elapsed()).toBeLessThan(before - 55_000);
+    await walks();
+  });
+
+  it("reads again when the file is replaced in the middle of a read", async () => {
+    const file = await write(S, 1, [meta(S), ...conversation(dice(19), 12, [])]);
+    await walks();
+    const other = [meta(S), ...conversation(dice(20), 14, [])];
+    await fs.writeFile(
+      `${file}.new`,
+      other.map((record) => `${JSON.stringify(record)}\n`).join(""),
+    );
+    const { repo } = h.traceIndex;
+    const getMarks = repo.getMarks.bind(repo);
+    vi.spyOn(repo, "getMarks").mockImplementationOnce((...of) => {
+      const kept = getMarks(...of);
+      renameSync(`${file}.new`, file);
+      return kept;
+    });
+    const tail = { kind: "tail", limit: 3, budget: 1500 } as const;
+    const page = await marked.readMessagesPage(P, A, S, tail);
+    expect(page).toEqual(await whole.readMessagesPage(P, A, S, tail));
+    await walks();
+  });
+
+  it("knows a file by its stamp only once it has been still for a while", async () => {
+    const file = await write(S, 1, [meta(S)]);
+    const stamp = fileStamp(file);
+    expect(fileStamp(file)).toBe(stamp);
+    const { atime, mtime } = await fs.stat(file);
+    await fs.writeFile(file, await fs.readFile(file));
+    await fs.utimes(file, atime, mtime);
+    expect(fileStamp(file)).not.toBe(stamp);
+    vi.useRealTimers();
+    expect(fileStamp(file)).not.toBe(fileStamp(file));
   });
 });

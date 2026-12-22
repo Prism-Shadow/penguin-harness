@@ -95,24 +95,26 @@ import {
 } from "./cost.js";
 import type { TieredRates } from "@prismshadow/penguin-library-model";
 import {
-  deserializePrefix,
   encodeCursor,
   finalizeScan,
   initialScanState,
   mergedIntervalMs,
   scanMessages,
-  serializePrefix,
 } from "./message-window.js";
 import type { ChildAggregate, ScanState, StepCut } from "./message-window.js";
 import {
   MarksOutdated,
   SEGMENT_BYTES,
   deserializeMarks,
+  deserializePrefix,
+  fileStamp,
+  marksHold,
   readBetween,
   readOnward,
   serializeMarks,
+  serializePrefix,
 } from "./trace-marks.js";
-import type { TraceCarry, TraceMark } from "./trace-marks.js";
+import type { MadeFrom, TraceCarry, TraceMark } from "./trace-marks.js";
 import { buildContextBreakdown, emptyContextBreakdown } from "./context-breakdown.js";
 import { sessionIdCreatedAt } from "@prismshadow/penguin-library-session/session-id";
 import {
@@ -342,13 +344,11 @@ interface LocatedFile {
 /** A windowed history read's result (route maps it onto MessagesResponse.page). */
 
 /** A Session's Trace file in a page read: `pos` counts the Session's files. */
-interface PageFile extends LocatedFile {
+interface PageFile extends LocatedFile, MadeFrom {
   projectId: string;
   agentId: string;
   sessionId: string;
   pos: number;
-  /** What the files before this one leave to its first record. */
-  start: ScanState;
 }
 
 /** A run of a file's records as a page read parsed it, with the cut points the scan found. */
@@ -647,23 +647,23 @@ export class TraceService implements Traces {
   private async readShard(path: string): Promise<AmspRecord[]> {
     this.observeShardRead?.(path, sizeOf(path) ?? 0);
     const records: AmspRecord[] = [];
-    for await (const piece of this.readPieces(path, undefined)) {
+    for await (const piece of this.readPieces(path, [])) {
       for (const record of piece.messages) records.push(record);
     }
     return records;
   }
 
   /**
-   * A file's records from a mark (or its start) on, a piece at a time. Each piece is read and
+   * A file's records from its last mark (or its start) on, a piece at a time. Each piece is read and
    * parsed at once: an asynchronous read gives the event loop away once per 512 KiB and gets it
    * back behind everything else that waits. The loop turns between two pieces once history reads
    * have taken `TURN_READ_MS` of it, so a slow disk holds it for one piece only.
    */
   private async *readPieces(
     path: string,
-    from: TraceMark | undefined,
-  ): AsyncGenerator<{ at: number; bytes: number; guard: string; messages: AmspRecord[] }> {
-    const pieces = readOnward(path, from, this.segmentBytes);
+    marks: readonly TraceMark[],
+  ): AsyncGenerator<{ at: number; bytes: number; sum: number; messages: AmspRecord[] }> {
+    const pieces = readOnward(path, marks, this.segmentBytes);
     try {
       for (;;) {
         const piece = await this.inTurn(() => {
@@ -1063,13 +1063,12 @@ export class TraceService implements Traces {
     return agg;
   }
 
-  /** A child's own Trace files as a fact records them: its Agent, then each file's index and size on disk. */
+  /** A child's own Trace files as a fact records them: its Agent, then each file's index and stamp. */
   private async childFiles(projectId: string, childSid: string, ctx: ExpandCtx): Promise<string> {
     const childAgent = await this.resolveChildAgent(projectId, childSid, ctx);
     if (childAgent === null) return "";
     const files = await this.locateForHistory(projectId, childAgent, childSid);
-    const sizes = files.map((f) => sizeOf(f.path) ?? -1);
-    return `${childAgent}|${files.map((f, i) => `${f.index}:${sizes[i]}`).join(",")}`;
+    return `${childAgent}|${files.map((f) => `${f.index}:${fileStamp(f.path)}`).join(",")}`;
   }
 
   /**
@@ -1106,9 +1105,9 @@ export class TraceService implements Traces {
    * beginning), served from the trace_files.page_stats cache. A missing/stale record
    * costs one read of THAT shard — once ever: every shard here is immutable (rotation
    * opens a new shard; the newest shard never appears in a prefix, because windows are
-   * suffixes and their first shard is always read anyway). The write-back is guarded on
-   * the indexed size, so an externally rewritten shard can only invalidate, never
-   * poison, the cache.
+   * suffixes and their first shard is always read anyway). A record is kept with the
+   * shard's stamp from before it was read, so a shard rewritten from outside can only
+   * invalidate, never poison, the cache.
    */
   private async prefixStates(
     projectId: string,
@@ -1120,19 +1119,20 @@ export class TraceService implements Traces {
   ): Promise<ScanState[]> {
     const states: ScanState[] = [];
     for (let j = 0; j <= upto; j++) {
-      const file = files[j]!;
+      const start = states[j - 1] ?? initialScanState();
+      const file = { ...files[j]!, projectId, agentId, sessionId, pos: j, start, stamp: "" };
+      file.stamp = fileStamp(file.path);
       const cached = deserializePrefix(
         this.store.getPageStats(projectId, agentId, sessionId, file.index),
+        file,
       );
       if (cached !== null) {
         states.push(cached);
         continue;
       }
-      const start = states[j - 1] ?? initialScanState();
-      const at = { ...file, projectId, agentId, sessionId, pos: j, start };
       const onward = this.readOnward(
-        at,
-        await this.freshMarks(at, ctx),
+        file,
+        await this.freshMarks(file, ctx),
         null,
         (sid) => this.aggregateChild(projectId, sid, ctx),
         ctx,
@@ -1146,7 +1146,7 @@ export class TraceService implements Traces {
         sessionId,
         file.index,
         file.sizeBytes,
-        serializePrefix(state),
+        serializePrefix(file, state),
       );
       states.push(state);
     }
@@ -1154,14 +1154,19 @@ export class TraceService implements Traces {
   }
 
   /**
-   * The file's marks a read may start from (trace-marks.ts): those up to the first one behind a
-   * subagent whose Trace has changed since.
+   * The file's marks a read may start from (trace-marks.ts): those up to the first one that is
+   * behind other bytes than it was made behind, or behind a subagent whose Trace has changed since.
    */
   private async freshMarks(file: PageFile, ctx: ExpandCtx): Promise<TraceMark[]> {
     if (file.sizeBytes <= this.segmentBytes) return [];
     const { projectId, agentId, sessionId } = file;
     const kept = this.store.getMarks(projectId, agentId, sessionId, file.index);
-    const marks = deserializeMarks(kept, file.start).filter((mark) => mark.at <= file.sizeBytes);
+    let { marks, sameFile } = deserializeMarks(kept, file);
+    if (marks.length > 0 && !sameFile) {
+      marks = await this.marksThatHold(file, marks);
+      const checked = serializeMarks(file, marks);
+      this.store.setMarks(projectId, agentId, sessionId, file.index, checked);
+    }
     for (const [i, { children }] of marks.entries()) {
       for (const [child, files] of children) {
         // Not looked for over the whole Project: one that turns up is indexed, and differs then.
@@ -1173,6 +1178,20 @@ export class TraceService implements Traces {
       }
     }
     return marks;
+  }
+
+  /** The marks up to the first one with other bytes in front of it. */
+  private async marksThatHold(file: PageFile, marks: TraceMark[]): Promise<TraceMark[]> {
+    const holds = marksHold(file.path, marks);
+    try {
+      for (const [i, { at }] of marks.entries()) {
+        this.observeShardRead?.(file.path, at - (marks[i - 1]?.at ?? 0));
+        if ((await this.inTurn(() => holds.next().value)) !== true) return marks.slice(0, i);
+      }
+      return marks;
+    } finally {
+      holds.return(undefined);
+    }
   }
 
   /** Scans the records that follow `carry` in the file, not past ordinal `upTo`. */
@@ -1223,10 +1242,10 @@ export class TraceService implements Traces {
     let carry: TraceCarry = last ?? startOf(file);
     const made: TraceMark[] = [];
     let named: string[] = [];
-    for await (const { at, guard, bytes, messages } of this.readPieces(file.path, last)) {
+    for await (const { at, sum, bytes, messages } of this.readPieces(file.path, marks)) {
       this.observeShardRead?.(file.path, bytes);
       if (at > (last?.at ?? 0)) {
-        made.push({ ...carry, at, guard, children: childFilesRead(named, ctx) });
+        made.push({ ...carry, at, sum, children: childFilesRead(named, ctx) });
         named = [];
       }
       const read = await this.scanStretch(file, carry, messages, upTo, (sid) => {
@@ -1239,7 +1258,7 @@ export class TraceService implements Traces {
     }
     if (made.length > 0) {
       const { projectId, agentId, sessionId } = file;
-      const all = serializeMarks(file.start, [...marks, ...made]);
+      const all = serializeMarks(file, [...marks, ...made]);
       this.store.setMarks(projectId, agentId, sessionId, file.index, all);
     }
     return carry;
@@ -1436,7 +1455,8 @@ export class TraceService implements Traces {
     let stepCuts: Stretch["steps"] = [];
     walk: for (let pos = endPos; pos >= 0; pos--) {
       const start = prefixes[pos - 1] ?? initialScanState();
-      const file = { ...files[pos]!, projectId, agentId, sessionId, pos, start };
+      const stamp = fileStamp(files[pos]!.path);
+      const file = { ...files[pos]!, projectId, agentId, sessionId, pos, start, stamp };
       const upTo = pos === endPos ? endOrdinal : null;
       for await (const stretch of this.readBack(file, upTo, aggregate, ctx)) {
         stretches.unshift(stretch);
