@@ -103,7 +103,15 @@ export interface ApiTryViewProps {
 }
 
 /** One fact of the outcome line: the label muted, the value in the body ink. */
-function Stat({ label, children, mono = false }: { label: string; children: string; mono?: boolean }) {
+function Stat({
+  label,
+  children,
+  mono = false,
+}: {
+  label: string;
+  children: string;
+  mono?: boolean;
+}) {
   return (
     <span className="whitespace-nowrap">
       <span className="text-muted-foreground">{label}</span>{" "}
@@ -354,7 +362,10 @@ export function ApiTryView(p: ApiTryViewProps) {
           />
           <PromptInputFooter>
             <PromptInputTools />
-            <Tip label={p.running ? S.agent.apiTryStop : (reason ?? S.agent.apiTryRun)} wrap={!canRun && !p.running}>
+            <Tip
+              label={p.running ? S.agent.apiTryStop : (reason ?? S.agent.apiTryRun)}
+              wrap={!canRun && !p.running}
+            >
               <PromptInputSubmit
                 status={p.running ? "streaming" : "ready"}
                 onStop={p.onStop}
@@ -461,7 +472,9 @@ export function ApiTryView(p: ApiTryViewProps) {
                 <Stat label={S.agent.apiTryCacheWrite}>{String(run.usage.cache_write)}</Stat>
               )}
               {p.result !== null && p.result.elapsedMs !== null && (
-                <Stat label={S.agent.apiTryElapsed}>{`${(p.result.elapsedMs / 1000).toFixed(1)} s`}</Stat>
+                <Stat
+                  label={S.agent.apiTryElapsed}
+                >{`${(p.result.elapsedMs / 1000).toFixed(1)} s`}</Stat>
               )}
             </p>
           )

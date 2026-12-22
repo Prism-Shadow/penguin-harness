@@ -45,7 +45,11 @@ for (const width of [320, 360, 390, 600]) {
           const box = button.getBoundingClientRect();
           if (box.width === 0) continue;
           let clipped = box.left < edge.left - 0.5 || box.right > edge.right + 0.5;
-          for (let el = button.parentElement; el && el !== footer.parentElement; el = el.parentElement) {
+          for (
+            let el = button.parentElement;
+            el && el !== footer.parentElement;
+            el = el.parentElement
+          ) {
             if (getComputedStyle(el).overflowX === "visible") continue;
             const room = el.getBoundingClientRect();
             if (box.left < room.left - 0.5 || box.right > room.right + 0.5) clipped = true;

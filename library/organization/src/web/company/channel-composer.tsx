@@ -380,7 +380,11 @@ export function ChannelComposer({
           >
             {segments.map((seg, i) =>
               seg.mention ? (
-                <span key={i} data-mention="" className="rounded-sm bg-foreground/10 ring-2 ring-foreground/10">
+                <span
+                  key={i}
+                  data-mention=""
+                  className="rounded-sm bg-foreground/10 ring-2 ring-foreground/10"
+                >
                   {seg.text}
                 </span>
               ) : (
@@ -425,8 +429,7 @@ export function ChannelComposer({
               setDraft(
                 base !== null
                   ? draftFollowEdit(base, value, at)
-                  : (draftRecall(draftHistory.current, value) ??
-                      draftFollowEdit(draft, value, at)),
+                  : (draftRecall(draftHistory.current, value) ?? draftFollowEdit(draft, value, at)),
               );
               setCaret(at);
               focusAt.current = at;

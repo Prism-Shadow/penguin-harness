@@ -188,7 +188,10 @@ const names = (html: string): string[] =>
 /** The ring button's accessible name in a piece of markup. */
 /** The context chip in a piece of markup, as it reads: its name, then the percentage it shows. */
 const ringName = (html: string): string | undefined => {
-  const chip = /<span(?=[^>]*data-slot="ring")[^>]*aria-label="([^"]*)"[^>]*>[\s\S]*?<span class="[^"]*min-w-\[4\.5ch\][^"]*">([^<]*)</.exec(html);
+  const chip =
+    /<span(?=[^>]*data-slot="ring")[^>]*aria-label="([^"]*)"[^>]*>[\s\S]*?<span class="[^"]*min-w-\[4\.5ch\][^"]*">([^<]*)</.exec(
+      html,
+    );
   if (!chip) return undefined;
   const percent = chip[2];
   return `${chip[1]} ${percent}`;
@@ -278,8 +281,10 @@ describe("a round's readings", () => {
   it("the chevron is the head's last mark: nothing follows the toggle", () => {
     const head = headOf(html, 0);
     const toggle = head.indexOf("data-round-toggle");
-    expect(head.indexOf("data-slot=\"ring\"")).toBeGreaterThan(toggle);
-    expect(head.indexOf("data-slot=\"trace-chevron\"")).toBeGreaterThan(head.indexOf("data-slot=\"ring\""));
+    expect(head.indexOf('data-slot="ring"')).toBeGreaterThan(toggle);
+    expect(head.indexOf('data-slot="trace-chevron"')).toBeGreaterThan(
+      head.indexOf('data-slot="ring"'),
+    );
   });
 
   it("no token figure is printed on a head; an open round lists them first", () => {
@@ -289,7 +294,9 @@ describe("a round's readings", () => {
     expect(headOf(html, 2)).not.toMatch(figures);
     const body = rowOf(html, 2).slice(rowOf(html, 2).indexOf("data-round-body"));
     expect(body).toMatch(figures);
-    expect(body.indexOf('data-slot="round-readings"')).toBeLessThan(body.indexOf(S.traces.messages));
+    expect(body.indexOf('data-slot="round-readings"')).toBeLessThan(
+      body.indexOf(S.traces.messages),
+    );
   });
 
   it("the head's hint names all four readings in one sentence", () => {

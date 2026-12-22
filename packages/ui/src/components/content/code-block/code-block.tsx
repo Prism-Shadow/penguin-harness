@@ -85,7 +85,13 @@ export function resolveHighlighter(
 
 /** Headless code layout shared by the published UI and host renderers. */
 export function useCodeLayout({
-  code, language, highlight = true, lineNumbers = false, wrap = false, settleMs = 0, overlaid = false,
+  code,
+  language,
+  highlight = true,
+  lineNumbers = false,
+  wrap = false,
+  settleMs = 0,
+  overlaid = false,
 }: {
   code: string;
   language: string;
@@ -219,7 +225,18 @@ export function useCodeLayout({
     String(lineCount).length + 2,
   );
 
-  return { surfaceRef, gutterRef, setLayer, column, numbers, chunks, split, htmlProp, lines, longest };
+  return {
+    surfaceRef,
+    gutterRef,
+    setLayer,
+    column,
+    numbers,
+    chunks,
+    split,
+    htmlProp,
+    lines,
+    longest,
+  };
 }
 
 /**
@@ -277,8 +294,18 @@ export function CodeSurface({
   children?: ReactNode;
 }) {
   const overlaid = children !== undefined && children !== null && children !== false;
-  const { surfaceRef, gutterRef, setLayer, column, numbers, chunks, split, htmlProp, lines, longest } =
-    useCodeLayout({ code, language, highlight, lineNumbers, wrap, settleMs, overlaid });
+  const {
+    surfaceRef,
+    gutterRef,
+    setLayer,
+    column,
+    numbers,
+    chunks,
+    split,
+    htmlProp,
+    lines,
+    longest,
+  } = useCodeLayout({ code, language, highlight, lineNumbers, wrap, settleMs, overlaid });
   return (
     <div
       ref={surfaceRef}

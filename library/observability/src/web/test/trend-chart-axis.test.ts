@@ -67,12 +67,16 @@ function point(i: number, cost: number): UsageSeriesPoint {
 async function chart(costs: number[], currency: "USD" | "CNY" = "USD") {
   // The chart reads the language on screen (its date labels), as everywhere in the app.
   const { container } = await mount(
-    createElement(LocaleProvider, null, createElement(TrendChart, {
-      label: "Cost trend",
-      series: costs.map((c, i) => point(i, c)),
-      granularity: "day",
-      currency,
-    })),
+    createElement(
+      LocaleProvider,
+      null,
+      createElement(TrendChart, {
+        label: "Cost trend",
+        series: costs.map((c, i) => point(i, c)),
+        granularity: "day",
+        currency,
+      }),
+    ),
   );
   return container;
 }

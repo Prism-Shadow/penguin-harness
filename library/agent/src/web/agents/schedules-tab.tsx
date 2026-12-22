@@ -157,7 +157,10 @@ export function SchedulesTab({
     api
       .listSessions(projectId, agentId, undefined, machineId)
       .then((res) => {
-        if (!cancelled) setChats(new Map(res.sessions.map((s) => [s.sessionId, s.title ?? S.chat.defaultSessionTitle])));
+        if (!cancelled)
+          setChats(
+            new Map(res.sessions.map((s) => [s.sessionId, s.title ?? S.chat.defaultSessionTitle])),
+          );
       })
       .catch(() => {});
     return () => {
@@ -335,10 +338,7 @@ export function SchedulesTab({
                               disabled={busy}
                               onCheckedChange={() => void toggle(item)}
                             />
-                            <RowMenu
-                              label={S.agent.scheduleRowActions(item.name)}
-                              disabled={busy}
-                            >
+                            <RowMenu label={S.agent.scheduleRowActions(item.name)} disabled={busy}>
                               <DropdownMenuItem onClick={() => setForm({ editing: item })}>
                                 <PencilIcon aria-hidden />
                                 {S.common.edit}
