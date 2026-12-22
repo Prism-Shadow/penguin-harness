@@ -10,8 +10,10 @@
  * starts shortly after the server has taken it.
  *
  * Only a send of this window moves the view: a message from another window, a schedule or a queue
- * that starts by itself leaves a reader of history alone. So does a send that failed, and a reader
- * who scrolls up themselves while the message is on its way.
+ * that starts by itself leaves a reader of history alone. So does a send that failed. And a reader
+ * who moved the view while the message was on its way, by whatever means, stays where they went:
+ * what they had in view then stands somewhere else, where a transcript that scrolls itself (heights
+ * above the view, older history) keeps it in its place.
  */
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
@@ -52,6 +54,33 @@ function lastSentId(items: readonly ChatItem[]): number | null {
   return null;
 }
 
+/** What the reader had in view: the first message there, how far below the view's top it began. */
+interface Place {
+  row: Element;
+  top: number;
+  scrollTop: number;
+}
+
+const below = (el: HTMLElement, row: Element) =>
+  row.getBoundingClientRect().top - el.getBoundingClientRect().top;
+
+function placeIn(el: HTMLElement): Place | null {
+  const edge = el.getBoundingClientRect().top;
+  for (const row of el.firstElementChild?.children ?? []) {
+    if (row.matches("[data-stream-spacer], [data-history-line]")) continue;
+    if (row.getBoundingClientRect().bottom <= edge) continue;
+    return { row, top: below(el, row), scrollTop: el.scrollTop };
+  }
+  return null;
+}
+
+/** Whether the reader is no longer at `place`. A row that is gone was left far behind. */
+function hasLeft(el: HTMLElement, place: Place): boolean {
+  return place.row.isConnected
+    ? Math.abs(below(el, place.row) - place.top) > 4
+    : Math.abs(el.scrollTop - place.scrollTop) > el.clientHeight;
+}
+
 /** The transcript's half: calls `toLatest` once for each message sent from the composer beside it. */
 export function useOwnSend({
   scrollRef,
@@ -68,8 +97,8 @@ export function useOwnSend({
 }): void {
   const latest = useRef({ items, toLatest });
   latest.current = { items, toLatest };
-  /** A message on its way: the last one that stood in the transcript before it. */
-  const awaited = useRef<{ after: number | null } | null>(null);
+  /** A message on its way: the last one in the transcript before it, and where the reader was. */
+  const awaited = useRef<{ after: number | null; from: Place | null } | null>(null);
   const timer = useRef<number | null>(null);
   const frame = useRef<number | null>(null);
 
@@ -79,6 +108,10 @@ export function useOwnSend({
     if (frame.current !== null) cancelAnimationFrame(frame.current);
     timer.current = frame.current = null;
   };
+  const go = (from: Place | null) => {
+    const el = scrollRef.current;
+    if (el && (from === null || !hasLeft(el, from))) latest.current.toLatest();
+  };
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -87,37 +120,32 @@ export function useOwnSend({
       const phase = (e as CustomEvent<OwnSendPhase>).detail;
       if (phase === "sending") {
         forget();
-        awaited.current = { after: lastSentId(latest.current.items) };
+        awaited.current = { after: lastSentId(latest.current.items), from: placeIn(el) };
       } else if (phase === "refused") {
         forget();
       } else if (awaited.current !== null) {
+        const { from } = awaited.current;
         timer.current = window.setTimeout(() => {
           forget();
-          latest.current.toLatest();
+          go(from);
         }, LANDING_WAIT_MS);
       }
     };
-    const onWheel = (e: WheelEvent) => {
-      if (e.deltaY < 0) forget();
-    };
     el.addEventListener(OWN_SEND_EVENT, onSend);
-    el.addEventListener("wheel", onWheel, { passive: true });
-    el.addEventListener("touchmove", forget, { passive: true });
     return () => {
       forget();
       el.removeEventListener(OWN_SEND_EVENT, onSend);
-      el.removeEventListener("wheel", onWheel);
-      el.removeEventListener("touchmove", forget);
     };
   }, [scrollRef]);
 
   useLayoutEffect(() => {
     if (awaited.current === null || lastSentId(items) === awaited.current.after) return;
+    const { from } = awaited.current;
     forget();
     // From the next frame on: the end is read once the message has been laid out.
     frame.current = requestAnimationFrame(() => {
       frame.current = null;
-      latest.current.toLatest();
+      go(from);
     });
   }, [items, version]);
 }

@@ -738,7 +738,7 @@ export function MessageStream({
               while spinning pushed the transcript down by its own height, and the prepend's
               anchoring could not give that back. */}
           {older && items.length > 0 && (older.hasMore || older.prependedCount > 0) && (
-            <div className="flex min-h-7 items-center justify-center">
+            <div data-history-line="" className="flex min-h-7 items-center justify-center">
               {reading ? (
                 <HistoryTransferLine
                   loading={older.loading}
