@@ -211,7 +211,9 @@ test("Ctrl+` opens the terminal group in the right dock; closing its tab keeps i
   await expect.poll(() => screenText(page)).toContain("EDIT_READY");
 
   // Close the terminal's tab: the dock stays, on its start page, and the shell keeps running.
-  await toolTab(dockAt(page, "right"), "terminal").getByTestId("dock-tab-close").click();
+  await toolTab(dockAt(page, "right"), "terminal")
+    .locator('xpath=../*[@data-slot="dock-tab-close"]')
+    .click();
   await expect(dockAt(page, "right").getByTestId("dock-picker")).toBeVisible();
   await expect
     .poll(async () => {
@@ -287,7 +289,9 @@ test("an opening terminal sends cursor keys in the foreground program's mode", a
     `node -e "process.stdin.setRawMode(true);process.stdout.write('\\x1b[?1h'+'MODE_'+'READY\\n');let bytes='';process.stdin.on('data',b=>console.log('HEX_'+(bytes+=b.toString('hex'))))"`,
   );
   await expect.poll(() => screenText(page)).toContain("MODE_READY");
-  await toolTab(dockAt(page, "right"), "terminal").getByTestId("dock-tab-close").click();
+  await toolTab(dockAt(page, "right"), "terminal")
+    .locator('xpath=../*[@data-slot="dock-tab-close"]')
+    .click();
   await expect(dockAt(page, "right").getByTestId("dock-picker")).toBeVisible();
   const attach = await holdTerminalLookup(page);
   await page.keyboard.press("Control+Backquote");
@@ -353,7 +357,7 @@ test("two toolbar toggles: an opened empty dock shows its start page; hiding kee
     Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
   );
   const width = (await right.boundingBox()).width;
-  await toolTab(right, "trace").getByTestId("dock-tab-close").click();
+  await toolTab(right, "trace").locator('xpath=../*[@data-slot="dock-tab-close"]').click();
   await expect(right.getByTestId("dock-picker")).toBeVisible();
   expect(Math.abs((await right.boundingBox()).width - width)).toBeLessThan(2);
   await expect(page.getByTestId("dock-toggle-right")).toHaveAttribute("aria-expanded", "true");
@@ -514,7 +518,7 @@ test("tabs of every kind share a dock: switch, close a panel tab, terminals numb
   await expect.poll(() => screenText(page), { timeout: 20000 }).toContain("MIXED_DOCK");
 
   // A panel tab's × closes just the panel; the terminal tab remains, dock stays.
-  await toolTab(right, "workspace").getByTestId("dock-tab-close").click();
+  await toolTab(right, "workspace").locator('xpath=../*[@data-slot="dock-tab-close"]').click();
   await expect(right.locator('[data-testid="dock-tab"]')).toHaveCount(1);
   await expect(right).toBeVisible();
   await killAllTerminals(page.request);
@@ -609,7 +613,7 @@ test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing 
   // The same tool, reopened from the start page its closed tab left while the Agent's memory
   // cannot be read: the failure and its report take the list's place, and nothing is left
   // waiting.
-  await tool.getByTestId("dock-tab-close").click();
+  await tool.locator('xpath=../*[@data-slot="dock-tab-close"]').click();
   await expect(tool).toHaveCount(0);
   socket.answer("GET", listing, {
     status: 500,
