@@ -15,6 +15,9 @@
  * never as markup. The buttons are links to `penguin-start:<command>`, which the shell catches
  * on `will-navigate` and cancels: the one way back from a page that has no bridge.
  *
+ * A window of the app whose own page did not load shows a page of the same look
+ * (`windowFailedHtml`): what happened, and Retry, a plain link to the app.
+ *
  * The words are written here rather than read from the Web App's catalogs for the reason the
  * tray menu's are (tray-menu.ts).
  */
@@ -53,6 +56,8 @@ interface StartWords {
   retry: string;
   openLog: string;
   quit: string;
+  windowFailed: string;
+  noAnswer: string;
 }
 
 const WORDS: Record<TrayLocale, StartWords> = {
@@ -81,6 +86,8 @@ const WORDS: Record<TrayLocale, StartWords> = {
     retry: "Retry",
     openLog: "Open Log",
     quit: "Quit",
+    windowFailed: "This window couldn't load",
+    noAnswer: "The server did not respond.",
   },
   zh: {
     starting: (appName) => `正在启动 ${appName}…`,
@@ -107,6 +114,8 @@ const WORDS: Record<TrayLocale, StartWords> = {
     retry: "重试",
     openLog: "打开日志",
     quit: "退出",
+    windowFailed: "此窗口未能加载",
+    noAnswer: "服务端没有响应。",
   },
 };
 
@@ -226,7 +235,7 @@ body {
   -webkit-font-smoothing: antialiased; user-select: none; cursor: default;
 }
 [hidden] { display: none !important; }
-#starting { height: 100%; display: flex; flex-direction: column; align-items: center;
+#starting, #unloaded { height: 100%; display: flex; flex-direction: column; align-items: center;
   justify-content: center; padding: 24px 32px; text-align: center; }
 #starting img { width: 56px; height: 56px; margin-bottom: 14px; }
 h1 { font-size: 15px; font-weight: 600; margin: 0; }
@@ -264,6 +273,9 @@ pre { flex: 1 1 auto; min-height: 60px; margin: 0; padding: 8px 10px; overflow: 
 .actions a:hover { background: var(--panel); }
 .actions a.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .actions a.primary:hover { filter: brightness(1.08); }
+/* A window of the app has no title bar of the system's: this page moves it. */
+body:has(#unloaded) { -webkit-app-region: drag; }
+#unloaded a { -webkit-app-region: no-drag; }
 `;
 
 /* The page's own script: render(view) fills the view in, as text; a timer keeps the starting
@@ -359,6 +371,36 @@ export function startWindowHtml(opts: { locale: TrayLocale; iconDataUrl: string 
   </div>
 </main>
 <script>${SCRIPT}</script>
+</body>
+</html>`;
+}
+
+/** A page of the shell's own as an address a window loads. */
+export function htmlUrl(html: string): string {
+  return `data:text/html;base64,${Buffer.from(html).toString("base64")}`;
+}
+
+/** The page of an app window whose own did not load; `retryUrl` is the app's address. */
+export function windowFailedHtml(opts: { locale: TrayLocale; retryUrl: string }): string {
+  const words = WORDS[opts.locale];
+  const href = opts.retryUrl
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;");
+  return `<!doctype html>
+<html lang="${opts.locale === "zh" ? "zh-CN" : "en"}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>${words.windowFailed}</title>
+<style>${STYLE}</style>
+</head>
+<body>
+<main id="unloaded">
+  <h1>${words.windowFailed}</h1>
+  <div class="step">${words.noAnswer}</div>
+  <div class="actions"><a class="primary" href="${href}">${words.retry}</a></div>
+</main>
 </body>
 </html>`;
 }

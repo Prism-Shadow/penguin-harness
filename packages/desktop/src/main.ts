@@ -137,6 +137,7 @@ import {
 } from "./server-process.js";
 import type { EmbeddedServer } from "./server-process.js";
 import { ServerStartFailure } from "./start-failure.js";
+import { htmlUrl, windowFailedHtml } from "./start-window-page.js";
 import { openStartWindow } from "./start-window.js";
 import type { StartWindow } from "./start-window.js";
 import { titleBarWindowOptions } from "./title-bar.js";
@@ -466,6 +467,9 @@ function adoptAppWindow(host: BrowserWindow): void {
   host.webContents.on("will-navigate", stayOnApp);
   host.webContents.on("will-redirect", stayOnApp);
 }
+
+/** Chromium's ERR_ABORTED: a load that another one replaced, or that was called off. */
+const LOAD_ABORTED = -3;
 
 /** Shows a window New Window opened, once: what comes later must not take the focus back. */
 function showNewWindow(child: BrowserWindow): void {
@@ -828,6 +832,11 @@ function handleShellFrame(message: unknown): void {
         armUnloadPrompt(child);
       },
       load: (child, url) => child.loadURL(url),
+      whenFailed: (child, then) =>
+        child.webContents.on("did-fail-load", (_event, code, reason, _url, isMainFrame) => {
+          if (isMainFrame && code !== LOAD_ABORTED) then(reason);
+        }),
+      failedPage: htmlUrl(windowFailedHtml({ locale: trayLocale, retryUrl: `${appOrigin}/` })),
       whenPainted: (child, then) => child.once("ready-to-show", then),
       show: showNewWindow,
       log: logLine,
