@@ -32,6 +32,11 @@ function rowPlaces(list: HTMLElement, scroller: HTMLElement): [HTMLElement, numb
   });
 }
 
+/** A row that changes place by itself turns its scroll anchoring off, as it would for a browser. */
+function mayHold(row: HTMLElement): boolean {
+  return row.isConnected && row.style.overflowAnchor !== "none";
+}
+
 /** Holds the first row under the pinned heads in its place; returns how to stop. */
 export function holdPlace(
   scroller: HTMLElement,
@@ -52,7 +57,7 @@ export function holdPlace(
     // been moved to its new end by now. At its top a list shows what arrives.
     if (top > 0) {
       const from = top + headsEnd();
-      const held = places.find(([row, place]) => place >= from && row.isConnected);
+      const held = places.find(([row, place]) => place >= from && mayHold(row));
       const by = held === undefined ? 0 : placeOf(held[0], scroller) - held[1];
       if (by !== 0 || scroller.scrollTop !== top) scroller.scrollTop = top + by;
     }
