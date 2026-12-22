@@ -31,13 +31,10 @@ jobs:
             build: javascript
             chromium: true
           - suite: Web 1
-            shard: 1/3
+            shard: 1/2
             build: javascript
           - suite: Web 2
-            shard: 2/3
-            build: javascript
-          - suite: Web 3
-            shard: 3/3
+            shard: 2/2
             build: javascript
     env:
       PENGUIN_BUILD_JS_ONLY: ${{ matrix.build == 'javascript' && '1' || '' }}
@@ -75,7 +72,7 @@ jobs:
           pnpm --filter @prismshadow/penguin-web exec vitest run --shard=${{ matrix.shard }}
 
       - name: Test the Base UI patches
-        if: matrix.shard == '1/3'
+        if: matrix.shard == '1/2'
         run: pnpm --filter @prismshadow/penguin-web exec vitest run -c vitest.patches.config.ts
 
       - name: Check Web and Gallery types
