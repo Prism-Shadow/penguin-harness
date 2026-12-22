@@ -54,6 +54,18 @@ function painted(classes: string, kind: "text" | "bg"): string {
     : `color-mix(in srgb, var(--${name}) ${share}%, transparent)`;
 }
 
+/** A kit class as style-penguin.css paints it: what it applies at rest, dark first where it says so. */
+const kitCss = readFileSync(
+  new URL("../../kit/src/styles/style-penguin.css", import.meta.url),
+  "utf8",
+);
+function applied(selector: string, mode: (typeof THEME_MODES)[number]): string {
+  const body = kitCss.slice(kitCss.indexOf(`\n  ${selector} {`));
+  const classes = /@apply ([^;]+);/.exec(body)![1]!.split(" ");
+  const dark = classes.filter((c) => c.startsWith("dark:")).map((c) => c.slice("dark:".length));
+  return [...(mode === "dark" ? dark : []), ...classes].join(" ");
+}
+
 describe.each(LOOKS)("a status in $id, $mode", (look) => {
   const color = (value: string) => {
     const found = parseColor(resolved(value, look));
@@ -71,6 +83,18 @@ describe.each(LOOKS)("a status in $id, $mode", (look) => {
     const tint = composite(color(painted(toneSurface[tone], "bg")), canvas);
     expect(on(painted(toneSurface[tone], "text"), tint)).toBeGreaterThanOrEqual(4.5);
   });
+
+  it.each(["success", "warning", "info", "destructive"])(
+    "the kit's %s badge can be read on the page, a card and a popup",
+    (variant) => {
+      const classes = applied(`.pk-badge-variant-${variant}`, look.mode);
+      for (const under of ["--background", "--card", "--popover"]) {
+        const surface = composite(color(`var(${under})`), canvas);
+        const tint = composite(color(painted(classes, "bg")), surface);
+        expect(on(painted(classes, "text"), tint), under).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
 
   it("is handed to an app's page as an ink that can be read there", () => {
     const overlay = kitTokenOverlay((name) => resolved(`var(${name})`, look));

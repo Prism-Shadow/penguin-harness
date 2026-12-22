@@ -400,9 +400,9 @@
   }
 
   .pk-badge-variant-destructive {
-    /* The hover fill is deeper than the rest fill, so the text steps 20% toward ink (snow in dark)
-       to stay above 4.5:1 on it. */
-    @apply bg-destructive/10 [a]:hover:bg-destructive/20 text-destructive [a]:hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:bg-destructive/20;
+    /* On the deeper fill, the hover's and the one dark has at rest, the text steps 20% toward ink
+       (snow in dark) to stay above 4.5:1. */
+    @apply bg-destructive/10 [a]:hover:bg-destructive/20 text-destructive [a]:hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:bg-destructive/20 dark:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))];
   }
 
   /* Status badges: a 12% tint of the status hue with text pulled 30% toward ink, so every pair
@@ -412,7 +412,7 @@
   }
 
   .pk-badge-variant-warning {
-    @apply bg-warning/12 text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))] [a]:hover:bg-warning/20;
+    @apply bg-warning/12 text-(--warning-ink) [a]:hover:bg-warning/20;
   }
 
   .pk-badge-variant-info {
@@ -4039,7 +4039,7 @@
   }
 
   .pk-context-trigger[data-tone=warning] .pk-context-trigger-percent {
-    @apply text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))];
+    @apply text-(--warning-ink);
   }
 
   .pk-context-trigger[data-tone=destructive] .pk-context-trigger-percent {
