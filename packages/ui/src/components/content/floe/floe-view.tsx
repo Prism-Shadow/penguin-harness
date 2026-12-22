@@ -19,7 +19,7 @@ import { FloeButton, FloeForm } from "./actions";
 import { Chart } from "./chart";
 import { FloeCallout, FloeDetails, FloeTabs } from "./containers";
 import { FloeChoice, FloeInput, FloeSelect, FloeSlider, FloeToggle } from "./controls";
-import { EvolutionCard } from "./evolution/evolution-card";
+import { EvolutionCard, EvolutionPending } from "./evolution/evolution-card";
 import { Evidence, hasEvidence } from "./evidence";
 import { flowGroups, holdsPlates } from "./flow";
 import type { FlowGroup } from "./flow";
@@ -101,6 +101,12 @@ const ElementNode = memo(function ElementNode({
   const { lang } = useFloeHost();
   const resolved = resolveProps(node, scope);
   if (resolved.hidden) return null;
+  // A block takes its place once its tag is whole, so its head never rewrites itself; a chart may
+  // draw what it has, since its plot keeps one height. A report is long to write: its plate says
+  // so from the start and is filled in once.
+  if (node.open && !node.tagDone && node.name !== "Chart") {
+    return node.name === "Evolution" ? <EvolutionPending /> : null;
+  }
   if (resolved.props === null) {
     // Nothing to draw yet: the place stays empty while the block is written, and a block that
     // never became drawable is read as text.

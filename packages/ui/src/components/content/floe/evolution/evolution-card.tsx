@@ -16,6 +16,7 @@ import type { ReactNode } from "react";
 import { ICON_SIZE } from "../../../../icon-scale";
 import { Badge } from "../../../feedback/badge/badge";
 import { StagedProgress } from "../../../feedback/staged-progress/staged-progress";
+import { Skeleton } from "../../../feedback/skeleton/skeleton";
 import { GlyphIcon } from "../../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../../icons/icons";
 import type { ToneName } from "../../../../tokens";
@@ -117,6 +118,7 @@ export function EvolutionCard({
                 <FromTo
                   {...(total.from !== undefined ? { from: figure(total.from) } : {})}
                   {...(total.to !== undefined ? { to: figure(total.to) } : {})}
+                  stays={state === "rolled_back"}
                 />
               </div>
               <div className="floe-stat-change">
@@ -124,7 +126,9 @@ export function EvolutionCard({
                   <Change
                     text={change.text}
                     direction={change.direction}
-                    good={change.direction === "up"}
+                    {...(state !== "rolled_back" || change.direction === "down"
+                      ? { good: change.direction === "up" }
+                      : {})}
                   />
                 )}
                 <span className="text-fg-muted">{e.outOf(figure(total.max))}</span>
@@ -209,14 +213,29 @@ export function EvolutionCard({
   );
 }
 
-/** Two values and the arrow between them; read out as "from … to …" by the words around it. */
-function FromTo({ from, to }: { from?: string; to?: string }) {
+/** The report's plate while its one long tag is still being written. */
+export function EvolutionPending() {
+  const { name } = useFloeStrings().evolution;
+  return (
+    <Plate kind="Evolution" title={name} busy>
+      <Skeleton className="h-6 w-3/4" />
+    </Plate>
+  );
+}
+
+const WAS = "font-normal text-fg-muted";
+
+/**
+ * Two values and the arrow between them. The value that holds now is the strong one: the later,
+ * or the first when the later was not adopted (`stays`).
+ */
+function FromTo({ from, to, stays = false }: { from?: string; to?: string; stays?: boolean }) {
   if (from === undefined || to === undefined) return <>{to ?? from}</>;
   return (
     <span className="whitespace-nowrap">
-      <span className="font-normal text-fg-muted">{from}</span>
+      <span className={stays ? "" : WAS}>{from}</span>
       <span className="px-1.5 font-normal text-fg-subtle">→</span>
-      {to}
+      <span className={stays ? WAS : ""}>{to}</span>
     </span>
   );
 }

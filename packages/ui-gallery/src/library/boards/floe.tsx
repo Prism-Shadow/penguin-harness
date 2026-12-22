@@ -48,7 +48,7 @@ function Sample({ id, caption, reply }: { id: string; caption: string; reply: st
       at += 1;
       soFar += chunk.text;
       setText(soFar);
-      timer = window.setTimeout(next, chunks[at]?.delayMs ?? 0);
+      timer = window.setTimeout(next, chunks[at]?.gap ?? 0);
     };
     setText("");
     next();

@@ -33,7 +33,7 @@ export function useReaderState(
   doc: FloeDoc,
   text: string,
 ): [FloeChanges, (patch: FloeChanges) => void] {
-  const { interactive, drafts, draftScope, answeredWith, lang } = useFloeHost();
+  const { interactive, drafts, draftScope, answeredWith } = useFloeHost();
   const [changes, setChanges] = useState<FloeChanges>(NONE);
   const key = useMemo(
     () =>
@@ -77,9 +77,9 @@ export function useReaderState(
   const answers = useMemo(
     () =>
       !interactive && answeredWith !== undefined && doc.state.length > 0
-        ? readAnswers(doc, answeredWith, lang)
+        ? readAnswers(doc, answeredWith)
         : NONE,
-    [interactive, answeredWith, doc, lang],
+    [interactive, answeredWith, doc],
   );
   const shown = useMemo(
     () => (Object.keys(answers).length === 0 ? changes : { ...answers, ...changes }),

@@ -97,7 +97,7 @@ export function Plate({
       data-reveal
       aria-label={name}
       aria-busy={busy || undefined}
-      className="floe floe-plate ui-floe rounded-lg border bg-surface text-sm text-fg shadow-sm"
+      className="floe floe-plate ui-floe rounded-lg border border-line-emphasis bg-surface text-sm text-fg shadow-sm"
     >
       {head}
       {body}

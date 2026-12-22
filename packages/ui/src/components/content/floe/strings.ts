@@ -143,7 +143,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       checkFailed: "Not passed",
       causes: "Why points were lost",
       lesson: "What it learned",
-      judged: "judge’s opinion",
+      judged: "scored by opinion",
       untested: (count) =>
         count === 1
           ? "1 file of the Agent has changed without a test since its last upgrade"

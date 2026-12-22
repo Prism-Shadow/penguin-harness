@@ -80,7 +80,9 @@ export function ScoreTable({
                     <Change
                       text={change.text}
                       direction={change.direction}
-                      good={change.direction === "up"}
+                      {...(!rejected.has(shownIndex) || change.direction === "down"
+                        ? { good: change.direction === "up" }
+                        : {})}
                     />
                   )}
                 </TableCell>

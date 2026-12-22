@@ -562,7 +562,7 @@
   /* deslop-ignore-next-line 06 */
   mask-image: linear-gradient(to bottom, #000000, transparent);
 }
-:root[data-theme-base="modern"] .ui-chart [data-part="point"] {
+:root[data-theme-base="modern"] .ui-chart [data-part="point"]:not([data-hollow]) {
   stroke: var(--ui-surface);
   stroke-width: 1.5;
 }
@@ -585,9 +585,6 @@
 /* Floe blocks: a white plate with a hairline firm enough to be seen on the page in both modes. */
 :root[data-theme-base="modern"] .ui-floe {
   border-color: var(--ui-line-emphasis);
-}
-:root[data-theme-base="modern"] .ui-floe [data-figure] {
-  letter-spacing: -0.02em;
 }
 
 /* MiSans ships Regular (400) and Medium (500) only. A heavier request renders in Medium rather

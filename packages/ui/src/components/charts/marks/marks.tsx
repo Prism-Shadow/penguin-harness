@@ -271,6 +271,7 @@ export function ChartPoint({
       <path
         data-part="point"
         data-shape={shape}
+        data-hollow={hollow ? "" : undefined}
         {...seriesAttr(paint)}
         d={pointPath(shape, cx, cy, r)}
         opacity={opacity}
