@@ -73,18 +73,18 @@ describe("files copied in a file manager", () => {
 describe("a picture", () => {
   it("copied in a browser, in Word or as a screenshot comes as the picture", () => {
     expect(names(clipboard([DRAWN], { "text/html": PICTURE_ONLY }))).toEqual(["image.png"]);
-    expect(
-      names(clipboard([DRAWN], { "text/html": PICTURE_ONLY, "text/plain": " \n" })),
-    ).toEqual(["image.png"]);
+    expect(names(clipboard([DRAWN], { "text/html": PICTURE_ONLY, "text/plain": " \n" }))).toEqual([
+      "image.png",
+    ]);
     expect(names(clipboard([DRAWN]))).toEqual(["image.png"]);
   });
 });
 
 describe("words", () => {
   it("copied with a drawing of them come as text", () => {
-    expect(
-      names(clipboard([DRAWN], { "text/plain": "North\t120", "text/html": EXCEL })),
-    ).toBe("text");
+    expect(names(clipboard([DRAWN], { "text/plain": "North\t120", "text/html": EXCEL }))).toBe(
+      "text",
+    );
   });
 
   it("alone come as text", () => {

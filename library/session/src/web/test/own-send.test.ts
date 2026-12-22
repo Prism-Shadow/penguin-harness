@@ -79,9 +79,19 @@ const steady = () => tops.every((t, i) => i === 0 || t >= tops[i - 1]!);
 
 beforeEach(async () => {
   vi.useFakeTimers({
-    toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "performance"],
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+      "performance",
+    ],
   });
-  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   height = 3000;
   top = 0;
   version = 1;
@@ -119,7 +129,10 @@ describe("a message sent while scrolled up", () => {
     await pass(1000);
     expect(top).toBe(end());
     expect(steady()).toBe(true);
-    await grow([...HISTORY, MINE, { kind: "assistant_text", id: 4, text: "…", streaming: true }], 3400);
+    await grow(
+      [...HISTORY, MINE, { kind: "assistant_text", id: 4, text: "…", streaming: true }],
+      3400,
+    );
     await pass(100);
     expect(top).toBe(end());
     expect(steady()).toBe(true);
@@ -168,7 +181,10 @@ describe("a reader who scrolls up again", () => {
     await wheelUp();
     const kept = top;
     for (let i = 1; i <= 5; i++) {
-      await grow([...HISTORY, MINE, { kind: "assistant_text", id: 4, text: "…", streaming: true }], 3100 + i * 200);
+      await grow(
+        [...HISTORY, MINE, { kind: "assistant_text", id: 4, text: "…", streaming: true }],
+        3100 + i * 200,
+      );
       await pass(100);
     }
     expect(top).toBe(kept);
