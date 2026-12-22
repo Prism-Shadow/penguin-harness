@@ -410,7 +410,9 @@ test("the round button stays where the reader put it, in every conversation", as
   );
 });
 
-test("the round button is at rest at once on a page opened from beside a panel", async ({ page }) => {
+test("the round button is at rest at once on a page opened from beside a panel", async ({
+  page,
+}) => {
   test.setTimeout(600_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   const projectId = await setUp(page);
