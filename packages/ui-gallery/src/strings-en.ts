@@ -114,22 +114,26 @@ export const en: GalleryStrings = {
     },
     "company-overview": {
       title: "Company · overview",
-      description: "The organization at a glance: today's events, what waits on you, the board, the budget and the latest all-hands messages.",
+      description:
+        "The organization at a glance: today's events, what waits on you, the board, the budget and the latest all-hands messages.",
       how: "Company mode › Overview.",
     },
     "company-channel": {
       title: "Company · channel",
-      description: "The all-hands channel: messages from employees and members, @mentions, system notices and the composer.",
+      description:
+        "The all-hands channel: messages from employees and members, @mentions, system notices and the composer.",
       how: "Company mode › Sidebar › all-hands.",
     },
     "company-chart": {
       title: "Company · org chart",
-      description: "The org chart: the CEO and the employees under it, with each one's state, duties and budget.",
+      description:
+        "The org chart: the CEO and the employees under it, with each one's state, duties and budget.",
       how: "Company mode › Org chart.",
     },
     "company-calendar": {
       title: "Company · calendar",
-      description: "The employees' timed events: weekly and daily triggers, their last outcome and a paused one.",
+      description:
+        "The employees' timed events: weekly and daily triggers, their last outcome and a paused one.",
       how: "Company mode › Calendar.",
     },
     "company-tickets": {
@@ -139,7 +143,8 @@ export const en: GalleryStrings = {
     },
     "company-finance": {
       title: "Company · finance",
-      description: "This month's spend: the daily curve, the spend by employee and by ticket, and a paused budget.",
+      description:
+        "This month's spend: the daily curve, the spend by employee and by ticket, and a paused budget.",
       how: "Company mode › Finance.",
     },
     "company-handbook": {
@@ -221,19 +226,19 @@ export const en: GalleryStrings = {
     settings: {
       title: "Settings",
       description:
-        "The settings dialog: profile, general, appearance (theme, mode, accent, text size, fonts), account, and the server settings.",
+        "Settings, a page per category: account, general, appearance (theme, mode, accent, text size, fonts), and the server settings.",
       how: "The account menu at the bottom of the sidebar › Settings.",
     },
     "settings-appearance": {
       title: "Appearance settings",
       description:
-        "The settings dialog on its Appearance page: theme, mode, accent, the five text sizes and the font pairing — where theme switching lives.",
+        "Settings on its Appearance page: theme, mode, accent, the five text sizes and the font pairing — where theme switching lives.",
       how: "The account menu at the bottom of the sidebar › Settings › Appearance.",
     },
     "settings-storage": {
       title: "Storage",
       description:
-        "The settings dialog on its Storage page: what the data root holds with its usage bar by category, the breakdowns by Project and by folder, and the review dialogs that clean up temporary files and old chats.",
+        "Settings on Conversations & storage, at the storage section: what the data root holds with its usage bar by category, the breakdowns by Project and by folder, and the review dialogs that clean up temporary files and old chats.",
       how: "The account menu at the bottom of the sidebar › Settings › Storage.",
     },
     "desktop-window": {
