@@ -29,7 +29,7 @@ import type {
 } from "@prismshadow/penguin-web/internal";
 
 import { failureHelp, failureWhat } from "./failure-help";
-import type { FailureHelp } from "./failure-help";
+import type { FailedRequest, FailureHelp } from "./failure-help";
 import type { RequestFailure } from "./request-failure-report";
 
 export type RequestNoticePhase = "waiting" | "trying" | "retried" | "gaveUp";
@@ -82,11 +82,13 @@ export function requestNotice(
   presses: RequestRetryPresses = {},
   /** Whether the ladder still goes on (ladderGoesOn). */
   goesOn = ladderGoesOn(item, false),
+  /** `gaveUp`: the model the conversation went on to since. */
+  switchedTo?: FailedRequest["switchedTo"],
 ): RequestNotice {
   const t = S.chat.requestRetry;
   const next = item.attempt + 1;
   if (item.gaveUp === true) {
-    const help = failureHelp(failedOf(item));
+    const help = failureHelp({ ...failedOf(item), switchedTo });
     return {
       ...NO_WAIT,
       phase: "gaveUp",
@@ -128,12 +130,15 @@ const failedOf = (item: ReconnectItem | LlmErrorItem) => ({
 });
 
 /** A fatal request's notice: what happened, what to do about it, and the button that does it. */
-export function llmErrorNotice(item: LlmErrorItem): {
+export function llmErrorNotice(
+  item: LlmErrorItem,
+  switchedTo?: FailedRequest["switchedTo"],
+): {
   title: string;
   text: string;
   help: FailureHelp;
 } {
-  const help = failureHelp(failedOf(item));
+  const help = failureHelp({ ...failedOf(item), switchedTo });
   return { title: help.what, text: help.todo, help };
 }
 

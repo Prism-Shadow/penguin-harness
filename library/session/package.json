@@ -255,6 +255,7 @@
     "./web/chat/session-handover": "./src/web/chat/session-handover.ts",
     "./web/chat/session-project": "./src/web/chat/session-project.ts",
     "./web/chat/session-stats": "./src/web/chat/session-stats.tsx",
+    "./web/chat/session/use-resend-on-switch": "./src/web/chat/session/use-resend-on-switch.ts",
     "./web/chat/skill-use": "./src/web/chat/skill-use.ts",
     "./web/chat/slash-token": "./src/web/chat/slash-token.ts",
     "./web/chat/start-dashboard": "./src/web/chat/start-dashboard.tsx",

@@ -5355,7 +5355,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
         garbled: (p) => `The answer from ${p} arrived incomplete`,
         refused: (p) => `${p} refused this request`,
         ours: () => "PenguinHarness couldn’t send this request",
-        unknown: () => "The request failed without a reason",
+        unknown: () => "The request failed",
       },
       noSuchModel: (p) => `${p} doesn’t have this model`,
       todo: {
@@ -5376,6 +5376,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
         ours: "This is a fault in PenguinHarness. Please report it.",
         unknown: "You can retry. The full record is in Details.",
       },
+      switched: (m: string) => `${m} is chosen now. Retry to go on.`,
       fix: {
         key: "Change key",
         model: "Choose another model",

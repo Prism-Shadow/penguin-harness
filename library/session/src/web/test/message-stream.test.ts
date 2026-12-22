@@ -358,7 +358,7 @@ describe("MessageStream error banner", () => {
 
   it("counts the seconds alone where the attempt reads the same", () => {
     const html = failures([ladder({ plannedDelayMs: 3_000, arrivedAtMs: Date.now() })]);
-    const line = /data-retry-countdown="">(.*?)<\/span>/.exec(html)![1]!;
+    const line = /data-retry-countdown=""[^>]*>(.*?)<\/span>/.exec(html)![1]!;
     const [before] = line.split("<");
     expect(before).toContain("第 3 次");
     expect(before).toContain("将在");
@@ -458,6 +458,67 @@ describe("MessageStream error banner", () => {
     press.onClick();
     expect(onFixRequest).toHaveBeenCalledTimes(2);
     await unmountAll();
+  });
+
+  it("offers the retry once another model was chosen, over the compaction it took", async () => {
+    const from = { provider: "deepseek", modelId: "deepseek-chat" };
+    const to = { provider: "anthropic", modelId: "claude-haiku" };
+    const failed: ChatItem = {
+      kind: "llm_error",
+      id: 1,
+      errorCode: "denied",
+      errorMessage: "404 The model does not exist",
+      model: from,
+    };
+    const compaction: ChatItem = {
+      kind: "compaction",
+      id: 2,
+      reason: "manual",
+      mode: "summarize",
+      running: false,
+      status: "completed",
+    };
+    const change: ChatItem = { kind: "model_change", id: 3, from, to };
+    const onRetry = vi.fn(async () => {});
+    const onShowFailure = vi.fn();
+    const show = (items: ChatItem[], taskRunning = false) =>
+      createElement(RouterStream, {
+        items,
+        version: items.length,
+        ctx: { ...ctx, taskRunning, onRetry, onShowFailure, onFixRequest: () => {} },
+        onAddExcerpt: () => {},
+      });
+    const html = renderToStaticMarkup(show([failed, compaction, change]));
+    expect(html).toContain(S.chat.failure.switched(to.modelId));
+    expect(html).not.toContain(S.chat.failure.todo.model);
+    expect(html).not.toContain(S.chat.failure.fix.model);
+    // While the conversation is made ready for the new model, and once the message went to it,
+    // there is nothing to retry.
+    for (const over of [
+      show([failed, { ...compaction, running: true }], true),
+      show([failed, compaction, change, reply]),
+    ])
+      expect(pressNames(renderToStaticMarkup(over))).not.toContain(S.chat.retryRun);
+
+    await mount(show([failed, compaction, change]));
+    await click(button(S.chat.retryRun));
+    expect(onRetry).toHaveBeenCalledOnce();
+    await click(button(S.chat.failureReport.open));
+    expect(onShowFailure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ switchedTo: to }),
+      expect.objectContaining({ label: S.chat.retryRun }),
+    );
+    await unmountAll();
+  });
+
+  it("counts the seconds of a wait without reading them out", () => {
+    const html = failures([ladder({ plannedDelayMs: 9_000, arrivedAtMs: Date.now() })]);
+    const page = document.createElement("div");
+    page.innerHTML = html;
+    const seconds = page.querySelector("[data-retry-countdown]")!;
+    expect(seconds.textContent).toMatch(/\d/);
+    expect(seconds.closest("[aria-live], [role=status]")!.getAttribute("aria-live")).toBe("off");
+    expect(seconds.parentElement!.closest("[role=status]")).not.toBeNull();
   });
 });
 

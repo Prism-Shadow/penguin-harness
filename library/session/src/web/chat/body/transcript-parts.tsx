@@ -428,7 +428,7 @@ export function CountdownText({
   const [digits] = useState(() => String(seconds).length);
   if (after === undefined) return <span>{sentence(seconds)}</span>;
   return (
-    <span data-retry-countdown="">
+    <span data-retry-countdown="" aria-live="off">
       {before}
       <Countdown
         to={wait}

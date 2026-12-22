@@ -58,6 +58,7 @@ import { MessageItem } from "./message-item";
 import type { FailurePress, RequestFailure } from "./request-failure-report";
 import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
+import { runEnd } from "./run-end";
 import { readOnlyActions } from "./a2ui-answered";
 
 import { WaitingRow, awaitedAnswer } from "./waiting-row";
@@ -388,11 +389,8 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
     live === undefined ? undefined : readOnlyActions(keptActions.current, items, live.lang);
   if (still !== undefined) keptActions.current = still;
 
-  // The stream's last item, the one place the line a run ended on may offer Retry. The ended
-  // Task's own stats row can settle after it; anything else that follows — a message, a new
-  // run's reply — has already sent the unfinished turn's input again.
-  let tailAt = items.length - 1;
-  while (tailAt >= 0 && items[tailAt]!.kind === "task_stats") tailAt--;
+  // The one place the line a run ended on may offer Retry.
+  const { at: tailAt, switchedTo } = runEnd(items, ctx.taskRunning);
   const tail = items[tailAt];
   // A stop marker there may also offer Edit: the message the stopped run holds, if any.
   const stopped = tail?.kind === "abort" ? stoppedTurnMessage(items, tailAt) : null;
@@ -430,6 +428,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         ctx={ctx}
         last={seg.item === tail}
         {...(seg.item === tail && stopped !== null ? { stopped } : {})}
+        {...(seg.item === tail && switchedTo !== undefined ? { switchedTo } : {})}
         {...(seg.images !== undefined ? { images: seg.images } : {})}
       />
     );

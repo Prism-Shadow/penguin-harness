@@ -303,10 +303,12 @@ function ReconnectLine({
   item,
   ctx,
   last,
+  switchedTo,
 }: {
   item: ReconnectItem;
   ctx: StreamRenderContext;
   last: boolean;
+  switchedTo: ModelChangeItem["to"] | undefined;
 }) {
   const target =
     !item.gaveUp &&
@@ -327,9 +329,13 @@ function ReconnectLine({
       onStop: main ? ctx.onGiveUp : undefined,
     },
     ladderGoesOn(item, last && ctx.taskRunning),
+    switchedTo,
   );
   const show = ctx.onShowFailure;
-  const failure = ladderFailure(item, notice.phase);
+  const failure = {
+    ...ladderFailure(item, notice.phase),
+    ...(switchedTo !== undefined ? { switchedTo } : {}),
+  };
   const own =
     notice.retryNow !== null || notice.stop !== null ? (
       <RetryPresses
@@ -465,6 +471,7 @@ export const MessageItem = memo(function MessageItem({
   ctx,
   last = false,
   stopped,
+  switchedTo,
   images: followingImages = [],
 }: {
   item: ChatItem;
@@ -479,6 +486,11 @@ export const MessageItem = memo(function MessageItem({
    * offers to put back in the composer (stopped-turn.ts). Absent when there is none to edit.
    */
   stopped?: StoppedMessage;
+  /**
+   * On the stream's last item: the model the conversation has gone on to since, so a request that
+   * failed on another one is ready to be sent again.
+   */
+  switchedTo?: ModelChangeItem["to"];
   /**
    * A prompt's images that arrived as image items right behind it (`user_text` / `user_image`):
    * drawn with it, in one row above its text. The live stream's link or a windowed history page's
@@ -651,18 +663,22 @@ export const MessageItem = memo(function MessageItem({
       );
     }
     case "llm_error": {
-      const notice = llmErrorNotice(item);
+      const notice = llmErrorNotice(item, switchedTo);
+      const failure = {
+        ...fatalFailure(item),
+        ...(switchedTo !== undefined ? { switchedTo } : {}),
+      };
       return (
         <NoticeLine
           title={notice.title}
-          actions={failureActions(notice.help, fatalFailure(item), ctx, last)}
+          actions={failureActions(notice.help, failure, ctx, last)}
         >
           {notice.text}
         </NoticeLine>
       );
     }
     case "reconnect":
-      return <ReconnectLine item={item} ctx={ctx} last={last} />;
+      return <ReconnectLine item={item} ctx={ctx} last={last} switchedTo={switchedTo} />;
     case "compaction":
       return <CompactionBanner item={item} ctx={ctx} />;
     case "model_change": {
@@ -734,6 +750,7 @@ export const MessageItem = memo(function MessageItem({
     prev.item !== next.item ||
     prev.ctx !== next.ctx ||
     prev.last !== next.last ||
+    prev.switchedTo !== next.switchedTo ||
     prev.images !== next.images
   ) {
     return false;
