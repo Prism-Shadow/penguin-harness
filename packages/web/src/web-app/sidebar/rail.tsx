@@ -38,7 +38,7 @@ import { isDesktopShellWindow, opensInOwnWindow } from "../../lib/account-menu";
 import type { NavNote } from "../../lib/nav-note";
 import { ControlIcon, DestinationIcon } from "./nav-icon";
 import { RailUpdate } from "./update-button";
-import { HelpMenu } from "./account-footer";
+import { HelpMenu, useArchivedChatsEntry } from "./account-footer";
 import { SidebarToggle } from "../window-chrome";
 import { DRAFT_SESSION_ID, useNewChat } from "@prismshadow/penguin-library-session/web";
 
@@ -98,6 +98,7 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
   const modeKey = currentMode < 0 ? "dev" : modes[currentMode]!.key;
   const ModeTop = currentMode < 0 ? undefined : modes[currentMode]!.mode.RailTop;
   const notes = useNotes();
+  const archived = useArchivedChatsEntry();
   const location = useLocation();
   /**
    * Company mode: the all-hands channel takes the top slot, the organization's pages replace
@@ -306,12 +307,13 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
-              aria-label={S.nav.archivedChats}
-              tooltip={S.nav.archivedChats}
-              className={RAIL_ITEM}
+              aria-label={archived.label}
+              tooltip={archived.label}
+              className={cn("relative overflow-visible", RAIL_ITEM)}
               onClick={() => requestSettings({ section: "archived" })}
             >
               <ControlIcon icon={ArchiveIcon} />
+              {archived.waiting > 0 && <CornerCount count={archived.waiting} tone="attention" />}
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>

@@ -13,8 +13,9 @@
  *   Rename takes the whole old name. A row that leaves hands the focus to the next one.
  * - Archiving over a slow link moves nobody who has opened another conversation by then, and neither
  *   does undoing it; a refused archive says so. ⌘Z in a message box emptied since is the box's own.
- * - Archiving stops no work: a conversation that waits for an approval says so in that line, on the
- *   start page and in the archived chats, and deleting its folder names it before the press.
+ * - Archiving stops no work: a conversation that waits for an approval says so in that line, and
+ *   deleting its folder names it before the press. After a reload too, the Archived chats button
+ *   counts it, open and folded, and the start page and the top of the archived chats open it.
  * - A parked draft has a menu too; its heading, which has none, selects no word on a right-click.
  * - The same key pressed with no menu open does nothing, and no app shortcut runs behind a menu.
  * - An entry that can't be used now says why where its key would stand.
@@ -414,14 +415,35 @@ test("archiving a conversation that waits for an approval says that it still doe
   await page.keyboard.press("a");
   await expect(page.getByText("Archived, still waiting for your approval")).toBeVisible();
   await expect(row).toHaveCount(0);
+  const archived = page.getByRole("button", {
+    name: "Archived chats · 1 waiting for you",
+    exact: true,
+  });
+  await expect(archived).toBeVisible();
+
+  await page.goto(`${BASE}/chat/${ids[QUIET]}`);
+  await expect(archived.locator("[data-corner-count]")).toHaveText("1");
+  await expect(row).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(page.locator('[data-slot="sidebar"]').first()).toHaveAttribute(
+    "data-state",
+    "collapsed",
+  );
+  await expect(archived.locator("[data-corner-count]")).toHaveText("1");
+  await page.keyboard.press("ControlOrMeta+b");
   await sidebarOf(page).getByRole("button", { name: "New chat", exact: true }).first().click();
   await expect(page.locator('[data-slot="waiting"]')).toContainText("Paint the boats");
-  await sidebarOf(page).getByRole("button", { name: "Archived chats" }).click();
+  await archived.click();
   await expect(
     page.locator('[data-slot="archived-list"]').getByRole("img", { name: "1 pending approval" }),
   ).toBeVisible();
-  await page.goto(`${BASE}/chat/${sessionId}`);
+  await page.getByRole("button", { name: "Waiting for you: Paint the boats" }).click();
+  await expect(page).toHaveURL(new RegExp(sessionId));
   await expect(page.getByText("It is waiting for your approval.")).toBeVisible();
+
+  // Its run stopped, it waits for nobody.
+  await page.request.post(`${url}/abort`);
+  await expect(page.getByRole("button", { name: "Archived chats", exact: true })).toBeVisible();
   await page.request.delete(url);
 });
 

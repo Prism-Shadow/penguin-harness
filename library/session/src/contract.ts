@@ -125,6 +125,12 @@ export interface SessionsResponse {
    * shown in.
    */
   workspaceLatestActive?: Record<string, string>;
+  /**
+   * Present with `counts`: the user's own `archived` conversations (`source` `user`) with a run
+   * going on, whatever the category, the group or the page asked for. Archiving stops no work,
+   * and no list of active Sessions holds them, so what one of them asks would reach nobody.
+   */
+  archivedAtWork?: SessionInfo[];
 }
 
 export interface SessionCreateRequest {

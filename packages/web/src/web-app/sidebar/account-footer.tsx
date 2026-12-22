@@ -3,7 +3,7 @@
  * Project's name, the account's own name where there is no Project), which opens the account menu
  * (user-menu.tsx: the Projects, the work mode, sign out), then three quiet icon buttons: help (a
  * menu: the docs, the keyboard shortcuts, the release notes, About), the archived chats
- * (Settings › Chats › Archived) and Settings. While the software update has something to do or
+ * (Settings › Chats › Archived; with a count while some of them wait for the person) and Settings. While the software update has something to do or
  * something moving, its button stands on a line of its own above the row: it is the update's one
  * prompt, and the row has no room left beside three icons.
  *
@@ -38,9 +38,11 @@ import {
 } from "kubai-icons-react/line";
 import type { KubaiIconComponent } from "kubai-icons-react";
 
+import { CornerCount } from "../../components/ui/corner-mark";
 import { S } from "../../lib/strings";
 import { requestSettings } from "../../lib/settings-request";
 import { openAppInfo, useUpdateFlow } from "../../lib/use-update-flow";
+import { useArchivedWaiting } from "../../state/sessions";
 import type { AccountLike } from "./account-avatar";
 import { AccountAvatar } from "./account-avatar";
 import { ControlIcon } from "./nav-icon";
@@ -59,18 +61,21 @@ function FooterButton({
   icon,
   onClick,
   menu = false,
+  waiting = 0,
 }: {
   label: string;
   icon: KubaiIconComponent;
   onClick?: () => void;
   menu?: boolean;
+  /** How many things behind it wait for the person, which `label` says as well. */
+  waiting?: number;
 }) {
   const button = (
     <Button
       variant="ghost"
       size="icon-sm"
       aria-label={label}
-      className="shrink-0 text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
+      className="relative shrink-0 text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
       {...(onClick ? { onClick } : {})}
     />
   );
@@ -78,9 +83,30 @@ function FooterButton({
     <Tooltip>
       <TooltipTrigger render={menu ? <DropdownMenuTrigger render={button} /> : button}>
         <ControlIcon icon={icon} />
+        {waiting > 0 && <CornerCount count={waiting} tone="attention" />}
       </TooltipTrigger>
       <TooltipContent side="top">{label}</TooltipContent>
     </Tooltip>
+  );
+}
+
+/** What the archived chats' button says, and how many of them wait for the person. */
+export function useArchivedChatsEntry(): { label: string; waiting: number } {
+  const waiting = useArchivedWaiting();
+  const name = S.nav.archivedChats;
+  return {
+    label: waiting === 0 ? name : `${name} · ${S.chat.start.waitingCount(waiting)}`,
+    waiting,
+  };
+}
+
+function ArchivedChatsButton() {
+  return (
+    <FooterButton
+      {...useArchivedChatsEntry()}
+      icon={ArchiveIcon}
+      onClick={() => requestSettings({ section: "archived" })}
+    />
   );
 }
 
@@ -171,11 +197,7 @@ export function SidebarAccountFooter({
           </UserMenu>
         </div>
         <HelpMenu />
-        <FooterButton
-          label={S.nav.archivedChats}
-          icon={ArchiveIcon}
-          onClick={() => requestSettings({ section: "archived" })}
-        />
+        <ArchivedChatsButton />
         <FooterButton
           label={S.settings.title}
           icon={SettingsIcon}

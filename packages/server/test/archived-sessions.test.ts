@@ -15,6 +15,8 @@
  *   per row it returns.
  * - Given archived runs beside a conversation, the Session list stamps each Workspace's newest
  *   Session (the picker's) and, apart, its newest active one (the sidebar's order).
+ * - Given archived Sessions with a run going on, the Session list's counts name the person's own
+ *   ones with what they ask, on any page and until the run ends; never a program's, never an idle one.
  * - Given a query, it matches a stored title and a first-prompt title; the source filter keeps
  *   one kind (`user` = archived by hand); a Project filter keeps one Project.
  * - Given ids, unarchive keeps each archived one in the sidebar's list, through a later run;
@@ -292,6 +294,46 @@ describe("the archive page", () => {
     // A Workspace holding nothing but archived Sessions is recently used, but no sidebar group.
     expect(list.workspaceLatest?.["/tmp/arch-ws-runs"]).toBe(created(onlyRuns));
     expect(list.workspaceLatestActive).not.toHaveProperty("/tmp/arch-ws-runs");
+  });
+
+  it("names the person's archived conversations at work beside the counts, on any page of the list", async () => {
+    const w = await world();
+    const ends: Array<() => void> = [];
+    const run = async (sessionId: string) => {
+      t.deps.manager.adopt(
+        fakeSession(sessionId, {
+          async *run() {
+            yield requestBegin();
+            await new Promise<void>((resolve) => ends.push(resolve));
+          },
+        }),
+      );
+      await t.deps.manager.startTask(sessionId, [userText("long job")]);
+      await waitFor(() => t.deps.manager.statusOf(sessionId) === "running");
+    };
+    const mine = await seed(w.p1);
+    const idle = await seed(w.p1);
+    const scheduled = await seed(w.p1, { source: "schedule" });
+    const active = await seed(w.p1);
+    for (const id of [mine, idle])
+      expect((await w.owner.patch(`/api/sessions/${id}`, { archived: true })).status).toBe(200);
+    for (const id of [mine, scheduled, active]) await run(id);
+
+    const list = (query: string) =>
+      json<SessionsResponse>(
+        w.owner.get(`/api/projects/${w.p1}/agents/${AGENT}/sessions?category=active${query}`),
+      );
+    const page = await list("&counts=1&excludeOrg=1&order=activity&limit=1");
+    expect(page.archivedAtWork?.map((s) => [s.sessionId, s.status, s.archived])).toEqual([
+      [mine, "running", true],
+    ]);
+    expect(page.sessions.map((s) => s.sessionId)).toEqual([active]);
+    // Without the counts nothing walks the whole list, and the field is left out.
+    expect(await list("&limit=1")).not.toHaveProperty("archivedAtWork");
+
+    for (const end of ends) end();
+    await waitFor(() => t.deps.manager.statusOf(mine) === "idle");
+    expect((await list("&counts=1")).archivedAtWork).toEqual([]);
   });
 
   it("matches a stored title and a first-prompt title, and filters by source and by Project", async () => {

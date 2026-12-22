@@ -2,41 +2,23 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 
-import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { useNavigate } from "react-router";
-
+import { AppWindowIcon, CheckIcon, SparklesIcon, UploadIcon } from "lucide-react";
 import {
-  AppWindowIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  HourglassIcon,
-  SparklesIcon,
-  UploadIcon,
-} from "lucide-react";
-import {
-  AgentAvatar,
   Button,
   Command,
   CommandInput,
   CommandItem,
   CommandList,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   Truncate,
 } from "@prismshadow/penguin-kit";
 import { PenguinLogo } from "@prismshadow/penguin-ui";
 import {
   PENGUIN_LOGO_URL,
   S,
-  machineForSession,
-  useAgentAvatarSrc,
   useLocale,
   useProject,
-  useSessions,
-  waitsForPerson,
+  useWaitingChats,
+  WaitingChats,
 } from "@prismshadow/penguin-web/internal";
 import { TileIcon } from "@prismshadow/penguin-web/internal-hub";
 
@@ -125,105 +107,17 @@ export function StartDashboard({
 
 /**
  * The home speaks about other work only when it needs the person: one row, just above the
- * composer and on its edges, while a conversation waits on an approval. One waiting opens
- * it; more say how many and open a list of them. Nothing waiting, it takes no room: the foot
- * grows upward, so the composer under it never moves.
+ * composer and on its edges, while a conversation waits on an approval. Nothing waiting, it takes
+ * no room: the foot grows upward, so the composer under it never moves.
  */
 function WaitingRow() {
-  const { sessions } = useSessions();
-  const navigate = useNavigate();
-  const avatarSrc = useAgentAvatarSrc();
-  const waiting = sessions
-    .filter(waitsForPerson)
-    .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt));
-  const open = (id: string) => navigate(`/chat/${encodeURIComponent(id)}`);
-  const first = waiting[0];
-  const title = (s: SessionInfo) => s.title ?? S.chat.defaultSessionTitle;
-  const avatar = (s: SessionInfo) => (
-    <AgentAvatar
-      id={s.agentId}
-      src={avatarSrc(s.agentId, machineForSession(s.sessionId))}
-      size={16}
-    />
-  );
-  const row = (props: Record<string, unknown>) => (
-    <Button
-      type="button"
-      variant="ghost"
-      className="h-10 w-full min-w-0 justify-start gap-3 rounded-[calc(var(--radius-2xl)+var(--spacing))] px-3 font-normal ring-1 ring-edge-soft"
-      {...props}
-    />
-  );
   return (
     <div data-slot="waiting" className="mb-2 flex w-full empty:hidden">
-      {first !== undefined &&
-        (waiting.length === 1 ? (
-          row({
-            onClick: () => open(first.sessionId),
-            "aria-label": `${S.chat.start.waiting}: ${title(first)}`,
-            children: (
-              <WaitingRowBody
-                label={S.chat.start.waiting}
-                avatar={avatar(first)}
-                title={title(first)}
-              />
-            ),
-          })
-        ) : (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={row({
-                "aria-label": `${S.chat.start.waitingCount(waiting.length)}: ${title(first)}`,
-              })}
-            >
-              <WaitingRowBody
-                label={S.chat.start.waitingCount(waiting.length)}
-                avatar={avatar(first)}
-                title={title(first)}
-                menu
-              />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-72">
-              {waiting.map((s) => (
-                <DropdownMenuItem key={s.sessionId} onClick={() => open(s.sessionId)}>
-                  {avatar(s)}
-                  <span className="min-w-0 flex-1 truncate">{title(s)}</span>
-                  <span className="text-xs text-warning tabular-nums">{s.pendingApprovalCount}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ))}
+      <WaitingChats
+        chats={useWaitingChats()}
+        className="rounded-[calc(var(--radius-2xl)+var(--spacing))]"
+      />
     </div>
-  );
-}
-
-function WaitingRowBody({
-  label,
-  avatar,
-  title,
-  menu = false,
-}: {
-  label: string;
-  avatar: ReactNode;
-  title: string;
-  menu?: boolean;
-}) {
-  return (
-    <>
-      <HourglassIcon className="text-warning" />
-      <span className="shrink-0 font-medium">{label}</span>
-      <span aria-hidden className="flex shrink-0">
-        {avatar}
-      </span>
-      <span className="min-w-0 flex-1 truncate text-start">{title}</span>
-      <span className="shrink-0 text-muted-foreground max-sm:hidden">{S.chat.start.review}</span>
-      {menu ? (
-        <ChevronDownIcon className="text-muted-foreground" />
-      ) : (
-        <ChevronRightIcon className="text-muted-foreground rtl:rotate-180" />
-      )}
-    </>
   );
 }
 
