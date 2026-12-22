@@ -1948,7 +1948,9 @@ export const en: Strings = {
   },
 
   find: {
-    placeholder: "Find in this area…",
+    /** The field's hint, short enough for a phone: the search is limited to one region, or not. */
+    placeholder: "Find here…",
+    placeholderAll: "Find…",
     next: "Next match",
     prev: "Previous match",
     close: "Close",

@@ -16,6 +16,8 @@
  *
  * - The bar stands in the conversation's header, off its title and buttons: beside them, or on a
  *   line under them in a narrow window. Neither the buttons nor the text being read move for it.
+ * - A run that waits for approval says so beside the open bar at every width, the empty field shows
+ *   its whole hint, and under a finger the bar's buttons are 40px.
  *
  * The replies come from mock-llm.mjs: the "find marker test" branch writes `findmarker` four
  * times across two paragraphs (a token nothing else in the app writes, so counts are exact), and
@@ -26,6 +28,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -57,10 +60,10 @@ async function setup(page, userId = U) {
     },
   });
   expect(put.ok(), "put models").toBeTruthy();
-  return async () => {
+  return async (approvalMode = "allow-all") => {
     const sess = await (
       await page.request.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {
-        data: { provider: "custom", modelId: "claude-4-8", approvalMode: "allow-all" },
+        data: { provider: "custom", modelId: "claude-4-8", approvalMode },
       })
     ).json();
     return sess.session.sessionId;
@@ -404,3 +407,69 @@ test("an open bar goes back into the header after a visit to another page", asyn
   await page.goBack();
   await expect(inHeader).toBeVisible();
 });
+
+/** What is wrong with the open bar and the header around it at this width, in words. */
+const crowded = () => {
+  const header = document.querySelector("[data-session-toolbar]");
+  const bar = header.querySelector('[role="search"]');
+  const input = bar.querySelector("input");
+  const box = (el) => el.getBoundingClientRect();
+  const over = (a, b) =>
+    a.left < b.right - 0.5 &&
+    b.left < a.right - 0.5 &&
+    a.top < b.bottom - 0.5 &&
+    b.top < a.bottom - 0.5;
+  const said = [];
+  const state = header.querySelector(".ui-run");
+  const mark = state?.querySelector("[data-slot=mark]");
+  if (!mark || !mark.checkVisibility() || box(mark).width < 8) said.push("no run state");
+  else if (over(box(state), box(bar))) said.push("the bar lies over the run state");
+  else if (box(state).right > box(header).right) said.push("the run state is outside the header");
+  const style = getComputedStyle(input);
+  const pen = document.createElement("canvas").getContext("2d");
+  pen.font = style.font;
+  const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const cut = pen.measureText(input.placeholder).width - room;
+  if (cut > 0.5) said.push(`the hint is cut by ${Math.ceil(cut)}px`);
+  if (matchMedia("(pointer: coarse)").matches)
+    for (const button of bar.querySelectorAll("button"))
+      if (Math.min(box(button).width, box(button).height) < 39.5)
+        said.push(`"${button.ariaLabel}" is ${box(button).width}px`);
+  if (box(bar).right > box(header).right) said.push("the bar is outside the header");
+  return said.length === 0 ? null : `${innerWidth}px: ${said.join(", ")}`;
+};
+
+for (const lang of ["zh", "en"]) {
+  for (const fontSize of ["m", "xl"]) {
+    test(`beside the open bar the run state and the whole hint show at every width (${lang}, ${fontSize})`, async ({
+      page,
+    }) => {
+      test.setTimeout(300_000);
+      const newSession = await setup(page, `findstate${lang}${fontSize}`);
+      await setAccountPrefs(page.request, { lang, fontSize });
+      await page.goto(`${BASE}/chat/${await newSession("always-ask")}`);
+      const composer = page.locator('[data-slot="composer"] textarea, textarea').first();
+      await composer.fill("Help me set up @theme");
+      await page.keyboard.press("Enter");
+      await expect(page.locator('.ui-run[data-state="waiting"]')).toBeVisible();
+      await page.keyboard.press("ControlOrMeta+f");
+      await expect(page.locator('[data-session-toolbar] [role="search"]')).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const sweep = async (from) => {
+        const wrong = [];
+        for (let width = 360; width <= from; width += 32) {
+          await page.setViewportSize({ width, height: 800 });
+          await page.waitForTimeout(150);
+          const said = await page.evaluate(crowded);
+          if (said !== null) wrong.push(said);
+        }
+        return wrong;
+      };
+      expect(await sweep(1512)).toEqual([]);
+      const touch = await page.context().newCDPSession(page);
+      await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+      expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+      expect(await sweep(840)).toEqual([]);
+    });
+  }
+}

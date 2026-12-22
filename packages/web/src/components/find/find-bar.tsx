@@ -127,6 +127,9 @@ const REVEAL_SETTLE_MS = 300;
 const SNIPPET_RADIUS = 40;
 /** Result rows drawn at once; the rest are counted (S.find.moreRows) instead of rendered. */
 const MAX_ROWS = 50;
+/** The bar fades in on the panel that is marked as opening. */
+const OPENING =
+  "transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) data-opening:starting:opacity-0";
 
 /** A position in the document: a hit's start, kept across the backfill that prepends above it. */
 interface Position {
@@ -305,6 +308,12 @@ export function FindBar() {
     };
   }, []);
 
+  // It fades in at its place when it opens, as the command palette does (DESIGN.md, "No motion on
+  // frequent keyboard actions"), and only then: an open bar that moves to another header stands
+  // there at once. Marked here, before a focus below makes the browser work out its first style.
+  useLayoutEffect(() => {
+    if (open) panelRef.current?.setAttribute("data-opening", "");
+  }, [open]);
   // Another conversation came on screen under the open bar: it moves to that one's header.
   useLayoutEffect(() => {
     if (open) setSlot(findSlotFor(region));
@@ -529,10 +538,11 @@ export function FindBar() {
 
   const row = (
     // On a line too short for both, the button beside the field goes under it. On the shortest the
-    // field's own controls do too, or they would leave no room to read the query.
+    // field's own controls do too, or they would leave no room to read the query; under a finger
+    // they are larger, so it comes sooner.
     <div className="@container/find-row flex w-full flex-wrap items-center gap-1">
       <KitFindBar
-        className="min-w-0 grow basis-56 @max-[20rem]/find-row:h-auto @max-[20rem]/find-row:flex-wrap"
+        className="min-w-0 grow basis-56 @max-[20rem]/find-row:h-auto @max-[20rem]/find-row:flex-wrap pointer-coarse:@max-[26rem]/find-row:flex-wrap"
         query={query}
         onQueryChange={onQueryChange}
         index={current}
@@ -546,11 +556,11 @@ export function FindBar() {
         <FindBarInput
           ref={inputRef}
           className="placeholder-shown:text-ellipsis"
-          placeholder={S.find.placeholder}
+          placeholder={allRegions ? S.find.placeholderAll : S.find.placeholder}
           onFocus={() => (typingRef.current = true)}
           onBlur={() => (typingRef.current = false)}
         />
-        <FindBarControls className="@max-[20rem]/find-row:w-full @max-[20rem]/find-row:justify-end @max-[20rem]/find-row:pb-1">
+        <FindBarControls className="@max-[20rem]/find-row:w-full @max-[20rem]/find-row:justify-end @max-[20rem]/find-row:pb-1 pointer-coarse:pb-0! pointer-coarse:@max-[26rem]/find-row:w-full pointer-coarse:@max-[26rem]/find-row:justify-end">
           <FindBarCount />
           <FindBarMatchCase aria-label={S.find.caseSensitive} />
           {/* Widening covers everything on screen; narrowing goes back to the region the command
@@ -607,7 +617,7 @@ export function FindBar() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="ms-auto"
+                className="ms-auto pointer-coarse:min-h-10 pointer-coarse:min-w-10"
                 aria-label={S.find.loadMoreAction}
                 onMouseDown={keepFocus}
                 onClick={loadMore}
@@ -672,6 +682,7 @@ export function FindBar() {
         data-find-panel
         onKeyDown={onPanelKeyDown}
         className={cn(
+          OPENING,
           "fixed end-3 z-handle max-h-[70vh] w-[27rem] max-w-[calc(100vw-1.5rem)] gap-0 overflow-hidden py-0 shadow-lg",
           low ? "bottom-3" : "top-[calc(var(--window-band-height,0px)+0.75rem)]",
         )}
@@ -690,7 +701,7 @@ export function FindBar() {
       data-find-skip
       data-find-panel
       onKeyDown={onPanelKeyDown}
-      className="relative w-full"
+      className={cn(OPENING, "relative w-full")}
     >
       <Command {...command} className="h-auto overflow-visible rounded-none! bg-transparent p-0">
         {row}

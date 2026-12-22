@@ -22,9 +22,15 @@ import type { MainChatView } from "../body/main-chat-view";
  * The bar's title: the page's h1, in the kit's chat header title type (ChatHeaderTitle is an h2
  * and takes no `render`).
  */
-function ToolbarTitle({ title }: { title: string | null | undefined }) {
+function ToolbarTitle({
+  title,
+  className,
+}: {
+  title: string | null | undefined;
+  className?: string;
+}) {
   return (
-    <h1 className="flex min-w-0 font-heading text-sm font-medium leading-tight">
+    <h1 className={cn("flex min-w-0 font-heading text-sm font-medium leading-tight", className)}>
       <Truncated text={title ?? S.chat.defaultSessionTitle} />
     </h1>
   );
@@ -81,12 +87,15 @@ const BAR =
 
 // An open find bar (`data-find-open`, find-slot.tsx) stands in this bar, and nothing in the bar
 // moves for it. The first line keeps the bar's height; the find takes a second one under it, the
-// title's place from 40rem, and from 56rem the room beside the title.
+// title's place from 48rem, and from 56rem the room beside the title. The run state stands at every
+// width: where the title gives its place up, only the state is left of its block (`contents`).
 const FIND_TITLE =
-  "group-data-find-open/session-toolbar:min-h-[calc(var(--pane-header-height)-1px)] group-data-find-open/session-toolbar:@min-[40rem]/session-toolbar:@max-[56rem]/session-toolbar:sr-only";
+  "group-data-find-open/session-toolbar:min-h-[calc(var(--pane-header-height)-1px)] group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:contents";
+const FIND_TITLE_TEXT =
+  "group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:sr-only";
 // On a phone that line starts at the bar's own edge: the sidebar's trigger is on the first alone.
 const FIND_SLOT =
-  "max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner])]:@max-[40rem]/session-toolbar:-ms-7 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner])]:@max-[40rem]/session-toolbar:w-[calc(100%+--spacing(7))] hidden min-w-0 group-data-find-open/session-toolbar:flex order-1 w-full pb-2 @min-[40rem]/session-toolbar:order-none @min-[40rem]/session-toolbar:w-auto @min-[40rem]/session-toolbar:flex-1 @min-[40rem]/session-toolbar:pb-0 @min-[56rem]/session-toolbar:max-w-[34rem] @min-[56rem]/session-toolbar:flex-[1.5]";
+  "max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner])]:@max-[48rem]/session-toolbar:-ms-7 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner])]:@max-[48rem]/session-toolbar:w-[calc(100%+--spacing(7))] hidden min-w-0 group-data-find-open/session-toolbar:flex order-1 w-full pb-2 @min-[48rem]/session-toolbar:order-none @min-[48rem]/session-toolbar:w-auto @min-[48rem]/session-toolbar:flex-1 @min-[48rem]/session-toolbar:pb-0 @min-[56rem]/session-toolbar:max-w-[34rem] @min-[56rem]/session-toolbar:flex-[1.5]";
 
 export function renderMainChatToolbar(scope: MainChatView) {
   const {
@@ -111,7 +120,7 @@ export function renderMainChatToolbar(scope: MainChatView) {
       {selected && (
         <PhoneBarHeader data-session-toolbar data-wallpaper-surface="canvas" className={BAR}>
           <ChatHeaderContent className={cn("flex-row items-center gap-3", FIND_TITLE)}>
-            <ToolbarTitle title={selected.title} />
+            <ToolbarTitle title={selected.title} className={FIND_TITLE_TEXT} />
             {/* Session-level state: the run indicator (run-status.tsx). */}
             <RunStatus activity={headerActivity} waiting={stream.pendingApprovals.size > 0} />
           </ChatHeaderContent>
