@@ -4047,7 +4047,7 @@ export class SessionManager {
         `[session] unsaved notice failed: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
-    if (filled) this.publishEvent(entry, { type: "resync_required" });
+    if (filled) this.publishEvent(entry, { type: "resync_required", filled: true });
   }
 
   /**

@@ -6,7 +6,7 @@
  * - While a record waits, the single GET and the list row say so, the Project's users are told
  *   once, and a stranger hears nothing.
  * - Once the folder can be made, the record lands, the row and an event say it is over, and the
- *   Session's own channel is told to read the history again.
+ *   Session's own channel is told to read all of the history again.
  */
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -78,6 +78,6 @@ it("says that a Session is not being saved, and that it is again", async () => {
   expect(await readFile(writer.currentPath(), "utf8")).toMatch(/the answer.*\n.*and its end.*\n$/);
   expect("unsaved" in (await single())).toBe(false);
   expect(notices().at(-1)).toEqual({ type: "session_unsaved", sessionId, unsaved: null });
-  expect(own).toEqual([{ type: "resync_required" }]);
+  expect(own).toEqual([{ type: "resync_required", filled: true }]);
   expect(stranger).toEqual([]);
 });

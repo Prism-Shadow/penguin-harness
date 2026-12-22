@@ -47,6 +47,7 @@ import {
   type ToolCallPayload,
 } from "@prismshadow/amsp";
 import { parseUserSteeringText } from "@prismshadow/amsp/markers";
+import { isRecordUnsaved } from "@prismshadow/penguin-core/interfaces";
 
 import type {
   ApprovalReason,
@@ -324,6 +325,13 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
    * whole).
    */
   let tailStartCursor: string | null = null;
+  /** The record at that position (see `sameRecord`): what is spliced there must begin with it. */
+  let tailStartRecord: AmspRecord | undefined;
+  /**
+   * A window on screen was read while the disk refused records of the Trace, or such records came
+   * in since: a resync reads all of it again (see rebuild).
+   */
+  let lacksRecords = false;
   /** The live tail window's page as it was read: the seeds of a window cut at its start. */
   let tailPage: MessagesPageInfo | undefined;
   /**
@@ -464,6 +472,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     older.errorCause = null;
     older.beyondTail = false;
     outlineOffset = 0;
+    lacksRecords = false;
   };
 
   /** Adopt a TAIL page's pagination envelope as the fresh baseline (initial load / prefix-dropping rebuild). */
@@ -787,7 +796,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         return;
       }
       case "resync_required": {
-        // The buffer has been evicted: refetch history to rebuild the model, then continue consuming the same connection.
+        // The buffer has been evicted, or records the disk had refused are in the Trace now:
+        // refetch history to rebuild the model, then continue consuming the same connection.
+        if (ev.filled === true) lacksRecords = true;
         void rebuild();
         return;
       }
@@ -808,17 +819,19 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
    * stays on screen until the new one is whole, and then holds every Task the old one held:
    *
    *   1. The refetched tail starts where the current one started (cursors are (shard, ordinal)
-   *      positions on append-only storage, so equality proves the new tail abuts what lies
-   *      before it — no gap, no overlap): splice, the earlier windows kept as they are. The
-   *      common mid-Task resync.
+   *      positions on append-only storage, so equality, of the record there too, proves the new
+   *      tail abuts what lies before it — no gap, no overlap): splice, the earlier windows kept
+   *      as they are. The common mid-Task resync.
    *   2. It starts later (new units arrived): the windows between the two starts are read
    *      while the old transcript stays on screen, the oldest cut exactly at the old start by
    *      the records' Trace positions, and they join the earlier windows; nothing the reader
    *      had is dropped and nothing is read twice. When the cut cannot be proven (a window
-   *      without a page, no record at the old start), the refetched tail is the new baseline
-   *      (case 3's shape).
+   *      without a page, not the same record at the old start), the refetched tail is the new
+   *      baseline (case 3's shape).
    *   3. It reaches the very beginning, or carries no page envelope (the whole transcript):
    *      it alone covers everything, and the earlier windows give way to it.
+   *   4. What is on screen was read while the disk refused records (`lacksRecords`): they may be
+   *      in the Trace by now, in any window, so the refetched tail is the new baseline.
    *
    * The tail is read exactly as the first paint read it (same unit count, same byte budget),
    * so with no new unit the same cut comes back. An older window in flight is closed first: it
@@ -844,9 +857,16 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     await load(epoch, createStreamModel(localDecisions), {
       // The fill rides along unless one already runs behind the transcript.
       query: firstPaint(fillRead === null),
-      bridge: true,
+      bridge: !lacksRecords,
     });
   };
+
+  /**
+   * Whether two reads of one position found the same record. They do not where a record came into
+   * the Trace ahead of it, one the disk had refused and had no room to keep the place of.
+   */
+  const sameRecord = (a: AmspRecord | undefined, b: AmspRecord | undefined): boolean =>
+    a?.timestamp === b?.timestamp && a?.payload.type === b?.payload.type;
 
   /** Cursors (`<shard>:<ordinal>`) in Trace order. */
   const compareCursor = (a: string, b: string): number => {
@@ -893,7 +913,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           m.tracePosition !== undefined &&
           `${m.tracePosition.fileIndex}:${m.tracePosition.ordinal}` === to,
       );
-      if (cut < 0) return null;
+      if (cut < 0 || !sameRecord(w.messages[cut], tailStartRecord)) return null;
       // Seeded as the old tail was; its unit count stays the window's own (see load).
       windows.unshift({
         ...w,
@@ -947,9 +967,10 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       const res = await readWindow(opts.query, "window", currentEpoch).done;
       if (disposed || currentEpoch !== epoch) return;
       const start = res.page?.before ?? null;
-      const continuous = res.page !== undefined && start !== null && start === tailStartCursor;
+      const sameStart = res.page !== undefined && start !== null && start === tailStartCursor;
+      const continuous = sameStart && sameRecord(res.messages[0], tailStartRecord);
       let bridged: HistoryWindow[] | null = null;
-      if (opts.bridge === true && !continuous && start !== null && tailPage !== undefined) {
+      if (opts.bridge === true && !sameStart && start !== null && tailPage !== undefined) {
         bridged = await bridgeGap(start, tailStartCursor, tailPage, currentEpoch);
         if (disposed || currentEpoch !== epoch) return;
       }
@@ -975,13 +996,17 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         tailPage = res.page;
       } else {
         // A fresh tail baseline: the initial load, a retry, a tail reaching the beginning,
-        // or a cut that could not be proven. Any previously-loaded prefix is superseded.
+        // or a cut that could not be proven. Any previously-loaded prefix is superseded, and
+        // the values held by position where a missing record may have moved the positions.
+        if (lacksRecords) bodyCache.clear();
         adoptTailPage(res.page);
       }
       // A window without a page is the whole transcript: nothing older to backfill.
       tailUnits = res.page?.units ?? 0;
       tailBytes = res.bytes;
       const { messages, live, serverNowMs } = res;
+      tailStartRecord = messages[0];
+      lacksRecords ||= messages.some(isRecordUnsaved);
       // Rebuild path: make the freshly-built model visible only now, atomically — the old model
       // stayed on screen throughout the refetch above (see rebuild). Initial load / retry pass no
       // freshModel and keep operating on the current model.
@@ -1044,6 +1069,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     next: MessagesPageInfo | undefined,
   ): StreamModel => {
     prependCount += 1;
+    lacksRecords ||= w.messages.some(isRecordUnsaved);
     const m = createStreamModel(localDecisions);
     m.nextItemId = -prependCount * PREPEND_ID_SPAN;
     seedHistoryWindow(m, page, deps.sessionId);
