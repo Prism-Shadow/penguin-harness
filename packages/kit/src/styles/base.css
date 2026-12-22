@@ -536,13 +536,13 @@
 
 @keyframes tw-shimmer-band {
   to {
-    transform: translateX(calc(50% + var(--_spread)));
+    transform: translateX(50%);
   }
 }
 
 @keyframes tw-shimmer-text {
   to {
-    transform: translateX(calc(-100% - var(--_spread) * 2));
+    transform: translateX(-100%);
   }
 }
 
@@ -574,7 +574,13 @@
 
 [data-shimmer] {
   --_spread: var(--shimmer-spread, calc(3ch + 40px));
+  /* The way of the light, in 60 steps of whole pixels: between them the two layers would add up to
+     a fraction of one, and the letters tremble. Both boxes hold it, so that both move by percent,
+     and give its room back outside. */
+  --_way: round(up, calc(100% + var(--_spread) * 2), var(--_step, 60px));
   display: var(--shimmer-box, contents);
+  padding-right: calc(var(--_way) - 100%);
+  margin-right: calc(100% - var(--_way));
   animation-duration: var(--shimmer-duration, var(--duration-shimmer));
   /* 30 steps a second at the stock duration: the light is too soft for them to be seen, and every
      frame it draws costs the whole page (tokens.css, --animate-spin). */
@@ -587,17 +593,24 @@
   --_rest: var(--shimmer-rest, 1);
   --_peak: var(--shimmer-peak, 0.2);
   --_between: rgb(0 0 0 / calc((var(--_rest) + var(--_peak)) / 2));
-  margin-left: calc(-100% - var(--_spread) * 2);
-  padding-left: calc(100% + var(--_spread) * 2);
+  --_middle: calc(50% - var(--_spread));
+  margin-left: calc(var(--_way) * -1);
+  padding-left: var(--_way);
   mask-image: linear-gradient(
     calc(90deg + var(--shimmer-angle)),
-    rgb(0 0 0 / var(--_rest)) calc(50% - var(--_spread)),
-    var(--_between) calc(50% - var(--_spread) * 0.5),
-    rgb(0 0 0 / var(--_peak)) 50%,
-    var(--_between) calc(50% + var(--_spread) * 0.5),
-    rgb(0 0 0 / var(--_rest)) calc(50% + var(--_spread))
+    rgb(0 0 0 / var(--_rest)) calc(var(--_middle) - var(--_spread)),
+    var(--_between) calc(var(--_middle) - var(--_spread) * 0.5),
+    rgb(0 0 0 / var(--_peak)) var(--_middle),
+    var(--_between) calc(var(--_middle) + var(--_spread) * 0.5),
+    rgb(0 0 0 / var(--_rest)) calc(var(--_middle) + var(--_spread))
   );
   animation-name: var(--shimmer-band, none);
+}
+
+@media (resolution: 2dppx) {
+  [data-shimmer] {
+    --_step: 30px;
+  }
 }
 
 /* A line under the pointer takes the full ink, the text outside the band too. */
