@@ -295,6 +295,7 @@
 @source inline("data-[side=right]:right-0");
 @source inline("data-[side=right]:top-1/2!");
 @source inline("data-[side=top]:-bottom-2.5");
+@source inline("data-[size=sm]:after:-inset-x-1");
 @source inline("data-[state=idle]:border-dashed");
 @source inline("data-[status=error]:*:data-[slot=trace-icon]:text-destructive");
 @source inline("data-[status=pending]:*:data-[slot=trace-icon]:opacity-60");

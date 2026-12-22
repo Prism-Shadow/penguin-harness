@@ -28,8 +28,14 @@ describe("click targets of 24px", () => {
     expect(rule(".pk-floating-ball-handle")).toContain(" min-w-[24px] ")
   })
 
-  it("ends a switch's click area at the usual gap to its neighbour", () => {
+  it("draws the floating ball's hide button 24px each way at any spacing unit", () => {
+    expect(rule(".pk-floating-ball-tuck")).toContain(" min-h-[24px] min-w-[24px] ")
+  })
+
+  // What a press there does is ui-gallery/e2e/click-targets.spec.mjs.
+  it("ends a switch's click area at the usual gap to its neighbour, a small one's at a tight row's", () => {
     const source = readFileSync(fileURLToPath(new URL("../src/components/switch.tsx", import.meta.url)), "utf8")
-    expect(source).toContain(" after:-inset-2 ")
+    expect(source).toContain(" after:-inset-2 data-[size=sm]:after:-inset-x-1 ")
+    expect(rule(".pk-permission-rule-actions")).toContain("gap-1;")
   })
 })
