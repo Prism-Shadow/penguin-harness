@@ -30,8 +30,8 @@ import { CompanyBetaBadge } from "./company-beta";
 import { COMPANY_NAV_ICONS } from "./company-nav-icons";
 
 import { NoOrganizationsSidebar, OrgSwitcher } from "./org-switcher";
-import { ChannelRailRows, ChannelSidebar, DefaultChannelRailRow } from "./channel-sidebar";
-import { DeskRailRows, OrgSessionGroups, TempSessionRailRows } from "./org-session-groups";
+import { ChannelSidebar } from "./channel-sidebar";
+import { OrgSessionGroups } from "./org-session-groups";
 
 /** The organization the sidebar points at: the open one, else the one last opened (the switcher names the same). */
 function useNavOrg(): { projectId: string; orgId: string } | null {
@@ -81,14 +81,8 @@ function useCompanyMode(): ModeState {
   };
 }
 
-/** The folded sidebar's way back in company mode: the organization's all-hands channel. */
-function DefaultChannelRail() {
-  return <DefaultChannelRailRow org={useNavOrg()} />;
-}
-
 export const companyMode: SidebarMode = {
   useMode: useCompanyMode,
-  RailTop: DefaultChannelRail,
   listName: () => S.company.channels.drawerLabel,
   badge: { Node: CompanyBetaBadge, name: () => S.company.beta },
 };
@@ -108,14 +102,7 @@ function Channels({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-/** The folded sidebar's other channels, after the all-hands one; each carries its unread count. */
-function ChannelsRail() {
-  const navOrg = useNavOrg();
-  if (navOrg === null) return null;
-  return <ChannelRailRows projectId={navOrg.projectId} orgId={navOrg.orgId} />;
-}
-
-export const companyChannels: SidebarSection = { Full: Channels, Rail: ChannelsRail };
+export const companyChannels: SidebarSection = { Full: Channels, foldsInPlace: true };
 
 function Desks({ onNavigate }: { onNavigate?: () => void }) {
   const navOrg = useNavOrg();
@@ -131,19 +118,7 @@ function Desks({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-/** The folded sidebar's desks and then its Temporary entries; each carries its running dot. */
-function DesksRail() {
-  const navOrg = useNavOrg();
-  if (navOrg === null) return null;
-  return (
-    <>
-      <DeskRailRows projectId={navOrg.projectId} orgId={navOrg.orgId} />
-      <TempSessionRailRows projectId={navOrg.projectId} orgId={navOrg.orgId} />
-    </>
-  );
-}
-
-export const companyDesks: SidebarSection = { Full: Desks, Rail: DesksRail };
+export const companyDesks: SidebarSection = { Full: Desks, foldsInPlace: true };
 
 /**
  * The company-mode nav rows for the organization's contributed pages, with each page's

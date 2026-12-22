@@ -1,6 +1,5 @@
 import {
   currentModeIndex,
-  sectionsIn,
   useAgentAvatarSrc,
   useAuth,
   useLocale,
@@ -61,10 +60,6 @@ export function useMainSidebarInputs(
   const modeKey = currentMode < 0 ? "dev" : modes[currentMode]!.key;
   const notes = useNotes();
   const offeredModes = modes.filter((_, i) => modeStates[i]!.available);
-  const renderSections = (place: "header" | "body") =>
-    sectionsIn(sections, modeKey, place).map(({ id, section: { Full } }) => (
-      <Full key={id} {...(onNavigate ? { onNavigate } : {})} />
-    ));
   const company = useCompany();
   /** Company mode swaps the Project switcher, the page nav and the session list for their organization forms. */
   const inCompany = currentMode >= 0;
@@ -114,7 +109,6 @@ export function useMainSidebarInputs(
     modeKey,
     notes,
     offeredModes,
-    renderSections,
     company,
     inCompany,
     navOrg,

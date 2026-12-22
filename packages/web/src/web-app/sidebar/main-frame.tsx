@@ -7,8 +7,8 @@
  *   SidebarGroup    the nav: plain rows of one SidebarMenu — New chat, the main nav's pages
  *                   (Agents, the App Center, and whatever a module contributes), Search — whose
  *                   current row is one soft fill sliding between them (`indicator="soft"`)
- *   SidebarContent  open: the Session list, or company mode's lists; folded: the way back to the
- *                   last conversation in its place (rail.tsx)
+ *   SidebarContent  the Session list, and folded the way back to the last conversation in its
+ *                   place (rail.tsx); or company mode's lists, whose rows stay as their icons
  *   SidebarFooter   the account's row (account-footer.tsx), which opens the account menu
  *
  * The header, the nav and the account's row are in both states, and their icons never move: what
@@ -46,7 +46,7 @@ import { ControlIcon } from "./nav-icon";
 import { CommandKbd } from "../../components/ui/chord-kbd";
 import { useSwapFade } from "../../lib/swap-fade";
 import { SidebarAccountFooter } from "./account-footer";
-import { SIDEBAR_ROW, RowFill, useSidebarFolded } from "./fold-row";
+import { OpenOnly, SIDEBAR_ROW, RowFill, useSidebarFolded } from "./fold-row";
 import { SidebarRail } from "./rail";
 
 /**
@@ -72,9 +72,18 @@ function ModeFrame({
   );
 }
 
-/** The lists' scroll area, the open sidebar's alone; folded, it keeps its place and its state. */
-function OpenLists(props: ComponentProps<typeof SidebarContent>) {
-  return <SidebarContent data-fold="open" inert={useSidebarFolded()} {...props} />;
+/**
+ * The lists' scroll area. It keeps its place and its state folded: gone, or, where the lists fold
+ * in place (`rows`), showing their rows' icons.
+ */
+function Lists({ rows, ...props }: ComponentProps<typeof SidebarContent> & { rows: boolean }) {
+  const folded = useSidebarFolded();
+  return (
+    <SidebarContent
+      {...(rows ? { "data-fold-rows": "" } : { "data-fold": "open", inert: folded })}
+      {...props}
+    />
+  );
 }
 
 export function renderMainSidebarFrame(scope: MainSidebarView) {
@@ -84,7 +93,6 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
     sections,
     modeKey,
     offeredModes,
-    renderSections,
     inCompany,
     rootRef,
     canDrag,
@@ -196,6 +204,16 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
     ) : undefined;
 
   const headerSections = sectionsIn(sections, modeKey, "header");
+  const bodySections = sectionsIn(sections, modeKey, "body");
+  const foldsInPlace = bodySections.some(({ section }) => section.foldsInPlace === true);
+  const lists = bodySections.map(({ id, section }) => {
+    const list = <section.Full key={id} {...(onNavigate ? { onNavigate } : {})} />;
+    return foldsInPlace && section.foldsInPlace !== true ? (
+      <OpenOnly key={id}>{list}</OpenOnly>
+    ) : (
+      list
+    );
+  });
   const frame = (
     <ModeFrame rootRef={rootRef} modeKey={modeKey}>
       {headerSections.length > 0 && (
@@ -211,18 +229,20 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
       )}
       {fixedNav}
       <div className="relative mt-1.5 flex min-h-0 flex-1 flex-col">
-        <OpenLists data-find-region="sessions" className="relative overflow-x-clip px-2 pb-2">
+        <Lists
+          rows={foldsInPlace}
+          data-find-region="sessions"
+          className="relative overflow-x-clip px-2 pb-2"
+        >
           {inCompany ? (
-            renderSections("body")
+            lists
           ) : (
             <MainSidebarFragments.Provider value={{ sessionList: mainSessionList }}>
-              {sectionsIn(sections, "dev", "body").map(({ id, section: { Full } }) => (
-                <Full key={id} {...(onNavigate ? { onNavigate } : {})} />
-              ))}
+              {lists}
             </MainSidebarFragments.Provider>
           )}
-        </OpenLists>
-        <SidebarRail />
+        </Lists>
+        {!foldsInPlace && <SidebarRail />}
       </div>
       <SidebarAccountFooter {...footer} />
       {dialogs}

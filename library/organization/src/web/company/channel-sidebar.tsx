@@ -1,6 +1,7 @@
 /**
  * Company mode's channel list — the sidebar group that stands where development mode lists
- * conversations, and the collapsed rail's icon-only twin. The all-hands channel is pinned at
+ * conversations. Folded, the same rows stay as their icons, each with its count on the corner; what
+ * stands between and beside them (the headings, a row's own actions) goes. The all-hands channel is pinned at
  * the top under its localized label, then the channels the person is in, then the ones it is
  * not (each with a Join action, which asks first — people may join any channel), then the
  * archived ones folded away. A row carries its unread count and, when a message names the
@@ -10,8 +11,8 @@
  * list; the organization's desks follow the list as their own group (org-session-groups.tsx).
  *
  * The list itself is the store's (company-state.tsx): one listing per organization, refreshed
- * when a message event says a counter moved, so the sidebar, the rail and the channel view
- * never disagree about what is unread.
+ * when a message event says a counter moved, so the sidebar and the channel view never
+ * disagree about what is unread.
  *
  * Built from the kit's Sidebar parts, as the shell's own nav is, with Kubai line marks in the
  * text colour (sidebar-glyph.tsx).
@@ -47,7 +48,8 @@ import { ChevronDownIcon, HashIcon, LogInIcon, PlusIcon, UsersIcon } from "kubai
 import { CircleAlertIcon } from "lucide-react";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import {
-  RowIcon,
+  OpenOnly,
+  RowFill,
   S,
   SIDEBAR_ROW,
   api,
@@ -82,7 +84,7 @@ function useChannelActive(projectId: string, orgId: string, channelId: string): 
 /**
  * "New channel", the channel group's action beside its label: a channel is made rarely and
  * belongs beside the list it joins, so it is not a pinned row (development mode's pinned slot
- * holds "New chat" because a conversation is made several times a day). The collapsed rail
+ * holds "New chat" because a conversation is made several times a day). The folded sidebar
  * carries no counterpart for the same reason. Creating one opens it.
  */
 function NewChannelButton({
@@ -185,60 +187,58 @@ function ChannelRow({
   const note = badgeNote(channel);
   const unread = channel.unread > 0;
   const active = useChannelActive(projectId, orgId, channel.channelId);
-  const link = (
-    <SidebarMenuButton
-      isActive={active}
-      render={<NavLink to={orgChannelPath(projectId, orgId, channel.channelId)} />}
-      onClick={() => onNavigate?.()}
-      aria-label={note !== null ? `${label} · ${note}` : label}
-      className={unread ? "font-medium text-sidebar-foreground" : "text-muted-foreground"}
-    />
-  );
-  const content = (
-    <>
-      <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} className="text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      <MentionBadge show={channel.mentionsMe > 0} />
-    </>
-  );
+  const name = note !== null ? `${label} · ${note}` : label;
   return (
     <SidebarMenuItem>
-      {/* The purpose is not on screen: the hint carries it beside the name. */}
-      {channel.purpose !== "" ? (
-        <Tooltip>
-          <TooltipTrigger render={link}>{content}</TooltipTrigger>
-          <TooltipContent side="right">{`${label} · ${channel.purpose}`}</TooltipContent>
-        </Tooltip>
-      ) : (
-        <SidebarMenuButton
-          isActive={active}
-          render={<NavLink to={orgChannelPath(projectId, orgId, channel.channelId)} />}
-          onClick={() => onNavigate?.()}
-          aria-label={note !== null ? `${label} · ${note}` : label}
-          className={unread ? "font-medium text-sidebar-foreground" : "text-muted-foreground"}
+      <SidebarMenuButton
+        size="compact"
+        isActive={active}
+        render={<NavLink to={orgChannelPath(projectId, orgId, channel.channelId)} />}
+        onClick={() => onNavigate?.()}
+        aria-label={name}
+        // The purpose is not on screen: the hint carries it beside the name.
+        tooltip={
+          channel.purpose !== ""
+            ? { hidden: false, children: `${label} · ${channel.purpose}` }
+            : name
+        }
+        className={`${SIDEBAR_ROW} ${unread ? "font-medium text-sidebar-foreground" : "text-muted-foreground"}`}
+      >
+        <RowFill
+          icon={
+            <>
+              <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} />
+              <span data-fold="rail" className="absolute inset-0">
+                <RailCount count={channel.unread} mention={channel.mentionsMe > 0} />
+              </span>
+            </>
+          }
         >
-          {content}
-        </SidebarMenuButton>
-      )}
-      <UnreadBadge show={unread && join === undefined} count={channel.unread} />
-      {join !== undefined && (
-        /* Shown on hover and on focus, so a keyboard reaches it; the row's label keeps its
-           width at rest. */
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <SidebarMenuAction
-                showOnHover
-                onClick={join}
-                aria-label={`${S.company.channels.join} · ${label}`}
-              />
-            }
-          >
-            <SidebarGlyph icon={LogInIcon} />
-          </TooltipTrigger>
-          <TooltipContent side="right">{S.company.channels.join}</TooltipContent>
-        </Tooltip>
-      )}
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+          <MentionBadge show={channel.mentionsMe > 0} />
+        </RowFill>
+      </SidebarMenuButton>
+      <OpenOnly>
+        <UnreadBadge show={unread && join === undefined} count={channel.unread} />
+        {join !== undefined && (
+          /* Shown on hover and on focus, so a keyboard reaches it; the row's label keeps its
+             width at rest. */
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <SidebarMenuAction
+                  showOnHover
+                  onClick={join}
+                  aria-label={`${S.company.channels.join} · ${label}`}
+                />
+              }
+            >
+              <SidebarGlyph icon={LogInIcon} />
+            </TooltipTrigger>
+            <TooltipContent side="right">{S.company.channels.join}</TooltipContent>
+          </Tooltip>
+        )}
+      </OpenOnly>
     </SidebarMenuItem>
   );
 }
@@ -305,37 +305,47 @@ export function ChannelSidebar({
   return (
     <>
       <SidebarGroup className="px-0">
-        <SidebarGroupLabel>{S.company.channels.listTitle}</SidebarGroupLabel>
-        <NewChannelButton
-          projectId={projectId}
-          orgId={orgId}
-          {...(onNavigate ? { onNavigate } : {})}
-        />
+        <OpenOnly>
+          <SidebarGroupLabel>{S.company.channels.listTitle}</SidebarGroupLabel>
+          <NewChannelButton
+            projectId={projectId}
+            orgId={orgId}
+            {...(onNavigate ? { onNavigate } : {})}
+          />
+        </OpenOnly>
         <SidebarGroupContent>
-          {!loaded ? (
-            company.channelsError !== null ? (
-              <Alert variant="destructive">
-                <CircleAlertIcon />
-                <AlertDescription>{company.channelsError}</AlertDescription>
-                <AlertAction>
-                  <Button size="xs" variant="outline" onClick={() => void company.reloadChannels()}>
-                    {S.common.retry}
-                  </Button>
-                </AlertAction>
-              </Alert>
-            ) : (
-              <SidebarMenu aria-busy="true">
-                {[0, 1, 2].map((i) => (
-                  <SidebarMenuItem key={i}>
-                    <SidebarMenuSkeleton showIcon />
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            )
-          ) : nothing ? (
-            <p className="px-2 text-xs text-muted-foreground">{S.company.channels.noChannels}</p>
+          {!loaded || nothing ? (
+            <OpenOnly>
+              {loaded ? (
+                <p className="px-2 text-xs text-muted-foreground">
+                  {S.company.channels.noChannels}
+                </p>
+              ) : company.channelsError !== null ? (
+                <Alert variant="destructive">
+                  <CircleAlertIcon />
+                  <AlertDescription>{company.channelsError}</AlertDescription>
+                  <AlertAction>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() => void company.reloadChannels()}
+                    >
+                      {S.common.retry}
+                    </Button>
+                  </AlertAction>
+                </Alert>
+              ) : (
+                <SidebarMenu aria-busy="true">
+                  {[0, 1, 2].map((i) => (
+                    <SidebarMenuItem key={i}>
+                      <SidebarMenuSkeleton showIcon />
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              )}
+            </OpenOnly>
           ) : (
-            <SidebarMenu>
+            <SidebarMenu compact>
               {groups.allHands !== null && row(groups.allHands)}
               {groups.mine.map((c) => row(c))}
             </SidebarMenu>
@@ -344,26 +354,37 @@ export function ChannelSidebar({
       </SidebarGroup>
       {groups.others.length > 0 && (
         <SidebarGroup className="px-0">
-          <SidebarGroupLabel className="gap-1.5">
-            {S.company.channels.others}
-            <span className="tabular-nums">{groups.others.length}</span>
-          </SidebarGroupLabel>
+          <OpenOnly>
+            <SidebarGroupLabel className="gap-1.5">
+              {S.company.channels.others}
+              <span className="tabular-nums">{groups.others.length}</span>
+            </SidebarGroupLabel>
+          </OpenOnly>
           <SidebarGroupContent>
-            <SidebarMenu>{groups.others.map((c) => row(c, true))}</SidebarMenu>
+            <SidebarMenu compact>{groups.others.map((c) => row(c, true))}</SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
       )}
       {groups.archived.length > 0 && (
-        <Collapsible open={archivedOpen} onOpenChange={setArchivedOpen} className="group/collapsible">
+        <Collapsible
+          open={archivedOpen}
+          onOpenChange={setArchivedOpen}
+          className="group/collapsible"
+        >
           <SidebarGroup className="px-0">
-            <SidebarGroupLabel render={<CollapsibleTrigger />} className="w-full gap-1.5">
-              {S.company.channels.archivedGroup}
-              <span className="tabular-nums">{groups.archived.length}</span>
-              <SidebarGlyph icon={ChevronDownIcon} className="ml-auto motion-chevron group-data-open/collapsible:rotate-180" />
-            </SidebarGroupLabel>
+            <OpenOnly>
+              <SidebarGroupLabel render={<CollapsibleTrigger />} className="w-full gap-1.5">
+                {S.company.channels.archivedGroup}
+                <span className="tabular-nums">{groups.archived.length}</span>
+                <SidebarGlyph
+                  icon={ChevronDownIcon}
+                  className="ml-auto motion-chevron group-data-open/collapsible:rotate-180"
+                />
+              </SidebarGroupLabel>
+            </OpenOnly>
             <CollapsibleContent>
               <SidebarGroupContent>
-                <SidebarMenu>{groups.archived.map((c) => row(c))}</SidebarMenu>
+                <SidebarMenu compact>{groups.archived.map((c) => row(c))}</SidebarMenu>
               </SidebarGroupContent>
             </CollapsibleContent>
           </SidebarGroup>
@@ -382,9 +403,9 @@ export function ChannelSidebar({
 }
 
 /**
- * The count on a rail entry's corner, not a bare dot: the rail is the whole sidebar while
- * collapsed, and "something is waiting" without "how much" sends the reader back to expanding
- * it just to look. A mention takes the warning hue; the entry's name says it in words.
+ * The count on a folded row's corner, not a bare dot: the icons are the whole sidebar then, and
+ * "something is waiting" without "how much" sends the reader back to unfolding it just to look. A
+ * mention takes the warning hue; the row's name says it in words.
  */
 function RailCount({ count, mention }: { count: number; mention: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -413,86 +434,5 @@ function RailCountMark({
     >
       {count > 99 ? "99+" : count}
     </span>
-  );
-}
-
-/** One channel on the collapsed rail: its mark, its unread count on the corner, and the selected fill while it is open. */
-function ChannelRailRow({
-  projectId,
-  orgId,
-  channel,
-}: {
-  projectId: string;
-  orgId: string;
-  channel: OrgChannelItem;
-}) {
-  const label = channelLabel(channel, S.company.channels.allHands);
-  const note = badgeNote(channel);
-  const name = note !== null ? `${label} · ${note}` : label;
-  const active = useChannelActive(projectId, orgId, channel.channelId);
-  return (
-    <SidebarMenuButton
-      size="compact"
-      aria-label={name}
-      tooltip={name}
-      isActive={active}
-      render={<NavLink to={orgChannelPath(projectId, orgId, channel.channelId)} />}
-      className={SIDEBAR_ROW}
-    >
-      <RowIcon>
-        <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} />
-        <RailCount count={channel.unread} mention={channel.mentionsMe > 0} />
-      </RowIcon>
-    </SidebarMenuButton>
-  );
-}
-
-/**
- * The folded sidebar's way back in company mode, where development mode has the last conversation:
- * the all-hands channel, the one everyone is in. With no organization yet, or before the
- * organization's channels have been listed, it keeps its place, disabled, so the entries below it
- * never shift up and back down.
- */
-export function DefaultChannelRailRow({
-  org,
-}: {
-  org: { projectId: string; orgId: string } | null;
-}) {
-  const company = useCompany();
-  const allHands = groupChannels(company.channels ?? []).allHands;
-  return org === null || allHands === null ? (
-    <SidebarMenuButton
-      size="compact"
-      aria-label={S.company.channels.allHands}
-      tooltip={S.company.channels.allHands}
-      disabled
-      className={SIDEBAR_ROW}
-    >
-      <RowIcon>
-        <SidebarGlyph icon={UsersIcon} />
-      </RowIcon>
-    </SidebarMenuButton>
-  ) : (
-    <ChannelRailRow projectId={org.projectId} orgId={org.orgId} channel={allHands} />
-  );
-}
-
-/**
- * The folded sidebar's other channels, right after the all-hands one (DefaultChannelRailRow): the
- * same rows as icons, each carrying its own count.
- */
-export function ChannelRailRows({ projectId, orgId }: { projectId: string; orgId: string }) {
-  const company = useCompany();
-  const groups = groupChannels(company.channels ?? [], S.company.channels.allHands);
-  const rows = [...groups.mine, ...groups.others];
-  if (rows.length === 0) return null;
-  return (
-    <SidebarMenu compact className="pt-0.5">
-      {rows.map((channel) => (
-        <SidebarMenuItem key={channel.channelId}>
-          <ChannelRailRow projectId={projectId} orgId={orgId} channel={channel} />
-        </SidebarMenuItem>
-      ))}
-    </SidebarMenu>
   );
 }

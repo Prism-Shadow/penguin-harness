@@ -1,7 +1,7 @@
 /**
  * What only the folded sidebar shows, in the place of the open one's lists: the way back to the
- * last conversation (company mode: the organization's all-hands channel, then its other channels
- * and its desks). Every other icon on the rail is the open sidebar's own row (main-frame.tsx).
+ * last conversation. Every other icon on the rail is the open sidebar's own row (main-frame.tsx);
+ * lists that fold in place (company mode's) leave no room for this.
  */
 import { useMemo } from "react";
 import { useMatch, useNavigate } from "react-router";

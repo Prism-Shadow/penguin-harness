@@ -38,6 +38,13 @@ export interface SidebarSection {
    * same row in both states.
    */
   Rail?: ComponentType;
+  /**
+   * The `body` section's own rows stay on screen folded, as their icons, where they stand open: they
+   * are `SIDEBAR_ROW`s, and everything else in the section is an `OpenOnly`, whose place is kept
+   * empty (web-app/sidebar/fold-row.tsx). In a mode with such a section nothing is drawn over the
+   * lists: no `Rail`, no `RailTop`.
+   */
+  foldsInPlace?: boolean;
 }
 
 /** One nav row of a contributed mode, standing in for the page table's rows. */
