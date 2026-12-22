@@ -155,38 +155,62 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
   return { moves, resizes, cutters };
 }
 
-/** The card's running fold, as an animation of its own needs it. */
-function timingOf(card: HTMLElement) {
-  const fold = card
-    .getAnimations()
-    .find((run) => run instanceof CSSTransition && run.transitionProperty === "--fold");
-  const effect = fold?.effect;
-  if (!fold || !(effect instanceof KeyframeEffect)) return null;
-  const left = 1 - (effect.getComputedTiming().progress ?? 0);
-  if (left < 0.001) return null;
-  const { duration, easing, delay } = effect.getTiming();
-  // `--fold` goes along: it cannot run on the compositor, so these stay in step with the card's edge.
-  const values = effect.getKeyframes().map((frame) => String(frame["--fold"]));
-  return { startTime: fold.startTime, left, options: { duration, easing, delay }, values };
+/** The card's fold while it runs: from where to where, and where it stands now (1 open, 0 folded). */
+export interface Edge {
+  animation: Animation;
+  from: number;
+  to: number;
+  now: number;
+}
+
+/** Null once the card has arrived, and in a theme or a system without motion. */
+export function edgeOf(card: HTMLElement): Edge | null {
+  const animation = card
+    .getAnimations?.()
+    .find((running) => (running as Partial<CSSTransition>).transitionProperty === "--fold");
+  const effect = animation?.effect as KeyframeEffect | null | undefined;
+  if (animation === undefined || !effect) return null;
+  const [from, to] = effect.getKeyframes().map((frame) => Number(frame["--fold"]));
+  if (from === undefined || to === undefined) return null;
+  const now = from + (to - from) * (effect.getComputedTiming().progress ?? 1);
+  return Math.abs(now - to) < 0.001 ? null : { animation, from, to, now };
+}
+
+/** A part on its way: `at` is how it is drawn with the card's edge at a given `--fold`. */
+interface Part {
+  el: HTMLElement;
+  at: (fold: number) => Record<string, string>;
+  running: Animation;
+}
+
+/** Moves a part with the card's edge, on the edge's own curve and clock. */
+function run(el: HTMLElement, at: Part["at"], edge: Edge): Part {
+  const { duration, easing } = edge.animation.effect!.getTiming();
+  const running = el.animate([at(edge.from), at(edge.to)], { id: "fold", duration, easing });
+  // Started when the edge was, so the two never part, whenever this one gets to run.
+  if (edge.animation.startTime === null) running.currentTime = edge.animation.currentTime;
+  else running.startTime = edge.animation.startTime;
+  return { el, at, running };
+}
+
+/** What `carry` has under way. */
+export interface Carried {
+  /** The card has turned back: every part turns with it, in the page as it is laid out now. */
+  turn(edge: Edge): void;
+  /** Lets go of every part. */
+  end(): void;
 }
 
 /**
  * Moves everything in `before` from where it stood to where it stands now, with the card's running
- * fold; returns its undoing. Called once the page has its new width, in the same frame.
+ * fold. Called once the page has its new width, in the same frame.
  */
-export function carry(before: Snapshot, card: HTMLElement): () => void {
-  const timing = timingOf(card);
-  if (timing === null) return () => {};
-  const { startTime, left, options, values } = timing;
-  const running: Animation[] = [];
+export function carry(before: Snapshot, edge: Edge): Carried {
+  const { to: rest, now } = edge;
+  let parts: Part[] = [];
   const reaching = new Set<HTMLElement>();
-  /** How far off a part would have been when the fold began, to be `off` by now. */
-  const whole = (off: number) => off / left;
-  const animate = (el: HTMLElement, frames: PropertyIndexedKeyframes) => {
-    const animation = el.animate({ "--fold": values, ...frames }, options);
-    if (startTime !== null) animation.startTime = startTime;
-    running.push(animation);
-  };
+  /** How far off a part is with the edge at `fold`, if it is `off` now. */
+  const aside = (off: number, fold: number) => (off * (fold - rest)) / (now - rest);
   const apply = (roots: HTMLElement[]) => {
     const resized = new Set<HTMLElement>();
     let found = compare(before, roots, resized);
@@ -195,10 +219,16 @@ export function carry(before: Snapshot, card: HTMLElement): () => void {
       const ends = found.resizes.map(({ el }) => getComputedStyle(el).marginInlineEnd);
       found.resizes.forEach(({ el, from, to }, i) => {
         // Its place in the layout stays the final one: what the box lacks or has over is margin.
-        const off = whole(from - to);
-        const width = [`${to + off}px`, `${to}px`];
-        const marginInlineEnd = [`calc(${ends[i]} - ${off}px)`, ends[i]!];
-        animate(el, { minWidth: width, maxWidth: width, marginInlineEnd });
+        const at = (fold: number) => {
+          const off = aside(from - to, fold);
+          const width = `${to + off}px`;
+          return {
+            minWidth: width,
+            maxWidth: width,
+            marginInlineEnd: `calc(${ends[i]} - ${off}px)`,
+          };
+        };
+        parts.push(run(el, at, edge));
         resized.add(el);
       });
       found = compare(before, roots, resized);
@@ -207,8 +237,10 @@ export function carry(before: Snapshot, card: HTMLElement): () => void {
     const own = found.moves.map(({ el }) => getComputedStyle(el).translate);
     found.moves.forEach(({ el, x, y }, i) => {
       const [ownX = "0px", ownY = "0px"] = own[i] === "none" ? [] : own[i]!.split(" ");
-      const from = `calc(${ownX} + ${whole(x)}px) calc(${ownY} + ${whole(y)}px)`;
-      animate(el, { translate: [from, `${ownX} ${ownY}`] });
+      const at = (fold: number) => ({
+        translate: `calc(${ownX} + ${aside(x, fold)}px) calc(${ownY} + ${aside(y, fold)}px)`,
+      });
+      parts.push(run(el, at, edge));
     });
     found.cutters.forEach((el, i) => {
       el.style.setProperty("--fold-inset", insets[i]!);
@@ -234,14 +266,25 @@ export function carry(before: Snapshot, card: HTMLElement): () => void {
     if (late.length > 0 && frames-- > 0) waiting = requestAnimationFrame(wait);
   };
   if (late.length > 0) waiting = requestAnimationFrame(wait);
-
-  return () => {
+  const stop = () => {
     settled.disconnect();
     cancelAnimationFrame(waiting);
-    for (const animation of running) animation.cancel();
-    for (const el of reaching) {
-      el.removeAttribute("data-fold-reach");
-      el.style.removeProperty("--fold-inset");
-    }
+  };
+
+  return {
+    turn(back) {
+      stop();
+      const turned = parts.map(({ el, at }) => run(el, at, back));
+      for (const { running } of parts) running.cancel();
+      parts = turned;
+    },
+    end() {
+      stop();
+      for (const { running } of parts) running.cancel();
+      for (const el of reaching) {
+        el.removeAttribute("data-fold-reach");
+        el.style.removeProperty("--fold-inset");
+      }
+    },
   };
 }

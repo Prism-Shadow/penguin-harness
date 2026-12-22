@@ -314,7 +314,6 @@
   .ui-shell:not([data-folding="page"])
     [data-slot="page-bar"]:not([data-disabled])
     > .pk-page-bar-content:not(:has(> [data-page-top], > * > [data-page-top])),
-  .ui-shell .pk-page-bar-content[data-fold-moving],
   .ui-shell .pk-dock[data-side="bottom"] {
     overflow: clip;
     border-end-start-radius: var(--card-radius);
@@ -334,8 +333,8 @@
   }
 
   /* The page takes its final width at once, a frame after the press (`data-page-beside`): the press
-     itself is answered by the card and the sidebar. While the fold runs its columns are carried
-     there from where they stood (shell-fold.tsx); what they pass over is cut, not scrolled. */
+     itself is answered by the card and the sidebar. While the fold runs what it shows is carried
+     there from where it stood (fold-carry.ts); what that passes over is cut, not scrolled. */
   .ui-shell[data-page-beside="sidebar"]
     :is(.pk-page-bar:not([data-disabled]), [data-shell-notices]) {
     width: auto;
@@ -371,7 +370,7 @@
     transition: none;
   }
   /* A dock beside a narrow page gets another width with it: at once, and the fold carries it. */
-  .ui-shell[data-folding] .pk-dock[data-side="right"] {
+  .ui-shell[data-folding="page"] .pk-dock[data-side="right"] {
     transition: none;
   }
 

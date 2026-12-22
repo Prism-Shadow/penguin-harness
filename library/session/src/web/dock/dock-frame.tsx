@@ -417,7 +417,6 @@ export function DockFrame({
       data-testid="dock"
       // A bottom dock spans the page, so its start moves with the content card's (shell-fold.tsx).
       // Lifted, its box is what moves: a fixed box is placed by the root once that is carried.
-      {...(position === "bottom" && !lifted ? { "data-fold-column": "" } : {})}
       data-position={position}
       data-open={open}
       data-fullscreen={lifted ? phase : undefined}
@@ -454,7 +453,6 @@ export function DockFrame({
         <div
           ref={boxRef}
           data-dock-content
-          data-fold-column={position === "bottom" && lifted ? "" : undefined}
           style={boxStyle}
           className={
             lifted
@@ -467,7 +465,6 @@ export function DockFrame({
           {header}
           <div
             data-dock-body=""
-            data-fold-column={position === "right" && lifted ? "" : undefined}
             className="flex min-h-0 flex-1 flex-col"
           >
             {children}

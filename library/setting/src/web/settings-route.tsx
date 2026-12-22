@@ -267,7 +267,6 @@ function SettingsFrame({
         {fillsPane(category, sub) ? (
           <div
             ref={root}
-            data-fold-column=""
             className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 px-4 pb-4 md:px-6 md:pt-6"
           >
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
