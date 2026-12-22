@@ -2,6 +2,7 @@ import { defineConfig } from "tsup";
 // Inlines this checkout's git identity into the artifact — see the helper's module doc:
 // core's dist is what the server imports at run time, and a shipped bundle has no path back to the checkout it came from.
 import { buildGitDefine } from "../../scripts/build-git-stamp.mjs";
+import { declarations } from "../../scripts/declarations.mjs";
 import { ESM_CJS_BANNER } from "../../scripts/esm-cjs-banner.mjs";
 
 export default defineConfig([
@@ -43,10 +44,7 @@ export default defineConfig([
     // static export of core; it has no dependency of its own and holds no state, so the copy in
     // core's dist and the one a host imports beside it are the same pure functions.
     noExternal: ["@prismshadow/amsp", "@prismshadow/skills"],
-    // Declarations stay on in every build: the packages built after core in a runtime build
-    // (hmr, the CLI, the library) bundle against them from its dist, and a fresh checkout has
-    // no earlier declarations to fall back on.
-    dts: true,
+    ...declarations(),
     // `package.json` `"build"` cleans `dist/` once before running tsup so the two concurrent
     // configs below never race on cleanup and watch rebuilds never wipe `dist/penguin-kit/cli.js`.
     clean: false,
