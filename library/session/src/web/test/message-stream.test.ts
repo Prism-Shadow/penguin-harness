@@ -449,7 +449,7 @@ describe("MessageStream error banner", () => {
     ]);
     const older = renderToStaticMarkup(show([refused, reply]));
     expect(pressNames(older)).not.toContain(changeKey);
-    expect(older).toContain(S.chat.failure.what.key("DeepSeek"));
+    expect(older).toContain(S.chat.failure.what.key("DeepSeek", model.modelId));
     expect(older).not.toContain(S.chat.failure.todo.key);
 
     await mount(show([refused]));
