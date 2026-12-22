@@ -28,6 +28,9 @@ type ConfirmationContextValue = {
   busy: boolean
   run: (action: () => unknown) => void
   titleId: string
+  /** Y, N and the digits answer now, so they show. */
+  keysLive: boolean
+  shortcutsLive: boolean
 }
 
 const ConfirmationContext = React.createContext<ConfirmationContextValue | null>(null)
@@ -46,13 +49,24 @@ function useConfirmation() {
 function Confirmation({
   state = "approval-requested",
   approval = {},
+  shortcutsLive = true,
   className,
   ref,
   onFocusCapture,
   onBlurCapture,
+  onMouseDownCapture,
+  onClickCapture,
   onKeyDown,
   ...props
-}: React.ComponentProps<"div"> & { state?: ToolState; approval?: ConfirmationApproval }) {
+}: React.ComponentProps<"div"> & {
+  state?: ToolState
+  approval?: ConfirmationApproval
+  /**
+   * Whether the actions' `shortcut`s answer this confirmation now. Where several wait, only the one
+   * they answer shows them; the others keep their place empty, so no button moves under the pointer.
+   */
+  shortcutsLive?: boolean
+}) {
   const [busy, setBusy] = React.useState(false)
   const run = React.useCallback((action: () => unknown) => {
     const result = action()
@@ -62,9 +76,10 @@ function Confirmation({
     }
   }, [])
   const titleId = React.useId()
+  const [keysLive, setKeysLive] = React.useState(false)
   const context = React.useMemo(
-    () => ({ state, approval, busy, run, titleId }),
-    [state, approval, busy, run, titleId]
+    () => ({ state, approval, busy, run, titleId, keysLive, shortcutsLive }),
+    [state, approval, busy, run, titleId, keysLive, shortcutsLive]
   )
   const requested = state === "approval-requested"
   const rootRef = React.useRef<HTMLDivElement>(null)
@@ -72,25 +87,49 @@ function Confirmation({
   // Deciding swaps the request, scope and buttons for the outcome line: the block closes to its
   // new height while the outcome fades in, instead of jumping.
   useSwapAnimation(rootRef, requested, { height: true })
-  // A decision made from the keyboard replaces the buttons with the outcome. Focus would fall to
-  // <body> with the button; it goes to the outcome instead (or the block, when no outcome part is
-  // rendered), so the next Tab carries on from here and the outcome is read out.
-  const decidedFromHere = React.useRef(false)
+  // Once decided, the buttons go and the focus would fall to <body> with them. It goes back to
+  // where it was before it came in here (the message box, say). In a queue it stays, on the
+  // outcome, so J carries on from here; the outcome is also where it goes with no way back.
+  const queued = React.useContext(QueueContext) !== null
+  const focus = React.useRef({
+    inside: false,
+    from: null as HTMLElement | null,
+    pressed: false,
+    keys: false,
+    away: false,
+  }).current
+  const leave = React.useCallback(
+    (root: HTMLElement, outcome?: HTMLElement | null) => {
+      const { activeElement, body } = root.ownerDocument
+      const lost = !activeElement || activeElement === body || root.contains(activeElement)
+      if (!focus.inside || !lost) return
+      focus.inside = false
+      const from = queued ? null : focus.from
+      if (from?.isConnected && !from.closest("[inert]")) from.focus({ preventScroll: true })
+      if (root.ownerDocument.activeElement === from) return
+      const fallback = outcome ?? root.parentElement?.closest<HTMLElement>("[tabindex]")
+      fallback?.focus({ preventScroll: true })
+    },
+    [focus, queued]
+  )
   const wasRequested = React.useRef(requested)
   React.useLayoutEffect(() => {
-    if (wasRequested.current && !requested && decidedFromHere.current) {
-      const root = rootRef.current
-      const outcome = root?.querySelector<HTMLElement>(
+    const root = rootRef.current
+    if (wasRequested.current && !requested && root) {
+      const outcome = root.querySelector<HTMLElement>(
         '[data-slot="confirmation-accepted"], [data-slot="confirmation-rejected"]'
       )
-      const active = root?.ownerDocument.activeElement
-      if (root && (!active || active === root.ownerDocument.body || root.contains(active))) {
-        ;(outcome ?? root).focus({ preventScroll: true })
-      }
+      leave(root, outcome ?? root)
     }
-    if (!requested) decidedFromHere.current = false
     wasRequested.current = requested
-  }, [requested])
+  }, [requested, leave])
+  // A host may take the whole block away once it is decided.
+  React.useLayoutEffect(() => {
+    const root = rootRef.current
+    return () => {
+      if (root) leave(root)
+    }
+  }, [leave])
   if (state === "input-streaming" || state === "input-available") return null
   return (
     <ConfirmationContext.Provider value={context}>
@@ -102,7 +141,7 @@ function Confirmation({
         aria-labelledby={requested ? titleId : undefined}
         onKeyDown={(event) => {
           onKeyDown?.(event)
-          if (event.defaultPrevented || !requested) return
+          if (event.defaultPrevented || !requested || !focus.keys) return
           const key = shortcutKey(event)
           if (!key) return
           const root = event.currentTarget
@@ -122,16 +161,41 @@ function Confirmation({
           target.focus()
           target.click()
         }}
+        // Y and N answer only when the keyboard brought the focus here. After a click in the block
+        // (to copy from the command, say) a person may believe they are typing into the message
+        // box, and the first letter of "yes" would allow the call. The buttons drop the letters
+        // after the click, not under it.
+        onMouseDownCapture={(event) => {
+          onMouseDownCapture?.(event)
+          focus.keys = false
+          focus.pressed = true
+          setTimeout(() => (focus.pressed = false))
+        }}
+        onClickCapture={(event) => {
+          onClickCapture?.(event)
+          setKeysLive(focus.keys)
+        }}
         onFocusCapture={(event) => {
           onFocusCapture?.(event)
-          if ((event.target as HTMLElement).closest('[data-slot="confirmation-actions"]')) {
-            decidedFromHere.current = true
-          }
+          // The window came back to the front: the focus was here all along.
+          if (focus.away) return void (focus.away = false)
+          const from = event.relatedTarget as HTMLElement | null
+          if (!event.currentTarget.contains(from)) focus.from = from
+          focus.inside = true
+          if (focus.pressed) return
+          focus.keys = true
+          setKeysLive(true)
         }}
         onBlurCapture={(event) => {
           onBlurCapture?.(event)
-          const next = event.relatedTarget as Node | null
-          if (next && !event.currentTarget.contains(next)) decidedFromHere.current = false
+          const { activeElement } = event.currentTarget.ownerDocument
+          focus.away = activeElement === event.target
+          if (focus.away || event.currentTarget.contains(event.relatedTarget)) return
+          // Made inert while it leaves the screen: decided, as when it is taken away.
+          if (!event.relatedTarget && event.currentTarget.closest("[inert]")) leave(event.currentTarget)
+          focus.inside = false
+          focus.keys = false
+          setKeysLive(false)
         }}
         data-state={state}
         data-requested={requested || undefined}
@@ -258,6 +322,7 @@ function ConfirmationAction({
   size = "sm",
   variant,
   decision,
+  shortcut,
   onClick,
   disabled,
   focusableWhenDisabled = true,
@@ -266,19 +331,25 @@ function ConfirmationAction({
 }: Omit<React.ComponentProps<typeof Button>, "onClick"> & {
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => unknown
   /**
-   * What the button decides. `"allow"` answers to Y and `"deny"` to N while the focus is in the
-   * confirmation, shows the key, and sets the look (primary for allow, outline for deny) unless
-   * `variant` is given.
+   * What the button decides. `"allow"` answers to Y and `"deny"` to N once the keyboard has
+   * brought the focus into the confirmation, shows the key while it does, and sets the look
+   * (primary for allow, outline for deny) unless `variant` is given.
    */
   decision?: "allow" | "deny"
+  /**
+   * The keys with which the app answers this from anywhere, as it writes them ("⌃⌘Y"), shown in
+   * place of Y or N while the confirmation's `shortcutsLive`. The app binds them.
+   */
+  shortcut?: string | null
 }) {
-  const { busy, run } = useConfirmation()
-  const key = decision === "allow" ? "Y" : decision === "deny" ? "N" : undefined
+  const { busy, run, keysLive, shortcutsLive } = useConfirmation()
+  const letter = decision === "allow" ? "Y" : decision === "deny" ? "N" : undefined
+  const key = shortcut ?? (keysLive ? letter : undefined)
   return (
     <Button
       data-slot="confirmation-action"
       data-decision={decision}
-      aria-keyshortcuts={key}
+      aria-keyshortcuts={letter}
       size={size}
       variant={variant ?? (decision === "deny" ? "outline" : undefined)}
       disabled={disabled || busy}
@@ -288,7 +359,12 @@ function ConfirmationAction({
     >
       {children}
       {key && (
-        <Kbd aria-hidden="true" data-slot="confirmation-action-key" className="pk-confirmation-action-key">
+        <Kbd
+          aria-hidden="true"
+          data-slot="confirmation-action-key"
+          data-idle={(shortcut && !shortcutsLive) || undefined}
+          className="pk-confirmation-action-key"
+        >
           {key}
         </Kbd>
       )}
@@ -306,8 +382,8 @@ function shortcutKey(event: React.KeyboardEvent): string | undefined {
 
 /**
  * How far an approval reaches: this call only, the session, the project, always. A radio group,
- * shown only while the call waits. Keys 1 to 9 pick an item while the focus is in the
- * confirmation. Pass the chosen value along with the decision.
+ * shown only while the call waits. Keys 1 to 9 pick an item where Y and N answer. Pass the chosen
+ * value along with the decision.
  */
 function ConfirmationScope({
   className,

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:b18a254c635a */}
+{/* en: sha256:38cc139bbbfa */}
 
 <ComponentPreview
   name="confirmation-demo"
@@ -113,6 +113,10 @@ Agent 连续请求多次时，用 `ConfirmationQueue` 包住这些确认。按 J
   previewClassName="h-auto"
 />
 
+### 在任何地方都能用的按键 \{#keys-from-anywhere\}
+
+要让按键在任何地方都能用，就在应用里绑定它们，并通过 `shortcut` 传给操作按钮。按键要带修饰键，比如 ⌃⌘Y，这样打字永远不会做出决定。多个确认同时等待时，只给按键会回答的那一个设置 `shortcutsLive`。
+
 ### 配合工具调用 \{#with-a-tool-call\}
 
 把确认放在工具调用下方、它的折叠部分之外。在标题上方用 `ConfirmationCaption` 写出工具的名称，比如「运行命令」，标题则说明要批准的是什么。见 [Tool](/docs/components/tool#approval)。
@@ -120,9 +124,9 @@ Agent 连续请求多次时，用 `ConfirmationQueue` 包住这些确认。按 J
 ## 行为 \{#behavior\}
 
 - 按钮标签用文字，比如「仅本次允许」和「拒绝」。「拒绝」放在前面，「允许」放在最后。
-- 在操作按钮上设置 `decision` 后，焦点在确认内（文本框除外）时，按 Y 允许，按 N 拒绝。
+- 在操作按钮上设置 `decision` 后，用键盘把焦点移进确认内（文本框除外），按 Y 允许，按 N 拒绝。字母可用时才显示在按钮上。用鼠标点进确认后它们不起作用，所以在那里打出“yes”不会允许任何操作。
 - 如果 `onClick` 返回 promise，在它完成之前，操作按钮保持禁用但仍可聚焦，决定不会被发送两次。传入 `focusableWhenDisabled={false}` 则是普通的 `disabled`。
-- 做出决定后，焦点移到结果上，读屏软件会播报它。
+- 焦点在确认内时做出决定后，焦点回到进入确认之前的位置。在 `ConfirmationQueue` 里，或没有可回的位置时，焦点移到结果上。
 - 用 `ConfirmationDescription` 写一行说明这次调用为什么要询问，比如某条 Project 规则。
 
 ## API 参考 \{#api-reference\}
@@ -133,6 +137,7 @@ Agent 连续请求多次时，用 `ConfirmationQueue` 包住这些确认。按 J
 | --- | --- | --- | --- |
 | `state` | 工具状态 | `"approval-requested"` | 工具调用的状态。 |
 | `approval` | `{ id?: string; approved?: boolean; reason?: string }` | `{}` | AI SDK 的审批记录。 |
+| `shortcutsLive` | `boolean` | `true` | 操作按钮的 `shortcut` 现在是否回答这个确认。不回答时，按钮把按键的位置空着。 |
 
 ### ConfirmationRequest、ConfirmationActions \{#confirmationrequest-confirmationactions\}
 
@@ -144,7 +149,8 @@ Agent 连续请求多次时，用 `ConfirmationQueue` 包住这些确认。按 J
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `decision` | `"allow" \| "deny"` | | 绑定 Y（允许）或 N（拒绝），并在按钮上显示按键。拒绝按钮默认为 `variant="outline"`。 |
+| `decision` | `"allow" \| "deny"` | | 绑定 Y（允许）或 N（拒绝），按键可用时显示在按钮上。拒绝按钮默认为 `variant="outline"`。 |
+| `shortcut` | `string \| null` | | 应用为这个回答绑定的按键，按应用的写法（“⌃⌘Y”）。它代替字母显示，在触摸屏上隐藏。 |
 
 ### ConfirmationScope \{#confirmationscope\}
 

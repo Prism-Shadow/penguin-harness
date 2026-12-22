@@ -107,7 +107,7 @@ function Approval({
 }
 
 describe("Confirmation decision keys", () => {
-  it("names the group by its title and marks each decision's key", () => {
+  it("names the group by its title and marks each decision's key where it answers", () => {
     const el = render(<Approval />)
     const group = el.querySelector('[data-slot="confirmation"]')!
     expect(group.getAttribute("role")).toBe("group")
@@ -117,7 +117,11 @@ describe("Confirmation decision keys", () => {
     expect(deny.getAttribute("aria-keyshortcuts")).toBe("N")
     expect(allow.getAttribute("aria-keyshortcuts")).toBe("Y")
     expect(deny.className).toContain("pk-button-variant-outline")
-    expect(allow.querySelector('[data-slot="confirmation-action-key"]')?.getAttribute("aria-hidden")).toBe("true")
+    const key = () => allow.querySelector('[data-slot="confirmation-action-key"]')
+    expect(key()).toBeNull()
+    act(() => (group as HTMLElement).focus())
+    expect(key()?.textContent).toBe("Y")
+    expect(key()?.getAttribute("aria-hidden")).toBe("true")
   })
 
   it("Y allows and N denies while the focus is inside", () => {
@@ -146,11 +150,75 @@ describe("Confirmation decision keys", () => {
     expect(onAllow).not.toHaveBeenCalled()
   })
 
+  it("a click in the block does not turn typed letters into an answer", () => {
+    const onAllow = vi.fn()
+    const el = render(<Approval onAllow={onAllow} />)
+    const group = el.querySelector<HTMLElement>('[data-slot="confirmation"]')!
+    act(() => {
+      group.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+      group.focus()
+      group.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    })
+    for (const key of "yes") press(group, key)
+    expect(onAllow).not.toHaveBeenCalled()
+    expect(el.querySelector('[data-slot="confirmation-action-key"]')).toBeNull()
+  })
+
+  it("shows the app's own keys in place of the letters, and keeps their place where they do not answer", () => {
+    const Asking = ({ live }: { live: boolean }) => (
+      <Confirmation shortcutsLive={live}>
+        <ConfirmationActions>
+          <ConfirmationAction decision="allow" shortcut="Alt+Y">
+            Allow
+          </ConfirmationAction>
+        </ConfirmationActions>
+      </Confirmation>
+    )
+    const el = render(<Asking live />)
+    const key = () => el.querySelector('[data-slot="confirmation-action-key"]')!
+    expect(key().textContent).toBe("Alt+Y")
+    expect(key().hasAttribute("data-idle")).toBe(false)
+    rerender(<Asking live={false} />)
+    expect(key().textContent).toBe("Alt+Y")
+    expect(key().hasAttribute("data-idle")).toBe(true)
+  })
+
   it("does nothing once decided", () => {
     const onAllow = vi.fn()
     const el = render(<Approval state="output-available" onAllow={onAllow} />)
     press(el.querySelector('[data-slot="confirmation"]')!, "y")
     expect(onAllow).not.toHaveBeenCalled()
+  })
+})
+
+describe("Focus after a decision", () => {
+  const Page = ({ state }: { state?: ToolState }) => (
+    <>
+      <textarea aria-label="Message" />
+      {state && <Approval state={state} />}
+    </>
+  )
+
+  it.each([
+    ["the outcome takes the buttons' place", "output-available" as const],
+    ["the block is taken away", undefined],
+  ])("goes back to where it was when %s", (_, after) => {
+    const el = render(<Page state="approval-requested" />)
+    const box = el.querySelector("textarea")!
+    act(() => box.focus())
+    act(() => el.querySelector<HTMLElement>('[data-decision="allow"]')!.focus())
+    rerender(<Page state={after} />)
+    expect(document.activeElement).toBe(box)
+  })
+
+  it("stays where the person has gone on to", () => {
+    const el = render(<Page state="approval-requested" />)
+    const elsewhere = document.createElement("button")
+    document.body.append(elsewhere)
+    act(() => el.querySelector<HTMLElement>('[data-decision="allow"]')!.focus())
+    act(() => elsewhere.focus())
+    rerender(<Page />)
+    expect(document.activeElement).toBe(elsewhere)
   })
 })
 
@@ -164,7 +232,9 @@ describe("ConfirmationScope", () => {
     const radios = el.querySelectorAll('[role="radio"]')
     expect(radios).toHaveLength(2)
     expect(radios[1].getAttribute("aria-describedby")).toBeTruthy()
-    press(el.querySelector('[data-slot="confirmation"]')!, "2")
+    const group = el.querySelector<HTMLElement>('[data-slot="confirmation"]')!
+    act(() => group.focus())
+    press(group, "2")
     expect(onScope).toHaveBeenCalledWith("session", expect.anything())
   })
 

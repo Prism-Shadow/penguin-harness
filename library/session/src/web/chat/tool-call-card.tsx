@@ -21,7 +21,7 @@
  * then shows that instead. An approval never shows a folded value: its block reads the call the
  * pending approval carries, which the server always sends whole.
  */
-import { useEffect, useMemo, useRef, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, type ReactElement, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
   Button,
@@ -73,6 +73,7 @@ import {
 import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 import { agentIdFromRunSubagentArgs } from "./agent-topology";
+import { refreshApprovalKeys, useApprovalKey, useApprovalKeys } from "./approval-keys";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
 import { Presence, usePresence } from "./presence";
 import { toolActivity } from "./tool-activity";
@@ -558,10 +559,51 @@ function ToolArguments({ name, text, said }: { name: string; text: string; said:
   );
 }
 
+/** The block that asks, with the two answers and the keys that give them (approval-keys.ts). */
+function WaitingApproval({
+  onDecide,
+  children,
+}: {
+  onDecide: (decision: "allow" | "deny") => Promise<void>;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const live = useApprovalKeys(ref);
+  const keys = { allow: useApprovalKey("allow", live), deny: useApprovalKey("deny", live) };
+  return (
+    <Confirmation ref={ref} state="approval-requested" shortcutsLive={live} className="ms-6">
+      {children}
+      <ConfirmationActions>
+        <ConfirmationAction
+          decision="deny"
+          aria-label={S.chat.deny}
+          {...keys.deny}
+          onClick={() => onDecide("deny")}
+        >
+          {S.chat.deny}
+        </ConfirmationAction>
+        <ConfirmationAction
+          decision="allow"
+          aria-label={S.chat.approve}
+          {...keys.allow}
+          onClick={() => onDecide("allow")}
+        >
+          {S.chat.approve}
+        </ConfirmationAction>
+      </ConfirmationActions>
+    </Confirmation>
+  );
+}
+
 export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: StreamRenderContext }) {
   const { toolAliases } = useTheme();
   // Matched by the current origin chain + toolCallId: prevents parent/child session tool_call_id collisions from lighting each other up.
   const pending = ctx.pendingApprovals.get(approvalKey(ctx.origin, item.toolCallId));
+  // Answered: the block is on its way out, and the keys go on to the next one.
+  const waits = pending !== undefined;
+  useEffect(() => {
+    if (!waits) refreshApprovalKeys();
+  }, [waits]);
 
   // Display-only, and confined to the name props below: every name-keyed decision on this card
   // (DESCRIBED_TOOLS, FILE_TOOLS, the argument previews, the subagent chip) and everywhere else in
@@ -744,9 +786,8 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
       <Presence show={pending !== undefined} className="-mt-2" inert={pending === undefined}>
         <div className="pt-2">
           {pending && (
-            // What is approved is what the approval itself carries: the whole call. Y and N
-            // answer it while the focus is in the block.
-            <Confirmation state="approval-requested" className="ms-6">
+            // What is approved is what the approval itself carries: the whole call.
+            <WaitingApproval onDecide={(d) => ctx.onApprove(item.toolCallId, d, ctx.origin)}>
               {approvalTitle !== undefined && <ConfirmationCaption>{shownName}</ConfirmationCaption>}
               <ConfirmationTitle>{approvalTitle ?? shownName}</ConfirmationTitle>
               <ConfirmationRequest className="flex flex-col gap-2">
@@ -782,23 +823,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
                   <TooltipContent className="max-w-xs">{S.chat.approvalPolicyReasonHint}</TooltipContent>
                 </Tooltip>
               )}
-              <ConfirmationActions>
-                <ConfirmationAction
-                  decision="deny"
-                  aria-label={S.chat.deny}
-                  onClick={() => ctx.onApprove(item.toolCallId, "deny", ctx.origin)}
-                >
-                  {S.chat.deny}
-                </ConfirmationAction>
-                <ConfirmationAction
-                  decision="allow"
-                  aria-label={S.chat.approve}
-                  onClick={() => ctx.onApprove(item.toolCallId, "allow", ctx.origin)}
-                >
-                  {S.chat.approve}
-                </ConfirmationAction>
-              </ConfirmationActions>
-            </Confirmation>
+            </WaitingApproval>
           )}
         </div>
       </Presence>
