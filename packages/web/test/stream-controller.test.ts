@@ -675,8 +675,7 @@ describe("resync rebuild", () => {
     h.controller.markLocalDecision("t1");
     // Somebody else's refusal lands first, and the server turns this end's answer away.
     h.controller.handleRecord(at(approvalDecision("deny", "t1"), "2026-07-05T00:00:01.000Z"));
-    const card = () =>
-      h.controller.model.items.find((i) => i.kind === "tool_call") as ToolCallItem;
+    const card = () => h.controller.model.items.find((i) => i.kind === "tool_call") as ToolCallItem;
     expect(card().decisionSource).toBe("manual");
     h.controller.forgetLocalDecision([], "t1");
     expect(card().decisionSource).toBe("remote");
