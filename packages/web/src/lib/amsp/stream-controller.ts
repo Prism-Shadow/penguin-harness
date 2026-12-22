@@ -141,6 +141,9 @@ export const TAIL_UNITS = 20;
  */
 export const FIRST_PAINT_BYTES = 64 * 1024;
 
+/** How many of a window's last records are compared with what the stream brings after it. */
+const OVERLAP_RECORDS = 100;
+
 /** Scroll-up backfill window size: each scroll to the top adds 20 more Q&A pairs. */
 export const OLDER_UNITS = 20;
 
@@ -307,6 +310,12 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   let epoch = 0;
   /** Whether the most recent load failed (retry only takes effect after a failure, to avoid mistakenly replaying history). */
   let failed = false;
+  /**
+   * The newest window's last records, while the stream may still bring them: the server writes a
+   * record before it publishes it, and the window can be read in between. It goes at the first
+   * record of the Session newer than all of them (`until`): the stream keeps the Trace's order.
+   */
+  let overlap: { index: Set<string>; until: string } | null = null;
 
   // —— Windowed-history state (tail-first load + scroll-up backfill) ——
   /** Items of backfilled older windows, oldest first (frozen; rendered before model.items). */
@@ -991,7 +1000,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       liveOnlyChildren.clear();
       if (res.page !== undefined) seedHistoryWindow(target, res.page, deps.sessionId);
       pushMessages(target, messages, now(), serverNowMs ?? null);
-      const dedup = buildDedupIndex(messages, 100);
+      const dedup = buildDedupIndex(messages, OVERLAP_RECORDS);
       // Replay the buffer (events that arrived while fetching history), with dedup; while a
       // Task runs, the live tail is woven in so the in-progress message is seeded too.
       const replay = live !== undefined ? weaveLiveTail(buffer, live) : buffer;
@@ -1012,6 +1021,12 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         }
       }
       phase = "live";
+      overlap = {
+        index: dedup,
+        until: messages
+          .slice(-OVERLAP_RECORDS)
+          .reduce((newest, { timestamp }) => (timestamp > newest ? timestamp : newest), ""),
+      };
       // Values fetched before a rebuild go back into the items it built folded again.
       putHeldBodies();
       // History finalization trusts only the in-stream authoritative state:
@@ -1330,7 +1345,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         buffer.push({ kind: "record", msg, id: eventId });
         return;
       }
-      feedRecord(msg, null);
+      const own = msg.origin === undefined || msg.origin.length === 0;
+      if (overlap !== null && own && msg.timestamp > overlap.until) overlap = null;
+      feedRecord(msg, overlap?.index ?? null);
       deps.onModelChange();
     },
     handleServer: (ev, eventId = null) => {
