@@ -11,13 +11,23 @@
  *   to the button. Any other refusal is not the line's to say.
  * - Given another conversation, what was known of the first is not said of it.
  */
-import { act, createElement as h } from "react";
+import { act, createElement as h, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FolderGoneLine } from "@prismshadow/penguin-library-session/web/chat/body/folder-gone-line";
 import { useFolderGone } from "@prismshadow/penguin-library-session/web/chat/session/use-folder-gone";
-import { ApiError, LocaleProvider, S } from "@prismshadow/penguin-web/internal";
+import {
+  ApiError,
+  AuthProvider,
+  LocaleProvider,
+  MachinesProvider,
+  ProjectProvider,
+  S,
+  SessionsProvider,
+} from "@prismshadow/penguin-web/internal";
+import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
-import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 /** The folders that are gone, by the conversation working in them; `null`: no answer at all. */
@@ -28,8 +38,21 @@ beforeEach(() => {
   vi.useFakeTimers();
   stubLocalStorage(memoryStorage({ "penguin.lang": "en" }));
   gone = new Set();
+  vi.stubGlobal(
+    "EventSource",
+    class {
+      addEventListener() {}
+      removeEventListener() {}
+      close() {}
+    },
+  );
   stubFetch(({ path }) => {
     if (gone === null) throw new TypeError("fetch failed");
+    if (path === "/api/me") return json(ADMIN_ME);
+    if (path === "/api/me/prefs") return json({ prefs: {} });
+    if (path === "/api/projects")
+      return json({ projects: [{ projectId: "p", role: "owner", ownerUserId: "admin" }] });
+    if (!path.endsWith("/files/stat")) return apiError(404, "not_found");
     const id = /\/sessions\/([^/]+)\/files\/stat$/.exec(path)?.[1] ?? "";
     return json({ existing: [], ...(gone.has(id) ? { workspaceMissing: true } : {}) });
   });
@@ -55,7 +78,16 @@ function Chat({ id, running }: { id: string; running: boolean }) {
       })
     : null;
 }
-const chat = (id = "s-1", running = false) => h(LocaleProvider, null, h(Chat, { id, running }));
+/** The folder picker behind the button reads the Sessions, so the chat stands in the whole page. */
+const chat = (id = "s-1", running = false) =>
+  [
+    SessionsProvider,
+    MachinesProvider,
+    ProjectProvider,
+    SignedIn,
+    AuthProvider,
+    LocaleProvider,
+  ].reduce<ReactElement>((inside, Provider) => h(Provider, null, inside), h(Chat, { id, running }));
 const line = () => document.querySelector<HTMLElement>("[data-folder-gone]");
 const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
 
@@ -111,7 +143,14 @@ describe("the line over the message box", () => {
     });
     expect(taken).toBe(true);
     expect(line()).not.toBeNull();
-    await act(async () => void missing());
+    const box = document.body.appendChild(document.createElement("textarea"));
+    await act(async () => {
+      missing();
+      await Promise.resolve();
+      box.focus(); // as the message box does when a send ends
+    });
+    await wait(50);
+    box.remove();
     expect(document.activeElement).toBe(line()!.querySelector("button"));
   });
 

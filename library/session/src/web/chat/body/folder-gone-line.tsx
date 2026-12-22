@@ -41,7 +41,11 @@ export function FolderGoneLine({
   useEffect(() => {
     if (answered.current === refusals) return;
     answered.current = refusals;
-    line.current?.querySelector<HTMLElement>("[data-folder-gone-move]")?.focus();
+    // The box takes the focus back as its send ends; the button has it after that.
+    const frame = requestAnimationFrame(() =>
+      line.current?.querySelector<HTMLElement>("[data-folder-gone-move]")?.focus(),
+    );
+    return () => cancelAnimationFrame(frame);
   }, [refusals]);
   return (
     <AlertBanner ref={line} variant="warning" data-slot="banner" data-folder-gone="">
