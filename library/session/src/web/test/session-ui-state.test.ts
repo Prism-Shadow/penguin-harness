@@ -57,12 +57,7 @@ import {
   type ComposerControl,
 } from "@prismshadow/penguin-library-session/web/chat/chat-input";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
-import {
-  click,
-  mount,
-  unmountAll,
-  waitFor,
-} from "@prismshadow/penguin-web/test-helpers/dom";
+import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
@@ -317,9 +312,7 @@ describe("MessageStream message-anchored scroll & follow persistence", () => {
 
     expect(scroller2.scrollTop).toBeCloseTo(790);
     // Jump-to-latest button is shown because follow stayed paused.
-    expect(
-      document.querySelector(`button[aria-label="${S.chat.jumpToLatest}"]`),
-    ).not.toBeNull();
+    expect(document.querySelector(`button[aria-label="${S.chat.jumpToLatest}"]`)).not.toBeNull();
   });
 
   it("keeps follow=true at the bottom across unmount and remount", async () => {
@@ -393,7 +386,12 @@ describe("MessageStream message-anchored scroll & follow persistence", () => {
     const manyItems: ChatItem[] = Array.from({ length: 24 }, (_, idx) =>
       idx % 2 === 0
         ? { kind: "user_text" as const, id: idx + 1, text: `Prompt ${idx + 1}` }
-        : { kind: "assistant_text" as const, id: idx + 1, text: `Answer ${idx + 1}`, streaming: false },
+        : {
+            kind: "assistant_text" as const,
+            id: idx + 1,
+            text: `Answer ${idx + 1}`,
+            streaming: false,
+          },
     );
 
     await mount(
@@ -623,7 +621,9 @@ describe("MessageStream message-anchored scroll & follow persistence", () => {
           ),
         ),
       );
-      const slowScroller = document.querySelector<HTMLElement>("[data-find-region='conversation']")!;
+      const slowScroller = document.querySelector<HTMLElement>(
+        "[data-find-region='conversation']",
+      )!;
       mockLayout(
         slowScroller,
         {
@@ -794,9 +794,9 @@ describe("expanded/collapsed transcript blocks persist across unmount + remount"
 
     await mount(compactionView());
     expect(
-      document.querySelector<HTMLButtonElement>("button[aria-expanded]")!.getAttribute(
-        "aria-expanded",
-      ),
+      document
+        .querySelector<HTMLButtonElement>("button[aria-expanded]")!
+        .getAttribute("aria-expanded"),
     ).toBe("true");
     await unmountAll();
 
@@ -825,9 +825,9 @@ describe("expanded/collapsed transcript blocks persist across unmount + remount"
 
     await mount(mcpView());
     expect(
-      document.querySelector<HTMLButtonElement>("button[aria-expanded]")!.getAttribute(
-        "aria-expanded",
-      ),
+      document
+        .querySelector<HTMLButtonElement>("button[aria-expanded]")!
+        .getAttribute("aria-expanded"),
     ).toBe("true");
     await unmountAll();
 
@@ -849,9 +849,9 @@ describe("expanded/collapsed transcript blocks persist across unmount + remount"
 
     await mount(harnessView());
     expect(
-      document.querySelector<HTMLButtonElement>("button[aria-expanded]")!.getAttribute(
-        "aria-expanded",
-      ),
+      document
+        .querySelector<HTMLButtonElement>("button[aria-expanded]")!
+        .getAttribute("aria-expanded"),
     ).toBe("true");
     await unmountAll();
 
@@ -874,9 +874,9 @@ describe("expanded/collapsed transcript blocks persist across unmount + remount"
 
     await mount(bgView());
     expect(
-      document.querySelector<HTMLButtonElement>("button[aria-expanded]")!.getAttribute(
-        "aria-expanded",
-      ),
+      document
+        .querySelector<HTMLButtonElement>("button[aria-expanded]")!
+        .getAttribute("aria-expanded"),
     ).toBe("true");
     await unmountAll();
 
