@@ -171,7 +171,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     emptyChat,
     input,
   } = scope;
-  const showDocks = scope.hostsAppPanel || (scope.paneFocused && archivedRow === null);
+  const showDocks = scope.hostsAppPanel || archivedRow === null;
   // A conversation whose machine is out of reach (or was, and is being read afresh): its
   // transcript stays where it is, read-only, and the input box carries the machine's state.
   const offline = offlineHistory && (selected || routeSessionPending) ? offlineHistory : null;
@@ -189,7 +189,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
       <ChatDockProvider value={chatDock}>
         <ChatDockArea
           mounts={showDocks ? [rightMount, bottomMount] : null}
-          sessionId={scope.draft ? null : scope.routeSessionId}
+          owner={scope.dockOwner}
           toolbar={toolbar}
           right={
             showDocks &&

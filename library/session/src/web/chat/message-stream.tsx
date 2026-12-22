@@ -65,6 +65,7 @@ import { SessionWorkGroup, isWorkItem } from "./work-group";
 import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
 import { createStreamFollow, followToBottom, stickToBottom } from "./stream-follow";
+import { useOwnSend } from "./own-send";
 import type { StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
@@ -804,7 +805,12 @@ export const MessageStream = memo(function MessageStream({
     () => pendingRestoreAnchorRef.current !== null && !anchorMissingRef.current,
     [],
   );
-  const isFollowing = useCallback(() => followRef.current?.snaps === true, []);
+  // Not on the way down to the latest message either: rows mounted above the screen would push
+  // back what glides past. They come in once the view has landed and holds its end.
+  const isFollowing = useCallback(
+    () => followRef.current?.snaps === true && !returningRef.current,
+    [],
+  );
   const preparePrependAnchor = useCallback(() => {
     const el = scrollRef.current;
     if (!el || followRef.current?.snaps) return;
@@ -1116,6 +1122,7 @@ export const MessageStream = memo(function MessageStream({
       scrollTop: el.scrollTop,
       scrollHeight: el.scrollHeight,
       clientHeight: el.clientHeight,
+      clientWidth: el.clientWidth,
     });
     maybeLoadOlder(el);
     recordAnchor(el);
@@ -1446,6 +1453,17 @@ export const MessageStream = memo(function MessageStream({
     syncJump();
   };
 
+  // A message sent from this conversation's composer takes the reader to it (own-send.ts). A view
+  // that follows, or is on its way down already, gets there by itself.
+  useOwnSend({
+    scrollRef,
+    items,
+    version,
+    toLatest: () => {
+      if (!follow.stick && !returningRef.current) jumpToLatest();
+    },
+  });
+
   // A read behind the transcript says so in the row (an older window loading, or the sync behind
   // the first paint); a failure keeps the row's retry. The row itself stands only where there
   // is history above, so a conversation that fits one window never gains or loses it.
@@ -1457,7 +1475,7 @@ export const MessageStream = memo(function MessageStream({
   const awaited = awaitedAnswer(items, ctx.taskRunning);
 
   // The back-to-bottom button fades in and out (DESIGN.md §Motion, presence), out of reach while
-  // it leaves. It stays the scroller's own child, which the kit's mask band looks for.
+  // it leaves.
   const jumpRef = useRef<HTMLButtonElement | null>(null);
   const jumpMounted = usePresence(jumpRef, showJump, false);
 
@@ -1521,8 +1539,8 @@ export const MessageStream = memo(function MessageStream({
                 // floating button by its slot, so the trigger carries it.
                 data-slot="message-scroller-floating-button"
                 render={
-                  // The kit's scroll-to-end control: opaque, at the scroller's inline end above its
-                  // foot, off the reading line. This stream keeps its own follow rules
+                  // The kit's scroll-to-end control: small and opaque, centred just above the
+                  // scroller's foot, over the text. This stream keeps its own follow rules
                   // (wheel-first pause, the glide back), so it is the floating button with no
                   // scroll behaviour of its own, not MessageScrollerButton.
                   <MessageScrollerFloatingButton
@@ -1552,7 +1570,7 @@ export const MessageStream = memo(function MessageStream({
               while spinning pushed the transcript down by its own height, and the prepend's
               anchoring could not give that back. */}
       {older && items.length > 0 && (older.hasMore || older.prependedCount > 0) && (
-        <div className="flex min-h-7 items-center justify-center">
+        <div data-history-line="" className="flex min-h-7 items-center justify-center">
           {reading ? (
             <HistoryTransferLine
               loading={older.loading}

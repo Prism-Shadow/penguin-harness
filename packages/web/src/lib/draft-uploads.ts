@@ -1,8 +1,15 @@
 import { AttachmentTray } from "./attachment-tray/tray";
+import {
+  forgetAllKeptFiles,
+  forgetKeptFiles,
+  keepFiles,
+  moveKeptFiles,
+} from "./attachment-tray/kept-files";
 
 /**
- * Files and pasted images stay in this window: each draft keeps its composer's tray, uploads in
- * flight included, while the draft is parked. Only the text/options of a parked draft go to disk.
+ * Each draft keeps its composer's tray, uploads in flight included, while the draft is parked. The
+ * files are also kept in this browser under the draft's key (attachment-tray/kept-files.ts), so
+ * that they come back after a reload.
  */
 export interface DraftUploads {
   tray: AttachmentTray;
@@ -18,6 +25,7 @@ export function draftUploads(user: string, project: string, id?: string): DraftU
   if (!value) {
     value = { tray: new AttachmentTray() };
     uploads.set(key, value);
+    keepFiles(value.tray, key);
   }
   return value;
 }
@@ -29,7 +37,8 @@ export function hasDraftUploads(user: string, project: string): boolean {
 
 export function forgetDraftUploads(user: string, project: string, id?: string): void {
   const key = uploadKey(user, project, id);
-  uploads.get(key)?.tray.dispose();
+  forgetKeptFiles(key);
+  discard(uploads.get(key));
   uploads.delete(key);
 }
 
@@ -41,14 +50,29 @@ export function adoptDraftUploads(user: string, project: string, tray: Attachmen
 
 export function parkDraftUploads(user: string, project: string, id: string): void {
   const key = uploadKey(user, project);
+  const parked = uploadKey(user, project, id);
   const value = uploads.get(key);
   if (value) {
-    uploads.set(uploadKey(user, project, id), value);
+    uploads.set(parked, value);
     uploads.delete(key);
-  }
+    keepFiles(value.tray, parked);
+  } else moveKeptFiles(key, parked);
 }
 
+function discard(value: DraftUploads | undefined): void {
+  value?.tray.keepIn(null);
+  value?.tray.dispose();
+}
+
+/** Drops the trays of an ended session; the account finds its files again when it signs back in. */
 export function clearDraftUploads(): void {
   for (const value of uploads.values()) value.tray.dispose();
   uploads.clear();
+}
+
+/** The person signs out: nothing they attached stays for the next one in this browser. */
+export function discardDraftUploads(): void {
+  uploads.forEach(discard);
+  uploads.clear();
+  forgetAllKeptFiles();
 }
