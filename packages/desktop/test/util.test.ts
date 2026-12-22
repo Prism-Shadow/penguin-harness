@@ -4,6 +4,7 @@ import {
   appOriginFor,
   childGoneLine,
   classifyWindowOpen,
+  closeIsQuit,
   hidesOnClose,
   isAppUrl,
   isExternalScheme,
@@ -255,6 +256,22 @@ describe("process-gone log lines", () => {
         name: "penguin-server",
       }),
     ).toBe("a child process is gone: Utility penguin-server (oom, exit code 9)");
+  });
+});
+
+describe("closeIsQuit", () => {
+  const last = { leaving: false, otherWindows: 0 };
+
+  it("is the last window's, where the app ends with its windows", () => {
+    expect(closeIsQuit({ ...last, platform: "win32" })).toBe(true);
+    expect(closeIsQuit({ ...last, platform: "linux" })).toBe(true);
+    expect(closeIsQuit({ ...last, platform: "linux", otherWindows: 1 })).toBe(false);
+    // macOS keeps the app in the Dock.
+    expect(closeIsQuit({ ...last, platform: "darwin" })).toBe(false);
+  });
+
+  it("is not a second quit while the app is leaving", () => {
+    expect(closeIsQuit({ ...last, platform: "win32", leaving: true })).toBe(false);
   });
 });
 
