@@ -1133,7 +1133,7 @@ export function planCI({
         /^(packages|plugins|library)\/[^/]+\/(package\.json|tsup\.config\.[^/]+|vite\.config\.[^/]+)$/.test(
           file,
         ) ||
-        /^(packages\/core\/src\/index\.ts|packages\/server\/src\/plugin\/|packages\/ui\/scripts\/|packages\/(core|server|cli)\/test\/(build-info|version|deploy-same-build|plugin-registry)\.test\.ts)/.test(
+        /^(packages\/core\/src\/(index|internal\/version)\.ts|packages\/server\/src\/plugin\/|packages\/ui\/scripts\/|packages\/(core|server|cli)\/test\/(build-info|version|deploy-same-build|plugin-registry)\.test\.ts)/.test(
           file,
         ),
     );
@@ -1148,6 +1148,7 @@ export function planCI({
     files.some((file) => CI_ONLY.get(file) === "packaging") ||
     files.includes("packages/landing/src/lib/download-source.ts") ||
     files.includes("packages/core/src/index.ts") ||
+    files.includes("packages/core/src/internal/version.ts") ||
     files.some((file) => file.startsWith("packages/cli/")) ||
     files.some((file) => /(^|\/)install\.(sh|ps1)$/.test(file));
   // The app electron-builder packs is the desktop with the dependencies it resolves.
