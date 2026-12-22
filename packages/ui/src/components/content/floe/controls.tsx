@@ -160,7 +160,7 @@ export function FloeChoice(props: FloeChoiceProps): ReactElement {
     const option = options[Number(key)];
     if (option === undefined) return;
     set(option.value);
-    if (send) fill(String(option.value));
+    if (send) fill(option.label);
   };
   const pickMany = (keys: readonly string[]) =>
     set(options.flatMap((option, i) => (keys.includes(String(i)) ? [option.value] : [])));

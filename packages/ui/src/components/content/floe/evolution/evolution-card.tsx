@@ -16,6 +16,7 @@ import type { ReactNode } from "react";
 import { ICON_SIZE } from "../../../../icon-scale";
 import { Badge } from "../../../feedback/badge/badge";
 import { StagedProgress } from "../../../feedback/staged-progress/staged-progress";
+import { Skeleton } from "../../../feedback/skeleton/skeleton";
 import { GlyphIcon } from "../../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../../icons/icons";
 import type { ToneName } from "../../../../tokens";
@@ -205,6 +206,16 @@ export function EvolutionCard({
         <div className="floe-note">{e.untested(untested)}</div>
       )}
       {learned?.summary !== undefined && <Fact title={e.lesson}>{learned.summary}</Fact>}
+    </Plate>
+  );
+}
+
+/** The report's plate while its one long tag is still being written. */
+export function EvolutionPending() {
+  const { name } = useFloeStrings().evolution;
+  return (
+    <Plate kind="Evolution" title={name} busy>
+      <Skeleton className="h-6 w-3/4" />
     </Plate>
   );
 }

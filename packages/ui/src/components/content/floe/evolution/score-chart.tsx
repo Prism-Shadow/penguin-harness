@@ -82,7 +82,7 @@ export function ScoreChart({
 
   const bubble = useCallback(
     (i: number) => (
-      <div className="flex flex-col gap-0.5">
+      <div className="flex flex-col gap-1">
         <div className="font-medium text-fg">
           {versions[i]}
           {rejected.has(i) && (

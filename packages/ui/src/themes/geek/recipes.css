@@ -499,13 +499,8 @@
   border-radius: 0;
   box-shadow: none;
 }
-:root[data-theme="geek"] .ui-floe > [data-slot="head"] {
-  padding-bottom: calc(var(--ui-space-unit) * 2);
-  border-bottom: var(--ui-border-w) solid var(--ui-line);
-}
 :root[data-theme="geek"] .ui-floe [data-figure] {
   font-family: var(--ui-font-mono);
-  letter-spacing: var(--ui-tracking-mono);
 }
 
 /* An Agent's avatar is the pixel drawing, like the icons: the penguin on whole pixels from
