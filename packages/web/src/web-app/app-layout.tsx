@@ -359,7 +359,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       const shell = shellRef.current;
       shell?.setAttribute("data-fold-at-once", "");
       const clear = () => shell?.removeAttribute("data-fold-at-once");
-      let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(clear)));
+      let frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(clear);
+      });
       return () => {
         cancelAnimationFrame(frame);
         clear();
