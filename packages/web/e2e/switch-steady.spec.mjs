@@ -136,8 +136,7 @@ const watch = (page, id) =>
         if (!el) return `no ${part}`;
         const { x, y, height } = el.getBoundingClientRect();
         const area = el.closest('[data-slot="floating-ball"]').getBoundingClientRect();
-        // The kit places it for a 48 px button; a larger text size makes it a few pixels larger.
-        const middle = Math.abs(y + height / 2 - (area.top + area.height / 2)) < 6;
+        const middle = Math.abs(y + height / 2 - (area.top + area.height / 2)) < 1;
         return `${part} at ${Math.round(x)}, ${Math.round(y)}${middle ? ", half way down" : ""}, veiled by "${veils(el, pane)}"`;
       });
       frames.push({
