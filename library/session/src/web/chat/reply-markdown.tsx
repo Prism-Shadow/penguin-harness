@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type AnimationEvent,
   type ReactNode,
 } from "react";
 import { Markdown, type MarkdownOptions } from "@prismshadow/penguin-kit";
@@ -41,6 +42,17 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
     setWasLive(live);
     setSettling(!live);
   }
+  // The theme's reveal (`data-reveal`) is for a reply arriving while the reader watches: set while
+  // it streams, settles or still has runs fading in, and never on a finished reply, which a
+  // conversation shown again (a switch, a return from `<Activity hidden>`, which restarts CSS
+  // animations) renders settled. Where the block itself fades in on arrival (a theme that shows
+  // the stream at once), that runs once: the attribute goes when it has played, so a return to a
+  // conversation still streaming does not play it again. The fading themes reveal by the run
+  // instead, which the UI package's `ui-reveal` leaves alone on a reply (theme.css).
+  const arriving = live || settling || arrivals.length > 0;
+  const [blockRevealed, setBlockRevealed] = useState(false);
+  const revealAttr =
+    arriving && !(blockRevealed && reveal !== "fade" && reveal !== "typewriter") ? reveal : undefined;
   // Pin newly added or changed `[data-arrive]` elements via `MutationObserver` before paint,
   // setting exact `animation.startTime = at` without scanning untouched elements each frame.
   // Also re-runs synchronously before paint on `<Activity mode="hidden" -> "visible">` reveal
@@ -160,7 +172,11 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
     <Markdown
       ref={host}
       className="my-3"
-      data-reveal={reveal}
+      data-reveal={revealAttr}
+      onAnimationEnd={(event: AnimationEvent<HTMLDivElement>) => {
+        if (event.target === event.currentTarget && event.animationName === "ui-reveal")
+          setBlockRevealed(true);
+      }}
       data-state={live ? "streaming" : "done"}
       data-settling={settling ? "" : undefined}
       streaming={live || arrivals.length > 0}

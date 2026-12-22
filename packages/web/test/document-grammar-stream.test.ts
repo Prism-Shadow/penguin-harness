@@ -581,3 +581,53 @@ describe("ReplyMarkdown veil, Activity reveal re-pinning, and observer disconnec
     }
   });
 });
+
+/**
+ * The theme's reveal (`data-reveal`, which the UI package's `ui-reveal` keys on) belongs to a reply
+ * arriving while the reader watches (the motion audit's F2):
+ * - Given a finished reply rendered again (history, a conversation switch), it carries no
+ *   `data-reveal`, so nothing blurs back in.
+ * - Given a reply streaming under a fading theme, it carries `data-reveal="fade"` (the reader sheet
+ *   keys its veil on it) and drops it once settled.
+ * - Given a theme that shows the stream at once, the block's own reveal plays once: the attribute
+ *   goes after `ui-reveal` ends, so a return mid-stream does not replay it.
+ */
+describe("ReplyMarkdown reveals only what arrives live", () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute("style");
+  });
+
+  it("renders a finished reply with no reveal", async () => {
+    document.documentElement.style.setProperty("--ui-stream-reveal", "fade");
+    const { container, rerender } = mountDom(React.createElement("div"));
+    await rerender(React.createElement(ReplyMarkdown, { text: "Done already.", streaming: false }));
+    const hostEl = container.querySelector('[data-slot="markdown"]')!;
+    expect(hostEl.getAttribute("data-state")).toBe("done");
+    expect(hostEl.hasAttribute("data-reveal")).toBe(false);
+  });
+
+  it("reveals a streaming reply under its theme's style", async () => {
+    document.documentElement.style.setProperty("--ui-stream-reveal", "fade");
+    const { container, rerender } = mountDom(React.createElement("div"));
+    await rerender(React.createElement(ReplyMarkdown, { text: "Arriving", streaming: true }));
+    const hostEl = container.querySelector('[data-slot="markdown"]')!;
+    expect(hostEl.getAttribute("data-reveal")).toBe("fade");
+  });
+
+  it("plays an instant theme's block reveal once", async () => {
+    document.documentElement.style.setProperty("--ui-stream-reveal", "instant");
+    const { container, rerender } = mountDom(React.createElement("div"));
+    await rerender(React.createElement(ReplyMarkdown, { text: "Arriving", streaming: true }));
+    const hostEl = container.querySelector('[data-slot="markdown"]')!;
+    expect(hostEl.getAttribute("data-reveal")).toBe("instant");
+    // jsdom has no AnimationEvent, where React may listen under the prefixed name.
+    for (const type of ["animationend", "webkitAnimationEnd"]) {
+      const end = new Event(type, { bubbles: true });
+      Object.defineProperty(end, "animationName", { value: "ui-reveal" });
+      await act(async () => {
+        hostEl.dispatchEvent(end);
+      });
+    }
+    expect(hostEl.hasAttribute("data-reveal")).toBe(false);
+  });
+});

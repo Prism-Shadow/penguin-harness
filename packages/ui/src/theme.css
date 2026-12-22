@@ -649,7 +649,10 @@
     }
   }
 
-  [data-reveal] {
+  /* A reply in a fading theme reveals by the run (`data-arrive`, below): its `data-reveal` names
+     the stream style the reader sheet keys on, and a block reveal over it would fade the first
+     words twice. */
+  [data-reveal]:not(.pk-markdown[data-reveal="fade"]) {
     animation: ui-reveal var(--ui-dur-reveal) var(--ui-ease-out) backwards;
   }
   @keyframes ui-reveal {
