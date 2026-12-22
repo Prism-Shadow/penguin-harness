@@ -311,7 +311,9 @@ export function registerRunCommand(run: Command, t: Messages): void {
             return unasked.stop(
               rule !== undefined
                 ? t.run.approvalRule(tool, rule)
-                : t.run.approvalNoTerminal(tool, session.approvalMode),
+                : opts.session !== undefined
+                  ? t.input.approvalNoTerminal(tool, shortSessionId(session.sessionId))
+                  : t.run.approvalNoTerminal(tool, session.approvalMode),
             );
           },
           ...(goalBudget !== null && !json ? { goal: { out } } : {}),

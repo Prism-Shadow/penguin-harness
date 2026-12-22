@@ -928,6 +928,17 @@ describe("an approval nobody here can give", () => {
     expect(decisions).toEqual(["deny"]);
   });
 
+  it("says of an existing Session that it would keep the mode", async () => {
+    server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-a99a0001",
+      approvalMode: "always-ask",
+    });
+    expect(await runPiped([...run, "--session", "a99a0001"])).toBe(1);
+    const said = t.input.approvalNoTerminal("exec_command", "a99a0001");
+    expect(err()).toContain(said);
+    expect(said).toContain("the Session then keeps it");
+  });
+
   it("says so in the --json object", async () => {
     expect(await runPiped([...run, "--json"])).toBe(1);
     expect(JSON.parse(out())).toMatchObject({
