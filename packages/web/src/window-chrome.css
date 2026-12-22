@@ -43,6 +43,11 @@
     --window-nav-width: calc(var(--window-nav-start) + var(--spacing) * 17);
   }
 }
+/* The keyboard's way past the sidebar (the kit's skip link) starts where the row does: the system
+   draws the traffic lights over the page, and over its words. */
+:root[data-window-controls] .pk-app-shell-skip-link:focus {
+  inset-inline-start: var(--window-nav-start);
+}
 /* The rail's entries stay on its centre line when it is wider than their buttons (macOS). */
 :root[data-window-controls] [data-sidebar-layout="icon"] [data-sidebar="menu-item"] {
   display: flex;
@@ -164,12 +169,13 @@
    for the shell's field is replaced by that fill. A head pinned over the sidebar's list has no
    fill of its own, which would lie over the material twice and band the list: what it covers is
    cut off at its edge instead (session-list/sticky-heads.tsx). The content pane, the dock, menus
-   and dialogs keep their own opaque fills. */
+   and dialogs keep their own opaque fills. The heads do the same in any window over the user's own
+   picture (`data-wallpaper`), which the sidebar lets through too (the kit's theme-pack.css). */
 @media not (prefers-reduced-transparency: reduce) {
   :root[data-vibrancy] .ui-shell {
     background-color: var(--sidebar-vibrant);
   }
-  :root[data-vibrancy] [data-slot="sidebar-container"] .sticky {
+  :is(:root[data-vibrancy], [data-wallpaper]) [data-slot="sidebar-container"] .sticky {
     background-color: transparent;
   }
   /* That cut: while a box passes under its head, the box inside it moves down as far as the list
@@ -177,7 +183,7 @@
      scroller's timeline, so they are drawn with the scroll itself and hold when the page is late.
      The rows' outer box keeps the moved ones out of the list's length. A browser does not hold a moving
      box in place when the list changes, so the list does that itself (session-list/hold-place.ts). */
-  :root[data-vibrancy] [data-slot="sidebar-container"] {
+  :is(:root[data-vibrancy], [data-wallpaper]) [data-slot="sidebar-container"] {
     & [data-session-group] {
       view-timeline: --session-group block;
       view-timeline-inset: calc(var(--spacing) * 8) 0px;

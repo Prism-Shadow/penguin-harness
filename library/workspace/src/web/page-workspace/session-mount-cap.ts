@@ -1,4 +1,4 @@
-import type { OpenPage } from "@prismshadow/penguin-web/internal";
+import { pageSessionId, type OpenPage } from "@prismshadow/penguin-web/internal";
 
 /**
  * Maximum number of `kind === "session"` pages kept mounted at rest in `PageArea`.
@@ -68,3 +68,11 @@ export function selectMountedPages(
   if (keptSessions.size === sessionIds.size) return [...pages];
   return pages.filter((page) => page.kind !== "session" || keptSessions.has(page.id));
 }
+
+/**
+ * Whether a page stays as it is when the Project's config file can be read again: a conversation
+ * someone may be reading, and an app at work. A draft starts over, since what it starts with comes
+ * from that file.
+ */
+export const staysOpen = (page: OpenPage): boolean =>
+  page.kind === "window" || (page.kind === "session" && pageSessionId(page) !== "new");

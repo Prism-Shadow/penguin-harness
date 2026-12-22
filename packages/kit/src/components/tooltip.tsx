@@ -10,7 +10,7 @@ import { cn } from "../lib/utils"
 type TooltipContentProps = TooltipPrimitive.Popup.Props &
   Pick<
     TooltipPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset" | "anchor"
+    "align" | "alignOffset" | "side" | "sideOffset" | "collisionPadding" | "collisionAvoidance" | "anchor"
   >
 
 interface DelegatedTooltipRecord {
@@ -47,8 +47,6 @@ interface TooltipManager {
     opts?: { delay?: number; closeDelay?: number; fromFocus?: boolean }
   ) => void
   leave: (record: DelegatedTooltipRecord, opts?: LeaveOpts) => void
-  popupEnter: (record: DelegatedTooltipRecord) => void
-  popupLeave: (record: DelegatedTooltipRecord, event: React.PointerEvent) => void
   setPopupEl: (record: DelegatedTooltipRecord, el: HTMLElement | null) => void
   dismiss: (record: DelegatedTooltipRecord) => void
   finishUnmount: (record: DelegatedTooltipRecord) => void
@@ -272,8 +270,11 @@ function createTooltipManager(
       const y = e.clientY
       const curPr = activePopup.getBoundingClientRect()
       const curTr = activeAnchor.getBoundingClientRect()
+      // Resting on the tooltip keeps it, so that its text can be read there. The popup itself lets the
+      // pointer through: a press lands on what lies under it, and closes it.
       if (pointInRect(x, y, curPr, 2)) {
-        clearPolygon()
+        if (stallTimer !== null) clearTimeout(stallTimer)
+        stallTimer = null
         return
       }
       if (pointInRect(x, y, curTr, 1) || pointInTriangle(x, y, lx, ly, c1x, c1y, c2x, c2y)) {
@@ -285,11 +286,13 @@ function createTooltipManager(
     const onLeaveWindow = () => stopAndClose()
     document.addEventListener("pointermove", onMove, { passive: true })
     window.addEventListener("blur", onLeaveWindow)
+    document.documentElement.addEventListener("pointerleave", onLeaveWindow)
     armStall()
     polygonCleanup = () => {
       if (stallTimer !== null) clearTimeout(stallTimer)
       document.removeEventListener("pointermove", onMove)
       window.removeEventListener("blur", onLeaveWindow)
+      document.documentElement.removeEventListener("pointerleave", onLeaveWindow)
     }
     return true
   }
@@ -334,35 +337,10 @@ function createTooltipManager(
         closeActive()
         return
       }
-      const related = opts?.event?.relatedTarget
-      if (
-        !record.disableHoverablePopup &&
-        activePopup &&
-        related instanceof Node &&
-        activePopup.contains(related)
-      ) {
-        clearPolygon()
-        return
-      }
       if (opts?.event && trackSafePolygon(record, opts.event, opts.closeDelay)) {
         return
       }
       scheduleClose(record, opts?.closeDelay)
-    },
-    popupEnter(record) {
-      if (activeRecord !== record) return
-      clearClose()
-      clearPolygon()
-    },
-    popupLeave(record, event) {
-      if (activeRecord !== record || !activeOpen) return
-      const related = event.relatedTarget
-      if (activeAnchor && related instanceof Node && activeAnchor.contains(related)) {
-        clearClose()
-        clearPolygon()
-        return
-      }
-      scheduleClose(record)
     },
     setPopupEl(record, el) {
       if (activeRecord === record) activePopup = el
@@ -721,7 +699,7 @@ function ActiveDelegatedTooltipContent({
     () => (snap.anchor ? heldAnchor(snap.anchor) : undefined),
     [snap.anchor]
   )
-  const { onPointerEnter, onPointerLeave, ref: contentRef } = contentProps
+  const { ref: contentRef } = contentProps
 
   const setPopupRef = React.useCallback(
     (node: HTMLDivElement | null) => {
@@ -744,14 +722,6 @@ function ActiveDelegatedTooltipContent({
       {tooltipPortal(contentProps, anchor, {
         ref: composedRef,
         "data-instant": snap.instant === true ? "delay" : snap.instant || undefined,
-        onPointerEnter: (e) => {
-          manager.popupEnter(record)
-          onPointerEnter?.(e)
-        },
-        onPointerLeave: (e) => {
-          manager.popupLeave(record, e)
-          onPointerLeave?.(e)
-        },
       })}
     </TooltipPrimitive.Root>
   )
@@ -759,8 +729,8 @@ function ActiveDelegatedTooltipContent({
 
 /**
  * The portal, positioner and popup (with its arrow) both tooltip paths render. `fallbackAnchor`
- * applies when the caller gave none; `over` replaces popup props (the delegated path's ref and
- * pointer handlers).
+ * applies when the caller gave none; `over` replaces popup props (the delegated path's ref).
+ * The popup never takes the pointer: what it lies over can be pressed through it.
  */
 function tooltipPortal(
   {
@@ -769,6 +739,8 @@ function tooltipPortal(
     sideOffset = 4,
     align = "center",
     alignOffset = 0,
+    collisionPadding,
+    collisionAvoidance,
     anchor,
     children,
     ...rest
@@ -784,7 +756,9 @@ function tooltipPortal(
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
-        className="isolate z-50"
+        collisionPadding={collisionPadding}
+        collisionAvoidance={collisionAvoidance}
+        className="pointer-events-none isolate z-50"
       >
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"

@@ -22,13 +22,14 @@ const misplaced = (page) =>
   page.evaluate(() => {
     const out = [];
     const name = (el) => (el.textContent ?? "").trim().slice(0, 40) || el.tagName.toLowerCase();
-    const cards = [...document.querySelectorAll("main .ui-frame")];
+    const cards = [...document.querySelectorAll('main [data-slot="card"]')];
+    if (cards.length === 0) out.push("there is no card");
     for (const card of cards) {
       const box = card.getBoundingClientRect();
       const style = getComputedStyle(card);
       const left = box.left + parseFloat(style.borderLeftWidth) - 0.5;
       const right = box.right - parseFloat(style.borderRightWidth) + 0.5;
-      const title = name(card.querySelector("h3") ?? card);
+      const title = name(card.querySelector('[data-slot="card-title"]') ?? card);
       for (const el of card.querySelectorAll("*")) {
         const r = el.getBoundingClientRect();
         if (r.width === 0 || r.height === 0) continue;
@@ -48,6 +49,7 @@ const misplaced = (page) =>
     }
     // A cell's own padding is the gap to the next column, so content stops at the padding.
     for (const cell of document.querySelectorAll("main td")) {
+      if (cell.getClientRects().length === 0) continue; // a column the narrow table folds away
       const edge =
         cell.getBoundingClientRect().right - parseFloat(getComputedStyle(cell).paddingRight) + 0.5;
       for (const child of cell.children) {

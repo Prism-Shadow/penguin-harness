@@ -27,7 +27,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PluginIndexEntry, PluginItem } from "@prismshadow/penguin-server/api";
 import { TooltipProvider } from "@prismshadow/penguin-kit";
 import { LocaleProvider, en, setActiveStrings } from "@prismshadow/penguin-web/internal";
-import { PluginCard, type PluginCardProps } from "@prismshadow/penguin-library-plugin/web/plugin-card";
+import {
+  PluginCard,
+  type PluginCardProps,
+} from "@prismshadow/penguin-library-plugin/web/plugin-card";
 import type { PluginRow } from "@prismshadow/penguin-library-plugin/web/plugin-groups";
 import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
 import { AGENT_ID, agentServer, mountAgentApp } from "./helpers/agent-app";
@@ -163,8 +166,8 @@ describe("Track C plugin review fixes", () => {
     await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins" });
 
     // Wait for the connected machine's plugin card to appear in "All machines" view.
-    await waitFor(() =>
-      document.querySelector('[data-plugin="gpu-tools"] [data-store-open]') !== null,
+    await waitFor(
+      () => document.querySelector('[data-plugin="gpu-tools"] [data-store-open]') !== null,
     );
 
     const opener = document.querySelector<HTMLButtonElement>(

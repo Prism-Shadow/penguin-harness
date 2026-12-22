@@ -805,9 +805,6 @@ importers:
       safe-regex:
         specifier: ^2.1.1
         version: 2.1.1
-      smol-toml:
-        specifier: ^1.9.1
-        version: 1.9.1
       tar:
         specifier: ^8.1.6
         version: 8.1.6
@@ -1670,9 +1667,24 @@ importers:
       '@penguinharness/default-rsi-toolkit':
         specifier: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-default-rsi-toolkit-0.2.20.tgz
         version: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-default-rsi-toolkit-0.2.20.tgz
+      '@penguinharness/penguin-testing-electron':
+        specifier: workspace:*
+        version: link:../../plugins/penguin-testing-electron
       '@penguinharness/rsi-workbench':
         specifier: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.1/penguinharness-rsi-workbench-0.2.1.tgz
         version: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.1/penguinharness-rsi-workbench-0.2.1.tgz
+      '@penguinharness/sandbox-bwrap':
+        specifier: workspace:*
+        version: link:../../plugins/sandbox-bwrap
+      '@penguinharness/sandbox-dsh':
+        specifier: workspace:*
+        version: link:../../plugins/sandbox-dsh
+      '@penguinharness/sandbox-seatbelt':
+        specifier: workspace:*
+        version: link:../../plugins/sandbox-seatbelt
+      '@penguinharness/sandbox-wsl':
+        specifier: workspace:*
+        version: link:../../plugins/sandbox-wsl
       '@penguinharness/skill-porting':
         specifier: https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/skill-porting-0.2.19.tgz
         version: https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/skill-porting-0.2.19.tgz

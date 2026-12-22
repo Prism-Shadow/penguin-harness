@@ -85,7 +85,9 @@ interface ContextMenuEventLike {
  */
 function contextMenuAnchor(e: ContextMenuEventLike, fallback: AnchorRect): AnchorRect {
   const pointer = e.button === 2 && !(e.clientX === 0 && e.clientY === 0);
-  return pointer ? { top: e.clientY, bottom: e.clientY, left: e.clientX, right: e.clientX } : fallback;
+  return pointer
+    ? { top: e.clientY, bottom: e.clientY, left: e.clientX, right: e.clientX }
+    : fallback;
 }
 
 /** The keyboard's ask for a context menu: the menu key, or Shift+F10. */
@@ -216,7 +218,9 @@ export function LinkMenuRows({
                   onClick={run(() => window.open(href, "_blank", "noopener,noreferrer"))}
                 >
                   <ExternalLinkIcon />
-                  <span>{desktopShell ? S.chat.linkMenu.openExternal : S.chat.linkMenu.openInNewTab}</span>
+                  <span>
+                    {desktopShell ? S.chat.linkMenu.openExternal : S.chat.linkMenu.openInNewTab}
+                  </span>
                 </DropdownMenuItem>
               );
             case "copyLink":
@@ -436,9 +440,7 @@ export function useStreamSelectionMenu(
             {captured.linkHref !== null && (
               <StreamLinkRows href={captured.linkHref} onDone={() => done(captured.selection)} />
             )}
-            {captured.linkHref !== null && captured.selection !== null && (
-              <DropdownMenuSeparator />
-            )}
+            {captured.linkHref !== null && captured.selection !== null && <DropdownMenuSeparator />}
             {captured.selection !== null && (
               <SelectionMenuRows
                 selection={captured.selection}

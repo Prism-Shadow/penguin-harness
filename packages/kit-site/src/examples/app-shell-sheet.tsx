@@ -2,7 +2,7 @@
 
 import { BotIcon, MessageCircleIcon, ServerIcon, SettingsIcon } from "kubai-icons-react"
 import { PlusIcon, SidebarIcon } from "kubai-icons-react/line"
-import { ChevronDownIcon, FolderIcon, MonitorIcon } from "lucide-react"
+import { FolderIcon, MonitorIcon } from "lucide-react"
 import { NavIcon } from "../site/nav-icon"
 
 import {
@@ -15,8 +15,8 @@ import {
   PromptInputFooter,
   PromptInputSubmit,
   PromptInputTextarea,
-  PromptInputPills,
-  PromptInputStack,
+  PromptInputDetails,
+  PromptInputExpand,
   Sidebar,
   SidebarContent,
   SidebarGroup,
@@ -28,7 +28,6 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
-  StatusDot,
 } from "@prismshadow/penguin-kit"
 
 const recent = ["Fix the flaky upload test", "Bump Vite and fix the build", "Write the 0.3 release notes"]
@@ -96,29 +95,27 @@ export default function AppShellSheet() {
             </AppShellHeader>
             <div className="flex flex-1 flex-col items-center justify-center gap-6 p-4">
               <h1 className="text-2xl font-medium tracking-tight">What’s next?</h1>
-              <PromptInputStack className="max-w-2xl">
-                <PromptInputPills>
-                  <Button variant="ghost" size="sm">
-                    <FolderIcon />
-                    docs-site
-                    <ChevronDownIcon />
-                  </Button>
-                  <Button variant="ghost" size="sm" aria-label="This machine, connected">
-                    <MonitorIcon />
-                    This machine
-                    <StatusDot status="success" className="size-1.5" />
-                    <ChevronDownIcon />
-                  </Button>
-                </PromptInputPills>
-                <PromptInput variant="raised" onSubmit={() => {}}>
+              <div className="w-full max-w-2xl">
+                <PromptInput variant="raised" inline onSubmit={() => {}}>
                   <PromptInputBody>
-                    <PromptInputTextarea placeholder="Ask the agent to do something…" />
+                    <PromptInputTextarea hints={["Ask the agent to do something…", "Ask the agent…"]} className="ps-3" />
                   </PromptInputBody>
                   <PromptInputFooter className="justify-end">
                     <PromptInputSubmit />
                   </PromptInputFooter>
+                  <PromptInputExpand />
                 </PromptInput>
-              </PromptInputStack>
+                <PromptInputDetails>
+                  <Button variant="ghost">
+                    <FolderIcon />
+                    docs-site
+                  </Button>
+                  <Button variant="ghost">
+                    <MonitorIcon />
+                    build-server
+                  </Button>
+                </PromptInputDetails>
+              </div>
             </div>
           </SidebarInset>
         </AppShellBody>

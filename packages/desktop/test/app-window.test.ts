@@ -5,10 +5,11 @@
  * - The window has no Node and no <webview>, and none of the options a page could hide it with.
  * - It looks like the main one: no system title bar, the macOS material behind it, and the window
  *   bridge, told that this is not the main window. It shows once its page has painted.
+ * - A window whose page fails says so and offers to load it again, each time it fails.
  * - A window whose page fails, or never answers, is shown all the same, and shown once: what comes
  *   later must not bring back a window put away meanwhile.
- * - It is guarded before it loads, and loads the App's front page; before the server has an
- *   origin nothing is created.
+ * - It is guarded before it loads, opens in its place, and loads the App's front page or the page it
+ *   is given; before the server has an origin nothing is created.
  */
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -41,7 +42,7 @@ const LOOK = {
   iconPath: null,
   preload: "/app/dist/preload.cjs",
   platform: "darwin",
-  reducedTransparency: false,
+  dark: false,
 } as const;
 
 describe("appWindowOptions", () => {
@@ -55,16 +56,20 @@ describe("appWindowOptions", () => {
       sandbox: true,
       webviewTag: false,
     });
-    expect(options).toMatchObject({ ...APP_WINDOW_OPTIONS, show: false });
+    // The App needs more room than a preview does, so its smallest size is its own.
+    const { minWidth, minHeight } = options;
+    expect(options).toMatchObject({ ...APP_WINDOW_OPTIONS, minWidth, minHeight, show: false });
+    expect(minWidth).toBeGreaterThan(APP_WINDOW_OPTIONS.minWidth);
+    expect(minHeight).toBeGreaterThan(APP_WINDOW_OPTIONS.minHeight);
     expect(options.icon).toBe("/icons/app.png");
     expect(appWindowOptions(LOOK)).not.toHaveProperty("icon");
   });
 
   it.each(["darwin", "win32", "linux"] as const)("looks like the main window on %s", (platform) => {
-    for (const reducedTransparency of [false, true]) {
-      expect(appWindowOptions({ ...LOOK, platform, reducedTransparency })).toMatchObject({
+    for (const dark of [false, true]) {
+      expect(appWindowOptions({ ...LOOK, platform, dark })).toMatchObject({
         ...titleBarWindowOptions(platform),
-        ...materialWindowOptions(platform, reducedTransparency),
+        ...materialWindowOptions(platform, dark),
       });
     }
   });
@@ -74,9 +79,11 @@ describe("openAppWindow", () => {
   function deps(origin: string | null) {
     const calls: string[] = [];
     const painted: (() => void)[] = [];
+    const failed: ((reason: string) => void)[] = [];
     return {
       calls,
       painted,
+      failed,
       log: vi.fn(),
       deps: {
         origin,
@@ -87,6 +94,13 @@ describe("openAppWindow", () => {
         },
         guard: () => {
           calls.push("guard");
+        },
+        place: () => {
+          calls.push("place");
+        },
+        failedPage: "data:text/html,failed",
+        whenFailed: (_window: { id: number }, then: (reason: string) => void) => {
+          failed.push(then);
         },
         whenPainted: (_window: { id: number }, then: () => void) => {
           painted.push(then);
@@ -102,19 +116,31 @@ describe("openAppWindow", () => {
     };
   }
 
-  it("guards the window, then loads the front page", () => {
+  it("guards the window and puts it in its place, then loads the front page", () => {
     const { calls, log, deps: d } = deps("http://127.0.0.1:4100");
     expect(openAppWindow({ ...d, log })).toEqual({ id: 1 });
-    expect(calls).toEqual(["create", "guard", "load http://127.0.0.1:4100/"]);
+    expect(calls).toEqual(["create", "guard", "place", "load http://127.0.0.1:4100/"]);
     expect(log).not.toHaveBeenCalled();
   });
 
-  it("shows a window whose page did not load, which would never paint", async () => {
+  it("loads the page it is given in place of the front page", () => {
     const { calls, log, deps: d } = deps("http://127.0.0.1:4100");
-    const load = () => Promise.reject(new Error("ERR_CONNECTION_REFUSED"));
-    openAppWindow({ ...d, load, log });
+    openAppWindow({ ...d, log }, "/chat/session-1");
+    expect(calls.at(-1)).toBe("load http://127.0.0.1:4100/chat/session-1");
+  });
+
+  it("says that the page did not load, each time it does not, and shows the window", async () => {
+    const { calls, failed, log, deps: d } = deps("http://127.0.0.1:4100");
+    openAppWindow({ ...d, log });
+    failed[0]?.("ERR_CONNECTION_REFUSED");
     await vi.waitFor(() => expect(calls).toContain("show"));
-    expect(log).toHaveBeenCalledOnce();
+    expect(calls.slice(-2)).toEqual(["load data:text/html,failed", "show"]);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("ERR_CONNECTION_REFUSED"));
+
+    // Retry on that page failed too.
+    failed[0]?.("ERR_CONNECTION_REFUSED");
+    expect(calls.at(-1)).toBe("load data:text/html,failed");
+    expect(calls.filter((call) => call === "show")).toHaveLength(1);
   });
 
   it("shows a window whose page never answers, and shows it once", () => {
@@ -145,13 +171,5 @@ describe("openAppWindow", () => {
     expect(openAppWindow({ ...d, log })).toBeNull();
     expect(calls).toEqual([]);
     expect(log).toHaveBeenCalledOnce();
-  });
-
-  it("logs a window that does not load", async () => {
-    const { log, deps: d } = deps("http://127.0.0.1:4100");
-    openAppWindow({ ...d, load: () => Promise.reject(new Error("ERR_FAILED")), log });
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(log).toHaveBeenCalledWith(expect.stringContaining("ERR_FAILED"));
   });
 });

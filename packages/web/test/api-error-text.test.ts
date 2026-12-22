@@ -5,6 +5,7 @@
  *
  * - The three "cannot compact" refusals stay three distinct explanations, in both languages.
  * - The Chinese UI shows Chinese text for the errors an ordinary session can surface.
+ * - A Project's config file that cannot be read is named with its line, in both languages.
  * - A code nobody mapped still falls back to the server's message; a non-ApiError reads as the
  *   generic failure.
  * - A numeric Retry-After header survives onto the ApiError.
@@ -37,6 +38,19 @@ describe("apiErrorText", () => {
       const text = apiErrorText(new ApiError(0, "machine_no_answer", "RAW ENGLISH SERVER MESSAGE"));
       expect(text).not.toBe("RAW ENGLISH SERVER MESSAGE");
       expect(text).not.toMatch(/conversation|对话/i);
+    }
+  });
+
+  it("names the file and the line of a Project config that cannot be read", () => {
+    const details = { file: "/srv/p/.project_config.toml", line: "12", column: "3", reason: "RAW" };
+    for (const dict of [ZH, EN]) {
+      setActiveStrings(dict);
+      const text = apiErrorText(
+        new ApiError(500, "project_config_unreadable", "RAW ENGLISH", undefined, details),
+      );
+      expect(text).toContain(details.file);
+      expect(text).toContain("12");
+      expect(text).not.toContain("RAW");
     }
   });
 

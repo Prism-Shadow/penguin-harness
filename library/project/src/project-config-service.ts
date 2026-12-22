@@ -94,6 +94,7 @@ import {
   metaMaxTokens,
   migrateProjectConfigTable,
   parseProjectConfigToml,
+  ProjectConfigSyntaxError,
   parseProviderTable,
   parseToolModelTable,
   projectConfigFromTable,
@@ -147,6 +148,7 @@ import type {
 } from "@prismshadow/penguin-core";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
+import { unreadableConfig } from "./config-fault.js";
 import { cacheable } from "@prismshadow/penguin-library-session/mtime-gate";
 import { connectDefaultOffer } from "./connect-default-offer.js";
 import type {
@@ -1075,7 +1077,12 @@ export class ProjectConfigService implements ProjectConfigStore {
       this.cache.delete(projectId); // Vanished between stat and read: same as never existing.
       return null;
     }
-    const table = parseProjectConfigToml(raw);
+    let table: RawTable;
+    try {
+      table = parseProjectConfigToml(raw, file);
+    } catch (err) {
+      throw err instanceof ProjectConfigSyntaxError ? unreadableConfig(err) : err;
+    }
     // The one-time migrations, both run on every call (`||` would skip the second whenever the
     // first changed something): core's first (MMSP 0.5.0's client types, the group-level hoist),
     // then the server's, which needs the catalog (project-config-migrations.ts): Penguin Go's

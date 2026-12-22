@@ -40,7 +40,9 @@ describe("channel composer", () => {
 describe("ticket card", () => {
   it("is the interactive Item on the card fill with a pointer", () => {
     expect(tickets).toMatch(/<Item\s+variant="outline"\s+size="sm"[\s\S]{0,200}?\binteractive\b/);
-    expect(tickets).toContain('"cursor-pointer bg-card text-start select-none [-webkit-touch-callout:none]"');
+    expect(tickets).toContain(
+      '"cursor-pointer bg-card text-start select-none [-webkit-touch-callout:none]"',
+    );
   });
   it("keeps the drag and the dimmed lifted source (d3 W5)", () => {
     expect(tickets).toContain("{...drag.cardProps(t)}");

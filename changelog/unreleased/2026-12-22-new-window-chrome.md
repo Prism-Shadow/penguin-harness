@@ -12,3 +12,4 @@ A window opened with New Window now has the main window's top row in place of th
 
 - Choosing "follow the system" in a second window now works when the main window is closed. The app used to stay in its last mode, because only the main window could report the choice.
 - A second window never leaves the app's own pages: a link to a Workspace preview opens in the browser, as it does from the main window.
+- A second window that cannot reach the server says so and has a Retry button.
