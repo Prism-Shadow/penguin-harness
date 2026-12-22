@@ -15,6 +15,8 @@
  * - Conversations clicked one after another, faster than each settles, keep the reader's place.
  * - The buttons and figures of the bar above stand where they stay: on a return all of them from the
  *   first frame, on a first visit the cost joins at the start of the row and moves nothing.
+ * - With a panel open beside it (the files, the start page) the same holds, and the transcript is
+ *   as wide as it stays.
  * - The round button at the transcript's edge, or the handle it is tucked into, is there from the
  *   first frame.
  * - While a reply is written the figures grow, and no button of the bar moves, wide or narrow.
@@ -145,13 +147,27 @@ const watch = (page, id) =>
     };
     window.__stopWatching = false;
     window.__frames = frames;
+    // What is painted is what stands after the last of the page's own resize observers, which may
+    // take several rounds in a frame. Each round goes only to elements deeper than those of the
+    // one before, so the probes lie deeper than anything of the page and take no round from it.
+    const probes = [];
+    let nest = document.body.appendChild(document.createElement("div"));
+    nest.style.cssText = "position: fixed; top: 0; left: 0; visibility: hidden; contain: strict";
+    for (let depth = 0; depth < 200; depth += 1) {
+      nest = nest.appendChild(document.createElement("div"));
+      nest.style.cssText = "width: 9px; height: 9px";
+      if (depth >= 192) probes.push(nest);
+    }
     const tick = () => {
-      if (window.__stopWatching) return;
+      if (window.__stopWatching) return probes[0].closest("body > div").remove();
+      let round = 0;
       const observer = new ResizeObserver(() => {
+        round += 1;
+        if (round < probes.length) return observer.observe(probes[round]);
         observer.disconnect();
         read();
       });
-      observer.observe(document.documentElement);
+      observer.observe(probes[0]);
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -222,11 +238,13 @@ async function open(page, id, again = true) {
 }
 
 // The narrower window has the round button tucked into the edge, the wider one has it at rest.
-for (const [width, height] of [
-  [1080, 720],
-  [1440, 900],
+for (const [width, height, panels] of [
+  [1080, 720, false],
+  [1440, 900, false],
+  [1440, 900, true],
 ]) {
-  test(`a conversation opened from the sidebar stands still, ${width} px wide`, async ({
+  const beside = panels ? ", beside its panel" : "";
+  test(`a conversation opened from the sidebar stands still, ${width} px wide${beside}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
@@ -238,6 +256,20 @@ for (const [width, height] of [
       // 12 KB a turn: the first read (64 KiB) holds five of them, the rest come behind it.
       long: await conversation(page, projectId, "Long", 14, 2400),
     };
+    if (panels) {
+      // The files beside the short one, the start page beside the long one, nothing beside the
+      // other. The page is loaded again after it, so the first visits are first ones.
+      await page.goto(`${BASE}/chat/${sessions.short}`);
+      const pane = page.locator("[data-pane]");
+      await pane.getByTestId("dock-toggle-bottom").click();
+      await pane.getByTestId("dock-pick-workspace").click();
+      await pane.getByTestId("dock-move").click();
+      await expect(pane.locator('[data-dock-panel="workspace"]')).toBeVisible();
+      await page.goto(`${BASE}/chat/${sessions.long}`);
+      await pane.getByTestId("dock-toggle-right").click();
+      await expect(pane.getByTestId("dock-picker")).toBeVisible();
+      await page.waitForTimeout(1000);
+    }
 
     await page.goto(`${BASE}/chat/${sessions.other}`);
     await expect(row(page, sessions.long)).toBeVisible();
@@ -399,7 +431,7 @@ test("a notice about the model's window stands there when a conversation is open
     // The first conversation of a visit reads the threshold; the ones after it know it.
     await page.waitForTimeout(1500);
     for (const visit of ["first", "second"]) {
-      const { moved } = await open(page, next);
+      const { moved } = await open(page, next, visit === "second");
       expect.soft(moved, `${visit} visit`).toEqual([]);
       await expect(page.locator('[data-pane] [data-slot="alert"]')).toBeVisible();
       await open(page, first);
