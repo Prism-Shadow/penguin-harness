@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * The line that offers to undo (lib/offer-undo.tsx): one at a time, by its button or by the `undo`
- * shortcut, which a text field with text in it keeps for itself.
+ * shortcut, which a text field with something of its own to undo keeps for itself.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -84,6 +84,25 @@ describe("offerUndo", () => {
     expect((await press()).defaultPrevented).toBe(true);
     expect(undo).toHaveBeenCalledTimes(1);
     expect((await press()).defaultPrevented).toBe(false);
+    field.remove();
+  });
+
+  it("leaves the shortcut to a field emptied since the line came, not to one emptied before", async () => {
+    const undo = vi.fn();
+    const field = document.body.appendChild(document.createElement("textarea"));
+    const empty = () =>
+      act(async () => {
+        field.value = "";
+        field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      });
+    field.focus();
+    await say("Archived.", undo);
+    await empty();
+    expect((await press()).defaultPrevented).toBe(false);
+    expect(undo).not.toHaveBeenCalled();
+    await say("Archived.", undo);
+    expect((await press()).defaultPrevented).toBe(true);
+    expect(undo).toHaveBeenCalledTimes(1);
     field.remove();
   });
 
