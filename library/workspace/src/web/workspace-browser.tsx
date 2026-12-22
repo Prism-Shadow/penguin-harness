@@ -53,7 +53,7 @@
  * like is drawn on the kit in files/ — the tree pane (`TreePane` over `FileTree`), the preview pane
  * (`PreviewPane`, with `FileEditor` in it while a file is edited), the resizable split
  * between them and the path strip (`FilesPanes`, `FilesToolbar`), the drop feedback
- * (`DropOverlay`), the file menu's rows (`FileMenuItems`) and the dialogs (`ConfirmDialog`,
+ * (`DropOverlay`), the file menus' entries (`fileMenu`) and the dialogs (`ConfirmDialog`,
  * `FormDialog`).
  */
 import {
@@ -74,12 +74,9 @@ import {
   Button,
   ContextMenu,
   ContextMenuContent,
-  ContextMenuItem,
   ContextMenuTrigger,
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Field,
   FieldDescription,
@@ -104,7 +101,6 @@ import {
   PenLineIcon,
   PlusIcon,
   RefreshCwIcon,
-  UploadIcon,
   WrapTextIcon,
 } from "lucide-react";
 import {
@@ -130,6 +126,8 @@ import {
   filesApi,
   filesScopeKey,
   useAuth,
+  ROW_MENU_WIDTH,
+  RowMenuItems,
   S,
   isDesktopShellWindow,
   useReaderFind,
@@ -203,7 +201,7 @@ import type {
 import { WorkspaceTreeView } from "./workspace-tree-view";
 import { ConfirmDialog, FormDialog } from "./files/confirm-dialog";
 import { CoveredPane, DropOverlay } from "./files/covers";
-import { FileMenuItems, NewMenuItems, type FileMenuLabels, type FileMenuTarget } from "./files/file-menus";
+import { fileMenu, newMenu, type FileMenuTarget, type NewMenuActs } from "./files/file-menus";
 import {
   FilesAction,
   FilesMenuAction,
@@ -2263,16 +2261,43 @@ export function WorkspaceBrowser({
     ? S.files.openInNewTab
     : `${S.files.openInNewTab}: ${S.files.previewNotIsolatedHint}`;
   const dirLabel = (dir: string): string => (dir === "" ? rootLabel : dir);
-  const fileMenuLabels: FileMenuLabels = {
-    copyPath: S.files.copyPath,
-    addToChat: S.files.addToChat,
-    addSelectionToChat: S.files.addSelectionToChat,
-    uploadHere: S.files.uploadHere,
-    download: S.files.download,
-    rename: S.files.renameTitle,
-    delete: S.common.delete,
-    newTextFile: S.files.newTextFile,
-    newFolder: S.files.newFolder,
+  /** What the tree's buttons put into the current directory: the one the path names. */
+  const newHere = (onRefresh?: () => void) =>
+    newMenu(
+      {
+        onNewFile: () => beginCreate("file", currentDirRef.current),
+        onNewFolder: () => beginCreate("dir", currentDirRef.current),
+        onUpload: () => toolbarUploadRef.current?.click(),
+        uploading: uploading !== null ? `${uploading.done}/${uploading.total}` : undefined,
+        onRefresh,
+      },
+      S.files.upload,
+    );
+  /** What goes into `dir` from a right-click on it, or on the blank space under the tree (""). */
+  const newInto = (dir: string): NewMenuActs => ({
+    onNewFile: () => beginCreate("file", dir),
+    onNewFolder: () => beginCreate("dir", dir),
+    onUpload: () => {
+      closeTreeMenu();
+      uploadInto(dir);
+    },
+    uploading: uploading !== null ? `${uploading.done}/${uploading.total}` : undefined,
+    ...(dir === "" ? { onRefresh: refreshAll } : {}),
+  });
+  /** What can be done with an entry, from its row or from the preview of the file on screen. */
+  const entryMenu = (target: FileMenuTarget, more: { onAddSelection?: () => void } = {}) => {
+    const fixed = protectedPaths?.has(target.path) === true;
+    return fileMenu(target, {
+      onOpen: target.path === selectedPath ? undefined : openFile,
+      onReveal: isShellWindow ? (path) => void revealInFolder(path) : undefined,
+      onCopyPath: copyPath,
+      onDownload: downloadFile,
+      onAddToChat: onAddReference === undefined ? undefined : addToChat,
+      into: newInto,
+      onRename: fixed ? undefined : (t) => beginFileAction(t.path, "rename", t.kind),
+      onDelete: fixed ? undefined : (t) => beginFileAction(t.path, "delete"),
+      ...more,
+    });
   };
 
   // The tree pane: its body says, in order, that the root listing failed, that it is on its way,
@@ -2304,21 +2329,8 @@ export function WorkspaceBrowser({
               >
                 {uploading !== null ? <Spinner /> : <PlusIcon />}
               </FilesMenuAction>
-              <DropdownMenuContent align="end" className="w-max min-w-40">
-                <NewMenuItems
-                  Item={DropdownMenuItem}
-                  labels={fileMenuLabels}
-                  onNewFile={() => beginCreate("file", currentDirRef.current)}
-                  onNewFolder={() => beginCreate("dir", currentDirRef.current)}
-                />
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  disabled={uploading !== null}
-                  onSelect={() => toolbarUploadRef.current?.click()}
-                >
-                  <UploadIcon />
-                  {uploadLabel}
-                </DropdownMenuItem>
+              <DropdownMenuContent align="end" className={ROW_MENU_WIDTH}>
+                <RowMenuItems kind="dropdown" items={newHere()} />
               </DropdownMenuContent>
             </DropdownMenu>
           </>
@@ -2332,26 +2344,8 @@ export function WorkspaceBrowser({
             >
               {uploading !== null ? <Spinner /> : <MoreHorizontalIcon />}
             </FilesMenuAction>
-            <DropdownMenuContent align="end" className="w-max min-w-40">
-              <DropdownMenuItem onSelect={refreshAll}>
-                <RefreshCwIcon />
-                {S.files.refresh}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <NewMenuItems
-                Item={DropdownMenuItem}
-                labels={fileMenuLabels}
-                onNewFile={() => beginCreate("file", currentDirRef.current)}
-                onNewFolder={() => beginCreate("dir", currentDirRef.current)}
-              />
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                disabled={uploading !== null}
-                onSelect={() => toolbarUploadRef.current?.click()}
-              >
-                <UploadIcon />
-                {uploadLabel}
-              </DropdownMenuItem>
+            <DropdownMenuContent align="end" className={ROW_MENU_WIDTH}>
+              <RowMenuItems kind="dropdown" items={newHere(refreshAll)} />
             </DropdownMenuContent>
           </DropdownMenu>
         }
@@ -2389,40 +2383,11 @@ export function WorkspaceBrowser({
       {/* The row menu, or the New menu for the blank space under the rows, at the point the
           gesture landed. */}
       {treeMenuTarget !== null && (
-        <ContextMenuContent className="w-max min-w-36 max-w-[calc(100vw-2rem)]">
-          {treeMenuTarget === "blank" ? (
-            <NewMenuItems
-              Item={ContextMenuItem}
-              labels={fileMenuLabels}
-              onNewFile={() => beginCreate("file", "")}
-              onNewFolder={() => beginCreate("dir", "")}
-            />
-          ) : (
-            <FileMenuItems
-              Item={ContextMenuItem}
-              target={treeMenuTarget}
-              labels={fileMenuLabels}
-              onDownload={downloadFile}
-              onCopyPath={copyPath}
-              onAddToChat={onAddReference === undefined ? undefined : addToChat}
-              onUploadInto={(dir) => {
-                closeTreeMenu();
-                uploadInto(dir);
-              }}
-              onNewFile={(dir) => beginCreate("file", dir)}
-              onNewFolder={(dir) => beginCreate("dir", dir)}
-              onRename={
-                protectedPaths?.has(treeMenuTarget.path) === true
-                  ? undefined
-                  : (t) => beginFileAction(t.path, "rename", t.kind)
-              }
-              onDelete={
-                protectedPaths?.has(treeMenuTarget.path) === true
-                  ? undefined
-                  : (t) => beginFileAction(t.path, "delete")
-              }
-            />
-          )}
+        <ContextMenuContent className={cn(ROW_MENU_WIDTH, "max-w-[calc(100vw-2rem)]")}>
+          <RowMenuItems
+            kind="context"
+            items={treeMenuTarget === "blank" ? newMenu(newInto("")) : entryMenu(treeMenuTarget)}
+          />
         </ContextMenuContent>
       )}
     </ContextMenu>
@@ -2852,31 +2817,15 @@ export function WorkspaceBrowser({
         )}
       />
       {shown !== null && (
-        <ContextMenuContent className="w-max min-w-36 max-w-[calc(100vw-2rem)]">
-          <FileMenuItems
-            Item={ContextMenuItem}
-            target={{ path: shown.path, kind: "file" }}
-            labels={fileMenuLabels}
-            onDownload={downloadFile}
-            onCopyPath={copyPath}
-            onAddToChat={onAddReference === undefined ? undefined : addToChat}
-            // Never reached: a preview is always a file, so the upload row is never drawn here.
-            onUploadInto={uploadInto}
-            onAddSelection={
+        <ContextMenuContent className={cn(ROW_MENU_WIDTH, "max-w-[calc(100vw-2rem)]")}>
+          <RowMenuItems
+            kind="context"
+            items={entryMenu(
+              { path: shown.path, kind: "file" },
               selection === null || onAddReference === undefined
-                ? undefined
-                : () => addSelectionToChat(shown, selection)
-            }
-            onRename={
-              protectedPaths?.has(shown.path) === true
-                ? undefined
-                : (t) => beginFileAction(t.path, "rename")
-            }
-            onDelete={
-              protectedPaths?.has(shown.path) === true
-                ? undefined
-                : (t) => beginFileAction(t.path, "delete")
-            }
+                ? {}
+                : { onAddSelection: () => addSelectionToChat(shown, selection) },
+            )}
           />
         </ContextMenuContent>
       )}
