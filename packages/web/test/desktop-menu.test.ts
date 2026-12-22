@@ -91,6 +91,8 @@ describe("the keys beside the menu's entries", () => {
     // A terminal's or an editor's own keys are no business of a menu.
     expect(shell.keys()).not.toHaveProperty(["terminal.close"]);
     expect(shell.keys()).not.toHaveProperty(["editor.save"]);
+    // With no panel in front the menu closes the window.
+    expect(shell.keys()).not.toHaveProperty(["dock.closeTab"]);
   });
 
   it("change with a binding, and go with one that is taken away", () => {

@@ -304,6 +304,7 @@ function BrowserSurface({
       <div
         ref={slotRef}
         data-testid="builtin-browser-viewport"
+        data-dock-slot="builtin-browser"
         className={`relative min-h-0 flex-1 overflow-hidden ${tab?.viewport !== undefined ? "bg-muted" : ""}`}
       >
         {firstTabAvailable && (

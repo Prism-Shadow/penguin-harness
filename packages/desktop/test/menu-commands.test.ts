@@ -10,7 +10,8 @@
  * - Given a message from a page that is not the App's, nothing it says is taken.
  * - Given keys that are no accelerators, or commands the menu does not have, they are dropped, and
  *   the command stays without a key.
- * - Given a page that signed out, its entries answer nothing, and the keys drawn stay.
+ * - Given a page that signed out, its entries answer nothing, and the keys drawn stay; so does the
+ *   key of a command the page answers only at times.
  */
 import { describe, expect, it } from "vitest";
 import { menuBridge } from "../src/menu-bridge.js";
@@ -126,6 +127,16 @@ describe("what a page says", () => {
       "sidebar.toggle": null,
       "search.open": null,
     });
+  });
+
+  it("keeps the key of a command it does not answer just now", () => {
+    const { commands, page } = shell();
+    const [one, two] = [page(), page()];
+    one.bridge.setKeys({ "chat.new": "Command+N", "dock.closeTab": "Command+W" });
+    two.bridge.setKeys({ "chat.new": "Command+N" });
+    expect(commands.answers(one.contents, "dock.closeTab")).toBe(true);
+    expect(commands.answers(two.contents, "dock.closeTab")).toBe(false);
+    expect(commands.keys().get("dock.closeTab")).toBe("Command+W");
   });
 
   it("leaves the keys drawn when it signs out, with nothing answering", () => {

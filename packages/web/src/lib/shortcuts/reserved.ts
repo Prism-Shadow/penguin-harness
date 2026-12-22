@@ -237,6 +237,7 @@ const MENU_BY_PLATFORM: Record<Platform, readonly string[]> = {
     "Mod+KeyA", // select all
     "Mod+Shift+KeyN", // new window
     "Mod+KeyW", // close the window (into the tray, while it is kept there)
+    "Mod+Shift+KeyW", // close the window, also while Mod+W closes a panel's tab
     "Mod+KeyR", // reload
     "Mod+Shift+KeyR", // force reload
     "Mod+Alt+KeyI", // toggle DevTools

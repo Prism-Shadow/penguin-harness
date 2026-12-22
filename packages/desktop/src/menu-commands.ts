@@ -30,7 +30,7 @@ export interface MenuCommandsDeps<Event> {
 }
 
 export interface MenuCommands {
-  /** The keys to draw: the last ones a page reported. They are the same in every window. */
+  /** The keys to draw: the last a page reported for each. They are the same in every window. */
   keys(): MenuKeys;
   /** Whether the page answers the command; null while it has said nothing. */
   answers(page: MenuPage, id: MenuCommand): boolean | null;
@@ -69,8 +69,8 @@ export function installMenuCommands<Event>(
     if (page === null) return;
     const keys = menuKeysOf(value);
     reports.set(page, keys);
-    // A page that answers nothing (signed out) says nothing about the keys either.
-    if (keys.size > 0) latest = keys;
+    // A command the page does not answer now keeps the key it was last given.
+    latest = new Map([...latest, ...keys]);
     const next = waiting.get(page);
     if (next !== undefined && keys.has(next.id)) {
       waiting.delete(page);

@@ -58,6 +58,7 @@ const COMMANDS = [
   "sidebar.toggle",
   "dock.toggleRight",
   "dock.toggleBottom",
+  "dock.closeTab",
   "terminal.toggle",
   "terminal.new",
   "terminal.close",

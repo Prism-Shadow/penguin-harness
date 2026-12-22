@@ -74,6 +74,8 @@ export interface AppMenuInput {
   appName: string;
   locale: TrayLocale;
   keys: MenuKeys;
+  /** Whether the keyboard is in a panel of the window in front, with a tab to close. */
+  closesTab: boolean;
   /** Whether this install can put the `penguin` command on the PATH (cli-install.ts). */
   installsCli: boolean;
   updates: boolean;
@@ -81,6 +83,8 @@ export interface AppMenuInput {
 
 /** New Window is the shell's own, so its key is as well: macOS's usual one beside a ⌘N that is taken. */
 export const NEW_WINDOW_ACCELERATOR = "Shift+Command+N";
+
+const CLOSE_WINDOW_ALWAYS = "Shift+Command+W";
 
 interface AppMenuLabels {
   about: (app: string) => string;
@@ -95,6 +99,7 @@ interface AppMenuLabels {
   file: string;
   newChat: string;
   newWindow: string;
+  closeTab: string;
   closeWindow: string;
   edit: string;
   undo: string;
@@ -148,6 +153,7 @@ const APP_MENU_LABELS: Record<TrayLocale, AppMenuLabels> = {
     file: "File",
     newChat: "New Chat",
     newWindow: "New Window",
+    closeTab: "Close Tab",
     closeWindow: "Close Window",
     edit: "Edit",
     undo: "Undo",
@@ -199,6 +205,7 @@ const APP_MENU_LABELS: Record<TrayLocale, AppMenuLabels> = {
     file: "文件",
     newChat: "新建对话",
     newWindow: "新建窗口",
+    closeTab: "关闭标签页",
     closeWindow: "关闭窗口",
     edit: "编辑",
     undo: "撤销",
@@ -241,6 +248,23 @@ const APP_MENU_LABELS: Record<TrayLocale, AppMenuLabels> = {
 
 const SEPARATOR: AppMenuEntry = { type: "separator" };
 
+/**
+ * Close, as an app with tabs has it: ⌘W is the tab's while there is one to close and the window's
+ * otherwise, and ⇧⌘W is always the window's.
+ */
+function closeEntries(input: AppMenuInput, tab: AppMenuEntry, window: string): AppMenuEntry[] {
+  const always = { role: "close", label: window, accelerator: CLOSE_WINDOW_ALWAYS } as const;
+  if (!input.closesTab)
+    return [
+      { role: "close", label: window },
+      { ...always, hidden: true },
+    ];
+  // A tab given another key leaves ⌘W to the window.
+  return input.keys.get("dock.closeTab") === "Command+W"
+    ? [tab, always]
+    : [tab, { role: "close", label: window }, { ...always, hidden: true }];
+}
+
 /** The bar, menu by menu, in the given language. */
 export function appMenu(input: AppMenuInput): AppMenu[] {
   const t = APP_MENU_LABELS[input.locale];
@@ -276,7 +300,7 @@ export function appMenu(input: AppMenuInput): AppMenu[] {
         command("chat.new", t.newChat),
         { action: "new-window", label: t.newWindow, accelerator: NEW_WINDOW_ACCELERATOR },
         SEPARATOR,
-        { role: "close", label: t.closeWindow },
+        ...closeEntries(input, command("dock.closeTab", t.closeTab), t.closeWindow),
       ],
     },
     {

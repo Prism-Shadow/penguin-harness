@@ -18,6 +18,8 @@ import { runMenuCommand } from "../lib/shortcuts/dispatcher";
 import { currentPlatform } from "../lib/shortcuts/platform";
 import { SHORTCUT_COMMANDS } from "../lib/shortcuts/registry";
 import { bindingOf, keyboardLayout, subscribeKeymap } from "../lib/shortcuts/store";
+import type { CommandId } from "../lib/shortcuts/types";
+import { hasDockTabInFront, subscribeDockTabInFront } from "../lib/dock-tab-in-front";
 
 /** What the shell's preload hands the page. */
 export interface MenuBridge {
@@ -39,10 +41,15 @@ function shellMenuBridge(): MenuBridge | null {
 /** Commands of a focus scope (the terminal's, an editor's) belong to that surface, not to a menu. */
 const MENU_COMMANDS = SHORTCUT_COMMANDS.filter((cmd) => cmd.scope === "global");
 
+/** Commands the page answers only at times: the menu has an entry for one while it does. */
+function answered(id: CommandId): boolean {
+  return id !== "dock.closeTab" || hasDockTabInFront();
+}
+
 function menuKeys(): Record<string, string | null> {
   const platform = currentPlatform();
   return Object.fromEntries(
-    MENU_COMMANDS.map(({ id }) => {
+    MENU_COMMANDS.filter(({ id }) => answered(id)).map(({ id }) => {
       const chord = bindingOf(id);
       return [id, chord === null ? null : chordAccelerator(chord, platform, keyboardLayout())];
     }),
@@ -54,12 +61,15 @@ export function serveDesktopMenu(bridge: MenuBridge): () => void {
   const report = () => bridge.setKeys(menuKeys());
   report();
   const stopReporting = subscribeKeymap(report);
+  const stopFollowing = subscribeDockTabInFront(report);
   const stopListening = bridge.onCommand((id, byKey) => {
     const command = MENU_COMMANDS.find((cmd) => cmd.id === id);
-    if (command !== undefined) runMenuCommand(command.id, byKey);
+    // Nothing took it: what the menu knows of the page may be old.
+    if (command !== undefined && !runMenuCommand(command.id, byKey)) report();
   });
   return () => {
     stopReporting();
+    stopFollowing();
     stopListening();
     bridge.setKeys({});
   };

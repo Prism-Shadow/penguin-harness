@@ -909,7 +909,7 @@ function setTrayLocale(next: TrayLocale): void {
     logLine(`[shell] the tray language could not be saved: ${String(err)}`);
   }
   tray?.setLocale(next);
-  appMenuBar?.redraw();
+  appMenuBar?.refresh();
   pushTrayStatus();
 }
 
@@ -1640,7 +1640,6 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
           return null;
         },
         changed: () => {
-          appMenuBar?.redraw();
           appMenuBar?.refresh();
         },
         now: Date.now,

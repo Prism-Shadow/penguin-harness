@@ -19,7 +19,8 @@ export const MENU_CHANNEL = {
  * The page's commands in the menu, by their ids in its registry. `app`: the command opens
  * something of its own, so with no window of the App in front the main window comes forward for it.
  * `window`: the command changes what is in front of the person, so without such a window its
- * entry is disabled.
+ * entry is disabled. The page answers `dock.closeTab` only while the keyboard is in a panel with a
+ * tab to close; the menu closes the window otherwise (app-menu.ts).
  */
 export const MENU_COMMANDS = {
   "chat.new": "app",
@@ -32,6 +33,7 @@ export const MENU_COMMANDS = {
   "dock.toggleRight": "window",
   "dock.toggleBottom": "window",
   "terminal.toggle": "window",
+  "dock.closeTab": "window",
 } as const satisfies Record<string, "app" | "window">;
 
 export type MenuCommand = keyof typeof MENU_COMMANDS;
