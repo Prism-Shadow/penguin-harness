@@ -137,7 +137,9 @@ test("the pointer moves nothing in the list", async ({ page }) => {
     rowsOf(page).first(),
     rowsOf(page).nth(3),
     sidebarOf(page).locator("[data-session-group-head]").first(),
-    sidebarOf(page).getByRole("button", { name: /展开其余/ }).first(),
+    sidebarOf(page)
+      .getByRole("button", { name: /展开其余/ })
+      .first(),
   ];
   for (const target of targets) {
     await target.hover();
@@ -152,7 +154,7 @@ test("a row's more button leaves with the pointer and comes with the keyboard", 
   await page.setViewportSize({ width: 1280, height: 800 });
   await openList(page);
   const row = rowsOf(page).nth(1);
-  const more = row.locator('xpath=ancestor::li[1]').locator('[data-sidebar="menu-action"]');
+  const more = row.locator("xpath=ancestor::li[1]").locator('[data-sidebar="menu-action"]');
   await row.hover();
   await expect(more).toHaveCSS("opacity", "1");
   // The menu gives the focus back to its button as it closes.
