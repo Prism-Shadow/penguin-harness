@@ -1,6 +1,6 @@
 ---
 name: floe
-description: Native UI in a reply - figures, charts, comparisons, steps, timelines, choices, forms, sliders - as tags in Markdown. Read this before you answer when the answer has several numbers (money, statistics, test results, before and after), a calculation the user may vary, options to compare or choose from, a plan or schedule, a how-to with steps, a list of dates, or questions back to the user, and when the user asks for a small calculator (a block does it, no app to build). Skip it for one fact, an explanation, a rewrite or code. If a2ui is installed too, use floe.
+description: Native UI in a reply - figures, charts, comparisons, steps, timelines, choices, forms, sliders - as tags in Markdown. Read this before you answer when the answer has several numbers (money, statistics, test results, before and after), a calculation the user may vary, options to compare or choose from, a plan or schedule, a how-to with steps, a list of dates, or questions back to the user, and when the user asks for a small tool such as a calculator, converter, splitter or checker (a block is that tool; no app or files to build). Skip it for one fact, an explanation, a rewrite or code. If a2ui is installed too, use floe.
 version: 2026.12.22.1
 ---
 
@@ -26,7 +26,7 @@ I would book the first two nights now.
 
 ## When
 
-- A block must save the reader work: several figures, a trend, options to compare or pick, steps to follow, inputs to play with. One fact, an opinion, an explanation, code: prose, no block.
+- A block must save the reader work: several figures, a trend, options to compare or pick, steps to follow, inputs to play with. One fact, an opinion, comfort, an explanation, code: prose, no block.
 - Say the answer in a sentence first. One or two blocks are enough; do not repeat in prose what a block shows. A plain table stays a Markdown table.
 - Let the block compute: `value={nights * 180}` beats a number you worked out, and a slider can change it.
 - Never invent a figure to fill a block. Put `source` and `asOf` on figures you looked up; say so when a figure is your estimate.
