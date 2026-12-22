@@ -3177,7 +3177,7 @@ describe("compaction tool rounds", () => {
       expect.objectContaining({
         tool_call_id: "a2",
         status: "aborted",
-        output: "[interrupted: tool aborted by user]",
+        output: expect.stringContaining("not run"),
       }),
     ]);
     // Written too, so a resume pairs the calls exactly as the live context does.

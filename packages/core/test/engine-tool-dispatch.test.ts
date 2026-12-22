@@ -11,8 +11,10 @@
  * - Given a request that fails while a call waits, then the question is taken back, the call
  *   neither runs nor leaves a decision, and the retry does not mention it; a call already
  *   allowed runs to its end and its output rides in the retry.
- * - Given a stop while calls wait, then none of them is decided or run, and the next run — in
- *   this process or resumed from the Trace — answers each with a placeholder.
+ * - Given a stop while calls wait, then none of them is decided or run, and each gets an output
+ *   that says so, written behind the request's end. The next run reads that very output, in this
+ *   process or resumed from the Trace; of a reply that was cut off, it is told both.
+ * - Given a stop after the request failed, then the calls it withdrew still get no output.
  * - Given steering that arrives while a call waits, then it is sent behind that turn's outputs.
  * - Given an allowed call, then the call and its decision are on disk before the tool starts.
  *
@@ -401,7 +403,22 @@ describe("a request that fails while its calls are being decided", () => {
 });
 
 describe("a stop while calls wait", () => {
-  it("decides and runs none of them, and the next run answers each with a placeholder, live and resumed alike", async () => {
+  const meta = sessionMeta({
+    session_id: "s",
+    provider: "custom",
+    model_id: "m",
+    model_context_window: 1000,
+    system_prompt: "",
+    agent_state: "/a",
+    workspace: "/w",
+    source: "user",
+  });
+  const outputs = (records: readonly AmspRecord[]): ToolCallOutputPayload[] =>
+    records
+      .filter((r) => typeOf(r) === "tool_call_output")
+      .map((r) => r.payload as ToolCallOutputPayload);
+
+  it("decides and runs none of them, and puts on record that each never ran: the next run reads that, live and resumed alike", async () => {
     const host = askingHost();
     const env = environment();
     const trace = recordingTrace();
@@ -421,31 +438,93 @@ describe("a stop while calls wait", () => {
 
     expect(host.asked).toEqual(["a"]);
     expect(env.ran).toEqual([]);
-    expect(names.at(-1)).toBe("abort");
-    expect(names.some((name) => name.startsWith("approval_decision"))).toBe(false);
+    expect(names.slice(names.indexOf("request_end") + 1)).toEqual([
+      "tool_call_output a",
+      "tool_call_output b",
+      "abort",
+    ]);
+    const written = outputs(trace.written);
+    expect(written.map((p) => p.tool_call_id)).toEqual(["a", "b"]);
+    for (const { status, output } of written)
+      expect([status, output]).toEqual(["aborted", expect.stringContaining("not run")]);
 
-    const meta = sessionMeta({
-      session_id: "s",
-      provider: "custom",
-      model_id: "m",
-      model_context_window: 1000,
-      system_prompt: "",
-      agent_state: "/a",
-      workspace: "/w",
-      source: "user",
-    });
     const resumed = resumeTrace([meta, ...trace.written]);
     await drain(engine.run([], { approve: host.approve }));
-    const outputs = (records: AmspRecord[]): [string, string][] =>
-      records.map((r) => {
-        const p = r.payload as ToolCallOutputPayload;
-        return [p.tool_call_id, p.output];
-      });
-    expect(outputs(llm.inputs[1]!)).toEqual([
-      ["a", "[interrupted: tool aborted by user]"],
-      ["b", "[interrupted: tool aborted by user]"],
+    expect(llm.inputs[1]!.map((r) => r.payload)).toEqual(written);
+    expect(resumed.carryOver.map((r) => r.payload)).toEqual(written);
+  });
+
+  it("answers the ones of a reply it cut off as well: the next run is told, and a resume pairs nothing with a call the model never made", async () => {
+    const host = askingHost();
+    const slow = gate();
+    const trace = recordingTrace();
+    const stop = new AbortController();
+    const llm = scriptedLLM([
+      async function* () {
+        yield call("a");
+        yield call("b");
+        await new Promise((resolve) => stop.signal.addEventListener("abort", resolve));
+        return { status: "aborted" };
+      },
+      answer,
     ]);
-    expect(resumed.carryOver.map(idOf)).toEqual(["a", "b"]);
+    const engine = new ContextEngine({ llm, environment: environment({ a: slow }), trace });
+    const run = drain(
+      engine.run([userText("go")], { approve: host.approve, signal: stop.signal }),
+      (name) => {
+        if (name === "request_end") slow.open();
+      },
+    );
+    await settle();
+    host.answer("a", "allow");
+    await settle();
+    stop.abort();
+    const names = await run;
+
+    expect(names.slice(names.indexOf("request_end") + 1)).toEqual([
+      "tool_call_output a",
+      "tool_call_output b",
+      "abort",
+    ]);
+    const resumed = resumeTrace([meta, ...trace.written]);
+    expect([resumed.history, resumed.carryOver.map(nameOf)]).toEqual([[], ["text"]]);
+    await drain(engine.run([], { approve: host.approve }));
+    const told = llm.inputs[1]!.map(textOf).join("\n");
+    expect(told).toContain("output of a");
+    expect(told).toContain(outputs(trace.written)[1]!.output);
+  });
+
+  it("writes nothing for a call its failed request had already withdrawn", async () => {
+    const host = askingHost();
+    const drop = gate();
+    const trace = recordingTrace();
+    const stop = new AbortController();
+    const llm = scriptedLLM([
+      async function* () {
+        yield call("a");
+        yield call("b");
+        await drop.opened;
+        return { status: "retryable", errorCode: "network" };
+      },
+    ]);
+    const running = gate();
+    const engine = new ContextEngine({
+      llm,
+      environment: environment({ a: running }),
+      trace,
+      reconnectBackoffMs: 60_000,
+    });
+    const run = drain(engine.run([userText("go")], { approve: host.approve, signal: stop.signal }));
+    await settle();
+    host.answer("a", "allow");
+    await settle();
+    drop.open();
+    await settle();
+    stop.abort();
+    running.open();
+
+    expect((await run).at(-1)).toBe("abort");
+    expect(outputs(trace.written).map((p) => p.tool_call_id)).toEqual(["a"]);
   });
 });
 

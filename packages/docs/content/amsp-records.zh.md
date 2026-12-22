@@ -539,7 +539,8 @@ type ToolStatus = "completed" | "aborted" | "fatal";                // tool_call
 
 - `records/builders.ts` 里每种消息的构造函数：`userText`、`assistantText`、`toolCall`、`toolCallOutput`、`partialText`、`tokenUsage`、`sessionUpdate`、`withOrigin`、`emptyTokenCounts`、`addTokenCounts` 等；
 - 运行时判别函数：`isCompleteModelMessage`、`isPartialPayload`、`isModelMessage`、`isEventMessage`、`isSessionMeta`、`isTaskRecord`；
-- 判定一个 Trace 文件的上下文是否已关闭的读取函数，位于 `records/context-state.ts`：`closingCompaction`（使其收尾的那条完成的 `compaction_end`）、`pendingModel`（一次已完成的切换留给下一个上下文的模型）与 `updatedModel`（一条 `session_update` 所记的模型）。
+- 判定一个 Trace 文件的上下文是否已关闭的读取函数，位于 `records/context-state.ts`：`closingCompaction`（使其收尾的那条完成的 `compaction_end`）、`pendingModel`（一次已完成的切换留给下一个上下文的模型）与 `updatedModel`（一条 `session_update` 所记的模型）；
+- 判断一个工具调用是否已经结束的规则，位于 `records/open-calls.ts`，供保留「未结束的调用」的读端使用：`endsCall`（调用有了输出；或在有人决定之前，它所在的 Request 失败；或该 Session 的下一个 `request_begin` 或 `abort` 到来）、`endsQuestion`（针对某个调用的询问，另外也随其 `approval_decision` 结束）与 `neverRan`（没有 `approval_decision` 却有 `aborted` 输出的调用：运行在有人决定之前被停止，它从未执行）。
 
 ```ts
 import { userText, isCompleteModelMessage } from "@prismshadow/amsp";

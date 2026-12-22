@@ -801,65 +801,6 @@ describe("ContextEngine ReAct loop (mock LLM, approve callback)", () => {
     expect(turnAbortedCount(await readTrace(trace.currentPath()))).toBe(0);
   });
 
-  it("never writes case-A backfill placeholders to trace: pairing is re-synthesized on resume", async () => {
-    const controller = new AbortController();
-    let call = 0;
-    const llm: LLMInterface = {
-      async *streamGenerate() {
-        call += 1;
-        if (call === 1) {
-          yield toolCall({
-            name: "exec_command",
-            arguments: JSON.stringify({ cmd: "true" }),
-            toolCallId: "a1",
-          });
-          yield toolCall({
-            name: "exec_command",
-            arguments: JSON.stringify({ cmd: "true" }),
-            toolCallId: "a2",
-          });
-          yield tokenUsage(emptyTokenCounts(), {
-            cache_read: 0,
-            cache_write: 0,
-            output: 1,
-            total: 1,
-          });
-          return { status: "completed" };
-        }
-        yield assistantText("resumed");
-        return { status: "completed" };
-      },
-    };
-    const environment = new Environment({
-      workspaceDir: workspace,
-      toolConfig: execCommandToolConfig(),
-    });
-    const trace = new Writer({ tracesDir: traces, sessionId: "sess_backfill_tr" });
-    const engine = new ContextEngine({ llm, environment, trace });
-    // Interrupted while approving the first tool: a1 and a2 are both committed but not
-    // dispatched, so the carry-over is two interrupted-state placeholders.
-    const approve: ApproveFn = async () => {
-      controller.abort();
-      return "allow";
-    };
-    await collectRun(engine, [userText("go")], approve, controller.signal);
-    const placeholders = (msgs: AmspRecord[]): number =>
-      msgs.filter(
-        (m) => (m.payload as { output?: string }).output === "[interrupted: tool aborted by user]",
-      ).length;
-    // The placeholder is synthesized only in memory, never written to Trace (resume/replay
-    // re-synthesizes it on demand as a pairing fallback).
-    expect(placeholders(await readTrace(trace.currentPath()))).toBe(0);
-
-    await collectRun(engine, [userText("continue")], allowAll);
-    const recorded = await readTrace(trace.currentPath());
-    // The backfill is sent along with the request, and is likewise never persisted.
-    expect(placeholders(recorded)).toBe(0);
-    expect(
-      recorded.filter((m) => (m.payload as { type?: string }).type === "tool_call_output"),
-    ).toHaveLength(0);
-  });
-
   it("writes a subagent pointer event (session id only) when a direct child's session_meta arrives", async () => {
     let llmCalls = 0;
     const llm: LLMInterface = {

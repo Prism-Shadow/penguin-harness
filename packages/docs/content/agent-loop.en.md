@@ -117,7 +117,7 @@ A person may take minutes over a call. Meanwhile:
 | --- | --- |
 | The reply ends normally | They stay. The next Request waits until each one is decided and each approved one has run |
 | The Request fails and is retried, or fails for good | They leave with it: the question is withdrawn (the `signal` in the callback's [context](/interfaces#approvefn) fires), nothing more is recorded for them, and nothing of them runs. A retry makes its own calls and asks about those |
-| The user stops the run | The same. The next run tells the model they never ran |
+| The user stops the run | The question is withdrawn and nothing of them runs. Each gets an `aborted` output, `[not run: stopped before this call was approved]`, recorded behind the `request_end` and ahead of the `abort`, so the model learns in the next run that the call never ran |
 | The user steers | They stay. The steering text reaches the model with the next Request, behind the tool results |
 
 A call that was approved before the Request failed runs on to its end; its result reaches the retried Request in the `[turn_retried]` block.
@@ -130,12 +130,12 @@ What the carry-over contains depends on how far the turn had got:
 
 | Case | When | Carry-over |
 | --- | --- | --- |
-| A | The model's output had completed: the turn's `tool_call`s were committed | Tool results are re-sent as structured `tool_call_output`s; a call interrupted while it ran has its own `aborted` result, holding the output so far and the interruption note. Calls that got no result get an `[interrupted: tool aborted by user]` placeholder, keeping `tool_call`/output pairing strictly intact. |
+| A | The model's output had completed: the turn's `tool_call`s were committed | Tool results are re-sent as structured `tool_call_output`s; a call interrupted while it ran has its own `aborted` result, holding the output so far and the interruption note. A call nobody had decided has its output too, saying that it never ran (see [Calls still waiting for approval](#calls-still-waiting-for-approval)). Every `tool_call` therefore has its output, on record and in the next Request. |
 | B | The model's output was incomplete | The whole turn is flattened into one `[turn_aborted]` user text carrying whatever partial output existed. |
 
 An interruption that lands before the Request is issued keeps the input as-is as carry-over, without flattening it, so multimodal input is not lost.
 
-Carry-over enters the model context only. It is never written to the Trace, which records only what actually happened.
+The tool results are on the Trace like any other. The flattened text enters the model context only: it is never written to the Trace, which records only what actually happened.
 
 ## Hooks
 
