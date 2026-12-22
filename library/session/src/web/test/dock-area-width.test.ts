@@ -48,7 +48,6 @@ it("renders what it holds for a changed dock width, not for a changed area", () 
     root.render(
       h(DockPanelArea, {
         mounts: null,
-        sessionId: null,
         Body: () => null,
         toolbar: null,
         right: h(Side),

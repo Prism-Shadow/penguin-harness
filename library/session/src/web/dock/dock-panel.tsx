@@ -106,6 +106,7 @@ import { fade, useSwapFade } from "./dock-motion";
 
 import {
   DockPanelArea,
+  useOwnDocks,
   NativePanelSlot,
   rightDockWidth,
   useNativePanelSlots,
@@ -207,7 +208,7 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
     }),
     [id, position, merged, active, fullscreen, ownerId, workspace],
   );
-  const session = workspace && sessionAppPair(workspace.layout)?.session;
+  const session = useOwnDocks(workspace && sessionAppPair(workspace.layout)?.session);
   const Body = dockPanelDefinition(id)?.Body;
   return (
     <DockPanelProvider handle={handle}>
@@ -275,7 +276,7 @@ export function DockPanel({
 
   // The store decides which surface (if any) is fullscreen; this one is it while it is open and
   // the store names its position (the merged view's is "bottom", like the bottom dock's).
-  const fullscreen = open && fullscreenDock() === position;
+  const fullscreen = useOwnDocks(open && fullscreenDock() === position);
 
   // ---------------------------------------------------------------------------- selection
 
