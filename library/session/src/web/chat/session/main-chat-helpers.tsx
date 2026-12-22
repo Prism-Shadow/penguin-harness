@@ -60,8 +60,6 @@ export function headerStats(
         stats={stats}
         taskOpen={model.taskOpen}
         taskStartLocalMs={model.taskStartLocalMs}
-        counting={live.counting}
-        scope={live.scope}
       />
     ),
     elapsedSplit: sessionElapsedSplit({

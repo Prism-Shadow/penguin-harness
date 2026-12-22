@@ -1,5 +1,5 @@
 /**
- * A statistic of the conversation (its tokens, cost, elapsed time) that counts to its new value on
+ * A statistic of the conversation (its tokens, its cost) that counts to its new value on
  * the kit's `AnimatedNumber` (effects.default, tabular figures) when it changes while the reader
  * watches it run, and shows the value at once otherwise: on first paint, while the history loads
  * (a placeholder giving way to the loaded total is not a change anyone watched), and for another

@@ -10,7 +10,6 @@
  */
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { LiveNumber } from "./live-number";
 import type { CostParts } from "@prismshadow/penguin-server/api";
 import {
   DescriptionListDetails,
@@ -36,10 +35,6 @@ interface ElapsedSource {
   stats: TaskStatsTracker;
   taskOpen: boolean;
   taskStartLocalMs: number;
-  /** Whether a change now counts (LiveNumber): the conversation is loaded. */
-  counting?: boolean;
-  /** The conversation the reading belongs to (LiveNumber). */
-  scope?: string | null;
 }
 
 /**
@@ -66,21 +61,13 @@ function useSessionElapsedMs({ stats, taskOpen, taskStartLocalMs }: ElapsedSourc
 
 /**
  * Elapsed value for the header statistics. Whole seconds while ticking, decimals only on the
- * settled value — same convention as LiveDuration on running tool/thinking cards.
+ * settled value — same convention as LiveDuration on running tool/thinking cards. A plain ticking
+ * text, not a LiveNumber: it changes every second, so a count would only show each second late.
  */
 export function SessionElapsed(source: ElapsedSource) {
   const ms = useSessionElapsedMs(source);
-  return (
-    <LiveNumber
-      value={ms}
-      format={source.taskOpen ? liveDuration : humanizeDuration}
-      counting={source.counting ?? false}
-      scope={source.scope ?? null}
-    />
-  );
+  return <>{source.taskOpen ? humanizeDurationLive(ms) : humanizeDuration(ms)}</>;
 }
-
-const liveDuration = (ms: number) => humanizeDurationLive(Math.round(ms));
 
 /**
  * The elapsed total's model API time and tool wall time, each with its share of the total as it
