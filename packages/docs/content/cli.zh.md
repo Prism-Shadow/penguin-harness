@@ -53,7 +53,7 @@ penguin run -m <message> [options]
 | `--workspace <path>` | Workspace 目录。相对路径相对 CLI 的工作目录解析。目录必须存在于服务器所在的机器上；默认的本地部署中，服务器就在本机。 | 工作目录 |
 | `--model-id <id>` | 要使用的模型的上游 id。需要配合 `--provider`。 | Project 的默认模型 |
 | `--provider <group>` | 模型所属的供应商分组。与 `--model-id` 搭配时必填。 | — |
-| `--approve <mode>` | 审批模式；见[审批模式（--approve）](#审批模式--approve)。配合 `--session` 时，以 PATCH 请求更新 Session 固定的审批模式。 | `allow-all` |
+| `--approve <mode>` | 审批模式；见[审批模式（--approve）](#审批模式--approve)。配合 `--session` 时，以 PATCH 请求更新 Session 固定的审批模式。 | Project 的默认值，否则 `allow-all` |
 | `--thinking <level>` | 在 Task 开始前固定 Session 的思考等级（`none` / `low` / `medium` / `high` / `xhigh` / `max`）。从 Session 的下一次 LLM 请求起生效。 | Session 已固定的等级，否则用 Agent 配置 |
 | `--session <sessionId>` | 复用已有的 Session（完整 id 或唯一片段），而不是新建。不能与 `--workspace` 或模型对同时使用。 | — |
 | `--title <title>` | 为 Session 命名（手动重命名；自动生成的标题不会覆盖它）。配合 `--session` 时重命名被复用的 Session。标题规则同 [penguin session rename](#penguin-session-rename)。 | — |
@@ -92,7 +92,7 @@ penguin chat [options]
 | `--project-id <id>` / `--agent-id <id>` | 要使用的 Project 和 Agent，同 `run`。 | 见[全局约定](#全局约定) |
 | `--workspace <path>` | Workspace 目录，同 `run`。 | 工作目录 |
 | `--model-id <id>` / `--provider <group>` | 模型对，同 `run`。 | Project 的默认模型 |
-| `--approve <mode>` | 审批模式；见[审批模式（--approve）](#审批模式--approve)。 | `allow-all` |
+| `--approve <mode>` | 审批模式；见[审批模式（--approve）](#审批模式--approve)。 | Project 的默认值，否则 `allow-all` |
 | `--thinking <level>` | 固定 Session 的思考等级，同 `run`。 | Session 已固定的等级，否则用 Agent 配置 |
 | `--resume [sessionId]` | 恢复一个 Session（完整 id 或唯一片段）。不带 id 时，恢复 Agent 最近的 Session。 | — |
 | `--verbose` | 显示完整工具输出，而不是折叠长输出；见[工具输出折叠](#工具输出折叠)。 | 长输出折叠 |
@@ -772,7 +772,7 @@ penguin backup restore <部分>|all <文件> [--replace] [--yes]                
 
 | 模式 | 行为 |
 | --- | --- |
-| `allow-all` | 自动批准每一次工具调用（默认） |
+| `allow-all` | 自动批准每一次工具调用（默认，除非 Project 的[新对话默认值](/configuration#新对话默认值)另有设置） |
 | `deny-all` | 自动拒绝每一次工具调用 |
 | `read-only` | 自动批准只读工具，其余逐一询问 |
 | `always-ask` | 每一次工具调用都询问 |

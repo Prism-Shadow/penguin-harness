@@ -53,7 +53,7 @@ penguin run -m <message> [options]
 | `--workspace <path>` | Workspace directory. A relative path resolves against the CLI's working directory. The directory must exist on the server's machine, which in the default local setup is this machine. | The working directory |
 | `--model-id <id>` | Upstream id of the model to use. Requires `--provider`. | The Project's default model |
 | `--provider <group>` | Provider group of the model. Required with `--model-id`. | — |
-| `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). With `--session`, it PATCHes the Session's sticky mode. | `allow-all` |
+| `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). With `--session`, it PATCHes the Session's sticky mode. | The Project's default, else `allow-all` |
 | `--thinking <level>` | Pins the Session's thinking level (`none` / `low` / `medium` / `high` / `xhigh` / `max`) before the Task. It applies from the Session's next LLM request. | The Session's pinned level, else the agent config |
 | `--session <sessionId>` | Reuses an existing Session (full id or unique fragment) instead of creating one. Cannot be combined with `--workspace` or the model pair. | — |
 | `--title <title>` | Names the Session (a manual rename; the auto-generated title never overwrites it). With `--session` it renames the reused Session instead. The title follows the rules of [penguin session rename](#penguin-session-rename). | — |
@@ -92,7 +92,7 @@ When a new chat opens, it reads the Project's models and checks the model the Se
 | `--project-id <id>` / `--agent-id <id>` | Project and agent to use, as on `run`. | See [Global conventions](#global-conventions) |
 | `--workspace <path>` | Workspace directory, as on `run`. | The working directory |
 | `--model-id <id>` / `--provider <group>` | Model pair, as on `run`. | The Project's default model |
-| `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). | `allow-all` |
+| `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). | The Project's default, else `allow-all` |
 | `--thinking <level>` | Pins the Session's thinking level, as on `run`. | The Session's pinned level, else the agent config |
 | `--resume [sessionId]` | Resumes a Session (full id or unique fragment). Without an id, resumes the agent's latest Session. | — |
 | `--verbose` | Shows full tool output instead of collapsing long outputs; see [Tool output collapsing](#tool-output-collapsing). | Long outputs collapsed |
@@ -772,7 +772,7 @@ penguin backup restore <part>|all <file> [--replace] [--yes]                    
 
 | Mode | Behavior |
 | --- | --- |
-| `allow-all` | Approves every tool call automatically (the default) |
+| `allow-all` | Approves every tool call automatically (the default, unless the Project's [new chat defaults](/configuration#new-chat-defaults) set another) |
 | `deny-all` | Rejects every tool call automatically |
 | `read-only` | Approves read-only tools automatically and asks about the rest |
 | `always-ask` | Asks about every tool call |

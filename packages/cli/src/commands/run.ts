@@ -14,7 +14,7 @@
  * - Defaults: project/agent from PENGUIN_PROJECT_ID / PENGUIN_AGENT_ID (else
  *   default_project / default_agent); Workspace = the CLI's cwd (resolved locally —
  *   server and CLI share the machine in the default flow); model = the Project default;
- *   approval mode allow-all (the historical run default).
+ *   approval mode = the Project's default, else allow-all (the server's rule).
  * - Every Session it creates is recorded as a `cli` Session (`session_meta.source`), which is
  *   archived until the user unarchives it (the Web App's Settings › Archived chats, `session ls
  *   -a`); `penguin chat` creates `user` Sessions instead.
@@ -171,8 +171,8 @@ export function registerRunCommand(run: Command, t: Messages): void {
       } else {
         // Inside a harness agent, unspecified fields default to the CALLING session's
         // values — the run_subagent inheritance, applied to the CLI surface. Per field:
-        // explicit flag > caller value > the plain fallback (cwd / Project default /
-        // allow-all / no level).
+        // explicit flag > caller value > the plain fallback (cwd / the Project's
+        // defaults / no level).
         const caller = await callerSessionContext(client, t);
         session = await createServerSession(client, {
           projectId,
@@ -183,8 +183,8 @@ export function registerRunCommand(run: Command, t: Messages): void {
             : caller
               ? { modelId: caller.modelId, provider: caller.provider }
               : {}),
-          // The historical run default is allow-all — also the server default; sent
-          // explicitly only when the user picked a mode (or the caller carries one).
+          // Sent only when the user picked a mode (or the caller carries one): without it the
+          // server applies the Project's default, which this command never reads.
           ...(opts.approve !== undefined
             ? { approvalMode: mode }
             : caller
