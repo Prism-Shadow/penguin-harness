@@ -4,7 +4,7 @@
  * page as the app draws them.
  *
  * - It leaves Settings from wherever the focus is: nothing focused, a category, a switch, a
- *   select's closed trigger, an empty text field.
+ *   shortcut's recorder with its hint showing, a select's closed trigger, an empty text field.
  * - Text in a field keeps the key once: the search field clears first; a setting's field stays as
  *   it is and gives up the focus. The next press leaves.
  * - It leaves as well where a link put the focus: on a card's button, or in its filled field.
@@ -112,6 +112,19 @@ describe("Escape in Settings", () => {
     await waitFor(() => document.querySelector('[role="switch"]') !== null);
     await focus(document.querySelector<HTMLElement>('[role="switch"]')!);
     expect(document.activeElement?.getAttribute("role")).toBe("switch");
+    await escape();
+    expect(here()).toBe("/chat/abc");
+  });
+
+  it("leaves with the focus on a shortcut's recorder, its hint showing", async () => {
+    await open("/settings/keyboard");
+    const recorder = () =>
+      document.querySelector<HTMLElement>(
+        '[data-settings-anchor^="shortcut-"] button[aria-pressed]',
+      );
+    await waitFor(() => recorder() !== null);
+    await focus(recorder()!);
+    await waitFor(() => document.querySelector('[data-slot="tooltip-content"]') !== null);
     await escape();
     expect(here()).toBe("/chat/abc");
   });

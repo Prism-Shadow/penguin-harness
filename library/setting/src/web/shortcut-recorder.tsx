@@ -112,6 +112,11 @@ export function ShortcutRecorder({
                 if (!recording) update(recorderStart());
               }}
               onBlur={() => update(RECORDER_IDLE)}
+              // The trigger would keep Escape for its hint, which is not a layer: it leaves Settings
+              // (settings-escape.ts), as from any other control.
+              onKeyDown={(event) => {
+                if (event.key === "Escape") event.preventBaseUIHandler();
+              }}
               // Recording, it wears the focused field's ring: the next keys pressed land here.
               className={cn(
                 "min-w-32 font-normal",
