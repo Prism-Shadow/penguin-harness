@@ -187,11 +187,11 @@ export function MarketPluginCard({
         <ItemContent className="gap-0">
           {/* One line: the name, then the version as quiet meta and the state badge beside it. Too
               narrow for the three, what follows the name goes under it and the name stays whole. */}
-          <ItemTitle className="w-full flex-wrap items-baseline gap-y-0.5">
+          <ItemTitle className="w-full flex-wrap items-baseline gap-y-1">
             <Button
               variant="link"
               data-store-open=""
-              className="relative h-auto min-h-0 max-w-full min-w-0 shrink justify-start p-0 text-start text-foreground after:absolute after:inset-x-0 after:-inset-y-0.5"
+              className="relative h-auto min-h-0 max-w-full min-w-0 shrink justify-start p-0 text-start text-foreground after:absolute after:inset-x-0 after:-inset-y-1"
               onClick={onOpen}
               {...titleHint}
             >
