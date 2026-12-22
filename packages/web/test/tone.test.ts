@@ -16,14 +16,19 @@ import { kitTokenOverlay } from "../src/lib/workbench-theme";
 
 const TONES = Object.keys(toneInk) as Tone[];
 
-/** The kit's names, each as the theme pack answers it. */
+/**
+ * The kit's names, each as the theme pack answers it on the page. Further down the file answers a
+ * few again for a desktop window's material, so the first answer stands.
+ */
 const kit = new Map(
   [
     ...readFileSync(
       new URL("../../kit/src/styles/theme-pack.css", import.meta.url),
       "utf8",
     ).matchAll(/^\s*(--[\w-]+):\s*([^;]+);/gm),
-  ].map((m) => [m[1]!, m[2]!]),
+  ]
+    .reverse()
+    .map((m) => [m[1]!, m[2]!]),
 );
 const base = analyzePack(INITIAL_THEME_ID);
 const LOOKS = THEME_IDS.flatMap((id) => THEME_MODES.map((mode) => ({ id, mode })));
