@@ -15,3 +15,4 @@ The sidebar's icons now follow the text size, stand on one vertical line at the 
 - A row's **…** button no longer stays on after its menu is closed by a click elsewhere. It still shows for the keyboard's focus.
 - A folder's full path now shows beside the sidebar. It used to cover the next rows and break in the middle of a word.
 - Opening the sidebar on a phone no longer opens a hint over its first rows.
+- Going up the list with Shift+Tab no longer stops on chats hidden under the pinned headings.

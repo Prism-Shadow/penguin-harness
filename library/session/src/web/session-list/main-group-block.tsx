@@ -195,7 +195,8 @@ export function GroupBlock({
         </div>
         <CollapsibleContent>
           <HeadCut of="rows">
-            <SidebarGroupContent className="pt-0.5">
+            {/* Clear of both pinned headings when the keyboard goes up to a row under them. */}
+            <SidebarGroupContent className="pt-0.5 [&_button]:scroll-mt-15">
               <GroupRows>{children}</GroupRows>
             </SidebarGroupContent>
           </HeadCut>

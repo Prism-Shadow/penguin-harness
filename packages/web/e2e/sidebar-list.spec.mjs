@@ -610,6 +610,27 @@ async function worstOverlap(page, act) {
   });
 }
 
+test("the keyboard goes up the list to rows that show", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await openList(page);
+  await rowsOf(page).last().focus();
+  const hidden = [];
+  // Up to the first row's folder: far enough for every row to come up to the pinned headings.
+  for (let stop = 0; stop < 38; stop++) {
+    await page.keyboard.press("Shift+Tab");
+    const under = await page.evaluate(() => {
+      const at = document.activeElement;
+      const { x, y, width, height } = at.getBoundingClientRect();
+      const top = document.elementFromPoint(x + width / 2, y + 2);
+      const end = document.elementFromPoint(x + width / 2, y + height - 2);
+      const shows = (el) => el !== null && (at.contains(el) || el.contains(at));
+      return shows(top) && shows(end) ? null : `${at.getAttribute("aria-label") ?? at.textContent}`;
+    });
+    if (under !== null) hidden.push(`${stop}: ${under}`);
+  }
+  expect(hidden).toEqual([]);
+});
+
 // Last: it adds a conversation to the seeded list.
 test("no row leaves its place for a start, nor under the pointer", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1200 });
