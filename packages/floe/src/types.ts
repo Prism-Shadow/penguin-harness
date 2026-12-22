@@ -33,7 +33,9 @@ export type FloeExpr =
   | { op: "binary"; sign: FloeBinary; left: FloeExpr; right: FloeExpr }
   | { op: "if"; test: FloeExpr; then: FloeExpr; else: FloeExpr }
   | { op: "member"; of: FloeExpr; key: FloeExpr }
-  | { op: "call"; fn: string; args: readonly FloeExpr[] };
+  | { op: "call"; fn: string; args: readonly FloeExpr[] }
+  /** `x => expr`, only as the second argument of `map` and `filter`. */
+  | { op: "each"; params: readonly string[]; body: FloeExpr };
 
 export type FloeBinary =
   | "+"
@@ -335,6 +337,8 @@ export interface FloeEvolutionScore {
   max: number;
   /** The sum of the others. */
   total: boolean;
+  /** The judge's opinion; false when it can be checked against a fact. */
+  judged: boolean;
 }
 
 export interface FloeEvolutionCheck {
@@ -366,6 +370,8 @@ export interface FloeEvolutionProps {
   check?: FloeEvolutionCheck;
   causes: readonly string[];
   lesson?: FloeEvolutionLesson;
+  /** Files of the Agent that were changed without a test since `agent.from`. */
+  untested?: number;
 }
 
 // ------------------------------------------------------------------ the catalog

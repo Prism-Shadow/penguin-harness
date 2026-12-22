@@ -84,6 +84,7 @@ Agent 工作台的页面沿用同样的地址、消息与上下文，在它的�
 | 电脑操作 | `@penguinharness/computer-use` | 是 |
 | 数据分析 | `@penguinharness/data-analysis` | 是 |
 | 默认自进化工具包 | `@penguinharness/default-rsi-toolkit` | 是 |
+| 浮冰 | `@penguinharness/floe` | 是 |
 | 目标模式 | `@penguinharness/goal` | 是 |
 | 模型开发 | `@penguinharness/model-development` | 是 |
 | 多模态工具 | `@penguinharness/multimodal-tools` | 是 |
