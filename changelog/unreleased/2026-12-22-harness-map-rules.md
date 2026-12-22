@@ -1,7 +1,7 @@
 # The rules on the Harness Map: defaults, versions, releases and docs
 
 - **Date:** 2026-12-22
-- **Type:** docs
+- **Type:** feature
 - **Scope:** `docs`, `library/session`
 - **PR:** [#2361](https://github.com/Prism-Shadow/penguin-harness/pull/2361)
 

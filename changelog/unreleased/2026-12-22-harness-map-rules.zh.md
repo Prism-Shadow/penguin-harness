@@ -1,7 +1,7 @@
 # Harness Map 上的规则：默认值、版本、发布与文档
 
 - **Date:** 2026-12-22
-- **Type:** docs
+- **Type:** feature
 - **Scope:** `docs`, `library/session`
 - **PR:** [#2361](https://github.com/Prism-Shadow/penguin-harness/pull/2361)
 
