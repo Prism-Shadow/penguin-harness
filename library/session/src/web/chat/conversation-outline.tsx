@@ -388,9 +388,7 @@ function OutlineTick({
             motion. */}
         <span
           className={`h-[2px] rounded-full transition-colors ${
-            active
-              ? "w-5 bg-foreground"
-              : "w-3.5 bg-border group-hover/tick:bg-muted-foreground"
+            active ? "w-5 bg-foreground" : "w-3.5 bg-border group-hover/tick:bg-muted-foreground"
           }`}
         />
       </HoverCardTrigger>
