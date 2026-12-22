@@ -150,7 +150,6 @@ export function writeFilesViewSnapshot(
   if (!workspaceKey || !scopeKey) return;
   const prev = readFilesViewSnapshot(workspaceKey, scopeKey);
   const map = getWorkspaceMap(workspaceKey, true)!;
-  const prev = map.get(scopeKey);
   // A place belongs to one file in one of its views.
   const sameText =
     (patch.selectedPath === undefined || patch.selectedPath === prev?.selectedPath) &&
