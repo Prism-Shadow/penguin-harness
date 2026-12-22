@@ -315,12 +315,17 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   if (!waits && (fold.collapsed !== next || fold.crowding !== crowding))
     setFold({ collapsed: next, crowding, atOnce: returns });
   const shownCollapsed = fold.collapsed;
-  // The other way about, a conversation never takes the column from under the pointer that chose
-  // it: one with a dock that needs the room comes with it kept back (`keepDockBack`). The first
-  // one after loading comes as it was left, since no column was on screen yet.
-  const wouldFold = useRef<() => boolean>(() => false);
-  wouldFold.current = () => !shownCollapsed && dockCrowdsChat(sidebarWidth.width);
-  useEffect(() => dock.keepDockBack(() => wouldFold.current()), []);
+  // The other way about, only the reader's own press takes the column away: a dock that comes with
+  // its conversation or opens by itself, and needs the room, is kept back (`keepDockBack`). The
+  // first page after loading comes as it was left, since no column was on screen yet.
+  const askRoom = () => {
+    const crowds = dockCrowdsChat(sidebarWidth.width);
+    const fits = !crowds && pinnedSidebarOnScreen() && !dock.isNarrow();
+    return { folds: crowds && !shownCollapsed, fits };
+  };
+  const room = useRef(askRoom);
+  room.current = askRoom;
+  useEffect(() => dock.keepDockBack(() => room.current()), []);
   // The reader's fold control acts on what they see: from a stepped rail it unfolds (and keeps
   // the column open until the dock closes); otherwise it flips the stored preference.
   const toggleShown = () => {

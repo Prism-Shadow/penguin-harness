@@ -36,8 +36,8 @@ import {
  * One panel toggle: an icon-only kit Toggle, pressed while its panel is on screen, named by its
  * label and hinted by its tooltip (the label with its shortcut, or why it cannot open). An
  * unavailable one stays focusable and hoverable, so the reason can be read, and does nothing.
- * The pending dot is the warning tone, the kept-back one quiet; the name says what the dot does. A
- * pending approval goes first.
+ * The pending dot is the warning tone, the kept-back one quiet; the one dot shows what is pending
+ * first, and the name says both.
  */
 function PanelToggle({
   testId,
@@ -60,14 +60,14 @@ function PanelToggle({
   unavailable?: boolean;
   onToggle: () => void;
 }) {
-  const note = pending ? S.dock.launcherPending : keptBack ? S.dock.rightDockKept : null;
+  const name = [label, pending && S.dock.launcherPending, keptBack && S.dock.rightDockKept];
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Toggle
             size="sm"
-            aria-label={note === null ? label : `${label} · ${note}`}
+            aria-label={name.filter(Boolean).join(" · ")}
             data-testid={testId}
             pressed={active}
             aria-disabled={unavailable || undefined}
@@ -80,7 +80,7 @@ function PanelToggle({
         }
       >
         <Icon aria-hidden />
-        {note !== null && (
+        {(pending || keptBack) && (
           <span
             aria-hidden
             className={`absolute top-1 right-1 size-1.5 rounded-full ${pending ? "bg-warning" : "bg-muted-foreground"}`}
@@ -118,10 +118,11 @@ export function DockToggles({ agentsPending }: DockTogglesProps) {
         <PanelToggle
           testId="dock-toggle-bottom"
           label={S.dock.bottomDock}
-          tooltip={bottomTitle}
+          tooltip={rightKept ? `${bottomTitle} · ${S.dock.rightDockKept}` : bottomTitle}
           icon={PanelBottomIcon}
           active={mergedOpen}
           pending={agentsPending}
+          keptBack={rightKept}
           onToggle={toggleMergedView}
         />
       </div>

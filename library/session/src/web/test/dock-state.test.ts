@@ -52,8 +52,9 @@
  *   and its machine-qualified window share which docks are put away, not their tabs.
  * - Where the shell has no room for the right dock beside its sidebar, a conversation that comes
  *   with it open comes with it kept back: open in the record and in storage, off screen until its
- *   toggle, a panel asked for or a window with room brings it. The page the app came up with, a
- *   dock with room and a draft's hand-over keep nothing back.
+ *   toggle, a panel asked for or a window with room brings it. So is a panel the app opens by
+ *   itself, unless the dock is on screen already. The page the app came up with, a dock with room
+ *   and a draft's hand-over keep nothing back.
  * - Given Sessions with different fullscreen docks, switching away and back restores each one's
  *   fullscreen without applying it to a new Session; explicitly exiting stays exited on return.
  * - Given a fullscreen draft, its first send hands fullscreen to the new Session, but never
@@ -927,14 +928,14 @@ describe("a right dock with no room beside the sidebar", () => {
   beforeEach(() => {
     room = false;
     vi.stubGlobal("window", new EventTarget());
-    end = dock.keepDockBack(() => !room && dock.isDockVisible("right"));
+    end = dock.keepDockBack(() => ({ folds: !room && dock.isDockVisible("right"), fits: room }));
   });
   afterEach(() => end());
 
   it("comes whole until the person has gone somewhere", async () => {
     vi.resetModules();
     const fresh = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
-    const endFresh = fresh.keepDockBack(() => true);
+    const endFresh = fresh.keepDockBack(() => ({ folds: true, fits: false }));
     fresh.setDockScope("start");
     fresh.openPanel("memory", "right");
     fresh.setDockScope("other");
@@ -990,6 +991,38 @@ describe("a right dock with no room beside the sidebar", () => {
     dock.revealDockPage(app);
     expect(dock.attachDockPage(app, null, true)).toBe(true);
     expect(dock.isTabShown(app)).toBe(true);
+  });
+
+  it("is kept back when the app opens it by itself, and a dock on screen stays there", () => {
+    dock.setDockScope(`kept-back-offer-${scopeSeq}`);
+    dock.offerPanel("agents");
+    expect([dock.isDockKeptBack(), dock.isTabShown("agents")]).toEqual([true, false]);
+    // Again, while it is kept back: at the next Task.
+    dock.offerPanel("agents");
+    expect(dock.isDockKeptBack()).toBe(true);
+
+    dock.toggleDock("right");
+    expect(dock.isTabShown("agents")).toBe(true);
+    dock.offerPanel("memory");
+    expect(dock.isTabShown("memory")).toBe(true);
+
+    room = true;
+    dock.setDockScope(`kept-back-offer-room-${scopeSeq}`);
+    dock.offerPanel("agents");
+    expect(dock.isTabShown("agents")).toBe(true);
+  });
+
+  it("keeps back an app that is opened by itself beside the conversation on screen", () => {
+    dock.setDockScope(`kept-back-offer-app-${scopeSeq}`);
+    // As the page workspace does: it is asked for now, and takes its place with the next address.
+    dock.setSessionPanelOpener(() => {
+      dock.revealDockPage(app);
+      return true;
+    });
+    dock.offerPanel("agents");
+    dock.setSessionPanelOpener(null);
+    expect(dock.attachDockPage(app, "agents", true)).toBe(false);
+    expect(dock.isDockKeptBack()).toBe(true);
   });
 
   it("goes with a draft to the conversation its first message makes, as it stands", () => {

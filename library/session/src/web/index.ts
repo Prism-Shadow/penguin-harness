@@ -92,6 +92,7 @@ export {
   isTabShown,
   keepDockBack,
   launcherHiddenVersion,
+  offerPanel,
   openPanel,
   ownTerminals,
   panelLabel,

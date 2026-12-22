@@ -15,6 +15,7 @@
  * - At 1080 px, and on both sides of the width from which there is room (1126 px, with the
  *   sidebar's own 320), in the desktop window and in a browser.
  * - A reload shows the panel as it was; a wider window brings one that is kept back.
+ * - A panel that opens by itself (a subagent at work) is kept back in the same way.
  * - The fold button, and opening and closing the panel by hand, still move the sidebar with a motion.
  * - The list is where it was left when the sidebar comes back.
  */
@@ -29,7 +30,7 @@ const HEIGHT = 720;
 
 const TITLES = { panel: "Harbour notes", plain: "Meadow notes" };
 
-/** Two short conversations of a new account; answers their ids by name. */
+/** Two short conversations of a new account; answers their ids by name, and how to `start` more. */
 async function setUp(page, account) {
   await provisionAndLogin(page.request, `${account}${process.pid}`, "password123");
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
@@ -41,19 +42,22 @@ async function setUp(page, account) {
     },
   });
   expect(put.ok(), "put models").toBeTruthy();
-  const ids = {};
-  for (const [name, title] of Object.entries(TITLES)) {
+  const start = async (title, text, approvalMode) => {
     const made = await page.request.post(`${project}/agents/default_agent/sessions`, {
-      data: { ...MODEL, approvalMode: "allow-all" },
+      data: { ...MODEL, approvalMode },
     });
     expect(made.ok(), await made.text()).toBeTruthy();
-    ids[name] = (await made.json()).session.sessionId;
-    const sent = await page.request.post(`${BASE}/api/sessions/${ids[name]}/tasks`, {
-      data: { input: [{ type: "text", text: `${title}, some words to read here` }] },
+    const id = (await made.json()).session.sessionId;
+    const sent = await page.request.post(`${BASE}/api/sessions/${id}/tasks`, {
+      data: { input: [{ type: "text", text }] },
     });
     expect(sent.ok(), await sent.text()).toBeTruthy();
-    await page.request.patch(`${BASE}/api/sessions/${ids[name]}`, { data: { title } });
-  }
+    await page.request.patch(`${BASE}/api/sessions/${id}`, { data: { title } });
+    return id;
+  };
+  const ids = { start };
+  for (const [name, title] of Object.entries(TITLES))
+    ids[name] = await start(title, `${title}, some words to read here`, "allow-all");
   return ids;
 }
 
@@ -263,9 +267,10 @@ test("a docked app leaves from where it stood, and is kept back on the way back"
   const app = page.locator('[data-workspace-page="app:system_agent/models"]');
   const toggle = pane(page, panel).getByTestId("dock-toggle-right");
   await expect(toggle, "nothing folds the sidebar").toHaveAccessibleName(/此对话已打开/);
-  const left = await list.evaluate((el) => el.scrollTop);
+  // Its rows are held in their place while what stands above them comes in, until it folds.
+  const folding = await during(page, () => toggle.click());
+  const left = folding.map((frame) => frame.list).findLast((top) => top !== null);
   expect(left, "the list scrolls").toBeGreaterThan(0);
-  await toggle.click();
   await expect(app).toHaveAttribute("data-pane", "right");
   await expect(app.getByRole("heading").first()).toBeVisible();
   await page.waitForTimeout(1500);
@@ -280,4 +285,39 @@ test("a docked app leaves from where it stood, and is kept back on the way back"
   }
   const lists = frames.filter(({ list }) => list !== null).map(({ list }) => list);
   expect([...new Set(lists)], "the list, from its first frame").toEqual([left]);
+});
+
+test("the panel of a subagent at work is kept back until it is asked for", async ({ page }) => {
+  test.setTimeout(480_000);
+  await page.setViewportSize({ width: 1080, height: HEIGHT });
+  const { plain, start } = await setUp(page, "stepsubagent");
+  const busy = await start("Tide tables", "run a subagent", "always-ask");
+  // The subagent itself is let through; it stays at work, since its own command waits to be.
+  await expect(async () => {
+    const answer = await page.request.post(
+      `${BASE}/api/sessions/${busy}/approvals/toolu_mock_sub`,
+      { data: { decision: "allow" } },
+    );
+    expect(answer.ok(), await answer.text()).toBeTruthy();
+  }).toPass();
+  await page.goto(chat(plain));
+  await expect(row(page, busy)).toBeVisible();
+  const [before] = await during(page, async () => {});
+
+  const toggle = pane(page, busy).getByTestId("dock-toggle-right");
+  const frames = await during(page, async () => {
+    await row(page, busy).click();
+    await expect(toggle, "opened by itself").toHaveAccessibleName(/有待审批 · 此对话已打开/);
+  });
+  expect(frames.at(-1).on).toBe(busy);
+  expect([...new Set(frames.map(({ sidebar }) => sidebar))], "the sidebar").toEqual([
+    before.sidebar,
+  ]);
+
+  await toggle.click();
+  await expect(page.getByRole("tab", { name: "Agent 面板", selected: true })).toBeVisible();
+  await expect(page.locator('[data-slot="sidebar"]').first()).toHaveAttribute(
+    "data-state",
+    "collapsed",
+  );
 });

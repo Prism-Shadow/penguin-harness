@@ -61,14 +61,16 @@ export function DockScope() {
   const paired = useRef({ workspace, session: pair ? pair.session : undefined });
   paired.current = { workspace, session: pair ? pair.session : undefined };
   const { currentProject } = useProject();
-  // Coming up, the app may send itself on (`replace`) to the conversation it was left at.
-  const start = useRef(location.key);
+  // Coming up, the app may send itself on (`replace`) to the conversation it was left at. Once one
+  // is on screen, another address of the same one is no going anywhere either.
+  const start = useRef({ key: location.key, scope });
   const sent = useNavigationType() === "REPLACE";
   useLayoutEffect(() => {
-    if (location.key === start.current) return;
-    if (sent) start.current = location.key;
+    const { key, scope: first } = start.current;
+    if (location.key === key || (sent && (first === null || first === scope)))
+      start.current = { key: location.key, scope };
     else leaveStart();
-  }, [location.key, sent]);
+  }, [location.key, scope, sent]);
   useLayoutEffect(() => {
     const projectId = currentProject?.projectId ?? null;
     const dockScope = dockScopeOf(scope, projectId);

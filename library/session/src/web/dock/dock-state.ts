@@ -251,8 +251,8 @@ export function openDockPage(key: string, nativeId: string | null): void {
   openPanel(key, "right");
 }
 
-/** The page the user asked to open just now; at most one is pending. */
-let revealing: string | null = null;
+/** The page asked for just now, and whether by the app (`offerPanel`); at most one is pending. */
+let revealing: { key: string; offered: boolean } | null = null;
 
 /**
  * The user asked for this page (opening a tool beside a Session, docking a running app, choosing
@@ -260,7 +260,7 @@ let revealing: string | null = null;
  * even if the user had put it away. Called before the navigation that pairs it.
  */
 export function revealDockPage(key: string): void {
-  revealing = key;
+  revealing = { key, offered: offering };
 }
 
 /**
@@ -270,31 +270,27 @@ export function revealDockPage(key: string): void {
  * opens in the right dock, an existing tab is shown. A dock the user put away stays away when
  * the page only comes back with its Session (switching back, a reload) or its definition arrives:
  * a missing tab is added as the dock's shown tab, for the next open, and an existing one stays.
- * A right dock with no room beside the sidebar is kept back with it. False when the page stays out
- * of sight that way.
+ * Unless the user asked for it, a right dock with no room beside the sidebar is kept back with it.
+ * False when the page stays out of sight.
  */
 export function attachDockPage(key: string, nativeId: string | null, sameScope: boolean): boolean {
-  const requested = revealing === key;
+  const requested = revealing?.key === key ? revealing : null;
   if (requested) revealing = null;
   const home = panelDock(key);
   const edge = home ?? "right";
-  const away = layout[edge].putAway;
-  const comes = !away && edge === "right" && (!sameScope || keptBack.has(layout));
-  if (!requested && (away || comes)) {
-    if (away || home === null) standIn(key, nativeId);
+  if (!requested && layout[edge].putAway) {
+    standIn(key, nativeId);
     if (home === null) insertTab({ kind: "panel", panel: key }, "right", false);
-    if (comes) {
-      layout.right.active = key;
-      layout.right.open = true;
-      layout.focus = "right";
-      settleKeptBack();
-    }
     commit();
-    return isDockVisible(edge);
+    return false;
   }
-  if (home === null || sameScope) openDockPage(key, nativeId);
-  else activateTab(key);
-  return true;
+  const show = () => {
+    if (home === null || sameScope) openDockPage(key, nativeId);
+    else activateTab(key);
+  };
+  if (requested ? requested.offered : !atStart) offer(show);
+  else show();
+  return isDockVisible(edge);
 }
 
 function storedArea(area: DockAreaState) {
@@ -364,18 +360,38 @@ let layout: ScopeLayout = scopes[scope] ?? emptyScope();
 let fullscreenByLayout = new WeakMap<ScopeLayout, DockPosition>();
 
 /**
- * Arrangements whose open right dock is kept back: their conversation came on screen where there
- * is no room for it beside the sidebar. It stays open in the record, which is what a wider window
- * goes by; until then a press on it brings it, and the sidebar makes room.
+ * Arrangements whose open right dock is kept back: it came with its conversation, or the app opened
+ * it, where there is no room for it beside the sidebar. It stays open in the record, which is what
+ * a wider window goes by; until then a press on it brings it, and the sidebar makes room.
  */
 const keptBack = new WeakSet<ScopeLayout>();
-let mustKeepBack: () => boolean = () => false;
+/** What the shell says of an open right dock: whether it folds the sidebar, or both have room. */
+type SidebarRoom = () => { folds: boolean; fits: boolean };
+const NO_SHELL: SidebarRoom = () => ({ folds: false, fits: true });
+let sidebarRoom = NO_SHELL;
+/** What opens now does so without a press of the person. */
+let offering = false;
+function offer(open: () => void): void {
+  offering = true;
+  try {
+    open();
+  } finally {
+    offering = false;
+  }
+}
 /** The app is still at the page it came up with, which comes whole, as it was left. */
 let atStart = true;
 
 function settleKeptBack(): void {
   keptBack.delete(layout);
-  if (!atStart && mustKeepBack()) keptBack.add(layout);
+  if (!atStart && sidebarRoom().folds) keptBack.add(layout);
+}
+
+/** What is kept back comes once the window has room for both, and not as it gets narrower. */
+function bringIfRoom(): void {
+  if (!keptBack.delete(layout)) return;
+  if (sidebarRoom().fits) notify();
+  else keptBack.add(layout);
 }
 
 /** The person went to another page (DockScope). */
@@ -383,22 +399,13 @@ export function leaveStart(): void {
   atStart = false;
 }
 
-/**
- * The shell's word on a dock that comes with its conversation: `asked` says whether the dock, open,
- * would take the room of something that is to stay. Asked at each change of conversation, and as
- * the window grows. Returns what ends it.
- */
-export function keepDockBack(asked: () => boolean): () => void {
-  mustKeepBack = asked;
-  const onResize = () => {
-    if (!keptBack.has(layout)) return;
-    settleKeptBack();
-    if (!keptBack.has(layout)) notify();
-  };
-  window.addEventListener("resize", onResize);
+/** The shell says what room there is; asked whenever a dock opens without a press. Returns its end. */
+export function keepDockBack(room: SidebarRoom): () => void {
+  sidebarRoom = room;
+  window.addEventListener("resize", bringIfRoom);
   return () => {
-    mustKeepBack = () => false;
-    window.removeEventListener("resize", onResize);
+    sidebarRoom = NO_SHELL;
+    window.removeEventListener("resize", bringIfRoom);
   };
 }
 
@@ -638,6 +645,7 @@ if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
     // that was fullscreen no longer exists as such; the user re-enters on the new one if wanted.
     fullscreenByLayout = new WeakMap();
     notify();
+    bringIfRoom();
   });
 }
 
@@ -666,8 +674,11 @@ export function tabHome(key: string): DockPosition | null {
 
 /** Whether a dock occupies its edge. An open dock with no tabs shows its start page. */
 export function isDockVisible(position: DockPosition): boolean {
-  if (position === "right" && !narrow && keptBack.has(layout)) return false;
-  return area(position).open;
+  return opens(layout, position);
+}
+
+function opens(of: ScopeLayout, position: DockPosition): boolean {
+  return of[position].open && !(position === "right" && keptBack.has(of));
 }
 
 export function dockTabs(position: DockPosition): DockTab[] {
@@ -776,11 +787,15 @@ export function isTabOnScreen(key: string): boolean {
 // ------------------------------------------------------------------------------ actions
 
 function activate(position: DockPosition, key: string): void {
-  if (revealing === key) revealing = null;
+  if (revealing?.key === key) revealing = null;
   const state = area(position);
+  const shown = isDockVisible(position);
   state.active = key;
   state.open = true;
-  if (position === "right") keptBack.delete(layout);
+  if (position === "right" && !(offering && shown)) {
+    keptBack.delete(layout);
+    if (offering && sidebarRoom().folds) keptBack.add(layout);
+  }
   layout.focus = position;
 }
 
@@ -965,15 +980,19 @@ export function toggleDock(position: DockPosition): void {
 /**
  * Below the breakpoint the two docks are one bottom surface, so the header has one toggle for
  * it: on screen while either dock is open. Pressing it when open puts both away (as the merged
- * view's ×); when closed it opens the bottom dock, the surface the merged view inherits.
+ * view's ×); when closed it opens the bottom dock, the surface the merged view inherits, or
+ * brings the right one that was kept back.
  */
 export function mergedDockOpen(): boolean {
-  return layout.right.open || layout.bottom.open;
+  return isDockVisible("right") || isDockVisible("bottom");
 }
 
 export function toggleMergedView(): void {
   if (mergedDockOpen()) {
     putAway("right", "bottom");
+  } else if (isDockKeptBack()) {
+    keptBack.delete(layout);
+    layout.focus = "right";
   } else {
     layout.bottom.open = true;
     layout.focus = "bottom";
@@ -985,7 +1004,7 @@ export function toggleMergedView(): void {
 function putAway(...positions: DockPosition[]): void {
   for (const position of positions) {
     const state = area(position);
-    if (!state.open) continue;
+    if (!isDockVisible(position)) continue;
     state.open = false;
     state.putAway = true;
   }
@@ -1008,7 +1027,7 @@ export function fullscreenDock(): DockPosition | null {
 /** Whether the merged view is on screen, and with `withTabs`, with something in its strip. */
 function mergedViewOpen(candidate: ScopeLayout, withTabs: boolean): boolean {
   return (["bottom", "right"] as const).some(
-    (position) => candidate[position].open && (!withTabs || candidate[position].tabs.length > 0),
+    (position) => opens(candidate, position) && (!withTabs || candidate[position].tabs.length > 0),
   );
 }
 
@@ -1093,6 +1112,14 @@ export function setSessionPanelOpener(opener: typeof sessionPanelOpener): void {
 export function openPanel(id: PanelId, position?: DockPosition, fallback?: DockPosition): void {
   if (isPanelId(id) && sessionPanelOpener?.(id)) return;
   openNativePanel(id, position, fallback);
+}
+
+/**
+ * {@link openPanel} for a panel the person did not ask for (a subagent is at work, an agent opened
+ * a page): only a press folds the sidebar, so where there is no room for both it is kept back.
+ */
+export function offerPanel(id: PanelId): void {
+  offer(() => openPanel(id));
 }
 
 /** A user choosing a panel within a particular dock keeps that physical placement. */
