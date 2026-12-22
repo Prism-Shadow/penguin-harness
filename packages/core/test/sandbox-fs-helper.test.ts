@@ -11,7 +11,7 @@
  * - One helper serves a Session: reused across calls, started over when the confiner's
  *   answer changes, killed by an abort and on dispose.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -274,6 +274,39 @@ describe("one helper per Session", () => {
         expect(await readFile(file, "utf8")).toBe("newer");
         expect(await readdir(tmp)).toEqual(["f.txt"]);
       } finally {
+        host.dispose();
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "a stopped write the helper never answers for gives way to a new helper",
+    async () => {
+      const helpers: Array<ReturnType<typeof spawn>> = [];
+      const host = new SandboxedFsHost((confined) => {
+        const [program, ...args] = confined.argv;
+        const helper = spawn(program!, args, { stdio: ["pipe", "pipe", "pipe"] });
+        helpers.push(helper);
+        return helper;
+      });
+      try {
+        const file = path.join(tmp, "f.txt");
+        await writeFile(file, "kept");
+        const port = host.portFor(marked());
+        await port.stat(tmp);
+        helpers[0]!.kill("SIGSTOP");
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        const stop = new AbortController();
+        const write = port.writeFileAtomic(file, Buffer.from("stopped"), { signal: stop.signal });
+        const refused = expect(write).rejects.toMatchObject({ name: "AbortError" });
+        stop.abort();
+        await vi.advanceTimersByTimeAsync(10_000);
+        await refused;
+        vi.useRealTimers();
+        expect((await port.readFile(file)).toString()).toBe("kept");
+        expect(helpers).toHaveLength(2);
+      } finally {
+        vi.useRealTimers();
         host.dispose();
       }
     },
