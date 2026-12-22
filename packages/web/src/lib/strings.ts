@@ -100,6 +100,9 @@ export const zh = {
   nav: {
     /** What stands in place of a route that crashed outside its page's own boundary. */
     routeCrashed: "这个页面没能显示",
+    /** The sidebar's line about a conversation waiting for an approval, `count` of them in all. */
+    waiting: (title: string, count: number) =>
+      `${title} · 等你确认${count > 1 ? ` · ${count}` : ""}`,
     chat: "对话",
     newChat: "新建对话",
     agents: "Agent",
@@ -918,7 +921,7 @@ export const zh = {
       },
       notifications: {
         title: "通知",
-        description: "任务完成时是否提醒你，以及这台设备是否允许弹出通知。",
+        description: "任务完成或等你确认时是否提醒你，以及这台设备是否允许弹出通知。",
       },
       keyboard: {
         title: "快捷键",
@@ -1327,7 +1330,7 @@ export const zh = {
       "只有内置工具使用短名（read_file 显示为「读取」）；MCP 工具和 Trace 查看器保留工具原名。",
     notifications: "任务完成通知",
     notificationsInfo:
-      "窗口在后台时任务结束会弹出系统通知。系统只询问一次权限，拒绝后只能到系统设置里更改。",
+      "窗口在后台时，任务结束或等你确认会弹出系统通知。系统只询问一次权限，拒绝后只能到系统设置里更改。",
     notificationsDenied: "系统已拒绝本应用的通知权限。请先在系统的通知设置中允许，再打开这个开关。",
     notificationsDismissed:
       "权限提示被关闭、没有给出答复，通知因此保持关闭。再次打开这个开关可以重新申请。",
@@ -2004,7 +2007,9 @@ export const zh = {
   /** Task-completion notifications (window unfocused; opt-in, see lib/notification-pref). */
   notify: {
     enabledTitle: "系统通知已开启",
-    enabledBody: "当窗口在后台时，Task 完成会通过这里通知你。",
+    enabledBody: "当窗口在后台时，Task 完成或等你确认，都会通过这里通知你。",
+    /** A conversation started to wait for an approval. */
+    waiting: (session: string): string => `等你确认：${session}`,
     taskCompleteTitle: "任务完成",
     /** `session` is the Session title (defaultSessionTitle when unnamed). */
     taskCompleteBody: (session: string): string => `「${session}」已完成，点击查看`,

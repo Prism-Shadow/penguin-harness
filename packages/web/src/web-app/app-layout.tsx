@@ -70,6 +70,8 @@ import { fadeIn, leaveInPlace, springMs, usePresence } from "../lib/swap-fade";
 import { WindowNav, WindowNavHole } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
 import { UpdateDot } from "./sidebar/account-avatar";
+import { WaitingIcon, WaitingStatus, waitingWords } from "./sidebar/waiting-line";
+import { useWaitingSessions } from "../state/use-waiting-sessions";
 import { ControlIcon } from "./sidebar/nav-icon";
 
 /** The pinned sidebar's width until the reader drags its edge. */
@@ -417,6 +419,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             style={backgroundStyle(background.image, background.settings)}
           />
         )}
+        <WaitingStatus />
         {band && !fullScreen && <WindowNav />}
         <AppShellBody>
           {!fullScreen && (
@@ -453,12 +456,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                 is the combined one — naming one of two updates would point at the wrong trail.
                 Both trails continue inside the sheet's sidebar (the Agents entry, the user row's
                 App info entry). */}
-            {!fullScreen && (
-              <PhoneTopBar
-                label={column.menuNote !== null ? `${menuName} · ${column.menuNote}` : menuName}
-                dot={column.menuNote !== null}
-              />
-            )}
+            {!fullScreen && <PhoneTopBar name={menuName} note={column.menuNote} />}
 
             {/* Initial-password notice banner (seed/admin-set password): disappears once
                 passwordIsInitial clears after a successful change. Hidden in the desktop shell's own
@@ -765,7 +763,8 @@ function useFoldedOnceClosed(collapsed: boolean): boolean {
 /**
  * The phone's top bar, the app-shell block's `AppShellHeader md:hidden`: the trigger that opens
  * the sidebar's sheet, and the product's name. The trigger is named after what the sidebar lists,
- * and its dot says (in that name) that something inside waits.
+ * and its mark says (in that name) that something inside waits: the hourglass while a conversation
+ * asks the person for an approval, the dot of an update otherwise.
  *
  * A page that draws its own header at the top of the page marks it `data-phone-bar` and leaves
  * room at its start (`max-md:ps-11`, keyed on the same condition): the bar then draws no bar of
@@ -774,12 +773,24 @@ function useFoldedOnceClosed(collapsed: boolean): boolean {
  * initial-password banner between them the bar stays a bar, since the page's header is no
  * longer at the top. The trigger stays first in the reading and tab order either way.
  */
-function PhoneTopBar({ label, dot }: { label: string; dot: boolean }) {
+function PhoneTopBar({ name, note }: { name: string; note: string | null }) {
+  const waiting = waitingWords(useWaitingSessions());
+  const label = [name, waiting, note].filter((part) => part !== null).join(" · ");
   return (
     <AppShellHeader className="h-12 gap-2 border-b bg-background px-2 md:hidden in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:absolute in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:start-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:top-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:w-auto in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:border-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:bg-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:pe-0">
       <SidebarTrigger aria-label={label} className="relative">
         <ControlIcon icon={PanelLeftOpenIcon} />
-        {dot && <UpdateDot className="absolute end-1 top-1" />}
+        {waiting !== null ? (
+          <span
+            aria-hidden
+            data-slot="waiting-mark"
+            className="pointer-events-none absolute -end-1.5 -top-1.5 flex size-4 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--warning)_25%,var(--background))] ring-2 ring-background anim-fade"
+          >
+            <WaitingIcon box={11} />
+          </span>
+        ) : (
+          note !== null && <UpdateDot className="absolute end-1 top-1" />
+        )}
       </SidebarTrigger>
       {/* The name fades out as a page's own header takes the bar's place, and back in when it
           goes (`display` waits for the fade: allow-discrete). */}

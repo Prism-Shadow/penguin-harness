@@ -31,6 +31,7 @@ import { isCurrentPath } from "./router-link";
 import { AccountAvatar, UpdateDot } from "./account-avatar";
 import { ControlIcon, DestinationIcon } from "./nav-icon";
 import { RailUpdate } from "./update-button";
+import { RailWaiting } from "./waiting-line";
 import { HelpMenu } from "./account-footer";
 import { SidebarToggle } from "../window-chrome";
 import { DRAFT_SESSION_ID, useNewChat } from "@prismshadow/penguin-library-session/web";
@@ -273,6 +274,7 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
+          <RailWaiting className={RAIL_ITEM} />
           {/* The software update's one prompt, above the avatar it sits beside in the pinned
               sidebar; there only while the update has something to do or something moving. */}
           <RailUpdate className={RAIL_ITEM} />

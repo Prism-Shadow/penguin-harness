@@ -1,10 +1,11 @@
 /**
- * Task-completion notifications, renderer-side only (standard Web Notification API — no
+ * Notifications of a finished Task and of an approval that waits, renderer-side only (standard Web Notification API — no
  * preload, no private IPC: the desktop window stays a plain browser environment).
  *
  * Watches the tracked Session list for active→idle transitions (lib/completion-notify)
  * and, when the window is hidden or unfocused, shows a system notification with the
- * Session's title; clicking focuses the window and opens that Session. Only the sidebar's own
+ * Session's title; clicking focuses the window and opens that Session. A Session that starts to
+ * wait for an approval is told the same way, once and without a sound (lib/waiting-sessions). Only the sidebar's own
  * conversations notify (observedSessions): an archived Session — one a program opened and
  * nobody kept, or one the user filed away — a subagent and an organization's Session never do.
  *
@@ -20,6 +21,7 @@ import { useNavigate } from "react-router";
 import { PENGUIN_LOGO_URL } from "../lib/brand-logo";
 import { S } from "../lib/strings";
 import { createCompletionTracker, observedSessions } from "../lib/completion-notify";
+import { createWaitingTracker, waitingSessions } from "../lib/waiting-sessions";
 import {
   notificationPermission,
   notificationsEnabledVersion,
@@ -30,11 +32,12 @@ import { useProject } from "./project";
 import { useSessions } from "./sessions";
 
 export function useCompletionNotifications(): void {
-  const { sessions } = useSessions();
+  const { sessions, loading } = useSessions();
   const { setCurrentAgentId } = useProject();
   const navigate = useNavigate();
 
   const trackerRef = useRef(createCompletionTracker());
+  const waitingRef = useRef(createWaitingTracker());
   // Click handlers fire long after the effect ran: read the latest helpers via refs.
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
@@ -50,18 +53,21 @@ export function useCompletionNotifications(): void {
     // notifications were switched off, are consumed silently here instead of surfacing on
     // a later blur or replaying the moment the preference is switched back on.
     const completed = trackerRef.current.observe(observedSessions(sessions));
+    const waiting = waitingRef.current.observe(
+      loading ? null : waitingSessions(sessions).map((s) => s.sessionId),
+    );
     if (!enabled) return;
-    if (completed.length === 0) return;
+    if (completed.length === 0 && waiting.length === 0) return;
     if (!document.hidden && document.hasFocus()) return;
     if (notificationPermission() !== "granted") return;
-    for (const sessionId of completed) {
+    const notify = (sessionId: string, words: (title: string) => [string, NotificationOptions]) => {
       const session = sessions.find((s) => s.sessionId === sessionId);
-      const title = session?.title ?? S.chat.defaultSessionTitle;
       const agentId = session?.agentId ?? null;
+      const [title, options] = words(session?.title ?? S.chat.defaultSessionTitle);
       try {
-        const notification = new Notification(S.notify.taskCompleteTitle, {
-          body: S.notify.taskCompleteBody(title),
-          // One notification per Session: a newer completion replaces the stale one.
+        const notification = new Notification(title, {
+          ...options,
+          // One notification per Session: a newer one replaces the stale one.
           tag: `penguin-task-${sessionId}`,
           icon: PENGUIN_LOGO_URL,
         });
@@ -76,6 +82,12 @@ export function useCompletionNotifications(): void {
         // Notification construction is best-effort; a platform refusing it must not
         // break the app.
       }
-    }
-  }, [enabled, sessions]);
+    };
+    for (const id of completed)
+      notify(id, (title) => [
+        S.notify.taskCompleteTitle,
+        { body: S.notify.taskCompleteBody(title) },
+      ]);
+    for (const id of waiting) notify(id, (title) => [S.notify.waiting(title), { silent: true }]);
+  }, [enabled, sessions, loading]);
 }
