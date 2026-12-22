@@ -130,9 +130,13 @@ export function ChatDefaultsSection({
       ? appliedLevel(draftModelInfo, thinking)
       : modelDefaultLevel(draftModelInfo, thinkingLevels)
     : thinking;
+  // An approval mode the file misspells shows as what stands in for it, and is shown, not stored:
+  // Save is open to write the one meant, "Always ask" included.
+  const unreadApproval = saved?.approvalModeUnread;
   const blockDirty =
     saved !== null &&
-    (agentId !== stored.agentId ||
+    (unreadApproval !== undefined ||
+      agentId !== stored.agentId ||
       workspace.trim() !== stored.workspace ||
       approval !== stored.approval ||
       shownThinking !== stored.thinking);
@@ -295,6 +299,11 @@ export function ChatDefaultsSection({
             </DescriptionListItem>
           ))}
         </DescriptionList>
+        {unreadApproval !== undefined && (
+          <FieldDescription>
+            {S.project.chatDefaultsApprovalUnread(unreadApproval)}
+          </FieldDescription>
+        )}
       </FieldSet>
     );
   }
@@ -372,7 +381,15 @@ export function ChatDefaultsSection({
                 value={approval}
                 options={approvalOptions}
                 onChange={(next) => form.patch({ approval: next })}
+                {...(unreadApproval !== undefined
+                  ? { "aria-describedby": `${ids}-approval-unread` }
+                  : {})}
               />
+              {unreadApproval !== undefined && (
+                <FieldDescription id={`${ids}-approval-unread`}>
+                  {S.project.chatDefaultsApprovalUnread(unreadApproval)}
+                </FieldDescription>
+              )}
             </Field>
             {offersThinkingChoice(thinkingLevels) && (
               <Field>

@@ -2045,6 +2045,13 @@
      first and last --spacing(6); scroll-py-6 reserves that band, so an option reached by the arrow
      keys stops clear of both arrows. */
   .pk-select-list {
+    /* The popup reads the measurements Base UI writes on its positioner, the rows do not: stopped
+       here, a write does not restyle every row. */
+    --available-width: initial;
+    --available-height: initial;
+    --anchor-width: initial;
+    --anchor-height: initial;
+    --transform-origin: initial;
     @apply scroll-py-6;
   }
 
