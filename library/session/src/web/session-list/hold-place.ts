@@ -169,6 +169,9 @@ export function holdPlace(
   };
 
   scroller.style.overflowAnchor = "none";
+  // Room given to a flex item takes away its content as its least length: the list would get shorter
+  // than its rows once a folder opens in the room, and the next room would be measured from that.
+  list.style.flexShrink = "0";
   hold();
   list.addEventListener("click", click, { capture: true });
   scroller.addEventListener("scroll", scrolled, { passive: true });
@@ -193,6 +196,7 @@ export function holdPlace(
       changes.disconnect();
       sizes?.disconnect();
       scroller.style.overflowAnchor = "";
+      list.style.flexShrink = "";
       list.style.minHeight = "";
     },
   };

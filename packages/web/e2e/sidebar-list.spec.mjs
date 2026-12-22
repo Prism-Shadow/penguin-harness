@@ -323,6 +323,22 @@ test("what is clicked stays where it is as its folder closes or gets shorter", a
   await expect(button).toHaveAttribute("aria-expanded", "true");
 });
 
+test("the last folder stays under the pointer however often it is clicked", async ({ page }) => {
+  // So low that this folder alone fills the view at the list's end, with its row pinned.
+  await page.setViewportSize({ width: 1280, height: 360 });
+  await openList(page);
+  await sidebarOf(page)
+    .locator('[data-slot="sidebar-content"]')
+    .evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await page.waitForTimeout(400);
+  const head = sidebarOf(page).locator("[data-session-group-head]").last();
+  const button = head.locator('[data-sidebar="menu-button"]');
+  for (const open of ["false", "true", "false", "true"]) {
+    expect(await clickAndFollow(page, button, head)).toBeLessThanOrEqual(1);
+    await expect(button).toHaveAttribute("aria-expanded", open);
+  }
+});
+
 test("the search reaches what the list has not loaded", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openList(page);
