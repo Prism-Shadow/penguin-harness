@@ -58,6 +58,7 @@ import {
   type PaletteSourceResult,
 } from "../../lib/palette/palette-types";
 import { usePaletteFetch } from "../../lib/palette/use-palette-fetch";
+import { useOtherProjects } from "./other-projects";
 import { navKeysFor } from "../../lib/nav-pages";
 import { requestSettings } from "../../lib/settings-request";
 import {
@@ -169,67 +170,6 @@ function useShellActions(): ShellActions {
   }, [navigate, userId, projectId, setCurrentAgentId, setCurrentProjectId]);
 }
 
-// ---------------------------------------------------------------------------------------------
-// The other Projects
-
-interface OtherProject {
-  projectId: string;
-  name: string;
-  agents: AgentSummary[];
-}
-
-/** Each other Project's Agent list, read once a minute at most: the palette opens many times a day. */
-const otherAgents = new Map<string, { at: number; read: Promise<AgentSummary[]> }>();
-const OTHER_AGENTS_TTL_MS = 60_000;
-
-function readOtherAgents(projectId: string): Promise<AgentSummary[]> {
-  const held = otherAgents.get(projectId);
-  if (held !== undefined && Date.now() - held.at < OTHER_AGENTS_TTL_MS) return held.read;
-  const read = api
-    .listAgents(projectId, null)
-    .then((res) => res.agents.filter(isConversationAgent))
-    .catch(() => []);
-  otherAgents.set(projectId, { at: Date.now(), read });
-  return read;
-}
-
-/**
- * The Projects other than the current one that the place takes in, with their Agents on this
- * server; none while the place is the current Project or one machine (a machine is asked about
- * the current Project only). Read once the panel is up, beside the current Project's local rows.
- */
-function useOtherProjects(place: PalettePlace, ready: boolean): readonly OtherProject[] {
-  const { projects, currentProject } = useProject();
-  const currentId = currentProject?.projectId ?? null;
-  const wanted = useMemo(
-    () =>
-      !ready || (place.machine !== null && place.machine !== "all")
-        ? []
-        : projects.filter((p) => p.projectId !== currentId && inPlaceProject(place, p.projectId)),
-    [projects, currentId, place, ready],
-  );
-  const key = wanted.map((p) => p.projectId).join("\n");
-  const [held, setHeld] = useState<{ key: string; list: OtherProject[] }>({ key: "", list: [] });
-  useEffect(() => {
-    if (key === "") return;
-    let live = true;
-    void Promise.all(
-      wanted.map(async (p) => ({
-        projectId: p.projectId,
-        name: projectDisplayName(p),
-        agents: await readOtherAgents(p.projectId),
-      })),
-    ).then((list) => {
-      if (live) setHeld({ key, list });
-    });
-    return () => {
-      live = false;
-    };
-  }, [key]);
-  return held.key === key ? held.list : NO_OTHERS;
-}
-const NO_OTHERS: readonly OtherProject[] = [];
-
 /** How many recent conversations each other Project's Agent offers while the field is empty. */
 const OTHER_RECENT_PER_AGENT = 3;
 
@@ -290,7 +230,7 @@ function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSo
   const projectId = currentProject?.projectId ?? null;
   const { place, text, ready } = query;
   const here = inPlaceProject(place, projectId);
-  const others = useOtherProjects(place, ready);
+  const { others, pending: othersPending } = useOtherProjects(place, ready);
   const names = useMemo(() => {
     const map = new Map(agents.map((a) => [a.agentId, agentDisplayName(a)]));
     for (const p of others)
@@ -434,7 +374,9 @@ function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSo
       });
     const more = matchItems(joined, text);
     // Right after the app starts its own list is still on its way: an empty one says nothing yet.
-    const waiting = fetched.pending || (here && loading);
+    // Another Project is asked once its Agents are known, and not for one letter.
+    const waiting =
+      fetched.pending || (here && loading) || (othersPending && text.length !== 1);
     // Only the rows the panel can list become items: a Project of hundreds builds a few dozen.
     const items = [...local.slice(0, LOCAL_ROWS), ...more].map((n) => sessionItem(n, actions));
     if (recent) {
@@ -471,6 +413,7 @@ function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSo
     place,
     here,
     loading,
+    othersPending,
     askedKey,
     total,
     machinesWhole,
@@ -516,7 +459,7 @@ function useAgents(query: PaletteQuery, actions: ShellActions) {
   const place = query.place;
   const text = query.text;
   const ready = query.ready;
-  const others = useOtherProjects(place, ready);
+  const { others, pending: othersPending } = useOtherProjects(place, ready);
   return useMemo(() => {
     if (!inPlace(place, null)) return { items: [] };
     const mine = inPlaceProject(place, projectId) ? agents.filter(isConversationAgent) : [];
@@ -542,9 +485,20 @@ function useAgents(query: PaletteQuery, actions: ShellActions) {
         [...ordered.map((a) => agentItem(a, null, projectId, actions)), ...theirs],
         text,
       ),
-      pending: agentsLoading && inPlaceProject(place, projectId),
+      pending: othersPending || (agentsLoading && inPlaceProject(place, projectId)),
     };
-  }, [agents, agentsLoading, sessions, projectId, place, text, actions, others, ready]);
+  }, [
+    agents,
+    agentsLoading,
+    sessions,
+    projectId,
+    place,
+    text,
+    actions,
+    others,
+    othersPending,
+    ready,
+  ]);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -592,7 +546,10 @@ function useFolders(place: PalettePlace): Folder[] {
 
 function useWorkspaces(query: PaletteQuery, actions: ShellActions) {
   const folders = useFolders(query.place);
-  const { machineLabels } = useSessions();
+  const { machineLabels, loading } = useSessions();
+  const { currentProject } = useProject();
+  // The folders are those of the loaded conversations.
+  const pending = loading && inPlaceProject(query.place, currentProject?.projectId ?? null);
   const text = query.text;
   return useMemo(
     () => ({
@@ -614,8 +571,9 @@ function useWorkspaces(query: PaletteQuery, actions: ShellActions) {
         })),
         text,
       ),
+      pending,
     }),
-    [folders, machineLabels, text, actions],
+    [folders, machineLabels, text, actions, pending],
   );
 }
 
