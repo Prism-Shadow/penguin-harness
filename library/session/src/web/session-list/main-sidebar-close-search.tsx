@@ -56,8 +56,8 @@ export function useMainSidebarCloseSearch(scope: ReturnType<typeof useMainSideba
   /**
    * Drop of a group drag: splice the dragged group in beside its target and persist.
    *
-   * `sequence` is the mode's FULL rendered key list — every group of the mode, not the
-   * page of groups on screen — and commitGroupOrder folds it into the stored array
+   * `sequence` is the mode's FULL key list — every group of the mode, whatever a search
+   * shows of them — and commitGroupOrder folds it into the stored array
    * where those groups already render, so a Workspace whose Sessions have not paged in
    * yet keeps its stored place instead of being pushed behind the ones that have.
    *
@@ -78,9 +78,7 @@ export function useMainSidebarCloseSearch(scope: ReturnType<typeof useMainSideba
   };
 
   /**
-   * Drag-reorder wiring of one group header, given the mode's FULL ordered key list
-   * (not the page of groups on screen — committing only the visible groups would drop
-   * the hidden ones out of the stored sequence and bring them back as newcomers).
+   * Drag-reorder wiring of one group header, given the mode's FULL ordered key list.
    *
    * Offered only where the groups have an order to change (isOrderableGroupMode: time
    * mode's buckets are a fixed chronological ladder), never on a search-filtered view,

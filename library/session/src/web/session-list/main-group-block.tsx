@@ -56,6 +56,7 @@ function GroupRows({ children }: { children: () => ReactNode }) {
 
 export function GroupBlock({
   ref,
+  groupKey,
   open,
   onToggle,
   icon,
@@ -70,6 +71,8 @@ export function GroupBlock({
 }: {
   /** The group's root, for a caller that fades the whole group in and out. */
   ref?: Ref<HTMLDivElement>;
+  /** The group's key, for the list to find it by (a folder just added is scrolled to). */
+  groupKey?: string;
   open: boolean;
   onToggle: () => void;
   /** The leading visual: an avatar, or a line icon. */
@@ -134,7 +137,14 @@ export function GroupBlock({
   );
   const draggable = header?.draggable === true;
   return (
-    <Collapsible ref={ref} open={open} onOpenChange={() => onToggle()}>
+    <Collapsible
+      ref={ref}
+      data-group-key={groupKey}
+      open={open}
+      onOpenChange={() => onToggle()}
+      // Clear of the list's heading, which sticks over the top of the scroller.
+      className="scroll-mt-8"
+    >
       <SidebarGroup className="relative p-0 pt-0.5">
         {dropEdge !== null && (
           <span

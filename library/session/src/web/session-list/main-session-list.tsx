@@ -18,7 +18,7 @@ import { renderMainGroupByTime } from "./main-group-by-time";
  * the grouping.
  */
 export function renderMainSessionList(scope: MainSidebarState) {
-  const { groupMode, groupPagerRow, searching, hasSearchMatches } = scope;
+  const { groupMode, searching, hasSearchMatches } = scope;
   // What the grouped list shows: its skeleton while the first page loads, then the groups. A
   // change of either (the groups arriving, another grouping) cross-fades the list as a whole.
   const waiting =
@@ -32,8 +32,7 @@ export function renderMainSessionList(scope: MainSidebarState) {
       : groupMode === "agent"
         ? one(renderMainGroupByAgent(scope))
         : // Time mode: last day / last month / earlier, bucketed on each conversation's last
-          // activity, the same stamp the recency sort reads. Empty buckets are dropped, and there
-          // are at most three, so this mode never paginates its groups.
+          // activity, the same stamp the recency sort reads. Empty buckets are dropped.
           one(renderMainGroupByTime(scope));
   const [first, ...rest] = sections;
   // A switch of the grouping, or the groups arriving, cross-fades each section's body.
@@ -62,7 +61,6 @@ export function renderMainSessionList(scope: MainSidebarState) {
           <CrossFade swapKey={swapKey}>{section.body}</CrossFade>
         </div>
       ))}
-      {groupMode !== "time" ? groupPagerRow() : null}
 
       {/* Quiet no-match line: the search is live and nothing — drafts included — hit. */}
       {searching && !hasSearchMatches && (

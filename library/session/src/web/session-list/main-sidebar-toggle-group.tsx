@@ -1,10 +1,6 @@
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
-  GroupPager,
-  clampGroupPage,
   cutAtWatermark,
-  groupPageCount,
-  groupPageSlice,
   groupSessionsByTime,
   matchesSessionQuery,
   saveGroupSet,
@@ -39,10 +35,6 @@ export function useMainSidebarToggleGroup(
     setSortModeState,
     searchQuery,
     canDrag,
-    groupPage,
-    setGroupPage,
-    orderedAgents,
-    orderedWorkspaceGroups,
   } = scope;
 
   /** Collapse/expand a group. */
@@ -85,37 +77,10 @@ export function useMainSidebarToggleGroup(
   /** Search active = a non-blank query is live-filtering the list. */
   const searching = searchQuery.trim() !== "";
 
-  /**
-   * Group pagination (Workspace / Agent modes — time mode has at most three buckets and
-   * pages nothing). A pure display window: the manual group order still commits over the
-   * FULL sequence (see groupDragProps), and no group's data loading depends on which page
-   * it sits on. Search bypasses paging entirely — a match on page 3 would read as no match
-   * at all, which is the same reason a collapsed group is forced open while searching.
-   */
-  const pagedGroupTotal =
-    groupMode === "agent"
-      ? orderedAgents.length
-      : groupMode === "workspace"
-        ? orderedWorkspaceGroups.length
-        : 0;
-  const groupPageTotal = groupPageCount(pagedGroupTotal);
-  /** The page actually on screen: the stored one, pinned inside the pages that still exist. */
-  const shownGroupPage = clampGroupPage(groupPage, pagedGroupTotal);
-
-  /** The groups to render: this page's slice, or every match while searching. */
-  const groupsOnPage = <T,>(groups: T[]): T[] =>
-    searching ? groups : groupPageSlice(groups, shownGroupPage);
-
-  /** Pager below the group list — rendered only once the groups overflow a single page. */
-  const groupPagerRow = () =>
-    !searching && groupPageTotal > 1 ? (
-      <GroupPager page={shownGroupPage} pageCount={groupPageTotal} onChange={setGroupPage} />
-    ) : null;
-
   /** The sort actually applied: a stored "manual" needs a drag-capable pointer to mean anything (see canDrag). */
   const effectiveSortMode: SessionSortMode = sortMode === "manual" && canDrag ? "manual" : "recent";
 
-  /** Title filter of one group's loaded rows (search only sees loaded pages — there is no server-side search). */
+  /** Title filter of one group's rows: the loaded ones at once, and what the search holds from the servers as it lands (main-sidebar-search.tsx). */
   const filterRows = (rows: SessionInfo[]) =>
     searching ? rows.filter((s) => matchesSessionQuery(s, searchQuery)) : rows;
 
@@ -160,11 +125,6 @@ export function useMainSidebarToggleGroup(
     toggleSessionPin,
     setSortMode,
     searching,
-    pagedGroupTotal,
-    groupPageTotal,
-    shownGroupPage,
-    groupsOnPage,
-    groupPagerRow,
     effectiveSortMode,
     filterRows,
     timeRows,

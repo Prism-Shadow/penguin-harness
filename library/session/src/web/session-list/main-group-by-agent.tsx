@@ -23,7 +23,6 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
     toggleGroup,
     togglePin,
     searching,
-    groupsOnPage,
     filterRows,
     groupDragProps,
     go,
@@ -34,10 +33,9 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
     loading && agents.length === 0 ? (
       <ListWaiting rows={5} />
     ) : (
-      // While searching: every group renders (paging bypassed), zero-match groups
-      // hide, and the rest are forced open — a hit inside a collapsed group would
+      // While searching, zero-match groups hide and the rest are forced open — a hit inside a collapsed group would
       // look like a missing result.
-      groupsOnPage(orderedAgents).map((agent) => {
+      orderedAgents.map((agent) => {
         const groupRows = filterRows(byAgent.get(agent.agentId) ?? []);
         if (searching && groupRows.length === 0) return null;
         const collapsed = !searching && collapsedGroups.has(agent.agentId);

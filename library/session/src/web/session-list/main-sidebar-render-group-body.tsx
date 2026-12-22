@@ -1,13 +1,7 @@
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { ListNote, ListWaiting } from "./list-parts";
 import { CrossFade, rowSet } from "./list-motion";
-import {
-  S,
-  SIDEBAR_PAGE_SIZE,
-  cutAtWatermark,
-  orderSessionRows,
-  revealPlan,
-} from "@prismshadow/penguin-web/internal";
+import { S, cutAtWatermark, orderSessionRows, revealPlan } from "@prismshadow/penguin-web/internal";
 
 import type { useMainSidebarShowMore } from "./main-sidebar-show-more";
 
@@ -21,13 +15,11 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
     pinnedSessions,
     sessionOrder,
     pendingLoads,
-    groupCaps,
+    openLists,
     searching,
     effectiveSortMode,
     fetchScope,
     renderRows,
-    showMore,
-    collapseRows,
     renderRevealRows,
   } = scope;
 
@@ -50,9 +42,8 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
     // FETCHED: a pinned conversation that lives past the loaded pages does not surface
     // until the reveal row pulls its page in (the list has no server-side pin), so the
     // pinned cluster leads what is loaded, not the Agent's whole history.
-    // While searching, the display cap is bypassed — every loaded match shows, and the
-    // reveal row hides (it pages the unfiltered list and would read as "more matches",
-    // which the server cannot promise).
+    // While searching, the window is bypassed — every match shows, and the reveal row hides
+    // (it counts the unfiltered list and would read as "more matches").
     //
     // Before any of that, the rows are cut at the group's watermark: an Agent group on
     // several machines and a Workspace group spanning Agents both merge several streams,
@@ -78,10 +69,10 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
     // loaded rows become the truth: server counts refresh only on reload, so a count drifting
     // above reality would otherwise leave a row that reveals nothing behind it.
     const canFetch = activeAgents.some((id) => hasMoreFor(id, fetchScope(groupKey)));
-    // One page of rows at a time, what the reveal row still hides, and whether "Show less"
-    // has anything to fold away: the single rule revealPlan states.
+    // The first page or the whole list, what the reveal row still hides, and whether "Show
+    // less" has anything to fold away: the single rule revealPlan states.
     const plan = revealPlan({
-      cap: groupCaps.get(groupKey) ?? SIDEBAR_PAGE_SIZE,
+      open: openLists.has(groupKey),
       loaded: visibleActive.length,
       total: total ?? 0,
       fullyLoaded: activeAgents.length > 0 && !canFetch,
@@ -124,12 +115,8 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
           renderRevealRows(
             groupKey,
             plan,
-            () =>
-              showMore(groupKey, activeAgents, {
-                shown: plan.shown,
-                loaded: visibleActive.length,
-                canFetch,
-              }),
+            activeAgents,
+            canFetch,
             `${bodyKey}\n${rowSet(shownActive.map((s) => s.sessionId))}`,
           )}
       </>

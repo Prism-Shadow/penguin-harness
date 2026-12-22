@@ -35,7 +35,6 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState): ListSection
     toggleGroup,
     togglePin,
     searching,
-    groupsOnPage,
     filterRows,
     groupDragProps,
     newChat,
@@ -50,10 +49,10 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState): ListSection
   if (loading && sessions.length === 0) return whole(<ListWaiting rows={5} />);
   if (orderedWorkspaceGroups.length === 0 && !searching)
     return whole(<ListNote>{S.chat.noSessions}</ListNote>);
-  // Same search treatment as agent mode: paging bypassed, zero-match groups hidden, the rest
-  // forced open. Whether to cut by machine follows every group the list knows, not the page of
-  // them on screen, so paging never adds or drops the machine headings.
-  const shown = groupsOnPage(orderedWorkspaceGroups).filter(
+  // Same search treatment as agent mode: zero-match groups hidden, the rest forced open. Whether to
+  // cut by machine follows every group the list knows, not the matching ones, so a search never
+  // adds or drops the machine headings.
+  const shown = orderedWorkspaceGroups.filter(
     (group) => !searching || filterRows(group.sessions).length > 0,
   );
   const sections = workspaceSections(
@@ -85,6 +84,7 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState): ListSection
       return (
         <GroupBlock
           key={group.key}
+          groupKey={group.key}
           open={!collapsed}
           onToggle={() => toggleGroup(group.key)}
           // The folder opens and closes with the group.
@@ -129,7 +129,7 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState): ListSection
             />
           }
         >
-          {/* A workspace group can span Agents: "More" fans out to the Agents whose share of
+          {/* A workspace group can span Agents: opening it whole asks the Agents whose share of
               THIS group is non-zero (plus those already contributing loaded rows). */}
           {() => renderGroupBody(group.key, groupRows, true, counts?.totals.active, activeAgents)}
         </GroupBlock>

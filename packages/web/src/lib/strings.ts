@@ -5845,9 +5845,7 @@ export const zh = {
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
     openAgentMemory: "在 Agent 设置中管理",
     memoryShowMore: (n: number) => `显示其余 ${n} 条`,
-    /** Sidebar group pagination (#139): the pager's step buttons and the "2/5" readout's accessible name. */
-    prevGroupPage: "上一页分组",
-    nextGroupPage: "下一页分组",
+    /** A pager's "2/5" readout, as its accessible name. */
     groupPagePosition: (page: number, total: number) => `第 ${page} 页，共 ${total} 页`,
     contextUsage: "上下文占用",
     contextUnknown: "上下文占用：压缩后待下次请求回报",
@@ -6209,7 +6207,7 @@ export const zh = {
     moreActions: "更多操作",
     /** The bare "More" of a row that counts nothing (the UI package's MoreRow default). */
     loadMore: "更多",
-    /** A list's one reveal row (a sidebar group, time mode's whole list, an archive group): n = conversations that list still hides; a click shows ten more, fetching when the loaded ones run out. */
+    /** A list's one reveal row (a sidebar group, time mode's whole list): n = conversations that list still hides; a click shows all of them. */
     expandRestSessions: (n: number) => `展开其余 ${n} 个对话`,
     /**
      * Who opened a Session: a person (`user`), or the program behind it — the mark a row of one
@@ -6217,6 +6215,8 @@ export const zh = {
      * filter.
      */
     sessionSource: {
+    /** The same row when a server did not answer for the rest; a click asks again. */
+    expandRestFailed: (n: number) => `其余 ${n} 个对话没能加载，重试`,
       user: "用户",
       api: "API",
       schedule: "定时任务",

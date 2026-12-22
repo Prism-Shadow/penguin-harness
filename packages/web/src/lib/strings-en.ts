@@ -5559,9 +5559,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
     openAgentMemory: "Manage in agent settings",
     memoryShowMore: (n: number) => `Show ${n} more`,
-    /** Sidebar group pagination (#139): the pager's step buttons and the "2/5" readout's accessible name. */
-    prevGroupPage: "Previous groups",
-    nextGroupPage: "Next groups",
+    /** A pager's "2/5" readout, as its accessible name. */
     groupPagePosition: (page: number, total: number) => `Page ${page} of ${total}`,
     contextUsage: "Context usage",
     contextUnknown: "Context usage: unknown until the next request reports it",
@@ -5879,6 +5877,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       user: "User",
       api: "API",
       schedule: "Scheduled",
+    expandRestFailed: (n: number) => `Couldn’t load ${n} more ${n === 1 ? "chat" : "chats"}. Retry`,
       cli: "CLI",
       workbench: "Workbench",
     },

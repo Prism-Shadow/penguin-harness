@@ -1,7 +1,7 @@
 /**
  * The app's side of the grouped Session list, on the kit: the grouping modes and their icons,
  * the stored grouping preference, what the header's "new" button creates in each mode, and the
- * controls the grouped lists share (an icon button with its tooltip, the group pager). The rows
+ * controls the grouped lists share (an icon button with its tooltip). The rows
  * themselves are the kit's Sidebar menu parts.
  *
  * The sidebar's icons are Kubai line (`LineIcon`), as the kit site's session-list block draws
@@ -20,8 +20,6 @@ import {
   BrainIcon,
   CalendarIcon,
   ChevronDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   ChevronUpIcon,
   ClockIcon,
   CopyIcon,
@@ -43,13 +41,7 @@ import {
   TrashIcon,
   XIcon,
 } from "kubai-icons-react/line";
-import {
-  Button,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-  cn,
-} from "@prismshadow/penguin-kit";
+import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
 import { S } from "../../lib/strings";
 import { glyphOf } from "../../lib/nav-icons";
 import type { SessionSortMode } from "../../lib/session-order";
@@ -62,7 +54,15 @@ export type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
  * `size`): 24-unit grid, stroked in the current ink, like Lucide. For a glyph a contribution
  * hands over as path data, such as a Session tool's mark.
  */
-export function GlyphPath({ d, size, className }: { d: string; size?: number; className?: string }) {
+export function GlyphPath({
+  d,
+  size,
+  className,
+}: {
+  d: string;
+  size?: number;
+  className?: string;
+}) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -153,9 +153,16 @@ const REGISTRY_LINE: Readonly<Record<string, KubaiIconComponent>> = {
  * An icon a contribution names by the registry's name: its Lucide drawing where the list knows
  * one (Kubai line), else the registry's own drawing (nothing for a name the registry lacks either).
  */
-export function RegistryIcon({ name, className }: { name: string | undefined; className?: string }) {
+export function RegistryIcon({
+  name,
+  className,
+}: {
+  name: string | undefined;
+  className?: string;
+}) {
   const Line = name !== undefined ? REGISTRY_LINE[name] : undefined;
-  if (Line !== undefined) return <LineIcon icon={Line} {...(className !== undefined ? { className } : {})} />;
+  if (Line !== undefined)
+    return <LineIcon icon={Line} {...(className !== undefined ? { className } : {})} />;
   const d = glyphOf(name);
   return d === "" ? null : <GlyphPath d={d} {...(className !== undefined ? { className } : {})} />;
 }
@@ -256,46 +263,5 @@ export function ListIconButton({
       </TooltipTrigger>
       <TooltipContent>{tooltip ?? label}</TooltipContent>
     </Tooltip>
-  );
-}
-
-/**
- * The pager under the sidebar's grouped list (it renders at most SIDEBAR_GROUP_PAGE_SIZE groups
- * per page), in words that say it steps through groups rather than pages of rows. Rendered only
- * by callers that already know there is more than one page.
- */
-export function GroupPager({
-  page,
-  pageCount,
-  onChange,
-}: {
-  page: number;
-  pageCount: number;
-  onChange: (page: number) => void;
-}) {
-  return (
-    <div className="mt-1 flex items-center justify-center gap-1">
-      <ListIconButton
-        label={S.chat.prevGroupPage}
-        disabled={page <= 0}
-        onClick={() => onChange(page - 1)}
-      >
-        <LineIcon icon={ChevronLeftIcon} />
-      </ListIconButton>
-      <span
-        aria-live="polite"
-        aria-label={S.chat.groupPagePosition(page + 1, pageCount)}
-        className="min-w-10 text-center text-xs font-medium text-muted-foreground tabular-nums"
-      >
-        {`${page + 1}/${pageCount}`}
-      </span>
-      <ListIconButton
-        label={S.chat.nextGroupPage}
-        disabled={page >= pageCount - 1}
-        onClick={() => onChange(page + 1)}
-      >
-        <LineIcon icon={ChevronRightIcon} />
-      </ListIconButton>
-    </div>
   );
 }

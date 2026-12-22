@@ -1,8 +1,8 @@
+import { useEffect } from "react";
 import { toast } from "@prismshadow/penguin-kit";
 import {
   S,
   api,
-  groupPageOf,
   machineForSession,
   toastApiError,
   workspaceGroupKey,
@@ -37,8 +37,9 @@ export function useMainSidebarApplyRegistryChange(
     setDeletingWorkspace,
     deletingWorkspaceBusy,
     setDeletingWorkspaceBusy,
-    setGroupPage,
-    orderedWorkspaceGroups,
+    shownGroup,
+    setShownGroup,
+    rootRef,
     sessions,
     activeSessionId,
     newChat,
@@ -55,18 +56,25 @@ export function useMainSidebarApplyRegistryChange(
   /**
    * 新建工作区: register the browsed pick so it surfaces as a group immediately, Sessions
    * or not. An empty registered group is appended and nothing pins or orders it yet, so it
-   * lands last — turn to the page that now holds it, or to the page of the group that was
-   * already there. Otherwise, past ten groups, the freshly added Workspace would sit on a
-   * page the user is not looking at and the click would read as a no-op.
+   * lands last — scroll to it, or to the group that was already there: below the rows on
+   * screen the click would read as a no-op.
    */
   const addWorkspace = (path: string, machineId?: string | null) => {
     const next = registerWorkspace(registeredWorkspaces, path, machineId ?? undefined);
-    if (next === registeredWorkspaces) return;
     applyRegistryChange(next);
-    const key = workspaceGroupKey(path, machineId ?? null);
-    const existing = orderedWorkspaceGroups.findIndex((g) => g.key === key);
-    setGroupPage(groupPageOf(existing >= 0 ? existing : orderedWorkspaceGroups.length));
+    setShownGroup(workspaceGroupKey(path, machineId ?? null));
   };
+
+  // Every render until the folder is drawn: the group list is what brings it.
+  useEffect(() => {
+    if (shownGroup === null) return;
+    const group = [
+      ...(rootRef.current?.querySelectorAll<HTMLElement>("[data-group-key]") ?? []),
+    ].find((el) => el.dataset.groupKey === shownGroup);
+    if (group === undefined) return;
+    group.scrollIntoView({ block: "nearest" });
+    setShownGroup(null);
+  });
 
   /**
    * The ssh alias of a group's machine, or null for this server's own groups — what a name
