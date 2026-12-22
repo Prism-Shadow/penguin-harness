@@ -41,7 +41,8 @@ export function readReadingPlace(box: HTMLElement): ReadingPlace {
   for (;;) {
     const next = childAt(at, edge);
     // Down to the smallest block: what stands in a row of text moves along the row as it wraps.
-    if (next === null || getComputedStyle(at.children[next.index]!).display.startsWith("inline")) break;
+    if (next === null || getComputedStyle(at.children[next.index]!).display.startsWith("inline"))
+      break;
     at = at.children[next.index]!;
     block.push(next.index);
     place.inset = next.rect.top - edge;
@@ -114,7 +115,9 @@ export function keepReadingPlace(
     if (place !== null) onRest?.(place);
   };
   const onScroll = () => {
-    if (Math.abs(box.scrollTop - put) < 1) return;
+    // At another width than it was placed at, the box has just been laid out anew: the observer
+    // places it before this frame is painted.
+    if (Math.abs(box.scrollTop - put) < 1 || (width > 0 && box.clientWidth !== width)) return;
     put = Number.NaN;
     clearTimeout(resting);
     resting = setTimeout(read, REST_MS);

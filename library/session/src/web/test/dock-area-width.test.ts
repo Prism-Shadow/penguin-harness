@@ -6,12 +6,15 @@
  *
  * - A component that asks for a right dock's width renders again when that width changes (the area
  *   became too narrow for it), and not for each px the area itself gains or loses.
+ * - Given a tab whose dock changes from the right to the bottom, while the right one still closes,
+ *   its panel is the same one there: mounted once, told of its new dock, scrolled where it was.
  */
-import { act, createElement as h } from "react";
+import { act, createElement as h, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   DockPanelArea,
+  NativePanelSlot,
   rightDockWidth,
   useDockAreaWidth,
 } from "@prismshadow/penguin-library-session/web/dock/dock-panel-bodies";
@@ -69,4 +72,52 @@ it("renders what it holds for a changed dock width, not for a changed area", () 
   resize(900);
   expect(seen.at(-1)).toBe(900 - 480 - 6);
   expect(area.dataset.rightDockWidth).toBe(String(900 - 480 - 6));
+});
+
+it("moves a tab's panel to the other dock as it is", () => {
+  const mounted = vi.fn();
+  function Body({ id, position, active }: { id: string; position: string; active: boolean }) {
+    useEffect(() => mounted(id), [id]);
+    return h("div", { "data-panel": `${id} ${position} ${active}` });
+  }
+  const tabs = [{ panel: "workspace" }];
+  const view = (position: "right" | "bottom", open: boolean) => ({
+    view: { position, merged: false, tabs, activeKey: "workspace" },
+    open,
+    animateEntrance: false,
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  root = createRoot(container);
+  const draw = (right: boolean, bottom: boolean) =>
+    act(() =>
+      root.render(
+        h(DockPanelArea, {
+          mounts: [
+            right || bottom
+              ? view("right", right)
+              : { view: null, open: false, animateEntrance: false },
+            bottom ? view("bottom", true) : { view: null, open: false, animateEntrance: false },
+          ],
+          sessionId: null,
+          Body,
+          toolbar: null,
+          right: h("div", { id: "right" }, h(NativePanelSlot, { id: "workspace" })),
+          children: bottom && h("div", { id: "bottom" }, h(NativePanelSlot, { id: "workspace" })),
+        }),
+      ),
+    );
+  draw(true, false);
+  const panel = container.querySelector<HTMLElement>("#right [data-panel]")!;
+  expect(panel.dataset.panel).toBe("workspace right true");
+  panel.scrollTop = 120;
+  act(() => void panel.dispatchEvent(new Event("scroll")));
+  // What a browser does to a box that is moved.
+  panel.scrollTop = 0;
+  draw(false, true);
+  expect(container.querySelector("#bottom [data-panel]")).toBe(panel);
+  expect(container.querySelector("#right [data-panel]")).toBeNull();
+  expect(panel.dataset.panel).toBe("workspace bottom true");
+  expect(panel.scrollTop).toBe(120);
+  expect(mounted).toHaveBeenCalledTimes(1);
+  container.remove();
 });

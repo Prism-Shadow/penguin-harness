@@ -10,7 +10,9 @@
  *   keeps the open file's element with its scroll, the tree's width, and the keyboard where it was:
  *   in the composer, in the file being edited at its caret, in the document's find field.
  * - What is being read in the open file stays at its top edge while the window gets narrower, past
- *   the width where the panel moves to the bottom and is mounted anew, and wide again.
+ *   the width where the panel moves to the bottom, and wide again.
+ * - The panel is the same one there: the file is on screen in every frame, nothing is read again,
+ *   and the keyboard stays in the field it was in.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -215,10 +217,58 @@ test("the open file stays at what is being read as the window gets narrow and wi
     await page.setViewportSize({ width, height: 900 });
     await expect(text).toHaveCount(1);
     // Another width breaks the lines elsewhere: the same words, within a row of them.
-    await expect.poll(async () => Math.abs((await read()) - start), `${width} px`).toBeLessThan(110);
+    await expect
+      .poll(async () => Math.abs((await read()) - start), `${width} px`)
+      .toBeLessThan(110);
   }
   await page.setViewportSize({ width: 1600, height: 900 });
   await expect.poll(async () => Math.abs((await read()) - start), "wide again").toBeLessThan(3);
+});
+
+test("the panel moves to the bottom of a narrow window and back as it is", async ({ page }) => {
+  await openGuide(page);
+  const text = page.locator('[data-testid="dock"] [data-slot="document-reader-body"]:visible');
+  await text.evaluate((el) => el.setAttribute("data-same", ""));
+  await reader(page).click();
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.keyboard.type("para");
+  const asked = [];
+  page.on("request", (request) => {
+    if (/\/files(\/|\?|$)/.test(new URL(request.url()).pathname)) asked.push(request.url());
+  });
+  /** Resizes the window, and returns in how many of the frames painted since no file is shown. */
+  const empty = async (width) => {
+    await page.evaluate(() => {
+      const shown = () =>
+        [...document.querySelectorAll('[data-slot="document-reader-body"]')].some(
+          (el) => el.clientWidth > 0 && el.textContent.length > 100,
+        );
+      window.empty = 0;
+      const frame = () => {
+        if (!shown()) window.empty += 1;
+        window.sampling = requestAnimationFrame(frame);
+      };
+      window.sampling = requestAnimationFrame(frame);
+    });
+    await page.setViewportSize({ width, height: 900 });
+    const position = width < 1024 ? "bottom" : "right";
+    await expect(page.locator(`[data-testid="dock"][data-position="${position}"]`)).toBeVisible();
+    await page.waitForTimeout(600);
+    return page.evaluate(() => {
+      cancelAnimationFrame(window.sampling);
+      return window.empty;
+    });
+  };
+  expect(await empty(1010)).toBe(0);
+  await expect(text).toHaveAttribute("data-same", "");
+  await page.keyboard.type("gr");
+  expect(await empty(1100)).toBe(0);
+  await expect(text).toHaveAttribute("data-same", "");
+  await page.keyboard.type("aph");
+  const find = panel(page).locator('[data-slot="find-bar"] input');
+  await expect(find).toHaveValue("paragraph");
+  await expect(find).toBeFocused();
+  expect(asked).toEqual([]);
 });
 
 /** Drags the panel's edge to one column, does `narrow`, drags back to two and does `wide`. */

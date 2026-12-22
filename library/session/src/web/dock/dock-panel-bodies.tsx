@@ -10,7 +10,12 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { PageIdentity } from "@prismshadow/penguin-web/internal";
+import {
+  contextualDockPage,
+  dockPageId,
+  PageIdentity,
+  usePageWorkspace,
+} from "@prismshadow/penguin-web/internal";
 import {
   borrowedDockPanel,
   dockTabs,
@@ -66,6 +71,28 @@ export const rightDockWidth = (preferred: number) => (width: number | null) =>
 
 const Containers = createContext<PanelContainers | null>(null);
 
+type Offset = readonly [top: number, left: number];
+/** Where the scrolled boxes in a container stand: moving it in the document puts them all at 0. */
+const offsets = new WeakMap<HTMLElement, Map<Element, Offset>>();
+
+function createContainer(): HTMLElement {
+  const container = document.createElement("div");
+  container.className = "flex h-full min-h-0 flex-col";
+  const boxes = new Map<Element, Offset>();
+  offsets.set(container, boxes);
+  container.addEventListener(
+    "scroll",
+    ({ target }) => {
+      if (!(target instanceof Element)) return;
+      if (!boxes.has(target))
+        for (const box of boxes.keys()) if (!box.isConnected) boxes.delete(box);
+      boxes.set(target, [target.scrollTop, target.scrollLeft]);
+    },
+    { capture: true, passive: true },
+  );
+  return container;
+}
+
 function place(container: HTMLElement, slot: HTMLElement) {
   if (container.parentNode === slot) return;
   if (
@@ -85,6 +112,10 @@ export function NativePanelSlot({ id }: { id: string }) {
     (slot: HTMLDivElement | null) => {
       if (!slot || !pool || !container) return;
       place(container, slot);
+      for (const [box, [top, left]] of offsets.get(container) ?? []) {
+        box.scrollTop = top;
+        box.scrollLeft = left;
+      }
       return () => {
         if (container.parentNode === slot && pool.parking.current)
           place(container, pool.parking.current);
@@ -95,8 +126,26 @@ export function NativePanelSlot({ id }: { id: string }) {
   return <div ref={attach} className="flex h-full min-h-0 flex-col" />;
 }
 
-export function useNativePanelSlots() {
-  return useContext(Containers) !== null;
+/**
+ * Which tabs have their body in a container that moves with them from dock to dock: every panel
+ * this page draws itself, a Session's tools in their own tabs included. An app that runs in its
+ * own frame has none, as the shell lays that frame over the dock and it is never moved.
+ */
+function useMovesWithTab(): (id: string) => boolean {
+  const pages = usePageWorkspace()?.layout.pages;
+  return (id) => {
+    const pageId = dockPageId(id);
+    if (pageId === null) return true;
+    const page = pages?.find((item) => item.id === pageId);
+    return page !== undefined && contextualDockPage(page.path) !== null;
+  };
+}
+
+/** The same, for a dock: never, where no {@link DockPanelArea} holds the containers. */
+export function useNativePanelSlots(): (id: string) => boolean {
+  const pool = useContext(Containers);
+  const moves = useMovesWithTab();
+  return (id) => pool !== null && moves(id);
 }
 
 export function DockPanelArea({
@@ -142,6 +191,7 @@ export function DockPanelArea({
   const parking = useRef<HTMLDivElement>(null);
   const pool = useRef<PanelContainers>({ nodes: new Map(), parking }).current;
   const last = useRef(new Map<string, PanelBodyProps>());
+  const movesWithTab = useMovesWithTab();
   // Changing routes briefly detaches the conversation from the foreground dock.
   // Return its actual editor when it is shown again, even after visiting another page.
   const owns = mounts !== null && (sessionId === null || matchesDockOwner(sessionId, page?.id));
@@ -149,19 +199,23 @@ export function DockPanelArea({
   if (owns) {
     for (const position of ["right", "bottom"] as const) {
       for (const { panel: id } of dockTabs(position)) {
-        if (last.current.has(id))
+        if (last.current.has(id) && movesWithTab(id))
           placements.set(id, { id, position, merged: false, active: false, fullscreen: false });
       }
     }
   } else {
+    // A tool in its own tab goes with the tab, which leaves the dock with its conversation.
     for (const [id, body] of last.current)
-      placements.set(id, { ...body, active: false, fullscreen: false });
+      if (dockPageId(id) === null)
+        placements.set(id, { ...body, active: false, fullscreen: false });
   }
-  for (const { view, open } of owns ? mounts : []) {
+  // A tab on its way from one dock to the other is in both while the first one closes: it is in
+  // the open one.
+  for (const { view, open } of owns ? [...mounts].sort((a, b) => +a.open - +b.open) : []) {
     if (!view) continue;
     for (const { panel } of view.tabs) {
       const id = borrowedDockPanel(panel) ?? panel;
-      if (id.startsWith(":")) continue;
+      if (!movesWithTab(id)) continue;
       placements.set(id, {
         id,
         ...(id !== panel ? { loanKey: panel } : {}),
@@ -176,9 +230,7 @@ export function DockPanelArea({
   for (const id of pool.nodes.keys()) if (!placements.has(id)) pool.nodes.delete(id);
   for (const id of placements.keys()) {
     if (!pool.nodes.has(id) && typeof document !== "undefined") {
-      const container = document.createElement("div");
-      container.className = "flex h-full min-h-0 flex-col";
-      pool.nodes.set(id, container);
+      pool.nodes.set(id, createContainer());
     }
   }
   return (
