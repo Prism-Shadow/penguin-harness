@@ -502,13 +502,13 @@ function ShellLayout({ renderRoute }: LayoutProps) {
               </AlertBanner>
             )}
 
-            <ProjectConfigNotice />
+            <ProjectConfigNotice pageId={PAGE_MAIN_ID} />
 
             {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
             <HostCommandNotice />
 
             <PageArea
-              key={configMended}
+              mended={configMended}
               renderRoute={renderRoute}
               layers={layers.map(
                 ({ id, Component, area }) => area === "page" && <Component key={id} />,
