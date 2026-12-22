@@ -255,7 +255,12 @@ async function pressEscape(): Promise<void> {
 function dragEvent(kind: string, clientX = 0): Event {
   const event = new MouseEvent(kind, { bubbles: true, cancelable: true, clientX });
   Object.defineProperty(event, "dataTransfer", {
-    value: { setData() {}, getData: () => "", effectAllowed: "", dropEffect: "" },
+    value: {
+      setData() {},
+      types: ["application/x-penguin-app-center-tile"],
+      effectAllowed: "",
+      dropEffect: "",
+    },
   });
   return event;
 }
@@ -333,13 +338,13 @@ it("draws a declared Lucide icon white on its hue's tile, and the default app ic
     workbench("mono", { icon: { url: "/api/icon.svg?rev=1", tint: true } }),
     workbench("plain"),
   ]);
-  const tile = (id: string) => item(key(id)).querySelector<HTMLElement>('.pk-app-icon')!;
+  const tile = (id: string) => item(key(id)).querySelector<HTMLElement>(".pk-app-icon")!;
   const art = (id: string) => tile(id).querySelector("img")?.getAttribute("src") ?? "";
   await until(() => tile("board").querySelector("svg") !== null);
   expect(tile("board").querySelector("svg")!.classList.contains("lucide-square-kanban")).toBe(true);
   // amber has no white-carrying tile of its own: it lands on orange.
   expect(tile("board").style.background).toBe("var(--app-tile-orange)");
-    // An id Lucide does not have draws an app's window on the tile its id picks.
+  // An id Lucide does not have draws an app's window on the tile its id picks.
   await until(() => tile("ghost").querySelector("svg") !== null);
   expect(tile("ghost").querySelector("svg")!.classList.contains("lucide-app-window")).toBe(true);
   expect(tile("ghost").style.background).toMatch(/^var\(--app-tile-[a-z]+\)$/);

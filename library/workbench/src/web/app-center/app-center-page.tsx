@@ -54,14 +54,21 @@
  * one, that button moves to the header. The system apps show even when the server's list cannot
  * be read, since the App Center is the way to their pages.
  */
-import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
   Alert,
   AlertAction,
-  AlertDescription,
+  AlertTitle,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -71,11 +78,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuTrigger,
   DestinationGrid,
-  DestinationItem,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -96,7 +99,6 @@ import {
   Section,
   SectionHeader,
   SectionTitle,
-  Skeleton,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -140,7 +142,16 @@ import {
 import { AiCreateButtons, AiCreateModal } from "@prismshadow/penguin-library-agent/web/ai-create";
 import type { AiExample } from "@prismshadow/penguin-library-agent/web/ai-create";
 
-import { appTriggerId, AppTile, FolderTile, type TileMark } from "./app-tile";
+import {
+  appTriggerId,
+  AppTile,
+  FolderTile,
+  folderPanelId,
+  opensOnPress,
+  type TileOwner,
+  TilePlaceholder,
+} from "./app-tile";
+import { AppCenterMenu, type MenuRows } from "./app-center-menu";
 import { AppWindow, WindowStack } from "../app-window";
 import {
   appKeyOf,
@@ -148,6 +159,7 @@ import {
   duplicateWorkbenchOwners,
   dissolveFolder,
   findItem,
+  gridAppOf,
   groupApps,
   isRemoteAppKey,
   layoutOf,
@@ -174,8 +186,9 @@ import { systemShortcutsOf } from "./system-tiles";
 import { HiddenWorkbenchesDialog } from "./hidden-workbenches-dialog";
 import { LegacyBenchmarkOffer } from "./legacy-benchmark-redirect";
 import { AppMenu, FolderMenu, GridMenu, type GridActions } from "./tile-menus";
-import { useTileDrag, type Drop, type Dragged } from "./tile-drag";
+import { DROP_AREA, useTileDrag, type Drop, type Dragged } from "./tile-drag";
 import { useGridGlide } from "./grid-glide";
+import { useArriving } from "./use-arriving";
 import { searchApps } from "./app-search";
 import { useRecentApps } from "./recent-apps";
 import { useTypeToSearch } from "./type-to-search";
@@ -203,37 +216,89 @@ function aiExamples(): AiExample[] {
 const opensInWindow = (app: GridApp) =>
   app.shortcut.system === undefined || app.shortcut.system.frame !== undefined;
 
-/** The mark a tile wears for the drop the pointer would make now. */
-function markOf(drop: Drop | null, id: string): TileMark {
-  if (drop === null) return null;
-  if (drop.kind === "beside" && drop.targetId === id) return drop.side;
-  if (drop.kind === "into" && drop.targetId === id) return "into";
-  return null;
-}
-
 /** The App Center's route with `params`: the grid, an open folder, a window. */
 function appCenterPath(params: URLSearchParams): string {
   return params.size ? APP_CENTER_PATH + "?" + params : APP_CENTER_PATH;
 }
 
 /**
- * The grid's section: it fills the rest of the page, whose empty space is the grid's (its menu, a
- * drop at the end). Under the recent row it is "All apps", headed by the same section header, the
- * sections' distance below it; alone on the page it needs no header to tell it apart, and a narrow
- * docked catalog keeps its first row of tiles near the top. The header comes and goes in front of
- * the grid, which keeps its place in the tree: the first app opened (it joins the recent row) must
- * not remount the grid, its open folder or the tile the focus returns to.
+ * How many cards the page opens with, and how many arrive in each frame after: two rows of a wide
+ * grid, then a row.
  */
-function AllAppsSection({ titled, children }: { titled: boolean; children: ReactNode }) {
+const ARRIVING = { first: 16, step: 8 };
+
+/** The recent row's machine apps that stay openable while their machine is connected. */
+const openable = new WeakMap<GridApp, GridApp>();
+function asOpenable(app: GridApp): GridApp {
+  let copy = openable.get(app);
+  if (copy === undefined) {
+    copy = gridAppOf({ ...app.shortcut, unavailable: false });
+    openable.set(app, copy);
+  }
+  return copy;
+}
+
+/** A dialog that costs the page nothing until it is first wanted, and then opens as any does. */
+function OnceOpened({ open, children }: { open: boolean; children: (open: boolean) => ReactNode }) {
+  const [mounted, setMounted] = useState(false);
+  // Mounted closed, so its entrance plays, and opened before the frame is painted.
+  useLayoutEffect(() => {
+    if (open) setMounted(true);
+  }, [open]);
+  return open || mounted ? children(open && mounted) : null;
+}
+
+/** The search's matches, in the sections' place and under the same section header. */
+function SearchResults({
+  matches,
+  tile,
+}: {
+  matches: readonly GridApp[];
+  tile: (app: GridApp) => ReactNode;
+}) {
+  const shown = useArriving(matches.length, { ...ARRIVING, again: true });
   return (
-    <div className="flex flex-1 flex-col">
-      {titled && (
-        <SectionHeader className="mt-8">
-          <SectionTitle>{S.appCenter.allApps}</SectionTitle>
-        </SectionHeader>
+    <Section>
+      <SectionHeader>
+        <SectionTitle>
+          {S.appCenter.searchResults}
+          <span className="text-muted-foreground tabular-nums">{matches.length}</span>
+        </SectionTitle>
+      </SectionHeader>
+      {matches.length === 0 ? (
+        <p className="py-6 text-sm text-muted-foreground">{S.appCenter.searchEmpty}</p>
+      ) : (
+        <DestinationGrid aria-label={S.appCenter.searchResults}>
+          {matches.slice(0, shown).map(tile)}
+        </DestinationGrid>
       )}
-      {children}
-    </div>
+    </Section>
+  );
+}
+
+/** The arrangement's cards, then what stands under them once the last has arrived. */
+function HomeGrid({
+  grid,
+  tile,
+  last,
+  children,
+}: {
+  grid: readonly GridItem[];
+  tile: (item: GridItem) => ReactNode;
+  /** The card after the arrangement: the machines' folder. */
+  last: ReactNode;
+  children: ReactNode;
+}) {
+  const shown = useArriving(grid.length, ARRIVING);
+  const whole = shown === grid.length;
+  return (
+    <>
+      <DestinationGrid aria-label={S.appCenter.title}>
+        {grid.slice(0, shown).map(tile)}
+        {whole && last}
+      </DestinationGrid>
+      {whole && children}
+    </>
   );
 }
 
@@ -271,18 +336,15 @@ export function AppCenterPage() {
   } = useAppCenter(projectId, agentIds, false, remoteAsked || wantsRemote);
   /** The machines' apps the page holds, as tiles: what the remote folder shows. */
   const remoteApps = useMemo(
-    () =>
-      machines.flatMap((machine) =>
-        machine.apps.map((shortcut): GridApp => ({
-          type: "app",
-          id: appKeyOf(shortcut),
-          shortcut,
-        })),
-      ),
+    () => machines.flatMap((machine) => machine.apps.map(gridAppOf)),
     [machines],
   );
   const { user } = useAuth();
-  const { recent, record } = useRecentApps(user?.userId ?? null, projectId);
+  const { recent, record } = useRecentApps(
+    user?.userId ?? null,
+    projectId,
+    params.has(WINDOW_PARAM),
+  );
   const [query, setQuery] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
 
@@ -320,6 +382,10 @@ export function AppCenterPage() {
   /** The sentence on an app's dot: a system app's trail; a workbench has none. */
   const noteOf = (app: GridApp): string | null =>
     app.shortcut.system === undefined ? null : (notes.get(app.shortcut.workbenchId) ?? null);
+  const notesOf = (folder: GridFolder): string | null => {
+    const waiting = folder.apps.flatMap((app) => noteOf(app) ?? []);
+    return waiting.length === 0 ? null : S.todo.joined(waiting);
+  };
   /**
    * The system apps' shortcuts, the same objects from one render to the next as the server's are:
    * a running app follows its shortcut by identity (lib/running-apps.ts `keepListedApps`).
@@ -431,7 +497,7 @@ export function AppCenterPage() {
         return;
     }
   };
-  const drag = useTileDrag(onDrop);
+  const dragProps = useTileDrag(onDrop);
 
   // The running apps of this Project; the window of the one the query names covers the grid.
   const running = useRunningApps();
@@ -446,11 +512,17 @@ export function AppCenterPage() {
       ? openApp
       : null;
   const windowShown = openKey !== null && runningIds.has(openKey);
-  // A window leaving the address hands the focus back to the tile that opened it.
+  // A window leaving the address hands the focus back to the tile that opened it, or to the
+  // app's among the search's results.
   const previousWindow = useRef(openKey);
   useLayoutEffect(() => {
-    if (openKey === null && previousWindow.current !== null)
-      document.getElementById(appTriggerId(previousWindow.current))?.focus({ preventScroll: true });
+    const id = previousWindow.current;
+    if (openKey === null && id !== null)
+      (
+        gridRoot.current?.querySelector<HTMLElement>(
+          `[data-search-results] [data-app-copy="${CSS.escape(id)}"] > button`,
+        ) ?? document.getElementById(appTriggerId(id))
+      )?.focus({ preventScroll: true });
     previousWindow.current = openKey;
   }, [openKey]);
 
@@ -499,9 +571,7 @@ export function AppCenterPage() {
     } else {
       void navigate(app.shortcut.path);
     }
-    startTransition(() => {
-      record(app.id);
-    });
+    record(app.id);
   };
 
   const actions: GridActions | null =
@@ -548,45 +618,46 @@ export function AppCenterPage() {
     () => duplicateWorkbenchOwners([...(shortcuts ?? []), ...remoteApps.map((a) => a.shortcut)]),
     [shortcuts, remoteApps],
   );
-  const ownerOf = ({ id, shortcut }: GridApp) =>
-    duplicateOwners.has(id)
-      ? {
+  /** The Agent an app is told apart by, the same object while nothing about it changes. */
+  const ownerOf = useMemo(() => {
+    const owners = new Map<string, TileOwner>();
+    return ({ id, shortcut }: GridApp) => {
+      if (!duplicateOwners.has(id)) return undefined;
+      let owner = owners.get(id);
+      if (owner === undefined) {
+        owner = {
           id: shortcut.agentId,
           src: avatarSrc(shortcut.agentId, shortcut.machineId),
-        }
-      : undefined;
+        };
+        owners.set(id, owner);
+      }
+      return owner;
+    };
+  }, [duplicateOwners, avatarSrc]);
 
-  /**
-   * An app's tile. `from` is where it sits in the arrangement — null on the grid, a folder's id in
-   * that folder — or false for a tile outside it (a machine's app in the remote folder, a search
-   * result, the recently used row), which neither drags nor offers moves.
-   */
+  /** The tiles call the newest of these, and are not drawn again for a new one. */
+  const latest = useRef({ launch, setOpenFolderId, openFolderId });
+  latest.current = { launch, setOpenFolderId, openFolderId };
+  const openTile = useCallback((app: GridApp) => latest.current.launch(app), []);
+  const expandFolder = useCallback((id: string, open: boolean) => {
+    if (open) latest.current.setOpenFolderId(id);
+    else if (latest.current.openFolderId === id) latest.current.setOpenFolderId(null);
+  }, []);
+
+  /** An app's tile, with where it is shown: arranged, in a folder, or a copy of the grid's. */
   const appTile = (
     app: GridApp,
-    from: string | null | false,
-    inFolder = from !== null,
-    copy = false,
+    place: { arranged?: boolean; folder?: string; copy?: boolean } = {},
   ) => (
     <AppTile
       key={app.id}
       app={app}
-      copy={copy}
-      owner={ownerOf(app)}
-      inFolder={inFolder}
       title={titleOf(app.shortcut)}
-      drag={
-        from === false
-          ? undefined
-          : drag.tileProps({ id: app.id, folder: false, from, canTakeInto: from === null })
-      }
-      mark={from === false ? null : markOf(drag.pending, app.id)}
-      lifted={drag.dragged?.id === app.id}
+      owner={ownerOf(app)}
       running={runningIds.has(app.id)}
-      renderMenu={() =>
-        actions && <AppMenu app={app} actions={actions} arrangeable={from !== false} />
-      }
-      onOpen={() => launch(app)}
       note={noteOf(app)}
+      onOpen={openTile}
+      {...place}
     />
   );
 
@@ -594,7 +665,6 @@ export function AppCenterPage() {
   const createWithAi = (size: "sm" | "md") => (
     <AiCreateButtons size={size} onAi={() => setAiOpen(true)} />
   );
-  /** The header's actions: a new folder, a menu for the rarer ones, and the one primary action. */
   /** Every app the page can show, by key: the grid's (folders opened) and the machines'. */
   const appsByKey = useMemo(() => {
     const out = new Map<string, GridApp>();
@@ -613,9 +683,7 @@ export function AppCenterPage() {
     if (app === undefined) return [];
     if (!app.shortcut.unavailable || app.shortcut.machineId === undefined) return [app];
     const machine = machines.find((m) => m.machineId === app.shortcut.machineId);
-    return machine === undefined || machine.state === "offline"
-      ? []
-      : [{ ...app, shortcut: { ...app.shortcut, unavailable: false } }];
+    return machine === undefined || machine.state === "offline" ? [] : [asOpenable(app)];
   });
   /** The search's matches: the machines' apps only once the remote folder has read them. */
   const searching = query.trim() !== "";
@@ -626,9 +694,35 @@ export function AppCenterPage() {
         query,
       )
     : [];
-  /** Whether a click on the tile opens it (AppTile's own rule). */
-  const opens = (app: GridApp) =>
-    !app.shortcut.unavailable && (app.shortcut.build !== "building" || runningIds.has(app.id));
+
+  /** The menu for what was pressed: an app, a folder (its panel's empty space too), the grid's own space. */
+  const menuFor = (target: Element): MenuRows | null => {
+    if (actions === null) return null;
+    const {
+      app: key,
+      appCopy,
+      folder: folderId,
+    } = target.closest<HTMLElement>("li:is([data-app], [data-app-copy], [data-folder])")?.dataset ??
+    {};
+    const app = appsByKey.get(key ?? appCopy ?? "");
+    if (app !== undefined) {
+      const arranged = target.closest("li")?.hasAttribute("draggable") === true;
+      return {
+        label: titleOf(app.shortcut),
+        rows: <AppMenu app={app} actions={actions} arrangeable={arranged} />,
+      };
+    }
+    const folder = grid?.find(
+      (item) =>
+        item.type === "folder" &&
+        (item.id === folderId || target.closest(`#${CSS.escape(folderPanelId(item.id))}`) !== null),
+    );
+    if (folder?.type === "folder")
+      return { label: folder.name, rows: <FolderMenu folder={folder} actions={actions} /> };
+    return folderId === undefined && target.closest(`[${DROP_AREA}]`) !== null
+      ? { label: S.appCenter.title, rows: <GridMenu actions={actions} /> }
+      : null;
+  };
 
   // The page opens with the search box unfocused; typing on the grid starts a search
   // (type-to-search.ts), while the grid shows rather than an app's window.
@@ -638,6 +732,7 @@ export function AppCenterPage() {
     ownsPage: !docked,
   });
 
+  /** The header's actions: a new folder, a menu for the rarer ones, and the one primary action. */
   const headerActions = (
     <>
       <PageHeaderSecondary>
@@ -719,7 +814,7 @@ export function AppCenterPage() {
       onKeyDown={(event) => {
         if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
         const first = matches[0];
-        if (first === undefined || !opens(first)) return;
+        if (first === undefined || !opensOnPress(first, runningIds.has(first.id))) return;
         event.preventDefault();
         launch(first);
       }}
@@ -748,7 +843,7 @@ export function AppCenterPage() {
           {error !== null && (
             <Alert variant="destructive">
               <CircleAlertIcon />
-              <AlertDescription>{error}</AlertDescription>
+              <AlertTitle>{error}</AlertTitle>
               <AlertAction>
                 <Button variant="outline" size="sm" onClick={reload}>
                   {S.workbenches.retryHistory}
@@ -763,119 +858,104 @@ export function AppCenterPage() {
           {(grid === null ? error === null : !iconsSettled) && (
             <DestinationGrid aria-busy aria-label={S.appCenter.loading}>
               {[0, 1, 2, 3].map((i) => (
-                <DestinationItem key={i}>
-                  <Skeleton className="aspect-3/2 rounded-3xl" />
-                </DestinationItem>
+                <TilePlaceholder key={i} />
               ))}
             </DestinationGrid>
           )}
           {/* The grid waits, laid out but unseen, until the pictures it still fetches have loaded
               (or a short cap has passed), so its cards and their pictures paint together. */}
-          <div
+          <AppCenterMenu
             ref={gridRoot}
-            className={cn("flex flex-1 flex-col", !iconsSettled && "invisible h-0 overflow-hidden")}
-          >
-            {grid !== null && searching ? (
-              // The matches take the sections' place under the same section header.
-              <Section>
-                <SectionHeader>
-                  <SectionTitle>
-                    {S.appCenter.searchResults}
-                    <span className="text-muted-foreground tabular-nums">{matches.length}</span>
-                  </SectionTitle>
-                </SectionHeader>
-                {matches.length === 0 ? (
-                  <p className="py-6 text-sm text-muted-foreground">{S.appCenter.searchEmpty}</p>
-                ) : (
-                  <DestinationGrid aria-label={S.appCenter.searchResults}>
-                    {matches.map((app) => appTile(app, false))}
-                  </DestinationGrid>
-                )}
-              </Section>
-            ) : grid === null ? null : grid.length === 0 ? (
-              emptyState(S.appCenter.emptyTitle)
-            ) : (
-              <>
-                {recentApps.length > 0 && (
-                  <RecentRow items={recentApps} tile={(app) => appTile(app, false, false, true)} />
-                )}
-                <AllAppsSection titled={recentApps.length > 0}>
-                  <ContextMenu>
-                    {/* The grid's empty space: its menu, and a drop there puts the item at the end. */}
-                    <ContextMenuTrigger
-                      render={<div {...drag.areaProps({ kind: "end" }, () => true)} />}
-                      className="relative flex flex-1 flex-col gap-6 pb-6"
-                    >
-                      <DestinationGrid aria-label={S.appCenter.title}>
-                        {grid.map((item) =>
-                          item.type === "app" ? (
-                            appTile(item, null)
-                          ) : (
-                            <FolderTile
-                              key={item.id}
-                              folder={item}
-                              expanded={openFolderId === item.id}
-                              onExpandedChange={(open) => {
-                                if (open) setOpenFolderId(item.id);
-                                else if (openFolderId === item.id) setOpenFolderId(null);
-                              }}
-                              ownerOf={ownerOf}
-                              drag={drag.tileProps({
-                                id: item.id,
-                                folder: true,
-                                from: null,
-                                canTakeInto: true,
-                              })}
-                              mark={markOf(drag.pending, item.id)}
-                              lifted={drag.dragged?.id === item.id}
-                              running={item.apps.filter((app) => runningIds.has(app.id)).length}
-                              renderMenu={() =>
-                                actions && <FolderMenu folder={item} actions={actions} />
-                              }
-                              notes={item.apps.flatMap((app) => noteOf(app) ?? [])}
-                              renderPanel={() => (
-                                <FolderPanel
-                                  folder={item}
-                                  draggingOut={drag.dragged?.from === item.id}
-                                  onTakeOut={() => drag.dropNow({ kind: "outOfFolder" })}
-                                >
-                                  {item.apps.map((app) => appTile(app, item.id))}
-                                </FolderPanel>
-                              )}
-                            />
-                          ),
-                        )}
-                        {machines.length > 0 && (
-                          <RemoteAppsFolder
-                            machines={machines}
-                            expanded={openFolderId === REMOTE_FOLDER_ID}
-                            onExpandedChange={(open) => {
-                              if (open) setOpenFolderId(REMOTE_FOLDER_ID);
-                              else if (openFolderId === REMOTE_FOLDER_ID) setOpenFolderId(null);
-                            }}
-                            tile={(app) => appTile(app, false, true)}
-                          />
-                        )}
-                      </DestinationGrid>
-                      {/* The gestures a card does not show, once there is something to arrange: a
-                        drag and a right-click with a mouse, a long press with a finger. */}
-                      {grid.length > 1 && (
-                        <p className="text-center text-sm text-muted-foreground text-pretty">
-                          {coarse ? S.appCenter.arrangeHintTouch : S.appCenter.arrangeHint}
-                        </p>
-                      )}
-                      {!hasWorkbench &&
-                        error === null &&
-                        emptyState(S.appCenter.workbenchesEmptyTitle)}
-                    </ContextMenuTrigger>
-                    <ContextMenuContent className="w-60">
-                      {actions && <GridMenu actions={actions} />}
-                    </ContextMenuContent>
-                  </ContextMenu>
-                </AllAppsSection>
-              </>
+            rowsFor={menuFor}
+            {...dragProps}
+            className={cn(
+              "relative flex flex-1 flex-col",
+              !iconsSettled && "invisible h-0 overflow-hidden",
             )}
-          </div>
+          >
+            {searching && (
+              <div data-search-results>
+                <SearchResults matches={matches} tile={(app) => appTile(app, { copy: true })} />
+              </div>
+            )}
+            {grid === null ? null : grid.length === 0 ? (
+              !searching && emptyState(S.appCenter.emptyTitle)
+            ) : (
+              // While the matches show, the sections step aside as they are, drawn but unseen, so
+              // clearing the search brings them back at once.
+              <div
+                inert={searching}
+                className={cn(
+                  "flex flex-1 flex-col gap-6",
+                  searching && "absolute inset-x-0 top-0 [content-visibility:hidden]",
+                )}
+              >
+                {recentApps.length > 0 && (
+                  <RecentRow items={recentApps} tile={(app) => appTile(app, { copy: true })} />
+                )}
+                {/* The section fills the rest of the page: its empty space is the grid's, with the
+                    grid's menu and a drop there putting the item at the end. Alone on the page it
+                    needs no header; the header comes and goes in front of the grid, which keeps its
+                    place in the tree: the first app opened (it joins the recent row) must not
+                    remount the grid, its open folder or the tile the focus returns to. */}
+                <Section className="flex-1 pb-6" {...{ [DROP_AREA]: "" }}>
+                  {recentApps.length > 0 && (
+                    <SectionHeader>
+                      <SectionTitle>{S.appCenter.allApps}</SectionTitle>
+                    </SectionHeader>
+                  )}
+                  <HomeGrid
+                    grid={grid}
+                    tile={(item) =>
+                      item.type === "app" ? (
+                        appTile(item, { arranged: true })
+                      ) : (
+                        <FolderTile
+                          key={item.id}
+                          folder={item}
+                          ownerOf={ownerOf}
+                          running={item.apps.filter((app) => runningIds.has(app.id)).length}
+                          note={notesOf(item)}
+                          expanded={openFolderId === item.id && !searching}
+                          onExpandedChange={expandFolder}
+                          panel={
+                            openFolderId === item.id ? (
+                              <FolderPanel folder={item}>
+                                {item.apps.map((app) =>
+                                  appTile(app, { arranged: true, folder: item.id }),
+                                )}
+                              </FolderPanel>
+                            ) : null
+                          }
+                        />
+                      )
+                    }
+                    last={
+                      machines.length > 0 && (
+                        <RemoteAppsFolder
+                          machines={machines}
+                          expanded={openFolderId === REMOTE_FOLDER_ID && !searching}
+                          onExpandedChange={expandFolder}
+                          tile={(app) => appTile(app, { folder: REMOTE_FOLDER_ID })}
+                        />
+                      )
+                    }
+                  >
+                    {/* The gestures a card does not show, once there is something to arrange: a
+                        drag and a right-click with a mouse, a long press with a finger. */}
+                    {grid.length > 1 && (
+                      <p className="pt-3 text-center text-sm text-muted-foreground text-pretty">
+                        {coarse ? S.appCenter.arrangeHintTouch : S.appCenter.arrangeHint}
+                      </p>
+                    )}
+                    {!hasWorkbench &&
+                      error === null &&
+                      emptyState(S.appCenter.workbenchesEmptyTitle)}
+                  </HomeGrid>
+                </Section>
+              </div>
+            )}
+          </AppCenterMenu>
         </PageFrame>
       </AppWindow>
       <DialogPresence when={showHidden && projectId ? projectId : null}>
@@ -907,51 +987,63 @@ export function AppCenterPage() {
           onCreate={(name, apps) => commit(groupApps(grid, apps, { id: newFolderId(grid), name }))}
         />
       )}
-      <BuildErrorDialog
-        error={
-          errorOf === null
-            ? null
-            : {
-                title: titleOf(errorOf.shortcut),
-                message: errorOf.shortcut.error,
-                agentId: errorOf.shortcut.agentId,
-                workbenchId: errorOf.shortcut.workbenchId,
-                machineId: errorOf.shortcut.machineId ?? null,
-              }
-        }
-        onClose={() => setErrorOf(null)}
-      />
-      <AlertDialog open={restoring} onOpenChange={setRestoring}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{S.appCenter.restoreTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{S.appCenter.restoreBody}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                setRestoring(false);
-                saveLayout(null);
-              }}
-            >
-              {S.appCenter.restoreConfirm}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      <AiCreateModal
-        open={aiOpen}
-        onClose={() => setAiOpen(false)}
-        title={S.appCenter.aiCreateTitle}
-        description={S.appCenter.aiCreateDescription}
-        placeholder={S.appCenter.aiCreatePlaceholder}
-        agents={agents}
-        examples={aiExamples()}
-        skills={APP_SKILLS}
-        tail={S.appCenter.aiCreateTail}
-      />
+      <OnceOpened open={errorOf !== null}>
+        {(open) => (
+          <BuildErrorDialog
+            error={
+              !open || errorOf === null
+                ? null
+                : {
+                    title: titleOf(errorOf.shortcut),
+                    message: errorOf.shortcut.error,
+                    agentId: errorOf.shortcut.agentId,
+                    workbenchId: errorOf.shortcut.workbenchId,
+                    machineId: errorOf.shortcut.machineId ?? null,
+                  }
+            }
+            onClose={() => setErrorOf(null)}
+          />
+        )}
+      </OnceOpened>
+      <OnceOpened open={restoring}>
+        {(open) => (
+          <AlertDialog open={open} onOpenChange={setRestoring}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{S.appCenter.restoreTitle}</AlertDialogTitle>
+                <AlertDialogDescription>{S.appCenter.restoreBody}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  onClick={() => {
+                    setRestoring(false);
+                    saveLayout(null);
+                  }}
+                >
+                  {S.appCenter.restoreConfirm}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
+      </OnceOpened>
+      <OnceOpened open={aiOpen}>
+        {(open) => (
+          <AiCreateModal
+            open={open}
+            onClose={() => setAiOpen(false)}
+            title={S.appCenter.aiCreateTitle}
+            description={S.appCenter.aiCreateDescription}
+            placeholder={S.appCenter.aiCreatePlaceholder}
+            agents={agents}
+            examples={aiExamples()}
+            skills={APP_SKILLS}
+            tail={S.appCenter.aiCreateTail}
+          />
+        )}
+      </OnceOpened>
     </WindowStack>
   );
 }

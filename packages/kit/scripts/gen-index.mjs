@@ -26,6 +26,7 @@ const lines = [
   // Presence and the kit's motion timing, for an app's own Web Animations: the spring tokens read
   // once from the live theme (`timingOf`), the reduced-motion test.
   'export { usePresence, useSwapAnimation, fadeIn, fadeOut, holdClip, panelFadeThrough, prefersReducedMotion, timingOf } from "./lib/presence"',
+  'export { moveFocusInGrid } from "./lib/grid-focus"',
   ...files.map((f) => `export * from "./components/${f.replace(/\.tsx$/, "")}"`),
   "",
 ];
