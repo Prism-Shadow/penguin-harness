@@ -4839,7 +4839,7 @@
       }
 
       &::-webkit-scrollbar-track {
-        @apply md:my-(--radius-xl);
+        @apply md:m-(--radius-xl);
       }
 
       &::-webkit-scrollbar-thumb {
@@ -4847,6 +4847,15 @@
         border-width: 0 2px 0 3px;
         border-radius: 6px;
         background: var(--scrollbar-thumb, color-mix(in srgb, var(--foreground) 20%, transparent)) padding-box;
+      }
+
+      &::-webkit-scrollbar-thumb:horizontal {
+        border-width: 3px 0 2px;
+      }
+
+      /* Where an upright and a sideways bar meet: white, if nothing says otherwise. */
+      &::-webkit-scrollbar-corner {
+        background: transparent;
       }
     }
 

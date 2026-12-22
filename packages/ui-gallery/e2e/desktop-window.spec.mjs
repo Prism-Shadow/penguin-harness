@@ -6,6 +6,8 @@
  * - Given the plugins page, whose scroller fills the pane, in each theme, at its top and at its
  *   end, the scrollbar's thumb is painted whole: squaring the pane's corners adds no pixel to it.
  * - Given a dock beside a conversation, whose panel ends in the pane's lower corner, the same.
+ * - Given such a panel in dark that scrolls sideways too, the sideways thumb is as thick as the
+ *   upright one, and the square where the two bars meet has the panel's own colour.
  */
 import { test, expect } from "@playwright/test";
 
@@ -21,11 +23,11 @@ test.use({
 });
 
 /** Opens a route in the desktop window. */
-async function openWindow(page, theme, route) {
+async function openWindow(page, theme, route, mode = "light") {
   const params = new URLSearchParams({
     route,
     theme,
-    mode: "light",
+    mode,
     accent: "neutral",
     size: "m",
     latin: "theme",
@@ -94,10 +96,70 @@ for (const theme of THEMES) {
   });
 }
 
-test("the pane cuts no corner off the scrollbar of a dock's panel", async ({ page }) => {
+/** Opens a conversation's Trace in the dock, in a low window; returns the panel's scroller. */
+async function openPanel(page, mode) {
   await page.setViewportSize({ width: 1280, height: 420 });
-  await openWindow(page, "modern", "/chat/s-hooks-index");
+  await openWindow(page, "modern", "/chat/s-hooks-index", mode);
   await page.getByTestId("dock-launcher-ball").click();
   await page.getByTestId("dock-launcher-open-trace").click();
-  await expectWholeThumb(page, page.locator('[data-dock-panel*="/trace/"] [data-scroll-box]'));
+  return page.locator('[data-dock-panel*="/trace/"] [data-scroll-box]');
+}
+
+test("the pane cuts no corner off the scrollbar of a dock's panel", async ({ page }) => {
+  await expectWholeThumb(page, await openPanel(page, "light"));
+});
+
+test("a dock's panel that scrolls both ways has two like bars and a clear corner", async ({
+  page,
+}) => {
+  const scroller = await openPanel(page, "dark");
+  await expect
+    .poll(() => scroller.evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBeGreaterThan(4);
+  await scroller.evaluate((el, colour) => {
+    const wide = document.createElement("div");
+    wide.style.cssText = `width: ${2 * el.clientWidth}px; height: 1px`;
+    el.append(wide);
+    document.documentElement.style.setProperty("--ui-scrollbar-thumb", colour);
+  }, THUMB);
+  const box = await scroller.boundingBox();
+  const png = await page.screenshot({ animations: "disabled", scale: "css" });
+  const seen = await page.evaluate(
+    async ({ data, right, bottom, left, top }) => {
+      const image = await createImageBitmap(await (await fetch(data)).blob());
+      const canvas = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      canvas.drawImage(image, 0, 0);
+      const pixel = (x, y) => [...canvas.getImageData(x, y, 1, 1).data.slice(0, 3)];
+      const isThumb = (x, y) => {
+        const [r, g, b] = pixel(x, y);
+        return r > 200 && g < 80 && b > 200;
+      };
+      /** The most of the thumb on one line across a bar. */
+      const thickness = (from, to, at) => {
+        let most = 0;
+        for (let along = from; along < to; along++) {
+          let painted = 0;
+          for (let across = 1; across <= 11; across++) if (isThumb(...at(along, across))) painted++;
+          most = Math.max(most, painted);
+        }
+        return most;
+      };
+      return {
+        upright: thickness(top, bottom - 12, (y, across) => [right - across, y]),
+        sideways: thickness(left, right - 12, (x, across) => [x, bottom - across]),
+        corner: pixel(right - 9, bottom - 9),
+        beside: pixel(right - 14, bottom - 14),
+      };
+    },
+    {
+      data: "data:image/png;base64," + png.toString("base64"),
+      left: Math.ceil(box.x),
+      top: Math.ceil(box.y),
+      right: Math.round(box.x + box.width),
+      bottom: Math.round(box.y + box.height),
+    },
+  );
+  expect(seen.upright, "the upright thumb is drawn").toBeGreaterThan(3);
+  expect(seen.sideways, "as thick as the upright one").toBe(seen.upright);
+  expect(seen.corner, "the square where they meet").toEqual(seen.beside);
 });
