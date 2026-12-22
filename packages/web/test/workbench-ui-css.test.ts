@@ -195,7 +195,7 @@ describe("workbench-ui.css", () => {
   /** The keyboard's ring, by the element it is for. */
   const ring = new Map(
     rules.flatMap(({ selector, body }) => {
-      if (!/:focus-visible$/.test(selector)) return [];
+      if (!/:focus-visible$/.test(selector) || !body.includes("outline")) return [];
       const tags = /^(?::where\()?([a-z, ]+)\)?:/.exec(selector)![1]!;
       return tags.split(", ").map((tag) => [tag, { weight: weigh(selector), body }] as const);
     }),
@@ -222,7 +222,12 @@ describe("workbench-ui.css", () => {
     // Nine to one apart, one of the two is at three to one from whatever colour is beside them.
     const { body } = ring.get("button")!;
     const line = /outline: 2px solid var\((--wb-[\w-]+)\)/.exec(body)![1]!;
-    const band = /box-shadow: 0 0 0 2px var\((--wb-[\w-]+)\)/.exec(body)![1]!;
+    const inner = rules.find(
+      (rule) => /:focus-visible$/.test(rule.selector) && /shadow/.test(rule.body),
+    )!;
+    const band = /box-shadow: 0 0 0 2px var\((--wb-[\w-]+)\)/.exec(inner.body)![1]!;
+    // A shadow the page draws, a selected tab's line or a floating button's, is kept.
+    expect(heavier(weigh(inner.selector), weigh(".tab"))).toBeLessThanOrEqual(0);
     expect(body).toContain("outline-offset: 2px");
     const token = (name: string) => /^var\(\s*(--ui-[\w-]+)/.exec(rootMapping.get(name)!)![1]!;
     const base = analyzePack(INITIAL_THEME_ID);

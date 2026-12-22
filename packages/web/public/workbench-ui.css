@@ -300,7 +300,7 @@ textarea {
 /* The keyboard's ring weighs more than a class: `outline: none` on a field or a button is written
    against a ring after a click, and would leave someone at the keyboard with no sign at all. It is
    drawn in two colours, the text's and the page's, far enough apart that one of them stands out
-   from any fill, a page's own included. */
+   from any fill, a page's own included. The inner one is a shadow and gives way to a page's own. */
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
@@ -308,6 +308,8 @@ button:focus-visible,
 :where(a, summary):focus-visible {
   outline: 2px solid var(--wb-fg);
   outline-offset: 2px;
+}
+:where(input, select, textarea, button, a, summary):focus-visible {
   box-shadow: 0 0 0 2px var(--wb-canvas);
 }
 input[type="checkbox"],
