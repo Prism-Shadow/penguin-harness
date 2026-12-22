@@ -30,7 +30,7 @@ describe("composer footer on the transcript's column (W1-01)", () => {
   });
   it("reserves the same stable thin gutter", () => {
     for (const token of ["overflow-hidden", "scrollbar-thin", "[scrollbar-gutter:stable]"]) expect(footer).toContain(token);
-    expect(body).toContain('<div className="mx-auto max-w-3xl">');
+    expect(body).toContain('<div data-fold-column="" className="mx-auto max-w-3xl">');
     expect(source("../chat/body/main-chat-body.tsx")).toContain("<ComposerFooter>");
     expect(source("../chat/start-dashboard.tsx")).toContain("<ComposerFooter>");
     expect(stream).toContain('contentClassName="mx-auto max-w-3xl py-4"');
