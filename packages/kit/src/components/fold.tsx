@@ -2,6 +2,7 @@
 
 import { Collapsible as CollapsiblePrimitive } from "@base-ui/react/collapsible"
 import { ChevronRightIcon } from "lucide-react"
+import { holdBelowPanel } from "../lib/below"
 import { cn } from "../lib/utils"
 import { buttonVariants } from "./button"
 
@@ -44,6 +45,7 @@ function FoldContent({ className, ...props }: CollapsiblePrimitive.Panel.Props) 
     <CollapsiblePrimitive.Panel
       data-slot="fold-content"
       className={cn("pk-collapsible-content", className)}
+      onTransitionRun={holdBelowPanel}
       {...props}
     />
   )
