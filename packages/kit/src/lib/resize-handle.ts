@@ -1,4 +1,5 @@
 import * as React from "react"
+import { hasNativeRO } from "./env"
 
 interface ResizeHandleOptions {
   /** The handle. */
@@ -9,6 +10,9 @@ interface ResizeHandleOptions {
   root: () => HTMLElement | null | undefined
   /** The custom property that holds the size there. */
   property: string
+  /** An element laid out at the size, also while the box itself is still opening. */
+  settled: () => Element | null | undefined
+  axis: "width" | "height"
   /** Brings a size within the bounds, in whole px. */
   bound: (px: number) => number
   onValueChange: ((px: number) => void) | undefined
@@ -27,14 +31,31 @@ export function useResizeHandle({
   shown,
   root,
   property,
+  settled,
+  axis,
   bound,
   onValueChange,
   onValueCommitted,
 }: ResizeHandleOptions) {
+  // The size at rest, whoever set it (a drag, a key, the app); null until the box is laid out.
   const [size, setSize] = React.useState<number | null>(null)
   const end = React.useRef<(() => void) | null>(null)
 
   React.useLayoutEffect(() => () => end.current?.(), [shown])
+
+  React.useLayoutEffect(() => {
+    const box = shown ? settled() : null
+    if (!box) return
+    const keep = (px: number) => {
+      // A hidden box measures nothing, and in a drag the handle reports for itself.
+      if (px >= 1 && !end.current) setSize(Math.round(px))
+    }
+    if (!hasNativeRO()) return keep(box.getBoundingClientRect()[axis])
+    const observer = new ResizeObserver(([entry]) => keep(entry!.contentRect[axis]))
+    observer.observe(box)
+    return () => observer.disconnect()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, axis])
 
   const show = (px: number) => {
     root()?.style.setProperty(property, `${px}px`)
@@ -87,8 +108,9 @@ export function useResizeHandle({
       handle.removeEventListener("pointerup", stop)
       handle.removeEventListener("pointercancel", stop)
       handle.removeEventListener("lostpointercapture", stop)
-      setSize(Math.round(last))
-      if (last !== start) onValueCommitted?.(last)
+      if (last === start) return
+      setSize(last)
+      onValueCommitted?.(last)
     }
     end.current = stop
     handle.setPointerCapture(event.pointerId)
@@ -99,5 +121,5 @@ export function useResizeHandle({
     handle.addEventListener("lostpointercapture", stop)
   }
 
-  return { size, setSize, apply, drag }
+  return { size, apply, drag }
 }

@@ -968,36 +968,20 @@ function SidebarResizeHandle({
   const t = useKitStrings()
   const { isMobile, state } = useSidebar()
   const ref = React.useRef<HTMLDivElement>(null)
+  const settled = React.useRef<HTMLSpanElement>(null)
   const initial = React.useRef<number | null>(null)
-
-  const parts = () => {
-    const handle = ref.current
-    const wrapper = handle?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]') ?? null
-    const container = handle?.closest<HTMLElement>('[data-slot="sidebar-container"]') ?? null
-    const side = container?.getAttribute("data-side") === "right" ? "right" : "left"
-    return { wrapper, container, side }
-  }
-  const { size: width, setSize: setWidth, apply, drag } = useResizeHandle({
+  const { size: width, apply, drag } = useResizeHandle({
     ref,
     shown: !isMobile && state === "expanded",
-    root: () => parts().wrapper,
+    root: () => ref.current?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]'),
     property: "--sidebar-width",
+    settled: () => settled.current,
+    axis: "width",
     bound: (px) => Math.round(Math.min(Math.min(max, window.innerWidth * 0.6), Math.max(min, px))),
     onValueChange,
     onValueCommitted,
   })
-  const current = () => width ?? initial.current ?? min
-  const ensureInitial = () => {
-    if (initial.current !== null) return initial.current
-    const measured = parts().container?.getBoundingClientRect().width
-    if (measured) {
-      const rounded = Math.round(measured)
-      initial.current = rounded
-      setWidth((prev) => prev ?? rounded)
-      return rounded
-    }
-    return null
-  }
+  const sidebar = () => ref.current?.closest<HTMLElement>('[data-slot="sidebar-container"]') ?? null
 
   if (isMobile) return null
 
@@ -1010,32 +994,29 @@ function SidebarResizeHandle({
       aria-label={t.resizeSidebar}
       aria-valuemin={min}
       aria-valuemax={max}
-      aria-valuenow={Math.round(current())}
+      aria-valuenow={width ?? undefined}
       data-slot="sidebar-resize-handle"
       data-sidebar="resize-handle"
       className={cn(
         "pk-sidebar-resize-handle absolute inset-y-0 z-20 w-2 min-w-0! touch-none group-data-[side=left]:-end-1 group-data-[side=right]:-start-1 group-data-[state=collapsed]:hidden",
         className
       )}
-      onFocus={(event) => {
-        props.onFocus?.(event)
-        if (state !== "collapsed") ensureInitial()
-      }}
       onPointerDown={(event) => {
         onPointerDown?.(event)
-        if (event.defaultPrevented || event.button !== 0) return
-        const { container, side } = parts()
-        if (!container) return
+        const container = sidebar()
+        if (event.defaultPrevented || event.button !== 0 || !container) return
+        initial.current ??= width
         const edge = container.getBoundingClientRect()
-        if (initial.current === null && edge.width) initial.current = Math.round(edge.width)
-        if (side === "left") drag(event, edge.width, (pointer) => pointer.clientX - edge.left)
-        else drag(event, edge.width, (pointer) => edge.right - pointer.clientX)
+        if (container.getAttribute("data-side") === "right")
+          drag(event, edge.width, (pointer) => edge.right - pointer.clientX)
+        else drag(event, edge.width, (pointer) => pointer.clientX - edge.left)
       }}
       onKeyDown={(event) => {
         onKeyDown?.(event)
         if (event.defaultPrevented) return
-        const base = width ?? ensureInitial() ?? min
-        const grow = parts().side === "left" ? 1 : -1
+        initial.current ??= width
+        const base = width ?? min
+        const grow = sidebar()?.getAttribute("data-side") === "right" ? -1 : 1
         const next =
           event.key === "ArrowRight"
             ? base + step * grow
@@ -1054,27 +1035,21 @@ function SidebarResizeHandle({
       onDoubleClick={(event) => {
         onDoubleClick?.(event)
         if (event.defaultPrevented) return
-        if (defaultWidth !== undefined) {
-          const reset = apply(defaultWidth)
-          if (onReset) onReset()
-          else onValueCommitted?.(reset)
-          return
-        }
-        if (onReset) {
-          onReset()
-          // The app renders its default width; read it back once it has.
-          requestAnimationFrame(() => {
-            const measured = parts().container?.getBoundingClientRect().width
-            if (measured) setWidth(Math.round(measured))
-          })
-          return
-        }
-        if (initial.current === null) return
-        const committed = apply(initial.current)
-        onValueCommitted?.(committed)
+        const to = defaultWidth ?? (onReset ? null : initial.current)
+        const reset = to === null ? null : apply(to)
+        if (onReset) onReset()
+        else if (reset !== null) onValueCommitted?.(reset)
       }}
       {...props}
-    />
+    >
+      {/* As wide as the sidebar is to be from the first frame, while the sidebar itself is still on
+          its way there: the handle reads its value off it. */}
+      <span
+        ref={settled}
+        aria-hidden
+        style={{ position: "absolute", insetInlineEnd: 0, width: "var(--sidebar-width)", visibility: "hidden" }}
+      />
+    </div>
   )
 }
 

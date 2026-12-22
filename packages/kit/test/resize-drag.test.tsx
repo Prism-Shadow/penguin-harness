@@ -69,6 +69,12 @@ const box = (el: Element, width: number, right = width) =>
     value: () => ({ x: right - width, y: 0, top: 0, left: right - width, right, bottom: 800, width, height: 800, toJSON() {} }),
   })
 
+const press = (el: Element, key: string) => {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
+  act(() => void el.dispatchEvent(event))
+  return event
+}
+
 /** An app that keeps the width each edge commits, and can close or fold what the edge sizes. */
 const edges = {
   sidebar: ({ shown = true, ...props }: EdgeProps) => (
@@ -169,6 +175,43 @@ describe("dragging an edge", () => {
   })
 
   describe.each(["sidebar", "dock"] as const)("of the %s", (which) => {
+    it("reports the size the app lays it out at, and the keys start from there", () => {
+      // What the browser calls with each box it has laid out.
+      let laidOut: (width: number) => void = () => {}
+      class Observer {
+        static toString = () => "function ResizeObserver() { [native code] }"
+        constructor(private callback: (entries: { contentRect: { width: number } }[]) => void) {}
+        observe(el: Element) {
+          if (!el.matches('[data-slot="sidebar-resize-handle"] > *, [data-slot="dock-inner"]')) return
+          laidOut = (width) => act(() => this.callback([{ contentRect: { width } }]))
+        }
+        disconnect() {}
+      }
+      const native = globalThis.ResizeObserver
+      vi.stubGlobal("ResizeObserver", Observer)
+      try {
+        const { handle, size, at } = edge(which)
+        laidOut(400)
+        expect(handle.getAttribute("aria-valuenow")).toBe("400")
+        // In a drag the handle reports for itself.
+        pointer(handle, "pointerdown", at(400))
+        pointer(handle, "pointermove", at(440))
+        laidOut(430)
+        expect(handle.getAttribute("aria-valuenow")).toBe("440")
+        pointer(handle, "pointerup", at(440))
+        // A double click sent the app back to its own size.
+        laidOut(320)
+        expect(handle.getAttribute("aria-valuenow")).toBe("320")
+        press(handle, which === "sidebar" ? "ArrowRight" : "ArrowLeft")
+        expect(size()).toBe("336px")
+        // Hidden with its page, it measures nothing and keeps what it had.
+        laidOut(0)
+        expect(handle.getAttribute("aria-valuenow")).toBe("336")
+      } finally {
+        vi.stubGlobal("ResizeObserver", native)
+      }
+    })
+
     it("writes one size a frame, the newest", () => {
       const moved = vi.fn()
       const { handle, size, at } = edge(which, { onValueChange: moved })

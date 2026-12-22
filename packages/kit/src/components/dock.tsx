@@ -2,7 +2,6 @@
 
 import { XIcon } from "lucide-react"
 import * as React from "react"
-import { hasNativeRO } from "../lib/env"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { useAncestorFlag } from "../lib/dom-flag"
 import { useIndicator } from "../lib/indicator"
@@ -457,17 +456,14 @@ function DockResizeHandle({
   const { side, open } = useDock()
   const ref = React.useRef<HTMLDivElement>(null)
   const dock = () => ref.current?.closest<HTMLElement>('[data-slot="dock"]') ?? null
-  // The inner part is laid out at the open size from the first frame; the dock's own box may still
-  // be growing (just reopened), and reading it then would size the dock to the box in flight.
-  const measure = () => {
-    const box = dock()?.querySelector('[data-slot="dock-inner"]')?.getBoundingClientRect()
-    return box ? Math.round(side === "bottom" ? box.height : box.width) : min
-  }
-  const { size, setSize, apply, drag } = useResizeHandle({
+  const { size, apply, drag } = useResizeHandle({
     ref,
     shown: open,
     root: dock,
     property: "--dock-size",
+    // Laid out at the open size from the first frame; the dock's own box may still be growing.
+    settled: () => dock()?.querySelector('[data-slot="dock-inner"]'),
+    axis: side === "bottom" ? "height" : "width",
     bound: (px) => {
       const limit = (side === "bottom" ? window.innerHeight : window.innerWidth) * 0.7
       return Math.round(Math.min(Math.min(max, limit), Math.max(min, px)))
@@ -475,25 +471,6 @@ function DockResizeHandle({
     onValueChange,
     onValueCommitted,
   })
-  React.useLayoutEffect(() => {
-    if (!open) return
-    const root = dock()
-    const raw = root?.style.getPropertyValue("--dock-size").trim()
-    if (raw && raw.endsWith("px")) {
-      const parsed = Math.round(parseFloat(raw))
-      if (Number.isFinite(parsed) && parsed > 0) {
-        setSize(parsed)
-        return
-      }
-    }
-    if (!hasNativeRO()) {
-      setSize(measure())
-      return
-    }
-    const raf = requestAnimationFrame(() => setSize(measure()))
-    return () => cancelAnimationFrame(raf)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
 
   if (!open) return null
   return (
@@ -521,7 +498,7 @@ function DockResizeHandle({
       onKeyDown={(event) => {
         onKeyDown?.(event)
         if (event.defaultPrevented) return
-        const current = size ?? measure()
+        const current = size ?? min
         const grow = side === "bottom" ? "ArrowUp" : "ArrowLeft"
         const shrink = side === "bottom" ? "ArrowDown" : "ArrowRight"
         const next =

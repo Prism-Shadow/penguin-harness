@@ -12,8 +12,8 @@ const U = `handles${process.pid}`;
 const P = "password123";
 
 /** Opens a new conversation. */
-async function openChat(page) {
-  await page.setViewportSize({ width: 1600, height: 900 });
+async function openChat(page, { width = 1600 } = {}) {
+  await page.setViewportSize({ width, height: 900 });
   await provisionAndLogin(page.request, U, P);
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const { projectId } = projects[0];
@@ -91,8 +91,8 @@ for (const edge of ["sidebar", "panel"]) {
   const handle = (page) => (edge === "sidebar" ? sidebarEdge(page) : panelEdge(page));
   /** The px a drag of `dx` adds. */
   const grown = (dx) => (edge === "sidebar" ? dx : -dx);
-  const open = async (page) => {
-    await openChat(page);
+  const open = async (page, options) => {
+    await openChat(page, options);
     if (edge === "panel") await openPanel(page, "memory");
     await settled(box(page));
   };
@@ -113,6 +113,32 @@ for (const edge of ["sidebar", "panel"]) {
       expect(await widthOf(box(page))).toBeCloseTo(before + grown(-40), 0);
       await page.mouse.up();
       expect(await reported(handle(page))).toBeCloseTo(before + grown(-40), 0);
+    });
+
+    test("reports its width before it has the focus", async ({ page }) => {
+      for (const width of [1600, 1100]) {
+        await open(page, { width });
+        await expect
+          .poll(async () => (await reported(handle(page))) - (await widthOf(box(page))))
+          .toBeCloseTo(0, 0);
+      }
+    });
+
+    test("moves from the width a double click went back to", async ({ page }) => {
+      await open(page);
+      const home = await widthOf(box(page));
+      const drag = await press(page, handle(page));
+      await drag.by(-60);
+      await drag.release();
+      expect(await widthOf(box(page))).toBeCloseTo(home + grown(-60), 0);
+      await handle(page).dblclick();
+      await settled(box(page));
+      expect(await widthOf(box(page))).toBeCloseTo(home, 0);
+      expect(await reported(handle(page))).toBeCloseTo(home, 0);
+      await handle(page).focus();
+      await page.keyboard.press("ArrowRight");
+      await settled(box(page));
+      expect(await widthOf(box(page))).toBeCloseTo(home + grown(16), 0);
     });
 
     test("ends its drag as it goes, and keeps the width", async ({ page }) => {
