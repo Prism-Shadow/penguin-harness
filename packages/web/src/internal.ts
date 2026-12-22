@@ -62,6 +62,7 @@ export * from "./lib/format";
 export * from "./lib/history/history-read";
 export * from "./lib/arrived";
 export * from "./lib/instant-setting";
+export { leavingClip } from "./lib/leaving-clip";
 export * from "./lib/local-first";
 export * from "./lib/machine-agent-lists";
 export * from "./lib/machine-link";

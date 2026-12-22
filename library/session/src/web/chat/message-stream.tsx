@@ -66,9 +66,15 @@ import { WaitingRow, awaitedAnswer } from "./waiting-row";
 import { SessionWorkGroup, isWorkItem } from "./work-group";
 import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
-import { createStreamFollow, followToBottom, stickToBottom } from "./stream-follow";
+import {
+  createStreamFollow,
+  followToBottom,
+  holdPlace,
+  placeOf,
+  stickToBottom,
+} from "./stream-follow";
 import { useOwnSend } from "./own-send";
-import type { StreamFollow } from "./stream-follow";
+import type { Place, StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { riseIn } from "../lib/motion-token";
@@ -1254,6 +1260,7 @@ export const MessageStream = memo(function MessageStream({
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
+    let place: Place | null = null;
     const ro = new ResizeObserver((entries) => {
       // Cancel any queued rAF since ResizeObserver runs post-layout and pre-paint in the same frame.
       cancelFollowRaf();
@@ -1271,6 +1278,8 @@ export const MessageStream = memo(function MessageStream({
       if (olderRef.current?.hasMore) {
         lastHeightRef.current = contentHeight ?? el.scrollHeight;
       }
+      const edges = el.getBoundingClientRect();
+      let held: Place | null = null;
       if (pendingRestoreAnchorRef.current !== null && !follow.snaps) {
         applyPendingAnchorRestore(el);
       } else if (pendingSliceAnchorRef.current !== null && !follow.snaps) {
@@ -1307,7 +1316,13 @@ export const MessageStream = memo(function MessageStream({
         } else {
           followToBottom(el, follow);
         }
+      } else if (!returningRef.current && place !== null && edges.height > 0) {
+        // The reader is parked here: a notice above the page moves the header, not the text.
+        held = holdPlace(el, follow, edges, place);
+        lastTopRef.current = el.scrollTop;
       }
+      // A hidden page stands nowhere.
+      place = edges.height > 0 ? (held ?? placeOf(el, edges)) : null;
       recordAnchor(el);
       syncJump();
     });

@@ -182,6 +182,10 @@ export abstract class SessionIndex {
   abstract listByAgent(projectId: string, agentId: string): SessionRow[];
   abstract listByProject(projectId: string): SessionRow[];
   abstract findBySuffix(projectId: string, suffix: string): SessionRow[];
+  abstract possibleParents(
+    child: SessionRow,
+  ): Pick<SessionRow, "projectId" | "agentId" | "sessionId" | "createdAt">[];
+  abstract updateParent(sessionId: string, parentSessionId: string): void;
   abstract updateApprovalMode(sessionId: string, mode: ApprovalMode): void;
   abstract updateSandbox(sessionId: string, sandbox: SandboxSettings): void;
   abstract updateThinkingLevel(sessionId: string, level: ThinkingLevelName): void;

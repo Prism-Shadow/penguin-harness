@@ -17,6 +17,7 @@ import type { StartStep } from "@prismshadow/penguin-server/start-progress";
 import type { ServerStartFailure } from "./start-failure.js";
 import {
   failedView,
+  htmlUrl,
   parseStartWindowCommand,
   startingView,
   startWindowHtml,
@@ -137,9 +138,7 @@ export function openStartWindow(opts: StartWindowOptions): StartWindow {
   });
 
   void win.loadURL(
-    `data:text/html;base64,${Buffer.from(
-      startWindowHtml({ locale: opts.locale, iconDataUrl: iconDataUrl(opts.pageIconPath) }),
-    ).toString("base64")}`,
+    htmlUrl(startWindowHtml({ locale: opts.locale, iconDataUrl: iconDataUrl(opts.pageIconPath) })),
   );
   const timer = setTimeout(show, opts.showAfterMs);
 
