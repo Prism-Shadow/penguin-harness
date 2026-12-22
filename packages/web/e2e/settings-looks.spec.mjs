@@ -566,11 +566,38 @@ test("Shortcuts: where large text wraps one row further, its whole card follows"
   }
 });
 
-for (const scrolled of [false, true]) {
-  test(`choosing a text size leaves the pointer on the choice (${scrolled ? "scrolled" : "from the top"})`, async ({
-    page,
-  }) => {
+test("an answer that never comes does not take the rest of the page with it", async ({ page }) => {
+  let held = false;
+  await page.routeWebSocket(/\/api\//, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => held || socket.send(message));
+  });
+  for (const [path, under] of [
+    ["network", "上传限制"],
+    ["users", "公司模式"],
+  ]) {
+    held = false;
+    await open(page, "account");
+    held = true;
+    await page.evaluate((to) => {
+      history.pushState(null, "", to);
+      dispatchEvent(new PopStateEvent("popstate", { state: null }));
+    }, `/settings/${path}`);
+    const waiting = page.locator(`${PAGE} [data-slot=skeleton]`).first();
+    await expect(waiting, path).toBeVisible();
+    await expect(page.locator(PAGE).getByText(under, { exact: true }), path).toBeVisible();
+  }
+});
+
+for (const [name, scrolled, reducedMotion] of [
+  ["from the top", false, "reduce"],
+  ["scrolled", true, "reduce"],
+  // The sidebar takes a moment to reach its new width, and pushes the page along.
+  ["while the page moves", true, "no-preference"],
+]) {
+  test(`choosing a text size leaves the pointer on the choice (${name})`, async ({ page }) => {
     await open(page, "appearance", { width: 1440, height: 1000 });
+    await page.emulateMedia({ reducedMotion });
     const choice = (name) =>
       page
         .locator(`${PAGE} [data-settings-anchor=text-size] [role=radio]`)
