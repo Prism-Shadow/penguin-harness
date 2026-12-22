@@ -69,6 +69,18 @@ function storedSent(
   );
 }
 
+/** Where a message that was not sent can be found: New chat, a draft in the sidebar, or nowhere. */
+export function whereUnsent(
+  userId: string,
+  projectId: string,
+  draftId: string | undefined,
+  sent: Pick<SentDraft, "text" | "sentAt">,
+  storage?: DraftStorage,
+): "new-chat" | "drafts" | null {
+  const stored = storedSent(userId, projectId, draftId, sent, storage);
+  return stored === null ? null : stored.id === null ? "new-chat" : "drafts";
+}
+
 /**
  * Takes a sent message out of the stored draft it was written in (storedSent). What was written
  * after it stays; an entry with nothing left goes, and the slot keeps its model alone.

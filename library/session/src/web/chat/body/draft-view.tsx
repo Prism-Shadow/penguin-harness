@@ -143,7 +143,7 @@ import {
 } from "../chat-defaults-event";
 import { newChatAgentId } from "../new-chat";
 import { requestedApproval, shownApproval, useTargetDefaults } from "../draft-permission";
-import { takeSentFromDraft, type SentDraft } from "../sent-draft";
+import { takeSentFromDraft, whereUnsent, type SentDraft } from "../sent-draft";
 import { ensureSessionUiSnapshot } from "../session-ui-state";
 import { useAgentSkills } from "../use-agent-skills";
 import { useSendWait } from "../use-send-wait";
@@ -183,6 +183,7 @@ function saveAppliedRouteKey(field: RouteStateField, key: string): void {
 export function DraftView({
   projectId,
   models,
+  onModelsNeeded,
   draftId,
   composerRef: pageComposerRef,
   onWorkspaceChange,
@@ -195,6 +196,8 @@ export function DraftView({
    * name a model that machine has.
    */
   models: ModelsResponse | null;
+  /** A message waits for the models while there are none: the page asks for them again. */
+  onModelsNeeded?: () => void;
   /** Parked draft conversation id (`/chat/draft-…` — see draft-sessions.ts); absent = the ordinary active draft (`/chat/new`). */
   draftId?: string;
   /**
@@ -210,7 +213,13 @@ export function DraftView({
   const paneFocused = usePaneFocus();
   const navigate = useNavigate();
   const location = useLocation();
-  const { agents: localAgents, setCurrentAgentId, currentProject } = useProject();
+  const {
+    agents: localAgents,
+    agentsLoading: localAgentsLoading,
+    reloadAgents: reloadLocalAgents,
+    setCurrentAgentId,
+    currentProject,
+  } = useProject();
   /**
    * Agents on the machine the workspace is on. They are per-server: a Session created on
    * another machine can only name an Agent that exists THERE, so offering this machine's
@@ -220,6 +229,8 @@ export function DraftView({
   const [remoteAgents, setRemoteAgents] = useState<AgentSummary[]>([]);
   /** Why a connected machine's list may be empty: still asking, or its answer was a failure. */
   const [remoteAgentsFailure, setRemoteAgentsFailure] = useState<ReactNode>(null);
+  /** Counts the times a waiting message asked for that list again. */
+  const [remoteAgentsAsked, setRemoteAgentsAsked] = useState(0);
   const { add, remove, machineLabels } = useSessions();
   // The draft key includes a user dimension (#68 cross-account leakage). RequireAuth
   // guarantees the user is logged in here; on the off chance there's no user (the
@@ -871,7 +882,7 @@ export function DraftView({
     return () => {
       cancelled = true;
     };
-  }, [workspaceMachine, projectId, remoteLink]);
+  }, [workspaceMachine, projectId, remoteLink, remoteAgentsAsked]);
 
   /** User edits routed through these two so a late-arriving project default cannot clobber them. */
   const changeWorkspace = useCallback((path: string, machineId?: string | null) => {
@@ -915,7 +926,7 @@ export function DraftView({
     ): Promise<boolean> => {
       // Reached only through onSend below, which waits for the Agent and model; the in-flight
       // guard holds because the composer stays busy until this returns.
-      if (!agentId || !modelInfo || sendingRef.current) return false;
+      if (!resolvedAgentId || !modelInfo || sendingRef.current) return false;
       sendingRef.current = true;
       // The draft's own docks, named now: the send takes round trips, and the user may be on
       // another conversation by the time it has a Session to hand them to. It is also the scope
@@ -932,7 +943,7 @@ export function DraftView({
         body.provider = modelInfo.provider;
         if (workspace.trim()) body.workspace = workspace.trim();
         // Created ON the machine that owns the workspace: that server runs the agent in it.
-        const created = await api.createSession(projectId, agentId, body, workspaceMachine);
+        const created = await api.createSession(projectId, resolvedAgentId, body, workspaceMachine);
         createdId = created.session.sessionId;
         // The first task can use what the draft holds (its browser pages) as soon as it starts.
         await handOverSession(dockScope, createdId);
@@ -984,7 +995,7 @@ export function DraftView({
     },
     [
       projectId,
-      agentId,
+      resolvedAgentId,
       sentMode,
       sandboxPick,
       modelRef,
@@ -1003,16 +1014,43 @@ export function DraftView({
     ],
   );
 
-  // The composer can offer Send before the draft knows its Agent and the Project's defaults: the
-  // text and a model are all it checks. A message sent in that moment waits for them, the composer
+  // The composer can offer Send before the draft knows its Agent, its model and the Project's
+  // defaults: the text is all it checks. A message sent in that moment waits for them, the composer
   // busy meanwhile, then goes out as it would have; it is never dropped without a word, nor sent
   // as if the Project had no defaults. Should they not come, the draft stays as typed and a toast
-  // says why.
-  const ready = !!agentId && !!modelInfo && chatDefaults !== null && workspaceKnown;
+  // says why. The Agent is one this Project's list holds, not merely one an earlier visit named.
+  const ready =
+    selectedAgent !== null && modelInfo !== undefined && chatDefaults !== null && workspaceKnown;
   const defaultsFailed = chatDefaults === null && here.failed;
-  const waitToSend = useSendWait({ ready, failed: defaultsFailed });
+  /** The models are in, and none of them is one a new chat starts with: only a person can pick. */
+  const noModel =
+    models !== null &&
+    modelInfo === undefined &&
+    defaultChatModel(models.models, models.defaultModel) === undefined;
+  const { waiting: sendWaiting, wait: waitToSend } = useSendWait({
+    ready,
+    failed: defaultsFailed || noModel,
+  });
+  /** What a waiting message still misses and nobody is asking for: a read that failed before. */
+  const askAgain = () => {
+    if (defaultsFailed) reloadHere();
+    if (models === null) onModelsNeeded?.();
+    if (agents.length > 0) return;
+    if (workspaceMachine !== null) setRemoteAgentsAsked((times) => times + 1);
+    else if (!localAgentsLoading) reloadLocalAgents().catch(() => undefined);
+  };
+  /** Why a message whose wait is over did not go. */
+  const notSentBecause = (): string => {
+    if (chatDefaults === null) return S.chat.sendDefaultsNotRead;
+    if (models === null) return S.chat.sendModelsNotReady;
+    if (!noModel) return S.chat.sendAgentNotReady;
+    if (chatModels.length === 0) return S.project.noChatModels;
+    return currentProject?.role === "owner"
+      ? S.defaultModels.composerNone
+      : S.defaultModels.composerNoneMember;
+  };
   // As of the latest render, for a message that waited through several.
-  const now = { ready, sendNow, defaultsFailed, defaultsKnown: chatDefaults !== null, reloadHere };
+  const now = { ready, sendNow, askAgain, notSentBecause };
   const latestSend = useRef(now);
   latestSend.current = now;
   const onSend = useCallback(
@@ -1021,22 +1059,26 @@ export function DraftView({
       goal: { budget: number } | null,
       sent: SentDraft,
     ): Promise<boolean> => {
+      // Sent, a composed prompt is the person's message: a page left now must not drop it. Saved
+      // at once, so the text is safe however long the message takes to go.
+      aiPrefillRef.current = false;
+      persistRef.current();
       if (!latestSend.current.ready) {
-        // Given up on before: asked for once more, since someone is waiting for it now.
-        if (latestSend.current.defaultsFailed) latestSend.current.reloadHere();
+        latestSend.current.askAgain();
         const end = await waitToSend();
-        if (end === "failed" || end === "late") {
-          toastError(
-            latestSend.current.defaultsKnown
-              ? S.chat.sendAgentNotReady
-              : S.chat.sendDefaultsNotRead,
-          );
+        if (end === "left") {
+          // Nothing was created: say so, and where the text is now that this page is gone.
+          const where = userId ? whereUnsent(userId, projectId, draftId, sent) : null;
+          if (where === "new-chat") toastError(S.chat.notSentInNewChat);
+          if (where === "drafts") toastError(S.chat.notSentInDrafts);
+        } else if (end !== "ready") {
+          toastError(latestSend.current.notSentBecause());
         }
         if (end !== "ready") return false;
       }
       return latestSend.current.sendNow(input, goal, sent);
     },
-    [waitToSend],
+    [waitToSend, userId, projectId, draftId],
   );
 
   /**
@@ -1210,6 +1252,8 @@ export function DraftView({
         status="idle"
         controlRef={composerRef}
         onSend={onSend}
+        sendWaiting={sendWaiting}
+        modelsPending={models === null}
         onStop={async () => undefined}
         modelRef={modelRef}
         models={chatModels}

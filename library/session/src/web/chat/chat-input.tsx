@@ -982,6 +982,8 @@ export function ChatInput({
   sandbox,
   onChangePermission,
   onReadPermission,
+  sendWaiting = false,
+  modelsPending = false,
   modeSaving,
   autoFocus,
   agents,
@@ -1208,6 +1210,10 @@ export function ChatInput({
   onChangePermission: (pick: PermissionPick) => void | Promise<unknown>;
   /** Reads the permission again: given once reading it failed, while `approvalMode` is null. */
   onReadPermission?: () => void;
+  /** A sent message waits for what it needs (a new chat's Agent, model, defaults): Send says so. */
+  sendWaiting?: boolean;
+  /** The models are not in yet: a message may be sent all the same, and `onSend` waits for them. */
+  modelsPending?: boolean;
   modeSaving: boolean;
   /** Take the keyboard each time the composer comes on screen, under the rules of composer-autofocus.ts. */
   autoFocus?: boolean;
@@ -1581,7 +1587,7 @@ export function ChatInput({
     !running &&
     !compacting &&
     !busy &&
-    (!onChangeModel || models?.some((m) => sameModelRef(m, modelRef))) &&
+    (!onChangeModel || modelsPending || models?.some((m) => sameModelRef(m, modelRef))) &&
     (goalOn
       ? text.trim().length > 0 &&
         attachments.length === 0 &&
@@ -3019,7 +3025,13 @@ export function ChatInput({
             : S.chat.steerPlaceholder
           : // Short at every width: the keys (Enter, Shift+Enter) are the Send button's tooltip.
             S.chat.inputPlaceholderShort;
-  const actionLabel = stopAction ? S.chat.stop : running ? midRunSendLabel : S.chat.send;
+  const actionLabel = stopAction
+    ? S.chat.stop
+    : running
+      ? midRunSendLabel
+      : sendWaiting
+        ? S.chat.sendWaiting
+        : S.chat.send;
 
   // The slash list or the Agent switch list, inline in a band of the composer over the text
   // body: the composer's foot stays put and it grows upward, on the home as in a conversation.
@@ -3699,20 +3711,33 @@ export function ChatInput({
             )}
           </FadeSwap>
           {dictation.trigger}
-          <ToolbarTip label={actionLabel} {...(stopAction ? {} : { keys: "Enter" })}>
+          <span role="status" data-slot="send-wait" className="sr-only">
+            {sendWaiting ? S.chat.sendWaiting : ""}
+          </span>
+          <ToolbarTip
+            label={actionLabel}
+            {...(stopAction || sendWaiting ? {} : { keys: "Enter" })}
+          >
             <PromptInputSubmit
               status={stopAction ? "streaming" : "ready"}
               onStop={() => void liveRef.current.onStop()}
               aria-label={actionLabel}
-              disabled={actionDisabled}
+              {...(sendWaiting ? { "aria-busy": true } : {})}
+              disabled={actionDisabled && !sendWaiting}
               onClick={(e) => {
                 if (stopAction) return;
                 e.preventDefault();
                 void liveRef.current.send();
               }}
             >
-              <FadeSwap swapKey={stopAction} className="flex">
-                {stopAction ? <SquareIcon className="fill-current" /> : <ArrowUpIcon />}
+              <FadeSwap swapKey={sendWaiting ? "wait" : stopAction} className="flex">
+                {stopAction ? (
+                  <SquareIcon className="fill-current" />
+                ) : sendWaiting ? (
+                  <Spinner />
+                ) : (
+                  <ArrowUpIcon />
+                )}
               </FadeSwap>
             </PromptInputSubmit>
           </ToolbarTip>
@@ -3739,6 +3764,7 @@ export function ChatInput({
       sandbox,
       modeSaving,
       onReadPermission,
+      sendWaiting,
       machineId,
       skills,
       selectedSkills,

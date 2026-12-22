@@ -6255,6 +6255,13 @@ export const zh = {
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
+    /** Send's name while a message waits for what a new conversation needs, also said aloud. */
+    sendWaiting: "等待发送",
+    /** Toast: a message that waited for the models, which never came. */
+    sendModelsNotReady: "还没取到这个 Project 的模型，消息还在输入框里，稍后再发送。",
+    /** Toasts: the page was left while a message waited, so it was not sent; where its text is. */
+    notSentInNewChat: "消息没有发出，还在「新建对话」里。",
+    notSentInDrafts: "消息没有发出，已存为侧栏里的草稿。",
     /** Toast: a message sent before the new conversation's Agent was known, which never came. */
     sendAgentNotReady: "还没取到这个对话的 Agent，消息还在输入框里，稍后再发送。",
     /** Toast: a message that waited for the Project's new-chat defaults, which could not be read. */

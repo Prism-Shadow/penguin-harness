@@ -14,6 +14,7 @@ import {
   createDeferredAction,
   filesScopeKey,
   machineForSession,
+  scoped,
   sessionAppPair,
   useDocumentTitle,
   useMachineModels,
@@ -22,6 +23,7 @@ import {
   type DeferredActionController,
   type MemoryLocateTarget,
 } from "@prismshadow/penguin-web/internal";
+import * as api from "@prismshadow/penguin-web/internal";
 import {
   discardPrefetchToken,
   prefetchWorkspaceFile,
@@ -190,7 +192,14 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     const snap = ensureSessionUiSnapshot(uiScopeKey, routeSessionId);
     if (!snap) return;
     snap.panels = { fileOpenRequest, memoryRequest, subagentFocus, subagentTaskScope };
-  }, [uiScopeKey, routeSessionId, fileOpenRequest, memoryRequest, subagentFocus, subagentTaskScope]);
+  }, [
+    uiScopeKey,
+    routeSessionId,
+    fileOpenRequest,
+    memoryRequest,
+    subagentFocus,
+    subagentTaskScope,
+  ]);
   // Parked draft conversations (`/chat/draft-…`) render the same DraftView as `/chat/new`,
   // just bound to their own stored entry — every "this is a draft, not a Session" branch
   // below treats the two alike.
@@ -408,8 +417,22 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
    * workspace is on a machine creates its Session over there, and a conversation on a machine
    * runs there — either way the machine's own models are the ones it can take.
    */
-  const machineModels = useMachineModels(projectId, pageMachineId);
+  const { models: machineModels, readAgain: readMachineModels } = useMachineModels(
+    projectId,
+    pageMachineId,
+  );
   const models = pageMachineId === null ? scope.models : machineModels;
+  /** A message waits for the models: asked for once more, wherever they are read from. */
+  const { setModels } = scope;
+  const readModelsAgain = useCallback(() => {
+    if (pageMachineId !== null) return readMachineModels();
+    if (!projectId) return;
+    api.getModels(projectId, null).then(
+      (res) => setModels(scoped(projectId, res)),
+      // Still not read: the message says so once its wait is over.
+      () => undefined,
+    );
+  }, [pageMachineId, projectId, readMachineModels, setModels]);
   // The docks' terminals belong to this conversation: they are created under its Session id,
   // start in its Workspace — its files are what a terminal opened here is for — on the machine
   // it runs on, and only its own are listed. While drafting there is no Session and DraftView
@@ -480,6 +503,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     pageAgentId,
     pageMachineId,
     models,
+    readModelsAgain,
     activeModelRef,
   };
 }

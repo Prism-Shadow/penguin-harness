@@ -1,14 +1,26 @@
 // @vitest-environment jsdom
 /**
- * What is written while a first message is on its way (chat/body/draft-view.tsx, chat/sent-draft.ts).
+ * A first message that cannot go yet, and what is written meanwhile (chat/body/draft-view.tsx,
+ * chat/use-send-wait.ts, chat/sent-draft.ts).
  *
  * - Given text written after a message was sent and before it was accepted, only the message leaves:
  *   the rest is in the new Session's composer.
  * - Given the page left while a message is on its way, the message leaves the draft it was written
  *   in, or the draft that one was parked as, and what was written after it stays there.
+ * - Given models still on their way, or a read of them that failed, a message is taken, asks for
+ *   them again and goes out with the default model; a Project without a default model says so.
+ * - Given an Agent the last visit named, a message waits until this Project's list confirms it.
+ * - Given an Agent list that failed, a message that starts to wait asks for it again.
+ * - Given a waiting message, Send says it is waiting, to a screen reader too, and takes no second
+ *   press.
+ * - Given Enter pressed on text not saved yet, the draft holds it at once.
+ * - Given the page left while a message waits, nothing is created, and one notice says it was not
+ *   sent and where the text is; a prompt an AI surface composed is kept too, once it was sent.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
+import { toastStore } from "@prismshadow/penguin-ui";
+import type { ChatDefaultsDto, ModelsResponse } from "@prismshadow/penguin-server/api";
 import { S } from "@prismshadow/penguin-web/internal";
 import {
   draftKey,
@@ -29,11 +41,15 @@ import {
   click,
   hasButton,
   run,
+  settle,
   type,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { apiError } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {
+  AGENT_ID,
+  MODELS,
   PROJECT_ID,
   draftWorld,
   mountDraft,
@@ -52,12 +68,16 @@ const DRAFT_KEY = draftKey(USER, PROJECT_ID);
 const MESSAGE = "Look at the build";
 
 const composer = () => document.querySelector("textarea")!;
+const toasts = () => toastStore.getState().items.map((t) => t.text);
 /** The text each first task carried. */
 const sentTexts = (world: DraftWorld) =>
   world.tasks().map((r) => (r.body as { input: { text?: string }[] }).input[0]?.text);
+const agentReads = (world: DraftWorld) =>
+  world.fetch.requests.filter((r) => r.method === "GET" && r.path.endsWith("/agents")).length;
 
 /** The draft page with the message typed and its Send live. */
-async function typed() {
+async function typed(draft: Parameters<typeof saveDraft>[1] = {}) {
+  saveDraft(DRAFT_KEY, draft);
   const router = await mountDraft();
   await waitFor(() => composer() !== null);
   await type(composer(), MESSAGE);
@@ -65,7 +85,18 @@ async function typed() {
   return router;
 }
 
+/** Defaults the test gives when it says so: until then a sent message waits. */
+function lateDefaults() {
+  let answer: (defaults: ChatDefaultsDto) => void = () => {};
+  const late = new Promise<ChatDefaultsDto>((resolve) => {
+    answer = resolve;
+  });
+  return { chatDefaults: () => late, arrive: () => run(() => answer({})) };
+}
+
+beforeEach(() => toastStore.setState({ items: [] }));
 afterEach(async () => {
+  vi.useRealTimers();
   await unmountAll();
   for (const { id } of JSON.parse(
     localStorage.getItem(draftSessionsKey(USER, PROJECT_ID)) ?? "[]",
@@ -122,5 +153,125 @@ describe("what is written while a message is on its way", () => {
     await run(() => world.release());
     await waitFor(() => getDraftSession(USER, PROJECT_ID, parked) === null, 40);
     expect(loadDraft(DRAFT_KEY).text).toBe("Something else");
+  });
+});
+
+describe("a message sent before the page knows all it needs", () => {
+  it("waits for the models, asks for them again, and goes out with the default one", async () => {
+    const world = draftWorld({ models: null });
+    const router = await typed();
+    await click(button(S.chat.send));
+    await settle();
+    expect(world.creates()).toEqual([]);
+    expect(world.modelAsks()).toBe(1);
+
+    await run(() => world.giveModels(MODELS));
+    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
+    expect(
+      world.creates().map((r) => (r.body as { provider?: string; modelId?: string }).modelId),
+    ).toEqual(["m-1"]);
+  });
+
+  it("says at once that the Project has no default model when they arrive without one", async () => {
+    const world = draftWorld({ models: null });
+    await typed();
+    await click(button(S.chat.send));
+    await settle();
+    await run(() => world.giveModels({ ...MODELS, defaultModel: undefined } as ModelsResponse));
+    await waitFor(() => toasts().length > 0, 40);
+    expect(toasts()).toEqual([S.defaultModels.composerNone]);
+    expect(world.creates()).toEqual([]);
+    expect(composer().value).toBe(MESSAGE);
+  });
+
+  it("waits for the Agent list, though the last visit named the Agent", async () => {
+    let answer: () => void = () => {};
+    let held = true;
+    const late = new Promise<undefined>((resolve) => {
+      answer = () => resolve(undefined);
+    });
+    const world = draftWorld({
+      agents: () => (held ? (late as unknown as Promise<Response>) : undefined),
+    });
+    const router = await typed({ agentId: AGENT_ID });
+    await click(button(S.chat.send));
+    await settle();
+    expect(world.creates()).toEqual([]);
+
+    held = false;
+    await run(() => answer());
+    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
+    expect(world.creates()).toHaveLength(1);
+  });
+
+  it("asks for an Agent list that failed again", async () => {
+    let down = true;
+    const world = draftWorld({
+      agents: () => (down ? apiError(503, "server_unavailable") : undefined),
+    });
+    const router = await typed();
+    await settle();
+    const before = agentReads(world);
+    down = false;
+    await click(button(S.chat.send));
+    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
+    expect(agentReads(world)).toBeGreaterThan(before);
+  });
+
+  it("shows on Send that it waits, says so aloud, and takes no second press", async () => {
+    const defaults = lateDefaults();
+    const world = draftWorld({ chatDefaults: defaults.chatDefaults });
+    const router = await typed({ agentId: AGENT_ID });
+    await click(button(S.chat.send));
+    await waitFor(() => hasButton(S.chat.sendWaiting));
+    const waiting = button(S.chat.sendWaiting);
+    expect(waiting.getAttribute("aria-busy")).toBe("true");
+    expect(document.querySelector('[role="status"][data-slot="send-wait"]')?.textContent).toBe(
+      S.chat.sendWaiting,
+    );
+
+    await click(waiting);
+    await defaults.arrive();
+    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
+    expect(world.creates()).toHaveLength(1);
+  });
+
+  it("saves the text at once", async () => {
+    draftWorld({ chatDefaults: lateDefaults().chatDefaults });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    await typed({ agentId: AGENT_ID });
+    await type(composer(), `${MESSAGE} now`);
+    expect(loadDraft(DRAFT_KEY).text).not.toBe(`${MESSAGE} now`);
+    await click(button(S.chat.send));
+    expect(loadDraft(DRAFT_KEY).text).toBe(`${MESSAGE} now`);
+  });
+});
+
+describe("the page left while a message waits", () => {
+  it.each([
+    ["typed", {}],
+    ["composed by an AI surface", { aiPrefill: true as const, text: MESSAGE }],
+  ])("says a message %s was not sent and that New chat holds it", async (_, draft) => {
+    const world = draftWorld({ chatDefaults: lateDefaults().chatDefaults });
+    saveDraft(DRAFT_KEY, { agentId: AGENT_ID, text: MESSAGE, ...draft });
+    const router = await mountDraft();
+    await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
+    await click(button(S.chat.send));
+    await act(() => router.navigate("/chat/another"));
+    await settle();
+
+    expect(world.creates()).toEqual([]);
+    expect(toasts()).toEqual([S.chat.notSentInNewChat]);
+    expect(loadDraft(DRAFT_KEY).text).toBe(MESSAGE);
+  });
+
+  it("points to the drafts in the sidebar once New chat parked it", async () => {
+    draftWorld({ chatDefaults: lateDefaults().chatDefaults });
+    const router = await typed({ agentId: AGENT_ID });
+    await click(button(S.chat.send));
+    parkActiveDraft(USER, PROJECT_ID);
+    await act(() => router.navigate("/chat/another"));
+    await settle();
+    expect(toasts()).toEqual([S.chat.notSentInDrafts]);
   });
 });
