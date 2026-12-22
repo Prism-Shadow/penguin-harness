@@ -25,9 +25,11 @@
  * - Given a message from a page of no window of the app, nothing happens to any window, the
  *   refusal is logged and the question is answered `false`.
  */
+import fs from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   APPEARANCE_REPORT_GRACE_MS,
+  WINDOW_FILL,
   WINDOW_MATERIAL_CHANNEL,
   gpuCompositingOn,
   installWindowMaterial,
@@ -210,10 +212,19 @@ describe("installWindowMaterial: the appearance", () => {
   it("refills the window in the new mode while the material is off", () => {
     const { window, send, page } = setup("darwin", { systemDark: true });
     send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, false);
-    expect(window.calls).toContainEqual(["setBackgroundColor", "#151b23"]);
+    expect(window.calls).toContainEqual(["setBackgroundColor", WINDOW_FILL.dark]);
     window.calls.length = 0;
     send(WINDOW_MATERIAL_CHANNEL.setAppearance, page, "light");
     expect(window.calls).toEqual([["setBackgroundColor", "#ffffff"]]);
+  });
+
+  it("fills a dark window with the chrome of the theme a browser starts in", () => {
+    const tokens = fs.readFileSync(
+      new URL("../../ui/src/themes/modern/tokens.css", import.meta.url),
+      "utf8",
+    );
+    const dark = tokens.slice(tokens.indexOf(":root.dark {"));
+    expect(/--ui-shell-field: (#[0-9a-f]{6});/.exec(dark)?.[1]).toBe(WINDOW_FILL.dark);
   });
 
   it("ignores a value that is no mode, the same mode again, and another page", () => {
@@ -321,7 +332,7 @@ describe("installWindowMaterial: a second window of the app", () => {
     }
     send(WINDOW_MATERIAL_CHANNEL.setAppearance, page, "dark");
     for (const each of [window, second])
-      expect(each.calls).toEqual([["setBackgroundColor", "#151b23"]]);
+      expect(each.calls).toEqual([["setBackgroundColor", WINDOW_FILL.dark]]);
   });
 });
 

@@ -60,6 +60,13 @@ export function gpuCompositingOn(status: string | undefined): boolean {
   return status === undefined || status.startsWith("enabled");
 }
 
+/**
+ * What a window of the app is filled with where its page has painted nothing yet. In dark it is
+ * the chrome of Frost, the theme a browser starts in, so the page's first frame does not change
+ * the window's colour.
+ */
+export const WINDOW_FILL = { light: "#ffffff", dark: "#0d0e10" } as const;
+
 /** The material macOS draws behind the window's clear parts. */
 const MATERIAL = "sidebar";
 
@@ -166,7 +173,9 @@ export function installWindowMaterial(
     const next = state.wanted && possible();
     // Clear only under the material: without it, a page that has not painted yet (a reload)
     // shows the window's own fill, not the desktop; that fill follows the app's mode.
-    const fill = next ? "#00000000" : appearance.shouldUseDarkColors ? "#151b23" : "#ffffff";
+    const fill = next
+      ? "#00000000"
+      : WINDOW_FILL[appearance.shouldUseDarkColors ? "dark" : "light"];
     if (next !== state.shown) target.setVibrancy(next ? MATERIAL : null);
     if (fill !== state.fill) target.setBackgroundColor(fill);
     state.fill = fill;
