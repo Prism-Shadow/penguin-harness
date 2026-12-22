@@ -57,6 +57,8 @@ export interface SessionComposerUiState {
   goalOn?: boolean;
   goalBudgetText?: string;
   selection?: { start: number; end: number };
+  /** The transcript was scrolled away from its end: the empty composer comes back as a bar. */
+  away?: boolean;
 }
 
 export interface SessionPanelsUiState {

@@ -1,0 +1,184 @@
+/**
+ * Opening another conversation from the sidebar draws it where it stays: what the reader sees in
+ * its first frame is where it is in the last one.
+ *
+ * Every painted frame after the press is read between its layout and its paint (an observer made
+ * in the frame's own callback runs behind the app's), so a place held for a single frame counts.
+ * A short and a long conversation, each opened for the first time and again.
+ *
+ * - The message box has its height and its place from the first frame, at the conversation's end
+ *   and where the reader left it in the middle (there it rests as the low bar).
+ */
+import { test, expect } from "@playwright/test";
+import { provisionAndLogin } from "./auth.mjs";
+
+const BASE = process.env.BASE_URL;
+const MOCK = process.env.MOCK_URL;
+const MODEL = { provider: "custom", modelId: "claude-4-8" };
+
+test.use({ viewport: { width: 1080, height: 720 } });
+
+/** Signs in and points the Project at the mock model; answers its id. */
+async function setUp(page) {
+  await provisionAndLogin(page.request, "steadyuser", "password123");
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const put = await page.request.put(`${BASE}/api/projects/${projects[0].projectId}/models`, {
+    data: {
+      defaultModel: MODEL,
+      // Above the default compaction threshold: no notice over the message box.
+      models: [{ ...MODEL, apiKey: "sk-mock", baseUrl: MOCK, contextWindow: 1_000_000 }],
+    },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
+  return projects[0].projectId;
+}
+
+/** A finished conversation of `turns`, each opened by a message of `words` words. */
+async function conversation(page, projectId, title, turns, words) {
+  const made = await page.request.post(
+    `${BASE}/api/projects/${projectId}/agents/default_agent/sessions`,
+    {
+      data: { ...MODEL, approvalMode: "allow-all" },
+    },
+  );
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const id = (await made.json()).session.sessionId;
+  const idle = async () =>
+    (await (await page.request.get(`${BASE}/api/sessions/${id}`)).json()).session.status === "idle";
+  for (let n = 1; n <= turns; n += 1) {
+    const text = `${title} ${n}. ${"Some words to read here. ".repeat(words / 5)}`;
+    const sent = await page.request.post(`${BASE}/api/sessions/${id}/tasks`, {
+      data: { input: [{ type: "text", text }] },
+    });
+    expect(sent.ok(), await sent.text()).toBeTruthy();
+    await expect.poll(idle, { timeout: 30_000, intervals: [60] }).toBe(true);
+  }
+  await page.request.patch(`${BASE}/api/sessions/${id}`, { data: { title } });
+  return id;
+}
+
+/** Reads every frame from here on: the shown conversation's rows, its message box, its scroller. */
+const watch = (page, id) =>
+  page.evaluate((sessionId) => {
+    const ids = new WeakMap();
+    let made = 0;
+    const idOf = (el) => ids.get(el) ?? (ids.set(el, (made += 1)), made);
+    const frames = [];
+    const read = () => {
+      const pane = document.querySelector(`[data-workspace-page="chat:${sessionId}"][data-pane]`);
+      const scroller = pane?.querySelector("[data-find-region=conversation]");
+      const box = pane?.querySelector('[data-slot="composer"]')?.getBoundingClientRect();
+      const at = scroller?.getBoundingClientRect();
+      if (!at?.height || !box?.height) return;
+      const rows = {};
+      for (const el of scroller.querySelectorAll("[data-stream-block]")) {
+        const r = el.getBoundingClientRect();
+        if (r.bottom <= at.top || r.top >= at.bottom) continue;
+        rows[el.dataset.streamBlock] = {
+          element: idOf(el),
+          bottom: Math.round(r.bottom),
+          opacity: Number(getComputedStyle(el).opacity),
+        };
+      }
+      if (Object.keys(rows).length === 0) return;
+      frames.push({
+        t: Math.round(performance.now()),
+        box: Math.round(box.height),
+        foot: Math.round(at.bottom),
+        rows,
+      });
+    };
+    window.__stopWatching = false;
+    window.__frames = frames;
+    const tick = () => {
+      if (window.__stopWatching) return;
+      const observer = new ResizeObserver(() => {
+        observer.disconnect();
+        read();
+      });
+      observer.observe(document.documentElement);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, id);
+
+/** The frames, once the conversation has stood still for a second. */
+async function frames(page) {
+  await page.waitForFunction(() => {
+    const f = window.__frames;
+    if (f.length < 2) return false;
+    const { t, ...last } = f.at(-1);
+    const same = JSON.stringify(last);
+    const since = f.findLast(({ t: _, ...frame }) => JSON.stringify(frame) !== same)?.t ?? f[0].t;
+    return t - since > 1000;
+  });
+  return page.evaluate(() => {
+    window.__stopWatching = true;
+    return window.__frames;
+  });
+}
+
+const row = (page, id) => page.locator(`[data-slot=sidebar] [data-session-id="${id}"]`).first();
+
+/** Opens the conversation from its sidebar row and says what moved in the frames that followed. */
+async function open(page, id) {
+  await row(page, id).hover();
+  await watch(page, id);
+  await row(page, id).click();
+  const seen = await frames(page);
+  const last = seen.at(-1);
+  const moved = [];
+  for (const [i, frame] of seen.entries()) {
+    if (frame.box !== last.box)
+      moved.push(`frame ${i}: message box ${frame.box} px, then ${last.box}`);
+    if (frame.foot !== last.foot)
+      moved.push(`frame ${i}: transcript ends at ${frame.foot}, then ${last.foot}`);
+  }
+  return { moved, last };
+}
+
+test("a conversation opened from the sidebar stands still from its first frame", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const projectId = await setUp(page);
+  const sessions = {
+    other: await conversation(page, projectId, "Other", 1, 5),
+    short: await conversation(page, projectId, "Short", 8, 150),
+    // 12 KB a turn: the first read (64 KiB) holds five of them, the rest come behind it.
+    long: await conversation(page, projectId, "Long", 14, 2400),
+  };
+
+  await page.goto(`${BASE}/chat/${sessions.other}`);
+  await expect(row(page, sessions.long)).toBeVisible();
+  for (const visit of ["first", "second"]) {
+    for (const name of ["short", "long"]) {
+      const { moved } = await open(page, sessions[name]);
+      expect.soft(moved, `${visit} visit to ${name}`).toEqual([]);
+      await open(page, sessions.other);
+    }
+  }
+
+  // Left in the middle: the place and the low bar are there from the first frame.
+  await open(page, sessions.short);
+  const before = await page.evaluate(() => {
+    const pane = document.querySelector("[data-pane]");
+    return pane.querySelector('[data-slot="composer"]').getBoundingClientRect().height;
+  });
+  await page.locator("[data-pane] [data-find-region=conversation]").hover();
+  await page.mouse.wheel(0, -700);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.querySelector('[data-pane] [data-slot="composer"]').getBoundingClientRect()
+            .height,
+      ),
+    )
+    .toBeLessThan(before);
+  await page.waitForTimeout(600);
+  await open(page, sessions.other);
+  const middle = await open(page, sessions.short);
+  expect(middle.moved, "back where the reader left it").toEqual([]);
+  expect(middle.last.box, "the message box rests as the bar").toBeLessThan(Math.round(before));
+});
