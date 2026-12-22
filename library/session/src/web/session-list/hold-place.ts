@@ -15,7 +15,7 @@
  * cannot: it is made by script, so this one is never late.
  */
 const GROUPS = "[data-session-group]";
-const PANELS = `${GROUPS} > [data-slot="collapsible-content"]`;
+const PANEL = ':scope > [data-slot="collapsible-content"]';
 const ROWS = '[data-sidebar="menu-item"]';
 
 /** What a click can make the list shorter from: a group's row, the "show less" under its rows. */
@@ -23,7 +23,8 @@ const PRESSED = "[data-session-group-head], [data-list-more]";
 /** The change a click makes starts within this; one that comes later is not the click's. */
 const ANSWER_MS = 1000;
 
-type Places = [HTMLElement, number][];
+/** Where each group, and each row that shows, stands in the list's length. */
+type Places = Map<HTMLElement, number>;
 
 /** How far down its group a box stands, whatever moves it on its way there. */
 function within(box: HTMLElement, group: Element | null): number {
@@ -35,34 +36,6 @@ function within(box: HTMLElement, group: Element | null): number {
   )
     place += at.offsetTop;
   return place;
-}
-
-/**
- * Says where a group or a row stands in the list's length, as laid out now. The group's part is
- * exact: an offset is rounded, and over the frames a folder takes to close that would add up.
- */
-function ruler(scroller: HTMLElement): (box: HTMLElement) => number {
-  const start = scroller.getBoundingClientRect().top - scroller.scrollTop;
-  const tops = new Map<Element, number>();
-  return (box) => {
-    const group = box.closest(GROUPS) ?? box;
-    const top = tops.get(group) ?? group.getBoundingClientRect().top - start;
-    tops.set(group, top);
-    return top + within(box, group);
-  };
-}
-
-/** The groups, and the rows that show: a closing folder's leave as its panel shrinks. */
-function placesIn(list: HTMLElement, scroller: HTMLElement): Places {
-  const placeOf = ruler(scroller);
-  const at = (box: HTMLElement): Places[number] => [box, placeOf(box)];
-  const rows = Array.from(list.querySelectorAll<HTMLElement>(PANELS)).flatMap((panel) => {
-    const end = placeOf(panel) + panel.offsetHeight;
-    return Array.from(panel.querySelectorAll<HTMLElement>(ROWS), at).filter(
-      ([, place]) => place < end,
-    );
-  });
-  return [...Array.from(list.querySelectorAll<HTMLElement>(GROUPS), at), ...rows];
 }
 
 /** The way most of what is on screen went: the least that any of it moved. */
@@ -83,7 +56,12 @@ export function holdPlace(
   headsEnd: () => number,
 ): HeldPlace {
   let top = scroller.scrollTop;
-  let places: Places = [];
+  let places: Places = new Map();
+  /**
+   * Each group's rows and how far down it they stand, for as long as its rows are the same and as
+   * tall: a folder closes over many frames, and a few hundred rows are too many to measure in each.
+   */
+  const inside = new WeakMap<Element, { height: number; rows: [HTMLElement, number][] }>();
   /** What the last scrolling was short of: it takes whole pixels of the screen. */
   let owed = 0;
   let clicked: { row: HTMLElement; y: number; at: number } | null = null;
@@ -123,18 +101,45 @@ export function holdPlace(
     return true;
   };
 
+  const measure = (): Places => {
+    const found: Places = new Map();
+    // A group's place is exact: an offset is rounded, and over a folder's frames that would add up.
+    const start = scroller.getBoundingClientRect().top - scroller.scrollTop;
+    for (const group of list.querySelectorAll<HTMLElement>(GROUPS)) {
+      const top = group.getBoundingClientRect().top - start;
+      found.set(group, top);
+      const panel = group.querySelector<HTMLElement>(PANEL);
+      if (panel === null) continue;
+      const height = panel.scrollHeight;
+      let known = inside.get(group);
+      if (known?.height !== height) {
+        const rows = Array.from(panel.querySelectorAll<HTMLElement>(ROWS));
+        known = { height, rows: rows.map((row) => [row, within(row, group)]) };
+        inside.set(group, known);
+      }
+      // A closing folder's rows leave as its panel shrinks.
+      const end = within(panel, group) + panel.offsetHeight;
+      for (const [row, at] of known.rows) if (at < end) found.set(row, top + at);
+    }
+    return found;
+  };
+
   const watched = new WeakSet<Element>();
   const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => hold());
   const hold = () => {
     // By the scrolling before the change: a list that got shorter has been moved to its new end.
     if (scroller.scrollTop !== top) scroller.scrollTop = top;
+    const now = measure();
     // At its top a list shows what arrives.
     if (!holdClicked() && top > 0) {
       const from = top + headsEnd();
       const to = top + scroller.clientHeight;
-      const seen = places.filter(([box, at]) => at >= from && at < to && box.isConnected);
-      const placeOf = ruler(scroller);
-      const by = leastMove(seen.map(([box, at]) => placeOf(box) - at));
+      const moves: number[] = [];
+      for (const [box, at] of places) {
+        const place = now.get(box);
+        if (at >= from && at < to && place !== undefined) moves.push(place - at);
+      }
+      const by = leastMove(moves);
       // What stayed is told from what moved a little by the exact places.
       if (Math.abs(by) > 0.01) {
         const wanted = top + by + owed;
@@ -145,7 +150,7 @@ export function holdPlace(
       }
     }
     top = scroller.scrollTop;
-    places = placesIn(list, scroller);
+    places = now;
     // The sections and not the list: the room kept at its end would hide their getting shorter.
     for (const section of Array.from(list.children)) {
       if (watched.has(section)) continue;
@@ -168,11 +173,19 @@ export function holdPlace(
   list.addEventListener("click", click, { capture: true });
   scroller.addEventListener("scroll", scrolled, { passive: true });
   // Before the frame is drawn: rows added, removed or moved, then heights changing over frames.
-  const changes = new MutationObserver(hold);
+  const changed = (records: readonly MutationRecord[]) => {
+    for (const { target } of records) {
+      const group = target instanceof Element ? target.closest(GROUPS) : null;
+      if (group !== null) inside.delete(group);
+    }
+    hold();
+  };
+  const changes = new MutationObserver(changed);
   changes.observe(list, { childList: true, subtree: true });
   return {
     settle: () => {
-      if (changes.takeRecords().length > 0) hold();
+      const records = changes.takeRecords();
+      if (records.length > 0) changed(records);
     },
     stop: () => {
       list.removeEventListener("click", click, { capture: true });
