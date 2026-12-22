@@ -139,7 +139,8 @@ export function penguinKitScript(from: string = fileURLToPath(import.meta.url)):
 
 /**
  * Runs `penguin-kit build` over the package at `dir` into `out`, its stdout and stderr on this
- * process's stderr. Under the desktop app this process is Electron's, which runs a script only as Node.
+ * process's stderr. Under the desktop app this process is Electron's, which runs a script only as
+ * Node.
  */
 function runPenguinKitBuild(script: string, dir: string, out: string): boolean {
   const result = spawnSync(

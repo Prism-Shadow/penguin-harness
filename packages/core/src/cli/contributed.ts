@@ -21,6 +21,9 @@ export interface ContributedCommand<M extends CliCommandMessages = CliCommandMes
   readonly code: CliCommandCode<M>;
 }
 
+/** What the class's fields hold once `setup()` has run, by field name. */
+type CommandInstance = Record<string, unknown> & { setup?: () => void | Promise<void> };
+
 /**
  * What `classes` contribute to `slot` (`CliCommandsModule.commands`), in the order of the list and
  * of each class's entries. Throws, naming the class, for one that is no command class: undecorated,
@@ -34,10 +37,7 @@ export async function contributedCommands<M extends CliCommandMessages>(
   for (const cls of classes) {
     const meta = metaOf(cls);
     if (meta === undefined) throw new Error(`class '${cls.name}' is not a @Component`);
-    const instance = new (cls as unknown as new () => Record<string, unknown>)() as Record<
-      string,
-      unknown
-    > & { setup?: () => void | Promise<void> };
+    const instance = new (cls as unknown as new () => CommandInstance)();
     const fields = fieldsOf(cls);
     if (fields.use.size > 0) {
       const names = [...fields.use.keys()].join("', '");

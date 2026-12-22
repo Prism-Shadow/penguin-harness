@@ -31,8 +31,8 @@
  * and after the child exits it only removes its own temp directory, writes already-computed
  * strings and sets an exit code. It never `import()`s anything — the commands that load code when
  * they run (`config`, `plugin`, the serve commands) do it for themselves, and nothing this file
- * reaches does — and never re-reads a file. On POSIX an unlinked file stays valid for whoever has it open, so the running process is
- * unaffected.
+ * reaches does — and never re-reads a file. On POSIX an unlinked file stays valid for whoever has
+ * it open, so the running process is unaffected.
  *
  * Where the installer script is written, and why it matters: `tmpdir()` is world-writable and
  * shared, so a fixed or guessable name there is a local privilege-escalation primitive — another

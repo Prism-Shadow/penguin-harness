@@ -47,7 +47,8 @@ function parseFloatArg(value: string): number {
 
 /**
  * The model subcommands of `penguin config`, registered under the given `model` node. Each action
- * loads the SDK it writes the config with first; registering, which every help page does, loads none.
+ * loads the SDK it writes the config with first; registering, which every help page does, loads
+ * none.
  */
 export function registerConfigModelCommand(model: Command, t: ConfigMessages): void {
   model
