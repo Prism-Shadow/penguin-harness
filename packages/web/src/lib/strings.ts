@@ -2169,6 +2169,7 @@ export const zh = {
     close: "关闭",
     create: "创建",
     delete: "删除",
+    undo: "撤销",
     edit: "编辑",
     settings: "设置",
     confirm: "确认",
@@ -5937,7 +5938,10 @@ export const zh = {
     contextThresholdField: "压缩阈值（Token）",
     contextThresholdInvalid: "请输入大于 0 的整数，例如 120000。",
     contextThresholdCapped: (n: string): string => `超出模型窗口，实际生效的阈值是 ${n}`,
-    contextThresholdSaved: (n: string): string => `压缩阈值已改为 ${n}，立即生效`,
+    /** Toast after a change of the threshold, with Undo (`common.undo`) beside it. */
+    contextThresholdChanged: (from: string, to: string): string =>
+      `已将这个 Agent 的压缩阈值从 ${from} 改为 ${to}，对它的所有对话生效。`,
+    contextThresholdRestored: (n: string): string => `已将这个 Agent 的压缩阈值恢复为 ${n}。`,
     /** Composer notice: the model's window is below the compaction threshold the user set (`set`); `startsAt` is the size in force. */
     contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
       `对话变长时，压缩会精简较早的消息。你为该 Agent 设置在 ${set} Token 时开始压缩，但当前模型最多容纳 ${window}，因此会在 ${startsAt} 时开始。`,

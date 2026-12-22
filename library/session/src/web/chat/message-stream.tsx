@@ -123,6 +123,8 @@ const VirtualScrollContext = createContext<{
 
 /** Upper bound (≤ 1 s) before an unresolved scroll-anchor restore gives up and falls back to bottom follow. */
 const ANCHOR_RESTORE_TIMEOUT_MS = 800;
+/** How long after a glide's landing the rows around the end may still be measured, on a slow machine. */
+const LANDING_SETTLE_MS = 1000;
 /** Keyboard navigation keys that express explicit user scroll intent inside the transcript. */
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
@@ -849,8 +851,12 @@ export const MessageStream = memo(function MessageStream({
   // An upward-swipe intent immediately exits auto-follow; scrolling back near the bottom resumes it — see stream-follow.ts (#75) for the exact rule.
   const followRef = useRef<StreamFollow | null>(null);
   const untouched = useRef(savedScrollOnMountRef.current?.following !== false);
+  const landedAt = useRef(-Infinity);
+  /** A glide has just landed and nobody has acted since: see stream-follow.ts. */
+  const settling = () =>
+    untouched.current && performance.now() - landedAt.current < LANDING_SETTLE_MS;
   if (followRef.current === null) {
-    const nextFollow = createStreamFollow(() => untouched.current);
+    const nextFollow = createStreamFollow(() => untouched.current, settling);
     if (savedScrollOnMountRef.current?.following === false) {
       // Restore paused-follow state without changing createStreamFollow's public signature.
       nextFollow.wheel(-1);
@@ -1111,7 +1117,13 @@ export const MessageStream = memo(function MessageStream({
     const prevTop = lastTopRef.current;
     lastTopRef.current = el.scrollTop;
     // Scrollbar-drag / keyboard scroll upward during the return cancels it (wheel/touch cancel in their own handlers).
-    if (returningRef.current && prevTop !== null && el.scrollTop < prevTop - 1) {
+    // One with no input behind it is the browser clamping the view against rows being measured.
+    if (
+      returningRef.current &&
+      !untouched.current &&
+      prevTop !== null &&
+      el.scrollTop < prevTop - 1
+    ) {
       cancelReturn();
     }
     follow.scrolled({
@@ -1120,6 +1132,8 @@ export const MessageStream = memo(function MessageStream({
       clientHeight: el.clientHeight,
       clientWidth: el.clientWidth,
     });
+    // Back at the end before this frame is painted.
+    if (settling() && !returningRef.current) followToBottom(el, follow);
     maybeLoadOlder(el);
     recordAnchor(el);
     syncJump();
@@ -1189,20 +1203,17 @@ export const MessageStream = memo(function MessageStream({
         syncJump();
       }
     }
-    const controller = untouched.current ? new AbortController() : null;
-    if (controller) {
-      const onInput = () => {
-        untouched.current = false;
-        controller.abort();
-      };
-      // A keyboard shortcut or a click in the outline can also move the transcript.
-      for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
-        document.addEventListener(type, onInput, {
-          capture: true,
-          passive: true,
-          signal: controller.signal,
-        });
-      }
+    const controller = new AbortController();
+    const onInput = () => {
+      untouched.current = false;
+    };
+    // A keyboard shortcut or a click in the outline can also move the transcript.
+    for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
+      document.addEventListener(type, onInput, {
+        capture: true,
+        passive: true,
+        signal: controller.signal,
+      });
     }
     if (revealed && wasFollowingOnHideRef.current) {
       const el = scrollRef.current;
@@ -1215,7 +1226,7 @@ export const MessageStream = memo(function MessageStream({
       }
     }
     return () => {
-      controller?.abort();
+      controller.abort();
       wasFollowingOnHideRef.current = follow.stick;
       const el = scrollRef.current;
       // React <Activity mode="hidden"> may apply display:none before cleanup (clamping scrollTop to
@@ -1419,14 +1430,17 @@ export const MessageStream = memo(function MessageStream({
     const el = scrollRef.current;
     if (!el) return;
     dropPendingAnchorRestore(false);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const land = (at: HTMLElement) => {
+      untouched.current = true;
+      landedAt.current = performance.now();
       follow.resume();
-      stickToBottom(el, follow);
+      stickToBottom(at, follow);
       syncJump();
       schedulePersistScroll();
-      return;
-    }
+    };
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return land(el);
     cancelReturn();
+    untouched.current = true;
     returningRef.current = true;
     // Far away: teleport to three viewports above the bottom first, then glide the rest —
     // bounds the animation to well under a second regardless of how far the user scrolled.
@@ -1442,11 +1456,7 @@ export const MessageStream = memo(function MessageStream({
       const remaining = live.scrollHeight - live.clientHeight - live.scrollTop;
       if (remaining <= 1) {
         returningRef.current = false;
-        follow.resume();
-        stickToBottom(live, follow);
-        syncJump();
-        schedulePersistScroll();
-        return;
+        return land(live);
       }
       // Proportional ease-out toward the LIVE bottom, with a time-based velocity floor
       // (3200px/s) that outruns any realistic streaming growth so the glide always lands.
