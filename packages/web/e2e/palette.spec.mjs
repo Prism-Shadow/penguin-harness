@@ -218,15 +218,10 @@ test.describe("search palette", () => {
     const current = await page.evaluate(() => localStorage.getItem("penguin.lastProjectId"));
 
     await openPalette(page);
-    // The scrim softly blurs the app behind (the search variant).
-    const blur = await page.evaluate(
-      () => getComputedStyle(document.querySelector("[data-command-dialog=search]")).backdropFilter,
-    );
-    // Headless Chromium composites in software: there the scrim keeps the plain dim.
-    const software = await page.evaluate(() =>
-      document.documentElement.hasAttribute("data-software-compositing"),
-    );
-    expect(blur).toMatch(software ? /^none$/ : /blur\(\d/);
+    // The app behind is dimmed, never blurred.
+    const scrim = page.locator("[data-command-dialog=search]");
+    await expect(scrim).toHaveCSS("backdrop-filter", "none");
+    await expect(scrim).toHaveCSS("background-color", /0\.3\)$/);
     const picker = panel(page).getByRole("button", { name: /搜索范围/ });
     await expect(picker).toContainText("所有位置");
     await field(page).pressSequentially("far lamp");
