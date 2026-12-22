@@ -14,6 +14,7 @@ Dragging the sidebar's edge or the side panel's edge no longer leaves the conver
 - The panel's edge can be dragged over its whole height, on the line itself too. An app docked in the panel used to cover it below the tabs.
 - Only the edge being dragged lights up. A drag of the sidebar used to light the panels' edges too.
 - The panel's edge can be taken beside the Trace page's toolbar as well.
+- A press on the scrollbar beside the panel's edge scrolls, and a press on the edge drags. In a strip under 1 px wide it could do both.
 - A drag goes on over a web page open in the panel. It used to stop at 478 px, where the page came under the pointer, and could stay on after the release.
 - The Files panel's divider also goes on over a web page. It used to stay behind when the first move was a quick one.
 - Dragging a divider with the mouse leaves the keyboard where it was, with the caret in place. The divider used to take it, and typing went nowhere afterwards.

@@ -467,6 +467,47 @@ for (const [name, handle] of Object.entries({
   });
 }
 
+test("a press takes the panel's edge or the scrollbar beside it, never both", async ({
+  playwright,
+  channel,
+  launchOptions,
+  locale,
+}) => {
+  // Playwright hides the scrollbars unless it is told not to.
+  const browser = await playwright.chromium.launch({
+    ...launchOptions,
+    channel,
+    ignoreDefaultArgs: ["--hide-scrollbars"],
+  });
+  try {
+    const page = await browser.newPage({ locale });
+    await openChat(page);
+    await composer(page).fill("follow resize test");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("End of the steps.").first()).toBeVisible();
+    await openPanel(page, "memory");
+    const transcript = page.locator('[data-find-region="conversation"]');
+    const { x } = await panel(page).boundingBox();
+    // The two change hands at a part of a px, so whole ones would miss it.
+    for (let across = -6; across <= 4; across += 0.25) {
+      await transcript.evaluate((el) => (el.scrollTop = 0));
+      await page.mouse.move(x + across, 560);
+      await page.mouse.down();
+      await page.waitForTimeout(120);
+      const edge = (await resizing(page).count()) > 0;
+      await page.mouse.up();
+      await page.waitForTimeout(60);
+      const bar = (await transcript.evaluate((el) => el.scrollTop)) > 0;
+      const took = [edge && "the edge", bar && "the scrollbar"].filter(Boolean);
+      expect.soft(took, `${across} px from the edge`).toHaveLength(1);
+      if (across <= -4) expect.soft(took).toEqual(["the scrollbar"]);
+      if (across >= -1) expect.soft(took).toEqual(["the edge"]);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 /** What lies over `handle`: asked at every px across it, 39 times along it. */
 const over = (handle) =>
   handle.evaluate((el) => {
