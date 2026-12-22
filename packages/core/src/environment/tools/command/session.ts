@@ -495,8 +495,8 @@ export class ManagedSession {
   kill(): void {
     if (this.killed) return;
     this.killed = true;
-    const wait = this.exited ? this.exitedAt + LEAVE_GROUP_MS - Date.now() : 0;
-    if (wait <= 0) return this.terminate();
+    const sinceExit = this.exited ? Date.now() - this.exitedAt : Infinity;
+    if (sinceExit >= LEAVE_GROUP_MS) return this.terminate();
     if (!this.signalGroup(0)) return; // The command left nobody behind
     const send = (): void => {
       waitingSignals.delete(send);
@@ -505,7 +505,7 @@ export class ManagedSession {
     };
     if (waitingSignals.size === 0) process.on("exit", sendWaitingSignals);
     waitingSignals.add(send);
-    setTimeout(send, wait);
+    setTimeout(send, LEAVE_GROUP_MS - Math.max(0, sinceExit));
   }
 
   /** SIGTERM to the process group, then SIGKILL after a grace period to whoever is left of it. */

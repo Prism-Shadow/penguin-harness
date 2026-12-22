@@ -23,6 +23,7 @@ export class RunningCall {
   pid?: number | null;
   /** The child Session a subagent call works with, once there is one. */
   subagentSessionId?: string;
+
   /** The tool at work on the call; null before it begins and once it is done. */
   private tool: ToolRun | null = null;
   private readonly stopTool = new AbortController();
