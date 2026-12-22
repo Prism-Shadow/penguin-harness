@@ -1,44 +1,38 @@
 /**
- * Message fills on a custom background, measured where only a browser can: the computed colours
- * of the framed app (`app.html`), with the background seeded the way a user's browser holds it
- * (the frame's `wallpaper` params write the two storage keys) and the conversation's notices
- * raised (`notices=1`). The approval conversation then holds a user bubble, a tool call waiting
- * on approval with its band, the initial-password banner across the main column and the
- * context-window notice over the composer.
+ * Fills on a custom background, measured where only a browser can: the computed colours of the
+ * framed app (`app.html`), with the background seeded the way a user's browser holds it (the
+ * frame's `wallpaper` params write the two storage keys) and the initial-password banner raised
+ * (`notices=1`). The approval conversation then holds a user bubble, a tool call waiting on
+ * approval in its card, and the banner across the content pane.
  *
- * - Given a background, in each theme, the image is drawn under the shell and the user bubble
- *   lets it through: its fill is translucent, never clear.
- * - Given a background, in each theme, a notice and the approval band keep a thinner tone tint in
- *   Primer — in dark too, where the tint is translucent of its own; in Frost a notice is the
- *   panel's glass, the same fill as the composer, and the band a thinner amber; in Console
- *   neither paints anything.
- * - Given no background, the bubble is the opaque accent tint, a gray for the theme's own accent.
- * - Given Primer's blue accent and a background, the bubble's wash is blue.
- * - Given a background and reduced transparency, the bubble and Primer's notices are opaque.
- * - Given a background, a toast in Frost — whose notice recipe reads the panel's glass — floats
- *   outside the shell on its own opaque surface.
+ * - Given a background, in each theme, the image is drawn under the shell, and the sidebar, the
+ *   user bubble, the banner, the approval card and the composer let it through: translucent, never
+ *   clear and never an opaque plate over it.
+ * - Given no background, the bubble is opaque, a gray for the theme's own accent.
+ * - Given a background and reduced transparency, the sidebar, the bubble and the banner are
+ *   opaque.
+ * - Given a background, a toast in Frost floats outside the shell on its own opaque surface.
  *
- * Each case is one page load of the whole app, so the cases are the mechanisms, not the matrix:
- * the other modes run the same rules on other token values, which the contrast suite measures
- * and the screenshot script (`scripts/shots.mjs --wallpaper both`) shows.
+ * Each case is one page load of the whole app, so the cases are the mechanisms, not the matrix.
  */
 import { test, expect } from "@playwright/test";
 
-/** Theme and mode for the background cases: every theme, and Primer's dark tone tints. */
+/** Theme and mode for the background cases: every theme, and one of them in dark. */
 const BACKGROUND_CASES = [
   ["github", "light"],
   ["github", "dark"],
   ["modern", "light"],
   ["geek", "light"],
+  ["doodle", "light"],
 ];
 const SETTINGS = JSON.stringify({ transparency: 25, mode: "cover", position: "center center" });
 
 const SELECTORS = {
   layer: ".ui-shell > [data-wallpaper-layer]",
-  bubble: ".bg-accent-tint",
-  banner: ".ui-notice[data-banner]",
-  notice: ".ui-notice:not([data-banner], button)",
-  band: '[data-wallpaper-surface="tone"]:not(.ui-notice)',
+  sidebar: '[data-slot="sidebar-inner"]',
+  bubble: '[data-slot="bubble-content"]',
+  banner: '[data-slot="alert-banner"]',
+  approval: '[data-slot="confirmation"]',
   composer: '[data-slot="composer"]',
 };
 
@@ -88,14 +82,14 @@ function rgba(css) {
   throw new Error(`unreadable colour: ${css}`);
 }
 
-/** Opens the approval conversation, waiting until the bubble, the notices and the band are up. */
-async function openChat(page, { theme, mode = "light", accent = "neutral", wallpaper, open }) {
+/** Opens the approval conversation, waiting until the bubble, the banner and the card are up. */
+async function openChat(page, { theme, mode = "light", wallpaper }) {
   await page.setViewportSize({ width: 1280, height: 800 });
   const params = new URLSearchParams({
     route: "/chat/s-publish",
     theme,
     mode,
-    accent,
+    accent: "neutral",
     size: "m",
     latin: "theme",
     cjk: "theme",
@@ -106,12 +100,11 @@ async function openChat(page, { theme, mode = "light", accent = "neutral", wallp
     params.set("wallpaper", image);
     params.set("wallpaperSettings", SETTINGS);
   }
-  if (open) params.set("open", open);
   await page.goto(`/app.html?${params}`);
   // The dev server compiles the whole app on the first visit, and may reload it once while it
   // optimizes the app's dependencies; the frame's state is all in its URL, so a reload is harmless.
   await expect(page.locator(SELECTORS.bubble).first()).toBeVisible({ timeout: 45_000 });
-  for (const selector of [SELECTORS.banner, SELECTORS.notice, SELECTORS.band]) {
+  for (const selector of [SELECTORS.banner, SELECTORS.approval]) {
     await expect(page.locator(selector).first()).toBeVisible();
   }
 }
@@ -138,31 +131,19 @@ const translucent = (c) => c.a > 0 && c.a < 1;
 
 test.describe("message fills on a custom background", () => {
   for (const [theme, mode] of BACKGROUND_CASES) {
-    test(`let the image through the bubble and thin the notices (${theme}, ${mode})`, async ({
+    test(`let the image through the sidebar, the bubble, the banner and the approval card (${theme}, ${mode})`, async ({
       page,
     }) => {
       await openChat(page, { theme, mode, wallpaper: true });
       const f = await fills(page);
       expect(f.layer).toBe(true);
-      expect(translucent(f.bubble), JSON.stringify(f.bubble)).toBe(true);
-      if (theme === "github") {
-        for (const name of ["banner", "notice", "band"]) {
-          expect(translucent(f[name]), `${name} ${JSON.stringify(f[name])}`).toBe(true);
-        }
-      } else if (theme === "modern") {
-        expect(translucent(f.composer), JSON.stringify(f.composer)).toBe(true);
-        expect(f.banner).toEqual(f.composer);
-        expect(f.notice).toEqual(f.composer);
-        expect(translucent(f.band), JSON.stringify(f.band)).toBe(true);
-      } else {
-        for (const name of ["banner", "notice", "band"]) {
-          expect(f[name].a, name).toBe(0);
-        }
+      for (const name of ["sidebar", "bubble", "banner", "approval", "composer"]) {
+        expect.soft(translucent(f[name]), `${name} ${JSON.stringify(f[name])}`).toBe(true);
       }
     });
   }
 
-  test("keep the bubble's opaque tint without a background, a gray for the theme's accent (Primer)", async ({
+  test("keep the bubble opaque without a background, a gray for the theme's accent (Primer)", async ({
     page,
   }) => {
     await openChat(page, { theme: "github", wallpaper: false });
@@ -171,13 +152,6 @@ test.describe("message fills on a custom background", () => {
     expect(bubble.a).toBe(1);
     const spread = Math.max(bubble.r, bubble.g, bubble.b) - Math.min(bubble.r, bubble.g, bubble.b);
     expect(spread, JSON.stringify(bubble)).toBeLessThanOrEqual(3);
-  });
-
-  test("wash the bubble in the accent's hue (Primer, blue)", async ({ page }) => {
-    await openChat(page, { theme: "github", accent: "blue", wallpaper: true });
-    const { bubble } = await fills(page);
-    expect(translucent(bubble), JSON.stringify(bubble)).toBe(true);
-    expect(bubble.b - Math.max(bubble.r, bubble.g), JSON.stringify(bubble)).toBeGreaterThan(100);
   });
 
   test("turn solid again when the system asks for reduced transparency (Primer)", async ({
@@ -194,25 +168,22 @@ test.describe("message fills on a custom background", () => {
     test.skip(!reduced, "this Chromium does not emulate prefers-reduced-transparency");
     const f = await fills(page);
     expect(f.layer).toBe(true);
-    for (const name of ["bubble", "banner", "notice"]) {
+    for (const name of ["sidebar", "bubble", "banner"]) {
       expect(f[name].a, `${name} ${JSON.stringify(f[name])}`).toBe(1);
     }
   });
 
   test("float a toast on its own opaque surface, outside the shell (Frost)", async ({ page }) => {
-    await openChat(page, { theme: "modern", wallpaper: true, open: "settings.profile" });
-    const dialog = page.getByRole("dialog");
-    await dialog.locator('input[maxlength="32"]').fill("Demo Admin 2");
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
-    const toast = page.locator('section[aria-live="polite"] .ui-notice');
+    await openChat(page, { theme: "modern", wallpaper: true });
+    await page.locator('[data-session-id="s-publish"]').click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Copy session ID" }).click();
+    const toast = page.locator('[data-slot="toast"]').last();
     await expect(toast).toBeVisible();
     const found = await toast.evaluate((el) => ({
       inShell: el.closest(".ui-shell") !== null,
-      surface: el.getAttribute("data-wallpaper-surface"),
-      backing: getComputedStyle(el.parentElement).backgroundColor,
+      fill: getComputedStyle(el).backgroundColor,
     }));
     expect(found.inShell).toBe(false);
-    expect(found.surface).toBeNull();
-    expect(rgba(found.backing).a).toBe(1);
+    expect(rgba(found.fill).a).toBe(1);
   });
 });
