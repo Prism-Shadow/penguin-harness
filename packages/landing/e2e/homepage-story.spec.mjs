@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 for (const [lang, headline, subtitle, apps, steps] of [
   [
     "en",
-    "From Vibe-Coding to Vibe-Finetuning",
+    "More efficient, safer AI agents, powered by RSI",
     "The unified self-evolving foundation for agent apps, dozens of times cheaper.",
     [
       "Competitor Watch",
@@ -20,7 +20,7 @@ for (const [lang, headline, subtitle, apps, steps] of [
   ],
   [
     "zh",
-    "从 许愿式编程 到 许愿式调优",
+    "RSI 赋能更高效、更安全的 AI 智能体",
     "Agent 应用的统一自进化底座，成本降低几十倍",
     [
       "竞品监测",

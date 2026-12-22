@@ -67,14 +67,20 @@ function CatalogRow({
   );
 }
 
-function HeroWord({ text, variant }: { text: string; variant: "growth" | "reach" }) {
+/**
+ * The headline's emphasized phrase: two words in the moving ink and one plane that draws a single
+ * trail under them both. The phrase never wraps, so the trail stays under its own words.
+ */
+function HeroPhrase({ first, joiner, second }: { first: string; joiner: string; second: string }) {
   return (
-    <span className={`hero-word hero-word-${variant}`}>
-      <span className="hero-word-ink">{text}</span>
-      <span className="hero-word-trace" aria-hidden="true">
-        <span className="hero-word-flight">
-          <span className="hero-word-trail" />
-          <AirplaneIcon className="hero-word-plane" />
+    <span className="hero-phrase">
+      <span className="hero-ink">{first}</span>
+      {joiner}
+      <span className="hero-ink">{second}</span>
+      <span className="hero-trace" aria-hidden="true">
+        <span className="hero-flight">
+          <span className="hero-trail" />
+          <AirplaneIcon className="hero-plane" />
         </span>
       </span>
     </span>
@@ -125,6 +131,7 @@ function ListingBadge({
 
 export function Hero() {
   const { locale } = useSiteLocale();
+  const headline = S.hero.positioning;
   const { ref: motion, active } = useVisibleActivity<HTMLParagraphElement>();
   return (
     <section className="relative overflow-hidden">
@@ -148,15 +155,22 @@ export function Hero() {
           className={`hero-positioning anim-rise mx-auto mt-6 font-semibold tracking-[-0.035em] text-balance break-keep [overflow-wrap:break-word] ${active ? "" : "hero-motion-paused"}`}
           style={{ animationDelay: "70ms" }}
         >
+          {headline.lead && (
+            <>
+              <span className="hero-positioning-clause">{headline.lead}</span>
+              <wbr />
+            </>
+          )}
           <span className="hero-positioning-clause">
-            {S.hero.positioning.growthLead}
-            <HeroWord text={S.hero.positioning.growth} variant="growth" />
-          </span>
-          {S.hero.positioning.separator}
-          <wbr />
-          <span className="hero-positioning-clause">
-            {S.hero.positioning.reachLead}
-            <HeroWord text={S.hero.positioning.reach} variant="reach" />
+            <span className="whitespace-nowrap">
+              <HeroPhrase
+                first={headline.first}
+                joiner={headline.joiner}
+                second={headline.second}
+              />
+              {headline.secondTail}
+            </span>{" "}
+            {headline.tail}
           </span>
         </p>
 

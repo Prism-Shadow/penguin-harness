@@ -52,11 +52,12 @@ export const en: Strings = {
 
   hero: {
     positioning: {
-      growthLead: "From ",
-      growth: "Vibe-Coding",
-      separator: " ",
-      reachLead: "to ",
-      reach: "Vibe-Finetuning",
+      lead: "",
+      first: "More efficient",
+      joiner: ", ",
+      second: "safer",
+      secondTail: "",
+      tail: "AI\u00a0agents, powered by\u00a0RSI",
     },
     tagline: "The unified self-evolving foundation for agent apps, dozens of times cheaper.",
     downloadCta: "Download desktop",
