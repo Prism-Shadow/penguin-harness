@@ -25,11 +25,13 @@
  *   does Stop.
  * - A list opened with the mouse gives the keyboard back to the text, however it is closed; one
  *   opened with the keyboard gives it back to its button.
+ * - `/agent` entered before the Agents have been read is not sent: it opens their list once they are.
  */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, expect } from "@playwright/test";
+import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -81,6 +83,8 @@ async function conversation(
     .poll(
       async () =>
         (await (await page.request.get(`${BASE}/api/sessions/${id}`)).json()).session.status,
+      // A run with a subagent goes through both Agents, one after the other.
+      { timeout: 60_000 },
     )
     .toBe("idle");
   await page.goto(`${BASE}/chat/${id}`);
@@ -190,6 +194,32 @@ test("after a list opened with the mouse, what is typed goes into the message", 
   await page.keyboard.press("Escape");
   await expect(list).toBeHidden();
   await expect(name).toBeFocused();
+});
+
+test("/agent entered before the Agents are there opens their list and is not sent", async ({
+  page,
+}) => {
+  await conversation(page, "A short one.");
+  let release;
+  const released = new Promise((resolve) => (release = resolve));
+  const socket = await watchSocket(page);
+  socket.slowDown(async (call) => {
+    if (/^\/api\/projects\/[^/]+\/agents(\?|$)/.test(call.path)) await released;
+    return 0;
+  });
+  await page.reload();
+  const text = page.locator('[data-pane] [data-slot="composer"] textarea');
+  await text.click();
+  await page.keyboard.type("/agent");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.locator('[data-pane] [data-slot="command-item"][aria-busy="true"]'),
+  ).toHaveCount(1);
+  await expect(text).toHaveValue("/agent");
+  release();
+  await expect(page.getByPlaceholder("搜索 Agent")).toBeFocused();
+  await expect(text).toHaveValue("");
+  expect(socket.calls.filter((c) => c.method === "POST" && /\/tasks$/.test(c.path))).toEqual([]);
 });
 
 /** The hint is whole in the window, under the item or above it, and the row's words stay free. */
