@@ -567,8 +567,13 @@ for (const [when, ms] of [
   ["soon", 200],
   ["late", 1000],
 ]) {
-  test(`a picture that comes ${when} and a diagram move no text`, async ({ page }) => {
+  test(`a picture and a diagram that come ${when} move no text`, async ({ page }) => {
     test.setTimeout(600_000);
+    // What draws the diagrams is loaded with the first one.
+    await page.route(/mermaid[^/]*\.js/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      await route.continue();
+    });
     await page.route("**/sketches/*.svg", async (route) => {
       await new Promise((resolve) => setTimeout(resolve, ms));
       await route.fulfill({
@@ -584,10 +589,20 @@ for (const [when, ms] of [
     await expect(row(page, sketched)).toBeVisible();
     const reply = page.locator("[data-pane] [data-stream-block]").last();
     for (const visit of ["first", "second"]) {
-      const { moved } = await open(page, sketched, visit === "second");
-      expect.soft(moved, `${visit} visit`).toEqual([]);
+      const { moved, last } = await open(page, sketched, visit === "second");
+      // Late, the diagram has a skeleton in its room until it is drawn.
+      const skeleton = (change) => when === "late" && change.includes("mermaid-skeleton");
+      expect
+        .soft(
+          moved.filter((change) => !skeleton(change)),
+          `${visit} visit`,
+        )
+        .toEqual([]);
       await expect(reply.locator('img[alt="A sketch"]')).toHaveJSProperty("naturalWidth", 480);
       await expect(reply.locator("svg[id^=pk-mermaid]")).toBeVisible();
+      await watch(page, sketched);
+      const ends = ({ rows }) => Object.entries(rows).map(([key, { bottom }]) => [key, bottom]);
+      expect(ends((await frames(page)).at(-1)), "with both there").toEqual(ends(last));
       await open(page, other);
     }
   });
