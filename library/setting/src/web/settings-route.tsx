@@ -20,6 +20,7 @@ import {
   Button,
   ButtonGroup,
   PageFrame,
+  SearchInput,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -47,6 +48,7 @@ import {
 } from "./settings-runtime";
 import { useEscapeLeaves } from "./settings-escape";
 import { SettingsNavList } from "./settings-sidebar";
+import { useSettingsSearchField } from "./settings-search-field";
 import { CategoryBody, fillsPane } from "./settings-pages";
 import { useSettingsPlace } from "./settings-scroll";
 import { useContributionsSettled } from "./contributions-settled";
@@ -129,10 +131,12 @@ export function SettingsRoutePage() {
 /** The category list as a page of its own: a phone's `/settings`. */
 function SettingsIndex() {
   useEscapeLeaves();
+  const search = useSettingsSearchField();
   return (
-    <PageFrame contentClassName="max-w-2xl" data-settings-page="index">
-      <h1 className="sr-only">{S.settingsPage.title}</h1>
-      <SettingsNavList current={null} />
+    <PageFrame contentClassName="max-w-2xl gap-3" data-settings-page="index">
+      <h1 className="px-4 text-xl font-semibold">{S.settingsPage.title}</h1>
+      <SearchInput {...search.field} />
+      <div className="px-2">{search.results ?? <SettingsNavList current={null} touch />}</div>
     </PageFrame>
   );
 }

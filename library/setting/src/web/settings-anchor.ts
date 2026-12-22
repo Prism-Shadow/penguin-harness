@@ -92,6 +92,14 @@ function focusWhenDrawn(target: HTMLElement, scroller: HTMLElement): () => void 
   return stop;
 }
 
+/** Opens the fold a row is in: folded (Advanced), it is in the page but not on screen. */
+function openFold(target: HTMLElement): void {
+  target
+    .closest('[data-slot="fold"]')
+    ?.querySelector<HTMLElement>('[data-slot="fold-trigger"][aria-expanded="false"]')
+    ?.click();
+}
+
 export function useSettingsAnchor(anchor: string, key: string) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -106,6 +114,7 @@ export function useSettingsAnchor(anchor: string, key: string) {
         `[data-settings-anchor="${CSS.escape(anchor)}"]`,
       );
       if (target === null) return false;
+      openFold(target);
       target.scrollIntoView({ block: "center" });
       release = holdInView(target);
       target.setAttribute("data-highlight", "");

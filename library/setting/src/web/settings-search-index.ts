@@ -1,0 +1,146 @@
+/**
+ * What the Settings search looks through, shared by the sidebar, the phone's list and the search
+ * palette: the app's own rows (settings-search.ts), then what is installed — the settings a
+ * contributed page names, each plugin with a page, and, for an admin, every option of the plugins'
+ * settings groups as its page draws it now. The plugins are read once someone searches, and join
+ * the results when they are in.
+ */
+import { useCallback, useMemo } from "react";
+import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
+import {
+  useCompany,
+  useSessionsIfAny,
+  type SettingsCategoryKey,
+} from "@prismshadow/penguin-web/internal";
+import { pluginDrawing } from "./lib/plugin-drawings";
+import { entryPlugin, isSandboxBackend, pluginPages, type PluginPage } from "./lib/plugin-pages";
+import { drawnFields, fieldAnchor, switchedOff } from "./plugin-config-draft";
+import { SANDBOX_GROUP } from "./plugin-config-groups";
+import { usePluginPagesIndex, type PluginPagesIndex } from "./plugin-pages-index";
+import { contributedVisible, useSettingsModel, type SettingsModel } from "./settings-model";
+import { settingsReturnPath } from "./settings-runtime";
+import {
+  SEARCH_ROWS,
+  searchSettings,
+  type Named,
+  type SearchResult,
+  type SearchRow,
+} from "./settings-search";
+
+/** The address of a plugin's page: a sandbox backend's is under the sandbox. */
+const pluginPlace = (pkg: string): { category: SettingsCategoryKey; sub: readonly string[] } => ({
+  category: isSandboxBackend(pkg) ? "sandbox" : "plugins",
+  sub: [pkg],
+});
+
+type Contributions = Pick<SettingsModel, "viewer" | "contributed">;
+
+/** The settings contributed pages name, where their page is. */
+export function contributedRows(
+  { viewer, contributed }: Contributions,
+  names: ReadonlyMap<string, Named> = new Map(),
+): SearchRow[] {
+  return contributed
+    .filter((section) => contributedVisible(section, viewer))
+    .flatMap(({ data, code }) =>
+      (code.search ?? []).map((entry, i): SearchRow => {
+        const named = {
+          id: `${data.key}:${entry.page ?? entry.anchor ?? i}`,
+          label: entry.label,
+          ...(entry.also !== undefined ? { also: entry.also } : {}),
+          ...(entry.shown !== undefined ? { when: entry.shown } : {}),
+        };
+        const anchor = entry.anchor ?? data.key;
+        if (data.group === "plugin" && data.plugin !== undefined) {
+          const within = names.get(data.plugin);
+          return {
+            ...named,
+            ...pluginPlace(data.plugin),
+            anchor,
+            icon: pluginDrawing(data.plugin, data.icon),
+            ...(within !== undefined ? { within } : {}),
+          };
+        }
+        if (data.category === undefined) {
+          return { ...named, category: "plugins", sub: [data.key], anchor, icon: data.icon };
+        }
+        const category = data.category as SettingsCategoryKey;
+        return entry.page === undefined
+          ? { ...named, category, anchor }
+          : { ...named, category, sub: [data.key, entry.page] };
+      }),
+    );
+}
+
+/** The plugins with a page, and for an admin the options on them. */
+export function pluginRows(
+  { viewer, contributed }: Contributions,
+  index: PluginPagesIndex,
+): { rows: SearchRow[]; names: ReadonlyMap<string, Named> } {
+  const input = { isAdmin: viewer.isAdmin, sections: contributed, ...index };
+  const zh = pluginPages<SettingsSectionCode>({ ...input, locale: "zh" });
+  const en = new Map(
+    pluginPages<SettingsSectionCode>({ ...input, locale: "en" }).map((p) => [p.package, p.title]),
+  );
+  const nameOf = (p: PluginPage<SettingsSectionCode>): Named => ({
+    zh: p.title,
+    en: en.get(p.package) ?? p.title,
+  });
+  const names = new Map(zh.map((p) => [p.package, nameOf(p)]));
+  const pages = zh.map((page): SearchRow => ({
+    id: `plugin:${page.package}`,
+    ...pluginPlace(page.package),
+    anchor: null,
+    label: nameOf(page),
+    also: [page.package, "插件", "plugin"],
+    icon: pluginDrawing(page.package, page.glyph),
+  }));
+  const { entries } = index;
+  const options = entries.flatMap((entry): SearchRow[] => {
+    // A group inside another's card is on that one's page, and off with it.
+    const parent = entries.find((e) => e.name === entry.parent);
+    const card = parent ?? entry;
+    if (parent !== undefined && switchedOff(parent, parent.values)) return [];
+    const pkg = entryPlugin(card, entries);
+    const place =
+      pkg !== undefined
+        ? {
+            ...pluginPlace(pkg),
+            icon: pluginDrawing(pkg),
+            ...(names.has(pkg) ? { within: names.get(pkg)! } : {}),
+          }
+        : card.name === SANDBOX_GROUP
+          ? { category: "sandbox" as const }
+          : { category: "plugins" as const, sub: ["sources"] };
+    return drawnFields(entry, entry.values).map(([name, field]) => ({
+      id: `field:${entry.name}.${name}`,
+      ...place,
+      anchor: fieldAnchor(entry.name, name),
+      label: { en: field.title ?? name, zh: field.titleZh ?? field.title ?? name },
+      also: [name],
+    }));
+  });
+  return { rows: [...pages, ...options], names };
+}
+
+/** Searches this viewer's settings; `active` once there is something to search for. */
+export function useSettingsSearch(active: boolean): (query: string) => SearchResult[] {
+  const model = useSettingsModel();
+  const { serverEnabled } = useCompany();
+  const machineIds = useSessionsIfAny()?.machineIds;
+  const index = usePluginPagesIndex(active, model.viewer.isAdmin, machineIds);
+  const rows = useMemo(() => {
+    const plugins = index === null ? null : pluginRows(model, index);
+    return [...SEARCH_ROWS, ...contributedRows(model, plugins?.names), ...(plugins?.rows ?? [])];
+  }, [model, index]);
+  return useCallback(
+    (query) =>
+      searchSettings(
+        query,
+        { viewer: model.viewer, categories: model.categories, companyMode: serverEnabled },
+        rows,
+        settingsReturnPath(),
+      ),
+    [model, serverEnabled, rows],
+  );
+}

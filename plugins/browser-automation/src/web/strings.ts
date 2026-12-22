@@ -734,3 +734,6 @@ export const en: BrowserStrings = {
 
 /** The browser's copy in the language on screen; `zh` and `en` are the two tables themselves. */
 export const S = defineStrings({ zh, en });
+
+/** A name in both languages at once, for the Settings search. */
+export const bilingual = (pick: (d: typeof zh) => string) => ({ en: pick(en), zh: pick(zh) });

@@ -14,6 +14,8 @@
  *   name and version, with both parts for an admin and the personal part alone for a member.
  * - Given a plugin page asked for before the plugins are known, no other page shows meanwhile.
  * - Given the old plugins and sandbox keys, they land on plugin sources and the Agent sandbox.
+ * - Given a phone, `/settings` is a page with its title, a search field and the categories; what is
+ *   typed there shows results in the categories' place, and Enter opens the first.
  * - Notifications is one card: the switch and what this device allows.
  * - After the language is changed the language select has focus again, though the app is redrawn.
  * - After Escape closes the dialog that adds a user, the button that opened it has focus again.
@@ -396,6 +398,29 @@ describe("Settings as a route", () => {
     await click(button("Open"));
     await waitFor(() => heroTitle() === "Acme Helper");
     expect(here()).toBe("/settings/plugins/@acme/helper");
+  });
+
+  it("gives a phone's list its title and a search over every setting", async () => {
+    const width = window.innerWidth;
+    window.innerWidth = 390;
+    try {
+      server(ADMIN_ME);
+      await open("/settings");
+      expect(heroTitle()).toBe(en.settingsPage.title);
+      expect(document.querySelector("h1")?.classList.contains("sr-only")).toBe(false);
+      const search = () => field(en.settingsPage.searchLabel);
+      expect(document.querySelector('a[href="/settings/network"]')).not.toBeNull();
+      await type(search(), "proxy address");
+      expect(document.querySelector('a[href="/settings/network"]')).toBeNull();
+      expect(document.querySelector('a[href="/settings/network#proxy-address"]')).not.toBeNull();
+      await run(() =>
+        search().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
+      );
+      await settle();
+      expect(here()).toBe("/settings/network#proxy-address");
+    } finally {
+      window.innerWidth = width;
+    }
   });
 
   it("draws Notifications as one card", async () => {

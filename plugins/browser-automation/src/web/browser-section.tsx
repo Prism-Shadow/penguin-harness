@@ -199,6 +199,7 @@ export function UserInputRow() {
   };
   return (
     <SwitchRow
+      anchor="browser-input"
       icon={HandIcon}
       label={S.browserSettings.allowWhileDriving}
       description={S.browserSettings.allowWhileDrivingInfo}
@@ -255,6 +256,7 @@ export function BrowserSection() {
         <InsetGroupContent className="empty:hidden">
           {linksChoosable && (
             <SettingRow
+              anchor="browser-links"
               icon={LinkIcon}
               label={S.browserSettings.links}
               labelId="browser-links-label"
@@ -276,7 +278,7 @@ export function BrowserSection() {
       </InsetGroup>
       <InsetGroup>
         <InsetGroupLabel>{S.browserSettings.paired}</InsetGroupLabel>
-        <InsetGroupContent>
+        <InsetGroupContent data-settings-anchor="browser-paired">
           {list === null ? (
             <Item size="sm" aria-busy>
               <Skeleton className="h-9 w-full" />
