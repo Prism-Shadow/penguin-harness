@@ -45,6 +45,13 @@ describe("dropping dead declarations from the built CSS", () => {
     );
   });
 
+  it("reads an escaped quote in a class name as part of the name, not as a string", () => {
+    const rule = String.raw`.content-\[\'\'\]{content:"";color:var(--c);color:var(--c)}`;
+    expect(dedupe(`${rule}.b{color:var(--c);color:var(--c)}`)).toBe(
+      String.raw`.content-\[\'\'\]{content:"";color:var(--c)}.b{color:var(--c)}`,
+    );
+  });
+
   it("never splits strings or parentheses", () => {
     const css = '.a:after{content:"a;b}c";background:url("x;y")}';
     expect(dedupe(css)).toBe(css);
