@@ -243,15 +243,19 @@ describe("messages queued for a busy Session, across the end of the server", () 
     const kept = rows();
     expect(kept).toHaveLength(2);
     const given = new Date().toISOString();
-    // The steering waits for a turn that does not come and goes back; the input becomes a Task.
+    // The first Task goes on for the steering; the input then becomes a Task of its own.
     for (const go of answer) go();
-    await waitFor(() => mock.requests.length >= 2, 15_000);
+    await waitFor(() => mock.requests.length === 3, 15_000);
     await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
-    const recorded = await transcript();
-    expect(recorded).toContain("a recorded input");
+    expect(await transcript()).toEqual([
+      "the first question",
+      expect.stringContaining("delivered steering"),
+      "a recorded input",
+    ]);
+    expect(rows()).toEqual([]);
 
+    // The server died before it could take the two rows away, and with a third nothing recorded.
     await t.deps.manager.shutdown();
-    t.deps.db.exec("DELETE FROM queued_messages");
     const put = t.deps.db.prepare(
       "INSERT INTO queued_messages (id, session_id, recall, sent_at, taken_at) VALUES (?, ?, ?, ?, ?)",
     );
@@ -259,13 +263,8 @@ describe("messages queued for a busy Session, across the end of the server", () 
     put.run("lost", sid, '{"text":"never recorded","images":[],"files":[]}', given, given);
     await restart();
 
-    const back = (await snapshot()).returnedSteering?.map((m) => m.text);
-    expect(back).toEqual(
-      recorded.some((text) => text.includes("delivered steering"))
-        ? ["never recorded"]
-        : ["delivered steering", "never recorded"],
-    );
-    expect(rows().map((r) => r.taken_at)).toEqual(back!.map(() => null));
+    expect((await snapshot()).returnedSteering).toMatchObject([{ text: "never recorded" }]);
+    expect(rows()).toMatchObject([{ id: "lost", taken_at: null }]);
   });
 
   it("what the harness queued for itself is not handed to anybody", async () => {
