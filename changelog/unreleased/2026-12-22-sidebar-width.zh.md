@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `ui`, `web`
+- **PR:** [#2354](https://github.com/Prism-Shadow/penguin-harness/pull/2354)
 
 [English](2026-12-22-sidebar-width.md)
 
