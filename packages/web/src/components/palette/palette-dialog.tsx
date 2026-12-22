@@ -703,7 +703,6 @@ const PaletteResults = memo(function PaletteResults({
       label: S.commandPalette.headings.recentQueries,
       action: {
         label: S.commandPalette.clear,
-        name: S.commandPalette.clearRecentQueries,
         run: () => forget(),
       },
     });

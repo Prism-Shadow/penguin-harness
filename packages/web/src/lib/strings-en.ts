@@ -1326,7 +1326,6 @@ export const en: Strings = {
     thisComputer: "This computer",
     placeShortcut: (chord: string): string => `${chord} to open`,
     clear: "Clear",
-    clearRecentQueries: "Clear recent searches",
     forgetQuery: "Remove",
     newChatHere: "New chat here",
     showConversations: "Show conversations",

@@ -1464,7 +1464,6 @@ export const zh = {
     placeShortcut: (chord: string): string => `${chord} 打开`,
     /** Forgets every recent search: the word at their heading, and its full name. */
     clear: "清除",
-    clearRecentQueries: "清除最近搜索",
     /** Forgets one recent search. */
     forgetQuery: "移除",
     /** What Enter does on a row whose meaning is not its title. */

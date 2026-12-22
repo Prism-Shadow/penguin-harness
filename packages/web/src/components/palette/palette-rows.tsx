@@ -303,7 +303,6 @@ const PaletteLine = memo(function PaletteLine({
           size="xs"
           aria-hidden
           tabIndex={-1}
-          title={entry.action.name}
           className="ms-auto h-auto min-h-0 shrink-0 p-0 text-xs font-normal text-muted-foreground no-underline hover:text-foreground hover:no-underline"
           onClick={entry.action.run}
         >

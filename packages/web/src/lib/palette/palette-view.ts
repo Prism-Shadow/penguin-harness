@@ -12,7 +12,7 @@ export type PaletteEntry =
       id: string;
       label: string;
       /** What a press at the heading's end does (every find of its source, forgetting searches). */
-      action?: { label: string; name?: string; run: () => void };
+      action?: { label: string; run: () => void };
     }
   | { kind: "row"; item: PaletteItem; section: string }
   /** A sentence under the rows. */
