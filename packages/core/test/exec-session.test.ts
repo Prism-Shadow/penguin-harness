@@ -320,19 +320,31 @@ describe("the end of a command", () => {
       await env.dispose();
     }));
 
-  it("sends no signal to a process group that is gone", () =>
-    withoutTimers(async () => {
-      const env = new Environment({ workspaceDir: tmp, toolConfig: sessionConfig() });
-      const kill = vi.spyOn(process, "kill");
-      try {
-        await runTool(env, "exec_command", { cmd: "true" });
-        await vi.advanceTimersByTimeAsync(5_000);
-        expect(kill.mock.calls.filter(([, signal]) => signal === "SIGKILL")).toEqual([]);
-      } finally {
-        kill.mockRestore();
-        await env.dispose();
-      }
-    }));
+  it.skipIf(process.platform === "win32")(
+    "forces only a process group that is still there after the polite signal",
+    () =>
+      withoutTimers(async () => {
+        const env = new Environment({ workspaceDir: tmp, toolConfig: sessionConfig() });
+        const kill = vi.spyOn(process, "kill");
+        const signalsAfterCommand = async (): Promise<unknown[]> => {
+          kill.mockClear();
+          await runTool(env, "exec_command", { cmd: "true" });
+          await vi.advanceTimersByTimeAsync(5_000);
+          return kill.mock.calls.map(([, signal]) => signal);
+        };
+        try {
+          kill.mockImplementation(() => true); // A background child is left in the group
+          expect(await signalsAfterCommand()).toEqual(["SIGTERM", "SIGKILL"]);
+          kill.mockImplementation(() => {
+            throw Object.assign(new Error("kill ESRCH"), { code: "ESRCH" });
+          });
+          expect(await signalsAfterCommand()).toEqual(["SIGTERM"]);
+        } finally {
+          kill.mockRestore();
+          await env.dispose();
+        }
+      }),
+  );
 
   it.skipIf(process.platform === "win32")(
     "loses no output to a harness that is busy while a child holds the pipes",
