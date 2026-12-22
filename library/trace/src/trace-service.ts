@@ -528,10 +528,10 @@ export class TraceService implements Traces {
 
   /**
    * The Session's Trace files for a history read. The index answers alone when the disk agrees
-   * about this one Session: every file it knows is there, and none follows the last. That is a
-   * `stat` per file, in the same turn of the event loop. Checking the Agent's whole Trace tree
-   * instead takes a `stat` per day of conversations, and after a restart one per file; every
-   * step of it queues behind the other requests of the page being opened.
+   * about this one Session: every file it knows is there, from number 1 on, and none follows the
+   * last. That is a `stat` per file, in the same turn of the event loop. Checking the Agent's
+   * whole Trace tree instead takes a `stat` per day of conversations, and after a restart one per
+   * file; every step of it queues behind the other requests of the page being opened.
    *
    * Any disagreement goes through `locateAll`, and so does a Session the index does not know. A
    * file put by hand into another day's directory is seen once the Agent is reconciled, which
@@ -556,7 +556,8 @@ export class TraceService implements Traces {
   ): LocatedFile[] | null {
     const rows = this.store.listFilesBySession(projectId, agentId, sessionId);
     const last = rows.at(-1);
-    if (last === undefined) return null;
+    // Numbered from 1 in a row: a number the index lacks may be a file it has not seen.
+    if (last === undefined || last.fileIndex !== rows.length) return null;
     if (existsSync(traceFilePath(this.root, { ...last, fileIndex: last.fileIndex + 1 }))) {
       return null;
     }

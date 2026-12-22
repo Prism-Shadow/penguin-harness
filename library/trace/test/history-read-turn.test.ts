@@ -9,6 +9,7 @@
  *   restart, when the index has not been compared with the disk yet.
  * - Given a file written after the ones the index knows, the read holds its records.
  * - Given a known file that is gone, the read holds what is left.
+ * - Given an earlier file put back that the index does not know, the read holds it.
  * - Given an older file that grew, the window scan kept for it is not used any more.
  * - Given subagents that together outweigh what one turn reads, the loop turns between them.
  */
@@ -114,6 +115,13 @@ it("holds what is left when a known file is gone", async () => {
   await h.traceIndex.reconcileAgent(P, A);
   await fs.rm(second);
   expect((await read(h.service)).texts).toEqual(["first", "one"]);
+});
+
+it("holds an earlier file that was put back", async () => {
+  await write(S, 2, [meta(S), userText("second"), assistantText("two")]);
+  await h.traceIndex.reconcileAgent(P, A);
+  await write(S, 1, [meta(S), userText("first"), assistantText("one")]);
+  expect((await read(h.service)).texts).toEqual(["first", "one", "second", "two"]);
 });
 
 it("scans an older file again once it grew", async () => {
