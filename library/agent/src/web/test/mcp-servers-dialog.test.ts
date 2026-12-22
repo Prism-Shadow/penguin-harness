@@ -81,7 +81,8 @@ async function pressOutside(): Promise<void> {
   if (overlay === undefined) throw new Error("no dialog overlay on screen");
   await run(() => {
     for (const kind of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
-      const Event = kind.startsWith("pointer") && "PointerEvent" in window ? PointerEvent : MouseEvent;
+      const Event =
+        kind.startsWith("pointer") && "PointerEvent" in window ? PointerEvent : MouseEvent;
       overlay.dispatchEvent(new Event(kind, { bubbles: true, cancelable: true, button: 0 }));
     }
   });

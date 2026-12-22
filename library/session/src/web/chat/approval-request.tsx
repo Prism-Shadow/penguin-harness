@@ -36,11 +36,11 @@ function Warning({ children }: { children: ReactNode }) {
 function Part({ label, lines, boxed, rows, command, code, sample }: RequestPart) {
   const empty = lines.length === 1 && lines[0]!.length === 0;
   return (
-    <div className={boxed ? "flex flex-col gap-1" : "flex flex-wrap gap-x-3 gap-y-0.5"}>
+    <div className={boxed ? "flex flex-col gap-1" : "flex flex-wrap gap-x-3 gap-y-1"}>
       <dt className={command ? "sr-only" : "min-w-0 text-xs wrap-anywhere text-muted-foreground"}>
         {label}
       </dt>
-      <dd className={boxed ? "min-w-0" : "flex min-w-0 flex-1 basis-40 flex-col gap-0.5 text-xs"}>
+      <dd className={boxed ? "min-w-0" : "min-w-0 flex-1 basis-40 text-xs"}>
         {empty ? (
           <span className="text-muted-foreground">{S.chat.approvalEmpty}</span>
         ) : boxed ? (

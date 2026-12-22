@@ -109,7 +109,9 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
 
   // The waiting call shows its command whole, in the Kit's wrapping code block, under the
   // argument's own name (at 390 in layout.spec).
-  const command = page.getByRole("group", { name: "执行命令" }).getByRole("region", { name: "cmd" });
+  const command = page
+    .getByRole("group", { name: "执行命令" })
+    .getByRole("region", { name: "cmd" });
   await expect(command).toHaveText("ls -la");
   await expect(command).toHaveCSS("white-space", "break-spaces");
   await page.getByRole("button", { name: "仅本次允许", exact: true }).click();
