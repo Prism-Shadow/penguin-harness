@@ -209,20 +209,16 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
     [id, position, merged, active, fullscreen, ownerId, workspace],
   );
   const session = useOwnDocks(workspace && panelHost(workspace.layout));
-  // The other dock at full screen lies over this one: a page drawn over this body would show there.
-  const cover = useOwnDocks(fullscreenDock());
+  // The right dock at full screen lies over the bottom one, whose page would be drawn over it. The
+  // bottom one covers the conversation alone.
+  const covered = useOwnDocks(fullscreenDock()) === "right" && position === "bottom";
   const Body = dockPanelDefinition(id)?.Body;
   return (
     <DockPanelProvider handle={handle}>
       <ScopedPanelSession path={owner?.path}>
         {page && session ? (
           <AppCrashBoundary resetKey={id}>
-            <SessionAppDockBody
-              page={page}
-              host={session}
-              active={active}
-              covered={cover !== null && cover !== position}
-            />
+            <SessionAppDockBody page={page} host={session} active={active} covered={covered} />
           </AppCrashBoundary>
         ) : Body !== undefined ? (
           // A panel that crashes (a plugin's, or one of ours) takes down its own tab, not the

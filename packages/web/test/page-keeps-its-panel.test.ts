@@ -224,11 +224,17 @@ it("leaves the other panel's page as it was when one closes", async () => {
   expect(drawnIn(CENTER)).toBe("right");
 });
 
-it("draws nothing over a panel that is full screen", async () => {
+it.each([
+  // The right panel at full screen lies over the bottom one, so a page drawn there would lie over it.
+  { full: "right", center: null },
+  // The bottom one covers the conversation alone: the right panel keeps its place and its page.
+  { full: "bottom", center: "bottom" },
+] as const)("with the $full panel at full screen", async ({ full, center }) => {
   await open();
   await press(await tile(BOARD));
   await press(tab(CENTER));
   await run(() => dock.moveTab(`:${CENTER}`, "bottom"));
-  await run(() => dock.setDockFullscreen("right"));
-  expect([drawnIn(BOARD), drawnIn(CENTER)]).toEqual(["right", null]);
+  await run(() => dock.setDockFullscreen(full));
+  expect(dock.fullscreenDock()).toBe(full);
+  expect([drawnIn(BOARD), drawnIn(CENTER)]).toEqual(["right", center]);
 });
