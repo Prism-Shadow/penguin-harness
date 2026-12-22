@@ -51,6 +51,7 @@ import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
 import { readOnlyActions } from "./a2ui-answered";
 
+import { WaitingRow, awaitedAnswer } from "./waiting-row";
 import { SessionWorkGroup, isWorkItem } from "./work-group";
 import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
@@ -679,6 +680,9 @@ export function MessageStream({
     older !== undefined &&
     (older.loading || (older.error === null && (older.transfer?.fill ?? null) !== null));
 
+  // Where the answer will be, until the model sends the first of it (waiting-row.tsx).
+  const awaited = awaitedAnswer(items, ctx.taskRunning);
+
   return (
     <div className="relative h-full min-h-0">
       <div
@@ -781,6 +785,7 @@ export function MessageStream({
               <FindRevealContext.Provider value={revealedForFind}>
                 <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
                   <MessageItems items={items} ctx={ctx} />
+                  {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
                 </ElidedBodiesContext.Provider>
               </FindRevealContext.Provider>
             </WorkspaceLinksProvider>

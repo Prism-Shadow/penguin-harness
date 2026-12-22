@@ -267,6 +267,7 @@
     "./web/chat/use-session-stream": "./src/web/chat/use-session-stream.ts",
     "./web/chat/user-message-body": "./src/web/chat/user-message-body.ts",
     "./web/chat/user-shortcuts": "./src/web/chat/user-shortcuts.ts",
+    "./web/chat/waiting-row": "./src/web/chat/waiting-row.tsx",
     "./web/chat/work-group": "./src/web/chat/work-group.tsx",
     "./web/chat/work-summary": "./src/web/chat/work-summary.ts",
     "./web/dock": "./src/web/dock/index.ts",
