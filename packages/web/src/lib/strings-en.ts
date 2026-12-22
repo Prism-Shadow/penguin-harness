@@ -730,6 +730,7 @@ export const en: Strings = {
       language: "The interface's language; Follow system uses your browser's or system's.",
       colorMode: "Follow system switches with your system's light or dark appearance.",
       textSize: "All the interface's text grows or shrinks together.",
+      resetShortcuts: "Every shortcut you changed goes back to its default keys.",
       fontLatin: "The face for Latin letters and digits.",
       fontCjk: "The face for Chinese text.",
       terminalTheme: "Follows the app's light or dark mode unless you pin one.",

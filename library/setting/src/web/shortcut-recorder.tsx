@@ -114,7 +114,7 @@ export function ShortcutRecorder({
               onBlur={() => update(RECORDER_IDLE)}
               // Recording, it wears the focused field's ring: the next keys pressed land here.
               className={cn(
-                "min-w-32 font-normal",
+                "min-w-32 font-normal @max-md:min-w-20",
                 recording && "border-ring text-muted-foreground ring-3 ring-ring/30",
               )}
             />

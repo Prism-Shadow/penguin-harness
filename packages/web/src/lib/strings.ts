@@ -856,6 +856,7 @@ export const zh = {
       language: "界面文字的语言；跟随系统时用浏览器或系统的语言。",
       colorMode: "跟随系统时随系统的浅色或深色外观切换。",
       textSize: "整个界面的文字一起放大或缩小。",
+      resetShortcuts: "你改过的快捷键都回到默认的按键。",
       fontLatin: "英文字母和数字使用的字体。",
       fontCjk: "中文使用的字体。",
       terminalTheme: "跟随主题时随应用的明暗变化；也可以固定为浅色或深色。",
