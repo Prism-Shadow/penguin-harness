@@ -21,7 +21,7 @@ describe("composer footer on the transcript's column (W1-01)", () => {
   // The foot is one component now, the home's and every conversation's (E4).
   const body = source("../chat/body/composer-footer.tsx");
   const stream = source("../chat/message-stream.tsx");
-  const footer = body.slice(body.indexOf('data-wallpaper-surface="canvas"'), body.indexOf('data-wallpaper-surface="canvas"') + 300);
+  const footer = body.slice(body.indexOf('data-slot="composer-footer"'), body.indexOf('data-slot="composer-footer"') + 300);
   it("pads like the transcript frame", () => {
     expect(stream).toMatch(/MessageScrollerFrame[\s\S]{0,800}className="px-4 md:px-6"/);
     expect(footer).toContain("px-4");
@@ -30,10 +30,10 @@ describe("composer footer on the transcript's column (W1-01)", () => {
   });
   it("reserves the same stable thin gutter", () => {
     for (const token of ["overflow-hidden", "scrollbar-thin", "[scrollbar-gutter:stable]"]) expect(footer).toContain(token);
-    expect(body).toContain('<div className="mx-auto max-w-3xl">');
+    expect(body).toContain('mx-auto max-w-3xl">{children}</div>');
     expect(source("../chat/body/main-chat-body.tsx")).toMatch(/<ComposerFooter[\s>]/);
     expect(source("../chat/start-dashboard.tsx")).toContain("<ComposerFooter>");
-    expect(stream).toContain('contentClassName="mx-auto max-w-3xl py-4"');
+    expect(stream).toContain('contentClassName="mx-auto max-w-3xl pt-4 pb-7"');
   });
 });
 

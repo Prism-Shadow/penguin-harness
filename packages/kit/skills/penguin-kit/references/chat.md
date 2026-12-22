@@ -96,7 +96,7 @@ export function Transcript({ messages }: { messages: ChatMessage[] }) {
 | `MessageScrollerViewport` | The scrolling element. |
 | `MessageScrollerContent` | Holds the rows. |
 | `MessageScrollerItem` | One row: a message, a marker, a typing indicator or a “load earlier” row. Wrap every child of the content in one. |
-| `MessageScrollerButton` | Scrolls to the start or end. Inactive when there is nothing to scroll to. It floats centred above the scroller’s foot with an opaque fill. While it shows, the foot of the transcript is masked behind it, so it never sits on a copy button, a row’s chevron or the end of a bubble, and nothing is read through it. |
+| `MessageScrollerButton` | Scrolls to the start or end. Inactive when there is nothing to scroll to. It floats centred just above the scroller’s foot, small and opaque, over the text. The text runs on beside it at full ink down to the foot: don’t fade, mask or pad the transcript for it. |
 
 ## Message
 

@@ -2102,7 +2102,9 @@ export const MessageStream = memo(function MessageStream({
       // The vertical padding is the content's, not the scrollport's: a work group's head sticks
       // to the scrollport's own top edge, with nothing of the transcript showing above it.
       className="px-4 md:px-6"
-      contentClassName="mx-auto max-w-3xl py-4"
+      // At the end the last line stands clear above the composer, whose foot lies over the
+      // scrollport's last 3 units (ComposerFooter).
+      contentClassName="mx-auto max-w-3xl pt-4 pb-7"
       // A selection inside the stream answers a secondary click with the app's own menu;
       // everything else keeps the browser's (see stream-selection-menu.tsx).
       onPointerDown={selectionMenu.hostProps.onPointerDown}

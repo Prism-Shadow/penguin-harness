@@ -3239,7 +3239,7 @@
      copy buttons, chevrons, figures and the end of the user's bubbles. Two classes, so it
      outranks any Button variant passed to it. */
   .pk-message-scroller-button.pk-button {
-    @apply inset-x-0 mx-auto z-3 border-border bg-popover text-popover-foreground shadow-sm hover:bg-muted hover:text-foreground dark:border-border dark:bg-popover dark:hover:bg-muted;
+    @apply inset-x-0 mx-auto z-3 rounded-full border-border bg-popover text-popover-foreground shadow-sm hover:bg-muted hover:text-foreground dark:border-border dark:bg-popover dark:hover:bg-muted;
   }
 
   .pk-message-scroller-button:is([data-direction=end], [data-slot=message-scroller-floating-button]) {
