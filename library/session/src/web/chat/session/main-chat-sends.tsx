@@ -23,12 +23,15 @@ import {
   answerLost,
   newestSent,
   passOn,
+  sendUnderWay,
   sendingMark,
   sentBody,
   type SentDraft,
 } from "../sent-draft";
 import { composed } from "../type-ahead";
 import type { useMainChatLifecycle } from "./main-chat-lifecycle";
+
+type Sending = ReturnType<typeof sendUnderWay>;
 
 /** Exact consecutive main ChatPage statements 129..135; called once, in original order. */
 export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>) {
@@ -43,7 +46,9 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     selected,
     discardSessionDraft,
     markDraftSending,
+    refuseDraft,
     loseDraftAnswer,
+    isDraftOpen,
     allItems,
     turnThinkingLevel,
     uiScopeKey,
@@ -56,52 +61,66 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   const itemsRef = useRef(allItems);
   itemsRef.current = allItems;
 
-  /** A post failed: the text is a draft again, unless the server may have it. */
-  const notSent = useCallback(
-    (e: unknown) => {
-      if (answerLost(e)) loseDraftAnswer();
-      else markDraftSending(null);
+  /**
+   * A message goes out. Its draft is marked before anything is asked for (sent-draft.ts), and a
+   * page this conversation is opened in meanwhile knows that it is on its way.
+   */
+  const startSend = useCallback(
+    (sent: SentDraft, at: Parameters<typeof sendingMark>[1] = {}): Sending => {
+      markDraftSending(sendingMark(sent, at));
+      return sendUnderWay(sent);
     },
-    [markDraftSending, loseDraftAnswer],
+    [markDraftSending],
+  );
+
+  /** It failed: the text is a draft again, unless the server may have it. */
+  const notSent = useCallback(
+    (e: unknown, sent: SentDraft, sending: Sending) => {
+      if (answerLost(e)) loseDraftAnswer();
+      else refuseDraft(sent);
+      sending.end(null);
+    },
+    [refuseDraft, loseDraftAnswer],
   );
 
   /**
-   * Sends to the conversation the message was written in. Its draft is marked before the request
-   * goes (sent-draft.ts) and gone once it is accepted: a reload in between, or a connection that
-   * dropped the answer, leaves the mark, and the transcript says whether the message arrived. A
-   * refusal makes it a draft again.
+   * Sends to the conversation the message was written in. It leaves the draft once it is accepted:
+   * a reload in between, or a connection that dropped the answer, leaves the mark, and the
+   * transcript says whether the message arrived.
    */
   const sendHere = useCallback(
-    async <T,>(sent: SentDraft | undefined, posted: string, request: () => Promise<T>) => {
-      if (sent) {
-        const after = newestSent(itemsRef.current);
-        markDraftSending(sendingMark(sent, { body: sentBody(posted), after }));
-      }
+    async <T,>(id: string, sent: SentDraft, posted: string, request: () => Promise<T>) => {
+      const after = newestSent(itemsRef.current);
+      const sending = startSend(sent, { body: sentBody(posted), after });
       try {
         const res = await request();
-        discardSessionDraft();
+        discardSessionDraft(sent);
+        sending.end({ sessionId: id, attachments: sent.attachments });
         return res;
       } catch (e) {
-        notSent(e);
+        notSent(e, sent, sending);
         throw e;
       }
     },
-    [markDraftSending, notSent, discardSessionDraft],
+    [startSend, notSent, discardSessionDraft],
   );
 
   /**
    * Handed to another Agent or model, the message began the conversation `id`: that is where the
-   * person goes, with what they wrote after it.
+   * person goes, with what they wrote after it. Whoever has left this conversation meanwhile stays
+   * where they are, and finds that text here; one who came back goes on from the page they see.
    */
   const goOnTo = useCallback(
-    async (id: string, sent: SentDraft) => {
+    async (id: string, sent: SentDraft, sending?: Sending) => {
       // A word still being composed belongs to this page's box: the change waits for it.
       await composed(sent.box);
-      passOn(sent, id, userId, uiScopeKey);
-      discardSessionDraft();
-      navigate(`/chat/${id}`);
+      const goes = isDraftOpen() && !sending?.followed();
+      if (goes) passOn(sent, id, userId, uiScopeKey);
+      discardSessionDraft(sent);
+      sending?.end({ sessionId: id, attachments: sent.attachments });
+      if (goes) navigate(`/chat/${id}`);
     },
-    [userId, uiScopeKey, discardSessionDraft, navigate],
+    [userId, uiScopeKey, isDraftOpen, discardSessionDraft, navigate],
   );
 
   /** A Task from the composer; false leaves the message in the box, to be fixed and sent again. */
@@ -116,7 +135,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       try {
         // No thinking level rides a task: the level belongs to the model context (pinned on
         // the Session through PATCH, see applyTurnThinkingLevel).
-        const res = await sendHere(sent, posted, () =>
+        const res = await sendHere(selected.sessionId, sent, posted, () =>
           api.postTask(selected.sessionId, { input, ...how }),
         );
         await syncHealedSessionId(selected.sessionId, res.sessionId);
@@ -149,6 +168,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   const onSwitchModel = useCallback(
     async (ref: ModelRefDto, input: TaskInputPart[], sent: SentDraft): Promise<boolean> => {
       if (!projectId || !selected) return false;
+      const sending = startSend(sent);
       // The source's latest trace file path comes from the single-session GET (list rows
       // don't carry it); best-effort — a brand-new source has no trace, the block then
       // simply omits the line.
@@ -188,14 +208,14 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
             const res = await api.postTask(deskId, { input: [origin, ...input] });
             void company.reloadOrgChart();
             void company.reloadOrgSessions();
-            await goOnTo(res.sessionId, sent);
+            await goOnTo(res.sessionId, sent, sending);
             return true;
           }
         } catch (e) {
           // The model may be written and the desk renewed by now; the lists say which.
           void company.reloadOrgChart();
           void company.reloadOrgSessions();
-          notSent(e);
+          notSent(e, sent, sending);
           toastApiError(e, { modelId: ref.modelId });
           return false;
         }
@@ -225,7 +245,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         );
         const res = await api.postTask(createdId, { input: [origin, ...input] });
         addSession(created.session);
-        await goOnTo(res.sessionId, sent);
+        await goOnTo(res.sessionId, sent, sending);
         return true;
       } catch (e) {
         // Out of the list first, then off the server (unstarted-session.ts).
@@ -235,12 +255,22 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
             deleteSession: api.deleteSession,
           });
         }
-        notSent(e);
+        notSent(e, sent, sending);
         toastApiError(e, { modelId: ref.modelId });
         return false;
       }
     },
-    [projectId, selected, addSession, removeSession, markDraftSending, notSent, goOnTo, company],
+    [
+      projectId,
+      selected,
+      addSession,
+      removeSession,
+      markDraftSending,
+      startSend,
+      notSent,
+      goOnTo,
+      company,
+    ],
   );
 
   // /agent handoff: doesn't use the current Session — creates a new chat for the picked agent
@@ -263,6 +293,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         }),
       };
       let createdId: string | null = null;
+      const sending = startSend(sent);
       try {
         // This server's Agent list is what the /agent picker offers, so the new chat is created
         // here, whichever machine the conversation handed off from is on.
@@ -276,7 +307,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         markDraftSending(sendingMark(sent, { to: createdId }));
         const res = await api.postTask(createdId, { input: [origin, ...input] });
         addSession(created.session);
-        await goOnTo(res.sessionId, sent);
+        await goOnTo(res.sessionId, sent, sending);
         return true;
       } catch (e) {
         // Out of the list first, then off the server (unstarted-session.ts).
@@ -286,7 +317,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
             deleteSession: api.deleteSession,
           });
         }
-        notSent(e);
+        notSent(e, sent, sending);
         // The new chat uses the project's default model (createSession doesn't specify a model reference), so the error copy's model context follows suit.
         toastApiError(e, models?.defaultModel ? { modelId: models.defaultModel.modelId } : {});
         return false;
@@ -299,6 +330,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       addSession,
       removeSession,
       markDraftSending,
+      startSend,
       notSent,
       goOnTo,
       models,
@@ -358,11 +390,11 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       text: string,
       images: SteerRequest["images"] = [],
       files: SteerRequest["files"] = [],
-      sent?: SentDraft,
+      sent: SentDraft,
     ): Promise<"queued" | "not_running" | "failed"> => {
       if (!selected) return "failed";
       try {
-        await sendHere(sent, text, () =>
+        await sendHere(selected.sessionId, sent, text, () =>
           api.postSteer(selected.sessionId, {
             text,
             ...(images.length > 0 ? { images } : {}),

@@ -14,6 +14,8 @@
  *   conversation it began, whether the answer comes late or never.
  * - Given a goal whose answer was lost, the box is empty after the reload, however many rounds
  *   the goal has run since.
+ * - Given a conversation left and opened again while its message is on its way, Send says so and
+ *   sends nothing; then the message leaves the box, and what was typed after it stays.
  */
 import { test, expect } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
@@ -22,6 +24,8 @@ import { composer, mockProject, send, sentMessages } from "./home-send.mjs";
 const isCreate = (call) => call.method === "POST" && /\/agents\/[^/]+\/sessions$/.test(call.path);
 const isHistory = (call) => /\/sessions\/[^/]+\/history(\?|$)/.test(call.path);
 const isTask = (call) => call.method === "POST" && /\/sessions\/[^/]+\/tasks$/.test(call.path);
+/** One server answers both: how many messages were posted to conversations. */
+const tasks = (frames) => frames.calls.filter(isTask).length;
 
 /** Home, or a conversation with one message and its answer; `frames` steers the page's calls. */
 async function open(page, user, { conversation }) {
@@ -218,4 +222,44 @@ test("a goal that has run on for many rounds is not in the box again", async ({ 
   await expect(box).toHaveValue("and later");
   await page.reload();
   await expect(box).toHaveValue("and later");
+});
+
+test("a conversation opened again while its message is on its way sends it once", async ({
+  page,
+}) => {
+  const { frames, box, sendButton } = await open(page, "reloadleft", { conversation: true });
+  const first = page.url();
+  await page.keyboard.press("ControlOrMeta+Alt+n");
+  await expect(page).toHaveURL(/\/chat\/new/);
+  await expect(box).toBeFocused();
+  await write(page, "another one");
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/chat\/session-/);
+  await expect(sentMessages(page)).toHaveText("another one");
+  await page.goBack();
+  await expect(page).toHaveURL(first);
+  await expect(box).toBeFocused();
+
+  const before = tasks(frames);
+  const held = Promise.withResolvers();
+  frames.slowDown(async (call) => (isTask(call) ? (await held.promise, 0) : 0));
+  await write(page, "only once");
+  const posted = frames.nextCall(isTask);
+  await page.keyboard.press("Enter");
+  await posted;
+  await page.goForward();
+  await expect(sentMessages(page)).toHaveText("another one");
+  await page.goBack();
+  await expect(sentMessages(page)).toHaveText("the first message");
+  await expect(box).toHaveValue("only once");
+  await box.click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(" and more");
+  await page.keyboard.press("Enter");
+  await expect(sendButton).toHaveAttribute("aria-busy", "true");
+  held.resolve();
+  await expect(sentMessages(page)).toHaveText(["the first message", "only once"]);
+  await expect(box).toHaveValue("and more");
+  await expect(sendButton).toBeEnabled();
+  expect(tasks(frames)).toBe(before + 1);
 });

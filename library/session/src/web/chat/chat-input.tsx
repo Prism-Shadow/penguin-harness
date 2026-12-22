@@ -246,7 +246,7 @@ import type {
 import { useDictation } from "./voice/dictation";
 import { useDraftHeight } from "./use-draft-height";
 import type { SendingMark } from "./draft-cache";
-import { textAfterSend, type DraftRest, type SentDraft } from "./sent-draft";
+import { textAfterSend, type SentDraft } from "./sent-draft";
 import { hearReaderInput, readerJustTabbed, useTranscriptAway } from "./transcript-away";
 
 import { PermissionSelect } from "./permission-select";
@@ -1294,7 +1294,7 @@ export function ChatInput({
    * `arrivedHere`): it leaves, and `onAlreadySent` drops the host's stored copy.
    */
   alreadySent?: SendingMark | null;
-  onAlreadySent?: () => void;
+  onAlreadySent?: (sent: SentDraft) => void;
   /**
    * Callback when the user edits the text body (including paths that rewrite the text such as
    * running a slash command); the clear after a successful send does **not** call back — at
@@ -1443,6 +1443,8 @@ export function ChatInput({
     };
   }, [busy]);
   const onItsWay = sendWaiting || slowSend;
+  /** A message is about to leave the box: nothing is put in front of it, or sent, until it has. */
+  const leaving = busy || sendWaiting;
   const [slashIndex, setSlashIndex] = useState(0);
   // Slash token start where Escape closed the menu: it stays shut for that one token.
   const [slashDismissed, setSlashDismissed] = useState<number | null>(null);
@@ -1642,8 +1644,7 @@ export function ChatInput({
   const canSend =
     !running &&
     !compacting &&
-    !busy &&
-    !sendWaiting &&
+    !leaving &&
     (!onChangeModel || modelsPending || models?.some((m) => sameModelRef(m, modelRef))) &&
     (goalOn
       ? text.trim().length > 0 &&
@@ -1767,7 +1768,7 @@ export function ChatInput({
   // meaningful while running: an idle Session is always Send (gated by canSend above) and a
   // compacting one is always Stop (see isStopAction).
   const midRun = midRunAction({
-    sending: busy,
+    sending: leaving,
     goalOn,
     canSteerChannel: onSteer !== undefined,
     canQueueChannel: onQueueFollowUp !== undefined,
@@ -1881,7 +1882,7 @@ export function ChatInput({
     // `busy` too: a send in flight is about to clear the draft, which would wipe the
     // restored content if the recall slid in between. Both conditions also disable the
     // buttons, so this guard is only the race backstop — the refusal is never silent.
-    if (recallingId !== null || busy) return;
+    if (recallingId !== null || leaving) return;
     setRecallingId(id);
     try {
       const r = await recall(id);
@@ -1898,7 +1899,7 @@ export function ChatInput({
    */
   const restoreRef = useRef<(message: RestoredMessage) => boolean>(() => false);
   restoreRef.current = (message) => {
-    if (busy) return false;
+    if (leaving) return false;
     applyRecalled(message);
     const next = mergeRestoredSkills({
       selected: selectedSkills,
@@ -1919,7 +1920,7 @@ export function ChatInput({
    * since both act on the same queue.
    */
   const interruptQueued = async (id: string, interrupt: (id: string) => Promise<boolean>) => {
-    if (recallingId !== null || busy) return;
+    if (recallingId !== null || leaving) return;
     setRecallingId(id);
     try {
       await interrupt(id);
@@ -1941,7 +1942,7 @@ export function ChatInput({
    */
   const autoRecalledIds = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (!onRecallSteering || busy || recallingId !== null) return;
+    if (!onRecallSteering || leaving || recallingId !== null) return;
     // Oldest first, matching the order the user typed them.
     const next = returnedSteering.find((p) => !autoRecalledIds.current.has(p.id));
     if (!next) return;
@@ -1949,7 +1950,7 @@ export function ChatInput({
     void recallQueued(next.id, onRecallSteering);
     // recallQueued is re-created every render; depending on it would re-run this on each one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [returnedSteering, onRecallSteering, busy, recallingId]);
+  }, [returnedSteering, onRecallSteering, leaving, recallingId]);
 
   /** Toggle a skill on/off (shared by dropdown option clicks and the slash skill command); the change callback lets the parent write it into the draft. */
   const toggleSkill = useCallback(
@@ -2472,12 +2473,13 @@ export function ChatInput({
     quoted: readonly ComposerReference[],
   ): SentDraft => {
     let handedOver = false;
-    const left = (): DraftRest => {
+    const left: SentDraft["left"] = (kept) => {
       if (handedOver) return { text: "", references: [], skills: [] };
       const now = composerUiMirrorRef.current;
+      const { text = "", references = [] } = kept ?? now;
       return {
-        text: textAfterSend(now.text, took.text),
-        references: now.references.filter((r) => !quoted.includes(r)),
+        text: textAfterSend(text, took.text),
+        references: references.filter((r) => !quoted.includes(r)),
         skills: now.selectedSkills.filter((name) => !took.skills.includes(name)),
       };
     };
@@ -2523,7 +2525,11 @@ export function ChatInput({
     // The host dropped its cached copy with the message: what stayed is written again, unless
     // the conversation is no longer the one on screen, whose cache is another's by now.
     if (left.text !== "" && textareaRef.current !== null) onTextChange?.(left.text);
-    if (persistUi) clearComposerUiSnapshot(persistUi.scopeKey, persistUi.sessionId, left);
+    if (!persistUi) return;
+    const { scopeKey, sessionId } = persistUi;
+    // Off the page, the snapshot may be one that another page of the conversation left since.
+    const kept = textareaRef.current ? undefined : readSessionUiSnapshot(scopeKey, sessionId);
+    clearComposerUiSnapshot(scopeKey, sessionId, kept ? sent.left(kept.composer) : left);
   };
   sentRef.current = { sentBefore, clearSent: (sent) => clearSent(sent, machineId) };
 
@@ -2532,10 +2538,11 @@ export function ChatInput({
   // never shows the text beside the message.
   useLayoutEffect(() => {
     if (alreadySent === null) return;
-    onAlreadySent?.();
-    if (alreadySent.goal) toggleGoal(false);
     const own = lastSent.current?.sentAt === alreadySent.sentAt ? lastSent.current : null;
-    clearSent(own ?? sentBefore(alreadySent), machineId);
+    const sent = own ?? sentBefore(alreadySent);
+    onAlreadySent?.(sent);
+    if (alreadySent.goal) toggleGoal(false);
+    clearSent(sent, machineId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alreadySent]);
 
@@ -2644,7 +2651,7 @@ export function ChatInput({
   };
 
   const send = async () => {
-    if (busy || sendWaiting) return;
+    if (leaving) return;
     // A message names its attachments once they are uploaded: one still on its way, or one that
     // failed, is said out loud rather than sent without.
     if (tray.busy > 0) {
@@ -3393,7 +3400,7 @@ export function ChatInput({
         <Presence show={pendingSteering.length > 0} className="flow-root">
           <QueuedSteering
             items={pendingSteering}
-            disabled={recallingId !== null || busy}
+            disabled={recallingId !== null || leaving}
             {...(hasRecallSteering
               ? {
                   onRecall: (id: string) => {
@@ -3429,7 +3436,7 @@ export function ChatInput({
                         ? S.chat.interruptQueuedItem(queuedSummary(p))
                         : S.chat.followUpQueuedItem(queuedSummary(p))
                     }
-                    disabled={recallingId !== null || busy}
+                    disabled={recallingId !== null || leaving}
                     {...(hasRecallFollowUp
                       ? {
                           onRecall: () => {
@@ -3469,7 +3476,7 @@ export function ChatInput({
       stagedRoute,
       pendingSteering,
       recallingId,
-      busy,
+      leaving,
       hasRecallSteering,
       hasInterruptSteering,
       steerPending,

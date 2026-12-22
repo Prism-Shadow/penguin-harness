@@ -38,8 +38,11 @@ export interface SentDraft {
   sentAt: string;
   /** The staged images and files it carries, by tray id. */
   attachments: readonly string[];
-  /** What the composer holds beyond the message, asked for once it has gone. */
-  left: () => DraftRest;
+  /**
+   * What the composer holds beyond the message, asked for once it has gone; `kept`, what it held
+   * last when it is off the page and another one may have been written in since.
+   */
+  left: (kept?: Partial<Pick<DraftRest, "text" | "references">>) => DraftRest;
   /** `left()` for another composer to take over; this one then has nothing left. */
   handOver: () => DraftRest;
 }
@@ -61,7 +64,11 @@ export function textAfterSend(text: string, sent: string): string {
 /** The message `mark` stands for, out of a stored draft that no composer shows. */
 export function sentFromStored(
   draft: Pick<DraftCache, "text" | "skills">,
-  { sentAt, text, skills = [] }: SendingMark,
+  {
+    sentAt,
+    text,
+    skills = [],
+  }: Pick<SentDraft, "sentAt" | "text"> & { skills?: readonly string[] },
 ): SentDraft {
   let rest: DraftRest = {
     text: textAfterSend(draft.text ?? "", text),
@@ -159,6 +166,9 @@ const posted = new Map<string, SendingMark>();
 /** `mark` with what this page has learned about its message since. */
 export const latestMark = (mark: SendingMark): SendingMark => posted.get(mark.sentAt) ?? mark;
 
+/** Tells every page of this window what is known of a message by now. */
+export const noteMark = (mark: SendingMark): void => void posted.set(mark.sentAt, mark);
+
 /** Writes in the draft a message is leaving that it was posted, wherever that draft is by now. */
 export function notePosted(
   userId: string,
@@ -167,7 +177,7 @@ export function notePosted(
   mark: SendingMark,
   storage?: DraftStorage,
 ): void {
-  posted.set(mark.sentAt, mark);
+  noteMark(mark);
   const stored = storedSent(userId, projectId, draftId, mark, storage);
   if (stored === null) return;
   const draft = { ...stored.draft, sending: mark };
@@ -250,14 +260,14 @@ export interface Landed {
   attachments: readonly string[];
 }
 
-/** The first messages being sent from here, by their mark's time. */
+/** The messages being sent from here, by their mark's time. */
 const underWay = new Map<string, { ended: Promise<Landed | null>; followers: number }>();
 
-/** Announces a first message on its way out of a new chat. */
+/** Announces a message on its way. */
 export function sendUnderWay({ sentAt }: Pick<SentDraft, "sentAt">): {
   /**
-   * Whether the new chat was left and opened again meanwhile (Back, then Forward): the one on
-   * screen (followSend) then goes on to the Session, not the one that sent the message.
+   * Whether the page it was written in was left and opened again meanwhile (Back, then Forward):
+   * the one on screen (followSend) then goes on to a Session it began, not the one that sent it.
    */
   followed: () => boolean;
   /** What became of it: null when it did not go. */
@@ -282,7 +292,7 @@ export function sendUnderWay({ sentAt }: Pick<SentDraft, "sentAt">): {
 export const isUnderWay = (mark: SendingMark | null | undefined): boolean =>
   mark != null && underWay.has(mark.sentAt);
 
-/** For a new chat opened while that message is on its way: takes it over until released. */
+/** For a page opened while that message is on its way: takes it over until released. */
 export function followSend(mark: SendingMark | null): () => void {
   const sending = mark === null ? undefined : underWay.get(mark.sentAt);
   if (sending === undefined) return () => {};

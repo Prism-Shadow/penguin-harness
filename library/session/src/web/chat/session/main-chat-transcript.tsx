@@ -15,7 +15,14 @@ import { deletedChangeKeys } from "../memory-nav";
 import { isPanelOpen, panelDock } from "../../dock";
 import { useSessionDraft } from "../use-session-draft";
 import type { SendingMark } from "../draft-cache";
-import { arrivedHere, reachesBack, whereArrived, type Landed } from "../sent-draft";
+import {
+  arrivedHere,
+  followSend,
+  isUnderWay,
+  reachesBack,
+  whereArrived,
+  type Landed,
+} from "../sent-draft";
 import { useMachineHold, useOfflineSessionHistory } from "../offline-session-history";
 import { useSessionStream } from "../use-session-stream";
 import type { useMainChatRouting } from "./main-chat-routing";
@@ -77,8 +84,10 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     onSkillsChange: onDraftSkillsChange,
     discard: discardSessionDraft,
     markSending: markDraftSending,
+    refuse: refuseDraft,
     loseAnswer: loseDraftAnswer,
     unanswered,
+    isOpen: isDraftOpen,
   } = useSessionDraft(scope.scopedHost?.isolatedDraft ? null : (selected?.sessionId ?? null));
 
   // The rendered transcript: backfilled older windows (frozen items, negative ids) ahead
@@ -116,22 +125,42 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [stream.version, routeSessionId],
   );
-  // A message whose answer this page never heard, and which the conversation has: the composer
-  // takes it out of its box (chat-input.tsx).
+  // What became of a message whose answer this page has not heard: as its send ends, when it was
+  // sent here and the conversation was left and opened again since, else as the server has it now.
+  const [found, setFound] = useState<{ mark: SendingMark; landed: Landed | null } | null>(null);
+  useEffect(() => {
+    if (unanswered === null) return undefined;
+    let current = true;
+    const release = followSend(unanswered);
+    void whereArrived(unanswered).then((landed) => {
+      if (current) setFound({ mark: unanswered, landed });
+    });
+    return () => {
+      current = false;
+      release();
+    };
+  }, [unanswered]);
+  const asked = found !== null && found.mark === unanswered;
+  const landed = asked ? found.landed : null;
+  // Handed to another Agent or model, it began a conversation of its own, and the person goes on
+  // there (main-chat-composer.tsx). Posted here, it leaves the composer (chat-input.tsx).
+  const handedOn = unanswered?.body === undefined ? landed : null;
   const { pendingSteering, pendingFollowUps, returnedSteering } = stream;
   const alreadySent = useMemo(
     () =>
-      unanswered !== null &&
-      arrivedHere(unanswered, allItems, [
-        ...pendingSteering,
-        ...pendingFollowUps,
-        ...returnedSteering,
-      ])
+      unanswered?.body !== undefined &&
+      (landed !== null ||
+        arrivedHere(unanswered, allItems, [
+          ...pendingSteering,
+          ...pendingFollowUps,
+          ...returnedSteering,
+        ]))
         ? unanswered
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       unanswered,
+      landed,
       stream.version,
       routeSessionId,
       pendingSteering,
@@ -139,21 +168,6 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
       returnedSteering,
     ],
   );
-  // Handed to another Agent or model, it began a conversation of its own: once the server says
-  // so, the person goes on there (main-chat-composer.tsx). Until then nobody can send it again.
-  const [found, setFound] = useState<{ mark: SendingMark; landed: Landed | null } | null>(null);
-  useEffect(() => {
-    if (unanswered?.to === undefined) return undefined;
-    let current = true;
-    void whereArrived(unanswered).then((landed) => {
-      if (current) setFound({ mark: unanswered, landed });
-    });
-    return () => {
-      current = false;
-    };
-  }, [unanswered]);
-  const asked = found !== null && found.mark === unanswered;
-  const handedOn = asked ? found.landed : null;
   // Posted here, it can lie above the loaded part of the transcript: that is read back to where it
   // was sent. A read that fails leaves the text in the box.
   const { older, loadOlder } = stream;
@@ -167,7 +181,9 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   useEffect(() => {
     if (lookingBack && !older.loading) loadOlder();
   }, [lookingBack, older.loading, loadOlder, stream.version]);
-  const sendWaiting = lookingBack || (unanswered?.to !== undefined && !asked);
+  // Until somebody can say, it is not sent again.
+  const asking = !asked && (unanswered?.to !== undefined || isUnderWay(unanswered));
+  const sendWaiting = asking || lookingBack;
   const outline = useMemo(
     () => buildOutline(allItems),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -255,7 +271,9 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     onDraftSkillsChange,
     discardSessionDraft,
     markDraftSending,
+    refuseDraft,
     loseDraftAnswer,
+    isDraftOpen,
     unanswered,
     alreadySent,
     handedOn,

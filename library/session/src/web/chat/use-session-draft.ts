@@ -14,8 +14,10 @@
  * pending timer first, otherwise it would write the just-cleared draft back.
  *
  * A message sent from here marks the draft until its answer is in (`markSending`, sent-draft.ts):
- * `unanswered` is the mark of one nobody has heard back about, sent by a page that was loaded
- * again since or over a connection that went away.
+ * `unanswered` is the mark of one this page has not heard back about, because the page was loaded
+ * or opened again since, or the connection went away. An answer can also come when its page is
+ * gone and another one holds the draft: then only what the message itself left in the stored draft
+ * is changed (`settle`).
  *
  * ChatPage keys session content blocks by sessionId, so ChatInput remounts accordingly, but
  * this hook is mounted on ChatPage itself and does not remount — switching sessions is
@@ -33,8 +35,31 @@ import {
   type DraftCache,
   type SendingMark,
 } from "./draft-cache";
+import { isUnderWay, noteMark, sentFromStored, type SentDraft } from "./sent-draft";
 
 const SAVE_DEBOUNCE_MS = 300;
+
+/** Writes a Session's draft; an empty one leaves no entry behind. */
+function writeDraft(key: string, draft: DraftCache): void {
+  const { text, handoffAgentId, switchModelRef, skills, steeringSkills, sending } = draft;
+  const kept = {
+    text: text ?? "",
+    ...(handoffAgentId ? { handoffAgentId } : {}),
+    ...(switchModelRef ? { switchModelRef } : {}),
+    ...(skills?.length ? { skills } : {}),
+    ...(steeringSkills?.length ? { steeringSkills } : {}),
+    ...(sending ? { sending } : {}),
+  };
+  if (kept.text === "" && Object.keys(kept).length === 1) clearDraft(key);
+  else saveDraft(key, kept);
+}
+
+/** The mark a stored draft was left with. With nothing to send again beside it, it is over. */
+function markOf({ sending, ...draft }: DraftCache): SendingMark | null {
+  if (sending === undefined) return null;
+  const empty = !draft.text && Object.keys(draft).every((name) => name === "text");
+  return empty && !isUnderWay(sending) ? null : sending;
+}
 
 export function useSessionDraft(sessionId: string | null): {
   /** Initial draft value for the current session (recomputed with sessionId; consumed by ChatInput after it remounts on sessionId). */
@@ -45,18 +70,23 @@ export function useSessionDraft(sessionId: string | null): {
   onPendingModelChange: (ref: ModelRefDto | null) => void;
   /** Selected-skills change (wired directly to ChatInput's onSkillsChange; a discrete action writes immediately). */
   onSkillsChange: (names: string[], steering?: string[]) => void;
-  /** Discard the current session's draft after a successful send. */
-  discard: () => void;
-  /** A message goes out (its mark), or was refused (null): the draft is written with it at once. */
-  markSending: (mark: SendingMark | null) => void;
+  /** The message has gone: the draft keeps what was written after it. */
+  discard: (sent: Pick<SentDraft, "sentAt" | "text" | "skills" | "left">) => void;
+  /** A message goes out: the draft is written with its mark at once. */
+  markSending: (mark: SendingMark) => void;
+  /** It was refused, and is a draft again. */
+  refuse: (sent: Pick<SentDraft, "sentAt">) => void;
   /** The message on its way lost its connection: whether it arrived is for the transcript to say. */
   loseAnswer: () => void;
   unanswered: SendingMark | null;
+  /** Whether the conversation is on screen here: a page can live on without. */
+  isOpen: () => boolean;
 } {
   // No user (shouldn't happen under RequireAuth) disables caching entirely: must not read/write account-agnostic keys (#68).
   const userId = useAuth().user?.userId ?? null;
   const key = userId && sessionId ? sessionDraftKey(userId, sessionId) : null;
   const initial = useMemo<DraftCache>(() => (key ? loadDraft(key) : {}), [key]);
+  const initialMark = useMemo(() => markOf(initial), [initial]);
 
   const seededKey = useRef(key);
   const textRef = useRef(initial.text ?? "");
@@ -64,10 +94,12 @@ export function useSessionDraft(sessionId: string | null): {
   const switchModelRef = useRef<ModelRefDto | null>(initial.switchModelRef ?? null);
   const skillsRef = useRef<string[]>(initial.skills ?? []);
   const steeringSkillsRef = useRef(initial.steeringSkills ?? []);
-  const sendingRef = useRef<SendingMark | null>(initial.sending ?? null);
+  const sendingRef = useRef(initialMark);
   // What this page has learnt since of the mark it found, for the Session it learnt it in.
   const [learnt, setLearnt] = useState<{ key: string | null; mark: SendingMark | null }>();
-  const unanswered = learnt?.key === key ? learnt.mark : (initial.sending ?? null);
+  const unanswered = learnt?.key === key ? learnt.mark : initialMark;
+  /** The Session on screen; the refs above can be those of one that no longer is. */
+  const openKey = useRef<string | null>(null);
   const timer = useRef<number | null>(null);
 
   const cancelPending = useCallback(() => {
@@ -80,21 +112,14 @@ export function useSessionDraft(sessionId: string | null): {
   const persistNow = useCallback(() => {
     cancelPending();
     if (!key) return;
-    const text = textRef.current;
-    const handoffAgentId = handoffRef.current;
-    const pendingModel = switchModelRef.current;
-    const skills = skillsRef.current;
-    if (!text && !handoffAgentId && !pendingModel && skills.length === 0) {
-      clearDraft(key);
-      return;
-    }
-    const data: DraftCache = { text };
-    if (handoffAgentId) data.handoffAgentId = handoffAgentId;
-    if (pendingModel) data.switchModelRef = pendingModel;
-    if (skills.length > 0) data.skills = skills;
-    if (steeringSkillsRef.current.length) data.steeringSkills = steeringSkillsRef.current;
-    if (sendingRef.current) data.sending = sendingRef.current;
-    saveDraft(key, data);
+    writeDraft(key, {
+      text: textRef.current,
+      handoffAgentId: handoffRef.current ?? undefined,
+      switchModelRef: switchModelRef.current ?? undefined,
+      skills: skillsRef.current,
+      steeringSkills: steeringSkillsRef.current,
+      sending: sendingRef.current ?? undefined,
+    });
   }, [cancelPending, key]);
 
   // Switching session / unmounting: cleanup first flushes the old session's unsaved text
@@ -108,16 +133,18 @@ export function useSessionDraft(sessionId: string | null): {
       switchModelRef.current = initial.switchModelRef ?? null;
       skillsRef.current = initial.skills ?? [];
       steeringSkillsRef.current = initial.steeringSkills ?? [];
-      sendingRef.current = initial.sending ?? null;
+      sendingRef.current = initialMark;
     }
+    openKey.current = key;
     return () => {
       if (timer.current !== null) {
         window.clearTimeout(timer.current);
         timer.current = null;
         persistNow();
       }
+      openKey.current = null;
     };
-  }, [key, initial, persistNow]);
+  }, [key, initial, initialMark, persistNow]);
 
   const onTextChange = useCallback(
     (text: string) => {
@@ -159,31 +186,67 @@ export function useSessionDraft(sessionId: string | null): {
     [persistNow],
   );
 
-  const discard = useCallback(() => {
-    cancelPending();
-    // Also clear the text, the selected skills and both staged switch chips: ChatInput's
-    // clear after a successful send doesn't fire a callback (same convention as
-    // onTextChange); without this, a later flush triggered by any discrete action (a skill
-    // toggle, a staged chip) would resurrect the already-sent text or selection.
-    textRef.current = "";
-    skillsRef.current = [];
-    steeringSkillsRef.current = [];
-    handoffRef.current = null;
-    switchModelRef.current = null;
-    sendingRef.current = null;
-    setLearnt({ key, mark: null });
-    if (key) clearDraft(key);
-  }, [cancelPending, key]);
-
-  const markSending = useCallback(
-    (mark: SendingMark | null) => {
-      sendingRef.current = mark;
-      setLearnt({ key, mark: null });
-      persistNow();
+  /** What became of the message `sentAt`: `here` on this page, `stored` in the draft it left. */
+  const settle = useCallback(
+    (sentAt: string, here: () => void, stored: (draft: DraftCache) => DraftCache) => {
+      if (seededKey.current === key) {
+        here();
+        setLearnt({ key, mark: null });
+      }
+      if (openKey.current === key) {
+        persistNow();
+        return;
+      }
+      if (!key) return;
+      const draft = loadDraft(key);
+      if (draft.sending?.sentAt === sentAt) writeDraft(key, stored(draft));
     },
     [key, persistNow],
   );
-  const loseAnswer = useCallback(() => setLearnt({ key, mark: sendingRef.current }), [key]);
+
+  const discard = useCallback(
+    (sent: Pick<SentDraft, "sentAt" | "text" | "skills" | "left">) =>
+      settle(
+        sent.sentAt,
+        () => {
+          // Both staged switch chips too: ChatInput's clear after a successful send doesn't fire a
+          // callback, and a later flush by any discrete action would bring them back.
+          const { text, skills } = sent.left();
+          textRef.current = text;
+          skillsRef.current = skills;
+          steeringSkillsRef.current = [];
+          handoffRef.current = null;
+          switchModelRef.current = null;
+          sendingRef.current = null;
+        },
+        (draft) => sentFromStored(draft, sent).left(),
+      ),
+    [settle],
+  );
+  const markSending = useCallback(
+    (mark: SendingMark) => {
+      noteMark(mark);
+      settle(
+        mark.sentAt,
+        () => void (sendingRef.current = mark),
+        (draft) => ({ ...draft, sending: mark }),
+      );
+    },
+    [settle],
+  );
+  const refuse = useCallback(
+    ({ sentAt }: Pick<SentDraft, "sentAt">) =>
+      settle(
+        sentAt,
+        () => void (sendingRef.current = null),
+        ({ sending: _refused, ...draft }) => draft,
+      ),
+    [settle],
+  );
+  const loseAnswer = useCallback(() => {
+    if (seededKey.current === key) setLearnt({ key, mark: sendingRef.current });
+  }, [key]);
+  const isOpen = useCallback(() => openKey.current === key, [key]);
 
   return {
     initial,
@@ -193,7 +256,9 @@ export function useSessionDraft(sessionId: string | null): {
     onSkillsChange,
     discard,
     markSending,
+    refuse,
     loseAnswer,
     unanswered,
+    isOpen,
   };
 }
