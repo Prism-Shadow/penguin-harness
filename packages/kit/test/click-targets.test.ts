@@ -27,4 +27,9 @@ describe("click targets of 24px", () => {
   it("draws the floating ball's handle 24px wide at any spacing unit", () => {
     expect(rule(".pk-floating-ball-handle")).toContain(" min-w-[24px] ")
   })
+
+  it("ends a switch's click area at the usual gap to its neighbour", () => {
+    const source = readFileSync(fileURLToPath(new URL("../src/components/switch.tsx", import.meta.url)), "utf8")
+    expect(source).toContain(" after:-inset-2 ")
+  })
 })
