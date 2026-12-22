@@ -178,12 +178,17 @@ const MEANING: readonly (readonly [RegExp, Part, string])[] = [
   [/^(cyan|sky|blue)$/, "info", "info"],
 ];
 
+/** The class with the states it had: `hover:` stays, `dark:` goes, because a token switches by itself. */
+const inState = (c: ClassToken, utility: string) =>
+  [...c.variants.filter((v) => v !== "dark"), utility].join(":");
+
 /** What to write for a palette class: the grey's job by its depth, the hue's meaning otherwise. */
 function semantic(
   c: ClassToken,
   family: string,
   name: string,
   shade: number,
+  opacity: string,
   surface: "product" | "app-tsx" | "app-plain",
 ): string {
   const meaning = MEANING.find(([hues]) => hues.test(name));
@@ -193,15 +198,18 @@ function semantic(
   if (meaning !== undefined)
     return family === "bg" && (shade <= 200 || shade >= 900)
       ? `bg-${meaning[2]}/10`
-      : `${family}-${meaning[2]}`;
+      : `${family}-${meaning[2]}${opacity}`;
   if (!GREY.test(name))
-    return family === "bg" ? "bg-primary" : line ? "border-ring" : `${family}-primary`;
+    return family === "bg" ? `bg-primary${opacity}` : line ? "border-ring" : `${family}-primary`;
   if (line)
     return family === "ring" || family === "outline" ? `${family}-ring` : `${family}-border`;
   if (family === "bg") {
     if (name === "white" || shade === 950) return "bg-background";
     // Between the two ends a grey is a mark, such as a dot, not a surface.
-    return shade >= 300 && shade <= 600 && c.variants.every((v) => v === "dark")
+    return shade >= 300 &&
+      shade <= 600 &&
+      !/^\/[12]?\d$/.test(opacity) &&
+      c.variants.every((v) => v === "dark")
       ? "bg-muted-foreground"
       : "bg-muted";
   }
@@ -218,19 +226,21 @@ function* inClasses(source: Source, { surface }: ScanContext): Iterable<Hit> {
       const palette = PALETTE.exec(c.utility);
       // A frame's white is the paper of the document inside it, as a browser tab draws it.
       if (element?.tag === "iframe" && c.utility === "bg-white") continue;
-      if (palette !== null)
+      if (palette !== null) {
+        const write = semantic(
+          c,
+          palette[1]!,
+          palette[2] ?? palette[4]!,
+          Number(palette[3] ?? 0),
+          palette[5] ?? "",
+          surface,
+        );
         yield {
           at: c.at,
           found: c.token,
-          write: semantic(
-            c,
-            palette[1]!,
-            palette[2] ?? palette[4]!,
-            Number(palette[3] ?? 0),
-            surface,
-          ),
+          write: surface === "product" ? inState(c, write) : write,
         };
-      else if (c.variants.includes("dark") && surface === "product")
+      } else if (c.variants.includes("dark") && surface === "product")
         yield {
           at: c.at,
           found: c.token,
@@ -259,7 +269,10 @@ function* inClasses(source: Source, { surface }: ScanContext): Iterable<Hit> {
           found: c.token,
           write:
             surface === "product"
-              ? `${family === "[" ? "text" : family}-(${NAMES.product[part].slice(4, -1)})`
+              ? inState(
+                  c,
+                  `${family === "[" ? "text" : family}-(${NAMES.product[part].slice(4, -1)})`,
+                )
               : NAMES[surface][part],
         };
       }
