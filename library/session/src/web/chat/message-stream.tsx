@@ -1168,7 +1168,9 @@ export const MessageStream = memo(function MessageStream({
         lastTopRef.current = null;
         follow.resume();
         setShowJump(false);
-      } else {
+      } else if (pendingRestoreAnchorRef.current === null) {
+        // Left again before its anchor was restored, the anchor still says where the reader was:
+        // the offset is only the one a new scroller starts with.
         const targetTop = savedScrollTopRef.current;
         pendingRestoreTopRef.current = targetTop;
         const el = scrollRef.current;

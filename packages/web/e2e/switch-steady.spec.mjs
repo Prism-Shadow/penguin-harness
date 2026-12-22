@@ -12,6 +12,7 @@
  *   and where the reader left it in the middle (there it rests as the low bar).
  * - The rows on screen keep their place; none is mounted a second time, none fades or slides in,
  *   nor does the text in them or anything in the message box.
+ * - Conversations clicked one after another, faster than each settles, keep the reader's place.
  * - A message sent there still rises in.
  * - Given a compaction threshold above the model's window, the notice about it stands over the
  *   message box from the first frame of the next conversation opened, and does not unfold there.
@@ -217,6 +218,36 @@ test("a conversation opened from the sidebar stands still from its first frame",
   }
   expect(middle.moved, "back where the reader left it").toEqual([]);
   expect(middle.last.box, "the message box rests as the bar").toBeLessThan(Math.round(before));
+});
+
+test("quick clicks between two conversations keep the place in each", async ({ page }) => {
+  test.setTimeout(240_000);
+  const projectId = await setUp(page);
+  const middle = await conversation(page, projectId, "Middle", 8, 150);
+  const other = await conversation(page, projectId, "Aside", 1, 5);
+  await page.goto(`${BASE}/chat/${middle}`);
+  await page.locator("[data-pane] [data-find-region=conversation]").hover();
+  await page.mouse.wheel(0, -1500);
+  await page.waitForTimeout(500);
+  await watch(page, middle);
+  const left = (await frames(page)).at(-1).rows;
+  for (const pause of [0, 20, 60, 120, 250]) {
+    // Shown and left again before its place is restored, then opened to stay.
+    for (const id of [other, middle, other]) {
+      await row(page, id).click();
+      await page.waitForTimeout(pause);
+    }
+    await watch(page, middle);
+    await row(page, middle).click();
+    const back = (await frames(page)).at(-1).rows;
+    for (const [key, { bottom }] of Object.entries(left)) {
+      const now = `${back[key]?.bottom} among ${Object.keys(back)}`;
+      expect(
+        Math.abs(back[key]?.bottom - bottom),
+        `${pause} ms between clicks: ${key} was at ${bottom}, now ${now}`,
+      ).toBeLessThanOrEqual(1);
+    }
+  }
 });
 
 test("a message sent into an open conversation still rises in", async ({ page }) => {
