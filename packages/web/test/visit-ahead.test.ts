@@ -206,7 +206,7 @@ it("draws an approval that came meanwhile at once, and corrects nothing", async 
   sayHistory(history, [userText("ask"), FIRST_CALL]);
   // Newer than the history: the one it was waiting for is answered elsewhere, another is asked.
   sayRecord(output, 1, approvalDecision("allow", "t1"));
-  sayRecord(output, 2, toolCallOutput({ output: "ok", toolCallId: "t1" }));
+  sayRecord(output, 2, toolCallOutput({ output: "ok", toolCallId: "t1", status: "completed" }));
   sayRecord(output, 3, SECOND_CALL);
   sayServer(output, { type: "approval_request", toolCall: SECOND_CALL });
 
