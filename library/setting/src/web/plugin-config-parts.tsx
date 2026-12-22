@@ -58,10 +58,16 @@ export function OptionSelect({
         if (typeof next === "string" && next !== value) onChange(next);
       }}
     >
-      {/* The field size: these selects stand in forms, beside inputs of the same height. */}
+      {/* The field size: these selects stand in forms, beside inputs of the same height. A name
+          too long for a phone (a mirror's, with its host) takes a second line and is never cut:
+          what tells two of them apart is its end. */}
       <SelectTrigger
         variant={variant}
-        className={cn(variant === "plain" ? "min-w-0" : "w-full min-w-0", className)}
+        className={cn(
+          "h-auto min-h-8 min-w-0 text-start *:data-[slot=select-value]:whitespace-normal",
+          variant === "default" && "w-full",
+          className,
+        )}
         {...control}
       >
         <SelectValue />
