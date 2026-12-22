@@ -100,7 +100,7 @@ export function ReviewList({
         .map((group) => (
           <InsetGroup key={group.key}>
             <div className="flex items-end justify-between gap-2 pe-2">
-              <div className="flex min-w-0 flex-col gap-0.5">
+              <div className="flex min-w-0 flex-col gap-1">
                 <InsetGroupLabel>{group.label}</InsetGroupLabel>
                 <InsetGroupDescription className="tabular-nums">
                   {group.total === undefined
