@@ -597,7 +597,6 @@ function SessionPicker({
                 <Item
                   size="sm"
                   className="min-w-0 flex-1 cursor-pointer text-start hover:bg-accent"
-                  // kit-native: the kit's Item as a button, the way the kit's own examples render one
                   render={<button type="button" onClick={() => open(row)} />}
                 >
                   <ItemContent className="min-w-0">

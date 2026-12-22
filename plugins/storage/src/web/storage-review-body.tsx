@@ -69,7 +69,6 @@ export function ReviewFlow({
         <BreadcrumbList>
           <BreadcrumbItem>
             <BreadcrumbLink
-              // kit-native: the trail's first step goes back in the page's state, so it is a button, not a link
               render={<button type="button" ref={back} disabled={busy} />}
               onClick={onBack}
             >

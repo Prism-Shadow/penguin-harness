@@ -52,6 +52,7 @@ interface Destination {
 }
 
 /** Registry name (the UI package's `ICONS` keys a page names) → its destination drawing. */
+// ui-allow fixed-color: each destination's own accent, which tells it from its neighbours in any theme
 const DESTINATIONS: Readonly<Record<string, Destination>> = {
   robot: { icon: BotIcon, color: "#8B5CF6" },
   robotPair: { icon: UsersIcon, color: "#8B5CF6" },
@@ -78,6 +79,7 @@ const DESTINATIONS: Readonly<Record<string, Destination>> = {
   gear: { icon: SettingsIcon, color: "#64748B" },
 };
 
+// ui-allow fixed-color: the slate of the destinations above, for a name without a drawing
 const FALLBACK: Destination = { icon: AppWindowIcon, color: "#64748B" };
 
 /** The destination drawing a page's registry icon name stands for. */

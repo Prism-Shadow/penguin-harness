@@ -342,7 +342,6 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
                       key={`${e.bundles.platform ?? ""}-${i}`}
                       size="sm"
                       variant={i === selected ? "muted" : "default"}
-                      // kit-native: a selectable row is an Item rendered as a button (master-detail list)
                       render={<button type="button" />}
                       onClick={() => setSelected(i)}
                       aria-current={i === selected ? "true" : undefined}

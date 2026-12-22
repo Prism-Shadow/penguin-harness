@@ -1705,7 +1705,6 @@ export function PluginCard(props: PluginCardProps) {
   // The package's display name, else the plugin's name (its id); the id behind it on hover.
   const titleOpener = (
     <EntityCardTitle
-      // kit-native: the card's opener, as the kit's EntityCard grid renders its title
       render={<button type="button" onClick={open} />}
       title={row.module?.specifier ?? row.name}
     >

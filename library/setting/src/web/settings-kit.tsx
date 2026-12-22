@@ -148,6 +148,7 @@ const page = (icon: KubaiIconComponent, line: KubaiIconComponent, color: string)
  * page by the registry name its data carries (`hardDrive`, `globe`…), and the Project settings
  * tabs by theirs. A name this map lacks gets the plain app window.
  */
+// ui-allow fixed-color: each page's own accent, which tells it from its neighbours in any theme
 const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
   // Settings: personal
   profile: page(UserRoundIcon, Line.UserRoundIcon, "#3B82F6"),

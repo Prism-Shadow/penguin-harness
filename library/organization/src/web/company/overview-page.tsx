@@ -663,7 +663,6 @@ export function OverviewPage() {
                       return (
                         <OverviewRow
                           key={row.key}
-                          // kit-native: an Item renders as its row's button, the kit's link row
                           render={<button type="button" onClick={() => openInboxRow(row.target)} />}
                           media={<Icon />}
                           title={row.title}

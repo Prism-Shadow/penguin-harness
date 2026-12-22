@@ -351,7 +351,7 @@ function OutlineTick({
         closeDelay={0}
         onClick={onTickClick}
         render={
-          // kit-native: a rail tick is a hit target around a 2px bar, not a kit Button
+          // ui-allow raw-control: a rail tick is a hit target around a 2px bar, not a kit Button
           <button
             type="button"
             data-outline-tick={entry.anchorId}

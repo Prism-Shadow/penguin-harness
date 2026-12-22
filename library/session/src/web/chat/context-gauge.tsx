@@ -473,6 +473,7 @@ function ContextPanel({
                       key={p.key}
                       text={`${PART_LABELS[p.key]()} ~${humanizeTokens(p.tokens)} · ${p.percent}%`}
                     >
+                      {/* ui-allow clickable-box: a shortcut for the mouse; the legend's row below is the button */}
                       <span
                         onMouseEnter={() => setHovered(p.key)}
                         onMouseLeave={() => setHovered(null)}
@@ -802,6 +803,7 @@ function ThresholdCutter({
                 onPointerCancel={onPointerCancel}
                 onKeyDown={onKeyDown}
                 style={box}
+                // ui-allow focus-hidden: the line inside turns to full ink while this holds focus
                 className="absolute flex cursor-ew-resize touch-none justify-center outline-none"
               />
             }

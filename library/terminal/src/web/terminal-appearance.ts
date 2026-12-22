@@ -31,6 +31,7 @@ export interface TerminalChrome {
  * reads, for a light terminal inside a dark app. Tokens defined as `var(--x)` on `:root` are
  * resolved there, so their light values are spelled out here too.
  */
+// ui-allow fixed-color: the light values themselves, for a light terminal inside a dark app
 const LIGHT_TOKENS = {
   colorScheme: "light",
   "--background": "oklch(1 0 0)",

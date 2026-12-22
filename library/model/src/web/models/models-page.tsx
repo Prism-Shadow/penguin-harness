@@ -3275,7 +3275,6 @@ export function ModelCard({
         <div className="flex min-w-0 items-baseline gap-2">
           <EntityCardTitle
             className="min-w-0 flex-1 text-left"
-            // kit-native: the kit renders a card's title as its own button (EntityCard docs)
             render={<button type="button" onClick={onOpen} />}
           >
             {modelLabelOf(row.displayName, row.modelId)}

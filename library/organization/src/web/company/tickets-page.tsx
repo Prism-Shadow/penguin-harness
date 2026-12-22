@@ -357,7 +357,6 @@ export function TicketsPage() {
             size="sm"
             // The kit's interactive card: shadow-4, then 8 with the hover wash, the pressed wash.
             interactive
-            // kit-native: the whole item is the ticket's one button (open on click, lift on drag)
             render={<button type="button" />}
             data-ticket-card={t.ticketId}
             // The card's own tooltip carries the whole title: the clamped title shows no second one.
