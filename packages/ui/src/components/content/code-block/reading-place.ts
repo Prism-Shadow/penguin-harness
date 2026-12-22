@@ -110,25 +110,36 @@ export function keepReadingPlace(
   /** Runs while the width is changing, and on until the far text is laid out again. */
   let settling: ReturnType<typeof setTimeout> | undefined;
   let skipping = false;
+  /** Whether the browser itself keeps what is in view in its place as the text above it changes. */
+  const anchors = globalThis.CSS?.supports("overflow-anchor", "auto") ?? false;
   const restore = (to: ReadingPlace) => {
     restoreReadingPlace(box, to);
     put = box.scrollTop;
   };
+  /**
+   * Lays text out of view out again by `take`, with what is in view staying where it stands. That
+   * is not `place`: the person may have just begun to scroll, by a pixel or two. And nothing is
+   * written where the browser does it, as a write would end a scroll that is still gliding.
+   */
+  const holding = <T>(take: () => T): T => {
+    const here = anchors ? null : readReadingPlace(box);
+    const more = take();
+    if (here !== null) restoreReadingPlace(box, here);
+    return more;
+  };
   const settle = () => {
     skipping = false;
     // A few blocks for each frame, so none of them is late for what the person does next.
-    settling = far.revealSome() ? setTimeout(settle, 16) : undefined;
-    if (place !== null && resting === undefined) restore(place);
+    settling = holding(far.revealSome) ? setTimeout(settle, 16) : undefined;
   };
   const onSelection = () => {
-    if (settling !== undefined && far.revealSelected() && place !== null && resting === undefined)
-      restore(place);
+    if (settling !== undefined) holding(far.revealSelected);
   };
   /** A page is printed whole. */
   const onPrint = () => {
     if (settling === undefined) return;
     clearTimeout(settling);
-    far.revealAll();
+    holding(far.revealAll);
     settle();
   };
   // Where the text above changed its height the browser scrolls too, to hold what is in view: still
@@ -142,7 +153,7 @@ export function keepReadingPlace(
     if (place !== null) onRest?.(place);
   };
   const onScroll = () => {
-    if (settling !== undefined) far.reveal();
+    if (settling !== undefined) holding(far.reveal);
     // At another width than it was placed at, the box has just been laid out anew: the observer
     // places it before this frame is painted.
     if (Math.abs(box.scrollTop - put) < 1 || (width > 0 && box.clientWidth !== width)) return;

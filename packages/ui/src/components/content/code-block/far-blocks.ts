@@ -9,6 +9,9 @@
  *
  * What is left out is missing from a selection's text, wherever that goes: a copy, a drag out of the
  * window, a menu for the selected text. So a block that is selected is never left out.
+ *
+ * Known limit: it is missing from what a screen reader is given too, for the drag and about half a
+ * second after it. The block with the focus is always there.
  */
 
 /** Under this many blocks the whole text is laid out: there is little to leave out. */

@@ -10,7 +10,8 @@
  * - Given a place saved from another box, a new box starts there.
  * - Given a long text whose width goes on changing, the blocks far from the view are left out of
  *   layout, one that comes near is back in the same step, and all of them are soon after it rests.
- *   The block with the focus always stays, and so does what is selected; a print has all of them.
+ *   A scroll that has just begun then is not taken back. The block with the focus always stays,
+ *   and so does what is selected; a print has all of them.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -70,6 +71,8 @@ const scrollTo = (box: HTMLElement, top: number) => {
 beforeEach(() => {
   vi.useFakeTimers();
   resize = [];
+  // What the browser does by itself where it can is the browser test's (files-panel-layout.spec).
+  vi.stubGlobal("CSS", { supports: () => false });
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -231,6 +234,16 @@ describe("a kept place", () => {
     expect(out()).toEqual([]);
     // The same twentieth of block 20 is above the edge.
     expect(blocks[20]!.getBoundingClientRect().top).toBeCloseTo(-5, 1);
+
+    // A scroll by a px or two that has just begun is kept as they come back.
+    to(410);
+    to(400);
+    scrollTo(box, box.scrollTop + 3);
+    vi.advanceTimersByTime(1000);
+    expect(out()).toEqual([]);
+    expect(blocks[20]!.getBoundingClientRect().top).toBeCloseTo(-8, 1);
+    scrollTo(box, box.scrollTop - 3);
+    vi.advanceTimersByTime(200);
 
     // Everything selected while the width is changing is back before its text can be read.
     const range = (from: number, to: number) => {

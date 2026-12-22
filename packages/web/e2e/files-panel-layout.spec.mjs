@@ -14,6 +14,7 @@
  * - The same holds when the window crosses that width eight times in a row, however fast.
  * - While the panel's edge is dragged, all of a long file can be copied, dragged out, found and
  *   printed, though most of it is not laid out then.
+ * - A scroll by a pixel or two at a time that begins just after a drag goes all the way.
  * - The panel is the same one there: the file is on screen in every frame, nothing is read again,
  *   and the keyboard stays in the field it was in.
  */
@@ -379,6 +380,49 @@ test("the whole of a long file can be taken along while the panel's edge is drag
   });
   expect(printed).toBe(true);
   await stop();
+});
+
+test("a slow scroll just after the panel's edge is let go goes as far as it was turned", async ({
+  page,
+}) => {
+  await openGuide(page, LONG);
+  const text = reader(page);
+  const box = await text.boundingBox();
+  for (const [dx, top] of [
+    [-160, 1500],
+    [160, 3000],
+  ]) {
+    await text.evaluate((el, to) => (el.scrollTop = to), top);
+    await page.waitForTimeout(400);
+    const drag = await press(page, panelEdge(page));
+    for (let i = 1; i <= 16; i += 1) await drag.by((dx * i) / 16, 1);
+    await drag.release();
+    await page.mouse.move(box.x + box.width - 200, 500);
+    // Where a paragraph in view stands, in every frame, while the text far from it comes back.
+    await text.evaluate((el) => {
+      const inView = [...el.querySelectorAll("p")].find(
+        (p) => p.getBoundingClientRect().bottom > el.getBoundingClientRect().top + 200,
+      );
+      window.stood = [];
+      const frame = () => {
+        window.stood.push(inView.getBoundingClientRect().top);
+        window.standing = requestAnimationFrame(frame);
+      };
+      frame();
+    });
+    for (let i = 0; i < 30; i += 1) {
+      await page.mouse.wheel(0, 2);
+      await page.waitForTimeout(12);
+    }
+    await page.waitForTimeout(1000);
+    const stood = await page.evaluate(() => {
+      cancelAnimationFrame(window.standing);
+      return window.stood;
+    });
+    expect(Math.abs(stood[0] - stood.at(-1) - 60), `${dx} px`).toBeLessThan(1);
+    const back = stood.slice(1).map((y, i) => y - stood[i]);
+    expect(Math.max(...back), `${dx} px, a step back`).toBeLessThan(0.5);
+  }
 });
 
 /** Drags the panel's edge to and fro, a few px each frame, until it is told to stop. */
