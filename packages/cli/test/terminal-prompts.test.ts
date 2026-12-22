@@ -6,6 +6,8 @@
  *   ends it with status 0.
  * - Given `penguin run --approve always-ask` and a tool call waiting for approval, when `y` is
  *   typed at the prompt, the server is told `allow` and the run ends with status 0.
+ * - Given the same call, when `y` was typed before the prompt was there, then it answers nothing;
+ *   an answer that is neither yes nor no is asked for again, and `n` then denies.
  * - Given `penguin auth login`, when Enter takes the suggested account and the password is
  *   typed, the password reaches the server and never shows on the screen, and the sign-in ends
  *   with status 0.
@@ -234,6 +236,30 @@ describe("the CLI's prompts in a terminal", () => {
     return running;
   };
 
+  /** `penguin run` whose task waits on one tool call's approval and ends once it is answered. */
+  const runAsking = (launch: Launch, beforeAsking: () => Promise<void> = async () => {}) => {
+    server.hangTasks = true;
+    server.onTask = (session) => {
+      void beforeAsking().then(() =>
+        server.emitServerEvent(session.sessionId, {
+          type: "approval_request",
+          toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
+        }),
+      );
+      return [];
+    };
+    server.onApproval = (session) => {
+      session.status = "idle";
+      server.emitServerEvent(session.sessionId, { type: "task_state", state: "idle" });
+    };
+    const args = ["run", "--approve", "always-ask", "-m", "list it", "--server", url];
+    return start(launch, args);
+  };
+  const answers = (): unknown[] =>
+    server.requests
+      .filter((r) => r.method === "POST" && r.path.endsWith("/approvals/c1"))
+      .map((r) => r.body);
+
   it.each(chatLaunches)(
     "chat, started through $name, answers what is typed and /exit ends it",
     async (launch) => {
@@ -251,35 +277,32 @@ describe("the CLI's prompts in a terminal", () => {
   it.each(promptLaunches)(
     "run --approve always-ask, started through $name, sends the approval typed at its prompt",
     async (launch) => {
-      // The task waits on one tool call's approval, and ends once it is answered.
-      server.hangTasks = true;
-      server.onTask = (session) => {
-        server.emitServerEvent(session.sessionId, {
-          type: "approval_request",
-          toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
-        });
-        return [];
-      };
-      server.onApproval = (session) => {
-        session.status = "idle";
-        server.emitServerEvent(session.sessionId, { type: "task_state", state: "idle" });
-      };
-      const run = start(launch, [
-        "run",
-        "--approve",
-        "always-ask",
-        "-m",
-        "list it",
-        "--server",
-        url,
-      ]);
+      const run = runAsking(launch);
       await run.shows(t.approvePrompt());
       run.type("y\r");
       expect(await run.exited).toBe(0);
-      const answer = server.requests.find(
-        (r) => r.method === "POST" && r.path.endsWith("/approvals/c1"),
-      );
-      expect(answer?.body).toEqual({ decision: "allow" });
+      expect(answers()).toEqual([{ decision: "allow" }]);
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  // A Windows console shows no key until something reads it, so there is no moment to ask at.
+  it.skipIf(windows)(
+    "run --approve always-ask answers nothing with what was typed before its prompt",
+    async () => {
+      let run: Terminal | null = null;
+      // The terminal echoes the keys itself: once they show, it holds them for the next reader.
+      run = runAsking(NODE, async () => {
+        run!.type("yes\r");
+        await run!.shows("yes");
+      });
+      await run.shows(t.approvePrompt());
+      run.type("nein\r");
+      await run.shows(t.approveUnclear());
+      expect(answers()).toEqual([]);
+      run.type("n\r");
+      await run.exited;
+      expect(answers()).toEqual([{ decision: "deny" }]);
     },
     PROCESS_TIMEOUT,
   );

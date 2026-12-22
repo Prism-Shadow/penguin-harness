@@ -1,9 +1,25 @@
-import { describe, expect, it } from "vitest";
-import { Readable, Writable } from "node:stream";
+/**
+ * The approval question of the one-off commands (`penguin run`, `penguin session input`) and the
+ * modes that decide whether it is asked.
+ *
+ * - Given a line that clearly says yes or no, in English or Chinese, then that is the decision;
+ *   Enter alone does what the prompt's capital says.
+ * - Given any other line, then nothing is decided: the person is told so and asked again, and the
+ *   input ending there denies.
+ * - Given an input that is no terminal, then each line answers one question and any but a clear yes
+ *   denies; an input that has ended denies every later call.
+ * - Given a terminal holding keys typed before the question, then they answer nothing, a Ctrl-C
+ *   among them denies, and the answer typed after the question counts.
+ * - Given a value for what Enter alone does, then the keys the prompt offers and the reading of an
+ *   empty line follow it.
+ */
+import { describe, expect, it, vi } from "vitest";
+import { PassThrough, Readable, Writable } from "node:stream";
 import { toolCall } from "@prismshadow/penguin-core";
 import type { AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
 import { makeApprove, promptApproval, resolveApprovalMode } from "../src/cli/approval.js";
 import type { ApprovalMessages } from "../src/cli/approval.js";
+import { approvalAnswer, confirmed, type BareEnter } from "../src/cli/approval-answer.js";
 import { sessionruntimeEn } from "../src/cli/session-runtime.messages.js";
 
 /** The approval helpers' bundle in English: the locale plus the session-runtime group that carries the approval prompt. */
@@ -33,30 +49,40 @@ const perms: Record<string, "r" | "rw"> = {
 };
 const toolPermission = (name: string): "r" | "rw" | undefined => perms[name];
 
-/** What a terminal sends, one line of it. */
-const typed = (line: string) => Object.assign(Readable.from([line]), { isTTY: true });
+/** A terminal that already holds `held`: the keys pressed while nothing was reading. */
+function terminal(held = "") {
+  const input = Object.assign(new PassThrough(), {
+    isTTY: true,
+    isRaw: false,
+    setRawMode: () => input,
+  });
+  if (held !== "") input.write(held);
+  return input;
+}
+
+/** Asks on a terminal where each question gets the next of `lines`, once it is on screen. */
+async function answered(...lines: string[]) {
+  const { stream, text } = collector();
+  const input = terminal();
+  const questions = () => text().split("? Approve this tool call?").length - 1;
+  const decision = promptApproval({ input, output: stream, t });
+  for (const [at, line] of lines.entries()) {
+    await vi.waitFor(() => expect(questions()).toBe(at + 1));
+    input.write(line);
+  }
+  return { decision: await decision, text: text() };
+}
 
 describe("promptApproval", () => {
   it('returns "allow" when the user types "y"', async () => {
-    const { stream, text } = collector();
-    const decision = await promptApproval({
-      input: typed("y\n"),
-      output: stream,
-      t,
-    });
+    const { decision, text } = await answered("y\n");
     expect(decision).toBe("allow");
     // Output is exactly the approval prompt itself — no input echo, no repeated tool-call rendering.
-    expect(text()).toBe("? Approve this tool call? [Y/n] ");
+    expect(text).toBe("? Approve this tool call? [Y/n] ");
   });
 
   it('returns "allow" on empty input (Enter) — tool approval defaults to yes', async () => {
-    const { stream } = collector();
-    const decision = await promptApproval({
-      input: typed("\n"),
-      output: stream,
-      t,
-    });
-    expect(decision).toBe("allow");
+    expect((await answered("\n")).decision).toBe("allow");
   });
 
   it.each(["\n", "maybe\n", "Review the notes\n"])(
@@ -89,14 +115,22 @@ describe("promptApproval", () => {
     expect(decision).toBe("deny");
   });
 
-  it('returns "allow" for unrelated input (tool approval defaults to yes)', async () => {
-    const { stream } = collector();
-    const decision = await promptApproval({
-      input: typed("maybe\n"),
-      output: stream,
-      t,
-    });
-    expect(decision).toBe("allow");
+  it("asks again after a line that is neither yes nor no, and decides by the next clear one", async () => {
+    const { decision, text } = await answered("wait\n", "nein\n", "n\n");
+    expect(decision).toBe("deny");
+    expect(text).toBe(
+      `${t.approvePrompt()}${t.approveUnclear()}\n${t.approvePrompt()}${t.approveUnclear()}\n${t.approvePrompt()}`,
+    );
+  });
+
+  it("denies when the input ends after an unclear line", async () => {
+    const { stream, text } = collector();
+    const input = terminal();
+    const decision = promptApproval({ input, output: stream, t });
+    await vi.waitFor(() => expect(text()).toContain(t.approvePrompt()));
+    input.end("stop\n");
+    expect(await decision).toBe("deny");
+    expect(text()).toContain(t.approveUnclear());
   });
 
   it('returns "deny" when the input stream ends (EOF) instead of hanging', async () => {
@@ -117,6 +151,62 @@ describe("promptApproval", () => {
       decisions.push(await promptApproval({ input, output: stream, t }));
     }
     expect(decisions).toEqual(["deny", "deny", "deny"]);
+  });
+});
+
+describe("promptApproval on a terminal", () => {
+  it("takes nothing typed before the question for its answer", async () => {
+    const { stream, text } = collector();
+    const input = terminal("git status\ny\n");
+    const decision = promptApproval({ input, output: stream, t });
+    await vi.waitFor(() => expect(text()).toContain(t.approvePrompt()));
+    input.write("n\n");
+    expect(await decision).toBe("deny");
+    expect(text()).toBe(t.approvePrompt());
+  });
+
+  it("denies on a Ctrl-C pressed as the question was about to come", async () => {
+    const { stream, text } = collector();
+    expect(await promptApproval({ input: terminal("\x03"), output: stream, t })).toBe("deny");
+    expect(text()).toBe("");
+  });
+});
+
+describe("approvalAnswer", () => {
+  it.each(["y", "Y", "yes", "  YES \n", "ｙ", "是", "批准"])("allows on %j", (line) => {
+    expect(approvalAnswer(line)).toBe("allow");
+  });
+
+  it.each(["n", "NO", "否", "不", "拒绝", "不批准"])("denies on %j", (line) => {
+    expect(approvalAnswer(line)).toBe("deny");
+  });
+
+  it.each(["nein", "nope", "stop", "wait", "q", "N.", "yep, but not that file", "y n", "是吗"])(
+    "decides nothing on %j",
+    (line) => {
+      expect(approvalAnswer(line)).toBeNull();
+    },
+  );
+
+  it.each<[BareEnter, ReturnType<typeof approvalAnswer>, string]>([
+    ["allow", "allow", "[Y/n]"],
+    ["deny", "deny", "[y/N]"],
+    ["ask", null, "[y/n]"],
+  ])(
+    "with Enter alone set to %s, reads it so and offers the keys that say so",
+    (value, decision, keys) => {
+      expect(approvalAnswer("", value)).toBe(decision);
+      expect(t.approvePrompt(value)).toContain(keys);
+      // Only the empty line follows the value.
+      expect(approvalAnswer("hm", value)).toBeNull();
+    },
+  );
+});
+
+describe("confirmed", () => {
+  it("takes only a clear yes for one", () => {
+    expect(["y", "yes", "是"].map(confirmed)).toEqual([true, true, true]);
+    expect(["", "n", "nope", "maybe"].map(confirmed)).toEqual([false, false, false, false]);
   });
 });
 

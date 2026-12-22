@@ -6,8 +6,11 @@
  * Docs: /docs/cli § "Approval modes (--approve)"; /docs/tools § "Approval".
  */
 import { createInterface } from "node:readline";
+import type { ReadStream } from "node:tty";
+import { setTimeout as delay } from "node:timers/promises";
 import type { ApprovalDecision, ApproveFn } from "@prismshadow/penguin-core";
 import type { CliCommandMessages } from "@prismshadow/penguin-core/cli";
+import { answerFrom, bareEnterOn, isTerminal } from "./approval-answer.js";
 import {
   type SessionRuntimeText,
   sessionruntimeEn,
@@ -18,8 +21,8 @@ import { resolveLanguage } from "@prismshadow/penguin-library-cli/i18n";
 
 /**
  * The bundle the approval helpers read: the locale the host resolved plus the session-runtime
- * group, whose `approvePrompt` / `approveModeInvalid` are the only members they mention. A
- * host whose table carries these satisfies it.
+ * group, whose `approvePrompt` / `approveUnclear` / `approveModeInvalid` are the only members they
+ * mention. A host whose table carries these satisfies it.
  */
 export type ApprovalMessages = CliCommandMessages & SessionRuntimeText;
 
@@ -112,7 +115,7 @@ export function denyActivePrompt(): boolean {
 /**
  * The approval prompt in the invocation's language — the host table's own language resolve
  * (`PENGUIN_LANG`, `zh` matching exactly, everything else English), scoped to the group this
- * module reads: the only member `promptApproval` mentions is `approvePrompt`.
+ * module reads, `approvePrompt` and `approveUnclear` among it.
  */
 function defaultApprovalMessages(): ApprovalMessages {
   const language = resolveLanguage();
@@ -120,12 +123,41 @@ function defaultApprovalMessages(): ApprovalMessages {
 }
 
 /**
- * One-off interactive approval Q&A (for non-persistent REPL scenarios like `run`). The pending
- * tool call has already been streamed above. Input-stream EOF/close is treated as a deny, for
- * this call and for every later one: an input that has ended can answer nothing more. Ctrl-C while waiting is collapsed to a deny by the caller (run) via `denyActivePrompt`. The
- * readline instance is closed after reading.
+ * How long keys already typed get to arrive before a question reads its answer: long enough for
+ * the terminal to hand over what it holds, too short to notice.
  */
-export function promptApproval(opts: PromptApprovalOptions = {}): Promise<ApprovalDecision> {
+export const TYPE_AHEAD_MS = 30;
+
+/**
+ * Reads away what was typed before the question: nothing reads the terminal while the run goes on,
+ * so it keeps those keys, and a `y` meant for the shell would answer a question nobody had seen.
+ * True when Ctrl-C was among them (raw mode delivers it as a key), which denies.
+ */
+async function dropTypeAhead(terminal: ReadStream): Promise<boolean> {
+  let interrupted = false;
+  const drop = (chunk: Buffer | string): void => {
+    if (chunk.toString().includes("\x03")) interrupted = true;
+  };
+  const wasRaw = terminal.isRaw;
+  terminal.setRawMode(true);
+  terminal.on("data", drop);
+  await delay(TYPE_AHEAD_MS);
+  terminal.off("data", drop);
+  terminal.pause();
+  terminal.setRawMode(wasRaw);
+  return interrupted;
+}
+
+/**
+ * One-off interactive approval Q&A (for non-persistent REPL scenarios like `run`). The pending
+ * tool call has already been streamed above. A line that is neither yes nor no is said to be so
+ * and the question comes again (approval-answer.ts). On a terminal, what was typed before the
+ * question is no answer to it; behind a pipe each line answers one call, and any but a yes is a
+ * no. Input-stream EOF/close is treated as a deny, for this call and for every later one: an input
+ * that has ended can answer nothing more. Ctrl-C while waiting is collapsed to a deny by the caller
+ * (run) via `denyActivePrompt`. The readline instance is closed after reading.
+ */
+export async function promptApproval(opts: PromptApprovalOptions = {}): Promise<ApprovalDecision> {
   // The caller's stream, or the terminal's, which this prompt releases once it is answered.
   const terminal = opts.input === undefined ? terminalInput() : null;
   const input: NodeJS.ReadableStream = terminal?.stream ?? opts.input ?? process.stdin;
@@ -135,10 +167,13 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
   // wait for an end that has already been.
   if (hasEnded(input)) {
     terminal?.release();
-    return Promise.resolve("deny");
+    return "deny";
+  }
+  if (isTerminal(input) && (await dropTypeAhead(input as ReadStream))) {
+    terminal?.release();
+    return "deny";
   }
   const rl = createInterface({ input, output });
-  const other = otherAnswer(input);
   return new Promise<ApprovalDecision>((resolve) => {
     let resolved = false;
     const finish = (decision: ApprovalDecision) => {
@@ -157,39 +192,22 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
     // is likewise treated as a deny, to avoid hanging.
     activePromptDeny = deny;
     rl.on("close", () => finish("deny"));
-    rl.question(t.approvePrompt(other === "deny"), (answer) => {
-      finish(parseApprovalAnswer(answer, other));
-    });
+    const ask = (): void =>
+      rl.question(t.approvePrompt(bareEnterOn(input)), (line) => {
+        const decision = answerFrom(input, line);
+        if (decision !== null) {
+          finish(decision);
+          return;
+        }
+        output.write(`${t.approveUnclear()}\n`);
+        ask();
+      });
+    ask();
   });
-}
-
-/**
- * What an answer to a tool approval means when it is neither yes nor no. In a terminal a person
- * looks at the question, so a bare Enter approves. A line from a pipe or a file may have been
- * written for something else: there only a yes does.
- */
-export function otherAnswer(input: NodeJS.ReadableStream): ApprovalDecision {
-  return (input as { isTTY?: boolean }).isTTY === true ? "allow" : "deny";
 }
 
 /** Whether nothing more can come from `input`. */
 function hasEnded(input: NodeJS.ReadableStream): boolean {
   const { readableEnded, destroyed } = input as { readableEnded?: boolean; destroyed?: boolean };
   return readableEnded === true || destroyed === true;
-}
-
-/**
- * Parse an approval/confirmation answer (trimmed, case-insensitive): `y`/`yes` → allow,
- * `n`/`no` → deny, everything else (including empty input/bare Enter) → `fallback`. A tool
- * approval passes `otherAnswer`; exit/restart-style confirmations default to no (the default
- * `"deny"`).
- */
-export function parseApprovalAnswer(
-  answer: string,
-  fallback: ApprovalDecision = "deny",
-): ApprovalDecision {
-  const normalized = answer.trim().toLowerCase();
-  if (normalized === "y" || normalized === "yes") return "allow";
-  if (normalized === "n" || normalized === "no") return "deny";
-  return fallback;
 }

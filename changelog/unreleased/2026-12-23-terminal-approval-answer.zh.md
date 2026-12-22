@@ -1,0 +1,18 @@
+# 在终端中，只有明确的“是”才会批准工具调用
+
+- **Date:** 2026-12-23
+- **Type:** fix
+- **Scope:** `session`, `cli`, `project`, `docs`
+
+[English](2026-12-23-terminal-approval-answer.md)
+
+在终端里 `penguin run`、`penguin session input` 与 `penguin chat` 的审批提示处，过去除 `n` 和 `no` 以外的任何回答都会批准调用。现在 `y`、`yes`、`是`、`批准` 表示批准，`n`、`no`、`否`、`不`、`拒绝`、`不批准` 表示拒绝。其他任何回答都不会执行调用：终端会说明没有看懂，然后再问一次。直接回车仍表示批准，与提示中的 `[Y/n]` 一致。
+
+## 细节
+
+- 提示出现之前输入的内容不再被当作回答。`penguin run` 与 `penguin session input` 会丢弃它。`penguin chat` 仍把它当作原本要发的消息，尚未发送的消息会在作答后回到输入行。
+- 有这样一条消息在等待时，对话中的提示写作 `[y/n]`，直接回车不算回答。
+- 输入是管道或文件时，仍是每一行回答一次提示，除明确的肯定以外一律拒绝。
+- 输入在提示处结束时，调用会被拒绝。过去 `penguin chat` 会让它一直悬而未决。
+- 直接回车的含义由一个值决定，即 `library/session/src/cli/approval-answer.ts` 中的 `BARE_ENTER`，提示中显示的按键也由它生成。`approvalAnswer` 与 `confirmed` 取代了 `parseApprovalAnswer`。
+- `penguin chat` 退出时与 `penguin config` 中的 `[y/N]` 确认也接受中文的“是”。
