@@ -6,6 +6,12 @@ version: 2026.12.22.1
 
 # Floe: UI in a reply
 
+## Before you start
+
+If the user only invoked this skill, ask what the reply should show.
+
+## A reply
+
 Write the reply in Markdown. Where a block says it better, start a line with a tag. The app draws it in its own style; a terminal shows it as text.
 
 ```
