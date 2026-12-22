@@ -5426,6 +5426,8 @@ export const zh = {
     replyTable: "表格",
     /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */
     announceReplyDone: "回复已完成",
+    /** Spoken instead when it was stopped or cut off before its end. */
+    announceReplyCut: "回复中断了",
     announceApproval: (tool: string): string => `${tool} 等待审批`,
     /** Top-of-stream affordance while the previous history window is being fetched (scroll-up backfill). */
     loadingEarlier: "正在加载更早的对话…",

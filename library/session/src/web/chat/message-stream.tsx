@@ -59,6 +59,7 @@ import type { FailurePress, RequestFailure } from "./request-failure-report";
 import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
 import { runEnd } from "./run-end";
+import { useTranscriptAnnouncement } from "./use-transcript-announcement";
 import { readOnlyActions } from "./a2ui-answered";
 
 import { WaitingRow, awaitedAnswer } from "./waiting-row";
@@ -635,46 +636,6 @@ export interface OlderHistoryControls {
    * earlier, one window per press.
    */
   held?: boolean;
-}
-
-/**
- * What a screen reader hears from the main conversation, politely and once: a reply finishing
- * and a tool call starting to wait for the person. Not the streamed text, token by token.
- * What is on screen when the stream mounts (history, an approval already waiting) is the
- * baseline, and is not announced.
- */
-function useTranscriptAnnouncement(
-  items: ChatItem[],
-  pending: ReadonlyMap<string, PendingApproval>,
-  enabled: boolean,
-): string {
-  const [said, setSaid] = useState("");
-  const seenStats = useRef<number | null>(null);
-  const seenApprovals = useRef<Set<string> | null>(null);
-  let lastStats = -1;
-  for (const item of items)
-    if (item.kind === "task_stats" && item.id > lastStats) lastStats = item.id;
-  useEffect(() => {
-    if (!enabled) return;
-    const words: string[] = [];
-    if (seenStats.current !== null && lastStats > seenStats.current) {
-      words.push(S.chat.announceReplyDone);
-    }
-    seenStats.current = Math.max(seenStats.current ?? -1, lastStats);
-    const known = seenApprovals.current;
-    const now = new Set(pending.keys());
-    if (known !== null) {
-      for (const [key, approval] of pending) {
-        if (!known.has(key)) words.push(S.chat.announceApproval(approval.toolCall.payload.name));
-      }
-    }
-    seenApprovals.current = now;
-    // The same words twice (two replies in a row) still change the region: a trailing
-    // no-break space alternates, which a screen reader does not read.
-    const text = words.join(". ");
-    if (words.length > 0) setSaid((prev) => (prev === text ? `${text}\u00a0` : text));
-  }, [enabled, lastStats, pending]);
-  return said;
 }
 
 /** Distance from the top (px) at which scrolling starts fetching the previous history window. */
