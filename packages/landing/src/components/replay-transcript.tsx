@@ -1,7 +1,8 @@
 /**
  * The conversation of a replay, drawn the way the app draws it: the person's message in a bubble
- * with the mode it was sent in, then the Agent's messages with the time each one arrived, their
- * Floe blocks by the app's own renderer. It holds the renderer, so it is a chunk of its own.
+ * with the mode it was sent in, then the Agent's messages at full width, each under the time it
+ * arrived, their Floe blocks by the app's own renderer. It holds the renderer, so it is a chunk of
+ * its own.
  *
  * The app's blocks read the app's theme tokens. The site has no theme on its root, so Primer's
  * token sheet is served here with its selector pointed at this conversation instead.
@@ -87,11 +88,11 @@ export default function ReplayTranscript({
             )}
           </div>
         ) : (
-          <div key={i} className="sm:flex sm:gap-3">
-            <time className="hidden w-11 shrink-0 pt-1 text-xs text-gray-500 tabular-nums sm:block dark:text-gray-400">
+          <div key={i}>
+            <time className="mb-1 hidden text-xs text-gray-500 tabular-nums sm:block dark:text-gray-400">
               {clockText(message.at)}
             </time>
-            <div className="md-body min-w-0 flex-1">
+            <div className="md-body">
               <A2uiActionsProvider value={actions}>
                 <FloeMarkdownProvider component={Text}>
                   <FloeReply text={message.text} streaming={message.streaming} />
