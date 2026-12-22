@@ -142,11 +142,20 @@ export function PaletteRows({
   const placed = placedAt(now);
   const placedRef = useRef(placed);
 
+  /** The view the highlight was last placed in. */
+  const settled = useRef<PaletteView | null>(null);
+
   /** Puts the highlight's marks on the row that is lit, when it is drawn. */
   const light = useCallback(() => {
     const element = box.current?.querySelector(`[data-at="${at.current}"][role=option]`) ?? null;
     const there = placedRef.current.get(at.current);
     const item = there?.entry.kind === "row" ? there.entry.item : null;
+    // The last list's row still stands where the lit one is about to be written: the marks wait
+    // for that, so nothing is lit, or opened, that this list does not put there.
+    const due = settled.current === null ? null : rowOf(settled.current, at.current);
+    if (item !== null && due !== null && item.id !== due.id) {
+      if (shown.current === null || shown.current.element.isConnected) return;
+    }
     if (there !== undefined && item !== null)
       litRow.current = { item, view: there.view, at: at.current };
     else if (at.current === -1) litRow.current = null;
@@ -165,7 +174,6 @@ export function PaletteRows({
 
   // Until the reader moves the highlight it stays on the first row, however the rows arrive; once
   // moved, it follows its row through the answers that arrive later.
-  const settled = useRef<PaletteView | null>(null);
   useLayoutEffect(() => {
     placedRef.current = placed;
     const last = settled.current;
