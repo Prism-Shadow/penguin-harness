@@ -25,10 +25,9 @@
  * sign-in or the next launch.
  *
  * The window is a plain browser environment (no node integration); every capability flows
- * through the server's HTTP API. Its one preload is the window-controls bridge (preload.ts),
- * which carries minimize, maximize and close for the title band the page draws (title-bar.ts),
- * and, for the macOS menu bar, which of its commands it answers and with which keys
- * (menu-bridge.ts), and nothing else.
+ * through the server's HTTP API. Its one preload is the window bridge (preload.ts), which carries
+ * the window's own controls, its material, the shell's downloads and, for the macOS menu bar, which
+ * of its commands the page answers and with which keys (menu-bridge.ts), and nothing else.
  *
  * Updating replaces the app's files, which no process of this installation may hold: before
  * the updater takes over, the shell closes its windows and stops every process running from the
@@ -111,7 +110,7 @@ import { drainFailureText, drainInstall } from "./update-drain.js";
 import { embeddedCliEntry } from "./launcher.js";
 import { webDistEntry, webDistFor } from "./web-dist.js";
 import { resolveTrayIcon, resolveWindowIcon, WINDOW_ICON_RELPATH } from "./app-icon.js";
-import { openAppWindow, parseOpenWindowRequest } from "./app-window.js";
+import { appWindowOptions, openAppWindow, parseOpenWindowRequest } from "./app-window.js";
 import { createBuiltinBrowserShell } from "./builtin-browser.js";
 import {
   cliCommandNotice,
@@ -233,10 +232,16 @@ app.setName(identity.name);
 if (process.platform === "win32") app.setAppUserModelId(identity.appUserModelId);
 
 let win: BrowserWindow | null = null;
+/**
+ * The windows that show the App itself: the main one, and each one New Window opened. They carry
+ * the window bridge (preload.ts), whose messages are heard from these alone; a preview, a
+ * terminal or a page's own window is never among them.
+ */
+const appWindows = new Set<BrowserWindow>();
+/** Where the window bridge is; the page of an app window gets it and no other page does. */
+const preloadPath = (): string => path.join(app.getAppPath(), "dist", "preload.cjs");
 /** Told when the main window's page changes, for the appearance it may not report. */
 let materialPage: WindowMaterialPage | null = null;
-/** The windows that show the App itself: the main one, and those New Window opened. */
-const appWindows = new Set<BrowserWindow>();
 /** The macOS menu bar, and what the App's pages say about its entries (menu.ts, menu-commands.ts). */
 let appMenuBar: AppMenuHandle | null = null;
 let menuCommands: MenuCommands | null = null;
@@ -412,8 +417,8 @@ function createWindow(url: string): void {
     ...(iconPath !== null ? { icon: iconPath } : {}),
     webPreferences: {
       // The window is a plain browser: no Node — the minimal attack surface. The preload is
-      // the window-controls bridge alone, isolated and sandboxed like the page (preload.ts).
-      preload: path.join(app.getAppPath(), "dist", "preload.cjs"),
+      // the window bridge alone, isolated and sandboxed like the page (preload.ts).
+      preload: preloadPath(),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -422,13 +427,12 @@ function createWindow(url: string): void {
       webviewTag: true,
     },
   });
-  admitAppWindow(win);
   builtinBrowser.host(win);
-  reportMaximized(win);
   followWindowPlace(win, {
     displayOf: (bounds) => screen.getDisplayMatching(bounds),
     write: rememberPlace,
   });
+  adoptAppWindow(win);
   win.once("ready-to-show", () => {
     if (opening.maximized) win?.maximize();
     win?.show();
@@ -472,12 +476,6 @@ function createWindow(url: string): void {
   hideMenuBar(win);
   offerEditMenu(win);
   win.webContents.on("did-create-window", (child) => guardOpenedWindow(child, iconPath));
-  win.webContents.on("will-navigate", (event, target) => {
-    if (!isAppUrl(target, appOrigin)) {
-      event.preventDefault();
-      openInSystem(target);
-    }
-  });
   // The catch-all for every route to the sign-in page — a session that lapsed, a server that
   // came back on another data root. The page asks for a password this installation does not
   // have, so the shell answers it the way it signs every window in (see signInFromDataRoot). Both events are needed: the App routes to the
@@ -534,6 +532,42 @@ async function agreesToLeave(origin: string, leaving: Leaving): Promise<boolean>
 }
 
 /**
+ * Takes a window that shows the App itself among the app's own: its page may drive the window
+ * bridge until it closes, and for that it never leaves the App's origin. A preview page is
+ * Agent-written HTML served from another one, and a link or a redirect to it would hand it the
+ * bridge.
+ */
+function adoptAppWindow(host: BrowserWindow): void {
+  const contents = host.webContents;
+  appWindows.add(host);
+  host.once("closed", () => {
+    appWindows.delete(host);
+    appMenuBar?.refresh();
+  });
+  // A page that comes after this one has not said yet which of the menu's commands it answers.
+  contents.on("did-navigate", () => menuCommands?.navigated(contents));
+  reportMaximized(host);
+  const stayOnApp = (event: {
+    readonly url: string;
+    readonly isMainFrame: boolean;
+    readonly defaultPrevented: boolean;
+    preventDefault(): void;
+  }): void => {
+    // Already refused by a window's own guard, which has handed the link on (guardOpenedWindow).
+    if (!event.isMainFrame || event.defaultPrevented || isAppUrl(event.url, appOrigin)) return;
+    event.preventDefault();
+    openInSystem(event.url);
+  };
+  contents.on("will-navigate", stayOnApp);
+  contents.on("will-redirect", stayOnApp);
+}
+
+/** Shows a window New Window opened, once: what comes later must not take the focus back. */
+function showNewWindow(child: BrowserWindow): void {
+  if (!child.isDestroyed() && !child.isVisible()) child.show();
+}
+
+/**
  * Reloads the main window's page after its renderer died: at once the first time, then after
  * a growing pause (rendererReloadDelayMs) while it keeps dying. A page that then stays up for
  * RENDERER_HEALTHY_MS starts the ladder over.
@@ -576,8 +610,8 @@ function openWindowFor(
           // and must never get Node. Nor <webview>, the main window's alone: Electron copies
           // an opener's preference only when it is the safe one, so without this line the
           // main window's `webviewTag: true` leaves a features string (`webviewTag=yes`) in
-          // charge. An opener's preload is never copied, so the window-controls bridge stays
-          // the main window's: these windows keep the system's title bar.
+          // charge. An opener's preload is never copied, so the window bridge stays with the
+          // app's own windows: these keep the system's title bar.
           webPreferences: {
             contextIsolation: true,
             nodeIntegration: false,
@@ -712,18 +746,6 @@ function navigateMainWindow(target: string): void {
 }
 
 // --- the menu bar's commands ----------------------------------------------
-
-/** Counts a window among those that show the App, which are the ones the menu bar acts on. */
-function admitAppWindow(target: BrowserWindow): void {
-  const contents = target.webContents;
-  appWindows.add(target);
-  // A page that comes after this one has not said yet what it answers.
-  contents.on("did-navigate", () => menuCommands?.navigated(contents));
-  target.on("closed", () => {
-    appWindows.delete(target);
-    appMenuBar?.refresh();
-  });
-}
 
 /** The window of the App in front of the person, if one is. */
 function frontAppWindow(): BrowserWindow | null {
@@ -937,12 +959,16 @@ function newAppWindow(page?: string): void {
   openAppWindow(
     {
       origin: appOrigin,
-      iconPath,
-      preload: path.join(app.getAppPath(), "dist", "menu-preload.cjs"),
+      options: appWindowOptions({
+        iconPath,
+        preload: preloadPath(),
+        platform: process.platform,
+        reducedTransparency: nativeTheme.prefersReducedTransparency,
+      }),
       create: (options) => new BrowserWindow(options),
       guard: (child) => {
-        admitAppWindow(child);
         guardOpenedWindow(child, iconPath);
+        adoptAppWindow(child);
         // A window of the full App can hold unsaved edits like the main one can: answer the
         // page's refusal the same way instead of letting Electron cancel the close silently.
         armUnloadPrompt(child);
@@ -952,10 +978,8 @@ function newAppWindow(page?: string): void {
         const area = screen.getDisplayMatching(from.getBounds()).workArea;
         child.setBounds(besideWindow(from.getNormalBounds(), area));
       },
-      painted: (child, show) => child.once("ready-to-show", show),
-      show: (child) => {
-        if (!child.isDestroyed()) child.show();
-      },
+      whenPainted: (child, then) => child.once("ready-to-show", then),
+      show: showNewWindow,
       load: (child, url) => child.loadURL(url),
       log: logLine,
     },
@@ -979,8 +1003,13 @@ function openAppPage(target: string): void {
     newAppWindow(`${pathname}${search}`);
     return;
   }
-  if (open.isMinimized()) open.restore();
-  open.show();
+  bringToFront(open);
+}
+
+/** Shows a window New Window opened, in whatever state it is. */
+function bringToFront(target: BrowserWindow): void {
+  if (target.isMinimized()) target.restore();
+  target.show();
 }
 
 /**
@@ -1584,13 +1613,18 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
         iconPath: resolveWindowIcon(app.getAppPath(), process.platform),
         log: (line) => logLine(`[shell] ${line}`),
       });
-      // The window-controls bridge's handlers: the one IPC channel the window has, open to its
-      // own page alone (window-controls.ts).
-      installWindowControls(ipcMain, () => win, showMainWindow, logLine);
+      // The window bridge's handlers: the one IPC channel an app window has, open to its own
+      // page alone (window-controls.ts).
+      installWindowControls(
+        ipcMain,
+        () => appWindows,
+        (target) => (target === win ? showMainWindow() : bringToFront(target)),
+        logLine,
+      );
       // The page's say over the macOS material and where the traffic lights sit (window-material.ts).
       materialPage = installWindowMaterial(
         ipcMain,
-        () => win,
+        () => appWindows,
         nativeTheme,
         process.platform,
         logLine,
@@ -1606,11 +1640,9 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       // A GPU process that falls back to software after launch (a crash, a lost device) is told
       // to the page, which then drops its backdrop blurs.
       app.on("gpu-info-update", () => {
-        if (win !== null && !win.isDestroyed())
-          win.webContents.send(
-            WINDOW_MATERIAL_CHANNEL.gpuCompositingChanged,
-            gpuCompositingOn(app.getGPUFeatureStatus().gpu_compositing),
-          );
+        const on = gpuCompositingOn(app.getGPUFeatureStatus().gpu_compositing);
+        for (const { webContents } of appWindows)
+          webContents.send(WINDOW_MATERIAL_CHANNEL.gpuCompositingChanged, on);
       });
       // Downloads in the app's session, listed in the page's download panel (shell-downloads.ts).
       installShellDownloads({ session, ipcMain, app, shell }, () => win, logLine, fs.existsSync);

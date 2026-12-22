@@ -1,12 +1,13 @@
 /**
  * The main process's end of the window-controls bridge (preload.ts): what each message does to
- * the main window, and who may send it. Pure — the IPC object and the window are handed in — so it
- * unit-tests under plain vitest with fakes of both.
+ * the window it came from, and who may send it. Pure — the IPC object and the windows are handed
+ * in — so it unit-tests under plain vitest with fakes of both.
  *
- * Only the main window's own page may drive it. Every other renderer of this app has no preload
- * and so no way to send these messages (preview and terminal windows, the built-in browser's
- * guests), but the check is made on every message all the same: a sender that is not the main
- * window's webContents is refused and logged, and a question it asks is answered `false`.
+ * Only a page of the app's own windows may drive it (the main window, and those New Window
+ * opens), and only its own window. Every other renderer of this app has no preload and so no way
+ * to send these messages (preview and terminal windows, the built-in browser's guests), but the
+ * check is made on every message all the same: a sender that is no app window's webContents is
+ * refused and logged, and a question it asks is answered `false`.
  */
 import type { WindowControlAction } from "./title-bar.js";
 
@@ -50,26 +51,36 @@ export interface WindowControlIpc {
 }
 
 /**
- * Registers the bridge's handlers, once for the app's life: `currentWindow` names the main window
- * at the moment a message arrives (null while there is none), and `bringForward` shows it whatever
- * state it is in, the tray included, where a page's own `window.focus()` does nothing.
+ * The app window whose own page sent a message: null when another page did, which is logged, and
+ * when there is no window left to act on, which is not.
  */
-export function installWindowControls(
+export function senderWindow<W extends { readonly webContents: unknown; isDestroyed(): boolean }>(
+  windows: Iterable<W>,
+  sender: unknown,
+  what: string,
+  log: (line: string) => void,
+): W | null {
+  // A destroyed window has no webContents left to read.
+  const open = [...windows].filter((window) => !window.isDestroyed());
+  const own = open.find((window) => window.webContents === sender) ?? null;
+  if (own === null && open.length > 0)
+    log(`[shell] refused a ${what} from a page of none of the app's windows`);
+  return own;
+}
+
+/**
+ * Registers the bridge's handlers, once for the app's life: `windows` gives the app's windows at
+ * the moment a message arrives, and `bringForward` shows one of them whatever state it is in, the
+ * tray included, where a page's own `window.focus()` does nothing.
+ */
+export function installWindowControls<W extends ControlledWindow>(
   ipc: WindowControlIpc,
-  currentWindow: () => ControlledWindow | null,
-  bringForward: () => void,
+  windows: () => Iterable<W>,
+  bringForward: (target: W) => void,
   log: (line: string) => void,
 ): void {
-  /** The main window, when the message came from its own page; null otherwise. */
-  const ownWindow = (event: WindowControlEvent): ControlledWindow | null => {
-    const target = currentWindow();
-    if (target === null || target.isDestroyed()) return null;
-    if (event.sender !== target.webContents) {
-      log("[shell] refused a window control from a page other than the main window's");
-      return null;
-    }
-    return target;
-  };
+  const ownWindow = (event: WindowControlEvent): W | null =>
+    senderWindow(windows(), event.sender, "window control", log);
   const actions: Record<WindowControlAction, (target: ControlledWindow) => void> = {
     minimize: (target) => target.minimize(),
     toggleMaximize: (target) => (target.isMaximized() ? target.unmaximize() : target.maximize()),
@@ -82,7 +93,8 @@ export function installWindowControls(
     });
   }
   ipc.on(WINDOW_CONTROL_CHANNEL.bringForward, (event) => {
-    if (ownWindow(event) !== null) bringForward();
+    const target = ownWindow(event);
+    if (target !== null) bringForward(target);
   });
   ipc.handle(
     WINDOW_CONTROL_CHANNEL.isMaximized,

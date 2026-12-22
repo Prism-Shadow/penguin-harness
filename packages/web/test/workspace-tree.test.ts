@@ -57,6 +57,7 @@ import {
   selectionBlock,
   lineSuffix,
   sortEntries,
+  treeWidthCss,
   upsertEntry,
   utf8Complete,
   withExpanded,
@@ -195,6 +196,25 @@ describe("layout", () => {
     // Unmeasured (0, before the first ResizeObserver callback): no ceiling to apply yet.
     expect(clampTreeWidth(400, 0)).toBe(400);
     expect(clampTreeWidth(Number.NaN, 1000)).toBe(TREE_MIN_WIDTH);
+  });
+
+  it("writes the same width as CSS, less the divider's pixel where the preview has its least", () => {
+    /** The CSS worked out for a panel this wide. */
+    const inPanel = (css: string, panel: number): number => {
+      const js = css
+        .replaceAll("100%", String(panel))
+        .replace(/round\((\d+)%, 1px\)/g, (_, share) => `Math.round(${(panel * share) / 100})`)
+        .replace(/\b(max|min)\(/g, "Math.$1(")
+        .replaceAll("px", "");
+      return Number(new Function(`return ${js}`)());
+    };
+    for (const panel of [480, 520, 576, 700, 1200]) {
+      for (const width of [null, 40, 200, 230, 300, 900]) {
+        const settled = clampTreeWidth(width ?? defaultTreeWidth(panel), panel);
+        const atCeiling = settled === panel - PREVIEW_MIN_WIDTH;
+        expect(inPanel(treeWidthCss(width), panel)).toBe(settled - (atCeiling ? 1 : 0));
+      }
+    }
   });
 });
 

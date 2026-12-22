@@ -677,10 +677,23 @@ export const zh = {
     searchSessions: "搜索全部会话",
     searchActiveSessions: "搜索有运行中终端的会话",
     searchBrowserSessions: "搜索打开了浏览器页面的会话",
-    noOpenBrowserPages: "没有打开的浏览器页面",
-    startSessionBrowser: "要打开页面，请从会话的快捷方式中选择「浏览器」。",
-    noOpenTerminals: "没有运行中的终端",
-    startSessionTerminal: "要新建终端，请打开一个会话，从快捷方式中选择「终端」。",
+    nothingOpen: {
+      terminal: {
+        title: "没有运行中的终端",
+        beside: (folder: string | null) =>
+          folder === null
+            ? "新终端会在上次的对话旁打开。"
+            : `新终端会在上次的对话旁打开，位于 ${folder}。`,
+        noConversation: "终端在对话旁打开，请先开始一个对话。",
+        open: "新建终端",
+      },
+      "builtin-browser": {
+        title: "没有打开的浏览器页面",
+        beside: () => "浏览器会在上次的对话旁打开。",
+        noConversation: "浏览器在对话旁打开，请先开始一个对话。",
+        open: "打开浏览器",
+      },
+    },
     emptySessions: "未找到匹配的会话。",
     openTerminals: (count: number) => `${count} 个已打开的终端`,
     openBrowserPages: (count: number) => `${count} 个已打开的页面`,

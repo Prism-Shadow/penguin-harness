@@ -150,7 +150,7 @@ Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm`
 | Canvas, inline content, fields, outline buttons | — | none (no shadow on any control) | the field's own edge |
 | Flat card (stats, Changes, settings groups) | `card` | none | `ring-1 ring-foreground/10` |
 | InsetGroup card (a settings page) | `card` | none | `ring-1 ring-foreground/10` |
-| Destination card (a grid of places to open: the App Center) | `muted`; hover and press lay the `accent` washes over it | none | none |
+| Destination card (a grid of places to open: the App Center) | `muted`, 3% towards the ink; 7% on hover, 12% pressed | none | none |
 | Interactive or prominent card (Agent cards, quick starts, the pick-up row; an EntityCard with a stretched title, an `interactive` Item) | `card` | `shadow-4`, `shadow-8` on hover, back to 4 when pressed | the ring |
 | The floating composer's card (`PromptInputStack`), open or resting as a bar | `card` | `shadow-4` | the ring |
 | Its capsules: Files, the context gauge, the home page's pickers | `card` | `shadow-2` (a pill's level, one under the card) | `ring-edge-soft` + transparent border; hover and open take the opaque `muted` fill |
