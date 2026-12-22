@@ -1603,10 +1603,13 @@
     @apply min-h-11 gap-3 rounded-none border-0 px-4 py-3 focus-visible:ring-inset focus-visible:ring-offset-0;
   }
 
-  .pk-inset-group-content .pk-item-media-variant-icon {
-    @apply size-8 rounded-md bg-muted text-muted-foreground;
+  .pk-inset-group-content .pk-item-media {
     align-self: center;
     translate: none;
+  }
+
+  .pk-inset-group-content .pk-item-media-variant-icon {
+    @apply size-8 rounded-md bg-muted text-muted-foreground;
   }
 
   .pk-inset-group-content .pk-item-description {
@@ -1617,6 +1620,14 @@
 
   .pk-inset-group-content .pk-item-actions {
     @apply max-w-full flex-wrap justify-end;
+  }
+
+  /* A ghost button at a row's end stands on the card's end line by what is seen of it, its glyph
+     or its label. Its box hangs over the line, so it is not held to the actions' width: that is
+     less than the box by the overhang, and a label would break. */
+  .pk-inset-group-content .pk-item-actions > .pk-button-variant-ghost:last-child {
+    max-width: none !important;
+    margin-inline-end: calc(var(--spacing) * -2);
   }
 
   /* A narrow card (a phone, a squeezed pane) puts a row's control on its own line under the text,
@@ -2026,9 +2037,10 @@
   }
 
   /* The plain trigger of a settings row: no edge and no fill at rest, the value at the end edge
-     in the row's ink, the hover wash under it as on a ghost button. */
+     in the row's ink, the hover wash under it as on a ghost button. The wash hangs over the row's
+     edges by its padding, so what is seen at rest, the words and the arrows, stands on them. */
   .pk-select-trigger[data-variant=plain] {
-    @apply max-w-full gap-1 pe-1.5 ps-2 font-normal;
+    @apply -ms-2 -me-2.5 max-w-[calc(100%+--spacing(4.5))] gap-1 pe-1.5 ps-2 font-normal text-sm;
     border-color: transparent;
     background: transparent;
   }
