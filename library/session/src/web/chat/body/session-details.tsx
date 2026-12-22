@@ -65,7 +65,11 @@ export function SessionDetails({
           <span data-slot="session-context">{named}</span>
         )}
       </DetailTip>
-      <DetailTip name={path === "" ? folder : path} mono={path !== ""} does={S.chat.openFolderFiles}>
+      <DetailTip
+        name={path === "" ? folder : path}
+        mono={path !== ""}
+        does={S.chat.openFolderFiles}
+      >
         <Button
           type="button"
           variant="ghost"
@@ -83,11 +87,11 @@ export function SessionDetails({
       </DetailTip>
       <MachineFact
         name={
-          machineId === null ? S.chat.start.thisMachine : (machineLabels.get(machineId) ?? machineId)
+          machineId === null
+            ? S.chat.start.thisMachine
+            : (machineLabels.get(machineId) ?? machineId)
         }
-        link={
-          machineId === null ? null : machineLink(machines.state, machines.settled, machineId)
-        }
+        link={machineId === null ? null : machineLink(machines.state, machines.settled, machineId)}
       />
     </>
   );

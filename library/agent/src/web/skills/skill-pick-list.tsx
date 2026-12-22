@@ -70,7 +70,7 @@ export function SkillPickList({
   const walk = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing) return;
     const from = event.target as HTMLElement;
-    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-slot="checkbox"]')];
     const at = rows.indexOf(from);
     const search = event.currentTarget.querySelector("input");
     if (at < 0 && from !== search) return;

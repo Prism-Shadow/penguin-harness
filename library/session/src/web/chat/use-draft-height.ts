@@ -1,5 +1,10 @@
 import { useLayoutEffect, useState, type KeyboardEvent, type RefObject } from "react";
-import { chordEquals, chordOf, currentPlatform, parseChord } from "@prismshadow/penguin-web/internal";
+import {
+  chordEquals,
+  chordOf,
+  currentPlatform,
+  parseChord,
+} from "@prismshadow/penguin-web/internal";
 
 const taller = parseChord("Alt+Shift+ArrowDown");
 const shorter = parseChord("Alt+Shift+ArrowUp");

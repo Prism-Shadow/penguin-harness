@@ -88,8 +88,16 @@ async function conversation(page, lang, { displayName } = {}) {
       if (result.ok) result.sessions = result.sessions.filter((s) => keep(s.sessionId));
     return { status: res.status(), body };
   };
-  socket.answer("POST", project + "/sessions/batch", listed((id) => id !== sessionId));
-  socket.answer("POST", remote + project + "/sessions/batch", listed((id) => id === sessionId));
+  socket.answer(
+    "POST",
+    project + "/sessions/batch",
+    listed((id) => id !== sessionId),
+  );
+  socket.answer(
+    "POST",
+    remote + project + "/sessions/batch",
+    listed((id) => id === sessionId),
+  );
 
   await page.goto("/chat/new");
   await page.locator(`button[data-session-id="${sessionId}"]:visible`).click();
@@ -110,7 +118,9 @@ const look = (page, gauges) =>
     // Between a phone's shell and a window's the page is built again.
     let pane;
     for (let tries = 0; tries < 600; tries++) {
-      pane = [...document.querySelectorAll("[data-pane]")].find((el) => el.querySelector('[data-slot="prompt-input-details"]')?.offsetWidth);
+      pane = [...document.querySelectorAll("[data-pane]")].find(
+        (el) => el.querySelector('[data-slot="prompt-input-details"]')?.offsetWidth,
+      );
       if (pane) break;
       await frame();
     }
@@ -136,8 +146,12 @@ const look = (page, gauges) =>
         const at = item.getBoundingClientRect();
         if (!inside(at, edge)) faults.push(`${figure}: "${said(item)}" leaves the row`);
         const next = items[i + 1]?.getBoundingClientRect();
-        if (next && at.right > next.left + 0.5) faults.push(`${figure}: "${said(item)}" stands over the next`);
-        if (!item.querySelector("svg, img, [data-slot=agent-avatar]") && item.innerText.trim() === "")
+        if (next && at.right > next.left + 0.5)
+          faults.push(`${figure}: "${said(item)}" stands over the next`);
+        if (
+          !item.querySelector("svg, img, [data-slot=agent-avatar]") &&
+          item.innerText.trim() === ""
+        )
           faults.push(`${figure}: "${said(item)}" shows nothing`);
         const words = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
         for (let node = words.nextNode(); node; node = words.nextNode()) {
@@ -146,7 +160,8 @@ const look = (page, gauges) =>
           if (letters === "" || !shown(holder) || holder.closest(".sr-only, [data-gone]")) continue;
           const whole = wide(node, 0, node.length);
           let clip = holder;
-          while (clip !== item && getComputedStyle(clip).overflowX === "visible") clip = clip.parentElement;
+          while (clip !== item && getComputedStyle(clip).overflowX === "visible")
+            clip = clip.parentElement;
           const room = clip.getBoundingClientRect();
           if (whole.right <= room.right + 0.5) continue;
           if (getComputedStyle(clip).textOverflow !== "ellipsis")
@@ -157,7 +172,9 @@ const look = (page, gauges) =>
       });
     };
 
-    const label = [...row.lastElementChild.querySelectorAll("*")].find((el) => /^\d+%$|^—$/.test(el.textContent.trim()) && el.children.length === 0);
+    const label = [...row.lastElementChild.querySelectorAll("*")].find(
+      (el) => /^\d+%$|^—$/.test(el.textContent.trim()) && el.children.length === 0,
+    );
     const before = label?.textContent;
     for (const figure of gauges) {
       // The words alone decide the row's width, so the figure is set as it would be drawn.
@@ -165,12 +182,15 @@ const look = (page, gauges) =>
       await frame();
       await frame();
       check(figure);
-      if (!shown(label) || label.scrollWidth > label.clientWidth + 1) faults.push(`${figure}: the figure is cut`);
+      if (!shown(label) || label.scrollWidth > label.clientWidth + 1)
+        faults.push(`${figure}: the figure is cut`);
     }
     if (label) label.firstChild.data = before;
 
     const edge = box.getBoundingClientRect();
-    const controls = [...box.querySelectorAll("button, textarea")].filter(shown).map((el) => [el.getAttribute("aria-label") ?? el.tagName, el.getBoundingClientRect()]);
+    const controls = [...box.querySelectorAll("button, textarea")]
+      .filter(shown)
+      .map((el) => [el.getAttribute("aria-label") ?? el.tagName, el.getBoundingClientRect()]);
     controls.forEach(([name, at], i) => {
       if (!inside(at, edge)) faults.push(`"${name}" leaves the box`);
       for (const [other, to] of controls.slice(i + 1)) {
@@ -183,8 +203,10 @@ const look = (page, gauges) =>
       const style = getComputedStyle(text);
       const pen = document.createElement("canvas").getContext("2d");
       pen.font = style.font;
-      const room = text.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      if (pen.measureText(text.placeholder).width > room + 0.5) faults.push(`the hint "${text.placeholder}" is cut`);
+      const room =
+        text.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      if (pen.measureText(text.placeholder).width > room + 0.5)
+        faults.push(`the hint "${text.placeholder}" is cut`);
     }
     const page = document.scrollingElement;
     if (page.scrollWidth > page.clientWidth) faults.push("the page scrolls sideways");
@@ -199,7 +221,9 @@ const look = (page, gauges) =>
 const FIGURES = ["9%", "19%", "100%"];
 
 function judge(seen, name, narrowest) {
-  const wrong = seen.filter((s) => s.faults.length > 0).map((s) => `${s.column} px: ${s.faults.join("; ")}`);
+  const wrong = seen
+    .filter((s) => s.faults.length > 0)
+    .map((s) => `${s.column} px: ${s.faults.join("; ")}`);
   expect(wrong, wrong.join("\n")).toEqual([]);
   const columns = seen.map((s) => s.column);
   expect(Math.min(...columns), "the narrowest column seen").toBeLessThanOrEqual(narrowest);
@@ -222,12 +246,16 @@ for (const lang of ["zh", "en"]) {
     expect(new Set(seen.map((s) => s.hint)).size, "the hint has a shorter form").toBeGreaterThan(1);
   });
 
-  test(`nothing of the box or its row is cut as the side panel is dragged wider (${lang})`, async ({ page }) => {
+  test(`nothing of the box or its row is cut as the side panel is dragged wider (${lang})`, async ({
+    page,
+  }) => {
     test.setTimeout(240_000);
     await page.setViewportSize({ width: 1600, height: 800 });
     await conversation(page, lang);
     await page.getByTestId("dock-toggle-right").filter({ visible: true }).click();
-    const edge = page.locator('[data-testid="dock-resizer"][aria-orientation="vertical"]').filter({ visible: true });
+    const edge = page
+      .locator('[data-testid="dock-resizer"][aria-orientation="vertical"]')
+      .filter({ visible: true });
     const seen = [];
     // The panel is half the window at most, so each window shows a part of the column's range.
     for (const window of [1600, 1240]) {
@@ -248,7 +276,9 @@ for (const lang of ["zh", "en"]) {
   });
 }
 
-test("a model's long name is shortened with an ellipsis and read whole on hover", async ({ page }) => {
+test("a model's long name is shortened with an ellipsis and read whole on hover", async ({
+  page,
+}) => {
   test.setTimeout(240_000);
   const displayName = "Qwen3.5 Coder 480B A35B Instruct Thinking Preview";
   await page.setViewportSize({ width: 1240, height: 800 });
@@ -258,18 +288,24 @@ test("a model's long name is shortened with an ellipsis and read whole on hover"
     await page.setViewportSize({ width, height: 800 });
     seen.push(await look(page, ["100%"]));
   }
-  const wrong = seen.filter((s) => s.faults.length > 0).map((s) => `${s.column} px: ${s.faults.join("; ")}`);
+  const wrong = seen
+    .filter((s) => s.faults.length > 0)
+    .map((s) => `${s.column} px: ${s.faults.join("; ")}`);
   expect(wrong, wrong.join("\n")).toEqual([]);
 
   await page.setViewportSize({ width: 420, height: 800 });
   const items = page.locator(`${ROW} > :not(.sr-only)`);
   for (const [i, whole] of [AGENT, FOLDER, MACHINE].entries()) {
     await items.nth(i).hover();
-    await expect(page.locator('[data-slot="tooltip-content"]').filter({ hasText: whole })).toBeVisible();
+    await expect(
+      page.locator('[data-slot="tooltip-content"]').filter({ hasText: whole }),
+    ).toBeVisible();
     await page.mouse.move(5, 5);
   }
   await items.nth((await items.count()) - 2).hover();
-  await expect(page.locator('[data-slot="tooltip-content"]').filter({ hasText: displayName })).toBeVisible();
+  await expect(
+    page.locator('[data-slot="tooltip-content"]').filter({ hasText: displayName }),
+  ).toBeVisible();
 });
 
 test("a machine out of reach says so in words, and the row still fits", async ({ page }) => {

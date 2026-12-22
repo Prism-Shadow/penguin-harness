@@ -26,7 +26,9 @@ it("lets the row's words go one at a time: machine, Agent, permission, level, fa
   expect(steps(details)).toEqual([2, 6]);
   expect(details).toContain('data-shorten="5"');
   // The model's own name is the last name to go; the gauge has no step at all.
-  expect(steps(source("../../../../model/src/web/model-picker/model-select.tsx")).sort()).toEqual([4, 5, 7]);
+  expect(steps(source("../../../../model/src/web/model-picker/model-select.tsx")).sort()).toEqual([
+    4, 5, 7,
+  ]);
   expect(steps(source("../chat/context-gauge.tsx"))).toEqual([]);
 });
 
