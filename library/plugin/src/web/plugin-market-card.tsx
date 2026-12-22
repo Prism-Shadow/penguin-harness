@@ -145,7 +145,8 @@ export function MarketPluginCard({
   version,
   state = null,
 }: MarketPluginCardProps) {
-  const progress = typeof action === "object" && "label" in action ? (action.progress ?? null) : null;
+  const progress =
+    typeof action === "object" && "label" in action ? (action.progress ?? null) : null;
   const actions =
     action === "pending" ? (
       <Skeleton className="h-7 w-16 shrink-0 rounded-md" />
@@ -184,12 +185,13 @@ export function MarketPluginCard({
       <Item size="sm" data-plugin={name} aria-label={title} className="rounded-none py-1.5">
         <ItemMedia>{icon}</ItemMedia>
         <ItemContent className="gap-0">
-          {/* One line: the name, then the version as quiet meta and the state badge beside it. */}
-          <ItemTitle className="w-full items-baseline">
+          {/* One line: the name, then the version as quiet meta and the state badge beside it. Too
+              narrow for the three, what follows the name goes under it and the name stays whole. */}
+          <ItemTitle className="w-full flex-wrap items-baseline gap-y-0.5">
             <Button
               variant="link"
               data-store-open=""
-              className="h-auto min-h-0 min-w-0 shrink justify-start truncate p-0 text-start text-foreground"
+              className="relative h-auto min-h-0 max-w-full min-w-0 shrink justify-start p-0 text-start text-foreground after:absolute after:inset-x-0 after:-inset-y-0.5"
               onClick={onOpen}
               {...titleHint}
             >
@@ -237,7 +239,9 @@ export function MarketPluginCard({
                 {`v${version}`}
               </MetaLineItem>
             ) : null}
-            {metaLine !== null && <MetaLineItem className="min-w-0 truncate">{metaLine}</MetaLineItem>}
+            {metaLine !== null && (
+              <MetaLineItem className="min-w-0 truncate">{metaLine}</MetaLineItem>
+            )}
             {state !== null && (
               <MetaLineItem>
                 <StateBadge {...state} />
