@@ -3990,7 +3990,7 @@
       padding-inline: calc(var(--spacing) * 1.5);
       border: 0;
       background: none;
-      font-size: var(--text-sm);
+      font-size: 0.8125rem;
       font-weight: 400;
       line-height: calc(var(--spacing) * 5);
       color: var(--foreground);

@@ -116,7 +116,7 @@ Rules:
 | Agent avatar, app icon (`AppIcon`), provider logo tile | a rounded square, never a disc where it stands for the thing: the shape tells an Agent or an app from a person. An app icon's corner is a fixed 22% in every pack, an identity like an avatar; the one disc is `AppIcon shape="disc"`, the small round mark beside a row's name where main draws one (the sidebar's app rows) |
 | Chips and actions inside a conversation: suggestion, approval, replay, a question's Skip and Continue; the composer toolbar's controls | full (pill), 14px/500, padded 0 12px |
 | A conversation's composer (`PromptInput variant="raised"`) | half its one line's height (5.5 units), capped at `radius` × 2.3: the line is a stadium, the card that grows out of it keeps the same corners, concentric with the 32px toolbar controls 1.5 units in. A square pack squares both |
-| The row under a conversation's composer (`PromptInputDetails`) | no capsules: plain 14px/400 text with a quiet mark each, 28px tall, no edge and no fill until pressed or pointed at. As it narrows, words leave one at a time and their marks stay; a name is never cut to fewer than about eight letters |
+| The row under a conversation's composer (`PromptInputDetails`) | no capsules: plain 13px/400 text with a quiet mark each, 28px tall, no edge and no fill until pressed or pointed at. As it narrows, words leave one at a time and their marks stay; a name is never cut to fewer than about eight letters |
 
 A group of joined controls (ButtonGroup, a spacing-0 ToggleGroup) takes one radius at both ends, the radius of its controls.
 
