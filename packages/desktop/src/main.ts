@@ -161,8 +161,6 @@ import { openStartWindow } from "./start-window.js";
 import type { StartWindow } from "./start-window.js";
 import { titleBarWindowOptions } from "./title-bar.js";
 import {
-  WINDOW_MATERIAL_CHANNEL,
-  gpuCompositingOn,
   installWindowMaterial,
   materialWindowOptions,
   type WindowMaterialPage,
@@ -1727,7 +1725,6 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
         nativeTheme,
         process.platform,
         logLine,
-        () => gpuCompositingOn(app.getGPUFeatureStatus().gpu_compositing),
         (appearance) => {
           try {
             writeWindowAppearance(app.getPath("userData"), appearance);
@@ -1736,13 +1733,6 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
           }
         },
       );
-      // A GPU process that falls back to software after launch (a crash, a lost device) is told
-      // to the page, which then drops its backdrop blurs.
-      app.on("gpu-info-update", () => {
-        const on = gpuCompositingOn(app.getGPUFeatureStatus().gpu_compositing);
-        for (const { webContents } of appWindows)
-          webContents.send(WINDOW_MATERIAL_CHANNEL.gpuCompositingChanged, on);
-      });
       // Downloads in the app's session, listed in the page's download panel (shell-downloads.ts).
       installShellDownloads({ session, ipcMain, app, shell }, () => win, logLine, fs.existsSync);
       // Before boot, and whatever the window is doing: the icon is there for as long as the
