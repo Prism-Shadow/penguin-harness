@@ -3,8 +3,8 @@
  * How one page gives way to another (page-workspace/page-switch.ts), and the composer that stays
  * through a first send (composer-hold.ts), through a real router:
  * - One conversation for another that is in memory: the one on screen stands, and the arriving one
- *   is unseen, until it has been drawn and laid out for one frame more. Then they change places in
- *   one frame, with everything that moved in the arriving one at its end. No page fades.
+ *   is unseen, until it has drawn its messages. Then they change places in that frame, with
+ *   everything that moved in the arriving one at its end. No page fades.
  * - One that has to fetch its messages is there from the first frame, in one go too.
  * - A press on the page ends the wait. It lasts a tenth of a second at most, and goes on for the
  *   next one when the reader goes on before that. Going back to the one that stands, or deleting
@@ -178,15 +178,13 @@ describe("one conversation for another", () => {
   /** What b loads has come. */
   const load = () => slot("chat:b").querySelector(`[data-slot=${loading}]`)!.remove();
 
-  it("stands until the other has been drawn and laid out, then both change in one frame", async () => {
+  it("stands until the other has drawn its messages, then both change in that very frame", async () => {
     await opens();
     expect(found).toBe("conversation");
     expect([waits(), stand()]).toEqual([true, ["chat:a"]]);
     await pass(48);
     expect([waits(), stand()]).toEqual([true, ["chat:a"]]);
     load();
-    await frame();
-    expect([waits(), stand()]).toEqual([true, ["chat:a"]]);
     await frame();
     expect([waits(), stand()]).toEqual([false, []]);
     // The slots' own fades stay off for the change itself, and come back after it.
@@ -196,11 +194,10 @@ describe("one conversation for another", () => {
     expect(fades).toEqual([]);
   });
 
-  it("is laid out unseen for a frame also when it has nothing to load", async () => {
+  it("is there from its first frame when it has nothing to load", async () => {
     await mount("/chat/a");
     await visit("/chat/b");
-    expect(stand()).toEqual(["chat:a"]);
-    await frame();
+    // The callback of the first frame, before it is painted.
     await frame();
     expect([waits(), stand()]).toEqual([false, []]);
   });
@@ -214,9 +211,9 @@ describe("one conversation for another", () => {
     });
     const [fade, spinner] = [motion(232), motion(Infinity)];
     slot("chat:b").getAnimations = () => [fade, spinner] as unknown as Animation[];
-    load();
     await frame();
     expect(fade.finish).not.toHaveBeenCalled();
+    load();
     await frame();
     expect(fade.finish).toHaveBeenCalledTimes(1);
     expect(spinner.finish).not.toHaveBeenCalled();
