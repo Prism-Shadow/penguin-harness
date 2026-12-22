@@ -11,8 +11,8 @@ const MOCK = process.env.MOCK_URL;
 const U = `handles${process.pid}`;
 const P = "password123";
 
-/** Opens a new conversation. */
-async function openChat(page, { width = 1600 } = {}) {
+/** Opens a new conversation whose Workspace holds `files`. */
+async function openChat(page, { width = 1600, files = {} } = {}) {
   await page.setViewportSize({ width, height: 900 });
   await provisionAndLogin(page.request, U, P);
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
@@ -38,6 +38,13 @@ async function openChat(page, { width = 1600 } = {}) {
   );
   expect(created.ok(), "create session").toBeTruthy();
   const { sessionId } = (await created.json()).session;
+  for (const [path, text] of Object.entries(files)) {
+    const up = await page.request.put(
+      `${BASE}/api/sessions/${sessionId}/files/content?path=${path}`,
+      { data: { dataBase64: Buffer.from(text).toString("base64") } },
+    );
+    expect(up.ok(), `upload ${path}`).toBeTruthy();
+  }
   await page.goto(`${BASE}/chat/${sessionId}`);
   await composer(page).waitFor();
 }
@@ -84,7 +91,8 @@ async function press(page, handle, off = 0) {
   };
 }
 
-const frame = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))));
+const frame = (page) =>
+  page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))));
 
 for (const edge of ["sidebar", "panel"]) {
   const box = (page) => (edge === "sidebar" ? sidebar(page) : panel(page));
@@ -183,10 +191,15 @@ for (const edge of ["sidebar", "panel"]) {
       const drag = await press(page, handle(page));
       await drag.by(-60);
       if (edge === "panel") {
-        await panel(page).getByTestId("dock-close").evaluate((el) => el.click());
+        await panel(page)
+          .getByTestId("dock-close")
+          .evaluate((el) => el.click());
         await expect(panel(page)).not.toHaveAttribute("data-open", "true");
       } else {
-        await page.getByRole("button", { name: /收起侧栏/ }).first().evaluate((el) => el.click());
+        await page
+          .getByRole("button", { name: /收起侧栏/ })
+          .first()
+          .evaluate((el) => el.click());
         await expect(sidebarEdge(page)).toHaveCount(0);
       }
       await expect(resizing(page)).toHaveCount(0);
@@ -194,11 +207,104 @@ for (const edge of ["sidebar", "panel"]) {
       if (edge === "panel") {
         await page.getByTestId("dock-toggle-right").click();
       } else {
-        await page.getByRole("button", { name: /展开侧栏/ }).first().click();
+        await page
+          .getByRole("button", { name: /展开侧栏/ })
+          .first()
+          .click();
       }
       await expect(handle(page)).toBeVisible();
       await settled(box(page));
       expect(await widthOf(box(page))).toBeCloseTo(before + grown(-60), 0);
     });
   });
+}
+
+/** What a panel can hold, and how it comes to stand there. */
+const CONTENTS = {
+  "an app": async (page) => {
+    await page.getByTestId("dock-pick-app-center").click();
+    await expect(page.locator('[data-workspace-page="catalog"][data-pane="right"]')).toBeVisible();
+  },
+  "a web page": async (page, dock) => {
+    await dock.getByTestId("dock-pick-workspace").click();
+    await dock.getByText("page.html").first().click();
+    await expect(dock.locator("iframe")).toBeVisible();
+  },
+  "a file": async (page, dock) => {
+    await dock.getByTestId("dock-pick-workspace").click();
+    await dock.getByText("notes.txt").first().click();
+    await expect(dock.getByText("A line of the notes.").first()).toBeVisible();
+  },
+  "a terminal": async (page, dock) => {
+    await dock.getByTestId("dock-pick-terminal").click();
+    await expect(dock.locator(".xterm")).toBeVisible();
+  },
+};
+const FILES = {
+  "page.html": "<!doctype html><title>Page</title><h1>A page</h1>".padEnd(4000, "<p>text</p>"),
+  "notes.txt": "A line of the notes.\n".repeat(200),
+};
+
+for (const position of ["right", "bottom"]) {
+  for (const [content, show] of Object.entries(CONTENTS)) {
+    test(`the ${position} panel's edge can be taken anywhere along it, with ${content} in it`, async ({
+      page,
+    }) => {
+      await openChat(page, { files: FILES });
+      const dock = page.locator(`[data-testid="dock"][data-position="${position}"]`);
+      // An app is opened at the side, and moves below from there.
+      const moved = position === "bottom" && content === "an app";
+      await page.getByTestId(`dock-toggle-${moved ? "right" : position}`).click();
+      await show(page, dock);
+      if (moved) await page.getByTestId("dock-move").click();
+      await expect(dock).toHaveAttribute("data-open", "true");
+      await page.waitForTimeout(600);
+      const right = position === "right";
+      const size = async () => (await dock.boundingBox())[right ? "width" : "height"];
+      /** Moves the pointer to `across` px from the edge's line, `along` of the way down it. */
+      const to = async (box, across, along, steps = 1) => {
+        const [x, y] = right
+          ? [box.x + across, box.y + box.height * along]
+          : [box.x + box.width * along, box.y + across];
+        await page.mouse.move(x, y, { steps });
+      };
+      const first = await size();
+      for (const along of [0.02, 0.5, 0.97]) {
+        // A pixel outside the line, the line, and inside it, over what the panel holds.
+        for (const across of [-1, 0.5, 5]) {
+          const box = await dock.boundingBox();
+          const before = await size();
+          await to(box, across, along);
+          await page.mouse.down();
+          await to(box, across - 30, along, 4);
+          await frame(page);
+          expect(await size(), `${across} px from the line, ${along} along it`).toBeCloseTo(
+            before + 30,
+            0,
+          );
+          await to(box, across, along, 4);
+          await page.mouse.up();
+          expect(await size()).toBeCloseTo(before, 0);
+        }
+      }
+      // Far into the panel, past its smallest size: the pointer is over the content and still the edge's.
+      const box = await dock.boundingBox();
+      const before = await size();
+      await to(box, 1, 0.5);
+      await page.mouse.down();
+      await to(box, before * 0.8, 0.5, 10);
+      await to(box, 41, 0.5, 10);
+      await frame(page);
+      expect(await size()).toBeCloseTo(before - 40, 0);
+      await page.mouse.up();
+      await expect(page.locator("[data-resizing]")).toHaveCount(0);
+      // A double click on its inside puts it back, as on the line.
+      const now = await dock.boundingBox();
+      const [x, y] = right
+        ? [now.x + 4, now.y + now.height / 2]
+        : [now.x + now.width / 2, now.y + 4];
+      await page.mouse.dblclick(x, y);
+      await expect.poll(size).toBeCloseTo(first, 0);
+    });
+  }
 }
