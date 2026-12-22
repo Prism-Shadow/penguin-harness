@@ -11,7 +11,7 @@ import { missingKeyframes } from "./check-keyframes.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { __unstable__loadDesignSystem, compile, optimize } from "@tailwindcss/node";
+import { __unstable__loadDesignSystem, compile, optimize, Polyfills } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
 import { dropDeadDeclarations } from "./dedupe-declarations.mjs";
 import { withoutComments } from "./without-comments.mjs";
@@ -123,6 +123,12 @@ async function compileLayoutCss(candidates) {
 async function compilePrebuiltCss() {
   const compiler = await compile(PREBUILT_INPUT_CSS, {
     base: kitRoot,
+    // Tailwind writes every translucent colour twice: opaque first, for a browser without
+    // `color-mix()`, then the real one in an `@supports` block. Every colour token is `oklch()`,
+    // and a browser that reads those and runs Tailwind 4 (Chrome 111, Safari 16.4, Firefox 128)
+    // has `color-mix()`, so the first is never seen. The web build drops it too
+    // (packages/web/scripts/optimize-web-css.mjs).
+    polyfills: Polyfills.AtProperty,
     onDependency() {},
   });
   const rawCss = compiler.build([]);
