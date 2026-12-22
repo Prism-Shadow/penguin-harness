@@ -619,7 +619,10 @@ for (const width of [1920, 1440, 1024]) {
   });
 }
 
-test("a scrollbar that takes room leaves the page centred", async ({ playwright, page }) => {
+test("a scrollbar that takes room leaves a wide page centred, and takes it once from a narrow one", async ({
+  playwright,
+  page,
+}) => {
   // The default browser hides scrollbars; this one shows them as a mouse on macOS does.
   const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
   try {
@@ -630,15 +633,19 @@ test("a scrollbar that takes room leaves the page centred", async ({ playwright,
     const shown = await context.newPage();
     await shown.goto(`${BASE}/settings/appearance`);
     await expect(shown.locator(`${PAGE} h1`).first()).toBeVisible();
-    const off = await shown.locator(`${PAGE} [data-slot=page-frame]`).evaluate((frame) => {
-      const [f, c] = [frame, frame.firstElementChild].map((el) => el.getBoundingClientRect());
-      return {
-        room: frame.offsetWidth - frame.clientWidth,
-        by: f.left + f.right - c.left - c.right,
-      };
-    });
-    expect(off.room).toBeGreaterThan(0);
-    expect(Math.abs(off.by) / 2).toBeLessThan(0.6);
+    const frame = shown.locator(`${PAGE} [data-slot=page-frame]`);
+    const measure = () =>
+      frame.evaluate((el) => {
+        const [f, c] = [el, el.firstElementChild].map((e) => e.getBoundingClientRect());
+        return { taken: el.offsetWidth - el.clientWidth, before: c.left - f.left, after: f.right - c.right };
+      });
+    const wide = await measure();
+    expect(wide.taken).toBeGreaterThan(0);
+    expect(Math.abs(wide.before - wide.after) / 2).toBeLessThan(0.6);
+    await shown.setViewportSize({ width: 390, height: 700 });
+    const bar = wide.taken / 2;
+    await expect.poll(async () => (await measure()).before).toBeLessThan(0.6);
+    expect(Math.abs((await measure()).after - bar)).toBeLessThan(0.6);
   } finally {
     await browser.close();
   }
