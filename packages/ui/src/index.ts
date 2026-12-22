@@ -286,6 +286,7 @@ export * from "./components/chat/subagent-chip/subagent-chip";
 // and the chips with remove buttons.
 export * from "./components/chat/composer/composer";
 export * from "./components/chat/composer/toolbar-trigger";
+export * from "./components/chat/composer/toolbar-toggle";
 export * from "./components/chat/composer/record-button";
 export * from "./components/chat/composer/microphone-meter";
 export * from "./components/chat/composer/microphone-levels";

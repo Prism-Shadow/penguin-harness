@@ -1129,11 +1129,16 @@ export function ChatInput({
       ? S.chat.goalBudgetValue(humanizeTokens(goalBudget))
       : S.chat.goalBudgetUnlimited;
   const goalGate = useGoalPluginGate(goalPlugin, goalOn);
-  /** The switches on, as their chips show them; none while a goal is engaged, which takes none. */
+  /** The switches with a button of their own under the text box (`PromptMode.button`). */
+  const buttonModes = switches?.modes.filter((mode) => mode.button) ?? [];
+  /**
+   * The switches on, as their chips show them: none while a goal is engaged, which takes none, and
+   * none for a switch whose button already says so.
+   */
   const switchesOn =
     switches === undefined || goalOn
       ? []
-      : switches.modes.filter((mode) => switches.on.includes(mode.name));
+      : switches.modes.filter((mode) => !mode.button && switches.on.includes(mode.name));
   const flipSwitch = (name: string) => {
     if (switches) switches.onChange(toggled(switches.on, name));
   };
@@ -2964,6 +2969,26 @@ export function ChatInput({
               disabled={running || compacting || busy}
               direction={models && onChangeModel ? "down" : "up"}
             />
+            {/* Like the "+" menu's entries they stay reachable mid-run: a switch holds for the
+                messages that follow. A goal takes none. */}
+            {buttonModes.map((mode) => (
+              <ToolbarToggle
+                key={mode.name}
+                glyph={
+                  <SkillIcon
+                    icon={mode.icon}
+                    fallback={ICONS.fishHook}
+                    size={ICON_SIZE.iconButton}
+                    className="shrink-0"
+                  />
+                }
+                label={mode.title}
+                tooltip={mode.description}
+                on={!goalOn && switches?.on.includes(mode.name) === true}
+                disabled={goalOn}
+                onToggle={() => flipSwitch(mode.name)}
+              />
+            ))}
           </>
         }
         // Help text: shown only when the card is wide enough; it never competes for space on

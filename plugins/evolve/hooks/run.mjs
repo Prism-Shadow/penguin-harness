@@ -1,0 +1,769 @@
+// One evolution run: which jobs are due, what their results mean, and how it ends. The order is
+// fixed here and the state is on disk after every step, so a run goes on after a crash from where
+// it was. The steps:
+//
+//   base-1            the current version does the task
+//   review            scores base-1 and names the causes (full score: `kept`, the end)
+//   lesson-N          the candidate, written from the causes
+//   base-2, sibling   meanwhile the current version does the task again, and the check task is written
+//   new-N-1, new-N-2  the candidate does the task twice, and the check task once (as the old does)
+//   judge-N-1 / -2    two judges score all of that blind; `decide` has the last word
+//
+// Nothing is written into the Agent before that word is `improved`.
+import fs from "node:fs";
+import path from "node:path";
+import {
+  accept,
+  isOwnSkill,
+  lastRunOfSkill,
+  readRecord,
+  recover,
+  releaseAgent,
+  stateDir,
+  takeAgent,
+  untestedEdits,
+  unwritable,
+  versionOf,
+  writeRecord,
+} from "./agent-state.mjs";
+import { judgeBrief, lessonBrief, reviewBrief, siblingBrief, workBrief } from "./briefs.mjs";
+import {
+  hashTree,
+  listFiles,
+  randomId,
+  readJson,
+  readText,
+  sha256,
+  visiblePath,
+  writeJson,
+  writeText,
+} from "./files.mjs";
+import { blankSheet, copyWork, createJob, passedResult } from "./jobs.mjs";
+import { skillFile } from "./lesson.mjs";
+import { evolutionOf, reportText } from "./report.mjs";
+import {
+  checkList,
+  decide,
+  FULL,
+  mean,
+  readCriteria,
+  score,
+  shownNew,
+  shownOld,
+} from "./score.mjs";
+import {
+  addTokens,
+  doneNotices,
+  lastWrite,
+  modelOf,
+  readSession,
+  startedSubagents,
+  tokensOf,
+  toolCalls,
+} from "./trace.mjs";
+
+export const MAX_ATTEMPTS = 2;
+/** How often one job is started before the run gives up on it. */
+const MAX_TRIES = 2;
+/** A started subagent whose Trace has been silent this long is taken for lost. */
+const SILENT_MS = 30 * 60 * 1000;
+
+const STATE_FILE = "EVOLVE.json";
+export const stateFile = (scratchpad) => path.join(scratchpad, STATE_FILE);
+export const loadRun = (scratchpad) => readJson(stateFile(scratchpad)) ?? null;
+
+export class RunError extends Error {}
+
+/**
+ * Saves the run in its own folder and, once it has begun, as the Session's current one. An offer
+ * stays in its folder: several messages may wait in the queue, each with an offer of its own.
+ */
+export function saveRun(run) {
+  writeJson(path.join(runDir(run), STATE_FILE), run);
+  if (run.status !== "offered" && run.status !== "refused")
+    writeJson(stateFile(run.scratchpad), run);
+}
+
+/** The run a message was offered, by its id. */
+export const loadOffer = (scratchpad, id) =>
+  /^[\w-]+$/.test(id ?? "")
+    ? (readJson(path.join(scratchpad, "evolve", id, STATE_FILE)) ?? null)
+    : null;
+
+const runDir = (run) => path.join(run.scratchpad, "evolve", run.run);
+const jobsDir = (run) => path.join(run.scratchpad, "evolve", "jobs");
+const frozenDir = (run, step) => path.join(runDir(run), "frozen", step);
+
+/** The user's language as far as the fixed texts go: Chinese, or English for everything else. */
+export const languageOf = (text) =>
+  /\p{Script=Han}/u.test(text) &&
+  !/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text)
+    ? "zh"
+    : "en";
+
+// ---------------------------------------------------------------- starting
+
+/** Prepares a run for a message sent with the mode on. Nothing starts until `begin`. */
+export function offerRun({ scratchpad, session, request, follows, language, command }) {
+  const now = new Date();
+  const stamp = now
+    .toISOString()
+    .replace(/[-:]|\.\d+Z/g, "")
+    .replace("T", "-");
+  const run = {
+    run: `${stamp}-${randomId()}`,
+    status: "offered",
+    session,
+    scratchpad,
+    agent_dir: path.dirname(path.dirname(scratchpad)),
+    command,
+    language: language ?? languageOf(request),
+    request,
+    ...(follows ? { follows } : {}),
+    offered_at: now.toISOString(),
+  };
+  saveRun(run);
+  return run;
+}
+
+/** Freezes the rubric and takes the Agent. `setup` is what the main Agent wrote. */
+export function beginRun(run, setup) {
+  if (run.status !== "offered") {
+    throw new RunError(
+      run.status === "running"
+        ? "this run has begun and its standard is frozen; it cannot be changed. Run the `next` command."
+        : "this run is over.",
+    );
+  }
+  if (loadRun(run.scratchpad)?.status === "running") {
+    throw new RunError(
+      "a run is already in progress in this conversation, and only one at a time may. Leave it alone and do this task yourself the normal way.",
+    );
+  }
+  if (!setup) throw new RunError("setup.json is missing or is not valid JSON.");
+  const { criteria, errors } = readCriteria(setup.criteria);
+  if (errors) throw new RunError(`setup.json needs a correction:\n- ${errors.join("\n- ")}`);
+  const blocked = unwritable(run.agent_dir);
+  if (blocked) {
+    run.status = "refused";
+    run.reason = blocked;
+    saveRun(run);
+    throw new RunError(
+      `self-evolution cannot run here: ${blocked}. Tell the user so in one sentence, before anything else (a sandbox set to "Workspace" is the usual cause), then do the task yourself the normal way.`,
+    );
+  }
+  const holder = takeAgent(
+    run.agent_dir,
+    { run: run.run, session: run.session, state: stateFile(run.scratchpad) },
+    lastSign(run.agent_dir),
+  );
+  if (holder) {
+    run.status = "refused";
+    run.reason = `run ${holder.run} holds the Agent`;
+    saveRun(run);
+    throw new RunError(
+      "another conversation is evolving this Agent right now, and only one run at a time may. Tell the user so in one sentence, then do the task yourself the normal way.",
+    );
+  }
+  // Ours now, so a write that a crash cut short is nobody's any more.
+  recover(run.agent_dir);
+  const meta = readSession(run.agent_dir, run.session).find((r) => r?.type === "session_meta");
+  run.workspace = meta?.payload?.workspace || process.cwd();
+  run.status = "running";
+  run.phase = "baseline";
+  run.started_at = new Date().toISOString();
+  run.context = String(setup.context ?? "").trim();
+  run.baseline_version = versionOf(run.agent_dir);
+  run.untested_edits = untestedEdits(run.agent_dir);
+  run.rubric = { criteria, hash: sha256(JSON.stringify(criteria)) };
+  run.jobs = [];
+  run.attempts = [];
+  saveRun(run);
+}
+
+/** When the run that holds an Agent last showed a sign of life; 0 when it is over. */
+const lastSign = (agentDir) => (holder) => {
+  const state = holder.state ? readJson(holder.state) : null;
+  if (!state || state.run !== holder.run || state.status !== "running") return 0;
+  const sessions = [state.session, ...state.jobs.map((j) => j.session)].filter(Boolean);
+  return Math.max(
+    Date.parse(state.updated_at ?? state.started_at) || 0,
+    ...sessions.map((id) => lastWrite(agentDir, id)),
+  );
+};
+
+// ---------------------------------------------------------------- following the subagents
+
+const activeJob = (run, step) => run.jobs.findLast((j) => j.step === step);
+const doneJob = (run, step) => {
+  const job = activeJob(run, step);
+  return job?.state === "done" ? job : null;
+};
+
+/** What the main Session's Trace says about the jobs: which subagent got which, which ended. */
+export function observe(run, records) {
+  const started = startedSubagents(records);
+  const notices = doneNotices(records);
+  for (const job of run.jobs) {
+    if (job.state === "issued") {
+      const found = started.findLast((s) => s.prompt.includes(job.id));
+      if (found)
+        Object.assign(job, {
+          state: "started",
+          session: found.session,
+          subagent: found.id,
+          ended: found.ended,
+        });
+    }
+    if (job.state === "started" && !job.ended) {
+      const notice = notices.findLast((n) => n.id === job.subagent);
+      if (notice) job.ended = true;
+      if (notice?.status === "stopped") job.stopped = true;
+    }
+  }
+}
+
+/**
+ * Whether a subagent opened what it was told to leave alone: another job's folder, the run's
+ * state, or the exams kept beside the snapshots. Read off its Trace, so asking is not needed.
+ */
+function trespassed(run, job) {
+  if (!job.session) return false;
+  return toolCalls(readSession(run.agent_dir, job.session)).some(({ args }) => {
+    const text = args.replace(/\\+/g, "/");
+    if (/evolve\/jobs\/+\w+\/+\.\.|\.\.\/+(\*|[0-9a-f]{8}\b)/.test(text)) return true;
+    if (/EVOLVE\.json|snapshots\/evolve-/.test(text) || text.includes(`evolve/${run.run}`))
+      return true;
+    return [...text.matchAll(/evolve\/jobs\/+([^/\s"']*)/g)].some((m) => m[1] !== job.id);
+  });
+}
+
+/** Takes over what passed its check, and sorts out what ended without a result. */
+function collect(run) {
+  for (const job of run.jobs) {
+    if (job.state !== "started" && job.state !== "issued") continue;
+    const passed = passedResult(job.dir, job.ended);
+    if (passed && job.state === "started") {
+      if (trespassed(run, job)) {
+        Object.assign(job, { state: "void", why: "opened a folder that was closed to it" });
+        continue;
+      }
+      job.state = "done";
+      job.done_at = passed.at;
+      if (job.kind === "work") {
+        copyWork(job.dir, frozenDir(run, job.step));
+        job.hash = hashTree(frozenDir(run, job.step));
+      } else {
+        writeJson(path.join(runDir(run), "results", `${job.step}.json`), passed.result);
+      }
+      continue;
+    }
+    const silent =
+      job.state === "started" &&
+      Date.now() - (lastWrite(run.agent_dir, job.session) || Date.parse(job.issued_at)) > SILENT_MS;
+    if (job.state === "started" && (job.ended || silent)) {
+      Object.assign(job, {
+        state: "void",
+        why: job.ended ? "ended without a result" : "went silent",
+      });
+    }
+  }
+}
+
+const resultOf = (run, step) => readJson(path.join(runDir(run), "results", `${step}.json`));
+
+/** The frozen answer of a step; a run whose frozen work changed cannot be trusted any more. */
+function frozenWork(run, step) {
+  const dir = frozenDir(run, step);
+  if (hashTree(dir) !== doneJob(run, step)?.hash)
+    throw new RunError(`the frozen work of ${step} was changed`);
+  return dir;
+}
+
+// ---------------------------------------------------------------- the jobs
+
+/** Makes sure a step has a job that is done or on its way; false once it is given up. */
+function want(run, step, kind, spec, write) {
+  const tries = run.jobs.filter((j) => j.step === step);
+  const last = tries.at(-1);
+  if (last && last.state !== "void") return true;
+  if (tries.length >= MAX_TRIES) return false;
+  const id = randomId();
+  const dir = createJob(jobsDir(run), id, { kind, ...spec }, write);
+  run.jobs.push({ id, step, kind, dir, state: "issued", issued_at: new Date().toISOString() });
+  return true;
+}
+
+const taskOf = (run) => ({ request: run.request, context: run.context });
+
+function need(run, step, ...rest) {
+  if (!want(run, step, ...rest)) {
+    const why = run.jobs.findLast((j) => j.step === step)?.why;
+    throw new RunError(`the step "${step}" failed ${MAX_TRIES} times (${why})`);
+  }
+}
+
+function wantWork(run, step, task, lesson) {
+  need(run, step, "work", {}, (dir, check, real) => {
+    if (lesson?.kind === "skill") {
+      writeText(path.join(real, "skill", "SKILL.md"), candidateFile(run, lesson));
+    } else if (lesson) writeText(path.join(real, "instruction.md"), `${lesson.text}\n`);
+    return workBrief({
+      dir,
+      check,
+      workspace: visiblePath(run.workspace),
+      task,
+      lesson,
+      lang: run.language,
+    });
+  });
+}
+
+const skillPath = (run, name) => path.join(stateDir(run.agent_dir), "skills", name, "SKILL.md");
+const candidateFile = (run, lesson) => skillFile(lesson, readText(skillPath(run, lesson.name)));
+
+const LETTERS = "ABCDEFGH";
+
+function shuffled(items) {
+  const list = [...items];
+  for (let i = list.length - 1; i > 0; i -= 1) {
+    const k = parseInt(randomId(), 16) % (i + 1);
+    [list[i], list[k]] = [list[k], list[i]];
+  }
+  return list;
+}
+
+/** Two judges for one set of answers: the second gets the first one's order turned round. */
+function wantJudges(run, prefix, steps, task, criteria, key, lesson) {
+  const order = (run.orders ??= {});
+  order[prefix] ??= shuffled(steps);
+  for (const judge of [1, 2]) {
+    const placed = judge === 1 ? order[prefix] : [...order[prefix]].reverse();
+    const labels = placed.map((_, i) => LETTERS[i]);
+    (run.labels ??= {})[`${prefix}-${judge}`] = Object.fromEntries(
+      labels.map((l, i) => [l, placed[i]]),
+    );
+    need(run, `${prefix}-${judge}`, "judge", { criteria, labels }, (dir, check, real) => {
+      labels.forEach((label, i) =>
+        copyWork(frozenWork(run, placed[i]), path.join(real, label), neutral(run, lesson)),
+      );
+      writeJson(path.join(real, "scores.json"), { checks: blankSheet(criteria, labels) });
+      return judgeBrief({
+        dir,
+        check,
+        workspace: visiblePath(run.workspace),
+        task,
+        criteria,
+        labels,
+        key,
+        lang: run.language,
+      });
+    });
+  }
+}
+
+/** Removes from an answer what would tell a judge which version wrote it. */
+const neutral = (run, lesson) => (text) => {
+  let clean = text.replace(new RegExp(`${escape(visiblePath(jobsDir(run)))}/\\w+/?`, "g"), "");
+  if (lesson?.kind === "skill") clean = clean.replaceAll(lesson.name, "…");
+  return clean;
+};
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const judged = (run, prefix) => [1, 2].every((j) => doneJob(run, `${prefix}-${j}`));
+
+/** Every step's score in a judged set, one entry per judge. */
+function scoresOf(run, prefix, criteria) {
+  return [1, 2].map((judge) => {
+    const { verdicts } = resultOf(run, `${prefix}-${judge}`);
+    const labels = run.labels[`${prefix}-${judge}`];
+    return Object.fromEntries(
+      Object.entries(labels).map(([label, step]) => [step, score(criteria, verdicts[label])]),
+    );
+  });
+}
+
+/**
+ * The check task of an attempt: the exam kept from the run that last wrote this Skill, else the
+ * sibling written for this run, else null (the task has no second of its kind).
+ */
+function examFor(run, lesson) {
+  const kept = lesson.kind === "skill" ? lastRunOfSkill(run.agent_dir, lesson.name) : null;
+  if (kept?.exam?.sibling) return { id: kept.run, ...kept.exam.sibling };
+  const sibling = resultOf(run, "sibling");
+  return sibling?.task ? { id: "sibling", ...sibling } : null;
+}
+
+// ---------------------------------------------------------------- the order of things
+
+/** Moves the run as far as the finished jobs allow and issues what is due next. */
+export function advance(run) {
+  if (run.status !== "running") return;
+  run.updated_at = new Date().toISOString();
+  if (sha256(JSON.stringify(run.rubric.criteria)) !== run.rubric.hash) {
+    return fail(run, "the scoring standard was changed after it was frozen");
+  }
+  if (run.jobs.some((j) => j.stopped)) return stopRun(run, "the user stopped one of its subagents");
+  try {
+    collect(run);
+    step(run);
+  } catch (err) {
+    // Whatever went wrong, the Agent is as it was: `accept` puts back what it could not finish.
+    fail(run, err.message);
+  }
+  saveRun(run);
+}
+
+function step(run) {
+  const { criteria } = run.rubric;
+  const task = taskOf(run);
+  const lang = run.language;
+
+  wantWork(run, "base-1", task);
+  if (!doneJob(run, "base-1")) return;
+
+  run.phase = "review";
+  need(run, "review", "review", { criteria }, (dir, check, real) => {
+    copyWork(frozenWork(run, "base-1"), path.join(real, "work"));
+    writeJson(path.join(real, "review.json"), {
+      checks: blankSheet(criteria, ["pass"]),
+      causes: [],
+    });
+    return reviewBrief({ dir, check, workspace: visiblePath(run.workspace), task, criteria, lang });
+  });
+  if (!doneJob(run, "review")) return;
+  const review = resultOf(run, "review");
+  run.review = { score: score(criteria, review.verdicts), causes: review.causes };
+  if (run.review.score.total === FULL) return finish(run, "kept", { best: "base-1" });
+
+  wantWork(run, "base-2", task);
+  const siblingComing = want(run, "sibling", "sibling", {}, (dir, check) =>
+    siblingBrief({ dir, check, task, criteria, lang }),
+  );
+  for (let n = 1; n <= MAX_ATTEMPTS; n += 1) {
+    run.phase = "optimize";
+    wantLesson(run, n);
+    if (!doneJob(run, `lesson-${n}`)) return;
+    const lesson = resultOf(run, `lesson-${n}`);
+    const attempt = (run.attempts[n - 1] ??= {
+      kind: lesson.kind,
+      ...(lesson.name ? { name: lesson.name } : {}),
+      summary: lesson.summary,
+      base: lesson.kind === "skill" ? hashOf(skillPath(run, lesson.name)) : null,
+    });
+
+    run.phase = "verify";
+    const tries = [`new-${n}-1`, `new-${n}-2`];
+    for (const t of tries) wantWork(run, t, task, lesson);
+    if (siblingComing && !doneJob(run, "sibling")) return;
+    attempt.exam ??= examFor(run, lesson);
+    const { exam } = attempt;
+    const oldCheck = exam && `check-old-${exam.id}`;
+    const newCheck = exam && `check-new-${n}`;
+    if (exam) {
+      wantWork(run, oldCheck, { request: exam.task });
+      wantWork(run, newCheck, { request: exam.task }, lesson);
+      attempt.check = {
+        name: exam.title,
+        ...(exam.id === "sibling" ? {} : { kept_from: exam.id }),
+      };
+    }
+    const works = ["base-1", "base-2", ...tries, ...(exam ? [oldCheck, newCheck] : [])];
+    if (!works.every((s) => doneJob(run, s))) return;
+
+    // The version rejected before stands in the same line-up, so every point of the chart
+    // comes from the same two judges.
+    const earlier = run.attempts.slice(0, n - 1).map((a) => a.shown);
+    wantJudges(
+      run,
+      `judge-${n}`,
+      ["base-1", "base-2", ...earlier, ...tries],
+      task,
+      criteria,
+      null,
+      lesson,
+    );
+    if (exam) {
+      wantJudges(
+        run,
+        `judge-check-${n}`,
+        [oldCheck, newCheck],
+        { request: exam.task },
+        exam.criteria,
+        exam.answer_key,
+        lesson,
+      );
+    }
+    if (!judged(run, `judge-${n}`) || (exam && !judged(run, `judge-check-${n}`))) return;
+
+    if (judgeAttempt(run, n, { tries, earlier, exam, oldCheck, newCheck })) {
+      return adopt(run, n, lesson, exam);
+    }
+  }
+  finish(run, "rolled_back", {});
+}
+
+const hashOf = (file) => {
+  const text = readText(file);
+  return text === null ? null : sha256(text);
+};
+
+function wantLesson(run, n) {
+  const { criteria } = run.rubric;
+  const skills = path.join(stateDir(run.agent_dir), "skills");
+  const names = fs.existsSync(skills) ? fs.readdirSync(skills) : [];
+  const own = names.filter(
+    (name) => isOwnSkill(run.agent_dir, name) && readText(skillPath(run, name)),
+  );
+  const spec = {
+    task_text: `${run.request}\n${run.context}`,
+    checks: checkList(criteria).map((c) => c.text),
+    taken: names.filter((name) => !own.includes(name)),
+  };
+  need(run, `lesson-${n}`, "lesson", spec, (dir, check, real) => {
+    copyWork(frozenWork(run, "base-1"), path.join(real, "work"));
+    fs.copyFileSync(
+      path.join(activeJob(run, "review").dir, "review.json"),
+      path.join(real, "review.json"),
+    );
+    for (const name of own) {
+      writeText(path.join(real, "own", name, "SKILL.md"), readText(skillPath(run, name)));
+    }
+    const last = run.attempts[n - 2];
+    if (last) {
+      writeText(path.join(real, "tried", "lesson.md"), resultOf(run, `lesson-${n - 1}`).text);
+      copyWork(frozenWork(run, last.shown), path.join(real, "tried", "work"));
+    }
+    return lessonBrief({
+      dir,
+      check,
+      task: taskOf(run),
+      criteria,
+      lang: run.language,
+      own: own.map((name) => ({
+        name,
+        description: descriptionOf(readText(skillPath(run, name))),
+      })),
+      history: last ? historyOf(run, last, dir) : null,
+    });
+  });
+}
+
+const descriptionOf = (text) => /^description:\s*(.*)$/m.exec(text)?.[1] ?? "";
+
+/** What the next author may know of a failed attempt: where it still lost points, nothing of the check task. */
+function historyOf(run, attempt, dir) {
+  const { criteria } = run.rubric;
+  const parts = [`${dir}/tried/work holds an answer written with it.`];
+  const lost = criteria.filter((c, i) => attempt.new.points[i] < c.points).map((c) => c.name);
+  if (lost.length > 0) parts.push(`Blind judges still took points off for: ${lost.join("; ")}.`);
+  if (attempt.failed.includes("worse_on_check")) {
+    parts.push("It made another task of this kind worse: it was too narrow, wrong, or in the way.");
+  }
+  return parts.join(" ");
+}
+
+/** Reads the judges' sheets into the attempt; true when the candidate is really better. */
+function judgeAttempt(run, n, { tries, earlier, exam, oldCheck, newCheck }) {
+  const { criteria } = run.rubric;
+  const attempt = run.attempts[n - 1];
+  const sheets = scoresOf(run, `judge-${n}`, criteria);
+  const of = (sheet, steps) => steps.map((s) => ({ ...sheet[s], step: s }));
+  const olds = ["base-1", "base-2"];
+  const checks = exam
+    ? scoresOf(run, `judge-check-${n}`, exam.criteria).map((s) => ({
+        old: s[oldCheck],
+        new: s[newCheck],
+      }))
+    : null;
+  const { improved, failed } = decide(
+    criteria,
+    sheets.map((s) => ({ old: of(s, olds), new: of(s, tries) })),
+    checks,
+  );
+  const means = Object.fromEntries(
+    [...olds, ...earlier, ...tries].map((s) => [
+      s,
+      { ...mean(sheets.map((sheet) => sheet[s])), step: s },
+    ]),
+  );
+  const old = shownOld(olds.map((s) => means[s]));
+  const fresh = shownNew(tries.map((s) => means[s]));
+  Object.assign(attempt, { improved, failed, old, new: fresh, shown: fresh.step, judges: sheets });
+  attempt.check = exam
+    ? {
+        ...attempt.check,
+        kind: "sibling",
+        from: mean(checks.map((c) => c.old)).total,
+        to: mean(checks.map((c) => c.new)).total,
+        judges: checks.map((c) => ({ from: c.old.total, to: c.new.total })),
+      }
+    : {
+        kind: "retest",
+        from: means[olds.find((s) => s !== old.step)].total,
+        to: means[tries.find((s) => s !== fresh.step)].total,
+      };
+  run.points = [old, ...earlier.map((s) => means[s]), fresh].map(({ points, total }) => ({
+    points,
+    total,
+  }));
+  run.best = Object.values(means).reduce((a, b) => (b.total > a.total ? b : a)).step;
+  return improved;
+}
+
+// ---------------------------------------------------------------- endings
+
+function adopt(run, n, lesson, exam) {
+  const attempt = run.attempts[n - 1];
+  run.adopted = {
+    n,
+    lesson: {
+      kind: lesson.kind,
+      ...(lesson.name ? { name: lesson.name } : {}),
+      summary: lesson.summary,
+    },
+  };
+  // The best answer of the version that is kept is what the user gets.
+  const [a, b] = [`new-${n}-1`, `new-${n}-2`];
+  run.best = attempt.shown === a ? b : a;
+  finish(run, "improved", {
+    write: (record) =>
+      accept(run.agent_dir, {
+        run: run.run,
+        version: run.baseline_version,
+        lesson:
+          lesson.kind === "skill"
+            ? {
+                kind: "skill",
+                name: lesson.name,
+                text: candidateFile(run, lesson),
+                base: attempt.base,
+              }
+            : { kind: "agents_md", text: lesson.text },
+        record: {
+          ...record,
+          exam: {
+            task: taskOf(run),
+            rubric: run.rubric.criteria,
+            ...(exam
+              ? {
+                  sibling: {
+                    title: exam.title,
+                    task: exam.task,
+                    answer_key: exam.answer_key,
+                    criteria: exam.criteria,
+                  },
+                }
+              : {}),
+          },
+        },
+      }),
+  });
+}
+
+/** Ends a run with an outcome: the record beside the snapshots, the files for the user, the Agent given back. */
+function finish(run, outcome, { best, write }) {
+  if (best) run.best = best;
+  frozenWork(run, run.best);
+  run.outcome = outcome;
+  run.agent = { from: run.baseline_version, to: run.baseline_version };
+  const record = () => ({
+    run: run.run,
+    session: run.session,
+    outcome: run.outcome,
+    agent: run.agent,
+    ...(run.adopted ? { lesson: run.adopted.lesson } : {}),
+    started_at: run.started_at,
+    ...usage(run),
+  });
+  if (write) {
+    // After a crash between the Agent's files and this state the record already says it is in.
+    const there = readRecord(run.agent_dir, run.run);
+    const written =
+      there?.state === "applied" ? { ...there.agent, snapshot: there.snapshot } : write(record());
+    if (written.conflict) {
+      run.outcome = "rolled_back";
+      run.conflict = written.conflict;
+      delete run.adopted;
+    } else {
+      run.agent = { from: written.from, to: written.to };
+      run.snapshot = written.snapshot;
+    }
+  }
+  run.delivered = deliver(run);
+  run.status = "done";
+  run.phase = "done";
+  run.finished_at = new Date().toISOString();
+  Object.assign(run, usage(run));
+  // What a reader outside the Session finds: how the run went, in figures and as it was reported.
+  writeRecord(run.agent_dir, {
+    ...(run.outcome === "improved"
+      ? readRecord(run.agent_dir, run.run)
+      : { ...record(), state: "closed" }),
+    ...usage(run),
+    finished_at: run.finished_at,
+    language: run.language,
+    request: run.request,
+    evolution: evolutionOf(run),
+    report: reportText(run),
+  });
+  releaseAgent(run.agent_dir, run.run);
+}
+
+/** Copies the chosen answer's files into the Workspace; a file the user changed meanwhile is left alone. */
+function deliver(run) {
+  const from = path.join(frozenWork(run, run.best), "files");
+  const written = [];
+  const left = [];
+  for (const rel of listFiles(from)) {
+    const target = path.join(run.workspace, rel);
+    const content = fs.readFileSync(path.join(from, rel));
+    try {
+      const stat = fs.existsSync(target) ? fs.statSync(target) : null;
+      if (stat && fs.readFileSync(target).equals(content)) continue;
+      if (stat && stat.mtimeMs > Date.parse(run.started_at)) {
+        left.push(rel);
+        continue;
+      }
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, content);
+      written.push(rel);
+    } catch {
+      left.push(rel);
+    }
+  }
+  return { answer: path.join(frozenDir(run, run.best), "answer.md"), files: written, left, from };
+}
+
+/** Real time and Tokens of a run so far: its subagents, and the main Session's share since it began. */
+export function usage(run) {
+  const since = run.started_at;
+  const main = readSession(run.agent_dir, run.session);
+  let workers = tokensOf([]);
+  for (const job of run.jobs.filter((j) => j.session)) {
+    workers = addTokens(workers, tokensOf(readSession(run.agent_dir, job.session)));
+  }
+  const model = modelOf(main);
+  return {
+    duration_s: Math.round(
+      (Date.parse(run.finished_at ?? new Date().toISOString()) - Date.parse(since)) / 1000,
+    ),
+    subagents: run.jobs.filter((j) => j.session).length,
+    tokens: { subagents: workers, main: tokensOf(main, since) },
+    ...(model ? { model } : {}),
+  };
+}
+
+function close(run, status, reason) {
+  run.status = status;
+  run.reason = reason;
+  run.finished_at = new Date().toISOString();
+  releaseAgent(run.agent_dir, run.run);
+  saveRun(run);
+}
+
+/** Ends a run that cannot go on. The Agent was never touched. */
+const fail = (run, reason) => close(run, "failed", reason);
+
+/** Ends a run the user stopped. The Agent was never touched. */
+export const stopRun = (run, reason) => close(run, "stopped", reason);

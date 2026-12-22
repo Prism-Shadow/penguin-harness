@@ -1,0 +1,193 @@
+// What the scripts read off a Trace: how the last Task ended, which background subagents were
+// started for which job, whether they ended, what they opened and how many Tokens they used.
+import fs from "node:fs";
+import path from "node:path";
+
+/** Reads a JSONL Trace file tolerantly: a missing file is empty, a malformed line is skipped. */
+export function readTrace(file) {
+  let text;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch {
+    return [];
+  }
+  const records = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      records.push(JSON.parse(line));
+    } catch {
+      // A torn tail: not ours to repair.
+    }
+  }
+  return records;
+}
+
+/** Every Trace file of one Session, oldest first (a compaction starts a new one). */
+export function traceFiles(agentDir, sessionId) {
+  const root = path.join(agentDir, "traces");
+  const files = [];
+  let days;
+  try {
+    days = fs.readdirSync(root).sort();
+  } catch {
+    return [];
+  }
+  for (const day of days) {
+    let names;
+    try {
+      names = fs.readdirSync(path.join(root, day));
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      const match = /^(.*)_(\d+)\.jsonl$/.exec(name);
+      if (match && match[1] === sessionId) {
+        files.push({ file: path.join(root, day, name), index: Number(match[2]) });
+      }
+    }
+  }
+  return files.sort((a, b) => a.index - b.index).map((f) => f.file);
+}
+
+export const readSession = (agentDir, sessionId) =>
+  traceFiles(agentDir, sessionId).flatMap(readTrace);
+
+/** When one of a Session's Trace files was last written, in ms; 0 when it has none. */
+export function lastWrite(agentDir, sessionId) {
+  let latest = 0;
+  for (const file of traceFiles(agentDir, sessionId)) {
+    try {
+      latest = Math.max(latest, fs.statSync(file).mtimeMs);
+    } catch {
+      // Removed meanwhile.
+    }
+  }
+  return latest;
+}
+
+const own = (record) => record && !(record.origin && record.origin.length);
+
+/** The records of the Task that just ended: all there is when it began in an earlier file. */
+export function lastTask(records) {
+  const begin = records.findLastIndex(
+    (r) => own(r) && r.type === "event_msg" && r.payload?.type === "task_begin",
+  );
+  return records.slice(begin + 1);
+}
+
+/** How a Task ended: `aborted` (the user, or the turn cap), `failed` (the model could not be reached) or `completed`. */
+export function endOf(task) {
+  let outcome = "completed";
+  let compacting = false;
+  for (const r of task) {
+    if (!own(r)) continue;
+    if (r.type === "session_meta") compacting = false;
+    if (r.type !== "event_msg") continue;
+    const p = r.payload || {};
+    if (p.type === "abort") return "aborted";
+    if (p.type === "compaction_begin") compacting = true;
+    if (p.type === "compaction_end" || (p.type === "request_end" && !compacting)) {
+      if (p.type === "compaction_end") compacting = false;
+      outcome = p.status === undefined || p.status === "completed" ? "completed" : "failed";
+    }
+  }
+  return outcome;
+}
+
+/** The tool calls of the main Session in `records`: name, raw arguments, and output when it is there. */
+export function toolCalls(records) {
+  const calls = new Map();
+  for (const r of records) {
+    if (!own(r) || r.type !== "model_msg") continue;
+    const p = r.payload || {};
+    if (p.type === "tool_call") {
+      calls.set(p.tool_call_id, {
+        name: p.name,
+        args: typeof p.arguments === "string" ? p.arguments : JSON.stringify(p.arguments ?? ""),
+        output: "",
+      });
+    } else if (p.type === "tool_call_output" && calls.has(p.tool_call_id)) {
+      calls.get(p.tool_call_id).output = String(p.output ?? "");
+    }
+  }
+  return [...calls.values()];
+}
+
+/** The subagents `records` started: the prompt they got, their ids. A refused start is left out. */
+export function startedSubagents(records) {
+  const started = [];
+  for (const call of toolCalls(records)) {
+    if (call.name !== "run_subagent") continue;
+    const session = /Session ID: ([\w.-]+)/.exec(call.output);
+    if (!session) continue;
+    const id = /subagent_id ([\w.-]+)/.exec(call.output);
+    started.push({
+      prompt: call.args,
+      session: session[1].replace(/\.$/, ""),
+      id: id ? id[1].replace(/\.$/, "") : null,
+      // A start in the foreground that ended inside its window reports nothing later.
+      ended: /\[subagent idle with/.test(call.output),
+    });
+  }
+  return started;
+}
+
+/** The background tasks `records` report as over: `{ id, status }`, status `completed`, `failed` or `stopped`. */
+export function doneNotices(records) {
+  const notices = [];
+  for (const r of records) {
+    if (!own(r) || r.type !== "model_msg") continue;
+    const p = r.payload || {};
+    if (p.type !== "text" || p.role !== "user" || p.sender !== "harness") continue;
+    const block = /^\s*\[background_task_done\]\n([\s\S]*?)\n\[\/background_task_done\]/.exec(
+      p.text || "",
+    );
+    const id = block && /^id: (.+)$/m.exec(block[1]);
+    if (id) notices.push({ id: id[1].trim(), status: /^status: (\w+)$/m.exec(block[1])?.[1] });
+  }
+  return notices;
+}
+
+/** The assistant's visible text in `records`. */
+export const saidIn = (records) =>
+  records
+    .filter((r) => own(r) && r.type === "model_msg")
+    .map((r) => r.payload || {})
+    .filter((p) => p.type === "text" && p.role === "assistant")
+    .map((p) => p.text || "")
+    .join("\n");
+
+const NO_TOKENS = { requests: 0, cache_read: 0, cache_write: 0, output: 0 };
+
+/** The Tokens the main Session of `records` used from `since` (an ISO time) on. */
+export function tokensOf(records, since = "") {
+  const sum = { ...NO_TOKENS };
+  for (const r of records) {
+    if (!own(r) || r.type !== "event_msg" || r.payload?.type !== "token_usage") continue;
+    if (since && String(r.timestamp || "") < since) continue;
+    const q = r.payload.request || {};
+    sum.requests += 1;
+    sum.cache_read += q.cache_read || 0;
+    sum.cache_write += q.cache_write || 0;
+    sum.output += q.output || 0;
+  }
+  return sum;
+}
+
+export function addTokens(a = NO_TOKENS, b = NO_TOKENS) {
+  return {
+    requests: a.requests + b.requests,
+    cache_read: a.cache_read + b.cache_read,
+    cache_write: a.cache_write + b.cache_write,
+    output: a.output + b.output,
+  };
+}
+
+/** The model a Session ran on, `provider/model`. */
+export function modelOf(records) {
+  const meta = records.find((r) => r?.type === "session_meta" && own(r));
+  return meta?.payload?.model_id
+    ? `${meta.payload.provider ?? ""}/${meta.payload.model_id}`
+    : undefined;
+}

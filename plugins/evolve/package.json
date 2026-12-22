@@ -1,0 +1,38 @@
+{
+  "name": "@penguinharness/evolve",
+  "version": "0.2.23",
+  "description": "Self-Evolution Mode: background subagents do the task, review it, turn the causes of lost points into a lesson, and redo it with that lesson. The Agent version goes up only when blind judges score the new one higher.",
+  "keywords": [
+    "penguin-plugin",
+    "penguinharness",
+    "hooks"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "plugins/evolve"
+  },
+  "files": [
+    "icon.svg",
+    "hooks",
+    "ifaces.json",
+    "LICENSE",
+    "docs"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-core": "workspace:*",
+    "vitest": "^4.1.12"
+  }
+}

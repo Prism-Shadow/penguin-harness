@@ -737,6 +737,8 @@ export interface PluginItem {
   onboarding?: string;
   /** The card's `composerMode`: an Agent with the hook package gets it as a switch in the composer's "+" menu (sent as `TaskCreateRequest.promptHooks`). */
   composerMode?: true;
+  /** The card's `composerButton`: the switch also stands as a button under the composer's text box. */
+  composerButton?: true;
   /** Optional slash name contributed by this composer mode. */
   composerCommand?: string;
   /** The card's `defaultInstall`: every new Agent gets the plugin (see `AgentCreateRequest.defaultPlugins`); absent on a server that predates the field, and for a plugin an admin installed. */

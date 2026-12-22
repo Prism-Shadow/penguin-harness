@@ -1,0 +1,50 @@
+/**
+ * A toolbar toggle: a switch of the composer that is worth keeping in sight, as a button beside
+ * the toolbar's pickers. Off it looks like them, muted ink on nothing; on it is filled with the
+ * accent, so the state is told by the fill and not by a hue. The words are the switch's name and
+ * never change with the state, so nothing beside it moves; assistive technology hears the state
+ * from `aria-pressed`. While the card holding the toolbar is narrower than its `@md` width the
+ * words hide and the mark stays, at the size of the icon triggers.
+ */
+import type { ReactNode } from "react";
+
+export interface ToolbarToggleProps {
+  /** The mark, sized by the caller; it takes the button's ink. */
+  glyph: ReactNode;
+  /** The switch's name: the button's words and its accessible name. */
+  label: string;
+  /** What the switch does, for the tooltip. */
+  tooltip: string;
+  on: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+}
+
+export function ToolbarToggle({
+  glyph,
+  label,
+  tooltip,
+  on,
+  disabled = false,
+  onToggle,
+}: ToolbarToggleProps) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={on}
+      data-tooltip={tooltip}
+      data-tooltip-content="text"
+      disabled={disabled}
+      onClick={onToggle}
+      className={`flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-xs transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
+        on
+          ? "bg-accent text-accent-fg hover:bg-accent-hover"
+          : "text-fg-muted hover:bg-surface-muted hover:text-fg"
+      }`}
+    >
+      {glyph}
+      <span className="hidden whitespace-nowrap @md:block">{label}</span>
+    </button>
+  );
+}

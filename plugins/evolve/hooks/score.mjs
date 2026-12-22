@@ -1,0 +1,108 @@
+// The arithmetic of a run: what a valid rubric is, what a sheet of yes/no verdicts is worth, and
+// whether the new version is really better. Pure functions; no model decides any of this.
+
+export const MIN_CRITERIA = 3;
+export const MAX_CRITERIA = 6;
+export const MAX_CHECKS = 5;
+export const FULL = 100;
+
+const isText = (value) => typeof value === "string" && value.trim() !== "";
+
+/**
+ * Checks the criteria of a rubric and returns them normalised, or the list of what is wrong.
+ * `{ name, points, checks: [yes/no statement…], mandatory?, judged? }`: `judged` marks a
+ * criterion that is the judge's opinion and cannot be checked against a fact.
+ */
+export function readCriteria(value) {
+  const errors = [];
+  if (!Array.isArray(value)) return { errors: ["`criteria` must be a list"] };
+  if (value.length < MIN_CRITERIA || value.length > MAX_CRITERIA) {
+    errors.push(
+      `\`criteria\` needs ${MIN_CRITERIA} to ${MAX_CRITERIA} entries, found ${value.length}`,
+    );
+  }
+  const criteria = value.map((entry, i) => {
+    const at = `criteria[${i}]`;
+    const e = entry ?? {};
+    if (!isText(e.name)) errors.push(`${at}.name is missing`);
+    if (!Number.isInteger(e.points) || e.points <= 0) {
+      errors.push(`${at}.points must be a whole number above 0`);
+    }
+    const checks = Array.isArray(e.checks) ? e.checks : [];
+    if (checks.length < 1 || checks.length > MAX_CHECKS || !checks.every(isText)) {
+      errors.push(`${at}.checks needs 1 to ${MAX_CHECKS} yes/no statements`);
+    }
+    return {
+      name: isText(e.name) ? e.name.trim() : "",
+      points: e.points,
+      checks: checks.map((c) => String(c).trim()),
+      ...(e.mandatory === true ? { mandatory: true } : {}),
+      ...(e.judged === true ? { judged: true } : {}),
+    };
+  });
+  const names = new Set(criteria.map((c) => c.name));
+  if (names.size !== criteria.length) errors.push("every criterion needs a name of its own");
+  const sum = criteria.reduce((n, c) => n + (Number.isInteger(c.points) ? c.points : 0), 0);
+  if (sum !== FULL) errors.push(`the points must add up to ${FULL}, found ${sum}`);
+  return errors.length > 0 ? { errors } : { criteria };
+}
+
+/** The checks of a rubric in order, each under a short id: criterion 2, check 1 is `2a`. */
+export const checkList = (criteria) =>
+  criteria.flatMap((c, i) =>
+    c.checks.map((text, k) => ({ id: `${i + 1}${"abcde"[k]}`, criterion: i, text })),
+  );
+
+const round = (n) => Math.round(n * 10) / 10;
+
+/** A sheet of verdicts (`{ "1a": true, … }`) as points per criterion and their total. */
+export function score(criteria, verdicts) {
+  const points = criteria.map((c, i) => {
+    const passed = c.checks.filter((_, k) => verdicts[`${i + 1}${"abcde"[k]}`] === true).length;
+    return round((c.points * passed) / c.checks.length);
+  });
+  return { points, total: round(points.reduce((n, p) => n + p, 0)) };
+}
+
+/** The mean of the scores several judges gave the same work. */
+export function mean(scores) {
+  const points = scores[0].points.map((_, i) =>
+    round(scores.reduce((n, s) => n + s.points[i], 0) / scores.length),
+  );
+  return { points, total: round(points.reduce((n, p) => n + p, 0)) };
+}
+
+const best = (scores) => scores.reduce((a, b) => (b.total > a.total ? b : a));
+const worst = (scores) => scores.reduce((a, b) => (b.total < a.total ? b : a));
+
+/**
+ * The verdict on one candidate. `task` holds one entry per judge, `{ old: [score…], new: [score…] }`,
+ * one score per try; `check` the same for the check task, `[{ old: score, new: score }…]`, or null
+ * when the task has no sibling and the tries themselves are the check.
+ *
+ * Better means: both judges put the new version's WEAKER try strictly above the old version's
+ * BETTER one, no mandatory criterion lost points, and neither judge put the new version lower on
+ * the check. With two tries each, a lesson that changes nothing wins the first part at most one
+ * time in six.
+ */
+export function decide(criteria, task, check) {
+  const failed = [];
+  const higher = task.map((judge) => worst(judge.new).total > best(judge.old).total);
+  if (!higher.every(Boolean)) failed.push(higher.some(Boolean) ? "judges_disagree" : "not_higher");
+  const lost = criteria.some(
+    (c, i) =>
+      c.mandatory &&
+      task.some(
+        (judge) =>
+          Math.min(...judge.new.map((s) => s.points[i])) <
+          Math.max(...judge.old.map((s) => s.points[i])),
+      ),
+  );
+  if (lost) failed.push("mandatory_lost");
+  if (check?.some((judge) => judge.new.total < judge.old.total)) failed.push("worse_on_check");
+  return { improved: failed.length === 0, failed };
+}
+
+/** The two tries of one version as the report shows them: the old one's better, the new one's weaker. */
+export const shownOld = best;
+export const shownNew = worst;

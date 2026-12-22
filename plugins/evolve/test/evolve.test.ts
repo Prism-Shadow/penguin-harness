@@ -1,0 +1,556 @@
+/**
+ * Self-Evolution Mode: what an Agent, its user and the files are left with after a run. A cast
+ * plays the subagents (stage.ts), so each case says only how good the answers are.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { criteria, skillLesson, Stage, type Script } from "./stage";
+
+const TASK = "A customer sends three items back. What do we refund?";
+const BETTER: Script = { old: [2, 3], fresh: [[4, 5]], oldCheck: 3, freshCheck: [4] };
+
+let stage: Stage;
+beforeEach(() => (stage = new Stage()));
+afterEach(() => stage.dispose());
+
+describe("a task the Agent learns from", () => {
+  it("raises the version by one, saves the lesson as a Skill, and shows the user both scores", () => {
+    const chat = stage.session();
+    const report = chat.evolve(TASK, BETTER);
+
+    expect(stage.version()).toBe(5);
+    expect(stage.read("skills/refund-dates-1/SKILL.md")).toContain("name: refund-dates-1");
+    expect(stage.read("AGENTS.md")).toBe("# Notes\n");
+    expect(fs.readdirSync(stage.snapshots)).toContain("v4.tar.gz");
+    // The user gets the answer of the version that was kept, then the report.
+    expect(report).toContain("quality 5 fresh");
+    expect(report).toContain('outcome="improved"');
+    expect(report).toContain('agent={{"from":4,"to":5}}');
+    // The old version's better try against the new one's weaker.
+    expect(report).toMatch(/"name":"Total","values":\[60,80\]/);
+    expect(chat.event).toMatchObject({ outcome: "improved", from: 4, to: 5 });
+  });
+
+  it("leaves the exam and the report beside the snapshot", () => {
+    stage.session().evolve(TASK, BETTER);
+    const [record] = stage.records();
+    expect(record).toMatchObject({
+      outcome: "improved",
+      agent: { from: 4, to: 5 },
+      exam: { task: { request: TASK }, sibling: { title: "Another refund" } },
+      evolution: { outcome: "improved" },
+    });
+    expect(record!.report).toContain("<Evolution");
+    expect(record!.tokens.subagents.requests).toBeGreaterThan(0);
+  });
+
+  it("changes nothing in the Agent before the judges have spoken", () => {
+    const chat = stage.session();
+    const before = stage.bytes();
+    chat.send(TASK);
+    chat.endTurn(chat.reply(chat.begin()));
+    while (chat.step(BETTER)) {
+      if (chat.current().status === "running") expect(stage.bytes()).toEqual(before);
+    }
+    expect(stage.version()).toBe(5);
+  });
+
+  it("keeps a second lesson that helps after a first that did not, and shows the rejected one", () => {
+    const report = stage.session().evolve(TASK, {
+      old: [2, 2],
+      fresh: [
+        [2, 3],
+        [4, 4],
+      ],
+      freshCheck: [3, 4],
+    });
+    expect(stage.version()).toBe(5);
+    expect(stage.read("skills/refund-dates-1/SKILL.md")).toBeNull();
+    expect(stage.read("skills/refund-dates-2/SKILL.md")).not.toBeNull();
+    expect(report).toMatch(/"values":\[40,40,80\]/);
+    expect(report).toContain('rejected={["V2"]}');
+  });
+
+  it("writes a habit to the end of AGENTS.md and leaves what was there alone", () => {
+    stage.session().evolve(TASK, {
+      ...BETTER,
+      lesson: () => ({
+        meta: { kind: "agents_md", summary: "Check figures with a command." },
+        text: "Before you answer, work out every figure again with a command.",
+      }),
+    });
+    const text = stage.read("AGENTS.md")!;
+    expect(text.startsWith("# Notes\n")).toBe(true);
+    expect(text).toContain("work out every figure again");
+  });
+
+  it("puts the new version's files in the Workspace, but not over a file the user has changed", () => {
+    const chat = stage.session();
+    fs.writeFileSync(path.join(stage.workspace, "mine.txt"), "old");
+    chat.send(TASK);
+    chat.endTurn(chat.reply(chat.begin()));
+    fs.writeFileSync(path.join(stage.workspace, "mine.txt"), "the user's edit");
+    fs.utimesSync(path.join(stage.workspace, "mine.txt"), new Date(), new Date(Date.now() + 5000));
+    chat.play({ ...BETTER, files: () => ({ "mine.txt": "theirs", "out/new.txt": "made" }) });
+    expect(fs.readFileSync(path.join(stage.workspace, "out/new.txt"), "utf8")).toBe("made");
+    expect(fs.readFileSync(path.join(stage.workspace, "mine.txt"), "utf8")).toBe("the user's edit");
+    expect(chat.said.at(-1)).toContain("mine.txt");
+  });
+});
+
+describe("a task the Agent does not get better at", () => {
+  const notBetter: [string, Script][] = [
+    [
+      "the scores are equal",
+      {
+        old: [3, 3],
+        fresh: [
+          [3, 3],
+          [3, 3],
+        ],
+      },
+    ],
+    [
+      "only one of the two new tries is higher",
+      {
+        old: [2, 3],
+        fresh: [
+          [3, 5],
+          [5, 3],
+        ],
+      },
+    ],
+    [
+      "the two judges disagree",
+      {
+        old: [2, 3],
+        fresh: [
+          [4, 4],
+          [4, 4],
+        ],
+        secondJudge: -1,
+      },
+    ],
+    [
+      "another task of the kind gets worse",
+      {
+        old: [2, 3],
+        fresh: [
+          [5, 5],
+          [5, 5],
+        ],
+        oldCheck: 4,
+        freshCheck: [3, 3],
+      },
+    ],
+  ];
+  it.each(notBetter)("stays as it was, byte for byte, when %s", (_, script) => {
+    const before = stage.bytes();
+    const chat = stage.session();
+    const report = chat.evolve(TASK, script);
+    expect(stage.bytes()).toEqual(before);
+    expect(report).toContain('outcome="rolled_back"');
+    expect(report).not.toContain("lesson=");
+    expect(chat.event).toMatchObject({ outcome: "rolled_back", from: 4, to: 4 });
+  });
+
+  it("stays as it was when a rule the user called mandatory loses points", () => {
+    const strict = criteria.map((c) => (c.name === "Tone" ? { ...c, mandatory: true } : c));
+    const chat = stage.session();
+    // The fresh answers are better on everything but the tone.
+    chat.evolve(
+      TASK,
+      {
+        old: [2, 2],
+        fresh: [
+          [4, 4],
+          [4, 4],
+        ],
+        act: ({ kind, dir }) => {
+          if (kind !== "judge") return;
+          const file = path.join(dir, "scores.json");
+          const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
+          for (const letter of ["A", "B", "C", "D", "E"]) {
+            if (!(letter in sheet.checks["3a"])) continue;
+            const fresh = fs
+              .readFileSync(path.join(dir, letter, "answer.md"), "utf8")
+              .includes("fresh");
+            for (const id of Object.keys(sheet.checks)) {
+              sheet.checks[id][letter] = id === "3a" ? !fresh : fresh;
+              sheet.checks[id].why = "seen";
+            }
+          }
+          fs.writeFileSync(file, JSON.stringify(sheet));
+          stage.check(dir);
+          return true;
+        },
+      },
+      { context: "", criteria: strict },
+    );
+    expect(stage.version()).toBe(4);
+  });
+
+  it("keeps everything and starts no lesson when the first answer has full marks", () => {
+    const before = stage.bytes();
+    const kinds: string[] = [];
+    const chat = stage.session();
+    const report = chat.evolve(TASK, { old: [5], act: (job) => void kinds.push(job.kind) });
+    expect(kinds).toEqual(["work", "review"]);
+    expect(report).toContain('outcome="kept"');
+    expect(stage.bytes()).toEqual(before);
+    expect(stage.version()).toBe(4);
+  });
+
+  it("counts the task done again as the check when there is no other task of its kind", () => {
+    const report = stage
+      .session()
+      .evolve(TASK, { ...BETTER, sibling: { none: "It exists once." } });
+    expect(stage.version()).toBe(5);
+    expect(report).toContain('"kind":"retest"');
+  });
+});
+
+describe("what the judges can tell", () => {
+  it("is neither the version, the lesson's name, the first review nor the order", () => {
+    const orders: string[][] = [];
+    stage.session().evolve(TASK, {
+      ...BETTER,
+      act: ({ kind, dir, brief, onSibling }) => {
+        if (kind !== "judge" || onSibling) return;
+        const files = fs.readdirSync(dir);
+        expect(files).not.toContain("review.json");
+        expect(brief).not.toMatch(/refund-dates|base-1|new-1/);
+        orders.push(
+          files
+            .filter((f) => /^[A-H]$/.test(f))
+            .map((f) => fs.readFileSync(path.join(dir, f, "answer.md"), "utf8")),
+        );
+      },
+    });
+    expect(orders).toHaveLength(2);
+    expect(orders[1]).toEqual([...orders[0]!].reverse());
+  });
+});
+
+describe("the frozen standard", () => {
+  it("is shown to the user with what is checked by facts and what by opinion", () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    const shown = chat.reply(chat.begin());
+    expect(shown).toMatch(/Amount \| 40 \| facts/);
+    expect(shown).toMatch(/Tone \| 20 \| the judge's opinion/);
+  });
+
+  it("is refused when it does not add up, and can then be corrected", () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    const short = criteria.slice(0, 2).concat({ ...criteria[2]!, points: 10 });
+    expect(chat.begin({ context: "", criteria: short })).toContain("add up to 100");
+    expect(chat.begin()).toContain("frozen");
+  });
+
+  it("cannot be replaced once the run has begun", () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.begin();
+    const easier = criteria.map((c) => ({ ...c, checks: ["there is an answer"] }));
+    expect(chat.begin({ context: "", criteria: easier })).toContain("Not accepted");
+    expect(chat.current().rubric.criteria).toEqual(criteria);
+  });
+
+  it("ends the run without an upgrade when it was edited on disk", () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.endTurn(chat.reply(chat.begin()));
+    const run = chat.current();
+    run.rubric.criteria[0].points = 100;
+    fs.writeFileSync(path.join(chat.scratchpad, "EVOLVE.json"), JSON.stringify(run));
+    chat.play(BETTER);
+    expect(chat.event).toMatchObject({ status: "failed" });
+    expect(stage.version()).toBe(4);
+  });
+});
+
+describe("the conversation during a run", () => {
+  it("answers another message at once, starts no second run, and still finishes the first", () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.endTurn(chat.reply(chat.begin()));
+    const first = chat.current().run;
+    const context = chat.send("What is the capital of France?");
+    expect(context).toContain("Answer the user's message above now");
+    expect(context).not.toContain(" begin ");
+    expect(chat.endTurn("Paris.")).toBeNull();
+    chat.play(BETTER);
+    expect(chat.event).toMatchObject({ run: first, outcome: "improved" });
+  });
+
+  it("starts nothing for a message that is no task", () => {
+    const chat = stage.session();
+    chat.send("Thanks!");
+    expect(chat.endTurn("You are welcome.")).toBeNull();
+    expect(fs.existsSync(path.join(chat.scratchpad, "EVOLVE.json"))).toBe(false);
+  });
+
+  it("asks for the report again when the main Agent leaves it out", () => {
+    const chat = stage.session();
+    chat.forgetful = 1;
+    const report = chat.evolve(TASK, BETTER);
+    expect(report).toContain("<Evolution");
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+  });
+
+  it("lets the turn go when the same step is asked for again and again to no effect", () => {
+    const chat = stage.session();
+    chat.forgetful = 99;
+    chat.evolve(TASK, BETTER);
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+  });
+});
+
+describe("stopping", () => {
+  /** A run up to the point where the lesson is being written. */
+  const midway = () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.endTurn(chat.reply(chat.begin()));
+    while (chat.current().phase !== "optimize") chat.step(BETTER);
+    return chat;
+  };
+
+  it("the turn that works on the run ends the run, and the Agent is as before", () => {
+    const before = stage.bytes();
+    const chat = midway();
+    chat.notice([...chat.working.keys()][0]!);
+    chat.run("next");
+    chat.endTurn("", "abort");
+    expect(chat.event).toMatchObject({ status: "stopped" });
+    expect(stage.bytes()).toEqual(before);
+    // The Agent is free for the next one.
+    stage.session("s2").evolve(TASK, BETTER);
+    expect(stage.version()).toBe(5);
+  });
+
+  it("the answer to something else leaves the run going", () => {
+    const chat = midway();
+    chat.send("Tell me a long story");
+    chat.endTurn("Once upon", "abort");
+    expect(chat.current().status).toBe("running");
+  });
+
+  it("one of its subagents ends the run instead of starting the subagent again", () => {
+    const chat = midway();
+    chat.notice([...chat.working.keys()][0]!, "stopped");
+    expect(chat.run("next")).toContain("was stopped");
+    expect(chat.current().status).toBe("stopped");
+  });
+
+  it("on the user's word ends the run", () => {
+    const chat = midway();
+    chat.send("Stop the evolution");
+    expect(chat.run("stop")).toContain("not changed");
+    expect(chat.current().status).toBe("stopped");
+  });
+});
+
+describe("a crash", () => {
+  it("while an accepted lesson is being written is put back at the next start", () => {
+    stage.session().evolve(TASK, BETTER);
+    const [record] = stage.records();
+    // As if the process had died after the Skill and before the version.
+    const file = path.join(stage.snapshots, `evolve-${record!.run}.json`);
+    fs.writeFileSync(file, JSON.stringify({ ...record, state: "applying" }));
+    stage.write("system_config.yaml", "name: tester\nversion: 4\n");
+
+    const chat = stage.session("s2");
+    chat.send("Another task");
+    chat.begin();
+    expect(stage.read("skills/refund-dates-1/SKILL.md")).toBeNull();
+    expect(stage.version()).toBe(4);
+  });
+
+  it("after a lesson was accepted does not accept it a second time", () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.endTurn(chat.reply(chat.begin()));
+    let last = "";
+    while (stage.version() === 4) {
+      last = JSON.stringify(chat.current());
+      const [id, job] = [...chat.working][0]!;
+      stage.perform(job.dir, BETTER);
+      chat.notice(id);
+      chat.run("next");
+    }
+    // The Agent has the new version; the run's own state was lost before it said so.
+    fs.writeFileSync(path.join(chat.scratchpad, "EVOLVE.json"), last);
+    fs.writeFileSync(
+      path.join(stage.agentDir, "evolve.lock"),
+      JSON.stringify({ run: JSON.parse(last).run }),
+    );
+    const printed = chat.run("next");
+    expect(printed).toContain('outcome="improved"');
+    expect(stage.version()).toBe(5);
+    expect(stage.records()).toHaveLength(1);
+  });
+});
+
+describe("the Agent belongs to one run at a time", () => {
+  it("a second conversation is told so and changes nothing", () => {
+    const first = stage.session("s1");
+    first.send(TASK);
+    first.endTurn(first.reply(first.begin()));
+    const second = stage.session("s2");
+    second.send("Another task");
+    const printed = second.begin();
+    expect(printed).toContain("another conversation is evolving this Agent");
+    expect(second.working.size).toBe(0);
+    first.play(BETTER);
+    expect(stage.version()).toBe(5);
+  });
+
+  it("a Skill of the same name that appeared during the run is not overwritten", () => {
+    const chat = stage.session();
+    const report = chat.evolve(TASK, {
+      ...BETTER,
+      act: (job) => {
+        if (job.kind === "judge")
+          stage.write("skills/refund-dates-1/SKILL.md", "written by the user");
+      },
+    });
+    expect(stage.read("skills/refund-dates-1/SKILL.md")).toBe("written by the user");
+    expect(stage.version()).toBe(4);
+    expect(report).toContain("Nothing was overwritten");
+  });
+
+  // Root may write anywhere, so there is nothing to refuse.
+  it.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
+    "an Agent State that cannot be written is said before any work starts",
+    () => {
+      fs.chmodSync(stage.state, 0o555);
+      const chat = stage.session();
+      chat.send(TASK);
+      const printed = chat.begin();
+      expect(printed).toContain("cannot be written");
+      expect(chat.working.size).toBe(0);
+    },
+  );
+});
+
+describe("subagents that do not do their part", () => {
+  it("one that ends without a result is started again, once", () => {
+    let lost = 1;
+    const chat = stage.session();
+    chat.evolve(TASK, { ...BETTER, act: ({ kind }) => kind === "review" && lost-- > 0 });
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+  });
+
+  it("a step that fails twice ends the run in words, with no result card and no change", () => {
+    const before = stage.bytes();
+    const chat = stage.session();
+    chat.evolve(TASK, { ...BETTER, act: ({ kind }) => kind === "review" });
+    expect(chat.event).toMatchObject({ status: "failed" });
+    expect(chat.event).not.toHaveProperty("outcome");
+    expect(chat.said.join()).not.toContain("outcome=");
+    expect(stage.bytes()).toEqual(before);
+  });
+
+  it("the work of one that looked into another's folder does not count", () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.endTurn(chat.reply(chat.begin()));
+    const [, job] = [...chat.working][0]!;
+    chat.childTrace(job.session, `cat ${path.dirname(job.dir)}/*/answer.md`);
+    chat.step(BETTER);
+    const works = chat.current().jobs.filter((j: { step: string }) => j.step === "base-1");
+    expect(works.map((j: { state: string }) => j.state)).toEqual(["void", "started"]);
+  });
+
+  it("a lesson that repeats this case's figures is sent back to its author", () => {
+    let told = "";
+    const chat = stage.session();
+    chat.evolve(`${TASK} The invoice says 1,234.50.`, {
+      ...BETTER,
+      act: ({ kind, dir }) => {
+        if (kind !== "lesson" || told) return;
+        const { meta, text } = skillLesson(
+          "refund-dates-1",
+          `${skillLesson().text} The result is 1234.5.`,
+        );
+        fs.writeFileSync(path.join(dir, "lesson.json"), JSON.stringify(meta));
+        fs.writeFileSync(path.join(dir, "lesson.md"), text);
+        told = stage.check(dir).text;
+      },
+    });
+    expect(told).toContain("repeats figures of this one case");
+    expect(stage.read("skills/refund-dates-1/SKILL.md")).not.toContain("1234.5");
+  });
+});
+
+describe("after an upgrade", () => {
+  it("undo takes the lesson and the version back", () => {
+    const before = stage.bytes();
+    const chat = stage.session();
+    const report = chat.evolve(TASK, BETTER);
+    const send = /label="Undo[^"]*" send="([^"]+)"/.exec(report)![1]!;
+    expect(chat.send(send)).toContain(" undo`");
+    expect(chat.run("undo")).toContain("back at version 4");
+    expect(stage.bytes()).toEqual(before);
+  });
+
+  it("undo leaves a Skill the user edited since, and says so", () => {
+    const chat = stage.session();
+    chat.evolve(TASK, BETTER);
+    stage.write("skills/refund-dates-1/SKILL.md", "my own text");
+    expect(chat.run("undo")).toContain("skills/refund-dates-1/SKILL.md");
+    expect(stage.read("skills/refund-dates-1/SKILL.md")).toBe("my own text");
+    expect(stage.version()).toBe(4);
+  });
+
+  it("a run that rewrites the same Skill has to pass the exam the Skill was accepted with", () => {
+    const lesson = (text: string) => ({
+      ...BETTER,
+      lesson: () => skillLesson("refund-dates", text),
+    });
+    const method = skillLesson().text;
+    stage.session("s1").evolve(TASK, lesson(method));
+    const tasks: string[] = [];
+    const report = stage.session("s2").evolve("Same kind, other goods. What do we refund?", {
+      ...lesson(`${method} Then do it once more.`),
+      sibling: { title: "New one", task: "A fresh sibling", answer_key: "1", criteria },
+      act: ({ kind, brief, onSibling }) => {
+        if (kind === "work" && onSibling) tasks.push(brief);
+      },
+    });
+    expect(tasks).toHaveLength(2);
+    expect(report).toContain('"name":"Another refund"');
+    expect(stage.version()).toBe(6);
+  });
+
+  it("the next report says how many files were changed without a test", () => {
+    stage.session("s1").evolve(TASK, BETTER);
+    stage.write("AGENTS.md", "# Notes\nedited by hand\n");
+    const report = stage.session("s2").evolve(TASK, { old: [5] });
+    expect(report).toContain("1 file of this Agent was changed without a test");
+  });
+
+  it("what the user says the standard missed becomes a rule of the next run on the same task", () => {
+    const chat = stage.session();
+    const report = chat.evolve(TASK, BETTER);
+    const send = /label="The standard[^"]*" send="([^"]+)"/.exec(report)![1]!;
+    const context = chat.send(`${send}say when the money arrives`);
+    expect(context).toContain('"mandatory": true');
+    expect(context).toContain("the amount is right");
+    chat.begin();
+    expect(chat.current().request).toContain(TASK);
+    expect(chat.current().request).toContain("say when the money arrives");
+  });
+});
+
+it("reports in Chinese to a Chinese request", () => {
+  const chat = stage.session();
+  const report = chat.evolve("顾客退三件商品，一共退多少钱？", BETTER);
+  expect(report).toContain("智能体从版本 4 升级到版本 5");
+  const undo = /label="撤销[^"]*" send="([^"]+)"/.exec(report)![1]!;
+  expect(chat.send(undo)).toContain(" undo`");
+});
