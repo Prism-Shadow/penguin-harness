@@ -1,7 +1,8 @@
 /**
- * The composer's permission button: an icon-only kit button like the + button, wearing Lucide's
- * shield icon for the level (see lib/permission-level.ts) — a different icon per level, coloured
- * by it, so the level never depends on colour alone. The menu lists the server's sandbox presets
+ * The permission in the row under the message box (the kit's `PromptInputDetails`): Lucide's shield
+ * icon for the level (see lib/permission-level.ts) — a different icon per level, coloured by it, so
+ * the level never depends on colour alone — and the level's name, which a narrow row leaves to the
+ * hint. The menu lists the server's sandbox presets
  * that are in the menu — each a named mode, network level and approval mode, its name led by the
  * shield of the level it sets, so a row shows beforehand the mark the button takes once it is
  * picked — and, for an administrator, More…, which opens Settings on the Agent sandbox page, where
@@ -46,6 +47,7 @@ import type {
   SessionSandboxPreset,
 } from "@prismshadow/penguin-server/api";
 import {
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -54,7 +56,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  PromptInputButton,
+  PromptInputDetailsHint,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -97,9 +99,12 @@ const LEVEL_ICON: Record<PermissionLevel, ComponentType<{ className?: string }>>
   "read-only": ShieldCheckIcon,
   off: ShieldOffIcon,
 };
+// The warning hue alone is a yellow a light theme's card swallows (1.7:1 in Frost); towards the ink
+// until it is 3:1 in every pack, as a mark has to be.
+const WARNING_INK = "text-[color-mix(in_oklab,var(--warning)_60%,var(--foreground))]";
 const LEVEL_INK: Record<PermissionLevel, string> = {
-  all: "text-warning",
-  partial: "text-warning",
+  all: WARNING_INK,
+  partial: WARNING_INK,
   "read-only": "text-success",
   off: "text-muted-foreground",
 };
@@ -330,11 +335,10 @@ export function PermissionSelect({
             render={
               <DropdownMenuTrigger
                 render={
-                  <PromptInputButton
+                  <Button
+                    type="button"
+                    variant="ghost"
                     aria-label={trigger}
-                    // A quiet icon button, as skills beside it: the level is its shield (shape
-                    // and tone), its name the tooltip and the accessible name.
-                    size="icon-sm"
                     // What the level holds, for a screen reader without the hover tip.
                     {...(summary !== null ? { "aria-description": summary } : {})}
                     {...(readOnlyHint !== null ? { "aria-describedby": triggerHintId } : {})}
@@ -356,12 +360,14 @@ export function PermissionSelect({
             ) : (
               <LevelIcon level={level} />
             )}
+            <span data-leave="3" className="max-w-40 truncate">
+              {levelName}
+            </span>
           </TooltipTrigger>
-          <TooltipContent className="whitespace-pre-line">
-            {[`${P.label}${locale === "en" ? ": " : "："}${levelName}`, summary, readOnlyHint]
-              .filter((line) => line !== null)
-              .join("\n")}
-          </TooltipContent>
+          <PromptInputDetailsHint>
+            <span className="shrink-0">{`${P.label}${locale === "en" ? ": " : "："}${levelName}`}</span>
+            {readOnlyHint !== null && <span className="text-background/70">{readOnlyHint}</span>}
+          </PromptInputDetailsHint>
         </Tooltip>
         {/* A row's name does not widen the panel past its widest row; the floor keeps the
             longest built-in row whole in Chinese: its shield, the Workspace Write name, an

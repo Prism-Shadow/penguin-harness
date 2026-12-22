@@ -1,0 +1,150 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { Button } from "../src/components/button"
+import {
+  PromptInput,
+  PromptInputBody,
+  PromptInputDetails,
+  PromptInputDock,
+  PromptInputExpand,
+  PromptInputFooter,
+  PromptInputHeader,
+  PromptInputSubmit,
+  PromptInputTextarea,
+} from "../src/components/prompt-input"
+
+// The message box's layouts (DESIGN.md §Motion, §Shape): one line, the text over a row of
+// controls, the box for long writing. What is in it decides between the first two. Widths, and the
+// row's steps as it narrows, need a page that lays out: packages/web/e2e/composer-widths.spec.mjs.
+
+declare global {
+  // eslint-disable-next-line no-var
+  var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+
+let root: Root | null = null
+let host: HTMLDivElement | null = null
+
+beforeAll(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+})
+
+afterEach(() => {
+  act(() => root?.unmount())
+  host?.remove()
+  root = null
+  host = null
+})
+
+function show(node: React.ReactNode) {
+  if (!host) {
+    host = document.createElement("div")
+    document.body.append(host)
+    root = createRoot(host)
+  }
+  act(() => root!.render(node))
+  return host
+}
+
+const form = () => host!.querySelector("form")!
+const text = () => host!.querySelector("textarea")!
+const expand = () => host!.querySelector<HTMLButtonElement>('[data-slot="prompt-input-expand"]')!
+
+function type(value: string) {
+  const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!
+  act(() => {
+    set.call(text(), value)
+    text().dispatchEvent(new Event("input", { bubbles: true }))
+  })
+}
+
+function Composer({ file = false, onSubmit = () => {} }: { file?: boolean; onSubmit?: () => void }) {
+  return (
+    <div data-prompt-input-room="">
+      <PromptInputDock>
+        <PromptInput variant="raised" inline onSubmit={onSubmit}>
+          <PromptInputHeader>{file && <span>notes.md</span>}</PromptInputHeader>
+          <PromptInputBody>
+            <PromptInputTextarea hints={["Type a message, / for commands", "Message"]} />
+          </PromptInputBody>
+          <PromptInputFooter>
+            <PromptInputSubmit />
+          </PromptInputFooter>
+          <PromptInputExpand />
+        </PromptInput>
+        <PromptInputDetails>
+          <Button variant="ghost">
+            <span data-leave="1">Docs Expert</span>
+          </Button>
+        </PromptInputDetails>
+      </PromptInputDock>
+    </div>
+  )
+}
+
+describe("the message box's layouts", () => {
+  it("is one line until the text has a second line or something is staged", () => {
+    show(<Composer />)
+    expect(form().hasAttribute("data-inline")).toBe(true)
+    type("one")
+    expect(form().hasAttribute("data-inline")).toBe(true)
+    type("one\ntwo")
+    expect(form().hasAttribute("data-inline")).toBe(false)
+    type("one")
+    expect(form().hasAttribute("data-inline")).toBe(true)
+    show(<Composer file />)
+    expect(form().hasAttribute("data-inline")).toBe(false)
+    show(<Composer />)
+    expect(form().hasAttribute("data-inline")).toBe(true)
+  })
+
+  it("keeps the text's element through every layout", () => {
+    show(<Composer />)
+    const before = text()
+    type("one\ntwo")
+    act(() => expand().click())
+    show(<Composer file />)
+    expect(text()).toBe(before)
+  })
+
+  it("expands by its button and names what the next press does", () => {
+    show(<Composer />)
+    expect(expand().getAttribute("aria-label")).toBe("Expand message box")
+    act(() => expand().click())
+    expect(form().hasAttribute("data-expanded")).toBe(true)
+    expect(form().hasAttribute("data-inline")).toBe(false)
+    expect(host!.querySelector('[data-slot="prompt-input-dock"]')!.hasAttribute("data-expanded")).toBe(true)
+    expect(expand().getAttribute("aria-label")).toBe("Shrink message box")
+    act(() => expand().click())
+    expect(form().hasAttribute("data-expanded")).toBe(false)
+    expect(form().hasAttribute("data-inline")).toBe(true)
+  })
+
+  it("folds back on Escape, not on one a menu took nor on one that ends a composition", () => {
+    show(<Composer />)
+    act(() => expand().click())
+    const press = (init: KeyboardEventInit, taken = false) => {
+      const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...init })
+      if (taken) event.preventDefault()
+      act(() => void text().dispatchEvent(event))
+    }
+    press({ isComposing: true })
+    expect(form().hasAttribute("data-expanded")).toBe(true)
+    press({}, true)
+    expect(form().hasAttribute("data-expanded")).toBe(true)
+    press({})
+    expect(form().hasAttribute("data-expanded")).toBe(false)
+  })
+
+  it("folds back once the message is sent", async () => {
+    const onSubmit = vi.fn()
+    show(<Composer onSubmit={onSubmit} />)
+    act(() => expand().click())
+    type("one")
+    await act(async () => form().requestSubmit())
+    expect(onSubmit).toHaveBeenCalledOnce()
+    expect(form().hasAttribute("data-expanded")).toBe(false)
+  })
+})

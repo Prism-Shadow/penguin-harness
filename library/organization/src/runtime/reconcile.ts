@@ -155,6 +155,11 @@ function ownedSessions(
  * after the organization is deleted or company mode is switched off. It also backfills the
  * sessions of organizations that already existed before the marker did — one pass marks them
  * all. Sessions of organizations deleted before then are never seen again and stay unmarked.
+ *
+ * A row without the stamp that is a desk's, or whose Trace says an organization opened it, was not
+ * opened by this runtime on this database: it was adopted or imported from its Trace, which does
+ * not record the approval mode, so it takes the organization's here. A person's conversation on a
+ * ticket keeps its own.
  */
 export function syncCaches(deps: OrgDeps, org: LoadedOrg, tickets: readonly LoadedTicket[]): void {
   syncDeskCache(deps, org);
@@ -168,9 +173,13 @@ export function syncCaches(deps: OrgDeps, org: LoadedOrg, tickets: readonly Load
       agentId: row.agentId,
     })),
   );
-  deps.sessions.markOrgClient(
-    [...owned.desks, ...owned.tickets.map((t) => t.row)].map((row) => row.sessionId),
-  );
+  const desks = new Set(owned.desks.map((row) => row.sessionId));
+  const rows = [...owned.desks, ...owned.tickets.map((t) => t.row)];
+  for (const { sessionId, client } of rows) {
+    if (client === "org" || !(desks.has(sessionId) || deps.openedByCompany?.(sessionId))) continue;
+    deps.sessions.updateApprovalMode(sessionId, org.config.approvalMode);
+  }
+  deps.sessions.markOrgClient(rows.map((row) => row.sessionId));
 }
 
 /**

@@ -15,7 +15,9 @@ name: Kit Site Preview
 
 on:
   push:
-    branches: [ui-rewrite, "kit/**"]
+    # Topic branches ask for a preview by hand (workflow_dispatch): each push of one took a runner
+    # for about ten minutes, and Kit Checks waited for it.
+    branches: [ui-rewrite]
     paths:
       - "packages/kit/**"
       - "packages/kit-site/**"
@@ -61,6 +63,11 @@ jobs:
       # browser-safe exports and the plugins' web halves, which the build prepares first.
       - name: Install the workspace
         run: pnpm install --frozen-lockfile
+
+      - name: Build what the framed app imports
+        env:
+          PENGUIN_BUILD_JS_ONLY: "1"
+        run: pnpm --filter "@prismshadow/penguin-server..." --filter "./plugins/**" build
 
       # SITE_URL makes the agent files' links absolute (llms.txt, every .md, the skill) and fills
       # {{origin}} in their prompts; without it an agent reads "Read /llms.txt" with no host. A

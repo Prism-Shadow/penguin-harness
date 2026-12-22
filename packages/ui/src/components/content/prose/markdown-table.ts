@@ -188,7 +188,9 @@ export function classifyTable(table: HastNode): void {
     const { dataCell: _previous, dataCellLine: _line, ...properties } = cell.node.properties ?? {};
     const kind = kindOf(cell, numeric);
     const line =
-      kind === "prose" && !cell.text.includes("\n") && displayColumns(cell.text) <= LINE_MAX_COLUMNS;
+      kind === "prose" &&
+      !cell.text.includes("\n") &&
+      displayColumns(cell.text) <= LINE_MAX_COLUMNS;
     cell.node.properties = line
       ? { ...properties, dataCell: kind, dataCellLine: "" }
       : { ...properties, dataCell: kind };

@@ -34,7 +34,9 @@ import {
   currentPlatform,
   SHORTCUT_COMMANDS,
   SHORTCUT_GROUPS,
+  chordEquals,
   commandById,
+  defaultChord,
   browserCommon,
   browserReserved,
   desktopReserved,
@@ -99,6 +101,9 @@ function rowHint(
   if (chord === null) return null;
   const platform = currentPlatform();
   if (currentHost() === "desktop") {
+    // A default that shares a menu's key does so on purpose: the menu was made for it.
+    const own = defaultChord(cmd, platform, "desktop");
+    if (own !== null && chordEquals(own, chord)) return null;
     return desktopReserved(chord, platform) === "menu"
       ? { text: S.shortcuts.desktopMenuReserved, mark: "reserved" }
       : null;

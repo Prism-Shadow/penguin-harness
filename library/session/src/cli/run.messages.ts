@@ -27,6 +27,12 @@ export interface RunText {
     approvalRule(tool: string, rule: string): string;
     /** --background (or --timeout 0) without --approve, and the new Session's mode asks: nothing is started. */
     approvalUnseen(mode: string): string;
+    /** The Session made for a run that was then refused could not be deleted. */
+    emptySessionLeft(sessionId: string): string;
+    /** A run left on the server asks before tool calls; `command` shows what it asks and takes the answer. */
+    approvalMayWait(mode: string, command: string): string;
+    /** The command leaves a run that waits for an approval now (exit 3); `command` as above. */
+    approvalWaits(command: string): string;
     /** run's --title: name the Session being run (manual rename; the auto-title never overwrites it; with --session it renames the reused Session). */
     title: string;
   };
@@ -59,6 +65,12 @@ export const runEn: RunText = {
       `The run was stopped: the command-policy rule ${rule} wants a person to approve ${tool} in every approval mode, and there is no terminal to ask on. Run it in a terminal, or change the rule under Security policy in the Project settings.`,
     approvalUnseen: (mode) =>
       `Nothing was started: the run would ask before tool calls (approval mode ${mode}), and nobody would see the question. Name a mode with --approve, or run it in a terminal without --background.`,
+    emptySessionLeft: (sessionId) =>
+      `[note] the empty Session ${sessionId} could not be deleted: delete it in the Web App (Settings › Conversations & storage › Archived chats)`,
+    approvalMayWait: (mode, command) =>
+      `[approval mode ${mode}] this Session asks before tool calls, and waits for each answer. To see what it asks and answer it: ${command}`,
+    approvalWaits: (command) =>
+      `The run waits for an approval and goes no further without it. To see what it asks and answer it: ${command}`,
   },
 
   goalObjectiveEmpty: () => "Goal mode requires a non-empty objective: pass it via -m.",
@@ -87,6 +99,12 @@ export const runZh: RunText = {
       `运行已停止：命令策略规则 ${rule} 要求在任何审批模式下都由人批准 ${tool}，而这里没有终端可以询问。请在终端里运行，或在 Project 设置的安全策略页修改这条规则。`,
     approvalUnseen: (mode) =>
       `没有启动：这次运行会在工具调用前询问（审批模式 ${mode}），而没有人会看到。请用 --approve 指定模式，或不带 --background 在终端里运行。`,
+    emptySessionLeft: (sessionId) =>
+      `[提示] 未能删除空会话 ${sessionId}：请在 Web App（设置 › 对话与存储 › 已归档对话）中删除`,
+    approvalMayWait: (mode, command) =>
+      `[审批模式 ${mode}] 这个会话会在工具调用前询问，每次都等到有人回答。查看它问了什么并回答：${command}`,
+    approvalWaits: (command) =>
+      `运行正在等待审批，得到答复之前不会继续。查看它问了什么并回答：${command}`,
   },
 
   goalObjectiveEmpty: () => "目标模式需要非空的目标文本：请通过 -m 传入。",
