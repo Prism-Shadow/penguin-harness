@@ -1008,7 +1008,13 @@ export const en: Strings = {
     trayIcon: "Tray icon",
     trayIconInfo:
       "The desktop app keeps an icon in the system tray — the Windows notification area, the macOS menu bar, the Linux tray — for as long as it runs: click it to come back to the window, right-click it to start a session or quit. On by default; turning it off removes the icon at once, no restart, and closing the window then no longer hides it, so the app stays in the Dock on macOS and quits on Windows and Linux.",
-    currencyInfo: "Display currency for prices; storage is always USD.",
+    currencyFollowLanguage: "Follow language",
+    currencyFollowLanguageShort: "Auto",
+    currencyInfo:
+      "Follow language shows USD in English and CNY in Chinese. Amounts are stored in USD.",
+    sendShortcut: "Send with",
+    sendShortcutInfo: (modified: string) =>
+      `With ${modified} selected, Enter starts a new line. Shift+Enter always does.`,
     changePasswordInfo: "Change this account's sign-in password.",
     /** Personal company-mode switch (general page) and the admin master switch (its own server page). */
     companyModeTitle: "Company mode",
@@ -1264,25 +1270,18 @@ export const en: Strings = {
     building: "Building",
     /** A tile whose app is running behind the grid, its window minimized. */
     running: "Running",
-    /** A tile's hint: its whole title and the Agent that owns it. */
-    tileTip: (title: string, agent: string) => `${title}, from ${agent}`,
+    /** The hint of a building or failed tile: why it does not open, or where its error is. */
     buildingTip: (title: string, agent: string) =>
       `${title}, from ${agent}. Building; it opens once the build is done`,
     failedTip: (title: string, agent: string) =>
       `${title}, from ${agent}. Failed to load; its menu shows the error`,
-    runningTip: (title: string, agent: string) =>
-      `${title}, from ${agent}. Running; a click brings its window back`,
     /** A tile's accessible name: the title it shows, then its Agent and, when it has one, its state. */
     tileName: (title: string, agent: string, state: string | null) =>
       state === null ? `${title}, ${agent}` : `${title}, ${agent}, ${state}`,
     systemTileName: (title: string, state: string | null = null) =>
       state === null ? `${title}, system app` : `${title}, system app, ${state}`,
-    systemRunningTip: (title: string) =>
-      `${title}, system app. Running; a click brings its window back`,
     workbenchesEmptyTitle: "No apps from agents yet",
-    /** A folder's hint and accessible name: its apps, and how many of them are running. */
-    folderTip: (name: string, count: number, running: number) =>
-      `${name}, ${count} ${count === 1 ? "app" : "apps"}${running > 0 ? `, ${running} running` : ""}`,
+    /** A folder's accessible name: its apps, and how many of them are running. */
     folderName: (name: string, count: number, running: number) =>
       `${name}, folder, ${count} ${count === 1 ? "app" : "apps"}${running > 0 ? `, ${running} running` : ""}`,
     /** The name a new folder is given: two tiles dropped together, or the dialog's starting name. */
@@ -1334,7 +1333,7 @@ export const en: Strings = {
     exitToWindow: "Exit full page (back to the app window)",
     /** The "Remote machine apps" folder: the other machines' apps, read only once it is opened. */
     remoteFolder: "Remote machine apps",
-    remoteFolderTip: (machines: number) =>
+    remoteFolderName: (machines: number) =>
       `Remote machine apps, ${machines} ${machines === 1 ? "machine" : "machines"}, read when opened`,
     /** A machine's section in the remote folder when it shows no apps, and why. */
     remoteOffline: "Not connected",
@@ -1632,7 +1631,6 @@ export const en: Strings = {
         .join(", "),
     list: "Downloads",
     close: "Close downloads panel",
-    resize: "Resize downloads panel",
     clearFinished: "Clear finished",
     waiting: "Waiting",
     starting: "Starting…",
@@ -1651,6 +1649,7 @@ export const en: Strings = {
     open: "Open",
     showInFolder: "Show in folder",
     remove: "Remove from list",
+    menuEntry: "Downloads",
     showPanel: "Show downloads",
   },
 
@@ -1950,8 +1949,8 @@ export const en: Strings = {
     commandPolicyInfo:
       "The command text is normalized for whitespace and quoting, then matched against each enabled rule's regular expression. A hit on a Deny rule is refused outright and a hit on an Ask rule waits for a person's go-ahead, whatever the approval mode allows; a Deny hit wins over an Ask hit. It is an accident guardrail: a command assembled at run time is not covered.",
     commandPolicyEnable: "Enable policy",
-    /** Off unless the Project's config turns it on, so the line says what off means. */
-    commandPolicyEnableDesc:
+    /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
+    commandPolicyEnableInfo:
       "On: a command that matches a rule below is refused, or waits for a person's go-ahead. Off: only the approval mode applies.",
     commandPolicyRules: "Rules",
     commandPolicyRestore: "Restore defaults",
@@ -2710,21 +2709,24 @@ export const en: Strings = {
       `Detected ${protocol}; base URL normalized to ${url}`,
     /** The ONE failure toast: every mode collapses to it, naming only what the user can act on. */
     detectFailedBody: "Could not detect the protocol. Please check the API key and the base URL.",
-    /** The vision probe learned nothing: not a protocol problem, so it must not send the reader to the key or the URL. */
-    detectVisionFailed: "Could not tell whether this model accepts images; vision left as it was",
     /** Save-time detection came back empty: the save proceeds on the compatible client. */
     detectFellBack: "Protocol not detected; saved as OpenAI Chat Completions",
     addProtocolHintDetect:
       "Choose a protocol from the base URL field's suffix. Detect checks OpenAI Responses, Anthropic Messages, OpenAI Chat Completions, and Google GenAI. Select MMSP manually. Saving without a protocol runs detection first.",
     vision: "Vision support",
-    /** Detect action beside the vision switch. */
-    detectVision: "Detect",
-    detectingVision: "Testing…",
-    detectVisionHint:
-      "Send one tiny test image to see whether this model accepts images (uses your API key)",
-    detectVisionNeedsId: "Fill in the model id first, then detect.",
-    detectVisionOk: "This model accepts images; vision turned on",
-    detectVisionNo: "This model does not accept images; vision left off",
+    audioInput: "Audio input",
+    detectInput: "Detect",
+    detectVision: "Detect vision support",
+    detectAudio: "Detect audio input",
+    detectInputHint:
+      "Each check sends a synthetic image or audio sample. Your provider may charge for the request.",
+    detectInputNeedsId: "Enter a model ID before checking input support.",
+    detectVisionOk: "This model accepts images. Vision is on.",
+    detectVisionNo: "This model does not accept images. Vision is off.",
+    detectVisionFailed: "Could not check image support. The vision setting is unchanged.",
+    detectAudioOk: "This model accepts audio. Audio input is on.",
+    detectAudioNo: "This connection does not accept audio. Audio input is off.",
+    detectAudioFailed: "Could not check audio support. The audio input setting is unchanged.",
     visionOffProxyHint: "Images are read via the vision proxy model",
     thinkingLevels: "Thinking levels",
     thinkingLevelsInfo:
@@ -2736,7 +2738,7 @@ export const en: Strings = {
       "Many Chat Completions endpoints reject a thinking parameter (reasoning_effort), so models like this one send none by default. Tick the levels the endpoint accepts: the pickers in chat and settings then list them, and requests carry the chosen level.",
     thinkingLevelsSaveFirst: "Save first to choose from this model's thinking levels",
     fastMode: "Fast mode",
-    fastModeHint:
+    fastModeInfo:
       "Faster output, billed at the provider's premium tier; the Cost center still counts it at the entry's standard prices",
     fastModeUnsupported:
       "This model does not support fast mode — turn it off, or its requests will fail",
@@ -2747,6 +2749,7 @@ export const en: Strings = {
       "Anthropic's fast mode is a limited research preview: until your organization is granted access, requests return a 429 rate-limit error.",
     fastModeBadge: "Fast",
     visionBadge: "Vision",
+    audioBadge: "Audio",
     freeBadge: "Free",
     /**
      * Rides the group's own collapse bar, which on this group carries five actions — the most
@@ -2797,7 +2800,7 @@ export const en: Strings = {
     modalityPriceBlank: "Same as text",
     modalityToolPriceBlank: "Not billed",
     priceUnitPerCall: "/call",
-    modalityTag: { image: "img", video: "vid", audio: "aud", tool: "call" },
+    modalityTag: { image: "image", video: "video", audio: "audio" },
     modalityPriceLine: (name: string, prices: string): string => `${name}: ${prices}`,
     modalityPricesSeparator: "; ",
     promotionPriceHint: (pct: number): string =>
@@ -2859,8 +2862,10 @@ export const en: Strings = {
       `Disconnect ${label}? This deletes the group key; models that use it stop working, models with their own key are unaffected.`,
     disconnected: (label: string): string => `Disconnected ${label}`,
     connectDefaultSwitchTitle: "Switch default model",
-    connectDefaultOffer: (group: string, current: string, model: string): string =>
-      `${group} is connected. The current default model, ${current}, is not in this group. Switch to ${model}? New Sessions will use it by default.`,
+    connectDefaultOffer: (current: string, model: string): string =>
+      `Switch new chats from ${current} to ${model}?`,
+    connectDefaultTools: (group: string): string =>
+      `Speech recognition, speech synthesis, web search and page reading will also switch to the available DeepSeek models from ${group}.`,
     connectDefaultOfferUnset: (group: string, model: string): string =>
       `${group} is connected. Make ${model} the default model? New Sessions will use it by default.`,
     connectDefaultSwitch: "Switch",
@@ -3351,8 +3356,7 @@ export const en: Strings = {
   /** Plugin library page (library/plugin/src/web/plugins-page.tsx): one card per library plugin, installed on agents as a whole. */
   plugins: {
     builtin: "built in",
-    builtinHint:
-      "Ships with this build and cannot be uninstalled from the server: enabling it downloads nothing, and it loads only once you enable it.",
+    builtinHint: "Uninstalling this built-in plugin keeps its bundled files.",
     installedRestart: "restart to load",
     stateFailed: "failed to load",
     /** A module plugin the running build cannot run at all: it needs a module or interface this build lacks. */
@@ -3400,7 +3404,7 @@ export const en: Strings = {
       apps: (n: number) => (n === 1 ? "1 app" : `${n} apps`),
       tools: (n: number) => (n === 1 ? "1 tool (MCP)" : `${n} tools (MCP)`),
       hooks: (n: number) => (n === 1 ? "1 hook" : `${n} hooks`),
-      module: "A server module",
+      module: "1 server module",
       back: "Back",
       locationLabel: "Install to",
       locationList: "Location",
@@ -3408,19 +3412,19 @@ export const en: Strings = {
       newAgentHint: (name: string) => `Named "${name}", created by the install`,
       alreadyInstalled: "Installed",
       noAgents: "This Project has no Agents to add it to yet.",
-      installingTitle: (name: string) => `Installing ${name}`,
+      stepOf: (step: number, total: number) => `Step ${step} of ${total}`,
       agentFailed: "Failed",
       remoteQueued: "Handed to that machine, which downloads and installs it itself.",
     },
     run: {
       stepsLabel: "Install progress",
       fetch: "Download the package",
-      modules: "Start its server module",
-      enable: "Enable its server module",
+      modules: "Start the plugin service",
+      enable: "Install the service for this Project",
       handoff: (machine: string) => `Hand it to ${machine}`,
       machineLibrary: (machine: string) => `Wait for ${machine}'s plugin library`,
-      agent: (name: string) => `Add to ${name}`,
-      newAgent: (name: string) => `Create the agent "${name}" with it`,
+      agent: (name: string) => `Install on ${name}`,
+      newAgent: (name: string) => `Create the agent "${name}" and install the plugin`,
       apps: "Prepare the app",
       retryHint: "Retry picks up at the step that failed; steps already done are not redone.",
       showLog: "Show log",
@@ -3429,7 +3433,7 @@ export const en: Strings = {
       libraryTimeout: "The server has it, but the plugin library has not read it yet. Try again.",
       machineTimeout:
         "That machine has not reported the plugin in its library yet: it may still be downloading, or cannot reach its own plugin sources. Try again later.",
-      nothingForAgents: "It carries nothing for Agents, so the chosen Agents need nothing added.",
+      nothingForAgents: "This plugin does not need to be installed on an agent.",
       blocked: "Another install is running. Try again once it has finished.",
       log: {
         start: (name: string, version: string | null, agents: string) =>
@@ -3437,39 +3441,66 @@ export const en: Strings = {
         serverFailed: (why: string) => `The server install failed: ${why}`,
         waitLibrary: "Waiting for the plugin library to read it…",
         libraryRead: "The plugin library has it.",
-        agentStart: (name: string) => `Adding it to ${name}…`,
+        agentStart: (name: string) => `Installing on ${name}…`,
         agentCreating: (name: string) => `Creating the agent "${name}"…`,
         agentCreated: (name: string) => `Created the agent "${name}" with it installed.`,
-        agentDone: (name: string) => `Added to ${name}.`,
-        agentFailed: (name: string, why: string) => `Could not add it to ${name}: ${why}`,
+        agentDone: (name: string) => `Installed on ${name}.`,
+        agentFailed: (name: string, why: string) => `Could not install on ${name}: ${why}`,
         appReady: (app: string, agent: string) => `App ${app} (${agent}) is ready.`,
         appFailed: (app: string, agent: string, why: string) =>
           `App ${app} (${agent}) did not load: ${why}`,
         retry: (step: string) => `Retrying: ${step}`,
         done: "Installed.",
+        cancelRequested: "Cancelling: stopping the current step and undoing the steps done.",
+        pastCommit:
+          "The server has started re-assembling, which cannot be stopped; finishing the install.",
+        serverRolledBack:
+          "The server stopped the download and install; its plugin library is as it was before.",
+        agentUndone: (name: string) => `Removed the plugin from ${name}.`,
+        agentUndoFailed: (name: string, why: string) =>
+          `Could not remove the plugin from ${name}: ${why}`,
+        dataKept: (path: string) => `Kept the data folder ${path}`,
+        newAgentUndone: (name: string) => `Deleted the agent "${name}" the install had created.`,
+        newAgentUndoFailed: (name: string, why: string) =>
+          `Could not delete the agent "${name}": ${why}`,
+        libraryUndone: "Removed the plugin from the plugin library.",
+        libraryUndoFailed: (why: string) =>
+          `Could not remove the plugin from the plugin library: ${why}`,
+        cancelled: "Cancelled",
       },
     },
     uninstallRun: {
-      flowTitle: (name: string) => `Uninstall ${name}`,
-      confirmTitle: (name: string) => `Uninstall ${name}`,
-      runningTitle: (name: string) => `Uninstalling ${name}`,
-      doneTitle: (name: string) => `${name} is uninstalled`,
-      failedTitle: (name: string) => `${name} was not fully uninstalled`,
+      fromServer: "Uninstall from server",
+      fromProject: "Remove from this project",
+      fromAgent: "Remove from Agent",
+      flowTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server" ? `Uninstall ${name} from server` : `Remove ${name} from this Agent`,
+      runningTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server"
+          ? `Uninstalling ${name} from the server`
+          : `Removing ${name} from this Agent`,
+      doneTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server"
+          ? `Uninstalled ${name} from the server`
+          : `Removed ${name} from this Agent`,
+      failedTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server"
+          ? `Could not fully uninstall ${name} from the server`
+          : `Could not remove ${name} from this Agent`,
+      removing: "Removing…",
       stepsLabel: "Uninstall progress",
       logLabel: "Uninstall log",
       running: "Uninstalling…",
       agent: (name: string) => `Remove from ${name}`,
       library: "Remove from the plugin library",
       machineList: (machine: string) => `Remove from ${machine}'s plugin list`,
-      server: "Remove from every Agent and from the server",
-      alsoLibrary: "Also remove it from the plugin library",
+      server: "Uninstall from this machine and its agents",
+      alsoLibrary: "Also uninstall from server",
       alsoLibraryHint:
-        "No other Agent uses it. Once it leaves the library, installing it again downloads it again.",
+        "No other Agent uses this plugin. It will be removed from every project on this machine and the package deleted. Reinstalling requires a new download.",
       log: {
-        start: (name: string) => `Uninstalling ${name}`,
         retry: (step: string) => `Retrying: ${step}`,
         failed: (step: string, why: string) => `"${step}" failed: ${why}`,
-        done: "Uninstalled.",
         agentRemoved: (name: string) => `Removed from ${name}.`,
         nothingLeft: (name: string) => `${name} no longer had it.`,
         partFailed: (part: string, why: string) => `Could not remove ${part}: ${why}`,
@@ -3483,7 +3514,7 @@ export const en: Strings = {
     source: {
       link: (path: string) => `Linked from ${path}`,
       builtin: "Built in to this release",
-      server: "Installed on this server by an admin",
+      server: "Admin-installed",
       market: "Plugin market",
       official: "Official plugin market",
       buildIndex: "The catalogue this release carries",
@@ -3494,16 +3525,10 @@ export const en: Strings = {
       empty: "No Agent has it yet.",
     },
     installModel: {
-      enableTitle: (name: string) => `Enable the server module of ${name}`,
       enableBody: (name: string) =>
-        `The server module of ${name} will be enabled for this Project. It ships with the build: nothing is downloaded.`,
-      disableTitle: (name: string) => `Disable the server module of ${name}`,
+        `${name} is built in. Installing it turns on its service for this Project.`,
       disableBody: (name: string) =>
-        `The server module of ${name} will be disabled for this Project; while another Project enables it, it keeps running.`,
-      installServer: "Install on server",
-      uninstallServer: "Uninstall from server",
-      enableModule: "Enable server module",
-      disableModule: "Disable server module",
+        `This turns off ${name} for this Project only. The built-in files and Agent copies stay in place. Other Projects can still use it.`,
       adminOnly: "Only an admin can change the server",
       installAgent: "Install on Agent",
       flowTitle: (name: string) => `Install ${name}`,
@@ -3511,7 +3536,6 @@ export const en: Strings = {
       toAgents: "Continue to Agents",
       ready: "Ready on this server",
       thisServer: "This server",
-      enableNow: "Enable",
       installDetails: "How this affects the server",
       chooseAgent: "Choose an agent",
       chooseAgentHelp: "Choose who will use this plugin. You can add it to more than one agent.",
@@ -3519,7 +3543,8 @@ export const en: Strings = {
         "The plugin is installed. Choose an agent to use it; until you add it to one, no agent has it.",
       chooseLater: "Choose later",
       addAnother: "Add to another agent",
-      projectServiceOff: "This project’s service is off. You can still add the plugin to an agent.",
+      projectServiceOff:
+        "This project’s service is off. You can still install the plugin on an agent.",
       projectReady: "The plugin’s service is enabled for this project.",
       add: "Add",
       addToAgent: (name: string) => `Add to ${name}`,
@@ -3546,11 +3571,13 @@ export const en: Strings = {
         loading: "Starting…",
       },
       progressLabel: (name: string) => `Install progress of ${name}`,
-      noCancel:
-        "An install cannot be stopped once it starts. If you close this window, it carries on in the background.",
+      cancelling: "Cancelling…",
+      finishing: "Finishing…",
+      cancelledTitle: (name: string) => `Cancelled installing ${name}`,
+      cancelledBody: "Every step this install had done is undone; everything is as it was before.",
       background: "Continue in background",
       doneTitle: (name: string) => `${name} is ready`,
-      doneAgents: (agents: string) => `Added to ${agents}.`,
+      doneAgents: (agents: string) => `Installed on ${agents}.`,
       doneService: "It is installed on this server, and this project can use it now.",
       failedTitle: (name: string) => `${name} could not be installed`,
       failedHelp:
@@ -3594,6 +3621,11 @@ export const en: Strings = {
         statusQueued: "Queued on target",
         statusLoading: "Loading",
         statusFailed: "Failed",
+        statusCancelled: "Cancelled",
+        statusFinishing: "Finishing…",
+        cancelAll: "Cancel all",
+        cancelItem: "Cancel this one",
+        withCancelled: (text: string, cancelled: number) => `${text}, ${cancelled} cancelled`,
         failedRecommendTitle: "Download failed. Configure plugin sources.",
         fold: "Fold download dock",
         expand: "Expand download dock",
@@ -3636,16 +3668,14 @@ export const en: Strings = {
         clearSelection: "Clear",
         downloadSelected: (count: number) => `Download selected (${count})`,
       },
-      uninstallTitle: (name: string) => `Uninstall ${name} from the server`,
       uninstallBody: (name: string, agents: number) =>
         agents === 0
-          ? `${name} will be uninstalled from the server. No Agent has it.`
-          : `${name} will be uninstalled from the server and from ${agents} ${agents === 1 ? "Agent" : "Agents"}.`,
+          ? `This will uninstall ${name} from all Projects on this machine. No agents have it installed.`
+          : `This will uninstall ${name} from all Projects on this machine. ${agents} ${agents === 1 ? "agent has" : "agents have"} it installed.`,
       /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
       uninstallCopies:
         "Their copies are deleted, local edits included, and so are the workbenches' data and history.",
-      uninstallCopiesKeep:
-        "Their copies are deleted, local edits included, and so is the workbenches' history.",
+      uninstallCopiesKeep: "This deletes their plugin copies, local edits and workbench history.",
       /** What the server uninstall keeps: the workbenches' data, in each Agent's folder. */
       uninstallKeptData: (agents: number, size: string) =>
         `The workbenches' data stays in each Agent's folder, under app/data/: ${size}, on ${agents} ${agents === 1 ? "Agent" : "Agents"}. Installing the plugin again finds it.`,
@@ -3653,13 +3683,13 @@ export const en: Strings = {
       holdersLoading: "Looking for the Agents that have it…",
       moreAgents: (n: number) => `${n} more ${n === 1 ? "Agent" : "Agents"}`,
       sharedRefused: (projects: string) =>
-        `The plugin table of ${projects} lists it for every machine: remove it from the Project's config first, then uninstall it from the server.`,
+        `This plugin is shared across all machines in ${projects}. Remove the shared entry in the Project configuration before uninstalling.`,
       uninstalledToast: (name: string, agents: number) =>
         agents === 0
-          ? `Uninstalled ${name} from the server`
-          : `Uninstalled ${name} from the server and from ${agents} ${agents === 1 ? "Agent" : "Agents"}`,
+          ? `Uninstalled ${name} from this machine`
+          : `Uninstalled ${name} from this machine and ${agents} ${agents === 1 ? "Agent" : "Agents"}`,
       uninstalledPartly: (name: string, parts: string) =>
-        `Uninstalled ${name} from the server; these parts could not be deleted: ${parts}`,
+        `Uninstalled ${name} from this machine. These parts could not be deleted: ${parts}`,
       machineKeepsCopies: (machine: string) =>
         `${machine} runs an older server: its Agents keep their copies.`,
       failedNote: (reason: string) => `Install failed: ${reason}`,
@@ -3706,7 +3736,6 @@ export const en: Strings = {
     replacesLabel: "replaces",
     restartPending:
       "A listed plugin is not running and this server could not apply it without a restart: restart the server to load it.",
-    uninstall: "Remove",
     install: "Install",
     installing: "Installing…",
     /** A channel install's download: the percent while the total is known, a pulse before that. */
@@ -3718,17 +3747,19 @@ export const en: Strings = {
     deploymentFailedToast: (name: string, reason: string) => `${name} failed to load: ${reason}`,
     /** A server module's install / removal confirm: what it does, then what it costs, in small type below. */
     packageUpdateFailed: (name: string, reason: string) => `Couldn’t update ${name}. ${reason}`,
+    packageUpdateCancelled: (name: string, version: string) =>
+      `Cancelled updating ${name}; it is still ${version}.`,
     packageUpdated: (name: string, version: string) =>
       `Updated ${name} to v${version} in the plugin library`,
     updatePackageTo: (version: string) => `Update to v${version}`,
     applyConfirmInstall: (name: string) => `Install ${name}`,
-    applyConfirmRemove: (name: string) => `Remove ${name}`,
+    applyConfirmRemove: (name: string) => `Remove ${name} from this project`,
     applyConfirmInstallBody: (name: string) =>
-      `Installs ${name} on the whole server, shared by every Project.`,
+      `Installing ${name} makes it available to all Projects on this machine.`,
     applyConfirmRemoveBody: (name: string) =>
-      `Removes ${name} from the server; it stays while another Project still uses it.`,
+      `Uninstalling ${name} removes it from this Project on this machine. The package stays installed if another Project uses it.`,
     applyConfirmWarning: (install: boolean) =>
-      `${install ? "Installing" : "Removing"} reloads the server's plugins; running agents are not affected.`,
+      `${install ? "Installing" : "Removing the plugin from this project"} reloads the server’s plugins. Running agents are not affected.`,
     pageTitle: "Plugins",
     /** The header's machine picker: which machine's plugins the page shows and edits. */
     viewMachine: "Machine",
@@ -3818,6 +3849,7 @@ export const en: Strings = {
     listLayout: "List view",
     /** The first tab of the market: every plugin, whatever the grouping. */
     tabAll: "All",
+    scrollCategories: { previous: "Show earlier categories", next: "Show more categories" },
     /** The sort select: its accessible name and its options. */
     sortLabel: "Sort",
     sort: {
@@ -3864,9 +3896,9 @@ export const en: Strings = {
     shippedNoEntry: "Ships with this build; the registry has no entry for it yet.",
     /** In place of the description of a package that carries none. */
     noDescription: "No description",
-    /** The "built in" tag on a library plugin: it ships with the build and needs no download. */
+    /** The built-in tag explains which files stay after uninstalling. */
     libraryBuiltinHint:
-      "Ships with this build and cannot be uninstalled from the server; install it on an agent to use it there.",
+      "Install this built-in plugin on an agent to use it there. Uninstalling keeps the bundled files.",
     pluginCount: (n: number): string => (n === 1 ? "1 plugin" : `${n} plugins`),
     searchPlaceholder: "Search plugins",
     /** Sections of the plugin detail dialog: the description (and the package's README), then the files it installs. */
@@ -4000,6 +4032,7 @@ export const en: Strings = {
     uninstalledToast: (plugin: string, agent: string): string =>
       `Uninstalled ${plugin} from ${agent}`,
     blankAgent: "New blank agent",
+    updateOnAgents: (n: number): string => `Update on ${n} ${n === 1 ? "Agent" : "Agents"}`,
     updateOutdated: (n: number): string => `Update available: update ${n} agent install(s)`,
     updateConfirmTitle: (name: string): string => `Update ${name}`,
     updateConfirmWarning: (name: string): string =>
@@ -4009,7 +4042,7 @@ export const en: Strings = {
     /** Uninstall confirmation: removing the installed copy deletes its files (local edits included). */
     uninstallConfirmTitle: (name: string): string => `Uninstall ${name}`,
     uninstallConfirmBody: (plugin: string, agent: string, withMcp: boolean): string =>
-      `Uninstall ${plugin} from ${agent}? Its installed skill and hook files (local edits included)${withMcp ? " and its MCP servers" : ""} will be deleted.`,
+      `Remove ${plugin} from ${agent}? Its installed skill and hook files (local edits included)${withMcp ? " and its MCP servers" : ""} will be deleted.`,
     mcpNeedsSetup: (keys: string[]): string => `Needs setup: ${keys.join(", ")}`,
     mcpSetUpWhere: "set it in the Vault tab",
     mcpSetUpByOwner: "the Project owner sets it",
@@ -4118,9 +4151,9 @@ export const en: Strings = {
       "A workbench's data and versions are deleted with it. To stop using one for now, turn its switch off instead.",
     /** The uninstall confirm's account of the workbench data it leaves in place. */
     keptDataTitle: "These stay on the agent:",
-    keptDataLine: (workbench: string, path: string, size: string) =>
-      `${workbench}'s data in ${path} (${size})`,
-    keptDataNote: "Installing the plugin again finds its data. A workbench's versions go with it.",
+    keptDataLine: (workbench: string, size: string) => `Data for ${workbench} (${size})`,
+    keptDataNote:
+      "Removing the plugin deletes workbench history. Reinstall it to access the saved data.",
     deleteDataOption: (size: string) => `Also delete its data (${size})`,
     dataMeasuring: "Measuring its workbench data…",
     /** A data folder's contents; `complete` false when the count stopped early (at least that much). */
@@ -4735,7 +4768,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     outlineNoText: "(image or attachment)",
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "Answering…",
-    inputPlaceholder: "Type a message. Enter to send, Shift+Enter for newline, paste images",
+    inputPlaceholder: (send: string, newline: string) =>
+      `Type a message or paste an image. ${send} to send, ${newline} for a new line`,
     resizeDraft: "Alt+Shift+Up shortens the input. Alt+Shift+Down makes it taller.",
     inputPlaceholderShort: "Type a message…",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
@@ -4758,6 +4792,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     steerModeInterrupt: "Interrupt",
     steerModeInterruptHint:
       "Interrupt this run: stop it and send the message right after the turn it cut",
+    uploadOriginal: "Upload original images",
+    uploadOriginalInfo:
+      "Photos keep full size and quality, using more data. Over 3.75 MB or 8000 px they are still compressed for the model.",
     interruptPlaceholder: "Interrupt and send — the message follows the turn it cuts",
     interruptPlaceholderShort: "Interrupt and send…",
     interruptSend: "Interrupt and send",
@@ -4801,8 +4838,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /**
      * Abort banner (user interruptions, and the turn cap). The cause localizes from
      * `errorCode`; `errorMessage` (raw, untranslatable) rides verbatim. The turn cap's line is
-     * localized whole (its message only restates the cap in English). A legacy Trace without a
-     * code renders its English `reason` prose as-is.
+     * localized whole (its message only restates the cap in English). A code this build does not
+     * know (a newer writer's) is never shown raw: the marker keeps only `errorMessage`, bare when
+     * there is none. A legacy Trace
+     * without a code renders its English `reason` prose as-is.
      */
     aborted: (item?: { errorCode?: string; errorMessage?: string; reason?: string }) => {
       if (item?.errorCode === "max_turns") return "[Stopped]: reached the maximum turns per task";
@@ -4813,8 +4852,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
             ? "aborted during reconnect backoff"
             : item?.errorCode === "compaction_interrupted"
               ? "aborted during compaction"
-              : (item?.errorCode ?? item?.reason ?? "");
-      const text = cause ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}` : "";
+              : item?.errorCode === "server_shutdown"
+                ? "server restarted"
+                : item?.errorCode === undefined
+                  ? (item?.reason ?? "")
+                  : "";
+      // A code this build does not know drops out; its free-text detail still shows.
+      const text = cause
+        ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}`
+        : (item?.errorMessage ?? "");
       return `[Aborted]${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
@@ -4883,6 +4929,17 @@ Example: Optimize the current app's interface so complete beginners with no tech
     toolImageAlt: "Image from tool output",
     imagesAsPathHint:
       "This model cannot view images directly: on send, images are saved to the session scratchpad and passed as file paths (viewed via read_file)",
+    audioAsFileHint:
+      "This model does not support audio input. The Agent will receive the audio as a file.",
+    uploadRecording: "Upload recording",
+    recordAudio: "Record audio",
+    uploadFileAudioDesc: "Includes WAV and MP3",
+    recordAudioDesc: "Record and preview",
+    recordAudioUnsupported: "Audio not supported",
+    cancelRecording: "Cancel recording",
+    recordDenied: "Allow microphone access in your browser or system settings to record.",
+    playAudio: "Play",
+    pauseAudio: "Pause",
     infoPanel: "Session info",
     sessionStats: "Stats",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
@@ -5076,6 +5133,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     statsLabel: "Stats",
     removeImage: "Remove image",
     filesInMessage: (n: number) => `${n} ${n === 1 ? "file" : "files"}`,
+    audioInMessage: (n: number) => `${n} audio ${n === 1 ? "clip" : "clips"}`,
     imagesInMessage: (n: number) => `${n} ${n === 1 ? "image" : "images"}`,
     openPreview: "Click to preview",
     showMoreFiles: (n: number) => `Show ${n} more ${n === 1 ? "file" : "files"}`,
@@ -6876,7 +6934,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       empty: "No messages yet",
       emptyHint:
         "Only an @ reaches an employee: @employee delivers to its desk session, @all to every member of the channel; a message without one is just a note.",
-      placeholder: "Type a message — Enter sends, Shift+Enter breaks the line, @ mentions a member",
+      inputLabel: "Type a message",
+      placeholder: (send: string, newline: string) =>
+        `${send} to send, ${newline} for a new line, @\u00a0to\u00a0mention\u00a0someone`,
       send: "Send",
       you: "You",
       mentionAll: "Everyone",
@@ -6887,8 +6947,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       ticketRef: (id: string): string => `Ticket ${id}`,
       sessionRef: "View session",
       replyTo: "Reply to",
-      /** The ref chips' tooltips: what the chip's own text does not say — where it lands. */
-      openTicketRef: "Open the ticket",
+      /** The reply chip's tooltip: what the chip's own text does not say — where it lands. */
       replyToJump: "Jump to the message this replies to",
       hop: (n: number): string => `Relay · hop ${n}`,
       hopInfo:

@@ -6,7 +6,7 @@
  * own AgentConfig, the registry group's published-index park — and re-exports the moved
  * shapes so the server's own import paths keep working.
  */
-import { Hono } from "hono";
+import type { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Json } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
@@ -14,14 +14,15 @@ import type { Config, Hmr } from "../../hmr/capabilities.js";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
+import type { AgentStateEngines } from "@prismshadow/penguin-library-workbench/engines";
 import { pluginUninstallWorkbenches } from "../../plugin/platform-ports.js";
 import type { Sessions as ManagerIface } from "@prismshadow/penguin-library-platform/session-manager";
 import { refuseSystemAgentInstall } from "@prismshadow/penguin-library-agent/system-agent";
 import type { DocsSync } from "../../services/docs-sync.js";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
-import { pluginBases } from "../../plugin/loader.js";
-import { offlineArchives } from "../../plugin/offline-archives.js";
+import { pluginBases } from "@prismshadow/penguin-library-plugin/loader";
+import { offlineArchives } from "@prismshadow/penguin-library-plugin/offline-archives";
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { IndexSources } from "@prismshadow/penguin-library-plugin/index-config";
 import type { CachedRegistry, IndexSnapshot } from "@prismshadow/penguin-library-plugin/registry";
@@ -76,6 +77,7 @@ export class PluginRoutes {
   @Use() private readonly agentConfig!: AgentConfig;
   @Use() private readonly manager!: ManagerIface;
   @Use() private readonly library!: PluginLibrary;
+  @Use() private readonly engines!: AgentStateEngines;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly pluginModules!: PluginModules;
   @Use() private readonly docsSync!: DocsSync;
@@ -90,6 +92,7 @@ export class PluginRoutes {
       agentConfigService: this.agentConfig,
       manager: this.manager,
       library: this.library,
+      engines: this.engines,
       workbenches: pluginUninstallWorkbenches(this.workbenches),
       modules: this.pluginModules,
       docsSync: this.docsSync,

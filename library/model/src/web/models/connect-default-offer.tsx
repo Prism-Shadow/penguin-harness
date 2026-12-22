@@ -1,9 +1,6 @@
 /**
- * The question after connecting a group offered its model as the Project's default (TokenDance's
- * or Penguin Go's DeepSeek V4.1 Flash). The server reports the offer (`defaultOffer`) on the write
- * that stored the group's first key, when the Project's default sits outside that group or is
- * unset, and changes nothing else; this asks. Yes writes the default through the narrow default
- * write and says it saved, as setting a default from a model's dialog does; No writes nothing.
+ * Ask before switching away from another group. Accepting a provider bundle sets the chat
+ * model and switches available voice and web tools to the same group. Declining leaves both choices intact.
  * A refused write is a toast and leaves the question open, so it can be retried or declined.
  *
  * Both models are named from the table the page holds: the server only offers a row the table
@@ -48,11 +45,17 @@ export function ConnectDefaultOfferConfirm({
   const group = groupLabel(offer.model.provider);
   const model = S.models.modelInGroup(displayName(offer.model, rows), group);
   const { current } = offer;
+  const provider = providerInfo(offer.model.provider);
+  const bundle =
+    provider?.connectTools !== undefined && provider.connectDefault === offer.model.modelId;
   const accept = async () => {
     setBusy(true);
     try {
-      const res = await api.putDefaultModel(projectId, offer.model);
-      if (providerInfo(offer.model.provider)?.balance !== undefined) {
+      const res = await api.putDefaultModel(projectId, {
+        ...offer.model,
+        ...(bundle ? { useConnectDefaults: true } : {}),
+      });
+      if (provider?.balance !== undefined) {
         setPinnedBalance({ projectId, provider: offer.model.provider });
       }
       onAccepted(res.defaultModel);
@@ -83,12 +86,16 @@ export function ConnectDefaultOfferConfirm({
       <p className="text-sm text-gray-700 dark:text-gray-300">
         {current !== undefined
           ? S.models.connectDefaultOffer(
-              group,
               S.models.modelInGroup(displayName(current, rows), groupLabel(current.provider)),
               model,
             )
           : S.models.connectDefaultOfferUnset(group, model)}
       </p>
+      {bundle && (
+        <p className="mt-2 text-balance text-sm text-gray-700 dark:text-gray-300">
+          {S.models.connectDefaultTools(group)}
+        </p>
+      )}
     </ConfirmModal>
   );
 }

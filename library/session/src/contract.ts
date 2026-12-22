@@ -293,9 +293,9 @@ export interface SteerRequest {
   text: string;
   /**
    * Images sent with the steering message (`data:` or http(s) URLs, same rule as
-   * `TaskInputPart.image_url`): delivered as user image messages right behind the
-   * `[user_steering]` text. A model without vision receives them as scratchpad path lines
-   * instead, exactly as it would a Prompt's images. At least one of `text` / `images` /
+   * `TaskInputPart.image_url`): written to the Session scratchpad and named by path lines in
+   * the `[user_steering]` text, and on a vision model also delivered as user image messages
+   * right behind it, exactly as a Prompt's images are. At least one of `text` / `images` /
    * `files` must be non-empty.
    */
   images?: (string | { uploadId: string })[];
@@ -307,6 +307,8 @@ export interface SteerRequest {
    * An image or a file may name a staged upload (`{ uploadId }`), as a task input's part can.
    */
   files?: ({ fileName: string; dataUrl: string } | { fileName: string; uploadId: string })[];
+  /** Audio clips riding the steering message — WAV / MP3 data URLs, the rule of a task input's `{type:"audio"}` parts (PRFC-0041). */
+  audio?: string[];
 }
 
 /**
@@ -335,6 +337,8 @@ export interface RecalledMessageResponse {
   text: string;
   /** The images as submitted (`data:` / http(s) URLs). */
   images: string[];
+  /** The audio clips as submitted (WAV / MP3 data URLs, PRFC-0041); absent = none. */
+  audio?: string[];
   /** The file attachments, re-encoded as base64 data URLs (the shape the composer submits them in). */
   files: { fileName: string; dataUrl: string }[];
 }

@@ -367,6 +367,8 @@ export const en: GalleryStrings = {
       "Each app is its own full-colour icon, as on a phone's home screen: one crafted object in two or three tones, lit from above and lifted off its tile by a soft shadow. About half sit on a saturated tile with a white object, half on the white tile with a vivid one, in fixed colours that do not change with the theme; the sidebar draws the same drawing on a small disc, every other surface its line glyph. An app with no icon of its own wears the default app icon, never a letter",
     appIconForm: { tile: "App Center", favicon: "Sidebar", bare: "Elsewhere" },
     appIconDefault: "Default app icon",
+    appIconColor: "A third party's colour icon",
+    appIconMono: "A third party's monochrome mark",
     appIconSheet: "App icon sheet",
     appIconSheetAside: (n) => `${n} icons at 128 / 64 / 32 / 20 / 16 / 14 px`,
     appIconGrey: "Greyscale at 20 px",
@@ -616,7 +618,7 @@ export const en: GalleryStrings = {
       driving: {
         title: "Agent driving",
         description:
-          "What the app draws over a page it does not own while an agent operates it: the agent's cursor with its label and click ring, the shield that holds back the user's input, and the bar above the page with Take control and Hand back to Agent.",
+          "What the app draws over a page it does not own while an agent operates it: the agent's cursor with its label and click ring, the shield that holds back the user's input, and the bar floating at the top of the page with Take control and Hand back to Agent.",
       },
       retry: {
         title: "Retry",
@@ -811,15 +813,17 @@ export const en: GalleryStrings = {
       segments: ["Light", "Dark", "System"],
       switches: "Switch",
       switchLabel: "Notify when done",
-      switchHint: "A system notification when a Task ends.",
       switchOff: "Short tool names",
       toggleRows: "Toggle rows",
       toggleRowLabel: "Show the launcher",
       toggleRowInfo:
         "The round button in the workbench corner that fans out the terminal, files and preview.",
       togglePlainLabel: "Use the proxy for the app's requests",
-      togglePlainHint: "Takes effect once saved.",
+      togglePlainStatus: "Held until the proxy address is saved.",
       toggleCardLabel: "Enable memory",
+      menuToggleLabel: "Upload original images",
+      menuToggleInfo:
+        "Photos keep full size and quality, using more data. Over 3.75 MB or 8000 px they are still compressed for the model.",
       swatches: "Swatches",
       optionMenu: "Option menu",
       optionLabel: "Permission",
@@ -966,6 +970,12 @@ export const en: GalleryStrings = {
       openSaveConfirm: "Save changes…",
       saveConfirmTitle: "Save these changes?",
       saveConfirmBody: "The agent uses the new settings from its next task.",
+      openBusyConfirm: "Update a plugin…",
+      busyConfirmTitle: "Update to 1.2.0",
+      busyConfirmBody:
+        "Updating. Cancel stops the update and keeps 1.1.0; past the point where it can stop, Cancel reads Finishing….",
+      busyConfirmLabel: "Update",
+      finishing: "Finishing…",
       paged: "Paged dialog",
       openPaged: "Open settings",
       pagedTitle: "Settings",
@@ -1019,6 +1029,8 @@ export const en: GalleryStrings = {
     tabs: {
       basic: "Tab switcher",
       badged: "With an update badge",
+      scrolling: "More tabs than fit",
+      scrollLabels: { previous: "Show earlier tabs", next: "Show more tabs" },
       items: ["Overview", "Trace", "Files", "Settings"],
       badgeText: "3 skills can be updated",
       body: (tab) => `The “${tab}” tab's content.`,
@@ -1130,6 +1142,7 @@ export const en: GalleryStrings = {
       progressLabel: "Download progress",
       progressOver: "Over the limit",
       progressIndeterminate: "Indeterminate",
+      iconProgress: "Icon progress",
       staged: "Staged progress bar",
       stagedHint: "One segment per stage; only the current stage moves",
       stagedLabel: "Install progress",
@@ -1156,9 +1169,10 @@ export const en: GalleryStrings = {
       transferBodyLabel: "Loading the full text",
       downloads: "Download panel",
       downloadsHint:
-        "One row each for a running, a waiting, a finished and a failed download; docked on the right in a wide window, at the bottom in a narrow one",
+        "One row each for a running, a waiting, a finished and a failed download; a fixed-width window floating in the bottom-right corner, closable",
       downloadsTitle: "Downloads",
       downloadsCounts: "1 active, 1 waiting",
+      downloadsCountsMany: "3 active, 3 waiting",
       downloadsList: "Downloads",
       downloadsClose: "Close the downloads panel",
       downloadsClear: "Clear finished",
@@ -1170,8 +1184,8 @@ export const en: GalleryStrings = {
       downloadsOpen: "Open",
       downloadsShow: "Show in folder",
       downloadsRemove: "Remove from list",
-      downloadsSide: "Docked on the right",
-      downloadsBottom: "Docked at the bottom (narrow windows)",
+      downloadsCorner: "Floating in the bottom-right corner",
+      downloadsMany: "Eight rows: in a column held short, the list scrolls inside the window",
       transferTrying: (n: number) => `The machine is not answering, asking again (attempt ${n})`,
       transferRetryIn: (s: number, n: number) =>
         `The machine is not answering, asking again in ${s} s (attempt ${n})`,
@@ -1202,6 +1216,13 @@ export const en: GalleryStrings = {
       unset: "treated as instant",
       rate: (perSecond) => `about ${Math.round(perSecond)} characters a second`,
       reduced: "reduced motion is on, so the reply shows as it arrives",
+      narrow: "Tool rows in a narrow column",
+      narrowAside:
+        "The action or marker at the right end stays whole; the subtitle gives way first, then the name truncates",
+      sendToBackground: "Send to background",
+      backgroundMarker: "[Background]",
+      waitSubagent: "Wait for the subagent's reply",
+      buildCommand: "pnpm -r build && pnpm test",
     },
     charts: {
       usageBar: {
@@ -2454,7 +2475,8 @@ export const en: GalleryStrings = {
       flipped: "Near the right edge",
       shield: "While an agent drives",
       shieldHint:
-        "A bar above the page the whole time, one line of one height: what Agent is doing with Take control, then Hand back to Agent once the user has control, and no button when the user may act too. The shield under it takes clicks, scrolling and the context menu off the page with a not-allowed pointer, and a press on the page brings the bar in again.",
+        "A bar floating at the top centre of the page, never pushing it down: one line of a fixed width, what Agent is doing with Take control, then Hand back to Agent once the user has control, and no button when the user may act too; its × hides it for this turn only. The shield under it takes clicks, scrolling and the context menu off the page with a not-allowed pointer, and a press on the page brings the bar in again. The agent's cursor passes over the bar.",
+      hideBar: "Hide this bar",
       watching: "The agent at work",
       userHolds: "The user has control",
       shared: "The user may act too: nothing to take",
@@ -2463,7 +2485,7 @@ export const en: GalleryStrings = {
       type: "typing",
       busy: "Agent is clicking",
       takeControl: "Take control",
-      userHoldsText: "Agent is waiting for you",
+      userHoldsText: "Agent is waiting",
       handBack: "Hand back to Agent",
       pageTitle: "Checkout",
       pageLine: "3 items, total $38.00",
@@ -2708,6 +2730,8 @@ export const en: GalleryStrings = {
       imageAlt: "Image uploaded by user",
       removeImage: "Remove image",
       removeFile: "Remove file",
+      play: "Play",
+      pause: "Pause",
       unavailable: "This image could not be loaded",
       prompt: "Here are the screenshots and the logs from yesterday's build. Why did it fail?",
       steerText: "Also look at these two",
@@ -2740,9 +2764,8 @@ export const en: GalleryStrings = {
       listView: "List view",
       cards: "Cover cards",
       cardsHint:
-        "Short words, overlong words with the machine it came from, a card with tags, facts and two controls, one with none of them, the Web App market's card with its version chip and a bar of two one-line text actions (the second one disabled, its reason on hover), and the placeholder while a list is read. The icons at the top end switch every grid on this board between cards and the list.",
-      marketCaption:
-        "The Web App market's card view: one action per card — Install while no Agent has the plugin, Open once one does.",
+        "Compare short and long titles, tags, text actions and the loading placeholder. The plugin market places the version and action together below the description. Use the icons above to switch views.",
+      marketCaption: "Cover cards with a version badge and a full-width action.",
       storeList: "Store list",
       storeListHint:
         "The Web App plugin market's default view: each row is the app icon, the name, one line of description, an optional quiet meta line and exactly one action at its end (Install / Open / Installed); the rest of the row opens the detail. Two columns wherever two fit. Below, the install guide's step trail: done, current and ahead.",

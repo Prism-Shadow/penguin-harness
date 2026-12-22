@@ -2,8 +2,9 @@
  * The composer's attachments as a store: every image and file staged in one draft, each with its
  * own state, from the moment it is picked to the moment the message that carries it is accepted.
  *
- * A picked image becomes a tile at once (`processing`), is decoded and normalized off the main
- * thread (prepare-image.ts), then uploaded on its own (`uploading`, with progress) to the server
+ * A picked image becomes a tile at once (`processing`), is decoded and normalized — or, with
+ * "Upload original images" on when it was picked, kept at original quality — off the main thread
+ * (prepare-image.ts), then uploaded on its own (`uploading`, with progress) to the server
  * the conversation runs on (stage-upload.ts), and is `ready` once the server holds it. A file
  * skips the image step. Anything that fails stops at `error` with its reason; an upload that
  * failed can be retried; one that lost its connection is first retried by itself, a few times
@@ -22,6 +23,7 @@
 import type { UploadLimits } from "@prismshadow/penguin-server/api";
 import { MB_BYTES } from "../upload-limits";
 import { IMAGE_SOURCE_MAX_MB } from "./image-plan";
+import type { ImageQuality } from "./image-plan";
 import { UnreadableImage } from "./image-process";
 import { prepareImage, type PreparedImage } from "./prepare-image";
 import { StageError, stageUpload, unstage, type UploadKind } from "./stage-upload";
@@ -45,7 +47,7 @@ interface TrayItemBase {
   /** Upload progress, 0..1, meaningful while `uploading`. */
   readonly progress: number;
   readonly error: { reason: TrayErrorReason; message?: string } | null;
-  /** The bytes to send (an image's normalized copy); null for content restored as a URL. */
+  /** The bytes to send (an image's prepared copy); null for content restored as a URL. */
   readonly blob: Blob | null;
   /** Content restored from a recalled message: a `data:` (or, for an image, http(s)) URL. */
   readonly url: string | null;
@@ -73,7 +75,17 @@ export interface TrayFile extends TrayItemBase {
 
 export type TrayItem = TrayImage | TrayFile;
 
+/** Local preview until send, or an already encoded clip restored from a queued message. */
+interface TrayAudio {
+  readonly id: string;
+  readonly name: string;
+  readonly size: number;
+  readonly src: string;
+  readonly blob: Blob | null;
+}
+
 export interface TraySnapshot {
+  readonly audio: readonly TrayAudio[];
   readonly images: readonly TrayImage[];
   readonly files: readonly TrayFile[];
 }
@@ -85,6 +97,12 @@ export interface IntakeContext {
   limits: UploadLimits;
   /** Says why some of a batch was not taken; called once per kind of refusal. */
   refuse: (refusal: IntakeRefusal) => void;
+  /**
+   * How the batch's images are sent (normalized when absent): the account's "Upload original
+   * images" as it stood when they were picked. A tile keeps it; turning the setting over later
+   * changes only what is picked next.
+   */
+  quality?: ImageQuality;
 }
 
 /** A batch the tray did not take all of, and why. */
@@ -106,7 +124,7 @@ export type FilePart =
 
 /** The tray's edges, swapped for fakes in tests. */
 export interface TrayPorts {
-  prepare(source: Blob): Promise<PreparedImage>;
+  prepare(source: Blob, quality: ImageQuality): Promise<PreparedImage>;
   stage(
     blob: Blob,
     meta: { kind: UploadKind; name: string; type: string },
@@ -164,7 +182,8 @@ const PROGRESS_STEP = 0.05;
 export class AttachmentTray {
   #images: TrayImage[] = [];
   #files: TrayFile[] = [];
-  #snapshot: TraySnapshot = { images: [], files: [] };
+  #audio: TrayAudio[] = [];
+  #snapshot: TraySnapshot = { images: [], audio: [], files: [] };
   readonly #listeners = new Set<() => void>();
   readonly #aborts = new Map<string, AbortController>();
 
@@ -179,7 +198,7 @@ export class AttachmentTray {
 
   /** Nothing staged at all. */
   get isEmpty(): boolean {
-    return this.#images.length === 0 && this.#files.length === 0;
+    return this.#images.length === 0 && this.#files.length === 0 && this.#audio.length === 0;
   }
 
   /** Items still being processed or uploaded: a message cannot carry them yet. */
@@ -197,7 +216,7 @@ export class AttachmentTray {
   }
 
   #emit(): void {
-    this.#snapshot = { images: this.#images, files: this.#files };
+    this.#snapshot = { images: this.#images, audio: this.#audio, files: this.#files };
     for (const listener of this.#listeners) listener();
   }
 
@@ -257,7 +276,10 @@ export class AttachmentTray {
       said = true;
       ctx.refuse({ kind: "unreadable", heic });
     };
-    added.forEach((item, i) => void this.#prepareThenUpload(item.id, taken[i]!, unreadable));
+    const quality = ctx.quality ?? "normalized";
+    added.forEach(
+      (item, i) => void this.#prepareThenUpload(item.id, taken[i]!, quality, unreadable),
+    );
   }
 
   /**
@@ -300,12 +322,35 @@ export class AttachmentTray {
     for (const item of added) void this.#upload(item.id);
   }
 
+  /** Clips travel inline. Keep bytes local and encode them only when the user sends. */
+  addAudio(file: File, mime: "audio/wav" | "audio/mpeg"): void {
+    const blob = file.slice(0, file.size, mime);
+    this.#audio = [
+      ...this.#audio,
+      {
+        id: nextId(),
+        name: file.name,
+        size: file.size,
+        src: URL.createObjectURL(blob),
+        blob,
+      },
+    ];
+    this.#emit();
+  }
+
+  async audioParts(): Promise<string[]> {
+    return Promise.all(
+      this.#audio.map((clip) => (clip.blob ? this.ports.readDataUrl(clip.blob) : clip.src)),
+    );
+  }
+
   /**
    * Puts a recalled message's attachments back, in front of what is staged: they were composed
    * first. They come back as URLs, already whole, so they are ready at once and go inline.
    */
   restore(recalled: {
     images: readonly string[];
+    audio?: readonly string[];
     files: readonly { fileName: string; dataUrl: string }[];
   }): void {
     const images: TrayImage[] = recalled.images.map((url) => ({
@@ -336,7 +381,15 @@ export class AttachmentTray {
       upload: null,
       server: null,
     }));
-    if (images.length === 0 && files.length === 0) return;
+    const audio = (recalled.audio ?? []).map((src, i) => ({
+      id: nextId(),
+      name: `audio-${i + 1}.${/^data:audio\/(mpeg|mp3);/i.test(src) ? "mp3" : "wav"}`,
+      size: dataUrlBytes(src),
+      src,
+      blob: null,
+    }));
+    if (images.length === 0 && files.length === 0 && audio.length === 0) return;
+    this.#audio = [...audio, ...this.#audio];
     this.#images = [...images, ...this.#images];
     this.#files = [...files, ...this.#files];
     this.#emit();
@@ -344,6 +397,13 @@ export class AttachmentTray {
 
   /** Takes one item back: its work stops, its staged copy is dropped, its pictures released. */
   remove(id: string): void {
+    const clip = this.#audio.find((a) => a.id === id);
+    if (clip) {
+      if (clip.blob) this.ports.revoke(clip.src);
+      this.#audio = this.#audio.filter((a) => a !== clip);
+      this.#emit();
+      return;
+    }
     const item = this.#find(id);
     if (!item) return;
     this.#release(item, true);
@@ -352,7 +412,7 @@ export class AttachmentTray {
     this.#emit();
   }
 
-  /** Every file goes (goal mode takes images only); their staged copies are dropped. */
+  /** Every ordinary file goes (goal mode takes images and audio); their staged copies are dropped. */
   removeFiles(): void {
     if (this.#files.length === 0) return;
     for (const f of this.#files) this.#release(f, true);
@@ -370,6 +430,8 @@ export class AttachmentTray {
         sent !== null && item.upload !== null && item.upload.server === sent.consumedOn;
       this.#release(item, !consumed);
     }
+    for (const clip of this.#audio) if (clip.blob) this.ports.revoke(clip.src);
+    this.#audio = [];
     this.#images = [];
     this.#files = [];
     this.#emit();
@@ -402,11 +464,12 @@ export class AttachmentTray {
   async #prepareThenUpload(
     id: string,
     source: File,
+    quality: ImageQuality,
     unreadable?: (heic: boolean) => void,
   ): Promise<void> {
     let prepared: PreparedImage;
     try {
-      prepared = await this.ports.prepare(source);
+      prepared = await this.ports.prepare(source, quality);
     } catch (err) {
       const heic = err instanceof UnreadableImage && err.heif;
       if (this.#find(id)) {
@@ -497,7 +560,7 @@ export class AttachmentTray {
       ) {
         // A server without staging, or one already holding this user's whole allowance (drafts
         // left in closed tabs wait out their day there): the bytes go inline with the message,
-        // as they always did — a normalized image is small enough for that.
+        // as they always did — a prepared image is a few MB at most, small enough for that.
         this.#patch(id, { state: "ready", progress: 1 });
         return "settled";
       }

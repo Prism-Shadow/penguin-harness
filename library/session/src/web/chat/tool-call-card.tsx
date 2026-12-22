@@ -35,7 +35,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
-import { agentIdFromRunSubagentArgs } from "./agent-topology";
+import { agentIdFromRunSubagentArgs, childRunning } from "./agent-topology";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
 import { toolActivity } from "./tool-activity";
 import { SessionSubagentChip } from "./subagent-chip";
@@ -54,10 +54,17 @@ const FILE_TOOLS = new Set(["read_file", "edit_file", "write_file"]);
 
 /**
  * The tools whose running call can be handed back as a background task: the two that own a
- * registry the work can move into (a process_id, a subagent_id). The file tools have nothing
- * to hand back, and an MCP tool has no such concept — asking would be refused.
+ * registry the work can move into (a process_id, a subagent_id), and the two that wait on work
+ * already there — moving a wait leaves the work running and its completion reports back on its
+ * own. The file tools have nothing to hand back, and an MCP tool has no such concept — asking
+ * would be refused.
  */
-const DETACHABLE_TOOLS = new Set(["exec_command", "run_subagent"]);
+const DETACHABLE_TOOLS = new Set([
+  "exec_command",
+  "run_subagent",
+  "input_command",
+  "input_subagent",
+]);
 
 /**
  * Tool names Traces carried before `read_file` absorbed image reading (2026-09-02): their
@@ -433,8 +440,9 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
       output={output}
       outputStreaming={item.outputStreaming}
       images={
-        // Inline bytes live, or a windowed history page's Trace references, which the browser
-        // must fetch from the machine the Session lives on.
+        // The live stream's links, a windowed history page's Trace references, or inline bytes
+        // (a subagent's history): the browser fetches a link or a reference from the machine the
+        // Session lives on.
         images.length > 0 ? { srcs: images.map(routedUrl), alt: S.chat.toolImageAlt } : undefined
       }
       bodyNote={hasElidedNote(item) ? <ElidedBodyNote item={item} /> : undefined}
@@ -446,7 +454,12 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           <SessionSubagentChip
             sessionId={item.subagent ? (item.subagentSessionId ?? "") : item.subagentPointer!}
             model={item.subagent ?? null}
-            running={!item.outputComplete}
+            // Spinning while the child's own last Task is open (agent-topology.ts childRunning).
+            running={childRunning(
+              item.subagent ? (item.subagentSessionId ?? "") : item.subagentPointer!,
+              item.subagent,
+              ctx.listedSubagents,
+            )}
             agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
             ctx={ctx}
           />

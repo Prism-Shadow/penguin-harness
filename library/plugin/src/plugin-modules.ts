@@ -63,7 +63,7 @@ import type {
   PluginHmr,
   PluginLog,
   PluginProcessConfig,
-  PluginReassembly,
+  ReassemblyChange,
 } from "./ports.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ModuleActor, PluginModules } from "./mechanisms.js";
@@ -108,12 +108,16 @@ const BOOT_FAILED =
 
 @Component({
   name: "PluginModulesServiceImpl",
-  key: "@prismshadow/penguin-server#PluginModulesService",
 })
 export class PluginModulesService implements PluginModules {
+  readonly #apply: (change: ReassemblyChange) => Promise<boolean>;
+
+  constructor(apply: (change: ReassemblyChange) => Promise<boolean>) {
+    this.#apply = apply;
+  }
+
   @Use() private readonly config!: PluginProcessConfig;
   @Use() private readonly hmr!: PluginHmr;
-  @Use() private readonly reassembly!: PluginReassembly;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly db!: Db;
   @Use() private readonly library!: PluginLibrary;
@@ -131,11 +135,10 @@ export class PluginModulesService implements PluginModules {
 
   setup() {
     this.machineId = new MachinesRepo(this.db as unknown as DatabaseSync).ownId();
-    const reassembly = this.reassembly;
     this.tables = pluginTableEdits({
       machineId: this.machineId,
       projectConfig: this.projectConfig,
-      apply: (change) => reassembly.reassemble(change),
+      apply: this.#apply,
       isLocked: (pkg) => isSystemAppModule(pkg, this.bases()),
     });
   }
@@ -200,6 +203,17 @@ export class PluginModulesService implements PluginModules {
     }
     if (changed) this.announce(projectId);
     return actions;
+  }
+
+  async enableBuiltinPackage(pkg: string): Promise<boolean> {
+    if (this.running().loaded.has(pkg)) return true;
+    if (!(await isBuiltin(pkg, this.bases()))) return false;
+    const projectIds = await listProjectIds(this.config.root);
+    const projectId = projectIds[0];
+    if (projectId === undefined) return false;
+    await this.tables.edit(projectId, (tables) => withOwnListing(tables, this.machineId, [pkg]));
+    this.announce(projectId);
+    return (await this.effective(projectId))[pkg] !== undefined;
   }
 
   async preinstall(projectId: string): Promise<void> {
@@ -579,7 +593,7 @@ export class PluginModulesService implements PluginModules {
     if (missing.length > 0) {
       if ((await readPluginClosure(root, this.machineId)).includes(pkg)) await write();
       else {
-        const took = await this.reassembly.reassemble({
+        const took = await this.#apply({
           write,
           undo: async () => {
             for (const [projectId, tables] of previous) {
@@ -638,7 +652,7 @@ export class PluginModulesService implements PluginModules {
       await write();
       return { stillListedBy, unlisted: own };
     }
-    const took = await this.reassembly.reassemble({
+    const took = await this.#apply({
       write,
       undo: async () => {
         for (const [projectId, tables] of previous) {

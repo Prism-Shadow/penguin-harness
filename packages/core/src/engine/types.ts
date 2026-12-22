@@ -251,12 +251,12 @@ export interface ContextEngineDeps {
    */
   bootstrapRecords?: AmspRecord[];
   /**
-   * Input adapter for a session whose model has no vision: folds image messages into text
-   * lines appended to the input's user text. Absent = the model takes images directly. `run`'s
-   * Prompt is folded by the caller before it reaches the engine; this hook exists for the one
-   * input the engine assembles itself — steering (see `steeringMessages`). A `null` answer
-   * leaves the input as it is too: the caller's model can change between contexts (a model
-   * switch), and only the caller knows whether the one running now takes images.
+   * Input adapter for images: puts each image message's picture on disk and names it by an
+   * `[attached image: …]` line appended to the input's user text; an image record it keeps
+   * (for a model that views images) must be a reference, never inline bytes. Absent = images
+   * reach the model as they were given. `run`'s Prompt is folded by the caller before it
+   * reaches the engine; this hook exists for the one input the engine assembles itself —
+   * steering (see `steeringMessages`). A `null` answer leaves the input as it is too.
    *
    * Expected to settle rather than reject: it runs mid-Task, and Session's binding already
    * degrades a failure into text saying the images were dropped.

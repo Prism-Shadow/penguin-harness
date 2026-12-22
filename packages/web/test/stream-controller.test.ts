@@ -916,6 +916,29 @@ describe("windowed history: tail-first load + scroll-up backfill", () => {
     expect(h.controller.model.items.filter((i) => i.kind === "user_text")).toHaveLength(1);
   });
 
+  it("a user image the stream carries by link and the page's reference to it draw one picture", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    const link = `/api/sessions/s1/stream-image/${"cd".repeat(32)}`;
+    const ref = "/api/sessions/s1/trace-image?file=2&ordinal=8";
+    const prompt = at(userText("what is this?"), "2026-07-05T00:00:00.000Z");
+    const sent = at(imageUrlMessage(link), "2026-07-05T00:00:00.000Z");
+    // The stream delivered the photo by link while the page was being read.
+    h.controller.handleRecord(prompt, "e1-1");
+    h.controller.handleRecord(sent, "e1-2");
+    h.controller.handleServer({ type: "task_state", state: "idle" });
+    const pagePrompt = { ...prompt, tracePosition: { fileIndex: 2, ordinal: 7 } };
+    const pageImage = {
+      ...sent,
+      payload: { ...sent.payload, image_url: ref },
+      tracePosition: { fileIndex: 2, ordinal: 8 },
+    };
+    h.resolveLoad([pagePrompt, pageImage, ...HISTORY_TASK.slice(1)], undefined, null, pageInfo());
+    await p;
+    const images = h.controller.model.items.filter((i) => i.kind === "user_image");
+    expect(images.map((i) => (i as UserImageItem).imageUrl)).toEqual([ref]);
+  });
+
   it("initial load seeds the tail window's prior stats into the tracker", async () => {
     const h = createHarness();
     const p = h.controller.load();

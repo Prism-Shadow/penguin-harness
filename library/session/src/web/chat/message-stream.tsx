@@ -133,6 +133,12 @@ export interface StreamRenderContext {
   onOpenFile?: (path: string) => void;
   /** Opens the subagents panel focused on this child session (subagent chip click); `origin` is the ctx.origin at the chip's render level — the child's ancestor chain, excluding its own id. */
   onOpenSubagent?: (sessionId: string, origin: string[]) => void;
+  /**
+   * The server's subagent listing of the open Session (session id → running, read from each
+   * child's Trace by the rule the page applies to the records it holds). A chip falls back to
+   * it only for a child whose records this page does not hold (agent-topology.ts childRunning).
+   */
+  listedSubagents?: ReadonlyMap<string, boolean>;
   /** Opens the Memory panel on its list (memory-changes card header); the button doesn't render if this isn't wired up. */
   onOpenMemory?: () => void;
   /** Opens the Memory panel on this row's memory content (memory-changes card row click); rows render inert if this isn't wired up. */
@@ -700,7 +706,14 @@ export function MessageStream({
           syncJump();
         }}
         onTouchEnd={() => follow.touchEnd()}
-        className="anim-fade h-full overflow-y-auto px-4 py-4 md:px-6"
+        // The right padding makes room for the floating dock launcher, which publishes its
+        // gutter as --launcher-gutter on the body while it is up (launcher-geometry.ts): the
+        // padding grows only as far as it must for the column's right edge to keep that gutter
+        // — none where the centred column's own margin already does, the whole gutter where
+        // the column fills the stream — so a wide window keeps the column centred under the
+        // composer. 48rem is max-w-3xl, and 100% is the stream's width. On a phone the ball
+        // rides over the transcript's edge instead.
+        className="anim-fade h-full overflow-y-auto px-[var(--stream-pad)] py-4 [--stream-pad:1rem] sm:pr-[clamp(var(--stream-pad),calc(2*var(--launcher-gutter,0px)_+_48rem_+_var(--stream-pad)_-_100%),var(--launcher-gutter,0px))] md:[--stream-pad:1.5rem]"
       >
         <div className="mx-auto max-w-3xl">
           {/* Top-of-history affordance: spinner while the previous window loads, a notice with

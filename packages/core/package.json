@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-core",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -61,6 +61,18 @@
     "./runtime-env": {
       "types": "./dist/runtime-env.d.ts",
       "import": "./dist/runtime-env.js"
+    },
+    "./plugin-host": {
+      "types": "./dist/plugin/host.d.ts",
+      "import": "./dist/plugin/host.js"
+    },
+    "./atomic-write": {
+      "types": "./dist/internal/atomic-write.d.ts",
+      "import": "./dist/internal/atomic-write.js"
+    },
+    "./version": {
+      "types": "./dist/internal/version.d.ts",
+      "import": "./dist/internal/version.js"
     }
   },
   "main": "./dist/index.js",

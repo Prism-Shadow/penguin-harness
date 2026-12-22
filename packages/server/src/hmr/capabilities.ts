@@ -547,37 +547,9 @@ export class RuntimeHmrControl {
   }
 }
 
-/**
- * The App re-assembling itself from the same bundle — how a plugin change applies without
- * a process restart. The PLATFORM's own, above the seam: it re-boots its inner tree with
- * the kernel's upgrade, and the runtime holds the same outer instance throughout (see
- * hmr/platform.ts). Nothing here is a runtime capability, so it works on every runtime.
- */
-/**
- * A configuration change that a re-assembly applies: written just before the new tree
- * boots, in the same queue as every other re-assembly (so two edits of one file never
- * interleave), and undone before the previous tree is restored when that boot fails — the
- * restore boot reads the same configuration, and a change that broke the tree once would
- * break it again.
- */
-export interface ReassemblyChange {
-  write(): Promise<void>;
-  undo(): Promise<void>;
-}
-/** Triggers in-process App tree re-assembly when the active plugin set changes. */
-@Interface()
-export abstract class Reassembly {
-  /** Whether the re-assembled tree is the one now running; false when its boot failed and the previous one was restored. */
-  abstract reassemble(change?: ReassemblyChange): Promise<boolean>;
-}
-@Module()
-export class AppReassembly {
-  @Provide() reassembly!: Reassembly;
-  constructor(private readonly run: (change?: ReassemblyChange) => Promise<boolean>) {}
-  setup() {
-    this.reassembly = { reassemble: this.run };
-  }
-}
+/** Data for a queued plugin edit, not a capability exported by RuntimeModule. */
+export type { ReassemblyChange } from "@prismshadow/penguin-library-http/plugin-ports";
+
 @Module()
 export class RuntimeDesktop {
   @Provide() desktop!: Desktop;

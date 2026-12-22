@@ -60,8 +60,8 @@ export interface CommandPolicyRuleDto {
   patternError?: string;
 }
 
-/** The roles a Project membership carries (was api/types.ts's Project authorization section). */
-export type ProjectRole = "owner" | "member";
+import type { ProjectRole } from "@prismshadow/penguin-library-session/ports";
+export type { ProjectRole };
 
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import type { TraceFileInfo } from "@prismshadow/penguin-library-trace";
@@ -88,6 +88,8 @@ import type {
   ModelTestResponse,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelsResponse,
   ModelsUpdateRequest,
   PresetSyncMode,
@@ -246,6 +248,12 @@ export abstract class ProjectLifecycle {
   abstract removeMember(userId: string, projectId: string, targetUserId: string): void;
 }
 
+/** Live declarations and the same notification as a manual tool binding change. */
+export interface ConnectToolBindings {
+  declared(): import("@prismshadow/penguin-library-model/tool-model-bindings").DeclaredBinding[];
+  changed(projectId: string): void;
+}
+
 /** ProjectConfigStore: the mechanism ProjectConfigService implements. */
 @Interface()
 export abstract class ProjectConfigStore {
@@ -260,7 +268,12 @@ export abstract class ProjectConfigStore {
   abstract getName(projectId: string): Promise<string | undefined>;
   abstract setName(projectId: string, name: string): Promise<void>;
   abstract getDefaultModelRef(projectId: string): Promise<ModelRef | undefined>;
-  abstract setDefaultModelRef(projectId: string, ref: ModelRefDto): Promise<ModelRefDto>;
+  abstract setConnectToolBindings(bindings: ConnectToolBindings): void;
+  abstract setDefaultModelRef(
+    projectId: string,
+    ref: ModelRefDto,
+    useConnectDefaults?: boolean,
+  ): Promise<ModelRefDto>;
   abstract getChatDefaults(projectId: string): Promise<ChatDefaultsDto>;
   abstract setChatDefaults(projectId: string, req: ChatDefaultsDto): Promise<ChatDefaultsDto>;
   /** The `[plugins]` key: the shared table and each machine's own, package name → requirement, in the file's order. */
@@ -290,6 +303,10 @@ export abstract class ProjectConfigStore {
     projectId: string,
     req: ModelVisionDetectRequest,
   ): Promise<ModelVisionDetectResponse>;
+  abstract detectAudio(
+    projectId: string,
+    req: ModelAudioDetectRequest,
+  ): Promise<ModelAudioDetectResponse>;
   /** The connection test; `testRequestFor` names a tool model's own request (ModelTestRequestSource). */
   abstract testModel(
     projectId: string,
@@ -309,7 +326,7 @@ export abstract class ProjectConfigStore {
   abstract updateModels(projectId: string, req: ModelsUpdateRequest): Promise<ModelsResponse>;
   /**
    * One group's `[providers.<id>]` connection, merged per field; rows are never touched. The
-   * group's first key reports its connect default as `defaultOffer`; the default is untouched.
+   * group's first key may set missing defaults and reports its suggestion as `defaultOffer`.
    */
   abstract setProviderConnection(
     projectId: string,

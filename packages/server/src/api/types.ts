@@ -14,12 +14,7 @@
  * public route/SSE reference for this contract — keep it in sync when changing DTOs.
  */
 import type { StreamControlEvent } from "@prismshadow/penguin-library-http/host-ports";
-import type {
-  CredentialsUpdatedEvent,
-  ToolBindingsChangedEvent,
-} from "@prismshadow/penguin-library-model";
 import type { PluginModulesChangedEvent } from "@prismshadow/penguin-library-plugin/plugin-modules";
-import type { ScheduleNotification } from "@prismshadow/penguin-library-session/schedules";
 import type { WorkbenchServerEvent } from "@prismshadow/penguin-library-workbench/ports";
 
 // The machines domain's vocabulary moved to the machines package
@@ -168,6 +163,8 @@ import type {
   ModelUpdateEntry,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelVisionOutcome,
   ModelsResponse,
   ModelsUpdateRequest,
@@ -180,6 +177,8 @@ import type {
   ModelEffectiveConnection,
   ModelThinkingDto,
   CredentialInfo,
+  CredentialsUpdatedEvent,
+  ToolBindingsChangedEvent,
 } from "@prismshadow/penguin-library-model";
 import type {
   ContextToolShare,
@@ -577,6 +576,10 @@ export interface UiPrefs {
   launcherHidden?: boolean | null;
   /** Mid-run send mode: steer or queue as a follow-up. */
   steerMode?: string | null;
+  /** The send key in chats and channels: Enter or the platform modifier plus Enter. */
+  sendShortcut?: string | null;
+  /** Whether the composer sends picked images at original quality rather than normalized. */
+  uploadOriginalImages?: boolean | null;
   /** The plugin market's view: the list (the default) or the cover cards. */
   pluginsLayout?: string | null;
   /** The custom background's display settings; the image itself is GET|PUT /api/me/background-image. */
@@ -873,6 +876,8 @@ export type {
   ModelUpdateEntry,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelVisionOutcome,
   ModelsResponse,
   ModelsUpdateRequest,
@@ -983,7 +988,10 @@ export type {
   ProjectSchedulesResponse,
   ScheduleUpsertRequest,
 } from "@prismshadow/penguin-library-session/schedules";
-import type { ScheduleStatus } from "@prismshadow/penguin-library-session/schedules";
+import type {
+  ScheduleNotification,
+  ScheduleStatus,
+} from "@prismshadow/penguin-library-session/schedules";
 
 export type { HarnessHistoryEntry, IfacesSummary } from "@prismshadow/penguin-core";
 export type {
@@ -1164,6 +1172,7 @@ export type {
   AgentSkillsResponse,
   HookArchiveInstallRequest,
   PluginArchiveImportRequest,
+  PluginInstallCancelResponse,
   SkillArchiveInstallRequest,
 } from "@prismshadow/penguin-library-plugin/types";
 

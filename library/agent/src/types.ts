@@ -264,6 +264,13 @@ export interface MemoryOverviewResponse {
   scopes: MemoryScopeInfo[];
 }
 
+/** A chat listing needs the scope label and files, without overview statistics. */
+export interface SessionMemoryScope {
+  info: Pick<MemoryScopeInfo, "scopeKey" | "kind" | "workspacePath">;
+  files: MemoryFileInfo[];
+  orphanFiles: MemoryFolderFile[];
+}
+
 /** GET …/memory/scopes/:key/files */
 export interface MemoryFilesResponse {
   scopeKey: string;
@@ -447,11 +454,8 @@ export interface AgentListItem {
   system?: true;
 }
 
-/** Who acts on a plugin's server module: a signed-in user, and whether that user is the administrator. */
-export interface ModuleActor {
-  userId: string;
-  isAdmin: boolean;
-}
+import type { ModuleActor } from "@prismshadow/penguin-library-http/plugin-ports";
+export type { ModuleActor };
 
 /** What a new Agent starts with, besides its id. Every field is optional. */
 export interface AgentCreation {

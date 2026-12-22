@@ -10,9 +10,9 @@
  *
  * The list is purely for "finding a model": grouped by vendor (group header = logo + vendor
  * name + count + the collapse chevron), with one card per model within a group — the card
- * shows only the display name + status badges (default / in use / vision / fast / free /
+ * shows only the display name + status badges (default / in use / vision / audio / fast / free /
  * discount), while context, pricing, and key status are folded into a single line of small text.
- * Clicking a card opens the config dialog (credentials, context, pricing, vision toggle, plus set
+ * Clicking a card opens the config dialog (credentials, context, pricing, fast mode, plus set
  * as default for a chat model, use or stop using for a tool model — default-models.tsx — and
  * delete). The header's Default model settings opens every default at
  * once (default-models-layer.tsx). The group header's right side holds the group's actions in a fixed order
@@ -59,6 +59,8 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -144,7 +146,6 @@ import {
   discountedPrice,
   fractionOff,
   groupModelRows,
-  cardPriceSlot,
   isFreeModel,
   pickModalityPrices,
   sameModelRef,
@@ -172,6 +173,7 @@ import {
   AiCreateModal,
   AiCreateButtons,
   clearDraftModelRef,
+  dispatchChatDefaultsChanged,
 } from "@prismshadow/penguin-web/internal-hub";
 import {
   MODEL_PROVIDERS,
@@ -251,11 +253,10 @@ import {
   modalityInputsOf,
   modalityPricesOf,
   ModalityPricesEditor,
-  cardPriceText,
-  modalityPricesNote,
   type ModalityPriceInputs,
   type ModalityPrices,
 } from "./model-modality-prices";
+import { cardPriceLine, cardPriceNote } from "./card-price";
 import { CONNECT_PARAM } from "./connect-link";
 import { ProviderSettingsDialog } from "./provider-settings-dialog";
 import { GroupSettingsControl } from "./group-settings-menu";
@@ -339,17 +340,10 @@ function trimNum(v: number): string {
   return String(Math.round(v * 1e6) / 1e6);
 }
 
-/** Trailing-zero-trimmed display/input value (keeps up to 4 decimal places): absorbs floating-point noise from USD<->CNY(x7) round trips. */
+/** Trailing-zero-trimmed input value (keeps up to 4 decimal places): absorbs floating-point noise from USD<->CNY(x7) round trips. The card prints prices through card-price.ts. */
 function trim4(v: number): string {
   if (!Number.isFinite(v)) return "0";
   return String(Math.round(v * 1e4) / 1e4);
-}
-
-/** USD/million-token string -> display string in the selected currency (with symbol). */
-function displayPrice(usdStr: string, currency: Currency): string {
-  const n = Number(usdStr || "0");
-  const v = currency === "CNY" ? n * USD_TO_CNY : n;
-  return `${CURRENCY_SYMBOL[currency]}${trim4(v)}`;
 }
 
 /** USD storage string -> input string in the selected currency (for edit-form initialization; empty value passes through). */
@@ -421,10 +415,10 @@ export function clientTypeAfterProviderChange(
 }
 
 /**
- * Who asked for a detection run. Only the failure wording differs: a manual run reports a
- * failure, a save-triggered one reports the fallback it is proceeding with.
+ * An input check first resolves an unset protocol without updating the draft mid-check.
+ * Manual and save-time detection apply the result immediately.
  */
-type DetectMode = "manual" | "save";
+type DetectMode = "manual" | "save" | "input";
 
 /**
  * What a detection run yields. The server probes neighbouring forms of the URL that was
@@ -463,12 +457,10 @@ export interface RowState {
    * which is a different request — see rowToEntry.
    */
   displayName?: string;
-  /**
-   * Whether to treat this as a vision model: the row's `vision` annotation, absent meaning
-   * supported (a new Project writes `false` where the catalog says a preset takes no images);
-   * custom models are editable here.
-   */
+  /** Vision defaults to supported on saved rows. Only the add dialog edits input capabilities. */
   vision: boolean;
+  /** Saved rows show the DTO's audio flag. On a new row, absent means off and untouched. */
+  audioInput?: boolean;
   /** Environment variable name used as fallback when api_key is empty (given by the server based on catalog/protocol). */
   envKey?: string;
   /** Masked preview of the env-fallback value (only for a keyless row with no base URL anywhere; the plaintext never leaves the server). */
@@ -581,14 +573,7 @@ type FieldErrors = Partial<
   >
 >;
 
-/**
- * Preset model (present in the built-in catalog): id and vision annotation are read-only,
- * only credentials/pricing/context are configurable. Determined by the built-in catalog
- * (not by vendor group): a model added via a group header belongs to that vendor group but
- * isn't in the catalog, so it's still treated as a custom model when edited (vision is
- * checkable, base URL is required, an empty context falls back to the default). Matches
- * the catalog using the **identity as loaded** (original's paired reference).
- */
+/** Match the catalog by the loaded identity. A custom model can belong to a vendor group. */
 function isPreset(row: RowState): boolean {
   return (
     row.original !== null &&
@@ -739,6 +724,7 @@ export function toRow(m: ModelsResponse["models"][number]): RowState {
     original: { provider: m.provider, modelId: m.modelId },
     ...(m.chatEligible === false ? { chatEligible: false } : {}),
     vision: m.vision !== false,
+    audioInput: m.audio === true,
     contextWindow: m.contextWindow !== undefined ? String(m.contextWindow) : "",
     maxTokens: m.maxTokens !== undefined ? String(m.maxTokens) : "",
     fastMode: m.fastMode === true,
@@ -826,25 +812,6 @@ export function fastModeState(
 }
 
 /**
- * Layout of the dialog's capability row, which carries the vision-support and fast-mode
- * switches side by side in the two-up grid.
- *
- * Neither switch is guaranteed to be there: vision is read-only catalog metadata on preset
- * models (no switch at all), and fast mode is withheld wherever the routed client rejects the
- * parameter (see fastModeState). So the pair is a coincidence, not an invariant, and the row
- * degrades in both directions — with neither switch it must not be rendered at all (an empty
- * grid still draws the parent's `space-y` gap), and with exactly one the lone switch spans
- * both columns rather than sitting in a half-width cell next to dead space.
- */
-export function capabilityRow(present: { vision: boolean; fastMode: boolean }): {
-  show: boolean;
-  cellClass: string | undefined;
-} {
-  const both = present.vision && present.fastMode;
-  return { show: present.vision || present.fastMode, cellClass: both ? undefined : "col-span-2" };
-}
-
-/**
  * What the model dialogs' API key and base URL fields say while blank (exported for unit tests).
  * Where the group's setting covers a blank field, the field says so and nothing more — not the
  * group's URL, not its masked key: those are the group's, shown in its settings.
@@ -921,6 +888,8 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
   if (clientType) entry.clientType = clientType;
   // Supported by default: submit false only when explicitly marked "unsupported" (preset vision models and checked custom models aren't persisted).
   if (!row.vision) entry.vision = false;
+  // A full-table PUT must never turn a saved connection's reported capability into an override.
+  if (row.original === null && row.audioInput !== undefined) entry.audioInput = row.audioInput;
   // Output cap ("" = inherit the Agent setting): submitted only when filled; omitting clears the stored annotation.
   const mt = Number(row.maxTokens.trim());
   if (row.maxTokens.trim() && Number.isFinite(mt) && mt > 0) entry.maxTokens = mt;
@@ -1272,14 +1241,18 @@ export function ModelsPage() {
   /** Non-empty search query: groups are filtered to matches and force-opened while it lasts. */
   const searching = query.trim() !== "";
 
-  /**
-   * The default a newly stored group key offers. A Project with a default is asked whether to
-   * switch; one with none gets the whole Default model settings dialog instead, which lists the models the
-   * key just made usable beside every other default.
-   */
+  const followDefault = (ref: ModelRefDto) => {
+    if (!projectId) return;
+    if (userId) clearDraftModelRef(userId, projectId);
+    dispatchChatDefaultsChanged({ projectId, defaultModel: ref });
+  };
+
+  /** A first connection opens the settings with any new defaults already stored. */
   const offerDefault = (offer: DefaultModelOffer) => {
-    if (offer.current === undefined) requestDefaultModels();
-    else setDefaultOffer(offer);
+    if (offer.current === undefined) {
+      if (providerInfo(offer.model.provider)?.connectTools) followDefault(offer.model);
+      requestDefaultModels();
+    } else setDefaultOffer(offer);
   };
 
   /** The end of a connect dialog's dismissal: the question its key's offer asks, then a clean slate. */
@@ -2156,9 +2129,7 @@ export function ModelsPage() {
           onClose={() => setDefaultOffer(null)}
           onAccepted={(ref) => {
             setDefaultModel(ref);
-            // As after any default change here: the draft chat drops its stored model pick and
-            // follows the new default.
-            if (userId) clearDraftModelRef(userId, projectId);
+            followDefault(ref);
           }}
         />
       )}
@@ -2985,21 +2956,18 @@ export function ModelCard({
     ...(inUse !== undefined ? { inUse } : {}),
     // A tool model's image input is no chat capability: no "vision" tag on it.
     vision: row.vision && row.chatEligible !== false,
+    audio: row.audioInput === true && row.chatEligible !== false,
     isVisionModel,
     fastMode: row.fastMode,
     free: isFreeModel(row),
     discount,
   });
 
-  // Text prices, a slot showing a modality's price where its text price is 0 (cardPriceSlot).
-  const show = (usd: string): string => displayPrice(usd, currency);
-  const priceLine = (["cacheRead", "cacheWrite", "output"] as const)
-    .map((b) => cardPriceText(cardPriceSlot(shownPrice, b), show))
-    .join(" / ");
+  // Text prices, a slot showing a modality's price where its text price is 0, and the hover note
+  // listing the modality prices where it adds to the line (card-price.ts).
+  const priceLine = cardPriceLine(shownPrice, currency);
   const modalityNote =
-    row.modalityPrices !== undefined
-      ? modalityPricesNote(pickModalityPrices(shownPrice), show)
-      : undefined;
+    row.modalityPrices !== undefined ? cardPriceNote(shownPrice, currency) : undefined;
   const meta: ReactNode[] = [
     row.contextWindow ? humanizeTokens(Number(row.contextWindow)) : null,
     // Three prices (cache read / cache write / output); units are explained in the config dialog, not repeated on the card.
@@ -3321,12 +3289,20 @@ function ModelDialog({
     };
   });
   const draft = useFormDraft(opening, { normalize: trimmedRow });
-  const form = draft.draft;
+  // Detected answers only apply to this route. Keep manual choices in the draft so changing
+  // the connection can drop the answers without losing the user's own settings.
+  type InputKind = "vision" | "audioInput";
+  const [detectedInputs, setDetectedInputs] = useState<Partial<Record<InputKind, boolean>> | null>(
+    null,
+  );
+  const form = { ...draft.draft, ...detectedInputs };
   /**
    * The Details fold (model-dialog-details.tsx): closed whenever the dialog opens, never
    * remembered. A wrong field inside it opens it.
    */
   const [detailsOpen, setDetailsOpen] = useState(false);
+  /** The fast-mode switch, which its label names (the "?" beside the label stays outside it). */
+  const fastModeSwitchId = useId();
   /** The "Price by modality" fold: open from the start when the row has such prices, so none is hidden. */
   const [modalityOpen, setModalityOpen] = useState(() => hasModalityInput(opening.modalityInputs));
   /** Connectivity test in progress. */
@@ -3360,10 +3336,9 @@ function ModelDialog({
    * double-fire, and the save path needs the SAME run's verdict to decide whether to go on.
    */
   const detectInFlight = useRef<Promise<DetectOutcome | null> | null>(null);
-  /** Vision probe in progress (its own control, so its own busy state). */
-  const [visionDetecting, setVisionDetecting] = useState(false);
-  /** Single-flight guard for the vision probe: it bills the user, so never twice at once. */
-  const visionInFlight = useRef<Promise<void> | null>(null);
+  const [detectingInput, setDetectingInput] = useState<InputKind | null>(null);
+  const inputProbe = useRef<ModelVisionDetectRequest | null>(null);
+  const inputHintId = useId();
   const isNew = row === null;
   const preset = row !== null && isPreset(row);
   /** The loaded row's running promotion, explained under the price fields. */
@@ -3382,15 +3357,38 @@ function ModelDialog({
   // the base URL updates the answer as it is typed.
   const { protocol: fastProtocol, show: showFastMode } = fastModeState(form, inherited);
 
-  // Vision support and fast mode share one row; either can be missing, so the row's own
-  // presence and the cell width follow from which switches are actually there (capabilityRow).
-  const showVision = !preset;
-  const { show: showCapabilityRow, cellClass: toggleCellClass } = capabilityRow({
-    vision: showVision,
-    fastMode: showFastMode,
-  });
+  const probeClientType = protocolForPersist(form.provider, form.clientType, inherited);
+  // A paid probe belongs to the connection that started it. Retire it on edits or close,
+  // even if the user later puts the old values back or starts another probe.
+  useLayoutEffect(() => {
+    setDetectingInput(null);
+    return () => {
+      inputProbe.current = null;
+    };
+  }, [
+    projectId,
+    group,
+    form.provider,
+    form.modelId,
+    probeClientType,
+    form.baseUrl,
+    form.apiKeyInput,
+    form.clearApiKey,
+  ]);
 
-  const set = (patch: Partial<RowState>) => draft.patch(patch);
+  const set = (patch: Partial<RowState>) => {
+    if (
+      "modelId" in patch ||
+      "provider" in patch ||
+      "clientType" in patch ||
+      "baseUrl" in patch ||
+      "apiKeyInput" in patch ||
+      "clearApiKey" in patch
+    ) {
+      setDetectedInputs(null);
+    }
+    draft.patch(patch);
+  };
 
   // The thinking levels the pickers list come from the connection the row is SAVED with: the
   // server derived them for it. While the id, group, protocol or base URL differ from that (a new
@@ -3401,6 +3399,7 @@ function ModelDialog({
     form.modelId.trim() === opening.modelId.trim() &&
     form.clientType.trim() === opening.clientType.trim() &&
     form.baseUrl.trim() === opening.baseUrl.trim();
+  const showAudio = savedConnection && opening.audioInput && opening.chatEligible !== false;
   const derivedThinking = savedConnection ? (opening.thinking?.derived ?? []) : [];
   // A row its override opts in to its client's thinking parameter (a custom Chat Completions
   // row): nothing ticked = no override = no level sent; ticking two or more levels opts it in.
@@ -3519,6 +3518,7 @@ function ModelDialog({
     // run silently resolves to the compatible client and says so, because the save it was
     // serving is still going through.
     const failed = (miss: DetectMiss) => {
+      if (mode === "input") return;
       setDetectFailed(true);
       if (mode === "save") toastInfo(S.models.detectFellBack);
       else toastDetectFailed(miss);
@@ -3554,7 +3554,7 @@ function ModelDialog({
         // answered and the outcome carries it on to the save path.
         const served = res.baseUrl;
         const patch = served !== undefined && served !== baseUrl ? { baseUrl: served } : {};
-        set({ clientType: res.detected, ...patch });
+        if (mode !== "input") set({ clientType: res.detected, ...patch });
         return { clientType: res.detected, ...patch };
       }
       failed("none");
@@ -3596,62 +3596,70 @@ function ModelDialog({
     );
   };
 
-  /**
-   * Vision probe. Mirrors protocol detection — always clickable, single-flight, toast-only
-   * — with one deliberate difference: it is a REAL completion on the user's credential
-   * (an image request cannot be shaped to cost nothing the way the protocol probes are), so
-   * it only ever runs from this button, never implicitly and never on save.
-   *
-   * Three outcomes, because "the probe failed" and "the model says no" are different facts:
-   * a hit switches vision ON, a definitive image rejection switches it OFF, and a probe
-   * that learned nothing leaves the switch exactly as the user had it.
-   */
-  const detectVisionFromButton = async () => {
-    if (visionInFlight.current) return;
+  // Only a deliberate click can start a billed completion. A failed request says nothing
+  // about support, so only a definitive answer changes the switch.
+  const detectInput = async (kind: InputKind) => {
+    if (!isNew || !canEdit || saving || inputProbe.current) return;
     const modelId = form.modelId.trim();
     if (!modelId) {
-      toastError(S.models.detectVisionNeedsId);
+      toastError(S.models.detectInputNeedsId);
       return;
     }
-    setVisionDetecting(true);
-    const run = (async () => {
-      try {
-        const body: ModelVisionDetectRequest = { provider: form.provider, modelId };
-        const key = form.apiKeyInput.trim();
-        if (key) body.apiKey = key;
-        else if (form.clearApiKey) body.clearApiKey = true;
-        const bu = form.baseUrl.trim();
-        body.baseUrl = bu ? bu : null;
-        if (form.clientType.trim()) body.clientType = form.clientType.trim();
-        const res = await api.detectVision(projectId, body);
-        if (res.outcome === "supported") {
-          set({ vision: true });
-          toastSuccess(S.models.detectVisionOk);
-        } else if (res.outcome === "unsupported") {
-          set({ vision: false });
-          toastInfo(S.models.detectVisionNo);
-        } else {
-          toastFailure(
-            toldFailure(S.models.detectVisionFailed, {
-              what: "vision detection failed",
-              facts: [["Model", `${form.provider}/${form.modelId.trim()}`]],
-              detail: res.message ?? null,
-            }),
-          );
+    const body: ModelVisionDetectRequest = {
+      provider: form.provider,
+      modelId,
+      baseUrl: form.baseUrl.trim() || null,
+    };
+    const key = form.apiKeyInput.trim();
+    if (key) body.apiKey = key;
+    else if (form.clearApiKey) body.clearApiKey = true;
+    if (probeClientType) body.clientType = probeClientType;
+
+    inputProbe.current = body;
+    setDetectingInput(kind);
+    const vision = kind === "vision";
+    const detect = vision ? api.detectVision : api.detectAudio;
+    const text = vision ? S.models.detectVisionFailed : S.models.detectAudioFailed;
+    const what = vision ? "vision detection failed" : "audio detection failed";
+    try {
+      // Match the route Add would select. A generic Chat Completions fallback cannot
+      // represent audio, even if this server also offers a compatible Responses endpoint.
+      if (needsProtocolDetectOnSave("save", form.provider, form.clientType, inherited)) {
+        const route = await runDetect("input");
+        if (inputProbe.current !== body) return;
+        if (route) {
+          body.clientType = route.clientType;
+          if (route.baseUrl) body.baseUrl = route.baseUrl;
         }
-      } catch (error) {
-        toastApiError(error, {
-          text: S.models.detectVisionFailed,
-          what: "vision detection failed",
-        });
-      } finally {
-        setVisionDetecting(false);
       }
-    })();
-    visionInFlight.current = run.finally(() => {
-      visionInFlight.current = null;
-    });
-    await visionInFlight.current;
+      const res = await detect(projectId, body);
+      if (inputProbe.current !== body) return;
+      if (res.outcome === "supported" || res.outcome === "unsupported") {
+        // Commit the connection and answer together. User edits go through set() above.
+        if (!form.clientType.trim() && body.clientType) {
+          draft.patch({ clientType: body.clientType, baseUrl: body.baseUrl ?? "" });
+        }
+        const supported = res.outcome === "supported";
+        setDetectedInputs((prev) => ({ ...prev, [kind]: supported }));
+        if (supported) toastSuccess(vision ? S.models.detectVisionOk : S.models.detectAudioOk);
+        else toastInfo(vision ? S.models.detectVisionNo : S.models.detectAudioNo);
+      } else {
+        toastFailure(
+          toldFailure(text, {
+            what,
+            facts: [["Model", `${form.provider}/${modelId}`]],
+            detail: res.message ?? null,
+          }),
+        );
+      }
+    } catch (error) {
+      if (inputProbe.current === body) toastApiError(error, { text, what });
+    } finally {
+      if (inputProbe.current === body) {
+        inputProbe.current = null;
+        setDetectingInput(null);
+      }
+    }
   };
 
   /**
@@ -4097,12 +4105,53 @@ function ModelDialog({
         ? S.models.addProtocolHintDetect
         : undefined;
 
-  /**
-   * The dialog's blocks below the identity fields, each placed in view or inside the Details fold
-   * by foldedSlots: the add dialog folds all of them (a new model follows its group, so the
-   * connection fields are overrides), the settings dialog folds the limits, the prices and the
-   * capability switches.
-   */
+  const inputControl = (kind: InputKind) => {
+    const vision = kind === "vision";
+    const label = vision ? S.models.vision : S.models.audioInput;
+    const pending = detectingInput === kind;
+    return (
+      <div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <label className="inline-flex items-center gap-2">
+            <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">{label}</span>
+            <Switch
+              checked={form[kind] === true}
+              disabled={!canEdit || saving || pending}
+              onChange={(enabled) => {
+                const remaining = { ...detectedInputs };
+                delete remaining[kind];
+                setDetectedInputs(remaining);
+                set({ [kind]: enabled });
+              }}
+              aria-label={label}
+            />
+          </label>
+          {canEdit && (
+            <Button
+              variant="link"
+              size="sm"
+              loading={pending}
+              disabled={saving || detecting || detectingInput !== null}
+              aria-label={vision ? S.models.detectVision : S.models.detectAudio}
+              aria-describedby={inputHintId}
+              onClick={(event) => {
+                if (event.detail < 2) void detectInput(kind);
+              }}
+            >
+              {pending ? S.models.detecting : S.models.detectInput}
+            </Button>
+          )}
+        </div>
+        {vision && !form.vision && (
+          <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
+            {S.models.visionOffProxyHint}
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  /** The add dialog folds all blocks. Saved models keep the actions and connection in view. */
   const slots: Record<ModelDialogSlot, ReactNode> = {
     // Model-level actions: test connectivity (for a new model, fill in the id and key to verify
     // before saving) / set as the default model, or use and stop using a tool model / remove.
@@ -4418,74 +4467,39 @@ function ModelDialog({
         )}
       </div>
     ),
-    // Capability switches — vision support and fast mode side by side on one row, reusing the
-    // dialog's two-up grid. `items-start` keeps both cells top-aligned when only one of them
-    // grows a muted hint line. Each switch is optional, so the row itself is conditional and a
-    // lone switch takes the whole width (toggleCellClass).
-    capabilities: showCapabilityRow && (
-      <div className="grid grid-cols-2 items-start gap-2">
-        {/* Vision capability: for preset models it's flagged by the built-in catalog
-            (read-only, so no cell at all); custom models toggle it here — an iOS-style
-            switch sitting inline right next to the label. Only the OFF state shows one small
-            muted line: images are then read via the configured vision proxy model. */}
-        {showVision && (
-          <div className={toggleCellClass}>
-            {/* Detect sits inline after the switch, next to the setting it fills in. Always
-                clickable, single-flight, toast-only, like protocol detection; it just costs a
-                real (tiny) completion, so it never runs on its own. `flex-wrap` lets the
-                trigger drop onto its own line inside a half-width cell. */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <label
-                className={`inline-flex items-center gap-2 ${canEdit ? "" : "cursor-not-allowed"}`}
+    capabilities: (isNew || showFastMode) && (
+      <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-2">
+        {isNew && (
+          <>
+            {inputControl("vision")}
+            {inputControl("audioInput")}
+            {canEdit && (
+              <p
+                id={inputHintId}
+                className="col-span-full text-xs text-gray-500 dark:text-gray-400"
               >
-                <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">
-                  {S.models.vision}
-                </span>
-                <Switch
-                  checked={form.vision}
-                  disabled={!canEdit}
-                  onChange={(vision) => set({ vision })}
-                  aria-label={S.models.vision}
-                />
-              </label>
-              {canEdit && (
-                <Button
-                  variant="link"
-                  size="sm"
-                  loading={visionDetecting}
-                  onClick={() => void detectVisionFromButton()}
-                  title={S.models.detectVisionHint}
-                  data-tooltip-extra
-                  className="shrink-0"
-                >
-                  {visionDetecting ? S.models.detectingVision : S.models.detectVision}
-                </Button>
-              )}
-            </div>
-            {!form.vision && (
-              <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
-                {S.models.visionOffProxyHint}
+                {S.models.detectInputHint}
               </p>
             )}
-          </div>
+          </>
         )}
 
         {/* Fast mode: per-model opt-in to the provider's faster serving tier (premium
             pricing). Offered only where MMSP's routed client actually puts the parameter on
-            the wire (fastModeProtocol). The one small muted line appears in the non-default
-            (ON) state, and the label's hover title reveals it before toggling. Enabling is
-            confirmed (premium billing), disabling is immediate. */}
+            the wire (fastModeProtocol). What it buys and costs sits behind the "?" beside the
+            label, not under the switch: a toggle's meaning is read once. Enabling is confirmed
+            (premium billing), disabling is immediate. */}
         {showFastMode && (
-          <div className={toggleCellClass}>
-            <label
-              className={`inline-flex items-center gap-2 ${canEdit ? "" : "cursor-not-allowed"}`}
-              data-tooltip={S.models.fastModeHint}
-              data-tooltip-extra
-            >
-              <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">
-                {S.models.fastMode}
+          <div className="col-span-full">
+            <span className="inline-flex items-center gap-2">
+              <span className={`inline-flex items-center ${ICON_GAP.row}`}>
+                <FieldLabel block={false} htmlFor={fastModeSwitchId}>
+                  {S.models.fastMode}
+                </FieldLabel>
+                <InfoPopover label={S.models.fastMode}>{S.models.fastModeInfo}</InfoPopover>
               </span>
               <Switch
+                id={fastModeSwitchId}
                 checked={form.fastMode}
                 disabled={!canEdit}
                 onChange={(fastMode) => {
@@ -4497,12 +4511,7 @@ function ModelDialog({
                 }}
                 aria-label={S.models.fastMode}
               />
-            </label>
-            {form.fastMode && (
-              <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
-                {S.models.fastModeHint}
-              </p>
-            )}
+            </span>
             {/* Reachable only for a stored annotation the rule would not have offered (a
                 hand-edited config, `--fast-mode`, or an id renamed after the fact): the
                 switch is kept visible precisely so it can be turned off, and says why it
@@ -4589,7 +4598,7 @@ function ModelDialog({
               // Live once there is a change and nothing is wrong with it. Saving may have to
               // probe the endpoint first (protocol still unset), which is a network round-trip:
               // the label says so, matching the "test connection" convention in this dialog.
-              disabled={!changed || !valid || saving || detecting}
+              disabled={!changed || !valid || saving || detecting || detectingInput !== null}
               onClick={() => {
                 if (dropsPromotion) setConfirming("save");
                 else void submit("save");
@@ -4628,6 +4637,7 @@ function ModelDialog({
               {(isDefault ||
                 inUseMark ||
                 (form.vision && form.chatEligible !== false) ||
+                showAudio ||
                 isVisionModel) && (
                 <span className="flex flex-wrap items-center gap-1 pt-0.5">
                   {isDefault && <Pill tone={TAG_TONE.status}>{S.models.default}</Pill>}
@@ -4639,6 +4649,7 @@ function ModelDialog({
                   {form.vision && form.chatEligible !== false && (
                     <Pill tone={TAG_TONE.capability}>{S.models.visionBadge}</Pill>
                   )}
+                  {showAudio && <Pill tone={TAG_TONE.capability}>{S.models.audioBadge}</Pill>}
                   {isVisionModel && (
                     <Pill tone={TAG_TONE.capability}>{S.models.visionModelBadge}</Pill>
                   )}

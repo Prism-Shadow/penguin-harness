@@ -106,9 +106,7 @@ describe("semantic ids", () => {
     expect(
       t.db.prepare("SELECT 1 FROM scope_dentries WHERE name = ?").get("flaky"),
     ).toBeUndefined();
-    expect(
-      t.db.prepare("SELECT 1 FROM scope_trash WHERE name = ?").get("flaky"),
-    ).toBeUndefined();
+    expect(t.db.prepare("SELECT 1 FROM scope_trash WHERE name = ?").get("flaky")).toBeUndefined();
     expect((await admin.post("/api/projects", { projectId: "flaky", name: "x" })).status).toBe(201);
   });
 
@@ -134,9 +132,7 @@ describe("semantic ids", () => {
       t.db.prepare("SELECT 1 AS x FROM projects WHERE project_id = ?").get("flaky_agents"),
     ).toBeUndefined();
     expect(
-      t.db
-        .prepare("SELECT 1 FROM scope_trash WHERE name = ?")
-        .get("flaky_agents"),
+      t.db.prepare("SELECT 1 FROM scope_trash WHERE name = ?").get("flaky_agents"),
     ).toBeUndefined();
     expect(
       (await admin.post("/api/projects", { projectId: "flaky_agents", name: "x" })).status,

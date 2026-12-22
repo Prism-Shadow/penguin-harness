@@ -20,7 +20,12 @@
 
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
 export * from "./lib/account-sync/cache";
-export { LAUNCHER_HIDDEN_KEY, PLUGINS_LAYOUT_KEY, STEER_MODE_KEY } from "./lib/account-sync/prefs";
+export {
+  LAUNCHER_HIDDEN_KEY,
+  PLUGINS_LAYOUT_KEY,
+  STEER_MODE_KEY,
+  UPLOAD_ORIGINAL_KEY,
+} from "./lib/account-sync/prefs";
 export { onCommand } from "./lib/shortcuts/dispatcher";
 export * from "./lib/shortcuts/chord";
 export * from "./api/client";
@@ -39,6 +44,7 @@ export * from "./lib/api-error";
 export * from "./lib/app-center-path";
 export * from "./lib/archive-download";
 export { downloadsStore, startDownload } from "./lib/downloads";
+export { useKeepCornerClear } from "./lib/corner-clearance";
 export type { DownloadRequest } from "./lib/downloads";
 export * from "./lib/builtin-agents";
 export * from "./lib/card-open";
@@ -152,6 +158,7 @@ export {
   pushMessage,
   pushMessages,
   seedHistoryWindow,
+  sessionRunning,
 } from "./lib/amsp/stream-model";
 export type {
   ChatItem,
@@ -177,7 +184,12 @@ export {
   sessionElapsedBreakdown,
 } from "./lib/amsp/task-stats";
 export type { BucketPricing, TaskStats, TaskStatsTracker } from "./lib/amsp/task-stats";
-export { attachedFileUrl, attachmentFileName, splitAttachments } from "./lib/attachments";
+export {
+  attachedFileUrl,
+  attachmentFileName,
+  imageRecordSrc,
+  splitAttachments,
+} from "./lib/attachments";
 export * from "./lib/brand-logo";
 export * from "./lib/category-colors";
 export * from "./lib/clipboard";
@@ -203,7 +215,13 @@ export {
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
 export { AttachmentTray } from "./lib/attachment-tray";
-export type { IntakeRefusal, TrayFile, TrayImage, TraySnapshot } from "./lib/attachment-tray";
+export type {
+  ImageQuality,
+  IntakeRefusal,
+  TrayFile,
+  TrayImage,
+  TraySnapshot,
+} from "./lib/attachment-tray";
 export {
   dropRegionAction,
   isFileDrag,
@@ -333,7 +351,7 @@ export * from "./lib/terminal-machines";
 export * from "./lib/textarea-fit";
 export { toolDisplayName } from "./lib/tool-alias";
 export * from "./lib/upload-limits";
-export { useCoarsePointer } from "./lib/use-coarse-pointer";
+export { COARSE_POINTER_QUERY, useCoarsePointer } from "./lib/use-coarse-pointer";
 export { useFreshRead } from "./lib/use-fresh-read";
 export { openAppInfo, useUpdateFlow } from "./lib/use-update-flow";
 export { useVersionInfo } from "./lib/use-version-info";
@@ -377,6 +395,7 @@ export * from "./lib/amsp/user-events";
 export * from "./lib/file-path";
 export * from "./lib/module-gate";
 export * from "./lib/notification-pref";
+export * from "./lib/send-shortcut-pref";
 export * from "./lib/reader-find";
 export * from "./lib/settings-request";
 export * from "./lib/settings-sections";

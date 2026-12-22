@@ -1,6 +1,7 @@
 /**
  * Turns a picked image into what the composer needs: an object URL for the tile's thumbnail, an
- * object URL for the lightbox, and the normalized copy to upload (image-plan.ts).
+ * object URL for the lightbox, and the copy to upload — normalized, or at original quality
+ * (image-plan.ts).
  *
  * The work runs on a worker created on first use and kept for the page's life (image-worker.ts).
  * Where a worker cannot be had — none in the runtime, a construction that throws, a worker with
@@ -10,14 +11,15 @@
  */
 import { processImage } from "./image-process";
 import { Limiter } from "./limiter";
+import type { ImageQuality } from "./image-plan";
 import type { ImageRequest, ImageResponse } from "./image-worker";
 
 export interface PreparedImage {
-  /** The normalized copy: what is uploaded and sent. */
+  /** The copy to send: what is uploaded. */
   blob: Blob;
   /** The tile's picture. */
   thumbUrl: string;
-  /** The lightbox's picture (the normalized copy). */
+  /** The lightbox's picture (the copy to send). */
   fullUrl: string;
 }
 
@@ -53,28 +55,37 @@ function getWorker(): Worker | null {
   return worker;
 }
 
-async function processAnywhere(source: Blob): Promise<{ blob: Blob; thumb: Blob }> {
+async function processAnywhere(
+  source: Blob,
+  quality: ImageQuality,
+): Promise<{ blob: Blob; thumb: Blob }> {
   const w = getWorker();
   if (w !== null) {
     const id = nextId++;
     const response = await new Promise<ImageResponse>((resolve) => {
       pending.set(id, resolve);
-      const request: ImageRequest = { id, source };
+      const request: ImageRequest = { id, source, quality };
       w.postMessage(request);
     });
     if (response.ok) return { blob: response.blob, thumb: response.thumb };
     // The worker could not decode this one: the page tries it once more, with the `<img>`
     // element a worker lacks (it reads what the browser can show — Safari's HEIC among it).
-    if (!response.unsupported) return processImage(source);
+    if (!response.unsupported) return processImage(source, quality);
     worker = null;
   }
-  return processImage(source);
+  return processImage(source, quality);
 }
 
-/** Prepares one image; rejects (image-process.ts UnreadableImage) when the browser cannot decode it. */
-export function prepareImage(source: Blob): Promise<PreparedImage> {
+/**
+ * Prepares one image to be sent at `quality`; rejects (image-process.ts UnreadableImage) when the
+ * browser cannot decode it.
+ */
+export function prepareImage(
+  source: Blob,
+  quality: ImageQuality = "normalized",
+): Promise<PreparedImage> {
   return limiter.run(async () => {
-    const { blob, thumb } = await processAnywhere(source);
+    const { blob, thumb } = await processAnywhere(source, quality);
     return {
       blob,
       thumbUrl: URL.createObjectURL(thumb),

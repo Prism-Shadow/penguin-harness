@@ -24,6 +24,7 @@ export default defineConfig({
     "src/routes.ts",
     "src/context-breakdown.ts",
     "src/session-history.ts",
+    "src/stream-image.ts",
     "src/history-lines.ts",
     "src/history-stream.ts",
     "src/harness-history.ts",
