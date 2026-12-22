@@ -412,11 +412,14 @@ function MessageScrollerFloatingButton({
 }: React.ComponentProps<typeof Button>) {
   const localRef = React.useRef<HTMLButtonElement>(null)
   const composedRef = useComposedRefs(localRef, ref)
+  // Leaving (inert, while it fades out) it gives the foot back at once: the mask goes with the
+  // press or the scroll that sent it away, not in a page already at rest.
+  const leaving = !!props.inert
   React.useLayoutEffect(() => {
     const parent = localRef.current?.parentElement
-    if (parent?.getAttribute("data-slot") !== "message-scroller") return
+    if (leaving || parent?.getAttribute("data-slot") !== "message-scroller") return
     return incrementFlag(parent, "data-has-end-button")
-  }, [])
+  }, [leaving])
   return (
     <Button
       ref={composedRef}

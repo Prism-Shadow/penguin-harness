@@ -1269,6 +1269,44 @@ function useTranscriptAnnouncement(
   return said;
 }
 
+/**
+ * Back-to-bottom (shown once the reader scrolls away from content below the fold): it floats just
+ * above the composer; a click returns to the bottom and re-enters follow, so the view keeps
+ * tracking the live stream. It fades in and out (DESIGN.md §Motion, presence), out of reach while
+ * it leaves, and is the scroller's own child, which the kit's mask band looks for.
+ *
+ * A component of its own, so the end of its exit (rendered at once, in the frame the fade ends)
+ * renders the button and not the transcript.
+ */
+function JumpToLatest({ shown, onJump }: { shown: boolean; onJump: () => void }) {
+  const ref = useRef<HTMLButtonElement | null>(null);
+  if (!usePresence(ref, shown, false)) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        // The trigger stamps its own data-slot over the button's; the kit places the floating
+        // button by its slot, so the trigger carries it.
+        data-slot="message-scroller-floating-button"
+        render={
+          // The kit's scroll-to-end control: opaque, above the scroller's foot, off the reading
+          // line. This stream keeps its own follow rules (wheel-first pause, the glide back), so it
+          // is the floating button with no scroll behaviour of its own, not MessageScrollerButton.
+          <MessageScrollerFloatingButton
+            ref={ref}
+            type="button"
+            inert={!shown || undefined}
+            aria-label={S.chat.jumpToLatest}
+            onClick={onJump}
+          />
+        }
+      >
+        <ArrowDownIcon />
+      </TooltipTrigger>
+      <TooltipContent>{S.chat.jumpToLatest}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 /** Distance from the top (px) at which scrolling starts fetching the previous history window. */
 const OLDER_TRIGGER_PX = 300;
 
@@ -2036,11 +2074,6 @@ export const MessageStream = memo(function MessageStream({
     older !== undefined &&
     (older.loading || (older.error === null && (older.transfer?.fill ?? null) !== null));
 
-  // The back-to-bottom button fades in and out (DESIGN.md §Motion, presence), out of reach while
-  // it leaves. It stays the scroller's own child, which the kit's mask band looks for.
-  const jumpRef = useRef<HTMLButtonElement | null>(null);
-  const jumpMounted = usePresence(jumpRef, showJump, false);
-
   return (
     <MessageScrollerFrame
       aria-label={S.chat.transcriptLabel}
@@ -2092,31 +2125,7 @@ export const MessageStream = memo(function MessageStream({
           {/* Back-to-bottom (shows once the user scrolls away from content below the fold): floats
               just above the composer; clicking returns to the bottom and re-enters follow, so the
               view keeps tracking the live stream. */}
-          {jumpMounted && (
-            <Tooltip>
-              <TooltipTrigger
-                // The trigger stamps its own data-slot over the button's; the kit places the
-                // floating button by its slot, so the trigger carries it.
-                data-slot="message-scroller-floating-button"
-                render={
-                  // The kit's scroll-to-end control: opaque, at the scroller's inline end above its
-                  // foot, off the reading line. This stream keeps its own follow rules
-                  // (wheel-first pause, the glide back), so it is the floating button with no
-                  // scroll behaviour of its own, not MessageScrollerButton.
-                  <MessageScrollerFloatingButton
-                    ref={jumpRef}
-                    type="button"
-                    inert={!showJump || undefined}
-                    aria-label={S.chat.jumpToLatest}
-                    onClick={jumpToLatest}
-                  />
-                }
-              >
-                <ArrowDownIcon />
-              </TooltipTrigger>
-              <TooltipContent>{S.chat.jumpToLatest}</TooltipContent>
-            </Tooltip>
-          )}
+          <JumpToLatest shown={showJump} onJump={jumpToLatest} />
         </>
       }
     >
