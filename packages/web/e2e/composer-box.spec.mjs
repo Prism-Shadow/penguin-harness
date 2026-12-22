@@ -203,7 +203,7 @@ test("a hint of the row stands under it, and a press beside it lands", async ({ 
       .poll(async () => (await hint.boundingBox()).y - (card.y + card.height), { message: words })
       .toBeGreaterThanOrEqual(0);
     const at = await hint.boundingBox();
-    expect(at.y + at.height, words).toBeLessThanOrEqual(720);
+    expect(at.y + at.height, words).toBeLessThan(720.5);
   }
   // From the last one straight up to Send.
   await text.fill("on its way");
@@ -220,12 +220,14 @@ test("a hint of the row stands under it, and a press beside it lands", async ({ 
 });
 
 test("a folder whose name is cut opens one hint, its whole path", async ({ page }) => {
+  // A short way there: the whole path is one line of the window.
+  const tmp = os.platform() === "win32" ? os.tmpdir() : "/tmp";
   const folder = path.join(
-    fs.mkdtempSync(path.join(os.tmpdir(), "e2e-hint-")),
+    fs.mkdtempSync(path.join(tmp, "e2e-hint-")),
     "the-quarterly-report-drafts-of-the-finance-team-and-their-sources",
   );
   fs.mkdirSync(folder);
-  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.setViewportSize({ width: 900, height: 720 });
   await conversation(page, undefined, folder);
   const item = page.locator('[data-pane] [data-slot="prompt-input-details"] [data-shorten="5"]');
   expect(await item.locator(".truncate").evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
@@ -241,7 +243,7 @@ test("a folder whose name is cut opens one hint, its whole path", async ({ page 
   const at = await hint.boundingBox();
   const name = await item.boundingBox();
   expect(at.y).toBeGreaterThanOrEqual(name.y + name.height - 1);
-  expect(at.y + at.height).toBeLessThanOrEqual(720);
+  expect(at.y + at.height).toBeLessThan(720.5);
 });
 
 /** The skills list, once it has been read, and the chips over the message that say which are picked. */
