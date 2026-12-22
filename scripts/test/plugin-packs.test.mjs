@@ -15,7 +15,8 @@
  *   or a change during the build, then the pack is used once and not kept.
  * - Given another build empties a plugin's `dist/` before or while it is packed, and has written it
  *   again by the end, then the build fails, naming the file, and no pack of it is kept; given a
- *   plugin's own `prepack` writes a built file again, then the pack is kept.
+ *   plugin's own `prepack` writes a built file again, or a metafile is written again the same, then
+ *   the pack is kept.
  * - Given a kept tarball that was damaged, then it is made again.
  * - Given pnpm lists a package's workspace dependencies in another order, then it is the same
  *   content; given any other difference, then it is not.
@@ -128,7 +129,12 @@ async function buildPlugin(
 /** `pnpm pack`: the built files and the manifest, with the versions of what it names. */
 async function pack({ name, dir }, into) {
   const stage = fs.mkdtempSync(path.join(TMP, "stage-"));
-  fs.cpSync(path.join(dir, "dist"), path.join(stage, "package", "dist"), { recursive: true });
+  // As the plugins' `files` lists say.
+  const filter = (from) => !path.basename(from).startsWith("metafile-");
+  fs.cpSync(path.join(dir, "dist"), path.join(stage, "package", "dist"), {
+    recursive: true,
+    filter,
+  });
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
   const named = Object.keys(manifest.devDependencies).map((dep) => {
     const from = dep === "@p/http" ? "library/http" : "plugins/alone";
@@ -309,6 +315,27 @@ test("a built file that a plugin's own prepack writes again is no other build's"
     packedDuring(() => write(BUNDLE, `${read(BUNDLE)} for every platform`)),
   );
   assert.equal(host.reads.unknown, undefined);
+});
+
+test("a metafile written again with the same content is no other build's", async () => {
+  const metafile = "plugins/host/dist/metafile-esm.json";
+  const again = (text) => {
+    fs.rmSync(at(metafile));
+    write(metafile, text);
+  };
+  const [, host] = await packs(
+    undefined,
+    packedDuring(() => again(read(metafile))),
+  );
+  assert.equal(host.reads.unknown, undefined);
+  fs.rmSync(at("store"), { recursive: true });
+  await assert.rejects(
+    packs(
+      undefined,
+      packedDuring(() => again(`${read(metafile)} `)),
+    ),
+    /dist\/metafile-esm\.json changed while it was packed/,
+  );
 });
 
 test("a damaged tarball is made again", async () => {
