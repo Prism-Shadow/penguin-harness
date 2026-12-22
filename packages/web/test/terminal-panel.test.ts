@@ -366,6 +366,8 @@ describe("the terminal panel of a conversation being left", () => {
     const sessionId = await conversationWith([{ id: "a", seq: 1 }]);
     await draw(sessionOf(sessionId));
     await waitFor(() => screenId() === "a");
+    // The shells the tests before killed: each asks for the list again, up to 1.5 s later.
+    await new Promise((resolve) => setTimeout(resolve, 1600));
     await settle();
     const sent = fake.requests.length;
 
