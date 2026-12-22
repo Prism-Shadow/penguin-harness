@@ -327,9 +327,7 @@ function disposeParkedEntry(entry: ParkedEntry): void {
  */
 function isParkedEntryActive(entry: ParkedEntry): boolean {
   return (
-    entry.snapshot.taskState !== "idle" ||
-    entry.snapshot.loading ||
-    entry.controller.older.loading
+    entry.snapshot.taskState !== "idle" || entry.snapshot.loading || entry.controller.older.loading
   );
 }
 
