@@ -217,6 +217,8 @@ interface PanelLink {
   run: (item: PaletteItem, second: boolean) => void;
   /** What Enter does with no row to open: a tab without finds leads to All. */
   instead: (() => void) | undefined;
+  /** No answer still on its way can put another row first. */
+  certain: boolean;
 }
 
 /** What the results answer: the field's text and tab, a frame behind them. */
@@ -318,13 +320,34 @@ function PalettePanel({
   }, [ask]);
   /** Whether results are due in this frame. */
   const due = useCallback(() => waiting.current !== null, []);
-  /** A key acts on the list: it must be the list of what is typed, whatever the frame costs. */
-  const catchUp = () => {
+  /**
+   * A key acts on the list: it must be the list of what is typed, whatever the frame costs.
+   * Returns whether the key was ahead of the list on screen.
+   */
+  const catchUp = (): boolean => {
     const last = answered.current;
     const current = now.current;
-    if (last === null || last.text !== current.text || last.tab !== current.tab)
-      ask(current.text !== "");
+    if (last !== null && last.text === current.text && last.tab === current.tab) return false;
+    ask(current.text !== "");
+    return true;
   };
+
+  /**
+   * An Enter pressed before the row it means could be seen. It opens the first row once no answer
+   * can put another before it and it has been drawn: never a row the reader did not have before
+   * them. Typing on, another tab or place, a key for the highlight and closing call it off.
+   */
+  const early = useRef<{ second: boolean } | null>(null);
+  const openEarly = useCallback(() => {
+    const press = early.current;
+    if (press === null || link.current?.certain !== true) return;
+    return afterPaint(() => {
+      if (early.current !== press || link.current?.certain !== true) return;
+      early.current = null;
+      const item = paletteState().open ? (list.current?.first() ?? null) : null;
+      if (item !== null) link.current.run(item, press.second && item.secondary !== undefined);
+    });
+  }, []);
   // The field paints first. The frame after it is the dialog's own, which starts its motion there;
   // then the list, then the heavier sources join it.
   useEffect(() => {
@@ -356,6 +379,7 @@ function PalettePanel({
 
   const go = useCallback(
     (next: { tab?: PaletteTab; text?: string }) => {
+      early.current = null;
       if (next.tab !== undefined) setTab(next.tab);
       if (next.text !== undefined) setText(next.text);
       askSoon();
@@ -367,6 +391,7 @@ function PalettePanel({
   const spelling = useRef(false);
 
   const onValueChange = (value: string, typed: InputEvent) => {
+    early.current = null;
     spelling.current = typed.isComposing && /^[ -~]+$/.test(typed.data ?? "");
     if (spelling.current) {
       setText(value);
@@ -408,10 +433,15 @@ function PalettePanel({
       cycle(event.key === "ArrowLeft" ? -1 : 1);
     } else if (event.key === "Enter") {
       take();
-      catchUp();
+      const seen = list.current?.lit()?.id;
+      const ahead = catchUp();
       const item = list.current?.lit() ?? null;
-      if (item !== null) link.current?.run(item, modHeld(event) && item.secondary !== undefined);
-      else link.current?.instead?.();
+      const second = modHeld(event);
+      const certain = link.current?.certain === true;
+      if (item !== null && (!ahead || certain || item.id === seen))
+        link.current?.run(item, second && item.secondary !== undefined);
+      else if (certain) link.current?.instead?.();
+      else if (!event.repeat) early.current = { second };
     } else if (
       event.key === "Backspace" &&
       text === "" &&
@@ -427,6 +457,7 @@ function PalettePanel({
       const move = MOVES[event.key];
       if (move === undefined || event.shiftKey) return;
       take();
+      early.current = null;
       catchUp();
       list.current?.move(
         event.altKey && move === "next"
@@ -464,6 +495,7 @@ function PalettePanel({
       placePicker?.render({
         open: placeOpen,
         onOpenChange: (open) => {
+          early.current = null;
           setPlaceOpen(open);
           // The menu took the focus: it goes back where the keys are read.
           if (!open) requestAnimationFrame(focusField);
@@ -539,6 +571,7 @@ function PalettePanel({
           due={due}
           onGo={go}
           onLit={onLit}
+          onDrawn={openEarly}
           onCommit={onResultsCommit}
         />
       )}
@@ -590,6 +623,7 @@ const PaletteResults = memo(function PaletteResults({
   due,
   onGo,
   onLit,
+  onDrawn,
   onCommit,
 }: {
   sources: readonly PaletteSource[];
@@ -605,6 +639,8 @@ const PaletteResults = memo(function PaletteResults({
   due: () => boolean;
   onGo: (next: { tab?: PaletteTab; text?: string }) => void;
   onLit: (lit: { id: string; item: PaletteItem } | null) => void;
+  /** These results are in the page. Returns the way to call off what it started. */
+  onDrawn: () => (() => void) | undefined;
   onCommit?: (() => void) | undefined;
 }) {
   const { tab, text } = query;
@@ -733,7 +769,12 @@ const PaletteResults = memo(function PaletteResults({
   // Nothing found yet with a source that cannot tell: "0+" says nothing the empty list does not.
   const untold = total === 0 && more;
   const says = untold ? S.commandPalette.noResults : S.commandPalette.count(total, more);
-  link.current = { tabs, run, instead: searchAll };
+  // With nothing typed the groups keep their order and later rows join after the first ones: the
+  // leading group's first row stays first. Finds are ordered by how well they match, so any
+  // answer still on its way may bring a better one.
+  const certain = (query.ready && !pending) || (recent && sections[0]?.source === active[0]?.id);
+  link.current = { tabs, run, instead: searchAll, certain };
+  useEffect(onDrawn);
 
   // Each commit of these results, for a listener that counts them (a test).
   useEffect(() => {

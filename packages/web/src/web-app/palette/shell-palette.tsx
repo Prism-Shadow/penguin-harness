@@ -284,7 +284,8 @@ interface FoundSessions {
  * loaded pages; the other Projects in the place answer with their recent or matching ones.
  */
 function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSourceResult {
-  const { sessions, machineIds, workspaceCountsByAgent, activityWatermarkFor } = useSessions();
+  const { sessions, loading, machineIds, workspaceCountsByAgent, activityWatermarkFor } =
+    useSessions();
   const { currentProject, agents } = useProject();
   const projectId = currentProject?.projectId ?? null;
   const { place, text, ready } = query;
@@ -432,6 +433,8 @@ function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSo
         );
       });
     const more = matchItems(joined, text);
+    // Right after the app starts its own list is still on its way: an empty one says nothing yet.
+    const waiting = fetched.pending || (here && loading);
     // Only the rows the panel can list become items: a Project of hundreds builds a few dozen.
     const items = [...local.slice(0, LOCAL_ROWS), ...more].map((n) => sessionItem(n, actions));
     if (recent) {
@@ -439,7 +442,7 @@ function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSo
       const elsewhere = others.map((p) => fetched.data?.totals.get(p.projectId));
       return {
         items,
-        pending: fetched.pending,
+        pending: waiting,
         total: Math.max(
           items.length,
           elsewhere.reduce<number>((sum, n) => sum + (n ?? 0), total),
@@ -449,7 +452,7 @@ function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSo
     }
     return {
       items,
-      pending: fetched.pending,
+      pending: waiting,
       total: local.length + more.length,
       more: !fetched.current || fetched.data?.more === true || !machinesWhole || !allAsked,
     };
@@ -466,6 +469,8 @@ function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSo
     actions,
     others,
     place,
+    here,
+    loading,
     askedKey,
     total,
     machinesWhole,
@@ -505,7 +510,7 @@ function agentItem(
 }
 
 function useAgents(query: PaletteQuery, actions: ShellActions) {
-  const { currentProject, agents } = useProject();
+  const { currentProject, agents, agentsLoading } = useProject();
   const { sessions } = useSessions();
   const projectId = currentProject?.projectId ?? null;
   const place = query.place;
@@ -537,8 +542,9 @@ function useAgents(query: PaletteQuery, actions: ShellActions) {
         [...ordered.map((a) => agentItem(a, null, projectId, actions)), ...theirs],
         text,
       ),
+      pending: agentsLoading && inPlaceProject(place, projectId),
     };
-  }, [agents, sessions, projectId, place, text, actions, others, ready]);
+  }, [agents, agentsLoading, sessions, projectId, place, text, actions, others, ready]);
 }
 
 // ---------------------------------------------------------------------------------------------

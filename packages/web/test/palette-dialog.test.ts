@@ -14,10 +14,12 @@
  * - a tab switch and a keystroke write into the rows that stand there: nothing is mounted again;
  * - the count is what there is; a group with more leads to its tab, a tab with none to All;
  * - recent searches stand under the first group, two of them, forgotten one by one or at once;
- * - a key that acts on the list acts on the list of what is typed, however fast it follows.
+ * - a key that acts on the list acts on the list of what is typed, however fast it follows;
+ * - an Enter ahead of the finds opens the first row once it is certain and drawn, and typing on, a
+ *   key that moves the highlight, another tab and closing call it off.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement } from "react";
+import { act, createElement, useReducer } from "react";
 import { mount, pressEscape, settle as settleOnce, type, unmountAll } from "./helpers/dom";
 import { PaletteDialog } from "../src/components/palette/palette-dialog";
 import {
@@ -51,6 +53,8 @@ const items = (tab: string, titles: string[], secondary = false): PaletteItem[] 
 const runs = new Map<string, number>();
 /** What a source says about its finds beyond the items: a total, or that there are more. */
 const told = new Map<string, Partial<PaletteSourceResult>>();
+/** Draws the results again, as an answer that lands does. */
+const redraws = new Map<string, () => void>();
 function source(id: PaletteSource["tab"], order: number, list: PaletteItem[]): PaletteSource {
   return {
     id,
@@ -59,6 +63,8 @@ function source(id: PaletteSource["tab"], order: number, list: PaletteItem[]): P
     heading: () => id,
     use: (q) => {
       runs.set(id, (runs.get(id) ?? 0) + 1);
+      const [, redraw] = useReducer((n: number) => n + 1, 0);
+      redraws.set(id, redraw);
       return { items: matchItems(list, q.text), ...told.get(id) };
     },
   };
@@ -102,6 +108,14 @@ async function key(k: string, init: KeyboardEventInit = {}) {
   await act(async () => {
     field().dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, ...init }));
   });
+  await settle();
+}
+
+/** What a source says from now on, and the panel hears of it. */
+async function answer(id: string, says: Partial<PaletteSourceResult> | null) {
+  if (says === null) told.delete(id);
+  else told.set(id, says);
+  await act(async () => redraws.get(id)?.());
   await settle();
 }
 
@@ -252,6 +266,133 @@ describe("the palette panel", () => {
       field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     expect(ran).toEqual(["agents:Researcher"]);
+  });
+
+  describe("an Enter ahead of the finds", () => {
+    const FOUND = items("conversations", ["Quay plan", "Quay costs"]);
+    /** Types a word whose finds are still on their way, and presses Enter. */
+    const early = async (init: KeyboardEventInit = {}) => {
+      told.set("conversations", { items: [], pending: true });
+      await open();
+      await type(field(), "quay");
+      await settle();
+      expect(rows()).toEqual([]);
+      await key("Enter", init);
+      expect(ran).toEqual([]);
+      expect(paletteState().open).toBe(true);
+    };
+
+    it("opens the first of them once it is there and drawn", async () => {
+      await early();
+      told.set("conversations", { items: FOUND });
+      await act(async () => redraws.get("conversations")!());
+      // On screen first, as the lit row.
+      expect(highlighted()).toBe("conversations:Quay plan");
+      expect(ran).toEqual([]);
+      await settle();
+      expect(ran).toEqual(["conversations:Quay plan"]);
+      expect(paletteState().open).toBe(false);
+    });
+
+    it("waits while another source may still bring a better one", async () => {
+      await early();
+      await answer("conversations", { items: FOUND, pending: true });
+      expect(rows()).toHaveLength(2);
+      expect(ran).toEqual([]);
+      const best = items("conversations", ["Quay"]);
+      await answer("conversations", { items: [...best, ...FOUND] });
+      expect(ran).toEqual(["conversations:Quay"]);
+    });
+
+    it("opens the lit row at once when Enter is pressed again with rows to see", async () => {
+      await early();
+      await answer("conversations", { items: FOUND, pending: true });
+      await key("Enter");
+      expect(ran).toEqual(["conversations:Quay plan"]);
+    });
+
+    it("keeps ⌘Enter's meaning", async () => {
+      await early({ metaKey: true });
+      const [found] = items("conversations", ["Quay plan"], true);
+      await answer("conversations", { items: [found!] });
+      expect(ran).toEqual(["page:Quay plan"]);
+    });
+
+    it("opens nothing when nothing comes, nor what comes after that", async () => {
+      await early();
+      await answer("conversations", { items: [] });
+      await answer("conversations", { items: FOUND });
+      expect(rows()).toHaveLength(2);
+      expect(ran).toEqual([]);
+      expect(paletteState().open).toBe(true);
+    });
+
+    it.each([
+      ["typing on", () => type(field(), "quay ")],
+      ["a key that moves the highlight", () => key("ArrowDown")],
+      ["another tab", () => key("Tab")],
+      [
+        "closing",
+        async () => {
+          await act(async () => pressEscape());
+          await settle();
+        },
+      ],
+    ])("is called off by %s", async (_, then) => {
+      await early();
+      await then();
+      await settle();
+      await answer("conversations", { items: FOUND });
+      expect(ran).toEqual([]);
+    });
+
+    it("is not one a held key repeats", async () => {
+      told.set("conversations", { items: [], pending: true });
+      await open();
+      await type(field(), "quay");
+      await settle();
+      await key("Enter", { repeat: true });
+      await answer("conversations", { items: FOUND });
+      expect(ran).toEqual([]);
+    });
+
+    it("does not take a row nobody saw for the best one while more is coming", async () => {
+      told.set("conversations", { items: [], pending: true });
+      await open();
+      await act(async () => {
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        set.call(field(), "sett");
+        field().dispatchEvent(new Event("input", { bubbles: true }));
+        field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      expect(ran).toEqual([]);
+      await answer("conversations", { items: items("conversations", ["Sett"]) });
+      expect(ran).toEqual(["conversations:Sett"]);
+    });
+
+    it("right after ⌘K opens the last conversation, not the group that was ready first", async () => {
+      told.set("conversations", { items: [], pending: true });
+      await act(async () => {
+        openPalette();
+      });
+      await act(async () => {
+        field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      expect(ran).toEqual([]);
+      await answer("conversations", null);
+      expect(ran).toEqual(["conversations:Redesign the palette"]);
+    });
+
+    it("right after ⌘K does not wait for other sources once the last conversation is there", async () => {
+      told.set("commands", { pending: true });
+      await act(async () => {
+        openPalette();
+      });
+      await act(async () => {
+        field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      expect(ran).toEqual(["conversations:Redesign the palette"]);
+    });
   });
 
   it("waits with the list for the word an input method spells, not its letters", async () => {

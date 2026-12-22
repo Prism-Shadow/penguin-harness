@@ -53,6 +53,8 @@ export interface PaletteListHandle {
   move: (move: PaletteMove) => void;
   /** The lit row. */
   lit: () => PaletteItem | null;
+  /** The first row, while it is drawn and lit and the reader has not moved the highlight. */
+  first: () => PaletteItem | null;
 }
 
 export function PaletteRows({
@@ -197,6 +199,8 @@ export function PaletteRows({
       const entry = view.entries[at.current];
       return entry?.kind === "row" ? entry.item : null;
     },
+    first: () =>
+      !moved.current && at.current === view.rows[0] ? (shown.current?.item ?? null) : null,
   }));
 
   /** The row under the pointer, when it is one. */
