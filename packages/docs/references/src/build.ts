@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { computeSamplesSourceHash } from "./doc-samples.js";
+import { buildAtlas, loadContent, ownerOf } from "../../map/src/atlas.js";
 import { extractAll } from "./extract/index.js";
 import { CodeHighlighter } from "./highlight.js";
 import { slugOf, truncateGraphemes } from "./jsdoc.js";
@@ -350,6 +351,7 @@ export async function buildSite(
 
   // Initialize async Shiki highlighter BEFORE output path validation/cleanup so there is no TOCTOU await gap.
   const highlighter = await CodeHighlighter.create();
+  const content = await loadContent(path.join(resolvedRepo, "packages/docs/map/content"));
   try {
     if (isSymlink(resolvedOut)) {
       throw new Error(`Refusing to build into symlinked output root: ${resolvedOut}`);
@@ -372,7 +374,15 @@ export async function buildSite(
       .digest("hex")
       .slice(0, 10);
 
-    const ctx = new RenderContext(data, verifiedSamples, assetVer, highlighter);
+    // Every page leads back to the place on the Harness Map that explains its file.
+    const { atlas, owners } = buildAtlas(resolvedRepo, content, data);
+    const places = new Map(atlas.nodes.map((node) => [node.id, node.title.en]));
+    const placeOf = (file: string) => {
+      const id = ownerOf(owners, file);
+      return id === undefined ? undefined : { id, title: places.get(id) ?? id };
+    };
+
+    const ctx = new RenderContext(data, verifiedSamples, assetVer, highlighter, placeOf);
     const kernel = createKernelRenderer(ctx);
     const pages = createPagesRenderer(ctx);
 

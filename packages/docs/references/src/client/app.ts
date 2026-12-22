@@ -12,7 +12,8 @@
   };
 
   const html = document.documentElement;
-  const THEME_KEY = "refs-theme";
+  /** The key the rest of the site keeps the choice under (packages/ui, site-prefs.ts). */
+  const THEME_KEY = "penguin-site.theme";
   const BRAND_KEY = "refs-brand-v2";
   const COLLAPSE_KEY = "refs-sidebar-collapsed";
   const WIDTH_KEY = "refs-sidebar-width";
@@ -75,7 +76,6 @@
     html.classList.remove("docs-light-mode", "docs-dark-mode");
     html.classList.add(mode === "dark" ? "docs-dark-mode" : "docs-light-mode");
     html.dataset.theme = mode;
-    safeSet(THEME_KEY, mode);
   }
 
   function applyBrand(raw: string): void {
@@ -88,10 +88,13 @@
   }
 
   const urlParams = new URLSearchParams(window.location.search);
+  const chosenTheme = urlParams.get("theme") || safeGet(THEME_KEY);
   const initialTheme =
-    urlParams.get("theme") ||
-    safeGet(THEME_KEY) ||
-    (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    chosenTheme === "dark" || chosenTheme === "light"
+      ? chosenTheme
+      : window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light";
   const initialBrand = urlParams.get("brand") || safeGet(BRAND_KEY) || "frost";
   applyTheme(initialTheme);
   applyBrand(initialBrand);
@@ -101,7 +104,9 @@
   });
 
   themeBtn?.addEventListener("click", () => {
-    applyTheme(html.classList.contains("docs-dark-mode") ? "light" : "dark");
+    const next = html.classList.contains("docs-dark-mode") ? "light" : "dark";
+    applyTheme(next);
+    safeSet(THEME_KEY, next);
   });
   for (const btn of segBtns) {
     btn.addEventListener("click", () => {

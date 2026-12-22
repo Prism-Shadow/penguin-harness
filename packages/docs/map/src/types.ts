@@ -49,17 +49,26 @@ export type NodeKind =
 /**
  * A value read from the code. `from` is `<extractor>:<argument>`:
  *
- * - `value:<path>#<name>[.key…]` a constant, or a member of an object literal; `text` words it
- * - `env:<NAME>` an environment variable: where it is read
- * - `count:<what>` one of the counts in `COUNTS` (extract/facts.ts), or `count:files:<glob>`
- * - `version:<what>` `release`, or `package:<directory>`
+ * - `value:<path>#<name>[.key…]` a constant, or a member of an object literal, a class or an enum
+ *   (for a function: a parameter's default, or a key of the object it returns); in a JSON file, a
+ *   key path
+ * - `env:<NAME>` an environment variable: its name, and where it is read
+ * - `count:<what>` libraries, packages, plugins, commands, dependencies or skills in the code;
+ *   scenarios, entrances, capabilities, defaults, standards, stages, docs or repositories on the
+ *   map; `count:children:<node id>`; `count:files:<glob>`
+ * - `route:<prefix>` an HTTP route group: its prefix, and where it is registered
+ * - `version:release`, `version:package:<directory of packages/>` or `version:library/<name>`
  *
  * An unknown key, a missing file or a missing name fails the build.
  */
 export interface FactRef {
   label: Text;
   from: string;
-  /** Optional wording around the value: `{ zh: "{} 个 Token", en: "{} tokens" }`. */
+  /**
+   * Optional wording around the value: `{ zh: "{} 个 Token", en: "{} tokens" }`. `{seconds}`,
+   * `{minutes}`, `{hours}` and `{days}` convert milliseconds, `{KB}`, `{MB}` and `{GB}` bytes, and
+   * `{%}` a ratio.
+   */
   text?: Text;
 }
 
@@ -134,6 +143,8 @@ export interface MapNode extends NodeBase {
   code?: CodePlace[];
   /** Libraries and packages: height in the dependency graph, 0 = depends on no other. */
   layer?: number;
+  /** Libraries, packages and plugins: lines of source, tests left out. */
+  size?: number;
 }
 
 /**
