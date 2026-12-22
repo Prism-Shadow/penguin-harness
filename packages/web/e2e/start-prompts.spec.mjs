@@ -7,13 +7,17 @@ import { expect, test } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
+/**
+ * Nothing on the row or around it is wider than its box. The row reaches past its column by the
+ * room its buttons' focus rings need (4 px, and one for rounding), which cuts nothing.
+ */
 async function fit(group) {
   await expect
     .poll(() =>
       group.evaluate((row) => {
         const over = [];
         for (let el = row; el; el = el.parentElement)
-          if (el.scrollWidth > el.clientWidth)
+          if (el.scrollWidth > el.clientWidth + (el === row ? 0 : 5))
             over.push([el.tagName, el.clientWidth, el.scrollWidth]);
         return over;
       }),
