@@ -64,6 +64,8 @@ export interface AppWindowDeps<W> {
   /** The rules every window this app opens lives under (guardOpenedWindow in main.ts). */
   guard(window: W): void;
   load(window: W, url: string): Promise<void>;
+  /** Puts the window on screen, unless it is there or gone. */
+  show(window: W): void;
   log(line: string): void;
 }
 
@@ -77,6 +79,8 @@ export function openAppWindow<W>(deps: AppWindowDeps<W>): W | null {
   deps.guard(window);
   deps.load(window, `${deps.origin}/`).catch((err: unknown) => {
     deps.log(`[shell] the new window did not load: ${String(err)}`);
+    // It waits hidden for its page's first paint, which may never come now.
+    deps.show(window);
   });
   return window;
 }

@@ -79,6 +79,9 @@ describe("openAppWindow", () => {
         guard: () => {
           calls.push("guard");
         },
+        show: () => {
+          calls.push("show");
+        },
         load: (_window: { id: number }, url: string) => {
           calls.push(`load ${url}`);
           return Promise.resolve();
@@ -92,6 +95,14 @@ describe("openAppWindow", () => {
     expect(openAppWindow({ ...d, log })).toEqual({ id: 1 });
     expect(calls).toEqual(["create", "guard", "load http://127.0.0.1:4100/"]);
     expect(log).not.toHaveBeenCalled();
+  });
+
+  it("shows a window whose page did not load, which would never paint", async () => {
+    const { calls, log, deps: d } = deps("http://127.0.0.1:4100");
+    const load = () => Promise.reject(new Error("ERR_CONNECTION_REFUSED"));
+    openAppWindow({ ...d, load, log });
+    await vi.waitFor(() => expect(calls).toContain("show"));
+    expect(log).toHaveBeenCalledOnce();
   });
 
   it("opens nothing before the server has an origin", () => {

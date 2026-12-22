@@ -467,6 +467,11 @@ function adoptAppWindow(host: BrowserWindow): void {
   host.webContents.on("will-redirect", stayOnApp);
 }
 
+/** Shows a window New Window opened, once: what comes later must not take the focus back. */
+function showNewWindow(child: BrowserWindow): void {
+  if (!child.isDestroyed() && !child.isVisible()) child.show();
+}
+
 /**
  * Reloads the main window's page after its renderer died: at once the first time, then after
  * a growing pause (rendererReloadDelayMs) while it keeps dying. A page that then stays up for
@@ -818,12 +823,13 @@ function handleShellFrame(message: unknown): void {
       guard: (child) => {
         guardOpenedWindow(child, iconPath);
         adoptAppWindow(child);
-        child.once("ready-to-show", () => child.show());
+        child.once("ready-to-show", () => showNewWindow(child));
         // A window of the full App can hold unsaved edits like the main one can: answer the
         // page's refusal the same way instead of letting Electron cancel the close silently.
         armUnloadPrompt(child);
       },
       load: (child, url) => child.loadURL(url),
+      show: showNewWindow,
       log: logLine,
     });
     return;
