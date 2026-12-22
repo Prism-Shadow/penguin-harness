@@ -84,13 +84,18 @@ const repo = path.resolve(root, "../..")
 const shipped = execFileSync("git", ["ls-files", ...SHIPPED], { cwd: repo, encoding: "utf8" })
   .split("\n")
   .filter((file) => /\.(?:css|tsx?|html)$/.test(file) && !/\/(?:test|testing|vendor)\//.test(file))
+/**
+ * Known to paint and left as it is: the highlight across the label of Frost's running step, a look
+ * the owner chose. No page of the app draws that row; one that comes to draw it needs another way.
+ */
+const KEPT = { "packages/ui/src/themes/modern/recipes.css": /^ui-frost-shimmer\b/ }
 for (const file of shipped) {
   const at = path.join(repo, file)
   if (!fs.existsSync(at)) continue
   const src = fs.readFileSync(at, "utf8")
   if (/\biterations\s*:\s*Infinity\b/.test(src)) found.push(`${file}: endless animation made in script`)
   if (src.includes("infinite"))
-    for (const paint of endlessPaints(src)) found.push(`${file}: endless animation that paints: ${paint}`)
+    for (const paint of endlessPaints(src)) if (!KEPT[file]?.test(paint)) found.push(`${file}: endless animation that paints: ${paint}`)
 }
 
 if (found.length) {
