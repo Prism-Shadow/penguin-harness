@@ -13,6 +13,7 @@ import { Fold, FoldContent, FoldTrigger } from "../src/components/fold"
 import { InfoPopover } from "../src/components/info-popover"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../src/components/popover"
 import { KitProvider } from "../src/components/kit-provider"
+import { MotionItem, MotionList } from "../src/components/motion-list"
 import {
   Sidebar,
   SidebarMenuAction,
@@ -508,5 +509,19 @@ describe("AppShellSkipLink", () => {
     expect(location.hash).toBe(before)
     act(() => root.unmount())
     host.remove()
+  })
+})
+
+describe("MotionItem fadeIn", () => {
+  const row = (fadeIn?: boolean) =>
+    renderToStaticMarkup(
+      <MotionList initial>
+        <MotionItem fadeIn={fadeIn}>Row</MotionItem>
+      </MotionList>,
+    )
+
+  it("starts a new row invisible, and one that takes a place already shown visible", () => {
+    expect(row()).toContain("opacity:0")
+    expect(row(false)).not.toContain("opacity:0")
   })
 })
