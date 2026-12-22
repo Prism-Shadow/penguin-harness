@@ -70,7 +70,7 @@ async function dirExists(path: string): Promise<boolean> {
   }
 }
 
-@Component({ name: "ProjectServiceImpl", key: "@prismshadow/penguin-server#ProjectService" })
+@Component({ name: "ProjectServiceImpl" })
 export class ProjectService implements ProjectLifecycle {
   @Use() private readonly paths!: ProjectPaths;
   private get root(): string {
@@ -466,7 +466,7 @@ export class ProjectService implements ProjectLifecycle {
 }
 
 /** What destroying a Project needs of the session runtime — declared at the consumer. */
-@Interface("@prismshadow/penguin-server#ProjectRuns")
+@Interface()
 export abstract class ProjectRuns {
   abstract abortProject(projectId: string): Promise<void>[];
 }

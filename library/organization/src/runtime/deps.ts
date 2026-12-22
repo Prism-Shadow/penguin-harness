@@ -215,7 +215,7 @@ export interface OrgDeps {
 }
 
 /** What company mode needs of the session runtime — declared at the consumer (Go style). */
-@Interface("@prismshadow/penguin-server#OrgRuns")
+@Interface()
 export abstract class OrgRuns {
   abstract statusOf(sessionId: string): SessionStatus;
   abstract startTask(
@@ -231,7 +231,7 @@ export abstract class OrgRuns {
   ): () => void;
 }
 
-@Interface("@prismshadow/penguin-server#OrgSessions")
+@Interface()
 export abstract class OrgSessions {
   abstract createSession(args: {
     projectId: string;
