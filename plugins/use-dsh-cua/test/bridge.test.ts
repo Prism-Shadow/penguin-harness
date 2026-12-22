@@ -120,6 +120,18 @@ it("an unsolicited prompt cannot trigger a grant, but one during a program can",
   await done;
 });
 
+it("cancelling a queued program keeps the active program's question open", async () => {
+  const { host, dsh, input, child, done } = setup(async () => allow);
+  host.send(run);
+  host.send({ ...run, id: 2 });
+  dsh.send(ask);
+  host.send({ ...cancel, params: { requestId: 2 } });
+  await once(child.stdin, "data");
+  expect(dsh.messages.at(-1)).toMatchObject({ id: 1, result: allow });
+  input.end();
+  await done;
+});
+
 it.each(["host", "dsh", "shutdown"] as const)(
   "a %s cancellation cannot forward late consent",
   async (side) => {

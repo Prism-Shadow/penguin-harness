@@ -113,6 +113,7 @@
     "@penguinharness/task-manager": "workspace:*",
     "@penguinharness/trace-lookup": "workspace:*",
     "@penguinharness/use-bento-slides": "workspace:*",
+    "@penguinharness/use-dsh-cua": "workspace:*",
     "@prismshadow/a2ui": "workspace:*",
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/mmsp": "^0.6.1",

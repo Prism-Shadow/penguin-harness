@@ -43,7 +43,7 @@ export async function bridge({ child, promptDecision, input, output, signal }) {
     const { method, params, id } = message;
     if (method === undefined || "result" in message || "error" in message) return;
     if (method === "notifications/cancelled") {
-      if (pending.get(params.requestId) === "cua_run_code") cancelPrompt();
+      if (prompt && prompt.owner === params.requestId) cancelPrompt();
       pending.delete(params.requestId);
     } else if (method !== "notifications/initialized") {
       if (id == null || pending.has(id)) return;
@@ -59,9 +59,9 @@ export async function bridge({ child, promptDecision, input, output, signal }) {
     send(child.stdin, message);
   }
 
-  async function consent({ id, params }) {
+  async function consent({ id, params }, owner) {
     const controller = new AbortController();
-    prompt = { id, controller };
+    prompt = { id, owner, controller };
     let result = { action: "cancel" };
     try {
       result = await promptDecision(params, controller.signal);
@@ -80,10 +80,13 @@ export async function bridge({ child, promptDecision, input, output, signal }) {
       return;
     }
     if (method === "elicitation/create" && id != null) {
-      if (![...pending.values()].includes("cua_run_code") || prompt) {
+      // DSH runs programs in arrival order. Cancelling a queued program must not
+      // dismiss the question for the one currently using the desktop.
+      const active = [...pending].find(([, method]) => method === "cua_run_code");
+      if (!active || prompt) {
         return send(child.stdin, { jsonrpc: "2.0", id, result: { action: "cancel" } });
       }
-      void consent(message);
+      void consent(message, active[0]);
       return;
     }
     if (method !== undefined && id != null) {
@@ -94,7 +97,7 @@ export async function bridge({ child, promptDecision, input, output, signal }) {
       const request = pending.get(id);
       if (!request) return;
       pending.delete(id);
-      if (request === "cua_run_code") cancelPrompt();
+      if (prompt && prompt.owner === id) cancelPrompt();
       if (request === "tools/list" && result) {
         result.tools = result.tools.filter((tool) => tools.has(tool.name));
         if (!result.tools.some((tool) => tool.name === "cua_run_code")) {
