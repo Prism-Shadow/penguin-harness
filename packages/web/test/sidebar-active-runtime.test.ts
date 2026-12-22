@@ -52,6 +52,8 @@ vi.mock("../src/state/sessions", () => ({
     releaseRest: vi.fn(),
     searchFor: vi.fn(async () => ({ missing: [] })),
     endSearch: vi.fn(),
+    isDeleted: () => false,
+    askingMachineIds: [],
     loading: false,
     remove: vi.fn(),
     replace: vi.fn(),
