@@ -1572,6 +1572,16 @@ export const en: Strings = {
       /** "Move to…": the folders it can join, then the apps it can make a new folder with. */
       toFolders: "Into a group",
     },
+    /** The line after a change, beside its Undo. */
+    done: {
+      moved: (name: string) => `Moved “${name}”`,
+      movedInto: (name: string, group: string) => `Moved “${name}” to “${group}”`,
+      grouped: (group: string) => `Created the group “${group}”`,
+      ungrouped: (group: string) => `Ungrouped “${group}”`,
+      renamed: (group: string) => `Renamed the group to “${group}”`,
+      hidden: (name: string) => `“${name}” is hidden from the App Center`,
+      restored: "Default order restored",
+    },
     restoreTitle: "Restore default order",
     restoreBody:
       "The App Center goes back to its default order: your order and groups are cleared. The apps themselves are not changed.",

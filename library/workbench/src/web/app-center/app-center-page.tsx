@@ -45,6 +45,8 @@
  * - A system app with something waiting on its page wears the update dot the App Center's nav
  *   entry carries, with the same sentence, and so does a folder holding one
  *   (lib/system-app-notes.ts); the page clears it.
+ * - Every change of the arrangement, and an app hidden, is said in one line that takes it back
+ *   (lib/offer-undo.ts).
  * - Every tile, every folder and the grid's empty space have a context menu: right-click,
  *   Shift+F10 or the ContextMenu key, or press and hold on touch. It is also the keyboard's and
  *   touch's way to arrange the grid.
@@ -113,7 +115,6 @@ import {
   RotateCcwIcon,
 } from "lucide-react";
 import {
-  api,
   agentSettingsPath,
   sessionAppPair,
   usePageWorkspace,
@@ -127,6 +128,7 @@ import {
   takeListedShortcuts,
   useRunningApps,
   localizedText,
+  offerUndo,
   S,
   useSystemApps,
   useSystemAppNotes,
@@ -159,6 +161,7 @@ import {
   duplicateWorkbenchOwners,
   dissolveFolder,
   findItem,
+  folderOf,
   gridAppOf,
   groupApps,
   isRemoteAppKey,
@@ -172,6 +175,7 @@ import {
   newFolderId,
   renameFolder,
   sameArrangement,
+  stepItem,
   takeOutOfFolder,
   type GridApp,
   type GridFolder,
@@ -330,6 +334,7 @@ export function AppCenterPage() {
     error,
     reload,
     saveLayout,
+    hide,
     refreshMachine,
     awaitedApp,
   } = useAppCenter(projectId, agentIds, false, remoteAsked || wantsRemote);
@@ -455,37 +460,48 @@ export function AppCenterPage() {
   const titleOf = (shortcut: AppCenterShortcut) =>
     localizedText(locale, shortcut.title, shortcut.titleZh);
 
-  /** Shows a new arrangement and stores it; one that changes nothing writes nothing. */
-  const commit = (next: GridItem[], leaveFolder = false) => {
+  const nameOf = (item: GridItem) => (item.type === "app" ? titleOf(item.shortcut) : item.name);
+
+  /**
+   * Shows a new arrangement and stores it, with a line that says what was done and takes it back;
+   * one that changes nothing writes and says nothing.
+   */
+  const commit = (next: GridItem[], said: string, leaveFolder = false) => {
     if (openFolderId !== null && (leaveFolder || !next.some((item) => item.id === openFolderId)))
       setOpenFolderId(null);
     if (grid === null || sameArrangement(grid, next)) return;
     saveLayout(keepUnseenApps(layoutOf(next), layout, awaitedApp));
+    offerUndo(said, () => saveLayout(layout));
   };
 
   const onDrop = (dragged: Dragged, drop: Drop) => {
-    if (grid === null) return;
+    const item = grid === null ? null : findItem(grid, dragged.id);
+    if (grid === null || item === null) return;
+    const moved = S.appCenter.done.moved(nameOf(item));
     switch (drop.kind) {
       case "beside":
-        commit(moveBeside(grid, dragged.id, drop.targetId, drop.side));
+        commit(moveBeside(grid, item.id, drop.targetId, drop.side), moved);
         return;
       case "into": {
         const target = findItem(grid, drop.targetId);
-        if (target?.type === "folder") commit(moveIntoFolder(grid, dragged.id, target.id));
+        const name = S.appCenter.newFolder;
+        if (target?.type === "folder")
+          commit(
+            moveIntoFolder(grid, item.id, target.id),
+            S.appCenter.done.movedInto(nameOf(item), target.name),
+          );
         else if (target?.type === "app")
           commit(
-            makeFolder(grid, dragged.id, target.id, {
-              id: newFolderId(grid),
-              name: S.appCenter.newFolder,
-            }),
+            makeFolder(grid, item.id, target.id, { id: newFolderId(grid), name }),
+            S.appCenter.done.grouped(name),
           );
         return;
       }
       case "end":
-        commit(moveToEnd(grid, dragged.id));
+        commit(moveToEnd(grid, item.id), moved);
         return;
       case "outOfFolder":
-        commit(takeOutOfFolder(grid, dragged.id), true);
+        commit(takeOutOfFolder(grid, item.id), moved, true);
         return;
     }
   };
@@ -572,7 +588,17 @@ export function AppCenterPage() {
       : {
           grid,
           customized: layout !== null,
-          arrange: commit,
+          step: (item, delta) =>
+            commit(stepItem(grid, item.id, delta), S.appCenter.done.moved(nameOf(item))),
+          moveInto: (app, folder) => {
+            commit(
+              moveIntoFolder(grid, app.id, folder.id),
+              S.appCenter.done.movedInto(nameOf(app), folder.name),
+            );
+          },
+          takeOut: (app) => {
+            commit(takeOutOfFolder(grid, app.id), S.appCenter.done.moved(nameOf(app)));
+          },
           open: launch,
           isRunning: (app) => runningIds.has(app.id),
           openFullScreen: (app) =>
@@ -588,20 +614,31 @@ export function AppCenterPage() {
                 "workbenches",
               ),
             ),
-          removeFromAppCenter: (app) =>
-            void api
-              .setWorkbenchAppCenter(
-                projectId,
-                app.shortcut.agentId,
-                app.shortcut.workbenchId,
-                false,
-                app.shortcut.machineId ?? null,
-              )
-              .then(() => refreshMachine(app.shortcut.machineId), toastApiError),
+          removeFromAppCenter: (app) => {
+            const { stored, undo } = hide(app.shortcut);
+            // Its group lets go of it, and takes it back as it was.
+            const regroup = () => {
+              if (folderOf(grid, app.id) !== null) saveLayout(layout);
+            };
+            const offer = () =>
+              offerUndo(S.appCenter.done.hidden(titleOf(app.shortcut)), () => {
+                regroup();
+                return undo();
+              });
+            // A machine's app is there until its machine has answered.
+            const later = app.shortcut.machineId !== undefined;
+            if (!later) offer();
+            void stored.then(later ? offer : undefined, (err: unknown) => {
+              toastApiError(err);
+              regroup();
+            });
+          },
           openFolder: (folder) => setOpenFolderId(folder.id),
           newFolder: (app) => setNewFolderPicked(app === null ? [] : [app.id]),
           renameFolder: setRenaming,
-          dissolveFolder: (folder) => commit(dissolveFolder(grid, folder.id)),
+          dissolveFolder: (folder) => {
+            commit(dissolveFolder(grid, folder.id), S.appCenter.done.ungrouped(folder.name));
+          },
           restoreDefault: () => setRestoring(true),
         };
 
@@ -967,7 +1004,8 @@ export function AppCenterPage() {
         name={renaming?.name ?? null}
         onClose={() => setRenaming(null)}
         onSave={(name) => {
-          if (renaming !== null && grid !== null) commit(renameFolder(grid, renaming.id, name));
+          if (renaming !== null && grid !== null)
+            commit(renameFolder(grid, renaming.id, name), S.appCenter.done.renamed(name));
         }}
       />
       {grid !== null && (
@@ -976,7 +1014,10 @@ export function AppCenterPage() {
           grid={grid}
           titleOf={titleOf}
           onClose={() => setNewFolderPicked(null)}
-          onCreate={(name, apps) => commit(groupApps(grid, apps, { id: newFolderId(grid), name }))}
+          onCreate={(name, apps) => {
+            const id = newFolderId(grid);
+            commit(groupApps(grid, apps, { id, name }), S.appCenter.done.grouped(name));
+          }}
         />
       )}
       <OnceOpened open={errorOf !== null}>
@@ -1012,6 +1053,7 @@ export function AppCenterPage() {
                   onClick={() => {
                     setRestoring(false);
                     saveLayout(null);
+                    offerUndo(S.appCenter.done.restored, () => saveLayout(layout));
                   }}
                 >
                   {S.appCenter.restoreConfirm}

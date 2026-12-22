@@ -35,24 +35,17 @@ import {
   SettingsIcon,
 } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
-import {
-  canStep,
-  folderOf,
-  moveIntoFolder,
-  stepItem,
-  takeOutOfFolder,
-  type GridApp,
-  type GridFolder,
-  type GridItem,
-} from "./arrangement";
+import { canStep, folderOf, type GridApp, type GridFolder, type GridItem } from "./arrangement";
 
 /** What the menus act through: the grid as shown, and the page's own actions. */
 export interface GridActions {
   grid: readonly GridItem[];
   /** The viewer has an arrangement of their own, so restoring the default does something. */
   customized: boolean;
-  /** Shows a new arrangement and stores it. */
-  arrange: (next: GridItem[]) => void;
+  /** Moves an item one place through the grid or its folder. */
+  step: (item: GridItem, delta: -1 | 1) => void;
+  moveInto: (app: GridApp, folder: GridFolder) => void;
+  takeOut: (app: GridApp) => void;
   open: (app: GridApp) => void;
   /** The app is running, its window minimized: Open brings that window back, even mid-build. */
   isRunning: (app: GridApp) => boolean;
@@ -68,21 +61,18 @@ export interface GridActions {
   restoreDefault: () => void;
 }
 
-function StepRows({ id, actions }: { id: string; actions: GridActions }) {
+function StepRows({ item, actions }: { item: GridItem; actions: GridActions }) {
   const { grid } = actions;
   return (
     <>
       <ContextMenuItem
-        disabled={!canStep(grid, id, -1)}
-        onClick={() => actions.arrange(stepItem(grid, id, -1))}
+        disabled={!canStep(grid, item.id, -1)}
+        onClick={() => actions.step(item, -1)}
       >
         <ArrowLeftIcon className="rtl:rotate-180" />
         {S.appCenter.menu.moveForward}
       </ContextMenuItem>
-      <ContextMenuItem
-        disabled={!canStep(grid, id, 1)}
-        onClick={() => actions.arrange(stepItem(grid, id, 1))}
-      >
+      <ContextMenuItem disabled={!canStep(grid, item.id, 1)} onClick={() => actions.step(item, 1)}>
         <ArrowRightIcon className="rtl:rotate-180" />
         {S.appCenter.menu.moveBackward}
       </ContextMenuItem>
@@ -160,7 +150,7 @@ export function AppMenu({
                     {folders.map((folder) => (
                       <ContextMenuItem
                         key={folder.id}
-                        onClick={() => actions.arrange(moveIntoFolder(grid, app.id, folder.id))}
+                        onClick={() => actions.moveInto(app, folder)}
                       >
                         <FolderIcon />
                         <span className="min-w-0 break-words">{folder.name}</span>
@@ -170,9 +160,9 @@ export function AppMenu({
                 )}
               </ContextMenuSubContent>
             </ContextMenuSub>
-            <StepRows id={app.id} actions={actions} />
+            <StepRows item={app} actions={actions} />
             {holder !== null && (
-              <ContextMenuItem onClick={() => actions.arrange(takeOutOfFolder(grid, app.id))}>
+              <ContextMenuItem onClick={() => actions.takeOut(app)}>
                 <FolderOutputIcon />
                 {S.appCenter.menu.removeFromFolder}
               </ContextMenuItem>
@@ -232,7 +222,7 @@ export function FolderMenu({ folder, actions }: { folder: GridFolder; actions: G
       </ContextMenuGroup>
       <ContextMenuSeparator />
       <ContextMenuGroup>
-        <StepRows id={folder.id} actions={actions} />
+        <StepRows item={folder} actions={actions} />
         <ContextMenuItem onClick={() => actions.dissolveFolder(folder)}>
           <LayoutGridIcon />
           {S.appCenter.menu.dissolve}
