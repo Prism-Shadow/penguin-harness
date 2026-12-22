@@ -123,13 +123,12 @@ import { UpdateCheckService } from "./services/update-check-service.js";
 import { UpdateJobService } from "./services/update-job.js";
 import { HmrHost, hmrControl } from "@prismshadow/penguin-hmr";
 import type { Hmr } from "@prismshadow/penguin-hmr";
-import type { PlatformApi, ServerHmrHost } from "./hmr/platform.js";
+import type { AppPluginsRoot, PlatformApi, ServerHmrHost } from "./hmr/platform.js";
 import {
   APP_PLUGINS_DIR,
   APP_PLUGINS_DIR_RESOURCE_ID,
   packagedPlatform,
   readAppPluginNames,
-  type AppPluginsRoot,
 } from "./hmr/platform.js";
 import { serverPackageDir } from "./plugin/library-host.js";
 import { platformHttpSeam } from "./hmr/http-seam.js";

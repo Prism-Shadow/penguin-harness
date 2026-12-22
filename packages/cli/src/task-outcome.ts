@@ -61,7 +61,11 @@ export class TaskOutcome {
     const type = (rec.payload as { type?: string }).type;
     switch (type) {
       case "task_begin":
+        // A later Task of the same watch (a background report's, a stop hook's continuation)
+        // is decided by its own records: the outcome is the last Task's, as RunCollector's.
         this.task = "open";
+        this.abort = null;
+        this.terminal = null;
         return;
       case "task_end":
         this.task = "closed";

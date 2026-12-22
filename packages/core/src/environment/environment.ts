@@ -446,12 +446,20 @@ export class Environment implements EnvironmentInterface {
     );
   }
 
-  disposeSubagents(): Promise<void> {
-    return this.subagentSessions.dispose();
+  disposeSubagents(reason?: unknown): Promise<void> {
+    return this.subagentSessions.dispose(reason);
   }
 
   hasRunningBackgroundSubagents(): boolean {
     return this.subagentSessions.hasRunning();
+  }
+
+  /** Whether a command or child that will report its completion is still running (see EnvironmentInterface.hasReportingBackgroundWork). */
+  hasReportingBackgroundWork(): boolean {
+    const command = this.commandSessions
+      .list()
+      .some(({ session }) => session.running && session.hasExitReport);
+    return command || this.subagentSessions.hasReportingRound();
   }
 
   /** All live subagent child sessions, foreground-window ones included (see EnvironmentInterface.listBackgroundSubagents). */
