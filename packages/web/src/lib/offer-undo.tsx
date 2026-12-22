@@ -1,6 +1,6 @@
 /**
  * One short line for something that was put away with one press and can come back as easily
- * (archiving a chat, hiding an app): what happened, and Undo.
+ * (archiving a chat, hiding an app, a changed compaction threshold): what happened, and Undo.
  *
  * One line at a time: a newer one takes the place of the one before it, whose undo is then over.
  * The `undo` shortcut (Cmd+Z, Ctrl+Z) does it too while the line is up, except behind a dialog or a
@@ -21,7 +21,7 @@ import { toastApiError } from "./toast-api-error";
 
 const ID = "offer-undo";
 /** Longer than a plain notice: the reader finds out here that the press was the wrong one. */
-const STAYS_MS = 8000;
+const STAYS_MS = 10_000;
 
 /** Whether the key means something where the focus is. `edited`: the field last written in since. */
 function keyTaken(edited: EventTarget | null): boolean {
