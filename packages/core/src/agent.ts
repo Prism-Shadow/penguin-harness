@@ -367,6 +367,8 @@ interface SessionRuntime {
   createBareLLM: () => GenerativeModel;
   /** The child-session runner the run_subagent tool uses; sessionHooks' subagent spawner shares it. */
   subagentRunner: SubagentRunner;
+  /** Ends the released children whose Trace is not saved yet, after a last attempt (see SessionConfig.endUnsavedChildren). */
+  endUnsavedChildren: () => Promise<void>;
 }
 
 /**
@@ -1185,6 +1187,7 @@ export class Agent {
       hooks: this.sessionHooks(rt.subagentRunner, context.hookPackages, spec),
 
       createBareLLM: rt.createBareLLM,
+      endUnsavedChildren: rt.endUnsavedChildren,
       compaction: context.compaction,
       // Live tier: the baseline above is what this context opened on, and this is how every
       // checkpoint after it asks the disk again.
@@ -1280,6 +1283,16 @@ export class Agent {
     // Docs: /docs/interfaces § "Subagent interfaces"
     const parentAgent = this;
     const { root, projectId, agentId: parentAgentId } = this.state;
+    /**
+     * Released children whose Trace the disk still refuses, by Session id. A child is released as
+     * soon as its answer is in, but goes on trying to be saved until it is, or this Session ends.
+     */
+    const unsavedChildren = new Map<string, Session>();
+    const endUnsavedChildren = async (): Promise<void> => {
+      const children = [...unsavedChildren.values()];
+      unsavedChildren.clear();
+      await Promise.all(children.map((child) => child.dispose()));
+    };
     const subagentRunner: SubagentRunner = {
       // Spawn and run are separate: the same child Session can run for multiple turns
       // (continuing via input_subagent appending a prompt); resource cleanup is
@@ -1355,6 +1368,14 @@ export class Agent {
       // Agent instance.
       async resume({ agentId, sessionId }) {
         if (agentId !== undefined) assertValidId("agent_id", agentId);
+        // Its history is read from the Trace, which must be whole first.
+        const unsaved = unsavedChildren.get(sessionId);
+        if (unsaved && !(await unsaved.saveTrace())) {
+          throw new Error(
+            `subagent error: session "${sessionId}" cannot continue until the disk takes its Trace`,
+          );
+        }
+        unsavedChildren.delete(sessionId);
         const childAgent =
           agentId === undefined || agentId === parentAgentId
             ? parentAgent
@@ -1495,8 +1516,13 @@ export class Agent {
         disposeSubagents(reason) {
           return childSession.disposeSubagents(reason);
         },
-        dispose() {
-          return childSession.dispose();
+        async dispose() {
+          await childSession.dispose({ keepSaving: true });
+          if (childSession.unsavedTrace() === null) return;
+          unsavedChildren.set(hop, childSession);
+          childSession.onUnsavedTrace(() => {
+            if (childSession.unsavedTrace() === null) unsavedChildren.delete(hop);
+          });
         },
       };
     }
@@ -1819,6 +1845,7 @@ export class Agent {
 
       createBareLLM,
       subagentRunner,
+      endUnsavedChildren,
     };
   }
 

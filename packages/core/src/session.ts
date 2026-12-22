@@ -134,6 +134,8 @@ export interface SessionConfig {
   cancelBootstrap?: () => void;
   environment: EnvironmentInterface;
   trace?: TraceSink;
+  /** Ends the released subagents whose Trace the disk still refuses, after a last attempt; called as the Session is disposed. */
+  endUnsavedChildren?: () => Promise<void>;
   /** Maximum LLM turns per Task in the first context; -1 removes the cap. Omitted means -1 too — the agent-config default and the SDK fallback agree (unlimited). A context `openNextContext` opens brings its own. */
   maxTurns?: number;
   /**
@@ -433,6 +435,7 @@ export class Session {
   >;
   private readonly environment: EnvironmentInterface;
   private readonly trace?: TraceSink;
+  private readonly endUnsavedChildren?: () => Promise<void>;
   /** session_meta of the context that is running: the first context's at construction, re-stamped by each context `openNextContext` opens (see `metaMessage`); `provider` / `modelId` read from it. */
   private meta: SessionMetaMessage;
   private readonly createBareLLM?: () => LLMInterface;
@@ -503,6 +506,7 @@ export class Session {
     this.workspaceDir = config.meta.workspace;
     this.environment = config.environment;
     this.trace = config.trace;
+    this.endUnsavedChildren = config.endUnsavedChildren;
     this.meta = sessionMeta(config.meta);
     this.metaWritten = config.metaAlreadyWritten ?? false;
     if (config.resumedHistory) this.resumedHistory = config.resumedHistory;
@@ -1691,6 +1695,12 @@ export class Session {
     return this.trace?.unsaved?.() ?? null;
   }
 
+  /** Tries the held records now; true when all of the Session is saved. */
+  async saveTrace(): Promise<boolean> {
+    await this.trace?.saveUnsaved?.();
+    return this.unsavedTrace() === null;
+  }
+
   /** Attaches the single listener for the moments {@link unsavedTrace} begins, changes its reason and ends. */
   onUnsavedTrace(listener: () => void): void {
     this.trace?.onUnsavedChange?.(listener);
@@ -1785,13 +1795,17 @@ export class Session {
    * session close) to avoid leaking background processes into the host process's lifetime.
    * Idempotent. Await the result before deleting the Session's files: background children
    * may still be writing their cancellation records after receiving the abort signal.
+   * Trace records the disk refused are tried one last time; with `keepSaving` they go on being
+   * tried until they are written or a `dispose` without it (a subagent's release, whose parent
+   * Session stays).
    */
-  async dispose(): Promise<void> {
+  async dispose(opts: { keepSaving?: boolean } = {}): Promise<void> {
     try {
       await this.environment.dispose?.();
+      await this.endUnsavedChildren?.();
     } finally {
       // Last, so that what the environment's end still recorded is tried once more too.
-      await this.trace?.close?.();
+      await (opts.keepSaving ? this.trace?.saveUnsaved?.() : this.trace?.close?.());
     }
   }
 }

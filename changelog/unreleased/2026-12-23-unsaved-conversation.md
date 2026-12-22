@@ -12,6 +12,7 @@ With the disk full, or the data folder not writable, a conversation went on and 
 
 - The Trace writer holds a refused record and every record after it, and tries again in order: with the next write, and every three seconds. A record cut short continues where it stopped, so its line ends up whole.
 - A Session with unwritten records stays loaded: neither the idle timeout nor a change of credentials replaces it. Its page reads the history again once everything is written.
+- A subagent that has finished goes on being saved in the same way. It can be continued once its Trace is written.
 - Records still held when the server ends are lost. It makes one last attempt as it shuts down, and stderr says how many records were not written.
 - A compaction in this state reads the held records from memory, so its hand-off note is complete.
 - API: `SessionInfo.unsaved` carries the reason (`disk_full`, `no_permission`, `other`) and the time, and the user channel has a new event, `session_unsaved`.

@@ -32,6 +32,8 @@ export interface TraceSink {
   unsaved?(): UnsavedTrace | null;
   /** Optional: attaches the single listener for the moments `unsaved` begins, changes its reason and ends. */
   onUnsavedChange?(listener: () => void): void;
+  /** Optional: tries once more to write what is held; true when nothing is left waiting. */
+  saveUnsaved?(): Promise<boolean>;
   /** Optional: tries once more to write what is held and ends the retries; true when nothing is left waiting. */
   close?(): Promise<boolean>;
 }
