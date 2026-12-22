@@ -41,11 +41,10 @@ const SKIP = new Set(["node_modules", "test", "tests", "src", "tsconfig.json", "
 
 /**
  * Writes each plugin's `ifaces.json` the way its own `build` does, a few at a time: the table is
- * generated, never committed, and a push must carry the one of the revision being pushed. Needs
- * core's dist (the decorators' declarations), as the server's own table does. A plugin that
- * carries content alone builds it with gen-ifaces over its tsconfig; one with a code entry
- * (`main` / `exports`) runs its own `build`, which says how its table is made (browser-automation
- * reads its host's face from source and projects its own `src` alone).
+ * generated, never committed, and a push must carry the one of the revision being pushed. A
+ * plugin that carries content alone builds it with gen-ifaces over its tsconfig; one with a code
+ * entry (`main` / `exports`) runs its own `build`, which says how its table is made
+ * (browser-automation reads its host's face from source and projects its own `src` alone).
  */
 async function buildTables(repoRoot, dirs) {
   const run = promisify(execFile);

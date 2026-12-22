@@ -1,11 +1,13 @@
 /**
- * Prepend scroll anchoring on main (unit-windowed history: TAIL_UNITS = OLDER_UNITS = 20).
+ * Prepend scroll anchoring (unit-windowed history: TAIL_UNITS = OLDER_UNITS = 20).
  *
  * One Session is driven to 45 exchanges, so a fresh open loads the newest 20 turns and a
- * scroll to the top prepends the previous 20. For each starting scroll offset the spec
+ * scroll to the top prepends the previous 20. Only the turns around the view are on the page, so
+ * the transcript's height is what tells that they landed. For each starting scroll offset the spec
  * records where a visible prompt sits in the viewport before the prepend and after it
  * lands, plus a per-frame trace of that prompt's position in between. It reports numbers
- * (lines prefixed ANCHOR) and asserts the reader stays within 2px.
+ * (lines prefixed ANCHOR) and asserts that no frame in between moves the reader by more than 2px
+ * or shows them nothing.
  *
  * START_TOPS (env, comma separated) overrides the starting offsets; default "0,150,0,150".
  */
@@ -51,18 +53,24 @@ async function setup(page) {
   return res.session.sessionId;
 }
 
-const sender = (page, ta) => async (text, replies) => {
+/** Sends a message and waits for its finished reply (a long page unmounts old turns). */
+const sender = (page, ta) => async (text) => {
   await ta.click();
   await ta.fill(text);
   await page.keyboard.press("Enter");
   await page.waitForFunction(
-    ([marker, want]) => document.body.innerText.split(marker).length - 1 >= want,
-    [REPLY, replies],
-    { timeout: 60000 },
+    ([sent, reply]) => {
+      const page = document.querySelector("main").innerText;
+      const at = page.lastIndexOf(sent);
+      return at >= 0 && page.indexOf(reply, at) >= 0;
+    },
+    [text, REPLY],
+    { timeout: 60_000 },
   );
 };
 
 const prompts = (page) => page.locator("[data-outline-anchor]");
+const scroller = (page) => page.locator('[data-find-region="conversation"]');
 
 test("a prepended window leaves the reader where they were (measured)", async ({ page }) => {
   test.setTimeout(600_000);
@@ -71,7 +79,7 @@ test("a prepended window leaves the reader where they were (measured)", async ({
   const ta = page.getByPlaceholder(/输入消息/);
   await ta.waitFor();
   const send = sender(page, ta);
-  for (let n = 1; n <= TURNS; n += 1) await send(`第 ${n} 问`, n);
+  for (let n = 1; n <= TURNS; n += 1) await send(`第 ${n} 问`);
 
   const results = [];
   for (const startTop of STARTS) {
@@ -85,19 +93,24 @@ test("a prepended window leaves the reader where they were (measured)", async ({
     await expect(page.getByText(`第 ${TURNS} 问`, { exact: true }).first()).toBeVisible();
     await page.waitForTimeout(1500);
     const opened = await prompts(page).count();
-    expect(opened, "opens on a window, not the whole transcript").toBeLessThan(TURNS);
 
-    // Scroll, pick the first prompt inside the viewport, measure it and start a per-frame
-    // trace in ONE synchronous evaluation: the fetch the scroll triggers is asynchronous,
-    // so nothing can land between the scroll and the first measurement.
-    const before = await page.evaluate((top) => {
+    // Scroll, and from the first frame that shows a prompt there, before the older turns land,
+    // measure it and start a per-frame trace.
+    const before = await page.evaluate(async (top) => {
       const first = document.querySelector("[data-outline-anchor]");
       const c = first.closest(".overflow-y-auto");
+      const { top: ct, bottom: cb } = c.getBoundingClientRect();
+      const height = c.scrollHeight;
       c.scrollTop = top;
-      const ct = c.getBoundingClientRect().top;
-      const node = [...document.querySelectorAll("[data-outline-anchor]")].find(
-        (n) => n.getBoundingClientRect().top >= ct,
-      );
+      let node;
+      while (node === undefined) {
+        await new Promise(requestAnimationFrame);
+        node = [...document.querySelectorAll("[data-outline-anchor]")].find((n) => {
+          const at = n.getBoundingClientRect().top;
+          return at >= ct && at < cb;
+        });
+      }
+      if (c.scrollHeight > height * 1.5) throw new Error("the older turns were there first");
       const key = node.getAttribute("data-outline-anchor");
       const trace = [];
       window.__anchorTrace = trace;
@@ -125,9 +138,14 @@ test("a prepended window leaves the reader where they were (measured)", async ({
       };
     }, startTop);
 
-    await expect.poll(() => prompts(page).count(), { timeout: 20000 }).toBeGreaterThan(opened);
-    const measure = () =>
-      page.evaluate((key) => {
+    await expect
+      .poll(() => scroller(page).evaluate((el) => el.scrollHeight), { timeout: 20_000 })
+      .toBeGreaterThan(before.scrollHeight * 1.5);
+    const measure = async () => {
+      await prompts(page)
+        .and(page.locator(`[data-outline-anchor="${before.key}"]`))
+        .waitFor();
+      return page.evaluate((key) => {
         const n = document.querySelector(`[data-outline-anchor="${key}"]`);
         const c = n.closest(".overflow-y-auto");
         return {
@@ -137,6 +155,7 @@ test("a prepended window leaves the reader where they were (measured)", async ({
           count: document.querySelectorAll("[data-outline-anchor]").length,
         };
       }, before.key);
+    };
     const landed = await measure();
     await page.waitForTimeout(1000);
     const settled = await measure();
@@ -164,6 +183,9 @@ test("a prepended window leaves the reader where they were (measured)", async ({
       displacementLanded: Math.round((landed.top - before.top) * 10) / 10,
       displacementSettled: Math.round((settled.top - before.top) * 10) / 10,
       grew: settled.scrollHeight - before.scrollHeight,
+      // The farthest the prompt was from its place in any frame, and the frames it was missing in.
+      strayed: Math.max(...trace.map((f) => (f.top === null ? 0 : Math.abs(f.top - before.top)))),
+      missing: trace.filter((f) => f.top === null).length,
       requests,
       changes,
     };
@@ -174,12 +196,15 @@ test("a prepended window leaves the reader where they were (measured)", async ({
     console.log(
       `ANCHOR-SUMMARY start=${r.startTop} opened=${r.opened} loaded=${r.settled.count} ` +
         `grew=${r.grew}px displacement(landed)=${r.displacementLanded}px ` +
-        `displacement(settled)=${r.displacementSettled}px scrollTop ${r.before.scrollTop} -> ${r.settled.scrollTop}`,
+        `displacement(settled)=${r.displacementSettled}px strayed=${r.strayed}px ` +
+        `missing=${r.missing} frames scrollTop ${r.before.scrollTop} -> ${r.settled.scrollTop}`,
     );
   }
   for (const r of results) {
     expect
       .soft(Math.abs(r.displacementSettled), `start ${r.startTop}: reader displaced`)
       .toBeLessThanOrEqual(2);
+    expect.soft(r.strayed, `start ${r.startTop}: reader moved in between`).toBeLessThanOrEqual(2);
+    expect.soft(r.missing, `start ${r.startTop}: frames without the reader's turn`).toBe(0);
   }
 });

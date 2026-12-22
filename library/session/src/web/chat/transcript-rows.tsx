@@ -205,6 +205,15 @@ export function carryRange(
   };
 }
 
+/**
+ * The room of the rows that are not mounted. The browser keeps a reader's place by the first thing
+ * it finds on screen, and never by this: a spacer an edge of which is on screen stays where it is
+ * as rows of another height than estimated take its place, and the text under it would move.
+ */
+function Spacer({ at, height }: { at: "top" | "bottom"; height: number }) {
+  return <div aria-hidden data-stream-spacer={at} style={{ height, overflowAnchor: "none" }} />;
+}
+
 export function TranscriptRows({
   blocks,
   showAll,
@@ -512,9 +521,9 @@ export function TranscriptRows({
   const below = room(blocks.slice(end));
   return (
     <>
-      {above > 0 && <div aria-hidden data-stream-spacer="top" style={{ height: above }} />}
+      {above > 0 && <Spacer at="top" height={above} />}
       {blocks.slice(start, end).map(draw)}
-      {below > 0 && <div aria-hidden data-stream-spacer="bottom" style={{ height: below }} />}
+      {below > 0 && <Spacer at="bottom" height={below} />}
     </>
   );
 }

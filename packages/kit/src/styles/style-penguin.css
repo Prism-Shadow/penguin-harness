@@ -2204,7 +2204,7 @@
   }
 
   .pk-sidebar-separator {
-    @apply bg-sidebar-border mx-2;
+    @apply mx-2;
   }
 
   .pk-sidebar-group {
