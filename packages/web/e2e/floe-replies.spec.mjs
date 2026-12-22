@@ -7,7 +7,8 @@
  *   reload.
  * - Given a reply that asks questions, answering fills the message box and sends nothing; answers
  *   that were not used survive a reload; a tag inside a code fence stays code.
- * - Given a self-evolution report, its buttons stand in the card and fill the message box.
+ * - Given a self-evolution report, its buttons stand in the card and fill the message box; once
+ *   the conversation has moved on, only the undo still does.
  * - Given a subagent that replies in Floe, its panel draws the same card.
  * - Given the plugin turned off, the reply reads as text without its tags, and draws again once
  *   the plugin is back.
@@ -112,6 +113,13 @@ test("a self-evolution report keeps its buttons in the card", async ({ page }) =
   await send(page, "floe reply evolution");
   const report = block(page, "Evolution");
   await expect(report).toContainText("v5", { timeout: 30_000 });
+  await report.getByRole("button", { name: "Undo this upgrade" }).click();
+  await expect(composer(page)).toHaveValue("Undo this upgrade");
+
+  await send(page, "floe reply savings");
+  await expect(page.getByText("The estimate leaves out tax.")).toBeVisible({ timeout: 30_000 });
+  await expect(report.getByRole("button", { name: "Add to the standard" })).toBeDisabled();
+  await expect(composer(page)).toHaveValue("");
   await report.getByRole("button", { name: "Undo this upgrade" }).click();
   await expect(composer(page)).toHaveValue("Undo this upgrade");
 });

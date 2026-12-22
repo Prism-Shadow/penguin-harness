@@ -158,7 +158,8 @@ export interface StreamRenderContext {
    * multi-select's answers in progress across a reload. Honored for the main conversation only,
    * and there for the latest reply with nothing said after it (see a2ui-reply.ts); every other
    * reply gets the same language with input off, no drafts, and the text of the message that
-   * answered it, which its blocks read their answers back from (a2ui-answered.ts). Must keep its
+   * answered it, which its blocks read their answers back from (a2ui-answered.ts); in the main
+   * conversation a button marked `anytime` still reaches the composer there. Must keep its
    * identity while its inputs do: the blocks read it through context, past the memoized
    * Markdown, so a fresh object per render would re-render every block on every stream frame.
    */
@@ -225,7 +226,15 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
     live !== undefined ? items[interactiveReplyIndex(items, ctx.origin)] : undefined;
   const keptActions = useRef(NO_ACTIONS);
   const still =
-    live === undefined ? undefined : readOnlyActions(keptActions.current, items, live.lang);
+    live === undefined
+      ? undefined
+      : readOnlyActions(
+          keptActions.current,
+          items,
+          live.lang,
+          // The composer is the main conversation's: a subagent's reply never writes in it.
+          ctx.origin.length === 0 ? live.fill : undefined,
+        );
   if (still !== undefined) keptActions.current = still;
 
   // The stream's last item, the one place the line a run ended on may offer Retry. The ended

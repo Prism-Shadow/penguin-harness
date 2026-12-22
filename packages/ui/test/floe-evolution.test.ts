@@ -7,9 +7,7 @@ import { parseFloe, createScope, resolveProps } from "@prismshadow/floe";
 import type { FloeElement, FloeEvolutionProps } from "@prismshadow/floe";
 import {
   checkHeld,
-  evolutionView,
-  spread,
-  spreadColumns,
+  evolutionView as viewOf,
   totalScore,
 } from "../src/components/content/floe/evolution/evolution-model";
 
@@ -19,6 +17,8 @@ function report(attributes: string): FloeEvolutionProps {
   const node = doc.nodes[0] as FloeElement;
   return resolveProps(node, createScope(doc)).props as FloeEvolutionProps;
 }
+
+const evolutionView = (props: FloeEvolutionProps) => viewOf(props, "en");
 
 const total = (values: string) =>
   `scores={[{ name: "Total", values: ${values}, max: 100, total: true }]}`;
@@ -31,18 +31,23 @@ describe("an evolution report", () => {
       ),
     );
     expect(view.total).toEqual({ from: 58, to: 91, max: 100 });
-    expect([...view.rejected]).toEqual([1]);
+    expect(view.versions.map(({ rejected }) => rejected)).toEqual([false, true, false]);
   });
 
-  it("shows the best attempt of a run that adopted none, and says the score did not rise", () => {
-    const view = evolutionView(
-      report(
-        `phase="done" outcome="rolled_back" versions={["V1", "V2", "V3"]} ${total("[72, 60, 72]")}`,
-      ),
-    );
-    expect(view.reason).toBe("not_higher");
-    expect(view.total).toEqual({ from: 72, to: 72, max: 100 });
-    expect([...view.rejected]).toEqual([1, 2]);
+  it("judges a run that adopted none by its last attempt, the one its check belongs to", () => {
+    const run = (values: string) =>
+      evolutionView(
+        report(
+          `phase="done" outcome="rolled_back" versions={["V1", "V2", "V3"]} check={{ from: 95, to: 87, max: 100, kind: "sibling" }} ${total(values)}`,
+        ),
+      );
+    // The first attempt scored higher than the last, but it is not what decided.
+    expect(run("[87, 98, 88]")).toMatchObject({ reason: "check", total: { from: 87, to: 88 } });
+    expect(run("[72, 60, 72]")).toMatchObject({
+      reason: "not_higher",
+      total: { from: 72, to: 72 },
+    });
+    expect(run("[72, 60, null]").shownIndex).toBe(1);
   });
 
   it("blames the check only when the score rose and the check fell", () => {
@@ -73,34 +78,5 @@ describe("an evolution report", () => {
     expect(checkHeld({ ...same, kind: "sibling" })).toBe(true);
     expect(checkHeld({ ...same, kind: "retest" })).toBe(false);
     expect(checkHeld({ to: 70, max: 100, kind: "sibling" })).toBeUndefined();
-  });
-});
-
-describe("scores that tie", () => {
-  it("are drawn side by side, inside the plot at both edges", () => {
-    expect(spread([10, 10, 10], 6, 10, 100)).toEqual([10, 16, 22]);
-    expect(spread([100, 100], 6, 10, 100)).toEqual([100, 94]);
-    expect(spread([50, null, 80], 6, 10, 100)).toEqual([50, null, 80]);
-  });
-
-  it("stay level when the score did not change, whatever room another line needs", () => {
-    // Full marks in both versions; the total joins them in the second.
-    const [before, after] = spreadColumns(
-      [
-        [60, 10],
-        [10, 10],
-      ],
-      6,
-      10,
-      100,
-    );
-    expect(after).toEqual([10, 16]);
-    expect(before).toEqual([60, 16]);
-  });
-
-  it("make room for the total, which stays exactly where its score puts it", () => {
-    expect(spread([32, 28, 28, 34], 6, 10, 100)).toEqual([32, 26, 20, 38]);
-    // Three criteria above a total near the top: closer together, never outside the plot.
-    expect(spread([16, 10, 10, 10], 6, 10, 100)).toEqual([16, 14, 12, 10]);
   });
 });

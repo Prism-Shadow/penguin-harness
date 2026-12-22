@@ -107,13 +107,29 @@
 
 /* Figures side by side: columns with a hairline between them. */
 .floe-stats {
+  --_min: 9.5rem;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--_min), 1fr));
   gap: calc(var(--ui-space-unit) * 4) 0;
   /* Every figure stands behind a rule and its room. The ones that start a line, the first and any
      that wrap, have theirs cut off, so each line starts at the block's own edge. */
   margin-left: calc(var(--ui-space-unit) * -4);
   clip-path: inset(0 0 0 calc(var(--ui-space-unit) * 4 - 2px));
+}
+/* Four stand in one line or two by two, never three and one. The least width of a column is half
+   the line for as long as the line is short of four of them; the factor makes that a switch. */
+.floe-stats:has(> :nth-child(4):last-child),
+.floe-grid:is(:not([data-columns]), [data-columns="4"]):has(> :nth-child(4):last-child) {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(
+      max(
+        var(--_min),
+        min(50% - var(--_gap, 0px), (4 * var(--_min) + 3 * var(--_gap, 0px) - 100%) * 999)
+      ),
+      1fr
+    )
+  );
 }
 .floe-stats > .floe-stat {
   border-left: 1px solid var(--ui-line-muted);
@@ -153,6 +169,10 @@
   min-width: min(100%, 11rem);
   flex: 1 1 11rem;
 }
+.floe-row:has(> :nth-child(4):last-child) > * {
+  --_gap: calc(var(--ui-space-unit) * 4);
+  flex-basis: max(11rem, min(50% - var(--_gap), (4 * 11rem + 3 * var(--_gap) - 100%) * 999));
+}
 .floe-row > .floe-inline {
   min-width: 0;
   flex: 0 1 auto;
@@ -164,6 +184,8 @@
   align-items: flex-end;
 }
 .floe-grid {
+  --_min: 12rem;
+  --_gap: calc(var(--ui-space-unit) * 4);
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: calc(var(--ui-space-unit) * 4);
@@ -178,6 +200,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(9rem, 28%)), 1fr));
 }
 .floe-grid[data-columns="4"] {
+  --_min: 8rem;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8rem, 21%)), 1fr));
 }
 .floe-cell {
@@ -408,7 +431,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .floe-stats {
-    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+    --_min: 7rem;
   }
 }
 @media (max-width: 26rem) {

@@ -12,7 +12,7 @@ const js = (value: unknown): string => JSON.stringify(value);
 const reportButtons = (t: FloeStringsTable, undo: boolean): string =>
   [
     `<Button label=${js(t.missed)} send=${js(t.missedSend)} />`,
-    ...(undo ? [`<Button label=${js(t.undo)} send=${js(t.undoSend)} />`] : []),
+    ...(undo ? [`<Button label=${js(t.undo)} send=${js(t.undoSend)} anytime />`] : []),
   ].join("\n\n");
 
 export interface EvolutionSample {
@@ -58,13 +58,13 @@ ${reportButtons(t, true)}`,
     {
       id: "rolled-back",
       caption: t.rolledBack,
-      reply: `<Evolution phase="done" outcome="rolled_back" agent={{ from: 4, to: 4 }} versions={["V1", "V2"]}
+      reply: `<Evolution phase="done" outcome="rolled_back" agent={{ from: 4, to: 4 }} versions={["V1", "V2", "V3"]}
   scores={${scores(
     [
-      [62, 58],
-      [32, 28],
-      [30, 30],
-      [0, 0],
+      [62, 58, 60],
+      [32, 28, 30],
+      [30, 30, 30],
+      [0, 0, 0],
     ],
     "unverified",
   )}}

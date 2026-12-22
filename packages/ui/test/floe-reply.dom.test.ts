@@ -8,7 +8,7 @@ import { act, createElement, useState } from "react";
 import { A2uiActionsProvider } from "../src/components/content/a2ui/actions";
 import type { A2uiActions, A2uiDrafts } from "../src/components/content/a2ui/actions";
 import { FloeReply } from "../src/components/content/floe";
-import { mount, unmountAll } from "./helpers/dom";
+import { click, mount, unmountAll } from "./helpers/dom";
 
 afterEach(unmountAll);
 
@@ -133,29 +133,125 @@ describe("a form in a reply", () => {
 describe("the buttons a self-evolution report ends with", () => {
   const evolution = (outcome: string, values: string) =>
     `<Evolution phase="done" outcome="${outcome}" versions={["V1", "V2"]} scores={[{ name: "Total", values: ${values}, max: 100, total: true }]} />`;
-  const MISSED = `<Button label="The standard missed: " send="The standard missed: " />`;
-  const UNDO = `<Button label="Undo this upgrade" send="Undo this upgrade" />`;
+  const MISSED = `<Button label="Add to the standard" send="The standard missed: " />`;
+  const UNDO = `<Button label="Undo this upgrade" send="Undo this upgrade (v4 to v5)" anytime />`;
 
   it("stand in the card, undo without a box, and each only fills the composer", async () => {
     const fill = vi.fn();
     await reply(`${evolution("improved", "[60, 100]")}\n\n${MISSED}\n\n${UNDO}`, { fill });
     const card = page().querySelector('[data-floe="Evolution"]')!;
-    const [missed, undo] = [button("The standard missed:")!, button("Undo this upgrade")!];
+    const [missed, undo] = [button("Add to the standard")!, button("Undo this upgrade")!];
     expect(card.contains(missed) && card.contains(undo)).toBe(true);
     expect(page().querySelectorAll(".floe")).toHaveLength(1);
     // The theme draws an edge on a button that has a box, and none on a quiet one.
     expect(missed.dataset["variant"]).toBe("secondary");
     expect(undo.dataset["variant"]).toBeUndefined();
     await act(async () => undo.click());
-    expect(fill).toHaveBeenCalledExactlyOnceWith("Undo this upgrade");
+    expect(fill).toHaveBeenCalledExactlyOnceWith("Undo this upgrade (v4 to v5)");
+  });
+
+  it("leave the undo of a named upgrade open after the next message, and close the rest", async () => {
+    const fillAnytime = vi.fn();
+    const report = evolution("improved", "[60, 100]");
+    await reply(`${report}\n\n${MISSED}\n\n${UNDO}`, { interactive: false, fillAnytime });
+    expect(button("Add to the standard")!.disabled).toBe(true);
+    await act(async () => button("Undo this upgrade")!.click());
+    expect(fillAnytime).toHaveBeenCalledExactlyOnceWith("Undo this upgrade (v4 to v5)");
+
+    // An undo that does not say so, and a page with no composer, stay closed.
+    await unmountAll();
+    await reply(`${report}\n\n${UNDO.replace(" anytime", "")}`, {
+      interactive: false,
+      fillAnytime,
+    });
+    expect(button("Undo this upgrade")!.disabled).toBe(true);
+    await unmountAll();
+    await reply(`${report}\n\n${UNDO}`, { interactive: false });
+    expect(button("Undo this upgrade")!.disabled).toBe(true);
   });
 
   it("follow a run that was rolled back too, whose outcome is said as plainly", async () => {
     await reply(`${evolution("rolled_back", "[72, 68]")}\n\n${MISSED}`);
     const verdict = page().querySelector("[data-outcome]")!;
     expect(verdict.getAttribute("data-outcome")).toBe("rolled_back");
-    expect(verdict.closest(".floe")!.contains(button("The standard missed:")!)).toBe(true);
-    expect(page().textContent).toContain("Not adopted");
+    expect(verdict.closest(".floe")!.contains(button("Add to the standard")!)).toBe(true);
+    expect(page().textContent).toContain("not adopted");
+  });
+});
+
+describe("the chart of a self-evolution report", () => {
+  const SCORES = [
+    { name: "Total", values: [60, 90, 100], max: 100, total: true },
+    // Ties the total in the last version, and the other criterion in all three.
+    { name: "Legal basis", values: [40, 40, 40], max: 40 },
+    { name: "Clear writing", values: [20, 20, 20], max: 20 },
+    { name: "Amount owed", values: [0, 30, 40], max: 40 },
+  ];
+  const REPORT = `<Evolution phase="done" outcome="improved" agent={{ from: 4, to: 5 }} versions={["V1", "V2", "V3"]} scores={${JSON.stringify(SCORES)}} />`;
+
+  /** The height a drawn point stands at, read off the plot's own axis: 0 to 100. */
+  function drawnShares(name: string): number[] {
+    const tick = (value: string) => {
+      const label = [...page().querySelectorAll('[data-part="axis"]')].find(
+        (el) =>
+          el.textContent === value && el.previousElementSibling?.matches('[data-part="grid"]'),
+      )!;
+      return Number(label.previousElementSibling!.getAttribute("y1"));
+    };
+    const [zero, full] = [tick("0"), tick("100")];
+    const line = page().querySelector(`[data-score="${name}"]`)!;
+    return [...line.querySelectorAll('[data-part="point"]')].map((point) => {
+      // A square of the point's size, or a path that starts straight above or beside its centre.
+      const y = point.hasAttribute("y")
+        ? Number(point.getAttribute("y")) + Number(point.getAttribute("height")) / 2
+        : centreOf(point.getAttribute("d")!);
+      return ((zero - y) / (zero - full)) * 100;
+    });
+  }
+
+  /** The centre of a point's outline: a diamond and a triangle start at the top, a circle beside. */
+  function centreOf(d: string): number {
+    const ys = [...d.matchAll(/[ML]-?[\d.]+,(-?[\d.]+)/g)].map((match) => Number(match[1]));
+    if (d.includes("a")) return ys[0]!;
+    // The triangle reaches 0.8 as far down as up.
+    const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
+    return ys.length === 4 ? (top + bottom) / 2 : top + (bottom - top) / 1.8;
+  }
+
+  it("draws every score at its own height, however many tie", async () => {
+    const box = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 600, 200));
+    try {
+      await reply(REPORT);
+      for (const { name, values, max, total } of SCORES) {
+        if (total !== true) await click(button(name)!);
+        const drawn = drawnShares(name);
+        expect(drawn).toHaveLength(values.length);
+        drawn.forEach((share, i) => expect(share).toBeCloseTo((values[i]! / max) * 100, 5));
+      }
+    } finally {
+      box.mockRestore();
+    }
+  });
+
+  it("holds one criterion at a time against the total, and puts it away again", async () => {
+    const box = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 600, 200));
+    const drawn = () =>
+      [...page().querySelectorAll("[data-score]")].map((el) => el.getAttribute("data-score"));
+    try {
+      await reply(REPORT);
+      expect(drawn()).toEqual(["Total"]);
+      await click(button("Legal basis")!);
+      await click(button("Amount owed")!);
+      expect(drawn()).toEqual(["Total", "Amount owed"]);
+      await click(button("Amount owed")!);
+      expect(drawn()).toEqual(["Total"]);
+    } finally {
+      box.mockRestore();
+    }
   });
 });
 

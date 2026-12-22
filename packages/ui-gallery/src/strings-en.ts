@@ -1633,7 +1633,7 @@ export const en: GalleryStrings = {
       sibling: "Severance for a clerk",
       lesson:
         "Look for a higher local rule before using the statewide floor, and name the source of every figure.",
-      missed: "The standard missed: ",
+      missed: "Add to the standard",
       missedSend: "The standard missed: ",
       undo: "Undo this upgrade",
       undoSend: "Undo this upgrade",

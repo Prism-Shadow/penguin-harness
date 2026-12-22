@@ -51,20 +51,19 @@ export interface FloeStrings {
       notConfirmed: (version?: string) => string;
     };
     score: string;
-    points: (n: string) => string;
     agent: string;
     unchanged: string;
     learned: string;
-    nothingSaved: string;
     skill: string;
     agentsMd: string;
     chart: string;
     axis: string;
+    /** Before the criteria a reader can add to the chart, one at a time. */
+    compare: string;
     criterion: string;
     change: string;
     outOf: (max: string) => string;
-    baseline: string;
-    adopted: string;
+    /** Under the name of an attempt that never became a version. */
     notAdopted: string;
     sibling: string;
     retest: string;
@@ -135,21 +134,18 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         notConfirmed: (v) => `The gain was not confirmed, so ${staysEn(v)}`,
       },
       score: "Blind score",
-      points: (n) => `${n} points`,
       agent: "Agent version",
       unchanged: "not changed",
       learned: "Learned",
-      nothingSaved: "Nothing saved",
       skill: "Skill",
       agentsMd: "Standing rule",
       chart: "Score by version",
       axis: "Share of full marks, %",
+      compare: "Compare with",
       criterion: "Criterion",
       change: "Change",
       outOf: (max) => `of ${max}`,
-      baseline: "Before",
-      adopted: "Adopted",
-      notAdopted: "Not adopted",
+      notAdopted: "not adopted",
       sibling: "Checked on another task",
       retest: "Second independent retest",
       checkPassed: "Passed",
@@ -211,20 +207,17 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         notConfirmed: (v) => `提高没有得到确认，${staysZh(v)}`,
       },
       score: "盲评总分",
-      points: (n) => `${n} 分`,
       agent: "智能体版本",
       unchanged: "未变",
       learned: "学到",
-      nothingSaved: "未保存内容",
       skill: "Skill",
       agentsMd: "长期规则",
       chart: "各版本得分",
       axis: "得分占满分的比例，%",
+      compare: "对照",
       criterion: "指标",
       change: "变化",
       outOf: (max) => `满分 ${max}`,
-      baseline: "改进前",
-      adopted: "已采用",
       notAdopted: "未采用",
       sibling: "换一道同类题检查",
       retest: "第二次独立复测",
