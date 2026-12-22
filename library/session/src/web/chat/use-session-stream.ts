@@ -49,6 +49,8 @@ import type {
 } from "@prismshadow/penguin-web/internal";
 
 import type { GoalBannerState } from "./goal-use";
+import { createHistoryTurns } from "./history-turns";
+import type { HistoryTurns } from "./history-turns";
 import {
   getSessionReleaseGen,
   onSessionCacheRelease,
@@ -181,11 +183,10 @@ export const MAX_PARKED_CONTROLLERS = 8;
  */
 export const MAX_RETAINED_OLDER_PAGES_CONTROLLERS = 8;
 /**
- * Conversations left before their history was there go on loading behind, the last few left: a
- * quick walk down the list would otherwise read every row it passes, or read twice the one it
- * comes back to.
+ * Conversations left before their history was there go on loading behind the one in front, each in
+ * its turn (history-turns.ts), the last ones left.
  */
-export const MAX_LOADING_BEHIND = 3;
+export const MAX_LOADING_BEHIND = MAX_PARKED_CONTROLLERS;
 /**
  * Maximum time a parked controller without a channel `lastEventId` cursor may be reused without
  * refetching history. Controllers that have seen a `lastEventId` resume with `Last-Event-ID`, so
@@ -256,6 +257,7 @@ interface ParkedEntry {
   sessionId: string;
   source: string;
   controller: StreamController;
+  turns: HistoryTurns;
   sink: StreamSink;
   /** Kept open for running/loading sessions so live events keep updating `controller` & `snapshot` while evicted. */
   liveConn: SessionStreamConn | null;
@@ -807,6 +809,7 @@ export function useSessionStream(
 
     const parkOnCleanup = (
       ctrl: StreamController,
+      turns: HistoryTurns,
       ctrlSink: StreamSink,
       conn: SessionStreamConn,
       connHooks: SessionStreamHandlers,
@@ -832,6 +835,7 @@ export function useSessionStream(
         sessionId,
         source,
         controller: ctrl,
+        turns,
         sink: ctrlSink,
         liveConn: keepLive ? conn : null,
         connHooks: keepLive ? connHooks : null,
@@ -879,6 +883,7 @@ export function useSessionStream(
         conn.close();
         Object.assign(ctrlSink, NOOP_SINK);
       }
+      turns.setFront(false);
       parkController(parkKey, entry);
     };
 
@@ -898,6 +903,7 @@ export function useSessionStream(
       }
       Object.assign(parked.sink, liveSink);
       controllerRef.current = parked.controller;
+      parked.turns.setFront(true);
       openedRef.current = openKey;
       const restored = parked.snapshot;
       loadingRef.current = restored.loading;
@@ -1023,7 +1029,7 @@ export function useSessionStream(
         }
         const ctrl = parked.controller;
         controllerRef.current = null;
-        parkOnCleanup(ctrl, parked.sink, conn, connHooks);
+        parkOnCleanup(ctrl, parked.turns, parked.sink, conn, connHooks);
       };
     }
 
@@ -1064,12 +1070,15 @@ export function useSessionStream(
     };
 
     const sink: StreamSink = { ...liveSink };
+    const turns = createHistoryTurns((query, handlers) =>
+      openHistoryStream(sessionId, query, handlers),
+    );
     const controller = createStreamController({
       sessionId,
       // The whole window rides through: `live` (in-progress stream tail) lets the controller
       // seed the currently streaming message after a reload, and `page` (the windowed-history
       // envelope) drives tail-first loading (see stream-controller).
-      openHistory: (query, handlers) => openHistoryStream(sessionId, query, handlers),
+      openHistory: turns.open,
       openBody: (ref, handlers) => openTraceBodyStream(sessionId, ref, handlers),
       onTransfer: (reading) => sink.onTransfer(reading),
       onTaskState: (state) => sink.onTaskState(state),
@@ -1141,7 +1150,7 @@ export function useSessionStream(
         throttleRef.current = null;
       }
       controllerRef.current = null;
-      parkOnCleanup(controller, sink, conn, connHooks);
+      parkOnCleanup(controller, turns, sink, conn, connHooks);
     };
     // initialStatus only serves as the first-frame placeholder; it doesn't rebuild the connection
     // on parent re-renders. `held` lifting is what opens a held Session's reads.
