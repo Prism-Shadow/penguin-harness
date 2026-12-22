@@ -83,42 +83,11 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
     setDragSession,
     dropHint,
     setDropHint,
-    setDeletingSession,
-    setRenamingSession,
-    setRenameError,
-    setMessagingSession,
-    toggleSessionPin,
     commitManualDrop,
-    archiveSession,
-    forkSession,
+    rowActs,
     openSession,
     agentNameById,
   } = scope;
-
-  const handleTogglePin = useCallback(
-    (x: SessionInfo) => toggleSessionPin(x.sessionId),
-    [toggleSessionPin],
-  );
-  const handleRename = useCallback(
-    (x: SessionInfo) => {
-      setRenameError(null);
-      setRenamingSession(x);
-    },
-    [setRenameError, setRenamingSession],
-  );
-  const handleMessaging = useCallback(
-    (x: SessionInfo) => setMessagingSession(x),
-    [setMessagingSession],
-  );
-  const handleDelete = useCallback((x: SessionInfo) => setDeletingSession(x), [setDeletingSession]);
-  // These two are new functions on every render of the list; the rows get one that stays.
-  const latestRef = useRef({ archiveSession, forkSession });
-  latestRef.current = { archiveSession, forkSession };
-  const handleArchive = useCallback(
-    (x: SessionInfo) => void latestRef.current.archiveSession(x),
-    [],
-  );
-  const handleFork = useCallback((x: SessionInfo) => void latestRef.current.forkSession(x), []);
 
   // Keep manual-sort drag state and per-row scope lookup in refs so drag event callbacks
   // remain referentially stable across renders (preserving memo(LiveSidebarSessionRow)).
@@ -245,7 +214,6 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
             <LiveSidebarSessionRow
               key={s.sessionId}
               layoutDependency={layoutDependency}
-              {...(scope.onNavigate ? { onNavigate: scope.onNavigate } : {})}
               activeSessionStore={activeSessionStore}
               sessionSeen={sessionSeen}
               s={s}
@@ -264,12 +232,7 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
                   }
                 : {})}
               onOpen={openSession}
-              onTogglePin={handleTogglePin}
-              onRename={handleRename}
-              onMessaging={handleMessaging}
-              onFork={handleFork}
-              onDelete={handleDelete}
-              onArchive={handleArchive}
+              acts={rowActs}
             />
           );
         })}

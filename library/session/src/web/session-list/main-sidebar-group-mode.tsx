@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { loadPinnedSessions } from "./pinned-sessions";
+import { usePinnedSessions } from "./use-pinned-sessions";
 import { loadWorkspaceRegistry, type WorkspaceEntry } from "./workspace-registry";
 
 import {
@@ -28,10 +28,8 @@ export function useMainSidebarGroupMode(scope: ReturnType<typeof useMainSidebarS
   const [pinnedGroups, setPinnedGroups] = useState<ReadonlySet<string>>(() =>
     loadGroupSet(pinStoreKey),
   );
-  /** Pinned conversations (bubbled to the top of their group's active list), Session ids; persisted per Project frontend-side (lib/pinned-sessions.ts). */
-  const [pinnedSessions, setPinnedSessions] = useState<ReadonlySet<string>>(() =>
-    loadPinnedSessions(currentProjectId),
-  );
+  /** Pinned conversations (bubbled to the top of their group's active list), Session ids; persisted per Project frontend-side and shared with every surface that pins. */
+  const pinnedSessions = usePinnedSessions(currentProjectId);
   /** Row sort mode ("recent" default / "manual" drag order; the choice persists across sessions like the grouping mode). */
   const [sortMode, setSortModeState] = useState<SessionSortMode>(initialSessionSortMode);
   /** Manual row order (Session ids; only relative order within a co-rendered partition matters); persisted per Project AND grouping mode — the modes cut different partitions. */
@@ -81,7 +79,6 @@ export function useMainSidebarGroupMode(scope: ReturnType<typeof useMainSidebarS
     pinnedGroups,
     setPinnedGroups,
     pinnedSessions,
-    setPinnedSessions,
     sortMode,
     setSortModeState,
     sessionOrder,

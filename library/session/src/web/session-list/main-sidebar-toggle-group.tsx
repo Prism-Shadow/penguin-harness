@@ -7,7 +7,6 @@ import {
   storeSessionSortMode,
 } from "@prismshadow/penguin-web/internal";
 import type { SessionSortMode } from "@prismshadow/penguin-web/internal";
-import { savePinnedSessions, togglePinnedSession } from "./pinned-sessions";
 
 import type { useMainSidebarWorkspaceGroupCounts } from "./main-sidebar-workspace-group-counts";
 
@@ -30,7 +29,6 @@ export function useMainSidebarToggleGroup(
     pinnedGroups,
     setPinnedGroups,
     pinnedSessions,
-    setPinnedSessions,
     sortMode,
     setSortModeState,
     searchQuery,
@@ -59,13 +57,6 @@ export function useMainSidebarToggleGroup(
     else next.add(key);
     setPinnedGroups(next);
     saveGroupSet(pinStoreKey, next);
-  };
-
-  /** Pin / unpin one conversation (row menu; same toggle-and-persist convention). */
-  const toggleSessionPin = (sessionId: string) => {
-    const next = togglePinnedSession(pinnedSessions, sessionId);
-    setPinnedSessions(next);
-    savePinnedSessions(currentProjectId, next);
   };
 
   /** Switch the row sort mode (store-then-set convention). Leaving manual KEEPS the stored order — toggling back restores it. */
@@ -122,7 +113,6 @@ export function useMainSidebarToggleGroup(
     ...scope,
     toggleGroup,
     togglePin,
-    toggleSessionPin,
     setSortMode,
     searching,
     effectiveSortMode,

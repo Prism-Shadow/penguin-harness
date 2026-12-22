@@ -44,7 +44,6 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn,
-  toast,
 } from "@prismshadow/penguin-kit";
 import { MainRowExtensions } from "./index";
 import { conversationMenu } from "./menus";
@@ -56,15 +55,9 @@ import {
   RowContextMenu,
   S,
   backgroundSourceMark,
-  getLatestPageWorkspace,
   sessionActivityLabel,
-  writeClipboard,
 } from "@prismshadow/penguin-web/internal";
-import type {
-  OpenPage,
-  RowActionItem,
-  SessionActivity,
-} from "@prismshadow/penguin-web/internal";
+import type { RowActionItem, SessionActivity } from "@prismshadow/penguin-web/internal";
 
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 
@@ -166,7 +159,6 @@ function TrailingGlyph({ glyph }: { glyph: RowGlyph | null }) {
   );
 }
 
-
 /**
  * Where the "more" button stands on a row with a mark: in the box before the mark (the row's end
  * padding, the mark's box and the gap: 1 + 5 + 2 units), which the row keeps empty for it from
@@ -193,13 +185,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   onDragLeave,
   onDrop,
   onOpen,
-  onNavigate,
-  onTogglePin,
-  onRename,
-  onMessaging,
-  onFork,
-  onDelete,
-  onArchive,
+  acts,
 }: {
   /** The row's element, for the list's MotionList (it lifts a leaving row out of the flow). */
   ref?: Ref<HTMLElement>;
@@ -230,13 +216,8 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   onDragLeave?: (e: ReactDragEvent) => void;
   onDrop?: (e: ReactDragEvent) => void;
   onOpen: (s: SessionInfo) => void;
-  onNavigate?: () => void;
-  onTogglePin: (s: SessionInfo) => void;
-  onRename: (s: SessionInfo) => void;
-  onMessaging: (s: SessionInfo) => void;
-  onFork: (s: SessionInfo) => void;
-  onDelete: (s: SessionInfo) => void;
-  onArchive: (s: SessionInfo) => void;
+  /** What its menu does (conversation-acts.tsx). */
+  acts: (s: SessionInfo) => Parameters<typeof conversationMenu>[1]["run"];
 }) {
   const extensions = useContext(MainRowExtensions);
   if (extensions === null) throw new Error("Session row mounted outside contributed list");
@@ -249,52 +230,18 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const selectedEntry = rows.sessionEntries.find((entry) => entry.id === openEntry);
   const EntryDialog = selectedEntry?.Dialog;
-  // Build menu items lazily only while a menu is open, and read the latest PageWorkspace snapshot
-  // on demand so switching sessions never subscribes all 40+ sidebar rows to workspace changes.
-  const buildMenu = useCallback((): RowActionItem[] => {
-    const workspace = getLatestPageWorkspace();
-    const separate = () => {
-      if (!workspace) return;
-      const id = "chat:" + s.sessionId;
-      const page: OpenPage = workspace.layout.pages.find((entry) => entry.id === id) ?? {
-        id,
-        kind: "session",
-        title: s.title ?? S.chat.defaultSessionTitle,
-        path: "/chat/" + encodeURIComponent(s.sessionId),
-      };
-      workspace.separate(page);
-      onNavigate?.();
-    };
-    return conversationMenu(s, {
-      pinned,
-      run: {
-        ...(workspace ? { separate } : {}),
-        pin: () => onTogglePin(s),
-        rename: () => onRename(s),
-        messaging: () => onMessaging(s),
-        fork: () => onFork(s),
-        // The menu closes under the reader, so a toast is the confirmation that survives it —
-        // once the write has landed.
-        copy: () =>
-          void writeClipboard(s.sessionId).then((ok) => ok && toast.success(S.common.copied)),
-        archive: () => onArchive(s),
-        delete: () => onDelete(s),
-      },
-      entries: rows.sessionEntries,
-      onEntry: setOpenEntry,
-    });
-  }, [
-    pinned,
-    rows.sessionEntries,
-    s,
-    onNavigate,
-    onTogglePin,
-    onRename,
-    onMessaging,
-    onFork,
-    onDelete,
-    onArchive,
-  ]);
+  // Built only as a menu opens; the acts read the page then, so switching conversations never
+  // subscribes the sidebar's rows to it.
+  const buildMenu = useCallback(
+    (): RowActionItem[] =>
+      conversationMenu(s, {
+        pinned,
+        run: acts(s),
+        entries: rows.sessionEntries,
+        onEntry: setOpenEntry,
+      }),
+    [pinned, rows.sessionEntries, s, acts],
+  );
   const title = s.title ?? S.chat.defaultSessionTitle;
   const glyph = rowGlyph({
     approvals: s.pendingApprovalCount,
