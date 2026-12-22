@@ -5,7 +5,8 @@
  *   material; on any other platform it is built with neither.
  * - Given its page comes on screen, the material comes behind it and the fill goes. What the page
  *   asked for before that counts, and it is told the material is there, so its first frame is the
- *   one it keeps; a mode it chose by then changes the fill.
+ *   one it keeps; a mode it chose by then changes the fill. A page that asks for nothing (the one
+ *   that says the app did not load) gets no material.
  * - Given the page asks for the material off, the window drops it, gets an opaque fill and the
  *   page is told; asked on again, it comes back and the page is told. Asking again for what the
  *   shell last set changes nothing and tells nothing.
@@ -115,6 +116,7 @@ function setup(
   const page = window.webContents;
   if (options.painted !== false)
     for (const each of [window, second]) {
+      on.get(WINDOW_MATERIAL_CHANNEL.setVibrancy)?.({ sender: each.webContents }, true);
       lifecycle.painted(each);
       each.calls.length = 0;
       each.sent.length = 0;
@@ -166,10 +168,17 @@ describe("installWindowMaterial: the material", () => {
     expect(changes(window)).toEqual([[WINDOW_MATERIAL_CHANNEL.vibrancyChanged, true]]);
   });
 
-  it("comes with a page that has asked for nothing yet", () => {
-    const { window, lifecycle } = setup("darwin", { painted: false });
+  it("stays away from a page that asks for nothing, and comes to the next one that does", () => {
+    const { window, lifecycle, appearance, send, invoke, page } = setup("darwin", {
+      painted: false,
+    });
     lifecycle.painted(window);
-    expect(window.calls).toEqual([
+    appearance.update(false);
+    expect(window.calls).toEqual([["setBackgroundColor", WINDOW_FILL.light]]);
+    expect(changes(window)).toEqual([]);
+    expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, page)).toBe(true);
+    send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, true);
+    expect(window.calls.slice(1)).toEqual([
       ["setVibrancy", "sidebar"],
       ["setBackgroundColor", "#00000000"],
     ]);

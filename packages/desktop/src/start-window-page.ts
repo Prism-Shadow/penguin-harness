@@ -24,9 +24,7 @@
 import type { StartStep } from "@prismshadow/penguin-server/start-progress";
 import type { StartFailureDetail, StartFailureKind } from "./start-failure.js";
 import type { TrayLocale } from "./tray-menu.js";
-
-/** What the start window is filled with, before its page and by it: in dark, the app's chrome. */
-export const START_FILL = { light: "#ffffff", dark: "#0d0e10" } as const;
+import { WINDOW_FILL } from "./window-material.js";
 
 export type StartWindowCommand = "retry" | "open-log" | "quit";
 
@@ -219,13 +217,13 @@ export function failedView(opts: {
 const STYLE = `
 :root {
   color-scheme: light dark;
-  --bg: ${START_FILL.light}; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --panel: #f6f8fa;
+  --bg: ${WINDOW_FILL.light}; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --panel: #f6f8fa;
   --accent: #0969da; --accent-fg: #ffffff; --danger: #d1242f;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: ${START_FILL.dark}; --fg: #f7f7f8; --muted: #b8b9bb; --line: #36373a; --panel: #1e1f21;
-    --accent: #4493f8; --accent-fg: ${START_FILL.dark}; --danger: #f85149;
+    --bg: ${WINDOW_FILL.dark}; --fg: #f7f7f8; --muted: #b8b9bb; --line: #36373a; --panel: #0d0e10;
+    --accent: #4493f8; --accent-fg: ${WINDOW_FILL.dark}; --danger: #f85149;
   }
 }
 * { box-sizing: border-box; }

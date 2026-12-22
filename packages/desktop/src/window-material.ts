@@ -134,8 +134,8 @@ const MAX_ROW_CENTER = 200;
 
 /**
  * Registers the pages' handlers, once for the app's life. `windows` gives the app's windows at the
- * moment a message arrives; the material comes on with the page's first frame wherever it can,
- * unless the page has said by then that its theme wants none.
+ * moment a message arrives; the material comes on once its page has asked for it and is on
+ * screen. A page that never asks (an older server's, the shell's own) is opaque and needs none.
  */
 export function installWindowMaterial(
   ipc: MaterialIpc,
@@ -152,18 +152,18 @@ export function installWindowMaterial(
     senderWindow(windows(), event.sender, "window material message", log);
   const possible = () => platform === "darwin" && !appearance.prefersReducedTransparency;
   /**
-   * Per window: what its page last asked for, what the shell last set, and whether the page is on
-   * screen. Until it is, a wanted material waits, and the page is told it has it: laid over the
-   * window's own fill the page's translucent ones look almost as they will.
+   * Per window: what its page last asked for (null: nothing yet), what the shell last set, and
+   * whether the page is on screen. Until it is, a wanted material waits, and the page is told it
+   * has it: laid over the window's own fill the page's translucent ones look almost as they will.
    */
   const states = new WeakMap<
     MaterialWindow,
-    { wanted: boolean; painted: boolean; shown: boolean | null; fill: string | null }
+    { wanted: boolean | null; painted: boolean; shown: boolean | null; fill: string | null }
   >();
   const stateOf = (target: MaterialWindow) => {
     let state = states.get(target);
     if (state === undefined) {
-      state = { wanted: true, painted: false, shown: null, fill: null };
+      state = { wanted: null, painted: false, shown: null, fill: null };
       states.set(target, state);
     }
     return state;
@@ -172,8 +172,8 @@ export function installWindowMaterial(
     // The material is macOS's alone; elsewhere the window has nothing to set.
     if (platform !== "darwin" || target.isDestroyed()) return;
     const state = stateOf(target);
-    const next = state.wanted && possible();
-    const waits = next && !state.painted;
+    const next = state.wanted === true && possible();
+    const waits = state.wanted === null || (next && !state.painted);
     // Clear only over the material: without it, a page that has not painted yet (a reload)
     // shows the window's own fill, not the desktop; that fill follows the app's mode.
     const fill =
