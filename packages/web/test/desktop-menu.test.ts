@@ -1,15 +1,21 @@
+// @vitest-environment jsdom
 /**
  * The desktop app's menu bar, served by the page (src/web-app/desktop-menu.ts).
  *
  * - Given the desktop app on a Mac, the menu is told every command the page answers with the key it
  *   has now, and null for one without a key or with a key no menu can show.
  * - Given a key changed in Settings › Keyboard, or a keyboard layout that arrives, it is told again.
+ * - Given a panel the keyboard is in, the menu closes its tab from the moment one is there, however
+ *   it was opened, until the last one is gone, however it was closed.
  * - Given an entry chosen in the menu, the command's own handler runs, once.
  * - Given an open dialog, an entry runs nothing behind it, like its key; the palette still opens.
  * - Given a command the page does not offer the menu, or does not know, nothing runs.
  * - Given the page signed out, the menu is told that nothing answers, and hears no more of keys.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createElement as h, useSyncExternalStore } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Dock, DockHeader, DockTab, DockTabList } from "@prismshadow/penguin-kit";
+import * as dock from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import { onCommand, setShortcutBlocker } from "../src/lib/shortcuts/dispatcher";
 import { setHostForTests, setPlatformForTests } from "../src/lib/shortcuts/platform";
 import {
@@ -19,6 +25,7 @@ import {
 } from "../src/lib/shortcuts/store";
 import { parseChord } from "../src/lib/shortcuts/chord";
 import { serveDesktopMenu } from "../src/web-app/desktop-menu";
+import { mount, run, unmountAll } from "./helpers/dom";
 
 /** The shell's side: what it was told last, and a menu to choose from. */
 function fakeShell() {
@@ -116,6 +123,33 @@ describe("the keys beside the menu's entries", () => {
     expect(shell.keys()["sidebar.toggle"]).toBe("Command+M");
     expect(shell.keys()["find.all"]).toBeNull();
   });
+});
+
+/** The right panel, drawn from the dock's store, with the start page's one tile. */
+function Panel() {
+  useSyncExternalStore(dock.subscribeDock, dock.dockVersion);
+  const keys = dock.dockTabs("right").map(dock.tabKey);
+  const tab = (key: string) => h(DockTab, { key, value: key, onClose: () => {} } as never, key);
+  return h(
+    Dock,
+    { value: dock.dockActiveKey("right"), open: true } as never,
+    h(DockHeader, null, h(DockTabList, null, keys.map(tab))),
+    h("p", { id: "start-page" }),
+  );
+}
+
+it("offers to close a tab while the panel has one, though neither focus nor press said so", async () => {
+  await mount(h(Panel));
+  const { shell } = serve();
+  const offered = () => "dock.closeTab" in shell.keys();
+  const press = new Event("pointerdown", { bubbles: true });
+  await run(() => void document.getElementById("start-page")!.dispatchEvent(press));
+  expect(offered()).toBe(false);
+  await run(() => dock.openNativePanel("workspace"));
+  await vi.waitFor(() => expect(offered()).toBe(true));
+  await run(() => dock.closePanel("workspace"));
+  await vi.waitFor(() => expect(offered()).toBe(false));
+  await unmountAll();
 });
 
 describe("an entry chosen in the menu", () => {

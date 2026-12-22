@@ -13,13 +13,18 @@
  * does not ask.
  */
 import { useEffect } from "react";
+import { subscribeDock } from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import { chordAccelerator } from "../lib/shortcuts/accelerator";
 import { runMenuCommand } from "../lib/shortcuts/dispatcher";
 import { currentPlatform } from "../lib/shortcuts/platform";
 import { SHORTCUT_COMMANDS } from "../lib/shortcuts/registry";
 import { bindingOf, keyboardLayout, subscribeKeymap } from "../lib/shortcuts/store";
 import type { CommandId } from "../lib/shortcuts/types";
-import { hasDockTabInFront, subscribeDockTabInFront } from "../lib/dock-tab-in-front";
+import {
+  checkDockTabInFront,
+  hasDockTabInFront,
+  subscribeDockTabInFront,
+} from "../lib/dock-tab-in-front";
 
 /** What the shell's preload hands the page. */
 export interface MenuBridge {
@@ -62,6 +67,8 @@ export function serveDesktopMenu(bridge: MenuBridge): () => void {
   report();
   const stopReporting = subscribeKeymap(report);
   const stopFollowing = subscribeDockTabInFront(report);
+  // The panel draws in the same turn as its store changes; what is in front is read after that.
+  const stopWatchingTabs = subscribeDock(() => setTimeout(checkDockTabInFront, 0));
   const stopListening = bridge.onCommand((id, byKey) => {
     const command = MENU_COMMANDS.find((cmd) => cmd.id === id);
     // Nothing took it: what the menu knows of the page may be old.
@@ -70,6 +77,7 @@ export function serveDesktopMenu(bridge: MenuBridge): () => void {
   return () => {
     stopReporting();
     stopFollowing();
+    stopWatchingTabs();
     stopListening();
     bridge.setKeys({});
   };

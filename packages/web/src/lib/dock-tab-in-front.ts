@@ -64,7 +64,12 @@ export function subscribeDockTabInFront(listener: () => void): () => void {
   };
 }
 
-function tell(): void {
+/**
+ * Looks again, and tells the listeners of a change. The focus and presses are followed here; whoever
+ * hears of tabs that come and go without either (one opened from the start page, one closed by its
+ * ×) calls this once they are drawn.
+ */
+export function checkDockTabInFront(): void {
   const now = hasDockTabInFront();
   if (now === told) return;
   told = now;
@@ -74,14 +79,14 @@ function tell(): void {
 function keyboardIn(target: EventTarget | null): void {
   if (!(target instanceof Element) || target === document.body) return;
   if (target.closest(PASSING) === null) panel = panelOf(target);
-  tell();
+  checkDockTabInFront();
 }
 
 function closeTabInFront(): boolean {
   const tab = tabInFront();
   tab?.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
   // The tab goes when its owner has drawn again.
-  setTimeout(tell, 0);
+  setTimeout(checkDockTabInFront, 0);
   return tab !== null;
 }
 
@@ -92,5 +97,5 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   // A page inside a frame or a guest keeps its events to itself: the window only loses the focus
   // to it, and names the frame.
   window.addEventListener("blur", () => setTimeout(() => keyboardIn(document.activeElement), 0));
-  window.addEventListener("focus", tell);
+  window.addEventListener("focus", checkDockTabInFront);
 }
