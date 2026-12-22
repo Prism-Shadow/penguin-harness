@@ -1611,6 +1611,7 @@ export class Agent {
         ...(context.thinkingLevel !== undefined ? { thinkingLevel: context.thinkingLevel } : {}),
         ...thinkingGate(entry, credentials),
         sessionId,
+        callerRetries: true,
         ...(context.requestTimeoutMs !== undefined
           ? { requestTimeoutMs: context.requestTimeoutMs }
           : {}),

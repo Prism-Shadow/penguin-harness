@@ -740,6 +740,7 @@ export function isFatalProviderRejection(error: unknown): boolean {
 export class GenerativeModel implements LLMInterface {
   private client: AutoLLMClient;
   private readonly clientOptions: Omit<AutoLLMClientOptions, "apiKey">;
+  private readonly callerRetries: boolean;
   private currentApiKey: string | undefined;
   private readonly resolveApiKey: (() => Promise<string | undefined>) | undefined;
   private readonly uniConfig: UniConfig;
@@ -819,15 +820,8 @@ export class GenerativeModel implements LLMInterface {
     this.resolveApiKey = config.resolveApiKey;
     // MMSP refuses a keyless base URL its client's environment key may not go to here, at
     // construction; newAutoLLMClient words that refusal as a ModelCredentialError.
-    this.client = withoutOwnRetries(
-      newAutoLLMClient(
-        {
-          ...this.clientOptions,
-          ...(this.currentApiKey !== undefined ? { apiKey: this.currentApiKey } : {}),
-        },
-        config.modelId,
-      ),
-    );
+    this.callerRetries = config.callerRetries === true;
+    this.client = this.newClient(this.currentApiKey);
 
     this.uniConfig = buildUniConfig(config);
     this.defaultThinkingLevel = config.thinkingLevel;
@@ -844,15 +838,21 @@ export class GenerativeModel implements LLMInterface {
     this.lastRequestTotal = this.baseInputTokens;
   }
 
+  private newClient(apiKey: string | undefined): AutoLLMClient {
+    const client = newAutoLLMClient(
+      { ...this.clientOptions, ...(apiKey !== undefined ? { apiKey } : {}) },
+      this.clientOptions.model,
+    );
+    return this.callerRetries ? withoutOwnRetries(client) : client;
+  }
+
   /** Swap a rotated credential into MMSP without losing its stateful conversation. */
   private async refreshApiKey(): Promise<void> {
     if (this.resolveApiKey === undefined) return;
     const nextApiKey = await this.resolveApiKey();
     if (nextApiKey === undefined || nextApiKey === this.currentApiKey) return;
     const history = this.client.getHistory();
-    const next = withoutOwnRetries(
-      newAutoLLMClient({ ...this.clientOptions, apiKey: nextApiKey }, this.clientOptions.model),
-    );
+    const next = this.newClient(nextApiKey);
     if (history.length > 0) next.setHistory(history);
     this.client = next;
     this.currentApiKey = nextApiKey;

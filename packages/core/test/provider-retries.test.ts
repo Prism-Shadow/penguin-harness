@@ -3,7 +3,8 @@
  * (llm/provider-retries.ts, the engine's ladder).
  *
  * - Given a provider that refuses a request (busy, or in trouble), when the model is asked once,
- *   then the provider hears of it once, by each family of client, also after the key changed.
+ *   then the provider hears of it once, by each family of client, also after the key changed;
+ *   given nobody asks again above the model (a title), then its SDK does.
  * - Given the refusal says when to come back (seconds, a date, Google's body), then the outcome
  *   carries that wait and its message names it; given it says nothing, then neither.
  * - Given a wait longer than the ladder's own, then the engine waits that long and announces it;
@@ -21,20 +22,22 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ContextEngine } from "../src/engine/context-engine.js";
 import { Environment } from "../src/environment/index.js";
 import { GenerativeModel, userText } from "../src/index.js";
-import type { LLMInterface, LLMOutcome } from "../src/interfaces/index.js";
+import type { GenerativeModelConfig, LLMInterface, LLMOutcome } from "../src/interfaces/index.js";
 import { askedWaitMs } from "../src/llm/provider-retries.js";
 
 describe("a provider that refuses a request", () => {
   let server: Server;
   let requests: number;
-  let refusal: { status: number; headers: Record<string, string> };
+  let refusal: { status: number; headers: Record<string, string>; details?: object[] };
   let baseUrl: string;
   beforeEach(async () => {
     requests = 0;
     server = createServer((_, res) => {
       requests += 1;
       res.writeHead(refusal.status, { "content-type": "application/json", ...refusal.headers });
-      res.end(JSON.stringify({ error: { type: "error", message: "not now" } }));
+      res.end(
+        JSON.stringify({ error: { type: "error", message: "not now", details: refusal.details } }),
+      );
     });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
@@ -53,20 +56,17 @@ describe("a provider that refuses a request", () => {
       if (step.done) return step.value;
     }
   };
-  const modelOf = (modelId: string, clientType: string, resolveApiKey?: () => Promise<string>) =>
-    new GenerativeModel({
-      modelId,
-      clientType,
-      baseUrl,
-      apiKey: "sk-test",
-      tools: [],
-      ...(resolveApiKey ? { resolveApiKey } : {}),
-    });
+  const modelOf = (
+    modelId: string,
+    clientType: string,
+    more: Partial<GenerativeModelConfig> = { callerRetries: true },
+  ) => new GenerativeModel({ modelId, clientType, baseUrl, apiKey: "sk-test", tools: [], ...more });
 
   it.each([
     ["claude-sonnet-4-6", "anthropic-official"],
     ["gpt-5.4", "openai-official"],
     ["some-model", "openai-chat"],
+    ["gemini-3.5-flash", "google-official"],
   ])("hears of one request once (%s over %s)", async (modelId, clientType) => {
     refusal = { status: 500, headers: {} };
     expect(await ask(modelOf(modelId, clientType))).toEqual({
@@ -76,13 +76,35 @@ describe("a provider that refuses a request", () => {
     });
     expect(requests).toBe(1);
     refusal = { status: 429, headers: { "retry-after": "90" } };
-    expect(await ask(modelOf(modelId, clientType, async () => "sk-another"))).toEqual({
-      status: "retryable",
-      errorCode: "rate_limited",
-      errorMessage: expect.stringMatching(/ \(Retry-After: 90 s\)$/),
-      retryAfterMs: 90_000,
-    });
+    const resolveApiKey = async () => "sk-another";
+    expect(await ask(modelOf(modelId, clientType, { callerRetries: true, resolveApiKey }))).toEqual(
+      {
+        status: "retryable",
+        errorCode: "rate_limited",
+        errorMessage: expect.stringMatching(/ \(Retry-After: 90 s\)$/),
+        retryAfterMs: 90_000,
+      },
+    );
     expect(requests).toBe(2);
+  });
+
+  it.each(["google-official", "google-genai"])(
+    "keeps to the wait that Google's body asks for (%s)",
+    async (clientType) => {
+      const details = [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "12s" }];
+      refusal = { status: 429, headers: {}, details };
+      expect(await ask(modelOf("gemini-3.5-flash", clientType))).toMatchObject({
+        errorCode: "rate_limited",
+        retryAfterMs: 12_000,
+      });
+      expect(requests).toBe(1);
+    },
+  );
+
+  it("is asked again by the SDK for a request nobody above it repeats", async () => {
+    refusal = { status: 500, headers: { "retry-after-ms": "1" } };
+    await ask(modelOf("claude-sonnet-4-6", "anthropic-official", {}));
+    expect(requests).toBeGreaterThan(1);
   });
 });
 

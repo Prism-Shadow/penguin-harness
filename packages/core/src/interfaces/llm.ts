@@ -97,6 +97,11 @@ export interface GenerativeModelConfig {
    */
   sessionId?: string;
   /**
+   * The caller sends a request that failed again itself, so the provider's SDK must not
+   * (llm/provider-retries.ts). Only the engine's client has a caller that does.
+   */
+  callerRetries?: boolean;
+  /**
    * tool_call_id uniqueness registry (Session-level). Pass the same instance when rebuilding a new
    * GenerativeModel on compaction so the uniqueness scope covers the whole Session; defaults to a fresh
    * one. See llm/tool-call-ids.ts.
