@@ -387,7 +387,7 @@
 @source inline("data-wrap:scroll-fade-y");
 @source inline("data-wrap:whitespace-pre-wrap");
 @source inline("data-wrap:wrap-anywhere");
-@source inline("delay-[calc(var(--duration-spring-effects-fast)/2)]");
+@source inline("delay-(--delay-fade-through)");
 @source inline("disabled:cursor-default");
 @source inline("disabled:cursor-not-allowed");
 @source inline("disabled:opacity-50");

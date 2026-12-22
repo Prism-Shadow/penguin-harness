@@ -136,14 +136,22 @@ function prefersReducedMotion(el: Element) {
   return el.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches ?? false
 }
 
-// Fades the element in from transparent on a kit spring (`effects-default` unless named).
+// How long a fade-through's entrance waits for the exit in its place (`--delay-fade-through`,
+// half of effects.fast), in ms. Reduced motion keeps the wait: both fades stay there (on
+// effects.fast), and without it the two texts would show at once.
+function fadeThroughDelay(el: Element) {
+  return toMs(readToken(el, "--delay-fade-through"))
+}
+
+// Fades the element in from transparent on a kit spring (`effects-default` unless named), after
+// `delay` ms (held transparent meanwhile: `fadeThroughDelay` for a fade-through).
 // Uses an implicit final keyframe (WAAPI neutral keyframe) so the browser resolves the element's
 // underlying opacity during its normal style pass without forcing synchronous getComputedStyle().
-function fadeIn(el: HTMLElement, spring = "effects-default") {
+function fadeIn(el: Element, spring = "effects-default", delay = 0) {
   const reduce = prefersReducedMotion(el)
   const timing = timingOf(el, reduce ? "effects-fast" : spring)
   if (!timing.duration) return undefined
-  return el.animate([{ opacity: 0, offset: 0 }], timing)
+  return el.animate([{ opacity: 0, offset: 0 }], delay > 0 ? { ...timing, delay, fill: "backwards" } : timing)
 }
 
 function useSwapAnimation(
@@ -242,7 +250,7 @@ function useHeightTween(el: HTMLElement | null) {
 }
 
 // Fades the element out on effects.fast and holds it there until it is removed.
-function fadeOut(el: HTMLElement) {
+function fadeOut(el: Element) {
   const timing = timingOf(el, "effects-fast")
   if (!timing.duration) return undefined
   return el.animate([{ opacity: 0, offset: 1 }], { ...timing, fill: "forwards" })
@@ -374,7 +382,7 @@ function useLeavePlace(ref: React.RefObject<HTMLElement | null>, style: unknown)
  * reduced motion the new one does not wait.
  */
 const panelFadeThrough: string =
-  "transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) delay-[calc(var(--duration-spring-effects-fast)/2)] motion-reduce:delay-0 data-starting-style:opacity-0 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-ending-style:delay-0 data-ending-style:duration-(--duration-spring-effects-fast) data-ending-style:ease-(--ease-spring-effects-fast)"
+  "transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) delay-(--delay-fade-through) motion-reduce:delay-0 data-starting-style:opacity-0 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-ending-style:delay-0 data-ending-style:duration-(--duration-spring-effects-fast) data-ending-style:ease-(--ease-spring-effects-fast)"
 
 // For a dialog's `open`: a dialog that mounts already open (`{x && <Dialog open />}`) opens a
 // moment after it mounts, before the first paint, so Base UI plays its enter as for any open.
@@ -386,4 +394,4 @@ function useOpenAfterMount(open: boolean | undefined) {
   return ready || !open ? open : false
 }
 
-export { holdClip, laneTiming, prefersReducedMotion, useHeightTween, useOpenAfterMount, useSwapAnimation, usePresence, useLeavePlace, timingOf, fadeIn, fadeOut, panelFadeThrough }
+export { fadeThroughDelay, holdClip, laneTiming, prefersReducedMotion, useHeightTween, useOpenAfterMount, useSwapAnimation, usePresence, useLeavePlace, timingOf, fadeIn, fadeOut, panelFadeThrough }

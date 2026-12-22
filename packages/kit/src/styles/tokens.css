@@ -163,6 +163,11 @@
  * the motion-* overlay utilities after it). A drawer dismissed by a swipe leaves on its own curve,
  * and the loops have a fixed time each.
  */
+@property --delay-fade-through {
+  syntax: "<time>";
+  inherits: true;
+  initial-value: 0s;
+}
 @layer components {
 :root {
   --duration-state: 150ms;
@@ -172,6 +177,11 @@
   /* How far a surface that leaves in place shrinks as it fades (a popup, a toast closed behind the
      front one): a hint of going, smaller than the entrance's --motion-from-scale (0.96). */
   --motion-exit-scale: 0.99;
+  /* A fade-through's entrance waits this long for the exit in its place (effects.fast) to be all
+     but gone: half of it, where that spring is past 95%. The two texts never show at once, and the
+     new one still comes soon after the press. Registered as a <time> (below) so script reads it
+     as one resolved value, the theme pack's effects.fast included. */
+  --delay-fade-through: calc(var(--duration-spring-effects-fast) / 2);
   /* A drawer dismissed by a swipe leaves on the iOS sheet curve (Vaul's), which starts at speed so
      the drawer carries on at the finger's pace, scaled by the swipe's strength. */
   --duration-drawer-exit: 250ms;

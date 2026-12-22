@@ -23,7 +23,9 @@ const lines = [
   'export { highlightCode, loadHighlighter, penguinCodeTheme } from "./lib/highlighter"',
   'export { spring, type SpringPreset } from "./lib/spring"',
   'export { formatTokenCount } from "./lib/format"',
-  'export { usePresence, useSwapAnimation, fadeIn, fadeOut } from "./lib/presence"',
+  // Presence and the kit's motion timing, for an app's own Web Animations: the spring tokens read
+  // once from the live theme (`timingOf`), the reduced-motion test, the fade-through's wait.
+  'export { usePresence, useSwapAnimation, fadeIn, fadeOut, fadeThroughDelay, holdClip, panelFadeThrough, prefersReducedMotion, timingOf } from "./lib/presence"',
   ...files.map((f) => `export * from "./components/${f.replace(/\.tsx$/, "")}"`),
   "",
 ];
