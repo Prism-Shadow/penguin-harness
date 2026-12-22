@@ -551,7 +551,41 @@ test("a reply forks from its own menu, and a selection has its own entries", asy
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe("The tables are in order.");
 
-  await page.evaluate(() => getSelection().removeAllRanges());
+  // One word of the line, then a press on another: the reply is meant.
+  await words.evaluate((el) => {
+    const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+    getSelection().setBaseAndExtent(text, 4, text, 10);
+  });
+  expect(await page.evaluate(() => getSelection().toString())).toBe("tables");
+  await words.click({ button: "right", position: { x: 140, y: 10 } });
+  await expect(openMenu(page).getByRole("menuitem")).toHaveCount(4);
+  await page.keyboard.press("Escape");
+  await expect(openMenu(page)).toHaveCount(0);
+
+  // The words stay selected while something else is right-clicked: the menu is that thing's, and
+  // the highlight goes, since it is not what the menu acts on.
+  const reply = page.locator('[data-stream-block^="turn-"]').last();
+  for (const [target, first] of [
+    [reply.locator('[data-slot="code-block-code"]'), "Copy code"],
+    [reply.locator("[data-file-path]"), "Open"],
+    [reply.getByRole("link", { name: "the harbour office" }), "Open in new tab"],
+    [reply.getByText("Written to"), "Copy"],
+  ]) {
+    await words.selectText();
+    await target.click({ button: "right" });
+    await expect(openMenu(page)).toHaveCount(1);
+    expect((await entriesOf(page))[0][0]).toBe(first);
+    expect(await page.evaluate(() => getSelection().toString())).toBe("");
+    await page.keyboard.press("Escape");
+    await expect(openMenu(page)).toHaveCount(0);
+  }
+  await words.selectText();
+  await page.locator('[data-slot="bubble-content"]').last().click({ button: "right" });
+  await page.keyboard.press("c");
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe("message menu test");
+
   await words.click({ button: "right" });
   await page.keyboard.press("f");
   await expect(page).not.toHaveURL(new RegExp(ids[REPLIED]));

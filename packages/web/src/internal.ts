@@ -120,7 +120,7 @@ export * from "./components/ui/chord-kbd";
 export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
 export * from "./components/ui/work-mark";
-export { restoreSelection } from "./components/ui/text-selection";
+export { onSelection, restoreSelection } from "./components/ui/text-selection";
 export * from "./components/ui/truncated";
 export { KUBAI_STROKE, kubaiSize } from "./lib/kubai-size";
 export { MENU_KEY, menuGroups, type MenuGroup } from "./lib/menu-keys";

@@ -44,6 +44,7 @@ import {
   isDesktopShellWindow,
   linkAnchor,
   menuLinkHref,
+  onSelection,
   resolveReplyLink,
   restoreSelection,
   selectionEndAnchor,
@@ -311,7 +312,8 @@ export function useStreamSelectionMenu(
   const lastPointer = useRef("");
   /**
    * What was selected as that press began. A Mac selects the word under a right-click before it
-   * asks for the menu; that word is nobody's selection, and the message under it is meant.
+   * asks for the menu; that word is nobody's selection, and the message under it is meant. So is
+   * the thing under a press that lands beside what a person has selected.
    */
   const selectedBefore = useRef<Range | null>(null);
 
@@ -339,7 +341,11 @@ export function useStreamSelectionMenu(
     if (host === null || !(target instanceof Node) || !host.contains(target)) return false;
     const selection = window.getSelection();
     const live = selectedRange();
-    const picked = pointerType === "" || sameRange(live, selectedBefore.current);
+    const picked =
+      pointerType === "" ||
+      (live !== null &&
+        sameRange(live, selectedBefore.current) &&
+        onSelection(live, gesture.clientX, gesture.clientY));
     const range = picked ? live : null;
     // The text is the whole selection's, so the rules take its range count too: a selection
     // of several ranges reads text this one range cannot vouch for (see opensSelectionMenu).
@@ -390,7 +396,7 @@ export function useStreamSelectionMenu(
     // Put back at once, as the Files preview does: the press that asked for the menu, and the
     // panel taking focus, can each collapse the highlight the menu is about to act on.
     if (kept !== null) restoreSelection(kept.range);
-    // The word the press selected would read as what the menu acts on.
+    // The word the press selected, or text selected elsewhere, would read as what the menu acts on.
     else if (!picked) selection?.removeAllRanges();
     menu.openAt(contextMenuAnchor(gesture, keyboardAnchor));
     return true;
