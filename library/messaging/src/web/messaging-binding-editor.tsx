@@ -546,7 +546,9 @@ export function useMessagingBinding(
       // The fields mark themselves invalid on this render; put the caret in the first.
       requestAnimationFrame(() =>
         document
-          .querySelector<HTMLElement>(`[data-messaging-form="${saveButtonId}"] [aria-invalid="true"]`)
+          .querySelector<HTMLElement>(
+            `[data-messaging-form="${saveButtonId}"] [aria-invalid="true"]`,
+          )
           ?.focus(),
       );
       return;
@@ -956,7 +958,7 @@ export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) 
           forms rather than pick a value. They stay live while the rest is read-only: what each
           channel was last saved as is worth reading. */}
       <Tabs value={channel} onValueChange={(v) => b.selectChannel(v as MessagingChannel)}>
-        <TabsList variant="line" aria-label={S.messaging.channelLabel}>
+        <TabsList variant="line" overflow="menu" aria-label={S.messaging.channelLabel}>
           {MESSAGING_CHANNELS.map((value) => (
             <TabsTrigger key={value} value={value}>
               {S.messaging.channelName[value]}
