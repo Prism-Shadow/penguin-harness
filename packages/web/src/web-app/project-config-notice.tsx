@@ -5,6 +5,7 @@
  * read that answers and carries why (`ProjectSummary.configFault`).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 import type { ProjectSummary } from "@prismshadow/penguin-server/api";
 import { AlertBanner, AlertDescription, Button } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
@@ -14,8 +15,23 @@ import { usePresence } from "../lib/swap-fade";
 import { toastApiError } from "../lib/toast-api-error";
 import { useProject } from "../state/project";
 
+/**
+ * Whether the notice is on the page, and its box. It still is while it closes: what makes room for
+ * it, as the phone's top bar does, gives the room back only once it has.
+ */
+export function useConfigNotice(project: ProjectSummary | null) {
+  const ref = useRef<HTMLDivElement>(null);
+  return { ref, mounted: usePresence(ref, project?.configFault !== undefined) };
+}
+
 /** `pageId` names the page's <main>, where the keyboard goes when the notice leaves. */
-export function ProjectConfigNotice({ pageId }: { pageId: string }) {
+export function ProjectConfigNotice({
+  ref,
+  pageId,
+}: {
+  ref: RefObject<HTMLDivElement | null>;
+  pageId: string;
+}) {
   const { currentProject, reloadProjects } = useProject();
   const [reading, setReading] = useState(false);
   const fault = currentProject?.configFault;
@@ -23,14 +39,12 @@ export function ProjectConfigNotice({ pageId }: { pageId: string }) {
   const lastFault = useRef(fault);
   if (fault !== undefined) lastFault.current = fault;
   const said = lastFault.current;
-  const ref = useRef<HTMLDivElement>(null);
-  const mounted = usePresence(ref, fault !== undefined);
   // The button goes with the notice: a keyboard that is still on it moves on to the page.
   useLayoutEffect(() => {
     if (fault !== undefined || !ref.current?.contains(document.activeElement)) return;
     document.getElementById(pageId)?.focus({ preventScroll: true });
-  }, [fault, pageId]);
-  if (!mounted || said === undefined) return null;
+  }, [fault, pageId, ref]);
+  if (said === undefined) return null;
 
   const retry = async () => {
     setReading(true);

@@ -8,13 +8,18 @@
  *   asks it to before that.
  * - While Retry reads, its button stays where the keyboard is, and pressing it again asks nothing.
  * - Given the keyboard is on Retry when the notice goes, it moves on to the page.
+ * - Given the notice closes, whoever makes room for it is told it is there until it has closed.
  * - Given the file is mended, whoever reads this Project's models is told, once; not before.
  * - Given another Project is broken, nothing is said about it here.
  */
 import { createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
 import { ProjectProvider, useProject } from "../src/state/project";
-import { ProjectConfigNotice, useConfigMended } from "../src/web-app/project-config-notice";
+import {
+  ProjectConfigNotice,
+  useConfigMended,
+  useConfigNotice,
+} from "../src/web-app/project-config-notice";
 import { onModelsChanged } from "../src/lib/default-models-request";
 import { S } from "../src/lib/strings";
 import { click, mount, unmountAll, waitFor } from "./helpers/dom";
@@ -44,14 +49,17 @@ async function open(...lists: ReturnType<typeof project>[][]) {
   localStorage.setItem("penguin.lastProjectId", "p1");
   let mended = 0;
   let current: string | undefined;
+  let there = false;
   function Shell() {
     const { currentProject } = useProject();
     current = currentProject?.projectId;
     mended = useConfigMended(currentProject);
+    const notice = useConfigNotice(currentProject);
+    there = notice.mounted;
     return h(
       "div",
       null,
-      h(ProjectConfigNotice, { pageId: "page" }),
+      notice.mounted && h(ProjectConfigNotice, { ref: notice.ref, pageId: "page" }),
       h("main", { id: "page", tabIndex: -1 }),
     );
   }
@@ -70,6 +78,7 @@ async function open(...lists: ReturnType<typeof project>[][]) {
     },
     mended: () => mended,
     current: () => current,
+    there: () => there,
   };
 }
 
@@ -114,6 +123,30 @@ it("hands the keyboard on to the page when it goes", async () => {
   await page.retry();
   await waitFor(() => page.text() === "");
   expect(document.activeElement?.id).toBe("page");
+});
+
+it("is there for the page's layout until it has closed", async () => {
+  let close!: () => void;
+  const finished = new Promise<void>((resolve) => (close = resolve));
+  // jsdom has no animations: this one runs until the test lets it end.
+  Element.prototype.animate = () => ({ finished, cancel: () => {} }) as unknown as Animation;
+  const style = document.documentElement.style;
+  for (const spring of ["effects-fast", "spatial-fast"])
+    style.setProperty(`--duration-spring-${spring}`, "100ms");
+  try {
+    const page = await open([project("p1", "7")], [project("p1")]);
+    await waitFor(() => page.there());
+    await page.retry();
+    await waitFor(() => page.mended() === 1);
+    expect(page.there()).toBe(true);
+    close();
+    await waitFor(() => !page.there());
+    expect(page.text()).toBe("");
+  } finally {
+    Reflect.deleteProperty(Element.prototype, "animate");
+    style.removeProperty("--duration-spring-effects-fast");
+    style.removeProperty("--duration-spring-spatial-fast");
+  }
 });
 
 it("tells once that the Project's models can be read, when they can", async () => {
