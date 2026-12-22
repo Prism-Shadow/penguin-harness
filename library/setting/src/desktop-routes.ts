@@ -48,8 +48,8 @@ const SHUTDOWN_DELAY_MS = 50;
  * same authority as signalling the process, which whoever can write the root also has — so the
  * caller must be an admin `desktop` session; a browser's session, even an admin's, may not.
  *
- * What the stop would cut off is the same caller's to ask first (`/work`): it names no Session,
- * and counts those of every user, since the stop ends them all.
+ * What the stop would cut off is the same caller's to ask first (`/work`): it names no Session, only
+ * the programs in terminals, and counts those of every user, since the stop ends them all.
  */
 export function desktopRoutes(deps: DesktopStopDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
