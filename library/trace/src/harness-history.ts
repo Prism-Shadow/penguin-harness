@@ -142,8 +142,8 @@ export class HarnessHistoryStore implements HarnessHistoryIface {
   /** Records run one at a time: two at once would write the same file over each other. */
   private chain: Promise<void> = Promise.resolve();
   private disposed = false;
-  /** The last push back the runtime refused, kept in memory: a refused push leaves this platform running. */
-  private lastRollback: RollbackFailure | null = null;
+  /** Only this one result crosses an App replacement, never a store or a queued callback. */
+  private rollbackResult: { last: RollbackFailure | null } = { last: null };
   /** BOOT_KEEP_DELAY_MS; a test sets its own. */
   bootKeepDelayMs = BOOT_KEEP_DELAY_MS;
 
@@ -151,7 +151,12 @@ export class HarnessHistoryStore implements HarnessHistoryIface {
     return path.join(this.paths.root, "harness-history");
   }
 
-  setup({ effect }: ClassCtx): void {
+  setup({ effect, resources }: ClassCtx): void {
+    // A queued rollback can finish after the App that accepted it was replaced.
+    const key = "history.lastRollback";
+    this.rollbackResult = resources?.claim<typeof this.rollbackResult>(key) ?? this.rollbackResult;
+    resources?.register(key, this.rollbackResult);
+
     let keepTimer: ReturnType<typeof setTimeout> | undefined;
     effect(() => {
       this.disposed = true;
@@ -273,17 +278,22 @@ export class HarnessHistoryStore implements HarnessHistoryIface {
     }
   }
 
+  private rollbackFailed(id: string, error: string): void {
+    this.rollbackResult.last = { id, error, at: this.clock.now().toISOString() };
+    this.log.line(`[harness-history] rollback to ${id} failed: ${error}`);
+  }
+
   async rollback(id: string): Promise<boolean> {
-    if (!(await this.kept(id))) return false;
+    // The route already answered 202; pruning may have removed the entry while it waited.
+    if (!(await this.kept(id))) {
+      this.rollbackFailed(id, "No kept artifacts for that version.");
+      return false;
+    }
     try {
       await this.push(id);
       return true;
     } catch (err) {
-      // The route has already answered; the refusal is kept for the next read of the
-      // history, and logged where a failed push back is seen.
-      const message = err instanceof Error ? err.message : String(err);
-      this.lastRollback = { id, error: message, at: this.clock.now().toISOString() };
-      this.log.line(`[harness-history] rollback to ${id} failed: ${message}`);
+      this.rollbackFailed(id, err instanceof Error ? err.message : String(err));
       throw err;
     }
   }
@@ -310,7 +320,7 @@ export class HarnessHistoryStore implements HarnessHistoryIface {
     if (outcome.status !== "ok") {
       throw new Error(`rollback to ${id}: ${outcome.reason ?? text.slice(0, 200)}`);
     }
-    this.lastRollback = null;
+    this.rollbackResult.last = null;
     this.log.line(`[harness-history] rolled back to ${id}: ${text.slice(0, 200)}`);
     // Live clients (browser tabs AND the desktop window) reload once a version lands — what
     // the HTTP route does for a push from outside.
@@ -342,7 +352,7 @@ export class HarnessHistoryStore implements HarnessHistoryIface {
     const marked = await Promise.all(
       entries.map(async (e) => ({ ...e, rollbackable: await this.kept(e.id) })),
     );
-    return { current, entries: marked, lastRollback: this.lastRollback };
+    return { current, entries: marked, lastRollback: this.rollbackResult.last };
   }
 
   async table(hash: string): Promise<unknown | null> {

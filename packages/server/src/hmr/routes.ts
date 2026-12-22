@@ -30,7 +30,7 @@ import { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin"
 import { badRequest, readJson, requireString } from "@prismshadow/penguin-library-http/validate";
 import { unpackedAssetsDir } from "./asset-archives.js";
 import { Channels, Config, Hmr, HmrControl, RESIDENT_HOST_RESOURCE_ID } from "./capabilities.js";
-import { acceptsLeavingOut, answerPush, openPushSlip } from "./push-plugins.js";
+import { acceptsLeavingOut, answerPush, openPushSlip, queuePush } from "./push-plugins.js";
 import type { Resources } from "@prismshadow/penguin-core/kernel";
 import type { ServerConfig } from "../config.js";
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
@@ -99,16 +99,8 @@ export function hmrRoutes(deps: HmrRouteDeps): Hono<AppEnv> {
   // route that updates any of the three alone. The body and the answer are the mechanism's
   // (packages/hmr); live clients (browser tabs AND the desktop window) are told to reload
   // once a version actually lands.
-  //
-  // A build that cannot run every installed plugin is refused unless the pusher accepted that
-  // (push-plugins.ts). Pushes are taken one at a time here: the slip is one registry entry,
-  // and a second push registering over the first would hand its answer to the wrong boot.
   const onLanded = (outcome: Extract<UpgradeOutcome, { status: "ok" }>) =>
-    deps.channels.broadcast(
-      "user:",
-      { type: "web_updated", rev: outcome.web.rev },
-      "server_event",
-    );
+    deps.channels.broadcast("user:", { type: "web_updated", rev: outcome.web.rev }, "server_event");
 
   const upgrade = async (c: Context<AppEnv>): Promise<Response> => {
     if (mediaType(c.req.header("content-type"))?.essence !== "application/json") {
@@ -154,21 +146,16 @@ export function hmrRoutes(deps: HmrRouteDeps): Hono<AppEnv> {
     return c.json(outcome);
   };
 
-  // Requests can outlive their router. Keep the queue with the host's slip.
-  const pushQueue = "platform.pushQueue";
-  routes.post("/upgrade", (c) => {
-    const previous = deps.resources.claim<Promise<unknown>>(pushQueue) ?? Promise.resolve();
-    const push = previous.then(async () => {
+  routes.post("/upgrade", (c) =>
+    queuePush(deps.resources, async () => {
       const { slip, close } = openPushSlip(deps.resources, acceptsLeavingOut(c.req.raw));
       try {
         return await answerPush(slip, await upgrade(c));
       } finally {
         close();
       }
-    });
-    const release = deps.resources.register(pushQueue, push.catch(() => undefined));
-    return push.finally(release);
-  });
+    }),
+  );
 
   return routes;
 }
