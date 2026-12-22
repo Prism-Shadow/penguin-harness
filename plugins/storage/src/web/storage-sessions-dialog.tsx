@@ -231,27 +231,28 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
         }
         controls={
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+            {/* The page's own width decides, not the window's: the sidebar takes its part of it. */}
+            <div className="grid w-full grid-cols-2 gap-2 @2xl/page-frame:flex @2xl/page-frame:w-auto">
               <Choice
                 label={S.storage.chats.agentFilter}
                 value={agent}
                 options={agentOptions}
                 onChange={(next) => patch({ agent: next })}
-                className="col-span-2 w-full sm:w-48"
+                className="col-span-2 w-full @2xl/page-frame:w-48"
               />
               <Choice
                 label={S.storage.chats.listingFilter}
                 value={listing}
                 options={LISTINGS.map((l) => ({ value: l, label: S.storage.chats.listing[l] }))}
                 onChange={(next) => patch({ listing: next })}
-                className="w-full sm:w-28"
+                className="w-full @2xl/page-frame:w-28"
               />
               <Choice
                 label={S.storage.chats.sortFilter}
                 value={sort}
                 options={SORTS.map((o) => ({ value: o, label: S.storage.chats.sort[o] }))}
                 onChange={(next) => patch({ sort: next })}
-                className="w-full sm:w-32"
+                className="w-full @2xl/page-frame:w-32"
               />
             </div>
             <div className="flex items-center gap-2 text-sm">
