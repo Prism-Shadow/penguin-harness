@@ -305,6 +305,26 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    // Picture test case: the reply shows a picture, whose name says how soon the spec serves it, and
+    // a diagram between two lines of text.
+    const pictured = /(soon|late) picture test/.exec(flat);
+    if (pictured) {
+      block(res, 0, { type: "text", text: "" }, [
+        {
+          type: "text_delta",
+          text: [
+            "Here is the sketch.",
+            `![A sketch](/sketches/${pictured[1]}.svg)`,
+            "And how it works:",
+            "```mermaid\nflowchart TD\n  A[Read] --> B[Think] --> C[Write]\n```",
+            "That is all of it.",
+          ].join("\n\n"),
+        },
+      ]);
+      messageStop(res, "end_turn", 30);
+      return;
+    }
+
     // Files-panel rewrite test: the Agent rewrites a Workspace file while the panel has it open.
     // Keyed on the LAST message, since the history keeps every earlier request of the
     // conversation: the user's own text names the command, and its tool_result ends the turn.

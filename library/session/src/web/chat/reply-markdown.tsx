@@ -194,6 +194,7 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
       streaming={live || arrivals.length > 0}
       pipeline={documentGrammar}
       renderFence={renderDocumentFence}
+      steady
       blockRehypePlugins={arrivals.length > 0 ? blockRehypePlugins : undefined}
       after={
         live ? (

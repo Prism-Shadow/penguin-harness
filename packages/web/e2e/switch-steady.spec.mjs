@@ -26,6 +26,8 @@
  * - The card that lists the files a reply names is there from the first frame, on a first visit, on
  *   a return and on a return to the middle. The server says beside the messages which of them exist;
  *   on a return it is asked again, and however late it answers, nothing moves.
+ * - A picture and a diagram in a reply move no text when they arrive, on a first visit and on a
+ *   return: not when they come soon, nor when they are slower than the conversation waits.
  * - Opening the find bar in the middle of a long conversation and closing it again mounts every row
  *   and then the ones on screen: the reader stays at the rows they were reading on every frame.
  */
@@ -560,3 +562,33 @@ test("the files a reply names are listed from the first frame", async ({ page })
     }
   }
 });
+
+for (const [when, ms] of [
+  ["soon", 200],
+  ["late", 1000],
+]) {
+  test(`a picture that comes ${when} and a diagram move no text`, async ({ page }) => {
+    test.setTimeout(600_000);
+    await page.route("**/sketches/*.svg", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      await route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><rect width="480" height="360" fill="teal"/></svg>',
+      });
+    });
+    const projectId = await setUp(page);
+    const other = await conversation(page, projectId, "Aside", 1, 5);
+    // The mock answers these words with a reply that shows the picture and the diagram.
+    const sketched = await conversation(page, projectId, `${when} picture test`, 3, 40);
+    await page.goto(`${BASE}/chat/${other}`);
+    await expect(row(page, sketched)).toBeVisible();
+    const reply = page.locator("[data-pane] [data-stream-block]").last();
+    for (const visit of ["first", "second"]) {
+      const { moved } = await open(page, sketched, visit === "second");
+      expect.soft(moved, `${visit} visit`).toEqual([]);
+      await expect(reply.locator('img[alt="A sketch"]')).toHaveJSProperty("naturalWidth", 480);
+      await expect(reply.locator("svg[id^=pk-mermaid]")).toBeVisible();
+      await open(page, other);
+    }
+  });
+}
