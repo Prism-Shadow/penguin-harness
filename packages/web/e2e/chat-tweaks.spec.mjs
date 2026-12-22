@@ -55,12 +55,12 @@ test("schedule form pickers and details Session-id copy", async ({ page }) => {
   const sessionId = sess.session.sessionId;
   const idTail = sessionId.slice(-6);
 
-  const dlg = () => page.locator(".anim-pop").last();
+  const dlg = () => page.getByRole("dialog").last();
 
   // --- Schedule form pickers ---
   await page.goto(`${BASE}/agents/default_agent?tab=schedules`);
   await page.getByRole("button", { name: "手动创建" }).click();
-  await dlg().getByText("每次新建会话").first().waitFor();
+  await dlg().getByText("每次新建对话").first().waitFor();
   // New-session mode: model + workspace are the form-style dropdowns (not native selects),
   // matching the Project defaults dialog.
   await expect(dlg().getByRole("button", { name: "选择模型" })).toBeVisible();
@@ -72,9 +72,9 @@ test("schedule form pickers and details Session-id copy", async ({ page }) => {
   // open-then-pick block rather than a single click (Playwright's toPass idiom).
   await expect(async () => {
     await dlg().getByRole("button", { name: "目标" }).click();
-    await page.getByRole("option", { name: "绑定 Session" }).click({ timeout: 2000 });
+    await page.getByRole("option", { name: "绑定已有对话" }).click({ timeout: 2000 });
   }).toPass({ timeout: 15_000 });
-  await page.getByRole("button", { name: "选择要绑定的 Session" }).click();
+  await page.getByRole("button", { name: "请选择要绑定的对话" }).click();
   const search = page.getByPlaceholder(/搜索标题/);
   await search.waitFor();
   // Filter by the session id tail — deterministic regardless of the generated title.
@@ -83,8 +83,8 @@ test("schedule form pickers and details Session-id copy", async ({ page }) => {
   await expect(row.first()).toBeVisible();
   await row.first().click();
   // The trigger now shows the bound session (its title), not the placeholder.
-  await expect(page.getByRole("button", { name: "选择要绑定的 Session" })).not.toContainText(
-    "选择要绑定的 Session",
+  await expect(page.getByRole("button", { name: "请选择要绑定的对话" })).not.toContainText(
+    "请选择要绑定的对话",
   );
 
   // --- Details card Session id + copy ---
@@ -93,14 +93,13 @@ test("schedule form pickers and details Session-id copy", async ({ page }) => {
   // "已复制" label, the tooltip keeps naming the action (#312), and "Session id" is untouched.
   await page.goto(`${BASE}/chat/${sessionId}`);
   await page.getByPlaceholder(/输入消息/).waitFor();
-  await page.locator('button[data-tooltip="Session 信息"]').click();
+  await page.getByRole("button", { name: /会话信息$/ }).click();
   await expect(page.getByText(sessionId, { exact: true }).first()).toBeVisible();
-  const copyBtn = page.getByRole("button", { name: "复制 Session ID" });
+  const copyBtn = page.getByRole("button", { name: "复制会话 ID" });
   await copyBtn.click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(sessionId);
-  // Feedback at the button: the tooltip, the accessible name (aria-label) and the icon-only
-  // content all stay — no transient text anywhere.
-  await expect(copyBtn).toHaveAttribute("data-tooltip", "复制 Session ID");
+  // Feedback at the button: its name and its icon-only content stay — no transient text anywhere.
+  await expect(copyBtn).toHaveAttribute("aria-label", "复制会话 ID");
   await expect(copyBtn).toHaveText("");
   // An icon swap is silent, so the confirmation ALSO lands in a visually hidden live
   // region beside the button — present in the DOM (that is what a screen reader reads)
