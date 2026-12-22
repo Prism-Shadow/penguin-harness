@@ -21,7 +21,8 @@
  * - Given a resumed Task waiting on an approval, then the question is asked in the chat and the
  *   answer goes back to the server.
  * - Given an approval question in a terminal, when a line is typed that is neither yes nor no, then
- *   the server hears nothing, the chat says so and asks again, and the next clear answer is the one sent.
+ *   the server hears nothing, the chat says so and asks again, where Enter alone answers nothing,
+ *   and the next clear answer is the one sent.
  * - Given a message being typed when the question comes, then the Enter meant to send it answers
  *   nothing, and the message is back in the line, whole, once the question is answered.
  * - Given a line and its Enter on their way when the question comes, then they are the message
@@ -392,6 +393,10 @@ describe("chat --resume on a Session that is still running", () => {
       chat.type(`${line}\r`);
       await again();
     }
+    // Enter alone would have approved at the first question; at a repeated one it is no answer.
+    const enter = chat.next(t.approvePrompt("ask"));
+    chat.type("\r");
+    await enter();
     expect(decisions()).toEqual([]);
     chat.type("不\r");
     await vi.waitFor(() => expect(decisions()).toEqual(["deny"]));

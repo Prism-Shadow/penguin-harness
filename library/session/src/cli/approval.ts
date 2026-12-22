@@ -5,7 +5,7 @@
  * injected `approve` callback for each tool_call.
  * Docs: /docs/cli § "Approval modes (--approve)"; /docs/tools § "Approval".
  */
-import { createInterface } from "node:readline";
+import { createInterface, type Interface } from "node:readline";
 import type { ReadStream } from "node:tty";
 import { setTimeout as delay } from "node:timers/promises";
 import type { ApprovalDecision, ApproveFn } from "@prismshadow/penguin-core";
@@ -123,8 +123,8 @@ function defaultApprovalMessages(): ApprovalMessages {
 }
 
 /**
- * How long keys already typed get to arrive before a question reads its answer: long enough for
- * the terminal to hand over what it holds, too short to notice.
+ * How long the terminal gets to hand over what it holds: before a question for keys typed too
+ * early, and behind an answer for the rest of a paste. Too short to notice.
  */
 export const TYPE_AHEAD_MS = 30;
 
@@ -141,6 +141,8 @@ async function dropTypeAhead(terminal: ReadStream): Promise<boolean> {
   const wasRaw = terminal.isRaw;
   terminal.setRawMode(true);
   terminal.on("data", drop);
+  // An earlier question's readline paused the stream, and a listener alone does not start it again.
+  terminal.resume();
   await delay(TYPE_AHEAD_MS);
   terminal.off("data", drop);
   terminal.pause();
@@ -148,14 +150,75 @@ async function dropTypeAhead(terminal: ReadStream): Promise<boolean> {
   return interrupted;
 }
 
+/** Waits until nothing more comes behind the line just read; true when something did. */
+async function moreBehind(rl: Interface): Promise<boolean> {
+  let lines = 0;
+  const count = (): void => {
+    lines += 1;
+  };
+  rl.on("line", count);
+  const seen = (): string => `${lines}:${rl.line}`;
+  let last: string;
+  do {
+    last = seen();
+    await delay(TYPE_AHEAD_MS);
+  } while (last !== seen());
+  rl.off("line", count);
+  return last !== "0:";
+}
+
+/** What was typed at a question: a line, the first line of a paste, or neither because the input ended or Ctrl-C closed it. */
+type Typed = { line: string; pasted: boolean } | null;
+
+/** Shows `prompt` and reads what is typed at it. The readline instance is closed after reading. */
+function readTyped(
+  input: NodeJS.ReadableStream,
+  output: NodeJS.WritableStream,
+  prompt: string,
+): Promise<Typed> {
+  const rl = createInterface({ input, output });
+  return new Promise<Typed>((resolve) => {
+    // Only the first of these counts; closing the readline after a line comes back here.
+    const finish = (typed: Typed): void => {
+      resolve(typed);
+      rl.close();
+    };
+    // Ctrl-C at the question is turned into a "deny" via run's global SIGINT calling
+    // denyActivePrompt (no duplicate SIGINT listener registered here); input-stream EOF/close is
+    // likewise treated as a deny, to avoid hanging.
+    const deny = (): void => finish(null);
+    activePromptDeny = deny;
+    rl.on("close", () => {
+      // Only clear our own slot: even under concurrent prompts (upstream already serializes
+      // this; this is a defensive check), don't clobber someone else's deny hook.
+      if (activePromptDeny === deny) activePromptDeny = null;
+      resolve(null);
+    });
+    rl.question(prompt, (line) => {
+      if (!isTerminal(input)) return finish({ line, pasted: false });
+      void moreBehind(rl).then((pasted) => {
+        // What follows is written on a row of its own, not behind the end of the paste.
+        if (pasted && rl.line !== "") output.write("\n");
+        finish({ line, pasted });
+      });
+    });
+  });
+}
+
 /**
  * One-off interactive approval Q&A (for non-persistent REPL scenarios like `run`). The pending
- * tool call has already been streamed above. A line that is neither yes nor no is said to be so
- * and the question comes again (approval-answer.ts). On a terminal, what was typed before the
- * question is no answer to it; behind a pipe each line answers one call, and any but a yes is a
- * no. Input-stream EOF/close is treated as a deny, for this call and for every later one: an input
+ * tool call has already been streamed above.
+ *
+ * On a terminal, what was typed before the question is no answer to it, at the first question of a
+ * run and at every later one. A line that is neither yes nor no is said to be so and the question
+ * comes again (approval-answer.ts), and so is a paste, whatever its lines say: they were written
+ * for something else. Asked again, Enter alone answers nothing.
+ *
+ * Behind a pipe each line answers one call, and any but a yes is a no.
+ *
+ * Input-stream EOF/close is treated as a deny, for this call and for every later one: an input
  * that has ended can answer nothing more. Ctrl-C while waiting is collapsed to a deny by the caller
- * (run) via `denyActivePrompt`. The readline instance is closed after reading.
+ * (run) via `denyActivePrompt`.
  */
 export async function promptApproval(opts: PromptApprovalOptions = {}): Promise<ApprovalDecision> {
   // The caller's stream, or the terminal's, which this prompt releases once it is answered.
@@ -163,47 +226,23 @@ export async function promptApproval(opts: PromptApprovalOptions = {}): Promise<
   const input: NodeJS.ReadableStream = terminal?.stream ?? opts.input ?? process.stdin;
   const output = opts.output ?? process.stdout;
   const t = opts.t ?? defaultApprovalMessages();
-  // A stream that ended under an earlier question says so only once: a new readline on it would
-  // wait for an end that has already been.
-  if (hasEnded(input)) {
+  try {
+    for (let bareEnter = bareEnterOn(input); ; bareEnter = "ask") {
+      if (!hasEnded(input) && isTerminal(input) && (await dropTypeAhead(input as ReadStream))) {
+        return "deny";
+      }
+      // A stream that ended under an earlier question says so only once: a new readline on it
+      // would wait for an end that has already been.
+      if (hasEnded(input)) return "deny";
+      const typed = await readTyped(input, output, t.approvePrompt(bareEnter));
+      if (typed === null) return "deny";
+      const decision = typed.pasted ? null : answerFrom(input, typed.line, bareEnter);
+      if (decision !== null) return decision;
+      output.write(`${t.approveUnclear()}\n`);
+    }
+  } finally {
     terminal?.release();
-    return "deny";
   }
-  if (isTerminal(input) && (await dropTypeAhead(input as ReadStream))) {
-    terminal?.release();
-    return "deny";
-  }
-  const rl = createInterface({ input, output });
-  return new Promise<ApprovalDecision>((resolve) => {
-    let resolved = false;
-    const finish = (decision: ApprovalDecision) => {
-      if (resolved) return;
-      resolved = true;
-      // Only clear our own slot: even under concurrent prompts (upstream already serializes
-      // this; this is a defensive check), don't clobber someone else's deny hook.
-      if (activePromptDeny === deny) activePromptDeny = null;
-      rl.close();
-      terminal?.release();
-      resolve(decision);
-    };
-    const deny = () => finish("deny");
-    // Ctrl-C during approval is turned into a "deny" via run's global SIGINT calling
-    // denyActivePrompt (no duplicate SIGINT listener registered here); input-stream EOF/close
-    // is likewise treated as a deny, to avoid hanging.
-    activePromptDeny = deny;
-    rl.on("close", () => finish("deny"));
-    const ask = (): void =>
-      rl.question(t.approvePrompt(bareEnterOn(input)), (line) => {
-        const decision = answerFrom(input, line);
-        if (decision !== null) {
-          finish(decision);
-          return;
-        }
-        output.write(`${t.approveUnclear()}\n`);
-        ask();
-      });
-    ask();
-  });
 }
 
 /** Whether nothing more can come from `input`. */
