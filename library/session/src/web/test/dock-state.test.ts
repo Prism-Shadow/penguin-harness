@@ -993,6 +993,22 @@ describe("a right dock with no room beside the sidebar", () => {
     expect(dock.isTabShown(app)).toBe(true);
   });
 
+  it("stays away as the window gets too narrow for the sidebar, until its toggle there", () => {
+    dock.leaveStart();
+    end();
+    // Neither: the sidebar is not beside the page any more.
+    let folds = true;
+    end = dock.keepDockBack(() => ({ folds, fits: false }));
+    const owner = comeBack();
+    folds = false;
+    window.dispatchEvent(new Event("resize"));
+    expect([dock.isDockKeptBack(), dock.mergedDockOpen()]).toEqual([true, false]);
+    dock.toggleMergedView();
+    expect([dock.isDockKeptBack(), dock.mergedDockOpen()]).toEqual([false, true]);
+    expect(dock.isDockVisible("bottom"), "no second dock").toBe(false);
+    expect(stored(owner)).toBe(true);
+  });
+
   it("is kept back when the app opens it by itself, and a dock on screen stays there", () => {
     dock.setDockScope(`kept-back-offer-${scopeSeq}`);
     dock.offerPanel("agents");

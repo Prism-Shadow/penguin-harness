@@ -10,8 +10,10 @@ In a narrower window there is no room for the sidebar, the conversation and its 
 
 ## Details
 
+- Panels that open by themselves, such as Agents while a subagent is working, no longer fold the sidebar either. They wait behind the same dot.
 - Once the window is wide enough for both, the panel is there again.
 - If the sidebar had folded to make room for a panel, it comes back together with the next page that has no panel. The list is still scrolled to where you left it, and nothing on the page moves.
+- Coming back from Settings also leaves the list where it was.
 - Reloading a conversation with its panel open still shows the panel.
 - The fold button, and opening or closing the panel yourself, still move the sidebar smoothly.
 - If you had folded the sidebar yourself, one press on the fold button brings it back beside an open panel. It took two.

@@ -16,6 +16,8 @@
  *   sidebar's own 320), in the desktop window and in a browser.
  * - A reload shows the panel as it was; a wider window brings one that is kept back.
  * - A panel that opens by itself (a subagent at work) is kept back in the same way.
+ * - What is kept back stays so while the window gets narrower and wide again, and is so too in the
+ *   conversation that takes the place of a deleted one, right after a reload.
  * - The fold button, and opening and closing the panel by hand, still move the sidebar with a motion.
  * - The list is where it was left when the sidebar comes back.
  */
@@ -283,8 +285,20 @@ test("a docked app leaves from where it stood, and is kept back on the way back"
     const places = frames.map(({ pages }) => pages[name]).filter(Boolean);
     expect.soft([...new Set(places)], `${name}, to its last frame`).toEqual([place]);
   }
-  const lists = frames.filter(({ list }) => list !== null).map(({ list }) => list);
-  expect([...new Set(lists)], "the list, from its first frame").toEqual([left]);
+  const lists = (seen) => [
+    ...new Set(seen.filter(({ on, list }) => on === plain && list !== null).map((f) => f.list)),
+  ];
+  expect(lists(frames), "the list, from its first frame").toEqual([left]);
+
+  await page
+    .locator('[data-sidebar-layout="expanded"]')
+    .getByRole("button", { name: "设置", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/settings/);
+  await expect(row(page, plain)).toHaveCount(0);
+  await page.waitForTimeout(900);
+  const back = await during(page, () => move(page, -1));
+  expect(lists(back), "the list, back from the settings").toEqual([left]);
 });
 
 test("the panel of a subagent at work is kept back until it is asked for", async ({ page }) => {
@@ -320,4 +334,48 @@ test("the panel of a subagent at work is kept back until it is asked for", async
     "data-state",
     "collapsed",
   );
+});
+
+test("a panel is not brought by a narrower window, nor by deleting the conversation on screen", async ({
+  page,
+}) => {
+  test.setTimeout(480_000);
+  await page.setViewportSize({ width: 1440, height: HEIGHT });
+  const { panel, plain } = await setUp(page, "stepaway");
+  await page.goto(chat(panel));
+  await pane(page, panel).getByTestId("dock-toggle-right").click();
+  const dock = pane(page, panel).locator('[data-testid="dock"][data-open="true"]');
+  await expect(dock).toBeVisible();
+  await row(page, plain).click();
+  await page.setViewportSize({ width: 1080, height: HEIGHT });
+  await row(page, panel).click();
+  const kept = pane(page, panel).getByRole("button", { name: /此对话已打开/ });
+  await expect(kept).toBeVisible();
+
+  const narrower = await during(page, async () => {
+    for (const width of [1060, 1040, 1026, 1022, 1000]) {
+      await page.setViewportSize({ width, height: HEIGHT });
+      await page.waitForTimeout(100);
+    }
+  });
+  expect(narrower.length).toBeGreaterThan(0);
+  await expect(dock).toHaveCount(0);
+  await expect(kept).toBeVisible();
+  await page.setViewportSize({ width: 1080, height: HEIGHT });
+  await page.waitForTimeout(900);
+  await expect(dock).toHaveCount(0);
+  await expect(kept).toBeVisible();
+  const [wide] = await during(page, async () => {});
+
+  await row(page, plain).click();
+  await expect(pane(page, plain)).toBeVisible();
+  await page.reload();
+  await row(page, plain).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "删除对话" }).click();
+  const frames = await during(page, async () => {
+    await page.getByRole("alertdialog").getByRole("button", { name: "删除", exact: true }).click();
+    await expect(kept).toBeVisible();
+  });
+  expect(frames.at(-1).on).toBe(panel);
+  expect([...new Set(frames.map(width))], "the sidebar").toEqual([width(wide)]);
 });
