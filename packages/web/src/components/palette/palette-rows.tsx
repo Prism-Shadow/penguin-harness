@@ -427,7 +427,7 @@ const PaletteRow = memo(function PaletteRow({
       aria-setsize={of}
       data-at={at}
       data-value={item.id}
-      className="absolute inset-x-2 flex cursor-default items-center gap-3 rounded-lg ps-2.5 pe-3 text-sm select-none contain-strict aria-selected:bg-highlight"
+      className="group absolute inset-x-2 flex cursor-default items-center gap-3 rounded-lg ps-2.5 pe-3 text-sm select-none contain-strict aria-selected:bg-highlight"
       style={{ top: `${top}rem`, height: `${ROW_REM}rem` }}
     >
       <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
@@ -445,7 +445,8 @@ const PaletteRow = memo(function PaletteRow({
         {/* Both stand there empty too: a row keeps its shape as it goes from one item to another. */}
         <span
           id={`${id}-detail`}
-          className="min-w-0 grow basis-10 truncate text-xs text-muted-foreground"
+          // On the highlight the muted ink is too pale for small print in one of the themes.
+          className="min-w-0 grow basis-10 truncate text-xs text-muted-foreground group-aria-selected:text-foreground/75"
         >
           <Lit text={detail.text} ranges={detail.ranges} />
         </span>
