@@ -81,6 +81,64 @@ describe("what is read", () => {
     expect(findings).toEqual([]);
   });
 
+  it("finds the ring of a class in the stylesheet that draws it", () => {
+    const text = 'export const A = () => <button className="pk-a outline-none">a</button>;';
+    const focus = (sheet: string) =>
+      scan(
+        [
+          { path: "a.tsx", text },
+          { path: "a.css", text: sheet },
+        ],
+        { surface: "standalone", rules: ["focus-hidden"] },
+      ).findings;
+    expect(focus(".pk-a { color: red }")).toHaveLength(1);
+    expect(focus(".pk-a { @apply rounded-md focus-visible:ring-2; }")).toEqual([]);
+    expect(focus(".pk-a:focus-visible { outline: 2px solid }")).toEqual([]);
+    expect(focus(".pk-b { @apply focus-visible:ring-2; }")).toHaveLength(1);
+    expect(focus(".box { &:has(> .pk-a:focus) { @apply ring-3 ring-ring/30; } }")).toEqual([]);
+    expect(focus(".box:has(.pk-a:hover) { outline: 1px solid }")).toHaveLength(1);
+  });
+
+  it("knows a library by what is in it, and says that it was left out", () => {
+    const own = { path: "ui/style.css", text: ".a { font-size: 13px }" };
+    const least = `!function(e,t){${"var a=function(){return b=>c};".repeat(400)}}(this);`;
+    const banner = `/*! sortable v1.15.2 | MIT */\n${"function a() {\n  return 1;\n}\n".repeat(400)}`;
+    const licence = `/**\n * @license Chart 4.4.0\n */\n${"const a = 1;\n".repeat(900)}`;
+    for (const [path, text] of [
+      ["ui/mermaid.js", least],
+      ["ui/sortable.js", banner],
+      ["ui/lib/chart.js", licence],
+      ["ui/d3.umd.js", "var a = 1;"],
+      ["ui/x.bundle.js", "var a = 1;"],
+    ] as const) {
+      const result = scan([own, { path, text }], { surface: "app-plain" });
+      expect(result.files, path).toEqual(["ui/style.css"]);
+      expect(result.skipped, path).toEqual([{ path, why: "library" }]);
+    }
+    // The page's own files, however they are laid out.
+    const data = `const WORDS = [${'"word",'.repeat(4000)}];\nel.style.color = "#c00";\n`;
+    for (const [path, text] of [
+      ["ui/lib/list.js", 'el.style.color = "#c00";'],
+      ["ui/words.js", data],
+      ["ui/app.js", '/*! My page */\nel.style.color = "#c00";'],
+    ] as const) {
+      const result = scan([{ path, text }], { surface: "app-plain" });
+      expect(result.skipped, path).toEqual([]);
+      expect(result.findings, path).toHaveLength(1);
+    }
+  });
+
+  it("leaves out a page drawn at one size to be photographed", () => {
+    const card = (body: string) => ({
+      path: "og.html",
+      text: `<style>html, body { margin: 0; ${body} } .card { width: 1200px }</style><div class="card"></div>`,
+    });
+    const cover = scan([card("width: 1200px; height: 630px")], { surface: "standalone" });
+    expect(cover).toMatchObject({ files: [], findings: [], skipped: [{ why: "picture" }] });
+    expect(scan([card("height: 100%")], { surface: "standalone" }).findings).toHaveLength(1);
+    expect(scan([card("width: 1200px")], { surface: "standalone" }).findings).not.toEqual([]);
+  });
+
   it("refuses a rule it does not have", () => {
     expect(() => scan([css("a{}")], { surface: "app-plain", rules: ["fixed-colour"] })).toThrow(
       /fixed-colour/,

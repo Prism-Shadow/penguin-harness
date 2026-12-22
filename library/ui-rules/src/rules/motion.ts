@@ -7,6 +7,15 @@ import { lengthsIn } from "./values.js";
 const TIMING =
   /^(ease(-in|-out|-in-out)?|linear|step-(start|end)|allow-discrete|normal|(cubic-bezier|steps|linear|var|calc|env)\(.*\)|-?[\d.]+m?s)$/;
 
+/** A page's own variable as it is declared, one step. */
+export function resolved(value: string, context: ScanContext): string {
+  const name = /^var\(\s*(--[\w-]+)\s*\)$/.exec(value)?.[1];
+  if (name === undefined || !context.declared.has(name)) return value;
+  for (const source of context.sources)
+    for (const d of source.declarations) if (d.property === name) return d.value;
+  return value;
+}
+
 /** Whether one transition of the list leaves out the property, which means every property. */
 const nameless = (part: string) => {
   const words = splitTop(part, " ").map((w) => w.text);
@@ -23,7 +32,7 @@ export const transitionAll: Rule = {
   surfaces: ["product", "app-tsx", "app-plain", "standalone"],
   says: "transition on every property",
   why: "Whatever changes next moves too: sizes and positions slide about, and scrolling gets rough.",
-  how: "`transition: all`, a transition with no property named, or `transition-all`.",
+  how: "`transition: all`, a transition with no property named, `transition-all`, or a variable that holds one of them.",
   instead: {
     product: "`transition-colors`, `transition-opacity` or `transition-transform`",
     "app-tsx": "`transition: background-color var(--ui-dur-fast) var(--ui-ease-out)`",
@@ -40,25 +49,32 @@ export const transitionAll: Rule = {
     path: "style.css",
     text: ".card {\n  transition: background-color 150ms, transform 150ms;\n}\n",
   },
-  *find(source) {
+  *find(source, context) {
     for (const d of source.declarations) {
       if (d.property !== "transition" && d.property !== "transition-property") continue;
-      if (/^(none|inherit|initial|unset)\b/.test(d.value)) continue;
+      const value = resolved(d.value, context);
+      if (/^(none|inherit|initial|unset)\b/.test(value)) continue;
       if (
         d.property === "transition-property"
-          ? /\ball\b/.test(d.value)
-          : splitTop(d.value, ",").some((p) => nameless(p.text))
+          ? /\ball\b/.test(value)
+          : splitTop(value, ",").some((p) => nameless(p.text))
       )
         yield { at: d.valueAt, found: `${d.property}: ${d.value.slice(0, 40)}` };
     }
     for (const { classes } of source.classes)
       for (const c of classes)
-        if (c.utility === "transition-all") yield { at: c.at, found: c.token };
+        if (
+          c.utility === "transition-all" ||
+          /^\[transition(-property)?:(all(?![a-z-])|[\d.]+m?s)/.test(c.utility)
+        )
+          yield { at: c.at, found: c.token };
   },
 };
 
 const reducing = (rule: CssRule) =>
-  rule.atRules.some((a) => /prefers-reduced-motion:\s*reduce/.test(a));
+  rule.atRules.some((a) => /prefers-reduced-motion:\s*reduce/.test(a)) ||
+  // The app's own switch for it, on its root.
+  rule.selectors.every((s) => /\[data-motion=["']?reduced/.test(s));
 
 /**
  * The theme's name for about this long. A plain page opened outside the app has no such name, and a
@@ -68,6 +84,20 @@ function pace(ms: number, surface: Surface): string {
   if (surface === "product") return ms <= 170 ? "var(--duration-state)" : "var(--duration-enter)";
   const name = ms <= 160 ? "fast" : ms <= 260 ? "base" : "slow";
   return `var(--ui-dur-${name}${surface === "app-plain" ? `, ${ms}ms` : ""})`;
+}
+
+/** The time a transition or an animation takes, when it is written out: not a variable, nor the delay after one. */
+function literalTime(part: string) {
+  for (const word of splitTop(part, " ")) {
+    // `var(--ease)` says how it moves, `var(--fade)` how long.
+    if (/^(var|calc|env|min|max)\(/.test(word.text)) {
+      if (/eas(e|ing)|curve|bezier|timing|spring/i.test(word.text)) continue;
+      return undefined;
+    }
+    const [time] = /^[a-z-]+\(/.test(word.text) ? [] : lengthsIn(word.text);
+    if (time !== undefined && /^m?s$/.test(time.unit)) return { ...time, at: word.at + time.at };
+  }
+  return undefined;
 }
 
 export const fixedDuration: Rule = {
@@ -109,8 +139,8 @@ export const fixedDuration: Rule = {
       )
         continue;
       for (const part of splitTop(d.value, ",")) {
-        if (/\binfinite\b|var\(/.test(part.text)) continue;
-        const time = lengthsIn(part.text).find((l) => /^m?s$/.test(l.unit));
+        if (/\binfinite\b/.test(part.text)) continue;
+        const time = literalTime(part.text);
         const ms = time === undefined ? 0 : time.number * (time.unit === "s" ? 1000 : 1);
         if (time === undefined || ms <= 20) continue;
         yield {
@@ -153,25 +183,32 @@ export const fixedDuration: Rule = {
 const STILL =
   "`@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; scroll-behavior: auto !important; } }`; ask `matchMedia` before `animate()`";
 
+/** The pages' rules for reduced motion, read once for each scan. */
+const quieted = new WeakMap<ScanContext, readonly CssRule[]>();
+const quieting = (context: ScanContext): readonly CssRule[] => {
+  const known = quieted.get(context);
+  if (known !== undefined) return known;
+  const rules = context.sources.flatMap((source) => source.rules.filter(reducing));
+  quieted.set(context, rules);
+  return rules;
+};
+
 /** Whether a reduced-motion query stops this rule's animation, or the rule only runs without one. */
 function stops({ rule, property }: Declaration, context: ScanContext): boolean {
   if (rule === null) return false;
   const kind = property.startsWith("animation") ? "animation" : property;
-  if (rule.atRules.some((a) => /prefers-reduced-motion/.test(a))) return true;
-  return context.sources.some((source) =>
-    source.rules.some(
-      (other) =>
-        reducing(other) &&
-        other.declarations.some((d) => d.property.startsWith(kind)) &&
-        rule.selectors.every((mine) =>
-          other.selectors.some(
-            (s) =>
-              s === mine ||
-              (s.startsWith("*") &&
-                (/::/.test(mine) ? s.endsWith(/::[\w-]+/.exec(mine)![0]) : s === "*")),
-          ),
+  if (reducing(rule) || rule.atRules.some((a) => /prefers-reduced-motion/.test(a))) return true;
+  return quieting(context).some(
+    (other) =>
+      other.declarations.some((d) => d.property.startsWith(kind)) &&
+      rule.selectors.every((mine) =>
+        other.selectors.some(
+          (s) =>
+            s === mine ||
+            (s.startsWith("*") &&
+              (/::/.test(mine) ? s.endsWith(/::[\w-]+/.exec(mine)![0]) : s === "*")),
         ),
-    ),
+      ),
   );
 }
 

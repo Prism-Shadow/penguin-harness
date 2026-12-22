@@ -1,8 +1,12 @@
 /** Controls: the ones that exist are used, and every one can be reached, seen and named. */
+import type { ClassToken } from "../read/classes.js";
 import type { CssRule } from "../read/css.js";
-import { attribute, type Attribute, type Element } from "../read/markup.js";
-import { closing, stringsIn, type CodePart, type Source } from "../read/source.js";
+import { attribute, type Element } from "../read/markup.js";
+import { parseSelector, specificity } from "../read/selector.js";
+import { closing, expressionEnd, opening, scope, stringsIn, type Source } from "../read/source.js";
 import type { Hit, Rule, ScanContext, Surface } from "../types.js";
+import { setsAttribute } from "./clicks.js";
+import { literal, named, reachable, tabbable } from "./elements.js";
 
 type Library = "product" | "app-tsx";
 
@@ -77,8 +81,6 @@ export const WIDGETS: Record<Library, Record<string, string>> = {
   },
 };
 
-const literal = (a: Attribute | undefined) => (typeof a?.value === "string" ? a.value : undefined);
-
 /** The tag a component is told to be, as `<Item render={<button type="button" />}>`: it wears the component. */
 function rendered(source: Source, element: Element): boolean {
   const { parent } = element;
@@ -98,6 +100,11 @@ function rendered(source: Source, element: Element): boolean {
     return true;
   return /\brender\s*:\s*\(?\s*$/.test(source.text.slice(Math.max(0, element.at - 40), element.at));
 }
+
+/** A file field nobody sees: the kit's button beside it opens the picker. */
+const unseen = (element: Element) =>
+  attribute(element, "hidden") !== undefined ||
+  /(^|\s)(hidden|sr-only)(\s|$)/.test(literal(attribute(element, "class")) ?? "");
 
 export const rawControl: Rule = {
   id: "raw-control",
@@ -127,6 +134,7 @@ export const rawControl: Rule = {
       if (element.language !== "jsx") continue;
       const type = literal(attribute(element, "type"));
       if (element.tag === "input" && type === "hidden") continue;
+      if (surface === "product" && type === "file" && unseen(element)) continue;
       if (rendered(source, element)) continue;
       const component =
         COMPONENTS[surface][`${element.tag}:${type}`] ?? COMPONENTS[surface][element.tag];
@@ -143,6 +151,8 @@ export const rawControl: Rule = {
                 ...source.text.slice(role.range.at, role.range.end).matchAll(/["'`]([a-z]+)["'`]/g),
               ].map((m) => m[1]!)
             : [String(role.value)];
+      // Rows a person marks several of are a list on the page, not a menu that opens.
+      if (attribute(element, "aria-multiselectable") !== undefined) continue;
       const widget = widgets.find((w) => Object.hasOwn(WIDGETS[surface], w));
       if (widget !== undefined)
         yield { at: role!.at, found: `role="${widget}"`, write: `<${WIDGETS[surface][widget]}>` };
@@ -188,160 +198,6 @@ export const kitClass: Rule = {
       for (const c of classes) if (/^pk-[a-z]/.test(c.utility)) yield { at: c.at, found: c.token };
   },
 };
-
-/** Elements that are a target already, or that a click on is expected to reach. */
-const INTERACTIVE = new Set(
-  "a button input select textarea option label summary details dialog form audio video iframe embed object area html body".split(
-    " ",
-  ),
-);
-
-/** A handler that only stops the event, so the element is no control. */
-const only = (code: string) =>
-  /^\s*(\(?\s*\w*\s*\)?\s*=>)?\s*\{?\s*(\w+\s*\.\s*(stopPropagation|preventDefault)\(\)\s*;?\s*)+\}?\s*$/.test(
-    code,
-  );
-
-/** Whether something inside is a control of its own: the click is then a larger target for it. */
-function holdsControl(element: Element): boolean {
-  return element.children.some(
-    (child) =>
-      child.kind === "element" &&
-      (INTERACTIVE.has(child.element.tag) ||
-        /(Button|Link|Input|Select|Trigger|Checkbox|Switch)$/.test(child.element.tag) ||
-        holdsControl(child.element)),
-  );
-}
-
-const SHAPES = /^(g|path|rect|circle|ellipse|line|polygon|polyline|use|svg|image|text|tspan)$/;
-
-/** What takes the click instead: a table row, a list item or a shape cannot become a button. */
-function pressed(tag: string, surface: Surface): Pick<Hit, "write" | "todo"> {
-  const button =
-    surface === "product" || surface === "app-tsx"
-      ? '<Button variant="ghost">'
-      : '<button type="button">';
-  if (tag === "tr") return { todo: `keep the row and put a \`${button}\` in its first cell` };
-  if (/^(li|td|th|dd|dt)$/.test(tag))
-    return { todo: `keep the <${tag}> and put a \`${button}\` inside it` };
-  if (SHAPES.test(tag))
-    return {
-      todo: 'add `role="button" tabindex="0"`, a label, and a key handler for Enter and Space',
-    };
-  return { write: button };
-}
-
-export const clickableBox: Rule = {
-  id: "clickable-box",
-  level: "problem",
-  weight: 80,
-  surfaces: ["product", "app-tsx", "app-plain", "standalone"],
-  says: "clickable element that is not a button",
-  why: "The keyboard cannot reach it and a screen reader does not say it can be pressed.",
-  how: "A click handler on a div, span, li or another plain element without a role and tabindex; a backdrop beside a dialog and a box that holds its own control are left alone.",
-  instead: {
-    product: '`<Button variant="ghost" onClick={…}>`, or `<Item render={<button />}>` for a row',
-    "app-tsx": '`<Button variant="ghost" onClick={…}>`',
-    "app-plain": '`<button type="button">`; `document.createElement("button")` in a script',
-    standalone: '`<button type="button">`; `document.createElement("button")` in a script',
-  },
-  bad: {
-    surface: "standalone",
-    path: "index.html",
-    text: '<div\n  class="tile"\n  onclick="openTile()"\n>Reports</div>\n',
-  },
-  good: {
-    surface: "standalone",
-    path: "index.html",
-    text: '<button type="button" class="tile" onclick="openTile()">Reports</button>\n',
-  },
-  *find(source, { surface }) {
-    for (const element of source.elements) {
-      // A link without an address is a word: Tab passes it by.
-      const link = element.tag === "a" && attribute(element, "href") === undefined;
-      if (!/^[a-z][a-z0-9]*$/.test(element.tag) || (INTERACTIVE.has(element.tag) && !link))
-        continue;
-      const click = attribute(element, "onclick");
-      if (click === undefined || click.value === true || element.spread) continue;
-      if (
-        attribute(element, "role") !== undefined ||
-        attribute(element, "contenteditable") !== undefined
-      )
-        continue;
-      if (
-        attribute(element, "aria-hidden")?.value !== undefined &&
-        literal(attribute(element, "aria-hidden")) !== "false"
-      )
-        continue;
-      if (only(source.text.slice(click.range.at, click.range.end)) || holdsControl(element))
-        continue;
-      const label = `${literal(attribute(element, "class")) ?? ""} ${source.text.slice(click.range.at, click.range.end)}`;
-      if (/backdrop|overlay|scrim/i.test(label)) continue;
-      yield {
-        at: element.at,
-        found: `<${element.tag}> with a click handler`,
-        ...pressed(element.tag, surface),
-      };
-    }
-    for (const part of source.code) {
-      const made = /\b(?:const|let|var)\s+([\w$]+)\s*=\s*document\.createElement\(\s*(?=["'])/g;
-      for (const m of part.code.matchAll(made)) {
-        const [tag] = stringsIn(part, {
-          at: part.base + m.index + m[0].length,
-          end: part.base + m.index + m[0].length + 3,
-        });
-        if (
-          tag === undefined ||
-          !/^(div|span|li|p|td|tr|img|svg|section|article|figure)$/.test(tag.text)
-        )
-          continue;
-        const name = m[1]!.replaceAll("$", "\\$");
-        const reach = scope(part, m.index);
-        const click = new RegExp(
-          `(?<![\\w$.])${name}\\.(onclick\\s*=(?!=)|addEventListener\\(\\s*(["'])\\s{5}\\2)`,
-        ).exec(reach);
-        if (click === null) continue;
-        const at = m.index + click.index;
-        if (click[2] !== undefined) {
-          const open = part.base + at + click[0].length;
-          const [event] = stringsIn(part, { at: open - 8, end: open });
-          if (event?.text !== "click") continue;
-        }
-        const attributes =
-          new RegExp(`(?<![\\w$.])${name}\\.(role\\s*=|tabIndex\\s*=)`).test(reach) ||
-          hasSetAttribute(part, name, m.index, "role");
-        if (!attributes)
-          yield {
-            at: part.base + at,
-            found: `<${tag.text}> with a click handler`,
-            ...(tag.text === "li" || tag.text === "tr" || tag.text === "td"
-              ? pressed(tag.text, surface)
-              : { write: 'document.createElement("button")' }),
-          };
-      }
-    }
-  },
-};
-
-/** The code from `from` to the end of the block it is in, positions kept from `from`. */
-function scope(part: CodePart, from: number): string {
-  let depth = 0;
-  for (let i = from; i < part.code.length; i++) {
-    const c = part.code[i];
-    if (c === "{") depth++;
-    else if (c === "}" && depth-- === 0) return part.code.slice(from, i);
-  }
-  return part.code.slice(from);
-}
-
-function hasSetAttribute(part: CodePart, name: string, from: number, wanted: string): boolean {
-  const calls = new RegExp(`(?<![\\w$.])${name}\\.setAttribute\\(\\s*(?=["'])`, "g");
-  for (const m of scope(part, from).matchAll(calls)) {
-    const at = part.base + from + m.index + m[0].length;
-    if (stringsIn(part, { at, end: at + 3 })[0]?.text === wanted) return true;
-  }
-  return false;
-}
 
 export const imageText: Rule = {
   id: "image-alt",
@@ -398,7 +254,7 @@ export const imageText: Rule = {
         const reach = scope(part, m.index);
         if (
           new RegExp(`(?<![\\w$.])${name}\\.alt\\s*=`).test(reach) ||
-          hasSetAttribute(part, name, m.index, "alt")
+          setsAttribute(part, `(?<![\\w$.])${name}`, m.index, "alt")
         )
           continue;
         if (new RegExp(`assign\\(\\s*${name}\\s*,[^;]*\\balt\\b`).test(reach)) continue;
@@ -439,10 +295,7 @@ export const browserDialog: Rule = {
       )) {
         const name = m[2]!;
         if (m[1] === undefined) {
-          const own = new RegExp(
-            `\\b(?:function|const|let|var|async|get|set)\\s+${name}\\b|[{,(]\\s*(?:\\w+\\s+as\\s+|\\w+\\s*:\\s*)?${name}\\s*[,}=:)]|\\bimport\\s+${name}\\b`,
-          );
-          if (own.test(part.code)) continue;
+          if (declares(part.code, name, m.index)) continue;
           const close = closing(part.code, m.index + m[0].length - 1);
           if (/^\s*(:[^={;]+)?\{/.test(part.code.slice(close + 1, close + 80))) continue;
         }
@@ -458,6 +311,40 @@ export const browserDialog: Rule = {
   },
 };
 
+/** Whether `name` at `at` is the file's own: imported, declared, or a parameter of a function around it. */
+function declares(code: string, name: string, at: number): boolean {
+  const own = new RegExp(
+    `\\b(?:function|const|let|var|async|get|set)\\s+${name}\\b|` +
+      `\\bimport\\b[^;=]*\\b${name}\\b(?!\\s+as\\b)[^;=]*\\bfrom\\b|` +
+      `\\b(?:const|let|var)\\s*[{[][^=;]*\\b${name}\\b(?!\\s*:)[^=;]*[}\\]]\\s*(?::[^=;]+)?=`,
+  );
+  if (own.test(code)) return true;
+  for (const m of code.matchAll(
+    new RegExp(`[{,(]\\s*(?:\\w+\\s*:\\s*)?(${name})\\s*\\??\\s*[,}=:)]`, "g"),
+  )) {
+    let open = m.index + m[0].indexOf(name);
+    for (let hops = 0; hops < 4 && code[open] !== "("; hops++) {
+      const next = opening(code, open);
+      if (next === 0 && code[0] !== "(") break;
+      open = next;
+    }
+    if (
+      code[open] !== "(" ||
+      /\b(if|while|for|switch|catch|return)\s*$/.test(code.slice(Math.max(0, open - 9), open))
+    )
+      continue;
+    const close = closing(code, open);
+    const body = /^\s*(?::[^={;]+)?\s*(=>\s*)?(\{|[^\s,;)])/.exec(
+      code.slice(close + 1, close + 200),
+    );
+    if (body === null || (body[1] === undefined && body[2] !== "{")) continue;
+    const from = close + body[0].length;
+    const end = body[2] === "{" ? closing(code, from) : expressionEnd(code, from);
+    if (at > from && at < end) return true;
+  }
+  return false;
+}
+
 const FOCUS = /:focus(-visible|-within)?(?![\w-])/;
 /** Whether a declaration can show where the focus is. */
 const shows = (property: string, value: string) =>
@@ -465,15 +352,6 @@ const shows = (property: string, value: string) =>
     !/^(none|0(px)?|transparent)\b/.test(value)) ||
   (/^(box-shadow|border(-.+)?|background(-color)?|text-decoration(-.+)?)$/.test(property) &&
     !/^(none|0(px)?|inherit|initial|unset)$/.test(value));
-
-/** Id, class and tag counts of a selector, as one comparable number. */
-function specificity(selector: string): number {
-  const bare = selector.replace(/:where\([^)]*\)/g, "").replace(/:(is|not|has)\(/g, " ");
-  const ids = bare.match(/#[\w-]+/g)?.length ?? 0;
-  const classes = bare.match(/\.[\w-]+|\[[^\]]*\]|(?<!:):(?!:)[\w-]+/g)?.length ?? 0;
-  const tags = bare.match(/(?<![\w.#:[="-])[a-z][\w-]*|::[\w-]+/gi)?.length ?? 0;
-  return ids * 10_000 + classes * 100 + tags;
-}
 
 /** The selector without its focus states: what the rule is about. */
 const subject = (selector: string) =>
@@ -485,51 +363,103 @@ const subject = (selector: string) =>
 /** `/workbench-ui.css`, first in a plain page's head, rings these when the keyboard is on them: `button:focus-visible`. */
 const PLAIN_RING = 101;
 const RINGED = /^(button|input|select|textarea)$/;
+/** What Tab passes by unless it is given a `tabindex`. */
+const STILL = /^(div|span|p|li|ul|ol|img|svg|section|article|main|header|footer|h[1-6])$/;
 
-/** Whether everything the selector names in the page's markup is a control the base stylesheet rings. */
-function ringed(selector: string, context: ScanContext): boolean {
-  const last = selector.split(/[\s>+~]+/).pop()!;
-  const tag = /^[a-z][\w-]*/.exec(last)?.[0];
-  if (tag !== undefined) return RINGED.test(tag);
-  const mark = /[.#]([\w-]+)/.exec(last);
-  if (mark === null) return false;
-  const named = context.sources
-    .flatMap((s) => s.elements)
-    .filter((e) =>
-      (literal(attribute(e, mark[0][0] === "#" ? "id" : "class")) ?? "")
-        .split(/\s+/)
-        .includes(mark[1]!),
-    );
-  return named.every((e) => RINGED.test(e.tag));
+interface Ring {
+  /** The selector without its focus states. */
+  readonly about: string;
+  readonly weight: number;
+  readonly at: number;
 }
 
+/** Every rule of the page that shows where the focus is, by the last word of what it is about. */
+interface Rings {
+  readonly by: ReadonlyMap<string, readonly Ring[]>;
+  /** For `:focus-within`, what the boxes are called. */
+  readonly within: readonly string[];
+  /** Every class whose rule shows the focus of what wears it. */
+  readonly worn: ReadonlySet<string>;
+}
+
+const lastWord = (selector: string) => /[\w-]+(?=[^\w-]*$)/.exec(selector)?.[0] ?? "";
+
+const rings = new WeakMap<ScanContext, Rings>();
+function ringsOf(context: ScanContext): Rings {
+  const known = rings.get(context);
+  if (known !== undefined) return known;
+  const by = new Map<string, Ring[]>();
+  const within: string[] = [];
+  const worn = new Set<string>();
+  for (const source of context.sources)
+    for (const rule of source.rules) {
+      // `@apply focus-visible:ring-2`, in the rule for a component's class.
+      const applied = rule.applied
+        .flatMap((list) => list.text.split(/\s+/))
+        .filter(
+          (c) =>
+            (/(^|:)(group-)?(focus|has-\[.*focus)/.test(c) && !/:outline-none$/.test(c)) ||
+            // A field that is there only while it is typed in wears its ring all the time.
+            /^ring-ring(\/|$)/.test(c),
+        );
+      for (const c of applied) {
+        const group = /group-focus(?:-visible|-within)?(\/[\w-]+)?:/.exec(c);
+        if (group !== null) worn.add(`.group${group[1] ?? ""}`);
+      }
+      // `.box:has(> .field:focus)`: the box shows it for the field.
+      if (applied.length > 0 || rule.declarations.some((d) => shows(d.property, d.value)))
+        for (const s of rule.selectors)
+          for (const inner of s.matchAll(/:has\(\s*>?\s*([^()]*):focus/g))
+            for (const mark of parseSelector(inner[1]!).subject.marks) worn.add(mark);
+      if (applied.length > 0)
+        for (const s of rule.selectors) {
+          for (const mark of parseSelector(s).subject.marks) worn.add(mark);
+          if (applied.some((c) => /focus-within|has-/.test(c))) within.push(s);
+        }
+      if (!rule.declarations.some((d) => shows(d.property, d.value))) continue;
+      for (const s of rule.selectors) {
+        if (!FOCUS.test(s) || /:not\(:focus/.test(s)) continue;
+        const about = subject(s);
+        if (/:focus-within/.test(s)) {
+          within.push(about);
+          continue;
+        }
+        for (const mark of parseSelector(about).subject.marks) worn.add(mark);
+        const word = about === "*" ? "" : lastWord(about);
+        const ring = { about, weight: specificity(s), at: rule.at };
+        by.set(word, [...(by.get(word) ?? []), ring]);
+      }
+    }
+  const all = { by, within, worn };
+  rings.set(context, all);
+  return all;
+}
+
+const FIELD = /input|textarea|field|search|composer|editor|contenteditable/i;
+
+/** Whether the element a selector names keeps a sign of the focus, or can never hold it. */
 function replaced(rule: CssRule, selector: string, context: ScanContext): boolean {
   const about = subject(selector);
   const weight = specificity(selector);
-  if (context.surface === "app-plain" && weight < PLAIN_RING && ringed(about, context)) return true;
-  for (const source of context.sources)
-    for (const other of source.rules) {
-      if (!other.declarations.some((d) => shows(d.property, d.value))) continue;
-      for (const s of other.selectors) {
-        if (!FOCUS.test(s) || /:not\(:focus/.test(s)) continue;
-        const theirs = subject(s);
-        // A ring on the box around a field counts for the field in it.
-        if (/:focus-within/.test(s)) {
-          if (
-            /input|textarea|field|search|composer|editor|contenteditable/i.test(
-              `${about} ${theirs}`,
-            )
-          )
-            return true;
-          continue;
-        }
-        const covers =
-          theirs === about || theirs === "" || theirs === "*" || about.endsWith(theirs);
-        const wins = specificity(s) > weight || (specificity(s) === weight && other.at >= rule.at);
-        if (covers && wins) return true;
-      }
-    }
-  return false;
+  const known = named(context, parseSelector(about));
+  const tag = /^[a-z][\w-]*/.exec(about.split(/[\s>+~]+/).pop()!)?.[0];
+  if (known.length > 0 ? !known.some(reachable) : tag !== undefined && STILL.test(tag)) return true;
+  if (
+    context.surface === "app-plain" &&
+    weight < PLAIN_RING &&
+    (tag !== undefined
+      ? RINGED.test(tag)
+      : /[.#][\w-]+/.test(about) && known.every((e) => RINGED.test(e.tag)))
+  )
+    return true;
+  const { by, within } = ringsOf(context);
+  // A ring on the box around a field counts for the field in it.
+  if (within.length > 0 && (FIELD.test(about) || within.some((w) => FIELD.test(w)))) return true;
+  return [...(by.get("") ?? []), ...(by.get(lastWord(about)) ?? [])].some(
+    (ring) =>
+      (ring.about === "" || ring.about === "*" || about.endsWith(ring.about)) &&
+      (ring.weight > weight || (ring.weight === weight && ring.at >= rule.at)),
+  );
 }
 
 /**
@@ -544,21 +474,6 @@ function ringing(utility: string, off: string): boolean {
     );
   return utility === "outline" ? off !== "outline-none" : !/^(opacity|z|cursor)-/.test(utility);
 }
-
-/** Whether the keyboard can land on the element at all. */
-function focusable(element: Element): boolean {
-  const tab = attribute(element, "tabindex");
-  if (tab !== undefined) return tab.value === null ? true : !/^-/.test(String(tab.value));
-  return INTERACTIVE.has(element.tag) || attribute(element, "contenteditable") !== undefined;
-}
-
-const tabbable = (source: Source, element: Element) => {
-  const tab = attribute(element, "tabindex");
-  const value = tab === undefined ? "" : source.text.slice(tab.range.at, tab.range.end);
-  // `tabIndex={covered ? -1 : undefined}`: only a script ever focuses it.
-  if (/-\d/.test(value) && !/(?<![-\w])\d/.test(value)) return false;
-  return focusable(element);
-};
 
 const APPS: Partial<Record<Surface, string>> = {
   product: "`outline-none focus-visible:ring-2 focus-visible:ring-ring`",
@@ -600,8 +515,6 @@ export const focusHidden: Rule = {
       const bare = rule.selectors.find(
         (s) =>
           !/:not\(:focus-visible\)|tabindex=["']?-1|::-moz-focus|:(active|hover)\b/.test(s) &&
-          // Only a script moves focus to a landmark or a heading, to start reading there.
-          !/(^|[\s>+~])(main|section|article|h[1-6])(:focus(-visible)?)?$/.test(s) &&
           !replaced(
             rule,
             rule.parents.length > 0 ? s.replace("&", rule.parents[rule.parents.length - 1]!) : s,
@@ -611,6 +524,20 @@ export const focusHidden: Rule = {
       if (bare !== undefined)
         yield { at: off.at, found: `${off.property}: ${off.value} on ${bare}` };
     }
+    const { worn } = ringsOf(context);
+    const ringed = (element: Element, classes: readonly ClassToken[]) => {
+      const slot = attribute(element, "data-slot")?.value;
+      return (
+        worn.has(`[data-slot="${String(slot)}"]`) ||
+        classes.some(
+          (c) =>
+            worn.has(`.${c.utility}`) ||
+            // `group/wheel`: a row inside shows it, by `group-focus-visible/wheel:…`.
+            (/^group(\/|$)/.test(c.utility) &&
+              new RegExp(`group-focus(-visible|-within)?${c.utility.slice(5)}:`).test(source.text)),
+        )
+      );
+    };
     for (const { classes, element } of source.classes) {
       const off = classes.find((c) => /^outline-(none|hidden|0)$/.test(c.utility));
       if (
@@ -622,6 +549,7 @@ export const focusHidden: Rule = {
       )
         continue;
       if (
+        ringed(element, classes) ||
         classes.some(
           (c) => c !== off && /focus/.test(c.variants.join(":")) && ringing(c.utility, off.utility),
         )

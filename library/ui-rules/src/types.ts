@@ -105,10 +105,18 @@ export interface Excused {
   readonly count: number;
 }
 
+export interface Skipped {
+  readonly path: string;
+  /** Someone else's code, or a page drawn at one size to be photographed. */
+  readonly why: "library" | "picture";
+}
+
 export interface ScanResult {
   readonly surface: Surface;
-  /** Files read, by path. Never empty: a scan with nothing to read throws. */
+  /** Files read, by path. A scan that is given nothing it knows throws. */
   readonly files: readonly string[];
+  /** Files left out for what is in them. */
+  readonly skipped: readonly Skipped[];
   /** Worst rule first, then by place. */
   readonly findings: readonly Finding[];
   readonly excused: readonly Excused[];

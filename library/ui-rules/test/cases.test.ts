@@ -962,6 +962,318 @@ try { a() } catch (e) { out.textContent = words(e, ""); }`,
     '<DialogContent className="sm:max-w-lg"><div className="grid sm:grid-cols-2" /></DialogContent>;',
   ],
   ["", "product", P, '<section className="px-4 md:px-6 sm:max-w-sm" />;'],
+  // a time beside a curve from the theme is still a time
+  ["fixed-duration", "app-plain", "ui/a.css", `.a{transition:opacity 200ms var(--wb-ease)}`],
+  ["fixed-duration", "app-tsx", "ui/a.css", `.a{transition:opacity .2s var(--ui-ease-out)}`],
+  ["", "app-plain", "ui/a.css", `.a{transition:opacity var(--ui-dur-fast, 200ms) ease-out}`],
+  ["", "app-plain", "ui/a.css", `.a{transition:opacity calc(var(--ui-dur-fast) * 2) ease}`],
+  [
+    "fixed-duration",
+    "app-plain",
+    "ui/app.js",
+    `const FADE = "opacity 200ms ease";\nel.style.transition = FADE;`,
+  ],
+  [
+    "transition-all",
+    "app-plain",
+    "ui/a.css",
+    `:root{--move:all var(--ui-dur-fast, 150ms)}\n.a{transition:var(--move)}`,
+  ],
+  [
+    "transition-all",
+    "app-tsx",
+    "ui/a.tsx",
+    `export const A = () => <p className="[transition:all_0.2s]">a</p>;`,
+  ],
+  ["raw-z-index", "app-plain", "ui/a.css", `:root{--top:9999}\n.a{z-index:var(--top)}`],
+  ["", "app-plain", "ui/a.css", `:root{--top:1}\n.a{z-index:var(--top)}`],
+  [
+    "raw-z-index",
+    "app-tsx",
+    "ui/a.tsx",
+    `const TOP = 9999;\nexport const A = () => <p style={{ zIndex: TOP }}>a</p>;`,
+  ],
+  // CSS in an ordinary string
+  [
+    "fixed-color",
+    "app-plain",
+    "ui/app.js",
+    `const css = ".row { color: #c00; }";\nstyle.textContent = css;`,
+  ],
+  [
+    "fixed-color",
+    "app-plain",
+    "ui/app.js",
+    `style.textContent = ".a { padding: 4px }" + ".row { color: #c00 }";`,
+  ],
+  [
+    "",
+    "app-plain",
+    "ui/app.js",
+    `const note = "use { color: red } here";\nout.textContent = note;`,
+  ],
+  // clicks on what is no button
+  ["clickable-box", "app-plain", "ui/app.js", `const row = el("div", "row");\nrow.onclick = open;`],
+  ["clickable-box", "app-plain", "ui/app.js", `const row = h("li", { onclick: open }, name);`],
+  [
+    "clickable-box",
+    "app-plain",
+    "ui/app.js",
+    `const row = el("div", { class: "row", onClick: () => open(id) });`,
+  ],
+  ["", "app-plain", "ui/app.js", `const row = el("button", "row");\nrow.onclick = open;`],
+  ["", "app-plain", "ui/app.js", `const row = h("button", { onclick: open }, name);`],
+  [
+    "",
+    "app-plain",
+    "ui/app.js",
+    `const row = h("div", { class: "row" }, h("button", { onclick: open }, name));`,
+  ],
+  [
+    "clickable-box",
+    "app-plain",
+    "ui/index.html",
+    `<div class="tile">A</div><script>document.querySelectorAll(".tile").forEach((t) => t.addEventListener("click", open));</script>`,
+  ],
+  [
+    "clickable-box",
+    "app-plain",
+    "ui/index.html",
+    `<div class="tile">A</div><script>document.querySelectorAll(".tile").forEach((t) => { t.onclick = () => open(t); });</script>`,
+  ],
+  [
+    "clickable-box",
+    "app-plain",
+    "ui/index.html",
+    `<div id="card">A</div><script>document.querySelector("#card").addEventListener("click", open);</script>`,
+  ],
+  [
+    "",
+    "app-plain",
+    "ui/index.html",
+    `<button class="tile">A</button><script>document.querySelectorAll(".tile").forEach((t) => t.addEventListener("click", open));</script>`,
+  ],
+  [
+    "",
+    "app-plain",
+    "ui/index.html",
+    `<ul id="list"></ul><script>document.querySelector("#list").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) open(b.dataset.id); });</script>`,
+  ],
+  [
+    "clickable-box",
+    "app-tsx",
+    "ui/a.tsx",
+    `export const A = () => <motion.div onClick={open}>a</motion.div>;`,
+  ],
+  [
+    "clickable-box",
+    "app-tsx",
+    "ui/a.tsx",
+    `export const A = () => <div role="button" onClick={open}>a</div>;`,
+  ],
+  [
+    "",
+    "app-tsx",
+    "ui/a.tsx",
+    `export const A = () => <div role="button" tabIndex={0} onKeyDown={key} onClick={open}>a</div>;`,
+  ],
+  [
+    "clickable-box",
+    "app-tsx",
+    "ui/a.tsx",
+    `export const A = () => <div className="photo-overlay" onClick={open}>View</div>;`,
+  ],
+  [
+    "",
+    "app-tsx",
+    "ui/a.tsx",
+    `export const A = () => <div className="overlay" onClick={onClose} />;`,
+  ],
+  [
+    "",
+    "app-tsx",
+    "ui/a.tsx",
+    `export const A = () => <div className="overlay" onClick={() => setOpen(false)}><Panel /></div>;`,
+  ],
+  [
+    "",
+    "app-plain",
+    "ui/app.js",
+    `const mask = document.createElement("div");\nmask.className = "mask";\nmask.onclick = (e) => { if (e.target === mask) mask.remove(); };`,
+  ],
+  [
+    "",
+    "app-plain",
+    "ui/app.js",
+    `const list = document.createElement("div");\nlist.addEventListener("click", (e) => { const row = e.target.closest("[data-id]"); if (row) open(row.dataset.id); });`,
+  ],
+  [
+    "",
+    "app-tsx",
+    "ui/a.tsx",
+    `export const A = () => <div className="field" onClick={() => input.current?.focus()}><Icon /></div>;`,
+  ],
+  // the letter of a name that may be missing
+  [
+    "letter-icon",
+    "app-tsx",
+    "ui/a.tsx",
+    `export const A = ({ title }) => <span>{(title ?? "?")[0]}</span>;`,
+  ],
+  [
+    "letter-icon",
+    "app-tsx",
+    "ui/a.tsx",
+    `export const A = ({ title }) => <span>{(title || "?").charAt(0).toUpperCase()}</span>;`,
+  ],
+  // the browser's box, in a file that has a name like it
+  [
+    "browser-dialog",
+    "app-plain",
+    "ui/app.js",
+    `const labels = { confirm: "Yes" };\nif (confirm("Delete?")) remove();`,
+  ],
+  [
+    "browser-dialog",
+    "app-tsx",
+    "ui/a.tsx",
+    `const A = ({ onDone }) => <Button onClick={() => { if (confirm(S.sure)) onDone({ confirm: true }); }} />;`,
+  ],
+  [
+    "browser-dialog",
+    "app-plain",
+    "ui/app.js",
+    `function draw(confirm) { confirm(); }\nfunction drop() { if (confirm("Delete?")) remove(); }`,
+  ],
+  [
+    "",
+    "app-plain",
+    "ui/app.js",
+    `import { confirm } from "./dialog.js";\nif (await confirm("Delete?")) remove();`,
+  ],
+  [
+    "",
+    "app-tsx",
+    "ui/a.tsx",
+    `const { confirm, modals } = useConfirm();\nconst drop = () => confirm("Delete?");`,
+  ],
+  [
+    "",
+    "app-tsx",
+    "ui/a.tsx",
+    `export function A({ confirm }: Props) { return <Button onClick={() => confirm()} />; }`,
+  ],
+  // focus
+  ["", "standalone", "a.html", `<style>.box{outline:none}</style><div class="box">a</div>`],
+  [
+    "",
+    "standalone",
+    "a.html",
+    `<style>.region:focus{outline:none}</style><section class="region" tabindex="-1">a</section>`,
+  ],
+  [
+    "focus-hidden",
+    "standalone",
+    "a.html",
+    `<style>.box{outline:none}</style><div class="box" tabindex="0">a</div>`,
+  ],
+  [
+    "focus-hidden",
+    "standalone",
+    "a.html",
+    `<style>.go{outline:none}</style><a class="go" href="/">a</a>`,
+  ],
+  ["focus-hidden", "standalone", "a.css", `.go{outline:none}`],
+  // width
+  [
+    "",
+    "app-plain",
+    "ui/index.html",
+    `<style>.wrap{overflow-x:auto}.wide{width:900px}</style><div class="wrap"><table class="wide"><tr><td>a</td></tr></table></div>`,
+  ],
+  [
+    "fixed-width",
+    "app-plain",
+    "ui/index.html",
+    `<style>.wrap{overflow-x:auto}.wide{width:900px}</style><div class="wrap"></div><div class="wide">a</div>`,
+  ],
+  ["", "app-plain", "ui/a.css", `*{max-width:100%}\n.a{width:480px}`],
+  ["", "app-plain", "ui/index.html", `<style>img,.card{max-width:100%}.card{width:480px}</style>`],
+  // a picture is not a theme
+  [
+    "",
+    "app-tsx",
+    "ui/a.tsx",
+    `export const A = () => <img className="dark:brightness-75" src={src} alt="A map" />;`,
+  ],
+  [
+    "",
+    "app-plain",
+    "ui/a.css",
+    `.a{-webkit-mask-image:linear-gradient(#000,transparent);mask-image:linear-gradient(black,transparent)}`,
+  ],
+  // a page of its own inside a string: printed, mailed or shown in a frame
+  [
+    "",
+    "app-plain",
+    "ui/app.js",
+    'const w = window.open("");\nw.document.write(`<!doctype html><html><head><style>body{background:#fff;color:#111;font-size:12px}</style></head><body><h1 style="color:#c00">${title}</h1></body></html>`);',
+  ],
+  [
+    "",
+    "app-tsx",
+    "ui/a.tsx",
+    'export const A = () => <iframe title="Mail" srcDoc={`<html><body style="background:#fff;color:#333">${body}</body></html>`} />;',
+  ],
+  [
+    "fixed-color",
+    "app-plain",
+    "ui/app.js",
+    'list.innerHTML = `<li style="color:#c00">${name}</li>`;',
+  ],
+  // a hidden field the button beside it opens
+  [
+    "",
+    "product",
+    P,
+    `const A = () => <><input ref={pick} type="file" className="hidden" onChange={add} /><Button onClick={() => pick.current?.click()}>Add</Button></>;`,
+  ],
+  ["raw-control", "product", P, `const A = () => <input type="file" onChange={add} />;`],
+  // a list a person picks files in is no select
+  [
+    "",
+    "product",
+    P,
+    `const A = () => <div role="listbox" aria-multiselectable="true" aria-label="Files">{rows}</div>;`,
+  ],
+  ["raw-control", "product", P, `const A = () => <div role="listbox">{options}</div>;`],
+  // a wide grid in its own scroller, and motion's own switch
+  [
+    "",
+    "product",
+    P,
+    `const A = () => <div className="overflow-auto"><div className="grid grid-cols-[14rem_14rem]" /></div>;`,
+  ],
+  [
+    "fixed-width",
+    "product",
+    P,
+    `const A = () => <div className="p-2"><div className="grid grid-cols-[14rem_14rem]" /></div>;`,
+  ],
+  ["", "standalone", "a.css", `:root[data-motion="reduced"] .a{animation:fade 100ms both}`],
+  // the focus shown by a row inside, or by the box around
+  [
+    "",
+    "standalone",
+    "a.tsx",
+    `const A = () => <div tabIndex={0} className="group/wheel outline-none"><p className="group-focus-visible/wheel:ring-2">1</p></div>;`,
+  ],
+  [
+    "focus-hidden",
+    "standalone",
+    "a.tsx",
+    `const A = () => <div tabIndex={0} className="group/wheel outline-none"><p className="group-hover/wheel:ring-2">1</p></div>;`,
+  ],
 ];
 
 const run = ([, surface, path, text]: Case) =>

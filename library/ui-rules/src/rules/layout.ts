@@ -1,7 +1,11 @@
 /** Layout: what is on top, how wide a page may insist on being, and what lies under it. */
+import type { CssRule } from "../read/css.js";
 import { ancestors, attribute, type Element } from "../read/markup.js";
+import { classesOf, matches, parseSelector } from "../read/selector.js";
 import { componentAt, type Declaration, type Source } from "../read/source.js";
 import type { Rule, ScanContext } from "../types.js";
+import { named } from "./elements.js";
+import { resolved } from "./motion.js";
 import { wholePage } from "./page.js";
 import { brief, lengthsIn, widthLimits } from "./values.js";
 
@@ -12,7 +16,7 @@ export const rawLayer: Rule = {
   surfaces: ["product", "app-tsx", "app-plain"],
   says: "z-index picked as a number",
   why: "A number is right against the surfaces its author looked at; a menu or a dialog opened later ends up under it.",
-  how: "A number in a z-index, a zIndex or a z-… class. In an app page, below 10 is fine: that orders things inside one box.",
+  how: "A number in a z-index, a zIndex or a z-… class, or in the variable it reads. In an app page, below 10 is fine: that orders things inside one box.",
   instead: {
     product:
       "a layer by what it is for: `z-sticky`, `z-raised`, `z-menu`; a dialog or menu component brings its own",
@@ -31,11 +35,12 @@ export const rawLayer: Rule = {
     path: "ui/style.css",
     text: ".sheet {\n  isolation: isolate;\n}\n.sheet header {\n  position: sticky;\n  z-index: 1;\n}\n",
   },
-  *find(source, { surface }) {
+  *find(source, context) {
+    const { surface } = context;
     const allowed = (n: number) => surface !== "product" && Math.abs(n) < 10;
     for (const d of source.declarations) {
       if (d.property !== "z-index" && !/^--(.*z-?index|(z|layer)-)/.test(d.property)) continue;
-      const number = /^-?\d+$/.exec(d.value.replace(/\s*!important$/, ""));
+      const number = /^-?\d+$/.exec(resolved(d.value.replace(/\s*!important$/, ""), context));
       if (number !== null && !allowed(Number(number[0])))
         yield { at: d.valueAt, found: `z-index: ${number[0]}` };
     }
@@ -61,7 +66,7 @@ const windowed = ({ path, text, elements }: Source) =>
     (text.match(/^export (default )?(async )?(function|const) [A-Z][a-z]/gm) ?? []).length === 1);
 /** Classes that change where things go; a wider gap, padding or cap in a wide window harms nobody. */
 const PLACES =
-  /^-?(grid|flex|inline|block|hidden|table|contents|col|row|order|basis|w|min-w|size|float|absolute|fixed|static|relative|sticky|justify|items|self|place)\b/;
+  /^-?(grid|flex|inline|block|hidden|table|contents|col|row|order|basis|w|min-w|size|float|absolute|fixed|static|justify|items|self|place)\b/;
 
 export const windowWidth: Rule = {
   id: "window-width",
@@ -103,6 +108,10 @@ export const windowWidth: Rule = {
         )
       )
         continue;
+      // Lets clicks through around it: it floats over the page, in the window's own corner.
+      if (classes.some((x) => x.utility === "pointer-events-auto")) continue;
+      // Gone on a phone, whose panels are as wide as its window.
+      if (/^max-(sm|md):hidden$/.test(c.token)) continue;
       if (OVERLAY.test(componentAt(source, c.at))) continue;
       yield { at: c.at, found: c.token };
     }
@@ -144,13 +153,49 @@ function columns(value: string): number {
   return sum;
 }
 
+/** The classes and ids a stylesheet gives a sideways scroller of their own. */
+const scrollers = new WeakMap<ScanContext, ReadonlySet<string>>();
+function scrollersOf(context: ScanContext): ReadonlySet<string> {
+  let marks = scrollers.get(context);
+  if (marks === undefined) {
+    const found = context.sources
+      .flatMap((s) => s.rules)
+      .filter((r) =>
+        r.declarations.some(
+          (d) => /^overflow(-x)?$/.test(d.property) && /auto|scroll/.test(d.value),
+        ),
+      )
+      .flatMap((r) => r.selectors.map((s) => parseSelector(s).subject))
+      .filter((s) => s.states.length === 0 && s.pseudo === "" && s.marks.length === 1)
+      .map((s) => s.marks[0]!);
+    scrollers.set(context, (marks = new Set(found)));
+  }
+  return marks;
+}
+
+/** Whether everything the page writes for this rule lies in a box that scrolls sideways. */
+function inScroller(rule: CssRule, context: ScanContext): boolean {
+  const marks = scrollersOf(context);
+  if (marks.size === 0) return false;
+  const elements = rule.selectors.flatMap((s) => {
+    const selector = parseSelector(s);
+    return named(context, selector).filter((e) => matches(e, selector));
+  });
+  const scrolling = (e: Element) =>
+    classesOf(e).some((c) => marks.has(`.${c}`)) ||
+    marks.has(`#${String(attribute(e, "id")?.value)}`);
+  return elements.length > 0 && elements.every((e) => [...ancestors(e)].some(scrolling));
+}
+
 /** Whether a rule for the same thing lifts the width in a narrow page, or caps it in any. */
 function gives(source: Source, d: Declaration, width: number): boolean {
   const own = d.rule!;
+  // A glow behind the page is cut off by its box: nobody reads it.
+  if (own.declarations.some((x) => x.property === "filter" && /blur\(/.test(x.value))) return true;
   if (widthLimits(own.atRules, "min").some((least) => least >= Math.min(width, 480))) return true;
   if (own.atRules.some((a) => /^@(media print|keyframes|font-face)/.test(a))) return true;
   return source.rules.some((rule) => {
-    if (!rule.selectors.some((s) => own.selectors.includes(s))) return false;
+    if (!rule.selectors.some((s) => s === "*" || own.selectors.includes(s))) return false;
     const capped = rule.declarations.some(
       (x) =>
         (x.property === "max-width" &&
@@ -180,7 +225,7 @@ export const fixedWidth: Rule = {
   surfaces: ["product", "app-tsx", "app-plain", "standalone"],
   says: "width that cannot shrink to a 320px panel or phone",
   why: "The page is cut off or scrolls sideways when it is opened beside the chat or on a phone.",
-  how: "A width, min-width or column set above 320px with nothing that lifts it for a narrow page; wide content in its own scroller is left alone.",
+  how: "A width, min-width or column set above 320px with nothing that lifts it for a narrow page; wide content in its own scroller, and a blurred shape behind the page, are left alone.",
   instead: {
     product: "`w-full max-w-md`; a wide table or board inside its own `overflow-x-auto` box",
     "app-tsx": "`width: min(480px, 100%)`",
@@ -195,7 +240,7 @@ export const fixedWidth: Rule = {
     path: "ui/style.css",
     text: ".form {\n  width: 480px;\n  max-width: 100%;\n}\n@media (min-width: 800px) {\n  .side {\n    width: 400px;\n  }\n}\n",
   },
-  *find(source) {
+  *find(source, context) {
     const scroller = source.rules.some((r) =>
       r.declarations.some((d) => /^overflow(-x)?$/.test(d.property) && /auto|scroll/.test(d.value)),
     );
@@ -209,7 +254,11 @@ export const fixedWidth: Rule = {
       else if (/^[\d.]+(px|rem|pt)(\s*!important)?$/.test(d.value))
         width = lengthsIn(d.value)[0]?.px ?? null;
       if (width === null || width <= WIDEST) continue;
-      if (d.rule !== null ? gives(source, d, width) : d.element === null || inline(source, d))
+      if (
+        d.rule !== null
+          ? gives(source, d, width) || inScroller(d.rule, context)
+          : d.element === null || inline(source, d)
+      )
         continue;
       if (d.property.startsWith("min-") && scroller) continue;
       yield {
@@ -235,7 +284,7 @@ export const fixedWidth: Rule = {
         )
           continue;
         if (
-          least &&
+          (least || grid !== undefined) &&
           (scrolls(source, element) || (handed !== undefined && SCROLLER.test(handed.tag)))
         )
           continue;
@@ -292,15 +341,6 @@ function outermost(element: Element | null): boolean {
 }
 
 const CLEAR = /^(transparent|none|inherit|initial|unset|revert|0(\s|$))/;
-
-/** `var(--bg)` as what `--bg` is declared to be, one step. */
-function resolved(value: string, context: ScanContext): string {
-  const name = /^var\(\s*(--[\w-]+)\s*\)$/.exec(value)?.[1];
-  if (name === undefined || !context.declared.has(name)) return value;
-  for (const source of context.sources)
-    for (const d of source.declarations) if (d.property === name) return d.value;
-  return value;
-}
 
 export const pageBackground: Rule = {
   id: "page-background",

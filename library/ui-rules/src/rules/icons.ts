@@ -118,9 +118,11 @@ export const emojiIcon: Rule = {
 
 const NAME =
   "(?:[\\w$?!.]*\\.)?[\\w$]*(?:name|title|label|user|agent|model|provider|site)[\\w$]*[?!]*";
+/** The same with something to fall back on: `(title ?? "?")`. */
+const OR_ELSE = `\\(\\s*${NAME}\\s*(?:\\?\\?|\\|\\|)\\s*(?:(["'\`])[^"'\`]*\\2|[\\w$.]+)\\s*\\)`;
 /** `user.name.charAt(0).toUpperCase()`, alone or as one outcome of a choice, and what is called initials. */
 const INITIAL = new RegExp(
-  `(?:^|[?:(]|\\?\\?|\\|\\|)\\s*(${NAME}(?:\\.trim\\(\\))?\\??(?:\\.charAt\\(0\\)|\\.?\\[0\\]|\\.(?:slice|substring)\\(0,\\s*[12]\\))!?(?:\\??\\.to(?:Locale)?UpperCase\\(\\))?|[\\w$.?!]*\\b(?:monogram|initials?|firstLetter)(?:\\([\\w$.?!]*\\))?)\\s*(?=$|[:)]|\\?\\?|\\|\\|)`,
+  `(?:^|[?:(]|\\?\\?|\\|\\|)\\s*((?:${NAME}|${OR_ELSE})(?:\\.trim\\(\\))?\\??(?:\\.charAt\\(0\\)|\\.?\\[0\\]|\\.(?:slice|substring)\\(0,\\s*[12]\\))!?(?:\\??\\.to(?:Locale)?UpperCase\\(\\))?|[\\w$.?!]*\\b(?:monogram|initials?|firstLetter)(?:\\([\\w$.?!]*\\))?)\\s*(?=$|[:)]|\\?\\?|\\|\\|)`,
   "i",
 );
 

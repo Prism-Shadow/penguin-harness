@@ -95,6 +95,37 @@ const VENDORED = /(^|\/)(vendor|third[-_]party|node_modules)\/|[.-]min\.\w+$/;
 /** Whether the scanner reads a file of this path. */
 export const readable = (path: string): boolean => extension(path) in KINDS && !VENDORED.test(path);
 
+/** How much of a script a build squeezed onto long lines, as code and not as a table of data. */
+function squeezed(text: string): boolean {
+  if (text.length < 5000) return false;
+  const long = text.split("\n").filter((line) => line.length > 1000);
+  const length = long.reduce((sum, line) => sum + line.length, 0);
+  return (
+    length > text.length * 0.8 &&
+    (long.join("\n").match(/\bfunction\b|=>|\breturn\b/g) ?? []).length > 20
+  );
+}
+
+/** Why a file is not one a person or an Agent here writes, or null: told by what is in it. */
+export function leftOut({ path, text }: ScanFile): "library" | "picture" | null {
+  const kind = KINDS[extension(path)];
+  if (kind === "script" && /[.-](umd|iife|bundle)\.\w+$/i.test(path)) return "library";
+  if (kind === "script" || kind === "style") {
+    const head = /^\s*\/\*[\s\S]*?\*\//.exec(text.slice(0, 3000))?.[0] ?? "";
+    const named = /^\s*\/\*!|@licen[sc]e|@preserve|\b(MIT|Apache|BSD|ISC)\b/i.test(head);
+    if (named && text.length > 8000 && /\d+\.\d+\.\d+/.test(head)) return "library";
+  }
+  if (kind === "script" && squeezed(text)) return "library";
+  if (kind !== "markup") return null;
+  // `html, body { width: 1200px; height: 630px }`: a card a script takes a picture of.
+  const page = [...text.matchAll(/(?:^|[}\s>,])(?:html|body)\s*(?:,[^{}]*)?\{([^}]*)\}/g)].map(
+    (m) => m[1]!,
+  );
+  const fixed = (side: string) =>
+    page.some((rule) => new RegExp(`(?:^|[;\\s])${side}:\\s*\\d{3,}px`).test(rule));
+  return fixed("width") && fixed("height") ? "picture" : null;
+}
+
 const kebab = (name: string) =>
   name.startsWith("--") ? name : name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
@@ -145,6 +176,17 @@ export function expressionEnd(code: string, from: number): number {
     }
   }
   return code.length;
+}
+
+/** The code from `from` to the end of the block it is in, positions kept from `from`. */
+export function scope(part: CodePart, from: number): string {
+  let depth = 0;
+  for (let i = from; i < part.code.length; i++) {
+    const c = part.code[i];
+    if (c === "{") depth++;
+    else if (c === "}" && depth-- === 0) return part.code.slice(from, i);
+  }
+  return part.code.slice(from);
 }
 
 /** The name of the component whose code `at` lies in, or "": the last one opened before it. */
@@ -450,6 +492,8 @@ export function readSource(
                 handed: element,
               });
           }
+        } else if (a.name.toLowerCase() === "srcdoc") {
+          for (const string of stringsIn(part, a.range)) claimed.add(string);
         } else if (a.name === "style" && a.code) {
           const open = /^\s*\{/.exec(part.code.slice(range.at, range.end));
           if (open !== null) object(part, range.at + open[0].length - 1, element, null);
@@ -624,13 +668,18 @@ export function readSource(
 
     // Markup, stylesheets and classes inside strings.
     let group: { classes: ClassToken[]; end: number } | null = null;
+    let apart = 0;
     for (const string of part.strings) {
-      if (string.attribute || claimed.has(string)) continue;
+      if (string.attribute || claimed.has(string) || string.at < apart) continue;
+      if (DOCUMENT.test(string.text)) {
+        apart = documentEnd(part, string);
+        continue;
+      }
       if (/<[a-z][\w-]*(\s|>|\/>|\u0000)/i.test(string.text) && /[>]/.test(string.text)) {
         html(string.text, string.at, part);
         continue;
       }
-      if (string.quote === "`" && looksLikeCss(string.text)) {
+      if (looksLikeCss(string.text) && (string.quote === "`" || SHEET.test(string.text))) {
         css(string.text, string.at);
         continue;
       }
@@ -697,6 +746,20 @@ function distinct(all: readonly Declaration[]): Declaration[] {
     .sort((a, b) => a.valueAt - b.valueAt);
 }
 
+/** A page of its own, to print, mail or show in a frame: the app's theme does not reach it. */
+const DOCUMENT = /^\s*(<!doctype\s+html\b|<html[\s>])/i;
+
+/** Where the expression that builds the document ends: `"<html>" + rows + "</html>"`, or a list of lines. */
+function documentEnd(part: CodePart, string: StringLiteral): number {
+  const from = string.at - part.base - 1;
+  const open = opening(part.code, from);
+  const end = part.code[open] === "[" ? closing(part.code, open) : expressionEnd(part.code, from);
+  return part.base + Math.max(end, string.end - part.base);
+}
+
+/** A string in plain quotes that is CSS from its first letter to its last, not a sentence about it. */
+const SHEET = /^\s*(@[a-z-]+[^{}]*|[.#:*[]?[\w-][^{}]*)\{[^]*[};]\s*$/i;
+
 function looksLikeCss(text: string): boolean {
   if (!/\{[^{}]*:[^{}]*[;}]/.test(text)) return false;
   const found = readCss(text).rules.flatMap((rule) => rule.declarations);
@@ -730,6 +793,21 @@ function splitProperty(
     return { key: name?.text ?? null, at, value: from + quoted[0].length, end: stop };
   }
   return { key: null, at: from, value: from, end: stop };
+}
+
+/** The named entries of the object literal at `open`, offsets in the part's code. */
+export function propertiesOf(
+  part: CodePart,
+  open: number,
+): { key: string; at: number; value: number; end: number }[] {
+  const end = closing(part.code, open);
+  const found: { key: string; at: number; value: number; end: number }[] = [];
+  for (let i = open + 1; i < end;) {
+    const next = splitProperty(part, i, end);
+    if (next.key !== null) found.push({ ...next, key: next.key });
+    i = next.end + 1;
+  }
+  return found;
 }
 
 export { splitTop };

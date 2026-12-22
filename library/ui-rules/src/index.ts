@@ -17,6 +17,7 @@ export type {
   Edit,
   Example,
   Excused,
+  Skipped,
   Finding,
   Level,
   Rule,

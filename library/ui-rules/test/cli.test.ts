@@ -30,6 +30,13 @@ it("fixes in place what needs no judgement", () => {
   expect(readFileSync(file, "utf8")).toBe(".a { font-size: 0.8125rem }");
 });
 
+it("says which files it left out", () => {
+  writeFileSync(join(folder, "index.html"), "<p>Hello</p>");
+  writeFileSync(join(folder, "d3.umd.js"), "var a = 1;");
+  expect(run(folder)).toBe(0);
+  expect(lines.join("\n")).toMatch(/Not read, a library: .*d3\.umd\.js/);
+});
+
 it("prints the rules of a surface", () => {
   expect(run("--rules", "--surface", "app-tsx")).toBe(0);
   expect(lines[0]).toContain("**fixed-color**");

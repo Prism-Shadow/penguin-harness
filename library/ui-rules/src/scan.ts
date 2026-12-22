@@ -1,7 +1,15 @@
 /** Reads the files, asks every rule of the surface, and sets aside what a comment excuses. */
-import { readable, readSource, type Source } from "./read/source.js";
+import { leftOut, readable, readSource, type Source } from "./read/source.js";
 import { ruleOf, rulesFor } from "./rules/index.js";
-import type { Excused, Finding, ScanContext, ScanFile, ScanResult, Surface } from "./types.js";
+import type {
+  Excused,
+  Finding,
+  ScanContext,
+  ScanFile,
+  ScanResult,
+  Skipped,
+  Surface,
+} from "./types.js";
 
 export interface ScanOptions {
   readonly surface: Surface;
@@ -170,8 +178,14 @@ function readAll(files: readonly ScanFile[]): Source[] {
 
 export function scan(files: readonly ScanFile[], options: ScanOptions): ScanResult {
   const { surface } = options;
-  const wanted = files.filter((file) => readable(file.path));
-  if (wanted.length === 0) throw new NothingScanned(files.length);
+  const known = files.filter((file) => readable(file.path));
+  if (known.length === 0) throw new NothingScanned(files.length);
+  const skipped: Skipped[] = [];
+  const wanted = known.filter((file) => {
+    const why = leftOut(file);
+    if (why !== null) skipped.push({ path: file.path, why });
+    return why === null;
+  });
   for (const id of options.rules ?? [])
     if (ruleOf(id) === undefined) throw new Error(`No rule is named ${id}.`);
   const rules = rulesFor(surface).filter(
@@ -240,7 +254,7 @@ export function scan(files: readonly ScanFile[], options: ScanOptions): ScanResu
     (a, b) => weight(b.rule) - weight(a.rule) || compare(a.path, b.path) || a.at - b.at,
   );
   excused.sort((a, b) => compare(a.path, b.path) || a.line - b.line);
-  return { surface, files: sources.map((s) => s.path), findings, excused, unused };
+  return { surface, files: sources.map((s) => s.path), skipped, findings, excused, unused };
 }
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);

@@ -1,14 +1,8 @@
 /** Every rule, worst first. */
 import type { Rule, Surface } from "../types.js";
+import { clickableBox } from "./clicks.js";
 import { colorPair, fixedColor } from "./color.js";
-import {
-  browserDialog,
-  clickableBox,
-  focusHidden,
-  imageText,
-  kitClass,
-  rawControl,
-} from "./controls.js";
+import { browserDialog, focusHidden, imageText, kitClass, rawControl } from "./controls.js";
 import { rawError } from "./errors.js";
 import { drawnIcon, emojiIcon, letterIcon } from "./icons.js";
 import { fixedWidth, pageBackground, rawLayer, windowWidth } from "./layout.js";
