@@ -139,8 +139,8 @@ const TEXT = {
           : ""
       }。`,
     trials: (r) =>
-      `通过的试题：${r.trials.passed.map((n) => `${n}/${r.trials.total}`).join(" → ")}。${r.run_on.kept} 道试题在看到任何结果之前只根据任务写成，每个版本做的是同一套${r.run_on.dropped > 0 ? `；另有 ${r.run_on.dropped} 道因两人算出的结果不一致或内容重复而未采用` : ""}。`,
-    untried: () => "这项结果没能用实际运行来衡量：两人一致认可的试题太少，改由复核者判断。",
+      `通过的测试：${r.trials.passed.map((n) => `${n}/${r.trials.total}`).join(" → ")}。${r.run_on.kept} 道测试在看到任何结果之前只根据任务写成，每个版本做的是同一套${r.run_on.dropped > 0 ? `；另有 ${r.run_on.dropped} 道因两人算出的结果不一致或内容重复而未采用` : ""}。`,
+    untried: () => "这项结果没能用实际运行来衡量：两人一致认可的测试太少，改由复核者判断。",
     lessonSkill: (l) => `经验已保存为 Skill \`${l.name}\`。`,
     lessonAgents: () => "经验已保存到 AGENTS.md。",
     effect: (r) => `新对话从现在起使用版本 ${r.agent.to}；本对话在下一次压缩上下文之后使用。`,
