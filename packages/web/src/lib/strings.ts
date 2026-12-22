@@ -676,10 +676,23 @@ export const zh = {
     searchSessions: "搜索全部会话",
     searchActiveSessions: "搜索有运行中终端的会话",
     searchBrowserSessions: "搜索打开了浏览器页面的会话",
-    noOpenBrowserPages: "没有打开的浏览器页面",
-    startSessionBrowser: "要打开页面，请从会话的快捷方式中选择「浏览器」。",
-    noOpenTerminals: "没有运行中的终端",
-    startSessionTerminal: "要新建终端，请打开一个会话，从快捷方式中选择「终端」。",
+    nothingOpen: {
+      terminal: {
+        title: "没有运行中的终端",
+        beside: (folder: string | null) =>
+          folder === null
+            ? "新终端会在上次的对话旁打开。"
+            : `新终端会在上次的对话旁打开，位于 ${folder}。`,
+        noConversation: "终端在对话旁打开，请先开始一个对话。",
+        open: "新建终端",
+      },
+      "builtin-browser": {
+        title: "没有打开的浏览器页面",
+        beside: () => "浏览器会在上次的对话旁打开。",
+        noConversation: "浏览器在对话旁打开，请先开始一个对话。",
+        open: "打开浏览器",
+      },
+    },
     emptySessions: "未找到匹配的会话。",
     openTerminals: (count: number) => `${count} 个已打开的终端`,
     openBrowserPages: (count: number) => `${count} 个已打开的页面`,
@@ -732,7 +745,7 @@ export const zh = {
     openAppCenter: "打开应用中心",
     launcherShow: "显示快捷方式",
     launcherHide: "隐藏悬浮球",
-    launcherHiddenToast: "悬浮球已隐藏，可在 设置 › 外观 中重新开启",
+    launcherHiddenToast: "悬浮球已隐藏，可在 设置 › 通用 中重新开启",
     /** The dock header's fullscreen toggle while the dock is at its usual size. */
     fullscreen: "全屏",
     /** The same toggle while the dock is fullscreen: it leaves in place. */
@@ -818,7 +831,6 @@ export const zh = {
     /** A mixed card's caption: who its settings apply to. */
     scopeYou: "只对你",
     scopeServer: "对本服务端的所有用户",
-    scopeDevice: "只对这台设备",
     /** This device: the `penguin` command. */
     cli: "命令行工具",
     /** About: the update flow's card. */
@@ -837,6 +849,7 @@ export const zh = {
     /** Section headings the pages share. */
     sections: {
       interface: "界面",
+      taskAlerts: "任务提醒",
       costs: "费用",
       conversations: "对话",
       text: "文字",
@@ -856,6 +869,7 @@ export const zh = {
       language: "界面文字的语言；跟随系统时用浏览器或系统的语言。",
       colorMode: "跟随系统时随系统的浅色或深色外观切换。",
       textSize: "整个界面的文字一起放大或缩小。",
+      resetShortcuts: "你改过的快捷键都回到默认的按键。",
       fontLatin: "英文字母和数字使用的字体。",
       fontCjk: "中文使用的字体。",
       terminalTheme: "跟随主题时随应用的明暗变化；也可以固定为浅色或深色。",
@@ -1252,7 +1266,6 @@ export const zh = {
     themePacks: {
       title: "主题包",
       versionLabel: (version: string) => `v${version}`,
-      idHint: (id: string) => `id：${id}`,
       /** What a pack builds on: Frost itself, a pack on Frost, a pack on the foundation alone. */
       base: { root: "基准", modern: "基于白领", foundation: "独立" },
       baseHint: {
@@ -2906,7 +2919,7 @@ export const zh = {
     /** The API tab: this server's switch for the Agent's public API, its approval mode, keys and examples. */
     apiEnable: "开启 API 访问",
     apiEnableHint:
-      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；对话默认归档，列在设置的「已归档对话」中。",
+      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；对话默认归档，列在「设置 › 对话与存储 › 已归档对话」中。",
     apiOwnerOnly: "只有 Project 所有者可以更改这些设置。",
     apiAdminOff:
       "管理员已在服务器设置中关闭 Agent API：所有 API 请求都会被拒绝，这里的设置与密钥保留。",
@@ -5887,11 +5900,13 @@ export const zh = {
     contextThresholdInvalid: "请输入大于 0 的整数，例如 120000。",
     contextThresholdCapped: (n: string): string => `超出模型窗口，实际生效的阈值是 ${n}`,
     contextThresholdSaved: (n: string): string => `压缩阈值已改为 ${n}，立即生效`,
-    /** Composer notice: the model's window is below the Agent's configured compaction threshold; n = window, m = threshold. */
-    contextWindowUnderThreshold: (n: string, m: string): string =>
-      `当前模型的上下文窗口（${n}）小于压缩阈值（${m}），压缩会在窗口边缘触发。拖动上下文面板里的虚线，或在 Agent 设置中调低阈值，立即生效。`,
+    /** Composer notice: the model's window is below the compaction threshold the user set (`set`); `startsAt` is the size in force. */
+    contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
+      `对话变长时，压缩会精简较早的消息。你为该 Agent 设置在 ${set} Token 时开始压缩，但当前模型最多容纳 ${window}，因此会在 ${startsAt} 时开始。`,
     /** The notice's title: the cause, ahead of the sentence that says what to change. */
-    contextWindowUnderThresholdTitle: "压缩要等到窗口边缘才触发",
+    contextWindowUnderThresholdTitle: "压缩会比你设置的更早开始",
+    /** The button that writes the size in force into the Agent's settings. */
+    contextWindowUnderThresholdFix: (startsAt: string): string => `改为 ${startsAt}`,
     contextWindowUnderThresholdAction: "打开 Agent 设置",
     contextWindowUnderThresholdDismiss: "忽略",
     /**
@@ -6247,6 +6262,15 @@ export const zh = {
     dropFilesDesc: "图片与文件将添加到输入框",
     /** Toast when non-image files are dropped in goal mode (the objective carries images only). */
     dropFilesGoalHint: "目标模式仅支持附加图片，文件未添加。",
+    /** Toast: folders in a paste, by name; "" stands for a file that cannot be read. */
+    pasteRefused: (names: string[]): string => {
+      const named = names.filter((name) => name !== "");
+      return named.length === 0
+        ? "复制的内容无法作为文件读取，未添加。"
+        : `不能添加文件夹：${named.join("、")}。请复制里面的文件。`;
+    },
+    /** Toast: a file pasted into or dropped on a box that takes text only (a subagent's, a channel's). */
+    textOnlyBox: "此处仅支持文本，文件未添加。",
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string => `粘贴的文本较长，已作为附件 ${name} 添加。`,
     /** Toast: a picked batch went past the per-message image count; the rest were not added. */
@@ -6270,6 +6294,7 @@ export const zh = {
     attachmentHeic:
       "此浏览器无法读取 HEIC 照片。请把相机格式设为 JPEG（兼容性优先），或将照片以 JPEG 分享后再添加。",
     attachmentUploadFailed: "上传失败，点击重试",
+    attachmentLost: "文件已不在，请重新添加",
     attachmentRefused: (reason: string): string => `上传被拒绝：${reason}`,
     retryUpload: "重试上传",
     goalMode: "目标模式",

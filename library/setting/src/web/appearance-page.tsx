@@ -9,6 +9,7 @@
  * name is whatever its author chose. The terminal keeps its own row because plenty of people pin
  * a dark terminal inside a light app; it follows the app unless pinned.
  */
+import { useRef, type Ref } from "react";
 import {
   Button,
   ColorSwatch,
@@ -45,6 +46,7 @@ import {
   TypeIcon,
   TypeSquareIcon,
 } from "kubai-icons-react/line";
+import { useHoldInPlace } from "./lib/hold-in-place";
 import { SettingsCard, SettingsRow, SettingsSelectRow } from "./settings-kit";
 
 /** A Segmented over labelled choices: one chip per option, named by the row it sits in. */
@@ -54,7 +56,8 @@ function Choices<T extends string>({
   options,
   value,
   onChange,
-  longLabels,
+  ref,
+  className,
 }: {
   /** The id of the Field's label, which names the group. */
   labelledBy: string;
@@ -63,13 +66,15 @@ function Choices<T extends string>({
   options: ReadonlyArray<{ value: T; label: string }>;
   value: T;
   onChange: (next: T) => void;
-  longLabels?: boolean;
+  ref?: Ref<HTMLDivElement>;
+  className?: string;
 }) {
   return (
     <Segmented
+      {...(ref !== undefined ? { ref } : {})}
+      className={className}
       aria-labelledby={labelledBy}
       {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
-      className={longLabels ? "@max-[18rem]/field-group:grid-flow-row" : undefined}
       value={value}
       onValueChange={(next) => {
         const hit = options.find((option) => option.value === next);
@@ -129,6 +134,8 @@ export function AppearancePage() {
   } = useTheme();
   const { locale } = useLocale();
   const packs = useThemePackList().value ?? [];
+  const sizes = useRef<HTMLDivElement>(null);
+  const hold = useHoldInPlace(sizes);
 
   const themeOptions: ReadonlyArray<{ value: ThemeMode; label: string }> = [
     { value: "light", label: S.settings.themeLight },
@@ -268,7 +275,11 @@ export function AppearancePage() {
               labelledBy="appearance-size"
               options={textSizeOptions}
               value={textSize}
-              onChange={setTextSize}
+              onChange={(next) => hold(() => setTextSize(next))}
+              ref={sizes}
+              // As wide as its largest size needs, at every size (px, not rem): the next option
+              // is where the pointer left it.
+              className="w-[336px]"
             />
           )}
         </SettingsRow>

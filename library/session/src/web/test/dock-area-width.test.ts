@@ -53,7 +53,6 @@ it("renders what it holds for a changed dock width, not for a changed area", () 
     root.render(
       h(DockPanelArea, {
         mounts: null,
-        sessionId: null,
         Body: () => null,
         toolbar: null,
         right: h(Side),
@@ -100,7 +99,6 @@ it("moves a tab's panel to the other dock as it is", () => {
               : { view: null, open: false, animateEntrance: false },
             bottom ? view("bottom", true) : { view: null, open: false, animateEntrance: false },
           ],
-          sessionId: null,
           Body,
           toolbar: null,
           right: h("div", { id: "right" }, h(NativePanelSlot, { id: "workspace" })),

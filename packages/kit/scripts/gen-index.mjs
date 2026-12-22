@@ -24,6 +24,8 @@ const lines = [
   'export { spring, type SpringPreset } from "./lib/spring"',
   'export { formatTokenCount } from "./lib/format"',
   'export { usePresence, useSwapAnimation, fadeIn, fadeOut } from "./lib/presence"',
+  'export { moveFocusInGrid } from "./lib/grid-focus"',
+  'export { watchScrollFade } from "./lib/scroll"',
   ...files.map((f) => `export * from "./components/${f.replace(/\.tsx$/, "")}"`),
   "",
 ];
