@@ -37,7 +37,9 @@ toFallback(reply); // the same reply as readable text
 ```ts
 import { checkFloe, formatIssues } from "@prismshadow/floe";
 
-const { ok, issues } = checkFloe('<Chart x={["Jan"]} series={[{name: "Sales", values: [3, 5]}]} />');
+const { ok, issues } = checkFloe(
+  '<Chart x={["Jan"]} series={[{name: "Sales", values: [3, 5]}]} />',
+);
 ok; // false
 formatIssues(issues); // the line, the component, what is wrong and how to write it
 ```

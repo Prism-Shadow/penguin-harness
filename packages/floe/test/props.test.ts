@@ -134,6 +134,13 @@ describe("a control", () => {
     }
   });
 
+  it("is told when its share would read a hundred times too small", () => {
+    const slider = (format: string): string =>
+      `<Slider bind="rate" min={0.1} max={0.25} step={0.005} format="${format}" />`;
+    expect(problems(slider("percent"))).toEqual(["percent_of_one"]);
+    expect(problems(slider("ratio"))).toEqual([]);
+  });
+
   it("works without a name", () => {
     const doc = parseFloe('<Toggle label="Lunch" value />');
     const { bind } = props("Toggle", '<Toggle label="Lunch" value />')!;

@@ -60,12 +60,12 @@ describe("a run that did not improve", () => {
     const total = (a: number, b: number): string =>
       `scores={[{name: "Total", values: [${a}, ${b}], max: 100, total: true}]}`;
     expect(run(total(80, 80))).toBe(
-      "**Not adopted: the new version did not score higher (80 → 80 / 100). The Agent is still v4.**",
+      "**It did not score higher this time (80 → 80 / 100). The Agent stays on v4.**",
     );
     expect(run(`${total(60, 88)} check={{from: 85, to: 85}}`)).toContain(
-      "the gain was not confirmed",
+      "The gain was not confirmed",
     );
-    expect(run(`${total(60, 90)} check={{from: 85, to: 60}}`)).toContain("worse on the check");
+    expect(run(`${total(60, 90)} check={{from: 85, to: 60}}`)).toContain("did not pass the check");
   });
 });
 
@@ -107,6 +107,7 @@ describe("figures", () => {
     [1200, { format: "usd" }, "$1,200"],
     [1200.5, { format: "usd" }, "$1,200.50"],
     [-3, { format: "percent" }, "−3%"],
+    [0.175, { format: "ratio" }, "17.5%"],
     [1_250_000, { format: "compact" }, "1.3M"],
     [3, { unit: "days" }, "3 days"],
     [21, { unit: "°C" }, "21°C"],

@@ -135,7 +135,8 @@ const PROPS: { [Name in FloeName]: Build<Name> } = {
   Chart: (read, element) => {
     const chart = chartProps(read, element);
     if (chart === null) return null;
-    return { ...chart, ...commonDigits(chart), ...figure(read), ...evidence(read) };
+    const look = figure(read);
+    return { ...chart, ...commonDigits(chart, look.format), ...look, ...evidence(read) };
   },
   Steps: (read) => ({ ...read.text("title", "title", "label") }),
   Step: (read) => ({
@@ -186,9 +187,17 @@ const PROPS: { [Name in FloeName]: Build<Name> } = {
       return null;
     }
     const step = read.number("step") ?? stepFor(min, max);
+    const look = figure(read);
+    if (look.format === "percent" && max <= 1) {
+      read.problem(
+        "percent_of_one",
+        `\`percent\` shows ${max} as ${max}%; for ${max * 100}% write \`format="ratio"\``,
+        "warning",
+      );
+    }
     return {
       ...control(read, element, scope),
-      ...figure(read),
+      ...look,
       min,
       max,
       step: step > 0 ? step : stepFor(min, max),
@@ -286,7 +295,7 @@ function figure(read: AttrReader): FloeFigure {
     else {
       read.problem(
         "bad_value",
-        "`format` is number, compact, percent, or a currency code such as usd; put any other unit in `unit`",
+        "`format` is number, compact, percent (12 is 12%), ratio (0.12 is 12%), or a currency code such as usd; put any other unit in `unit`",
         "warning",
       );
     }

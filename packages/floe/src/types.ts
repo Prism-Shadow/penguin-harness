@@ -124,7 +124,7 @@ export type FloeStatus = "done" | "now" | "todo";
 /** How a figure is written. `formatFigure` applies it. */
 export interface FloeFigure {
   /**
-   * `number` (default), `compact` (1.2M), `percent` (12 is "12%"), or an ISO currency code in
+   * `number` (default), `compact` (1.2M), `percent` (12 is "12%"), `ratio` (0.12 is "12%"), or an ISO currency code in
    * lower case (`usd`, `cny`).
    */
   format?: string;
