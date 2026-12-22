@@ -108,6 +108,15 @@ describe("badgeCount", () => {
     ).toBe(6);
   });
 
+  it("counts the new models as one, since one button adds them all", () => {
+    expect(
+      badgeCount([
+        { kind: "models", count: 278 },
+        { kind: "errors", count: 3 },
+      ]),
+    ).toBe(4);
+  });
+
   it("calls them updates only while all of them are", () => {
     expect(
       onlyUpdates([
