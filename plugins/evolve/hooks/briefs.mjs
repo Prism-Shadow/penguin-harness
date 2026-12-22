@@ -89,7 +89,7 @@ const trialFormat = `\`\`\`json
 \`\`\`
 - \`command\` is run by a shell in a fresh folder that holds the result's files and nothing else, without a network. Everything in it (file, function, arguments) must be fixed by the task, so that it works on ANY correct result. For a function: a one-line program that calls it and prints what comes back, or the name of the error it raises.
 - \`stdin\`: the lines typed in, if the result reads any. Where the result answers line by line and the trial is about its answer to the LAST line, add \`"last_line_only": true\`.
-- \`expect\`: the values every correct result must print to standard output, whatever else it says: a number as a plain number, a text only where the task fixes its spelling. Leave out a value that a correct result could also put into words, such as zero. At least one of the values must not already stand in the input.
+- \`expect\`: the values every correct result must print to standard output, whatever else it says: a number as a plain number, a text only where the task fixes its spelling. Each is looked for in the output word for word, so never a description of it: for a field that stays empty, give the whole line. Leave out a value that a correct result could also put into words, such as zero. At least one of the values must not already stand in the input.
 - \`statement\`, in place of \`expect\`: one yes/no sentence about what is printed, on standard error too, or about the exit status, for behaviour without a fixed value. For at most a third of the trials.
 - \`criterion\`: the number of the criterion it belongs to.
 - Work every expected value out with a command, never in your head. Use only input whose correct result follows from the task's words; where they leave two readings, choose other input.`;
@@ -152,7 +152,7 @@ Fill in ${dir}/solved.json, which is already there. For every trial:
 - With \`expect\`: put into each \`value\` what \`what\` asks for, as a plain number where it is one.${dispute ? " `proposed` holds the two proposals." : ""}
 - With \`statement\`: \`holds\` is true when the task demands exactly that of a correct result, false when it demands something else.
 - \`last_line_only\` means that only the answer to the last line of \`stdin\` counts.
-- Set \`undecided\` to true when the task's words leave more than one reading. That is an honest answer: such a trial is thrown away.
+- Set \`undecided\` to true when the task's words leave more than one reading, or when a correct result need not print that value at all. That is an honest answer: such a trial is thrown away.
 Read each rule again for each trial, watch whether a limit is included, and calculate with a command, never in your head. Do not write the program the task asks for and copy what it prints; a mistake in it would become the standard.
 ${languageRule(lang)}
 ${RULES}
@@ -218,7 +218,7 @@ The answer is nowhere on this machine until this part is done, so do not look fo
 
 const causesPart = (criteria) =>
   criteria.some((c) => c.trials)
-    ? ` For a measured criterion, ${"`failed-trials.json`"} in your folder has the trials that failed, with what came out. Find the place in the result that makes each fail, and name what the author did not think of. Never repeat the input or a figure of a trial: say what KIND of input went wrong.`
+    ? ` For a measured criterion, ${"`failed-trials.json`"} in your folder has the trials that failed, with what came out. Find the place in the result that makes each fail, and name what the author did not think of. Do not make a cause up: when a trial demands something the task does not say, write just that. Never repeat the input or a figure of a trial: say what KIND of input went wrong.`
     : "";
 
 /** Check the first answer against evidence found independently, and say why points were lost. */

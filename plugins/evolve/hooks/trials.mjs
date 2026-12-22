@@ -18,6 +18,9 @@ const LONGEST_OUTPUT = 20_000;
 
 const isText = (v) => typeof v === "string" && v.trim() !== "";
 const isValue = (v) => isText(v) || (typeof v === "number" && Number.isFinite(v));
+/** A value that tells about the output instead of standing in it, such as "(empty)". */
+const DESCRIBES =
+  /^(\((empty|blank|nothing|none|null|missing)\)|empty|blank|nothing|no output|空|空白|为空|（空）|无输出)$/i;
 const plain = (text) => String(text).normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
 
 const NUMBER = /\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|\d+(?:\.\d+)?/g;
@@ -81,6 +84,10 @@ export function readTrials(list, criteria) {
       errors.push(`${at} needs either \`expect\` or \`statement\``);
     if (!expect.every((x) => isText(x?.what) && isValue(x.value)))
       errors.push(`${at}.expect: every entry needs \`what\` and \`value\``);
+    else if (expect.some((x) => DESCRIBES.test(String(x.value).trim())))
+      errors.push(
+        `${at}: a value is looked for in the output word for word, so it cannot be a description like "empty"; give the whole line that shows it, or a \`statement\``,
+      );
     else if (expect.length > 0) {
       const input = [e.command, ...(Array.isArray(stdin) ? stdin : [])].join("\n");
       if (expect.every((x) => says(input, x.value)))

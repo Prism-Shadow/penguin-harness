@@ -490,17 +490,20 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
     expect(told).toContain("repeats the input or a figure of a trial");
   });
 
-  it("has trials only that a result cannot pass by repeating its input", () => {
+  it.each([
+    ["a value that already stands in the input", "9", "already stands in the input"],
+    ["a description of the output", "(empty)", "cannot be a description"],
+  ])("has no trial that expects %s", (_, value, refusal) => {
     let told = "";
     evolve({
       act: ({ kind, dir }) => {
         if (kind !== "trials" || told) return;
-        const trials = [trial(9, "9"), ...first.slice(1)];
+        const trials = [trial(9, value), ...first.slice(1)];
         fs.writeFileSync(path.join(dir, "trials.json"), JSON.stringify({ trials }));
         told = stage.check(dir).text;
       },
     });
-    expect(told).toContain("already stands in the input");
+    expect(told).toContain(refusal);
   });
 });
 
