@@ -4,10 +4,10 @@
  * over (openVisitAhead), so what the server needs for it passes while the reader still aims.
  *
  * One conversation at a time. The answer is thrown away when the pointer leaves the row, when the
- * list scrolls under it and when nobody comes for it. A row that only scrolls past is never asked
- * for: resting counts from a movement of the pointer itself, never from the list's. Left alone
- * are the conversation on screen, those still in memory, and those of another machine, where
- * asking would start a transfer over its connection.
+ * list scrolls under it, when the row goes away and when nobody comes for it in time. A row that
+ * only scrolls past is never asked for: resting counts from a movement of the pointer itself,
+ * never from the list's. Left alone are the conversation on screen, those still in memory, and
+ * those of another machine, where asking would start a transfer over its connection.
  */
 import { FIRST_READ, machineForSession, openVisitAhead } from "@prismshadow/penguin-web/internal";
 import { useEffect, useRef } from "react";
@@ -15,9 +15,11 @@ import { useEffect, useRef } from "react";
 import { isConversationKept } from "../chat";
 import { createAskAhead } from "./ask-ahead-pointer";
 
+const ROW = "[data-session-id]";
+
 /** The row a pointer event is on, when its conversation is one to ask for. */
 function rowOf(event: Event): string | null {
-  const row = (event.target as Element | null)?.closest?.<HTMLElement>("[data-session-id]");
+  const row = (event.target as Element | null)?.closest?.<HTMLElement>(ROW);
   const id = row?.dataset.sessionId;
   if (id === undefined || row!.getAttribute("aria-current") === "page") return null;
   return machineForSession(id) === null && !isConversationKept(id) ? id : null;
@@ -30,7 +32,22 @@ export function AskAhead() {
     const list = ref.current?.parentElement;
     const scroller = list?.closest('[data-slot="sidebar-content"]');
     if (!list || !scroller) return;
-    const pointer = createAskAhead((sessionId) => openVisitAhead(sessionId, FIRST_READ));
+    const pointer = createAskAhead((sessionId) => {
+      const asked = openVisitAhead(sessionId, FIRST_READ);
+      // Archived or deleted under the pointer: no movement tells.
+      const rows = new MutationObserver(() => {
+        const there = [...list.querySelectorAll<HTMLElement>(ROW)];
+        if (!there.some((row) => row.dataset.sessionId === sessionId)) pointer.cancel();
+      });
+      rows.observe(list, { childList: true, subtree: true });
+      return {
+        ...asked,
+        close: () => {
+          rows.disconnect();
+          asked.close();
+        },
+      };
+    });
     const stop = new AbortController();
     const options = { signal: stop.signal, passive: true };
     const on = (

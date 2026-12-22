@@ -8,12 +8,19 @@
  *   record a running conversation added in between, those before the visit and those after it.
  * - A history that is complete before the visit is closed, so the socket never reads it again.
  * - Nobody came: both calls are cancelled, and a later visit asks for itself.
- * - After a refusal the visit asks for itself, and so does one that resumes from an event of its
- *   own. An answer is never handed on across a sign-out.
+ * - After a refusal the visit asks for itself, and so it does after a read that failed; one that
+ *   resumes from an event of its own does, too. An answer is never handed on across a sign-out.
+ * - An answer is handed on for FRESH_MS from the asking, or from the press. After that the visit
+ *   reads the history once more, whoever asked before. A read still under way has no age. A press
+ *   after a long rest costs one more history read, and one output stream stays open.
  */
 import { assistantText, userText, type AmspRecord } from "@prismshadow/amsp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MessagesPageInfo } from "@prismshadow/penguin-server/api";
+import {
+  REST_MS,
+  createAskAhead,
+} from "../../../library/session/src/web/session-list/ask-ahead-pointer";
 import { FakeSocket } from "./fake-socket";
 import { windowEvents } from "./helpers/history-stream";
 
@@ -103,6 +110,8 @@ beforeEach(() => {
   }));
 });
 afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -176,6 +185,76 @@ it("leaves a visit to itself after a refusal, and one that resumes", async () =>
     { lastEventId: "e-9" },
   );
   expect(asked()).toHaveLength(7);
+});
+
+it("leaves a visit to itself after a read that failed", async () => {
+  const { ahead, visit } = await page();
+  const early = ahead();
+  const history = callTo(HISTORY);
+  start(history);
+  const failure = { code: "internal", message: "no" };
+  socket().receive({ id: history, event: "error", data: JSON.stringify(failure) });
+  expect(cancelled()).toEqual([history]);
+  expect(early.waiting()).toBe(false);
+  // Its onError expects no failure to be shown.
+  const { texts } = visit();
+  start(callTo(HISTORY));
+  sayHistory(callTo(HISTORY), HELD);
+  await settle();
+  expect(texts()).toEqual(["ask", "first"]);
+  expect(asked()).toEqual([OUTPUT, HISTORY, HISTORY]);
+});
+
+it("hands an answer on while it is fresh, and never an older one", async () => {
+  const { FRESH_MS } = await import("../src/api/ahead");
+  const { ahead, visit } = await page();
+  let now = performance.now();
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const early = ahead();
+  const first = callTo(HISTORY);
+  start(first);
+  now += FRESH_MS * 5;
+  expect(early.waiting()).toBe(true);
+  sayHistory(first, HELD);
+  expect(early.waiting()).toBe(false);
+  // The press while it was under way would have kept it.
+  early.hold();
+  now += FRESH_MS;
+  expect(early.waiting()).toBe(true);
+  now += 1;
+  expect(early.waiting()).toBe(false);
+
+  const { texts } = visit();
+  const second = callTo(HISTORY);
+  expect(second).not.toBe(first);
+  start(second);
+  sayHistory(second, [...HELD, userText("written since")]);
+  await settle();
+  expect(texts()).toEqual(["ask", "first", "written since"]);
+  expect(asked()).toEqual([OUTPUT, HISTORY, HISTORY]);
+});
+
+it("reads the history once more for a press after a long rest, with one output open", async () => {
+  const { ahead, visit } = await page();
+  vi.useFakeTimers();
+  const pointer = createAskAhead(ahead);
+  pointer.over(S);
+  vi.advanceTimersByTime(REST_MS);
+  const early = [callTo(OUTPUT), callTo(HISTORY)];
+  for (const id of early) start(id);
+  sayHistory(early[1]!, HELD);
+  vi.advanceTimersByTime(3_000);
+  pointer.press(S);
+  const { texts } = visit();
+  const [output, history] = [callTo(OUTPUT), callTo(HISTORY)];
+  for (const id of [output, history]) start(id);
+  sayHistory(history, [...HELD, userText("written since")]);
+  await settle();
+  expect(texts()).toEqual(["ask", "first", "written since"]);
+  expect(asked()).toEqual([OUTPUT, HISTORY, OUTPUT, HISTORY]);
+  expect(cancelled().sort()).toEqual([...early, history].sort());
+  vi.advanceTimersByTime(60_000);
+  expect(cancelled()).not.toContain(output);
 });
 
 it("never hands an answer on across a sign-out", async () => {

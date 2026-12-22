@@ -117,10 +117,11 @@ export function openVisitAhead(sessionId: string, query: HistoryStreamQuery): Ah
   const history = openAhead(
     historyUrl(sessionId, query, machineForSession(sessionId)),
     HISTORY_STREAM,
-    [query.kind === "tail" && query.fill === true ? "filled" : "done", "error"],
+    query.kind === "tail" && query.fill === true ? "filled" : "done",
   );
   return {
     waiting: history.waiting,
+    hold: history.hold,
     close: () => {
       output.close();
       history.close();

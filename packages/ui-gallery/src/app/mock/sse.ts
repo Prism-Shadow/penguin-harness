@@ -206,10 +206,10 @@ export function openHistoryStream(
 export function openVisitAhead(
   sessionId: string,
   query: HistoryStreamQuery,
-): StreamConnection & { waiting: () => boolean } {
+): StreamConnection & { waiting: () => boolean; hold: () => void } {
   void sessionId;
   void query;
-  return { waiting: () => false, close: () => undefined };
+  return { waiting: () => false, hold: () => undefined, close: () => undefined };
 }
 
 /** Reads a folded value's whole: the demo's history folds nothing, so there is none to read. */
