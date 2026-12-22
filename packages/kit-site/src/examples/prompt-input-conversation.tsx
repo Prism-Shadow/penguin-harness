@@ -17,6 +17,7 @@ import {
   PromptInputAttachments,
   PromptInputBody,
   PromptInputDetails,
+  PromptInputDetailsHint,
   PromptInputExpand,
   PromptInputFooter,
   PromptInputHeader,
@@ -24,7 +25,6 @@ import {
   PromptInputTextarea,
   PromptInputTools,
   Tooltip,
-  TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit"
 
@@ -58,7 +58,7 @@ export function PromptInputConversationDemo() {
             <BotIcon />
             <span data-leave="2">Docs Expert</span>
           </TooltipTrigger>
-          <TooltipContent>Agent: Docs Expert</TooltipContent>
+          <PromptInputDetailsHint>Agent: Docs Expert</PromptInputDetailsHint>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger render={<Button variant="ghost" data-shorten="4" />}>
@@ -67,7 +67,7 @@ export function PromptInputConversationDemo() {
               quarterly-report-drafts
             </span>
           </TooltipTrigger>
-          <TooltipContent>~/work/quarterly-report-drafts</TooltipContent>
+          <PromptInputDetailsHint>~/work/quarterly-report-drafts</PromptInputDetailsHint>
         </Tooltip>
         <Tooltip>
           {/* A plain span is only read. */}
@@ -75,14 +75,14 @@ export function PromptInputConversationDemo() {
             <MonitorIcon aria-hidden />
             <span data-leave="1">build-server</span>
           </TooltipTrigger>
-          <TooltipContent>Machine: build-server</TooltipContent>
+          <PromptInputDetailsHint>Machine: build-server</PromptInputDetailsHint>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger render={<Button variant="ghost" />}>
             <ShieldIcon />
             <span data-leave="3">Ask first</span>
           </TooltipTrigger>
-          <TooltipContent>Permission: Ask first</TooltipContent>
+          <PromptInputDetailsHint>Permission: Ask first</PromptInputDetailsHint>
         </Tooltip>
         {/* `ms-auto` starts the far end: what answers, and the context left. */}
         <Button variant="ghost" className="ms-auto">

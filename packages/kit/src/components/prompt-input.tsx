@@ -45,6 +45,7 @@ import {
 import { useKitStrings } from "./kit-provider"
 import { PopupAnchorProvider } from "./popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select"
+import { TooltipContent } from "./tooltip"
 
 /** A file staged in the composer. `url` is an object URL for images, revoked when it leaves. */
 type PromptInputFile = {
@@ -410,6 +411,20 @@ function PromptInputDetails({ className, ref, ...props }: React.ComponentProps<"
       ref={composedRef}
       data-slot="prompt-input-details"
       className={cn("pk-prompt-input-details flex w-full min-w-0 items-center", className)}
+      {...props}
+    />
+  )
+}
+
+/** The tooltip of an item in the row: under it, or over the row where it needs more room, never over the box. */
+function PromptInputDetailsHint({ className, ...props }: React.ComponentProps<typeof TooltipContent>) {
+  return (
+    <TooltipContent
+      side="bottom"
+      sideOffset={-5}
+      collisionPadding={0}
+      collisionAvoidance={{ side: "shift" }}
+      className={cn("max-w-(--available-width) py-0.5 [&>.pk-tooltip-arrow]:hidden", className)}
       {...props}
     />
   )
@@ -981,6 +996,7 @@ export {
   PromptInput,
   PromptInputDock,
   PromptInputDetails,
+  PromptInputDetailsHint,
   PromptInputExpand,
   PromptInputHeader,
   PromptInputBody,

@@ -4072,9 +4072,10 @@
 
     &[data-tight] {
       gap: 0;
+      padding-inline: var(--spacing);
 
-      &, & > * {
-        padding-inline: var(--spacing);
+      & > :not(.sr-only) {
+        padding-inline: calc(var(--spacing) * 0.5);
       }
     }
 

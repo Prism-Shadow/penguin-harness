@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:22c93b9e2e10 */}
+{/* en: sha256:537dca9d62ad */}
 
 <ComponentPreview
   name="prompt-input-demo"
@@ -87,6 +87,7 @@ PromptInputDock
 │   └── PromptInputExpand
 └── PromptInputDetails
     ├── Button
+    │   └── PromptInputDetailsHint (在它的 Tooltip 里)
     ├── span (只读)
     └── Context
 ```
@@ -220,6 +221,10 @@ PromptInputDock
 | `data-come="n"` | 图标 | 从第 `n` 步起显示，代替离开的文字。渲染时加上 `hidden`。 |
 
 文字会离开的每一项，都要有一个写着完整名称的 Tooltip。
+
+### PromptInputDetailsHint
+
+行内每一项用的 `TooltipContent`，在这一项下方打开，只占一行。放不下时往上移到这一行上，不会盖住输入框和框里的按钮。行下方留出约 12px 给它。
 
 ### PromptInputExpand
 

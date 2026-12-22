@@ -52,6 +52,7 @@
 @source inline("[&:first-child[data-selected=true]_button]:rounded-l-(--cell-radius)");
 @source inline("[&:last-child[data-selected=true]_button]:rounded-r-(--cell-radius)");
 @source inline("[&:nth-child(2)[data-selected=true]_button]:rounded-l-(--cell-radius)");
+@source inline("[&>.pk-tooltip-arrow]:hidden");
 @source inline("[&>.sr-only]:w-auto");
 @source inline("[&>[data-has-code-block-title]]:min-w-0");
 @source inline("[&>[data-has-trace-line]]:flex");
@@ -727,6 +728,7 @@
 @source inline("px-(--cell-size)");
 @source inline("px-1");
 @source inline("px-2");
+@source inline("py-0.5");
 @source inline("py-1");
 @source inline("py-3");
 @source inline("relative");

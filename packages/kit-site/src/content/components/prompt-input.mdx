@@ -85,6 +85,7 @@ PromptInputDock
 │   └── PromptInputExpand
 └── PromptInputDetails
     ├── Button
+    │   └── PromptInputDetailsHint (in its Tooltip)
     ├── span (only read)
     └── Context
 ```
@@ -218,6 +219,10 @@ As the row narrows it gives way in steps, one at a time. Mark the parts:
 | `data-come="n"` | a mark | It shows from step `n` on, in the place of words that left. Render it `hidden`. |
 
 Give each child whose words can leave a tooltip with its whole name.
+
+### PromptInputDetailsHint
+
+The `TooltipContent` for a child of the row, on one line under it. With no room there it moves up over the row, never over the box and its buttons. Leave about 12px under the row for it.
 
 ### PromptInputExpand
 
