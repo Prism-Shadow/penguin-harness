@@ -40,15 +40,12 @@ function standInBridge(platform) {
   };
 }
 
-/** Opens Settings the way a person does: the account menu's Settings row. */
+/** Opens Settings the way a person does: the gear at the sidebar's foot. */
 async function openSettings(page) {
-  // The Project switcher above it names the admin too, and its menu has Project settings.
   await page
     .getByRole("complementary")
-    .getByRole("button", { name: new RegExp("^" + ADMIN_ID) })
-    .last()
+    .getByRole("button", { name: "设置", exact: true })
     .click();
-  await page.getByRole("menuitem", { name: "设置", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/account$/);
 }
 
