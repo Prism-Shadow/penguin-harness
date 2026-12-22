@@ -5033,6 +5033,11 @@
      there only with a header in it. */
   .pk-page-bar {
     @apply @container/page-frame;
+
+    /* A block that held the header and notices under it, once the header is on the bar. */
+    [data-slot="page-frame-content"] > :has(> [data-slot="page-header-intro"]:only-child:empty) {
+      @apply hidden;
+    }
   }
 
   .pk-page-bar-row {
