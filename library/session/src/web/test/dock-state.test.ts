@@ -50,6 +50,10 @@
  *   arriving — and through the tool leaving again; the user asking for the tool, or opening the
  *   dock, brings it forward, after which a switch back shows the tool as before. A conversation
  *   and its machine-qualified window share which docks are put away, not their tabs.
+ * - Where the shell has no room for the right dock beside its sidebar, a conversation that comes
+ *   with it open comes with it kept back: open in the record and in storage, off screen until its
+ *   toggle, a panel asked for or a window with room brings it. The page the app came up with, a
+ *   dock with room and a draft's hand-over keep nothing back.
  * - Given Sessions with different fullscreen docks, switching away and back restores each one's
  *   fullscreen without applying it to a new Session; explicitly exiting stays exited on return.
  * - Given a fullscreen draft, its first send hands fullscreen to the new Session, but never
@@ -58,7 +62,7 @@
  * - Given fullscreen docks in several Sessions, crossing the narrow breakpoint clears all of
  *   them; fullscreen chosen in the merged view still survives switching Sessions.
  */
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 let dock: typeof import("@prismshadow/penguin-library-session/web/dock/dock-state");
@@ -887,5 +891,96 @@ describe("a dock the user put away", () => {
     dock.detachDockPage(files);
     expect(dock.isDockVisible("right")).toBe(false);
     expect(dock.closedDockView("right")?.tabs.map(dock.tabKey)).toEqual(["memory"]);
+  });
+});
+
+describe("a right dock with no room beside the sidebar", () => {
+  const app = ":app:tasks";
+  let room: boolean;
+  let end: () => void;
+  const stored = (scope: string) =>
+    JSON.parse(localStorage.getItem("penguin.dock.layout")!).scopes[scope]?.right.open;
+  /** Away from a conversation with its right dock open, and back to it. */
+  const comeBack = (owner = `kept-back-${scopeSeq}`) => {
+    dock.setDockScope(owner);
+    dock.openPanel("memory", "right");
+    dock.setDockScope(`kept-back-elsewhere-${scopeSeq}`);
+    dock.setDockScope(owner);
+    return owner;
+  };
+  beforeEach(() => {
+    room = false;
+    vi.stubGlobal("window", new EventTarget());
+    end = dock.keepDockBack(() => !room && dock.isDockVisible("right"));
+  });
+  afterEach(() => end());
+
+  it("comes whole until the person has gone somewhere", async () => {
+    vi.resetModules();
+    const fresh = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    const endFresh = fresh.keepDockBack(() => true);
+    fresh.setDockScope("start");
+    fresh.openPanel("memory", "right");
+    fresh.setDockScope("other");
+    fresh.setDockScope("start");
+    expect(fresh.isDockVisible("right")).toBe(true);
+    fresh.leaveStart();
+    fresh.setDockScope("other");
+    fresh.setDockScope("start");
+    expect(fresh.isDockVisible("right")).toBe(false);
+    endFresh();
+  });
+
+  it("is kept back, open in the record, until its toggle brings it", () => {
+    dock.leaveStart();
+    const owner = comeBack();
+    expect(dock.isDockVisible("right")).toBe(false);
+    expect(dock.isDockKeptBack()).toBe(true);
+    expect(dock.dockViews()).toEqual([]);
+    expect(dock.closedDockView("right")?.activeKey).toBe("memory");
+    expect(stored(owner)).toBe(true);
+
+    dock.toggleDock("right");
+    expect(dock.isDockVisible("right")).toBe(true);
+    expect(dock.isDockKeptBack()).toBe(false);
+    dock.toggleDock("right");
+    expect(dock.isDockKeptBack()).toBe(false);
+    expect(stored(owner)).toBe(false);
+  });
+
+  it("comes with a panel that is asked for, and when the window has room", () => {
+    dock.leaveStart();
+    const owner = comeBack();
+    dock.openPanel("workspace");
+    expect(dock.isTabShown("workspace")).toBe(true);
+
+    comeBack(owner);
+    window.dispatchEvent(new Event("resize"));
+    expect(dock.isDockVisible("right")).toBe(false);
+    room = true;
+    window.dispatchEvent(new Event("resize"));
+    expect(dock.isDockVisible("right")).toBe(true);
+    comeBack(owner);
+    expect(dock.isDockVisible("right")).toBe(true);
+  });
+
+  it("keeps back the app that comes with its conversation, and shows one that is asked for", () => {
+    dock.leaveStart();
+    dock.setDockScope(`kept-back-app-${scopeSeq}`);
+    expect(dock.attachDockPage(app, null, false)).toBe(false);
+    expect(dock.isDockKeptBack()).toBe(true);
+    expect(dock.attachDockPage(app, null, true), "its definition arrives").toBe(false);
+
+    dock.revealDockPage(app);
+    expect(dock.attachDockPage(app, null, true)).toBe(true);
+    expect(dock.isTabShown(app)).toBe(true);
+  });
+
+  it("goes with a draft to the conversation its first message makes, as it stands", () => {
+    dock.leaveStart();
+    const draft = comeBack(`project:new-${scopeSeq}`);
+    dock.toggleDock("right");
+    dock.adoptDockScope(draft, `kept-back-born-${scopeSeq}`);
+    expect(dock.isDockVisible("right")).toBe(true);
   });
 });
