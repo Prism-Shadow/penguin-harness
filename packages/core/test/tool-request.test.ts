@@ -7,6 +7,8 @@
  *   the model's word; another tool's `description` is an argument like any other.
  * - Given exec_command under either name of its command, or both, then the command is the one the
  *   tool runs. Given a repeated key, then the value is the one the tool gets.
+ * - Given a name twice in one object, at any depth and however it is written, then it is told as
+ *   repeated; the same name in two objects, or inside a text, is not.
  * - Given arguments that are no JSON object, then they are handed over as sent.
  */
 import { describe, expect, it } from "vitest";
@@ -34,6 +36,7 @@ describe("readToolRequest", () => {
       ],
       said: "Look at the files",
       raw: null,
+      repeated: [],
     });
   });
 
@@ -51,6 +54,15 @@ describe("readToolRequest", () => {
     ]);
     const twice = readToolRequest("exec_command", '{"cmd":"ls","cmd":"rm -f a"}');
     expect(twice.fields).toEqual([{ name: "cmd", kind: "command", value: "rm -f a" }]);
+  });
+
+  it("names what a call gives more than once", () => {
+    const repeated = (json: string) => readToolRequest("call", json).repeated;
+    expect(repeated('{"cmd":"ls","cmd":"rm -f a","cmd":"ls"}')).toEqual(["cmd"]);
+    expect(repeated('{"cmd" : "ls", "\\u0063md":"rm -f a"}')).toEqual(["cmd"]);
+    expect(repeated('{"env":{"A":"1","A":"2"},"list":[{"b":1,"b":2}]}')).toEqual(["A", "b"]);
+    expect(repeated('{"a":{"x":1},"b":{"x":1},"list":[{"x":1},{"x":1}],"x":1}')).toEqual([]);
+    expect(repeated('{"a":"\\"b\\":1,\\"b\\":2","b":"a","c":["a","a"]}')).toEqual([]);
   });
 
   it("puts a file's path and what is written to it first, the path whole", () => {
@@ -80,9 +92,24 @@ describe("readToolRequest", () => {
 
   it("hands over what is no JSON object as it was sent", () => {
     for (const raw of ['{"cmd":"rm -f', "[1,2]", '"text"']) {
-      expect(readToolRequest("exec_command", raw)).toEqual({ fields: [], said: null, raw });
+      expect(readToolRequest("exec_command", raw)).toEqual({
+        fields: [],
+        said: null,
+        raw,
+        repeated: [],
+      });
     }
-    expect(readToolRequest("list", "")).toEqual({ fields: [], said: null, raw: null });
-    expect(readToolRequest("list", "{}")).toEqual({ fields: [], said: null, raw: null });
+    expect(readToolRequest("list", "")).toEqual({
+      fields: [],
+      said: null,
+      raw: null,
+      repeated: [],
+    });
+    expect(readToolRequest("list", "{}")).toEqual({
+      fields: [],
+      said: null,
+      raw: null,
+      repeated: [],
+    });
   });
 });

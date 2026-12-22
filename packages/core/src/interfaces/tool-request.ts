@@ -5,7 +5,8 @@
  * names: a plugin's or an MCP server's tool is unknown to this module and loses nothing. For the
  * built-in tools it knows what matters first (the command, the path) and which argument is only
  * the model's own account of the call. The arguments are parsed as the environment parses them, so
- * what is shown is what runs, a repeated key included.
+ * what is shown is what runs. A name the call gives twice is told as well: parsing keeps its last
+ * value, and no honest call needs two.
  */
 
 /** How an argument reads: a command and a path are exact to the character, text is prose or code. */
@@ -28,6 +29,8 @@ export interface ToolRequest {
   said: string | null;
   /** The arguments as sent, when they are no JSON object and so cannot be told apart; else null. */
   raw: string | null;
+  /** The names the call gives more than once in one object: only the last value counts, and is shown. */
+  repeated: string[];
 }
 
 const FILE_TOOLS = new Set(["read_file", "edit_file", "write_file"]);
@@ -94,11 +97,36 @@ function parseArguments(argsJson: string): Record<string, unknown> | null {
   }
 }
 
+/** The names an object of `json`, which parses, gives more than once, at any depth. */
+function repeatedNames(json: string): string[] {
+  const repeated = new Set<string>();
+  /** The names seen in each open object; an open array has none. */
+  const open: (Set<string> | null)[] = [];
+  for (let at = 0; at < json.length; at++) {
+    const char = json[at];
+    if (char === "{") open.push(new Set());
+    else if (char === "[") open.push(null);
+    else if (char === "}" || char === "]") open.pop();
+    if (char !== '"') continue;
+    const start = at;
+    for (at++; json[at] !== '"'; at++) if (json[at] === "\\") at++;
+    let next = at + 1;
+    while (/\s/.test(json[next] ?? "")) next++;
+    // A string with a colon after it is a name; the same one can be written in two ways ("a", "\u0061").
+    if (json[next] !== ":") continue;
+    const name = JSON.parse(json.slice(start, at + 1)) as string;
+    const names = open.at(-1)!;
+    if (names.has(name)) repeated.add(name);
+    names.add(name);
+  }
+  return [...repeated];
+}
+
 /** Reads the call of `tool` with the arguments it was sent. */
 export function readToolRequest(tool: string, argsJson: string): ToolRequest {
-  if (argsJson.trim() === "") return { fields: [], said: null, raw: null };
+  if (argsJson.trim() === "") return { fields: [], said: null, raw: null, repeated: [] };
   const args = parseArguments(argsJson);
-  if (args === null) return { fields: [], said: null, raw: argsJson };
+  if (args === null) return { fields: [], said: null, raw: argsJson, repeated: [] };
   const paths = pathArguments(tool);
   const command =
     tool === "exec_command"
@@ -123,7 +151,7 @@ export function readToolRequest(tool: string, argsJson: string): ToolRequest {
       return { name, kind: paths.includes(name) ? "path" : "text", value };
     })
     .sort((a, b) => rank(a.name) - rank(b.name));
-  return { fields, said, raw: null };
+  return { fields, said, raw: null, repeated: repeatedNames(argsJson) };
 }
 
 /** Where a path argument really leads, when that is outside the Session's workspace. */
