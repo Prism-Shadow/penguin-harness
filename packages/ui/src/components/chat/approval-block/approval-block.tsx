@@ -1,13 +1,15 @@
 /**
- * A tool call waiting on a person's decision: the call's name and the arguments it will run
- * with, and the two buttons that decide it.
+ * A tool call waiting on a person's decision: what it will do, and the two buttons that decide it.
  *
  * The block is always on screen while the call waits, whatever its card's collapsed state, so the
- * reader never has to open anything to find what they are approving. Below `sm` the argument
- * preview wraps in full (no truncation, no inner scroll — the block may grow): the person must be
- * able to read the whole command before deciding. From `sm` up it stays one line. A file tool's
- * decoded payload (what it will write) follows in a scrollable block, since a bare path does not
- * say what is being approved.
+ * reader never has to open anything to find what they are approving. What runs leads and is
+ * there to the character: every argument the call carries, under its own name, drawn by
+ * `ExactText` (nothing joined, shortened or unseen; a long one scrolls in its box and says how many
+ * lines are below). A path that leads somewhere the reader would not expect says so in words under
+ * it. The model's own account of the call comes after all of that, small, and named as its word:
+ * a sentence like "look at the files" can stand over any command.
+ *
+ * Characters nobody would have seen are drawn as marks, and one line over the buttons counts them.
  *
  * The buttons are words at every breakpoint: an action a person presses reads as "Allow" and
  * "Deny", never as a glyph. Both stay disabled while the decision is being submitted.
@@ -21,10 +23,13 @@
  * Session to allow everything would otherwise wonder why this one call stopped.
  */
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
 import { Button } from "../../actions/button/button";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
+import { ExactInline, ExactText } from "../../content/exact-text/exact-text";
+import type { ExactLine } from "../../content/exact-text/exact-text";
 
 export type ApprovalChoice = "allow" | "deny";
 
@@ -65,12 +70,31 @@ export function ApprovalButtons({
   );
 }
 
-/** What a waiting call asks of the person: the arguments to read and the decision to make. */
+/** One argument of the call, whole. */
+export interface ApprovalField {
+  /** The argument's own name. */
+  label: string;
+  lines: readonly ExactLine[];
+  /** Drawn in a box under its name (a command, a text of several lines), not beside it. */
+  boxed?: boolean;
+  /** A command or a path: laid out left to right, character by character. */
+  code?: boolean;
+  /** What the reader has to know about the value: that a path leads outside the workspace. */
+  note?: string;
+  /** What stands for a value with nothing in it. */
+  empty?: string;
+}
+
+/** What a waiting call asks of the person: what it will do, and the decision to make. */
 export interface ApprovalRequest {
-  /** The one-line argument preview: the command, the file path, or the raw arguments. */
-  preview: string;
-  /** A file tool's decoded payload (the rewrite it will make), shown in full; null for others. */
-  payload?: string | null;
+  /** Every argument of the call, what matters most first. */
+  fields: readonly ApprovalField[];
+  /** What stands in their place when the call carries none. */
+  noFields?: string;
+  /** What the model says about the call, under the words that name it as the model's. */
+  said?: { label: string; lines: readonly ExactLine[] };
+  /** How many characters are drawn as marks because they cannot be seen; absent for none. */
+  hidden?: string;
   /** Why the call asks when the person's approval mode would not have: the line, and its hover explanation. */
   reason?: { text: string; hint?: string };
   onDecide: (decision: ApprovalChoice) => Promise<void>;
@@ -80,15 +104,69 @@ export interface ApprovalRequest {
 export interface ApprovalBlockProps extends ApprovalRequest {
   /** The call's name as shown on its row (an alias, when the caller resolves one). */
   name: string;
-  /** The tool's own name when `name` is an alias: the name chip's tooltip. */
-  nameTooltip?: string;
+  /** The tool's own name when `name` is an alias: it stands beside it, for an alias can say anything. */
+  toolName?: string;
+}
+
+/** A muted line of the block's, its glyph first. */
+function NoteLine({
+  icon,
+  tooltip,
+  strong = false,
+  children,
+}: {
+  icon: string;
+  tooltip?: string;
+  /** Set in the body ink: the reader has to see it before deciding. */
+  strong?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <p
+      data-tooltip={tooltip}
+      className={`flex items-start ${ICON_GAP.row} text-xs ${strong ? "font-medium text-fg" : "text-fg-muted"}`}
+    >
+      <span className="flex h-4 shrink-0 items-center">
+        <GlyphIcon d={icon} size={ICON_SIZE.inlineGlyph} />
+      </span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
+    </p>
+  );
+}
+
+function Field({ label, lines, boxed, code, note, empty }: ApprovalField) {
+  const nothing = lines.every((line) => line.length === 0) && lines.length <= 1;
+  const name = <dt className="shrink-0 font-mono text-xs leading-5 text-fg-muted">{label}</dt>;
+  return (
+    <div className={boxed && !nothing ? "" : "flex flex-wrap gap-x-3"}>
+      {name}
+      <dd
+        className={`min-w-0 text-xs leading-5 text-fg ${boxed && !nothing ? "" : "flex-1 basis-40"}`}
+      >
+        {nothing ? (
+          <span className="text-fg-muted">{empty}</span>
+        ) : boxed ? (
+          <ExactText lines={lines} label={label} code={code} />
+        ) : (
+          <ExactInline lines={lines} code={code} className="font-mono" />
+        )}
+        {note !== undefined && (
+          <NoteLine icon={ICONS.triangleAlert} strong>
+            {note}
+          </NoteLine>
+        )}
+      </dd>
+    </div>
+  );
 }
 
 export function ApprovalBlock({
   name,
-  nameTooltip,
-  preview,
-  payload,
+  toolName,
+  fields,
+  noFields,
+  said,
+  hidden,
   reason,
   onDecide,
   labels,
@@ -97,32 +175,39 @@ export function ApprovalBlock({
     <div
       data-wallpaper-surface="tone"
       data-tone="warning"
-      className="border-t border-line-muted bg-tone-attention-bg px-3 py-2"
+      className="space-y-2 border-t border-line-muted bg-tone-attention-bg px-3 py-2"
     >
-      <div className="mb-2 flex items-start gap-2 sm:items-center">
-        <span
-          data-tooltip={nameTooltip}
-          className="shrink-0 rounded-md bg-surface px-1.5 py-0.5 font-mono text-xs font-semibold text-fg"
-        >
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="min-w-0 break-all rounded-md bg-surface px-1.5 py-0.5 font-mono text-xs font-semibold text-fg">
           {name}
         </span>
-        <span className="min-w-0 flex-1 whitespace-pre-wrap break-all font-mono text-xs text-fg-muted sm:truncate">
-          {preview}
-        </span>
+        {toolName !== undefined && (
+          <span className="min-w-0 break-all font-mono text-xs text-fg-muted">{toolName}</span>
+        )}
       </div>
-      {payload !== undefined && payload !== null && (
-        <pre className="mb-2 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-md bg-surface/70 px-2 py-1.5 text-xs leading-5 text-fg">
-          {payload}
-        </pre>
+      {fields.length > 0 ? (
+        <dl className="space-y-1">
+          {fields.map((field, i) => (
+            <Field key={i} {...field} />
+          ))}
+        </dl>
+      ) : (
+        noFields !== undefined && <p className="text-xs text-fg-muted">{noFields}</p>
+      )}
+      {said !== undefined && (
+        <p className="text-xs text-fg-muted">
+          {said.label} <ExactInline lines={said.lines} />
+        </p>
+      )}
+      {hidden !== undefined && (
+        <NoteLine icon={ICONS.eyeOff} strong>
+          {hidden}
+        </NoteLine>
       )}
       {reason !== undefined && (
-        <p
-          data-tooltip={reason.hint}
-          className={`mb-2 flex items-center ${ICON_GAP.row} text-xs text-fg-muted`}
-        >
-          <GlyphIcon d={ICONS.shieldAlert} size={ICON_SIZE.inlineGlyph} />
-          <span className="min-w-0">{reason.text}</span>
-        </p>
+        <NoteLine icon={ICONS.shieldAlert} tooltip={reason.hint}>
+          {reason.text}
+        </NoteLine>
       )}
       <ApprovalButtons onDecide={onDecide} labels={labels} />
     </div>

@@ -193,7 +193,7 @@ export function ToolCallCard({
       }}
       under={
         pending !== undefined ? (
-          <ApprovalBlock name={name} nameTooltip={nameTooltip} {...pending} />
+          <ApprovalBlock name={name} toolName={nameTooltip} {...pending} />
         ) : undefined
       }
     >

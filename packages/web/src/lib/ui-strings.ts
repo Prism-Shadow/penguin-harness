@@ -30,6 +30,8 @@ export function uiStringsOf(dict: Strings): UiStrings {
     copyCode: dict.chat.copyCode,
     expand: dict.nav.expandGroup,
     collapse: dict.nav.collapseGroup,
+    linesBelow: dict.chat.linesBelow,
+    showWhole: dict.chat.showWhole,
     more: dict.chat.loadMore,
     fewer: dict.chat.showLess,
     previous: dict.common.previousPage,

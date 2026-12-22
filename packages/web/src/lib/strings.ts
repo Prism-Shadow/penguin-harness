@@ -5023,6 +5023,19 @@ export const zh = {
     approvalPolicyReason: (rule: string) => `由命令策略规则「${rule}」要求确认`,
     approvalPolicyReasonHint:
       "Project 命令策略中这条规则要求每次都由人确认，不受当前审批模式影响。可在 Project 设置的安全策略页修改。",
+    /** Under a path of the approval block: it leads out of the Session's workspace, and where to. */
+    approvalOutside: (path: string) => `在工作区之外：${path}`,
+    /** Before the model's own description of a waiting call: its word, not what runs. */
+    approvalSaid: "Agent 的说明：",
+    /** The line over the buttons when characters of the call are drawn as marks. */
+    approvalHidden: (count: number) => `这里有 ${count} 个看不见的字符，已用标记显示。`,
+    approvalNoArguments: "调用时没有参数",
+    /** The name of the arguments when they are no JSON object, shown as they were sent. */
+    approvalRaw: "参数原文",
+    approvalEmpty: "空",
+    /** Under a text that runs on below its box: how many rows are not in sight. */
+    linesBelow: (rows: number) => `下面还有 ${rows} 行`,
+    showWhole: "全部显示",
     decisionAllow: "已批准",
     decisionDeny: "已拒绝",
     decisionManual: "手动",
