@@ -14,12 +14,26 @@
  * - Reading twice with nothing changed gives the same read back, without reading the files again.
  * - A package written to a moment ago is read afresh every time: a second write in the same
  *   clock tick could leave its times as they were.
+ * - Files the read takes nothing from (a package's sources, bundled data) are not looked at.
+ *
+ * And for a page that opens (currentLibraryPlugins):
+ *
+ * - An edit is listed at once, and the event loop turns between two steps of a check.
+ * - For a caller that a recent check will do, the files are not checked again, but a package
+ *   put in place of another is listed at once.
+ * - A library that would not read is read again on the next ask.
  */
+import nodeFs from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { libraryPlugin, loadLibraryPlugins, usePushedPluginLibrary } from "../src/index.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  currentLibraryPlugins,
+  libraryPlugin,
+  loadLibraryPlugins,
+  usePushedPluginLibrary,
+} from "../src/index.js";
 import { libraryHost, pluginPackage, skillFile } from "./helpers/plugin-packages.js";
 
 let root: string;
@@ -55,6 +69,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   usePushedPluginLibrary(null);
   await fs.rm(root, { recursive: true, force: true });
 });
@@ -117,5 +132,93 @@ describe("the library after its files change", () => {
     const first = libraryPlugin("sample");
     expect(libraryPlugin("sample")).not.toBe(first);
     expect(libraryPlugin("sample")).toEqual(first);
+  });
+
+  it("looks at none of the files the read takes nothing from", async () => {
+    await fs.mkdir(at("seeds/case-1"), { recursive: true });
+    await fs.writeFile(at("seeds/case-1/data.json"), "{}");
+    await settle(root);
+    const first = libraryPlugin("sample");
+    const stat = vi.spyOn(nodeFs, "statSync");
+    expect(libraryPlugin("sample")).toBe(first);
+    // The library names its packages by their real paths, which a temp directory's need not be.
+    const real = await fs.realpath(pkgDir());
+    const seen = stat.mock.calls.map(([file]) => path.relative(real, String(file)));
+    expect(seen).toContain(path.join("skills", "one", "SKILL.md"));
+    expect(seen).toContain("seeds");
+    expect(seen.filter((file) => file.startsWith(`seeds${path.sep}`))).toEqual([]);
+  });
+});
+
+describe("the library for a page that opens", () => {
+  /** How often the skill's file is stat'ed while `run` runs: once per check. */
+  const checks = async (run: () => Promise<unknown>): Promise<number> => {
+    const stat = vi.spyOn(nodeFs, "statSync");
+    await run();
+    const file = path.join("skills", "one", "SKILL.md");
+    const n = stat.mock.calls.filter(([f]) => String(f).endsWith(file)).length;
+    stat.mockRestore();
+    return n;
+  };
+
+  it("checks the files once for a page whose second caller takes a recent check", async () => {
+    const plugins = loadLibraryPlugins();
+    const page = async () => {
+      const [a, b] = await Promise.all([
+        currentLibraryPlugins(),
+        currentLibraryPlugins({ recent: true }),
+      ]);
+      expect(a).toEqual(plugins);
+      expect(b).toBe(a);
+      expect(await currentLibraryPlugins({ recent: true })).toBe(a);
+    };
+    expect(await checks(page)).toBe(1);
+    expect(await checks(currentLibraryPlugins)).toBe(1);
+    const later = performance.now() + 2_001;
+    vi.spyOn(performance, "now").mockImplementation(() => later);
+    expect(await checks(() => currentLibraryPlugins({ recent: true }))).toBe(1);
+  });
+
+  it("lets the event loop turn between two steps of a check", async () => {
+    loadLibraryPlugins();
+    let ms = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (ms += 1));
+    let turns = 0;
+    let done = false;
+    const count = (): void => {
+      if (done) return;
+      turns += 1;
+      setImmediate(count);
+    };
+    setImmediate(count);
+    await currentLibraryPlugins();
+    done = true;
+    expect(turns).toBeGreaterThan(1);
+  });
+
+  it("lists a package put in place of another at once", async () => {
+    const recent = { recent: true };
+    expect((await currentLibraryPlugins(recent))[0]!.version).toBe("1.0.0");
+    const file = at("package.json");
+    const manifest = JSON.parse(await fs.readFile(file, "utf8")) as Record<string, unknown>;
+    await fs.writeFile(file, JSON.stringify({ ...manifest, version: "1.0.1" }));
+    expect((await currentLibraryPlugins(recent))[0]!.version).toBe("1.0.1");
+  });
+
+  it("lists an edit deep in a package at once", async () => {
+    expect((await currentLibraryPlugins())[0]!.skills[0]!.description).toBe("Do one.");
+    const file = at("skills/one/SKILL.md");
+    await fs.writeFile(file, (await fs.readFile(file, "utf8")).replace("Do one.", "Go one."));
+    expect((await currentLibraryPlugins())[0]!.skills[0]!.description).toBe("Go one.");
+  });
+
+  it("reads a library that would not read again on the next ask", async () => {
+    const file = at("skills/one/SKILL.md");
+    const good = await fs.readFile(file, "utf8");
+    await fs.writeFile(file, skillFile("one"));
+    await expect(currentLibraryPlugins()).rejects.toThrow(/version must be/);
+    await fs.writeFile(file, good);
+    const plugins = await currentLibraryPlugins({ recent: true });
+    expect(plugins.map((p) => p.name)).toEqual(["sample"]);
   });
 });
