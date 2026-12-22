@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import {
   S,
+  adoptDraftUploads,
   api,
   bucketCostUsd,
   createStreamModel,
@@ -17,6 +18,7 @@ import { sameModelRef, turnPricing } from "@prismshadow/penguin-web/internal-hub
 import type { StreamRenderContext } from "../message-stream";
 import type { ForkTarget } from "../task-stats-line";
 import type { RequestFailure } from "../request-failure-report";
+import { draftKey, loadDraft, saveDraft } from "../draft-cache";
 import { prepareNewChatDraft } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
 import { readStoppedMessage } from "../stopped-turn-content";
@@ -63,6 +65,33 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     if (user && projectId) prepareNewChatDraft(user.userId, projectId);
     navigate(`/chat/${DRAFT_SESSION_ID}`);
   }, [user, projectId, navigate]);
+
+  // The way on from a conversation whose folder is gone (body/folder-gone-line.tsx): a new one of
+  // the same Agent in the folder chosen, with what was typed and attached here in its box.
+  const onMoveFolder = useCallback(
+    (workspace: string, machineId: string | null) => {
+      const composer = composerRef.current;
+      if (!user || !projectId || !selected || composer === null) return;
+      prepareNewChatDraft(user.userId, projectId);
+      const { text, skills, tray } = composer.handOver();
+      const key = draftKey(user.userId, projectId);
+      saveDraft(key, {
+        ...loadDraft(key),
+        ...(text !== "" ? { text } : {}),
+        ...(skills.length > 0 ? { skills } : {}),
+      });
+      if (tray !== null) adoptDraftUploads(user.userId, projectId, tray);
+      navigate(`/chat/${DRAFT_SESSION_ID}`, {
+        state: {
+          projectId,
+          agentId: selected.agentId,
+          workspace,
+          ...(machineId !== null ? { machineId } : {}),
+        },
+      });
+    },
+    [composerRef, user, projectId, selected, navigate],
+  );
 
   // "Edit" on a stopped run's marker: the message that opened the run goes back to the
   // composer, its images and files read back first. The stopped turn stays as it is — still
@@ -201,6 +230,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   return {
     ...scope,
     newChat,
+    onMoveFolder,
     onFork,
     pricingOf,
     modelPricing,

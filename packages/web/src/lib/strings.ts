@@ -5487,6 +5487,15 @@ export const zh = {
       `发送后用 ${model} 新开一个会话延续本对话，本会话保持不变`,
     modelSwitchRemove: "移除换模型目标",
     /** Why Send is disabled with a model switch staged: the fork branches off a Trace this Session is still writing. */
+    /**
+     * The line over the message box while the conversation's folder is gone, around the folder's
+     * name. A conversation keeps its folder for good, so the way on is a new one elsewhere.
+     */
+    folderGone: {
+      before: "这个对话所在的文件夹“",
+      after: "”已不存在。",
+      move: "在其他文件夹新建对话",
+    },
     modelSwitchBusyHint: "本轮结束后才能换模型开新会话：新会话要从当前会话的记录接续",
     modelSwitchFrom: (prevModel?: string) =>
       prevModel

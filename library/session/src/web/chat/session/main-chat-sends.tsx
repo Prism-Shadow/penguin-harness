@@ -19,6 +19,7 @@ import { discardUnstartedSession } from "../unstarted-session";
 import { handoffMessage, modelSwitchMessage } from "../agent-handoff";
 import { promptHooksField } from "../prompt-modes";
 import type { useMainChatLifecycle } from "./main-chat-lifecycle";
+import { useFolderGone } from "./use-folder-gone";
 
 /** Exact consecutive main ChatPage statements 129..135; called once, in original order. */
 export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>) {
@@ -31,11 +32,17 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     removeSession,
     models,
     selected,
+    stream,
     discardSessionDraft,
     turnThinkingLevel,
     syncHealedSessionId,
     switches,
   } = scope;
+  // A folder that is gone is said by the line over the message box, not by a toast.
+  const { folder, refusedForFolder } = useFolderGone(
+    scope.offlineOwner === null ? (selected?.sessionId ?? null) : null,
+    stream.taskState !== "idle",
+  );
   /** The composer's switches that are on (prompt-modes.ts): every Task but a goal names them. */
   const switchesOn = switches.on;
 
@@ -54,11 +61,18 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return true;
       } catch (e) {
         // Returning false -> the input area keeps the draft, letting the user fix it and resend (the error copy includes the session model's upstream id).
-        toastApiError(e, { modelId: selected.modelId });
+        if (!refusedForFolder(e)) toastApiError(e, { modelId: selected.modelId });
         return false;
       }
     },
-    [selected, turnThinkingLevel, discardSessionDraft, syncHealedSessionId, switchesOn],
+    [
+      selected,
+      turnThinkingLevel,
+      discardSessionDraft,
+      syncHealedSessionId,
+      switchesOn,
+      refusedForFolder,
+    ],
   );
 
   // /model switch (handoff-style, mirroring onHandoff exactly): opens a NEW session for the
@@ -241,15 +255,17 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       const res = await api.postRetry(selected.sessionId);
       await syncHealedSessionId(selected.sessionId, res.sessionId);
     } catch (e) {
-      toastApiError(e, {
-        modelId: selected.modelId,
-        ...(e instanceof ApiError && e.code === "nothing_to_retry"
-          ? { text: S.chat.retryNothing }
-          : {}),
-      });
+      if (!refusedForFolder(e)) {
+        toastApiError(e, {
+          modelId: selected.modelId,
+          ...(e instanceof ApiError && e.code === "nothing_to_retry"
+            ? { text: S.chat.retryNothing }
+            : {}),
+        });
+      }
       throw e;
     }
-  }, [selected, syncHealedSessionId]);
+  }, [selected, syncHealedSessionId, refusedForFolder]);
 
   // Follow-up queue: post the full input with queueIfBusy — a busy session holds it
   // server-side and auto-sends it as an ordinary next task once this run finishes (the
@@ -271,11 +287,18 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         await syncHealedSessionId(selected.sessionId, res.sessionId);
         return true;
       } catch (e) {
-        toastApiError(e, { modelId: selected.modelId });
+        if (!refusedForFolder(e)) toastApiError(e, { modelId: selected.modelId });
         return false;
       }
     },
-    [selected, turnThinkingLevel, discardSessionDraft, syncHealedSessionId, switchesOn],
+    [
+      selected,
+      turnThinkingLevel,
+      discardSessionDraft,
+      syncHealedSessionId,
+      switchesOn,
+      refusedForFolder,
+    ],
   );
 
   // Mid-run steering: the message is queued on the server and delivered between turns as a
@@ -306,11 +329,11 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return "queued";
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) return "not_running";
-        toastApiError(e, { modelId: selected.modelId });
+        if (!refusedForFolder(e)) toastApiError(e, { modelId: selected.modelId });
         return "failed";
       }
     },
-    [selected, discardSessionDraft],
+    [selected, discardSessionDraft, refusedForFolder],
   );
   // The Interrupt link on a queued line: the server stops the run and sends that follow-up or
   // steering message first. A 409 (already started, already delivered) is a toast in its own
@@ -359,14 +382,15 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         await syncHealedSessionId(selected.sessionId, res.sessionId);
         return true;
       } catch (e) {
-        toastApiError(e, { modelId: selected.modelId });
+        if (!refusedForFolder(e)) toastApiError(e, { modelId: selected.modelId });
         return false;
       }
     },
-    [selected, discardSessionDraft, syncHealedSessionId, switchesOn],
+    [selected, discardSessionDraft, syncHealedSessionId, switchesOn, refusedForFolder],
   );
   return {
     ...scope,
+    folder,
     onSend,
     onSwitchModel,
     onHandoff,

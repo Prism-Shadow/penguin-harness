@@ -15,6 +15,7 @@ import type {
 /** WorkspaceFiles: the mechanism WorkspaceFilesService implements. */
 @Interface()
 export abstract class WorkspaceFiles {
+  abstract exists(workspace: string): Promise<boolean>;
   abstract statExisting(workspace: string, rels: string[]): Promise<string[]>;
   abstract statExistingWithMtime(workspace: string, rels: string[]): Promise<WorkspaceFileStat[]>;
   abstract list(workspace: string, rel: string): Promise<WorkspaceFilesResponse>;

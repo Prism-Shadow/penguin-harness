@@ -368,6 +368,14 @@ export class WorkspaceFilesService implements WorkspaceFiles {
     }
   }
 
+  /** Whether the Workspace itself is there: the question a Session asks before it can go on. */
+  async exists(workspace: string): Promise<boolean> {
+    return fs.stat(path.resolve(workspace)).then(
+      (stat) => stat.isDirectory(),
+      () => false,
+    );
+  }
+
   /**
    * Batch existence check (a message's file card lists only files that actually
    * exist): each item goes through the same containment resolution as reading

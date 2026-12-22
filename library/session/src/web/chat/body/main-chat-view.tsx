@@ -21,6 +21,7 @@ import { agentPagePath } from "../session/main-chat-dock";
 import { handoffFailure } from "../request-notice";
 import { MachineCover } from "../machine-cover";
 import { offlineCover } from "../offline-session-history";
+import { FolderGoneLine } from "./folder-gone-line";
 
 export function createMainChatView(
   scope: ReturnType<typeof useChatController> & {
@@ -42,6 +43,9 @@ export function createMainChatView(
     activeModelRef,
     stream,
     sessionDraft,
+    folder,
+    onMoveFolder,
+    scopedHost,
     onDraftTextChange,
     onDraftHandoffChange,
     onDraftPendingModelChange,
@@ -204,6 +208,26 @@ export function createMainChatView(
       onHandoff={onHandoff}
       initialText={sessionDraft.text ?? ""}
       onTextChange={onDraftTextChange}
+      {...(folder.gone
+        ? {
+            banner: (
+              <FolderGoneLine
+                projectId={projectId}
+                agentId={selected.agentId}
+                workspace={selected.workspace}
+                machineId={machineForSession(selected.sessionId)}
+                refusals={folder.refusals}
+                // A window that holds this one conversation has no new chat to go to, and an
+                // organization's desk is set in its chart.
+                onMove={
+                  scopedHost === undefined && selected.orgId === undefined
+                    ? onMoveFolder
+                    : undefined
+                }
+              />
+            ),
+          }
+        : {})}
       history={inputHistory}
       {...(sessionDraft.handoffAgentId
         ? { initialHandoffTargetId: sessionDraft.handoffAgentId }

@@ -652,6 +652,18 @@ export interface ComposerControl {
    * nothing changed, while a send is in flight: that send is about to clear the draft.
    */
   restoreMessage: (message: RestoredMessage) => boolean;
+  /**
+   * Hand what is in the box to another conversation: its words, its Skills and its staged images
+   * and files, whose tray now belongs to the caller. The box is left empty.
+   */
+  handOver: () => HandedOver;
+}
+
+/** What a composer gives away (ComposerControl.handOver); the tray is null with nothing staged. */
+export interface HandedOver {
+  text: string;
+  skills: string[];
+  tray: AttachmentTray | null;
 }
 
 /**
@@ -1047,8 +1059,15 @@ export function ChatInput({
   // Staged images and files (the "+" menu, paste, drop): a draft keeps its tray while parked, so
   // its uploads carry on; any other composer owns one for its life and drops it on unmount.
   const [tray] = useState(() => draftUploads?.tray ?? new AttachmentTray());
+  /** The tray went to another conversation (handOver), which disposes of it. */
+  const trayGivenAway = useRef(false);
   useEffect(
-    () => (draftUploads?.tray === tray ? undefined : () => tray.dispose()),
+    () =>
+      draftUploads?.tray === tray
+        ? undefined
+        : () => {
+            if (!trayGivenAway.current) tray.dispose();
+          },
     [tray, draftUploads],
   );
   const {
@@ -1533,10 +1552,21 @@ export function ChatInput({
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, []);
   const focusBody = useCallback(() => textareaRef.current?.focus(), []);
+  const handOver = useCallback((): HandedOver => {
+    const given = {
+      text: textRef.current,
+      skills: selectedSkills,
+      tray: tray.isEmpty ? null : tray,
+    };
+    trayGivenAway.current = given.tray !== null;
+    setText("");
+    onTextChange?.("");
+    return given;
+  }, [selectedSkills, tray, onTextChange]);
   useImperativeHandle(
     controlRef,
-    () => ({ fillPrompt, addReference, focus: focusBody, restoreMessage }),
-    [fillPrompt, addReference, focusBody, restoreMessage],
+    () => ({ fillPrompt, addReference, focus: focusBody, restoreMessage, handOver }),
+    [fillPrompt, addReference, focusBody, restoreMessage, handOver],
   );
 
   /** The slash token currently under the caret (kept in a ref so command run() closures always remove the live token). */

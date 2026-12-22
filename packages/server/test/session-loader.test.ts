@@ -1,8 +1,8 @@
 /**
  * Integration tests for createCoreSessionLoader (#3/#13): failures recovering a
- * historical Session (Workspace deleted / Model removed from config / Trace
- * missing session_meta) all collapse into HttpError(409, session_unrecoverable),
- * preserving the original core message instead of bubbling up as a 500. A Session rebuilt
+ * historical Session (Model removed from config / Trace missing session_meta)
+ * all collapse into HttpError(409, session_unrecoverable), a deleted Workspace into
+ * HttpError(409, workspace_missing), preserving the original core message instead of bubbling up as a 500. A Session rebuilt
  * without a Trace keeps its row's id, and records the source this process knows, else the one
  * its row stands for (`company` on the organization runtime's `org` row, `api` on the Agent
  * API's `api` row), else core's default.
@@ -68,7 +68,7 @@ describe("session-loader", () => {
     await fs.rm(root, { recursive: true, force: true });
   });
 
-  it("Trace exists but the Workspace was deleted → 409 session_unrecoverable, original message preserved", async () => {
+  it("Trace exists but the Workspace was deleted → 409 workspace_missing, original message preserved", async () => {
     await writeTraceFile(root, PROJECT, AGENT, "2026-07-06", SID, 1, [
       sessionMeta(meta()), // workspace points to a nonexistent directory
       userText("hi"),
@@ -77,7 +77,7 @@ describe("session-loader", () => {
     const err = await loader.load(row("/tmp/does-not-exist-xyz")).catch((e) => e);
     expect(err).toBeInstanceOf(HttpError);
     expect((err as HttpError).status).toBe(409);
-    expect((err as HttpError).code).toBe("session_unrecoverable");
+    expect((err as HttpError).code).toBe("workspace_missing");
     expect((err as HttpError).message).toContain("Workspace no longer exists");
   });
 
