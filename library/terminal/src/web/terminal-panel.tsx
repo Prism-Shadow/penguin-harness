@@ -44,12 +44,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import {
-  RowContextMenu,
-  S,
-  TAB_MENU_MARK,
-  writeClipboard,
-} from "@prismshadow/penguin-web/internal";
+import { RowContextMenu, S, TAB_MENU_MARK, copyAndSay } from "@prismshadow/penguin-web/internal";
 import {
   createShell,
   dockVersion,
@@ -251,7 +246,7 @@ export function TerminalPanel({
                 getItems={() =>
                   terminalTabMenu({
                     onNew: () => void createShell(scope),
-                    onCopyPath: () => void writeClipboard(item.cwd),
+                    onCopyPath: () => void copyAndSay(item.cwd),
                     onClose: () => askKill(item.key),
                   })
                 }

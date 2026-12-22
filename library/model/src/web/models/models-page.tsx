@@ -244,7 +244,7 @@ import {
   toldNode,
   MENU_KEY,
   ThingMenu,
-  writeClipboard,
+  copyAndSay,
 } from "@prismshadow/penguin-web/internal";
 import {
   AiCreateModal,
@@ -2309,7 +2309,9 @@ export function ModelsPage() {
 
       {/* The add, confirm-first from both entries — the header button and the notice: the
           body is what an add does and leaves alone, over the list of exactly what it adds. */}
-      <DialogPresence when={presetDelta && syncConfirmOpen && presetHost ? { presetDelta, presetHost } : null}>
+      <DialogPresence
+        when={presetDelta && syncConfirmOpen && presetHost ? { presetDelta, presetHost } : null}
+      >
         {({ presetDelta, presetHost }, presence) => (
           <AddNewModelsConfirm
             {...presence}
@@ -3289,7 +3291,7 @@ export function ModelCard({
           icon: <CopyIcon />,
           group: "copy",
           hotkey: MENU_KEY.copy,
-          onSelect: () => void writeClipboard(row.modelId),
+          onSelect: () => void copyAndSay(row.modelId),
         },
       ]}
       render={<EntityCard data-model={`${row.provider}/${row.modelId}`} />}
@@ -4783,9 +4785,7 @@ function ModelDialog({
                   key={level}
                   value={level}
                   disabled={
-                    !optInByOverride &&
-                    chosenThinking.length <= 2 &&
-                    chosenThinking.includes(level)
+                    !optInByOverride && chosenThinking.length <= 2 && chosenThinking.includes(level)
                   }
                 >
                   {thinkingLevelName(chipRow, level)}

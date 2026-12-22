@@ -56,7 +56,7 @@ import {
   MENU_KEY,
   ThingMenu,
   ThingMenuButton,
-  writeClipboard,
+  copyAndSay,
   type RowActionItem,
   deleteEntry,
 } from "@prismshadow/penguin-web/internal";
@@ -415,7 +415,7 @@ export function MachineCard({
         icon: <CopyIcon />,
         group: "copy",
         hotkey: MENU_KEY.copy,
-        onSelect: () => void writeClipboard(machine.root),
+        onSelect: () => void copyAndSay(machine.root),
       },
       // This server's own entry has nothing to delete.
       !machine.local && { ...deleteEntry(onDelete, card.delete), ...wait },

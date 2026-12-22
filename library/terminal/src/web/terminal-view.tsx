@@ -35,6 +35,7 @@ import {
   RowContextMenu,
   isDesktopShellWindow,
   kitLayerOpen,
+  copyAndSay,
   writeClipboard,
   useCoarsePointer,
   useTheme,
@@ -526,7 +527,7 @@ export function TerminalView({
                       link: {
                         external: external.current,
                         open: () => openTerminalLink(link),
-                        copy: () => void writeClipboard(link),
+                        copy: () => void copyAndSay(link),
                       },
                     }
                   : {}),
