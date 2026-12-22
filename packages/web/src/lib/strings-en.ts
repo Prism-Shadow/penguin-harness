@@ -4849,7 +4849,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
         item?.errorCode === "user_abort"
           ? "aborted by user"
           : item?.errorCode === "backoff_interrupted"
-            ? "aborted during reconnect backoff"
+            ? "stopped while waiting to retry"
             : item?.errorCode === "compaction_interrupted"
               ? "aborted during compaction"
               : item?.errorCode === "server_shutdown"

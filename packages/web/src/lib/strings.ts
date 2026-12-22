@@ -5045,7 +5045,7 @@ export const zh = {
         item?.errorCode === "user_abort"
           ? "用户中断"
           : item?.errorCode === "backoff_interrupted"
-            ? "重试等待中被中断"
+            ? "在等待重试时停止"
             : item?.errorCode === "compaction_interrupted"
               ? "压缩过程中被中断"
               : item?.errorCode === "server_shutdown"

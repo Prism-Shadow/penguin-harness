@@ -1,6 +1,6 @@
 /**
  * What a model request that failed says in the conversation: one notice line, in the shape of
- * the stop marker 「[已中断]：重试等待中被中断」 — a bracketed label, where it stands, and why in
+ * the stop marker 「[已中断]：在等待重试时停止」 — a bracketed label, where it stands, and why in
  * short — while the request is being retried or once it was; and, once the run ended on it, what
  * happened and what to do about it (failure-help.ts), with the button that does it.
  *
