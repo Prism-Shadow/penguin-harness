@@ -77,6 +77,8 @@ async function until(ready: () => boolean): Promise<void> {
 
 const grid = () =>
   document.querySelector<HTMLUListElement>(`ul[aria-label="${en.appCenter.title}"]`);
+/** Out of sight, of reach and of a screen reader: what steps aside for the search's matches. */
+const aside = (el: Element | null) => el === null || el.closest("[inert]") !== null;
 /** The grid's own app tiles, by key (system apps left out). */
 const gridApps = () =>
   [...(grid()?.querySelectorAll<HTMLElement>(":scope > li[data-app]") ?? [])]
@@ -95,10 +97,10 @@ const searchBox = () =>
 const results = () =>
   [
     ...document.querySelectorAll<HTMLElement>(
-      `ul[aria-label="${en.appCenter.searchResults}"] > li[data-app]`,
+      `ul[aria-label="${en.appCenter.searchResults}"] > li[data-app-copy]`,
     ),
   ]
-    .map((li) => li.dataset["app"]!)
+    .map((li) => li.dataset["appCopy"]!)
     .filter((id) => !id.startsWith("system_agent/"));
 const recentRow = () =>
   [
@@ -196,7 +198,7 @@ it("filters by name across folders, never asks a machine, and opens the first ma
   expect(results()).toEqual([key("notes")]);
   expect(appCenterReads(server)).toHaveLength(0);
   // While searching the grid and the recent row step aside.
-  expect(grid()).toBeNull();
+  expect(aside(grid())).toBe(true);
 
   await run(() =>
     searchBox().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
@@ -231,7 +233,7 @@ it("lists the apps opened last in the recent row, newest first and each once, an
 
   // A search hides the row.
   await type(searchBox(), "todo");
-  expect(document.querySelector(`ul[aria-label="${en.appCenter.recent}"]`)).toBeNull();
+  expect(aside(document.querySelector(`ul[aria-label="${en.appCenter.recent}"]`))).toBe(true);
 });
 
 it("opens with the search box unfocused and starts a search when a key is typed on the grid", async () => {
@@ -254,7 +256,7 @@ it("opens with the search box unfocused and starts a search when a key is typed 
   // Esc clears it; the grid is back.
   await press(searchBox(), { key: "Escape" });
   expect(searchBox().value).toBe("");
-  expect(grid()).not.toBeNull();
+  expect(aside(grid())).toBe(false);
 
   // With a tile focused, typing searches too.
   tile(key("board"))!.focus();
