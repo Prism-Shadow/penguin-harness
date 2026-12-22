@@ -14,6 +14,8 @@
  * - Given a Project that asks before every tool call and no terminal to ask on, when a call of
  *   `penguin run` without --approve needs an approval, the run is stopped on the server and exits
  *   1 naming --approve, under --json too; with --approve given, the input is read for the answer.
+ * - Given the same with `penguin session input -m`, the run the message started is stopped the same
+ *   way; a run it only steered goes on with the call undecided, and the command still exits 1.
  */
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -892,11 +894,12 @@ describe("an approval nobody here can give", () => {
     const realStdin = process.stdin;
     Object.defineProperty(process, "stdin", { value: stdin, configurable: true });
     try {
-      return await cli(["run", "-m", "clean up", ...argv]);
+      return await cli(argv);
     } finally {
       Object.defineProperty(process, "stdin", { value: realStdin, configurable: true });
     }
   }
+  const run = ["run", "-m", "clean up"];
   /** What the server was told about the call: aborts of the run, and decisions on the call. */
   let decisions: unknown[];
   beforeEach(() => {
@@ -917,7 +920,7 @@ describe("an approval nobody here can give", () => {
   });
 
   it("stops the run and names --approve", async () => {
-    expect(await runPiped([])).toBe(1);
+    expect(await runPiped(run)).toBe(1);
     expect(err()).toContain(t.run.approvalNoTerminal("exec_command", "always-ask"));
     expect(t.run.approvalNoTerminal("exec_command", "always-ask")).toContain("--approve");
     const session = [...server.sessions.values()][0]!;
@@ -926,7 +929,7 @@ describe("an approval nobody here can give", () => {
   });
 
   it("says so in the --json object", async () => {
-    expect(await runPiped(["--json"])).toBe(1);
+    expect(await runPiped([...run, "--json"])).toBe(1);
     expect(JSON.parse(out())).toMatchObject({
       status: "aborted",
       error: {
@@ -937,9 +940,50 @@ describe("an approval nobody here can give", () => {
   });
 
   it("reads the answer from the input when --approve was given", async () => {
-    expect(await runPiped(["--approve", "always-ask"], "y\n")).toBe(0);
+    expect(await runPiped([...run, "--approve", "always-ask"], "y\n")).toBe(0);
     expect(decisions).toEqual(["allow"]);
     expect([...server.sessions.values()][0]!.aborts).toBe(0);
+  });
+
+  describe("in `penguin session input`", () => {
+    const input = ["session", "input", "a99a0001", "-m", "clean up"];
+    const session = (status?: "running") =>
+      server.addSession({
+        sessionId: "session-2026-08-25-10-00-00-a99a0001",
+        ...(status !== undefined ? { status } : {}),
+      });
+
+    it("stops the run the message started and names a way out", async () => {
+      const s = session();
+      const said = t.input.approvalNoTerminal("exec_command", "a99a0001");
+      expect(await runPiped([...input, "--json"], "y\n")).toBe(1);
+      expect(err()).toContain(said);
+      expect(said).toContain("penguin run --session a99a0001 --approve");
+      expect(s.aborts).toBe(1);
+      expect(decisions).toEqual(["deny"]);
+      expect(JSON.parse(out())).toEqual({
+        sessionId: s.sessionId,
+        status: "aborted",
+        text: "",
+        error: { code: "approval_no_terminal", message: said },
+      });
+    });
+
+    it("leaves a run it only steered going, its call undecided", async () => {
+      const s = session("running");
+      const command = runPiped([...input, "--json"]);
+      await vi.waitFor(() => expect(s.steers).toHaveLength(1));
+      server.onTask(s, {});
+      expect(await command).toBe(1);
+      expect(s.aborts).toBe(0);
+      expect(decisions).toEqual([]);
+      expect(JSON.parse(out())).toEqual({
+        sessionId: s.sessionId,
+        status: "running",
+        text: "",
+        error: { code: "approval_no_terminal", message: t.input.approvalLeft("exec_command") },
+      });
+    });
   });
 });
 

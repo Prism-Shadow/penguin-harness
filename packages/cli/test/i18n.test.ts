@@ -126,6 +126,10 @@ describe("getMessages", () => {
       expect(m.log.timeoutNeedsFollow().length).toBeGreaterThan(0);
       expect(m.run.timeoutWithBackground()).toContain("--background");
       expect(m.run.approvalNoTerminal("exec_command", "always-ask")).toContain("--approve");
+      expect(m.input.approvalNoTerminal("exec_command", "a1b2")).toContain(
+        "--session a1b2 --approve",
+      );
+      expect(m.input.approvalLeft("exec_command")).toContain("exec_command");
       // ls --days and the schedule writer family.
       expect(m.ls.daysInvalid("x")).toContain("x");
       expect(m.schedule.targetConflict()).toContain("--session-id");

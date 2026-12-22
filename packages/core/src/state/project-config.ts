@@ -42,6 +42,7 @@ import { DEFAULT_COMMAND_POLICY_RULES } from "./command-policy-defaults.js";
 import { canonicalClientType, sameClientType } from "./client-type.js";
 import { groupKeyReaches, sameEndpoint } from "./model-connection.js";
 import { projectConfigPath } from "./paths.js";
+import { reportUnreadSetting, settingAsWritten } from "./unread-setting.js";
 
 /** Model reference: a `(provider, model_id)` pair (never string-concatenated anywhere). */
 export interface ModelRef {
@@ -198,7 +199,8 @@ export const DEFAULT_CHAT_THINKING_LEVELS: readonly DefaultChatThinkingLevel[] =
  * Every key is optional and independent:
  * - `agent_id`: the Agent preselected on the draft page (must name an existing Agent);
  * - `workspace`: the prefilled Workspace directory (absent/empty = a temporary workspace);
- * - `approval_mode`: the prefilled approval mode (absent = the built-in "allow-all");
+ * - `approval_mode`: the prefilled approval mode (absent = the built-in "allow-all"; one that
+ *   cannot be read = `always-ask`, see readChatApprovalMode);
  * - `thinking_level`: fallback thinking level for Agents whose config has no explicit
  *   `model.thinking_level` (see Agent's thinking-level resolution chain in agent.ts).
  * The default Model is deliberately NOT here: it stays the top-level `default_model`
@@ -261,7 +263,8 @@ export interface ProjectConfig {
   tools?: ToolModelTable;
   /**
    * New-chat defaults block; absent by default (`defaultProjectConfig` never includes it —
-   * absent = the pre-existing behavior). Loaded tolerantly: invalid values drop per key.
+   * absent = the pre-existing behavior). Loaded tolerantly: invalid values drop per key, except
+   * an approval mode that cannot be read, which is `always-ask` (readChatApprovalMode).
    */
   default_chat?: ProjectChatDefaults;
   /**
@@ -271,8 +274,8 @@ export interface ProjectConfig {
    * the key, or no block, is off. The factory rule set is seeded at project creation like the
    * model presets (copied in, never rewritten afterward), with the switch left off; a config
    * from before the seeding — absent block, or a block without a `rules` list — reads as the
-   * factory set until the first saved edit materializes the list. Loaded tolerantly: an
-   * invalid value drops per key, and a dropped `enabled` reads as off like an absent one.
+   * factory set until the first saved edit materializes the list. Loaded tolerantly, and never
+   * to a looser policy: an `enabled` that is neither true nor false is on (readCommandPolicy).
    */
   command_policy?: CommandPolicyConfig;
   /**
@@ -635,25 +638,54 @@ export function parseToolModelTable(value: unknown): ToolModelTable | undefined 
 }
 
 /**
- * Leniently parses the `[default_chat]` block (new-chat defaults): each key is validated
- * independently and an invalid value (wrong type / unknown enum member / `"none"` as a
- * thinking level) drops that key rather than failing the load — the block only ever
- * prefills new chats, so bad data must never block reading the model table. Returns
- * undefined when the value is not a table or nothing valid remains (absent block =
- * the pre-existing behavior).
+ * The approval mode a `[default_chat]` block pins, from the block as its file holds it. Only an
+ * absent block or key pins nothing. A value that is no mode, a misspelled one included, reads as
+ * `always-ask`: with no pin a new Session starts on the looser `allow-all`, and a typing mistake
+ * must not end there. `unread` then quotes the setting for the settings page and the log.
+ *
+ * Exported for the server's ProjectConfigService, which reads its own cached parse of the file.
  */
-function parseDefaultChat(value: unknown): ProjectChatDefaults | undefined {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const t = value as Record<string, unknown>;
+export function readChatApprovalMode(block: unknown): {
+  mode?: ChatApprovalMode;
+  unread?: string;
+} {
+  if (block === undefined) return {};
+  if (!isTable(block)) {
+    return { mode: "always-ask", unread: settingAsWritten("default_chat", block) };
+  }
+  const value = block.approval_mode;
+  if (value === undefined) return {};
+  if ((CHAT_APPROVAL_MODES as readonly unknown[]).includes(value)) {
+    return { mode: value as ChatApprovalMode };
+  }
+  return { mode: "always-ask", unread: settingAsWritten("approval_mode", value) };
+}
+
+/** Says in the log that a Project's approval mode could not be read, and what stands in for it. */
+export function reportUnreadApprovalMode(file: string, unread: string | undefined): void {
+  if (unread === undefined) return;
+  reportUnreadSetting(
+    file,
+    `${unread} names no approval mode (${CHAT_APPROVAL_MODES.join(", ")}); new Sessions start on always-ask.`,
+  );
+}
+
+/**
+ * Leniently parses the `[default_chat]` block (new-chat defaults): each key is validated
+ * independently and an invalid value (wrong type / unknown enum member) drops that key rather
+ * than failing the load — the block only ever prefills new chats, so bad data must never block
+ * reading the model table. The approval mode is the exception: a value that cannot be read is
+ * `always-ask` (readChatApprovalMode), never "no pin". Returns undefined when nothing remains
+ * (absent block = the pre-existing behavior).
+ */
+function parseDefaultChat(file: string, value: unknown): ProjectChatDefaults | undefined {
+  const t = isTable(value) ? value : {};
   const out: ProjectChatDefaults = {};
   if (typeof t.agent_id === "string" && t.agent_id !== "") out.agent_id = t.agent_id;
   if (typeof t.workspace === "string" && t.workspace !== "") out.workspace = t.workspace;
-  if (
-    typeof t.approval_mode === "string" &&
-    (CHAT_APPROVAL_MODES as readonly string[]).includes(t.approval_mode)
-  ) {
-    out.approval_mode = t.approval_mode as ChatApprovalMode;
-  }
+  const approval = readChatApprovalMode(value);
+  reportUnreadApprovalMode(file, approval.unread);
+  if (approval.mode !== undefined) out.approval_mode = approval.mode;
   if (
     typeof t.thinking_level === "string" &&
     (DEFAULT_CHAT_THINKING_LEVELS as readonly string[]).includes(t.thinking_level)
@@ -663,21 +695,6 @@ function parseDefaultChat(value: unknown): ProjectChatDefaults | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/**
- * Leniently parses the `[command_policy]` block (sandbox command policy): each key is
- * validated independently and an invalid value drops that key rather than failing the
- * load. A non-boolean `enabled` drops, which reads as off like an absent one (only
- * `enabled = true` switches the policy on); a `rules` value that is not an array reads as
- * absent, i.e. the factory set. A present array is the literal list — invalid entries are
- * dropped individually, which can narrow the deny set, but the write paths validate up front
- * and the file is never hand-edited by design, so this only fires for hand-placed data. A
- * rule's `action` other than `"deny"` / `"ask"` reads as absent, i.e. `deny` (the safe
- * direction).
- *
- * Exported for the server's ProjectConfigService, which holds a cached parse of the same
- * file — the same sharing rule as projectConfigFromTable, so the two paths can never
- * narrow the block differently.
- */
 /** What a Project asks of one plugin. `version` absent (or `"*"` in the file) means whatever the deployment ships. */
 export interface PluginRequirement {
   version?: string;
@@ -856,20 +873,61 @@ export function pluginTablesToToml(tables: PluginTables): Record<string, unknown
   return out;
 }
 
-export function parseCommandPolicy(value: unknown): CommandPolicyConfig | undefined {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const t = value as Record<string, unknown>;
+/** What a `[command_policy]` block holds that cannot be read; every key absent when all of it can. */
+export interface UnreadCommandPolicy {
+  /** The switch (or the whole block) as written. The policy is on. */
+  enabled?: string;
+  /** The `rules` value as written, when it is no list. The factory set applies. */
+  rules?: string;
+  /** Rules with no pattern, by name or place in the list: there is nothing to match, so they guard nothing. */
+  noPattern?: string[];
+}
+
+/**
+ * Reads the `[command_policy]` block (sandbox command policy) as its file holds it. It never fails
+ * the load, and no value it cannot read makes the policy looser:
+ * - `enabled`: only an absent key (or block) is off besides `false`. Any other value that is not a
+ *   boolean, like a block that is no table, is on.
+ * - `rules`: a value that is not an array reads as absent, i.e. the factory set. A present array is
+ *   the literal list. A rule without a name takes its place in the list as one, a rule's `enabled`
+ *   that is not a boolean reads as on, and an `action` other than `"deny"` / `"ask"` as `deny`. A
+ *   rule without a pattern has nothing to match and is left out, like one whose pattern does not
+ *   compile (see compileRule).
+ * `unread` names what was not understood, for the settings page and the log.
+ *
+ * Exported for the server's ProjectConfigService, which holds a cached parse of the same
+ * file — the same sharing rule as projectConfigFromTable, so the two paths can never
+ * narrow the block differently.
+ */
+export function readCommandPolicy(value: unknown): {
+  policy?: CommandPolicyConfig;
+  unread: UnreadCommandPolicy;
+} {
+  const unread: UnreadCommandPolicy = {};
+  if (value === undefined) return { unread };
+  if (!isTable(value)) {
+    unread.enabled = settingAsWritten("command_policy", value);
+    return { policy: { enabled: true }, unread };
+  }
   const out: CommandPolicyConfig = {};
-  if (typeof t.enabled === "boolean") out.enabled = t.enabled;
-  if (Array.isArray(t.rules)) {
+  if (typeof value.enabled === "boolean") {
+    out.enabled = value.enabled;
+  } else if (value.enabled !== undefined) {
+    out.enabled = true;
+    unread.enabled = settingAsWritten("enabled", value.enabled);
+  }
+  if (Array.isArray(value.rules)) {
     const rules: CommandPolicyRule[] = [];
-    for (const entry of t.rules) {
-      if (entry === null || typeof entry !== "object" || Array.isArray(entry)) continue;
-      const r = entry as Record<string, unknown>;
-      if (typeof r.name !== "string" || r.name === "") continue;
-      if (typeof r.pattern !== "string" || r.pattern === "") continue;
+    const noPattern: string[] = [];
+    for (const [index, entry] of value.rules.entries()) {
+      const r = isTable(entry) ? entry : {};
+      const name = typeof r.name === "string" && r.name !== "" ? r.name : `rule ${index + 1}`;
+      if (typeof r.pattern !== "string" || r.pattern === "") {
+        noPattern.push(name);
+        continue;
+      }
       rules.push({
-        name: r.name,
+        name,
         pattern: r.pattern,
         ...(typeof r.description === "string" && r.description !== ""
           ? { description: r.description }
@@ -879,13 +937,40 @@ export function parseCommandPolicy(value: unknown): CommandPolicyConfig | undefi
       });
     }
     out.rules = rules;
+    if (noPattern.length > 0) unread.noPattern = noPattern;
+  } else if (value.rules !== undefined) {
+    unread.rules = settingAsWritten("rules", value.rules);
   }
-  return Object.keys(out).length > 0 ? out : undefined;
+  return { ...(Object.keys(out).length > 0 ? { policy: out } : {}), unread };
+}
+
+/** The block for enforcement, with what could not be read said in the log. */
+function parseCommandPolicy(file: string, value: unknown): CommandPolicyConfig | undefined {
+  const { policy, unread } = readCommandPolicy(value);
+  if (unread.enabled !== undefined) {
+    reportUnreadSetting(
+      file,
+      `${unread.enabled} does not say whether the command policy is on (true or false); the policy is on.`,
+    );
+  }
+  if (unread.rules !== undefined) {
+    reportUnreadSetting(
+      file,
+      `${unread.rules} is not a list of command policy rules; the factory rules apply.`,
+    );
+  }
+  for (const name of unread.noPattern ?? []) {
+    reportUnreadSetting(
+      file,
+      `command policy rule "${name}" has no pattern, so it guards nothing.`,
+    );
+  }
+  return policy;
 }
 
 /**
  * Narrows an already-parsed `.project_config.toml` table into a typed `ProjectConfig`
- * (`file` is used in error messages only). Shared by `loadProjectConfig` and callers that
+ * (`file` is used in error messages and the log only). Shared by `loadProjectConfig` and callers that
  * hold a cached parse of the same file (the server's ProjectConfigService), so the two
  * paths can never validate differently.
  *
@@ -900,8 +985,8 @@ export function projectConfigFromTable(
   const defaultModel = parseRefField(file, "default_model", parsed.default_model);
   const visionModel = parseRefField(file, "vision_model", parsed.vision_model);
   const tools = parseToolModelTable(parsed.tools);
-  const defaultChat = parseDefaultChat(parsed.default_chat);
-  const commandPolicy = parseCommandPolicy(parsed.command_policy);
+  const defaultChat = parseDefaultChat(file, parsed.default_chat);
+  const commandPolicy = parseCommandPolicy(file, parsed.command_policy);
   const plugins = parsePluginTables(parsed.plugins);
   const providers = parseProviderTable(parsed.providers);
   return {
