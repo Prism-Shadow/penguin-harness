@@ -10,7 +10,7 @@
  * Scenarios, each read after every painted frame:
  * - A window pulled narrower and wider with the right dock open: the dock's edge never turns
  *   against the pull, and in every frame the dock takes what the conversation leaves it.
- * - The same for the window's height with the bottom dock open.
+ * - The same for the window's height with the bottom dock open, alone and beside the right one.
  * - A window pulled while the dock opens: one motion, which arrives.
  * - Opening the dock is still a motion.
  */
@@ -57,9 +57,11 @@ const watch = (page, position) =>
   page.evaluate((at) => {
     const frames = [];
     let on = true;
-    let starts = 0;
+    const starts = [];
     const dock = () => document.querySelector(`[data-testid="dock"][data-position="${at}"]`);
-    const count = (event) => (event.target === dock() ? (starts += 1) : 0);
+    const count = (event) => {
+      if (event.target === dock()) starts.push(`${event.propertyName} at ${innerHeight}`);
+    };
     document.addEventListener("transitionrun", count);
     // The next size may be in already, laid out but neither painted nor heard of by anyone: a
     // reading at another size than the frame began with is of no frame.
@@ -122,7 +124,7 @@ test("a window pulled narrower and wider moves the right dock's edge one way", a
     const sizes = new Set(frames.map((frame) => frame.row));
     expect(sizes.size, "the pull was seen step by step").toBeGreaterThan(20);
     expect(turns(frames.map((frame) => frame.beside)), `to ${width}: turns`).toBe(0);
-    expect(starts, `to ${width}: motions started`).toBe(0);
+    expect(starts, `to ${width}: motions started`).toEqual([]);
     const widest = Math.max(...frames.map((frame) => frame.dock));
     const off = frames.map((frame) =>
       Math.abs(frame.dock - Math.min(widest, frame.row - CHAT_KEEPS)),
@@ -131,22 +133,30 @@ test("a window pulled narrower and wider moves the right dock's edge one way", a
   }
 });
 
-test("a window pulled lower and higher moves the bottom dock's edge one way", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await openSession(page, "wlower");
-  await page.getByTestId("dock-toggle-bottom").click();
-  await expect(dockAt(page, "bottom")).toBeVisible();
-  await page.waitForTimeout(1200);
-  for (const height of [560, 900]) {
-    await watch(page, "bottom");
-    await pull(page, { width: 1280, height });
-    const { frames, starts } = await page.evaluate(() => window.__frames());
-    expect(new Set(frames.map((frame) => frame.row)).size).toBeGreaterThan(20);
-    expect(turns(frames.map((frame) => frame.beside)), `to ${height}: turns`).toBe(0);
-    expect(turns(frames.map((frame) => frame.dock)), `to ${height}: turns of the height`).toBe(0);
-    expect(starts, `to ${height}: motions started`).toBe(0);
-  }
-});
+for (const [beside, docks] of [
+  ["alone", ["bottom"]],
+  ["with the right one open", ["right", "bottom"]],
+])
+  test(`a window pulled lower and higher moves the bottom dock's edge one way, ${beside}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 860 });
+    await openSession(page, `wlower${docks.length}`);
+    for (const dock of docks) {
+      await page.getByTestId(`dock-toggle-${dock}`).click();
+      await expect(dockAt(page, dock)).toBeVisible();
+      await page.waitForTimeout(1200);
+    }
+    for (const height of [480, 860]) {
+      await watch(page, "bottom");
+      await pull(page, { width: 1440, height });
+      const { frames, starts } = await page.evaluate(() => window.__frames());
+      expect(new Set(frames.map((frame) => frame.row)).size).toBeGreaterThan(20);
+      expect(turns(frames.map((frame) => frame.beside)), `to ${height}: turns`).toBe(0);
+      expect(turns(frames.map((frame) => frame.dock)), `to ${height}: turns of the height`).toBe(0);
+      expect(starts, `to ${height}: motions started`).toEqual([]);
+    }
+  });
 
 test("a window pulled while the dock opens leaves the motion to arrive", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 860 });
@@ -161,7 +171,7 @@ test("a window pulled while the dock opens leaves the motion to arrive", async (
   await pull(page, { width: 1240, height: 860 });
   await page.waitForTimeout(1000);
   const { frames, starts } = await page.evaluate(() => window.__frames());
-  expect(starts, "one opening").toBeLessThanOrEqual(1);
+  expect(starts.length, "one opening").toBeLessThanOrEqual(1);
   const partly = frames.filter((frame) => frame.dock > 20 && frame.dock < frames.at(-1).dock - 20);
   expect(partly.length, "the dock opens in a motion").toBeGreaterThan(5);
   const last = frames.at(-1);
