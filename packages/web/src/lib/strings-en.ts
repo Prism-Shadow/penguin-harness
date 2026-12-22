@@ -770,6 +770,7 @@ export const en: Strings = {
       "sidebar.toggle": "Your chats and pages, on the left.",
       "dock.toggleRight": "The tools to the right of a chat.",
       "dock.toggleBottom": "The tools below a chat.",
+      "dock.closeTab": "Works while you are in a panel.",
       "terminal.toggle": "The terminal of the chat you are in.",
       "terminal.new": "Open one more terminal in this chat’s Workspace.",
       "terminal.close": "End the terminal you are typing in. It asks first.",

@@ -897,6 +897,7 @@ export const zh = {
       "sidebar.toggle": "左侧的对话列表和页面入口。",
       "dock.toggleRight": "对话右侧的工具区。",
       "dock.toggleBottom": "对话下方的工具区。",
+      "dock.closeTab": "在面板里操作时有效。",
       "terminal.toggle": "当前对话的终端。",
       "terminal.new": "在当前对话的工作区里再开一个终端。",
       "terminal.close": "结束你正在输入的终端，结束前会先询问。",
