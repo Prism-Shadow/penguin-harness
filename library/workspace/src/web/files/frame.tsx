@@ -198,6 +198,23 @@ export function FilesMenuAction({
   );
 }
 
+/** Icon actions that stay on one line together: a bar that wraps never leaves one alone. */
+export function FilesActionGroup({
+  className,
+  children,
+}: {
+  className?: string | undefined;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useChildPresence(ref);
+  return (
+    <span ref={ref} className={cn("flex shrink-0 items-center gap-1", className)}>
+      {children}
+    </span>
+  );
+}
+
 /**
  * An icon toggle of the panel: the same ghost `icon-sm` button as `FilesAction` (the kit's Toggle
  * has no icon size), its state on `aria-pressed`, pressed drawn as a resting fill the way the kit's
