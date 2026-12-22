@@ -11,6 +11,7 @@
  * blocks into banners, what a model request's retry or failure line says and offers, and the
  * Retry a failed or stopped run's last line offers (with Edit on a stopped one).
  */
+import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import { memo, useState } from "react";
 import { Link } from "react-router";
 import type { ReactNode } from "react";
@@ -308,7 +309,7 @@ function ReconnectLine({
   item: ReconnectItem;
   ctx: StreamRenderContext;
   last: boolean;
-  switchedTo: ModelChangeItem["to"] | undefined;
+  switchedTo: ModelRefDto | undefined;
 }) {
   const target =
     !item.gaveUp &&
@@ -498,7 +499,7 @@ export const MessageItem = memo(function MessageItem({
    * On the stream's last item: the model the conversation has gone on to since, so a request that
    * failed on another one is ready to be sent again.
    */
-  switchedTo?: ModelChangeItem["to"];
+  switchedTo?: ModelRefDto;
   /**
    * A prompt's images that arrived as image items right behind it (`user_text` / `user_image`):
    * drawn with it, in one row above its text. The live stream's link or a windowed history page's
