@@ -54,6 +54,18 @@ export function acceptsLeavingOut(request: Request): boolean {
   return request.headers.get(UNSATISFIED_PLUGINS_HEADER)?.trim().toLowerCase() === LEAVE_OUT;
 }
 
+/** A rollback boots without a slip. It must still wait its turn, even across App swaps. */
+export function queuePush<T>(resources: Resources, run: () => Promise<T>): Promise<T> {
+  const key = "platform.pushQueue";
+  const previous = resources.claim<Promise<unknown>>(key) ?? Promise.resolve();
+  const push = previous.then(run);
+  const release = resources.register(
+    key,
+    push.catch(() => undefined),
+  );
+  return push.finally(release);
+}
+
 /** Registers the slip for a push about to be handed to the mechanism; `close` once it has answered. */
 export function openPushSlip(
   resources: Resources,

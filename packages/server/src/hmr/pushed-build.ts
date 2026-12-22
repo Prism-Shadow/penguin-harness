@@ -13,15 +13,11 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import zlib from "node:zlib";
-import {
-  isStrippedCarriedImage,
-  packAppPluginsArchive,
-} from "@prismshadow/penguin-library-bootstrap/carried-store";
+import { isStrippedCarriedImage } from "@prismshadow/penguin-library-bootstrap/carried-store";
 import { MATERIALIZED } from "./manifest.js";
 import { UNPACKED_DIR } from "./asset-archives.js";
 
@@ -44,10 +40,7 @@ export interface PushedBuild {
  * available" — while the same build pushed by deploy.mjs worked. Exec bits come from the
  * files' modes, which the receiving host restores from the `exec` list.
  */
-export function readPushedBuild(
-  dataRoot: string,
-  opts?: { resident?: { readonly runtime: string; readonly host: string } | null },
-): Buffer | null {
+export function readPushedBuild(dataRoot: string): Buffer | null {
   try {
     const parts = pushedBuildParts(dataRoot);
     if (parts === null) return null;
@@ -58,14 +51,7 @@ export function readPushedBuild(
     const web = JSON.parse(zlib.gunzipSync(fs.readFileSync(parts.web)).toString("utf8")) as {
       files: Record<string, string>;
     };
-    const assets =
-      parts.assets !== null || parts.appPlugins !== null
-        ? readAssets(parts.assets, parts.appPlugins)
-        : undefined;
-    const resident =
-      opts?.resident != null
-        ? { runtime: opts.resident.runtime, host: opts.resident.host }
-        : undefined;
+    const assets = parts.assets !== null ? readAssets(parts.assets) : undefined;
     return zlib.gzipSync(
       Buffer.from(
         JSON.stringify({
@@ -74,7 +60,6 @@ export function readPushedBuild(
           web,
           ...(assets ? { assets } : {}),
           ...(parts.source ? { source: parts.source } : {}),
-          ...(resident ? { resident } : {}),
         }),
       ),
     );
@@ -115,11 +100,11 @@ export async function writePushedBuildFile(dataRoot: string, file: string): Prom
     for await (const chunk of fs.createReadStream(found.web).pipe(zlib.createGunzip())) {
       yield chunk as Buffer;
     }
-    if (found.assets !== null || found.appPlugins !== null) {
+    if (found.assets !== null) {
       const exec: string[] = [];
       let first = true;
       yield `,"assets":{"files":{`;
-      for (const { abs, rel } of combinedAssetFiles(found.assets, found.appPlugins)) {
+      for (const { abs, rel } of assetFiles(found.assets)) {
         yield `${first ? "" : ","}${JSON.stringify(rel)}:"`;
         first = false;
         // Base64 of each chunk joins into the base64 of the whole only when every chunk but
@@ -167,7 +152,6 @@ interface PushedBuildParts {
   cli: string;
   web: string;
   assets: string | null;
-  appPlugins: string | null;
   source: { repo: string; revision: string } | undefined;
 }
 
@@ -179,7 +163,6 @@ function pushedBuildParts(dataRoot: string): PushedBuildParts | null {
     cli?: { bundle?: string };
     web?: { manifest?: string };
     assets?: { dir?: string };
-    appPlugins?: { dir?: string };
     source?: { repo?: string; revision?: string };
   };
   if (
@@ -191,18 +174,12 @@ function pushedBuildParts(dataRoot: string): PushedBuildParts | null {
   }
   const assets =
     typeof manifest.assets?.dir === "string" ? path.join(hmrDir, manifest.assets.dir) : null;
-  const appPlugins =
-    typeof manifest.appPlugins?.dir === "string"
-      ? path.join(hmrDir, manifest.appPlugins.dir)
-      : null;
-  // Refuse pre-M5 stripped carried images rather than silently exporting without required app-plugins.
   if (isStrippedCarriedImage(manifest, assets)) return null;
   return {
     platform: path.join(hmrDir, manifest.platform.bundle),
     cli: path.join(hmrDir, manifest.cli.bundle),
     web: path.join(hmrDir, manifest.web.manifest),
     assets,
-    appPlugins,
     source:
       typeof manifest.source?.repo === "string" && typeof manifest.source.revision === "string"
         ? { repo: manifest.source.repo, revision: manifest.source.revision }
@@ -210,75 +187,39 @@ function pushedBuildParts(dataRoot: string): PushedBuildParts | null {
   };
 }
 
-/**
- * Yields asset files, replacing any stale `app-plugins` entries when a generation-owned
- * `appPlugins` dir is active. When other `archives/*.tgz` are present, the receiving machine
- * unpacks only `archives/*.tgz` into `.unpacked/` (asset-archives.ts), so we pack the active
- * generation's `appPlugins` into `archives/app-plugins.tgz` to preserve the active version on
- * receipt instead of emitting flat files that `.unpacked/` would ignore.
- */
-function* combinedAssetFiles(
-  assetsDir: string | null,
-  appPluginsDir: string | null,
-): Generator<{ abs: string; rel: string }> {
-  let hasOtherArchives = false;
-  if (assetsDir !== null) {
-    for (const item of assetFiles(assetsDir)) {
-      if (
-        appPluginsDir !== null &&
-        (item.rel === "archives/app-plugins.tgz" || item.rel.startsWith("plugins/app-plugins/"))
-      ) {
-        continue;
-      }
-      if (item.rel.startsWith("archives/") && item.rel.endsWith(".tgz")) {
-        hasOtherArchives = true;
-      }
-      yield item;
-    }
-  }
-  if (appPluginsDir !== null) {
-    if (hasOtherArchives) {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-export-ap-"));
-      const tmpArchive = path.join(tmpDir, "app-plugins.tgz");
-      try {
-        packAppPluginsArchive(appPluginsDir, tmpArchive);
-        yield { abs: tmpArchive, rel: "archives/app-plugins.tgz" };
-      } finally {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-      }
-    } else {
-      for (const item of assetFiles(appPluginsDir)) {
-        yield { abs: item.abs, rel: `plugins/app-plugins/${item.rel}` };
-      }
-    }
-  }
-}
-
 /** A materialized assets directory back into the shape it was pushed as. */
-function readAssets(
-  dir: string | null,
-  appPluginsDir: string | null,
-): { files: Record<string, string>; exec: string[] } {
+function readAssets(dir: string): { files: Record<string, string>; exec: string[] } {
   const files: Record<string, string> = {};
   const exec: string[] = [];
-  for (const { abs, rel } of combinedAssetFiles(dir, appPluginsDir)) {
+  for (const { abs, rel } of assetFiles(dir)) {
     files[rel] = fs.readFileSync(abs).toString("base64");
     if (isExecutable(abs, rel)) exec.push(rel);
   }
   return { files, exec };
 }
 
+/**
+ * Capture once for the loaded selection, not on each version request. A carried store's
+ * directory was named before its paired libraries were added. Name what the receiver gets.
+ */
+export function pushedAssetsKey(dir: string): string {
+  const direct = /(?:^|\/)store\/assets\/([0-9a-f]{16})$/.exec(dir.split(path.sep).join("/"));
+  if (direct) return direct[1]!;
+  const files: Record<string, string> = {};
+  for (const { abs, rel } of assetFiles(dir)) files[rel] = sha256(fs.readFileSync(abs));
+  return digest(files).slice(0, 16);
+}
+
 /** The files of a materialized assets directory that belong to the build, in directory order. */
-function* assetFiles(dir: string): Generator<{ abs: string; rel: string }> {
-  for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile() || entry.name === MATERIALIZED) continue;
-    const abs = path.join(entry.parentPath, entry.name);
-    const rel = path.relative(dir, abs).split(path.sep).join("/");
-    // What this machine unpacked from the archives is not part of the build: the machine
-    // receiving it unpacks its own (hmr/asset-archives.ts).
-    const segments = rel.split("/");
-    if (segments[0] === UNPACKED_DIR || segments.some((seg) => seg.endsWith(".tmp"))) continue;
-    yield { abs, rel };
+function* assetFiles(dir: string, prefix = ""): Generator<{ abs: string; rel: string }> {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const rel = prefix + entry.name;
+    // The receiver recreates these. Including its blob index changes the next push's key.
+    if (rel === MATERIALIZED || rel === ".manifest.json" || rel === UNPACKED_DIR) continue;
+    if (entry.name.endsWith(".tmp")) continue;
+    const abs = path.join(dir, entry.name);
+    if (entry.isDirectory()) yield* assetFiles(abs, `${rel}/`);
+    else if (entry.isFile()) yield { abs, rel };
   }
 }
 

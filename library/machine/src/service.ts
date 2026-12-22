@@ -95,10 +95,8 @@ import {
   detectRemote,
   hmrStateBytes,
   installOnRemote,
-  observeBuild,
-  planAssetsKey,
-  planSummary,
   resolvePushPlan,
+  runningBuild,
   runsPlan,
   sameBuild,
   shippedImage,
@@ -129,7 +127,7 @@ import { ADOPTED_AT_HEADER } from "@prismshadow/penguin-library-trace/listing";
 import { startRemoteServer, stopRemoteServer } from "./server-control.js";
 import type { MachineRow } from "./machine.js";
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import type { MachineBuildReader, MachineBuildWriter, MachineResidentIdentity } from "./ports.js";
+import type { MachineBuildReader, MachineBuildWriter } from "./ports.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { machinesRoutes } from "./routes.js";
 import { machinesProxy } from "./proxy.js";
@@ -453,8 +451,8 @@ export interface MachinesEffects {
    * image build then fails at its last step.
    */
   writeBuild?: MachineBuildWriter;
-  /** Verified resident runtime/host identity of this server for manifest-gated hot upgrades. */
-  resident?: MachineResidentIdentity | null;
+  assetsKey?: (dir: string) => string;
+  resident?: string | null;
 }
 
 /** The id of the entry standing for the machine this server runs on. */
@@ -479,29 +477,11 @@ type SettleOutcome =
   | { kind: "in-line" }
   /** It could not be asked at all (down, no server, no session): nothing was done. */
   | { kind: "unanswered" }
-  /** Handshake answered, but live state could not be verified: do not retry or blind-handover. */
   | { kind: "unverified"; detail: string }
   /** One reinstall, one restart and one agreeing handshake later. */
   | { kind: "settled" }
   /** Unmendable; the verdict holds the next automatic attempt back. */
   | { kind: "incompatible"; record: Incompatible };
-
-const NO_LIVE_ASSETS_DETAIL =
-  "its version answer did not report loaded assets, so live assets could not be verified";
-
-/**
- * Evaluates a live `observeBuild` reading against `plan` in one place for sweep, connect,
- * post-swap, and post-restart checks: when `plan` carries assets/app-plugins, a receiver that
- * omits `loadedAssets` (`build.assets === undefined`) is `unverified` rather than in-line or stale.
- */
-function judgeLiveBuild(
-  build: RunningBuild,
-  plan: PushPlan,
-): "foreign" | "unverified" | "in-line" | "stale" {
-  if (build.foreign) return "foreign";
-  if (planAssetsKey(plan) !== null && build.assets === undefined) return "unverified";
-  return runsPlan(build, plan) ? "in-line" : "stale";
-}
 
 /** The two builds a settle could not bring together, in the plan's spelling, and its last words. */
 interface Incompatible {
@@ -509,10 +489,6 @@ interface Incompatible {
   local: string;
   /** What the machine answered it runs, or null when that could not be read. */
   remote: string | null;
-  /** Normalized assets/app-plugins identity of this hub's plan, or null. */
-  localAssets: string | null;
-  /** Normalized assets/app-plugins identity observed on the remote, or null. */
-  remoteAssets: string | null;
   detail: string;
 }
 
@@ -1804,13 +1780,6 @@ export class MachinesService {
         ...this.#sshCause(target, outcome.detail),
       };
     }
-    if (outcome.kind === "state-only" && !this.#canLiveHandOver(plan)) {
-      return {
-        ok: false,
-        step: "hand over the pushed build",
-        message: "This build cannot be applied live. Replacing the program will restart the server.",
-      };
-    }
     // What the machine is, before anything below asks it again: the hand-over and the
     // restart both probe, and they should already speak its dialect.
     this.#record(address, { platform: outcome.identity.platform });
@@ -1833,7 +1802,13 @@ export class MachinesService {
       say("Handing this build to its own update channel…", "handover");
       const pushed = await this.#handOverBuild(address, target, plan, say);
       if (pushed.kind === "no-server") {
-        say("Its server is not running; this build will be used when it next starts.");
+        // state-only wrote nothing to the peer's disk; a stopped server cannot accept a hot update.
+        return {
+          ok: false,
+          step: "hand over the pushed build",
+          message:
+            "its server is not running, so this update was not applied — start its server and retry, or reinstall.",
+        };
       } else if (pushed.kind !== "upgraded") {
         return {
           ok: false,
@@ -2314,7 +2289,7 @@ export class MachinesService {
     // onto its disk (installed again first when its disk does not carry this build) here —
     // once — before the version gate below sees anything. One that cannot be asked at all
     // falls through to that gate as it always did.
-    let settled: SettleOutcome | null = null;
+    let settled: SettleOutcome | undefined;
     if (expected !== null) {
       settled = await this.#settleBuild(address, target, expected, say, remotePort);
       if (cut()) return null;
@@ -2327,15 +2302,11 @@ export class MachinesService {
       }
       remotePort = this.repo.get(address)?.remotePort ?? remotePort;
     }
-    // Reuse #settleBuild's decision: when it already verified live state (settled, or in-line on
-    // an assets-bearing plan) or saw live GET unverified, do not retry #inLine or send an
-    // unchecked handover; pass `unasked` on unverified so Project config is withheld.
     const lined =
       settled?.kind === "unverified"
         ? { ok: true as const, port: remotePort, unasked: settled.detail }
-        : settled?.kind === "settled" ||
-            (settled?.kind === "in-line" && expected !== null && expected.harness !== null)
-          ? { ok: true as const, port: remotePort }
+        : this.#pinned(expected) && (settled?.kind === "in-line" || settled?.kind === "settled")
+          ? { ok: true as const, port: remotePort, unasked: undefined }
           : await this.#inLine(address, target, remotePort, expected, say);
     if (cut()) return null;
     if (!lined.ok) return { ok: false, step: "sync", message: lined.message };
@@ -2373,6 +2344,24 @@ export class MachinesService {
     return { ok: true, connected: true };
   }
 
+  #pinned(plan: PushPlan | null): boolean {
+    return plan?.harness != null && Boolean(plan.requiresResident || this.#effects.resident);
+  }
+
+  #planAssets(plan: PushPlan): string | null | undefined {
+    const dir = imageAssets(plan);
+    const live = this.#assets();
+    // A successor starts its first sweep before commit. Never relay a previous Home selection.
+    if (
+      plan.hmrDir !== null &&
+      path.resolve(plan.hmrDir) === path.resolve(this.dataRoot, "hmr") &&
+      (dir === null || live === null ? dir !== live : path.resolve(dir) !== path.resolve(live))
+    ) {
+      return undefined;
+    }
+    return dir === null ? null : this.#effects.assetsKey?.(dir);
+  }
+
   /**
    * Makes the server answering on a machine's port the one to hand this server's Project config
    * to, or says why it is not:
@@ -2398,11 +2387,15 @@ export class MachinesService {
     expected: PushPlan | null,
     say: Say,
     mend = true,
-  ): Promise<{ ok: true; port: number; unasked?: string } | { ok: false; message: string }> {
+  ): Promise<
+    | { ok: true; port: number; unasked?: string }
+    | { ok: false; message: string; mismatch?: boolean }
+  > {
     // The steps below are this connect's, not jobs of their own: their lines, not their phases.
     const tell: Say = (line) => say(line);
-    let asked = await this.#askBuild(target, port);
+    let asked = await this.#askBuild(target, port, expected);
     if (!asked.ok) {
+      if (asked.mismatch) return { ok: false, message: asked.detail, mismatch: true };
       return {
         ok: true,
         port,
@@ -2422,42 +2415,40 @@ export class MachinesService {
         };
       }
       port = restarted.port;
-      asked = await this.#askBuild(target, port);
+      asked = await this.#askBuild(target, port, expected);
       if (!asked.ok) {
         return {
           ok: false,
-          message: `${mustUpdate(null)} It did not answer after its restart: ${asked.detail}`,
+          message: `${mustUpdate(null)} After its restart: ${asked.detail}`,
         };
       }
       if (asked.build.foreign) return { ok: false, message: mustUpdate(asked.build) };
     }
-    if (expected === null) return { ok: true, port };
-    const state = judgeLiveBuild(asked.build, expected);
-    if (state === "in-line") return { ok: true, port };
-    if (state === "unverified") {
-      if (!mend) {
-        return {
-          ok: false,
-          message: `${mustUpdate(asked.build, expected.version)} ${NO_LIVE_ASSETS_DETAIL}.`,
-        };
-      }
-      return { ok: true, port, unasked: NO_LIVE_ASSETS_DETAIL };
-    }
-    if (!mend || !this.#canLiveHandOver(expected)) {
-      return { ok: false, message: mustUpdate(asked.build, expected.version) };
-    }
+    if (expected === null || asked.matches) return { ok: true, port };
+    if (!mend) return { ok: false, message: mustUpdate(asked.build, expected.version) };
+
     say(`It runs ${asked.build.version}; bringing it to ${expected.version} first…`);
-    const outcome = await this.#liveHandOver(address, target, port, expected, tell);
-    if (outcome.kind === "cut") return { ok: false, message: "it was stopped." };
-    if (outcome.kind === "settled") return { ok: true, port };
+    const handOver = () => this.#handOverBuild(address, target, expected, tell, port);
+    const outcome = await (this.#checkout?.holding(expected, handOver) ?? handOver());
+    // Cut meanwhile: whatever the machine took, the record is written by the work that runs next.
+    if (target.signal?.aborted === true) return { ok: false, message: "it was stopped." };
+    if (outcome.kind === "upgraded" && outcome.persisted) {
+      this.#record(address, {
+        version: expected.version,
+        installedAt: this.#effects.now().toISOString(),
+      });
+      return { ok: true, port };
+    }
     const why =
-      outcome.kind === "no-server"
-        ? ""
-        : outcome.kind === "resident-mismatch"
-          ? ` It did not take this build: ${outcome.detail}`
-          : ` ${outcome.detail}`;
-    const reported = outcome.kind === "failed" ? (outcome.observed ?? asked.build) : asked.build;
-    return { ok: false, message: `${mustUpdate(reported, expected.version)}${why}` };
+      outcome.kind === "refused" || outcome.kind === "failed"
+        ? ` It did not take this build: ${outcome.detail}`
+        : outcome.kind === "upgraded" && !outcome.persisted
+          ? " It took this build but could not write it to its disk."
+          : "";
+    return {
+      ok: false,
+      message: `${mustUpdate(asked.build, expected.version)}${why}`,
+    };
   }
 
   /**
@@ -2467,7 +2458,11 @@ export class MachinesService {
   async #askBuild(
     target: RemoteTarget,
     port: number,
-  ): Promise<{ ok: true; build: RunningBuild } | { ok: false; detail: string }> {
+    plan: PushPlan | null,
+  ): Promise<
+    | { ok: true; build: RunningBuild; matches: boolean }
+    | { ok: false; detail: string; mismatch?: boolean }
+  > {
     const session = await this.#sessionOn(target);
     if (!("cookie" in session)) return { ok: false, detail: session.detail };
     try {
@@ -2478,10 +2473,27 @@ export class MachinesService {
       if (answer.status !== 200) {
         return { ok: false, detail: answeredWhenAsked(answer, "its version") };
       }
-      const build = observeBuild(JSON.parse(answer.text));
-      return build === null
-        ? { ok: false, detail: "its answer named no version" }
-        : { ok: true, build };
+      const report = JSON.parse(answer.text);
+      const build = runningBuild(report);
+      if (!build) return { ok: false, detail: "its answer named no version" };
+      const matches = plan === null || runsPlan(build, plan);
+      if (plan === null || !this.#pinned(plan)) return { ok: true, build, matches };
+      const { loadedAssets, resident } = report;
+      if (!this.#effects.resident || resident !== this.#effects.resident) {
+        return {
+          ok: false,
+          mismatch: true,
+          detail: "cold install required: runtime/host mismatch",
+        };
+      }
+      if (!matches) return { ok: true, build, matches: false };
+      if (
+        loadedAssets !== null &&
+        !(typeof loadedAssets === "string" && /^[0-9a-f]{16}$/.test(loadedAssets))
+      ) {
+        return { ok: false, detail: "the machine did not report its loaded assets" };
+      }
+      return { ok: true, build, matches: loadedAssets === this.#planAssets(plan) };
     } catch (err) {
       return { ok: false, detail: err instanceof Error ? err.message : String(err) };
     }
@@ -2528,88 +2540,49 @@ export class MachinesService {
     port?: number,
   ): Promise<SettleOutcome> {
     const cut = () => target.signal?.aborted === true;
+    const pinned = this.#pinned(plan);
+    if (pinned && this.#planAssets(plan) === undefined) {
+      return { kind: "unverified", detail: "the local selection is not ready to hand over" };
+    }
     const probed = port === undefined ? await this.#probe(address, target) : null;
     const at = port ?? (probed?.state.kind === "running" ? probed.state.port : null);
     if (at === null || cut()) return { kind: "unanswered" };
+    if (pinned) {
+      // A pinned peer with matching runtime/host takes updates over its live channel rather
+      // than running forceInstaller over a manifest install; a mismatch is refused directly.
+      const live = await this.#inLine(address, target, at, plan, say, true);
+      if (cut()) return { kind: "unanswered" };
+      if (!live.ok) return this.#signOff(address, plan, null, live.message);
+      if (live.unasked) return { kind: "unverified", detail: live.unasked };
+      this.#incompatible.delete(address);
+      this.#inLineRow(address, plan.version);
+      return { kind: "in-line" };
+    }
     const asked = await this.#handshakeAt(target, at);
     if (cut()) return { kind: "unanswered" };
-    const summary = planSummary(plan);
-    const planAssets = summary?.assetsKey ?? null;
     const first = judgeHandshake(asked, plan);
-    let liveBuild: RunningBuild | null = null;
     if (first.inLine) {
-      // `/api/handshake` proves the process/platform matches; for any pushed target (`plan.harness
-      // !== null`), confirm live `/api/version` so both forward assets/appPlugins updates AND
-      // reverse rollbacks to an explicit no-assets target are verified before declaring in-line.
-      if (plan.harness === null) return this.#settleInLine(address, plan.version, "in-line");
-      const live = await this.#askBuild(target, at);
-      if (cut()) return { kind: "unanswered" };
-      if (!live.ok) {
-        return {
-          kind: "unverified",
-          detail: `could not ask that machine what it runs: ${live.detail}`,
-        };
-      }
-      liveBuild = live.build;
-      const liveState = judgeLiveBuild(live.build, plan);
-      if (liveState === "in-line") return this.#settleInLine(address, plan.version, "in-line");
-      if (liveState === "unverified") {
-        // Decide before mutating: an older server that omits `loadedAssets` stays unverified
-        // rather than being mutated or cached as permanently incompatible.
-        return { kind: "unverified", detail: NO_LIVE_ASSETS_DETAIL };
-      }
-      if (liveState === "stale" && this.#canLiveHandOver(plan)) {
-        const heldLive = this.#heldIncompatible(
-          address,
-          plan.version,
-          planAssets,
-          live.build.version,
-          live.build.assets ?? null,
-        );
-        if (heldLive !== null) return { kind: "incompatible", record: heldLive };
-        say(`It runs ${plan.version} with older assets; updating it live…`, "install");
-        const pushed = await this.#liveHandOver(address, target, at, plan, say);
-        if (pushed.kind === "cut") return { kind: "unanswered" };
-        if (pushed.kind === "no-server") {
-          return { kind: "unverified", detail: "no server is running on that machine" };
-        }
-        if (pushed.kind === "settled") return { kind: "settled" };
-        if (pushed.kind === "resident-mismatch") {
-          // Do less: leave the running peer and its files untouched until the user explicitly
-          // authorizes a cold replacement, visibly reporting why automatic settle stopped.
-          return this.#signOff(
-            address,
-            plan,
-            live.build.version,
-            `cold install required: ${pushed.detail}`,
-            live.build,
-          );
-        }
-        const observed = pushed.observed ?? live.build;
-        return this.#signOff(address, plan, observed.version, pushed.detail, observed);
-      }
+      this.#incompatible.delete(address);
+      this.#inLineRow(address, plan.version);
+      return { kind: "in-line" };
     }
     // A machine that could not be asked at all — down, no session — is not a pair to repair:
     // installing would wait for the same ssh, and the caller's own probe says what happened.
     if (asked.kind === "failed") return { kind: "unanswered" };
     // The same pair, still unrepairable since the last run: no second install on its own.
-    const firstVersion = liveBuild?.version ?? (first.inLine ? first.build.version : first.version);
-    const firstBuild: RunningBuild | null = liveBuild ?? first.build;
-    const held = this.#heldIncompatible(
-      address,
-      plan.version,
-      planAssets,
-      firstVersion,
-      firstBuild?.assets ?? null,
-    );
-    if (held !== null) return { kind: "incompatible", record: held };
+    const held = this.#incompatible.get(address);
+    if (held !== undefined && held.local === plan.version && held.remote === first.version) {
+      return { kind: "incompatible", record: held };
+    }
 
     // A disk that already carries this build — an earlier install that landed after the
     // settle stopped waiting for it — needs its server restarted, not the build sent again.
+    // Only when the restart does not bring the process in line is it installed after all: a
+    // manifest whose store did not land reads as carried and boots nothing.
     if (await this.#diskCarries(target, plan)) {
       if (cut()) return { kind: "unanswered" };
       say(
-        `It answers ${firstVersion ?? "no build"}, not ${plan.version}; its disk already carries ${plan.version}, so restarting its server onto it…`,
+        `It answers ${first.version ?? "no build"}, not ${plan.version}; its disk already carries ${plan.version}, so restarting its server onto it…`,
         "restart",
       );
       const restarted = await within(
@@ -2620,16 +2593,18 @@ export class MachinesService {
       if (cut()) return { kind: "unanswered" };
       if (restarted.ok) {
         const nowAt = this.repo.get(address)?.remotePort ?? at;
-        const againAsked = await this.#handshakeAt(target, nowAt);
+        const again = judgeHandshake(await this.#handshakeAt(target, nowAt), plan);
         if (cut()) return { kind: "unanswered" };
-        if (this.#restartedInLine(againAsked, plan)) {
-          return this.#settleInLine(address, plan.version, "settled");
+        if (again.inLine) {
+          this.#incompatible.delete(address);
+          this.#inLineRow(address, plan.version);
+          return { kind: "settled" };
         }
       }
     }
 
     say(
-      `It answers ${firstVersion ?? "no build"}, not ${plan.version}; installing ${plan.version} there…`,
+      `It answers ${first.version ?? "no build"}, not ${plan.version}; installing ${plan.version} there…`,
       "install",
     );
     const installed = await within(
@@ -2651,9 +2626,8 @@ export class MachinesService {
       return this.#signOff(
         address,
         plan,
-        firstVersion,
+        first.version,
         `it could not be installed again: ${installed.detail}`,
-        firstBuild,
       );
     }
     this.#record(address, { platform: installed.identity.platform });
@@ -2669,33 +2643,21 @@ export class MachinesService {
       return this.#signOff(
         address,
         plan,
-        firstVersion,
+        first.version,
         `the install landed but its server did not come back: ${restarted.detail}`,
-        firstBuild,
       );
     }
 
     // Asked once more, and only once: what answers now is the process the restart started.
     const nowAt = this.repo.get(address)?.remotePort ?? at;
-    const secondAsked = await this.#handshakeAt(target, nowAt);
+    const second = judgeHandshake(await this.#handshakeAt(target, nowAt), plan);
     if (cut()) return { kind: "unanswered" };
-    if (this.#restartedInLine(secondAsked, plan)) {
-      return this.#settleInLine(address, plan.version, "settled");
+    if (second.inLine) {
+      this.#incompatible.delete(address);
+      this.#inLineRow(address, plan.version);
+      return { kind: "settled" };
     }
-    const second = judgeHandshake(secondAsked, plan);
-    const secondObserved =
-      secondAsked.kind === "answered" ? observeBuild(secondAsked.identity) : null;
-    return this.#signOff(
-      address,
-      plan,
-      second.inLine ? second.build.version : second.version,
-      second.inLine
-        ? secondObserved?.foreign
-          ? "the install and restart finished, but its server is still running a foreign release"
-          : "the install and restart finished, but its server still reports older assets"
-        : second.detail,
-      secondObserved ?? second.build,
-    );
+    return this.#signOff(address, plan, second.version, second.detail);
   }
 
   /**
@@ -2708,11 +2670,7 @@ export class MachinesService {
     const plan = this.#plan();
     if (row === null || row.version === null || plan === null) return null;
     const verdict = this.#incompatible.get(row.address);
-    if (
-      verdict !== undefined &&
-      verdict.local === plan.version &&
-      verdict.localAssets === planAssetsKey(plan)
-    ) {
+    if (verdict !== undefined && verdict.local === plan.version) {
       return { kind: "incompatible", detail: this.#incompatibleSentence(row.address, verdict) };
     }
     // A job is already working that machine — an install, a connect, a restart — and it is the
@@ -2777,114 +2735,9 @@ export class MachinesService {
     this.#record(address, { version, installedAt: this.#effects.now().toISOString() });
   }
 
-  /**
-   * Assets-bearing plans require a verified source resident before live hot handover. Local
-   * generations (`appPlugins.dir`) replicate via `packHmrState` + restart so replicas carry the
-   * complete `store/generations/<id>/` representation (`generation.json` + `app-plugins/`).
-   */
-  #canLiveHandOver(plan: PushPlan): boolean {
-    const summary = planSummary(plan);
-    if (summary?.hasAppPlugins === true) return false;
-    return (summary?.assetsKey ?? null) === null || this.#effects.resident != null;
-  }
-
-  /** One live handover + post-swap verification decision point shared by connect and settle. */
-  async #liveHandOver(
-    address: string,
-    target: RemoteTarget,
-    port: number,
-    plan: PushPlan,
-    say: Say,
-  ): Promise<
-    | { kind: "settled" }
-    | { kind: "cut" }
-    | { kind: "no-server" }
-    | { kind: "resident-mismatch"; detail: string }
-    | { kind: "failed"; detail: string; observed: RunningBuild | null }
-  > {
-    const cut = () => target.signal?.aborted === true;
-    const handOver = () => this.#handOverBuild(address, target, plan, say);
-    const pushed = await (this.#checkout?.holding(plan, handOver) ?? handOver());
-    if (cut()) return { kind: "cut" };
-    if (pushed.kind === "no-server") return { kind: "no-server" };
-    if (pushed.kind === "upgraded" && pushed.persisted) {
-      const after = await this.#askBuild(target, port);
-      if (cut()) return { kind: "cut" };
-      if (after.ok && judgeLiveBuild(after.build, plan) === "in-line") {
-        this.#settleInLine(address, plan.version, "settled");
-        return { kind: "settled" };
-      }
-      return {
-        kind: "failed",
-        detail: after.ok
-          ? "the live update persisted, but its server still reports older assets"
-          : `the live update persisted, but its server could not be verified: ${after.detail}`,
-        observed: after.ok ? after.build : null,
-      };
-    }
-    if (pushed.kind === "refused" && pushed.residentMismatch === true) {
-      return { kind: "resident-mismatch", detail: pushed.detail };
-    }
-    const detail =
-      pushed.kind === "no-build"
-        ? "this server stands on no build to hand over."
-        : pushed.kind === "refused"
-          ? `It did not take this build: ${pushed.detail}`
-          : pushed.kind === "upgraded"
-            ? "It took this build but could not write it to its disk."
-            : `It did not take this build: ${pushed.detail}`;
-    return { kind: "failed", detail, observed: null };
-  }
-
-  #settleInLine(address: string, version: string, kind: "in-line" | "settled"): SettleOutcome {
-    this.#incompatible.delete(address);
-    this.#inLineRow(address, version);
-    return { kind };
-  }
-
-  #heldIncompatible(
-    address: string,
-    local: string,
-    localAssets: string | null,
-    remote: string | null,
-    remoteAssets: string | null,
-  ): Incompatible | null {
-    const held = this.#incompatible.get(address);
-    if (
-      held !== undefined &&
-      held.local === local &&
-      held.remote === remote &&
-      held.localAssets === localAssets &&
-      held.remoteAssets === remoteAssets
-    ) {
-      return held;
-    }
-    return null;
-  }
-
-  #restartedInLine(reading: HandshakeReading, plan: PushPlan): boolean {
-    const judged = judgeHandshake(reading, plan);
-    if (!judged.inLine) return false;
-    if (plan.harness === null || reading.kind !== "answered") return true;
-    const observed = observeBuild(reading.identity);
-    return observed !== null && judgeLiveBuild(observed, plan) === "in-line";
-  }
-
   /** Records a pair this hub could not bring onto one build, and answers with the verdict. */
-  #signOff(
-    address: string,
-    plan: PushPlan,
-    remote: string | null,
-    detail: string,
-    remoteBuild: RunningBuild | null = null,
-  ): SettleOutcome {
-    const record: Incompatible = {
-      local: plan.version,
-      remote,
-      localAssets: planAssetsKey(plan),
-      remoteAssets: remoteBuild?.assets ?? null,
-      detail,
-    };
+  #signOff(address: string, plan: PushPlan, remote: string | null, detail: string): SettleOutcome {
+    const record: Incompatible = { local: plan.version, remote, detail };
     this.#incompatible.set(address, record);
     console.log(`[machines] ${address} ended incompatible: ${detail}`);
     this.#changed();
@@ -3570,7 +3423,18 @@ export class MachinesService {
     try {
       do {
         slot.again = false;
-        await this.#syncConfig(address, target, port, () => {}, projects());
+        const plan = this.#plan();
+        const live = this.#pinned(plan)
+          ? await this.#inLine(address, target, port, plan, () => {}, false)
+          : undefined;
+        await this.#syncConfig(
+          address,
+          target,
+          port,
+          () => {},
+          projects(),
+          live?.ok === false ? live.message : live?.unasked,
+        );
       } while (slot.again);
     } finally {
       this.#syncing.delete(address);
@@ -3587,6 +3451,7 @@ export class MachinesService {
     target: RemoteTarget,
     plan: PushPlan,
     say: Say,
+    verifiedPort?: number,
   ): Promise<UpgradeOutcome> {
     const probed = await this.#effects.probe(
       target,
@@ -3597,8 +3462,7 @@ export class MachinesService {
     if (probed.state.kind === "unreachable") {
       return { kind: "failed", step: "reach", detail: probed.state.detail };
     }
-    // A hot swap replaces the code a RUNNING server is serving; with none there is nothing
-    // to swap, and nothing wrong either — its disk already holds what it will next load.
+    // A stopped server cannot accept a hand-over.
     if (probed.state.kind !== "running") return { kind: "no-server" };
     // Cut meanwhile: nothing is recorded, and nothing is sent.
     if (target.signal?.aborted === true) {
@@ -3611,7 +3475,15 @@ export class MachinesService {
     this.#record(address, { remotePort: port });
     const session = await this.#sessionOn(target);
     if (!("cookie" in session)) return { kind: "failed", step: "sign in", detail: session.detail };
-    return this.#effects.upgrade({
+    const pinned = this.#pinned(plan);
+    if (pinned && verifiedPort !== port) {
+      const before = await this.#askBuild(target, port, plan);
+      if (!before.ok) return { kind: "refused", detail: before.detail };
+    }
+    if (pinned && this.#planAssets(plan) === undefined) return { kind: "no-build" };
+    if (target.signal?.aborted) return { kind: "no-build" };
+    const result = await this.#effects.upgrade({
+      ...(pinned && this.#effects.resident ? { resident: this.#effects.resident } : {}),
       agent: this.#effects.agent(target, port),
       port,
       cookie: session.cookie,
@@ -3619,9 +3491,15 @@ export class MachinesService {
       // image's directory for a checkout's.
       dataRoot: plan.hmrDir === null ? this.dataRoot : path.dirname(plan.hmrDir),
       ...(this.#effects.readBuild !== undefined ? { readBuild: this.#effects.readBuild } : {}),
-      ...(this.#effects.resident != null ? { resident: this.#effects.resident } : {}),
       onProgress: say,
     });
+    if (result.kind !== "upgraded" || !result.persisted) return result;
+    if (!pinned && verifiedPort === undefined) return result;
+    const after = await this.#askBuild(target, port, plan);
+    if (!after.ok || after.build.foreign || !after.matches) {
+      return { kind: "failed", step: "verify", detail: "cannot verify the new live build" };
+    }
+    return result;
   }
 
   /**
@@ -4021,27 +3899,38 @@ export class MachinesService {
       say("Its server is not running; this build will be used when it next starts.");
       return { ok: true };
     }
-    const beforeReading = await this.#handshakeAt(target, before.state.port);
-    const first = judgeHandshake(beforeReading, plan);
-    if (first.inLine) {
-      if (plan.harness === null) {
-        say(`Its server already runs ${plan.version}.`);
-        return { ok: true };
-      }
-      const live = await this.#askBuild(target, before.state.port);
+    if (this.#pinned(plan)) {
+      const live = await this.#inLine(address, target, before.state.port, plan, say, false);
       if (live.ok) {
-        if (judgeLiveBuild(live.build, plan) === "in-line") {
-          say(`Its server already runs ${plan.version}.`);
-          return { ok: true };
-        }
-      } else if (this.#restartedInLine(beforeReading, plan)) {
+        if (live.unasked) return { ok: false, message: live.unasked };
         say(`Its server already runs ${plan.version}.`);
         return { ok: true };
       }
+      if (live.mismatch) return { ok: false, message: live.message };
+      say(
+        `Its disk already carries ${plan.version}, but its live selection differs; restarting it onto that build…`,
+        "restart",
+      );
+      const done = await this.#restartServer(address, target, say);
+      if (!done.ok) {
+        return {
+          ok: false,
+          message: `its disk carries this build, but ${done.detail} The old process is still serving; restart it.`,
+        };
+      }
+      const after = await this.#inLine(address, target, done.port, plan, say, false);
+      if (!after.ok) return { ok: false, message: after.message };
+      if (after.unasked) return { ok: false, message: after.unasked };
+      say(`Restarted on port ${done.port}.`);
+      return { ok: true };
     }
-    const firstVersion = first.inLine ? first.build.version : first.version;
+    const first = judgeHandshake(await this.#handshakeAt(target, before.state.port), plan);
+    if (first.inLine) {
+      say(`Its server already runs ${plan.version}.`);
+      return { ok: true };
+    }
     say(
-      `Its disk already carries ${plan.version}, but its server runs ${firstVersion ?? "a build it cannot name"}; restarting it onto that build…`,
+      `Its disk already carries ${plan.version}, but its server runs ${first.version ?? "a build it cannot name"}; restarting it onto that build…`,
       "restart",
     );
     const done = await this.#restartServer(address, target, say);
@@ -4055,14 +3944,13 @@ export class MachinesService {
     const second = judgeHandshake(after, plan);
     // A server that could not be asked at all is restarted all the same, as an install's
     // restart is: what is on its disk is this build, and the next question to it says the rest.
-    if (after.kind === "failed" || this.#restartedInLine(after, plan)) {
+    if (second.inLine || after.kind === "failed") {
       say(`Restarted on port ${done.port}.`);
       return { ok: true };
     }
-    const secondVersion = second.inLine ? second.build.version : second.version;
     return {
       ok: false,
-      message: `restarted, but its server still runs ${secondVersion ?? "a build it cannot name"} where its disk carries ${plan.version}: its runtime could not start this build.`,
+      message: `restarted, but its server still runs ${second.version ?? "a build it cannot name"} where its disk carries ${plan.version}: its runtime could not start this build.`,
     };
   }
 
@@ -4119,7 +4007,7 @@ export class MachinesService {
    * What the row remembers is where the sweep starts, not what it decides: a machine can carry
    * this build on its disk and still serve a process it started before it — the pair a stream
    * fails on — so every machine is asked the handshake (`#settleBuild`). One already in line
-   * costs one request; one that cannot be asked keeps the hand-over this sweep always did.
+   * confirms live assets separately for a resident install; never push it to an unknown peer.
    */
   async syncOutOfDate(): Promise<void> {
     const plan = await this.#readyPlan();
@@ -4131,7 +4019,7 @@ export class MachinesService {
     const sweep = () =>
       this.#sweep(known, async (address, target, signal) => {
         const settled = await this.#settleBuild(address, target, plan, () => {});
-        if (settled.kind !== "unanswered" || signal.aborted || planAssetsKey(plan) !== null) return;
+        if (settled.kind !== "unanswered" || signal.aborted || this.#pinned(plan)) return;
         const outcome = await this.#handOverBuild(address, target, plan, () => {});
         // Recorded only when the machine also wrote it down: a swap it could not persist is
         // gone at its next restart, and a record of it would outlive the thing it records.

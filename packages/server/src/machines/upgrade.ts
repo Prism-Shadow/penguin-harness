@@ -7,21 +7,24 @@
  * pushed build instead of `no-build`.
  */
 import {
-  HMR_MANIFEST_UPGRADE_CONTENT_TYPE,
   classifyUpgradeAnswer,
   refusalDetail,
   upgradeRemote as libraryUpgradeRemote,
 } from "@prismshadow/penguin-library-machine/upgrade";
 import type { UpgradeOutcome } from "@prismshadow/penguin-library-machine/upgrade";
-import type {
-  MachineBuildReader,
-  MachineResidentIdentity,
-} from "@prismshadow/penguin-library-machine/ports";
+import type { MachineBuildReader } from "@prismshadow/penguin-library-machine/ports";
 import type http from "node:http";
-import { readPushedBuild } from "../hmr/pushed-build.js";
+import { pushedAssetsKey, readPushedBuild } from "../hmr/pushed-build.js";
 
-export { HMR_MANIFEST_UPGRADE_CONTENT_TYPE, classifyUpgradeAnswer, refusalDetail, readPushedBuild };
-export type { MachineResidentIdentity, UpgradeOutcome };
+// A carried selection is immutable. Share its one walk between this App and its install plan.
+let selected: { dir: string; key: string } | undefined;
+export function machineAssetsKey(dir: string): string {
+  if (selected?.dir !== dir) selected = { dir, key: pushedAssetsKey(dir) };
+  return selected.key;
+}
+
+export { classifyUpgradeAnswer, refusalDetail, readPushedBuild };
+export type { UpgradeOutcome };
 
 /** Applies this server's build on the machine reachable at `port`. Never throws. */
 export async function upgradeRemote(opts: {
@@ -36,8 +39,6 @@ export async function upgradeRemote(opts: {
    * only where there is nothing to read — the packaged build — which answers `no-build`.
    */
   readBuild?: MachineBuildReader;
-  /** Verified resident runtime/host identity of this server for manifest-gated hot upgrades. */
-  resident?: MachineResidentIdentity | null;
   onProgress?: (line: string) => void;
 }): Promise<UpgradeOutcome> {
   return libraryUpgradeRemote({ ...opts, readBuild: opts.readBuild ?? readPushedBuild });

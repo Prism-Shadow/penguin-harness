@@ -28,7 +28,6 @@ import {
   type Machines,
 } from "@prismshadow/penguin-library-machine/service";
 import { traceCacheAt } from "@prismshadow/penguin-library-machine/trace-cache";
-import { residentIdentityOf } from "@prismshadow/penguin-hmr";
 import type { MachineSessionForward } from "@prismshadow/penguin-library-machine/session-forward";
 import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
 import { machineSessionForward } from "@prismshadow/penguin-library-machine/session-forward";
@@ -38,6 +37,8 @@ import {
 } from "@prismshadow/penguin-library-machine/transport";
 import { deployPacker, findCheckout } from "@prismshadow/penguin-library-machine/checkout-image";
 import { shippedImage } from "@prismshadow/penguin-library-machine/install-server";
+import { machineAssetsKey } from "./upgrade.js";
+import { residentTag } from "../hmr/capabilities.js";
 import { readPushedBuild, writePushedBuild } from "../hmr/pushed-build.js";
 import type { Channels, Db, Hmr, Paths, ResourceGroups } from "../hmr/capabilities.js";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
@@ -142,8 +143,9 @@ export class MachinesModule {
         // An installed release installs the image its build shipped, unless it was pushed to.
         shippedImage: shippedImage(),
         readBuild: readPushedBuild,
+        assetsKey: machineAssetsKey,
+        resident: residentTag(this.hmr.resources),
         writeBuild: writePushedBuild,
-        resident: residentIdentityOf(this.hmr.resources),
         socketFact: (machineId) => sockets.fact(machineId),
         announce: () => toAdmins({ type: "machines_changed" }),
         historyCache,

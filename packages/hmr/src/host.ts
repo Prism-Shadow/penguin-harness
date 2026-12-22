@@ -70,18 +70,11 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import zlib from "node:zlib";
 import { pathToFileURL } from "node:url";
-import type {
-  Instance,
-  Json,
-  AnyIface,
-  AnyImpl,
-  Park,
-  Resources,
-} from "@prismshadow/penguin-core/kernel";
+import type { Instance, Json, AnyIface, AnyImpl, Park } from "@prismshadow/penguin-core/kernel";
 import { boot, initialDoc, upgrade } from "@prismshadow/penguin-core/kernel";
 import { HotResources } from "./resources.js";
 import type { Manifest } from "./manifest.js";
-import { MATERIALIZED } from "./manifest.js";
+import { MATERIALIZED, sameStoreSelection } from "./manifest.js";
 
 /**
  * The contract every platform bundle must satisfy — packaged or pushed. `context` is the
@@ -130,64 +123,28 @@ interface AssetsRecord {
 }
 const ASSETS_RECORD = ".manifest.json";
 
-/** Verified runtime + host tarball SRI SHA-512 integrities of a manifest-installed Host. */
-export interface ResidentIdentity {
-  readonly runtime: string;
-  readonly host: string;
-}
-
-/** Resource registry key where HmrHost publishes its verified startup resident identity. */
-export const HMR_RESIDENT_RESOURCE_ID = "hmr.resident";
-
-/** Reads the verified startup resident identity published by HmrHost, or null when unverified. */
-export function residentIdentityOf(resources: Resources): ResidentIdentity | null {
-  return resources.claim<ResidentIdentity>(HMR_RESIDENT_RESOURCE_ID) ?? null;
-}
-
-/** Thrown when a manifest hot upgrade does not match the running Host's resident identity. */
-export class ResidentAdmissionError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ResidentAdmissionError";
-  }
-}
-
 export interface UpgradeAllTarget {
   platform: string;
   cli: string;
   web: Record<string, string>;
   assets?: UpgradeAssets;
   source?: GitSource;
-  /** Required resident runtime + host integrities for manifest hot upgrades. */
-  resident?: ResidentIdentity;
 }
 
-/** Local generation activation request: names only a prepared generation id inside `<root>/hmr/store/generations/`. */
-export interface ActivateGenerationTarget {
-  readonly generation: string;
-  readonly resident: ResidentIdentity;
-}
-
-/** Resolved, store-confined absolute paths backing a Manifest or prepared generation. */
-interface ResolvedManifest {
-  manifest: Manifest;
-  platformPath: string;
-  cliPath: string;
-  webPath: string;
-  assetsDir: string | null;
-  appPluginsDir: string | null;
-}
-
-interface PreloadedRelease {
-  bundle: PlatformBundle;
-  webMem: Map<string, Buffer>;
-  webRev: string;
-}
+/**
+ * A push carries bytes. Only a trusted in-process owner can instead supply a function
+ * resolving an already validated, immutable store selection under the host's queue.
+ * The selector sees the running record (null for packaged), not a disk guess. It
+ * returns null only after verifying both live and committed records already match.
+ * No request decoder accepts store pointers.
+ */
+export type UpgradeTarget =
+  UpgradeAllTarget | ((live: Manifest | null) => Promise<Manifest | null>);
 
 export type UpgradeOutcome =
   | {
       status: "ok";
-      mode: "silent" | "migrated";
+      mode: "silent" | "migrated" | "unchanged";
       impl: string;
       source: GitSource | null;
       web: { rev: string };
@@ -200,8 +157,6 @@ export type UpgradeOutcome =
        * indistinguishable from a fully-durable push.
        */
       persisted: boolean;
-      /** True when the target local generation was already live in memory (no runtime swap occurred). */
-      unchanged?: boolean;
     }
   | { status: "blocked"; dropped: string[]; missing: string[]; invalid: string[] };
 
@@ -229,20 +184,9 @@ export class HmrHost<Api extends Park = Park> {
   private current: PlatformBundle;
   /** Current version's materialized native assets dir (see assetsDir()). */
   private assets: string | null = null;
-  /** Current version's generation-owned flat `app-plugins/` dir (see appPluginsDir()). */
-  private appPlugins: string | null = null;
-  /** In-memory id of the currently running local generation (never inferred from disk). */
-  private activeGeneration: string | null = null;
-  /** Resolved path of the currently running platform bundle, for zero-cost reuse when unchanged. */
-  private activePlatformPath: string | null = null;
-  /** Resolved path of the currently running web archive, for zero-cost reuse when unchanged. */
-  private activeWebPath: string | null = null;
-  /** Short web revision digest of the currently running version. */
-  private activeWebRev: string | null = null;
   private readonly hmrDir: string;
   private readonly storeDir: string;
   private readonly manifestPath: string;
-  private readonly residentIdentity: ResidentIdentity | null;
   /**
    * Single-flight guard for the first boot (see ensure()): every concurrent caller before the
    * first successful boot awaits the SAME promise, so restore() and the packaged-default
@@ -262,21 +206,11 @@ export class HmrHost<Api extends Park = Park> {
   constructor(
     private readonly root: string,
     private readonly packaged: PlatformBundle,
-    residentIdentity: ResidentIdentity | null = null,
   ) {
     this.current = packaged;
     this.hmrDir = path.join(root, "hmr");
     this.storeDir = path.join(this.hmrDir, "store");
     this.manifestPath = path.join(this.hmrDir, "harness.json");
-    this.residentIdentity =
-      residentIdentity !== null &&
-      isResidentIntegrity(residentIdentity.runtime) &&
-      isResidentIntegrity(residentIdentity.host)
-        ? { runtime: residentIdentity.runtime, host: residentIdentity.host }
-        : null;
-    if (this.residentIdentity !== null) {
-      this.resources.register(HMR_RESIDENT_RESOURCE_ID, this.residentIdentity);
-    }
   }
 
   private warn(msg: string): void {
@@ -353,6 +287,11 @@ export class HmrHost<Api extends Park = Park> {
    * restart always resumes the pushed CODE with a clean slate, never last run's doc.
    */
   private async restore(): Promise<void> {
+    // No file is the only silent case: nothing has ever been pushed to this root. A file
+    // that cannot be read or parsed is a FAULT — this root does hold a committed version
+    // and it is now unreachable — so it is named rather than served as "nothing pushed",
+    // which would boot the packaged platform and let the next push overwrite the record
+    // with no one ever having been told.
     let raw: string;
     try {
       raw = await fsp.readFile(this.manifestPath, "utf8");
@@ -375,16 +314,9 @@ export class HmrHost<Api extends Park = Park> {
     if (manifest.platform === undefined && manifest.web === undefined) {
       return; // nothing committed yet
     }
-    const previousAssets = this.assets;
-    const previousAppPlugins = this.appPlugins;
     try {
-      const resolved = await this.resolveManifestTargets(manifest);
-      const loaded = await this.loadReleaseArtifacts(resolved);
-      // Republished right before boot, same ordering as an upgrade: a resumed platform loads its
-      // native modules out of the assets the version was committed with, and any failure below
-      // reverts the pointer so the packaged fallback never inherits rejected assets.
-      if (resolved.assetsDir !== null) this.publishAssets(resolved.assetsDir);
-      this.publishAppPlugins(resolved.appPluginsDir);
+      const loaded = await this.loadVersion(manifest);
+      this.publishAssets(loaded.assetsDir);
       // Everything validated: commit together. boot() runs last so a boot failure
       // leaves nothing partially applied either.
       const instance = (await boot(
@@ -396,13 +328,10 @@ export class HmrHost<Api extends Park = Park> {
       this.instance = instance;
       this.current = loaded.bundle;
       this.webMem = loaded.webMem;
-      this.activeGeneration = isGenerationId(manifest.generation) ? manifest.generation : null;
-      this.activePlatformPath = resolved.platformPath;
-      this.activeWebPath = resolved.webPath;
-      this.activeWebRev = loaded.webRev;
+      this.webRev = filesDigest(loaded.files).slice(0, 12);
+      this.live = loaded.manifest;
     } catch (err) {
-      this.publishAssets(previousAssets);
-      this.publishAppPlugins(previousAppPlugins);
+      this.publishAssets(null);
       this.warn(
         `persisted version failed to restore (platform+cli+web are committed as one unit); ` +
           `using the packaged default: ${errMsg(err)}`,
@@ -410,12 +339,65 @@ export class HmrHost<Api extends Park = Park> {
     }
   }
 
+  /** The same store record must work for a hot selection and a cold restart. */
+  private async loadVersion(manifest: Manifest) {
+    const { platform, cli, web, assets, source, blobs } = manifest;
+    if (!platform || !cli || !web) throw new Error("incomplete platform + cli + web selection");
+    const file = this.storeEntry(platform.bundle);
+    this.storeEntry(cli.bundle);
+    const assetsDir = assets === undefined ? null : this.storeEntry(assets.dir, true);
+    const files = filesFromGzip(await fsp.readFile(this.storeEntry(web.manifest)));
+    const webMem = decodeWeb(files, `web dist '${web.manifest}'`);
+    const bundle = await this.importBundleFile(file);
+    return {
+      bundle,
+      webMem,
+      assetsDir,
+      files,
+      source: source ?? null,
+      manifest: { platform, cli, web, assets, source, blobs },
+    };
+  }
+
+  private storeEntry(pointer: string, directory = false): string {
+    if (!pointer.startsWith("store/") || !isSafeRelPath(pointer) || pointer.includes(":")) {
+      throw new Error(`unsafe store pointer: ${pointer}`);
+    }
+    let file = this.hmrDir;
+    let stat = fs.lstatSync(file);
+    for (const part of pointer.split("/")) {
+      if (!stat.isDirectory()) throw new Error(`not a store directory: ${file}`);
+      file = path.join(file, part);
+      stat = fs.lstatSync(file);
+    }
+    if (directory ? !stat.isDirectory() : !stat.isFile()) {
+      throw new Error(`invalid store entry: ${pointer}`);
+    }
+    return file;
+  }
+
   /** Strictly request-driven; serialized on the op queue (never auto-triggered). */
   upgradeAll(
-    target: UpgradeAllTarget,
+    target: UpgradeTarget,
     admit?: (instance: Instance<Api>) => Promise<string | null> | string | null,
+    replace?: (instance: Instance<Api>) => void,
   ): Promise<UpgradeOutcome> {
-    const run = this.opQueue.then(() => this.doUpgradeAll(target, admit));
+    const run = this.opQueue.then(async () => {
+      const before = this.instance;
+      try {
+        return await this.doUpgradeAll(target, admit);
+      } finally {
+        // Recovery also boots a NEW instance. Publish it before the queue reopens,
+        // even when the request that triggered recovery is about to reject.
+        if (this.instance !== null && this.instance !== before) {
+          try {
+            replace?.(this.instance);
+          } catch (err) {
+            this.warn(`could not publish current instance: ${errMsg(err)}`);
+          }
+        }
+      }
+    });
     // The queue must survive a failed upgrade: swallow for chaining only.
     this.opQueue = run.then(
       () => undefined,
@@ -424,363 +406,89 @@ export class HmrHost<Api extends Park = Park> {
     return run;
   }
 
-  private assertResident(resident: ResidentIdentity): void {
-    if (this.residentIdentity === null) {
-      throw new ResidentAdmissionError(
-        "manifest upgrade refused: running server has no verified resident runtime/host identity (cold install required)",
-      );
-    }
-    if (
-      this.residentIdentity.runtime !== resident.runtime ||
-      this.residentIdentity.host !== resident.host
-    ) {
-      throw new ResidentAdmissionError(
-        "manifest upgrade refused: resident runtime/host identity does not match target manifest (cold install required)",
-      );
-    }
+  private async preparePush(target: UpgradeAllTarget) {
+    const webMem = decodeWeb(target.web);
+    const { file: platformPath, sha: platformSha } = await this.storePlatformBundle(
+      target.platform,
+    );
+    const bundle = await this.importBundleFile(platformPath);
+    const assetsDir = target.assets ? await this.materializeAssets(target.assets) : null;
+    return {
+      bundle,
+      webMem,
+      assetsDir,
+      files: target.web,
+      source: target.source ?? null,
+      platformSha,
+      target,
+    };
   }
 
-  /**
-   * Activates a verified immutable local generation prepared by bootstrap under
-   * `<root>/hmr/store/generations/<id>/`. Descriptor validation and any required web decoding
-   * or ESM bundle loading run once BEFORE entering `opQueue` so ordinary HTTP requests do not
-   * pause during preparation, and the exact validated snapshot enters the single swap lifecycle.
-   */
-  async activateGeneration(
-    target: ActivateGenerationTarget,
+  private live: Manifest | null = null;
+  private webRev = "";
+
+  private async prepare(target: UpgradeTarget) {
+    if (typeof target !== "function") return this.preparePush(target);
+    const selected = await target(this.live);
+    if (selected === null) return null;
+    if (!this.live || !sameStoreSelection(this.live, selected)) return this.loadVersion(selected);
+    // Already running this version: repair its disk selection without touching the instance.
+    await this.commitManifest({ ...this.live, pushedAt: new Date().toISOString() });
+    return null;
+  }
+
+  private async doUpgradeAll(
+    target: UpgradeTarget,
     admit?: (instance: Instance<Api>) => Promise<string | null> | string | null,
   ): Promise<UpgradeOutcome> {
-    this.assertResident(target.resident);
-    if (!isGenerationId(target.generation)) {
-      throw new Error("generation must be a lowercase hex id (16-64 chars)");
-    }
-    const prepared = await this.readPreparedGeneration(target.generation, target.resident);
-    let preloaded: PreloadedRelease | null = null;
-    if (this.instance === null || this.activeGeneration !== target.generation) {
-      preloaded = await this.loadReleaseArtifacts(prepared);
-    }
-    const run = this.opQueue.then(() =>
-      this.doActivateGeneration(target, prepared, preloaded, admit),
-    );
-    this.opQueue = run.then(
-      () => undefined,
-      () => undefined,
-    );
-    return run;
-  }
-
-  private async loadReleaseArtifacts(resolved: ResolvedManifest): Promise<PreloadedRelease> {
-    let webMem: Map<string, Buffer>;
-    let webRev: string;
-    if (
-      this.activeWebPath === resolved.webPath &&
-      this.webMem !== null &&
-      this.activeWebRev !== null
-    ) {
-      webMem = this.webMem;
-      webRev = this.activeWebRev;
-    } else {
-      const gz = await fsp.readFile(resolved.webPath);
-      webMem = filesMapFromGzip(gz);
-      // Same floor as doUpgradeAll: a web version without index.html must never be committed.
-      if (!webMem.has("index.html")) {
-        throw new Error(
-          `web dist '${resolved.manifest.web?.manifest ?? resolved.webPath}' has no index.html`,
-        );
-      }
-      webRev = sha256(gz).slice(0, 12);
-    }
-    const bundle =
-      this.activePlatformPath === resolved.platformPath
-        ? this.current
-        : await this.importBundleFile(resolved.platformPath);
-    return { bundle, webMem, webRev };
-  }
-
-  private async doActivateGeneration(
-    target: ActivateGenerationTarget,
-    prepared: ResolvedManifest,
-    preloaded: PreloadedRelease | null,
-    admit?: (instance: Instance<Api>) => Promise<string | null> | string | null,
-  ): Promise<UpgradeOutcome> {
-    this.assertResident(target.resident);
     const current = await this.ensure();
-
-    // True live no-op: compares strictly against this process's in-memory activeGeneration,
-    // never against disk harness.json, so a disk-vs-live mismatch always activates while an
-    // already-live generation never instantiates another runtime.
-    if (this.activeGeneration === target.generation) {
-      const persisted = await this.ensureGenerationCommitted(prepared.manifest);
+    const next = await this.prepare(target);
+    if (!next) {
+      if (!this.live) throw new Error("no live store selection");
       return {
         status: "ok",
-        mode: "silent",
+        mode: "unchanged",
         impl: this.current.id,
-        source: prepared.manifest.source ?? null,
-        web: { rev: this.activeWebRev ?? sha1(prepared.manifest.web?.manifest ?? "").slice(0, 12) },
-        persisted,
-        unchanged: true,
+        source: this.live.source ?? null,
+        web: { rev: this.webRev },
+        persisted: true,
       };
     }
+    const { bundle, webMem, assetsDir, source } = next;
+    const digest = filesDigest(next.files);
 
-    const loaded = preloaded ?? (await this.loadReleaseArtifacts(prepared));
-    return this.swapRelease({
-      current,
-      bundle: loaded.bundle,
-      webMem: loaded.webMem,
-      webRev: loaded.webRev,
-      platformPath: prepared.platformPath,
-      webPath: prepared.webPath,
-      assetsDir: prepared.assetsDir,
-      appPluginsDir: prepared.appPluginsDir,
-      generation: target.generation,
-      source: prepared.manifest.source ?? null,
-      admit,
-      persist: () => this.commitGenerationManifest(prepared.manifest),
-    });
-  }
-
-  private async ensureGenerationCommitted(manifest: Manifest): Promise<boolean> {
-    try {
-      const raw = await fsp.readFile(this.manifestPath, "utf8");
-      const cur = JSON.parse(raw) as Manifest;
-      if (
-        cur.generation === manifest.generation &&
-        cur.platform?.bundle === manifest.platform?.bundle &&
-        cur.cli?.bundle === manifest.cli?.bundle &&
-        cur.web?.manifest === manifest.web?.manifest &&
-        (cur.assets?.dir ?? null) === (manifest.assets?.dir ?? null) &&
-        (cur.appPlugins?.dir ?? null) === (manifest.appPlugins?.dir ?? null)
-      ) {
-        return true;
-      }
-    } catch {
-      // Missing or unreadable harness.json: commit the live generation below.
-    }
-    return this.commitGenerationManifest(manifest);
-  }
-
-  private async commitGenerationManifest(manifest: Manifest): Promise<boolean> {
-    try {
-      await this.commitManifest(() => ({
-        ...manifest,
-        pushedAt: new Date().toISOString(),
-      }));
-      return true;
-    } catch (err) {
-      this.warn(`update not persisted (filesystem unavailable?): ${errMsg(err)}`);
-      return false;
-    }
-  }
-
-  private async readPreparedGeneration(
-    generationId: string,
-    resident: ResidentIdentity,
-  ): Promise<ResolvedManifest> {
-    const genRel = `store/generations/${generationId}/generation.json`;
-    const genPath = await this.resolveStorePath(genRel, "file", "generation.json");
-    let raw: unknown;
-    try {
-      raw = JSON.parse(await fsp.readFile(genPath, "utf8"));
-    } catch (err) {
-      throw new Error(`prepared generation ${generationId} is not readable: ${errMsg(err)}`);
-    }
-    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-      throw new Error(`prepared generation ${generationId} has invalid descriptor`);
-    }
-    const rec = raw as Record<string, unknown>;
-    if (rec.schemaVersion !== 1 || rec.id !== generationId) {
-      throw new Error(`prepared generation ${generationId} descriptor mismatch`);
-    }
-    const recRes = rec.resident as Record<string, unknown> | undefined;
-    if (
-      typeof recRes !== "object" ||
-      recRes === null ||
-      recRes.runtime !== resident.runtime ||
-      recRes.host !== resident.host
-    ) {
-      throw new ResidentAdmissionError(
-        "prepared generation resident identity does not match activation request",
-      );
-    }
-    const src = rec.source as { repo?: unknown; revision?: unknown } | undefined;
-    const source =
-      typeof src?.repo === "string" &&
-      src.repo.length > 0 &&
-      typeof src?.revision === "string" &&
-      src.revision.length > 0
-        ? { repo: src.repo, revision: src.revision }
-        : undefined;
-    const candidate: Manifest = {
-      platform: rec.platform as Manifest["platform"],
-      cli: rec.cli as Manifest["cli"],
-      web: rec.web as Manifest["web"],
-      ...(rec.assets !== undefined ? { assets: rec.assets as Manifest["assets"] } : {}),
-      ...(rec.appPlugins !== undefined
-        ? { appPlugins: rec.appPlugins as Manifest["appPlugins"] }
-        : {}),
-      generation: generationId,
-      ...(source !== undefined ? { source } : {}),
-    };
-    return this.resolveManifestTargets(candidate, generationId);
-  }
-
-  /**
-   * Single manifest-pointer resolver shared by `restore()` and `activateGeneration()`:
-   * validates that every required bundle/dir pointer is a regular non-symlink entry under
-   * `<root>/hmr/store/` and returns a clean Manifest alongside resolved absolute paths.
-   */
-  private async resolveManifestTargets(
-    manifest: Manifest,
-    expectedGenId?: string,
-  ): Promise<ResolvedManifest> {
-    const platformBundle = manifest.platform?.bundle;
-    const cliBundle = manifest.cli?.bundle;
-    const webManifest = manifest.web?.manifest;
-    if (typeof platformBundle !== "string") {
-      throw new Error("manifest has no `platform.bundle` entry");
-    }
-    if (typeof cliBundle !== "string") {
-      throw new Error("manifest has no `cli.bundle` entry");
-    }
-    if (typeof webManifest !== "string") {
-      throw new Error("manifest has no `web.manifest` entry");
-    }
-    const platformPath = await this.resolveStorePath(platformBundle, "file", "platform.bundle");
-    const cliPath = await this.resolveStorePath(cliBundle, "file", "cli.bundle");
-    const webPath = await this.resolveStorePath(webManifest, "file", "web.manifest");
-
-    let assetsDir: string | null = null;
-    let assetsRel: string | undefined;
-    if (manifest.assets !== undefined) {
-      if (typeof manifest.assets?.dir !== "string") {
-        throw new Error("manifest has invalid `assets.dir` entry");
-      }
-      assetsRel = manifest.assets.dir;
-      assetsDir = await this.resolveStorePath(assetsRel, "dir", "assets.dir");
-    }
-
-    let appPluginsDir: string | null = null;
-    let appPluginsRel: string | undefined;
-    if (manifest.appPlugins !== undefined) {
-      if (typeof manifest.appPlugins?.dir !== "string") {
-        throw new Error("manifest has invalid `appPlugins.dir` entry");
-      }
-      appPluginsRel = manifest.appPlugins.dir;
-      if (expectedGenId !== undefined) {
-        const expectedRel = `store/generations/${expectedGenId}/app-plugins`;
-        if (appPluginsRel !== expectedRel) {
-          throw new Error(
-            `prepared generation ${expectedGenId} appPlugins.dir must stay inside its generation`,
-          );
-        }
-      }
-      appPluginsDir = await this.resolveStorePath(appPluginsRel, "dir", "appPlugins.dir");
-      if (expectedGenId !== undefined) {
-        await this.resolveStorePath(
-          `${appPluginsRel}/package.json`,
-          "file",
-          "appPlugins/package.json",
-        );
-      }
-    }
-
-    const cleanManifest: Manifest = {
-      platform: { bundle: platformBundle },
-      cli: { bundle: cliBundle },
-      web: { manifest: webManifest },
-      ...(assetsRel !== undefined ? { assets: { dir: assetsRel } } : {}),
-      ...(appPluginsRel !== undefined ? { appPlugins: { dir: appPluginsRel } } : {}),
-      ...(isGenerationId(manifest.generation) ? { generation: manifest.generation } : {}),
-      ...(manifest.source !== undefined ? { source: manifest.source } : {}),
-    };
-    return {
-      manifest: cleanManifest,
-      platformPath,
-      cliPath,
-      webPath,
-      assetsDir,
-      appPluginsDir,
-    };
-  }
-
-  /** Resolves a `store/...` pointer strictly inside `<root>/hmr/store/` with zero symlinks. */
-  private async resolveStorePath(
-    rel: string,
-    kind: "file" | "dir",
-    field: string,
-  ): Promise<string> {
-    if (!rel.startsWith("store/") || rel.includes("\\") || rel.includes("\0")) {
-      throw new Error(`unsafe ${field} pointer: ${rel}`);
-    }
-    const parts = rel.split("/");
-    if (parts.length < 2 || parts.some((seg) => seg === "" || seg === "." || seg === "..")) {
-      throw new Error(`unsafe ${field} pointer: ${rel}`);
-    }
-    let cur = path.resolve(this.hmrDir);
-    for (let i = 0; i < parts.length; i += 1) {
-      cur = path.join(cur, parts[i]!);
-      let st: fs.Stats;
-      try {
-        st = await fsp.lstat(cur);
-      } catch {
-        throw new Error(`${field} '${rel}' does not exist`);
-      }
-      if (st.isSymbolicLink()) {
-        throw new Error(`symlinked ${field} path is not permitted: ${rel}`);
-      }
-      const isLeaf = i === parts.length - 1;
-      if (isLeaf ? (kind === "file" ? !st.isFile() : !st.isDirectory()) : !st.isDirectory()) {
-        throw new Error(`${field} '${rel}' has unexpected file type`);
-      }
-    }
-    return cur;
-  }
-
-  /**
-   * Single swap lifecycle shared by local generation activation (`doActivateGeneration`) and
-   * remote developer push (`doUpgradeAll`): publishes asset/app-plugin roots before boot, runs
-   * atomic `upgrade()`, reverts pointers and recovers the previous platform on failure/block,
-   * updates live in-memory state, and runs the caller's persistence hook.
-   */
-  private async swapRelease(opts: {
-    current: Instance<Api>;
-    bundle: PlatformBundle;
-    webMem: Map<string, Buffer>;
-    webRev: string;
-    platformPath: string;
-    webPath: string | null;
-    assetsDir: string | null;
-    appPluginsDir: string | null;
-    generation: string | null;
-    source: GitSource | null;
-    admit?: (instance: Instance<Api>) => Promise<string | null> | string | null;
-    persist: () => Promise<boolean>;
-  }): Promise<UpgradeOutcome> {
-    // Assets and app-plugins land BEFORE boot: the platform's create() resolves native modules
-    // and library plugins out of them. A failed or blocked boot puts both pointers back so the
-    // surviving old platform keeps claiming what it booted with.
+    // A version without assets must not inherit the previous platform's files.
     const previousAssets = this.assets;
-    const previousAppPlugins = this.appPlugins;
-    this.publishAssets(opts.assetsDir);
-    this.publishAppPlugins(opts.appPluginsDir);
+    this.publishAssets(assetsDir);
 
     let result;
     try {
-      result = await upgrade({
-        current: opts.current,
-        impl: opts.bundle.impl,
-        iface: opts.bundle.iface,
+      result = await upgrade<Api, Json>({
+        current,
+        impl: bundle.impl,
+        iface: bundle.iface,
         resources: this.resources,
-        ...(opts.admit !== undefined ? { admit: opts.admit as never } : {}),
+        admit: async (instance) => {
+          try {
+            const refusal = (await admit?.(instance)) ?? null;
+            if (refusal !== null || !("manifest" in next)) return refusal;
+            await this.commitManifest({ ...next.manifest, pushedAt: new Date().toISOString() });
+            return null;
+          } catch (err) {
+            // Return a refusal, not a throw: the kernel then disposes the successor
+            // and gives recovery the original, not the migrated, parked document.
+            return `could not admit platform: ${errMsg(err)}`;
+          }
+        },
       });
     } catch (err) {
       this.publishAssets(previousAssets);
-      this.publishAppPlugins(previousAppPlugins);
       throw err;
     }
     if (result.status === "blocked") {
       this.publishAssets(previousAssets);
-      this.publishAppPlugins(previousAppPlugins);
+      // Old instance + web untouched; the doc + path lists are the input for the
+      // upper upgrade-ladder rungs (auto-upgrader / agent / human).
       return {
         status: "blocked",
         dropped: result.dropped,
@@ -789,93 +497,64 @@ export class HmrHost<Api extends Park = Park> {
       };
     }
     if (result.status === "failed") {
+      // The pushed platform's boot threw AFTER the old tree was disposed
+      // (validate-then-swap disposes first so the new tree can adopt what the old one
+      // delivered). Without recovery the process is half-dead: `this.instance` still
+      // answers HTTP out of closures, but its manager is closed and the current-App
+      // pointer is released — until a restart. So re-boot the PREVIOUS platform from the
+      // parked document the kernel handed back. The park-by-inventory contract is what
+      // makes this an ordinary load: the old App's dispose suspended and detached
+      // everything, so the recovered App adopts the delivered resources and restarts the
+      // suspended machinery like any successor. The pusher still gets an error — the
+      // push DID fail — but the machine it failed on keeps working.
       this.publishAssets(previousAssets);
-      this.publishAppPlugins(previousAppPlugins);
       await this.recoverPrevious(result.doc);
       throw new Error(`the pushed platform failed to boot: ${errMsg(result.error)}`);
     }
 
-    this.instance = result.instance as Instance<Api>;
-    this.current = opts.bundle;
-    this.webMem = opts.webMem;
-    this.activeGeneration = opts.generation;
-    this.activePlatformPath = opts.platformPath;
-    this.activeWebPath = opts.webPath;
-    this.activeWebRev = opts.webRev;
+    this.instance = result.instance;
+    this.current = bundle;
+    this.webMem = webMem;
+    this.webRev = digest.slice(0, 12);
+    if ("manifest" in next) this.live = next.manifest;
 
-    const persisted = await opts.persist();
+    // A traditional push still runs even when its disk write fails (persisted: false).
+    const persisted =
+      "manifest" in next ||
+      (await this.persistVersion(
+        next.platformSha,
+        next.target,
+        webMem,
+        digest.slice(0, 16),
+        assetsDir,
+      ));
+
     return {
       status: "ok",
       mode: result.mode,
-      impl: opts.bundle.id,
-      source: opts.source,
-      web: { rev: opts.webRev },
+      impl: bundle.id,
+      source,
+      web: { rev: this.webRev },
       persisted,
     };
   }
 
-  private async doUpgradeAll(
-    target: UpgradeAllTarget,
-    admit?: (instance: Instance<Api>) => Promise<string | null> | string | null,
-  ): Promise<UpgradeOutcome> {
-    if (target.resident !== undefined) this.assertResident(target.resident);
-    const current = await this.ensure();
-
-    if (typeof target.web["index.html"] !== "string") {
-      throw new Error("web dist manifest has no index.html");
-    }
-    const webMem = new Map<string, Buffer>();
-    for (const [rel, b64] of Object.entries(target.web)) {
-      if (!isSafeRelPath(rel)) throw new Error(`unsafe path in web dist manifest: ${rel}`);
-      webMem.set(rel, Buffer.from(b64, "base64"));
-    }
-
-    const { file: platformPath, sha: platformSha } = await this.storePlatformBundle(
-      target.platform,
-    );
-    const bundle =
-      this.activePlatformPath === platformPath
-        ? this.current
-        : await this.importBundleFile(platformPath);
-    const source = target.source ?? null;
-    const assetsDir = target.assets ? await this.materializeAssets(target.assets) : null;
-    const digest = filesDigest(target.web);
-    const webRev = digest.slice(0, 12);
-    const webSha = digest.slice(0, 16);
-    const webPath = path.resolve(this.storeDir, "web", `${webSha}.webz`);
-
-    return this.swapRelease({
-      current,
-      bundle,
-      webMem,
-      webRev,
-      platformPath,
-      webPath,
-      assetsDir,
-      appPluginsDir: null,
-      generation: null,
-      source,
-      admit,
-      persist: async () => {
-        const gz = zlib.gzipSync(Buffer.from(JSON.stringify({ files: target.web })));
-        const blobs = [
-          sha256(Buffer.from(target.platform, "utf8")),
-          sha256(Buffer.from(target.cli, "utf8")),
-          ...[...webMem.values()].map(sha256),
-        ];
-        return this.persistVersion(platformSha, target.cli, gz, webSha, assetsDir, source, blobs);
-      },
-    });
-  }
-
   /**
    * Boot-failure recovery: re-boot the version that was running before the failed
-   * upgrade, from its own parked document.
+   * upgrade, from its own parked document. The bundle is `this.current` — the object
+   * that was running, still loaded — rather than anything re-read from disk: the
+   * manifest names the last DURABLE version, which is a different version whenever the
+   * running one could not be persisted, and a bundle's `id` cannot distinguish pushed
+   * from packaged at all (see the field's doc). Best-effort by design: a double fault
+   * only warns and leaves the disposed instance in place, because /api/hmr is
+   * runtime-owned and therefore still reachable for a follow-up push, and a process
+   * restart restores the committed version regardless.
    */
   private async recoverPrevious(doc: Json): Promise<void> {
     try {
       const bundle = this.current;
       this.instance = (await boot(bundle.impl, bundle.iface, doc, this.resources)) as Instance<Api>;
+      // `current` unchanged: the previous version is the running version again.
     } catch (err) {
       this.warn(
         `boot-failure recovery failed too — the process serves a half-stopped App until ` +
@@ -884,28 +563,22 @@ export class HmrHost<Api extends Park = Park> {
     }
   }
 
-  /**
-   * Layer (a) core: import one JS file. Content-addressed immutable bundles under
-   * `<storeDir>/.../platform/<hex>.mjs` use their stable `file://` URL so identical bytes reuse
-   * Node's ESM module namespace across swaps without leaking a new namespace per update;
-   * non-content-addressed paths stay cache-busted with `?v=...`.
-   */
+  private importSeq = 0;
+
+  /** Layer (a) core: import one JS file, cache-busted so re-imports load fresh code. */
   private async importBundleFile(file: string): Promise<PlatformBundle> {
     const resolved = path.resolve(file);
     if (!fs.existsSync(resolved)) throw new Error(`bundle file '${file}' does not exist`);
-    const storeRoot = path.resolve(this.storeDir) + path.sep;
-    const isContentAddressed =
-      resolved.startsWith(storeRoot) &&
-      path.basename(path.dirname(resolved)) === "platform" &&
-      /^[0-9a-f]{16,64}\.mjs$/.test(path.basename(resolved));
-    const url = isContentAddressed
-      ? pathToFileURL(resolved).href
-      : `${pathToFileURL(resolved).href}?v=${Date.now()}`;
+    const url = `${pathToFileURL(resolved).href}?v=${Date.now()}-${++this.importSeq}`;
     const mod = (await import(url)) as { hotPlatform?: PlatformBundle };
     if (mod.hotPlatform === undefined) {
       throw new Error(`${file} does not export 'hotPlatform'`);
     }
     if (mod.hotPlatform.context === undefined) {
+      // Every bundle carries its own initial context now (see PlatformBundle above):
+      // state is never persisted, so a boot with no context to fall back on would have
+      // nothing to boot a fresh tree with — reject it the same way a missing
+      // `hotPlatform` export is rejected, rather than booting with `undefined`.
       throw new Error(`${file}'s 'hotPlatform' has no 'context'`);
     }
     return mod.hotPlatform;
@@ -1062,13 +735,9 @@ export class HmrHost<Api extends Park = Park> {
     return this.assets;
   }
 
-  private publishAppPlugins(dir: string | null): void {
-    this.appPlugins = dir;
-  }
-
-  /** Generation-owned flat `app-plugins/` directory, or null when using assets/installed defaults. */
-  appPluginsDir(): string | null {
-    return this.appPlugins;
+  /** The manifest behind the currently running platform, or null for the packaged default. */
+  liveManifest(): Manifest | null {
+    return this.live;
   }
 
   /**
@@ -1087,27 +756,15 @@ export class HmrHost<Api extends Park = Park> {
    */
   private async persistVersion(
     platformSha: string,
-    cliContent: string,
-    webGz: Buffer,
+    target: UpgradeAllTarget,
+    webMem: Map<string, Buffer>,
     webSha: string,
     assetsDir: string | null,
-    source: GitSource | null,
-    blobs: string[],
   ): Promise<boolean> {
     try {
-      // The platform bundle is already in the store: storePlatformBundle put it at its
-      // content-addressed path so the boot could import it from there, through the same
-      // writeStoreFile the other two artifacts go through.
+      const { cli: cliContent, source } = target;
       const cliSha = sha1(cliContent).slice(0, 16);
-      const cliDir = path.join(this.storeDir, "cli");
-      await fsp.mkdir(cliDir, { recursive: true });
-      await writeStoreFile(path.join(cliDir, `${cliSha}.mjs`), Buffer.from(cliContent, "utf8"));
-
-      const webDir = path.join(this.storeDir, "web");
-      await fsp.mkdir(webDir, { recursive: true });
-      await writeStoreFile(path.join(webDir, `${webSha}.webz`), webGz);
-
-      await this.commitManifest(() => ({
+      const manifest: Manifest = {
         platform: { bundle: `store/platform/${platformSha}.mjs` },
         cli: { bundle: `store/cli/${cliSha}.mjs` },
         web: { manifest: `store/web/${webSha}.webz` },
@@ -1117,10 +774,31 @@ export class HmrHost<Api extends Park = Park> {
         // Provenance travels with the version it describes, so `penguin version` on this
         // machine can name the revision a pushed harness came from — the bundles are
         // content-addressed and say nothing about their origin on their own.
-        ...(source === null ? {} : { source }),
+        source,
         pushedAt: new Date().toISOString(),
-        blobs,
-      }));
+      };
+      // The running push owns these pointers even if persistence fails below.
+      this.live = manifest;
+      const webGz = zlib.gzipSync(Buffer.from(JSON.stringify({ files: target.web })));
+      manifest.blobs = [
+        sha256(Buffer.from(target.platform, "utf8")),
+        sha256(Buffer.from(cliContent, "utf8")),
+        ...[...webMem.values()].map(sha256),
+      ];
+      // The platform bundle is already in the store: storePlatformBundle put it at its
+      // content-addressed path so the boot could import it from there, through the same
+      // writeStoreFile the other two artifacts go through.
+      const cliDir = path.join(this.storeDir, "cli");
+      await fsp.mkdir(cliDir, { recursive: true });
+      await writeStoreFile(path.join(cliDir, `${cliSha}.mjs`), Buffer.from(cliContent, "utf8"));
+
+      const webDir = path.join(this.storeDir, "web");
+      await fsp.mkdir(webDir, { recursive: true });
+      await writeStoreFile(path.join(webDir, `${webSha}.webz`), webGz);
+
+      await this.commitManifest(manifest);
+      // A sweep must never turn an already committed rename into a failure.
+      await this.pruneStore(manifest).catch(() => undefined);
       return true;
     } catch (err) {
       this.warn(`update not persisted (filesystem unavailable?): ${errMsg(err)}`);
@@ -1129,7 +807,7 @@ export class HmrHost<Api extends Park = Park> {
   }
 
   /** Writes and atomically replaces harness.json (the single commit point for a whole version). */
-  private async commitManifest(next: () => Manifest): Promise<void> {
+  private async commitManifest(next: Manifest): Promise<void> {
     // Preserve any local install receipt without following symlinks; rethrow read failures so an
     // unreadable harness.json is never overwritten in a writable directory.
     let raw: string | null = null;
@@ -1155,14 +833,25 @@ export class HmrHost<Api extends Park = Park> {
         // Corrupt JSON holds no valid receipt and remains rewritable by a push (see restore()).
       }
     }
-    await fsp.mkdir(this.hmrDir, { recursive: true });
-    const manifest: Manifest = installActivation ? { ...next(), installActivation } : next();
+    try {
+      if (!(await fsp.lstat(this.hmrDir)).isDirectory()) {
+        throw new Error("hmr directory is not a real directory");
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      await fsp.mkdir(this.hmrDir, { recursive: true });
+    }
+    const manifest: Manifest = installActivation ? { ...next, installActivation } : next;
     const tmp = `${this.manifestPath}.${process.pid}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(manifest, null, 2), { flush: true });
-    // Atomic within the same directory/filesystem (libuv maps this to
-    // MoveFileEx REPLACE_EXISTING on Windows, rename(2) on POSIX).
-    await fsp.rename(tmp, this.manifestPath);
-    await this.pruneStore(manifest);
+    try {
+      await fsp.writeFile(tmp, JSON.stringify(manifest, null, 2), { flush: true });
+      // Atomic within the same directory/filesystem (libuv maps this to
+      // MoveFileEx REPLACE_EXISTING on Windows, rename(2) on POSIX).
+      await fsp.rename(tmp, this.manifestPath);
+    } catch (err) {
+      await fsp.rm(tmp, { force: true }).catch(() => undefined);
+      throw err;
+    }
   }
 
   /**
@@ -1249,18 +938,6 @@ export class HmrHost<Api extends Park = Park> {
       (sha) => fsp.rm(path.join(assetsRoot, sha), { recursive: true, force: true }),
     );
 
-    const generationsRoot = path.join(this.storeDir, "generations");
-    const genRef =
-      (isGenerationId(manifest.generation) ? manifest.generation : null) ??
-      manifest.appPlugins?.dir.match(/^store\/generations\/([0-9a-f]{16,64})\//)?.[1] ??
-      null;
-    await keepNewest(
-      generationsRoot,
-      (name) => (isGenerationId(name) ? name : null),
-      genRef,
-      (id) => fsp.rm(path.join(generationsRoot, id), { recursive: true, force: true }),
-    );
-
     // Blobs are shared by every assets set and by the committed version's own parts, so
     // they are collected LAST, against what the sweep above left: a blob neither a
     // remaining set nor the version records is unreachable. A set without a record
@@ -1312,24 +989,9 @@ function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-const SRI_SHA512_RE = /^sha512-([A-Za-z0-9+/]{86}==)$/;
-
-/** Canonical SRI SHA-512 integrity string (`sha512-<86 base64 chars>==`). */
-export function isResidentIntegrity(value: unknown): value is string {
-  const b64 = typeof value === "string" ? SRI_SHA512_RE.exec(value)?.[1] : undefined;
-  if (b64 === undefined) return false;
-  const raw = Buffer.from(b64, "base64");
-  return raw.length === 64 && raw.toString("base64") === b64;
-}
-
 /** A blob is named by the lowercase hex sha256 of its content, nothing else. */
 export function isBlobName(name: string): boolean {
   return /^[0-9a-f]{64}$/.test(name);
-}
-
-/** A prepared local generation id is strictly lowercase hex (16-64 chars), never a path. */
-export function isGenerationId(value: unknown): value is string {
-  return typeof value === "string" && /^[0-9a-f]{16,64}$/.test(value);
 }
 
 function sha256(content: Buffer): string {
@@ -1410,9 +1072,12 @@ function filesFromGzip(gz: Buffer): Record<string, string> {
   return parsed.files as Record<string, string>;
 }
 
-/** Decodes a gzip artifact straight into the in-memory relPath → bytes map (the restore path). */
-function filesMapFromGzip(gz: Buffer): Map<string, Buffer> {
-  const files = filesFromGzip(gz);
+/** The same web entry and path checks for pushed and stored versions. */
+function decodeWeb(
+  files: Record<string, string>,
+  label = "web dist manifest",
+): Map<string, Buffer> {
+  if (typeof files["index.html"] !== "string") throw new Error(`${label} has no index.html`);
   const mem = new Map<string, Buffer>();
   for (const [rel, b64] of Object.entries(files)) {
     if (!isSafeRelPath(rel)) throw new Error(`unsafe path in web dist manifest: ${rel}`);

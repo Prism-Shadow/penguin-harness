@@ -11,7 +11,6 @@ import type {
   Channels,
   Clock,
   Config,
-  Db,
   Hmr,
   Log,
   ReassemblyChange,
@@ -34,14 +33,16 @@ export * from "@prismshadow/penguin-library-plugin/plugin-modules-service";
 export class PluginModulesServiceProvider {
   readonly #apply: (change: ReassemblyChange) => Promise<boolean>;
 
-  constructor(apply: (change: ReassemblyChange) => Promise<boolean>) {
+  constructor(
+    apply: (change: ReassemblyChange) => Promise<boolean>,
+    private readonly machineId: string,
+  ) {
     this.#apply = apply;
   }
 
   @Use() private readonly config!: Config;
   @Use() private readonly hmr!: Hmr;
   @Use() private readonly projectConfig!: ProjectConfigStore;
-  @Use() private readonly db!: Db;
   @Use() private readonly library!: PluginLibrary;
   @Use() private readonly ledger!: PluginModuleRequests;
   @Use() private readonly preinstalls!: PluginModulePreinstalls;
@@ -60,7 +61,7 @@ export class PluginModulesServiceProvider {
       hmr: this.hmr,
       apply: this.#apply,
       projectConfig: this.projectConfig,
-      db: this.db,
+      machineId: this.machineId,
       library: this.library,
       ledger: this.ledger,
       preinstalls: this.preinstalls,

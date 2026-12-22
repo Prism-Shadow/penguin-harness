@@ -11,21 +11,9 @@
  * (see ./hmr/manifest.ts), and is exported as its own entry point so the CLI can reach it
  * without pulling in a server: the module graph here is core plus a `node:fs` read.
  */
-import path from "node:path";
 import { buildInfo } from "@prismshadow/penguin-core";
 import type { VersionReport } from "@prismshadow/penguin-core";
-import type { Hmr } from "./hmr/capabilities.js";
-import { readHarnessInfo, readManifest } from "./hmr/manifest.js";
-
-function relativeHmrPath(root: string, dir: string | null | undefined): string | null {
-  if (typeof dir !== "string" || dir.length === 0) return null;
-  const hmrDir = path.resolve(root, "hmr");
-  const rel = path.relative(hmrDir, path.resolve(dir)).split(path.sep).join("/");
-  if (rel === "" || rel === ".." || rel.startsWith("../") || path.isAbsolute(rel)) return null;
-  return rel;
-}
-
-export type LiveVersionState = Pick<Hmr, "assetsDir" | "appPluginsDir">;
+import { harnessInfoOf, readManifest, sameStoreSelection, type Manifest } from "./hmr/manifest.js";
 
 /**
  * The running build's identity plus the harness committed to `root`'s HMR store.
@@ -34,28 +22,31 @@ export type LiveVersionState = Pick<Hmr, "assetsDir" | "appPluginsDir">;
  * what a root with nothing ever pushed to it reports. Version reporting degrades to fewer
  * facts, never to a failure.
  *
- * `harness.assets` preserves its public disk-committed meaning (`manifest.assets.dir`). When
- * `live` is passed by a running server (`HmrHost.assetsDir()` / `appPluginsDir()`) over a pushed
- * store (`harness !== null`), `loadedAssets` and `loadedAppPlugins` carry the process-loaded
- * pointers (`string | null`), distinct from `undefined` on offline CLI reports and older servers
- * that cannot report live loaded assets.
+ * `harness.assets` is read here rather than by the mechanism's readHarnessInfo, which the
+ * runtime layer owns: the report adds the pointer, the reader stays as it is.
  */
-export async function versionReport(root: string, live?: LiveVersionState): Promise<VersionReport> {
-  const loadedAssets = live?.assetsDir();
-  const loadedAppPlugins = live?.appPluginsDir?.();
-  const [harness, manifest] = await Promise.all([readHarnessInfo(root), readManifest(root)]);
-  const dir = manifest?.assets?.dir;
+export async function versionReport(
+  root: string,
+  live?: Pick<VersionReport, "loadedAssets" | "resident"> & { manifest?: Manifest | null },
+): Promise<VersionReport> {
+  const disk = await readManifest(root);
+  const { manifest, resident, loadedAssets } = live ?? {};
+  // The CLI and older hosts have no live answer. Null means packaged; as in
+  // HmrHost.restore, a CLI-only record names no platform or web to resume.
+  const cliOnly = disk?.platform === undefined && disk?.web === undefined;
+  const current = manifest === undefined || (manifest === null && cliOnly) ? disk : manifest;
+  const harness = harnessInfoOf(current);
+  const dir = current?.assets?.dir;
+  const persisted =
+    manifest !== undefined &&
+    (disk === null ? manifest === null : sameStoreSelection(manifest, disk));
   return {
     ...buildInfo(),
+    ...(resident ? { resident } : {}),
+    ...(persisted && loadedAssets !== undefined && (harness || resident) ? { loadedAssets } : {}),
     harness:
       harness === null
         ? null
         : { ...harness, assets: typeof dir === "string" && dir.length > 0 ? dir : null },
-    ...(live !== undefined && harness !== null
-      ? {
-          loadedAssets: relativeHmrPath(root, loadedAssets),
-          loadedAppPlugins: relativeHmrPath(root, loadedAppPlugins),
-        }
-      : {}),
   };
 }

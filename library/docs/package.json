@@ -26,7 +26,7 @@
     }
   },
   "scripts": {
-    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --exclude \"src/web/**\" --out ifaces.json && tsup",
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests"
   },

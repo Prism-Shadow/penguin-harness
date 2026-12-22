@@ -29,9 +29,10 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hono } from "hono";
 import type { ClassCtx, Opaque } from "@prismshadow/penguin-core/kernel";
 import { versionRoutes } from "@prismshadow/penguin-library-setting/version-routes";
-import type { Clock, Config, Hmr } from "../hmr/capabilities.js";
+import { residentTag, type Clock, type Config, type Hmr } from "../hmr/capabilities.js";
 import { processRestart } from "./process-restart.js";
 import { versionReport } from "../version-report.js";
+import { machineAssetsKey } from "../machines/upgrade.js";
 import type { UpdateJob } from "./update-job.js";
 import type { HarnessHistoryIface } from "./harness-history.js";
 
@@ -176,13 +177,18 @@ export abstract class UpdateCheck {
   },
 })
 export class VersionRoutes {
-  @Use() private readonly config!: Config;
   @Use() private readonly hmr!: Hmr;
+  @Use() private readonly config!: Config;
   @Use() private readonly updateCheck!: UpdateCheck;
   @Use() private readonly updateJob!: UpdateJob;
   @Use() private readonly history!: HarnessHistoryIface;
   @Bind("VersionModule.routes") routes!: Hono<AppEnv>;
   setup() {
+    // Capture this App's selection, not a later candidate or the disk's committed record.
+    const dir = this.hmr.assetsDir();
+    const loadedAssets = dir === null ? null : machineAssetsKey(dir);
+    const resident = residentTag(this.hmr.resources);
+    const live = { loadedAssets, ...(resident ? { resident } : {}) };
     this.routes = versionRoutes({
       config: this.config,
       updateCheck: this.updateCheck,
@@ -190,7 +196,8 @@ export class VersionRoutes {
       // The platform's own, claimed from nothing: the environment and the process it runs in.
       restart: processRestart(),
       history: this.history,
-      versionReport: (root) => versionReport(root, this.hmr),
+      versionReport: (root) =>
+        versionReport(root, { ...live, manifest: this.hmr.liveManifest?.() }),
     });
   }
 }

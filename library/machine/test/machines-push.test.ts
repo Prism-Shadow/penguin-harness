@@ -831,4 +831,27 @@ describe("installOnRemote", () => {
       expect(fs.readFileSync(path.join(remoteHmr, "harness.json"), "utf8")).toBe('{"old":true}');
     },
   );
+
+  it("packHmrState strips the source Home's installActivation receipt from exported harness.json", async () => {
+    const hmrDir = path.join(work, "hmr-receipt-src");
+    fs.mkdirSync(path.join(hmrDir, "store", "cli"), { recursive: true });
+    fs.writeFileSync(path.join(hmrDir, "store", "cli", "c.mjs"), "export {};");
+    fs.writeFileSync(
+      path.join(hmrDir, "harness.json"),
+      JSON.stringify({
+        cli: { bundle: "store/cli/c.mjs" },
+        installActivation: { image: "0123456789abcdef", id: "source-receipt" },
+      }),
+    );
+    const out = path.join(work, "hmr-receipt-out");
+    fs.mkdirSync(out, { recursive: true });
+    const tgz = path.join(work, "receipt.tgz");
+    fs.writeFileSync(tgz, await packHmrState(hmrDir, undefined, "harness.json.next"));
+    await tar.extract({ file: tgz, cwd: out });
+    const exported = JSON.parse(
+      fs.readFileSync(path.join(out, "harness.json.next"), "utf8"),
+    ) as Record<string, unknown>;
+    expect(exported.cli).toEqual({ bundle: "store/cli/c.mjs" });
+    expect("installActivation" in exported).toBe(false);
+  });
 });

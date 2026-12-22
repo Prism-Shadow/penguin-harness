@@ -12,11 +12,9 @@ import zlib from "node:zlib";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { LEAVE_OUT, UNSATISFIED_PLUGINS_HEADER } from "../src/hmr/push-plugins.js";
-import {
-  HMR_MANIFEST_UPGRADE_CONTENT_TYPE,
-  classifyUpgradeAnswer,
-  upgradeRemote,
-} from "../src/machines/upgrade.js";
+import { RESIDENT_HOST_RESOURCE_ID, residentTag } from "../src/hmr/capabilities.js";
+import { upgradeRemote } from "../src/machines/upgrade.js";
+import { createTestApp, loginAdmin } from "./helpers.js";
 
 describe("handing a build over to a machine", () => {
   let root: string;
@@ -199,74 +197,103 @@ describe("readPushedBuild", () => {
   });
 });
 
-describe("resident-gated remote upgrade classification", () => {
-  it("marks residentMismatch only on HTTP 409 resident_mismatch, never on HTTP 400", () => {
-    expect(
-      classifyUpgradeAnswer(
-        409,
-        JSON.stringify({ error: { code: "resident_mismatch", message: "host mismatch" } }),
-      ),
-    ).toMatchObject({ kind: "refused", residentMismatch: true });
-    expect(
-      classifyUpgradeAnswer(
-        400,
-        JSON.stringify({ error: { code: "bad_request", message: "malformed" } }),
-      ),
-    ).toEqual({ kind: "refused", detail: "malformed" });
-    expect(HMR_MANIFEST_UPGRADE_CONTENT_TYPE).toBe(
-      "application/vnd.penguin.hmr-manifest-upgrade+gzip",
-    );
-  });
-
-  it("stamps resident and manifest upgrade content type when resident identity is supplied", async () => {
-    let gotContentType: string | undefined;
-    let gotBody: Record<string, unknown> | undefined;
-    const srv = http.createServer((req, res) => {
-      gotContentType = req.headers["content-type"];
-      const chunks: Buffer[] = [];
-      req.on("data", (c: Buffer) => chunks.push(c));
-      req.on("end", () => {
-        gotBody = JSON.parse(zlib.gunzipSync(Buffer.concat(chunks)).toString("utf8")) as Record<
-          string,
-          unknown
-        >;
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ status: "ok", mode: "silent", persisted: true }));
-      });
-    });
-    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
-    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-upgrade-res-"));
+describe("If-Match resident guard and local receipt preservation on /api/hmr/upgrade", () => {
+  it("returns 412 on runtime/host mismatch and preserves the receiver's installActivation on match", async () => {
+    const t = await createTestApp();
     try {
-      const hmr = path.join(tmpRoot, "hmr");
-      fs.mkdirSync(path.join(hmr, "s"), { recursive: true });
-      fs.writeFileSync(path.join(hmr, "s", "p.mjs"), "p");
-      fs.writeFileSync(path.join(hmr, "s", "c.mjs"), "c");
+      const { cookie } = await loginAdmin(t.app);
+      const pin = `sha512-${"A".repeat(86)}==`;
+      t.deps.hmr.resources.register(RESIDENT_HOST_RESOURCE_ID, {
+        stamp: {
+          runtime: pin,
+          host: pin,
+          main: "@prismshadow/penguin-host",
+          web: pin,
+          assets: {},
+          plugins: {},
+        },
+        pointers: [],
+        digest: "0".repeat(64),
+      });
+      const tag = residentTag(t.deps.hmr.resources);
+      expect(tag).toMatch(/^[0-9a-f]{64}$/);
+
+      const hmrDir = path.join(t.root, "hmr");
+      fs.mkdirSync(hmrDir, { recursive: true });
+      const receipt = { image: "0123456789abcdef", id: "receiver-own-receipt" };
       fs.writeFileSync(
-        path.join(hmr, "s", "w.webz"),
-        zlib.gzipSync(Buffer.from(JSON.stringify({ files: { "index.html": "aGk=" } }))),
+        path.join(hmrDir, "harness.json"),
+        JSON.stringify({ installActivation: receipt }),
       );
+
+      const bundle = fs.readFileSync(
+        path.resolve(__dirname, "fixtures/platform-http.bundle.mjs"),
+        "utf8",
+      );
+      const gz = zlib.gzipSync(
+        Buffer.from(
+          JSON.stringify({
+            platform: bundle,
+            cli: "export async function cli() { return 0; }\n",
+            web: { files: { "index.html": Buffer.from("<html>ok</html>").toString("base64") } },
+          }),
+        ),
+      );
+
+      // Mismatched If-Match -> HTTP 412, existing harness.json untouched.
+      const mismatched = await t.app.request("/api/hmr/upgrade", {
+        method: "POST",
+        headers: {
+          cookie,
+          "content-type": "application/gzip",
+          "if-match": `"${"0".repeat(64)}"`,
+        },
+        body: gz,
+      });
+      expect(mismatched.status).toBe(412);
+      expect(await mismatched.json()).toMatchObject({
+        error: { code: "resident_mismatch" },
+      });
+
+      // Matching If-Match -> 200 persisted, and receiver's own installActivation is preserved.
+      const matched = await t.app.request("/api/hmr/upgrade", {
+        method: "POST",
+        headers: {
+          cookie,
+          "content-type": "application/gzip",
+          "if-match": `"${tag}"`,
+        },
+        body: gz,
+      });
+      expect(matched.status).toBe(200);
+      expect(await matched.json()).toMatchObject({ status: "ok", persisted: true });
+      const saved = JSON.parse(fs.readFileSync(path.join(hmrDir, "harness.json"), "utf8")) as {
+        installActivation?: unknown;
+        platform?: { bundle?: string };
+      };
+      expect(saved.installActivation).toEqual(receipt);
+
+      // Overwriting harness.json on disk without swapping must not make GET /api/version
+      // claim the unbooted disk version is live (nor emit loadedAssets as durable).
+      const { versionReport } = await import("../src/version-report.js");
       fs.writeFileSync(
-        path.join(hmr, "harness.json"),
+        path.join(hmrDir, "harness.json"),
         JSON.stringify({
-          platform: { bundle: "s/p.mjs" },
-          cli: { bundle: "s/c.mjs" },
-          web: { manifest: "s/w.webz" },
+          platform: { bundle: "store/platform/0123456789abcdef.mjs" },
+          cli: { bundle: "store/cli/0123456789abcdef.mjs" },
+          web: { manifest: "store/web/0123456789abcdef.webz" },
         }),
       );
-      const addr = srv.address() as AddressInfo;
-      const outcome = await upgradeRemote({
-        agent: new http.Agent(),
-        port: addr.port,
-        cookie: "s=1",
-        dataRoot: tmpRoot,
-        resident: { runtime: "sha512-rt", host: "sha512-host" },
+      const report = await versionReport(t.root, {
+        loadedAssets: null,
+        resident: tag!,
+        manifest: t.deps.hmr.liveManifest(),
       });
-      expect(outcome).toMatchObject({ kind: "upgraded", persisted: true });
-      expect(gotContentType).toBe(HMR_MANIFEST_UPGRADE_CONTENT_TYPE);
-      expect(gotBody?.resident).toEqual({ runtime: "sha512-rt", host: "sha512-host" });
+      expect(report.harness?.bundles.platform).toBe(saved.platform?.bundle);
+      expect(report.loadedAssets).toBeUndefined();
+      expect(report.resident).toBe(tag);
     } finally {
-      srv.close();
-      fs.rmSync(tmpRoot, { recursive: true, force: true });
+      await t.cleanup();
     }
   });
 });

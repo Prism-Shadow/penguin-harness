@@ -184,7 +184,7 @@
     }
   },
   "scripts": {
-    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --exclude \"src/web/**\" --out ifaces.json && tsup",
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests"
   },
@@ -216,6 +216,5 @@
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
   },
-  "private": true,
-  "sideEffects": false
+  "private": true
 }

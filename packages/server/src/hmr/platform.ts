@@ -548,7 +548,8 @@ async function createInner(
   // The preinstalled built-in modules this build ships reach the Projects the server already
   // had, once (PRFC-0030) — before the closure below is read, so this generation boots with
   // them and no re-assembly follows. Like the migrations above, it comes before any node.
-  if (caps !== null && machineId !== null) {
+  if (caps !== null) {
+    if (!machineId) throw new Error("Plugin tables require a non-empty machineId");
     // Before the tree, so built by hand over the same database the tree's repos use.
     const ledger = wire(PluginModuleRequestsRepo, { db: caps.db });
     const bases = pluginBases(caps.config.root, caps.hmr.assetsDir());
@@ -594,13 +595,10 @@ async function createInner(
       throw new Error("App plugin manifest declares no required plugins");
     }
     const assetsDir = caps.hmr.assetsDir();
-    const generationDir = caps.hmr.appPluginsDir?.() ?? null;
     const pushedDir =
-      generationDir !== null
-        ? generationDir
-        : assetsDir !== null
-          ? path.join(unpackedAssetsDir(assetsDir), "plugins", APP_PLUGINS_DIR)
-          : null;
+      assetsDir !== null
+        ? path.join(unpackedAssetsDir(assetsDir), "plugins", APP_PLUGINS_DIR)
+        : null;
     const selectedDir = pushedDir !== null && fs.existsSync(pushedDir) ? pushedDir : installedDir;
     const appBases: PluginBase[] =
       selectedDir !== undefined
@@ -665,7 +663,7 @@ async function createInner(
   let tree: ModuleTree;
   let business: ModuleTree | null = null;
   let terminals: TerminalManager;
-  if (caps === null) {
+  if (caps === null || machineId === null) {
     // A declared bare kernel: terminals only, no business surface. The module tree is
     // reduced to what needs no runtime capability — the sandbox floor and the backends
     // registered into it — so confinement settings still park and restore.
@@ -688,6 +686,7 @@ async function createInner(
       bootModules(
         platformDef(
           caps,
+          machineId,
           adoptable,
           [...applyModuleReplacements(appHost.modules(), kept.replacements), ...kept.modules],
           kept.replacements,

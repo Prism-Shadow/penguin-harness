@@ -23,9 +23,9 @@
  * import surface.
  */
 import { Component } from "@prismshadow/penguin-core/kernel";
-import { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
+import type { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 
-export { LiveStreams };
+export type { LiveStreams };
 
 /** One tracked stream. An object rather than the bare callback, so two streams sharing a callback identity stay two entries. */
 interface TrackedStream {

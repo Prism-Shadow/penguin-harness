@@ -178,10 +178,10 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { Channels, Config } from "../../hmr/capabilities.js";
 import {
-  Sessions as ManagerIface,
-  SessionServiceIface,
+  type Sessions as ManagerIface,
+  type SessionServiceIface,
 } from "@prismshadow/penguin-library-platform/session-manager";
-import { Messaging } from "@prismshadow/penguin-library-messaging/bridge";
+import type { Messaging } from "@prismshadow/penguin-library-messaging/bridge";
 
 import {
   agentDeletionsRoutes,

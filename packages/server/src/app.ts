@@ -43,6 +43,7 @@ import {
   HMR_DESKTOP_RESOURCE_ID,
   HMR_DESKTOP_LINK_RESOURCE_ID,
   HMR_HOST_RESOURCE_ID,
+  RESIDENT_HOST_RESOURCE_ID,
   HMR_CONTROL_RESOURCE_ID,
   HMR_OVERRIDES_RESOURCE_ID,
   HMR_SHELL_FRAMES_RESOURCE_ID,
@@ -57,7 +58,7 @@ import {
   type ProxyControl,
 } from "./hmr/capabilities.js";
 import { ensureCliShim, resolveCli, shimFromResolution } from "./services/cli-shim.js";
-import { openDatabase } from "@prismshadow/penguin-library-db";
+import { openDatabase } from "@prismshadow/penguin-library-db/database";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
@@ -119,6 +120,7 @@ import { ProjectService } from "./services/project-service.js";
 import { SessionService } from "@prismshadow/penguin-library-session/session-service";
 import { UpdateCheckService } from "./services/update-check-service.js";
 import { UpdateJobService } from "./services/update-job.js";
+import { snapshotResidentHost } from "@prismshadow/penguin-library-bootstrap/carried-store";
 import { HmrHost, hmrControl } from "@prismshadow/penguin-hmr";
 import type { Hmr } from "@prismshadow/penguin-hmr";
 import type { PlatformApi, ServerHmrHost } from "./hmr/platform.js";
@@ -402,6 +404,8 @@ export async function bootAppDeps(
       required: readAppPluginNames(hostAppPluginsDir),
     };
     unregisters.push(activeHmr.resources.register(APP_PLUGINS_DIR_RESOURCE_ID, appPlugins));
+    const residentHost = await snapshotResidentHost();
+    unregisters.push(activeHmr.resources.register(RESIDENT_HOST_RESOURCE_ID, residentHost));
 
     // Boot the platform now rather than on the first request: the business surface —
     // services, routes, the scheduler — is assembled inside its create(). The check reads

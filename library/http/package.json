@@ -17,7 +17,6 @@
     "LICENSE"
   ],
   "type": "module",
-  "sideEffects": false,
   "main": "./dist/index.js",
   "exports": {
     ".": {

@@ -24,14 +24,5 @@ export type MachineBuildWriter = (
   at: Date,
 ) => Promise<string>;
 
-/** Verified resident runtime and host integrities carried on manifest-gated hot upgrades. */
-export interface MachineResidentIdentity {
-  readonly runtime: string;
-  readonly host: string;
-}
-
 /** Reads this server's own pushed build, or null when it runs its packaged build (nothing to hand on). */
-export type MachineBuildReader = (
-  dataRoot: string,
-  opts?: { resident?: MachineResidentIdentity | null },
-) => Buffer | null;
+export type MachineBuildReader = (dataRoot: string) => Buffer | null;

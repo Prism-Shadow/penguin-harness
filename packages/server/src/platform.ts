@@ -33,7 +33,8 @@ import {
   ResourceGroups,
 } from "./hmr/capabilities.js";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
-import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import { LiveStreamRegistry } from "@prismshadow/penguin-library-auth/live-streams";
+import { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
 import {
   DefaultMessagingTuning,
@@ -167,8 +168,8 @@ import {
   ProjectConfigStore,
   ProjectEvents,
   ProjectLifecycle,
-} from "@prismshadow/penguin-library-project";
-import { ModelOAuth } from "@prismshadow/penguin-library-model";
+} from "@prismshadow/penguin-library-project/project";
+import { ModelOAuth } from "@prismshadow/penguin-library-model/model";
 import {
   AgentState,
   Schedules,
@@ -176,17 +177,17 @@ import {
   SessionDrivers,
   SessionIndex,
   SessionOrigins,
-} from "@prismshadow/penguin-library-session";
-import { Workbenches } from "@prismshadow/penguin-library-workbench";
+} from "@prismshadow/penguin-library-session/session";
+import { Workbenches } from "@prismshadow/penguin-library-workbench/mechanism";
 import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
 import { WorkbenchPlatformTableProvider, WorkbenchRoutes } from "./workbenches/routes.js";
 import { ThemeRoutes } from "./http/routes/themes.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
-import { TraceIndex, Traces } from "@prismshadow/penguin-library-trace";
+import { TraceIndex, Traces } from "@prismshadow/penguin-library-trace/trace";
 import { AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import { FileReveal } from "./mechanisms/workspace.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
-import { Admin, Auth, AuthSessions, Users } from "@prismshadow/penguin-library-auth";
+import { Admin, Auth, AuthSessions, Users } from "@prismshadow/penguin-library-auth/auth";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule } from "./http/app.js";
 import { WebModule, WebShell } from "./http/routes/contributions.js";
@@ -628,6 +629,7 @@ export class PlatformModule {}
  */
 export function platformDef(
   caps: HmrCapabilities,
+  machineId: string,
   adoptable: (group: string) => boolean,
   plugins: ModuleDef[] = [],
   replace: ReadonlyMap<string, ModuleDef> = new Map(),
@@ -663,7 +665,7 @@ export function platformDef(
     // Only these plugin adapters get the host callback. It is not a tree capability.
     [AdminPluginRoutes, new AdminPluginRoutes(reassemble)],
     [InstalledPluginRoutes, new InstalledPluginRoutes(reassemble)],
-    [PluginModulesServiceProvider, new PluginModulesServiceProvider(reassemble)],
+    [PluginModulesServiceProvider, new PluginModulesServiceProvider(reassemble, machineId)],
     [RuntimeDesktop, new RuntimeDesktop(caps)],
     [RuntimeAuthState, new RuntimeAuthState(caps)],
     [RuntimeResourceGroups, new RuntimeResourceGroups(adoptable)],

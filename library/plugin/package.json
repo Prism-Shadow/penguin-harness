@@ -53,6 +53,10 @@
       "types": "./dist/config.d.ts",
       "import": "./dist/config.js"
     },
+    "./config-table": {
+      "types": "./dist/config-table.d.ts",
+      "import": "./dist/config-table.js"
+    },
     "./config-page": {
       "types": "./dist/config-page.d.ts",
       "import": "./dist/config-page.js"
@@ -313,7 +317,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --exclude \"src/web/**\" --out ifaces.json && tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
@@ -354,6 +358,5 @@
     "node": ">=24"
   },
   "private": true,
-  "main": "./dist/index.js",
-  "sideEffects": false
+  "main": "./dist/index.js"
 }

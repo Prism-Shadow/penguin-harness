@@ -24,7 +24,7 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { MachinesRepo } from "../src/machine.js";
 import { MachinesService } from "../src/service.js";
 import type { MachinesEffects, SettleTimeouts } from "../src/service.js";
-import { installOnRemote, runningBuild } from "../src/install-server.js";
+import { runningBuild } from "../src/install-server.js";
 import type { PushPlan, RemoteInstallOutcome } from "../src/install-server.js";
 import type { RemoteIdentity } from "../src/detect.js";
 import { MachineSockets } from "../src/machine-sockets.js";
@@ -239,8 +239,8 @@ describe("the one action a handshake decides", () => {
   });
 
   /** A machine's server: answers the handshake with what `state` holds now, and 404 when told to. */
-  const machine = async (identity: unknown) => {
-    const state = { identity, door: true, asks: 0 };
+  const machine = async (identity: unknown, version: unknown = { version: "9.9.9" }) => {
+    const state = { identity, version, door: true, asks: 0 };
     const server = http.createServer((req, res) => {
       if (req.url === HANDSHAKE_PATH) {
         state.asks += 1;
@@ -250,8 +250,7 @@ describe("the one action a handshake decides", () => {
         return;
       }
       res.writeHead(200, { "content-type": "application/json" });
-      if (req.url === "/api/version") return void res.end(JSON.stringify(state.identity));
-      res.end(JSON.stringify({ version: "9.9.9" }));
+      res.end(JSON.stringify(state.version));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as AddressInfo).port;
@@ -344,59 +343,6 @@ describe("the one action a handshake decides", () => {
       log.push("start");
       return { ok: true as const };
     },
-  });
-
-  it.each([
-    ["a", "b", true],
-    ["b", "b", true],
-    ["b", "a", false],
-  ] as const)("explicit Install: serving A, disk %s, restart loads %s", async (disk, booted, ok) => {
-    const plugins = (id: string) => `store/generations/${id.repeat(32)}/app-plugins`;
-    const loaded = (id: string) => ({
-      ...OURS_IDENTITY, loadedAssets: null, loadedAppPlugins: plugins(id),
-    });
-    const harness = (id: string) => JSON.stringify({
-      ...JSON.parse(PLAN.harness!), generation: id.repeat(32), appPlugins: { dir: plugins(id) },
-    });
-    plan = { ...PLAN, harness: harness("b") };
-    const remote = await machine(loaded("a"));
-    const done: string[] = [];
-    const unexpected = async (): Promise<never> => { throw Error("unexpected real transfer"); };
-    await boot(remote, {
-      ...counted(done),
-      install: async (opts) => {
-        const identity = { ...IDENTITY, installedVersion: PLAN.baseVersion, harness: harness(disk) };
-        if (opts.forceInstaller) {
-          done.push("copy");
-          return { kind: "installed", output: "done", identity: { ...identity, harness: plan.harness } };
-        }
-        return installOnRemote({
-          ...opts, identity,
-          channel: { exec: unexpected, stream: unexpected, oneShot: unexpected, copyTo: unexpected },
-        });
-      },
-      upgrade: async () => {
-        done.push("flatten");
-        return { kind: "upgraded", persisted: true, detail: "" };
-      },
-      startServer: async () => {
-        done.push("start");
-        remote.state.identity = loaded(booted);
-        return { ok: true };
-      },
-    });
-    expect(await service!.startInstall(PROJECT, "ssh:nas")).toEqual({ ok: true });
-    await waitFor(() => service!.job()?.result != null);
-    if (disk === "a") {
-      expect(done).toEqual([]);
-      expect(service!.job()?.result).toMatchObject({ ok: false, canReplaceProgram: true });
-      expect(await service!.startInstall(PROJECT, "ssh:nas", true)).toEqual({ ok: true });
-      await waitFor(() => service!.job()?.result != null);
-    }
-    expect({ done, ok: service!.job()!.result!.ok }).toEqual({
-      done: disk === "a" ? ["copy", "stop", "start"] : ["stop", "start"],
-      ok,
-    });
   });
 
   it("leaves a machine whose process answers this hub's build alone", async () => {
@@ -571,5 +517,94 @@ describe("the one action a handshake decides", () => {
     expect(done).toEqual(["install(force: true)", "stop", "start"]);
     // Asked again after the restart, and in line: no verdict holds the machine back.
     expect(remote.state.asks).toBe(2);
+  });
+
+  it("pinned hub keeps already hot-updated peers running, hot-updates cli/web/assets diffs, and refuses runtime/host mismatches", async () => {
+    const { planOver } = await import("../src/install-server.js");
+    const root = await makeTempRoot();
+    closers.push(() => fs.rm(root, { recursive: true, force: true }));
+    const RESIDENT_A = "a".repeat(64);
+    const RESIDENT_B = "b".repeat(64);
+    const ASSETS_OLD = "1111111111111111";
+    const ASSETS_NEW = "2222222222222222";
+    await fs.writeFile(
+      path.join(root, "harness.json"),
+      JSON.stringify({
+        platform: { bundle: `store/platform/${OURS}.mjs` },
+        cli: { bundle: `store/cli/${OURS}.mjs` },
+        web: { manifest: `store/web/${OURS}.webz` },
+        assets: { dir: `store/assets/${ASSETS_NEW}` },
+        source: { channel: "shipped-image" },
+      }),
+    );
+    plan = planOver("9.9.9", root);
+    const reportFor = (
+      kind: "current" | "old-start" | "cli" | "web" | "assets",
+      resident = RESIDENT_A,
+    ) => ({
+      version: "9.9.9",
+      channel: "source",
+      resident,
+      loadedAssets: kind === "assets" ? ASSETS_OLD : ASSETS_NEW,
+      harness: {
+        bundles: {
+          platform: `store/platform/${kind === "old-start" ? THEIRS : OURS}.mjs`,
+          cli: `store/cli/${kind === "cli" ? THEIRS : OURS}.mjs`,
+          web: `store/web/${kind === "web" ? THEIRS : OURS}.webz`,
+        },
+      },
+    });
+
+    for (const kind of ["current", "old-start", "cli", "web", "assets"] as const) {
+      service?.stop();
+      service = null;
+      store?.close();
+      store = null;
+      const peer = await machine(
+        reportFor(kind),
+        reportFor(kind === "old-start" ? "current" : kind),
+      );
+      const actions: string[] = [];
+      await boot(peer, {
+        ...counted(actions),
+        resident: RESIDENT_A,
+        assetsKey: () => ASSETS_NEW,
+        upgrade: async (opts) => {
+          expect(opts.resident).toBe(RESIDENT_A);
+          actions.push("update");
+          peer.state.version = reportFor("current");
+          return { kind: "upgraded", detail: "", persisted: true };
+        },
+      });
+      await service!.syncOutOfDate();
+      await service!.syncOutOfDate();
+      expect(actions).toEqual(["cli", "web", "assets"].includes(kind) ? ["update"] : []);
+    }
+
+    // Different runtime/host resident tag -> refused without hot update or reinstall.
+    service?.stop();
+    service = null;
+    store?.close();
+    store = null;
+    const mismatchPeer = await machine(
+      reportFor("current", RESIDENT_B),
+      reportFor("assets", RESIDENT_B),
+    );
+    const actions: string[] = [];
+    await boot(mismatchPeer, {
+      ...counted(actions),
+      resident: RESIDENT_A,
+      assetsKey: () => ASSETS_NEW,
+      upgrade: async () => {
+        actions.push("update");
+        return { kind: "upgraded", detail: "", persisted: true };
+      },
+    });
+    await service!.syncOutOfDate();
+    expect(actions).toEqual([]);
+    expect(service!.settleForStream("REMOTE")).toMatchObject({
+      kind: "incompatible",
+      detail: expect.stringContaining("runtime/host mismatch"),
+    });
   });
 });

@@ -57,14 +57,6 @@ export interface Manifest {
    */
   assets?: { dir: string };
   /**
-   * Unpacked flat `app-plugins/` directory owned by a locally prepared generation under
-   * `store/generations/<id>/app-plugins`. When present, takes precedence over any `app-plugins`
-   * carried inside `assets.dir` so library-only updates switch without re-bundling all libraries.
-   */
-  appPlugins?: { dir: string };
-  /** Content-derived id of the locally prepared generation committed by this record. */
-  generation?: string;
-  /**
    * Provenance of the push that produced this version, exactly as the pushing client sent
    * it (scripts/deploy.mjs fills it from its own checkout). Recorded, never executed or
    * resolved. Absent for a version pushed without it, and for every version committed
@@ -83,6 +75,17 @@ export interface Manifest {
   installActivation?: { image: string; id: string };
 }
 
+/** Compare the version itself, not its commit time or the Home's installation receipt. */
+export function sameStoreSelection(a: Manifest | null, b: Manifest): boolean {
+  return (
+    a !== null &&
+    a.platform?.bundle === b.platform?.bundle &&
+    a.cli?.bundle === b.cli?.bundle &&
+    a.web?.manifest === b.web?.manifest &&
+    a.assets?.dir === b.assets?.dir
+  );
+}
+
 /** A string field of an untrusted manifest, or null unless it is a non-empty string. */
 function str(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
@@ -99,8 +102,8 @@ function str(value: unknown): string | null {
  * caller is a report with nowhere to put a fault. The host says so at boot instead, and
  * `penguin-hmr` says so through readPushedCli.
  */
-export async function readHarnessInfo(root: string): Promise<HarnessInfo | null> {
-  const manifest = await readManifest(root);
+/** Projects a manifest (in-memory live or on-disk) into the public HarnessInfo shape. */
+export function harnessInfoOf(manifest: Manifest | null): HarnessInfo | null {
   if (manifest === null) return null;
 
   const bundles = {
@@ -118,6 +121,10 @@ export async function readHarnessInfo(root: string): Promise<HarnessInfo | null>
     pushedAt: str(manifest.pushedAt),
     bundles,
   };
+}
+
+export async function readHarnessInfo(root: string): Promise<HarnessInfo | null> {
+  return harnessInfoOf(await readManifest(root));
 }
 
 /**

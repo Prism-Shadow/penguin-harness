@@ -10,6 +10,7 @@ import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { Channels, Clock, HmrControl, Log, Paths } from "../hmr/capabilities.js";
 import { readHarnessInfo } from "../hmr/manifest.js";
+import { queuePush } from "../hmr/push-plugins.js";
 import { writePushedBuildFile } from "../hmr/pushed-build.js";
 import { summarizeTable } from "@prismshadow/penguin-hmr";
 import table from "../ifaces.json" with { type: "json" };
@@ -46,14 +47,11 @@ export class HarnessHistoryServiceProvider {
   setup(ctx: ClassCtx): void {
     // The store's ports are decorator-injected fields; the server binds them by hand here.
     const own = table as unknown as HarnessTable;
-    this.HarnessHistoryStore = Object.assign(new HarnessHistoryStore(), {
+    const history: HarnessHistoryStore = Object.assign(new HarnessHistoryStore(), {
       paths: this.paths,
       clock: this.clock,
       log: this.log,
-      hmrControl: {
-        current: () => this.hmrControl.current(),
-        endpoint: (request: Request) => this.hmrControl.endpoint(request),
-      } satisfies HarnessHistoryRuntime,
+      hmrControl: this.hmrControl satisfies HarnessHistoryRuntime,
       channels: this.channels,
       builds: {
         info: (root: string) => readHarnessInfo(root),
@@ -66,9 +64,14 @@ export class HarnessHistoryServiceProvider {
         }),
       },
     });
-    this.HarnessHistoryIface = this.HarnessHistoryStore;
+    this.HarnessHistoryStore = history;
+    this.HarnessHistoryIface = {
+      list: () => history.list(),
+      table: (hash) => history.table(hash),
+      rollback: (id) => queuePush(ctx.resources, () => history.rollback(id)),
+    };
     // The store's boot record: setup defers it to the commit landing (the swap that is
     // booting this platform), and its disposed effect rides the provider's own effects.
-    this.HarnessHistoryStore.setup(ctx);
+    history.setup(ctx);
   }
 }

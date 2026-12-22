@@ -226,17 +226,16 @@ async function verifyCommittedCarriedImage(
 
   const marked = manifest.source as Partial<CarriedSource> | undefined;
   if (marked?.channel === "shipped-image") {
-    const prefix = `store/carried/${expected.image}/`;
-    const pointers = carriedStorePointers(manifest);
+    // The receipt identifies the cold install; a later local update can own the active pointers.
+    const image = marked.image;
     if (
-      marked.image !== expected.image ||
-      pointers.length < 3 ||
-      !pointers.every((p) => typeof p === "string" && p.startsWith(prefix))
+      typeof image !== "string" ||
+      !/^[0-9a-f]{16}$/.test(image) ||
+      !carriedStorePointers(manifest).every(
+        (p) => typeof p === "string" && p.startsWith(`store/carried/${image}/`),
+      )
     ) {
-      return {
-        kind: "broken",
-        reason: `${file} pointers do not match carried image ${expected.image}`,
-      };
+      return { kind: "broken", reason: `${file} pointers do not match the active carried image` };
     }
   }
   const storeSafe = await assertSafeHomePaths(normalizedRoot, false);

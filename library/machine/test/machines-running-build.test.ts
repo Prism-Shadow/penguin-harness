@@ -16,13 +16,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import {
-  observeBuild,
-  planAssetsKey,
   planOver,
-  planSummary,
   runningBuild,
   runsPlan,
-  sameBuild,
 } from "@prismshadow/penguin-library-machine/install-server";
 import type { PushPlan } from "@prismshadow/penguin-library-machine/install-server";
 
@@ -134,6 +130,22 @@ describe("runsPlan", () => {
       },
     };
     expect(runsPlan(runningBuild(older)!, IMAGE)).toBe(false);
+    const otherCli = {
+      ...IMAGE_RUNNING,
+      harness: {
+        ...HARNESS,
+        bundles: { ...HARNESS.bundles, cli: "store/cli/0123456789abcdef.mjs" },
+      },
+    };
+    const otherWeb = {
+      ...IMAGE_RUNNING,
+      harness: {
+        ...HARNESS,
+        bundles: { ...HARNESS.bundles, web: "store/web/0123456789abcdef.webz" },
+      },
+    };
+    expect(runsPlan(runningBuild(otherCli)!, IMAGE)).toBe(false);
+    expect(runsPlan(runningBuild(otherWeb)!, IMAGE)).toBe(false);
     expect(runsPlan(runningBuild({ ...RELEASE_RUNNING, harness: null })!, IMAGE)).toBe(false);
   });
 
@@ -146,134 +158,5 @@ describe("runsPlan", () => {
     };
     expect(runsPlan(runningBuild({ ...RELEASE_RUNNING, harness: null })!, bare)).toBe(true);
     expect(runsPlan(runningBuild(IMAGE_RUNNING)!, bare)).toBe(false);
-  });
-});
-
-describe("observeBuild, generation identity, and sameBuild", () => {
-  const genA = "a".repeat(32);
-  const genB = "b".repeat(32);
-  const assetsHex = "1111111111111111";
-  const planA: PushPlan = {
-    baseVersion: "0.2.23",
-    harness: JSON.stringify({
-      platform: { bundle: HARNESS.bundles.platform },
-      cli: { bundle: HARNESS.bundles.cli },
-      web: { manifest: HARNESS.bundles.web },
-      assets: { dir: `store/carried/img1/assets/${assetsHex}` },
-    }),
-    hmrDir: "/tmp/hmr-a",
-    version: IMAGE.version,
-  };
-  const planGenB: PushPlan = {
-    baseVersion: "0.2.23",
-    harness: JSON.stringify({
-      platform: { bundle: HARNESS.bundles.platform },
-      cli: { bundle: HARNESS.bundles.cli },
-      web: { manifest: HARNESS.bundles.web },
-      assets: { dir: `store/carried/img1/assets/${assetsHex}` },
-      appPlugins: { dir: `store/generations/${genB}/app-plugins` },
-      generation: genB,
-    }),
-    hmrDir: "/tmp/hmr-b",
-    version: IMAGE.version,
-  };
-
-  it("preserves three-state loadedAssets + loadedAppPlugins across value copies and ignores disk harness.assets", () => {
-    const legacy = observeBuild({
-      ...IMAGE_RUNNING,
-      harness: { ...HARNESS, assets: `store/assets/${assetsHex}` },
-    })!;
-    expect(legacy.assets).toBeUndefined();
-
-    const emptyLive = observeBuild({
-      ...IMAGE_RUNNING,
-      harness: { ...HARNESS, assets: `store/assets/${assetsHex}` },
-      loadedAssets: null,
-      loadedAppPlugins: null,
-    })!;
-    expect(emptyLive.assets).toBeNull();
-    expect(runsPlan(emptyLive, planA)).toBe(false);
-
-    const liveGenB = observeBuild({
-      ...IMAGE_RUNNING,
-      loadedAssets: `store/carried/img1/assets/${assetsHex}`,
-      loadedAppPlugins: `store/generations/${genB}/app-plugins`,
-    })!;
-    expect(liveGenB.assets).toBe(`${assetsHex}@${genB}`);
-    expect({ ...liveGenB }.assets).toBe(`${assetsHex}@${genB}`);
-    expect(structuredClone(liveGenB).assets).toBe(`${assetsHex}@${genB}`);
-    expect(runsPlan(liveGenB, planGenB)).toBe(true);
-    expect(runsPlan(liveGenB, planA)).toBe(false);
-
-    const liveCarriedA = observeBuild({
-      ...IMAGE_RUNNING,
-      loadedAssets: `store/carried/img1/assets/${assetsHex}`,
-      loadedAppPlugins: null,
-    })!;
-    expect(liveCarriedA.assets).toBe(assetsHex);
-    expect(runsPlan(liveCarriedA, planA)).toBe(true);
-    expect(runsPlan(liveCarriedA, planGenB)).toBe(false);
-    expect(planAssetsKey(planGenB)).toBe(`${assetsHex}@${genB}`);
-    expect(planSummary(planGenB)?.hasAppPlugins).toBe(true);
-    expect(planSummary(planA)?.hasAppPlugins).toBe(false);
-  });
-
-  it("sameBuild distinguishes Setting-only local generations sharing the same carried assets dir", () => {
-    expect(sameBuild(planA.harness, planGenB.harness)).toBe(false);
-    const planGenA = JSON.stringify({
-      platform: { bundle: HARNESS.bundles.platform },
-      cli: { bundle: HARNESS.bundles.cli },
-      web: { manifest: HARNESS.bundles.web },
-      assets: { dir: `store/carried/img1/assets/${assetsHex}` },
-      appPlugins: { dir: `store/generations/${genA}/app-plugins` },
-      generation: genA,
-    });
-    expect(sameBuild(planGenA, planGenB.harness)).toBe(false);
-    expect(sameBuild(planGenB.harness, planGenB.harness)).toBe(true);
-
-    // Reverse case: pushed target explicitly without assets or appPlugins must reject peers still
-    // running assets or an appPlugins generation, while accepting explicit null or legacy omission.
-    const planNoAssets: PushPlan = {
-      baseVersion: "0.2.23",
-      harness: JSON.stringify({
-        platform: { bundle: HARNESS.bundles.platform },
-        cli: { bundle: HARNESS.bundles.cli },
-        web: { manifest: HARNESS.bundles.web },
-      }),
-      hmrDir: "/tmp/hmr-none",
-      version: IMAGE.version,
-    };
-    expect(sameBuild(planNoAssets.harness, planGenB.harness)).toBe(false);
-    expect(
-      runsPlan(
-        observeBuild({
-          ...IMAGE_RUNNING,
-          loadedAssets: `store/carried/img1/assets/${assetsHex}`,
-          loadedAppPlugins: `store/generations/${genB}/app-plugins`,
-        })!,
-        planNoAssets,
-      ),
-    ).toBe(false);
-    expect(
-      runsPlan(
-        observeBuild({
-          ...IMAGE_RUNNING,
-          loadedAssets: `store/carried/img1/assets/${assetsHex}`,
-          loadedAppPlugins: null,
-        })!,
-        planNoAssets,
-      ),
-    ).toBe(false);
-    expect(
-      runsPlan(
-        observeBuild({
-          ...IMAGE_RUNNING,
-          loadedAssets: null,
-          loadedAppPlugins: null,
-        })!,
-        planNoAssets,
-      ),
-    ).toBe(true);
-    expect(runsPlan(observeBuild(IMAGE_RUNNING)!, planNoAssets)).toBe(true);
   });
 });

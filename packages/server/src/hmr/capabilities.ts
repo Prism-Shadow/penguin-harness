@@ -20,8 +20,10 @@
  * instance `hmr.ensure()` already returns (in-process api members), never through the
  * registry.
  */
+import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { Resources, Opaque, ModuleClass } from "@prismshadow/penguin-core/kernel";
+import type { ResidentStamp } from "@prismshadow/penguin-library-bootstrap/manifest";
 import type { ServerConfig } from "../config.js";
 import type { AuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-state";
 import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-state";
@@ -29,7 +31,6 @@ import {
   Channels,
   Clock,
   Config,
-  Db,
   HmrControl,
   Log,
   Paths,
@@ -197,6 +198,18 @@ export const HMR_DB_RESOURCE_ID = "platform.db";
 export const HMR_CHANNELS_RESOURCE_ID = "platform.channels";
 export const HMR_PROXY_RESOURCE_ID = "platform.proxyControl";
 export const HMR_HOST_RESOURCE_ID = "platform.host";
+export const RESIDENT_HOST_RESOURCE_ID = "platform.residentHost";
+
+/** An opaque tag for the runtime/host pair this process booted, not a later install. */
+export function residentTag(resources: Resources): string | null {
+  const stamp = resources.claim<{ readonly stamp: ResidentStamp }>(
+    RESIDENT_HOST_RESOURCE_ID,
+  )?.stamp;
+  return stamp
+    ? createHash("sha256").update(stamp.runtime).update("\0").update(stamp.host).digest("hex")
+    : null;
+}
+
 /** The frozen operations over the host (packages/hmr's main.ts): what the upgrade route drives. */
 export const HMR_CONTROL_RESOURCE_ID = "platform.hmrControl";
 /**
@@ -422,7 +435,8 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
  * Runtime* providers below are the compile-time proof that the claimed objects still
  * satisfy the published classes.
  */
-export { Channels, Clock, Config, Db, HmrControl, Log, Paths, Proxy, ResourceGroups };
+export type { Db } from "@prismshadow/penguin-library-http/host-ports";
+export { Channels, Clock, Config, HmrControl, Log, Paths, Proxy, ResourceGroups };
 
 /** One SSE channel (the class in runtime/channel.ts satisfies this). */
 export type ChannelApi = Pick<
@@ -444,8 +458,10 @@ export abstract class Hmr {
     NonNullable<ReturnType<HmrHost["resolveWebSource"]>>
   > | null;
   abstract assetsDir(): string | null;
-  /** Older resident hosts predate generation-owned app plugins. */
-  abstract appPluginsDir?(): string | null;
+  abstract liveManifest(): Opaque<
+    "Manifest",
+    NonNullable<ReturnType<HmrHost["liveManifest"]>>
+  > | null;
   abstract dispose(): void;
 }
 export type _HmrCheck = HmrHost extends Hmr ? true : never;

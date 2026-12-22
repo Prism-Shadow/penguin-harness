@@ -9,7 +9,7 @@
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
-import { ModelOAuth } from "@prismshadow/penguin-library-model";
+import type { ModelOAuth } from "@prismshadow/penguin-library-model";
 import { ModelOAuthService } from "@prismshadow/penguin-library-model/model-oauth-service";
 
 export {

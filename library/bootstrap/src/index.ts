@@ -19,13 +19,12 @@ export {
   type ParseManifestOptions,
   type ResidentStamp,
 } from "./manifest.js";
+export { resolveResidentInstall } from "./carried-store.js";
 export {
   bootstrap,
   extractActiveAppPluginsArchive,
-  prepareLocalGeneration,
-  readResidentStamp,
+  prepareLocalSelection,
   stageManifestLibraries,
   type BootstrapOptions,
   type BootstrapResult,
-  type PreparedLocalGeneration,
 } from "./stage.js";

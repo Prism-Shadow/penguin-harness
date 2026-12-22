@@ -170,15 +170,8 @@ export interface RollbackFailure {
 
 export interface VersionReport extends BuildInfo {
   harness: HarnessInfo | null;
-  /**
-   * Process-loaded assets directory (relative to `<root>/hmr`), populated only from the live
-   * `HmrHost` (`assetsDir()`) over a pushed store — never inferred from disk `harness.json`.
-   * Absent on CLI reports and older servers that only report committed disk `harness.assets`.
-   */
+  /** Live receiver-format digest. Null means explicitly absent; omitted is unknown. */
   loadedAssets?: string | null;
-  /**
-   * Process-loaded generation `app-plugins/` directory (relative to `<root>/hmr`), populated only
-   * from the live `HmrHost` (`appPluginsDir()`) over a pushed store — never inferred from disk.
-   */
-  loadedAppPlugins?: string | null;
+  /** Opaque runtime/host pin pair captured at process boot, absent if unverified. */
+  resident?: string;
 }

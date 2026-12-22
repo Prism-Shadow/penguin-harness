@@ -623,9 +623,9 @@ describe("machines API", () => {
       );
     });
 
-    it("a machine with nothing running on it is done, not failed — its disk already has this", async () => {
-      // A hot swap replaces the code a RUNNING server is serving. With none there is nothing
-      // to swap and nothing wrong: the files are in place for its next start.
+    it("a stopped machine cannot take a state-only update and is not recorded as updated", async () => {
+      // state-only wrote nothing to the peer's disk, so a stopped server cannot accept it and
+      // must not be reported or recorded as persisted for its next start.
       let asked = false;
       await boot({
         probe: async () => ({ state: { kind: "stopped" }, machineId: null }),
@@ -640,8 +640,15 @@ describe("machines API", () => {
       await waitFor(() => t.deps.machines.job()?.running === false);
 
       expect(asked).toBe(false);
-      expect(t.deps.machines.job()?.result).toMatchObject({ ok: true });
-      expect(t.deps.machines.job()?.log.join(" ")).toContain("next starts");
+      expect(t.deps.machines.job()?.result).toMatchObject({
+        ok: false,
+        step: "hand over the pushed build",
+        canReplaceProgram: true,
+      });
+      expect((t.deps.machines.job()?.result as { message: string }).message).toContain(
+        "not running",
+      );
+      expect(machinesRepo.get("ssh:nas")?.version ?? null).toBeNull();
     });
 
     it("hands a push over even though the platform boots before the push is committed", async () => {

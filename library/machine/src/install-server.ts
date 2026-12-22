@@ -56,14 +56,13 @@ import type { MachineChannel } from "./transport/index.js";
 function referencedStoreEntries(
   hmrDir: string,
   harnessText: string,
-): { entries: string[]; assetsDir?: string; manifest: unknown } | null {
+): { entries: string[]; assetsDir?: string; harnessText: string } | null {
   let manifest: {
     platform?: { bundle?: unknown };
     cli?: { bundle?: unknown };
     web?: { manifest?: unknown };
     assets?: { dir?: unknown };
-    appPlugins?: { dir?: unknown };
-    generation?: unknown;
+    installActivation?: unknown;
     blobs?: unknown;
   } | null;
   try {
@@ -110,22 +109,6 @@ function referencedStoreEntries(
     manifest.assets === undefined
       ? undefined
       : addArtifact("assets.dir", manifest.assets?.dir, true);
-  if (manifest.appPlugins !== undefined) {
-    const apRel = addArtifact("appPlugins.dir", manifest.appPlugins?.dir, true);
-    const genMatch = /^store\/generations\/([0-9a-f]{16,64})\/app-plugins$/.exec(apRel);
-    if (genMatch !== null) {
-      addArtifact("generation.json", `store/generations/${genMatch[1]}/generation.json`, false);
-    }
-  } else if (
-    typeof manifest.generation === "string" &&
-    /^[0-9a-f]{16,64}$/.test(manifest.generation)
-  ) {
-    addArtifact(
-      "generation.json",
-      `store/generations/${manifest.generation}/generation.json`,
-      false,
-    );
-  }
 
   const addBlob = (sha: unknown) => {
     if (typeof sha !== "string" || !/^[0-9a-f]{64}$/.test(sha)) return;
@@ -136,6 +119,11 @@ function referencedStoreEntries(
     for (const sha of manifest.blobs) addBlob(sha);
   }
   if (assetsDir !== undefined) {
+    if (isStrippedCarriedImage(manifest, path.join(hmrDir, assetsDir))) {
+      throw new Error(
+        "carried image is missing required app-plugins; reinstall before replicating",
+      );
+    }
     const assetsManifest = path.join(hmrDir, assetsDir, ".manifest.json");
     if (fs.existsSync(assetsManifest)) {
       try {
@@ -150,26 +138,13 @@ function referencedStoreEntries(
       }
     }
   }
+  // The activation receipt belongs only to this Home, not to the build.
+  const { installActivation, ...shared } = manifest;
   return {
     entries: [...entries].sort(),
     ...(assetsDir !== undefined ? { assetsDir } : {}),
-    manifest,
+    harnessText: installActivation === undefined ? harnessText : JSON.stringify(shared, null, 2),
   };
-}
-
-/** Strips machine-local `installActivation` receipts before sending `harness.json` to another host. */
-function exportHarnessBytes(harnessText: string, manifest: unknown): Buffer {
-  if (
-    manifest !== null &&
-    typeof manifest === "object" &&
-    !Array.isArray(manifest) &&
-    "installActivation" in manifest
-  ) {
-    const copy = { ...(manifest as Record<string, unknown>) };
-    delete copy.installActivation;
-    return Buffer.from(JSON.stringify(copy, null, 2), "utf8");
-  }
-  return Buffer.from(harnessText, "utf8");
 }
 
 export async function packHmrState(
@@ -182,31 +157,23 @@ export async function packHmrState(
     throw new Error("harness.json changed after the push was planned");
   }
   const referenced = referencedStoreEntries(hmrDir, harnessText);
-  const assetsAbs =
-    referenced?.assetsDir !== undefined ? path.join(hmrDir, referenced.assetsDir) : null;
-  if (referenced !== null && isStrippedCarriedImage(referenced.manifest, assetsAbs)) {
-    throw new Error(
-      "carried image is missing required app-plugins; explicitly re-lay or reinstall before replicating",
-    );
-  }
   const entries = referenced?.entries ?? [];
   const unpackedPrefix =
     referenced?.assetsDir !== undefined ? `${referenced.assetsDir}/.unpacked` : null;
-  // Emit the harness.json read above (never re-open the live file), strip local activation
-  // receipts, and omit runtime `.unpacked/` caches and `*.tmp` staging entries.
+  // Emit the selection read above (never re-open the live file) and omit only
+  // the top-level runtime `.unpacked/` cache directly under assets.dir.
   const archive = tar.create(
     {
       gzip: true,
       cwd: hmrDir,
       portable: true,
       filter: (entryPath) => {
-        const normalized = entryPath.replaceAll("\\", "/").replace(/^(?:\.\/)+/, "");
-        if (normalized.split("/").some((seg) => seg.endsWith(".tmp"))) return false;
-        if (
-          unpackedPrefix !== null &&
-          (normalized === unpackedPrefix || normalized.startsWith(`${unpackedPrefix}/`))
-        ) {
-          return false;
+        if (entryPath.endsWith(".tmp")) return false;
+        if (unpackedPrefix !== null) {
+          const normalized = entryPath.replaceAll("\\", "/").replace(/^\.\//, "");
+          if (normalized === unpackedPrefix || normalized.startsWith(`${unpackedPrefix}/`)) {
+            return false;
+          }
         }
         return true;
       },
@@ -215,7 +182,7 @@ export async function packHmrState(
       ...(entries.length > 0 ? entries : ["store"]),
       new tar.WriteEntry(
         { path: stageName, type: "File", mode: 0o644, mtime: new Date() },
-        exportHarnessBytes(harnessText, referenced?.manifest),
+        Buffer.from(referenced?.harnessText ?? harnessText, "utf8"),
       ),
     ],
   );
@@ -246,7 +213,7 @@ export function transferBudgetMs(bytes: number): number {
  * Read off the event loop: a store can be thousands of files.
  */
 export async function hmrStateBytes(hmrDir: string): Promise<number> {
-  let referenced: ReturnType<typeof referencedStoreEntries>;
+  let referenced: { entries: string[]; assetsDir?: string } | null;
   try {
     const harnessText = await fs.promises.readFile(path.join(hmrDir, "harness.json"), "utf8");
     referenced = referencedStoreEntries(hmrDir, harnessText);
@@ -351,6 +318,8 @@ export interface PushPlan {
   /** The hmr directory the store is streamed from; null exactly when `harness` is. */
   hmrDir: string | null;
   version: string;
+  /** The selected store requires a verified runtime/host, even if its boot snapshot is missing. */
+  requiresResident?: boolean;
 }
 
 /**
@@ -367,21 +336,31 @@ export interface PushPlan {
  * A manifest that names the platform bundle alone keeps that bundle's sha; one whose shape
  * this build does not recognize gets a bare marker.
  */
-function harnessSuffix(harnessText: string): string {
+function harnessIdentity(baseVersion: string, harnessText: string | null) {
+  if (harnessText === null) return { version: baseVersion };
   try {
     const parsed = JSON.parse(harnessText) as {
       platform?: { bundle?: string };
       cli?: { bundle?: string };
       web?: { manifest?: string };
+      source?: { channel?: unknown };
+      installActivation?: unknown;
     };
-    return suffixOfHarness(parsed.platform?.bundle, parsed.cli?.bundle, parsed.web?.manifest);
+    const suffix = suffixOfHarness(
+      parsed.platform?.bundle,
+      parsed.cli?.bundle,
+      parsed.web?.manifest,
+    );
+    const requiresResident =
+      parsed.source?.channel === "shipped-image" || parsed.installActivation !== undefined;
+    return { version: baseVersion + suffix, ...(requiresResident ? { requiresResident } : {}) };
   } catch {
-    return "+hmr";
+    return { version: baseVersion + "+hmr", requiresResident: true };
   }
 }
 
 /**
- * The suffix for a harness named by its three files, as harnessSuffix describes it: read off a
+ * The suffix for a harness named by its three files, as harnessIdentity describes it: read off a
  * harness.json here, and off a machine's GET /api/version (runningBuild), whose `bundles` are the
  * same three paths — so what a machine says it runs is spelled the way a plan's version is.
  */
@@ -432,106 +411,11 @@ export interface RunningBuild {
    * of the two copies it loaded, and is not foreign.
    */
   foreign: boolean;
-  /**
-   * Process-loaded assets/app-plugins identity populated by `observeBuild` from live
-   * `GET /api/version` (`loadedAssets`, `loadedAppPlugins`) so ordinary value copies
-   * (`{ ...build }`) keep the check:
-   * - `string`: normalized loaded assets (and generation `appPlugins`, when active) key;
-   * - `null`: server explicitly reported no loaded assets/app-plugins;
-   * - `undefined`: absent (4-field `runningBuild`, or an older server with no live evidence).
-   */
-  assets?: string | null;
-}
-
-/** Normalizes an assets directory pointer to its content hash segment when present. */
-function assetsKey(dir: string | undefined | null): string | null {
-  if (typeof dir !== "string") return null;
-  const trimmed = dir.trim();
-  if (trimmed.length === 0) return null;
-  const match = /\/([0-9a-f]{16,64})$/.exec(trimmed);
-  return match?.[1] ?? trimmed;
-}
-
-/** Normalizes a generation `app-plugins` directory pointer to its generation hex id when present. */
-function appPluginsKey(dir: string | undefined | null): string | null {
-  if (typeof dir !== "string") return null;
-  const trimmed = dir.trim();
-  if (trimmed.length === 0) return null;
-  const match = /^store\/generations\/([0-9a-f]{16,64})\/app-plugins$/.exec(trimmed);
-  return match?.[1] ?? trimmed;
-}
-
-function combinedAssetsKey(
-  assetsDir: string | undefined | null,
-  appPluginsDir: string | undefined | null,
-): string | null {
-  const a = assetsKey(assetsDir);
-  const ap = appPluginsKey(appPluginsDir);
-  if (ap !== null) return a !== null ? `${a}@${ap}` : `@${ap}`;
-  return a;
-}
-
-/** Normalized parsed representation of a committed `harness.json` text (single JSON.parse owner). */
-export interface HarnessSummary {
-  platform: string;
-  platformSha: string | null;
-  cli: string | null;
-  web: string | null;
-  assetsDir: string | null;
-  appPluginsDir: string | null;
-  generation: string | null;
-  assetsKey: string | null;
-  hasAppPlugins: boolean;
-}
-
-function parseHarnessText(text: string | null): HarnessSummary | null {
-  if (text === null) return null;
-  try {
-    const h = JSON.parse(text) as {
-      platform?: { bundle?: unknown };
-      cli?: { bundle?: unknown };
-      web?: { manifest?: unknown };
-      assets?: { dir?: unknown };
-      appPlugins?: { dir?: unknown };
-      generation?: unknown;
-    };
-    if (typeof h.platform?.bundle !== "string") return null;
-    const assetsDir = typeof h.assets?.dir === "string" ? h.assets.dir : null;
-    const appPluginsDir = typeof h.appPlugins?.dir === "string" ? h.appPlugins.dir : null;
-    return {
-      platform: h.platform.bundle,
-      platformSha: platformSha(h.platform.bundle),
-      cli: typeof h.cli?.bundle === "string" ? h.cli.bundle : null,
-      web: typeof h.web?.manifest === "string" ? h.web.manifest : null,
-      assetsDir,
-      appPluginsDir,
-      generation: typeof h.generation === "string" ? h.generation : null,
-      assetsKey: combinedAssetsKey(assetsDir, appPluginsDir),
-      hasAppPlugins: appPluginsKey(appPluginsDir) !== null,
-    };
-  } catch {
-    return null;
-  }
-}
-
-/** Parses `plan.harness` into its normalized bundle/assets summary, or null when bare/invalid. */
-export function planSummary(plan: PushPlan): HarnessSummary | null {
-  return parseHarnessText(plan.harness);
-}
-
-/** Normalized assets (+ generation `appPlugins`, when active) identity named by `plan`, or null. */
-export function planAssetsKey(plan: PushPlan): string | null {
-  return planSummary(plan)?.assetsKey ?? null;
 }
 
 /**
- * Reads a machine's GET /api/version report into the build it runs. Null when the report
- * names no version (an old or non-Penguin endpoint).
- *
- * The version is spelled the way `planOver` spells it: base release, plus the short sha of
- * the pushed harness's platform/CLI/web bundles when one is committed. A release build that
- * is NOT this server's own image reads as `foreign`: it runs its packaged code even if a
- * harness sits beside it on disk.
+ * Reads a machine's GET /api/version answer (untrusted text off a wire, so the shape is checked
+ * rather than assumed); null when it holds no version.
  */
 export function runningBuild(report: unknown): RunningBuild | null {
   if (report === null || typeof report !== "object") return null;
@@ -561,61 +445,50 @@ export function runningBuild(report: unknown): RunningBuild | null {
 }
 
 /**
- * Reads a machine's live `GET /api/version` or `GET /api/handshake` report into a plain copyable
- * `RunningBuild` whose enumerable `assets` field survives value copies (`{ ...observed }`). Reads
- * only unmistakable process-loaded `loadedAssets` / `loadedAppPlugins` — never disk-committed
- * `harness.assets` — leaving `assets` `undefined` when the receiver omits `loadedAssets`.
- */
-export function observeBuild(report: unknown): RunningBuild | null {
-  const build = runningBuild(report);
-  if (build === null) return null;
-  if (typeof report !== "object" || report === null || !("loadedAssets" in report)) {
-    return build;
-  }
-  const rawLoaded = (report as { loadedAssets?: unknown }).loadedAssets;
-  if (rawLoaded !== null && typeof rawLoaded !== "string") return build;
-  const rawAppPlugins =
-    "loadedAppPlugins" in report
-      ? (report as { loadedAppPlugins?: unknown }).loadedAppPlugins
-      : null;
-  const appPlugins = typeof rawAppPlugins === "string" ? rawAppPlugins : null;
-  return { ...build, assets: combinedAssetsKey(rawLoaded, appPlugins) };
-}
-
-/**
- * Whether a machine's server runs what `plan` installs: the same pushed platform (its content
- * sha) — and whenever live `running.assets` evidence is present (`!== undefined`), the exact
- * same assets/appPlugins identity in BOTH directions (including explicit absence `null` when
- * rolling back to a pushed target with no assets or appPlugins) — or, for a bare release plan
- * (`plan.harness === null`), the same release with nothing pushed either.
+ * Whether a machine's server runs what `plan` installs: the same pushed build suffix
+ * (platform + cli + web together), or — for a plan with nothing pushed — the same release
+ * with nothing pushed either. The release half of a pushed build's version is not compared:
+ * it is the VERSION of the checkout the build came from, which need not be the release a
+ * packaged server stands on.
  */
 export function runsPlan(running: RunningBuild, plan: PushPlan): boolean {
   if (plan.harness === null) {
     return running.platform === null && running.version === plan.baseVersion;
   }
-  const summary = planSummary(plan);
-  const ours = summary?.platformSha ?? null;
-  const platformMatches =
-    ours === null ? running.version === plan.version : running.platform === ours;
-  if (!platformMatches) return false;
-  if (running.assets !== undefined) {
-    return running.assets === (summary?.assetsKey ?? null);
-  }
-  return true;
+  const suffix = plan.version.slice(plan.baseVersion.length);
+  if (suffix === "" || suffix === "+hmr") return running.version === plan.version;
+  return running.platform !== null && running.version.slice(running.release.length) === suffix;
 }
 
 /**
- * Whether two harness.json texts name the same build: the same platform, CLI, web, assets,
- * appPlugins, and generation pointers — the parts, not `pushedAt`.
+ * Whether two harness.json texts name the same build: the same platform, CLI, web and assets
+ * files — the parts, not the record. A machine that took a build through its update channel
+ * writes a harness.json of its own, with its own `pushedAt`, so one build reads as two texts
+ * on two machines while the content-named files they point at are the same. A text this build
+ * cannot read as a harness is compared as text.
  */
 export function sameBuild(a: string | null, b: string | null): boolean {
   if (a === null || b === null) return a === b;
-  const key = (text: string): string => {
-    const p = parseHarnessText(text);
-    if (p === null) return text;
-    return JSON.stringify([p.platform, p.cli, p.web, p.assetsDir, p.appPluginsDir, p.generation]);
+  const parts = (text: string): string => {
+    try {
+      const h = JSON.parse(text) as {
+        platform?: { bundle?: unknown };
+        cli?: { bundle?: unknown };
+        web?: { manifest?: unknown };
+        assets?: { dir?: unknown };
+      };
+      if (typeof h.platform?.bundle !== "string") return text;
+      return JSON.stringify([
+        h.platform.bundle,
+        h.cli?.bundle ?? null,
+        h.web?.manifest ?? null,
+        h.assets?.dir ?? null,
+      ]);
+    } catch {
+      return text;
+    }
   };
-  return key(a) === key(b);
+  return parts(a) === parts(b);
 }
 
 /**
@@ -677,7 +550,7 @@ export function planOver(baseVersion: string, hmrDir: string | null): PushPlan {
     baseVersion,
     harness,
     hmrDir: harness === null ? null : hmrDir,
-    version: harness === null ? baseVersion : baseVersion + harnessSuffix(harness),
+    ...harnessIdentity(baseVersion, harness),
   };
 }
 
