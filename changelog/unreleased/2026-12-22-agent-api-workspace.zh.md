@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** feature
 - **Scope:** `server`, `amsp`, `library/agent-api`, `docs`
+- **PR:** [#2332](https://github.com/Prism-Shadow/penguin-harness/pull/2332)
 - **Issue:** [#2314](https://github.com/Prism-Shadow/penguin-harness/issues/2314)
 
 [English](2026-12-22-agent-api-workspace.md)
