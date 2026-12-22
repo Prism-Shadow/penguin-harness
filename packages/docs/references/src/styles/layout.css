@@ -112,6 +112,16 @@ code {
   max-width: 1120px;
 }
 
+/* The way back to the Harness Map, above every page. */
+.docs-map-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+  font-size: 0.8125rem;
+  color: var(--quaternary-contrast);
+}
+
 /* ---------- Right Table of Contents (.docs-toc) ---------- */
 .docs-toc {
   position: fixed;

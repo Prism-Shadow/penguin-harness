@@ -1,7 +1,7 @@
 # Public site: build the landing page (site root), the docs site (/docs/), the generated
-# TypeScript API reference (/docs/reference/) and the component gallery (/gallery/) and deploy
+# code pages of the Harness Map (/map/code/) and the component gallery (/gallery/) and deploy
 # them as ONE artifact to GitHub Pages (scripts/build-site.mjs assembles the tree — landing dist
-# with docs under docs/, API reference under docs/reference/ and gallery under gallery/).
+# with docs under docs/, code pages under map/code/ and gallery under gallery/).
 # - Pull requests touching the site only BUILD (validation) — no Pages configuration and
 #   no deploy, so PRs never fail on Pages availability.
 # - Pushes to main (and manual dispatch) build + deploy. The site is served from the
@@ -10,9 +10,9 @@
 # - The Plugins, Benchmarks and Leaderboards pages read the repository's plugins/ and a fresh
 #   clone of Prism-Shadow/penguin-harness-benchmark at build time, so a push touching plugins/
 #   redeploys, and a daily run picks up what changed in the benchmark repository.
-# - The API reference (/docs/reference/) extracts types, JSDoc, HTTP routes, CLI commands and
-#   contribution slots from core, server, cli and library sources, so pushes touching them
-#   redeploy as well.
+# - The Harness Map (/map/) and its code pages (/map/code/) extract packages, defaults, types,
+#   JSDoc, HTTP routes, CLI commands and contribution slots from core, server, cli and library
+#   sources, so pushes touching them redeploy as well.
 # - The gallery frames the real Web App, compiled from packages/web and packages/ui, so a
 #   push touching either redeploys as well and the public gallery tracks the app. A pull
 #   request touching only backend or app sources is not built here: ci.yml covers them.
@@ -35,7 +35,9 @@ on:
       - "packages/web/**"
       - "library/*/src/web/**"
       - "packages/ui/**"
+      - "packages/*/package.json"
       - "scripts/build-site.mjs"
+      - "scripts/lib/moved-page.mjs"
       - ".github/workflows/pages.yml"
   # Same trigger policy as ci.yml: only a pull request whose base is main gets the preview
   # build, and only when it touches the site.
@@ -48,6 +50,7 @@ on:
       - "packages/docs/**"
       - "packages/ui-gallery/**"
       - "scripts/build-site.mjs"
+      - "scripts/lib/moved-page.mjs"
       - ".github/workflows/pages.yml"
   schedule:
     - cron: "17 3 * * *"
@@ -90,7 +93,7 @@ jobs:
           restore-keys: |
             artspec-rfc-prs-${{ runner.os }}-
 
-      - name: Build site (landing + docs + reference + gallery)
+      - name: Build site (landing + docs + map + gallery)
         env:
           BASE_PATH: /
           # The RFC pages read pull requests (labeled and open/draft RFC PRs) through `gh` at
