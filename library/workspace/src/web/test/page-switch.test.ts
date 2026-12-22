@@ -81,6 +81,8 @@ function Area() {
         : null
   ) as OpenPage | null;
   usePageSwitch(area, unsettled ? undefined : current, pathname);
+  const drawn = useRef(current);
+  if (!unsettled) drawn.current = current;
   if (current) visited.current.add(current.id);
   const ids = [...visited.current].filter((id) => !deleted.includes(id));
   return h(
@@ -93,7 +95,7 @@ function Area() {
         {
           key: id,
           "data-workspace-page": id,
-          "data-pane": id === current?.id ? "full" : undefined,
+          "data-pane": id === drawn.current?.id ? "full" : undefined,
         },
         (id === "chat:new" || (id.startsWith("chat:") && loaded)) && foot(id),
         id.startsWith("chat:") && !loaded && h("div", { "data-slot": loading }),

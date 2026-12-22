@@ -255,8 +255,6 @@ test("a docked app leaves from where it stood, and is kept back on the way back"
   await expect(row(page, panel)).toBeVisible();
   const list = page.locator('[data-sidebar-layout="expanded"] [data-slot="sidebar-content"]');
   await list.evaluate((el) => (el.scrollTop = 1000));
-  const left = await list.evaluate((el) => el.scrollTop);
-  expect(left, "the list scrolls").toBeGreaterThan(0);
 
   await page.evaluate((to) => {
     history.pushState({ ...history.state, key: "beside" }, "", to);
@@ -265,6 +263,8 @@ test("a docked app leaves from where it stood, and is kept back on the way back"
   const app = page.locator('[data-workspace-page="app:system_agent/models"]');
   const toggle = pane(page, panel).getByTestId("dock-toggle-right");
   await expect(toggle, "nothing folds the sidebar").toHaveAccessibleName(/此对话已打开/);
+  const left = await list.evaluate((el) => el.scrollTop);
+  expect(left, "the list scrolls").toBeGreaterThan(0);
   await toggle.click();
   await expect(app).toHaveAttribute("data-pane", "right");
   await expect(app.getByRole("heading").first()).toBeVisible();
