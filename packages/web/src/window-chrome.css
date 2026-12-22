@@ -155,18 +155,15 @@
 /* macOS's sidebar material behind the chrome (web-app/window-material.ts sets `data-vibrancy` only
    once the shell says the material is there, for a theme pack that asks for it). The kit clears
    the page down to the shell and lays the chrome's translucent fill there; the theme's own recipe
-   for the shell's field is replaced by that fill, and a head pinned over the sidebar's list hides
-   the rows scrolling under it with the same fill — only while it is pinned (`data-stuck`): at rest
-   a heading or a folder row is clear, or the fill laid twice over the material would band the
-   list. The content pane, the dock, menus and dialogs keep their own opaque fills. */
+   for the shell's field is replaced by that fill. A head pinned over the sidebar's list has no
+   fill of its own, which would lie over the material twice and band the list: what it covers is
+   cut off at its edge instead (session-list/sticky-heads.tsx). The content pane, the dock, menus
+   and dialogs keep their own opaque fills. */
 @media not (prefers-reduced-transparency: reduce) {
   :root[data-vibrancy] .ui-shell {
     background-color: var(--sidebar-vibrant);
   }
   :root[data-vibrancy] [data-slot="sidebar-container"] .sticky {
     background-color: transparent;
-  }
-  :root[data-vibrancy] [data-slot="sidebar-container"] .sticky[data-stuck] {
-    background-color: var(--sidebar-vibrant);
   }
 }

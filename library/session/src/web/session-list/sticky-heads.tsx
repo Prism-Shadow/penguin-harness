@@ -6,8 +6,12 @@
  * Sticking is CSS (`position: sticky`, the classes below). What CSS cannot say is whether a head
  * is pinned right now, and the rule under a pinned head belongs to the lowest one only: a rule
  * under each of two stacked heads would box the upper one in. `StickyHeads` watches the scroller
- * and marks every pinned head `data-stuck` and the lowest of them `data-stuck-edge`, which draws
- * the hairline over the rows passing beneath.
+ * and marks the lowest pinned head `data-stuck-edge`, which draws the hairline over the rows
+ * passing beneath.
+ *
+ * An opaque head hides those rows by its fill. Over the macOS material (`data-vibrancy` on the
+ * root) a head has none: any fill there would show as a patch on a column that lets the desktop
+ * through. So `StickyHeads` cuts what follows a pinned head off at the head's lower edge instead.
  */
 import { useEffect, useRef } from "react";
 
@@ -53,58 +57,59 @@ function stickyTop(head: HTMLElement): number {
   return Number.parseFloat(getComputedStyle(head).top) || 0;
 }
 
-/** Marks the pinned heads of the list it is rendered in. Draws nothing. */
+/** Marks the pinned heads of the list it is rendered in, and cuts off what they cover. Draws nothing. */
 export function StickyHeads() {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const scroller = ref.current?.closest<HTMLElement>('[data-slot="sidebar-content"]');
     const list = ref.current?.parentElement;
     if (!scroller || !list) return;
+    const root = document.documentElement;
     let frame = 0;
-    let anyStuck = false;
+    let edge: HTMLElement | null = null;
+    /** What is cut off now, and by how many pixels from its top. */
+    let cuts = new Map<HTMLElement, number>();
+    const apply = (nextEdge: HTMLElement | null, nextCuts: Map<HTMLElement, number>) => {
+      if (nextEdge !== edge) {
+        edge?.removeAttribute("data-stuck-edge");
+        nextEdge?.setAttribute("data-stuck-edge", "");
+        edge = nextEdge;
+      }
+      for (const box of cuts.keys()) if (!nextCuts.has(box)) box.style.clipPath = "";
+      for (const [box, cut] of nextCuts) {
+        // Only the top is cut: a focus ring or a drop mark may still reach past the other sides.
+        if (cuts.get(box) !== cut) box.style.clipPath = `inset(${cut}px -100vw -100vh)`;
+      }
+      cuts = nextCuts;
+    };
     const update = () => {
       frame = 0;
+      const nextCuts = new Map<HTMLElement, number>();
       if (scroller.scrollTop <= 0) {
-        if (!anyStuck) return;
-        anyStuck = false;
-        const heads = scroller.querySelectorAll<HTMLElement>(HEADS);
-        for (const head of heads) {
-          if (head.hasAttribute("data-stuck")) head.removeAttribute("data-stuck");
-          if (head.hasAttribute("data-stuck-edge")) head.removeAttribute("data-stuck-edge");
-        }
+        apply(null, nextCuts);
         return;
       }
-      const heads = scroller.querySelectorAll<HTMLElement>(HEADS);
-      // Read phase: batch all geometry reads before any DOM attribute writes to prevent layout thrash.
-      const results: { head: HTMLElement; stuck: boolean; bottom: number }[] = [];
-      let edge: HTMLElement | null = null;
-      let edgeBottom = -Infinity;
+      // Every read comes before the first write.
+      const seeThrough = root.hasAttribute("data-vibrancy");
       const scrollerTop = scroller.getBoundingClientRect().top;
-      for (const head of heads) {
+      let nextEdge: HTMLElement | null = null;
+      let edgeBottom = -Infinity;
+      for (const head of scroller.querySelectorAll<HTMLElement>(HEADS)) {
         const box = head.getBoundingClientRect();
-        // Pinned: moved down from where it would sit, and still at its sticky line. A head its
-        // section box is pushing out has left that line: it paints clear as it goes, or its fill
-        // over the window material would flash as a light band under the nav.
-        const pinnedAt = scrollerTop + stickyTop(head);
-        const stuck =
-          box.height > 0 && box.top - naturalTop(head) > 0.5 && box.top >= pinnedAt - 0.5;
-        results.push({ head, stuck, bottom: box.bottom });
-        if (stuck && box.bottom > edgeBottom) {
-          edge = head;
+        // Moved down from where it would sit: pinned, or being pushed out by the end of its box.
+        if (box.height === 0 || box.top - naturalTop(head) <= 0.5) continue;
+        if (box.top >= scrollerTop + stickyTop(head) - 0.5 && box.bottom > edgeBottom) {
+          nextEdge = head;
           edgeBottom = box.bottom;
         }
-      }
-      anyStuck = edge !== null;
-      // Write phase: mutate attributes only when state changed.
-      for (const { head, stuck } of results) {
-        if (stuck !== head.hasAttribute("data-stuck")) {
-          head.toggleAttribute("data-stuck", stuck);
-        }
-        const isEdge = head === edge;
-        if (isEdge !== head.hasAttribute("data-stuck-edge")) {
-          head.toggleAttribute("data-stuck-edge", isEdge);
+        if (!seeThrough) continue;
+        for (let next = head.nextElementSibling; next !== null; next = next.nextElementSibling) {
+          const under = box.bottom - next.getBoundingClientRect().top;
+          if (under <= 0) break;
+          if (next instanceof HTMLElement) nextCuts.set(next, under);
         }
       }
+      apply(nextEdge, nextCuts);
     };
     const schedule = () => {
       if (frame === 0) frame = requestAnimationFrame(update);
@@ -115,10 +120,15 @@ export function StickyHeads() {
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
     resize?.observe(scroller);
     resize?.observe(list);
+    // The material comes and goes with the theme, the wallpaper and "Reduce transparency".
+    const material = new MutationObserver(schedule);
+    material.observe(root, { attributes: true, attributeFilter: ["data-vibrancy"] });
     return () => {
       scroller.removeEventListener("scroll", schedule);
       resize?.disconnect();
+      material.disconnect();
       if (frame !== 0) cancelAnimationFrame(frame);
+      apply(null, new Map());
     };
   }, []);
   return <span ref={ref} hidden />;
