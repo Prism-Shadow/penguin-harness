@@ -210,8 +210,8 @@ export const en: Strings = {
       "It is scored, it improves, and it tries again.",
     ],
     cases: {
-      "refund-bot": { title: "Refund bot", scene: "An offline bot that gets refund fees right" },
-      settlement: { title: "Final pay", scene: "What a departing employee is still owed" },
+      "refund-bot": { title: "Refund bot", scene: "An offline bot for refund fees" },
+      settlement: { title: "Final pay", scene: "What the company still owes" },
       fare: { title: "Bumped from a flight", scene: "How much more the airline owes" },
       "day-trip": { title: "Day trip by train", scene: "The cheapest trains to two towns" },
     },
@@ -219,7 +219,7 @@ export const en: Strings = {
     mode: "Self-Evolution Mode",
     replayLabel: "Replay of a run",
     recorded:
-      "A replay of a real run: only waiting and tool calls are left out, and every word and score is as it was.",
+      "A replay of a real run. Only waiting and tool calls are left out; every word and score is as it was.",
     safer:
       "Improving is safer, too: a version that does not score higher is rolled back, and Self-Evolution Mode does not change permissions.",
     pause: "Pause",

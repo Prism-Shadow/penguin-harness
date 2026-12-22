@@ -116,7 +116,7 @@ function Player({ cases }: { cases: ReturnType<typeof recordedCases> }) {
         role="tablist"
         aria-label={T.casesLabel}
         onKeyDown={onKeyDown}
-        className="grid content-start gap-2 sm:grid-cols-2 lg:grid-cols-1"
+        className="grid grid-cols-2 content-start gap-2 lg:grid-cols-1"
       >
         {cases.map(({ id }, i) => (
           <button
@@ -128,10 +128,10 @@ function Player({ cases }: { cases: ReturnType<typeof recordedCases> }) {
             aria-controls={PANEL_ID}
             tabIndex={i === index ? 0 : -1}
             onClick={() => play(i)}
-            className="rounded-lg border border-gray-200 px-4 py-3 text-left hover:bg-gray-50 aria-selected:border-brand-600 aria-selected:bg-brand-50 dark:border-gray-800 dark:hover:bg-gray-900 dark:aria-selected:border-brand-400 dark:aria-selected:bg-brand-400/10"
+            className="rounded-lg border border-gray-200 px-3 py-2.5 text-left sm:px-4 sm:py-3 hover:bg-gray-50 aria-selected:border-brand-600 aria-selected:bg-brand-50 dark:border-gray-800 dark:hover:bg-gray-900 dark:aria-selected:border-brand-400 dark:aria-selected:bg-brand-400/10"
           >
-            <span className="block font-semibold">{T.cases[id].title}</span>
-            <span className="mt-0.5 block text-sm text-gray-600 dark:text-gray-400">
+            <span className="block text-sm font-semibold sm:text-base">{T.cases[id].title}</span>
+            <span className="mt-0.5 hidden text-sm text-gray-600 sm:block dark:text-gray-400">
               {T.cases[id].scene}
             </span>
           </button>
@@ -149,7 +149,11 @@ function Player({ cases }: { cases: ReturnType<typeof recordedCases> }) {
           <p className="flex min-w-0 gap-x-3 truncate text-sm text-gray-600 dark:text-gray-400">
             {frame && (
               <>
-                <span className="tabular-nums">
+                <span
+                  className="shrink-0 tabular-nums"
+                  // The width of the finished clock, so the words beside it stay put.
+                  style={{ minWidth: `${clockText(recording.durationMs).length * 2 + 2}ch` }}
+                >
                   {clockText(frame.elapsed)} / {clockText(recording.durationMs)}
                 </span>
                 <span className="truncate">{recording.model}</span>
