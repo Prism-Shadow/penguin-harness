@@ -173,10 +173,10 @@ interface PooledView {
 let views: PooledView[] = [];
 
 function publishClaims(): void {
-  views = [
-    ...[...claims.keys()].map((id) => ({ id, shown: true })),
-    ...kept.map((id) => ({ id, shown: false })),
-  ];
+  // In the order they came: a view that changes its place in the list is one React moves.
+  const ids = new Set([...claims.keys(), ...kept]);
+  const order = new Set([...views.map(({ id }) => id).filter((id) => ids.has(id)), ...ids]);
+  views = [...order].map((id) => ({ id, shown: claims.has(id) }));
   for (const listener of [...claimListeners]) listener();
 }
 

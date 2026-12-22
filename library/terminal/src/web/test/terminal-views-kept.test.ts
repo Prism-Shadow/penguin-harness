@@ -4,7 +4,7 @@
  * the views' own xterm; the servers are faked at `fetch`, the streams at the module's own opener.
  *
  * - Given a shell's panel leaves the screen and comes back, it is the same screen on the same
- *   stream: nothing attaches a second time.
+ *   stream: nothing attaches a second time, also when others came and went between.
  * - Given more shells have left the screen than are kept, the one that left first is let go, its
  *   stream closed; it attaches anew when it is shown again.
  * - Given a shell ends while it is off screen, the panel that comes back lists it, says that it
@@ -18,7 +18,7 @@
  *   does not take the place of what the reader has copied since.
  * - Given a shell ends on screen, or by its own ×, nothing is said about it later.
  */
-import { createElement as h } from "react";
+import { Fragment, StrictMode, createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as dock from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import * as terminal from "@prismshadow/penguin-library-session/web/dock/dock-terminal";
@@ -136,7 +136,7 @@ afterEach(unmountAll);
 
 let seq = 0;
 /** The app with its terminal panel; `show` puts a conversation on screen, or none. */
-async function app() {
+async function app({ strict = false } = {}) {
   const tree = (session: string | null) => {
     const handle: DockPanelHandle = {
       id: terminal.TERMINAL_PANEL,
@@ -149,13 +149,17 @@ async function app() {
     };
     const panel = h(DockPanelProvider, { handle, children: h(TerminalPanel, { active: true }) });
     return h(
-      ThemeProvider,
+      strict ? StrictMode : Fragment,
       null,
       h(
-        AuthProvider,
+        ThemeProvider,
         null,
-        h(TerminalDockRuntime),
-        session === null ? null : h("div", { key: session }, panel),
+        h(
+          AuthProvider,
+          null,
+          h(TerminalDockRuntime),
+          session === null ? null : h("div", { key: session }, panel),
+        ),
       ),
     );
   };
@@ -201,6 +205,25 @@ it("brings the same screen back on the same stream", async () => {
   expect(screen()).toBe(before);
   expect(attached("a")[0]!.asked, "a busy server would lose the link by a probe").toBe(asked);
   expect(attached("a").map((stream) => stream.closed)).toEqual([false]);
+});
+
+it("keeps every view where it is while others come and go", async () => {
+  const [first, second] = conversations("a", "b");
+  const show = await app({ strict: true });
+  await show(first!);
+  await waitFor(() => attached("a").length === 1);
+  const before = screen();
+  await show(second!);
+  await waitFor(() => attached("b").length === 1);
+  await show(first!);
+  await show(second!);
+  await show(first!);
+
+  expect(screen()).toBe(before);
+  expect(streams.map((stream) => [stream.id, stream.closed])).toEqual([
+    ["a", false],
+    ["b", false],
+  ]);
 });
 
 it("lets go of the one that left first, once more have left than are kept", async () => {

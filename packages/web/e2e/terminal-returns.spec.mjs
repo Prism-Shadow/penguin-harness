@@ -13,6 +13,7 @@
  * - Typing right after the return: the keys arrive in their order.
  * - Ended meanwhile: the first frame has its last screen with a line saying so, nothing starts in
  *   its place, and it is gone the next time.
+ * - Through all of it: each shell is attached to once, for its view goes on while it is away.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -92,8 +93,11 @@ test("a terminal is there as it was left when its conversation comes back", asyn
   const rows = pane(page, shell).locator(".xterm-rows");
   // What the shell has printed, also while nobody looks: a busy machine takes its time.
   let printed = "";
+  const attached = [];
   page.on("websocket", (socket) => {
-    if (!/\/api\/terminals\/.*\/stream/.test(socket.url())) return;
+    const terminal = /\/api\/terminals\/(.*)\/stream/.exec(socket.url())?.[1];
+    if (!terminal) return;
+    attached.push(terminal);
     socket.on("framereceived", ({ payload }) => (printed += payload.toString()));
   });
   const away = async (ms) => {
@@ -212,4 +216,5 @@ test("a terminal is there as it was left when its conversation comes back", asyn
   await row(page, shell).click();
   await expect(rows).toContainText(/\S/, { timeout: 60_000 });
   await expect(rows).not.toContainText(said);
+  expect(attached, "shells attached to a second time").toEqual([...new Set(attached)]);
 });
