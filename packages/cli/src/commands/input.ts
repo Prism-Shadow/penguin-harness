@@ -205,12 +205,16 @@ export function registerInputCommand(session: Command, t: Messages): void {
           sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          approvalPrompt: async (toolCall) => {
+          approvalPrompt: async (toolCall, rule) => {
             if (hasTerminal()) return promptApproval({ t });
             const tool = toolCall.payload.name;
             return steered
               ? unasked.leave(t.input.approvalLeft(tool))
-              : unasked.stop(t.input.approvalNoTerminal(tool, shortSessionId(sessionId)));
+              : unasked.stop(
+                  rule !== undefined
+                    ? t.run.approvalRule(tool, rule)
+                    : t.input.approvalNoTerminal(tool, shortSessionId(sessionId)),
+                );
           },
           onAssistantText: (chunk) => {
             texts.push(chunk);
