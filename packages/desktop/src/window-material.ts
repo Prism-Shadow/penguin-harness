@@ -22,7 +22,8 @@
  *   shortly after it loads the shell goes back to the system's appearance, and starts in it the
  *   next time.
  * - The traffic lights: the page's top row is as tall as its theme pack and text size make it, so
- *   the page says where the row's centre is (`placeButtons`) and the lights are moved there.
+ *   the page says where the row's centre is (`placeButtons`) and the lights are moved there. The
+ *   shell keeps the place, and the next window is built with it (window-appearance.ts).
  *
  * Only a page of the app's own windows may drive it, each its own window, as with the window
  * controls (window-controls.ts). The appearance is the app's: any of them may report it, so it
@@ -136,6 +137,11 @@ export interface WindowMaterialPage {
 /** The tallest top row the lights follow; a centre past it is a page's mistake, not a row. */
 const MAX_ROW_CENTER = 200;
 
+/** The top row's centre as reported or stored, or null when it is not one. */
+export function rowCenterValue(value: unknown): number | null {
+  return typeof value === "number" && value > 0 && value <= MAX_ROW_CENTER ? value : null;
+}
+
 /**
  * Registers the pages' handlers, once for the app's life. `windows` gives the app's windows at the
  * moment a message arrives; the material comes on once its page has asked for it and is on
@@ -151,6 +157,8 @@ export function installWindowMaterial(
   gpuCompositing: () => boolean = () => true,
   /** Keeps the page's light/dark choice for the next launch. */
   rememberAppearance: (appearance: WindowAppearance) => void = () => undefined,
+  /** Keeps where the top row's centre is for the next window. */
+  rememberRow: (centerY: number) => void = () => undefined,
 ): WindowMaterialPage {
   const ownWindow = (event: MaterialEvent): MaterialWindow | null =>
     senderWindow(windows(), event.sender, "window material message", log);
@@ -227,9 +235,10 @@ export function installWindowMaterial(
     if (platform !== "darwin") return;
     const target = ownWindow(event);
     if (target === null) return;
-    if (typeof centerY !== "number" || !Number.isFinite(centerY)) return;
-    if (centerY <= 0 || centerY > MAX_ROW_CENTER) return;
-    target.setWindowButtonPosition(trafficLightPosition(centerY));
+    const center = rowCenterValue(centerY);
+    if (center === null) return;
+    target.setWindowButtonPosition(trafficLightPosition(center));
+    rememberRow(center);
   });
   return {
     painted(target) {

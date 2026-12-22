@@ -148,7 +148,12 @@ import {
   materialWindowOptions,
   type WindowMaterialPage,
 } from "./window-material.js";
-import { readWindowAppearance, writeWindowAppearance } from "./window-appearance.js";
+import {
+  readWindowAppearance,
+  readWindowRow,
+  writeWindowAppearance,
+  writeWindowRow,
+} from "./window-appearance.js";
 import { resolveTrayLocale } from "./tray-menu.js";
 import { afterUnloadAnswer, unloadPrompt } from "./unload-prompt.js";
 import { installWindowControls, reportMaximized } from "./window-controls.js";
@@ -222,6 +227,8 @@ const appWindows = new Set<BrowserWindow>();
 const preloadPath = (): string => path.join(app.getAppPath(), "dist", "preload.cjs");
 /** Told when the main window's page changes, for the appearance it may not report. */
 let materialPage: WindowMaterialPage | null = null;
+/** Where a page last had the centre of its top row: the next window's lights start there. */
+let rowCenter: number | undefined;
 /**
  * The start window (start-window.ts), while a start of the shell's own server is in progress or
  * has failed and waits for Retry; it goes once the main window is on screen.
@@ -365,7 +372,7 @@ function createWindow(url: string): void {
     show: false,
     autoHideMenuBar: true,
     // No system title bar: the Web App's top row takes its place (see title-bar.ts).
-    ...titleBarWindowOptions(process.platform),
+    ...titleBarWindowOptions(process.platform, rowCenter),
     // macOS: filled as the page is, until the material comes behind it (window-material.ts).
     ...materialWindowOptions(process.platform, nativeTheme.shouldUseDarkColors),
     ...(iconPath !== null ? { icon: iconPath } : {}),
@@ -834,6 +841,7 @@ function handleShellFrame(message: unknown): void {
         preload: preloadPath(),
         platform: process.platform,
         dark: nativeTheme.shouldUseDarkColors,
+        rowCenter,
       }),
       create: (options) => new BrowserWindow(options),
       guard: (child) => {
@@ -1409,6 +1417,7 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       // The page's last light/dark choice, before any window is built: macOS draws the
       // window's material in it (window-appearance.ts).
       nativeTheme.themeSource = readWindowAppearance(app.getPath("userData"));
+      rowCenter = readWindowRow(app.getPath("userData"));
       // GUI launches on macOS/Linux miss the login shell's exports (model API keys for
       // core's env fallback, the PATH the agent shell needs). Import them fill-missing
       // before anything reads process.env — boot() resolves PENGUIN_HOME from it, and
@@ -1445,6 +1454,15 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
             writeWindowAppearance(app.getPath("userData"), appearance);
           } catch (err) {
             logLine(`[shell] the window appearance could not be saved: ${String(err)}`);
+          }
+        },
+        (centerY) => {
+          if (centerY === rowCenter) return;
+          rowCenter = centerY;
+          try {
+            writeWindowRow(app.getPath("userData"), centerY);
+          } catch (err) {
+            logLine(`[shell] the top row's place could not be saved: ${String(err)}`);
           }
         },
       );

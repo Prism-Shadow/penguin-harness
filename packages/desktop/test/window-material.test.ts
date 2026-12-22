@@ -24,6 +24,7 @@
  *   after its load ended, is never let go.
  * - Given the page says where its top row is centred, the traffic lights move there; a centre
  *   that is not a number, not positive or past any row is ignored, and so is any centre off macOS.
+ *   The place is kept for the next window.
  * - Given two windows of the app, each page drives its own window's material and lights, either
  *   may report the mode, and a change of the system's setting or of the mode reaches both; with
  *   the first window closed the second still does all of it.
@@ -106,6 +107,7 @@ function setup(
   };
   const log: string[] = [];
   const remembered: string[] = [];
+  const rows: number[] = [];
   const lifecycle = installWindowMaterial(
     ipc,
     () => [window, second],
@@ -114,6 +116,7 @@ function setup(
     (line) => log.push(line),
     () => options.gpuCompositing ?? true,
     (appearance) => remembered.push(appearance),
+    (centerY) => rows.push(centerY),
   );
   const page = window.webContents;
   if (options.painted !== false)
@@ -129,6 +132,7 @@ function setup(
     appearance,
     log,
     remembered,
+    rows,
     lifecycle,
     send: (channel: string, sender: unknown, ...args: unknown[]) =>
       on.get(channel)?.({ sender }, ...args),
@@ -377,16 +381,18 @@ describe("installWindowMaterial: a page that does not report its mode", () => {
 });
 
 describe("installWindowMaterial: the traffic lights", () => {
-  it("moves the lights to the centre of the page's top row", () => {
-    const { window, send, page } = setup("darwin");
+  it("moves the lights to the centre of the page's top row, and keeps the place", () => {
+    const { window, send, page, rows } = setup("darwin");
     send(WINDOW_MATERIAL_CHANNEL.placeButtons, page, 36);
     expect(window.calls).toEqual([["setWindowButtonPosition", trafficLightPosition(36)]]);
+    expect(rows).toEqual([36]);
   });
 
   it.each([["40"], [Number.NaN], [0], [-4], [10_000]])("ignores a centre of %s", (centerY) => {
-    const { window, send, page } = setup("darwin");
+    const { window, send, page, rows } = setup("darwin");
     send(WINDOW_MATERIAL_CHANNEL.placeButtons, page, centerY);
     expect(window.calls).toEqual([]);
+    expect(rows).toEqual([]);
   });
 });
 
