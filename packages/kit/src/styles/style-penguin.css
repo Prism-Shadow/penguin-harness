@@ -6544,14 +6544,21 @@
   }
 
   /* Hits are painted with the CSS Custom Highlight API (useFind), so only colour can change: a
-     glacier wash on every hit, a stronger one on the current. */
-  ::highlight(pk-find) {
-    background-color: color-mix(in oklab, var(--ring) 22%, transparent);
+     glacier wash on every hit, a stronger one on the current. The rules are on the styled root alone
+     and elements inherit them: a bare `::highlight()` is styled again with every element on every
+     change, open find or not. useFind covers an engine that does not inherit highlights. */
+  & {
+    --find-hit: color-mix(in oklab, var(--ring) 22%, transparent);
+    --find-current: color-mix(in oklab, var(--ring) 55%, transparent);
+  }
+
+  &::highlight(pk-find) {
+    background-color: var(--find-hit);
     color: inherit;
   }
 
-  ::highlight(pk-find-current) {
-    background-color: color-mix(in oklab, var(--ring) 55%, transparent);
+  &::highlight(pk-find-current) {
+    background-color: var(--find-current);
     color: inherit;
   }
 

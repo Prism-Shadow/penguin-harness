@@ -102,6 +102,16 @@ test("Ctrl+F scopes to the focused area, Ctrl+Shift+F searches them all", async 
   const highlights = await page.evaluate(() => Array.from(CSS.highlights.keys()));
   expect(highlights).toContain("penguin-find");
   expect(highlights).toContain("penguin-find-current");
+  // The colours are the root's and reach the text by inheritance: a hit is painted, and the current
+  // one stronger than the rest.
+  const washes = await page.evaluate(() =>
+    ["penguin-find", "penguin-find-current", "penguin-find-unstyled"].map((name) => {
+      const hit = [...(CSS.highlights.get(name) ?? CSS.highlights.get("penguin-find"))][0];
+      const text = hit.startContainer.parentElement;
+      return getComputedStyle(text, `::highlight(${name})`).backgroundColor;
+    }),
+  );
+  expect(new Set(washes).size).toBe(3);
 
   // Enter travels only on the second press: the first shows the match that is already selected.
   await input.press("Enter");
