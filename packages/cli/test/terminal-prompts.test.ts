@@ -23,7 +23,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IPty } from "node-pty";
 import { toolCall } from "@prismshadow/penguin-core";
 import { getMessages } from "@prismshadow/penguin-server/cli";
@@ -63,10 +63,10 @@ const ESCAPES = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[
 interface Terminal {
   type(text: string): void;
   /**
-   * Resolves once the screen shows `text` (its trailing blanks aside: a terminal draws none);
-   * rejects if the program exits first.
+   * Resolves once `text` has been on the screen (its trailing blanks aside: a terminal draws none),
+   * `times` times where that is given; rejects if the program exits first.
    */
-  shows(text: string): Promise<void>;
+  shows(text: string, times?: number): Promise<void>;
   /** Everything shown so far, as text. */
   screen(): string;
   exited: Promise<number>;
@@ -121,11 +121,11 @@ function startInTerminal(file: string, args: string[], cwd: string, home: string
     running: () => code === null,
     screen,
     type: (text) => term.write(text),
-    shows: (text) =>
+    shows: (text, times = 1) =>
       new Promise<void>((resolve, reject) => {
         const wanted = text.trimEnd();
         const check = (): void => {
-          if (screen().includes(wanted)) {
+          if (screen().split(wanted).length > times) {
             wake.delete(check);
             resolve();
           } else if (code !== null) {
@@ -237,18 +237,34 @@ describe("the CLI's prompts in a terminal", () => {
   };
 
   /** `penguin run` whose task waits on one tool call's approval and ends once it is answered. */
-  const runAsking = (launch: Launch, beforeAsking: () => Promise<void> = async () => {}) => {
+  const runAsking = (
+    launch: Launch,
+    beforeAsking: () => Promise<void> = async () => {},
+    calls = 1,
+  ) => {
     server.hangTasks = true;
-    server.onTask = (session) => {
-      void beforeAsking().then(() =>
-        server.emitServerEvent(session.sessionId, {
-          type: "approval_request",
-          toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
+    let asked = 0;
+    const ask = async (sessionId: string): Promise<void> => {
+      await beforeAsking();
+      asked += 1;
+      server.emitServerEvent(sessionId, {
+        type: "approval_request",
+        toolCall: toolCall({
+          name: "exec_command",
+          arguments: '{"cmd":"ls"}',
+          toolCallId: `c${asked}`,
         }),
-      );
+      });
+    };
+    server.onTask = (session) => {
+      void ask(session.sessionId);
       return [];
     };
     server.onApproval = (session) => {
+      if (asked < calls) {
+        void ask(session.sessionId);
+        return;
+      }
       session.status = "idle";
       server.emitServerEvent(session.sessionId, { type: "task_state", state: "idle" });
     };
@@ -257,7 +273,7 @@ describe("the CLI's prompts in a terminal", () => {
   };
   const answers = (): unknown[] =>
     server.requests
-      .filter((r) => r.method === "POST" && r.path.endsWith("/approvals/c1"))
+      .filter((r) => r.method === "POST" && r.path.includes("/approvals/"))
       .map((r) => r.body);
 
   it.each(chatLaunches)(
@@ -288,21 +304,28 @@ describe("the CLI's prompts in a terminal", () => {
 
   // A Windows console shows no key until something reads it, so there is no moment to ask at.
   it.skipIf(windows)(
-    "run --approve always-ask answers nothing with what was typed before its prompt",
+    "run --approve always-ask answers nothing with what was typed before a prompt, nor with a paste",
     async () => {
       let run: Terminal | null = null;
       // The terminal echoes the keys itself: once they show, it holds them for the next reader.
-      run = runAsking(NODE, async () => {
-        run!.type("yes\r");
-        await run!.shows("yes");
-      });
-      await run.shows(t.approvePrompt());
-      run.type("nein\r");
-      await run.shows(t.approveUnclear());
-      expect(answers()).toEqual([]);
-      run.type("n\r");
+      const early = ["yes", "是"];
+      const typeAhead = async (): Promise<void> => {
+        const keys = early.shift()!;
+        run!.type(`${keys}\r`);
+        await run!.shows(keys);
+      };
+      run = runAsking(NODE, typeAhead, 2);
+      const denied: unknown[] = [];
+      for (const question of [1, 2]) {
+        await run.shows(t.approvePrompt(), question);
+        run.type("nein\r\ry");
+        await run.shows(t.approvePrompt("ask"), question);
+        expect(answers()).toEqual(denied);
+        run.type("n\r");
+        denied.push({ decision: "deny" });
+        await vi.waitFor(() => expect(answers()).toEqual(denied));
+      }
       await run.exited;
-      expect(answers()).toEqual([{ decision: "deny" }]);
     },
     PROCESS_TIMEOUT,
   );
