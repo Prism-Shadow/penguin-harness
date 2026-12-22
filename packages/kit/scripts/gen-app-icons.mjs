@@ -5,7 +5,8 @@
  *
  * The source of every drawing is upstream main's one registry of crafted app icons
  * (packages/ui/src/components/icons/app-tile-icon/: `APP_ART` by app id, `PLUGIN_ART` by our
- * plugin's short name, `DEFAULT_APP_ART`, the fixed palette), so a merge of upstream brings new and
+ * plugin's short name, `DEFAULT_APP_ART`, the fixed palette; `IDEA_ART`, the suggested schedules' and
+ * AI examples' cards, is drawn beside them by the same rules), so a merge of upstream brings new and
  * redrawn icons here by re-running this script (`pnpm --filter @prismshadow/penguin-kit
  * gen:app-icons`; the kit's `test` fails while they are stale). Each drawing is written in main's
  * three forms (`AppIconFace`), its tile's name in the file name, so the kit can paint the tile while
@@ -19,7 +20,8 @@
  *                            `fine` ones, over 84% of the box, with no shadow
  *
  * A stem is an app id or a plugin's scoped package name (`/` is `--`: `models`,
- * `use-bento-slides--slides`, `@penguinharness--goal`), or `default`. The tiles' own
+ * `use-bento-slides--slides`, `@penguinharness--goal`), `idea--<name>` (the tile form only), or
+ * `default`. The tiles' own
  * colours go to tokens.css (`--app-tile-<hue>`): the tile a drawing stands on while it loads, and
  * the tile a third party's monochrome mark wears.
  *
@@ -41,6 +43,7 @@ const entry = `
 export { APP_ART } from "./app-art-registry";
 export { PLUGIN_ART } from "./app-art-plugins";
 export { DEFAULT_APP_ART } from "./default-app-icon";
+export { IDEA_ART } from "./app-art-ideas";
 export { APP_TILES, APP_TILE_SHADOWS } from "./app-art-palette";
 `;
 const { outputFiles } = await build({
@@ -165,6 +168,9 @@ const add = (name, drawing) => {
 for (const [id, drawing] of art.APP_ART) add(id.replaceAll("/", "--"), drawing);
 for (const [name, drawing] of art.PLUGIN_ART) add(`@penguinharness--${name}`, drawing);
 add("default", art.DEFAULT_APP_ART);
+// An idea is only ever a card's tile, so it has that form alone.
+for (const [name, drawing] of art.IDEA_ART)
+  files.set(`idea--${name}.${drawing.tile}.svg`, svg(drawing, { compact: false, lift: true }));
 
 // The tiles' colours, as tokens the kit paints a tile with while its drawing loads.
 const tokensPath = path.join(kitRoot, "src/styles/tokens.css");

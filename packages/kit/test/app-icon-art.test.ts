@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest"
 // - A drawing in the tile form still stands off its tile: its shadow is drawn, in the tile's own
 //   shade, and falls straight down, as the light comes from above.
 // - The flat and the disc form have no shadow.
+// - An idea's drawing (a suggested schedule, an AI example: `idea/<name>`) is a card's tile only.
 
 const dir = join(import.meta.dirname, "../src/assets/app-icons")
 const files = readdirSync(dir).filter((file) => file.endsWith(".svg"))
@@ -28,5 +29,11 @@ describe("the app icons' files", () => {
       const moved = /id="shadow"[^>]*transform="translate\(([^)]*)\)"/.exec(read(file))
       expect(moved?.[1], file).toBe("0 1.1")
     }
+  })
+
+  it("give the ideas a tile, and only a tile", () => {
+    const ideas = files.filter((file) => file.startsWith("idea--"))
+    expect(ideas.length).toBeGreaterThanOrEqual(15)
+    expect(ideas.filter((file) => !isTile(file))).toEqual([])
   })
 })
