@@ -2,7 +2,7 @@ import { sidebarDeps } from "./deps";
 import { currentModeIndex, sectionsIn } from "./modes";
 import { useLocale } from "../../state/locale";
 import { useMemo, useRef, useState } from "react";
-import { useLocation, useMatch, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import {
   ICONS,
   Rail,
@@ -25,6 +25,7 @@ import { useAuth } from "../../state/auth";
 import { useProject } from "../../state/project";
 import { useSessions } from "../../state/sessions";
 import { useCompany } from "../../lib/company-context";
+import { useConversationId } from "../../lib/session-app-dock";
 
 import { parseOrgKey } from "../../lib/company-nav";
 import { UserMenu } from "./user-menu";
@@ -74,7 +75,7 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
    */
   const inCompany = currentMode >= 0;
   const navOrg = parseOrgKey(company.currentOrgKey ?? company.lastOrgKey);
-  const activeSessionId = useMatch("/chat/:sessionId")?.params.sessionId ?? null;
+  const activeSessionId = useConversationId();
   /** On some conversation (any non-draft /chat/:id): the "you are here" state of the last-conversation entry. */
   const onConversation = activeSessionId !== null && activeSessionId !== DRAFT_SESSION_ID;
 
