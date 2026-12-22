@@ -28,7 +28,8 @@ export function useDraftHeight(
     const max = Math.max(min, Math.floor(viewport * 0.58));
     let height = min;
     fitTextarea(box, () => {
-      const natural = box.scrollHeight;
+      // The text's top inset is a border (the kit's composer), which scrollHeight leaves out.
+      const natural = box.scrollHeight + box.offsetHeight - box.clientHeight;
       if (
         box.value !== last.current.text &&
         (box.value === "" || (natural <= min && last.current.natural > min))
