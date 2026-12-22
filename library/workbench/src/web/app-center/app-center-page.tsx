@@ -79,7 +79,7 @@ import {
 import {
   api,
   agentSettingsPath,
-  sessionAppPair,
+  panelHost,
   usePageWorkspace,
   APP_CENTER_PATH,
   appWindowPath,
@@ -203,7 +203,7 @@ export function AppCenterPage() {
   const { locale } = useLocale();
   const navigate = useNavigate();
   const workspace = usePageWorkspace();
-  const docked = workspace != null && sessionAppPair(workspace.layout)?.app.kind === "catalog";
+  const docked = workspace != null && panelHost(workspace.layout) !== null;
   const gridClass = docked
     ? "grid grid-cols-[repeat(auto-fill,minmax(min(100%,6rem),1fr))] gap-2 @md/catalog:gap-4"
     : GRID;

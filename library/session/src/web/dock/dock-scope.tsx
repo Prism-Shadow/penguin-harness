@@ -23,7 +23,13 @@ import { useLocation, useMatch } from "react-router";
 
 import { announceDockScope } from "./dock-listeners";
 
-import { setDockScope, attachDockPage, detachDockPage, setDockFullscreen } from "./dock-state";
+import {
+  setDockScope,
+  attachDockPage,
+  detachDockPage,
+  setDockFullscreen,
+  tabHome,
+} from "./dock-state";
 
 export function DockScope() {
   const sessionRoute = useMatch("/chat/:sessionId")?.params.sessionId;
@@ -76,7 +82,7 @@ export function DockScope() {
   }, [appId, existingPanel, scope, windowKey]);
   useLayoutEffect(() => {
     if (!appId || location.state?.fullScreenSessionTool !== appId) return;
-    setDockFullscreen(narrow ? "bottom" : "right");
+    setDockFullscreen(narrow ? "bottom" : (tabHome(dockPageKey(appId)) ?? "right"));
     return () => setDockFullscreen(null);
   }, [appId, location.key, narrow]);
   return null;
