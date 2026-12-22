@@ -5,7 +5,6 @@ import {
   useRef,
   useLayoutEffect,
   useState,
-  useSyncExternalStore,
   type ComponentType,
   type ReactNode,
   type RefObject,
@@ -25,6 +24,7 @@ import {
   RESIZE_HANDLE_PX,
   usePanelWidthValue,
 } from "./use-panel-width";
+import { LiveSize, useLiveSize } from "@prismshadow/penguin-ui";
 import type { DockMount } from "./use-dock-mount";
 
 export interface PanelBodyProps {
@@ -42,25 +42,10 @@ interface PanelContainers {
   nodes: Map<string, HTMLElement>;
   parking: RefObject<HTMLDivElement | null>;
 }
-/** The area's measured width (null before the first measure), outside React's state. */
-class AreaSize {
-  width: number | null = null;
-  private readonly listeners = new Set<() => void>();
-  readonly subscribe = (listener: () => void) => {
-    this.listeners.add(listener);
-    return () => void this.listeners.delete(listener);
-  };
-  set(width: number) {
-    if (width === this.width) return;
-    this.width = width;
-    for (const listener of this.listeners) listener();
-  }
-}
-const Area = createContext<AreaSize | null>(null);
-const noArea = () => () => {};
+const Area = createContext<LiveSize | null>(null);
 
 /** The dock area's measured size, for a component that reads it once (null outside an area). */
-export function useDockArea(): { readonly width: number | null } | null {
+export function useDockArea(): { readonly value: number | null } | null {
   return useContext(Area);
 }
 
@@ -72,9 +57,7 @@ export function useDockArea(): { readonly width: number | null } | null {
 export function useDockAreaWidth<T extends string | number | boolean | null>(
   of: (width: number | null) => T,
 ): T {
-  const area = useContext(Area);
-  const read = () => of(area?.width ?? null);
-  return useSyncExternalStore(area?.subscribe ?? noArea, read, read);
+  return useLiveSize(useContext(Area), of);
 }
 
 /** The width of a dock at the right: the one the reader chose, within what the area leaves it. */
@@ -133,7 +116,7 @@ export function DockPanelArea({
 }) {
   const preferred = usePanelWidthValue();
   const area = useRef<HTMLDivElement>(null);
-  const [size] = useState(() => new AreaSize());
+  const [size] = useState(() => new LiveSize());
   useLayoutEffect(() => {
     const element = area.current;
     if (!element) return;
@@ -154,8 +137,7 @@ export function DockPanelArea({
     observer.observe(element);
     return () => observer.disconnect();
   }, [size]);
-  const widthNow = () => rightDockWidth(preferred)(size.width);
-  const width = useSyncExternalStore(size.subscribe, widthNow, widthNow);
+  const width = useLiveSize(size, rightDockWidth(preferred));
   const page = useContext(PageIdentity);
   const parking = useRef<HTMLDivElement>(null);
   const pool = useRef<PanelContainers>({ nodes: new Map(), parking }).current;
