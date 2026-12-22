@@ -6,9 +6,10 @@
  * paths, confirms they actually exist (named-files.ts), and renders them as the UI package's
  * ChangesCard — an "N files" card whose rows open the Files panel, folded past 3 rows.
  *
- * Nothing renders while the answer is out or when no candidate exists. What the last visit was
- * told stands in the first frame and is asked again behind it; what changed since then takes its
- * place once the card is off the screen, so the text around it never moves under the reader. The
+ * Nothing renders while the answer is out or when no candidate exists. What is known when the
+ * messages are shown stands in their first frame, and is asked again behind it on a later visit;
+ * what comes after that takes its place once the card is off the screen, so the text around it
+ * never moves under the reader. A Task that ends on the screen shows its card at once. The
  * card intentionally does not claim these files were changed: opaque exec_command shells provide
  * no reliable structured edit signal, so this is only an aggregated view of text references that
  * are currently openable.
@@ -64,39 +65,37 @@ export function MessageFilesCard({
   const [initialExpanded] = useState(() => readRowDisclosure(uiCtx, persistKey) ?? false);
   const [expanded, setExpanded] = useState(initialExpanded);
   const named = useMemo(() => filesNamedIn(text, workspace), [text, workspace]);
-  /** What is shown of them; null while nobody has said which exist. */
-  const [shown, setShown] = useState(() => ({ named, existing: files.known(named) }));
-  if (shown.named !== named) setShown({ named, existing: files.known(named) });
-  // Rows are rendered ahead of the page's reveal: what became known since is in its first frame.
-  useLayoutEffect(() => {
-    setShown((now) => {
-      if (now.existing !== null) return now;
-      const existing = files.known(now.named);
-      return existing === null ? now : { ...now, existing };
-    });
-  }, [files]);
+  /** The rows. */
+  const [shown, setShown] = useState(() => ({ named, existing: files.existing(named) }));
+  if (shown.named !== named) setShown({ named, existing: files.existing(named) });
   const shownRef = useRef(shown.existing);
   shownRef.current = shown.existing;
+  /** The card came with the conversation, and not with a Task that ended while it was shown. */
+  const [opening] = useState(() => !files.shown);
   const placeRef = useRef<HTMLDivElement>(null);
+  // Rows are rendered ahead of the page's reveal: what became known since is in its first frame.
+  useLayoutEffect(() => {
+    setShown((now) => ({ ...now, existing: files.existing(now.named) }));
+  }, [files]);
   useEffect(() => {
     if (named.length === 0) return;
     let left = false;
     let giveUp = () => {};
-    void files.ask(named).then((existing) => {
-      const was = shownRef.current;
-      if (left || existing === null) return;
+    const stands = opening || files.unknown(named).length === 0;
+    void files.ask(named).then(() => {
+      const existing = files.existing(named);
+      if (left || named.every((p) => shownRef.current.has(p) === existing.has(p))) return;
       const show = () => setShown({ named, existing });
-      if (was === null) show();
-      else if (named.some((p) => was.has(p) !== existing.has(p)))
-        giveUp = whenOffScreen(placeRef.current, show);
+      if (stands && files.shown) giveUp = whenOffScreen(placeRef.current, show);
+      else show();
     });
     return () => {
       left = true;
       giveUp();
     };
-  }, [named, files]);
+  }, [named, files, opening]);
 
-  const paths = named.filter((p) => shown.existing?.has(p));
+  const paths = named.filter((p) => shown.existing.has(p));
   if (named.length === 0) return null;
 
   // Each row shows its full path as its tooltip (the row itself may truncate it), and says in

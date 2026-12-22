@@ -17,6 +17,7 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Traces } from "@prismshadow/penguin-library-trace";
+import type { WorkspaceFiles } from "../../mechanisms/workspace.js";
 import { historyLinesRoutes } from "@prismshadow/penguin-library-trace/routes";
 import type { Sessions } from "@prismshadow/penguin-library-platform/session-manager";
 import type { Channels, Log } from "../../hmr/capabilities.js";
@@ -41,6 +42,7 @@ export class HistoryLinesRoutes {
   @Use() private readonly access!: Access;
   @Use() private readonly manager!: Sessions;
   @Use() private readonly channels!: Channels;
+  @Use() private readonly workspaceFiles!: WorkspaceFiles;
   @Use() private readonly log!: Log;
   @Bind("HistoryLinesRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
@@ -50,6 +52,7 @@ export class HistoryLinesRoutes {
       access: this.access,
       manager: this.manager,
       channels: this.channels,
+      workspaceFiles: this.workspaceFiles,
       log: (line) => this.log.line(line),
     });
   }

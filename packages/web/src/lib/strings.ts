@@ -6812,6 +6812,8 @@ export const zh = {
     empty: "空目录",
     previewUnsupported: "该类型不支持预览，请下载查看",
     /** A video or audio file whose encoding the browser cannot decode. */
+    /** A file that was there when its row was drawn, and is not when it is opened. */
+    previewMissing: "该文件已不存在",
     previewUnplayable: "浏览器无法播放该文件，请下载查看",
     uploadedCount: (n: number): string => `已上传 ${n} 个文件`,
     uploading: (done: number, total: number): string => `正在上传 ${done}/${total}…`,

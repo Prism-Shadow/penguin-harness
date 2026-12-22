@@ -598,6 +598,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     arrived: selected !== null && !stream.loading && stream.error === null,
     items: allItems,
     older: stream.prefixItems,
+    said: stream.namedFiles,
   });
 
   // Session switch: resets the usage-fetch marker, any thinking-level switch staged behind its
