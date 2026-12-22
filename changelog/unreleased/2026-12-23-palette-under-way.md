@@ -1,0 +1,9 @@
+# Search lists the conversations under way first
+
+- **Date:** 2026-12-23
+- **Type:** feature
+- **Scope:** `web`
+
+[中文版](2026-12-23-palette-under-way.zh.md)
+
+Opened with nothing typed, search now begins with the conversations that wait for your approval and those that are running, each with its state in words. Enter still opens the last conversation, as before. All key hints now stand at the foot of the panel, and only the ones that work at that moment are shown. A search that takes a while says so in the list, where the first result will appear.
