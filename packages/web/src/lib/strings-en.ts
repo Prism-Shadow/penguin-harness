@@ -85,8 +85,6 @@ export const en: Strings = {
   nav: {
     /** What stands in place of a route that crashed outside its page's own boundary. */
     routeCrashed: "This page could not be shown",
-    waiting: (title: string, count: number) =>
-      `${title}, waiting for you${count > 1 ? `, ${count} in all` : ""}`,
     chat: "Chat",
     newChat: "New chat",
     agents: "Agents",
@@ -807,7 +805,7 @@ export const en: Strings = {
       notifications: {
         title: "Notifications",
         description:
-          "Whether you’re told when a task finishes or waits for you, and whether this device lets the app notify you.",
+          "Whether you’re told when a task finishes, and whether this device lets the app notify you.",
       },
       keyboard: {
         title: "Keyboard",
@@ -1215,7 +1213,7 @@ export const en: Strings = {
       "Only built-in tools take a short name (read_file shows as “Read”); MCP tools and the Trace viewer keep the tool’s own name.",
     notifications: "Task completion notifications",
     notificationsInfo:
-      "Notifies you when a task finishes or waits for your approval while the window is in the background. The system asks for permission once; after a refusal, change it in system settings.",
+      "Notifies you when a task finishes while the window is in the background. The system asks for permission once; after a refusal, change it in system settings.",
     notificationsDenied:
       "The system has denied notifications for this app. Allow them in your system notification settings, then turn this on again.",
     notificationsDismissed:
@@ -1889,9 +1887,7 @@ export const en: Strings = {
   notify: {
     enabledTitle: "System notifications enabled",
     enabledBody:
-      "You will be notified here when a Task finishes or waits for your approval while the window is in the background.",
-    /** A conversation started to wait for an approval. */
-    waiting: (session: string): string => `Waiting for you: ${session}`,
+      "You will be notified here when a Task finishes while the window is in the background.",
     taskCompleteTitle: "Task completed",
     /** `session` is the Session title (defaultSessionTitle when unnamed). */
     taskCompleteBody: (session: string): string => `"${session}" has finished — click to view`,

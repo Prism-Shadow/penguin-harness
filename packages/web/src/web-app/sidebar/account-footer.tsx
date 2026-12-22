@@ -45,7 +45,6 @@ import type { AccountLike } from "./account-avatar";
 import { AccountAvatar } from "./account-avatar";
 import { ControlIcon } from "./nav-icon";
 import { SidebarUpdate } from "./update-button";
-import { WaitingLine } from "./waiting-line";
 import { UserMenu } from "./user-menu";
 
 /** The product's documentation, opened in a new tab (in the desktop window, the browser). */
@@ -140,7 +139,6 @@ export function SidebarAccountFooter({
   note,
   marks,
   groups,
-  onNavigate,
 }: {
   user: AccountLike | null | undefined;
   /** What the anchor says: the current Project's name, else the account's. */
@@ -153,15 +151,12 @@ export function SidebarAccountFooter({
   marks?: ReactNode;
   /** The account menu's groups (user-menu.tsx). */
   groups?: ReactNode;
-  /** Closes the phone's sheet once a page opens. */
-  onNavigate?: (() => void) | undefined;
 }) {
   const name = [label, label === accountName ? null : accountName, note]
     .filter((part) => part !== null && part !== "")
     .join(" · ");
   return (
     <SidebarFooter>
-      <WaitingLine onNavigate={onNavigate} />
       <SidebarUpdate />
       <div className="flex min-w-0 items-center gap-1">
         <div className="min-w-0 flex-1">
