@@ -219,6 +219,28 @@ for (const edge of ["sidebar", "panel"]) {
   });
 }
 
+test("a dragged edge is the only one lit", async ({ page }) => {
+  await openChat(page);
+  await openPanel(page, "memory");
+  await page.mouse.move(700, 300);
+  const line = (handle) =>
+    handle.evaluate(async (el) => {
+      await Promise.all(el.getAnimations({ subtree: true }).map((one) => one.finished));
+      return getComputedStyle(el, "::after").backgroundColor;
+    });
+  const edges = [sidebarEdge(page), panelEdge(page)];
+  for (const [dragged, other] of [edges, [...edges].reverse()]) {
+    const rest = await line(other);
+    expect(await line(dragged)).toBe(rest);
+    const drag = await press(page, dragged);
+    await drag.by(-20);
+    expect(await line(dragged)).not.toBe(rest);
+    expect(await line(other)).toBe(rest);
+    await drag.release();
+    await page.mouse.move(700, 300);
+  }
+});
+
 /** What a panel can hold, and how it comes to stand there. */
 const CONTENTS = {
   "an app": async (page) => {

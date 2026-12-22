@@ -4926,7 +4926,7 @@
   /* It lies over the edge's line and 2px of the page before it, as well as inside the dock: one
      grabs the line one sees. */
   .pk-dock-resize-handle {
-    @apply absolute z-20 touch-none in-data-[side=bottom]:inset-x-0 in-data-[side=bottom]:-top-[3px] in-data-[side=bottom]:h-[9px] in-data-[side=right]:inset-y-0 in-data-[side=right]:-start-[3px] in-data-[side=right]:w-[9px] outline-none after:absolute after:transition-colors hover:after:bg-ring/60 data-hover:after:bg-ring/60 focus-visible:after:bg-ring in-data-[side=bottom]:cursor-row-resize in-data-[side=bottom]:after:inset-x-0 in-data-[side=bottom]:after:top-px in-data-[side=bottom]:after:h-0.5 in-data-[side=right]:cursor-col-resize in-data-[side=right]:after:inset-y-0 in-data-[side=right]:after:start-px in-data-[side=right]:after:w-0.5 in-data-resizing:after:bg-ring;
+    @apply absolute z-20 touch-none in-data-[side=bottom]:inset-x-0 in-data-[side=bottom]:-top-[3px] in-data-[side=bottom]:h-[9px] in-data-[side=right]:inset-y-0 in-data-[side=right]:-start-[3px] in-data-[side=right]:w-[9px] outline-none after:absolute after:transition-colors hover:after:bg-ring/60 data-hover:after:bg-ring/60 focus-visible:after:bg-ring in-data-[side=bottom]:cursor-row-resize in-data-[side=bottom]:after:inset-x-0 in-data-[side=bottom]:after:top-px in-data-[side=bottom]:after:h-0.5 in-data-[side=right]:cursor-col-resize in-data-[side=right]:after:inset-y-0 in-data-[side=right]:after:start-px in-data-[side=right]:after:w-0.5 in-[.pk-dock[data-resizing]]:after:bg-ring;
   }
 
   /* MARK: PageHeader */
