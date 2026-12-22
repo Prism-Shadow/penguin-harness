@@ -380,6 +380,19 @@
   border-top: 1px solid var(--ui-line-muted);
   padding-top: calc(var(--ui-space-unit) * 3);
 }
+/* A heading inside a table of points: what follows was measured, or judged. */
+.md-body .floe-table-group,
+.floe-table-group {
+  border: 0;
+  background: none;
+  padding: calc(var(--ui-space-unit) * 4) calc(var(--ui-space-unit) * 2)
+    calc(var(--ui-space-unit) * 1);
+  text-align: left;
+  font-size: var(--ui-text-small-size);
+  line-height: var(--ui-text-small-lh);
+  font-weight: normal;
+  color: var(--ui-fg-muted);
+}
 .floe-fact > .floe-stat-label {
   padding-top: 0.1em;
 }
@@ -433,6 +446,19 @@
   }
 }
 @container (max-width: 26rem) {
+  /* The heading over a count of trials already says how many there are. */
+  .floe-table-of {
+    display: none;
+  }
+  /* Four columns of points in a phone's width: the headings wrap, and the cells stand closer. */
+  .floe-table thead th {
+    white-space: normal;
+    word-break: keep-all;
+  }
+  .md-body .floe-table-group,
+  .floe-table :is(th, td) {
+    padding-inline: calc(var(--ui-space-unit) * 1.25);
+  }
   .floe-fact {
     grid-template-columns: minmax(0, 1fr);
   }

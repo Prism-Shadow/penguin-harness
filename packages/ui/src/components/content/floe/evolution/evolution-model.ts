@@ -42,6 +42,8 @@ export interface EvolutionView {
   total?: EvolutionScoreline;
   /** The index in `versions` that `total.to` belongs to; 0 when there is only the first. */
   shownIndex: number;
+  /** The trials the shown version passed, and the first one's count beside it. */
+  trials?: { passed: number; before?: number; total: number };
   /** The scored versions, named as the reader knows them. */
   versions: readonly FloeEvolutionVersion[];
 }
@@ -60,6 +62,7 @@ export function totalScore(scores: readonly FloeEvolutionScore[]): FloeEvolution
     total: true,
     judged: false,
     unverified: false,
+    measured: false,
     max: scores.reduce((sum, score) => sum + score.max, 0),
     values: Array.from({ length }, (_, i) =>
       scores.reduce<number | null>((sum, score) => {
@@ -98,6 +101,12 @@ export function evolutionView(props: FloeEvolutionProps, lang: FloeLang): Evolut
           ...(known(to) ? { to } : {}),
         };
   const view: EvolutionView = { state, shownIndex, versions, ...(line ? { total: line } : {}) };
+  const { trials } = props;
+  const passed = trials?.passed[shownIndex];
+  const before = shownIndex > 0 ? trials?.passed[0] : undefined;
+  if (trials !== undefined && known(passed)) {
+    view.trials = { passed, total: trials.total, ...(known(before) ? { before } : {}) };
+  }
   if (props.phase !== "done") view.stage = props.phase;
   if (state === "rolled_back") {
     view.reason =

@@ -101,6 +101,37 @@ ${reportButtons(t, false)}`,
 ${reportButtons(t, true)}`,
     },
     {
+      id: "turned-down",
+      caption: t.turnedDown,
+      reply: `<Evolution phase="done" outcome="improved" agent={{ from: 1, to: 2 }} versions={["V1", "V2", "V3"]}
+  rejected={[{ version: "V2", reason: ${js(t.turnedDownReason)} }]}
+  scores={${scores([
+    [72, 94, 94],
+    [24, 40, 40],
+    [30, 36, 36],
+    [18, 18, 18],
+  ])}}
+  ${check(80, 86)} ${causes} ${lesson} />
+
+${reportButtons(t, true)}`,
+    },
+    {
+      id: "measured",
+      caption: t.measured,
+      reply: `<Evolution phase="done" outcome="improved" agent={{ from: 1, to: 2 }} versions={["V1", "V2", "V3"]}
+  rejected={[{ version: "V2", reason: ${js(t.measuredReason)} }]}
+  trials={{ passed: [9, 12, 14], total: 16 }}
+  scores={${js([
+    { name: total, values: [58, 73, 86], max: 100, total: true },
+    { name: t.measuredCriteria[0], values: [25, 35, 40], max: 40, measured: true },
+    { name: t.measuredCriteria[1], values: [20, 25, 30], max: 40, measured: true },
+    { name: t.measuredCriteria[2], values: [13, 13, 16], max: 20 },
+  ])}}
+  ${lesson} />
+
+${reportButtons(t, true)}`,
+    },
+    {
       id: "kept",
       caption: t.kept,
       reply: `<Evolution phase="done" outcome="kept" agent={{ from: 4, to: 4 }} versions={["V1"]}

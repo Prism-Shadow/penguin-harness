@@ -1,6 +1,11 @@
-/** The points behind the chart: each criterion with its full marks, every version, and the change. */
+/**
+ * The points behind the chart: each criterion with its full marks, every version, and the change.
+ * Where a run counted trials, what they measured stands under its own heading, the count first,
+ * and what judges decided under another.
+ */
+import { Fragment } from "react";
 import { formatChange } from "@prismshadow/floe";
-import type { FloeEvolutionVersion } from "@prismshadow/floe";
+import type { FloeEvolutionTrials, FloeEvolutionVersion } from "@prismshadow/floe";
 import {
   Table,
   TableBody,
@@ -14,90 +19,158 @@ import { Change } from "../stat";
 import { figure } from "./score-chart";
 import type { ScoreSeries } from "./score-chart";
 
+interface Row {
+  name: string;
+  /** What stands beside the name: the full marks, and what to know about them. */
+  notes: readonly string[];
+  values: readonly (number | null)[];
+  /** Written under every value: a count of trials reads as "14/16". */
+  of?: number;
+  strong?: boolean;
+}
+
 export function ScoreTable({
   versions,
   series,
   shownIndex,
+  trials,
 }: {
   versions: readonly FloeEvolutionVersion[];
   series: readonly ScoreSeries[];
   /** The version the change is measured to; 0 when there is none to compare. */
   shownIndex: number;
+  trials?: FloeEvolutionTrials;
 }) {
   const t = useFloeStrings();
-  const { lang } = useFloeHost();
+  const e = t.evolution;
   const compared = shownIndex > 0;
+  const rowOf = ({ name, score }: ScoreSeries): Row => ({
+    name,
+    notes: [
+      e.outOf(figure(score.max)),
+      ...(score.judged ? [e.judged] : []),
+      ...(score.unverified ? [e.unverified] : []),
+    ],
+    values: score.values,
+    strong: score.total,
+  });
+  const rows = (keep: (score: ScoreSeries["score"]) => boolean): Row[] =>
+    series.filter(({ score }) => keep(score)).map(rowOf);
+  const measured = rows((score) => !score.total && score.measured);
+  const groups: { title?: string; rows: Row[] }[] =
+    trials === undefined
+      ? [{ rows: series.map(rowOf) }]
+      : [
+          { rows: rows((score) => score.total) },
+          {
+            title: e.measured(trials.total),
+            rows: [
+              { name: e.trialsPassed, notes: [], values: trials.passed, of: trials.total },
+              ...measured,
+            ],
+          },
+          { title: e.byJudges, rows: rows((score) => !score.total && !score.measured) },
+        ];
+
   return (
-    <Table size="sm" framed={false} caption={t.evolution.chart} className="floe-table">
+    <Table size="sm" framed={false} caption={e.chart} className="floe-table">
       <TableHead>
-        <TableHeaderCell>{t.evolution.criterion}</TableHeaderCell>
+        <TableHeaderCell>{e.criterion}</TableHeaderCell>
         {versions.map(({ name, rejected }, i) => (
           <TableHeaderCell key={i} align="right">
             {name}
-            {rejected && (
-              <span className="block font-normal text-fg-subtle">{t.evolution.notAdopted}</span>
-            )}
+            {rejected && <span className="block font-normal text-fg-subtle">{e.notAdopted}</span>}
           </TableHeaderCell>
         ))}
-        {compared && <TableHeaderCell align="right">{t.evolution.change}</TableHeaderCell>}
+        {compared && <TableHeaderCell align="right">{e.change}</TableHeaderCell>}
       </TableHead>
       <TableBody>
-        {series.map(({ name, score }) => {
-          const from = score.values[0];
-          const to = score.values[shownIndex];
-          const change =
-            compared && typeof from === "number" && typeof to === "number"
-              ? formatChange(from, to, {}, lang)
-              : undefined;
-          const remarks = [
-            ...(score.judged ? [t.evolution.judged] : []),
-            ...(score.unverified ? [t.evolution.unverified] : []),
-          ];
-          return (
-            <TableRow key={name} className={score.total ? "font-semibold" : ""}>
-              <TableCell>
-                {/* Each remark wraps whole, so a narrow card never breaks one in the middle. */}
-                <span className="flex min-w-0 flex-wrap gap-x-2">
-                  <span>
-                    {name}{" "}
-                    <span className="font-normal whitespace-nowrap text-fg-muted">
-                      {t.evolution.outOf(figure(score.max))}
-                    </span>
-                  </span>
-                  {remarks.map((remark) => (
-                    <span key={remark} className="font-normal text-fg-muted">
-                      {remark}
-                    </span>
-                  ))}
-                </span>
-              </TableCell>
-              {versions.map((version, i) => {
-                const value = score.values[i];
-                return (
-                  <TableCell key={i} numeric className={version.rejected ? "text-fg-muted" : ""}>
-                    {typeof value === "number" ? figure(value) : t.noReading}
-                  </TableCell>
-                );
-              })}
-              {compared && (
-                <TableCell numeric>
-                  {change === undefined ? (
-                    t.noReading
-                  ) : (
-                    <Change
-                      text={change.text}
-                      direction={change.direction}
-                      {...(!versions[shownIndex]?.rejected || change.direction === "down"
-                        ? { good: change.direction === "up" }
-                        : {})}
-                    />
-                  )}
-                </TableCell>
+        {groups.map(({ title, rows }, g) =>
+          rows.length === 0 ? null : (
+            <Fragment key={g}>
+              {title !== undefined && (
+                <TableRow>
+                  <th
+                    scope="colgroup"
+                    colSpan={versions.length + (compared ? 2 : 1)}
+                    className="floe-table-group"
+                  >
+                    {title}
+                  </th>
+                </TableRow>
               )}
-            </TableRow>
-          );
-        })}
+              {rows.map((row) => (
+                <ScoreRow key={row.name} row={row} versions={versions} shownIndex={shownIndex} />
+              ))}
+            </Fragment>
+          ),
+        )}
       </TableBody>
     </Table>
+  );
+}
+
+function ScoreRow({
+  row: { name, notes, values, of, strong = false },
+  versions,
+  shownIndex,
+}: {
+  row: Row;
+  versions: readonly FloeEvolutionVersion[];
+  shownIndex: number;
+}) {
+  const t = useFloeStrings();
+  const { lang } = useFloeHost();
+  const from = values[0];
+  const to = values[shownIndex];
+  const change =
+    shownIndex > 0 && typeof from === "number" && typeof to === "number"
+      ? formatChange(from, to, {}, lang)
+      : undefined;
+  return (
+    <TableRow className={strong ? "font-semibold" : ""}>
+      <TableCell>
+        {/* Each note wraps whole, so a narrow card never breaks one in the middle. */}
+        <span className="flex min-w-0 flex-wrap gap-x-2">
+          <span>
+            {name}{" "}
+            {notes[0] !== undefined && (
+              <span className="font-normal whitespace-nowrap text-fg-muted">{notes[0]}</span>
+            )}
+          </span>
+          {notes.slice(1).map((note) => (
+            <span key={note} className="font-normal text-fg-muted">
+              {note}
+            </span>
+          ))}
+        </span>
+      </TableCell>
+      {versions.map((version, i) => {
+        const value = values[i];
+        return (
+          <TableCell key={i} numeric nowrap className={version.rejected ? "text-fg-muted" : ""}>
+            {typeof value === "number" ? figure(value) : t.noReading}
+            {typeof value === "number" && of !== undefined && (
+              <span className="floe-table-of text-fg-muted">/{of}</span>
+            )}
+          </TableCell>
+        );
+      })}
+      {shownIndex > 0 && (
+        <TableCell numeric>
+          {change === undefined ? (
+            t.noReading
+          ) : (
+            <Change
+              text={change.text}
+              direction={change.direction}
+              {...(!versions[shownIndex]?.rejected || change.direction === "down"
+                ? { good: change.direction === "up" }
+                : {})}
+            />
+          )}
+        </TableCell>
+      )}
+    </TableRow>
   );
 }

@@ -64,7 +64,7 @@ describe("an evolution report", () => {
       report(`phase="done" outcome="improved" versions={["V1", "V2"]} ${total("[null, 80]")}`),
     );
     expect(view.total).toEqual({ to: 80, max: 100 });
-    const score = { max: 50, total: false, judged: false, unverified: false };
+    const score = { max: 50, total: false, judged: false, unverified: false, measured: false };
     expect(
       totalScore([
         { ...score, name: "A", values: [10, 40] },

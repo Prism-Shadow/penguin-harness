@@ -179,6 +179,43 @@ describe("the buttons a self-evolution report ends with", () => {
   });
 });
 
+describe("what a self-evolution report says about its scores", () => {
+  const report = (more: string) =>
+    `<Evolution phase="done" outcome="improved" agent={{ from: 1, to: 2 }} versions={["V1", "V2", "V3"]} scores={[
+      { name: "Total", values: [58, 86, 86], max: 100, total: true },
+      { name: "Clear replies", values: [13, 16, 16], max: 20 },
+      { name: "Refund fees", values: [45, 70, 70], max: 80, measured: true }]} ${more} />`;
+  const rows = () => [...page().querySelectorAll("tr")].map((row) => row.textContent);
+
+  it("says once why an attempt that scored as high was not adopted", async () => {
+    const why = "Fell from 100 to 15 on the other task";
+    await reply(report(`rejected={[{ version: "V2", reason: "${why}" }]}`));
+    expect(page().textContent!.split(why)).toHaveLength(2);
+    expect(page().textContent).toContain(`Attempt 1${why}`);
+    await unmountAll();
+    await reply(report(`rejected={["V2"]}`));
+    expect(page().textContent).not.toContain("Why not adopted");
+  });
+
+  it("keeps what trials measured apart from what judges decided", async () => {
+    await reply(report(`trials={{ passed: [9, 12, 14], total: 16 }}`));
+    expect(page().textContent).toContain("14 of 16 trials passed, 9 before");
+    expect(rows().slice(1)).toEqual(
+      [
+        "Total of 100588686↑+28",
+        "Measured: every version ran the same 16 trials",
+        "Trials passed 9/1612/1614/16↑+5",
+        "Refund fees of 80457070↑+25",
+        "Scored by judges",
+        "Clear replies of 20131616↑+3",
+      ].map((row) => row.replace("↑", "")),
+    );
+    await unmountAll();
+    await reply(report(""));
+    expect(rows().join()).not.toMatch(/Measured|Scored by judges/);
+  });
+});
+
 describe("the chart of a self-evolution report", () => {
   const SCORES = [
     { name: "Total", values: [60, 90, 100], max: 100, total: true },

@@ -65,6 +65,14 @@ export interface FloeStrings {
     outOf: (max: string) => string;
     /** Under the name of an attempt that never became a version. */
     notAdopted: string;
+    /** Over the attempts that were turned down, each with its reason. */
+    whyNot: string;
+    /** Under the score: the version it belongs to ran them, and how many held before. */
+    trials: (passed: number, total: number, before?: number) => string;
+    /** The row of the points, and the headings over what was measured and what was judged. */
+    trialsPassed: string;
+    measured: (trials: number) => string;
+    byJudges: string;
     sibling: string;
     retest: string;
     checkPassed: string;
@@ -146,6 +154,12 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       change: "Change",
       outOf: (max) => `of ${max}`,
       notAdopted: "not adopted",
+      whyNot: "Why not adopted",
+      trials: (passed, total, before) =>
+        `${passed} of ${total} trials passed${before === undefined ? "" : `, ${before} before`}`,
+      trialsPassed: "Trials passed",
+      measured: (trials) => `Measured: every version ran the same ${trials} trials`,
+      byJudges: "Scored by judges",
       sibling: "Checked on another task",
       retest: "Second independent retest",
       checkPassed: "Passed",
@@ -219,6 +233,12 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       change: "变化",
       outOf: (max) => `满分 ${max}`,
       notAdopted: "未采用",
+      whyNot: "未采用的原因",
+      trials: (passed, total, before) =>
+        `${total} 道测试通过 ${passed} 道${before === undefined ? "" : `，原来 ${before} 道`}`,
+      trialsPassed: "通过的测试",
+      measured: (trials) => `实测：每个版本都跑同样的 ${trials} 道测试`,
+      byJudges: "由评委打分",
       sibling: "换一道同类题检查",
       retest: "第二次独立复测",
       checkPassed: "通过",
