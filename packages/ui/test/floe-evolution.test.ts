@@ -9,6 +9,7 @@ import {
   checkHeld,
   evolutionView,
   spread,
+  spreadColumns,
   totalScore,
 } from "../src/components/content/floe/evolution/evolution-model";
 
@@ -80,6 +81,21 @@ describe("scores that tie", () => {
     expect(spread([10, 10, 10], 6, 10, 100)).toEqual([10, 16, 22]);
     expect(spread([100, 100], 6, 10, 100)).toEqual([100, 94]);
     expect(spread([50, null, 80], 6, 10, 100)).toEqual([50, null, 80]);
+  });
+
+  it("stay level when the score did not change, whatever room another line needs", () => {
+    // Full marks in both versions; the total joins them in the second.
+    const [before, after] = spreadColumns(
+      [
+        [60, 10],
+        [10, 10],
+      ],
+      6,
+      10,
+      100,
+    );
+    expect(after).toEqual([10, 16]);
+    expect(before).toEqual([60, 16]);
   });
 
   it("make room for the total, which stays exactly where its score puts it", () => {

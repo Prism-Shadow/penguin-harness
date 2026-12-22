@@ -1,9 +1,11 @@
 # Replies in Floe are drawn as solid blocks
 
 - **Date:** 2026-12-22
-- **Type:** Feature
+- **Type:** feature
 - **Scope:** `packages/ui`, `packages/web-plugin`, `library/session`, `plugins/floe`, `packages/ui-gallery`
 - **PR:** [#2349](https://github.com/Prism-Shadow/penguin-harness/pull/2349)
+
+[中文版](2026-12-22-floe-renderer.zh.md)
 
 ## What changed
 

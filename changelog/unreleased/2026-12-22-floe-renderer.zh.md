@@ -1,9 +1,11 @@
 # Floe 回复画成实体块
 
 - **Date:** 2026-12-22
-- **Type:** Feature
+- **Type:** feature
 - **Scope:** `packages/ui`, `packages/web-plugin`, `library/session`, `plugins/floe`, `packages/ui-gallery`
 - **PR:** [#2349](https://github.com/Prism-Shadow/penguin-harness/pull/2349)
+
+[English](2026-12-22-floe-renderer.md)
 
 ## 改动内容
 
