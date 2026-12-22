@@ -102,10 +102,12 @@ export function useResizeHandle(options: Options) {
       handle.removeEventListener("pointercancel", stop)
       handle.removeEventListener("lostpointercapture", stop)
       window.removeEventListener("keydown", escape, true)
-      if (last === start) return
+      if (last === start) return void box.style.setProperty(property, before.size)
       setSize(last)
       change(last, true)
     }
+    // A web page that has the focus keeps the key: taking the focus for the drag would cost the page
+    // its caret, for good.
     const escape = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return
       // The key is the drag's: it closes and stops nothing behind it.
@@ -114,7 +116,6 @@ export function useResizeHandle(options: Options) {
       next = last
       if (last !== start) {
         change(Math.round(start))
-        box.style.setProperty(property, before.size)
         handle.setAttribute("aria-valuenow", before.value ?? String(Math.round(start)))
         next = last = start
       }
@@ -123,6 +124,8 @@ export function useResizeHandle(options: Options) {
     end.current = stop
     handle.setPointerCapture(event.pointerId)
     document.body.append(sheet)
+    // From here the property is what is drawn, also where a box that is opening has got to.
+    box.style.setProperty(property, `${start}px`)
     box.setAttribute("data-resizing", "")
     handle.addEventListener("pointermove", move)
     handle.addEventListener("pointerup", stop)

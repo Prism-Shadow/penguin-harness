@@ -104,10 +104,13 @@ function edge(which: keyof typeof edges, props: EdgeProps = {}) {
   const mounted = root!
   const left = which === "sidebar"
   const sized = host!.querySelector<HTMLElement>(left ? '[data-slot="sidebar-wrapper"]' : '[data-slot="dock"]')!
-  box(left ? host!.querySelector('[data-slot="sidebar-container"]')! : sized, 400, left ? 400 : 1600)
+  const draw = (px: number) =>
+    box(left ? host!.querySelector('[data-slot="sidebar-container"]')! : sized, px, left ? px : 1600)
+  draw(400)
   return {
     handle: host!.querySelector<HTMLElement>(left ? '[data-slot="sidebar-resize-handle"]' : '[data-slot="dock-resize-handle"]')!,
     root: sized,
+    draw,
     size: () => sized.style.getPropertyValue(left ? "--sidebar-width" : "--dock-size"),
     /** Where the pointer is for a box `px` wide. */
     at: (px: number) => (left ? px : 1600 - px),
@@ -241,6 +244,20 @@ describe("dragging an edge", () => {
       expect(committed).not.toHaveBeenCalled()
     })
 
+    it("holds a box that is still opening at the size it is drawn, from the press on", () => {
+      const { handle, draw, size, at } = edge(which)
+      const before = size()
+      draw(265)
+      pointer(handle, "pointerdown", at(265))
+      expect(size()).toBe("265px")
+      pointer(handle, "pointermove", at(266))
+      expect(size()).toBe("266px")
+      pointer(handle, "pointermove", at(265))
+      pointer(handle, "pointerup", at(265))
+      // Let go where it was taken, it opens on to its own size.
+      expect(size()).toBe(before)
+    })
+
     it("lies over every web page in the app until it is over, however it ends", () => {
       const { handle, at, set } = edge(which)
       const rest = document.body.childElementCount
@@ -265,13 +282,12 @@ describe("dragging an edge", () => {
     it("writes one size a frame, the newest", () => {
       const moved = vi.fn()
       const { handle, size, at } = edge(which, { onValueChange: moved })
-      const before = size()
       const move = (px: number) =>
         act(() => void handle.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: at(px) })))
       pointer(handle, "pointerdown", at(400))
       move(480)
       move(420)
-      expect(size()).toBe(before)
+      expect(size()).toBe("400px")
       frame()
       expect(size()).toBe("420px")
       // The release waits for no frame.
