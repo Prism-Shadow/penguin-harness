@@ -205,6 +205,7 @@ describe("a turn of calls on one file", () => {
     const blocker = call(BLOCKER, {});
     const waiting = call("exec_command", { cmd: "sleep 60" });
     const id = `c${calls - 1}`;
+    await new Promise((resolve) => setImmediate(resolve)); // It has come to its wait
     expect(env.detachToolCall(id)).toBe("not_running");
     expect(env.listToolCalls().map((c) => c.toolCallId)).not.toContain(id);
     release();
