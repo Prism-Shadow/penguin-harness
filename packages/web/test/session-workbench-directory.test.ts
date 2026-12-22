@@ -17,7 +17,7 @@ import {
   NothingOpen,
   SessionWorkbenchPage,
 } from "@prismshadow/penguin-library-session/web/dock/session-workbench-page";
-import { ApiError } from "../src/api/client";
+import { HttpStatusError } from "../src/lib/terminal-http";
 import { en } from "../src/lib/strings-en";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import {
@@ -107,8 +107,10 @@ it.each(["terminal", "builtin-browser"])("%s retries only the failed machine", a
     ["remote-a", 2],
   ]);
   fixture.get.mockResolvedValue({ session: fixture.row });
+  // As these requests fail (lib/terminal-http.ts): the path stays in the log.
+  const refused = new HttpStatusError(403, "GET /api/x → 403", "forbidden", "Not permitted");
   fixture.counts.mockImplementation(async (_kind, _project, machine: string | null) => {
-    if (machine === "remote-b") throw new ApiError(403, "forbidden", "Not permitted");
+    if (machine === "remote-b") throw refused;
     return { shared: live.get(machine) ?? 0 };
   });
   let retry = false;

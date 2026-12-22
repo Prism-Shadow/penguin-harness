@@ -7,6 +7,8 @@
  * - The Chinese UI shows Chinese text for the errors an ordinary session can surface.
  * - A code nobody mapped still falls back to the server's message; a non-ApiError reads as the
  *   generic failure.
+ * - A terminal's or a built-in browser's own requests fail with an error of another class; it is
+ *   read the same way.
  * - A numeric Retry-After header survives onto the ApiError.
  * - A machine that did not answer (`machine_no_answer`: the hub's lookup, or any machine read the
  *   socket gave up on — files, lists, settings) is said about the machine, not a conversation.
@@ -20,6 +22,7 @@ import { apiErrorText } from "../src/lib/api-error";
 import { remoteAgentsEmpty } from "../src/lib/machine-link";
 import { S, setActiveStrings, zh as ZH } from "../src/lib/strings";
 import { en as EN } from "../src/lib/strings-en";
+import { HttpStatusError } from "../src/lib/terminal-http";
 import { apiError, stubFetch } from "./helpers/fetch";
 
 /** The English message the server actually sends, so an unmapped code is visibly distinguishable. */
@@ -31,6 +34,15 @@ afterEach(() => {
 });
 
 describe("apiErrorText", () => {
+  it("reads the code or the sentence of a terminal's request too, and never shows its path", () => {
+    const failed = (code?: string, sentence?: string) =>
+      apiErrorText(new HttpStatusError(404, "GET /api/terminals/x → 404 {}", code, sentence));
+    expect(failed("not_found", "RAW")).toBe(S.errors.byCode.not_found);
+    expect(failed("unmapped_code", "Not permitted")).toBe("Not permitted");
+    expect(failed(undefined, "Not permitted")).toBe("Not permitted");
+    expect(failed()).toBe(S.common.unknownError);
+  });
+
   it("says a machine that did not answer about the machine, whatever was being read", () => {
     for (const dict of [ZH, EN]) {
       setActiveStrings(dict);
