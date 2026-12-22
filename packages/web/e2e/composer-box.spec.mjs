@@ -16,6 +16,9 @@
  * - Expanded by its button: one movement up and one back down, the transcript under it unmoved and
  *   out of reach. The caret, undo and the staged files go through it. Escape folds it back, after
  *   an open list; so do sending and a search of the conversation. A reload keeps the text.
+ * - Expanded, it keeps to its room with a text longer than that, however the text got there: Send,
+ *   the row, the button that folds it back and the caret stay in view, and the text scrolls.
+ * - A staged file or a mode taken off with its cross leaves the keyboard with the message.
  * - A list opened with the mouse gives the keyboard back to the text, however it is closed; one
  *   opened with the keyboard gives it back to its button.
  */
@@ -638,4 +641,106 @@ test("the expanded box: one movement each way, nothing under it moves, nothing t
   await page.keyboard.press("Enter");
   await expect(form).not.toHaveAttribute("data-expanded", "");
   await expect(text).toHaveValue("");
+});
+
+for (const where of ["a conversation", "a new chat"]) {
+  test(`the expanded box keeps to its room with a text longer than it, in ${where}`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await conversation(page, "Hello.");
+    if (where === "a new chat") await page.goto(`${BASE}/chat/new`);
+    const composer = page.locator('[data-slot="composer"]').filter({ visible: true });
+    const text = composer.locator("textarea");
+    const expand = composer.locator(".pk-prompt-input-expand");
+    await expect(text).toBeVisible();
+    const lines = Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of a long draft`).join("\n");
+
+    /** Everything is in the window and can be pressed, and the text is what scrolls. */
+    const keepsToItsRoom = async (how) => {
+      await expect(composer.locator("[data-expanded]").first(), how).toBeAttached();
+      await page.waitForTimeout(500);
+      const seen = await composer.evaluate((el) => {
+        const body = el.querySelector("textarea");
+        const reach = (part) => {
+          const r = part.getBoundingClientRect();
+          return part.contains(
+            document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2),
+          );
+        };
+        const box = el.querySelector(".pk-prompt-input-group").getBoundingClientRect();
+        const row = [...document.querySelectorAll('[data-slot="prompt-input-details"]')]
+          .find((part) => part.checkVisibility())
+          .getBoundingClientRect();
+        return {
+          send: reach(el.querySelector(".pk-prompt-input-submit")),
+          fold: reach(el.querySelector(".pk-prompt-input-expand")),
+          inWindow: box.top >= 0 && row.bottom <= window.innerHeight && box.bottom <= row.top + 1,
+          scrolls: body.scrollHeight > body.clientHeight + 100,
+          // The caret stands at the text's end in all of these.
+          caretSeen: body.scrollHeight - body.clientHeight - body.scrollTop < 40,
+        };
+      });
+      expect(seen, how).toEqual({
+        send: true,
+        fold: true,
+        inWindow: true,
+        scrolls: true,
+        caretSeen: true,
+      });
+    };
+
+    await text.click();
+    await page.keyboard.insertText(lines);
+    await expand.click();
+    await keepsToItsRoom("a long draft, expanded");
+    await page.keyboard.press("Escape");
+    await text.fill("");
+
+    await expand.click();
+    await page.keyboard.insertText(lines);
+    await keepsToItsRoom("put in at once");
+    await text.fill("");
+
+    for (let i = 0; i < 40; i += 1) {
+      await page.keyboard.type("on");
+      await page.keyboard.press("Shift+Enter");
+    }
+    await keepsToItsRoom("typed");
+
+    const file = (name) => ({ name, mimeType: "text/plain", buffer: Buffer.alloc(900, "x") });
+    await page
+      .locator("input[type=file]")
+      .nth(1)
+      .setInputFiles([file("s1.log"), file("s2.log")]);
+    await expect(composer.getByText("s2.log")).toBeVisible();
+    await keepsToItsRoom("with files");
+  });
+}
+
+test("what is taken off the box with its cross leaves the keyboard with the message", async ({
+  page,
+}) => {
+  const text = await conversation(page, "Hello.");
+  const box = page.locator("[data-pane] .pk-prompt-input");
+  await page
+    .locator("[data-pane] input[type=file]")
+    .nth(1)
+    .setInputFiles([{ name: "s1.log", mimeType: "text/plain", buffer: Buffer.alloc(900, "x") }]);
+  await expect(box.getByText("s1.log")).toBeVisible();
+  await box.locator('[data-slot="attachment"] button').last().click();
+  await expect(box.getByText("s1.log")).toBeHidden();
+  await expect(text).toBeFocused();
+
+  await page
+    .locator('[data-pane] [data-slot="composer"] button[aria-haspopup="menu"]')
+    .first()
+    .click();
+  await page.getByRole("menuitemcheckbox", { name: /goal|目标/i }).click();
+  const chip = box.locator(".pk-badge").filter({ hasText: /goal|目标/i });
+  await expect(chip).toBeVisible();
+  await page.keyboard.press("Escape");
+  await chip.getByRole("button").last().click();
+  await expect(chip).toBeHidden();
+  await expect(text).toBeFocused();
 });
