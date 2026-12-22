@@ -279,7 +279,71 @@ describe("the CLI's prompts in a terminal", () => {
       const answer = server.requests.find(
         (r) => r.method === "POST" && r.path.endsWith("/approvals/c1"),
       );
-      expect(answer?.body).toEqual({ decision: "allow" });
+      expect(answer?.body).toEqual({ decision: "allow", origin: [] });
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it.each(promptLaunches)(
+    "run, started through $name, hands no key of a question that is gone to the next one",
+    async (launch) => {
+      // Two subagents ask under one id; the first is stopped with a no typed and not yet entered.
+      server.hangTasks = true;
+      const answers: unknown[] = [];
+      let say = (_event: Record<string, unknown>): void => {};
+      server.onTask = (session) => {
+        say = (event) => server.emitServerEvent(session.sessionId, event);
+        for (const origin of [["first"], ["second"]])
+          say({
+            type: "approval_request",
+            toolCall: toolCall({
+              name: "exec_command",
+              arguments: '{"cmd":"ls"}',
+              toolCallId: "c1",
+            }),
+            origin,
+          });
+        return [];
+      };
+      server.onApproval = (session, _callId, body) => {
+        answers.push(body);
+        server.finishRun(session.sessionId);
+      };
+      const run = start(launch, ["run", "--approve", "always-ask", "-m", "go", "--server", url]);
+      await run.shows(t.approvePrompt());
+      run.type("n");
+      await run.shows(`${t.approvePrompt()}n`);
+      say({ type: "approval_closed", toolCallId: "c1", origin: ["first"] });
+      await run.shows(t.approveStopped());
+      run.type("\r");
+      await run.shows(t.approvePrompt("ask"));
+      run.type("\r");
+      await run.shows(t.approveUnclear());
+      expect(answers).toEqual([]);
+      run.type("n\r");
+      expect(await run.exited).toBe(0);
+      expect(answers).toEqual([{ decision: "deny", origin: ["second"] }]);
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it.each(promptLaunches)(
+    "run, started through $name, ends when its server is gone, though a question is open",
+    async (launch) => {
+      server.hangTasks = true;
+      server.onTask = (session) => {
+        server.emitServerEvent(session.sessionId, {
+          type: "approval_request",
+          toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+        });
+        return [];
+      };
+      const run = start(launch, ["run", "--approve", "always-ask", "-m", "go", "--server", url]);
+      await run.shows(t.approvePrompt());
+      await closeServer();
+      closeServer = async () => {};
+      expect(await run.exited).toBe(1);
+      expect(run.screen()).toContain(t.client.streamLost("").trimEnd());
     },
     PROCESS_TIMEOUT,
   );

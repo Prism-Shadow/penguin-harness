@@ -1,8 +1,14 @@
-import { describe, expect, it } from "vitest";
-import { Readable, Writable } from "node:stream";
+import { describe, expect, it, vi } from "vitest";
+import { PassThrough, Readable, Writable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 import { toolCall } from "@prismshadow/penguin-core";
 import type { AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
-import { makeApprove, promptApproval, resolveApprovalMode } from "../src/cli/approval.js";
+import {
+  makeApprove,
+  promptApproval,
+  resolveApprovalMode,
+  SETTLE_MS,
+} from "../src/cli/approval.js";
 import type { ApprovalMessages } from "../src/cli/approval.js";
 import { sessionruntimeEn } from "../src/cli/session-runtime.messages.js";
 
@@ -117,6 +123,77 @@ describe("promptApproval", () => {
       decisions.push(await promptApproval({ input, output: stream, t }));
     }
     expect(decisions).toEqual(["deny", "deny", "deny"]);
+  });
+});
+
+/**
+ * The question goes while it stands on the terminal: another surface answered it, or its run was
+ * stopped. What its reader was typing must decide neither it nor the one that follows.
+ */
+describe("a question that is taken back", () => {
+  /** A terminal that stays open, and a question on it. */
+  const terminal = () => {
+    const keys = Object.assign(new PassThrough(), {
+      isTTY: true,
+      isRaw: false,
+      setRawMode(raw: boolean) {
+        keys.isRaw = raw;
+        return keys;
+      },
+    });
+    const { stream, text } = collector();
+    const ask = (over: { signal?: AbortSignal; swapped?: boolean } = {}) =>
+      promptApproval({ input: keys, output: stream, t, ...over });
+    const asks = (n: number, keysShown: string) =>
+      vi.waitFor(() => expect(text().split(keysShown).length - 1).toBe(n), 5_000);
+    return { keys, text, ask, asks };
+  };
+
+  it("answers null and leaves the terminal as it was", async () => {
+    const { keys, ask, asks } = terminal();
+    const gone = new AbortController();
+    const question = ask({ signal: gone.signal });
+    await asks(1, "[Y/n]");
+    keys.write("y");
+    gone.abort();
+    expect(await question).toBeNull();
+    expect(keys.isRaw).toBe(false);
+    expect(await ask({ signal: gone.signal })).toBeNull();
+  });
+
+  it("hands none of its keys to the next one, which Enter alone does not allow", async () => {
+    const { keys, text, ask, asks } = terminal();
+    const next = ask({ swapped: true });
+    keys.write("y\r");
+    await delay(SETTLE_MS / 2);
+    keys.write("y\r");
+    expect(text()).toBe("");
+    await asks(1, "[y/n]");
+    keys.write("\r");
+    await asks(2, "[y/n]");
+    expect(text()).toContain(t.approveUnclear());
+    keys.write("no, the other file\r");
+    await asks(3, "[y/n]");
+    keys.write("y\r");
+    expect(await next).toBe("allow");
+  });
+
+  it("takes a no and Ctrl-C at the next one for a no", async () => {
+    const { keys, ask, asks } = terminal();
+    const next = ask({ swapped: true });
+    await asks(1, "[y/n]");
+    keys.write("n\r");
+    expect(await next).toBe("deny");
+    const third = ask({ swapped: true });
+    keys.write("\x03");
+    expect(await third).toBe("deny");
+  });
+
+  it("changes nothing behind a pipe", async () => {
+    const { stream, text } = collector();
+    const input = Readable.from(["y\n"]);
+    expect(await promptApproval({ input, output: stream, t, swapped: true })).toBe("allow");
+    expect(text()).toContain("[y/N]");
   });
 });
 

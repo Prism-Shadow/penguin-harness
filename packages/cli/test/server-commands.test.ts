@@ -29,6 +29,7 @@ import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   abortEvent,
+  approvalDecision,
   assistantText,
   buildModelSwitchMessage,
   compactionBegin,
@@ -1001,7 +1002,8 @@ describe("an approval nobody here can give", () => {
   it("takes a question back when the subagent that asked is stopped, and answers nothing", async () => {
     let whileRunning = "";
     server.onTask = (session) => {
-      const say = (event: object) => server.emitServerEvent(session.sessionId, event);
+      const say = (event: Record<string, unknown>) =>
+        server.emitServerEvent(session.sessionId, event);
       const origin = ["session-child"];
       say({
         type: "approval_request",
@@ -1019,13 +1021,55 @@ describe("an approval nobody here can give", () => {
     };
     expect(await runPiped([...run, "--approve", "always-ask"])).toBe(0);
     expect(whileRunning).toMatch(/\[y\/N\] \n/);
+    expect(out()).toContain(t.approveStopped());
     expect(decisions).toEqual([]);
     expect(out()).not.toMatch(/denied/i);
   });
 
+  it("takes a question back when it is answered elsewhere, and shows what was decided there", async () => {
+    const asks = server.onTask;
+    server.onTask = (session, body) => {
+      void (async () => {
+        await vi.waitFor(() => expect(out()).toContain("[y/N]"));
+        server.emit(session.sessionId, approvalDecision("deny", "c1"));
+        await vi.waitFor(() => expect(out()).toContain(t.approvalDecision("deny"))).catch(() => {});
+        server.finishRun(session.sessionId);
+      })();
+      return asks(session, body);
+    };
+    expect(await runPiped([...run, "--approve", "always-ask"])).toBe(0);
+    expect(out()).toContain(`${t.approveElsewhere()}\n${t.approvalDecision("deny")}\n`);
+    expect(out().split(t.approvalDecision("deny"))).toHaveLength(2);
+    expect(decisions).toEqual([]);
+  });
+
+  it("asks once though a reconnect tells it of the question again", async () => {
+    const asks = server.onTask;
+    server.onTask = (session, body) => {
+      asks(session, body);
+      return asks(session, body);
+    };
+    expect(await runPiped([...run, "--approve", "always-ask"], "y\ny\n")).toBe(0);
+    expect(decisions).toEqual(["allow"]);
+    expect(out()).not.toContain(t.approveLate());
+  });
+
+  it.each([
+    ["came too late", 404, () => t.approveLate()],
+    ["was not taken", 409, () => t.approveNotTaken("Server error 409 (refused): say which one")],
+  ])("shows no decision when the answer %s", async (_, status, said) => {
+    server.onApproval = (session) => {
+      server.finishRun(session.sessionId);
+      return { status, code: "refused", message: "say which one" };
+    };
+    expect(await runPiped([...run, "--approve", "always-ask"], "y\n")).toBe(0);
+    expect(out()).toContain(said());
+    expect(out()).not.toContain(t.approvalDecision("allow"));
+  });
+
   it("asks on stderr under --json, so that stdout holds the object alone", async () => {
     expect(await runPiped([...run, "--approve", "always-ask", "--json"], "y\n")).toBe(0);
-    expect(err()).toContain(t.approvePrompt(true));
+    expect(err()).toContain(t.approvePrompt("deny"));
     expect(JSON.parse(out())).toMatchObject({ status: "completed" });
   });
 

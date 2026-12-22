@@ -790,6 +790,8 @@ penguin backup restore <part>|all <file> [--replace] [--yes]                    
 
 At an approval prompt, `n` or `no` denies the call. In a terminal, `y`, `yes` or any other answer, including a bare Enter, approves it. When the input is a pipe or a file, only `y` or `yes` does.
 
+A question goes away when it is answered on another surface or its run is stopped, and the terminal says which. The next question then shows as `[y/n]` after a short pause: keys typed for the old one count for nothing, and only `y` or `yes` approves.
+
 ## penguin config
 
 Manages a Project's model configuration, its groups' connections, per-agent vault environment variables and the UI language. Every subcommand except `lang` takes `--project-id <id>` (default: the default Project) and `--root <dir>`.

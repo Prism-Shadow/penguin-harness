@@ -4,9 +4,13 @@
  */
 
 import { DEFAULT_CHAT_THINKING_LEVELS } from "@prismshadow/penguin-core";
+import type { BareEnter } from "./approval.js";
 
 const EN_LEVELS = `${DEFAULT_CHAT_THINKING_LEVELS.slice(0, -1).join(", ")}, or ${DEFAULT_CHAT_THINKING_LEVELS.at(-1)}`;
 const ZH_LEVELS = DEFAULT_CHAT_THINKING_LEVELS.join("、");
+
+/** The keys a question offers, the capital one for what Enter alone does. */
+const answerKeys: Record<BareEnter, string> = { allow: "[Y/n]", deny: "[y/N]", ask: "[y/n]" };
 
 function headerEn(
   kind: "chat" | "run",
@@ -94,9 +98,19 @@ export interface SessionRuntimeText {
   /**
    * Approval prompt text (the tool call is already streamed above and directly precedes this
    * prompt, so no index and no re-rendering). The capital letter is what any other answer means:
-   * yes in a terminal, no (`onlyYes`) on an input that is none.
+   * yes in a terminal, no on an input that is none; without one, the question comes again.
    */
-  approvePrompt(onlyYes?: boolean): string;
+  approvePrompt(bareEnter?: BareEnter): string;
+  /** A line that was neither yes nor no: the question follows again. */
+  approveUnclear(): string;
+  /** The open question was answered on another surface; the decision follows. */
+  approveElsewhere(): string;
+  /** The open question went with the run that asked it. */
+  approveStopped(): string;
+  /** The answer found no open question. */
+  approveLate(): string;
+  /** The server did not take the answer. */
+  approveNotTaken(reason: string): string;
 
   /** Prompt for an invalid --approve mode. */
   approveModeInvalid(value: string): string;
@@ -142,7 +156,14 @@ export const sessionruntimeEn: SessionRuntimeText = {
     return `[goal] ${label} · ${rounds} round${rounds === 1 ? "" : "s"} · tokens ${tokens}`;
   },
 
-  approvePrompt: (onlyYes) => `? Approve this tool call? ${onlyYes ? "[y/N]" : "[Y/n]"} `,
+  approvePrompt: (bareEnter = "allow") => `? Approve this tool call? ${answerKeys[bareEnter]} `,
+  approveUnclear: () =>
+    "That is neither yes nor no, so nothing has run. Type y to approve or n to deny.",
+  approveElsewhere: () => "Answered elsewhere.",
+  approveStopped: () => "The run that asked was stopped. There is nothing left to answer.",
+  approveLate: () => "This answer came too late and decided nothing: the question was closed.",
+  approveNotTaken: (reason) =>
+    `This answer decided nothing, and the question stays open: ${reason}`,
 
   approveModeInvalid: (value) =>
     `Invalid approval mode "${value}". Use allow-all, deny-all, read-only, or always-ask.`,
@@ -187,7 +208,12 @@ export const sessionruntimeZh: SessionRuntimeText = {
     return `[目标] ${label} · 共 ${rounds} 轮 · tokens ${tokens}`;
   },
 
-  approvePrompt: (onlyYes) => `? 批准此工具调用？${onlyYes ? "[y/N]" : "[Y/n]"} `,
+  approvePrompt: (bareEnter = "allow") => `? 批准此工具调用？${answerKeys[bareEnter]} `,
+  approveUnclear: () => "这既不是 y 也不是 n，因此尚未执行。输入 y 批准，输入 n 拒绝。",
+  approveElsewhere: () => "已在别处回答。",
+  approveStopped: () => "提出此问题的运行已停止，无需再回答。",
+  approveLate: () => "这个回答来得太晚，没有生效：该问题已经关闭。",
+  approveNotTaken: (reason) => `这个回答没有生效，问题仍在等待回答：${reason}`,
 
   approveModeInvalid: (value) =>
     `无效的审批模式 "${value}"。请使用 allow-all、deny-all、read-only 或 always-ask。`,

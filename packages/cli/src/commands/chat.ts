@@ -44,18 +44,14 @@
  */
 import { clearLine, createInterface, cursorTo, type Interface, type Key } from "node:readline";
 import type { Command } from "commander";
-import type {
-  ApprovalDecision,
-  AmspRecord,
-  ThinkingLevelName,
-  ToolCallPayload,
-} from "@prismshadow/penguin-core";
+import type { ApprovalDecision, ThinkingLevelName } from "@prismshadow/penguin-core";
 import { buildInfo } from "@prismshadow/penguin-core";
 
-import type { SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
+import type { BareEnter, SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
 import {
   otherAnswer,
   parseApprovalAnswer,
+  SETTLE_MS,
   resolveApprovalMode,
   ApiError,
   connectionLabel,
@@ -97,6 +93,7 @@ import {
 } from "../server-session.js";
 import { modelReadiness, modelReadinessNotice } from "../model-readiness.js";
 import { SessionView, type SessionViewOptions } from "../session-view.js";
+import type { ApprovalPrompt } from "../server-task.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
@@ -136,6 +133,8 @@ export function decideSigint(state: ChatState, hasBufferedInput: boolean): Sigin
 interface RlInternals {
   line: string;
   cursor: number;
+  /** The rows of the prompt above the cursor's, which the next refresh goes up. */
+  prevRows?: number;
   _refreshLine?: () => void;
 }
 
@@ -345,7 +344,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         sessionId,
         t,
         renderer: () => renderer,
-        approvalPrompt: (tc) => interactivePrompt(tc),
+        approvalPrompt: (tc, asked) => interactivePrompt(tc, asked),
         out,
         onBusy: () => onBusy(),
       });
@@ -474,7 +473,9 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       /** Set while a run is followed; SIGINT posts /abort through it exactly once per run. */
       let abortTurn: (() => void) | null = null;
       let pendingLine: ((line: string | null | typeof BUSY) => void) | null = null;
-      let pendingApproval: ((decision: ApprovalDecision) => void) | null = null;
+      let pendingApproval: ((decision: ApprovalDecision | null) => void) | null = null;
+      /** What a line that is neither yes nor no does at the open approval question. */
+      let bareEnter: BareEnter = "allow";
       /** Settles when readline closes: `/exit` typed while a run is followed leaves it running. */
       let markClosed: () => void = () => {};
       const closing = new Promise<void>((resolve) => {
@@ -653,9 +654,15 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           return;
         }
         if (state === "approving" && pendingApproval) {
+          const decision = parseApprovalAnswer(line, bareEnter);
+          if (decision === "ask") {
+            out.write(`${t.approveUnclear()}\n`);
+            rl.prompt();
+            return;
+          }
           const resolve = pendingApproval;
           pendingApproval = null;
-          resolve(parseApprovalAnswer(line, otherAnswer(stdin)));
+          resolve(decision);
           return;
         }
         // running: a non-empty message becomes a steering message for the running Task, a
@@ -769,26 +776,49 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         });
 
       // Interactive approval prompt: reuses the persistent readline; the tool call is
-      // already rendered above via streaming, so it is not re-rendered here.
-      const interactivePrompt = (_tc: AmspRecord<ToolCallPayload>): Promise<ApprovalDecision> =>
-        new Promise((resolve) => {
+      // already rendered above via streaming, so it is not re-rendered here. A question that is
+      // open no longer goes, and the keys that were meant for it with it: they neither answer the
+      // next one, which then takes a typed yes only, nor send the message that comes back.
+      const interactivePrompt: ApprovalPrompt = async (_tc, { signal, swapped, show }) => {
+        if (swapped && pasteFilter) {
+          const gone = new Promise((resolve) => signal.addEventListener("abort", resolve));
+          await Promise.race([pasteFilter.settled, gone]);
+        }
+        if (signal.aborted) return null;
+        show();
+        return new Promise((resolve) => {
           const { line, cursor } = rli;
           rli.line = "";
           rli.cursor = 0;
           state = "approving";
+          bareEnter = swapped && isTTY ? "ask" : otherAnswer(stdin);
+          const gone = (): void => {
+            void pasteFilter?.settle(SETTLE_MS);
+            const close = pendingApproval;
+            pendingApproval = null;
+            close?.(null);
+          };
+          signal.addEventListener("abort", gone);
           pendingApproval = (decision) => {
+            signal.removeEventListener("abort", gone);
             state = "running";
             rli.line = line;
             rli.cursor = cursor;
+            // The rows of the question are done with, also where no Enter told readline so.
+            rli.prevRows = 0;
             // A paste still waiting for Enter holds output again before the screen unlocks
             // and drains what queued during the question.
             syncInputHold();
             resolve(decision);
-            if (line.length > 0 || composer.hasPending()) queueMicrotask(showSteeringPrompt);
+            if (line.length === 0 && !composer.hasPending()) return;
+            // Behind what is said about a question that was taken back.
+            if (decision === null) setImmediate(showSteeringPrompt);
+            else queueMicrotask(showSteeringPrompt);
           };
-          rl.setPrompt(t.approvePrompt(otherAnswer(stdin) === "deny"));
+          rl.setPrompt(t.approvePrompt(bareEnter));
           rl.prompt();
         });
+      };
 
       /** The view of `current`, joined now when the chat has none on it (a Session just created or switched to). */
       const viewOn = async (current: SessionInfo): Promise<SessionView> => {
