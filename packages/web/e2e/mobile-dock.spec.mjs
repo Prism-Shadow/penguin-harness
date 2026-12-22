@@ -241,6 +241,7 @@ for (const browserName of ["webkit", "chromium"]) {
       await page.getByTestId("dock-toggle-bottom").tap();
       await field.tap();
       await field.fill("/agent");
+      await expect(page.getByRole("option", { name: /^\/agent/ }).first()).toBeVisible();
       await field.press("Enter");
       const agentSearch = page.getByPlaceholder(/Search agents/);
       await expect(agentSearch).toBeFocused();
@@ -249,7 +250,7 @@ for (const browserName of ["webkit", "chromium"]) {
       await agentSearch.press("Escape");
       await expect(field).toBeFocused();
       await field.fill("/");
-      await page.getByRole("button", { name: /^\/goal\b/ }).tap();
+      await page.getByRole("option", { name: /^\/goal/ }).tap();
       await expect(field).toHaveValue("");
       await field.fill("Keep editing");
       await field.tap();

@@ -211,20 +211,18 @@ for (const lang of ["en", "zh"]) {
     const models = catalog.locator('li[data-app="system_agent/models"] > button').first();
     await expect(models).toBeVisible();
     const handle = chat.getByTestId("dock-resizer").filter({ visible: true }).first();
+    // The dock is still opening; a hover waits until its divider stands.
+    await handle.hover();
     const box = await handle.boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + 40);
     await page.mouse.down();
     await page.mouse.move(box.x + 245, box.y + 40, { steps: 10 });
     await page.mouse.up();
-    const bounds = await catalog.evaluate((root) => {
-      const scroller = root.querySelector("[data-app-center-scroll]");
-      return {
-        w: scroller.clientWidth,
-        overflow: scroller.scrollWidth - scroller.clientWidth,
-      };
-    });
-    expect(bounds.w).toBeLessThan(380);
-    expect(bounds.overflow).toBeLessThanOrEqual(1);
+    const scroller = catalog.locator("[data-app-center-scroll]");
+    await expect.poll(() => scroller.evaluate((el) => el.clientWidth)).toBeLessThan(380);
+    expect(
+      await scroller.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
     await expect(models).toBeInViewport({ ratio: 1 });
     const actions = catalog.getByRole("button", {
       name: lang === "en" ? "More actions" : "更多操作",

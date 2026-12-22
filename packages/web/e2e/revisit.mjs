@@ -15,6 +15,8 @@ export async function openTwice(page, url, socket) {
   );
   await page.goto(url);
   await known;
+  // The composer has read them once its gauge counts against the threshold.
+  await expect(page.getByRole("button", { name: /^Context usage .*\/\s?\d/ })).toBeVisible();
   const address = page.url();
   // A phone keeps the sidebar behind the button in its top bar.
   const drawer = page.getByRole("banner").getByRole("button", { name: /^Chats/ });
@@ -23,6 +25,8 @@ export async function openTwice(page, url, socket) {
   if (await drawer.isVisible()) await drawer.click();
   await center.click();
   await expect(page).toHaveURL(/\/apps$/);
+  // Back only once the conversation is off the screen: before that it is still the first visit.
+  await expect(page.locator('[data-slot="composer"]').filter({ visible: true })).toHaveCount(0);
   await page.goBack();
   await expect(page).toHaveURL(address);
 }

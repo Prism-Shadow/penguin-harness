@@ -481,9 +481,10 @@ test("the retry row follows the hub's attempts when a push was missed: on the re
   const text = "A conversation on a machine that went away";
   const sid = await create(text);
   const hub = await fixture(context, [sid]);
-  const cover = page
-    .locator('[data-slot="composer"] [data-slot="cover"]')
-    .filter({ visible: true });
+  // The new conversation's page it was opened from is still leaving, with a composer of its own.
+  const cover = page.locator(
+    '[data-workspace-page="chat:' + sid + '"] [data-slot="composer"] [data-slot="cover"]',
+  );
   const streak = (attempts, inMs) => ({
     since: new Date(Date.now() - 60_000).toISOString(),
     attempts,
