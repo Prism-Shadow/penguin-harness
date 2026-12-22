@@ -19,8 +19,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         colorIcon: "color-icon.svg",
         references: ["https://deepseek-harness.github.io/deepseek-harness/guide/computer-use-mcp"],
         quickStart: {
-          prompt:
-            "If Calculator is open, use DSH to read its display without using my mouse or keyboard.",
+          prompt: "If Calculator is open, read it via DSH without using my mouse or keyboard.",
           promptZh: "用 DSH 在后台读取计算器上的数字。没打开就停下，不要动鼠标和键盘。",
           skills: ["dsh-computer-use"],
         },
