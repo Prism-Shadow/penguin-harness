@@ -44,7 +44,6 @@ const AGENTS_PATH = `/api/projects/${PROJECT_ID}/agents`;
 /** The cards on the page, top to bottom. */
 const cards = () => [...document.querySelectorAll<HTMLElement>("[data-agent-card]")];
 
-
 /** What a card is: its name, and the machine it names after it when it has one. */
 function describeCard(card: HTMLElement): string {
   const name = card.querySelector("[data-agent-name]")?.getAttribute("data-agent-name") ?? "";
@@ -130,9 +129,7 @@ describe("the Agents page while machines answer", () => {
     expect(card.querySelector('span[role="img"]')).toBeNull();
     const settings = settingsOf(card);
     expect(settings.disabled).toBe(true);
-    expect(reasonOf(settings)).toBe(
-      en.agent.readingMachineAgents("gpu-box"),
-    );
+    expect(reasonOf(settings)).toBe(en.agent.readingMachineAgents("gpu-box"));
 
     slow.release();
     await waitFor(gpuCardActs);

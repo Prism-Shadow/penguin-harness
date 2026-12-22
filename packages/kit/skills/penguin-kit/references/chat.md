@@ -211,7 +211,7 @@ BubbleGroup
 
 A message field with attachments and a toolbar, whose send button turns into stop.
 
-- Exports: `PromptInput`, `PromptInputStack`, `PromptInputPills`, `PromptInputExtras`, `PromptInputHeader`, `PromptInputBody`, `PromptInputTextarea`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`, `PromptInputAttachments`, `PromptInputAttachment`, `PromptInputActionMenu`, `PromptInputActionMenuTrigger`, `PromptInputActionMenuContent`, `PromptInputActionMenuItem`, `PromptInputActionAddAttachments`, `PromptInputSelect`, `PromptInputSelectTrigger`, `PromptInputSelectContent`, `PromptInputSelectItem`, `PromptInputSelectValue`, `PromptInputSpeechButton`, `PromptInputMicrophoneMeter`, `usePromptInput`
+- Exports: `PromptInput`, `PromptInputDock`, `PromptInputDetails`, `PromptInputDetailsHint`, `PromptInputExpand`, `PromptInputHeader`, `PromptInputBody`, `PromptInputTextarea`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`, `PromptInputAttachments`, `PromptInputAttachment`, `PromptInputActionMenu`, `PromptInputActionMenuTrigger`, `PromptInputActionMenuContent`, `PromptInputActionMenuItem`, `PromptInputActionAddAttachments`, `PromptInputSelect`, `PromptInputSelectTrigger`, `PromptInputSelectContent`, `PromptInputSelectItem`, `PromptInputSelectValue`, `PromptInputSpeechButton`, `PromptInputMicrophoneMeter`, `usePromptInput`
 - Types: `PromptInputFile`, `PromptInputMessage`, `PromptInputStatus`, `PromptInputSpeechStatus`
 - Full page, every example's source inline: `/docs/components/prompt-input.md` on the kit site
 
@@ -268,20 +268,24 @@ PromptInput
     └── PromptInputSubmit
 ```
 
-For a conversation’s composer, stack floating pills over the card:
+For a conversation’s composer, use the raised card with `inline`, and a row of details under it:
 
 ```text
-PromptInputStack
-├── PromptInputPills
-│   ├── span (a fact: quiet text)
-│   ├── Button or Toggle (a capsule)
-│   └── Context
-└── PromptInput variant="raised"
-    └── PromptInputFooter
-        ├── PromptInputTools
-        │   ├── PromptInputActionMenu
-        │   └── PromptInputExtras
-        └── PromptInputSubmit
+PromptInputDock
+├── PromptInput variant="raised" inline
+│   ├── PromptInputHeader
+│   │   └── PromptInputAttachments
+│   ├── PromptInputTextarea
+│   ├── PromptInputFooter
+│   │   ├── PromptInputTools
+│   │   │   └── PromptInputActionMenu
+│   │   └── PromptInputSubmit
+│   └── PromptInputExpand
+└── PromptInputDetails
+    ├── Button
+    │   └── PromptInputDetailsHint (in its Tooltip)
+    ├── span (only read)
+    └── Context
 ```
 
 ## Attachment

@@ -2,7 +2,7 @@
  * Round d6 W1 pins, each with the earlier state it must keep:
  *
  * - W1-01: the composer footer takes the transcript's box (MessageStream's frame pads
- *   `px-4 md:px-6`; the kit viewport reserves a stable thin scrollbar gutter), so goal bar,
+ *   `px-4 md:px-6`; the kit's dock reserves the scroller's thin scrollbar), so goal bar,
  *   notices and composer share the transcript's centred `max-w-3xl` column.
  * - W1-02: a subagent chip shows the whole child session id, cut in the middle (tail kept) only
  *   when it does not fit; the tooltip carries the full id, the aria-label does not.
@@ -21,17 +21,18 @@ describe("composer footer on the transcript's column (W1-01)", () => {
   // The foot is one component now, the home's and every conversation's (E4).
   const body = source("../chat/body/composer-footer.tsx");
   const stream = source("../chat/message-stream.tsx");
-  const footer = body.slice(body.indexOf('data-slot="composer-footer"'), body.indexOf('data-slot="composer-footer"') + 300);
+  const footer = body.slice(body.indexOf("<PromptInputDock"));
   it("pads like the transcript frame", () => {
     expect(stream).toMatch(/MessageScrollerFrame[\s\S]{0,800}className="px-4 md:px-6"/);
     expect(footer).toContain("px-4");
     expect(footer).toContain("md:px-6");
     expect(footer).not.toMatch(/\bpx-3\b/);
   });
-  it("reserves the same stable thin gutter", () => {
-    for (const token of ["overflow-hidden", "scrollbar-thin", "[scrollbar-gutter:stable]"]) expect(footer).toContain(token);
+  it("stands in the kit's dock, on the transcript's column", () => {
+    const dock = source("../../../../../packages/kit/src/components/prompt-input.tsx");
+    expect(dock).toContain('className="h-0 overflow-y-auto scrollbar-thin scrollbar-gutter-stable"');
     expect(body).toContain('mx-auto max-w-3xl">{children}</div>');
-    expect(source("../chat/body/main-chat-body.tsx")).toContain("<ComposerFooter>");
+    expect(source("../chat/body/main-chat-body.tsx")).toMatch(/<ComposerFooter[\s>]/);
     expect(source("../chat/start-dashboard.tsx")).toContain("<ComposerFooter>");
     expect(stream).toContain('contentClassName="mx-auto max-w-3xl pt-4 pb-7"');
   });

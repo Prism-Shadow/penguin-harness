@@ -86,7 +86,9 @@ export function RoundContextChip({
 }) {
   const used = ctx ? usedOf(ctx) : undefined;
   const percent =
-    used === undefined || !(contextMax > 0) ? "–" : `${Math.round(Math.min(1, used / contextMax) * 100)}%`;
+    used === undefined || !(contextMax > 0)
+      ? "–"
+      : `${Math.round(Math.min(1, used / contextMax) * 100)}%`;
   return (
     <StatChip data-slot="ring" label={S.chat.contextUsage}>
       <Context usedTokens={used} maxTokens={contextMax}>
