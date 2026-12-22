@@ -32,6 +32,7 @@ import {
 
 import { appTriggerId } from "./app-tile";
 import { AppCenterWindow } from "./app-center-window";
+import { useWarmAppCenter } from "./use-app-center";
 
 /** The window in front names the browser tab: "<app> · App Center" (p4-r1-a11y-015). */
 function FrontWindowTitle({ title }: { title: string }) {
@@ -44,6 +45,7 @@ export function AppCenterWindows() {
   const apps = useRunningAppRecords();
   const reloads = usePageReloads();
   const projectId = useProject().currentProject?.projectId ?? null;
+  useWarmAppCenter(projectId);
   const { locale } = useLocale();
   const location = useLocation();
   const navigate = useNavigate();

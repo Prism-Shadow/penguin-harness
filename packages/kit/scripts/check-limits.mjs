@@ -46,8 +46,11 @@ budget(
 // the destination grid): each landed under the old 72 KiB after its own measured trims, together
 // they need about 0.7 KiB more. Raise it again only with the same kind of accounting.
 budget("Kit CSS (gzip)", size(css), 73 * 1024);
+// 328 KiB since the App Center's grid (+2.3 KB) and Settings (+0.4 KB) reached 328,005 bytes; the
+// message box (+1.9 KB), the context menus and the overlays (+2.0 KB each) are measured to follow.
+// No page loads the declarations: the type check does, and an agent that writes an app.
 budget(
   "Kit declarations",
   declarations.reduce((sum, f) => sum + readFileSync(join(declRoot, f)).length, 0),
-  320 * 1024,
+  328 * 1024,
 );

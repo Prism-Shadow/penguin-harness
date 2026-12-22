@@ -1,0 +1,102 @@
+/**
+ * Keeps a control where it is on the screen while a change it makes resizes the page: the hand
+ * that pressed one of its options still rests on that option, and can press the next one.
+ *
+ * The page's own scroller takes up what it can, in the frame of the change and in those that
+ * follow: the sidebar beside the page takes a moment to reach its new width. What it cannot (a page
+ * at its top has nothing above to scroll back to, and none scrolls sideways) is held as an offset
+ * of the page's column, which glides home once the pointer has left the control.
+ */
+import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { flushSync } from "react-dom";
+
+/** The scroller of the page the control is on, and the column in it that is offset. */
+const FRAME = "[data-slot=page-frame]";
+const HOME = "translate var(--duration-spring-spatial-default) var(--ease-spring-spatial-default)";
+
+/** The column's offset as it is drawn now, which is between two values while it glides. */
+function offsetOf(column: HTMLElement): [number, number] {
+  const [x = 0, y = 0] = getComputedStyle(column).translate.split(" ").map(parseFloat);
+  return [x || 0, y || 0];
+}
+
+/** How long the page around the control may take to reach its new size. */
+const SETTLES = 1000;
+
+/** What stays free between the control and the page's edge. */
+const EDGE = 16;
+
+/** The middle of what the pointer rests on. */
+function middle(el: Element): [number, number] {
+  const box = el.getBoundingClientRect();
+  return [box.left + box.width / 2, box.top + box.height / 2];
+}
+
+export function useHoldInPlace(
+  control: RefObject<HTMLElement | null>,
+): (change: () => void) => void {
+  /** Lets the page go; set while it is held. */
+  const release = useRef<(() => void) | null>(null);
+  /** The next frame's correction. */
+  const next = useRef(0);
+  useEffect(() => () => release.current?.(), []);
+  return useCallback(
+    (change) => {
+      const el = control.current;
+      const frame = el?.closest<HTMLElement>(FRAME);
+      const column = frame?.firstElementChild;
+      if (!el || !frame || !(column instanceof HTMLElement)) return change();
+      cancelAnimationFrame(next.current);
+      // The option that was pressed: the control's own width may change around it.
+      const pressed = [...el.children].find((option) => option.matches(":hover")) ?? el;
+      let [x, y] = offsetOf(column);
+      const [left, top] = middle(pressed);
+      flushSync(change);
+      column.style.transition = "none";
+      column.style.translate = `${x}px ${y}px`;
+      const hold = () => {
+        const [nowLeft, nowTop] = middle(pressed);
+        const scroll = frame.scrollTop - y + nowTop - top;
+        frame.scrollTop = Math.max(0, scroll);
+        // As far as the whole control stays on the page: its other options are to be pressed too.
+        const [box, page] = [el.getBoundingClientRect(), frame.getBoundingClientRect()];
+        const back = page.left + EDGE - box.left;
+        const on = page.right - EDGE - box.right;
+        if (back <= on) x += Math.min(Math.max(left - nowLeft, back), on);
+        y = frame.scrollTop - scroll;
+        column.style.translate = `${x}px ${y}px`;
+      };
+      hold();
+      if (!el.matches(":hover")) {
+        column.style.translate = "";
+        return;
+      }
+      const until = performance.now() + SETTLES;
+      const follow = () => {
+        hold();
+        if (performance.now() < until) next.current = requestAnimationFrame(follow);
+      };
+      next.current = requestAnimationFrame(follow);
+      if (release.current !== null) return;
+      // A page that moves under a hand at rest sends `pointerleave` too: only a hand that moves
+      // off the control, or presses beside it, lets go.
+      const away = (event: PointerEvent) => {
+        if (!(event.target instanceof Node && el.contains(event.target))) go();
+      };
+      const go = () => {
+        cancelAnimationFrame(next.current);
+        window.removeEventListener("pointermove", away);
+        window.removeEventListener("pointerdown", away);
+        document.documentElement.removeEventListener("pointerleave", go);
+        release.current = null;
+        column.style.transition = HOME;
+        column.style.translate = "";
+      };
+      window.addEventListener("pointermove", away);
+      window.addEventListener("pointerdown", away);
+      document.documentElement.addEventListener("pointerleave", go);
+      release.current = go;
+    },
+    [control],
+  );
+}

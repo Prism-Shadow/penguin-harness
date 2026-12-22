@@ -21,6 +21,7 @@
 import type { StartStep } from "@prismshadow/penguin-server/start-progress";
 import type { StartFailureDetail, StartFailureKind } from "./start-failure.js";
 import type { TrayLocale } from "./tray-menu.js";
+import { WINDOW_FILL } from "./window-material.js";
 
 export type StartWindowCommand = "retry" | "open-log" | "quit";
 
@@ -207,13 +208,13 @@ export function failedView(opts: {
 const STYLE = `
 :root {
   color-scheme: light dark;
-  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --panel: #f6f8fa;
+  --bg: ${WINDOW_FILL.light}; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --panel: #f6f8fa;
   --accent: #0969da; --accent-fg: #ffffff; --danger: #d1242f;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #151b23; --fg: #f0f6fc; --muted: #9198a1; --line: #3d444d; --panel: #0d1117;
-    --accent: #4493f8; --accent-fg: #0d1117; --danger: #f85149;
+    --bg: ${WINDOW_FILL.dark}; --fg: #f7f7f8; --muted: #b8b9bb; --line: #36373a; --panel: #1e1f21;
+    --accent: #4493f8; --accent-fg: ${WINDOW_FILL.dark}; --danger: #f85149;
   }
 }
 * { box-sizing: border-box; }

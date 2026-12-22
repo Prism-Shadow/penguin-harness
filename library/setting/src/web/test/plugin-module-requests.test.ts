@@ -17,7 +17,7 @@
  *   names no Project and offers no action.
  * - Given a module of a plugin the library does not list (a package of server modules alone, as
  *   the backup plugin is), the row names it as the plugin index does, in the language on screen,
- *   and draws the index's icon; with neither listing it, by its package's name.
+ *   and draws the plugin's own drawing, not a picture; with neither listing it, by its package's name.
  * - Given no request at all, the section says nothing waits.
  */
 import { createElement as h } from "react";
@@ -128,7 +128,8 @@ function server(initial: PluginModuleRequest[], stillListed?: string[]): FakeFet
 const decisions = (fake: FakeFetch) =>
   fake.requests.filter((r) => r.path === "/api/admin/plugin-modules/decide").map((r) => r.body);
 
-const rowText = () => document.querySelector(`[role="list"][aria-label="${words.title}"]`)?.textContent ?? "";
+const rowText = () =>
+  document.querySelector(`[role="list"][aria-label="${words.title}"]`)?.textContent ?? "";
 const toasts = () => toastStore.getState().items.map((t) => t.text);
 
 const open = () => mount(h(LocaleProvider, null, h(PluginModuleRequests, { machine: null })));
@@ -248,7 +249,8 @@ describe("the administrator's server module requests", () => {
     await waitFor(() => rowText().includes("Backup"));
     expect(hasButton(`${words.stop} Backup`)).toBe(true);
     const tile = document.querySelector(`[aria-label="${words.title}"] [data-slot="item"]`);
-    expect(tile?.innerHTML).toContain("/api/plugins/registry/icon?name=%40penguinharness%2Fbackup");
+    expect(tile?.querySelector('[data-slot="item-media"] svg')).not.toBeNull();
+    expect(tile?.querySelector("img")).toBeNull();
     await unmountAll();
 
     // In Chinese: the language on screen is the dictionary's (outside the provider, which would
@@ -259,8 +261,9 @@ describe("the administrator's server module requests", () => {
     const zhTitle = zh.settings.moduleRequests.title;
     await waitFor(
       () =>
-        document.querySelector(`[role="list"][aria-label="${zhTitle}"]`)?.textContent?.includes("备份") ===
-        true,
+        document
+          .querySelector(`[role="list"][aria-label="${zhTitle}"]`)
+          ?.textContent?.includes("备份") === true,
     );
   });
 

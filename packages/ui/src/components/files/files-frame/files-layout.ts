@@ -37,6 +37,16 @@ export function maxTreeWidth(panelWidth: number): number {
 }
 
 /**
+ * The open tree's width as CSS, in a row as wide as the panel: `width` when it was dragged, else
+ * the default, brought within the same bounds as `clampTreeWidth`, less the divider's pixel. The
+ * browser then lays the pane out at it in the same pass as the panel.
+ */
+export function treeWidthCss(width: number | null): string {
+  const wanted = width === null ? "max(168px, min(256px, round(36%, 1px)))" : `${width}px`;
+  return `max(${TREE_MIN_WIDTH}px, min(100% - ${PREVIEW_MIN_WIDTH + 1}px, ${wanted}))`;
+}
+
+/**
  * A tree-pane width brought within this panel's bounds. An unmeasured panel (0, before the
  * first ResizeObserver callback) has no ceiling to apply: clamping against it would size
  * the pane to the minimum for one frame and then jump.
