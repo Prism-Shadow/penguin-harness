@@ -35,6 +35,7 @@ import { buildLineDiffHunks, renderHunk } from "./diff.js";
 import { partialToolCallOutput } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ToolDefinitionConfig } from "../../interfaces/index.js";
+import { pathAccess } from "../execution/call-order.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
 import { describeArgumentError } from "./tool-arguments.js";
 
@@ -135,6 +136,7 @@ export function createWriteFileTool(definition: ToolDefinitionConfig): BuiltinTo
   return {
     name: definition.name,
     definition,
+    fileAccess: (args, workspaceDir) => pathAccess("writes", args, workspaceDir),
     async *execute(
       args: Record<string, unknown>,
       ctx: ToolExecutionContext,

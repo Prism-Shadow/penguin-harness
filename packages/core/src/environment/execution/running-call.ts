@@ -65,6 +65,17 @@ export class RunningCall {
     this.detachRequest.abort();
   }
 
+  /** Waits for `turn`, or until the call is stopped. */
+  async wait(turn: Promise<unknown>): Promise<void> {
+    const { signal } = this;
+    if (signal.aborted) return;
+    let onAbort: () => void = () => undefined;
+    const aborted = new Promise<void>((resolve) => (onAbort = resolve));
+    signal.addEventListener("abort", onAbort, { once: true });
+    await Promise.race([turn, aborted]);
+    signal.removeEventListener("abort", onAbort);
+  }
+
   /** The tool begins, and with it the call's time limit (ms; 0 or less = none). */
   begin(tool: ToolRun, timeoutMs: number): void {
     this.tool = tool;

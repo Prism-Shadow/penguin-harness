@@ -16,6 +16,7 @@ interface BuiltinTool {
   name: string;
   definition: ToolDefinitionConfig;
   detachable?: boolean; // has a background form a running call can be moved to (exec_command, run_subagent)
+  fileAccess?(args: Record<string, unknown>, workspaceDir: string): FileAccess; // what a call does to files: its place in the turn
   execute(
     args: Record<string, unknown>,
     ctx: ToolExecutionContext,
@@ -41,7 +42,7 @@ A tool only yields incremental `partial_tool_call_output` deltas. The Environmen
 
 - streaming framing (start / stop) and `tool_call_id` threading;
 - timeouts, and head-and-tail truncation once output exceeds `maxOutputLength` (default 16000 characters);
-- the result's `status` priority: user interrupt > timeout > tool throw > tool self-report. A user interrupt ends the call as `aborted`, with the output produced so far and the interruption note; a timeout or a throw ends it as `fatal`;
+- the result's `status` priority: user interrupt > timeout > tool throw > tool self-report. A user interrupt ends the call as `aborted`, with the output produced so far and the interruption note; a timeout or a throw ends it as `fatal`. A tool that does not return within 5 seconds of an interrupt or a timeout is left behind, and the call ends with what it had produced;
 - never-empty output: `[no output]` is substituted when a call produced no text and no note;
 - `note` (for example the exit code) and images are appended outside the output budget, so the terminal marker survives even when long output is cut.
 
@@ -55,6 +56,18 @@ Tools and the Environment never throw into the engine. Errors become `tool_call_
 - the shape of a correct call.
 
 That is enough to repair the call from the output alone. For message structure, see [AMSP Records](/amsp-records).
+
+### Order within a turn
+
+The approved calls of a turn run side by side. The exception is a call that writes a file. An edit reads a whole file and writes it back, so a formatter or another edit working on it at the same moment would undo it, or be undone. The Environment therefore starts a call only after these earlier calls of the turn have ended:
+
+| Call | Waits for earlier calls that |
+| --- | --- |
+| `edit_file`, `write_file` | may write any file (`exec_command`, `input_command` with `chars`, MCP tools with the `rw` permission), or read or write the same path with a file tool |
+| `read_file` | write the same path with a file tool |
+| commands, MCP tools, subagents | write a file with a file tool |
+
+Everything else overlaps: commands with commands, reads with reads, a subagent with every call after it. The wait does not count against the tool's `timeoutMs`, and an interrupt ends it.
 
 ### Recovering oversized output
 
@@ -190,7 +203,7 @@ The tools' arguments (explicit keys):
 
 `read_file` / `edit_file` / `write_file` are harness code, but every file-system effect they have — a stat, a read, an atomic write, a directory listing, a symlink resolution, and `read_file`'s download of an image URL — goes through a file-system port. Relative paths resolve against the Workspace, and absolute paths are allowed. A symlinked path is followed to the file it names: reads, edits and writes all land on that file, and the link stays a link. `read_file` refuses the secret stores `.vault.toml` and `.project_config.toml`, matched by file name in any directory and after following symlinks.
 
-In a Session the [sandbox](/settings#sandbox) confines, the port is a helper process the same confiner wraps that wraps a command: the harness starts a Node process with the helper's program inline (`node -e …`, builtin modules only, so nothing has to ship beside a bundle) under the same policy and scope — the Workspace and the Session's scratchpad — and the tools' operations cross to it as JSON lines on its stdin and stdout. What the tools can do is then exactly what a command can: the backend that bounds the Session's commands bounds them, mask paths included, and a download follows the network level. One helper serves a Session: it starts at the first confined file operation, is reused for the rest, is started over when the Session's policy changes or after a crash, is killed when a call is aborted (the sandbox may be stalling that operation), and stops with the Session. A refused write comes back as the kernel's permission error, and the tool names the sandbox so the next attempt can take another route:
+In a Session the [sandbox](/settings#sandbox) confines, the port is a helper process the same confiner wraps that wraps a command: the harness starts a Node process with the helper's program inline (`node -e …`, builtin modules only, so nothing has to ship beside a bundle) under the same policy and scope — the Workspace and the Session's scratchpad — and the tools' operations cross to it as JSON lines on its stdin and stdout. What the tools can do is then exactly what a command can: the backend that bounds the Session's commands bounds them, mask paths included, and a download follows the network level. One helper serves a Session: it starts at the first confined file operation, is reused for the rest, is started over when the Session's policy changes or after a crash, is killed when a call is aborted and no other call has work in it (the sandbox may be stalling that operation), and stops with the Session. A refused write comes back as the kernel's permission error, and the tool names the sandbox so the next attempt can take another route:
 
 ```text
 Failed to write "/etc/hosts": EROFS: read-only file system, open '/etc/hosts' — refused by this session's sandbox, which does not allow that here.
@@ -198,7 +211,7 @@ Failed to write "/etc/hosts": EROFS: read-only file system, open '/etc/hosts' �
 
 Under the WSL backend the helper runs inside the distro, which the initialization installs `nodejs` into: Windows drive paths are mapped to their `/mnt/<drive>` spelling on the way in and back on the way out. A distro initialized before `nodejs` joined the package list needs initializing again. Without a sandbox, as when the SDK or the CLI runs standalone or the sandbox is off, the port is the harness process itself and the tools run with the user's full permissions, like the shell tool.
 
-`edit_file` and `write_file` serialize per file within the server process, keyed by the file's real path, so a symlink and its target count as one file. Parallel edits of one file are applied one after another, and an `old_string` that an earlier edit removed fails to match instead of overwriting it. Writes from other processes are outside this lock.
+`edit_file` and `write_file` serialize per file within the server process, keyed by the file's real path, so a symlink and its target count as one file. Parallel edits of one file are applied one after another, and an `old_string` that an earlier edit removed fails to match instead of overwriting it. Other writers, such as a running command or an editor, are outside this lock: `edit_file` checks that the file is still the version it read before it replaces it, and starts over from the saved content when it is not. `read_file` takes the bytes it needs in one read, so a file replaced meanwhile shows as one version, never as parts of two.
 
 `read_file` reads images as well as text. A file whose magic number or extension says image takes the image branch, and so does an http(s) URL in `file_path`; a URL is only ever an image source. The format is decided by the file's bytes (magic number) only: a png, jpeg, gif or webp up to 5MB is read, and anything else, such as an SVG, a HEIC photo or a renamed web page, is refused with a hint to convert it to PNG or JPEG first. Neither the extension nor the response's content-type decides the format.
 

@@ -13,6 +13,8 @@
  * one concern per file in `execution/`:
  * - Entering execution immediately emits `start`; the tool only needs to yield output deltas
  *   (its own start/stop are ignored);
+ * - A call that writes a file, and one that may read what a write leaves, keep their place in
+ *   the turn; all others run side by side (`call-order.ts`);
  * - The call ends with its tool, or without it when the tool does not heed a stop or its
  *   timeout (`running-call.ts`);
  * - Output is bounded online by maxOutputLength as head and tail windows (`output-window.ts`).
@@ -59,6 +61,7 @@ import type { ToolFs } from "./tools/fs-port.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
+import { CallOrder, type FileAccess } from "./execution/call-order.js";
 import { archiveMarker, closingText, judge } from "./execution/outcome.js";
 import { OutputWindow } from "./execution/output-window.js";
 import { RunningCall } from "./execution/running-call.js";
@@ -566,6 +569,9 @@ export class Environment implements EnvironmentInterface {
    */
   private readonly inFlight = new Map<string, RunningCall>();
 
+  /** The place of each unfinished call among the calls of its turn (see execution/call-order.ts). */
+  private readonly callOrder = new CallOrder();
+
   /**
    * Asks one executing call to continue as a background task (see
    * EnvironmentInterface.detachToolCall). Firing the controller is the whole action: the tool
@@ -644,6 +650,16 @@ export class Environment implements EnvironmentInterface {
   }
 
   /**
+   * What a call does to files, for its place in the turn: the tool's own word, else that it may
+   * read any. A server's tool that is not known to be read-only may do anything.
+   */
+  private fileAccessOf(name: string, args: Record<string, unknown>): FileAccess {
+    const tool = this.tools.get(name);
+    if (tool) return tool.fileAccess?.(args, this.workspaceDir) ?? "reads-any";
+    return this.toolPermission(name) === "r" ? "reads-any" : "writes-any";
+  }
+
+  /**
    * Executes an approved tool call, streaming `partial_tool_call_output` and a final
    * `tool_call_output`; nested messages carrying origin pass through unchanged. Dispatches by
    * looking up the tool name; any exception collapses into an explanatory output — never throws.
@@ -657,11 +673,15 @@ export class Environment implements EnvironmentInterface {
     const delta = (output: string): AmspRecord =>
       partialToolCallOutput({ eventType: "delta", output, toolCallId });
     const { args, fault } = parseArguments(name, json);
+    // Nothing may be awaited before this line: the engine starts a turn's calls in the order
+    // the model wrote them, and that is the order places are given in.
+    const place = this.callOrder.enter(this.fileAccessOf(name, args));
     const call = new RunningCall(name, args, request.signal);
     const end = (): void => {
       call.end();
       // A detach arriving from here on has nothing to act on and must answer "not running".
       if (this.inFlight.get(toolCallId) === call) this.inFlight.delete(toolCallId);
+      place.leave();
     };
 
     try {
@@ -689,6 +709,7 @@ export class Environment implements EnvironmentInterface {
 
       call.detachable = tool.detachable === true;
       this.inFlight.set(toolCallId, call);
+      if (place.turn) await call.wait(place.turn);
       const run = tool.execute(args, {
         workspaceDir: this.workspaceDir,
         toolCallId,

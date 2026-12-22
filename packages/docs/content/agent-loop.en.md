@@ -523,7 +523,7 @@ Closing the span is what keeps the conversation that follows visible: every read
 
 ## Concurrency model
 
-- Within a turn: approvals are sequential, execution is concurrent, and the next turn's input keeps the original order.
+- Within a turn: approvals are sequential, execution is concurrent, and the next turn's input keeps the original order. File writes are the exception to concurrency and keep the place the model gave them, see [the order of a turn's calls](/tools#order-within-a-turn).
 - Within a Session: only one Task or one compaction runs at a time. The Server answers a new Task with `409` while one is running or compacting, unless the request sets `queueIfBusy`, which queues it as a follow-up.
 - A [Subagent](/tools) is an independent Session with its own Trace and loop. Its messages are forwarded to the parent tagged with `origin`.
 
