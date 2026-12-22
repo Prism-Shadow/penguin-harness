@@ -259,20 +259,14 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           onRetry={stream.retry}
                         />
                       ) : !liveReady ? (
-                        stream.parkedReady ? (
-                          // Parked controller is already in memory and hydrates on the very next
-                          // frame: skip mounting/unmounting the skeleton DOM on Frame 1.
-                          <div className="min-h-0 flex-1" />
-                        ) : (
-                          // The skeleton, and past a second, for a conversation on a machine, how far
-                          // its newest messages have come over and how the link stands.
-                          <HistoryLoading
-                            projectId={projectId}
-                            sessionId={selected.sessionId}
-                            progress={stream.transfer.window}
-                            onRetryNow={stream.retryNow}
-                          />
-                        )
+                        // The skeleton, and past a second, for a conversation on a machine, how far
+                        // its newest messages have come over and how the link stands.
+                        <HistoryLoading
+                          projectId={projectId}
+                          sessionId={selected.sessionId}
+                          progress={stream.transfer.window}
+                          onRetryNow={stream.retryNow}
+                        />
                       ) : null}
                       {/* A resumed pane reopens its stream. Keep the composer mounted while
                           history loads so its unsent text, files and selection survive. */}

@@ -100,8 +100,6 @@ export interface SessionStreamState {
   subscriptionGeneration?: number;
   /** True until history finishes loading. */
   loading: boolean;
-  /** True while loading is about to hydrate immediately from an in-memory parked controller. */
-  parkedReady?: boolean;
   taskState: SessionStatus;
   /** Queued follow-up count from the stream's task_state events (auto-sent once the session is idle). */
   queuedFollowUps: number;
@@ -327,9 +325,7 @@ function disposeParkedEntry(entry: ParkedEntry): void {
  */
 function isParkedEntryActive(entry: ParkedEntry): boolean {
   return (
-    entry.snapshot.taskState !== "idle" ||
-    entry.snapshot.loading ||
-    entry.controller.older.loading
+    entry.snapshot.taskState !== "idle" || entry.snapshot.loading || entry.controller.older.loading
   );
 }
 
@@ -602,20 +598,24 @@ export function useSessionStream(
   const openKey = JSON.stringify([sessionId, source, connectionGeneration]);
   const held = !!sessionId && hold && openedRef.current !== openKey;
   const parkKey = sessionId ? JSON.stringify([sessionId, source]) : null;
-  // Detect whether a fresh parked controller is ready in memory so Render 1 mounts only the
-  // ChatPage shell (without mounting/unmounting the HistoryLoading skeleton) and lets the
-  // effect hydrate the transcript on Frame 2 via startTransition — keeping both frames < 50 ms.
-  const initialParkedRef = useRef<boolean | null>(null);
-  if (initialParkedRef.current === null) {
-    const peeked = !hold ? peekFreshParkedController(parkKey, initialStatus, lastActiveAt) : null;
-    initialParkedRef.current = peeked !== null && !peeked.snapshot.loading;
-  }
-  const [loading, setLoading] = useState(true);
-  const [taskState, setTaskState] = useState<SessionStatus>(initialStatus);
-  const [queuedFollowUps, setQueuedFollowUps] = useState(0);
-  const [returnedSteering, setReturnedSteering] = useState<PendingSteeringInfo[]>([]);
-  const [pendingFollowUps, setPendingFollowUps] = useState<PendingFollowUpInfo[]>([]);
-  const [subagents, setSubagents] = useState<SubagentRuntimeInfo[]>([]);
+  // A conversation still in memory is drawn whole in its page's first frame, transcript and
+  // message box together, from what it was when it was left; the effect below takes it over.
+  const [kept] = useState(() => {
+    const hit = !hold ? peekFreshParkedController(parkKey, initialStatus, lastActiveAt) : null;
+    if (hit === null || hit.snapshot.loading) return null;
+    return { snapshot: hit.snapshot, historyOwner: hit.historyOwner };
+  });
+  const was = kept?.snapshot;
+  const [loading, setLoading] = useState(was === undefined);
+  const [taskState, setTaskState] = useState<SessionStatus>(was?.taskState ?? initialStatus);
+  const [queuedFollowUps, setQueuedFollowUps] = useState(was?.queuedFollowUps ?? 0);
+  const [returnedSteering, setReturnedSteering] = useState<PendingSteeringInfo[]>(
+    was?.returnedSteering ?? [],
+  );
+  const [pendingFollowUps, setPendingFollowUps] = useState<PendingFollowUpInfo[]>(
+    was?.pendingFollowUps ?? [],
+  );
+  const [subagents, setSubagents] = useState<SubagentRuntimeInfo[]>(was?.subagents ?? []);
   const [error, setErrorText] = useState<string | null>(null);
   const [errorCause, setErrorCause] = useState<unknown>(null);
   const setError = useCallback((message: string | null, cause?: unknown) => {
@@ -623,12 +623,12 @@ export function useSessionStream(
     setErrorCause(message === null ? null : (cause ?? null));
   }, []);
   const [pendingTick, setPendingTick] = useState(0);
-  const [goal, setGoal] = useState<GoalBannerState | null>(null);
+  const [goal, setGoal] = useState<GoalBannerState | null>(was?.goal ?? null);
   const [describes, setDescribes] = useState({ sessionId, source });
   const describesRef = useRef(describes);
   describesRef.current = describes;
-  const [transfer, setTransfer] = useState<HistoryTransfer>(NO_TRANSFER);
-  const [historyOwner, setHistoryOwner] = useState<HistoryOwner | null>(null);
+  const [transfer, setTransfer] = useState<HistoryTransfer>(was?.transfer ?? NO_TRANSFER);
+  const [historyOwner, setHistoryOwner] = useState<HistoryOwner | null>(kept?.historyOwner ?? null);
   const historyOwnerRef = useRef(historyOwner);
   historyOwnerRef.current = historyOwner;
 
@@ -875,7 +875,6 @@ export function useSessionStream(
 
     if (parked) {
       const sameOwner = parked.owner === hookOwnerRef.current;
-      initialParkedRef.current = false;
       if (controllerRef.current && controllerRef.current !== parked.controller) {
         disposeIfNotParked(controllerRef.current);
       }
@@ -910,12 +909,9 @@ export function useSessionStream(
         setPendingTick((t) => t + 1);
         setVersion((v) => v + 1);
       };
-      if (!sameOwner) {
-        startTransition(applyRestored);
-      } else if (parked.liveConn !== null) {
-        // Events may have arrived while hidden in the same owner: sync snapshot state.
-        applyRestored();
-      }
+      if (!sameOwner && restored !== was) startTransition(applyRestored);
+      // What it was drawn from, unless events have arrived since.
+      else if (parked.liveConn !== null) applyRestored();
       let goalFetchStale = false;
       const hydrateGoal = () => {
         void getGoal(sessionId)
@@ -1012,7 +1008,6 @@ export function useSessionStream(
       };
     }
 
-    initialParkedRef.current = false;
     disposeIfNotParked(controllerRef.current);
     controllerRef.current = null;
     lastEventIdRef.current = null;
@@ -1172,8 +1167,8 @@ export function useSessionStream(
   // pendingTick participates in the render dependencies, ensuring pending-table changes trigger a re-render.
   void pendingTick;
 
-  // On an <Activity mode="hidden" -> "visible"> reveal, render runs once before useEffect reclaims
-  // the parked controller; peek it read-only here so the transcript never flashes empty.
+  // On a return, render runs once before useEffect reclaims the parked controller; peek it
+  // read-only here so the transcript never flashes empty.
   const activeController =
     controllerRef.current ??
     (parkKey && !loading && describes.source === source && describes.sessionId === sessionId
@@ -1197,7 +1192,6 @@ export function useSessionStream(
     loading:
       loading ||
       (!!sessionId && (describes.source !== source || describes.sessionId !== sessionId)),
-    parkedReady: loading && initialParkedRef.current === true,
     taskState,
     queuedFollowUps,
     pendingSteering: activeController?.pendingSteering ?? NO_STEERING,

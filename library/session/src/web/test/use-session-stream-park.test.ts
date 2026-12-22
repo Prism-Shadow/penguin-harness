@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  assistantText,
-  userText,
-} from "@prismshadow/amsp";
+import { assistantText, userText } from "@prismshadow/amsp";
 import type {
   GoalServerEvent,
   PendingFollowUpInfo,
@@ -43,7 +40,11 @@ interface LiveCall {
 
 const mocks = vi.hoisted(() => ({
   liveCalls: [] as LiveCall[],
-  historyCalls: [] as Array<{ sessionId: string; query: HistoryStreamQuery; handlers: HistoryStreamHandlers }>,
+  historyCalls: [] as Array<{
+    sessionId: string;
+    query: HistoryStreamQuery;
+    handlers: HistoryStreamHandlers;
+  }>,
   goalResponse: { goal: null as unknown },
 }));
 
@@ -156,7 +157,12 @@ describe("useSessionStream parked controller lifecycle", () => {
     expect(mocks.liveCalls).toHaveLength(1);
 
     const subagents: SubagentRuntimeInfo[] = [
-      { sessionId: "child-1", name: "worker", status: "running", origin: ["child-1"] } as unknown as SubagentRuntimeInfo,
+      {
+        sessionId: "child-1",
+        name: "worker",
+        status: "running",
+        origin: ["child-1"],
+      } as unknown as SubagentRuntimeInfo,
     ];
     const pendingFollowUps: PendingFollowUpInfo[] = [
       { id: "fu-1", content: "follow up" } as unknown as PendingFollowUpInfo,
@@ -266,8 +272,7 @@ describe("useSessionStream parked controller lifecycle", () => {
 
   it("S1: keeps a running session's live stream parked across eviction, applies events arriving while away, and returns with no skeleton", async () => {
     let latest: SessionStreamState | null = null;
-    let firstRenderLoading: boolean | null = null;
-    let firstRenderParkedReady: boolean | undefined;
+    let firstRender: { loading: boolean; queued: number; texts: string[] } | null = null;
     function Probe({
       sessionId,
       status = "running",
@@ -277,11 +282,19 @@ describe("useSessionStream parked controller lifecycle", () => {
       status?: SessionStatus;
       lastActiveAt?: number | null;
     }) {
-      const state = useSessionStream(sessionId, status, () => {}, "src-s1-run", false, lastActiveAt);
-      if (firstRenderLoading === null) {
-        firstRenderLoading = state.loading;
-        firstRenderParkedReady = state.parkedReady;
-      }
+      const state = useSessionStream(
+        sessionId,
+        status,
+        () => {},
+        "src-s1-run",
+        false,
+        lastActiveAt,
+      );
+      firstRender ??= {
+        loading: state.loading,
+        queued: state.queuedFollowUps,
+        texts: state.model.items.flatMap((i) => (i.kind === "assistant_text" ? [i.text] : [])),
+      };
       latest = state;
       return null;
     }
@@ -307,10 +320,7 @@ describe("useSessionStream parked controller lifecycle", () => {
     const returnedSteering: PendingSteeringInfo[] = [
       { id: "st-away", content: "steer while away" } as unknown as PendingSteeringInfo,
     ];
-    mocks.liveCalls[0]!.handlers.onRecord(
-      assistantText("Live answer streamed while away"),
-      "1-11",
-    );
+    mocks.liveCalls[0]!.handlers.onRecord(assistantText("Live answer streamed while away"), "1-11");
     mocks.liveCalls[0]!.handlers.onServerEvent(
       {
         type: "task_state",
@@ -321,13 +331,16 @@ describe("useSessionStream parked controller lifecycle", () => {
       "1-12",
     );
 
-    // Return to the running session: NO history refetch, NO skeleton (parkedReady on Render 1),
-    // and ALL events received while away are immediately shown!
-    firstRenderLoading = null;
-    firstRenderParkedReady = undefined;
+    // Return to the running session: NO history refetch, NO skeleton, and ALL events received
+    // while away are there in the very first render, before any effect has run.
+    firstRender = null;
     await mount(h(Probe, { sessionId: sid, status: "running", lastActiveAt: 2000 }));
     expect(mocks.historyCalls).toHaveLength(1);
-    expect(firstRenderParkedReady).toBe(true);
+    expect(firstRender).toEqual({
+      loading: false,
+      queued: 1,
+      texts: ["Live answer streamed while away"],
+    });
     expect(latest!.loading).toBe(false);
     expect(latest!.taskState).toBe("running");
     expect(latest!.queuedFollowUps).toBe(1);
