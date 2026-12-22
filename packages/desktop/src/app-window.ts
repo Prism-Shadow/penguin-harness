@@ -69,7 +69,7 @@ export interface AppWindowDeps<W> {
   create(options: BrowserWindowConstructorOptions): W;
   /** The rules every window this app opens lives under (guardOpenedWindow in main.ts). */
   guard(window: W): void;
-  /** Puts it where it opens, beside the window in front. */
+  /** Puts it where it opens, a step on from the last one opened. */
   place(window: W): void;
   load(window: W, url: string): Promise<void>;
   /** Calls back at the page's first paint. */

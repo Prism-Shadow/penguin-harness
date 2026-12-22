@@ -19,6 +19,9 @@
  * Following the window:
  * - Given a window in front, a new one opens a step beside it on the same display, in its size,
  *   and never exactly over it.
+ * - Given windows opened one after the other, from the same window or not, each opens a step on from
+ *   the last one, starts over at the top at the display's edge, and passes over a place that a
+ *   window of the app has already.
  * - Given a drag of many events, the place is written once, after it has come to rest.
  * - Given a window that closes, its place is written at once, and not a second time after the rest.
  * - Given a maximized window, the record holds the size it goes back to.
@@ -198,6 +201,25 @@ describe("a new window beside the one in front", () => {
   it("starts over at the near edge where the far one is reached", () => {
     const corner = { ...front, x: area.x + area.width - 1000, y: area.y + area.height - 700 };
     expect(besideWindow(corner, area)).toEqual({ ...front, x: area.x, y: area.y });
+  });
+
+  it("steps on from the last one opened, whichever window it was opened from", () => {
+    const opened: Rect[] = [];
+    for (let n = 0; n < 40; n += 1)
+      opened.push(besideWindow(front, area, opened.at(-1) ?? null, [front, ...opened]));
+    expect(opened[1]).toEqual({ ...front, x: 1768, y: 181 });
+    expect(new Set([front, ...opened].map(({ x, y }) => `${x},${y}`)).size).toBe(41);
+    for (const { x, y } of opened) {
+      expect(x + front.width).toBeLessThanOrEqual(area.x + area.width);
+      expect(y + front.height).toBeLessThanOrEqual(area.y + area.height);
+    }
+    expect(opened.some(({ y }) => y === area.y)).toBe(true);
+  });
+
+  it("passes over the place of a window that is open, when the last one opened is gone", () => {
+    const second = besideWindow(front, area);
+    const nudged = { ...second, x: second.x + 5 };
+    expect(besideWindow(front, area, null, [front, nudged])).toEqual({ ...front, x: 1768, y: 181 });
   });
 
   it("leaves something to be seen of a window as large as the display, and stays on it", () => {

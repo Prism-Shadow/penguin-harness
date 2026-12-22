@@ -10,7 +10,7 @@
  *
  * Only the main window is remembered. It is the one window a launch opens. The others are opened by
  * hand and gone with the app, and they cannot overwrite the main window's place with their own.
- * New Window opens beside the window in front (besideWindow); a preview or a terminal keeps the
+ * New Window opens a step on from the last one opened (besideWindow); a preview or a terminal keeps the
  * size and the place this app gives it (APP_WINDOW_OPTIONS in util.ts, guardOpenedWindow in
  * main.ts).
  *
@@ -68,7 +68,7 @@ export interface WindowOpening {
 
 /** The size of a window nobody has sized yet. */
 const DEFAULT_SIZE = { width: 1280, height: 860 };
-/** How far a new window stands from the one it was opened from, down and to the right. */
+/** How far a new window stands from the one opened before it, down and to the right. */
 const CASCADE = 28;
 /** How much of the window's top row has to be on a display for a pointer to take hold of it. */
 const GRIP = { width: 160, height: 40 };
@@ -179,22 +179,38 @@ function centeredIn(bounds: Rect, area: Rect): Rect {
 
 /**
  * Where a new window opens: on the display of the window it was opened from, in that one's size, a
- * step down and to the right, so that both can be seen. At the display's far edge it starts over
- * from the near one, and it is never as large as the display, or it would hide the other.
+ * step down and to the right of the window opened last, so that each of them can be seen. At the
+ * display's far edge it starts over from the near one, and it is never as large as the display, or
+ * it would hide the others.
+ *
+ * `last` is the window opened before it, null when that one is gone or on another display: the step
+ * is then from the window in front. `open` is where the app's windows stand; a place one of them
+ * has is passed over, for as long as another is left.
  */
-export function besideWindow(front: Rect, area: Rect): Rect {
+export function besideWindow(
+  front: Rect,
+  area: Rect,
+  last: Rect | null = null,
+  open: readonly Rect[] = [],
+): Rect {
   const size = fittingSize(front, {
     ...area,
     width: area.width - CASCADE,
     height: area.height - CASCADE,
   });
-  const step = (at: number, length: number, start: number, room: number) =>
+  const along = (at: number, length: number, start: number, room: number) =>
     at + CASCADE + length > start + room ? start : Math.max(start, at + CASCADE);
-  return {
-    x: step(front.x, size.width, area.x, area.width),
-    y: step(front.y, size.height, area.y, area.height),
-    ...size,
-  };
+  const step = ({ x, y }: { x: number; y: number }) => ({
+    x: along(x, size.width, area.x, area.width),
+    y: along(y, size.height, area.y, area.height),
+  });
+  const taken = ({ x, y }: { x: number; y: number }) =>
+    open.some(
+      (other) => Math.abs(other.x - x) < CASCADE / 2 && Math.abs(other.y - y) < CASCADE / 2,
+    );
+  let at = step(last ?? front);
+  for (let left = open.length; left > 0 && taken(at); left -= 1) at = step(at);
+  return { ...at, ...size };
 }
 
 /** Where the main window opens, from its recorded place and the displays there are now. */

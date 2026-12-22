@@ -959,10 +959,14 @@ function hostCommandsFrame(): ReturnType<typeof hostCommandsMessage> {
   );
 }
 
+/** The window New Window opened last, which the next one steps on from. */
+let lastOpened: BrowserWindow | null = null;
+
 /** Another window on the App (app-window.ts): on its front page, for New Window, or on the given one. */
 function newAppWindow(page?: string): void {
   const iconPath = resolveWindowIcon(app.getAppPath(), process.platform);
-  const from = frontAppWindow() ?? (win?.isVisible() ? win : null);
+  const last = lastOpened?.isDestroyed() === false ? lastOpened : null;
+  const from = frontAppWindow() ?? (win?.isVisible() ? win : last);
   openAppWindow(
     {
       origin: appOrigin,
@@ -981,9 +985,16 @@ function newAppWindow(page?: string): void {
         armUnloadPrompt(child);
       },
       place: (child) => {
+        lastOpened = child;
         if (from === null) return;
-        const area = screen.getDisplayMatching(from.getBounds()).workArea;
-        child.setBounds(besideWindow(from.getNormalBounds(), area));
+        const displayOf = (other: BrowserWindow) => screen.getDisplayMatching(other.getBounds());
+        const { id, workArea } = displayOf(from);
+        const there = last !== null && displayOf(last).id === id ? last.getNormalBounds() : null;
+        // The main window put away in the tray leaves its place free.
+        const open = [...appWindows]
+          .filter((other) => other !== child && (other !== win || other.isVisible()))
+          .map((other) => other.getNormalBounds());
+        child.setBounds(besideWindow(from.getNormalBounds(), workArea, there, open));
       },
       whenPainted: (child, then) => child.once("ready-to-show", then),
       show: showNewWindow,
