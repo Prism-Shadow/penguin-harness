@@ -1,4 +1,6 @@
-// Registers the Kubai runtime hooks in each test worker (vitest.config.ts `execArgv`).
-import { register } from "node:module";
+// Registers the Kubai hooks in each test worker (vitest.config.ts `execArgv`). In the worker's own
+// thread: `register` would ask another one about every import of every module.
+import { registerHooks } from "node:module";
+import { resolve } from "./kubai-runtime-hooks.mjs";
 
-register("./kubai-runtime-hooks.mjs", import.meta.url);
+registerHooks({ resolve });
