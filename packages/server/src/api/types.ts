@@ -14,12 +14,7 @@
  * public route/SSE reference for this contract — keep it in sync when changing DTOs.
  */
 import type { StreamControlEvent } from "@prismshadow/penguin-library-http/host-ports";
-import type {
-  CredentialsUpdatedEvent,
-  ToolBindingsChangedEvent,
-} from "@prismshadow/penguin-library-model";
 import type { PluginModulesChangedEvent } from "@prismshadow/penguin-library-plugin/plugin-modules";
-import type { ScheduleNotification } from "@prismshadow/penguin-library-session/schedules";
 import type { WorkbenchServerEvent } from "@prismshadow/penguin-library-workbench/ports";
 
 // The machines domain's vocabulary moved to the machines package
@@ -168,6 +163,8 @@ import type {
   ModelUpdateEntry,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelVisionOutcome,
   ModelsResponse,
   ModelsUpdateRequest,
@@ -180,6 +177,8 @@ import type {
   ModelEffectiveConnection,
   ModelThinkingDto,
   CredentialInfo,
+  CredentialsUpdatedEvent,
+  ToolBindingsChangedEvent,
 } from "@prismshadow/penguin-library-model";
 import type {
   ContextToolShare,
@@ -877,6 +876,8 @@ export type {
   ModelUpdateEntry,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelVisionOutcome,
   ModelsResponse,
   ModelsUpdateRequest,
@@ -987,7 +988,10 @@ export type {
   ProjectSchedulesResponse,
   ScheduleUpsertRequest,
 } from "@prismshadow/penguin-library-session/schedules";
-import type { ScheduleStatus } from "@prismshadow/penguin-library-session/schedules";
+import type {
+  ScheduleNotification,
+  ScheduleStatus,
+} from "@prismshadow/penguin-library-session/schedules";
 
 export type { HarnessHistoryEntry, IfacesSummary } from "@prismshadow/penguin-core";
 export type {

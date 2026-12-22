@@ -90,6 +90,7 @@ export interface AgentOpenOptions {
   confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
   assembly?: {
     promptSections?: () => readonly PromptSection[];
+    supportsChatAudio?: (modelId: string, clientType?: string, baseUrl?: string) => boolean;
     resolveModelApiKey?: (context: ModelRequestContext) => Promise<string | undefined>;
   };
 }

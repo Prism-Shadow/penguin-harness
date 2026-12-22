@@ -12,7 +12,7 @@
  * keeps its name for the installer it uses wherever there is one.
  */
 import { Component } from "@prismshadow/penguin-core/kernel";
-import type { PluginPackages } from "./mechanisms.js";
+import type { PackageDownloadOptions, PluginPackages } from "./mechanisms.js";
 import {
   checkFromRegistry,
   installChannel as installChannelWithoutNpm,
@@ -78,8 +78,13 @@ export class NpmPluginPackages implements PluginPackages {
   }
 
   /** By name or by link (install.ts installPluginSource; without npm, by name only). */
-  install(root: string, source: string, registry?: string): Promise<InstalledPackage> {
-    const direct = this.withoutNpm();
+  install(
+    root: string,
+    source: string,
+    registry?: string,
+    opts: PackageDownloadOptions = {},
+  ): Promise<InstalledPackage> {
+    const direct = this.withoutNpm({ onProgress: opts.onProgress });
     return direct === null
       ? installPluginSource(root, source, this.io.npm, registry)
       : installFromRegistry(root, source, direct);
@@ -110,7 +115,7 @@ export class NpmPluginPackages implements PluginPackages {
   installChannel(
     root: string,
     channel: IndexChannel,
-    opts: { onProgress?: (received: number, total: number | null) => void } = {},
+    opts: PackageDownloadOptions = {},
   ): Promise<InstalledPackage> {
     const direct = this.withoutNpm({ onProgress: opts.onProgress });
     return direct === null

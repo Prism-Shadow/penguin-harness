@@ -42,7 +42,6 @@ import { memoryRoutes, type MemoryRouteDeps } from "../src/routes/memory.js";
 import type { Employment, UnreadableChart } from "../src/types.js";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { Settings } from "@prismshadow/penguin-library-setting";
-import type { Db } from "../../db/src/index.js";
 import { openDatabase } from "../../db/src/index.js";
 
 // The library/db connection is reached by relative path on purpose: it is not a declared
@@ -219,7 +218,7 @@ export interface AgentWorldOpts {
  */
 export class AgentWorld {
   readonly root: string;
-  readonly db: Db;
+  readonly db = openDatabase(":memory:");
   readonly access: TestAccess;
   readonly agentConfig: AgentConfigService;
   readonly snapshots: SnapshotService;
@@ -233,7 +232,6 @@ export class AgentWorld {
 
   constructor(root: string, opts: AgentWorldOpts = {}) {
     this.root = root;
-    this.db = openDatabase(":memory:");
     this.db.exec("PRAGMA foreign_keys = OFF");
     this.access = opts.access ?? new TestAccess();
     this.agentConfig = wire(AgentConfigService, { paths: { root } });

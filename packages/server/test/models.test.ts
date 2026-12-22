@@ -2516,7 +2516,13 @@ describe("preset sync: add new models / restore defaults", () => {
           : m,
       );
     expect((await api.put(url(), { models: edited })).status).toBe(200);
-    await api.put(`${url()}/providers/tokendance`, { apiKey: "td-group-key-0007" });
+    const connected = (await (
+      await api.put(`${url()}/providers/tokendance`, { apiKey: "td-group-key-0007" })
+    ).json()) as ModelsResponse;
+    expect(connected.defaultModel).toEqual({
+      provider: "tokendance",
+      modelId: "deepseek-flash-latest",
+    });
 
     const res = await sync("add");
     expect(res.status).toBe(200);
@@ -2536,7 +2542,7 @@ describe("preset sync: add new models / restore defaults", () => {
       output: 3,
     });
     expect(body.providers.tokendance?.apiKeyMasked).toBe("td-g…0007");
-    expect(body.defaultModel).toEqual(preset.defaultModel);
+    expect(body.defaultModel).toEqual(connected.defaultModel);
 
     // Nothing left to add: nothing is written.
     const { mtimeMs } = await stat(cfgFile());

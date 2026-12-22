@@ -285,8 +285,9 @@ import { Component, type Plugin } from "@prismshadow/penguin-core/plugin";
         id: "demo.deps",
         byFeature: ["target"],
         deps: [
-          { package: "@example/demo-linux@0.1.0", when: "cpu && target:x86_64-unknown-linux-gnu" },
-          { package: "@example/demo-darwin@0.1.0", when: ["ocr", "target:darwin-arm64"] },
+          { package: "@example/demo-linux", version: "=0.1.0", when: "cpu && target:x86_64-unknown-linux-gnu" },
+          { package: "@example/demo-darwin", version: ">=0.1.0", when: ["ocr", "target:darwin-arm64"] },
+          { package: "@example/demo-extra", version: ">0.2.0" },
         ],
       },
     ],
@@ -299,7 +300,7 @@ export class DemoPlugin {}
     "PluginLibraryModule.deps": [
       {
         id: "unbooted.deps",
-        deps: [{ package: "@example/should-not-appear@1.0.0" }],
+        deps: [{ package: "@example/should-not-appear", version: "=1.0.0" }],
       },
     ],
   },
@@ -329,12 +330,24 @@ export default { modules: [DemoPlugin] } satisfies Plugin;
       ocr: { kind: "additive", title: "OCR" },
     });
     expect(parsed.deps).toEqual([
-      { package: "@example/demo-linux@0.1.0", when: "cpu && target:x86_64-unknown-linux-gnu" },
-      { package: "@example/demo-darwin@0.1.0", when: "ocr && target:darwin-arm64" },
+      {
+        package: "@example/demo-linux",
+        version: "=0.1.0",
+        when: "cpu && target:x86_64-unknown-linux-gnu",
+      },
+      {
+        package: "@example/demo-darwin",
+        version: ">=0.1.0",
+        when: "ocr && target:darwin-arm64",
+      },
+      {
+        package: "@example/demo-extra",
+        version: ">0.2.0",
+      },
     ]);
   });
 
-  it("refuses undeclared namespaces, invalid feature kinds, range pins, and inherited keys", () => {
+  it("refuses undeclared namespaces, invalid feature kinds, missing or non-=/>=/> version constraints, and inherited keys", () => {
     const dir = makeTempPlugin({
       "src/index.ts": `
 import { Component, type Plugin } from "@prismshadow/penguin-core/plugin";
@@ -348,9 +361,12 @@ import { Component, type Plugin } from "@prismshadow/penguin-core/plugin";
       {
         id: "bad.deps",
         deps: [
-          { package: "@example/x@1.0.0", when: "target:linux-x64" },
-          { package: "@example/y@^1.0.0" },
-          { package: "@example/z@1.0.0", when: "constructor" },
+          { package: "@example/x", version: "=1.0.0", when: "target:linux-x64" },
+          { package: "@example/y", version: "^1.0.0" },
+          { package: "@example/bare", version: "1.0.0" },
+          { package: "@example/missing" },
+          { package: "@example/at@1.0.0", version: "=1.0.0" },
+          { package: "@example/z", version: ">=1.0.0", when: "constructor" },
         ],
       },
     ],
@@ -372,10 +388,13 @@ export default { modules: [BadPlugin] } satisfies Plugin;
     expect(run.status).toBe(1);
     expect(run.stderr).toContain('kind must be "additive" or "config"');
     expect(run.stderr).toContain("not listed in byFeature");
-    expect(run.stderr).toContain("exact <name>@<semver>");
+    expect(run.stderr).toContain("deps[1].version is required and must be '=v', '>=v', or '>v'");
+    expect(run.stderr).toContain("deps[2].version is required and must be '=v', '>=v', or '>v'");
+    expect(run.stderr).toContain("deps[3].version is required and must be '=v', '>=v', or '>v'");
+    expect(run.stderr).toContain("deps[4].package must be a valid npm package name");
     expect(run.stderr).toContain("undeclared feature 'constructor'");
 
-    // Reader enforces the same semantic rules and strict SemVer
+    // Reader enforces the same semantic rules and strict version constraints
     expect(() =>
       parsePluginIfaceTable(
         JSON.stringify({
@@ -383,13 +402,24 @@ export default { modules: [BadPlugin] } satisfies Plugin;
           types: {},
           modules: {},
           plugin: { modules: [], replaces: [] },
-          deps: [{ package: "@example/x@1.0.0", when: "os:linux" }],
+          deps: [{ package: "@example/x", version: "=1.0.0", when: "os:linux" }],
         }),
         "bad.json",
       ),
     ).toThrow(/not listed in byFeature/);
 
-    for (const badSpec of ["@example/x@1.2.3-01", "@example/x@1.2.3-rc..1"]) {
+    for (const badVersion of [
+      undefined,
+      "1.0.0",
+      "^1.0.0",
+      "~1.0.0",
+      "*",
+      "<1.0.0",
+      "<=1.0.0",
+      "=1.2.3-01",
+      ">=1.2.3-rc..1",
+      "> 1.0.0",
+    ]) {
       expect(() =>
         parsePluginIfaceTable(
           JSON.stringify({
@@ -397,12 +427,30 @@ export default { modules: [BadPlugin] } satisfies Plugin;
             types: {},
             modules: {},
             plugin: { modules: [], replaces: [] },
-            deps: [{ package: badSpec }],
+            deps: [
+              {
+                package: "@example/x",
+                ...(badVersion !== undefined ? { version: badVersion } : {}),
+              },
+            ],
           }),
           "bad-semver.json",
         ),
-      ).toThrow(/exact <name>@<semver>/);
+      ).toThrow(/required and must be '=v', '>=v', or '>v'/);
     }
+
+    expect(() =>
+      parsePluginIfaceTable(
+        JSON.stringify({
+          ifaces: {},
+          types: {},
+          modules: {},
+          plugin: { modules: [], replaces: [] },
+          deps: [{ package: "@example/x@1.0.0", version: "=1.0.0" }],
+        }),
+        "bad-pkg.json",
+      ),
+    ).toThrow(/valid npm package name/);
 
     // Non-array contribution slot must fail gen-ifaces instead of emitting an invalid manifest
     const badSlotDir = makeTempPlugin({
