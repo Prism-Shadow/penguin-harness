@@ -80,7 +80,7 @@ function Lists({ rows, ...props }: ComponentProps<typeof SidebarContent> & { row
   const folded = useSidebarFolded();
   return (
     <SidebarContent
-      {...(rows ? { "data-fold-rows": "" } : { "data-fold": "open", inert: folded })}
+      {...(rows ? { "data-fold-rows": "" } : { "data-only": "open", inert: folded })}
       {...props}
     />
   );

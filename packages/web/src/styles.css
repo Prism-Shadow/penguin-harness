@@ -149,9 +149,9 @@
       [data-top-row] > * > *,
       [data-dock-content] > :not([data-slot="dock-header"]),
       [data-slot="dock-header"] > *,
-      [data-slot="sidebar-content"][data-fold] > *,
+      [data-slot="sidebar-content"][data-only] > *,
       [data-fold-rows] > *,
-      [data-fold="rail"],
+      [data-only="rail"],
       .sidebar-row-fill > *
     ) {
     --sidebar-width: initial;

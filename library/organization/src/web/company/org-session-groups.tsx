@@ -506,7 +506,7 @@ function FoldGroup({
 function RailRunDot({ running }: { running: boolean }) {
   if (!running) return null;
   return (
-    <span data-fold="rail" aria-hidden className="pointer-events-none absolute inset-0">
+    <span data-only="rail" aria-hidden className="pointer-events-none absolute inset-0">
       <span className="absolute end-0 top-0 size-1.5 rounded-full bg-muted-foreground" />
     </span>
   );

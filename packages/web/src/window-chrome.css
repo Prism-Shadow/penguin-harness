@@ -110,9 +110,9 @@
       [data-slot="page-frame-content"],
       [data-slot="message-scroller-content"],
       [data-fold-column],
-      [data-fold],
+      [data-only],
       [data-fold-rows],
-      [data-fold="open"] [data-active]
+      [data-only="open"] [data-active]
     ) {
     --fold: 1;
     --fold-x: calc(
@@ -133,9 +133,9 @@
       [data-slot="page-frame-content"],
       [data-slot="message-scroller-content"],
       [data-fold-column],
-      [data-fold],
+      [data-only],
       [data-fold-rows],
-      [data-fold="open"] [data-active]
+      [data-only="open"] [data-active]
     ) {
     --fold: 0;
   }
@@ -475,7 +475,7 @@
   /* The sidebar's own parts. What only the open sidebar shows is laid out at its open width and
      fades as the edge passes over it; what only the rail shows fades in as that has gone. A part
      that leaves is hidden once it has faded; one that comes is there from the first frame. */
-  .ui-shell [data-slot="sidebar-container"] [data-fold="open"] {
+  .ui-shell [data-slot="sidebar-container"] [data-only="open"] {
     width: var(--sidebar-width);
     opacity: calc(var(--fold) * 1.8 - 0.8);
   }
@@ -488,14 +488,14 @@
   .ui-shell [data-fold-rows] .sidebar-row {
     width: calc(100% - var(--row-cut));
   }
-  .ui-shell [data-slot="sidebar-container"] [data-fold-rows] [data-fold="open"] {
+  .ui-shell [data-slot="sidebar-container"] [data-fold-rows] [data-only="open"] {
     width: auto;
   }
   /* While it folds the lists are cut where a row's end is, not at the card's edge, and the current
      row keeps its round end. */
   .ui-shell[data-folding]
     [data-slot="sidebar-container"]
-    [data-slot="sidebar-content"][data-fold="open"] {
+    [data-slot="sidebar-content"][data-only="open"] {
     clip-path: inset(
       0
         calc(
@@ -508,22 +508,22 @@
     overflow: clip;
     border-radius: var(--radius-md);
   }
-  .ui-shell[data-folding] [data-fold="open"] [data-active] {
+  .ui-shell[data-folding] [data-only="open"] [data-active] {
     clip-path: inset(
       0 calc((100% + var(--spacing) * 4 - var(--sidebar-width-icon)) * (1 - var(--fold))) 0 0 round
         var(--radius-md)
     );
   }
-  .ui-shell [data-slot="sidebar-container"] [data-fold="rail"] {
+  .ui-shell [data-slot="sidebar-container"] [data-only="rail"] {
     opacity: calc(1 - var(--fold) * 1.8);
     visibility: hidden;
     transition-property: --fold, visibility;
   }
-  .ui-shell[data-sidebar="collapsed"] [data-slot="sidebar-container"] [data-fold="open"] {
+  .ui-shell[data-sidebar="collapsed"] [data-slot="sidebar-container"] [data-only="open"] {
     visibility: hidden;
     transition-property: --fold, visibility;
   }
-  .ui-shell[data-sidebar="collapsed"] [data-slot="sidebar-container"] [data-fold="rail"] {
+  .ui-shell[data-sidebar="collapsed"] [data-slot="sidebar-container"] [data-only="rail"] {
     visibility: visible;
     transition-property: --fold;
   }
@@ -575,7 +575,7 @@
 }
 /* What stands at such a row's end beside it, an action or a count, in a wrapper of its own that
    goes when the sidebar folds: on the row's line, with the row's text kept clear of it. */
-.sidebar-row ~ [data-fold="open"] > :is([data-sidebar="menu-action"], [data-sidebar="menu-badge"]) {
+.sidebar-row ~ [data-only="open"] > :is([data-sidebar="menu-action"], [data-sidebar="menu-badge"]) {
   inset-block-start: calc(var(--spacing) * 0.75);
 }
 [data-has-action] > .sidebar-row > .sidebar-row-fill {
@@ -593,7 +593,7 @@
 .sidebar-search [data-slot="search-input"] {
   height: calc(var(--spacing) * 6.5);
 }
-.ui-shell [data-slot="sidebar-container"] .sidebar-search > [data-fold="open"] {
+.ui-shell [data-slot="sidebar-container"] .sidebar-search > [data-only="open"] {
   width: calc(var(--sidebar-width) - var(--spacing) * 4);
 }
 .sidebar-search [data-slot="input-group-addon"]:first-child {
@@ -618,7 +618,7 @@
 }
 
 @media (width < 48rem) {
-  [data-fold="rail"] {
+  [data-only="rail"] {
     display: none;
   }
   /* In the sheet nothing folds: the icon stands where the lists' own do. */

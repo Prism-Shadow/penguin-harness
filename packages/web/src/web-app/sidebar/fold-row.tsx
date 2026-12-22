@@ -40,10 +40,10 @@ export function RowFill({ icon, children }: { icon: ReactNode; children?: ReactN
 
 /** Shown while the sidebar is open; it fades as the edge comes over it, and keeps its state. */
 export function OpenOnly(props: ComponentProps<"div">) {
-  return <div data-fold="open" inert={useSidebarFolded()} {...props} />;
+  return <div data-only="open" inert={useSidebarFolded()} {...props} />;
 }
 
 /** Shown while the sidebar is folded. */
 export function RailOnly(props: ComponentProps<"div">) {
-  return <div data-fold="rail" inert={!useSidebarFolded()} {...props} />;
+  return <div data-only="rail" inert={!useSidebarFolded()} {...props} />;
 }

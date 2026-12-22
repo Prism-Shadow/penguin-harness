@@ -103,7 +103,7 @@ export function SettingsNavList({
               <SidebarGroupLabel
                 id={`settings-group-${group.key}`}
                 render={<h2 />}
-                data-fold="open"
+                data-only="open"
                 className="h-7 text-sidebar-foreground/85"
               >
                 {S.settingsPage.groups[group.key]}
@@ -211,7 +211,7 @@ function SearchRow(props: Omit<ComponentProps<typeof SearchInput>, "ref">) {
   const field = useRef<HTMLInputElement | null>(null);
   return (
     <div className="sidebar-search relative">
-      <div data-fold="open" inert={folded}>
+      <div data-only="open" inert={folded}>
         <SearchInput ref={field} size="sm" {...props} />
       </div>
       {folded && (
