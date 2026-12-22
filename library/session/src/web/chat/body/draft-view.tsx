@@ -688,7 +688,8 @@ export function DraftView({
 
   /**
    * A message was sent before the Project's defaults were known: it stays in the box and goes out
-   * once they are (beforeSend below). Editing it takes that back.
+   * once they are (beforeSend below). Editing it, or going to choose another Agent or folder, takes
+   * that back.
    */
   const [sendWaiting, setSendWaiting] = useState(false);
 
@@ -1099,7 +1100,10 @@ export function DraftView({
       />
 
       {/* Agent and Workspace selection below the composer. */}
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div
+        className="mt-2 flex flex-wrap items-center gap-2"
+        onClickCapture={() => setSendWaiting(false)}
+      >
         <AgentSelect
           agents={agents}
           selected={selectedAgent}

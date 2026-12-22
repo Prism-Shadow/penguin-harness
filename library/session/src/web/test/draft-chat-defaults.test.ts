@@ -8,7 +8,10 @@
  * - Given defaults still on their way, a message sent creates nothing and stays in the box, and the
  *   page says what it waits for; when they arrive, one Session is created in the Project's
  *   Workspace.
- * - Given such a waiting message, editing it takes the send back: nothing goes out by itself.
+ * - Given a Project that asks, the create names its approval mode, whether the message was sent
+ *   before the defaults arrived or after.
+ * - Given such a waiting message, editing it or opening the folder picker takes the send back:
+ *   nothing goes out by itself.
  * - Given a first read that fails, they are read again and the waiting message goes out with them.
  * - Given every read failing, nothing is created, the text stays, and the page says so with a way
  *   to try again; the message sent after that starts in the Project's Workspace.
@@ -115,6 +118,36 @@ describe("a new conversation and its Project's defaults", () => {
     await run(arrive);
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
     expect(creates(world)).toEqual(["/srv/default"]);
+  });
+
+  it.each(["before", "after"])(
+    "asks for the Project's approval mode when sent %s they arrive",
+    async (sent) => {
+      const { defaults, arrive } = late();
+      const world = draftWorld({ chatDefaults: () => defaults });
+      const router = await draftReady();
+      if (sent === "after") await run(arrive);
+      await click(button(S.chat.send));
+      if (sent === "before") await run(arrive);
+      await waitFor(() => whereIs(router) === "/chat/session-1", 40);
+      expect(world.creates().map((r) => r.body)).toEqual([
+        expect.objectContaining({ approvalMode: "always-ask" }),
+      ]);
+    },
+  );
+
+  it("sends nothing by itself once the folder picker was opened", async () => {
+    const { defaults, arrive } = late();
+    const world = draftWorld({ chatDefaults: () => defaults });
+    await draftReady();
+    await click(button(S.chat.send));
+    await click(button(S.chat.workspace));
+    expect(page()).not.toContain(S.chat.newChatDefaultsWaiting);
+
+    await run(arrive);
+    await settle();
+    expect(creates(world)).toEqual([]);
+    expect(composer().value).toBe(TEXT);
   });
 
   it("sends nothing by itself once the waiting message was edited", async () => {
