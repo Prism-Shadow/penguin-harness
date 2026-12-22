@@ -3153,11 +3153,24 @@ export function ChatInput({
                   S.chat.contextWindowUnderThreshold(
                     humanizeTokens(attention.window),
                     humanizeTokens(attention.threshold),
+                    humanizeTokens(attention.startsAt),
                   )
                 )}
               </AlertDescription>
               <AlertAction>
-                {hasOpenAgentSettings && (
+                {attention.kind === "window" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    // A failure says so itself, and the notice stays.
+                    onClick={() =>
+                      liveRef.current.onChangeCompactionLimit?.(attention.startsAt).catch(() => {})
+                    }
+                  >
+                    {S.chat.contextWindowUnderThresholdFix(humanizeTokens(attention.startsAt))}
+                  </Button>
+                )}
+                {attention.kind === "refused" && hasOpenAgentSettings && (
                   <Button
                     size="sm"
                     variant="outline"
