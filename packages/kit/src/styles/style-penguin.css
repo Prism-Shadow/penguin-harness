@@ -4077,6 +4077,12 @@
         background: var(--muted);
       }
 
+      /* What cannot be changed now can still be read: the model while it answers. */
+      &:disabled {
+        opacity: 1 !important;
+        color: var(--muted-foreground);
+      }
+
       @media (hover: hover) {
         &:hover {
           background: var(--muted);
