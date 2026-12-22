@@ -21,7 +21,7 @@ const CHECK_IDS = ["1a", "1b", "2a", "2b", "3a"];
 
 export interface Job {
   dir: string;
-  kind: "work" | "sibling" | "review" | "lesson" | "judge";
+  kind: "work" | "trials" | "solve" | "sibling" | "review" | "lesson" | "judge";
   /** What the subagent was told. */
   brief: string;
   /** The lesson a worker was given; null for the current version. */
@@ -35,6 +35,12 @@ export interface Script {
   old: number[];
   /** What the second reviewer sees in the first answer; the same as the first one when absent. */
   secondReview?: number;
+  /** What the third one finds in the points those two disagree on; as the second when absent. */
+  settles?: number;
+  /** The trials each of the two authors writes; the first one's come first. */
+  trials?: Trial[][];
+  /** What somebody else works out for an input; null when the words do not decide it. */
+  solve?: (stdin: string[], proposed: string[] | undefined) => string | null;
   /** Where a reviewer or a judge says it has its facts from. */
   source?: { source: string; ref: string };
   /** Per attempt, the two tries. */
@@ -51,6 +57,14 @@ export interface Script {
   files?: (lesson: string | null) => Record<string, string>;
   /** Runs before the default behaviour; returning true replaces it. */
   act?: (job: Job, stage: Stage) => boolean | void;
+}
+
+export interface Trial {
+  criterion: number;
+  command: string;
+  stdin: string[];
+  expect: { what: string; value: string }[];
+  because: string;
 }
 
 const LESSON =
@@ -78,7 +92,7 @@ export class Stage {
   readonly state = path.join(this.agentDir, "agent_state");
   readonly snapshots = path.join(this.agentDir, "snapshots");
   readonly workspace = path.join(this.root, "workspace");
-  private counts = { review: 0, work: 0, fresh: 0, judge: 0, sub: 0 };
+  private counts = { review: 0, work: 0, fresh: 0, judge: 0, authors: 0, sub: 0 };
 
   constructor() {
     write(path.join(this.state, "system_config.yaml"), "name: tester\nversion: 4\n");
@@ -172,6 +186,18 @@ export class Stage {
       for (const [name, text] of Object.entries(script.files?.(lesson) ?? {})) {
         write(path.join(dir, "files", name), text);
       }
+    } else if (kind === "trials") {
+      const trials = script.trials![this.counts.authors++ % 2]!;
+      write(path.join(dir, "trials.json"), JSON.stringify({ trials }));
+    } else if (kind === "solve") {
+      const file = path.join(dir, "solved.json");
+      const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
+      for (const row of Object.values<any>(sheet)) {
+        const value = script.solve!(row.stdin, row.expect[0].proposed);
+        if (value === null) row.undecided = true;
+        else row.expect[0].value = value;
+      }
+      write(file, JSON.stringify(sheet));
     } else if (kind === "sibling") {
       const value = script.sibling ?? {
         title: "Another refund",
@@ -181,13 +207,17 @@ export class Stage {
       };
       write(path.join(dir, "sibling.json"), JSON.stringify(value));
     } else if (kind === "review") {
-      const first = this.counts.review++ === 0;
+      const nth = this.counts.review++;
       const seen = this.qualityOf(path.join(dir, "work"));
-      const q = first ? seen : (script.secondReview ?? seen);
+      const second = script.secondReview ?? seen;
+      const q = [seen, second, script.settles ?? second][nth]!;
       const file = path.join(dir, "review.json");
       const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
-      CHECK_IDS.forEach((id, i) => Object.assign(sheet.checks[id], { pass: i < q, why: "seen" }));
-      sheet.causes = q < 5 ? ["The dates were worked out in the head."] : [];
+      CHECK_IDS.forEach((id, i) => {
+        if (sheet.checks[id]) Object.assign(sheet.checks[id], { pass: i < q, why: "seen" });
+      });
+      const missed = JSON.parse(read(path.join(dir, "failed-trials.json")) ?? "[]").length > 0;
+      sheet.causes = q < 5 || missed ? ["The dates were worked out in the head."] : [];
       write(file, JSON.stringify(sheet));
     } else if (kind === "lesson") {
       const attempt = brief.includes("did not work") ? 2 : 1;
@@ -198,13 +228,15 @@ export class Stage {
       const second = this.counts.judge++ % 2 === 1;
       const file = path.join(dir, "scores.json");
       const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
-      const letters = Object.keys(sheet.checks["1a"]).filter((k) => /^[A-H]$/.test(k));
+      const letters = fs.readdirSync(dir).filter((name) => /^[A-H]$/.test(name));
       for (const letter of letters) {
         const text = read(path.join(dir, letter, "answer.md"))!;
         const other = (onSibling ? script.secondJudgeOnCheck : script.secondJudge) ?? 0;
         const bias = second && text.includes("fresh") ? other : 0;
         const q = this.qualityOf(path.join(dir, letter)) + bias;
-        CHECK_IDS.forEach((id, i) => (sheet.checks[id][letter] = i < q));
+        CHECK_IDS.forEach((id, i) => {
+          if (sheet.checks[id]) sheet.checks[id][letter] = i < q;
+        });
       }
       for (const row of Object.values<any>(sheet.checks)) row.why = "compared";
       write(file, JSON.stringify(sheet));
@@ -224,7 +256,7 @@ export class Stage {
 
   /** A new run counts its tries from the start. */
   restart() {
-    Object.assign(this.counts, { review: 0, work: 0, fresh: 0, judge: 0 });
+    Object.assign(this.counts, { review: 0, work: 0, fresh: 0, judge: 0, authors: 0 });
   }
 
   nextId() {

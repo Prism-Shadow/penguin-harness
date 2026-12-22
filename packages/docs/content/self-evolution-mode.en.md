@@ -27,19 +27,23 @@ The agent decides whether the message is a task. A greeting or a question about 
 ## What a run does
 
 1. **Standard.** The agent writes 3 to 6 criteria worth 100 points before anyone has seen an answer. The standard is then frozen and shown to you. A criterion says what has to be right, not which result is expected: a figure you did not give yourself is refused. It also says whether facts can check it or whether it is a judge's opinion.
-2. **First version.** A subagent does the task. Another one works out the correct result from sources it opens, and only then gets the answer to score it and name the causes of lost points. After full marks, a second reviewer looks for faults; when neither takes a point off, the run ends here.
+2. **First version.** A subagent does the task. Two reviewers each work out the correct result from sources they open, and only then get the answer to score it and name the causes of lost points. A third settles what they disagree on. When the answer has full marks after that, the run ends here.
 3. **Lesson.** Another subagent writes one general method from those causes, as a Skill or a paragraph for `AGENTS.md`. A lesson that repeats the figures of your case is refused.
 4. **Second version.** New subagents do your task from the start with the lesson, twice. The current version does it twice as well. Both versions also do another task of the same kind.
 5. **Verdict.** Two judges score all answers without knowing where they come from. The new version is accepted when both judges put its weaker try above the old version's better one, and neither puts it lower on the other task. If it is not, a second lesson is tried, unless the current version already has full marks, and then the run ends.
 
 A script, not a model, decides which step is next, does the arithmetic and writes to the agent.
 
+### Results that can be run
+
+A program, a function or a query is measured, not judged. While the first version is being written, two subagents who see only your task write trials: an input, and what must come out. Another one works out every expected value again, and only trials on which two people agree are used. Every version then runs the same set, and the points are the share of trials passed. The report says how many: "14 of 16". The commands run through the agent's normal command tool, under your permission and sandbox settings.
+
 ## The report
 
 | Result | Meaning |
 | --- | --- |
 | Improved | The agent went from version N to N+1. The lesson is saved, and the previous version is kept as a snapshot. |
-| Kept | Two reviewers took no points off the first answer. Nothing was changed. This is not proof that the answer is correct. |
+| Kept | The reviewers took no points off the first answer. Nothing was changed. This is not proof that the answer is correct. |
 | Rolled back | The new version was not better. Nothing was changed, and you get the best answer there was. |
 
 The report shows the points per criterion and version. Something that no reviewer could hold against a source or a test earns no points and is listed as not verified. **Add to the standard** starts the next message for you: say what was missing, and the same task is judged again with your rule as a mandatory criterion.

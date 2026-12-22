@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { criteria, skillLesson, Stage, type Script } from "./stage";
+import { criteria, skillLesson, Stage, type Script, type Trial } from "./stage";
 
 const TASK = "A customer sends three items back. What do we refund?";
 const BETTER: Script = { old: [2, 3], fresh: [[4, 5]], oldCheck: 3, freshCheck: [4] };
@@ -72,7 +72,7 @@ describe("a task the Agent learns from", () => {
     expect(stage.read("skills/refund-dates-1/SKILL.md")).toBeNull();
     expect(stage.read("skills/refund-dates-2/SKILL.md")).not.toBeNull();
     expect(report).toMatch(/"values":\[40,40,80\]/);
-    expect(report).toContain('rejected={["V2"]}');
+    expect(report).toContain('rejected={[{"version":"V2","reason":"Scored 40, against 40 without');
   });
 
   it("writes a habit to the end of AGENTS.md and leaves what was there alone", () => {
@@ -103,7 +103,7 @@ describe("a task the Agent learns from", () => {
 });
 
 describe("a task the Agent does not get better at", () => {
-  const notBetter: [string, Script][] = [
+  const notBetter: [string, Script, string][] = [
     [
       "the scores are equal",
       {
@@ -113,6 +113,7 @@ describe("a task the Agent does not get better at", () => {
           [3, 3],
         ],
       },
+      "Scored 60, against 60 without the lesson",
     ],
     [
       "only one of the two new tries is higher",
@@ -123,6 +124,7 @@ describe("a task the Agent does not get better at", () => {
           [5, 3],
         ],
       },
+      "Scored 60, against 60 without the lesson",
     ],
     [
       "the two judges disagree",
@@ -134,6 +136,7 @@ describe("a task the Agent does not get better at", () => {
         ],
         secondJudge: -1,
       },
+      "The two judges did not agree that it is better",
     ],
     [
       "another task of the kind gets worse",
@@ -146,15 +149,19 @@ describe("a task the Agent does not get better at", () => {
         oldCheck: 4,
         freshCheck: [3, 3],
       },
+      "Fell from 80 to 60 on the other task",
     ],
   ];
-  it.each(notBetter)("stays as it was, byte for byte, when %s", (_, script) => {
+  it.each(notBetter)("stays as it was, byte for byte, when %s", (_, script, reason) => {
     const before = stage.bytes();
     const chat = stage.session();
     const report = chat.evolve(TASK, script);
     expect(stage.bytes()).toEqual(before);
     expect(report).toContain('outcome="rolled_back"');
     expect(report).not.toContain("lesson=");
+    // Every attempt says why it was not adopted, with its own figures.
+    expect(report).toContain(`"version":"V2","reason":"${reason}"`);
+    expect(report).toContain(`"version":"V3","reason":"${reason}"`);
     expect(chat.event).toMatchObject({ outcome: "rolled_back", from: 4, to: 4 });
   });
 
@@ -234,7 +241,40 @@ describe("a task the Agent does not get better at", () => {
     expect(kinds.filter((kind) => kind === "lesson")).toHaveLength(1);
   });
 
-  it("is not left at full marks by one reviewer: the faults a second one finds are learned from", () => {
+  it("keeps everything and starts no lesson when a third reviewer clears what two disagree on", () => {
+    const kinds: string[] = [];
+    const report = stage.session().evolve(TASK, {
+      old: [5],
+      secondReview: 3,
+      settles: 5,
+      act: (job) => void kinds.push(job.kind),
+    });
+    expect(kinds).toEqual(["work", "review", "review", "review"]);
+    expect(report).toContain('outcome="kept"');
+    expect(report).toContain("a third found nothing wrong in what they disagreed on");
+  });
+
+  it("asks the third reviewer about nothing but the points in dispute", () => {
+    const sheets: string[][] = [];
+    stage.session().evolve(TASK, {
+      ...BETTER,
+      old: [5, 3],
+      secondReview: 3,
+      act: ({ kind, dir }) => {
+        if (kind === "review")
+          sheets.push(
+            Object.keys(JSON.parse(fs.readFileSync(path.join(dir, "review.json"), "utf8")).checks),
+          );
+      },
+    });
+    expect(sheets).toEqual([
+      ["1a", "1b", "2a", "2b", "3a"],
+      ["1a", "1b", "2a", "2b", "3a"],
+      ["2b", "3a"],
+    ]);
+  });
+
+  it("is not left at full marks by one reviewer: a fault the third one confirms is learned from", () => {
     const report = stage.session().evolve(TASK, {
       old: [5, 3],
       secondReview: 2,
@@ -289,6 +329,137 @@ describe("a reviewer and a judge", () => {
     expect(fs.readdirSync(job.dir)).not.toContain("work");
     chat.play(BETTER);
     expect(chat.event).toMatchObject({ outcome: "improved" });
+  });
+});
+
+/** The task: read a number, print three times it, from ten on four times it. */
+describe("a result that can be run", () => {
+  const standard = {
+    context: "",
+    criteria: [{ ...criteria[0]!, run: true }, ...criteria.slice(1)],
+  };
+  const right = (n: number) => String(n * (n < 10 ? 3 : 4));
+  const trial = (n: number, value = right(n)): Trial => ({
+    criterion: 1,
+    command: "node calc.mjs",
+    stdin: [String(n)],
+    expect: [{ what: "the result", value }],
+    because: "from ten on four times it",
+  });
+  const first = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => trial(n));
+  const second = [10, 11, 12, 13, 14, 15, 16, 17].map((n) => trial(n));
+  const program = (limit: string) => ({
+    "calc.mjs": `import fs from "node:fs";
+const n = Number(fs.readFileSync(0, "utf8"));
+console.log("It is " + n * (${limit} ? 3 : 4) + ".");
+`,
+  });
+  const RUNS: Script = {
+    old: [5, 5],
+    fresh: [[5, 5]],
+    trials: [first, second],
+    solve: ([line]) => right(Number(line)),
+    sibling: { none: "It exists once." },
+    // The version without a lesson misses the limit by two: 10 and 11 come out wrong.
+    files: (lesson) => program(lesson === null ? "n < 12" : "n < 10"),
+  };
+  const evolve = (script: Partial<Script> = {}) => {
+    const chat = stage.session();
+    return { chat, report: chat.evolve(TASK, { ...RUNS, ...script }, standard) };
+  };
+
+  it("is worth the share of trials it passes, whatever the reviewers think, and the report says how many", () => {
+    const { report } = evolve();
+    expect(report).toContain('outcome="improved"');
+    // 14 of 16 trials for 40 points, and all of the other 60.
+    expect(report).toMatch(/"name":"Total","values":\[95,100\]/);
+    expect(report).toContain('trials={{"passed":[14,16],"total":16}}');
+    expect(report.match(/"measured":true/g)).toHaveLength(1);
+    expect(report).toMatch(/"name":"Amount","values":\[35,40\],"max":40,"measured":true/);
+    expect(report).toContain("Trials passed: Amount 14 of 16, then 16 of 16.");
+    expect(report).toContain("16 trials were written from the task alone");
+  });
+
+  it("does not count a trial that nobody else can confirm, and says how many were dropped", () => {
+    const wrong = [trial(1, "77"), ...first.slice(1)];
+    const { report } = evolve({
+      trials: [wrong, second],
+      solve: ([line], proposed) => (proposed ? null : right(Number(line))),
+    });
+    expect(report).toContain("Amount 13 of 15, then 15 of 15");
+    expect(report).toContain("1 more were dropped");
+  });
+
+  it("counts a disputed trial with the value a third person arrives at", () => {
+    const wrong = [trial(1, "77"), ...first.slice(1)];
+    expect(evolve({ trials: [wrong, second] }).report).toContain("Amount 14 of 16, then 16 of 16");
+  });
+
+  it("is judged by the reviewers when the authors agree on too little, and the report says so", () => {
+    const { report } = evolve({
+      solve: () => null,
+      // Then every reviewer thinks up trials of its own, as for any program.
+      act: ({ kind, dir }) => {
+        if (kind !== "review") return;
+        const tests = Array.from({ length: 10 }, () => ({ input: "1", expected: "3" }));
+        fs.writeFileSync(path.join(dir, "tests.json"), JSON.stringify({ tests }));
+        stage.check(dir);
+        const file = path.join(dir, "review.json");
+        const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
+        for (const row of [...sheet.tests, ...Object.values<any>(sheet.checks)])
+          Object.assign(row, { pass: true, why: "ok" });
+        fs.writeFileSync(file, JSON.stringify(sheet));
+        stage.check(dir);
+        return true;
+      },
+    });
+    expect(report).toContain("could not be measured by running it");
+    expect(report).not.toMatch(/trials=|"measured"/);
+    expect(report).toContain('outcome="kept"');
+  });
+
+  it("is done again and learned from by subagents that never get to see a trial", () => {
+    const seen: string[] = [];
+    evolve({
+      act: ({ kind, dir }) => {
+        if (kind !== "work" && kind !== "lesson") return;
+        for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true }))
+          if (entry.isFile())
+            seen.push(fs.readFileSync(path.join(entry.parentPath, entry.name), "utf8"));
+      },
+    });
+    expect(seen.length).toBeGreaterThan(10);
+    expect(seen.join("\n")).not.toMatch(/from ten on four times it|"stdin"/);
+  });
+
+  it("gets no cause that gives a trial away", () => {
+    let told = "";
+    evolve({
+      act: ({ kind, dir }) => {
+        if (kind !== "review" || told) return;
+        const file = path.join(dir, "review.json");
+        const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
+        for (const row of Object.values<any>(sheet.checks))
+          Object.assign(row, { pass: true, why: "ok" });
+        sheet.causes = ["For the input 11 it should print 44."];
+        fs.writeFileSync(file, JSON.stringify(sheet));
+        told = stage.check(dir).text;
+      },
+    });
+    expect(told).toContain("repeats the input or a figure of a trial");
+  });
+
+  it("has trials only that a result cannot pass by repeating its input", () => {
+    let told = "";
+    evolve({
+      act: ({ kind, dir }) => {
+        if (kind !== "trials" || told) return;
+        const trials = [trial(9, "9"), ...first.slice(1)];
+        fs.writeFileSync(path.join(dir, "trials.json"), JSON.stringify({ trials }));
+        told = stage.check(dir).text;
+      },
+    });
+    expect(told).toContain("already stands in the input");
   });
 });
 

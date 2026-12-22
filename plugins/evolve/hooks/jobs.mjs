@@ -15,6 +15,7 @@ import {
 } from "./files.mjs";
 import { readLesson } from "./lesson.mjs";
 import { checkList, readCriteria } from "./score.mjs";
+import { disputeSheet, leaked, readSolved, readTrials, runTrials, solveSheet } from "./trials.mjs";
 
 const PASSED = "passed.json";
 /** Written once the first part of a review or a judgement is in: the answers are in the folder now. */
@@ -36,15 +37,29 @@ export function createJob(jobsDir, id, spec, write) {
  * reads an answer first tends to find it right; so they establish the facts first, and the check
  * command hands the answers over afterwards.
  */
-const heldDir = (dir) => {
-  const { run, id } = readJson(path.join(dir, "job.json"));
-  return path.join(dir, "..", "..", run, "held", id);
-};
+const inRun = (dir, ...rest) =>
+  path.join(dir, "..", "..", readJson(path.join(dir, "job.json")).run, ...rest);
+const heldDir = (dir) => inRun(dir, "held", readJson(path.join(dir, "job.json")).id);
+
+/** The frozen trials of a set, kept with the run and out of every job's folder. */
+export const trialsFile = (runDir, name) => path.join(runDir, "trials", `${name}.json`);
+const trialsOf = (dir, job) =>
+  job.trials ? readJson(trialsFile(inRun(dir), job.trials)).trials : [];
+/** What came out when the check command ran the trials: `{ [label]: { [trial]: result } }`. */
+const measuredFile = (dir, job) => inRun(dir, "measured", `${job.id}.json`);
+
+/** The checks a job has to hold against facts: all there are, or the disputed ones. */
+const checksOf = (job) =>
+  checkList(job.criteria).filter(({ id }) => !job.only || job.only.includes(id));
+/** The trials only a reader can decide, because what must come out has no fixed value. */
+const readTrialsOf = (dir, job) =>
+  trialsOf(dir, job).filter((t) => t.statement && (!job.only || job.only.includes(t.id)));
 
 /** Lays down the first part, `facts.json`, and keeps `answers` (label to writer) for the second. */
-export function holdAnswers(dir, criteria, answers) {
+export function holdAnswers(dir, answers) {
+  const job = readJson(path.join(dir, "job.json"));
   for (const [label, copy] of Object.entries(answers)) copy(path.join(heldDir(dir), label));
-  const facts = checkList(criteria).map(({ id, text }) => [
+  const facts = checksOf(job).map(({ id, text }) => [
     id,
     { check: text, expected: "", source: "", ref: "" },
   ]);
@@ -64,7 +79,7 @@ function readTests(dir) {
     : [];
   return good.length < MIN_TESTS
     ? [
-        `tests.json: the answer is a program, so write ${MIN_TESTS} trials or more before you see it, found ${good.length}: { "tests": [{ "input": "what a user would really type or do", "expected": "the correct result" }] }. At least half of them awkward: other wording, spelled-out numbers, a limit just reached and just missed, a change of mind, two things at once, something missing`,
+        `tests.json: the answer is a program, so write ${MIN_TESTS} trials or more before you see it, found ${good.length}: { "tests": [{ "input": "what a user would really type or do", "expected": "the correct result" }] }. At least half of them awkward: a limit just reached and just missed, rules acting together, valid input in an unusual form, input that is incomplete or corrected later`,
       ]
     : [];
 }
@@ -89,8 +104,9 @@ const sources = {
   none: () => null,
 };
 
-function readFacts(facts, criteria) {
-  return checkList(criteria).flatMap(({ id, criterion }) => {
+function readFacts(facts, job) {
+  const { criteria } = job;
+  return checksOf(job).flatMap(({ id, criterion }) => {
     const row = facts[id] ?? {};
     if (!isText(row.expected)) return [`facts.json: "${id}".expected is empty`];
     const source = sources[row.source];
@@ -106,7 +122,7 @@ function readFacts(facts, criteria) {
  * The checks nobody could hold against anything: the reviewer says so, or names a page it never
  * got to see or a command it never ran. `calls` are its tool calls, as its Trace has them.
  */
-export function unverified(dir, criteria, calls) {
+export function unverified(dir, calls) {
   const facts = readJson(path.join(dir, "facts.json")) ?? {};
   const seen = (page) => {
     const address = page.replace(/^https?:\/\/|[.,;:/]+$/g, "");
@@ -120,7 +136,7 @@ export function unverified(dir, criteria, calls) {
     );
   };
   const ran = calls.some((c) => c.name === "exec_command" && !/[\\/]check\b/.test(c.args));
-  return checkList(criteria)
+  return checksOf(readJson(path.join(dir, "job.json")))
     .map(({ id }) => id)
     .filter((id) => {
       const { source, ref } = facts[id] ?? {};
@@ -138,21 +154,62 @@ export const pagesOf = (dir) => [
   ),
 ];
 
-/** The first part of a review or judgement: null when it is in, else what to do about it. */
+const isOpened = (dir) => fs.existsSync(path.join(dir, OPENED));
+
+/** What the first part of a review or judgement still lacks. */
 function firstPart(dir, job) {
-  if (job.criteria === undefined || fs.existsSync(path.join(dir, OPENED))) return null;
   const facts = readJson(path.join(dir, "facts.json"));
   if (!facts) return ["facts.json is missing or is not valid JSON"];
-  const program = isProgram(dir);
-  const errors = [...readFacts(facts, job.criteria), ...(program ? readTests(dir) : [])];
-  if (errors.length > 0) return errors;
+  return [...readFacts(facts, job), ...(!job.trials && isProgram(dir) ? readTests(dir) : [])];
+}
+
+/** Hands the answers over, with the trials run on each, and lays down the sheet to fill in. */
+async function openAnswers(dir, job) {
+  const labels = job.labels ?? ["pass"];
+  const facts = readJson(path.join(dir, "facts.json"));
   fs.cpSync(heldDir(dir), dir, { recursive: true });
-  const checks = blankSheet(job.criteria, job.labels ?? ["pass"]);
-  for (const [id, row] of Object.entries(checks)) row.expected = facts[id].expected;
-  const undecided = Object.fromEntries((job.labels ?? ["pass"]).map((label) => [label, null]));
-  const tests = program
-    ? readJson(path.join(dir, "tests.json")).tests.map((t) => ({ ...t, ...undecided }))
-    : null;
+  const undecided = Object.fromEntries(labels.map((label) => [label, null]));
+  const checks = Object.fromEntries(
+    checksOf(job).map(({ id, text }) => [
+      id,
+      { check: text, expected: facts[id].expected, ...undecided, why: "" },
+    ]),
+  );
+  const trials = trialsOf(dir, job);
+  const measured = {};
+  for (const label of trials.length > 0 ? labels : []) {
+    const files = path.join(dir, job.labels ? label : "work", "files");
+    measured[label] = await runTrials(files, trials, path.join(dir, `.trials-${label}`));
+  }
+  writeJson(measuredFile(dir, job), measured);
+  const input = ({ command, stdin }) => ({ command, ...(stdin.length > 0 ? { stdin } : {}) });
+  for (const t of readTrialsOf(dir, job)) {
+    const output = Object.fromEntries(labels.map((label) => [label, measured[label][t.id].output]));
+    checks[t.id] = {
+      check: t.statement,
+      input: input(t),
+      output: job.labels ? output : output.pass,
+      ...undecided,
+      why: "",
+    };
+  }
+  if (job.kind === "review" && trials.length > 0) {
+    const failed = trials.filter((t) => measured.pass[t.id].pass === false);
+    writeJson(
+      path.join(dir, "failed-trials.json"),
+      failed.map((t) => ({
+        criterion: job.criteria[t.criterion].name,
+        ...input(t),
+        expected: t.expect,
+        because: t.because,
+        output: measured.pass[t.id].output,
+      })),
+    );
+  }
+  const tests =
+    !job.trials && isProgram(dir)
+      ? readJson(path.join(dir, "tests.json")).tests.map((t) => ({ ...t, ...undecided }))
+      : null;
   const sheet = job.kind === "review" ? "review.json" : "scores.json";
   writeJson(path.join(dir, sheet), {
     ...(tests ? { tests } : {}),
@@ -170,21 +227,19 @@ function firstPart(dir, job) {
   ];
 }
 
-/** The verdict sheet a judge or a reviewer fills in: every check is there, undecided. */
-function blankSheet(criteria, labels) {
-  const verdicts = Object.fromEntries(labels.map((label) => [label, null]));
-  return Object.fromEntries(
-    checkList(criteria).map(({ id, text }) => [
-      id,
-      { check: text, expected: "", ...verdicts, why: "" },
+/** The verdicts of a filled-in sheet, the script's own on the trials that have a value included. */
+function readSheet(dir, job, { checks: sheet, tests }) {
+  const errors = [];
+  const labels = job.labels ?? ["pass"];
+  const measured = readJson(measuredFile(dir, job)) ?? {};
+  const byValue = trialsOf(dir, job).filter((t) => t.expect && !job.only);
+  const verdicts = Object.fromEntries(
+    labels.map((label) => [
+      label,
+      Object.fromEntries(byValue.map((t) => [t.id, measured[label][t.id].pass])),
     ]),
   );
-}
-
-function readSheet({ checks: sheet, tests }, criteria, labels) {
-  const errors = [];
-  const verdicts = Object.fromEntries(labels.map((label) => [label, {}]));
-  for (const { id } of checkList(criteria)) {
+  for (const { id } of [...checksOf(job), ...readTrialsOf(dir, job)]) {
     const row = sheet?.[id];
     if (!row || typeof row !== "object") {
       errors.push(`checks["${id}"] is missing`);
@@ -216,7 +271,7 @@ const readers = {
     const text = (readText(path.join(dir, "answer.md")) ?? "").trim();
     return text.length < 2 ? { errors: ["answer.md is missing or empty"] } : { result: {} };
   },
-  sibling(dir) {
+  sibling(dir, job) {
     const value = readJson(path.join(dir, "sibling.json"));
     if (!value) return { errors: ["sibling.json is missing or is not valid JSON"] };
     if (isText(value.none)) return { result: { none: value.none.trim() } };
@@ -225,9 +280,15 @@ const readers = {
       .map((key) => `\`${key}\` is missing`);
     const read = readCriteria(value.criteria);
     if (read.errors) errors.push(...read.errors);
+    const runs = read.criteria?.some((c) => c.run);
+    if (job.run_criteria && read.criteria && !runs)
+      errors.push('mark the criteria that running the result shows with "run": true');
+    const trials = runs ? readTrials(value.trials, read.criteria) : {};
+    if (trials.errors) errors.push(...trials.errors);
     if (errors.length > 0) return { errors };
     return {
       result: {
+        ...(trials.trials ? { trials: trials.trials } : {}),
         title: value.title.trim(),
         task: value.task.trim(),
         answer_key: value.answer_key.trim(),
@@ -235,19 +296,44 @@ const readers = {
       },
     };
   },
+  trials(dir, job) {
+    const value = readJson(path.join(dir, "trials.json"));
+    if (!value) return { errors: ["trials.json is missing or is not valid JSON"] };
+    if (isText(value.none)) return { result: { none: value.none.trim() } };
+    const { trials, errors } = readTrials(value.trials, job.criteria);
+    return errors ? { errors } : { result: { trials } };
+  },
+  solve(dir, job) {
+    const { solved, errors } = readSolved(readJson(path.join(dir, "solved.json")), job.sheet);
+    return errors ? { errors } : { result: { solved } };
+  },
   review(dir, job) {
     const value = readJson(path.join(dir, "review.json"));
     if (!value) return { errors: ["review.json is missing or is not valid JSON"] };
-    const { errors, verdicts } = readSheet(value, job.criteria, ["pass"]);
+    const { errors, verdicts } = readSheet(dir, job, value);
     const causes = Array.isArray(value.causes)
       ? value.causes.filter(isText).map((c) => c.trim())
       : [];
-    const lost = Object.values(verdicts.pass).includes(false);
+    const lost = job.lost || Object.values(verdicts.pass).includes(false);
     if (errors.length === 0 && lost && causes.length === 0) {
-      errors.push("`causes` is empty although a check failed; say why it failed");
+      errors.push("`causes` is empty although a check or a trial failed; say why it failed");
+    }
+    if (causes.some((c) => leaked(c, trialsOf(dir, job), job.task_text ?? ""))) {
+      errors.push(
+        "`causes` repeats the input or a figure of a trial; say what KIND of input went wrong and which step was missing, so that the trial itself stays unknown",
+      );
     }
     if (errors.length > 0) return { errors };
-    return { result: { verdicts: verdicts.pass, causes: lost ? causes.slice(0, 4) : [] } };
+    const column = (name) =>
+      Object.fromEntries(Object.entries(value.checks).map(([id, row]) => [id, row[name]]));
+    return {
+      result: {
+        verdicts: verdicts.pass,
+        asked: column("check"),
+        why: column("why"),
+        causes: lost ? causes.slice(0, 4) : [],
+      },
+    };
   },
   lesson(dir, job) {
     const { lesson, errors } = readLesson(
@@ -264,26 +350,31 @@ const readers = {
   judge(dir, job) {
     const value = readJson(path.join(dir, "scores.json"));
     if (!value) return { errors: ["scores.json is missing or is not valid JSON"] };
-    const { errors, verdicts } = readSheet(value, job.criteria, job.labels);
+    const { errors, verdicts } = readSheet(dir, job, value);
     if (errors.length > 0) return { errors };
     const why = Object.fromEntries(Object.entries(value.checks).map(([id, row]) => [id, row.why]));
     return { result: { verdicts, why } };
   },
 };
 
+/** Lays down the sheet of somebody who works out trials: `trials` alone, or what two disagreed on. */
+export function solveSpec({ trials, disputes }) {
+  return { sheet: trials ? solveSheet(trials) : disputeSheet(disputes) };
+}
+
 /** Reads a job's result: `{ result }`, or `{ errors }` for the subagent to fix. */
-export function readResult(dir) {
+function readResult(dir) {
   const job = readJson(path.join(dir, "job.json"));
   if (!job || !readers[job.kind]) return { errors: ["job.json was changed; restore it"] };
-  return readers[job.kind](dir, job);
+  const waits = (job.kind === "review" || job.kind === "judge") && !isOpened(dir);
+  return waits ? { errors: ["part 1 is not done"] } : readers[job.kind](dir, job);
 }
 
 const resultHash = (dir) => hashTree(dir, (rel) => OWN_FILES.has(rel));
 
-/** The subagent's last step: passes the result, or says what is missing. */
-export function checkJob(dir) {
-  const job = readJson(path.join(dir, "job.json"));
-  const errors = (job && firstPart(dir, job)) ?? readResult(dir).errors;
+/** Marks a result as passed, or says what is missing. */
+function pass(dir) {
+  const { errors } = readResult(dir);
   if (errors) {
     fs.rmSync(path.join(dir, PASSED), { force: true });
     return errors;
@@ -293,11 +384,28 @@ export function checkJob(dir) {
 }
 
 /**
+ * The subagent's last step: passes the result, or says what is missing. This is also where the
+ * trials run: the subagent calls it with its command tool, so they run under the permissions and
+ * in the sandbox the user has set, and never from a hook.
+ */
+export async function checkJob(dir) {
+  const job = readJson(path.join(dir, "job.json"));
+  if ((job?.kind === "review" || job?.kind === "judge") && !isOpened(dir)) {
+    const errors = firstPart(dir, job);
+    if (errors.length > 0) return errors;
+    const next = await openAnswers(dir, job);
+    // Where everything is measured and nothing is left to read, the work is done.
+    return pass(dir) && next;
+  }
+  return pass(dir);
+}
+
+/**
  * A job's checked result: null until its check has passed on exactly what is there now. Once the
  * subagent has ended nothing changes any more, so the check it forgot is run for it.
  */
 export function passedResult(dir, ended = false) {
-  if (ended) checkJob(dir);
+  if (ended) pass(dir);
   const passed = readJson(path.join(dir, PASSED));
   if (!passed || passed.hash !== resultHash(dir)) return null;
   const { result } = readResult(dir);

@@ -24,8 +24,9 @@ export function figures(text) {
  * `given`, when there is one, is all the user has said: a check that names a figure which is not
  * in there names a result its author worked out before anybody had looked into the task, and
  * every later step would be measured against that guess.
- * `{ name, points, checks: [yes/no statement…], mandatory?, judged? }`: `judged` marks a
- * criterion that is the judge's opinion and cannot be checked against a fact.
+ * `{ name, points, checks: [yes/no statement…], mandatory?, judged?, run? }`: `judged` marks a
+ * criterion that is the judge's opinion and cannot be checked against a fact, `run` one that shows
+ * when the result is run, and is worth the share of trials passed (trials.mjs).
  */
 export function readCriteria(value, given) {
   const errors = [];
@@ -51,7 +52,7 @@ export function readCriteria(value, given) {
       points: e.points,
       checks: checks.map((c) => String(c).trim()),
       ...(e.mandatory === true ? { mandatory: true } : {}),
-      ...(e.judged === true ? { judged: true } : {}),
+      ...(e.judged === true ? { judged: true } : e.run === true ? { run: true } : {}),
     };
   });
   if (given !== undefined) {
@@ -71,10 +72,15 @@ export function readCriteria(value, given) {
   return errors.length > 0 ? { errors } : { criteria };
 }
 
-/** The checks of a rubric in order, each under a short id: criterion 2, check 1 is `2a`. */
+/**
+ * The checks somebody has to decide, each under a short id: criterion 2, check 1 is `2a`. A
+ * criterion with trials has none: it is measured.
+ */
 export const checkList = (criteria) =>
   criteria.flatMap((c, i) =>
-    c.checks.map((text, k) => ({ id: `${i + 1}${"abcde"[k]}`, criterion: i, text })),
+    c.trials
+      ? []
+      : c.checks.map((text, k) => ({ id: `${i + 1}${"abcde"[k]}`, criterion: i, text })),
   );
 
 const round = (n) => Math.round(n * 10) / 10;
@@ -85,14 +91,15 @@ const round = (n) => Math.round(n * 10) / 10;
  */
 export function score(criteria, verdicts, open = []) {
   const points = criteria.map((c, i) => {
-    const passed = c.checks.filter((_, k) => {
-      const id = `${i + 1}${"abcde"[k]}`;
-      return verdicts[id] === true && !open.includes(id);
-    }).length;
-    return round((c.points * passed) / c.checks.length);
+    const ids = c.trials ?? c.checks.map((_, k) => `${i + 1}${"abcde"[k]}`);
+    const passed = ids.filter((id) => verdicts[id] === true && !open.includes(id)).length;
+    return round((c.points * passed) / ids.length);
   });
   return { points, total: round(points.reduce((n, p) => n + p, 0)) };
 }
+
+/** How many of a criterion's trials its points stand for. */
+export const trialsPassed = (c, points) => Math.round((points / c.points) * c.trials.length);
 
 /** The mean of the scores several judges gave the same work. */
 export function mean(scores) {
@@ -119,18 +126,20 @@ export function decide(criteria, task, check) {
   const failed = [];
   const higher = task.map((judge) => worst(judge.new).total > best(judge.old).total);
   if (!higher.every(Boolean)) failed.push(higher.some(Boolean) ? "judges_disagree" : "not_higher");
-  const lost = criteria.some(
-    (c, i) =>
-      c.mandatory &&
-      task.some(
-        (judge) =>
-          Math.min(...judge.new.map((s) => s.points[i])) <
-          Math.max(...judge.old.map((s) => s.points[i])),
-      ),
-  );
-  if (lost) failed.push("mandatory_lost");
+  const lost = criteria
+    .filter(
+      (c, i) =>
+        c.mandatory &&
+        task.some(
+          (judge) =>
+            Math.min(...judge.new.map((s) => s.points[i])) <
+            Math.max(...judge.old.map((s) => s.points[i])),
+        ),
+    )
+    .map((c) => c.name);
+  if (lost.length > 0) failed.push("mandatory_lost");
   if (check?.some((judge) => judge.new.total < judge.old.total)) failed.push("worse_on_check");
-  return { improved: failed.length === 0, failed };
+  return { improved: failed.length === 0, failed, lost };
 }
 
 /** The two tries of one version as the report shows them: the old one's better, the new one's weaker. */

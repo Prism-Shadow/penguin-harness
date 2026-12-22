@@ -69,7 +69,7 @@ if (last?.status === "running") {
     "{",
     '  "context": "what the user said or decided EARLIER in this conversation and the task depends on. Empty for a first message. Only facts: no rule, interpretation or conclusion of yours.",',
     '  "criteria": [',
-    '    { "name": "short name", "points": 40, "checks": ["a yes/no statement about the result"], "judged": false, "mandatory": false }',
+    '    { "name": "short name", "points": 40, "checks": ["a yes/no statement about the result"], "judged": false, "run": false, "mandatory": false }',
     "  ]",
     "}",
     "```",
@@ -78,6 +78,7 @@ if (last?.status === "running") {
     "   - Derive the rest from what the user needs from the result. Prefer facts anybody can check (a figure, a deadline, code that runs, a source that says so) over style.",
     '   - A check says WHAT must be right, never the value you expect: "the total payable is correct", not "the total is 1,500". Nor how to get there: which rule, rate or base applies is for the reviewers to find. You have not looked into the task, so you do not know the answer. What the user only mentions (a plan, an estimate, a draft) may be wrong; do not make it a check that the result agrees with it.',
     "   - Where the result rests on something outside the task, a rule or a published figure, one check asks whether it rests on the one that applies here and names its source.",
+    '   - "run": true when the result can be executed or computed (a program, a function, a query, a formula) and the criterion shows in what it gives back for some input. Most of the points of such a result belong there: a script measures them on trials written by others, so describe the behaviour in the checks and leave the trials out. Never for how the thing is written or explained.',
     '   - "judged": true for what only an opinion can settle, like tone. "mandatory": true only for what the user said must be so.',
     ...(again
       ? [

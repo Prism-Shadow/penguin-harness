@@ -130,7 +130,9 @@ export function ComposerCard({
         <ComposerText textarea={textarea} capped={!resizeHandle} />
         {resizeHandle}
         <div className="mt-1 flex items-center justify-between gap-2 text-xs">
-          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+          {/* The padding, taken back by the margin, is room for a focus ring: a box that scrolls
+              sideways clips everything that stands out of it, above and below as well. */}
+          <div className="no-scrollbar -m-1.5 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-1.5">
             {strip !== undefined && strip !== null ? (
               strip
             ) : (

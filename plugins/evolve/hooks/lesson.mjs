@@ -51,7 +51,7 @@ export function readLesson(meta, bodyFile, { taskText, checks, taken }) {
   if (meta.kind === "skill") {
     if (!NAME.test(String(meta.name ?? ""))) {
       errors.push(
-        "lesson.json: `name` must be lowercase words joined by hyphens, like `refund-estimate`",
+        "lesson.json: `name` must be lowercase words joined by hyphens, like `monthly-figures`",
       );
     } else if (taken(meta.name)) {
       errors.push(

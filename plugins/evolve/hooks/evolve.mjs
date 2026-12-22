@@ -35,6 +35,8 @@ import { readSession } from "./trace.mjs";
 
 const JOB_TITLES = {
   work: "Do the task",
+  trials: "Write trials",
+  solve: "Work the trials out",
   sibling: "Write a check task",
   review: "Review the first result",
   lesson: "Write the lesson",
@@ -166,9 +168,9 @@ function runCommand(scratchpad, command, id) {
   throw new RunError(`unknown command "${command}"`);
 }
 
-function main([mode, target, command, id]) {
+async function main([mode, target, command, id]) {
   if (mode === "check" && target) {
-    const errors = checkJob(target);
+    const errors = await checkJob(target);
     return errors
       ? { text: `NOT DONE YET:\n- ${errors.join("\n- ")}`, code: 1 }
       : { text: "OK", code: 0 };
@@ -184,7 +186,7 @@ function main([mode, target, command, id]) {
 
 let result;
 try {
-  result = main(process.argv.slice(2));
+  result = await main(process.argv.slice(2));
 } catch (err) {
   if (!(err instanceof RunError)) throw err;
   result = { text: `Not accepted: ${err.message}`, code: 1 };

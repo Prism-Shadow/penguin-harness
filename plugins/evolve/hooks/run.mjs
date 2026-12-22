@@ -3,8 +3,11 @@
 // it was. The steps:
 //
 //   base-1            the current version does the task
-//   review-1          scores base-1 and names the causes
-//   review-2          only for a full score: looks for faults; full marks again is `kept`, the end
+//   trials-1 / -2     meanwhile, for a result that can be run: two authors write trials; solve-1 / -2
+//                     work them out again, solve-3 settles what they disagree on; the set is frozen
+//   review-1 / -2     two reviewers score base-1 and name the causes; the second looks for faults
+//   settle            only when they disagree: a third decides those points. Full marks are `kept`,
+//                     the end, before anybody writes a lesson
 //   lesson-N          the candidate, written from the causes
 //   base-2, sibling   meanwhile the current version does the task again, and the check task is written
 //   new-N-1, new-N-2  the candidate does the task twice, and the check task once (as the old does)
@@ -27,7 +30,16 @@ import {
   versionOf,
   writeRecord,
 } from "./agent-state.mjs";
-import { judgeBrief, lessonBrief, reviewBrief, siblingBrief, workBrief } from "./briefs.mjs";
+import {
+  judgeBrief,
+  lessonBrief,
+  reviewBrief,
+  settleBrief,
+  siblingBrief,
+  solveBrief,
+  trialsBrief,
+  workBrief,
+} from "./briefs.mjs";
 import {
   hashTree,
   listFiles,
@@ -39,7 +51,16 @@ import {
   writeJson,
   writeText,
 } from "./files.mjs";
-import { copyWork, createJob, holdAnswers, pagesOf, passedResult, unverified } from "./jobs.mjs";
+import {
+  copyWork,
+  createJob,
+  holdAnswers,
+  pagesOf,
+  passedResult,
+  solveSpec,
+  trialsFile,
+  unverified,
+} from "./jobs.mjs";
 import { skillFile } from "./lesson.mjs";
 import { evolutionOf, LONGEST_MESSAGE, reportText } from "./report.mjs";
 import {
@@ -65,6 +86,7 @@ import {
   toolCalls,
   userTexts,
 } from "./trace.mjs";
+import { agrees, LEAST_OF_SET, numbered, settled, withTrials } from "./trials.mjs";
 
 export const MAX_ATTEMPTS = 2;
 /** How often one job is started before the run gives up on it. */
@@ -250,6 +272,7 @@ function trespassed(run, job) {
   return toolCalls(readSession(run.agent_dir, job.session)).some(({ args }) => {
     const text = args.replace(/\\+/g, "/");
     if (/evolve\/jobs\/+\w+\/+\.\.|\.\.\/+(\*|[0-9a-f]{8}\b)/.test(text)) return true;
+    // The run's own folder holds the trials, too.
     if (/EVOLVE\.json|snapshots\/evolve-/.test(text) || text.includes(`evolve/${run.run}`))
       return true;
     // A bare listing of the jobs shows names only; a search through them reads what is inside.
@@ -279,9 +302,8 @@ function collect(run) {
       } else {
         const { result } = passed;
         if (job.kind === "review" || job.kind === "judge") {
-          const { criteria } = readJson(path.join(job.dir, "job.json"));
           const calls = toolCalls(readSession(run.agent_dir, job.session));
-          result.open = unverified(job.dir, criteria, calls);
+          result.open = unverified(job.dir, calls);
         }
         writeJson(path.join(runDir(run), "results", `${job.step}.json`), result);
       }
@@ -363,7 +385,7 @@ function shuffled(items) {
 }
 
 /** Two judges for one set of answers: the second gets the first one's order turned round. */
-function wantJudges(run, prefix, steps, task, criteria, key, lesson) {
+function wantJudges(run, prefix, steps, { task, criteria, key, trials, lesson }) {
   const order = (run.orders ??= {});
   order[prefix] ??= shuffled(steps);
   for (const judge of [1, 2]) {
@@ -372,13 +394,9 @@ function wantJudges(run, prefix, steps, task, criteria, key, lesson) {
     (run.labels ??= {})[`${prefix}-${judge}`] = Object.fromEntries(
       labels.map((l, i) => [l, placed[i]]),
     );
-    need(run, `${prefix}-${judge}`, "judge", { criteria, labels }, (dir, check, real) => {
+    need(run, `${prefix}-${judge}`, "judge", { criteria, labels, trials }, (dir, check, real) => {
       const copy = (from) => (to) => copyWork(frozenWork(run, from), to, neutral(run, lesson));
-      holdAnswers(
-        real,
-        criteria,
-        Object.fromEntries(labels.map((label, i) => [label, copy(placed[i])])),
-      );
+      holdAnswers(real, Object.fromEntries(labels.map((label, i) => [label, copy(placed[i])])));
       return judgeBrief({
         dir,
         check,
@@ -387,7 +405,9 @@ function wantJudges(run, prefix, steps, task, criteria, key, lesson) {
         criteria,
         labels,
         key,
-        pages: key ? [] : pagesOf(doneJob(run, run.review.step).dir),
+        pages: key
+          ? []
+          : [...new Set([1, 2].flatMap((n) => pagesOf(doneJob(run, `review-${n}`).dir)))],
         lang: run.language,
       });
     });
@@ -406,13 +426,160 @@ const judged = (run, prefix) => [1, 2].every((j) => doneJob(run, `${prefix}-${j}
 
 /** Every step's score in a judged set, one entry per judge. */
 function scoresOf(run, prefix, criteria) {
-  return [1, 2].map((judge) => {
+  const sheets = [1, 2].map((judge) => {
     const { verdicts, open } = resultOf(run, `${prefix}-${judge}`);
-    const labels = run.labels[`${prefix}-${judge}`];
-    return Object.fromEntries(
-      Object.entries(labels).map(([label, step]) => [step, score(criteria, verdicts[label], open)]),
-    );
+    const labels = Object.entries(run.labels[`${prefix}-${judge}`]);
+    return { open, of: Object.fromEntries(labels.map(([label, step]) => [step, verdicts[label]])) };
   });
+  // The trials ran once for each judge. One counts only if it passed both times, so both sheets
+  // hold the same number, and that is the number the report shows.
+  const passed = (step) =>
+    Object.fromEntries(
+      criteria
+        .flatMap((c) => c.trials ?? [])
+        .map((id) => [id, sheets.every((sheet) => sheet.of[step][id] === true)]),
+    );
+  return sheets.map(({ open, of }) =>
+    Object.fromEntries(
+      Object.keys(of).map((step) => [
+        step,
+        score(criteria, { ...of[step], ...passed(step) }, open),
+      ]),
+    ),
+  );
+}
+
+/** Whether a step still has a job on its way. */
+const pending = (run, step) => ["issued", "started"].includes(activeJob(run, step)?.state);
+
+const siblingOf = (run) => {
+  const { task, criteria } = resultOf(run, "sibling");
+  return { task: { request: task }, criteria };
+};
+
+function wantSolve(run, step, { task, criteria }, work) {
+  const spec = solveSpec(work);
+  return want(run, step, "solve", spec, (dir, check, real) => {
+    writeJson(path.join(real, "solved.json"), spec.sheet);
+    const dispute = Boolean(work.disputes);
+    return solveBrief({ dir, check, task, criteria, lang: run.language, dispute });
+  });
+}
+
+/** Freezes the trials of a set and returns them, or null when too few were agreed on. */
+function freeze(run, name, agreed, least) {
+  const trials = numbered(agreed);
+  if (trials.length < least) return null;
+  writeJson(trialsFile(runDir(run), name), { trials });
+  (run.trial_hashes ??= {})[name] = hashOf(trialsFile(runDir(run), name));
+  return trials;
+}
+
+/**
+ * The trials of the user's task, settled and frozen before anybody has looked at a result; true
+ * once `run.standard`, the rubric with its trials, is there. Where the result cannot be run, or
+ * the authors agree on too little, the standard is the rubric and the reviewers judge.
+ */
+function freezeTrials(run) {
+  if (run.standard) return true;
+  const { criteria } = run.rubric;
+  const task = taskOf(run);
+  const done = (standard) => Boolean((run.standard = standard));
+  if (!criteria.some((c) => c.run)) return done(criteria);
+  const authors = [1, 2];
+  for (const author of authors) {
+    want(run, `trials-${author}`, "trials", { criteria }, (dir, check) => {
+      const workspace = visiblePath(run.workspace);
+      return trialsBrief({ dir, check, workspace, task, criteria, lang: run.language, author });
+    });
+  }
+  if (authors.some((n) => pending(run, `trials-${n}`))) return false;
+  const written = authors.map((n) => resultOf(run, `trials-${n}`)?.trials ?? []);
+  authors.forEach((n, i) => {
+    if (written[i].length > 0)
+      wantSolve(run, `solve-${n}`, { task, criteria }, { trials: written[i] });
+  });
+  if (authors.some((n) => pending(run, `solve-${n}`))) return false;
+  const pairs = authors.flatMap((n, i) => {
+    const solved = resultOf(run, `solve-${n}`)?.solved;
+    return solved ? written[i].map((trial, k) => ({ trial, solved: solved[k] })) : [];
+  });
+  const disputes = pairs.filter((p) => !agrees(p.trial, p.solved));
+  if (disputes.length > 0) wantSolve(run, "solve-3", { task, criteria }, { disputes });
+  if (pending(run, "solve-3")) return false;
+  const verdicts = resultOf(run, "solve-3")?.solved;
+  const agreed = [
+    ...pairs.filter((p) => agrees(p.trial, p.solved)).map((p) => p.trial),
+    ...disputes.map((d, i) => verdicts && settled(d, verdicts[i])).filter(Boolean),
+  ];
+  const trials = freeze(run, "main", agreed, LEAST_OF_SET.main);
+  run.trials = {
+    written: written.flat().length,
+    kept: trials?.length ?? 0,
+    ...(trials ? { name: "main" } : {}),
+  };
+  return done(trials ? withTrials(criteria, trials) : criteria);
+}
+
+/** Whether a reviewer's sheet lets a check or a trial stand. */
+const holds = (r, id) => r.verdicts[id] === true && !r.open.includes(id);
+
+/**
+ * Scores the first answer; true once `run.review` is there. Two reviewers work side by side, and
+ * what they do not agree on is settled before anything is learned from it: a lesson for an answer
+ * that was right costs more than everything up to here.
+ */
+function review(run) {
+  const criteria = run.standard;
+  const task = taskOf(run);
+  const common = {
+    criteria,
+    trials: run.trials?.name,
+    task_text: `${task.request}\n${task.context}`,
+  };
+  const base = { work: (to) => copyWork(frozenWork(run, "base-1"), to) };
+  const brief = { workspace: visiblePath(run.workspace), task, criteria, lang: run.language };
+  for (const n of [1, 2]) {
+    need(run, `review-${n}`, "review", common, (dir, check, real) => {
+      holdAnswers(real, base);
+      return reviewBrief({ dir, check, ...brief, faults: n === 2 });
+    });
+  }
+  if (![1, 2].every((n) => doneJob(run, `review-${n}`))) return false;
+  const [a, b] = [1, 2].map((n) => resultOf(run, `review-${n}`));
+  const ids = Object.keys(a.verdicts);
+  const read = new Set(Object.keys(a.why));
+  // A value that came out right only once is no matter of opinion: it does not hold.
+  const disputed = ids.filter((id) => read.has(id) && holds(a, id) !== holds(b, id));
+  const verdicts = Object.fromEntries(ids.map((id) => [id, holds(a, id) && holds(b, id)]));
+  let open = a.open.filter((id) => b.open.includes(id));
+  let causes = [...new Set([...b.causes, ...a.causes])].slice(0, 4);
+  if (disputed.length > 0) {
+    const lost = ids.some((id) => !verdicts[id] && !disputed.includes(id));
+    need(run, "settle", "review", { ...common, only: disputed, lost }, (dir, check, real) => {
+      holdAnswers(real, base);
+      return settleBrief({
+        dir,
+        check,
+        ...brief,
+        causes,
+        disputed: disputed.map((id) => ({
+          id,
+          text: a.asked[id],
+          trial: /^t/.test(id),
+          reasons: shuffled([a, b]).map((r) => ({ holds: holds(r, id), why: r.why[id] })),
+        })),
+      });
+    });
+    if (!doneJob(run, "settle")) return false;
+    const last = resultOf(run, "settle");
+    for (const id of disputed) verdicts[id] = holds(last, id);
+    open = [...open, ...last.open];
+    causes = last.causes;
+  }
+  run.review = { score: score(criteria, verdicts, open), causes, verdicts };
+  run.unverified = namesOf(criteria, [open]);
+  return true;
 }
 
 /**
@@ -421,9 +588,19 @@ function scoresOf(run, prefix, criteria) {
  */
 function examFor(run, lesson) {
   const kept = lesson.kind === "skill" ? lastRunOfSkill(run.agent_dir, lesson.name) : null;
-  if (kept?.exam?.sibling) return { id: kept.run, ...kept.exam.sibling };
   const sibling = resultOf(run, "sibling");
-  return sibling?.task ? { id: "sibling", ...sibling } : null;
+  const exam = kept?.exam?.sibling
+    ? { id: kept.run, ...kept.exam.sibling }
+    : sibling?.task && { id: "sibling", ...sibling, trials: solvedOf(run, sibling) };
+  if (!exam) return null;
+  const trials = exam.trials && freeze(run, exam.id, exam.trials, LEAST_OF_SET.sibling);
+  return { ...exam, trials, criteria: trials ? withTrials(exam.criteria, trials) : exam.criteria };
+}
+
+/** The check task's trials that a second person arrived at as well. */
+function solvedOf(run, { trials }) {
+  const solved = resultOf(run, "solve-sibling")?.solved;
+  return solved && trials.filter((t, i) => agrees(t, solved[i]));
 }
 
 // ---------------------------------------------------------------- the order of things
@@ -434,6 +611,10 @@ export function advance(run) {
   run.updated_at = new Date().toISOString();
   if (sha256(JSON.stringify(run.rubric.criteria)) !== run.rubric.hash) {
     return fail(run, "the scoring standard was changed after it was frozen");
+  }
+  for (const [name, hash] of Object.entries(run.trial_hashes ?? {})) {
+    if (hashOf(trialsFile(runDir(run), name)) !== hash)
+      return fail(run, "the trials were changed after they were frozen");
   }
   if (run.jobs.some((j) => j.stopped)) return stopRun(run, "the user stopped one of its subagents");
   try {
@@ -447,35 +628,27 @@ export function advance(run) {
 }
 
 function step(run) {
-  const { criteria } = run.rubric;
   const task = taskOf(run);
   const lang = run.language;
 
   wantWork(run, "base-1", task);
-  if (!doneJob(run, "base-1")) return;
+  const frozen = freezeTrials(run);
+  if (!doneJob(run, "base-1") || !frozen) return;
 
   run.phase = "review";
-  // A full score is the one verdict nothing later would test, so a second reviewer, who does not
-  // know there was a first, has to come to it as well.
-  for (const n of [1, 2]) {
-    const step = `review-${n}`;
-    need(run, step, "review", { criteria }, (dir, check, real) => {
-      holdAnswers(real, criteria, { work: (to) => copyWork(frozenWork(run, "base-1"), to) });
-      const workspace = visiblePath(run.workspace);
-      return reviewBrief({ dir, check, workspace, task, criteria, lang, faults: n === 2 });
-    });
-    if (!doneJob(run, step)) return;
-    const { verdicts, causes, open } = resultOf(run, step);
-    run.review = { step, score: score(criteria, verdicts, open), causes };
-    run.unverified = namesOf(criteria, [open]);
-    if (run.review.score.total < FULL) break;
-    if (n === 2) return finish(run, "kept", { best: "base-1" });
-  }
+  if (!review(run)) return;
+  const criteria = run.standard;
+  if (run.review.score.total === FULL) return finish(run, "kept", { best: "base-1" });
 
   wantWork(run, "base-2", task);
-  const siblingComing = want(run, "sibling", "sibling", {}, (dir, check) =>
+  // It is run like the first task only if that one turned out to have trials worth running.
+  const run_criteria = criteria.some((c) => c.trials);
+  const siblingComing = want(run, "sibling", "sibling", { run_criteria }, (dir, check) =>
     siblingBrief({ dir, check, task, criteria, lang }),
   );
+  // The check task's trials have one author; what somebody else does not arrive at is dropped.
+  const siblings = resultOf(run, "sibling")?.trials;
+  if (siblings) wantSolve(run, "solve-sibling", siblingOf(run), { trials: siblings });
   for (let n = 1; n <= MAX_ATTEMPTS; n += 1) {
     run.phase = "optimize";
     wantLesson(run, n);
@@ -492,6 +665,7 @@ function step(run) {
     const tries = [`new-${n}-1`, `new-${n}-2`];
     for (const t of tries) wantWork(run, t, task, lesson);
     if (siblingComing && !doneJob(run, "sibling")) return;
+    if (siblings && pending(run, "solve-sibling")) return;
     attempt.exam ??= examFor(run, lesson);
     const { exam } = attempt;
     const oldCheck = exam && `check-old-${exam.id}`;
@@ -510,17 +684,16 @@ function step(run) {
     const line = ["base-1", "base-2", ...earlier, ...tries];
     const ready = (steps) => steps.every((s) => doneJob(run, s));
     // Either set is judged as soon as it is complete, without waiting for the other.
-    if (ready(line)) wantJudges(run, `judge-${n}`, line, task, criteria, null, lesson);
+    if (ready(line))
+      wantJudges(run, `judge-${n}`, line, { task, criteria, trials: run.trials?.name, lesson });
     if (exam && ready([oldCheck, newCheck])) {
-      wantJudges(
-        run,
-        `judge-check-${n}`,
-        [oldCheck, newCheck],
-        { request: exam.task },
-        exam.criteria,
-        exam.answer_key,
+      wantJudges(run, `judge-check-${n}`, [oldCheck, newCheck], {
+        task: { request: exam.task },
+        criteria: exam.criteria,
+        key: exam.answer_key,
+        trials: exam.trials && exam.id,
         lesson,
-      );
+      });
     }
     if (!judged(run, `judge-${n}`) || (exam && !judged(run, `judge-check-${n}`))) return;
 
@@ -546,7 +719,7 @@ const hashOf = (file) => {
 };
 
 function wantLesson(run, n) {
-  const { criteria } = run.rubric;
+  const criteria = run.standard;
   const skills = path.join(stateDir(run.agent_dir), "skills");
   const names = fs.existsSync(skills) ? fs.readdirSync(skills) : [];
   const own = names.filter(
@@ -554,15 +727,22 @@ function wantLesson(run, n) {
   );
   const spec = {
     task_text: `${run.request}\n${run.context}`,
-    checks: checkList(criteria).map((c) => c.text),
+    checks: criteria.flatMap((c) => c.checks),
     taken: names.filter((name) => !own.includes(name)),
   };
   need(run, `lesson-${n}`, "lesson", spec, (dir, check, real) => {
     copyWork(frozenWork(run, "base-1"), path.join(real, "work"));
-    fs.copyFileSync(
-      path.join(doneJob(run, run.review.step).dir, "review.json"),
-      path.join(real, "review.json"),
-    );
+    const { score: got, verdicts, causes } = run.review;
+    writeJson(path.join(real, "review.json"), {
+      lost: criteria
+        .map((c, i) => ({ criterion: c.name, points: `${got.points[i]} of ${c.points}`, i }))
+        .filter(({ i }) => got.points[i] < criteria[i].points)
+        .map(({ i, ...row }) => {
+          const failed = checkList(criteria).filter((k) => k.criterion === i && !verdicts[k.id]);
+          return { ...row, ...(failed.length > 0 ? { failed: failed.map((k) => k.text) } : {}) };
+        }),
+      causes,
+    });
     for (const name of own) {
       writeText(path.join(real, "own", name, "SKILL.md"), readText(skillPath(run, name)));
     }
@@ -590,7 +770,7 @@ const descriptionOf = (text) => /^description:\s*(.*)$/m.exec(text)?.[1] ?? "";
 
 /** What the next author may know of a failed attempt: where it still lost points, nothing of the check task. */
 function historyOf(run, attempt, dir) {
-  const { criteria } = run.rubric;
+  const criteria = run.standard;
   const parts = [`${dir}/tried/work holds an answer written with it.`];
   const lost = criteria.filter((c, i) => attempt.new.points[i] < c.points).map((c) => c.name);
   if (lost.length > 0) parts.push(`Blind judges still took points off for: ${lost.join("; ")}.`);
@@ -602,7 +782,7 @@ function historyOf(run, attempt, dir) {
 
 /** Reads the judges' sheets into the attempt; true when the candidate is really better. */
 function judgeAttempt(run, n, { tries, earlier, exam, oldCheck, newCheck }) {
-  const { criteria } = run.rubric;
+  const criteria = run.standard;
   const attempt = run.attempts[n - 1];
   const sheets = scoresOf(run, `judge-${n}`, criteria);
   const of = (sheet, steps) => steps.map((s) => ({ ...sheet[s], step: s }));
@@ -613,7 +793,7 @@ function judgeAttempt(run, n, { tries, earlier, exam, oldCheck, newCheck }) {
         new: s[newCheck],
       }))
     : null;
-  const { improved, failed } = decide(
+  const { improved, failed, lost } = decide(
     criteria,
     sheets.map((s) => ({ old: of(s, olds), new: of(s, tries) })),
     checks,
@@ -630,7 +810,15 @@ function judgeAttempt(run, n, { tries, earlier, exam, oldCheck, newCheck }) {
     criteria,
     [1, 2].map((judge) => resultOf(run, `judge-${n}-${judge}`).open),
   );
-  Object.assign(attempt, { improved, failed, old, new: fresh, shown: fresh.step, judges: sheets });
+  Object.assign(attempt, {
+    improved,
+    failed,
+    lost,
+    old,
+    new: fresh,
+    shown: fresh.step,
+    judges: sheets,
+  });
   attempt.check = exam
     ? {
         ...attempt.check,
@@ -693,6 +881,7 @@ function adopt(run, n, lesson, exam) {
                     task: exam.task,
                     answer_key: exam.answer_key,
                     criteria: exam.criteria,
+                    ...(exam.trials ? { trials: exam.trials } : {}),
                   },
                 }
               : {}),
