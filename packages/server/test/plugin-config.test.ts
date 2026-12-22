@@ -274,11 +274,7 @@ describe("/api/admin/plugin-config", () => {
             name: "AcmeBot",
             requires: {},
             provides: {},
-            contributes: {
-              "PluginConfigProvider.groups": [{ id: "acme-bot", ...SCHEMA }],
-              // A card without a word of what the plugin is.
-              "PluginLibraryModule.cards": [{ id: "acme-bot.card", title: "Acme Bot" }],
-            },
+            contributes: { "PluginConfigProvider.groups": [{ id: "acme-bot", ...SCHEMA }] },
             children: [],
           }),
           create: () => ({ api: {} }),
@@ -352,10 +348,10 @@ describe("/api/admin/plugin-config", () => {
       pluginDescription: "Linux: confine file writes, cut the network, mask paths.",
       pluginDescriptionZh: "Linux：限制文件写入、断开网络、屏蔽路径。",
     });
+    // A plugin without a card sends neither.
     const bot = plugins.find((p) => p.name === "acme-bot")!;
-    expect(bot.pluginTitle).toBe("Acme Bot");
+    expect(bot).not.toHaveProperty("pluginTitle");
     expect(bot).not.toHaveProperty("pluginDescription");
-    expect(bot).not.toHaveProperty("pluginDescriptionZh");
   });
 
   it("names a plugin's version and icon from its package here, and serves the icon to admins", async () => {
