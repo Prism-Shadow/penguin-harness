@@ -58,6 +58,7 @@ import { afterPaint } from "../../lib/palette/frames";
 import { arrangeSections, type StandingRow } from "../../lib/palette/palette-arrange";
 import {
   closePalette,
+  hostPaletteField,
   paletteGone,
   paletteState,
   paletteTrigger,
@@ -158,7 +159,7 @@ export function PaletteDialog({
   userId,
   onResultsCommit,
 }: PaletteDialogProps) {
-  const { open, opening, tab, query, focus } = usePaletteState();
+  const { open, opening, tab, query } = usePaletteState();
   // The same element from one render to the next: closing the panel does not draw it again.
   const panel = useMemo(
     () => (
@@ -181,12 +182,11 @@ export function PaletteDialog({
           userId={userId}
           initialTab={tab}
           initialQuery={query}
-          focusRequest={focus}
           onResultsCommit={onResultsCommit}
         />
       </Command>
     ),
-    [opening, tab, query, focus, sources, place, placePicker, userId, onResultsCommit],
+    [opening, tab, query, sources, place, placePicker, userId, onResultsCommit],
   );
   return (
     <CommandDialog
@@ -288,9 +288,8 @@ function PalettePanel({
   userId,
   initialTab,
   initialQuery,
-  focusRequest,
   onResultsCommit,
-}: PaletteDialogProps & { initialTab: PaletteTab; initialQuery: string; focusRequest: number }) {
+}: PaletteDialogProps & { initialTab: PaletteTab; initialQuery: string }) {
   /** The tabs that have a source; All only when more than one does. */
   const allTabs = useMemo(() => {
     const present = new Set(sources.map((s) => s.tab));
@@ -407,11 +406,7 @@ function PalettePanel({
   // -- The field --------------------------------------------------------------------------------
 
   const focusField = useCallback(() => inputRef.current?.focus(), []);
-  // Asked to open while open (the sidebar's Search row again): the caret goes back in the field.
-  const firstFocus = useRef(focusRequest);
-  useEffect(() => {
-    if (focusRequest !== firstFocus.current) focusField();
-  }, [focusRequest, focusField]);
+  useLayoutEffect(() => hostPaletteField(focusField), [focusField]);
 
   const go = useCallback(
     (next: { tab?: PaletteTab; text?: string }) => {
