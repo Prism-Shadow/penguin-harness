@@ -16,6 +16,8 @@
  * Given images that upload, when the message is built for the server they were uploaded to, then
  *   it names them by upload id; for another server (a hand-off, a moved draft), it carries them
  *   inline.
+ * Given an upload that waited longer than the server is sure to keep it, then the message carries
+ *   the bytes, and what is left of the upload is dropped once it is sent.
  * Given an upload the server refuses as too large, then the tile stops on that reason at once.
  * Given an upload that loses its connection, then it is tried again by itself — the tile still
  *   uploading meanwhile — and lands when the link comes back; only after every automatic try
@@ -27,7 +29,7 @@
  *   photo says it is one, so the tile can say how to get a JPEG instead.
  * Given a tile removed after its upload, then its staged copy is dropped on the server.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AttachmentTray, StageError } from "../src/lib/attachment-tray";
 import { UnreadableImage } from "../src/lib/attachment-tray/image-process";
 import type {
@@ -162,6 +164,8 @@ async function decodeAll(fake: ReturnType<typeof fakePorts>): Promise<void> {
   }
 }
 
+afterEach(() => vi.restoreAllMocks());
+
 describe("attachment tray", () => {
   it("tiles a whole batch at once and decodes at most two images at a time", async () => {
     const fake = fakePorts();
@@ -251,6 +255,22 @@ describe("attachment tray", () => {
       { imageUrl: "data:image/jpeg;base64,bm9ybWFsaXplZA==" },
       { imageUrl: "data:image/jpeg;base64,bm9ybWFsaXplZA==" },
     ]);
+  });
+
+  it("inlines an upload that waited too long for the server to still hold it", async () => {
+    const fake = fakePorts();
+    const tray = new AttachmentTray(fake.ports);
+    tray.addFiles([new File(["notes"], "notes.txt")], context().ctx);
+    fake.stages[0]!.done.resolve({ uploadId: "up-old" });
+    await flush();
+    expect(await tray.fileParts(null)).toEqual([{ fileName: "notes.txt", uploadId: "up-old" }]);
+
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 25 * 60 * 60 * 1000);
+    expect(await tray.fileParts(null)).toEqual([
+      { fileName: "notes.txt", dataUrl: "data:image/jpeg;base64,bm9ybWFsaXplZA==" },
+    ]);
+    tray.clear({ consumedOn: null });
+    expect(fake.unstaged).toEqual(["up-old"]);
   });
 
   it("stops a refused upload on its reason at once", async () => {
