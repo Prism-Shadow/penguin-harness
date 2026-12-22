@@ -110,15 +110,14 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
   gap: calc(var(--ui-space-unit) * 4) 0;
-  overflow: hidden;
+  /* Every figure stands behind a rule and its room. The ones that start a line, the first and any
+     that wrap, have theirs cut off, so each line starts at the block's own edge. */
+  margin-left: calc(var(--ui-space-unit) * -4);
+  clip-path: inset(0 0 0 calc(var(--ui-space-unit) * 4 - 2px));
 }
 .floe-stats > .floe-stat {
-  margin-left: -1px;
   border-left: 1px solid var(--ui-line-muted);
-  padding: 0 calc(var(--ui-space-unit) * 4);
-}
-.floe-stats > .floe-stat:first-child {
-  padding-left: 0;
+  padding: 0 calc(var(--ui-space-unit) * 4 - 1px);
 }
 .floe-stat {
   min-width: 0;
@@ -396,6 +395,12 @@
   margin-bottom: 0;
 }
 
+/* A name is not a figure: where three do not fit side by side it takes a line of its own. */
+@container (max-width: 32rem) {
+  .floe-stats > .floe-stat[data-wide] {
+    grid-column: 1 / -1;
+  }
+}
 @container (max-width: 26rem) {
   .floe-fact {
     grid-template-columns: minmax(0, 1fr);

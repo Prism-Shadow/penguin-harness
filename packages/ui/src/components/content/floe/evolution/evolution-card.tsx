@@ -37,21 +37,28 @@ const OUTCOME: Readonly<
   kept: { tone: "neutral", glyph: ICONS.check },
 };
 
-function sentenceOf(view: EvolutionView, t: FloeStrings["evolution"]): string {
+function sentenceOf(
+  view: EvolutionView,
+  t: FloeStrings["evolution"],
+  version: string | undefined,
+): string {
   if (view.state === "running") return t.doing[view.stage ?? "baseline"];
   if (view.state === "rolled_back") {
-    return view.reason === "not_higher"
-      ? t.result.notHigher
-      : view.reason === "check"
-        ? t.result.checkWorse
-        : t.result.notConfirmed;
+    const say =
+      view.reason === "not_higher"
+        ? t.result.notHigher
+        : view.reason === "check"
+          ? t.result.checkWorse
+          : t.result.notConfirmed;
+    return say(version);
   }
+  if (view.state === "improved") return t.result.improved(version);
   // Full marks say what this review found, not that the answer is beyond question.
   const { total } = view;
   if (view.state === "kept" && total?.from !== undefined && total.from >= total.max) {
     return t.result.noPointsLost;
   }
-  return t.result[view.state];
+  return t.result.kept;
 }
 
 export function EvolutionCard({
@@ -93,7 +100,7 @@ export function EvolutionCard({
       {...(actions !== undefined ? { foot: actions } : {})}
     >
       <div data-outcome={state} className="floe-verdict">
-        {sentenceOf(view, e)}
+        {sentenceOf(view, e, agent && `v${agent.to}`)}
       </div>
 
       {view.stage !== undefined && (
@@ -156,7 +163,7 @@ export function EvolutionCard({
             </div>
           )}
           {learned !== undefined && (
-            <div className="floe-stat">
+            <div data-wide className="floe-stat">
               <div className="floe-stat-label">{e.learned}</div>
               <div className="floe-figure-text text-fg-emphasis">
                 {learned.name ?? (learned.kind === "skill" ? e.skill : e.agentsMd)}

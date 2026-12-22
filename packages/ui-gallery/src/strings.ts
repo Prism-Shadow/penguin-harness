@@ -615,7 +615,7 @@ export const zh = {
       evolution: {
         title: "自进化报告",
         description:
-          "自进化模式的结果卡：有提升、已退回（两种原因）、未改动、先拒后采，以及进行中的各步。",
+          "自进化模式的结果卡：已升级、已退回（两种原因）、未改动、先拒后采，以及进行中的各步。",
       },
       content: {
         title: "内容",
@@ -1591,11 +1591,11 @@ export const zh = {
       evolution: "自进化报告",
       evolutionHint:
         "一次运行的各种结果与进行中的样子。分数都是为本页编的示例，不是真实运行的结果。",
-      improved: "有提升",
+      improved: "已升级",
       rolledBack: "分数没有提高，已退回",
       rolledBackCheck: "本题提高，检查题变差，已退回",
       secondAttempt: "第一次未采用，第二次采用",
-      kept: "初版已是满分",
+      kept: "初版没有丢分",
       runningReview: "进行中：评审",
       runningVerify: "进行中：复测",
       sibling: "一位店员的遣散费",

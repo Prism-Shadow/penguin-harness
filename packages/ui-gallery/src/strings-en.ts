@@ -1623,11 +1623,11 @@ export const en: GalleryStrings = {
       evolution: "Self-evolution report",
       evolutionHint:
         "Each way a run can end, and how it looks while it goes on. The scores are made up for this board, not from a real run.",
-      improved: "Improved",
+      improved: "Upgraded",
       rolledBack: "The score did not rise: rolled back",
       rolledBackCheck: "Better here, worse on the check: rolled back",
       secondAttempt: "First attempt not adopted, second adopted",
-      kept: "Full marks from the start",
+      kept: "No points lost from the start",
       runningReview: "Running: review",
       runningVerify: "Running: retest",
       sibling: "Severance for a clerk",
