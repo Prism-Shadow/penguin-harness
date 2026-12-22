@@ -22,6 +22,12 @@ import { setAccountPrefs } from "./account-prefs.mjs";
 const BASE = process.env.BASE_URL;
 const P = "password123";
 const THEMES = ["modern", "geek", "github", "doodle"];
+/** Text sizes and the root font size each sets, in px. */
+const SIZES = [
+  ["m", 16],
+  ["s", 15],
+  ["xl", 20],
+];
 /** The most a shared icon may stand from where it was, in px. */
 const STILL = 0.5;
 
@@ -298,21 +304,22 @@ for (const theme of THEMES) {
     await prepare(page, { theme });
     const chat = await conversation(page);
     let most = 0;
-    for (const size of ["m", "s", "xl"])
+    for (const [size, rootPx] of SIZES)
       for (const width of [null, "410"]) {
+        await setAccountPrefs(page.request, { textSize: size });
         await page.goto(`${BASE}${chat}`);
-        await page.evaluate(
-          ([size, width]) => {
-            localStorage.setItem("penguin.sidebarCollapsed", "0");
-            localStorage.setItem("penguin.textSize", size);
-            if (width === null) localStorage.removeItem("penguin.sidebarWidth");
-            else localStorage.setItem("penguin.sidebarWidth", width);
-          },
-          [size, width],
-        );
+        await page.evaluate((width) => {
+          localStorage.setItem("penguin.sidebarCollapsed", "0");
+          if (width === null) localStorage.removeItem("penguin.sidebarWidth");
+          else localStorage.setItem("penguin.sidebarWidth", width);
+        }, width);
         await page.goto(`${BASE}${chat}`);
         await expect(page.locator("[data-session-toolbar] h1")).toBeVisible();
         await test.step(`text ${size}, sidebar ${width ?? "as it comes"}`, async () => {
+          const root = await page.evaluate(() =>
+            Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+          );
+          expect(root).toBe(rootPx);
           const by = await holdStill(page, {
             expected: [...WINDOW, ...NAV, user, "page: 下侧栏", "page: 右侧栏"],
           });
