@@ -100,6 +100,7 @@ import { announceDockLayout } from "./dock-listeners";
 import { DockDragOverlay, dockDropCandidate } from "./dock-drag";
 import { DockPanelProvider, type DockPanelHandle } from "./panel-context";
 import { CoveredPane, useDockCover } from "./dock-cover";
+import { useOwnDocks } from "./dock-owner";
 import { DockFrame } from "./dock-frame";
 import { DockStartPage, type DockStartChoice } from "./dock-start-page";
 import { usePointerDrag } from "./gesture";
@@ -208,7 +209,7 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
     }),
     [id, position, merged, active, fullscreen, ownerId, workspace],
   );
-  const session = workspace && sessionAppPair(workspace.layout)?.session;
+  const session = useOwnDocks(workspace && sessionAppPair(workspace.layout)?.session);
   const Body = dockPanelDefinition(id)?.Body;
   return (
     <DockPanelProvider handle={handle}>
@@ -263,7 +264,7 @@ export function DockPanel({
   useKeymap();
   // The panels offered here, in registry order: what the "+" menu and the start page list, and
   // what re-renders the strip when a definition arrives for a tab it already shows.
-  const offered = useDockPanels();
+  const offered = useOwnDocks(useDockPanels());
   const { position, merged, tabs, activeKey } = view;
   const shortcuts = useSessionShortcuts(offered, merged ? undefined : "right");
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -276,7 +277,7 @@ export function DockPanel({
 
   // The store decides which surface (if any) is fullscreen; this one is it while it is open and
   // the store names its position (the merged view's is "bottom", like the bottom dock's).
-  const fullscreen = open && fullscreenDock() === position;
+  const fullscreen = useOwnDocks(open && fullscreenDock() === position);
 
   // ---------------------------------------------------------------------------- selection
 
