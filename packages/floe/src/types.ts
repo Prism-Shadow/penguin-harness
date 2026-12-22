@@ -334,6 +334,15 @@ export interface FloeEvolutionScore {
   judged: boolean;
   /** Rests on something nobody could look up or run, so it has no points; false when it was checked. */
   unverified: boolean;
+  /** Its points are the share of `trials` passed; false when judges gave them. */
+  measured: boolean;
+}
+
+/** One frozen set of trials that every version ran: how many each passed. */
+export interface FloeEvolutionTrials {
+  /** One per entry of `versions`; null when a version did not run them. */
+  passed: readonly (number | null)[];
+  total: number;
 }
 
 export interface FloeEvolutionCheck {
@@ -358,6 +367,8 @@ export interface FloeEvolutionVersion {
   adopted: boolean;
   /** Scored and turned down; false as well while the run is still deciding. */
   rejected: boolean;
+  /** Why it was turned down, when the report says so. */
+  reason?: string;
 }
 
 /** A run of Self-Evolution Mode. A value that is not known is absent, never zero. */
@@ -372,6 +383,9 @@ export interface FloeEvolutionProps {
   scores: readonly FloeEvolutionScore[];
   /** Versions that were scored and not adopted, by index in `versions`. */
   rejected: readonly number[];
+  /** Why a rejected version was not adopted, by its index in `versions`; only the ones given. */
+  reasons?: Readonly<Record<number, string>>;
+  trials?: FloeEvolutionTrials;
   check?: FloeEvolutionCheck;
   causes: readonly string[];
   lesson?: FloeEvolutionLesson;

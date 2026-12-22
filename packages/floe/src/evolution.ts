@@ -11,6 +11,7 @@ import type {
   FloeEvolutionPhase,
   FloeEvolutionProps,
   FloeEvolutionScore,
+  FloeEvolutionTrials,
   FloeEvolutionVersion,
   FloeLang,
   FloeValue,
@@ -53,7 +54,17 @@ export function evolutionProps(read: AttrReader): FloeEvolutionProps | null {
   const agent = rowOf(read.value("agent"));
   const versions = listOf(read.value("versions")).flatMap((name) => textOf(name) ?? []);
   const scores = listOf(read.value("scores")).flatMap((item) => scoreOf(item, versions.length));
-  const rejected = read.value("rejected");
+  const written = read.value("rejected");
+  const rejected =
+    written === undefined
+      ? inferRejected(phase, outcome, versions.length).map((index) => ({ index }))
+      : listOf(written).flatMap((item) => rejectedOf(item, versions));
+  const reasons = Object.fromEntries(
+    rejected.flatMap(({ index, reason }: Rejected) =>
+      reason === undefined ? [] : [[index, reason]],
+    ),
+  );
+  const trials = trialsOf(rowOf(read.value("trials")), versions.length);
   const check = checkOf(rowOf(read.value("check")));
   const causes = listOf(read.value("causes")).flatMap((cause) => textOf(cause) ?? []);
   const lesson = lessonOf(rowOf(read.value("lesson")));
@@ -69,21 +80,45 @@ export function evolutionProps(read: AttrReader): FloeEvolutionProps | null {
     versions,
     scores,
     causes,
-    rejected:
-      rejected === undefined
-        ? inferRejected(phase, outcome, versions.length)
-        : listOf(rejected).flatMap((name) => {
-            const index = typeof name === "number" ? name : versions.indexOf(String(name));
-            return index >= 0 && index < versions.length ? [index] : [];
-          }),
+    rejected: rejected.map(({ index }) => index),
     ...known({
       outcome: phase === "done" ? outcome : undefined,
       agent: from !== undefined && to !== undefined ? { from, to } : undefined,
+      reasons: Object.keys(reasons).length > 0 ? reasons : undefined,
+      trials,
       check,
       lesson,
       untested: untested !== undefined && untested > 0 ? untested : undefined,
     }),
   };
+}
+
+interface Rejected {
+  index: number;
+  reason?: string;
+}
+
+/** `"V2"`, or `{version: "V2", reason: "..."}` when the report says why. */
+function rejectedOf(item: FloeValue, versions: readonly string[]): Rejected[] {
+  const row = rowOf(item);
+  const name = row === undefined ? item : row.version;
+  const index = typeof name === "number" ? name : versions.indexOf(String(name));
+  if (versions[index] === undefined) return [];
+  return [{ index, ...known({ reason: textOf(row?.reason) }) }];
+}
+
+/** Counts of whole trials: one that cannot be a count of this set is unknown. */
+function trialsOf(row: Row | undefined, versions: number): FloeEvolutionTrials | undefined {
+  const total = numberOf(row?.total);
+  if (total === undefined || !Number.isInteger(total) || total <= 0) return undefined;
+  const written = listOf(row?.passed);
+  const passed = Array.from({ length: versions }, (_, i) => {
+    const count = numberOf(written[i]);
+    return count !== undefined && Number.isInteger(count) && count >= 0 && count <= total
+      ? count
+      : null;
+  });
+  return passed.some((count) => count !== null) ? { passed, total } : undefined;
 }
 
 function scoreOf(item: FloeValue, versions: number): FloeEvolutionScore[] {
@@ -103,6 +138,7 @@ function scoreOf(item: FloeValue, versions: number): FloeEvolutionScore[] {
       total: row.total === true,
       judged: row.judged === true,
       unverified: row.unverified === true,
+      measured: row.measured === true,
     },
   ];
 }
@@ -124,7 +160,7 @@ function lessonOf(row: Row | undefined): FloeEvolutionLesson | undefined {
 
 /** An attempt that was scored and is not the version in use was not adopted. */
 function inferRejected(
-  phase: FloeEvolutionPhase,
+  phase: FloeEvolutionPhase | undefined,
   outcome: FloeEvolutionOutcome | undefined,
   versions: number,
 ): number[] {
@@ -145,7 +181,10 @@ const ATTEMPT: Record<FloeLang, (n: number) => string> = {
  * not give the Agent's version keeps the names it wrote.
  */
 export function evolutionVersions(
-  props: Pick<FloeEvolutionProps, "agent" | "outcome" | "phase" | "rejected" | "versions">,
+  props: Pick<
+    FloeEvolutionProps,
+    "agent" | "outcome" | "phase" | "reasons" | "rejected" | "versions"
+  >,
   lang: FloeLang,
 ): FloeEvolutionVersion[] {
   const { agent, outcome, phase, versions } = props;
@@ -163,6 +202,7 @@ export function evolutionVersions(
           : `v${i === 0 ? agent.from : agent.to}`,
     adopted: i === adopted && i > 0,
     rejected: rejected[i]!,
+    ...known({ reason: rejected[i] ? props.reasons?.[i] : undefined }),
   }));
 }
 

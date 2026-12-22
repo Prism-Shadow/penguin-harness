@@ -30,6 +30,17 @@ describe("a reply where blocks cannot be drawn", () => {
     expect(toFallback(reply("trip-zh.md"))).toMatchSnapshot();
   });
 
+  it("gives the trials each version passed and why an attempt was turned down", () => {
+    const text = toFallback(
+      `<Evolution phase="done" outcome="improved" agent={{from: 1, to: 2}} versions={["V1", "V2", "V3"]}
+  scores={[{name: "Total", values: [62, 80, 88], max: 100, total: true}, {name: "Fees", values: [34, 45, 53], max: 60, measured: true}]}
+  trials={{passed: [9, 12, 14], total: 16}} rejected={[{version: "V2", reason: "Fell from 80 to 35 on the other task"}]} />`,
+    );
+    expect(text).toContain("| Trials passed | 9 / 16 | 12 / 16 | 14 / 16 | +5 |");
+    expect(text).toContain("| Fees (measured) |");
+    expect(text).toContain("- Attempt 1: Fell from 80 to 35 on the other task");
+  });
+
   it("gives a self-evolution run as a sentence and a table", () => {
     expect(toFallback(reply("evolution.md"))).toMatchSnapshot();
   });
