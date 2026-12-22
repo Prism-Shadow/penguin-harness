@@ -20,7 +20,7 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
   const {
     replace,
     modeSaving,
-    setModeSaving,
+    setPermissionPick,
     setFetchedSession,
     selected,
     stream,
@@ -193,7 +193,7 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
   const onChangePermission = useCallback(
     (pick: PermissionPick) => {
       if (!selected || modeSaving) return;
-      setModeSaving(true);
+      setPermissionPick({ sessionId: selected.sessionId, pick });
       // Returned so the permission button keeps the pick on screen until the save settles.
       return api
         .patchSession(selected.sessionId, {
@@ -202,8 +202,13 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
           ...(pick.sandbox !== undefined ? { sandbox: pick.sandbox } : {}),
         })
         .then((res) => replace(res.session))
-        .catch((e: unknown) => toastApiError(e))
-        .finally(() => setModeSaving(false));
+        .catch(async (e: unknown) => {
+          toastApiError(e);
+          // A message sent meanwhile has made the Session as strict as the button showed it.
+          const now = await api.getSession(selected.sessionId).catch(() => null);
+          if (now !== null) replace(now.session);
+        })
+        .finally(() => setPermissionPick(null));
     },
     [selected, modeSaving, replace],
   );

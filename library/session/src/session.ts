@@ -165,6 +165,12 @@ export interface SessionSandbox {
   switchOn?: boolean;
 }
 
+/** A Session's permission as a page showed it at the moment it sent something. */
+export interface ShownPermission {
+  approvalMode?: ApprovalMode;
+  sandbox?: Partial<Pick<SessionSandbox, "mode" | "network">>;
+}
+
 /** The approval vocabulary a decision cites (core's type, aliased here so the contract names it). */
 /**
  * Why an `approval_request` asks when its approval mode did not send it: a command-policy

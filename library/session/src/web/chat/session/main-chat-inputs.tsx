@@ -5,6 +5,7 @@ import {
   useProject,
   useSessions,
   useTheme,
+  type PermissionPick,
 } from "@prismshadow/penguin-web/internal";
 import { useCompany } from "@prismshadow/penguin-web/internal-hub";
 import type { StagedThinkingSwitch } from "@prismshadow/penguin-web/internal-hub";
@@ -57,7 +58,12 @@ export function useMainChatInputs() {
   const [, bumpUsageStamp] = useState(0);
   const [credentialGuide, setCredentialGuide] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
-  const [modeSaving, setModeSaving] = useState(false);
+  /** The permission picked and still being saved, and the conversation it was picked in. */
+  const [permissionPick, setPermissionPick] = useState<{
+    sessionId: string;
+    pick: PermissionPick;
+  } | null>(null);
+  const modeSaving = permissionPick !== null;
   /** This server's model configuration for the Project (the page's own while it acts here). */
   const [localModelsRead, setLocalModels] = useState<Scoped<ModelsResponse> | null>(null);
   const localModels = scopedValue(localModelsRead, projectId);
@@ -133,7 +139,8 @@ export function useMainChatInputs() {
     infoOpen,
     setInfoOpen,
     modeSaving,
-    setModeSaving,
+    permissionPick,
+    setPermissionPick,
     models: localModels,
     setModels: setLocalModels,
     processes,
