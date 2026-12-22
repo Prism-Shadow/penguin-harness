@@ -2,8 +2,11 @@
 /**
  * The desktop app's menu bar, served by the page (src/web-app/desktop-menu.ts).
  *
- * - Given the desktop app on a Mac, the menu is told every command the page answers with the key it
- *   has now, and null for one without a key or with a key no menu can show.
+ * - Given the desktop app on a Mac, the menu is told every command of the page with the key it has
+ *   now, and null for one without a key or with a key no menu can show.
+ * - Given a command that would do nothing now (its surface is not there, its own condition fails, or
+ *   a dialog is open), the menu is told so, with its key; and told again once it would, whether a
+ *   surface came, the focus moved or the pointer went to the menu bar.
  * - Given a key changed in Settings › Keyboard, or a keyboard layout that arrives, it is told again.
  * - Given a panel the keyboard is in, the menu closes its tab from the moment one is there, however
  *   it was opened, until the last one is gone, however it was closed.
@@ -31,11 +34,14 @@ import { mount, run, unmountAll } from "./helpers/dom";
 function fakeShell() {
   let listener: ((id: string, byKey: boolean) => void) | null = null;
   const shell = {
-    told: [] as Array<Record<string, string | null>>,
-    keys: () => shell.told.at(-1)!,
+    told: [] as Array<{ keys: Record<string, string | null>; idle: readonly string[] }>,
+    keys: () => shell.told.at(-1)!.keys,
+    /** Whether the menu's entry can be chosen. */
+    offers: (id: string) => id in shell.keys() && !shell.told.at(-1)!.idle.includes(id),
     choose: (id: string, byKey = false) => listener?.(id, byKey),
     bridge: {
-      setKeys: (keys: Record<string, string | null>) => void shell.told.push(keys),
+      setKeys: (keys: Record<string, string | null>, idle: readonly string[]) =>
+        void shell.told.push({ keys, idle }),
       onCommand: (next: (id: string, byKey: boolean) => void) => {
         listener = next;
         return () => {
@@ -99,7 +105,8 @@ describe("the keys beside the menu's entries", () => {
     expect(shell.keys()).not.toHaveProperty(["terminal.close"]);
     expect(shell.keys()).not.toHaveProperty(["editor.save"]);
     // With no panel in front the menu closes the window.
-    expect(shell.keys()).not.toHaveProperty(["dock.closeTab"]);
+    expect(shell.keys()["dock.closeTab"]).toBe("Command+W");
+    expect(shell.offers("dock.closeTab")).toBe(false);
   });
 
   it("change with a binding, and go with one that is taken away", () => {
@@ -141,7 +148,7 @@ function Panel() {
 it("offers to close a tab while the panel has one, though neither focus nor press said so", async () => {
   await mount(h(Panel));
   const { shell } = serve();
-  const offered = () => "dock.closeTab" in shell.keys();
+  const offered = () => shell.offers("dock.closeTab");
   const press = new Event("pointerdown", { bubbles: true });
   await run(() => void document.getElementById("start-page")!.dispatchEvent(press));
   expect(offered()).toBe(false);
@@ -150,6 +157,55 @@ it("offers to close a tab while the panel has one, though neither focus nor pres
   await run(() => dock.closePanel("workspace"));
   await vi.waitFor(() => expect(offered()).toBe(false));
   await unmountAll();
+});
+
+describe("an entry that would do nothing now", () => {
+  const leave = () => document.documentElement.dispatchEvent(new Event("pointerleave"));
+
+  it("is greyed until its surface is there, and again when it is gone", async () => {
+    const { shell } = serve();
+    expect(shell.offers("chat.new")).toBe(false);
+    const off = onCommand("chat.new", () => {});
+    await vi.waitFor(() => expect(shell.offers("chat.new")).toBe(true));
+    off();
+    await vi.waitFor(() => expect(shell.offers("chat.new")).toBe(false));
+    expect(shell.keys()["chat.new"]).toBe("Command+N");
+  });
+
+  it("follows its own condition as the pointer leaves for the menu bar, or the focus moves", async () => {
+    let there = false;
+    undo.push(
+      onCommand(
+        "find.open",
+        () => {},
+        () => there,
+      ),
+    );
+    const { shell } = serve();
+    expect(shell.offers("find.open")).toBe(false);
+    there = true;
+    leave();
+    expect(shell.offers("find.open")).toBe(true);
+    there = false;
+    document.body.dispatchEvent(new Event("focusin", { bubbles: true }));
+    await vi.waitFor(() => expect(shell.offers("find.open")).toBe(false));
+    // Nothing changed: the menu is not told the same again.
+    const told = shell.told.length;
+    leave();
+    expect(shell.told).toHaveLength(told);
+  });
+
+  it("is greyed behind an open dialog, but for the palette and the tab ⌘W would close", () => {
+    for (const id of ["sidebar.toggle", "palette.toggle"] as const) counted(id);
+    const { shell } = serve();
+    setShortcutBlocker(() => true);
+    leave();
+    expect(shell.offers("sidebar.toggle")).toBe(false);
+    expect(shell.offers("palette.toggle")).toBe(true);
+    setShortcutBlocker(null);
+    leave();
+    expect(shell.offers("sidebar.toggle")).toBe(true);
+  });
 });
 
 describe("an entry chosen in the menu", () => {

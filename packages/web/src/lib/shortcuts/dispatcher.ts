@@ -19,19 +19,49 @@ import type { CommandId } from "./types";
 /** Returning false declines the command so an earlier-registered handler may take it; anything else handles it. */
 export type CommandHandler = () => boolean | void;
 
-const handlers = new Map<CommandId, CommandHandler[]>();
+interface Registration {
+  run: CommandHandler;
+  when: () => boolean;
+}
 
-/** Registers a handler; the last registered runs first. Returns the unregister function. */
-export function onCommand(id: CommandId, handler: CommandHandler): () => void {
+const handlers = new Map<CommandId, Registration[]>();
+const watchers = new Set<() => void>();
+
+/**
+ * Registers a handler; the last registered runs first. Returns the unregister function.
+ *
+ * `when` says whether the command would do something now, without doing it. While it does not, the
+ * handler is passed over, and a menu that lists the command shows it greyed (canRunCommand).
+ */
+export function onCommand(
+  id: CommandId,
+  handler: CommandHandler,
+  when: () => boolean = () => true,
+): () => void {
   const list = handlers.get(id) ?? [];
-  list.push(handler);
+  const registration = { run: handler, when };
+  list.push(registration);
   handlers.set(id, list);
+  for (const watcher of watchers) watcher();
   return () => {
-    const current = handlers.get(id);
-    if (current === undefined) return;
-    const index = current.lastIndexOf(handler);
-    if (index >= 0) current.splice(index, 1);
+    const index = list.indexOf(registration);
+    if (index < 0) return;
+    list.splice(index, 1);
+    for (const watcher of watchers) watcher();
   };
+}
+
+/** Calls `watcher` as handlers come and go; returns its unsubscribe. */
+export function watchCommands(watcher: () => void): () => void {
+  watchers.add(watcher);
+  return () => {
+    watchers.delete(watcher);
+  };
+}
+
+/** Whether some handler would take the command now. */
+export function canRunCommand(id: CommandId): boolean {
+  return handlers.get(id)?.some(({ when }) => when()) ?? false;
 }
 
 /** Whether any surface currently answers the command (a chord with no handler goes on to whatever it meant before). */
@@ -44,7 +74,8 @@ export function runCommand(id: CommandId): boolean {
   const list = handlers.get(id);
   if (list === undefined) return false;
   for (let i = list.length - 1; i >= 0; i--) {
-    if (list[i]!() !== false) return true;
+    const { run, when } = list[i]!;
+    if (when() && run() !== false) return true;
   }
   return false;
 }
@@ -76,7 +107,7 @@ function takesBold(target: unknown): boolean {
 }
 
 /** Whether an open dialog or menu keeps the command from running behind it. */
-function heldBack(id: CommandId): boolean {
+export function heldBack(id: CommandId): boolean {
   return blocker?.() === true && commandById(id).overDialogs !== true;
 }
 
