@@ -5491,6 +5491,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `A message can carry at most ${max} files; ${dropped} more were not attached.`,
+    newChatDefaultsWaiting:
+      "Reading the Project's new chat defaults. The message goes out right after.",
+    newChatDefaultsFailed:
+      "The Project's new chat defaults could not be read. No message is sent until they are.",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "Attachments are still processing or uploading; send once they finish.",
     /** Toast on send while an attachment stopped on an error. */

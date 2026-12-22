@@ -5793,6 +5793,10 @@ export const zh = {
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
+    /** Composer's top band after Send, while the Project's new-chat defaults are still being read. */
+    newChatDefaultsWaiting: "正在读取 Project 的新对话默认值，读到后自动发送。",
+    /** Composer's top band once they could not be read; with a Retry button. */
+    newChatDefaultsFailed: "无法读取 Project 的新对话默认值，读到之前不会发送消息。",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "附件还在处理或上传，完成后再发送。",
     /** Toast on send while an attachment stopped on an error. */

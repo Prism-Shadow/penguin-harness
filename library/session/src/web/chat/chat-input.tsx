@@ -644,6 +644,8 @@ export interface ComposerControl {
    * text rides the message when it is sent; what the composer shows is the thing it points at.
    */
   addReference: (reference: ComposerReference) => void;
+  /** Send what the box holds, exactly as the Send button would. */
+  send: () => void;
   /**
    * Put a message that was already sent back in the draft for editing — 「[修改]」 on a stopped
    * run's marker. It merges as a recalled queued message does: its text in front of whatever
@@ -666,6 +668,7 @@ const dismissedNotices = new Set<string>();
 export function ChatInput({
   status,
   onSend,
+  beforeSend,
   onSteer,
   steeringDeliveredCount,
   pendingSteering = [],
@@ -741,6 +744,11 @@ export function ChatInput({
    * loops the Session until the goal reaches a terminal state (budget -1 = unlimited).
    */
   onSend: (input: TaskInputPart[], goal: { budget: number } | null) => Promise<boolean>;
+  /**
+   * Asked before an idle message goes out. False sends nothing and leaves the box as it is; the
+   * parent sends it later through `ComposerControl.send`.
+   */
+  beforeSend?: () => boolean;
   /**
    * Mid-run steering (session state only): while a Task is running, Send queues the
    * trimmed text **and any attached images and files** for the running agent — delivered
@@ -1533,9 +1541,17 @@ export function ChatInput({
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, []);
   const focusBody = useCallback(() => textareaRef.current?.focus(), []);
+  /** Latest-closure mirror of `send` below, for the control handle. */
+  const sendRef = useRef<() => Promise<void>>(async () => undefined);
   useImperativeHandle(
     controlRef,
-    () => ({ fillPrompt, addReference, focus: focusBody, restoreMessage }),
+    () => ({
+      fillPrompt,
+      addReference,
+      focus: focusBody,
+      restoreMessage,
+      send: () => void sendRef.current(),
+    }),
     [fillPrompt, addReference, focusBody, restoreMessage],
   );
 
@@ -2028,8 +2044,10 @@ export function ChatInput({
       mode.run();
       return;
     }
+    if (beforeSend && !beforeSend()) return;
     await sendNormal();
   };
+  sendRef.current = send;
 
   /**
    * Applies a history step: the recalled text goes through the normal draft path
