@@ -541,7 +541,7 @@ function writeScopes(): void {
   for (const [key, s] of Object.entries(scopes)) {
     const value = savedScope(s);
     const window = windowScopes.get(key);
-    if (value) saved[key] = window === undefined ? value : { ...value, window };
+    if (value) saved[key] = { ...value, ...(window !== undefined && { window }) };
   }
   const windows = Object.keys(saved).filter((key) => windowScopes.has(key));
   for (const key of windows.slice(0, -MAX_WINDOWS)) delete saved[key];
