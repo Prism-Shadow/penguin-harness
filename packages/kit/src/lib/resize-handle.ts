@@ -24,6 +24,45 @@ const hasBar = (el: Element) =>
   el.clientWidth > 0 &&
   Math.max(el.offsetWidth - el.clientWidth, el.offsetHeight - el.clientHeight) > 4
 
+// Holds the pointer for a drag from `handle`, until the button comes up, the pointer is lost, or the
+// function it gives is called. Escape ends it too, with `undo`: the drag is to be taken back.
+export function holdPointer(
+  handle: HTMLElement,
+  pointerId: number,
+  move: (e: PointerEvent) => void,
+  end: (undo: boolean) => void,
+) {
+  // A web page in a frame may run in a process of its own. Once the pointer is over it the page
+  // hears it, whoever holds the capture, and the drag neither moves nor ends. So this sheet lies
+  // over everything until the drag is over.
+  const sheet = document.createElement("div")
+  sheet.style.cssText = `position:fixed;inset:0;z-index:2147483647;cursor:${getComputedStyle(handle).cursor}`
+  const ends = ["pointerup", "pointercancel", "lostpointercapture"] as const
+  const finish = (undo: boolean) => {
+    sheet.remove()
+    handle.removeEventListener("pointermove", move)
+    for (const type of ends) handle.removeEventListener(type, stop)
+    window.removeEventListener("keydown", escape, true)
+    end(undo)
+  }
+  const stop = () => finish(false)
+  // A web page that has the focus keeps the key: taking the focus for the drag would cost the page
+  // its caret, for good.
+  const escape = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return
+    // The key is the drag's: it closes and stops nothing behind it.
+    e.preventDefault()
+    e.stopPropagation()
+    finish(true)
+  }
+  handle.setPointerCapture(pointerId)
+  document.body.append(sheet)
+  handle.addEventListener("pointermove", move)
+  for (const type of ends) handle.addEventListener(type, stop)
+  window.addEventListener("keydown", escape, true)
+  return stop
+}
+
 // What the sidebar's handle and the dock's share. During a drag the handle writes the size and the
 // value it reports to the DOM and renders nothing; React hears of the size at the end.
 //
@@ -86,11 +125,6 @@ export function useResizeHandle(options: Options) {
     const start = size !== null && Math.abs(size - drawn) <= 1 ? size : drawn
     const grab = start - at(event.nativeEvent)
     const before = { size: box.style.getPropertyValue(property), value: handle.getAttribute("aria-valuenow") }
-    // A web page in a frame may run in a process of its own. Once the pointer is over it the page
-    // hears it, whoever holds the capture, and the drag neither moves nor ends. So this sheet lies
-    // over everything until the drag is over.
-    const sheet = document.createElement("div")
-    sheet.style.cssText = `position:fixed;inset:0;z-index:2147483647;cursor:${getComputedStyle(handle).cursor}`
     let last = start
     let next = start
     let frame = 0
@@ -105,47 +139,23 @@ export function useResizeHandle(options: Options) {
       next = bound(at(e) + grab)
       if (!frame) frame = requestAnimationFrame(write)
     }
-    const stop = () => {
+    end.current = holdPointer(handle, event.pointerId, move, (undo) => {
       cancelAnimationFrame(frame)
-      write()
+      if (!undo) write()
+      else if (last !== start) {
+        change(Math.round(start))
+        handle.setAttribute("aria-valuenow", before.value ?? String(Math.round(start)))
+        last = start
+      }
       end.current = null
-      sheet.remove()
       box.removeAttribute("data-resizing")
-      handle.removeEventListener("pointermove", move)
-      handle.removeEventListener("pointerup", stop)
-      handle.removeEventListener("pointercancel", stop)
-      handle.removeEventListener("lostpointercapture", stop)
-      window.removeEventListener("keydown", escape, true)
       if (last === start) return void box.style.setProperty(property, before.size)
       setSize(last)
       change(last, true)
-    }
-    // A web page that has the focus keeps the key: taking the focus for the drag would cost the page
-    // its caret, for good.
-    const escape = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return
-      // The key is the drag's: it closes and stops nothing behind it.
-      e.preventDefault()
-      e.stopPropagation()
-      next = last
-      if (last !== start) {
-        change(Math.round(start))
-        handle.setAttribute("aria-valuenow", before.value ?? String(Math.round(start)))
-        next = last = start
-      }
-      stop()
-    }
-    end.current = stop
-    handle.setPointerCapture(event.pointerId)
-    document.body.append(sheet)
+    })
     // From here the property is what is drawn, also where a box that is opening has got to.
     box.style.setProperty(property, `${start}px`)
     box.setAttribute("data-resizing", "")
-    handle.addEventListener("pointermove", move)
-    handle.addEventListener("pointerup", stop)
-    handle.addEventListener("pointercancel", stop)
-    handle.addEventListener("lostpointercapture", stop)
-    window.addEventListener("keydown", escape, true)
   }
 
   return { size, apply, drag }
