@@ -2165,6 +2165,18 @@
     @apply bg-sidebar overflow-hidden group-data-[variant=floating]:ring-sidebar-border group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1;
   }
 
+  /* While expanded (and while expanding), the sidebar's parts keep the expanded width and the
+     growing container reveals them, so labels do not re-truncate frame by frame as the width
+     animates. The parts are named: a rule for any child (`> *`) under the state would restyle
+     everything in the sidebar each time it folds. */
+  .group[data-state="expanded"] .pk-sidebar-inner > :is(.pk-sidebar-header, .pk-sidebar-content, .pk-sidebar-group, .pk-sidebar-footer) {
+    min-width: calc(var(--sidebar-width) - 1px);
+  }
+
+  .group[data-state="expanded"]:is([data-variant="floating"], [data-variant="inset"]) .pk-sidebar-inner > :is(.pk-sidebar-header, .pk-sidebar-content, .pk-sidebar-group, .pk-sidebar-footer) {
+    min-width: calc(var(--sidebar-width) - var(--spacing) * 4);
+  }
+
   .pk-sidebar-rail {
     @apply hover:after:bg-sidebar-border;
   }
