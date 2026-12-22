@@ -926,7 +926,6 @@ function SidebarMenuSubButton({
 /**
  * Lets the reader size the open sidebar by dragging its end edge (or with the arrow keys while it
  * has focus; Home and End go to the bounds, a double click back to the width it started with).
- * Escape ends a drag at the width it started from.
  * Put it inside `Sidebar`, in place of `SidebarRail`. It writes `--sidebar-width` on the provider
  * while it moves, so nothing re-renders per frame, and reports the width in px: `onValueChange`
  * on every move, `onValueCommitted` once per gesture, which is when to store it. Hand the stored
@@ -969,18 +968,16 @@ function SidebarResizeHandle({
   const t = useKitStrings()
   const { isMobile, state } = useSidebar()
   const ref = React.useRef<HTMLDivElement>(null)
-  const settled = React.useRef<HTMLSpanElement>(null)
   const initial = React.useRef<number | null>(null)
   const { size: width, apply, drag } = useResizeHandle({
     ref,
     shown: !isMobile && state === "expanded",
-    root: () => ref.current?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]'),
+    root: '[data-slot="sidebar-wrapper"]',
     property: "--sidebar-width",
-    settled: () => settled.current,
+    settled: '[data-slot="sidebar-resize-size"]',
     axis: "width",
     bound: (px) => Math.round(Math.min(Math.min(max, window.innerWidth * 0.6), Math.max(min, px))),
-    onValueChange,
-    onValueCommitted,
+    change: (px, done) => (done ? onValueCommitted : onValueChange)?.(px),
   })
   const sidebar = () => ref.current?.closest<HTMLElement>('[data-slot="sidebar-container"]') ?? null
 
@@ -1046,8 +1043,8 @@ function SidebarResizeHandle({
       {/* As wide as the sidebar is to be from the first frame, while the sidebar itself is still on
           its way there: the handle reads its value off it. */}
       <span
-        ref={settled}
         aria-hidden
+        data-slot="sidebar-resize-size"
         style={{ position: "absolute", insetInlineEnd: 0, width: "var(--sidebar-width)", visibility: "hidden" }}
       />
     </div>

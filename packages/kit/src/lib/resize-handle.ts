@@ -1,42 +1,31 @@
 import * as React from "react"
 import { hasNativeRO } from "./env"
 
-interface ResizeHandleOptions {
-  /** The handle. */
+// Plain comments, since the kit's declarations have a size limit and an app cannot import this.
+interface Options {
+  // The handle, and whether its edge is there to drag.
   ref: React.RefObject<HTMLElement | null>
-  /** Whether the edge is there to drag. */
   shown: boolean
-  /** The element that carries the size, and `data-resizing` during a drag. */
-  root: () => HTMLElement | null | undefined
-  /** The custom property that holds the size there. */
+  // The element around the handle that carries the size in `property`, and `data-resizing` during a
+  // drag; and the one in it laid out at that size, also while the box itself is still opening.
+  root: string
   property: string
-  /** An element laid out at the size, also while the box itself is still opening. */
-  settled: () => Element | null | undefined
+  settled: string
   axis: "width" | "height"
-  /** Brings a size within the bounds, in whole px. */
+  // Brings a size within the bounds, in whole px.
   bound: (px: number) => number
-  onValueChange: ((px: number) => void) | undefined
-  onValueCommitted: ((px: number) => void) | undefined
+  // Hears every size of a drag, and at its end the one it reached with `done`.
+  change: (px: number, done?: boolean) => void
 }
 
-/**
- * What the sidebar's handle and the dock's share. During a drag the handle writes the size and the
- * value it reports to the DOM and renders nothing; React hears of the size at the end.
- *
- * A drag ends with the button, and also when the pointer is lost or the edge goes (its box closed
- * or folded): the size it reached is kept. Escape ends it at the size it started from.
- */
-export function useResizeHandle({
-  ref,
-  shown,
-  root,
-  property,
-  settled,
-  axis,
-  bound,
-  onValueChange,
-  onValueCommitted,
-}: ResizeHandleOptions) {
+// What the sidebar's handle and the dock's share. During a drag the handle writes the size and the
+// value it reports to the DOM and renders nothing; React hears of the size at the end.
+//
+// A drag ends with the button, and also when the pointer is lost or the edge goes (its box closed
+// or folded): the size it reached is kept. Escape ends it at the size it started from.
+export function useResizeHandle(options: Options) {
+  const { ref, shown, property, axis, bound, change } = options
+  const root = () => ref.current?.closest<HTMLElement>(options.root)
   // The size at rest, whoever set it (a drag, a key, the app); null until the box is laid out.
   const [size, setSize] = React.useState<number | null>(null)
   const end = React.useRef<(() => void) | null>(null)
@@ -44,7 +33,7 @@ export function useResizeHandle({
   React.useLayoutEffect(() => () => end.current?.(), [shown])
 
   React.useLayoutEffect(() => {
-    const box = shown ? settled() : null
+    const box = shown ? root()?.querySelector(options.settled) : null
     if (!box) return
     const keep = (px: number) => {
       // A hidden box measures nothing, and in a drag the handle reports for itself.
@@ -60,10 +49,10 @@ export function useResizeHandle({
   const show = (px: number) => {
     root()?.style.setProperty(property, `${px}px`)
     ref.current?.setAttribute("aria-valuenow", String(px))
-    onValueChange?.(px)
+    change(px)
   }
 
-  /** Takes a size at once, from a key or a double click. */
+  // Takes a size at once, from a key or a double click.
   const apply = (to: number) => {
     const px = bound(to)
     show(px)
@@ -71,23 +60,17 @@ export function useResizeHandle({
     return px
   }
 
-  /**
-   * Starts a drag of the box, drawn `drawn` px large now. `at` is the size that would put its edge
-   * at the pointer; the edge keeps its distance from it, so the first move is no jump.
-   */
-  const drag = (
-    event: React.PointerEvent<HTMLElement>,
-    drawn: number,
-    at: (pointer: { clientX: number; clientY: number }) => number
-  ) => {
+  // Starts a drag of the box, drawn `drawn` px large now. `at` is the size that would put its edge
+  // at the pointer; the edge keeps its distance from it, so the first move is no jump.
+  const drag = (event: React.PointerEvent, drawn: number, at: (e: PointerEvent) => number) => {
+    const handle = ref.current
     const box = root()
-    if (!box) return
+    if (!handle || !box) return
     end.current?.()
     event.preventDefault()
-    const handle = event.currentTarget
     // At rest a box may be drawn a pixel off its size (a part of a pixel, a margin around it).
     const start = size !== null && Math.abs(size - drawn) <= 1 ? size : drawn
-    const grab = start - at(event)
+    const grab = start - at(event.nativeEvent)
     const before = { size: box.style.getPropertyValue(property), value: handle.getAttribute("aria-valuenow") }
     let last = start
     let next = start
@@ -115,7 +98,7 @@ export function useResizeHandle({
       window.removeEventListener("keydown", escape, true)
       if (last === start) return
       setSize(last)
-      onValueCommitted?.(last)
+      change(last, true)
     }
     const escape = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return
@@ -124,7 +107,7 @@ export function useResizeHandle({
       e.stopPropagation()
       next = last
       if (last !== start) {
-        onValueChange?.(Math.round(start))
+        change(Math.round(start))
         box.style.setProperty(property, before.size)
         handle.setAttribute("aria-valuenow", before.value ?? String(Math.round(start)))
         next = last = start

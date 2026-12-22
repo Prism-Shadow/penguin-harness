@@ -431,9 +431,8 @@ function DockClose({
 
 /**
  * The edge between the dock and the page: drag it, or focus it and use the arrow keys, to size the
- * dock. Escape ends a drag at the size it started from. It writes `--dock-size` on the dock while it
- * moves; `onValueCommitted` gets the size in px once per gesture, to store and hand back as
- * `style={{ "--dock-size": "320px" }}`.
+ * dock. It writes `--dock-size` on the dock while it moves; `onValueCommitted` gets the size in px
+ * once per gesture, to store and hand back as `style={{ "--dock-size": "320px" }}`.
  */
 function DockResizeHandle({
   className,
@@ -460,17 +459,16 @@ function DockResizeHandle({
   const { size, apply, drag } = useResizeHandle({
     ref,
     shown: open,
-    root: dock,
+    root: '[data-slot="dock"]',
     property: "--dock-size",
     // Laid out at the open size from the first frame; the dock's own box may still be growing.
-    settled: () => dock()?.querySelector('[data-slot="dock-inner"]'),
+    settled: '[data-slot="dock-inner"]',
     axis: side === "bottom" ? "height" : "width",
     bound: (px) => {
       const limit = (side === "bottom" ? window.innerHeight : window.innerWidth) * 0.7
       return Math.round(Math.min(Math.min(max, limit), Math.max(min, px)))
     },
-    onValueChange,
-    onValueCommitted,
+    change: (px, done) => (done ? onValueCommitted : onValueChange)?.(px),
   })
 
   if (!open) return null
