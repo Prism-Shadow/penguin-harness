@@ -20,6 +20,11 @@
  * Given a folder open over the grid,
  * When an app of it is let go of on the panel's own title,
  * Then it stays in the folder.
+ *
+ * Given an app that left the list while it was dragged out of its folder, so its drag's end was
+ *   never told,
+ * When a file is dropped somewhere else on the page,
+ * Then the file reaches that place.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -81,15 +86,17 @@ async function open(ids: string[], layout?: AppCenterLayout) {
   return { server, router };
 }
 
-/** A drag event at `x`, `y`: jsdom has no DragEvent. */
-function drag(target: Element, kind: string, x = 0, y = 50): Promise<void> {
+const TILE = "application/x-penguin-app-center-tile";
+/** A drag event at `x`, `y` of a tile, or of what `type` says: jsdom has no DragEvent. */
+async function drag(target: Element, kind: string, x = 0, y = 50, type = TILE): Promise<Event> {
   const event = new MouseEvent(kind, { bubbles: true, cancelable: true, clientX: x, clientY: y });
   Object.defineProperty(event, "dataTransfer", {
-    value: { setData() {}, getData: () => "", effectAllowed: "", dropEffect: "" },
+    value: { setData() {}, types: [type], effectAllowed: "", dropEffect: "" },
   });
-  return act(async () => {
+  await act(async () => {
     target.dispatchEvent(event);
   });
+  return event;
 }
 /** Lays the cards named out in one row, 100 px wide each with 12 px between them. */
 function layOut(ids: string[]): void {
@@ -224,6 +231,30 @@ it("leaves an app in its folder when it is let go of on the folder's own panel",
   await drag(title, "dragover");
   await drag(title, "drop");
   await drag(item("alpha"), "dragend");
+  await settle();
+  expect(server.writes(LAYOUT_PATH)).toHaveLength(0);
+});
+
+it("leaves a file's drop alone when a drag out of a folder never told its end", async () => {
+  const { server } = await open(["alpha", "beta", "gamma"], {
+    v: 1,
+    items: [
+      { type: "folder", id: "f1", name: "Work", apps: [key("alpha"), key("beta")] },
+      { type: "app", app: key("gamma") },
+    ],
+  });
+  await click(document.querySelector<HTMLElement>('li[data-folder="f1"] > button')!);
+  await drag(item("alpha"), "dragstart");
+  const reached: string[] = [];
+  const hear = (event: Event) => reached.push(event.type);
+  document.body.addEventListener("dragover", hear);
+  document.body.addEventListener("drop", hear);
+  const over = await drag(document.body, "dragover", 0, 0, "Files");
+  await drag(document.body, "drop", 0, 0, "Files");
+  document.body.removeEventListener("dragover", hear);
+  document.body.removeEventListener("drop", hear);
+  expect(reached).toEqual(["dragover", "drop"]);
+  expect(over.defaultPrevented).toBe(false);
   await settle();
   expect(server.writes(LAYOUT_PATH)).toHaveLength(0);
 });

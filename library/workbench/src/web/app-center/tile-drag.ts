@@ -52,6 +52,8 @@ export function dropOnTile(
 
 /** The type a tile's drag carries, so a file or a link dragged in from elsewhere is not taken. */
 const DRAG_TYPE = "application/x-penguin-app-center-tile";
+const carriesTile = (event: { dataTransfer: DataTransfer | null }) =>
+  event.dataTransfer?.types.includes(DRAG_TYPE) === true;
 
 /** The item being dragged: its id, whether it is a folder, and the folder it was dragged out of. */
 export interface Dragged {
@@ -176,10 +178,12 @@ class TileDrag {
   /** An app of an open folder lands outside it wherever it is let go of outside the panel. */
   private hearOutside(panel: Element | null) {
     const hear = (event: DragEvent) => {
+      // An app that left the list while it was dragged tells nobody its drag ended.
+      if (!carriesTile(event)) return this.end();
       if (panel?.contains(event.target as Node)) return;
       event.preventDefault();
       event.stopPropagation();
-      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+      event.dataTransfer!.dropEffect = "move";
       this.show(null);
       if (event.type === "drop") this.drop({ kind: "outOfFolder" });
     };
@@ -193,6 +197,7 @@ class TileDrag {
   }
 
   private over = (event: ReactDragEvent<HTMLElement>) => {
+    if (!carriesTile(event)) return this.end();
     const landing = this.landingAt(event.target, event.clientX, event.clientY);
     this.show(landing);
     if (landing === null) return;
@@ -223,6 +228,7 @@ class TileDrag {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) this.show(null);
     },
     onDrop: (event: ReactDragEvent<HTMLElement>) => {
+      if (!carriesTile(event)) return this.end();
       const landing = this.landingAt(event.target, event.clientX, event.clientY);
       if (landing === null) return this.end();
       event.preventDefault();
