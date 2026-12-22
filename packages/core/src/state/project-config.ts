@@ -125,6 +125,8 @@ export interface ModelEntry {
    * never directly enters that session's history.
    */
   vision?: boolean;
+  /** Explicit chat audio capability of a manually added model. Unset uses its registered route. */
+  audio_input?: boolean;
   /**
    * Per-model max output tokens (the request's output cap, i.e. GenerativeModelConfig.maxTokens):
    * when set it wins over the Agent's `system_config.model.max_tokens`, so a user can pin a
@@ -1239,6 +1241,13 @@ export async function addModel(
   if (baseUrl !== undefined) {
     modelEntry.base_url = baseUrl;
   }
+  if (
+    typeof existing?.audio_input === "boolean" &&
+    existing.client_type === clientType &&
+    existing.base_url === baseUrl
+  ) {
+    modelEntry.audio_input = existing.audio_input;
+  }
   // The key's write time goes with a key the caller cleared, and stays otherwise.
   const keyCleared = entry.api_key !== undefined && apiKey === undefined;
   if (existing?.created_at !== undefined && !keyCleared) {
@@ -1305,6 +1314,16 @@ export async function setProviderConnection(
     } else {
       next.api_key = value.trim();
       next.created_at = new Date().toISOString();
+    }
+  }
+  const previous = cfg.providers?.[id];
+  for (const model of cfg.models) {
+    if (model.provider !== id || model.audio_input === undefined) continue;
+    if (
+      (!model.base_url && previous?.base_url !== next.base_url) ||
+      (!model.client_type && previous?.client_type !== next.client_type)
+    ) {
+      delete model.audio_input;
     }
   }
   const providers: ProviderTable = { ...cfg.providers };

@@ -304,7 +304,11 @@ export function AppearanceSection() {
           checked={launcherShown}
           onChange={(shown) => writeLauncherHidden(!shown)}
         />
-        <PrefRow label={S.settings.activityDisplayMode} info={S.settings.activityDisplayModeInfo}>
+        <PrefRow
+          label={S.settings.activityDisplayMode}
+          info={S.settings.activityDisplayModeInfo}
+          wrapControl
+        >
           <Segmented
             options={[
               { value: "standard", label: S.settings.activityDisplayStandard },

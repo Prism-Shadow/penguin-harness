@@ -264,7 +264,7 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   // id (agentId is the page state table's key): first uninstall the Default RSI Toolkit's one
   // skill from the current (target) Project via the API, then switch over from the initial
   // Project's plugin library page — before the fix, the old Project's snapshot would overwrite
-  // the freshly fetched data, so "Install on Agent" would always show "Installed."
+  // the freshly fetched data, so the guide would always show "Installed."
   const del = await page.request.delete(
     `${BASE}/api/projects/${projectId}/agents/default_agent/skills/agent-optimization`,
   );
@@ -279,12 +279,14 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   await page.locator('li[data-app="system_agent/plugins"] > button').click();
   await expect(page).toHaveURL(/\/plugins$/);
   // agent-optimization is the Default RSI Toolkit's only skill. The market row opens its detail,
-  // whose 「已安装到」 lists the Agents that carry it, each with Uninstall; Escape closes it.
+  // which lists the Agents that carry it and lets the owner remove each copy.
   const openDetail = () =>
     page.locator('[data-plugin="default-rsi-toolkit"] [data-store-open]').click();
   const installedOn = page.locator("[data-installed-on]");
   await openDetail();
-  await expect(installedOn.getByRole("button", { name: /^卸载 / })).toHaveCount(1);
+  await expect(
+    installedOn.getByRole("button", { name: "从 Agent 移除 · General Agent", exact: true }),
+  ).toHaveCount(1);
   await page.keyboard.press("Escape");
 
   // Staying on the plugin library page while switching to target: the same-named default_agent
@@ -296,7 +298,7 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   ).toBeVisible();
   await openDetail();
   await expect(
-    page.getByRole("button", { name: "安装到 Agent default-rsi-toolkit" }),
+    page.getByRole("dialog").getByRole("button", { name: "安装 default-rsi-toolkit", exact: true }),
   ).toBeVisible();
   await expect(installedOn).toHaveCount(0);
   await page.keyboard.press("Escape");

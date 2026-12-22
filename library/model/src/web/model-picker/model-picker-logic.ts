@@ -152,6 +152,7 @@ export function pickerRowTags(
     | "provider"
     | "modelId"
     | "vision"
+    | "audio"
     | "fastMode"
     | "pricing"
     | "discount"
@@ -164,6 +165,7 @@ export function pickerRowTags(
   return modelTags({
     isDefault: sameModelRef(m, defaultModel),
     vision: m.vision !== false && m.chatEligible !== false,
+    audio: m.audio === true && m.chatEligible !== false,
     fastMode: m.fastMode === true,
     free: isFreeModel(m.pricing),
     discount: discountedPrice(

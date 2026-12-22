@@ -22,6 +22,7 @@ import {
   mcpConnectEnd,
   sessionMeta,
   sessionUpdate,
+  isTaskBegin,
   taskBegin,
   taskEnd,
   userText,
@@ -40,6 +41,8 @@ import type {
 import type { ModelRef } from "./state/project-config.js";
 import { sameModelRef } from "./state/project-config.js";
 import { imagesToScratchpadPaths } from "./internal/session-support.js";
+import { audioToScratchpadPaths } from "./internal/audio-input.js";
+import { subagentReuseHint } from "./internal/subagent-reuse-hint.js";
 import { runStopHooks } from "./hooks/stop-hook.js";
 import type { HookSubagentSpawner, SessionHooks, StopHook } from "./hooks/stop-hook.js";
 import { runPreToolUseHooks } from "./hooks/tool-hook.js";
@@ -47,6 +50,9 @@ import type { PreToolUseHook } from "./hooks/tool-hook.js";
 import { runUserPromptHooks } from "./hooks/prompt-hook.js";
 import type { UserPromptHook, UserPromptHookResult } from "./hooks/prompt-hook.js";
 import { pumpOpener } from "./internal/merge-queue.js";
+import { QuiescenceWait } from "./internal/quiescence-wait.js";
+import type { QuiescenceOutcome } from "./internal/quiescence-wait.js";
+import { abortCodeOf } from "./internal/server-lifecycle.js";
 import type {
   ApproveFn,
   RunCutoff,
@@ -67,6 +73,7 @@ import type { CommandPolicySource } from "./internal/command-policy.js";
 import { generateTitleWithLLM } from "./internal/session-title.js";
 import type { SessionTitleResult } from "./internal/session-title.js";
 import { readTraceTolerant } from "./trace/resume.js";
+import { reportLabel, tailForReport } from "./environment/tools/background/limits.js";
 import { buildCompactionHandoff } from "./engine/compaction-carry.js";
 import { compactAvailability, ContextEngine } from "./engine/context-engine.js";
 import type {
@@ -92,6 +99,8 @@ export interface SessionOpenedContext extends OpenedContext {
   hooks?: SessionHooks;
   /** Whether the opened context's model accepts image input (see SessionConfig.modelHasVision). Absent = as before. */
   modelHasVision?: boolean;
+  /** Whether the opened context's model accepts audio input (see SessionConfig.modelHasAudio). Absent = as before. */
+  modelHasAudio?: boolean;
 }
 
 /**
@@ -174,6 +183,13 @@ export interface SessionConfig {
    * opens brings its own answer (SessionOpenedContext.modelHasVision).
    */
   modelHasVision: boolean;
+  /**
+   * Whether the first context's model accepts audio input on its effective route. Prompts and
+   * steering messages always fold their audio clips into the scratchpad; while the running
+   * context's model takes audio the audio records stay too, as references (PRFC-0041). Absent =
+   * no audio input.
+   */
+  modelHasAudio?: boolean;
   /**
    * The composition layer's half of an in-session model switch (see {@link Session.switchModel});
    * absent = the Session's model cannot be switched.
@@ -329,7 +345,12 @@ function backgroundDoneNotice(event: BackgroundTaskDoneEvent, delivery?: "steeri
     event.status === "completed" ? "finished" : event.status === "stopped" ? "stopped" : "failed";
   const detail = event.detail ? ` — ${event.detail}` : "";
   const head = `${what} ${verb}: \`${event.label}\` (${idField} ${event.id})${detail}`;
-  const body = event.output.trim() ? `${head}\n\n${event.output}` : head;
+  const report = event.output.trim() ? `${head}\n\n${event.output}` : head;
+  // A completed subagent round points at continuing that same session (see subagentReuseHint).
+  const body =
+    event.kind === "subagent" && event.status === "completed"
+      ? `${report}\n\n${subagentReuseHint(event.id)}`
+      : report;
   return userText(
     buildBackgroundTaskDoneMessage(
       {
@@ -360,6 +381,19 @@ function appendTitleText(
   const p = msg.payload as { type?: string; role?: string; text?: string };
   if (msg.type !== "model_msg" || p.type !== "text" || p.role !== role || !p.text) return base;
   return base ? `${base}\n${p.text}` : p.text;
+}
+
+function recordLabel(record: AmspRecord): string {
+  return (record.payload as { type: string }).type;
+}
+
+/** An abort the Session itself recorded (not a child's, which carries an origin). */
+function isOwnAbort(record: AmspRecord): boolean {
+  return (
+    !record.origin?.length &&
+    record.type === "event_msg" &&
+    (record.payload as { type?: string }).type === "abort"
+  );
 }
 
 export class Session {
@@ -406,6 +440,8 @@ export class Session {
   private readonly imagesDir: string;
   /** Whether the running context's model views images itself (see SessionConfig.modelHasVision); follows each context `openNextContext` opens. */
   private modelHasVision: boolean;
+  /** Whether the running context's model hears audio itself (see SessionConfig.modelHasAudio); follows each context `openNextContext` opens. */
+  private modelHasAudio: boolean;
   private readonly modelSwitch: ModelSwitchSupport | undefined;
   /** The model a switch in flight opens the next context on: what the opener is told (see `switchModel`). */
   private switchTarget: ModelRef | undefined;
@@ -430,8 +466,12 @@ export class Session {
    * record too, as a `penguin-file:` reference rather than the bytes. The body reads its fields
    * at call time, so field ordering in the constructor doesn't matter.
    */
-  private readonly foldImages = (messages: AmspRecord[]): Promise<AmspRecord[]> =>
-    imagesToScratchpadPaths(messages, this.imagesDir, this.modelHasVision);
+  private readonly foldImages = async (messages: AmspRecord[]): Promise<AmspRecord[]> =>
+    audioToScratchpadPaths(
+      await imagesToScratchpadPaths(messages, this.imagesDir, this.modelHasVision),
+      this.imagesDir,
+      this.modelHasAudio,
+    );
   /** Title material (used by `generateTitle` as the default): the user input and model body text of the first Task that contains user text. */
   private titleUserText = "";
   private titleAssistantText = "";
@@ -450,6 +490,10 @@ export class Session {
   private pendingNotices: BackgroundTaskDoneEvent[] = [];
   /** Idle-arrival signal for the host (see `onBackgroundNotice`); null until a host subscribes. */
   private noticeListener: (() => void) | null = null;
+  /** The host's background-state listener (see `onBackgroundState`); the Session owns the Environment's slot and fans out. */
+  private backgroundStateListener: (() => void) | null = null;
+  /** The wait between Tasks of a `runUntilQuiescent` call; null whenever no such call is waiting. */
+  private quiescenceWait: QuiescenceWait | null = null;
   /** Live background-subagent message subscriber (see `onBackgroundMessage`); null until a host subscribes — messages are display copies and drop without one. */
   private bgMessageListener: ((msg: AmspRecord) => void) | null = null;
 
@@ -465,6 +509,7 @@ export class Session {
 
     this.imagesDir = config.imagesDir;
     this.modelHasVision = config.modelHasVision;
+    this.modelHasAudio = config.modelHasAudio ?? false;
     this.modelSwitch = config.modelSwitch;
     if (config.hooks) this.adoptHooks(config.hooks);
     if (config.commandPolicy) this.commandPolicy = config.commandPolicy;
@@ -483,11 +528,12 @@ export class Session {
       ...(config.openNextContext
         ? {
             openNextContext: async (opts: OpenContextOptions): Promise<OpenedContext> => {
-              const { hooks, modelHasVision, ...opened } = await config.openNextContext!({
-                ...opts,
-                ...(this.switchTarget ? { modelRef: this.switchTarget } : {}),
-              });
-              this.adoptContext(opened.sessionMeta, modelHasVision, hooks);
+              const { hooks, modelHasVision, modelHasAudio, ...opened } =
+                await config.openNextContext!({
+                  ...opts,
+                  ...(this.switchTarget ? { modelRef: this.switchTarget } : {}),
+                });
+              this.adoptContext(opened.sessionMeta, { modelHasVision, modelHasAudio }, hooks);
               return opened;
             },
           }
@@ -516,6 +562,12 @@ export class Session {
     // Completion events of run_in_background launches flow from the Environment into the
     // notice queue (events fired before this attach are buffered by the Environment).
     config.environment.setBackgroundTaskListener?.((event) => this.handleBackgroundDone(event));
+    // Background-state pings: the host's listener (onBackgroundState) and a waiting
+    // runUntilQuiescent both hear them, so the Session holds the Environment's single slot.
+    config.environment.setBackgroundStateListener?.(() => {
+      this.backgroundStateListener?.();
+      this.quiescenceWait?.poke();
+    });
     // Live-forwarded background-subagent messages flow straight to the host's subscriber —
     // display copies only (the child's own Trace is the durable record), so with no
     // subscriber they are simply dropped.
@@ -607,9 +659,11 @@ export class Session {
    * included, so a host that echoes the input publishes it after this record — and `task_end`
    * after the Task's stop-hook `hook` records. The pair is written through the Session's own
    * Trace sink, never the engine's, so it never opens the next file a completed compaction left
-   * pending. An aborted Task (a user stop, an abort mid-bootstrap) still ends with `task_end`;
-   * a Task that throws does not: the error propagates and the unclosed `task_begin` records
-   * that the Task never reached its end.
+   * pending. An aborted Task (a user stop, an abort mid-bootstrap) still ends with `task_end`,
+   * and so does every other Task that began: one that throws writes an `abort` carrying the
+   * error's message (unless it already recorded one) and `task_end` before the error
+   * propagates, and one whose caller stops reading mid-Task writes them to the Trace alone. Only
+   * a process exit leaves a `task_begin` open.
    *
    * A single `run` automatically drives the whole ReAct loop: consuming the LLM stream,
    * approving and executing tools one at a time, feeding results back for the next turn,
@@ -702,49 +756,84 @@ export class Session {
       // the summary is only in the old file until the next context's first message opens the
       // new one (see TaskBeginPayload).
       if (await this.ensureMetaWritten()) yield this.meta;
-      yield* this.sessionRecord(taskBegin());
-      if (continued) {
-        // The continued Task's input is the first thing it writes: a context a compaction left
-        // pending opens on it, so the new file's session_meta streams ahead of it, as on disk.
-        if (this.engine) yield* this.engine.openPendingContext();
-        yield input[0]!;
-      }
-      // Manual iteration (not for-await) so the engine's return value — how the Task ended —
-      // is read: a cutoff means the model never finished, which no `continue` may override.
-      const it = this.runTask(input, taskOpts);
-      taskOpts = opts;
+      // Every Task that begins is closed in the Trace, whatever happens: the Trace is the only
+      // record of whether a Session runs (amsp taskRunState), so a pair left open would read as
+      // running until the next restart. `closed` is set as the close is written — the normal
+      // path's task_end or the failure close below — so it is written exactly once.
+      let closed = false;
+      let sawAbort = false;
       let cutoff: RunCutoff | null = null;
-      for (;;) {
-        const res = await it.next();
-        if (res.done) {
-          cutoff = res.value;
-          break;
-        }
-        yield res.value;
-      }
       let next: string | null = null;
-      if (this.stopHooks.length > 0) {
-        const tracePath = this.trace?.currentPath?.();
-        const spawn = this.spawnSubagent;
-        const outcome = await runStopHooks(
-          this.stopHooks,
-          {
-            sessionId: this.sessionId,
-            ...(tracePath !== undefined ? { tracePath } : {}),
-            ...(opts?.signal ? { signal: opts.signal } : {}),
-          },
-          spawn ? (request) => spawn(request, approve) : undefined,
-        );
-        for (const ev of outcome.events) {
-          await this.writeTrace(ev, "hook event");
-          yield ev;
+      let it: AsyncGenerator<AmspRecord, RunCutoff | null> | null = null;
+      try {
+        yield* this.sessionRecord(taskBegin());
+        if (continued) {
+          // The continued Task's input is the first thing it writes: a context a compaction left
+          // pending opens on it, so the new file's session_meta streams ahead of it, as on disk.
+          if (this.engine) yield* this.engine.openPendingContext();
+          yield input[0]!;
         }
-        next = outcome.next;
+        // Manual iteration (not for-await) so the engine's return value — how the Task ended —
+        // is read: a cutoff means the model never finished, which no `continue` may override.
+        it = this.runTask(input, taskOpts);
+        taskOpts = opts;
+        for (;;) {
+          const res = await it.next();
+          if (res.done) {
+            cutoff = res.value;
+            break;
+          }
+          if (isOwnAbort(res.value)) sawAbort = true;
+          yield res.value;
+        }
+        if (this.stopHooks.length > 0) {
+          const tracePath = this.trace?.currentPath?.();
+          const spawn = this.spawnSubagent;
+          const outcome = await runStopHooks(
+            this.stopHooks,
+            {
+              sessionId: this.sessionId,
+              ...(tracePath !== undefined ? { tracePath } : {}),
+              ...(opts?.signal ? { signal: opts.signal } : {}),
+            },
+            spawn ? (request) => spawn(request, approve) : undefined,
+          );
+          for (const ev of outcome.events) {
+            await this.writeTrace(ev, "hook event");
+            yield ev;
+          }
+          next = outcome.next;
+        }
+        // Reached when the Task returned, however it ended; a throw or an abandoned run closes
+        // the pair below instead.
+        closed = true;
+        yield* this.sessionRecord(taskEnd());
+      } catch (err) {
+        // A throw from the Task or its hooks: the failure goes on the record (an abort naming
+        // the cause, unless the Task already recorded one), then the Task's end — streamed
+        // before the throw reaches the caller, so a live reader sees the Task end too.
+        // Both records reach the Trace before either is yielded, so a reader that stops at the
+        // abort cannot leave the pair open.
+        if (!closed) {
+          closed = true;
+          const close = this.taskFailureClose(err, opts?.signal, sawAbort);
+          for (const record of close) await this.writeTrace(record, recordLabel(record));
+          for (const record of close) yield record;
+        }
+        throw err;
+      } finally {
+        // The caller stopped reading mid-Task (the generator was returned): the Task's own
+        // generator is returned too, so the engine leaves its run, and since nothing reads a
+        // yield any more, the close goes to the Trace alone. A request already in flight may
+        // still land its last records behind the close; the pair stays closed.
+        if (!closed) {
+          closed = true;
+          await it?.return(null).catch(() => {});
+          for (const record of this.taskFailureClose(null, opts?.signal, sawAbort)) {
+            await this.writeTrace(record, recordLabel(record));
+          }
+        }
       }
-      // Reached only when the Task returned, however it ended: a throw from the Task or its
-      // hooks propagates past this point and leaves the pair open, which is the record that
-      // the Task never reached its end.
-      yield* this.sessionRecord(taskEnd());
       // A user's interruption outranks every hook: after a cutoff, or with the signal
       // already aborted between Tasks, a `continue` is recorded but never run — an aborted
       // engine would only hold the injected input as carry-over and leak it into the
@@ -753,6 +842,94 @@ export class Session {
       input = [userText(next, "harness")];
       continued = true;
     }
+  }
+
+  /**
+   * `run` for a caller that takes a single final answer: the call returns only once the
+   * Session is quiescent (see hasOutstandingBackgroundWork). After a Task that ran to
+   * completion, while background work that reports is outstanding, the call waits; the
+   * completion notices that arrive — and any message `steer` hands it while no Task runs —
+   * become the input of the next Task in this same call, as a host's idle-arrival Task would
+   * take them. Each such Task's input is yielded right behind its `task_begin`, since no host
+   * submitted it. A Task that was cut off ends the call there, as `run` does; an abort while
+   * waiting ends it with an abort cutoff (nothing ran, so nothing is recorded). With nothing
+   * outstanding it is exactly `run`.
+   *
+   * Only for a caller that owns the delivery of this Session's notices: a host listening with
+   * `onBackgroundNotice` starts its own Task for them and would race the wait. The subagent
+   * runner drives every child round through it, so a child's round reports a result, not a
+   * status line about work still running.
+   *
+   * @internal Not SDK surface: core's own subagent runner is the only caller, and the method is
+   * stripped from the published declarations.
+   */
+  async *runUntilQuiescent(
+    newMessages: AmspRecord[],
+    opts?: SessionRunOptions,
+  ): AsyncGenerator<AmspRecord, RunCutoff | null> {
+    let input = newMessages;
+    let echo = false;
+    for (;;) {
+      const it = this.run(input, opts);
+      let cutoff: RunCutoff | null;
+      for (;;) {
+        const res = await it.next();
+        if (res.done) {
+          cutoff = res.value;
+          break;
+        }
+        yield res.value;
+        if (echo && isTaskBegin(res.value) && !res.value.origin?.length) {
+          echo = false;
+          yield* input;
+        }
+      }
+      if (cutoff !== null || opts?.signal?.aborted) return cutoff;
+      const wait = new QuiescenceWait({
+        takeNotices: () => this.takeBackgroundNotices(),
+        outstanding: () => this.hasOutstandingBackgroundWork(),
+      });
+      this.quiescenceWait = wait;
+      let outcome: QuiescenceOutcome;
+      try {
+        outcome = await wait.next(opts?.signal);
+      } finally {
+        this.quiescenceWait = null;
+      }
+      if (outcome === "quiet") return null;
+      if (outcome === "aborted") return { kind: "abort", errorCode: "user_abort" };
+      input = outcome.input;
+      echo = true;
+    }
+  }
+
+  /**
+   * The records that close a Task that did not return: an abort with the cause, then the
+   * Task's end. The abort names the run's abort code when its signal was aborted; otherwise it
+   * carries no code and the thrown error's message (readers show an abort with no code as a
+   * plain interruption with that message). Skipped when the Task already recorded its abort.
+   */
+  private taskFailureClose(
+    err: unknown,
+    signal: AbortSignal | undefined,
+    sawAbort: boolean,
+  ): AmspRecord[] {
+    const out: AmspRecord[] = [];
+    if (!sawAbort) {
+      if (signal?.aborted) out.push(abortEvent(abortCodeOf(signal, "user_abort")));
+      else {
+        const message =
+          err === null
+            ? "the run stopped before the Task ended"
+            : err instanceof Error
+              ? err.message
+              : String(err);
+        const record = abortEvent();
+        out.push({ ...record, payload: { type: "abort", error_message: message } });
+      }
+    }
+    out.push(taskEnd());
+    return out;
   }
 
   /**
@@ -807,7 +984,7 @@ export class Session {
       this.abortedBootstrapRecords = [];
       // Carry the merged list, so repeated aborts keep accumulating exactly once each.
       this.carryOverInput = newMessages;
-      return { kind: "abort", errorCode: "user_abort" };
+      return { kind: "abort", errorCode: abortCodeOf(opts?.signal, "user_abort") };
     }
     // Self-captures title material (the title is derived from the first-turn
     // conversation text): while material isn't frozen yet, collect this call's user text and
@@ -902,7 +1079,7 @@ export class Session {
           yield end;
           this.abortedBootstrapRecords.push(end);
         }
-        const aborted = abortEvent("user_abort");
+        const aborted = abortEvent(abortCodeOf(signal, "user_abort"));
         yield aborted;
         this.abortedBootstrapRecords.push(aborted);
         return false;
@@ -964,11 +1141,16 @@ export class Session {
    * sent behind that message as `penguin-file:` references (see the engine's
    * steeringMessages). Returns false when no Task is running — the host should
    * then submit the message as a normal task instead. Delivery is independent of approval
-   * mode; anything still queued when the run exits (abort included) is discarded.
+   * mode; anything still queued when the run exits (abort included) is discarded. A subagent
+   * round waiting for its own background work between two Tasks also takes the message, as
+   * the input of the round's next Task.
    */
   steer(input: AmspRecord[]): boolean {
     // No engine yet = no running Task to steer (the first run's bootstrap hasn't finished).
-    return this.engine?.steer(input) ?? false;
+    if (this.engine?.steer(input)) return true;
+    if (!this.quiescenceWait) return false;
+    this.quiescenceWait.offer(input);
+    return true;
   }
 
   /**
@@ -978,7 +1160,9 @@ export class Session {
    * reports "already delivered" instead of silently pretending the recall worked.
    */
   unsteer(input: AmspRecord[]): boolean {
-    return this.engine?.unsteer(input) ?? false;
+    return (
+      (this.engine?.unsteer(input) ?? false) || (this.quiescenceWait?.withdraw(input) ?? false)
+    );
   }
 
   /**
@@ -1011,11 +1195,12 @@ export class Session {
    */
   private adoptContext(
     meta: AmspRecord | undefined,
-    modelHasVision: boolean | undefined,
+    inputs: { modelHasVision?: boolean | undefined; modelHasAudio?: boolean | undefined },
     hooks: SessionHooks | undefined,
   ): void {
     if (meta) this.meta = meta as SessionMetaMessage;
-    if (modelHasVision !== undefined) this.modelHasVision = modelHasVision;
+    if (inputs.modelHasVision !== undefined) this.modelHasVision = inputs.modelHasVision;
+    if (inputs.modelHasAudio !== undefined) this.modelHasAudio = inputs.modelHasAudio;
     if (hooks) this.adoptHooks(hooks);
   }
 
@@ -1079,9 +1264,9 @@ export class Session {
     if (!this.engine && !this.metaWritten) {
       // Never ran: no context to close and nothing recorded — the first context is simply
       // assembled again, on the target, and the first run writes that context's meta.
-      const { hooks, modelHasVision, ...first } =
+      const { hooks, modelHasVision, modelHasAudio, ...first } =
         await this.modelSwitch.reassembleInitialContext(target);
-      this.adoptContext(first.sessionMeta, modelHasVision, hooks);
+      this.adoptContext(first.sessionMeta, { modelHasVision, modelHasAudio }, hooks);
       if (first.compaction) this.engineDeps.compaction = first.compaction;
       if (first.maxTurns !== undefined) this.engineDeps.maxTurns = first.maxTurns;
       await this.repinThinkingLevel(target);
@@ -1402,8 +1587,8 @@ export class Session {
   }
 
   /** End child work before the parent Task finishes its own interrupt cleanup. */
-  disposeSubagents(): Promise<void> {
-    if (this.environment.disposeSubagents) return this.environment.disposeSubagents();
+  disposeSubagents(reason?: unknown): Promise<void> {
+    if (this.environment.disposeSubagents) return this.environment.disposeSubagents(reason);
     for (const child of this.listBackgroundSubagents())
       this.abortBackgroundSubagentRun(child.sessionId);
     return Promise.resolve();
@@ -1492,13 +1677,35 @@ export class Session {
 
   /** Attaches the single listener for background-task state changes; the host re-reads `listBackgroundCommands` / `listBackgroundSubagents` on each ping (see EnvironmentInterface.setBackgroundStateListener). */
   onBackgroundState(listener: () => void): void {
-    this.environment.setBackgroundStateListener?.(listener);
+    this.backgroundStateListener = listener;
   }
 
   /** Queues a background completion event; a running Task delivers it at the next boundary, otherwise the host is signaled (see pendingNotices). */
   private handleBackgroundDone(event: BackgroundTaskDoneEvent): void {
     this.pendingNotices.push(event);
     if (!(this.engine?.isTaskRunning ?? false)) this.noticeListener?.();
+    this.quiescenceWait?.poke();
+  }
+
+  /**
+   * Queues completion reports a host rebuilt from Traces: reports a background subagent owed
+   * this Session but that lived only in the memory of a runtime that is gone (a server
+   * restart, a replaced runtime). They join the same queue as live reports — a running Task
+   * delivers them at its next boundary, an idle Session signals the host — and are written to
+   * the Trace at delivery like any notice, so the parent's next load no longer finds them owed.
+   * Label and output are capped here, as the live producer caps them.
+   */
+  recoverBackgroundNotices(events: readonly BackgroundTaskDoneEvent[]): void {
+    if (events.length === 0) return;
+    for (const event of events) {
+      this.pendingNotices.push({
+        ...event,
+        label: reportLabel(event.label),
+        output: tailForReport(event.output),
+      });
+    }
+    if (!(this.engine?.isTaskRunning ?? false)) this.noticeListener?.();
+    this.quiescenceWait?.poke();
   }
 
   /**
@@ -1526,6 +1733,24 @@ export class Session {
   /** Whether completion notices are still queued (hosts use it to keep a Session's runtime entry alive until they are delivered). */
   hasPendingBackgroundNotices(): boolean {
     return this.pendingNotices.length > 0;
+  }
+
+  /**
+   * Whether this Session is still owed background results: a completion notice not yet
+   * delivered, or a command or subagent round still running whose completion will be reported
+   * (see EnvironmentInterface.hasReportingBackgroundWork). False means quiescent once no Task
+   * runs: a caller that takes a single final answer has it. Work that never reports — a
+   * command promoted at its yield deadline (a dev server), a round the host started — does
+   * not count. Hosts re-read it on every background-state ping and at every Task's end.
+   *
+   * @internal Not SDK surface: the platform's session manager reads it through its own runtime
+   * port (`RuntimeSession.hasOutstandingBackgroundWork`), and the method is stripped from the
+   * published declarations.
+   */
+  hasOutstandingBackgroundWork(): boolean {
+    return (
+      this.pendingNotices.length > 0 || (this.environment.hasReportingBackgroundWork?.() ?? false)
+    );
   }
 
   /**

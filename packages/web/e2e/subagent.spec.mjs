@@ -10,8 +10,8 @@
  * reopening from the toolbar returns to the latest), the child-session title generated from
  * the child's own conversation, the child staying out of the sidebar (the Agent panel is its
  * one door), the identity strip's jump-to-session button, and — in a second always-ask
- * session — that an approval INSIDE
- * the child stays discoverable (row badge) and actionable from the panel.
+ * session — that a child approval opens the compact parent group to show the badge.
+ * Once the child is approved from the panel, the parent group folds again.
  * A dedicated reload-free test drives the auto-open lifecycle (auto-open on the current
  * task's first live spawn, re-armed per task, a mid-task manual close respected, an open
  * tab surviving a plain follow-up task), and a draft-flow test covers /chat/new: the panel
@@ -69,17 +69,23 @@ const chipOf = (page) => page.getByRole("button", { name: /子会话/ }).first()
 /** The child session's own user prompt (run_subagent's `prompt`): must show in the panel's child conversation, live and after reloads. */
 const CHILD_PROMPT = "Count the TODO items in the repository";
 
+/** The dock may show the child's own work group beside the parent's. */
+const parentGroup = (page) => page.locator('[data-step-view]:not([data-testid="dock"] *)').first();
+
+async function openParentGroup(page) {
+  const closed = parentGroup(page).locator('[data-group-header][aria-expanded="false"]');
+  if (await closed.isVisible()) await closed.click();
+}
+
 /**
- * Wait for the chip, expanding its "Reasoning & Tools" group when needed: the group is open
- * while the turn runs but collapses (chip included) once the turn is over, and around a reload
- * either state is possible — poll the whole reveal so every interleaving converges.
+ * Wait for the chip, expanding its "Reasoning & Tools" group when needed. Compact groups
+ * can already be closed during the turn. Poll the whole reveal across reloads.
  */
 async function revealChip(page) {
   const chip = chipOf(page);
   await expect(async () => {
     if (await chip.isVisible()) return;
-    const done = page.getByRole("button", { name: /运行完毕/ }).first();
-    if (await done.isVisible()) await done.click();
+    await openParentGroup(page);
     expect(await chip.isVisible()).toBeTruthy();
   }).toPass({ timeout: 15_000 });
 }
@@ -96,10 +102,7 @@ const agentsTabActive = (page) =>
 async function openPanelViaChip(page) {
   const chip = chipOf(page);
   await expect(async () => {
-    if (!(await chip.isVisible())) {
-      const done = page.getByRole("button", { name: /运行完毕/ }).first();
-      if (await done.isVisible()) await done.click();
-    }
+    if (!(await chip.isVisible())) await openParentGroup(page);
     await chip.click({ timeout: 2000 });
   }).toPass({ timeout: 15_000 });
   await expect(page.getByRole("tab", { name: "智能体面板", exact: true })).toHaveCount(1);
@@ -364,6 +367,7 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
   // always-ask: the parent's run_subagent needs a manual allow, and the child's own
   // exec_command then parks on a NESTED approval (the child inherits the approval mode).
   const { sessionId } = await provisionSession(page, "subuser2", { approvalMode: "always-ask" });
+  await setAccountPrefs(page.request, { activityDisplayMode: "compact" });
 
   await page.goto(`${BASE}/chat/${sessionId}`);
   const ta = page.locator('[data-slot="composer"]:not([data-testid="dock"] *) textarea').first();
@@ -379,7 +383,9 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
 
   // The child's exec_command approval surfaces on the chip (待审批 joins its accessible name)
   // and as an amber dot on the right-dock toggle — discoverable with the panel closed.
-  const pendingChip = page.getByRole("button", { name: /子会话.*待审批/ });
+  const parent = parentGroup(page);
+  await expect(parent).toHaveAttribute("data-step-view", "compact");
+  const pendingChip = parent.getByRole("button", { name: /子会话.*待审批/ });
   await expect(pendingChip).toBeVisible();
   const rightToggle = page.getByTestId("dock-toggle-right");
   await expect(rightToggle.locator("span.bg-tone-attention-emphasis")).toBeVisible();
@@ -398,6 +404,7 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
   // The pending badge is gone once the approval is decided (asserted on the always-visible
   // toolbar toggle — the chip itself collapses with its group when the turn ends).
   await expect(rightToggle.locator("span.bg-tone-attention-emphasis")).toHaveCount(0);
+  await expect(parent.locator("[data-group-header]")).toHaveAttribute("aria-expanded", "false");
 });
 
 test("draft flow: the panel auto-opens on the first live spawn and the child conversation shows its user prompt", async ({

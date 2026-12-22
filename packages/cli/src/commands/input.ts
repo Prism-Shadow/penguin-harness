@@ -121,6 +121,8 @@ export function registerInputCommand(session: Command, t: Messages): void {
                 client,
                 sessionId,
                 t,
+                // The snapshot is the final answer: owed background reports are waited out.
+                untilQuiescent: {},
                 ...(timeoutMs !== undefined ? { deadlineMs: Date.now() + timeoutMs } : {}),
               });
               status = result.timedOut ? "running" : "idle";
@@ -173,7 +175,17 @@ export function registerInputCommand(session: Command, t: Messages): void {
       /** The message's follow-up id while it waits in the queue; null otherwise. */
       let queuedId: string | null = null;
       let withdrawn = false;
+      /** The turn completed and the watch waits for owed background reports (see watchTask). */
+      let awaitingReports = false;
       const onSigint = () => {
+        if (awaitingReports) {
+          // No Task runs while the watch waits for owed reports: Ctrl-C ends the wait with the
+          // answer at hand and stops nothing; the work's report starts a Task later.
+          awaitingReports = false;
+          if (!json) out.write(`\n${dim(t.waitEnded())}\n`);
+          stream.close();
+          return;
+        }
         if (interrupted) return;
         interrupted = true;
         if (!json) out.write(`\n${t.taskInterrupted()}\n`);
@@ -202,6 +214,14 @@ export function registerInputCommand(session: Command, t: Messages): void {
           approvalPrompt: () => promptApproval({ t }),
           onAssistantText: (chunk) => {
             texts.push(chunk);
+          },
+          untilQuiescent: {
+            onWaiting: (waiting) => {
+              awaitingReports = waiting;
+            },
+            onFollowUpTask: () => {
+              texts.length = 0;
+            },
           },
           ...(timeoutMs !== undefined ? { deadlineMs: Date.now() + timeoutMs } : {}),
           ...(delivered.queued === true && delivered.steered !== true

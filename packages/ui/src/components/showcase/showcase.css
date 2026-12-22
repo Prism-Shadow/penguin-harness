@@ -125,7 +125,7 @@
 }
 /* A cover that already wears a border (a rail thumbnail, a product page's hero) needs no second. */
 .showcase-rail-item > .showcase-cover::after,
-.showcase-product-media > .showcase-cover::after {
+.showcase-product-media .showcase-cover::after {
   content: none;
 }
 
@@ -195,6 +195,7 @@
   display: -webkit-box;
   min-height: 2.9em;
   overflow: hidden;
+  text-wrap: balance;
   color: var(--showcase-fg-muted, color-mix(in srgb, currentColor 62%, transparent));
   font-size: var(--showcase-text-xs, 0.75rem);
   line-height: 1.45;
@@ -813,7 +814,7 @@
   order: -1;
   min-width: 0;
 }
-.showcase-product-media > .showcase-cover {
+.showcase-product-media .showcase-cover {
   border: var(--showcase-line-w, 1px) solid
     var(--showcase-line, color-mix(in srgb, currentColor 14%, transparent));
   border-radius: var(--showcase-radius, 0.75rem);
@@ -868,7 +869,7 @@
   font-size: var(--showcase-text-xs, 0.75rem);
 }
 @container (min-width: 46rem) {
-  .showcase-product-grid {
+  .showcase-product-grid:has(> .showcase-product-media) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
     align-items: center;
     gap: 2.25rem;
@@ -878,6 +879,59 @@
   }
   .showcase-product-title {
     font-size: 2rem;
+  }
+}
+
+/* In the app the actions line up with the name. The facts span the whole
+   column below the icon, including when there is no screenshot. */
+.showcase-product-hero[data-layout="app"] {
+  .showcase-product-text {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 0.5rem 0.875rem;
+  }
+  .showcase-product-heading {
+    flex-basis: 100%;
+    align-items: flex-start;
+    gap: 1rem;
+    margin: 0 0 0.625rem;
+  }
+  .showcase-product-names {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.625rem;
+  }
+  .showcase-product-title {
+    min-width: 0;
+    font-size: 1.5rem;
+  }
+  .showcase-product-tagline {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: var(--showcase-text-sm, 0.875rem);
+    color: var(--showcase-fg-muted, color-mix(in srgb, currentColor 62%, transparent));
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .showcase-product-actions {
+    flex-basis: 100%;
+    margin-top: 0.5rem;
+  }
+  .showcase-product-facts {
+    min-width: 0;
+    margin-top: 0;
+  }
+  .showcase-product-media {
+    order: 0;
+    overflow-wrap: anywhere;
+  }
+
+  @container (min-width: 46rem) {
+    .showcase-product-grid:has(> .showcase-product-media) {
+      grid-template-columns: minmax(0, 1fr) 40%;
+      gap: 2rem;
+    }
   }
 }
 
@@ -896,6 +950,24 @@
   flex: 0 0 auto;
   scroll-snap-align: start;
 }
+/* Fit two columns on a phone and add columns when a larger preview will fit.
+   A lone picture stays at preview size even if the whole row is available. */
+.showcase-gallery[data-layout="grid"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, calc(50% - 0.375rem)), 1fr));
+  overflow: visible;
+  padding-bottom: 0;
+
+  .showcase-gallery-item {
+    width: auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .showcase-gallery-item:only-child {
+    max-width: 24rem;
+  }
+}
+.showcase-product-preview,
 .showcase-gallery-open {
   display: block;
   width: 100%;
@@ -907,6 +979,22 @@
   border-radius: var(--showcase-radius-sm, 0.5rem);
   background: var(--showcase-surface-muted, color-mix(in srgb, currentColor 7%, transparent));
 }
+.showcase-product-preview,
+.showcase-gallery[data-layout="grid"] .showcase-gallery-open {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  cursor: zoom-in;
+}
+.showcase-preview-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.showcase-preview-fallback + img {
+  opacity: 0;
+}
+.showcase-product-preview > img,
 .showcase-gallery-open > img {
   display: block;
   width: 100%;
@@ -914,11 +1002,18 @@
   object-fit: cover;
   object-position: top left;
 }
+.showcase-product-preview > img {
+  object-position: top center;
+}
 .showcase-gallery-caption {
   margin: 0.375rem 0 0;
   color: var(--showcase-fg-muted, color-mix(in srgb, currentColor 62%, transparent));
   font-size: var(--showcase-text-xs, 0.75rem);
   line-height: 1.45;
+}
+.showcase-product-hero[data-layout="app"] .showcase-gallery-caption,
+.showcase-gallery[data-layout="grid"] .showcase-gallery-caption {
+  text-wrap: balance;
 }
 
 .showcase-section {
@@ -959,6 +1054,9 @@
   padding: 0.625rem 0;
   border-bottom: var(--showcase-line-w, 1px) solid
     var(--showcase-line-muted, color-mix(in srgb, currentColor 8%, transparent));
+}
+.showcase-part:has(> .showcase-part-action):not(:has(.showcase-part-desc)) {
+  align-items: center;
 }
 .showcase-part:last-child {
   border-bottom: 0;

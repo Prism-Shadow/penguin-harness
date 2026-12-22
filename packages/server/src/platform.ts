@@ -229,6 +229,10 @@ import {
 import { Workbenches } from "@prismshadow/penguin-library-workbench";
 import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
 import { AgentStateHistoryModule } from "@prismshadow/penguin-library-workbench/engines";
+import {
+  AgentStateHistorySettings,
+  AgentStateHistorySettingsStatus,
+} from "./workbenches/settings.js";
 import { WorkbenchPlatformTableProvider, WorkbenchRoutes } from "./workbenches/routes.js";
 import { ThemeRoutes } from "./http/routes/themes.js";
 import {
@@ -563,6 +567,13 @@ export class PluginIndexModule {}
 })
 export class SandboxSettingsModule {}
 
+/** Agent State Git engine preference settings group and live engine status reporter. */
+@Module({
+  children: [AgentStateHistorySettings, AgentStateHistorySettingsStatus],
+  exports: [],
+})
+export class AgentStateHistorySettingsModule {}
+
 /** Error logging and token/cost usage recording and query services. */
 @Module({
   children: [ErrorsRepo, ErrorRecorder, UsageRepo, UsageRecorder, UsageServiceProvider],
@@ -666,17 +677,13 @@ export class CompanyModule {}
 export class ApiModule {}
 
 /**
- * Workbenches, and the Agent State history behind their versions: `AgentStateHistoryModule`
- * owns the `engines` slot a plugin contributes a faster engine to (./workbenches/engines.ts).
+ * Workbenches; the Agent State history behind their versions (`AgentStateHistoryModule`) sits
+ * above, next to the other groups: it provides the `engines` slot a plugin contributes a faster
+ * engine to (@prismshadow/penguin-library-workbench/engines), and the Agent service and the API
+ * routes read it too.
  */
-/** Agent-owned Workbenches runtime, Agent State history engines, and workbench HTTP routes. */
 @Module({
-  children: [
-    AgentStateHistoryModule,
-    WorkbenchPlatformTableProvider,
-    WorkbenchService,
-    WorkbenchRoutes,
-  ],
+  children: [WorkbenchPlatformTableProvider, WorkbenchService, WorkbenchRoutes],
   exports: [Workbenches],
 })
 export class WorkbenchesModule {}
@@ -736,6 +743,7 @@ export class PluginModulesModule {}
     ObservabilityModule,
     TracesModule,
     AgentsModule,
+    AgentStateHistoryModule,
     WorkspaceModule,
     MessagingHubModule,
     CompanyModule,
@@ -745,6 +753,7 @@ export class PluginModulesModule {}
     DocsModule,
     SandboxModule,
     SandboxSettingsModule,
+    AgentStateHistorySettingsModule,
     TerminalModule,
     MachinesModule,
     TerminalRelay,

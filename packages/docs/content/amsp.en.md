@@ -71,7 +71,7 @@ No `session_meta` is sent again. A reader that needs the model later reads `GET 
 
 1. `ping`;
 2. on a new Session's first message, the Session's `session_meta`;
-3. `task_begin`, then the run's input as the Session records it: one user `text` per text item, then one `image_url` per image;
+3. `task_begin`, then the run's input as the Session records it: one user `text` per text item, then one `image_url` per image, then, on a model with audio input, one `inline_data` per audio clip (each clip is also named by an `[attached file: …]` line in the text);
 4. the run's records;
 5. `task_end`, after the last Task's stop-hook records;
 6. `data: [DONE]`.
@@ -124,7 +124,7 @@ data: [DONE]
 - No frame names the Session. A new Session is named by its `session_meta`, the stream's first record; a run that continues a Session is on the `session_id` its request sent.
 - The server subscribes to the Session before it starts the Task, so nothing of the run is missed. A refusal, such as a busy conversation or a malformed body, is answered in JSON before any stream starts.
 - The stream starts at the run's first main-Session record: what the Session published before it, such as a background subagent's output, is not on this stream.
-- `[DONE]` is written when the Session goes back to idle. A body that ends without it means the connection broke, and the run's outcome is unknown: `GET …/sessions/:sessionId` gives its status, and the history its records.
+- `[DONE]` is written when the Session goes back to idle and owes no background results. If a Task ends while work it started in the background (a command or a subagent started with `run_in_background`) has not reported yet, the run is not over: the report starts the Session's next Task, the stream carries that Task too, and `[DONE]` follows the first Task that ends with nothing left to report. A Task that is aborted or fails ends the run at once. A body that ends without it means the connection broke, and the run's outcome is unknown: `GET …/sessions/:sessionId` gives its status, and the history its records.
 - A run the server could not finish leaves its last `task_begin` unclosed before `[DONE]`.
 - Disconnecting aborts the run and denies its pending approvals. `POST …/sessions/:sessionId/abort` aborts it and keeps the stream: the records end with `abort` and `task_end`, and the stream with `[DONE]`.
 
@@ -172,6 +172,7 @@ interface MessagesResponse {
 
 - `page` comes with a windowed read, whose images are served by reference: a PNG, JPEG, GIF or WebP `data:` URL in a main-Session record is replaced with that door's `…/sessions/:sessionId/trace-image?file=&ordinal=[&i=]`, which answers the image.
 - A user image the Session saved to its scratchpad is recorded as `penguin-file:<name>`, which a client cannot resolve. No answer or frame of the API carries that form: a full read, `live` and every stream frame give the door's `…/sessions/:sessionId/trace-image?name=<name>` in its place, and a windowed read gives the positional URL above. Either URL answers the image; treat both as an opaque address. The `name` form is answered with `Cache-Control: private, no-cache`.
+- A user audio clip the Session saved is recorded as an `inline_data` whose `data` is `penguin-file:<name>`. A full read, `live`, windowed pages and every stream frame carry it with `data: ""` and its `mime_type`; the file is named by the `[attached file: …]` line in the message text.
 - `live` comes while the Session runs, except on a `before` page. `cursor` is the stream's last id when the history was read, and `fragments` holds each open streamed message so far as one `partial_*` `start` carrying all that has streamed. Drop the held `partial_*` records at or before the cursor (same epoch), deliver `fragments` in their place, then the rest. The cursor never drops a complete record: deduplicate those against the history. When the cursor's epoch differs from the stream's, skip `live` and let the start-over after `resync_required` cover it.
 
 ## Approvals
@@ -193,7 +194,7 @@ POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "den
 
 ## A run's result
 
-`[DONE]` says only that a run is over; how it went is in the records. The client's `RunResult` reads it from the main Session's records, those without `origin`, in this order:
+`[DONE]` says only that a run is over; how it went is in the records. The client's `RunResult` reads it from the main Session's records, those without `origin`; when the run holds several Tasks, from its last Task, except `usage` and `requests`, which count the whole run. The status is decided in this order:
 
 1. The last `task_begin` has no `task_end`, or no Task began: `fatal`, with error code `internal`. The server failed while driving the run.
 2. An `abort` record: `aborted`, with its error. The turn limit ends a Task this way too, with error code `max_turns`.
@@ -219,6 +220,7 @@ Inside the stream, a failure is a record's `error_code` and `error_message`: on 
 | --- | --- |
 | `user_abort` | The run was aborted: by `POST …/abort`, the run stream's caller disconnecting, or someone in the Web App |
 | `backoff_interrupted`, `compaction_interrupted` | An abort arrived while the engine waited to retry, or during a compaction |
+| `server_shutdown` | The server shut down (a restart, an update, a stop) while the run was in progress; a reader that does not know a code shows a plain interruption with its `error_message`, never the code |
 | `max_turns` | The Task reached its turn limit; `error_message` names the limit |
 | `timeout` | The model's connection went silent |
 | `network` | A dropped connection, a provider error with no more specific code, or a failure that fits nowhere else |
