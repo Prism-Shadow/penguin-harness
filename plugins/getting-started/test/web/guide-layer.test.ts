@@ -27,6 +27,7 @@ import {
   click,
   hasButton,
   mount,
+  run,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -241,10 +242,10 @@ describe("the new-user guide", () => {
     await show({ view: "open", steps: first }, panelShown);
     expect(firstRunGuide.status()).toBe("active");
     set("model", { state: "done" });
-    await loadGuide("default_project");
+    await run(() => loadGuide("default_project"));
     expect(firstRunGuide.status()).toBe("idle");
     set("model", { state: "todo" });
-    await loadGuide("default_project");
+    await run(() => loadGuide("default_project"));
     await click(button(S.close));
     expect(firstRunGuide.status()).toBe("idle");
     expect(hasButton(S.skip)).toBe(false);
