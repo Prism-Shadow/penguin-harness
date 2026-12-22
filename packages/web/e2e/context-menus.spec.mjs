@@ -89,10 +89,13 @@ test.beforeAll(async () => {
   await ctx.dispose();
 });
 
-const sidebarOf = (page) => page.getByRole("complementary");
+// By its tag: an open menu hides the page behind it from the accessibility tree.
+const sidebarOf = (page) => page.locator("aside").first();
 const chat = (page, title) => sidebarOf(page).locator(`[data-session-id="${ids[title]}"]`);
 const folderRow = (page, name) =>
-  sidebarOf(page).locator("[data-session-group-head]").getByRole("button", { name, exact: true });
+  sidebarOf(page)
+    .locator("[data-session-group-head]")
+    .getByRole("button", { name, exact: true, includeHidden: true });
 const openMenu = (page) => page.locator('[role="menu"][data-open]');
 const entry = (page, name) => openMenu(page).getByRole("menuitem", { name });
 
