@@ -7,6 +7,9 @@
  * something moving, its button stands on a line of its own above the row: it is the update's one
  * prompt, and the row has no room left beside three icons.
  *
+ * The name gives way first, down to a few letters. In a column too narrow for those at the reader's
+ * text size the archived chats' button goes: Settings, beside it, has them too.
+ *
  * Every icon is Kubai's line style in the text colour (DESIGN.md §Iconography: the sidebar is one
  * set). Each icon button names itself in a tooltip and its accessible name, the words it does not
  * show.
@@ -25,6 +28,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
   useSidebar,
 } from "@prismshadow/penguin-kit";
 import {
@@ -59,18 +63,23 @@ function FooterButton({
   icon,
   onClick,
   menu = false,
+  className,
 }: {
   label: string;
   icon: KubaiIconComponent;
   onClick?: () => void;
   menu?: boolean;
+  className?: string;
 }) {
   const button = (
     <Button
       variant="ghost"
       size="icon-sm"
       aria-label={label}
-      className="shrink-0 text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
+      className={cn(
+        "shrink-0 text-muted-foreground hover:text-foreground aria-expanded:text-foreground",
+        className,
+      )}
       {...(onClick ? { onClick } : {})}
     />
   );
@@ -156,7 +165,7 @@ export function SidebarAccountFooter({
     .filter((part) => part !== null && part !== "")
     .join(" · ");
   return (
-    <SidebarFooter>
+    <SidebarFooter className="@container/account">
       <SidebarUpdate />
       <div className="flex min-w-0 items-center gap-1">
         <div className="min-w-0 flex-1">
@@ -175,6 +184,7 @@ export function SidebarAccountFooter({
           label={S.nav.archivedChats}
           icon={ArchiveIcon}
           onClick={() => requestSettings({ section: "archived" })}
+          className="@max-[13rem]/account:hidden"
         />
         <FooterButton
           label={S.settings.title}
