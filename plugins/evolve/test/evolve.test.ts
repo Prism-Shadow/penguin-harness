@@ -287,6 +287,25 @@ describe("a task the Agent does not get better at", () => {
     expect(report).toContain("The dates were worked out in the head.");
   });
 
+  it("takes what a subagent hands in at its end, not a draft it tried the check command with", () => {
+    const chat = stage.session();
+    let tried = false;
+    const report = chat.evolve(TASK, {
+      ...BETTER,
+      act: () => {
+        const other = [...chat.working.values()].find(({ dir }) =>
+          fs.readFileSync(path.join(dir, "BRIEF.md"), "utf8").includes("one more task"),
+        );
+        if (!other || tried) return;
+        tried = true;
+        fs.writeFileSync(path.join(other.dir, "sibling.json"), '{ "none": "trying" }');
+        expect(stage.check(other.dir).ok).toBe(true);
+      },
+    });
+    expect(tried).toBe(true);
+    expect(report).toContain("Another refund");
+  });
+
   it("counts the task done again as the check when there is no other task of its kind", () => {
     const report = stage
       .session()

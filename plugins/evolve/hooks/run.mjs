@@ -93,6 +93,8 @@ export const MAX_ATTEMPTS = 2;
 const MAX_TRIES = 2;
 /** A started subagent whose Trace has been silent this long is taken for lost. */
 const SILENT_MS = 30 * 60 * 1000;
+/** A result that passed its check this long ago and has not changed since needs no notice of the end. */
+const SETTLED_MS = 5 * 60 * 1000;
 
 const STATE_FILE = "EVOLVE.json";
 export const stateFile = (scratchpad) => path.join(scratchpad, STATE_FILE);
@@ -289,6 +291,9 @@ function collect(run) {
   for (const job of run.jobs) {
     if (job.state !== "started" && job.state !== "issued") continue;
     const passed = passedResult(job.dir, job.ended);
+    // Until it ends, a subagent may have passed its check with a draft, to see what is asked for.
+    const final = job.ended || Date.now() - Date.parse(passed?.at) > SETTLED_MS;
+    if (passed && !final) continue;
     if (passed && job.state === "started") {
       if (trespassed(run, job)) {
         Object.assign(job, { state: "void", why: "opened a folder that was closed to it" });
