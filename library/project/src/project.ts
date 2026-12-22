@@ -213,6 +213,11 @@ export type ServerEvent =
       origin?: string[];
       reason?: ApprovalReason;
     }
+  /**
+   * An `approval_request` that ended without an answer: the run that asked was stopped. No
+   * `approval_decision` follows; whoever still shows the question takes it back.
+   */
+  | { type: "approval_closed"; toolCallId: string; origin?: string[] }
   /** Session run status flip (for toggling the input area and list); `queued` = queued follow-up count (see TaskCreateRequest.queueIfBusy). */
   | {
       type: "task_state";

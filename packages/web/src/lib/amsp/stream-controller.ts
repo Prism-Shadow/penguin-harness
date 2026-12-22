@@ -697,7 +697,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   // Main-session approvals only (the task-idle flip): an origin-tagged approval belongs to a
   // subagent child that outlives the parent's task — the server keeps it pending across idle
   // (see the registry's denyMain), so dropping its card here would hide a question that
-  // still blocks the child. Child cards leave via their approval_decision instead.
+  // still blocks the child. Child cards leave via their approval_decision, or via the
+  // approval_closed of a child that was stopped.
   const clearMainPending = (): void => {
     let dropped = false;
     for (const [key, entry] of [...pending]) {
@@ -762,6 +763,11 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           deps.onModelChange();
         }
         deps.onPendingChange();
+        return;
+      }
+      case "approval_closed": {
+        // The run that asked was stopped: nothing is left to answer, and no decision follows.
+        if (pending.delete(approvalKey(ev.origin, ev.toolCallId))) deps.onPendingChange();
         return;
       }
       case "task_state": {

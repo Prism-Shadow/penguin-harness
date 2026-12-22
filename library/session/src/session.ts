@@ -608,7 +608,12 @@ export interface RuntimeSession {
 export interface Approvals {
   readonly size: number;
   list(): PendingApproval[];
-  wait(toolCall: AmspRecord<ToolCallPayload>, reason?: ApprovalReason): Promise<ApprovalDecision>;
+  /** `signal` withdraws the question: it is answered `deny` and leaves the list. */
+  wait(
+    toolCall: AmspRecord<ToolCallPayload>,
+    reason?: ApprovalReason,
+    signal?: AbortSignal,
+  ): Promise<ApprovalDecision>;
   /** `origin` is the subagent whose call is meant; without it, the Session's own call. */
   decide(toolCallId: string, decision: ApprovalDecision, origin?: readonly string[]): boolean;
   denyAll(): void;

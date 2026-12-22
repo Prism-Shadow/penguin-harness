@@ -11,7 +11,13 @@
  * - Given two subagents whose calls have the same id (a provider without ids is given the
  *   function's name), both questions stay open; an answer says which one it means, and one that
  *   does not is refused (409).
+ * - Given a run that is stopped while its subagent waits, the question is gone from the list, the
+ *   count and every page (`approval_closed`), an answer to it finds nothing (404), and the
+ *   subagent's record says it was stopped, not that a person refused.
+ * - The same when only the subagent's own run is stopped.
  * - Given a subagent in the background, stopping its parent's run leaves its question open.
+ * - Given a question asked under always-ask and the Session set to allow-all since, the subagent's
+ *   move to the background answers it by the new mode, and no question is left behind.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type {
@@ -121,20 +127,28 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
   const idle = (id: string) => waitFor(() => t.deps.manager.statusOf(id) === "idle", 20_000);
   const asked = () =>
     events.filter((e) => e.type === "approval_request" && (e.origin?.length ?? 0) > 0);
+  const closed = () =>
+    events.filter((e) => e.type === "approval_closed" && (e.origin?.length ?? 0) > 0);
+
+  /** The server events of one Session's page from now on. */
+  const listen = (id: string): ServerEvent[] => {
+    const heard: ServerEvent[] = [];
+    t.deps.channels.get(id).subscribe((evt) => {
+      if (evt.event === "server_event") heard.push(JSON.parse(evt.data) as ServerEvent);
+    });
+    return heard;
+  };
 
   beforeEach(async () => {
     parent = await open();
-    events = [];
-    const heard = events;
-    t.deps.channels.get(parent).subscribe((evt) => {
-      if (evt.event === "server_event") heard.push(JSON.parse(evt.data) as ServerEvent);
-    });
+    events = listen(parent);
   });
 
   /** The question stands as it was asked, and an answer to it is the answer. */
   const staysOpenAndRuns = async (child: string) => {
     expect(ofChild()).toHaveLength(1);
     expect(asked()).toHaveLength(1);
+    expect(closed()).toEqual([]);
     expect(await recordOf(child)).not.toContain("approval_decision");
     expect((await answer("toolu_same", "allow")).status).toBe(204);
     await idle(child);
@@ -186,6 +200,54 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
     const child = await untilItAsks("spawn briefly");
     await idle(parent);
     await staysOpenAndRuns(child);
+  });
+
+  /** Nothing is left to answer, anywhere, and nobody is named as the one who refused. */
+  const isGone = async (child: string, onChildPage: ServerEvent[]) => {
+    await waitFor(() => pending().length === 0, 20_000);
+    expect(pending(child)).toEqual([]);
+    expect(closed()).toEqual([
+      { type: "approval_closed", toolCallId: "toolu_same", origin: [child] },
+    ]);
+    expect(onChildPage.filter((e) => e.type === "approval_closed")).toEqual([
+      { type: "approval_closed", toolCallId: "toolu_same" },
+    ]);
+    expect((await answer("toolu_same", "allow")).status).toBe(404);
+    await idle(child);
+    const record = await recordOf(child);
+    expect(record).not.toContain("approval_decision");
+    expect(record).not.toContain("denied by user");
+    expect(record).not.toContain("it-ran\\n");
+    expect((await messagesOf(child)).some((m) => m.payload.type === "abort")).toBe(true);
+  };
+
+  it("goes with the run that is stopped", async () => {
+    const child = await untilItAsks("spawn");
+    const onChildPage = listen(child);
+    expect((await api.post(`/api/sessions/${parent}/abort`)).status).toBe(202);
+    await idle(parent);
+    await isGone(child, onChildPage);
+  });
+
+  it("goes with the subagent's own run when only that is stopped", async () => {
+    const child = await untilItAsks("spawn aside");
+    await idle(parent);
+    const onChildPage = listen(child);
+    expect((await api.post(`/api/sessions/${child}/abort`)).status).toBe(202);
+    await isGone(child, onChildPage);
+  });
+
+  it("is answered by the mode when that no longer asks as the subagent moves away", async () => {
+    const child = await untilItAsks("spawn");
+    const res = await api.patch(`/api/sessions/${parent}`, { approvalMode: "allow-all" });
+    expect(res.status).toBe(200);
+    expect(ofChild()).toHaveLength(1);
+    await api.post(`/api/sessions/${parent}/tool-calls/toolu_${spawnCall()}/background`, {});
+    await idle(child);
+    expect(await recordOf(child)).toContain("it-ran\\n");
+    expect(pending()).toEqual([]);
+    expect(closed()).toHaveLength(1);
+    await idle(parent);
   });
 
   it("stays with a subagent in the background when its parent's run is stopped", async () => {

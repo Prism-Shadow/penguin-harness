@@ -30,6 +30,8 @@ interface ServerEventFrame {
   state?: "idle" | "running" | "compacting";
   contextWindow?: number | string;
   toolCall?: AmspRecord<ToolCallPayload>;
+  /** The call that needs no answer any more (`approval_closed`). */
+  toolCallId?: string;
   origin?: string[];
   /** A command-policy rule asked (`approval_request`), not the Session's approval mode. */
   reason?: { kind: "policy"; rule: string };
@@ -283,25 +285,34 @@ export async function watchTask(
   let promptChain: Promise<unknown> = Promise.resolve();
   /** The watch ended with a question on this command's input: it is taken back, and nothing decided. */
   let takenBack = false;
+  /** The question on this command's input now, and those whose run was stopped meanwhile. */
+  let asking: string | undefined;
+  const closed = new Set<string>();
+  const questionOf = (ev: ServerEventFrame): string =>
+    [...(ev.origin ?? []), ev.toolCallId ?? ev.toolCall?.payload.tool_call_id].join(" ");
 
   const answerApproval = (ev: ServerEventFrame): void => {
     const tc = ev.toolCall;
     if (tc === undefined) return;
     if (opts.approvalPrompt === undefined) return opts.onApprovalLeft?.();
     const prompt = opts.approvalPrompt;
+    const question = questionOf(ev);
+    const gone = (): boolean => takenBack || closed.has(question);
     const run = async (): Promise<void> => {
-      if (takenBack) return;
+      if (gone()) return;
       let decision: ApprovalDecision | null = "deny";
+      asking = question;
       renderer?.beginUserPrompt(tc);
       try {
         decision = await prompt(tc, ev.reason?.rule);
       } finally {
+        asking = undefined;
         // The decision line renders before the screen unlocks, keeping
         // call → prompt → result adjacent (same contract as the core-direct loop).
-        if (decision !== null && !takenBack) renderer?.noteApprovalDecision(tc, decision);
+        if (decision !== null && !gone()) renderer?.noteApprovalDecision(tc, decision);
         renderer?.endUserPrompt();
       }
-      if (takenBack) return;
+      if (gone()) return;
       if (decision === null) {
         stream.close();
         return;
@@ -317,6 +328,13 @@ export async function watchTask(
       }
     };
     promptChain = promptChain.then(run, run);
+  };
+
+  /** Takes the open question back: the cursor stands behind it, without a renderer (--json) on stderr. */
+  const takeBack = (): boolean => {
+    if (!denyActivePrompt()) return false;
+    (renderer === undefined ? process.stderr : process.stdout).write("\n");
+    return true;
   };
 
   for (;;) {
@@ -364,6 +382,10 @@ export async function watchTask(
       }
       if (waiting) continue;
       if (ev.type === "approval_request") answerApproval(ev);
+      if (ev.type === "approval_closed") {
+        closed.add(questionOf(ev));
+        if (asking === questionOf(ev)) takeBack();
+      }
       if (ev.type === "goal_finished") {
         const finished = ev as unknown as GoalFinishedEvent;
         outcome = { outcome: finished.outcome, rounds: finished.rounds, tokensUsed: finished.used };
@@ -409,9 +431,7 @@ export async function watchTask(
   }
   // A question still open here has no use for an answer once the run is over, and at the deadline
   // the command leaves it to others: the input, which may never answer, is not waited for.
-  if (timedOut || ended) takenBack = denyActivePrompt();
-  // The cursor stands behind the question; without a renderer (--json) that is on stderr.
-  if (takenBack) (renderer === undefined ? process.stderr : process.stdout).write("\n");
+  if (timedOut || ended) takenBack = takeBack();
   // Settle any prompt still in flight.
   await promptChain.catch(() => undefined);
   renderer?.endTask(Date.now() - segmentStartedAt);

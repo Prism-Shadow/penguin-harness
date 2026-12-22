@@ -595,6 +595,19 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     expect(h.controller.pendingApprovals.size).toBe(0);
   });
 
+  it("approval_closed takes back the question of a stopped subagent, and no other under the same id", async () => {
+    const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "t1" });
+    const h = createHarness();
+    const p = h.controller.load();
+    h.resolveLoad([]);
+    await p;
+    for (const origin of [["c1"], ["c2"]]) {
+      h.controller.handleServer({ type: "approval_request", toolCall: tc, origin });
+    }
+    h.controller.handleServer({ type: "approval_closed", toolCallId: "t1", origin: ["c1"] });
+    expect([...h.controller.pendingApprovals.keys()]).toEqual([approvalKey(["c2"], "t1")]);
+  });
+
   it("an optimistic resolveApproval stamps this end's answer time, and the later approval_decision fills approvalAtMs without moving it", async () => {
     const h = createHarness();
     const p = h.controller.load();

@@ -998,6 +998,31 @@ describe("an approval nobody here can give", () => {
     expect(answers).toEqual([{ decision: "allow", origin: ["session-child"] }]);
   });
 
+  it("takes a question back when the subagent that asked is stopped, and answers nothing", async () => {
+    let whileRunning = "";
+    server.onTask = (session) => {
+      const say = (event: object) => server.emitServerEvent(session.sessionId, event);
+      const origin = ["session-child"];
+      say({
+        type: "approval_request",
+        toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+        origin,
+      });
+      void (async () => {
+        await vi.waitFor(() => expect(out()).toContain("[y/N]"));
+        say({ type: "approval_closed", toolCallId: "c1", origin });
+        await vi.waitFor(() => expect(out()).toMatch(/\[y\/N\] \n/)).catch(() => {});
+        whileRunning = out();
+        server.finishRun(session.sessionId);
+      })();
+      return [];
+    };
+    expect(await runPiped([...run, "--approve", "always-ask"])).toBe(0);
+    expect(whileRunning).toMatch(/\[y\/N\] \n/);
+    expect(decisions).toEqual([]);
+    expect(out()).not.toMatch(/denied/i);
+  });
+
   it("asks on stderr under --json, so that stdout holds the object alone", async () => {
     expect(await runPiped([...run, "--approve", "always-ask", "--json"], "y\n")).toBe(0);
     expect(err()).toContain(t.approvePrompt(true));

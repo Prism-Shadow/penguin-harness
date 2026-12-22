@@ -1007,7 +1007,6 @@ export class SessionManager {
       entry &&
       this.childOwner(entry, childSessionId)?.abortBackgroundSubagentRun?.(childSessionId)
     ) {
-      this.denyChildApprovals(entry, childSessionId);
       return true;
     }
     if (this.entryStatusOf(childSessionId) === "idle") return false;
@@ -1020,14 +1019,6 @@ export class SessionManager {
     )
       return false;
     return this.abortTask(childSessionId);
-  }
-
-  private denyChildApprovals(entry: RuntimeEntry, childSessionId: string): void {
-    for (const pending of entry.approvals.list()) {
-      if (pending.origin?.[0] === childSessionId) {
-        entry.approvals.decide(pending.toolCall.payload.tool_call_id, "deny", pending.origin);
-      }
-    }
   }
 
   /** Queued follow-up tasks awaiting auto-start, as their display/recall info (id + content summary). */
@@ -1143,7 +1134,10 @@ export class SessionManager {
       modelId: row.modelId,
       session,
       status: "idle",
-      approvals: new ApprovalRegistry(() => this.publishApprovals(entry)),
+      approvals: new ApprovalRegistry(
+        () => this.publishApprovals(entry),
+        (question) => this.publishQuestion(entry, "approval_closed", question),
+      ),
       abort: null,
       running: null,
       generation: this.generationOf(row.projectId, row.agentId),
@@ -1459,31 +1453,37 @@ export class SessionManager {
       toolPermission: (name) => entry.session.toolPermission(name),
       registry: entry.approvals,
       unattended: () => this.deps.sessions.findById(entry.sessionId)?.client === "org",
-      publishRequest: (pending) => {
-        this.publishEvent(entry, {
-          type: "approval_request",
-          toolCall: pending.toolCall,
-          ...(pending.origin !== undefined ? { origin: pending.origin } : {}),
-          ...(pending.reason !== undefined ? { reason: pending.reason } : {}),
-        });
-        const childApproval = stripApprovalOrigin(pending);
-        if (childApproval) {
-          this.deps.channels.get(childApproval.childSessionId).publish(
-            {
-              type: "approval_request",
-              toolCall: childApproval.pending.toolCall,
-              ...(childApproval.pending.origin !== undefined
-                ? { origin: childApproval.pending.origin }
-                : {}),
-              ...(childApproval.pending.reason !== undefined
-                ? { reason: childApproval.pending.reason }
-                : {}),
-            },
-            "server_event",
-          );
-        }
-      },
+      publishRequest: (pending) => this.publishQuestion(entry, "approval_request", pending),
     });
+  }
+
+  /**
+   * Tells the Session's pages that a call waits for a person, or that a question ended without
+   * an answer. A subagent's goes to its own page too, where it is the Session's own call.
+   */
+  private publishQuestion(
+    entry: RuntimeEntry,
+    type: "approval_request" | "approval_closed",
+    question: PendingApproval,
+  ): void {
+    const event = ({ toolCall, origin, reason }: PendingApproval): ServerEvent =>
+      type === "approval_request"
+        ? {
+            type,
+            toolCall,
+            ...(origin !== undefined ? { origin } : {}),
+            ...(reason !== undefined ? { reason } : {}),
+          }
+        : {
+            type,
+            toolCallId: toolCall.payload.tool_call_id,
+            ...(origin !== undefined ? { origin } : {}),
+          };
+    this.publishEvent(entry, event(question));
+    const child = stripApprovalOrigin(question);
+    if (child) {
+      this.deps.channels.get(child.childSessionId).publish(event(child.pending), "server_event");
+    }
   }
 
   /** Publishes one live background-subagent message and records its usage (fire-and-forget; the child's own Trace is the durable record). */
@@ -2574,10 +2574,7 @@ export class SessionManager {
       entry.abort.abort();
       return;
     }
-    const hostedOwner = this.runningChildOwner(entry.sessionId);
-    if (hostedOwner && hostedOwner.runtime.abortBackgroundSubagentRun?.(entry.sessionId)) {
-      this.denyChildApprovals(hostedOwner.entry, entry.sessionId);
-    }
+    this.runningChildOwner(entry.sessionId)?.runtime.abortBackgroundSubagentRun?.(entry.sessionId);
   }
 
   /**
@@ -2620,17 +2617,14 @@ export class SessionManager {
     const entry = this.entries.get(sessionId);
     if (entry?.abort) {
       // Deny only the MAIN session's pending approvals: an approval blocks the run the user is
-      // stopping. A subagent child survives the parent's stop, and so does its question.
+      // stopping. A subagent in the background survives the parent's stop, and so does its
+      // question; one the run waits for is stopped with it and withdraws its own.
       entry.approvals.denyMain();
       entry.abort.abort();
       return true;
     }
     const hostedOwner = this.runningChildOwner(sessionId);
-    if (hostedOwner && hostedOwner.runtime.abortBackgroundSubagentRun?.(sessionId)) {
-      this.denyChildApprovals(hostedOwner.entry, sessionId);
-      return true;
-    }
-    return false;
+    return hostedOwner?.runtime.abortBackgroundSubagentRun?.(sessionId) ?? false;
   }
 
   /**
@@ -3218,7 +3212,10 @@ export class SessionManager {
       modelId: row.modelId,
       session,
       status: "idle",
-      approvals: new ApprovalRegistry(() => this.publishApprovals(entry)),
+      approvals: new ApprovalRegistry(
+        () => this.publishApprovals(entry),
+        (question) => this.publishQuestion(entry, "approval_closed", question),
+      ),
       abort: null,
       running: null,
       generation,
