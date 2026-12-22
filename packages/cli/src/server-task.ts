@@ -176,9 +176,10 @@ export interface WatchTaskOptions {
   /**
    * Answers an `approval_request` (the [Y/n] prompt); the decision is POSTed back.
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
-   * `--json` collectors) must never decide another surface's approvals.
+   * `--json` collectors) must never decide another surface's approvals. Answering null does the
+   * same for one call, and ends the watch: nobody here can decide it.
    */
-  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
+  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision | null>;
   /** Goal mode: receives the dim round/summary lines (same rhythm as the core-direct loop had); a minimal sink so --json can swallow them. */
   goal?: { out: { write(text: string): unknown } };
   /** Collects main-session assistant text (complete messages) for `--json` output. */
@@ -277,15 +278,19 @@ export async function watchTask(
     if (tc === undefined || opts.approvalPrompt === undefined) return;
     const prompt = opts.approvalPrompt;
     const run = async (): Promise<void> => {
-      let decision: ApprovalDecision = "deny";
+      let decision: ApprovalDecision | null = "deny";
       renderer?.beginUserPrompt(tc);
       try {
         decision = await prompt(tc);
       } finally {
         // The decision line renders before the screen unlocks, keeping
         // call → prompt → result adjacent (same contract as the core-direct loop).
-        renderer?.noteApprovalDecision(tc, decision);
+        if (decision !== null) renderer?.noteApprovalDecision(tc, decision);
         renderer?.endUserPrompt();
+      }
+      if (decision === null) {
+        stream.close();
+        return;
       }
       try {
         await opts.client.request(
