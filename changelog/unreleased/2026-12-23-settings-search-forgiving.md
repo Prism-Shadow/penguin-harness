@@ -14,3 +14,4 @@
 - When nothing matches, a single typing mistake is forgiven ("pasword", "快捷健").
 - A search for permissions also lists Project settings, where the approval mode for new chats is.
 - The command palette's settings results follow the same rules.
+- When a result opens a page outside Settings, such as Models, Back brings the search back as it was.
