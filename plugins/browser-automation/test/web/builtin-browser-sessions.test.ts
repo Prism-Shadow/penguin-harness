@@ -149,6 +149,7 @@ it("keeps its conversation's tabs while that conversation is being left", async 
     status: {
       available: true,
       backend: "builtin",
+      backends: [{ backend: "builtin", available: true }],
       tabs: [tab(1, "a"), tab(2, "b")],
       activeTabId: 1,
     },
