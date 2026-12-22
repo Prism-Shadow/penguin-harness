@@ -9,8 +9,10 @@
  * shell, or a Mac with "Reduce transparency" set never turns anything see-through.
  *
  * It also stays off where the material could not match the page: under a wallpaper (the image is
- * the window then), and while the app is in the other mode from the system's (macOS draws the
- * material in the system's appearance, so a dark sidebar would sit on a light material).
+ * the window then). macOS draws the material in the window's appearance, which a shell with
+ * `setAppearance` sets from the app's mode (state/theme.tsx); an older shell leaves it on the
+ * system's, so there it also stays off while the app is in the other mode from the system's, or a
+ * dark sidebar would sit on a light material.
  */
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useWindowVibrant, windowBridge } from "../lib/window-bridge";
@@ -19,14 +21,14 @@ const SYSTEM_DARK = "(prefers-color-scheme: dark)";
 const REDUCED_TRANSPARENCY = "(prefers-reduced-transparency: reduce)";
 
 /** Whether the page as it is painted now wants the material. */
-function wantsMaterial(): boolean {
+function wantsMaterial(followsApp: boolean): boolean {
   const root = document.documentElement;
   const fill = getComputedStyle(root).getPropertyValue("--sidebar-vibrant").trim();
   if (fill === "" || fill === "none") return false;
   const media = (query: string) =>
     typeof window.matchMedia === "function" && window.matchMedia(query).matches;
   if (media(REDUCED_TRANSPARENCY)) return false;
-  return root.classList.contains("dark") === media(SYSTEM_DARK);
+  return followsApp || root.classList.contains("dark") === media(SYSTEM_DARK);
 }
 
 /** Asks for the material while `allowed` and the page wants it, and marks <html> while it is on. */
@@ -34,9 +36,10 @@ export function useWindowMaterial(allowed: boolean): void {
   const bridge = windowBridge();
   const vibrant = useWindowVibrant(bridge);
   const capable = bridge?.setVibrancy !== undefined;
+  const followsApp = bridge?.setAppearance !== undefined;
   // Read at once, so the first thing the shell hears is what the page wants: an opening "no" would
   // take away the material the window was built with, only to ask for it back a frame later.
-  const [wanted, setWanted] = useState(() => capable && allowed && wantsMaterial());
+  const [wanted, setWanted] = useState(() => capable && allowed && wantsMaterial(followsApp));
 
   // What the page wants follows the theme pack, the mode and the system's appearance.
   useLayoutEffect(() => {
@@ -44,7 +47,7 @@ export function useWindowMaterial(allowed: boolean): void {
       setWanted(false);
       return;
     }
-    const read = () => setWanted(wantsMaterial());
+    const read = () => setWanted(wantsMaterial(followsApp));
     read();
     const root = document.documentElement;
     const observer = new MutationObserver(read);
@@ -61,7 +64,7 @@ export function useWindowMaterial(allowed: boolean): void {
       observer.disconnect();
       for (const query of queries) query.removeEventListener("change", read);
     };
-  }, [capable, allowed]);
+  }, [capable, allowed, followsApp]);
 
   // The shell is asked on every change, and told the page no longer needs it on the way out.
   useEffect(() => {
