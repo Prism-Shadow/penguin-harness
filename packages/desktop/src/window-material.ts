@@ -19,9 +19,19 @@
  *   the page says where the row's centre is (`placeButtons`) and the lights are moved there.
  *
  * Only the main window's own page may drive it, as with the window controls (window-controls.ts).
+ *
+ * The preload takes its channel names from here and runs sandboxed, so nothing this imports may
+ * reach a Node module (preload-bundle.test.ts).
  */
 import { trafficLightPosition } from "./title-bar.js";
-import { windowAppearanceValue, type WindowAppearance } from "./window-appearance.js";
+
+/** The page's light/dark choice: Electron's `nativeTheme.themeSource`. */
+export type WindowAppearance = "light" | "dark" | "system";
+
+/** The value as reported or stored, or null when it is not one. */
+export function windowAppearanceValue(value: unknown): WindowAppearance | null {
+  return value === "light" || value === "dark" || value === "system" ? value : null;
+}
 
 export const WINDOW_MATERIAL_CHANNEL = {
   placeButtons: "penguin-window:place-buttons",

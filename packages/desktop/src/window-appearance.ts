@@ -1,6 +1,7 @@
 /**
  * The Web App's light/dark choice, as the shell keeps it for the window. Pure path and file logic,
- * no Electron imports (unit-tested).
+ * no Electron imports (unit-tested). It reads files, so the preload must not reach it: what the
+ * preload shares is in window-material.ts.
  *
  * macOS draws a window's material, its native menus and its scroll bars in the app's appearance,
  * which is Electron's `nativeTheme.themeSource`: "system" (the default) follows the system's
@@ -16,16 +17,10 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-
-export type WindowAppearance = "light" | "dark" | "system";
+import { windowAppearanceValue, type WindowAppearance } from "./window-material.js";
 
 /** File name, inside the app's userData directory. */
 export const WINDOW_APPEARANCE_FILE = "window-appearance";
-
-/** The value as reported or stored, or null when it is not one. */
-export function windowAppearanceValue(value: unknown): WindowAppearance | null {
-  return value === "light" || value === "dark" || value === "system" ? value : null;
-}
 
 export function readWindowAppearance(userDataDir: string): WindowAppearance {
   try {
