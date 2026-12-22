@@ -9,6 +9,8 @@
  * - The ratio's own ceiling still caps a very tall column, and a fractional measurement never
  *   rounds the dock onto the composer.
  * - The largest height drawn is the maximum the boundary drag snaps against.
+ * - The CSS the dock's box follows the window with says the same height, and its text does not
+ *   change with the window (a new text would start the dock's motion).
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -17,6 +19,7 @@ import {
   DOCK_MIN_HEIGHT_PX,
   DOCK_RATIO_MAX,
   bottomDockHeight,
+  bottomDockHeightCss,
   bottomDockMaxHeight,
   type BottomDockSpace,
 } from "@prismshadow/penguin-library-session/web/dock/bottom-dock-size";
@@ -114,5 +117,35 @@ describe("bottomDockMaxHeight", () => {
       const space = column(host);
       expect(bottomDockHeight(DOCK_RATIO_MAX, space)).toBe(bottomDockMaxHeight(space));
     }
+  });
+});
+
+describe("bottomDockHeightCss", () => {
+  /** What the browser makes of the text in an area this tall. */
+  const drawn = (css: string, area: number): number =>
+    new Function(
+      "min",
+      "max",
+      "round",
+      `return ${css.replace(/100%/g, String(area)).replace(/px/g, "")}`,
+    )(Math.min, Math.max, (a: number | null, b: number, step?: number) =>
+      step ? Math.floor(b) : Math.round(a!),
+    ) as number;
+
+  it("draws the height the px rule gives, at every size of the window", () => {
+    for (const composer of [96, COMPOSER, 320])
+      for (const ratio of [0.15, 0.4, 0.6, DOCK_RATIO_MAX])
+        for (let host = 160; host <= 2160; host += 7) {
+          const space = column(host, composer);
+          const css = bottomDockHeightCss(ratio, space).replace("down,", "null,");
+          expect(drawn(css, space.area), `${host} ${composer} ${ratio}`).toBe(
+            bottomDockHeight(ratio, space),
+          );
+        }
+  });
+
+  it("keeps its text while the window changes its height", () => {
+    const texts = new Set([400, 600, 900].map((host) => bottomDockHeightCss(0.4, column(host))));
+    expect(texts.size).toBe(1);
   });
 });
