@@ -1093,6 +1093,16 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    modelId: "anthropic/claude-opus-5.6",
+    displayName: "Claude Opus 5.6",
+    provider: "openrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.2, 5, 20),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
     // $4 input / $5 cache write / $0.20 cache read / $20 output.
     modelId: "anthropic/claude-opus-5.5",
     displayName: "Claude Opus 5.5",
@@ -1129,6 +1139,16 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "openrouter",
     contextWindow: 1000000,
     pricing: usd(0.5, 6.25, 25),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
+    modelId: "anthropic/claude-sonnet-5.6",
+    displayName: "Claude Sonnet 5.6",
+    provider: "openrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.1, 2.5, 10),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1292,6 +1312,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     tool: true,
     supportsVision: true,
     clientType: "openai-image",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
+    modelId: "google/gemini-helium",
+    displayName: "Gemini Helium",
+    provider: "openrouter",
+    contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
+    pricing: usd(0.075, 1.5, 7.5),
+    supportsVision: true,
+    clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
@@ -3929,6 +3960,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: true,
   },
   {
+    modelId: "gemini-helium",
+    displayName: "Gemini Helium",
+    provider: "google",
+    contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
+    pricing: usd(0.075, 1.5, 7.5),
+    supportsVision: true,
+  },
+  {
     // MMSP 0.5.12's registry, from aistudio.google.com/docs/pricing and
     // aistudio.google.com/docs/models/gemini-4-neon (read 2026-11-19): $3 input / $15 output /
     // $0.15 cache hit, no promotion. Implicit caching only, so cache_write is the input price.
@@ -4035,8 +4075,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // carries (llmsdk_docs/claude5_5/docs/pricing.md). Sonnet 5's $2 input / $10 output is its
   // standard rate rather than an introductory one, so it prices below Sonnet 4.6 — that
   // inversion is Anthropic's list, not a transcription slip. The cache-hit multiplier is no
-  // longer one figure: 0.025x input on Fable 5.1, 0.05x on Opus 5.5 and Sonnet 5.5, 0.1x on
-  // every other row. Anthropic bills the full 1M window at a single rate on every row but
+  // longer one figure: 0.025x input on Fable 5.1, 0.05x on Opus and Sonnet 5.5 and 5.6,
+  // 0.1x on every other row. Anthropic bills the full 1M window at a single rate on every row but
   // Haiku 5.5, which the file header's tier list names; and the fast-mode premium on Opus 5.5
   // ($8 input / $40 output) and Opus 5 / Opus 4.8 ($10 / $50) is a separate tier these rows do
   // not record. Every row takes image input over a 1,000,000-token window. --
@@ -4072,6 +4112,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: true,
   },
   {
+    // As on OpenRouter, the five-minute write costs $5 on $4 input.
+    modelId: "claude-opus-5-6",
+    displayName: "Claude Opus 5.6",
+    provider: "anthropic",
+    contextWindow: 1000000,
+    pricing: usd(0.2, 5, 20),
+    supportsVision: true,
+  },
+  {
     // $4 input / $5 cache write / $0.20 cache hit / $20 output.
     modelId: "claude-opus-5-5",
     displayName: "Claude Opus 5.5",
@@ -4102,6 +4151,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "anthropic",
     contextWindow: 1000000,
     pricing: usd(0.5, 6.25, 25),
+    supportsVision: true,
+  },
+  {
+    // As on OpenRouter, the five-minute write costs $2.50 on $2 input.
+    modelId: "claude-sonnet-5-6",
+    displayName: "Claude Sonnet 5.6",
+    provider: "anthropic",
+    contextWindow: 1000000,
+    pricing: usd(0.1, 2.5, 10),
     supportsVision: true,
   },
   {
@@ -4365,6 +4423,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: false,
   },
   // -- Moonshot (Kimi) (official CNY pricing) --
+  {
+    // Moonshot requires separate access to this model.
+    modelId: "kimi-k3.2-flash",
+    displayName: "Kimi K3.2 Flash",
+    provider: "moonshot",
+    contextWindow: 1048576,
+    pricing: cny(0.04, 2, 8),
+    supportsVision: true,
+  },
   {
     // Moonshot's list (pricing page, read 2026-10-23 for MMSP 0.5.6's registry): CNY 13 input /
     // 68 output / 1.3 cache hit over a 1,048,576-token window, image input. The default

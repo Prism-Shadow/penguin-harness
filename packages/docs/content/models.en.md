@@ -458,7 +458,7 @@ Whether a fast tier exists depends on the MMSP client a model routes to, not on 
 | Anthropic protocol (`anthropic-official`, `ant-messages`) | sent as `speed: "fast"` plus the beta header |
 | `zai-official`, `moonshot-official`, `deepseek-official`, `google-genai`, OpenAI embeddings | rejected — no toggle |
 | `mmsp` | forwarded to the MMSP server, whose upstream client decides — no toggle |
-| `anthropic-official` on Bedrock, or a Claude 4.6, Sonnet 5.5, Haiku 5.5 or Fable 5.1 id | rejected — no toggle |
+| `anthropic-official` on Bedrock or with Claude 4.6, Sonnet 5.5, Haiku 5.5, Fable 5.1, Opus 5.6 or Sonnet 5.6 | rejected — no toggle |
 | `minimax-official` for a MiniMax M3.1 Flash or M4 id, which have no priority tier | rejected — no toggle |
 
 Routing follows the entry's `client_type`; when none is set, the vendor family its `model_id` begins with (`gpt-`, `text-embedding-`, `claude-`, `gemini-`, `glm-`, `kimi-`, `deepseek-`, `minimax-`) names the vendor's official client. The same upstream id can therefore land in different places. A Kimi model added under a gateway group (`client_type = "openai-chat"`) can use fast mode, while the same id routed to Moonshot's official client cannot. A custom model behind your own base URL keeps the switch: it speaks the OpenAI protocol and may well be OpenAI, but a third-party server is free to accept the parameter and serve the standard tier anyway.
@@ -614,6 +614,12 @@ The preset catalog includes, among others:
 - `deepseek-ai/DeepSeek-V4.1-Flash`, `Qwen/Qwen3.8-27B`, `Qwen/Qwen3.8-Flash-Next` (ModelScope's api-inference; preset rows with no price)
 
 The list is not exhaustive.
+
+Moonshot requires separate access to Kimi K3.2 Flash (`kimi-k3.2-flash`). It accepts text and images in a 1,048,576-token context window. The preset records CNY 2 for input, CNY 8 for output and CNY 0.04 for cached input per million tokens.
+
+Claude Opus 5.6 and Sonnet 5.6 accept images and have a 1,000,000-token context window. Use `claude-opus-5-6` and `claude-sonnet-5-6` on Anthropic, or `anthropic/claude-opus-5.6` and `anthropic/claude-sonnet-5.6` on OpenRouter. Both groups use the five-minute cache write price for uncached input, $5 per million tokens for Opus and $2.50 for Sonnet.
+
+Gemini Helium accepts images and has a 1,048,576-token context window. Google and OpenRouter both list $1.50 for input, $7.50 for output and $0.075 for cached input per million tokens.
 
 Gemini 4 Argon is preset in Google, Penguin Go and OpenRouter, with a shared input/output context window of 1,048,576 tokens and image input. Google and Penguin Go use `gemini-4-argon`; OpenRouter uses `google/gemini-4-argon`. MMSP's synchronous stream supports up to 65,536 output tokens, including thinking; Google's longer background generation is outside this interface.
 
