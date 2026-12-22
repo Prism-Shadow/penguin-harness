@@ -21,6 +21,7 @@
 import { test, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
+import { shortcutsButton } from "./shortcuts.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { zip } from "./workbench-zip.mjs";
 
@@ -593,12 +594,10 @@ test("searching, sorting and folding sidebar directories keeps the open page and
   await newChat.click();
 
   const foldApps = side.getByRole("button", { name: "Apps", exact: true });
-  const foldWorkspaces = side.getByRole("button", { name: "Workspaces", exact: true });
   await foldApps.click();
-  await expect(foldWorkspaces).toHaveAttribute("aria-expanded", "true");
-  await foldWorkspaces.click();
+  await expect(rows).toHaveCount(0);
+  await expect(side.getByRole("heading", { name: "Workspaces", exact: true })).toBeVisible();
   await foldApps.click();
-  await expect(foldWorkspaces).toHaveAttribute("aria-expanded", "false");
   await expect(rows.first()).toBeVisible();
   await expect(rows).toHaveCount(count);
   await expect(editor).toHaveValue("Keep this draft while looking for an app");
@@ -652,10 +651,14 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     await page.setViewportSize({ width, height: 900 });
     await notebook.click({ button: "right" });
     await page.getByRole("menuitem", { name: "Move to…" }).click();
-    const menu = page.getByRole("menu");
+    const menu = page.getByRole("menu", { name: "Move to…" });
     await expect(menu.getByRole("menuitem")).toHaveCount(2);
     expect(await menu.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    // Escape closes the inner menu, then the outer one.
     await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const title of titles) {
@@ -674,8 +677,8 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
   }
   const count = await list.getByRole("listitem").count();
   expect(count).toBeGreaterThanOrEqual(30);
-  const workspaces = region.getByRole("button", { name: "Workspaces", exact: true });
-  const next = region.getByRole("button", { name: "Next groups", exact: true });
+  const workspaces = region.getByRole("heading", { name: "Workspaces", exact: true });
+  const last = region.getByText(/^workspace-\d+$/).last();
   const first = list.locator("[data-app-row]").first();
   await expect(list.locator('[aria-current="page"]')).toBeInViewport();
   for (const phone of [false, true]) {
@@ -695,7 +698,7 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     }
     await region.evaluate((el) => el.scrollTo(0, 0));
     await expect(first).toBeInViewport();
-    await expect(next).not.toBeInViewport();
+    await expect(last).not.toBeInViewport();
     const box = await region.boundingBox();
     const x = box.x + box.width / 2;
     async function scroll(direction) {
@@ -730,7 +733,7 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
       )
       .toBe(0);
     expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
-    await expect(next).toBeInViewport();
+    await expect(last).toBeInViewport();
     await expect(first).not.toBeInViewport();
     await expect(page.getByRole("link", { name: /^App Center(?: ·|$)/ })).toBeInViewport();
     await expect(
@@ -741,14 +744,13 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     await expect.poll(() => scroll(-1), { intervals: [100] }).toBe(0);
     if (cdp) await cdp.detach();
 
-    // Tabbing from an offscreen group brings its control into the shared viewport.
-    await workspaces.evaluate((el) => el.focus({ preventScroll: true }));
+    // Tabbing from an offscreen control brings the next one into the shared viewport.
+    await region
+      .getByRole("button", { name: "New workspace", exact: true })
+      .evaluate((el) => el.focus({ preventScroll: true }));
     await page.keyboard.press("Tab");
-    await expect(region.getByRole("button", { name: "Search chats", exact: true })).toBeFocused();
+    await expect(region.getByRole("button", { name: "List options", exact: true })).toBeFocused();
     await expect(workspaces).toBeInViewport();
-    await next.click();
-    await expect(region.getByText("workspace-1", { exact: true })).toBeInViewport();
-    await region.getByRole("button", { name: "Previous groups" }).click();
     await first.focus();
     await expect(first).toBeInViewport();
   }
@@ -814,10 +816,10 @@ test("a multi-page workbench keeps its own selector above the active document", 
   const app = page.getByRole("region", { name: "Atlas" });
   const frame = app.frameLocator("iframe");
   await expect(frame.getByRole("heading", { name: "Field notes" })).toBeVisible();
-  const map = app.getByRole("button", { name: "Map", exact: true });
+  const map = app.getByRole("tab", { name: "Map", exact: true });
   await map.focus();
   await page.keyboard.press("Enter");
-  await expect(map).toHaveAttribute("aria-pressed", "true");
+  await expect(map).toHaveAttribute("aria-selected", "true");
   await expect(frame.getByRole("heading", { name: "Relief map" })).toBeVisible();
   const control = await map.boundingBox();
   const document = await app.locator("iframe").boundingBox();
@@ -899,7 +901,7 @@ test("only open workbenches appear across the App Center, Session directory and 
   await expect(rows).toHaveCount(1);
 
   await page.getByText("Directory inspection", { exact: true }).first().click();
-  await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
+  await (await shortcutsButton(page)).click();
   await page.getByRole("menuitem", { name: "Open App Center", exact: true }).click();
   const directory = page.getByRole("list", { name: "App Center", exact: true });
   const secondApp = directory.locator('li[data-app="default_agent/cabinet30"] > button').first();
@@ -919,19 +921,14 @@ test("only open workbenches appear across the App Center, Session directory and 
   await page.getByText("Other reader notes", { exact: true }).first().click();
   await expect(rows).toHaveCount(1);
   await expect(group.getByText("UnopenedAtlas", { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: projectName, exact: true }).click();
-  await page
-    .getByRole("button", { name: /^Empty scope/ })
-    .first()
-    .click();
-  const emptyProject = page.getByRole("button", { name: "Empty scope", exact: true });
-  await expect(emptyProject).toBeVisible();
+  // The account button names the Project it shows, and its menu switches it.
+  const account = (project) => page.getByRole("button", { name: new RegExp(`^${project} · `) });
+  await account(projectName).click();
+  await page.getByRole("menuitemradio", { name: /^Empty scope/ }).click();
+  await expect(account("Empty scope")).toBeVisible();
   await expect(group).toHaveCount(0);
-  await emptyProject.click();
-  await page
-    .getByRole("button", { name: /^Cabinet collection/ })
-    .first()
-    .click();
+  await account("Empty scope").click();
+  await page.getByRole("menuitemradio", { name: /^Cabinet collection/ }).click();
   await page.getByRole("link", { name: /^App Center(?: ·|$)/ }).click();
   await expect(grid.getByRole("button", { name: /^Cabinet/ })).toHaveCount(30);
   await expect(group).toHaveCount(0);
