@@ -90,6 +90,23 @@ test("opening Storage directly puts focus on Refresh when the page arrives", asy
   await expect(refresh).toBeInViewport({ ratio: 1 });
 });
 
+test("a phone opened on Storage shows it from its title, once it has measured and grown", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${chat}&open=settings.storage`);
+  const card = page.locator('[data-settings-anchor="storage"]');
+  const height = () => card.evaluate((element) => element.offsetHeight);
+  // It lands as a short placeholder and ends taller than the page.
+  await expect.poll(height).toBeGreaterThan(844);
+  const title = page.getByText("This server", { exact: true });
+  await expect.poll(async () => (await title.boundingBox())?.y).toBeLessThan(200);
+  await expect(title).toBeInViewport({ ratio: 1 });
+  const refresh = card.getByRole("button", { name: "Refresh" });
+  await expect(refresh).toBeFocused();
+  await expect(refresh).toBeInViewport({ ratio: 1 });
+});
+
 test("Save explains an invalid goal budget and Escape preserves the previous budget", async ({
   page,
 }) => {
