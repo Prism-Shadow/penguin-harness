@@ -361,6 +361,7 @@ test("archiving a conversation that waits for an approval says that it still doe
   await page.keyboard.press("a");
   await expect(page.getByText("Archived, still waiting for your approval")).toBeVisible();
   await expect(row).toHaveCount(0);
+  await sidebarOf(page).getByRole("button", { name: "New chat", exact: true }).first().click();
   await expect(page.locator('[data-slot="waiting"]')).toContainText("Paint the boats");
   await sidebarOf(page).getByRole("button", { name: "Archived chats" }).click();
   await expect(

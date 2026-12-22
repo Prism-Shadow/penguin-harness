@@ -52,7 +52,8 @@ describe("sessionRowMenuItem", () => {
   it("turns fork off with its reason, and nothing else", () => {
     const off = CONTEXT_MENU_ACTIONS.filter(
       (action) =>
-        sessionRowMenuItem(action, { pinned: false, forkBlocked: "Running" }).disabled !== undefined,
+        sessionRowMenuItem(action, { pinned: false, forkBlocked: "Running" }).disabled !==
+        undefined,
     );
     expect(off).toEqual(["fork"]);
     expect(sessionRowMenuItem("fork", RESTING).disabled).toBeUndefined();
