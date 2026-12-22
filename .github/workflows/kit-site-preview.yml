@@ -62,6 +62,11 @@ jobs:
       - name: Install the workspace
         run: pnpm install --frozen-lockfile
 
+      - name: Build what the framed app imports
+        env:
+          PENGUIN_BUILD_JS_ONLY: "1"
+        run: pnpm --filter "@prismshadow/penguin-server..." --filter "./plugins/**" build
+
       # SITE_URL makes the agent files' links absolute (llms.txt, every .md, the skill) and fills
       # {{origin}} in their prompts; without it an agent reads "Read /llms.txt" with no host. A
       # branch other than production is served at its pages.dev alias: the branch name lowercased,
