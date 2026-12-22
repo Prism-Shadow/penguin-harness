@@ -3909,8 +3909,9 @@
     /* Every part is one kind of capsule, a fact or a control: the card fill, Fluent shadow-2 (a
        pill's level), the 1px edge every elevated surface keeps (outside the keyboard focus ring)
        and the transparent border for forced colours; 32px, the conversation chips' 0 12px, muted
-       text with its mark. */
-    & > :is(span, button, a) {
+       text with its mark. An element's weight (`:is` takes its heaviest): it outranks the gauge's
+       own type, set further down. */
+    & > :is(*, a) {
       display: inline-flex;
       flex-shrink: 0;
       align-items: center;
@@ -4085,7 +4086,8 @@
   }
 
   .pk-prompt-input-microphone-meter-bar {
-    @apply w-[3px] shrink-0 rounded-full bg-current transition-[height] duration-(--duration-press);
+    @apply w-[3px] shrink-0 rounded-full bg-current;
+    transition: height var(--duration-press) var(--ease-out);
   }
 
   .pk-prompt-input-microphone-meter-text {
@@ -4131,7 +4133,11 @@
   }
 
   .pk-model-selector-logo-group {
-    @apply -space-x-1 *:data-[slot=model-selector-logo]:ring-2 *:data-[slot=model-selector-logo]:ring-background;
+    @apply *:data-[slot=model-selector-logo]:ring-2 *:data-[slot=model-selector-logo]:ring-background;
+
+    :where(& > :not(:last-child)) {
+      margin-inline-end: calc(var(--spacing) * -1);
+    }
   }
 
   .pk-model-selector-name {
@@ -4201,7 +4207,8 @@
   }
 
   .pk-context-ring-value {
-    @apply stroke-current transition-[stroke-dasharray] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default);
+    stroke: currentColor;
+    transition: stroke-dasharray var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
   }
 
   .pk-context-content {
