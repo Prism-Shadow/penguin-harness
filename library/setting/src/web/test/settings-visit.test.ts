@@ -9,10 +9,7 @@
  * - Each history entry has its own scroll position; the same key on another page has none.
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import {
-  createSettingsVisit,
-  type SettingsVisit,
-} from "@prismshadow/penguin-library-setting/web/settings-visit";
+import { createSettingsVisit, type SettingsVisit } from "../settings-visit";
 
 let kept: Map<string, string>;
 const storage = {

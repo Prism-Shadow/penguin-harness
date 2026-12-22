@@ -97,6 +97,16 @@ export const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = [
     desktopDefault: "Mod+KeyJ",
   },
   {
+    id: "dock.closeTab",
+    scope: "global",
+    group: "panels",
+    // A browser closes its own tab on Mod+W. In the Mac app the key closes the tab in front of
+    // the panel that has the keyboard, and the window from anywhere else (dock-tab-in-front.ts); on
+    // Windows and Linux Ctrl+W stays the window's.
+    defaults: { default: null },
+    desktopDefault: { mac: "Mod+KeyW" },
+  },
+  {
     id: "terminal.toggle",
     scope: "global",
     group: "terminal",
@@ -159,7 +169,9 @@ export function defaultChord(
 ): Chord | null {
   const platformDefault =
     cmd.defaults[platform] === undefined ? cmd.defaults.default : cmd.defaults[platform];
-  const text = host === "desktop" ? (cmd.desktopDefault ?? platformDefault) : platformDefault;
+  const desktopDefault =
+    typeof cmd.desktopDefault === "object" ? cmd.desktopDefault[platform] : cmd.desktopDefault;
+  const text = host === "desktop" ? (desktopDefault ?? platformDefault) : platformDefault;
   if (text === null || text === undefined) return null;
   const chord = parseChord(text);
   return chord === null ? null : normalizeChord(chord, platform);

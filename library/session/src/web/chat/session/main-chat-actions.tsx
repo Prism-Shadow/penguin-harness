@@ -44,7 +44,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     activeModelRef,
     stream,
     deletedMemoryKeys,
-    statFiles,
+    files,
     onStop,
     onRetry,
     composerRef,
@@ -180,7 +180,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   );
 
   const sessionId = selected?.sessionId ?? null;
-  const files = useMemo<StreamRenderContext["files"]>(() => {
+  const fileActs = useMemo<StreamRenderContext["fileActs"]>(() => {
     if (sessionId === null) return undefined;
     const session = filesApi({ kind: "session", sessionId });
     return {
@@ -211,8 +211,8 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       onLocateMemoryChange,
       ...(deletedMemoryKeys !== undefined ? { deletedMemoryKeys } : {}),
       workspace,
-      ...(files ? { files } : {}),
-      statFiles,
+      files,
+      ...(fileActs ? { fileActs } : {}),
       onFork,
       a2uiActions,
     }),
@@ -235,7 +235,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       deletedMemoryKeys,
       workspace,
       files,
-      statFiles,
+      fileActs,
       onFork,
       a2uiActions,
       pricingOf,

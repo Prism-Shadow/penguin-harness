@@ -72,6 +72,7 @@ import { fadeIn, leaveInPlace, springMs, usePresence } from "../lib/swap-fade";
 import { WindowNav, WindowNavHole } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
 import { CornerCount } from "../components/ui/corner-mark";
+import { useDesktopMenu } from "./desktop-menu";
 import { ControlIcon } from "./sidebar/nav-icon";
 
 /** The pinned sidebar's width until the reader drags its edge. */
@@ -207,6 +208,8 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   useCompletionNotifications();
   // Desktop shell only: keeps the tray menu in the language this window is in.
   useTrayLocale();
+  // Desktop shell only: the menu bar's entries run this window's commands, with its keys.
+  useDesktopMenu();
   const layers = useWebAppLayers();
   // The phone's sheet holds the sidebar, so its button is named after what the sidebar lists:
   // conversations in development mode, the current mode's own list in another; its badge

@@ -65,6 +65,36 @@ export function setShortcutBlocker(fn: (() => Blocks) | null): void {
 }
 
 /**
+ * Whether the element is one where ⌘B or Ctrl+B is Bold: rich text. Plain text (including the chat
+ * composer) has no Bold command.
+ */
+function takesBold(target: unknown): boolean {
+  if (typeof Element === "undefined" || !(target instanceof Element)) return false;
+  const editable = target
+    .closest("[contenteditable]")
+    ?.getAttribute("contenteditable")
+    ?.toLowerCase();
+  return editable === "" || editable === "true";
+}
+
+/** Whether an open dialog or menu keeps the command from running behind it. */
+function heldBack(id: CommandId): boolean {
+  const blocked = blocker?.() ?? false;
+  return blocked === "menu" || (blocked && commandById(id).overDialogs !== true);
+}
+
+/**
+ * Runs a command the desktop app's menu bar was asked for, under the rules its key has: nothing
+ * runs behind an open dialog. `byKey`: the entry was reached by its key, which the page was offered
+ * first and left alone, so where the page leaves the key to rich text the entry does as well.
+ */
+export function runMenuCommand(id: CommandId, byKey: boolean): boolean {
+  if (heldBack(id)) return false;
+  if (byKey && id === "sidebar.toggle" && takesBold(document.activeElement)) return false;
+  return runCommand(id);
+}
+
+/**
  * The window's keydown listener. A held chord auto-repeats: a repeat of a command that has a
  * handler is kept from the browser's own action (a binding on ⌘P would print from the first
  * repeat on) but does not run the command again, so a held ⌘B toggles the sidebar once. Behind
@@ -79,20 +109,17 @@ export function handleShortcutKeydown(event: KeyboardEvent): void {
     id === "sidebar.toggle" &&
     (event.key === "b" || event.key === "B") &&
     !event.shiftKey &&
-    !event.altKey &&
-    typeof Element !== "undefined" &&
-    event.target instanceof Element
+    !event.altKey
   ) {
-    // Plain text (including the chat composer) has no Bold command. Rich text and a shell do.
-    const editable = event.target
-      .closest("[contenteditable]")
-      ?.getAttribute("contenteditable")
-      ?.toLowerCase();
-    if (editable === "" || editable === "true" || (event.ctrlKey && event.target.closest(".xterm")))
-      return;
+    // Rich text and a shell have a use of their own for the key.
+    const inShell =
+      event.ctrlKey &&
+      typeof Element !== "undefined" &&
+      event.target instanceof Element &&
+      event.target.closest(".xterm") !== null;
+    if (inShell || takesBold(event.target)) return;
   }
-  const blocked = blocker?.() ?? false;
-  if (blocked === "menu" || (blocked && commandById(id).overDialogs !== true)) return;
+  if (heldBack(id)) return;
   if (event.repeat) {
     if (hasCommandHandler(id)) event.preventDefault();
     return;

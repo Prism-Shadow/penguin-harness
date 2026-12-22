@@ -2024,25 +2024,32 @@ function processCssBlock(src, start, end, layer, used, stats, emitKitExtra, next
         continue;
       }
       if (liveMain.length > 0) {
-        mainNodes.push({
-          kind: "rule",
-          order,
-          selector: [...new Set(liveMain)].join(","),
-          body: cleanBody,
-        });
+        for (const selector of selectorLists(liveMain)) {
+          mainNodes.push({ kind: "rule", order, selector, body: cleanBody });
+        }
       }
       if (deadKit.length > 0) {
         stats.kitExtraRules++;
-        kitExtraNodes.push({
-          kind: "rule",
-          order,
-          selector: [...new Set(deadKit)].join(","),
-          body: cleanBody,
-        });
+        for (const selector of selectorLists(deadKit)) {
+          kitExtraNodes.push({ kind: "rule", order, selector, body: cleanBody });
+        }
       }
     }
   }
   return { mainNodes, kitExtraNodes };
+}
+
+/**
+ * The selector lists one rule is written with. A branch with a vendor-prefixed pseudo stands alone:
+ * one that a browser does not know would take the whole list with it. A source rule names several
+ * scrollers with `:is(...)::-webkit-scrollbar`, which arrives here as one branch for each.
+ */
+function selectorLists(branches) {
+  const all = [...new Set(branches)];
+  const alone = all.filter(hasVendorPseudo);
+  if (alone.length === 0 || all.length === 1) return [all.join(",")];
+  const together = all.filter((branch) => !hasVendorPseudo(branch));
+  return together.length > 0 ? [together.join(","), ...alone] : alone;
 }
 
 function escapeRegExp(str) {

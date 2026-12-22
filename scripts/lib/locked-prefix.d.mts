@@ -21,7 +21,7 @@ export interface PnpmLock {
     { dependencies?: Record<string, string>; optionalDependencies?: Record<string, string> }
   >;
 }
-export declare function readPnpmLock(root: string): PnpmLock;
+export declare function readPnpmLock(root: string, file?: string): PnpmLock;
 export declare function lockedClosure(
   lock: PnpmLock,
   importers: string[],

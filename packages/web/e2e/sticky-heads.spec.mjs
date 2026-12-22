@@ -10,6 +10,7 @@
  *   a folder row above the heading's: scrolling down and up, page idle or busy.
  * - Given the cut is taken away, then the same check finds rows there, so it can see them.
  * - Given a pinned head, then it has no fill, which would lie over the desktop as a band.
+ * - Given the user's own picture instead of the material, then both hold too.
  * - Given a list scrolled to its end, or a pinned folder folded and opened, then the cut has not made
  *   the list longer.
  * - Given a conversation arrives above the ones being read, or a folder above them folds, then they
@@ -23,7 +24,7 @@ import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { provisionAndLogin } from "./auth.mjs";
-import { setAccountPrefs } from "./account-prefs.mjs";
+import { setAccountBackgroundImage, setAccountPrefs } from "./account-prefs.mjs";
 import { standInBridge } from "./window-bridge.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -36,8 +37,11 @@ const NO_CUT = "[data-head-cut] div { clip-path: none !important; }";
 
 test.use({ viewport: { width: 1200, height: 560 } });
 
-/** Three folders of eight conversations each, in a window over the material; returns how to add one. */
-async function open(page) {
+/**
+ * Three folders of eight conversations each, in a window over the material, or in a plain one over
+ * the user's own picture; returns how to add one.
+ */
+async function open(page, { picture = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), "penguin-heads-"));
   // A user of its own for each try: the list holds these conversations and no others.
   await provisionAndLogin(page.request, `heads_${randomUUID().slice(0, 8)}`, "password123");
@@ -69,13 +73,26 @@ async function open(page) {
     await mkdir(join(root, folder));
     for (let i = 0; i < 8; i++) await add(folder);
   }
-  await page.addInitScript(standInBridge);
+  if (picture) await setAccountBackgroundImage(page.request, await greyPicture(page));
+  else await page.addInitScript(standInBridge);
   await page.goto(`${BASE}/chat/new`);
-  await expect(page.locator("html")).toHaveAttribute("data-vibrancy", /.*/);
+  if (picture) await expect(page.locator(".ui-shell[data-wallpaper]")).toHaveCount(1);
+  else await expect(page.locator("html")).toHaveAttribute("data-vibrancy", /.*/);
   await expect(page.locator('[data-testid="session-row"]')).toHaveCount(24);
   await page.addStyleTag({ content: INK });
   return add;
 }
+
+/** A picture without a colour of its own, so that only the painted rows are counted. */
+const greyPicture = (page) =>
+  page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 16;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#777";
+    context.fillRect(0, 0, 16, 16);
+    return canvas.toDataURL("image/png");
+  });
 
 /** Scrolls the list by a gesture, and counts the frames with a row or a folder row in a head. */
 async function leaks(page, { from, speed, busy }) {
@@ -176,6 +193,23 @@ test("no row is ever drawn over a pinned head, also while the page is busy", asy
   const seen = await leaks(page, { from: "start", speed: 400, busy: 80 });
   expect(seen.rows, "without the cut").toBeGreaterThan(3);
   expect(seen.folders, "without the cut").toBeGreaterThan(0);
+});
+
+test("over the user's own picture the heads are as clear, and hide the rows as well", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await open(page, { picture: true });
+  for (const head of ["[data-session-list-head]", "[data-session-group-head]"])
+    await expect(page.locator(head).first()).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  for (const [speed, busy] of [
+    [400, 0],
+    [2500, 80],
+  ]) {
+    const seen = await leaks(page, { from: "start", speed, busy });
+    expect.soft(seen.frames).toBeGreaterThan(3);
+    expect.soft([seen.rows, seen.folders], `${speed} px/s`).toEqual([0, 0]);
+  }
 });
 
 test("the cut leaves the list's length alone, and the heads have no fill", async ({ page }) => {

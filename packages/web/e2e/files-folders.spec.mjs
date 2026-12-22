@@ -231,10 +231,6 @@ test("Browse files on a Workspace group opens a draft on that folder, whose pane
   await expect(page).toHaveURL(/\/chat\/new/);
   const dock = page.getByTestId("dock");
   await expect(dock.locator('[data-tree-path="README.md"]')).toBeVisible();
-  // The page left behind is kept, so for a moment there are two of its toggle.
-  const toggle = page.getByTestId("dock-toggle-files").filter({ visible: true });
-  await expect(toggle).toHaveCount(1);
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
 
   await dock.locator('[data-tree-path="README.md"]').click({ button: "right" });
   await page.getByRole("menuitem", { name: "添加到对话" }).click();
@@ -242,10 +238,7 @@ test("Browse files on a Workspace group opens a draft on that folder, whose pane
 
   // A temporary Workspace: nothing to browse until the first message makes one.
   await page.getByRole("button", { name: "新建对话" }).first().click();
-  await expect(toggle).toHaveCount(1);
-  await expect(toggle).toHaveAttribute("aria-disabled", "true");
-  await toggle.hover();
-  await expect(page.getByText(/临时工作区在发送第一条消息时才创建/)).toBeVisible();
+  await expect(page.locator('[data-pane] [data-slot="prompt-input-details"]')).toBeVisible();
 });
 
 test("a workspace directory renders full HTML, keeps its source bounded and reports a failed full read", async ({

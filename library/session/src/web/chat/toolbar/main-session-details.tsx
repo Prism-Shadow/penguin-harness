@@ -137,6 +137,7 @@ export function renderMainSessionDetails(scope: MainChatView) {
     sessionAgentName,
     backgroundCount,
     models,
+    historyRead,
   } = scope;
   if (!selected) return null;
   // The Model row names the model the way the composer chip and the picker do (its catalog
@@ -152,8 +153,11 @@ export function renderMainSessionDetails(scope: MainChatView) {
           <Button
             variant="ghost"
             size="sm"
+            // Not drawn before the history is first read: the figures would say 0, and the
+            // outline's button comes in beside them with it.
+            data-reading={!historyRead || undefined}
             // Narrow, a square that clips the chips fading out over the info icon to its icon's box.
-            className="relative shrink-0 px-1.5 text-muted-foreground aria-expanded:bg-accent @max-lg/session-toolbar:overflow-clip @max-lg/session-toolbar:[overflow-clip-margin:content-box]"
+            className="relative shrink-0 px-1.5 text-muted-foreground data-reading:invisible aria-expanded:bg-accent @max-lg/session-toolbar:overflow-clip @max-lg/session-toolbar:[overflow-clip-margin:content-box]"
           />
         }
       >
@@ -163,29 +167,9 @@ export function renderMainSessionDetails(scope: MainChatView) {
             the row and fades out over the one coming in (`motion-fit`), so the first chip's
             icon and the info icon cross-fade in one cell. */}
         <span className="flex items-center gap-3 whitespace-nowrap px-0.5 text-xs motion-fit @max-lg/session-toolbar:absolute @max-lg/session-toolbar:start-1 @max-lg/session-toolbar:hidden @max-lg/session-toolbar:opacity-0">
-          <StatChip
-            icon={DatabaseIcon}
-            value={hs.tokensText}
-            label={`${S.chat.statTokens}（Token）`}
-          />
-          {/* A chip that arrives with the run (the first cost, background work starting) fades
-              in where it sits, and fades out when it goes. */}
-          <Presence inline show={hs.costText != null} height={false} className="flex">
-            <StatChip
-              icon={CircleDollarSignIcon}
-              value={`${hs.costText}${hs.costUncosted ? " *" : ""}`}
-              label={`${S.common.cost}（${currency}）`}
-            />
-          </Presence>
-          {/* The elapsed time ticks every second while a run is live. Its digits are tabular, and
-              the figure keeps the width of the next unit (5.5ch fits `9m59s`, `12.3s`, `350ms`),
-              so `58s` → `1m0s` does not push the chips and the panel toggles sideways. */}
-          <StatChip
-            icon={ClockIcon}
-            value={hs.elapsedNode}
-            label={S.chat.statElapsed}
-            valueClassName="min-w-[5.5ch] text-start"
-          />
+          {/* A chip that arrives on its own (background work starting, the cost, which is read
+              after the history) fades in where it sits, and fades out when it goes. Those two
+              stand first: the row grows towards the title, so nothing beside them moves. */}
           {/* Only while the conversation still owns background work (processes past their
               yield window, background subagents mid-round): their count, in the neutral
               stat tone; the tooltip names it in words. */}
@@ -196,6 +180,23 @@ export function renderMainSessionDetails(scope: MainChatView) {
               label={S.chat.backgroundTasks(backgroundCount)}
             />
           </Presence>
+          <Presence inline show={hs.costText != null} height={false} className="flex">
+            <StatChip
+              icon={CircleDollarSignIcon}
+              value={`${hs.costText}${hs.costUncosted ? " *" : ""}`}
+              label={S.common.costIn(currency)}
+            />
+          </Presence>
+          <StatChip icon={DatabaseIcon} value={hs.tokensText} label={S.chat.statTokens} />
+          {/* The elapsed time ticks every second while a run is live. Its digits are tabular, and
+              the figure keeps the width of the next unit (5.5ch fits `9m59s`, `12.3s`, `350ms`),
+              so `58s` → `1m0s` does not push the chips and the panel toggles sideways. */}
+          <StatChip
+            icon={ClockIcon}
+            value={hs.elapsedNode}
+            label={S.chat.statElapsed}
+            valueClassName="min-w-[5.5ch] text-start"
+          />
         </span>
         {/* Narrow: the info icon alone (the chips would crowd the title out). */}
         <Tooltip>

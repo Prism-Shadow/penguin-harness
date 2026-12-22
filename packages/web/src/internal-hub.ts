@@ -40,6 +40,7 @@ export {
 } from "./lib/agent-employment";
 export {
   ModelCatalogSelect,
+  ModelWords,
   ModelPickerModal,
   ProviderMark,
   SELECTABLE_THINKING_LEVELS,

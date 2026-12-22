@@ -318,10 +318,10 @@ export function useStreamSelectionMenu(
    */
   const selectedBefore = useRef<Range | null>(null);
 
-  const { onOpenFile, files, onFork, origin } = ctx;
+  const { onOpenFile, fileActs, onFork, origin } = ctx;
   const acts: Omit<StreamActs, "desktopShell" | "linkRows"> = {
     ...(onOpenFile ? { onOpenFile } : {}),
-    ...(files ? { fileUrl: files.url, revealFile: files.reveal } : {}),
+    ...(fileActs ? { fileUrl: fileActs.url, revealFile: fileActs.reveal } : {}),
     ...(onAddExcerpt ? { onQuote: onAddExcerpt } : {}),
     // A subagent's conversation is the parent's to fork, as its replies' footers have it.
     ...(onFork && origin.length === 0 ? { onFork: (to) => void onFork(to) } : {}),

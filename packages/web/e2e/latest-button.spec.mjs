@@ -59,7 +59,7 @@ const look = (page) =>
   page.evaluate(() => {
     const pane = document.querySelector("[data-pane]");
     const view = pane.querySelector("[data-find-region]");
-    const foot = pane.querySelector('[data-slot="composer-footer"] > *').getBoundingClientRect();
+    const foot = pane.querySelector('[data-slot="prompt-input-dock"] > *').getBoundingClientRect();
     const button = pane.querySelector('[data-slot="message-scroller-floating-button"]:not([inert])');
     const box = view.getBoundingClientRect();
     // What the pointer passes through can still be painted: everything answers for this look.
