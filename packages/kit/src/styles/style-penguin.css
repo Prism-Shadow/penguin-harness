@@ -3933,7 +3933,9 @@
       grid-area: 1 / 2;
       min-height: 0 !important;
       overflow: hidden;
-      border-top: 0;
+      /* The width alone: the inset's colour stays transparent, or it would fade in from the ink as
+         a dark band across the opening card. */
+      border-top-width: 0;
       padding: 0 calc(var(--spacing) * 2);
       text-wrap: nowrap;
 
