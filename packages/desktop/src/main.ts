@@ -81,6 +81,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  powerMonitor,
   screen,
   session,
   shell,
@@ -130,16 +131,16 @@ import { handleFolderAccessFrame } from "./folder-access.js";
 import type { FolderAccessFrameDeps } from "./folder-access.js";
 import { applyLoginShellEnv } from "./login-shell-env.js";
 import { installAppMenu } from "./menu.js";
-import { QUIT_LEAVE, quitGate, quitQuestion } from "./quit-question.js";
+import { QUIT_LEAVE, leaveQuestion, quitGate, quitQuestion } from "./quit-question.js";
 import type { Leaving } from "./quit-question.js";
 import { isDevToolsKey, isMenuBarKey } from "./shortcuts.js";
 import {
   requestServerShutdown,
-  serverWork,
   startEmbeddedServer,
   stopEmbeddedServer,
 } from "./server-process.js";
 import type { EmbeddedServer } from "./server-process.js";
+import { serverWork } from "./server-work.js";
 import { ServerStartFailure } from "./start-failure.js";
 import { openStartWindow } from "./start-window.js";
 import type { StartWindow } from "./start-window.js";
@@ -478,24 +479,30 @@ function quitInsteadOfClosing(): boolean {
   return quits;
 }
 
+/** The question before a leaving; it knows when the system itself is on its way out. */
+const leave = leaveQuestion();
+
 /**
  * Asks before the server is stopped under work in progress (quit-question.ts); true at once when
  * nothing would be cut off.
  */
-async function agreesToLeave(origin: string, leaving: Leaving): Promise<boolean> {
-  const work = await serverWork(origin, shellCredential());
-  if (work === null) return true;
-  logLine(`[shell] asking before the ${leaving}: ${JSON.stringify(work)}`);
-  const question = quitQuestion(trayLocale, app.name, work, leaving);
-  // On the window when one is up, which comes forward with it: a quit from the tray or the Dock
-  // finds the app behind others, where nobody would see the question.
-  const host = win !== null && win.isVisible() ? win : null;
-  if (host !== null) host.show();
-  else app.focus({ steal: true });
-  const { response } = await (host !== null
-    ? dialog.showMessageBox(host, question)
-    : dialog.showMessageBox(question));
-  return response === QUIT_LEAVE;
+function agreesToLeave(origin: string, leaving: Leaving): Promise<boolean> {
+  return leave.agrees({
+    work: () => serverWork(origin, shellCredential()),
+    ask: async (work, gone) => {
+      logLine(`[shell] asking before the ${leaving}: ${JSON.stringify(work)}`);
+      const question = { ...quitQuestion(trayLocale, app.name, work, leaving), signal: gone };
+      // On the window when one is up, which comes forward with it: a quit from the tray or the Dock
+      // finds the app behind others, where nobody would see the question.
+      const host = win !== null && win.isVisible() ? win : null;
+      if (host !== null) host.show();
+      else app.focus({ steal: true });
+      const { response } = await (host !== null
+        ? dialog.showMessageBox(host, question)
+        : dialog.showMessageBox(question));
+      return response === QUIT_LEAVE;
+    },
+  });
 }
 
 /**
@@ -1490,6 +1497,9 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
         iconPath: resolveWindowIcon(app.getAppPath(), process.platform),
         log: (line) => logLine(`[shell] ${line}`),
       });
+      // A log-out, a restart or a shutdown of the system, told before the quit it brings. Windows
+      // ends a session without a quit, so there is nothing to ask there.
+      if (process.platform !== "win32") powerMonitor.on("shutdown", () => leave.systemLeaves());
       // The window-controls bridge's handlers: the one IPC channel the window has, open to its
       // own page alone (window-controls.ts).
       installWindowControls(ipcMain, () => win, logLine);

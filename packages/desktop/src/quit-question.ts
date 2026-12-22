@@ -5,9 +5,13 @@
  * Quitting stops the server the shell started, and with it every answer in progress, every message
  * waiting behind one and every command left running. So a quit first asks the server what is in
  * progress (GET /api/desktop/work): nothing, and it goes on without a word; something, and the box
- * says exactly what stops and lets the person stay. The same question comes before an update's
- * restart, which stops the server too. A server somebody else started outlives a quit, so a quit
- * does not ask about it.
+ * says exactly what stops and lets the person stay. A server that gives no answer in time may be
+ * the busiest of all, so the box comes then too, and says that much. The same question comes before
+ * an update's restart, which stops the server too. A server somebody else started outlives a quit,
+ * so a quit does not ask about it.
+ *
+ * A log-out, a restart or a shutdown of the system is not held up: a question nobody answers would
+ * hold it for ever, so none is put, and one that is open goes away.
  *
  * It is native, and its words are written here, for the reasons unload-prompt.ts gives: the page
  * may be hidden in the tray, and the shell cannot import from `packages/web`.
@@ -21,6 +25,9 @@ export interface WorkInProgress {
   messages: number;
   commands: number;
 }
+
+/** What is in progress: null for nothing, "unknown" when the server did not say. */
+export type Work = WorkInProgress | "unknown" | null;
 
 /** The server's answer, or null when nothing is in progress (or it is not such an answer). */
 export function workInProgress(value: unknown): WorkInProgress | null {
@@ -41,6 +48,9 @@ export type Leaving = "quit" | "update";
 
 interface QuitWords {
   question: Record<Leaving, string>;
+  /** The same, when the server did not say what is running. */
+  unsure: Record<Leaving, string>;
+  noAnswer: (appName: string) => string;
   leave: Record<Leaving, string>;
   stay: string;
   chats: (n: number) => string;
@@ -54,6 +64,11 @@ const WORDS: Record<TrayLocale, QuitWords> = {
       quit: "Quit while something is still running?",
       update: "Restart while something is still running?",
     },
+    unsure: {
+      quit: "Quit while something may still be running?",
+      update: "Restart while something may still be running?",
+    },
+    noAnswer: (appName) => `${appName} doesn't answer right now. A chat may still be working.`,
     leave: { quit: "Quit", update: "Restart and update" },
     stay: "Cancel",
     chats: (n) =>
@@ -74,6 +89,11 @@ const WORDS: Record<TrayLocale, QuitWords> = {
       quit: "还有内容在运行，仍要退出吗？",
       update: "还有内容在运行，仍要重启并更新吗？",
     },
+    unsure: {
+      quit: "可能还有内容在运行，仍要退出吗？",
+      update: "可能还有内容在运行，仍要重启并更新吗？",
+    },
+    noAnswer: (appName) => `${appName} 暂时没有响应，可能还有对话在运行。`,
     leave: { quit: "退出", update: "重启并更新" },
     stay: "取消",
     chats: (n) => `${n} 个对话仍在运行，会停在当前位置。`,
@@ -90,22 +110,66 @@ export const QUIT_STAY = 1;
 export function quitQuestion(
   locale: TrayLocale,
   appName: string,
-  work: WorkInProgress,
+  work: WorkInProgress | "unknown",
   leaving: Leaving,
 ): MessageBoxOptions {
   const words = WORDS[locale];
+  const unsure = work === "unknown";
   return {
     type: "question",
     title: appName,
-    message: words.question[leaving],
-    detail: (["chats", "messages", "commands"] as const)
-      .filter((kind) => work[kind] > 0)
-      .map((kind) => words[kind](work[kind]))
-      .join("\n"),
+    message: words[unsure ? "unsure" : "question"][leaving],
+    detail: unsure
+      ? words.noAnswer(appName)
+      : (["chats", "messages", "commands"] as const)
+          .filter((kind) => work[kind] > 0)
+          .map((kind) => words[kind](work[kind]))
+          .join("\n"),
     buttons: [words.leave[leaving], words.stay],
     defaultId: QUIT_STAY,
     cancelId: QUIT_STAY,
     noLink: true,
+  };
+}
+
+/** How long the system's own leaving counts: macOS gives a log-out up after about a minute. */
+export const SYSTEM_LEAVES_MS = 120_000;
+
+export interface LeaveSteps {
+  /** What stopping the server would cut off. */
+  work(): Promise<Work>;
+  /** Puts the question; `gone` takes the box away. Resolves to whether the person leaves. */
+  ask(work: WorkInProgress | "unknown", gone: AbortSignal): Promise<boolean>;
+}
+
+export interface LeaveQuestion {
+  /** Whether the app may leave: at once when nothing would be cut off, else as the person says. */
+  agrees(steps: LeaveSteps): Promise<boolean>;
+  /** The system is logging out, restarting or shutting down. */
+  systemLeaves(): void;
+}
+
+/** Decides one leaving after another, with the system's own in mind (see the header). */
+export function leaveQuestion(now: () => number = Date.now): LeaveQuestion {
+  let systemLeft: number | null = null;
+  let open: AbortController | null = null;
+  // Not for good: another app may call the log-out off, and the next quit is a person's again.
+  const system = () => systemLeft !== null && now() - systemLeft < SYSTEM_LEAVES_MS;
+  return {
+    async agrees({ work, ask }) {
+      if (system()) return true;
+      const found = await work();
+      if (found === null || system()) return true;
+      const box = new AbortController();
+      open = box;
+      const leaves = await ask(found, box.signal);
+      return leaves || box.signal.aborted;
+    },
+    systemLeaves() {
+      systemLeft = now();
+      open?.abort();
+      open = null;
+    },
   };
 }
 
