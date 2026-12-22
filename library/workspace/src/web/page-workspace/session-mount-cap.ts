@@ -3,8 +3,8 @@ import type { OpenPage } from "@prismshadow/penguin-web/internal";
 /**
  * Maximum number of `kind === "session"` pages kept mounted at rest in `PageArea`.
  *
- * Keeping only the active session mounted at rest (while retaining an outgoing session during its
- * brief `SLOT_FADE` exit transition via `lingeringSessionId`) keeps V8 heap and DOM size bounded
+ * Keeping only the active session mounted at rest (while retaining an outgoing session until the
+ * arriving page has faded in, via `lingeringSessionIds`) keeps V8 heap and DOM size bounded
  * at `main` parity regardless of how many sessions the user visits. Evicted sessions restore
  * their full UI state (composer draft, message-anchored scroll & follow, expanded blocks, open
  * panel focus, Files view) from the in-memory stores and reuse parked stream controllers on reopen.
@@ -56,7 +56,7 @@ export function selectMountedPages(
     }
   }
 
-  // Keep outgoing sessions mounted only while each slot's SLOT_FADE exit opacity transition plays.
+  // Keep outgoing sessions mounted only until the page arriving has faded in.
   if (typeof lingeringSessionIds === "string") {
     if (sessionIds.has(lingeringSessionIds)) keptSessions.add(lingeringSessionIds);
   } else if (lingeringSessionIds !== null) {

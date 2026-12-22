@@ -106,35 +106,17 @@ function inViewTransition(): boolean {
   }
 }
 
-/** On a page that is leaving, while its fade runs: a removed one put back, or a slot. */
-export const LEAVING = "data-leaving";
-
 /**
- * One page leaves an area at a time: when `leaver` starts, a page still fading out in the same
- * area from an earlier change is finished at once, so two old pages are never drawn over each
- * other. Pages that leave together (a conversation and the app docked beside it) both fade.
- */
-export function finishEarlierLeaves(area: ParentNode, leaver: Element): void {
-  for (const page of area.querySelectorAll(`:scope > [${LEAVING}]`)) {
-    if (page === leaver || typeof page.getAnimations !== "function") continue;
-    // The page's own fade; one at 0 began with this change.
-    for (const fade of page.getAnimations()) if (Number(fade.currentTime) > 0) fade.finish();
-  }
-}
-
-/**
- * Lets a box React has just removed fade out where it stood, on the kit's effects.fast spring (an
- * exit), above what replaced it. Call it before the removal (an unmount's layout cleanup runs
- * while the box is still in the document): once the commit is done the same element goes back to
- * its place as an inert, fixed overlay, fades from the strength it was drawn at, and leaves.
- * Frames inside are dropped first, since putting one back would load it again. When the box was
- * not removed after all (a development remount), or was not on screen (hidden, or already faded
- * out), nothing happens. Whether it is on screen is read from what is drawn, never from `inert`:
- * a page slot turns inert the moment it stops being the shown page, while its fade still runs.
- * A box on its way in leaves from the strength it had reached, and one leaving earlier in the same
- * parent is finished first (`finishEarlierLeaves`). Under a view transition the photograph already
- * fades it, so it leaves transparent and is not put back; nor is it when `cut` says, once the
- * removal is done, that it gives way at once.
+ * Lets a box React has just removed fade out where it stood: the exit of a fade-through
+ * (effects.through, DESIGN.md §Motion), under what replaced it when that is positioned. Call it before the removal (an unmount's
+ * layout cleanup runs while the box is still in the document): once the commit is done the same
+ * element goes back as an inert, fixed picture of itself, fades from the strength it was drawn
+ * at, and goes. Frames inside are dropped first, since putting one back would load it again.
+ *
+ * Nothing happens when the box was not removed after all (a development remount), was not on
+ * screen (hidden, or already faded out: read from what is drawn, since a page slot turns inert
+ * while its fade still runs), leaves under a view transition (the photograph fades it), or is to
+ * go at once (`cut`, asked once the change is done).
  */
 export function leaveInPlace(
   el: HTMLElement | null,
@@ -144,7 +126,6 @@ export function leaveInPlace(
   if (el === null || parent === null || typeof el.animate !== "function") return;
   const style = getComputedStyle(el);
   const from = parseFloat(style.opacity);
-  // Not on screen (hidden, or already faded out): it can just go.
   if (style.visibility === "hidden" || !(from > 0)) return;
   const box = el.getBoundingClientRect();
   const photographed = inViewTransition();
@@ -158,13 +139,11 @@ export function leaveInPlace(
       el.style.opacity = opacity;
       return;
     }
-    const t = timingOf(document.documentElement, "effects-fast");
+    const t = timingOf(document.documentElement, "effects-through");
     if (photographed || cut(parent) || !t.duration) return;
-    finishEarlierLeaves(parent, el);
     for (const frame of el.querySelectorAll("iframe")) frame.remove();
     el.inert = true;
     el.setAttribute("aria-hidden", "true");
-    el.setAttribute(LEAVING, "");
     Object.assign(el.style, {
       position: "fixed",
       left: `${box.left}px`,
@@ -177,7 +156,8 @@ export function leaveInPlace(
       transition: "none",
       opacity: "0",
     });
-    parent.appendChild(el);
+    // First among its siblings, so a positioned box that arrives is drawn over it.
+    parent.insertBefore(el, parent.firstChild);
     const fade = el.animate({ opacity: [from, 0] }, { ...t, fill: "forwards" });
     void fade.finished.then(
       () => el.remove(),

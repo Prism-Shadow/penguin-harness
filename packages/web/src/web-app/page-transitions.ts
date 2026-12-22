@@ -117,8 +117,8 @@ function readPageMotion(doc: Document): PageMotionConfig {
   const enter = style.getPropertyValue("--ui-page-enter").trim();
   const exit = style.getPropertyValue("--ui-page-exit").trim();
   // Built-in themes use the neutral cross-fade pair (`ui-page-fade-in` / `ui-page-fade-out`) on
-  // `--duration-spring-effects-default`, which `PageSlot` (`SLOT_FADE`) and `PageArea`
-  // (`leaveInPlace` / `fadeIn`) play directly on the compositor with the exact same spring tokens.
+  // `--duration-spring-effects-default`; `PageSlot` and `PageArea` (`leaveInPlace` / `fadeIn`) play
+  // that change themselves, on the compositor, as the kit's fade-through (DESIGN.md §Motion).
   // Theme packs or tests that override `--ui-page-enter`, `--ui-page-exit`, or `--ui-page-duration`
   // still run `document.startViewTransition`.
   const customDuration =

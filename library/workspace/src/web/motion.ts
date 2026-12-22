@@ -18,7 +18,6 @@ import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
   fadeIn as kitFadeIn,
   fadeOut,
-  fadeThroughDelay,
   prefersReducedMotion,
   timingOf,
 } from "@prismshadow/penguin-kit";
@@ -36,8 +35,6 @@ export function reducedMotion(): boolean {
   return typeof document !== "undefined" && prefersReducedMotion(document.documentElement);
 }
 
-export { fadeThroughDelay };
-
 /** A view transition already moves the whole page: a second fade under it would double it. */
 export function inViewTransition(): boolean {
   try {
@@ -52,13 +49,10 @@ function fade(el: Box, into: boolean): Animation | undefined {
   return into ? kitFadeIn(el) : fadeOut(el);
 }
 
-/**
- * Fades `el` in once, now (on effects.default; effects.fast under reduced motion), after `delay`
- * ms: `fadeThroughDelay(el)` when it takes the place of something fading out.
- */
-export function fadeIn(el: Box, delay = 0): Animation | undefined {
-  if (inViewTransition() || typeof el.animate !== "function") return undefined;
-  return kitFadeIn(el, "effects-default", delay);
+/** Fades `el` in once, now (on effects.default; effects.fast under reduced motion). */
+export function fadeIn(el: Box): Animation | undefined {
+  if (inViewTransition()) return undefined;
+  return fade(el, true);
 }
 
 /** The finite animations still running in `el`'s subtree, other than its own fade. */
