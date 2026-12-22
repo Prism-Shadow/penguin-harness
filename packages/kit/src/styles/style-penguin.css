@@ -5041,6 +5041,15 @@
         @apply basis-0;
       }
 
+      /* The mark is as tall as the buttons on the line, whatever it is on a page's own header. */
+      > .pk-page-header-media {
+        @apply -me-1 self-center;
+
+        > * {
+          @apply size-7!;
+        }
+      }
+
       .pk-page-header-title {
         @apply min-h-0 flex-nowrap text-sm font-medium whitespace-nowrap;
       }
