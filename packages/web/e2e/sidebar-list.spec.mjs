@@ -572,6 +572,44 @@ test("a row that rises out of a scrolled list leaves the others in their places"
   expect(await place()).toEqual(before);
 });
 
+/** How far one name lay over the next while `act` was taken up, in the worst frame painted. */
+async function worstOverlap(page, act) {
+  await page.evaluate(() => {
+    const over = (window.__over = { worst: 0, frames: 0, names: "" });
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      const names = [
+        ...document.querySelectorAll(
+          '[data-sidebar="content"] :is([data-session-group-head] [data-sidebar="menu-button"], [data-session-id])',
+        ),
+      ].flatMap((el) => {
+        const { top, bottom } = el.getBoundingClientRect();
+        const { opacity, zIndex } = getComputedStyle(el.closest("li"));
+        // One that is fading, or drawn over the others on a cover, prints over none.
+        const shows = bottom > top && opacity > 0.5 && zIndex === "auto";
+        return shows ? [{ top, bottom, text: el.textContent, opacity }] : [];
+      });
+      names.sort((a, b) => a.top - b.top);
+      for (const [i, name] of names.entries()) {
+        const by = i > 0 ? Math.round(names[i - 1].bottom - name.top) : 0;
+        if (by <= over.worst) continue;
+        over.worst = by;
+        over.names = JSON.stringify([over.frames, names[i - 1], name]);
+      }
+      over.frames++;
+      if (window.__over === over) requestAnimationFrame(() => channel.port2.postMessage(0));
+    };
+    channel.port2.postMessage(0);
+  });
+  await act();
+  await page.waitForTimeout(600);
+  return page.evaluate(() => {
+    const over = window.__over;
+    window.__over = null;
+    return over;
+  });
+}
+
 // Last: it adds a conversation to the seeded list.
 test("no row leaves its place for a start, nor under the pointer", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1200 });
@@ -607,8 +645,14 @@ test("no row leaves its place for a start, nor under the pointer", async ({ page
   await page.waitForTimeout(800);
   expect(await order()).toEqual(before);
 
-  await page.mouse.move(900, 600);
-  await expect.poll(async () => (await order()).slice().sort()).toEqual([came, ...before].sort());
+  // Then the list catches up: one row comes in, one rises, and the folders below make room.
+  const over = await worstOverlap(page, async () => {
+    await page.mouse.move(900, 600);
+    await expect.poll(async () => (await order()).slice().sort()).toEqual([came, ...before].sort());
+  });
+  expect(over.frames).toBeGreaterThan(5);
+  // Half a row, for one that fades in as the next still leaves its place.
+  expect(over.worst, over.names).toBeLessThan(13);
   expect((await order()).indexOf(last)).toBeLessThan(2);
   expect((await order()).slice(2)).toEqual(before.slice(0, 2));
 

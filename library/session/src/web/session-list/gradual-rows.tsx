@@ -83,6 +83,7 @@ export function GradualRows({
   const before = useRef(order.length);
   // Many rows fading at once would hang over the lists that close up under them.
   const manyLeave = before.current - order.length > AT_ONCE;
+  const manyCome = order.length - before.current > AT_ONCE;
   useEffect(() => {
     before.current = order.length;
   }, [order.length]);
@@ -109,7 +110,7 @@ export function GradualRows({
       className="[content-visibility:auto] [overflow-clip-margin:--spacing(1)]"
     >
       <Allowance.Provider value={allowance.current}>
-        <GlidingRows order={still ? NO_ORDER : order}>
+        <GlidingRows order={still ? NO_ORDER : order} push={!manyLeave && !manyCome}>
           <MotionList animate={!still && !manyLeave}>{children}</MotionList>
         </GlidingRows>
       </Allowance.Provider>
