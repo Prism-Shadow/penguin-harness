@@ -564,19 +564,6 @@ function parseSteerFiles(
   return attachments;
 }
 
-/** A persistent goal file's `awaiting` list, each entry checked (the file is agent-writable). */
-function awaitedWorkOf(
-  list: unknown[],
-): Array<{ kind: "command" | "subagent"; id: string; label: string }> {
-  return list.flatMap((w) => {
-    if (!w || typeof w !== "object") return [];
-    const o = w as Record<string, unknown>;
-    if (typeof o.id !== "string") return [];
-    const kind = o.kind === "subagent" ? ("subagent" as const) : ("command" as const);
-    return [{ kind, id: o.id, label: typeof o.label === "string" ? o.label : o.id }];
-  });
-}
-
 /**
  * Validate the optional `goal` field of a task request: absent = a regular task (null);
  * present = goal mode with a token budget (a positive integer, or -1/omitted = unlimited).
@@ -1678,13 +1665,14 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 
   // The Session's most recent goal run, read from the goal plugin's file in its scratchpad
   // (for restoring the chat page's goal banner on load). The file is agent-writable (the
-  // model edits `status`), so its fields are checked rather than trusted. A goal that is not
-  // persistent lives only inside its run: a live status while the Session is not running was
-  // left behind by a crash or a kill, and reads as `aborted`. A persistent goal (PRFC-0032)
-  // also lives between runs: at rest it reads `resting` while the work it waits for can still
-  // report, and `aborted` once it cannot — the ending its next re-entry writes.
+  // model edits `status`), so its fields are checked rather than trusted. A goal lives only
+  // inside its run: a live status while the Session is not running was left behind by a
+  // crash or a kill, and reads as `aborted`.
   app.get("/:sessionId/goal", async (c) => {
     const row = resolveSession(c);
+    // A persistent goal (PRFC-0032) also lives between runs, and has a record of its own.
+    const persistent = await deps.manager.persistentGoal(row.sessionId);
+    if (persistent) return c.json({ goal: persistent } satisfies GoalResponse);
     const file = path.join(
       sessionScratchpadDir(deps.config.root, row.projectId, row.agentId, row.sessionId),
       "GOAL.json",
@@ -1699,22 +1687,13 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     }
     const status = typeof g.status === "string" ? g.status : "blocked";
     const running = deps.manager.statusOf(row.sessionId) === "running";
-    const persistent = g.persistent === true;
-    const awaiting = persistent && Array.isArray(g.awaiting) ? awaitedWorkOf(g.awaiting) : [];
-    const ended = g.ended === true;
     const view: GoalStateView["status"] = isGoalOutcome(status)
       ? status
       : status === "active" || status === "wrapping_up"
         ? running
           ? "active"
           : "aborted"
-        : persistent && status === "resting" && !ended
-          ? running
-            ? "active"
-            : deps.manager.restCanEnd(row.sessionId, awaiting)
-              ? "resting"
-              : "aborted"
-          : "blocked";
+        : "blocked";
     return c.json({
       goal: {
         objective: typeof g.objective === "string" ? g.objective : "",
@@ -1722,15 +1701,6 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         budget: typeof g.budget === "number" ? g.budget : -1,
         used: typeof g.tokens_used === "number" ? g.tokens_used : 0,
         rounds: typeof g.round === "number" ? g.round : 0,
-        ...(persistent
-          ? {
-              persistent: {
-                startedAt: typeof g.started_at === "string" ? g.started_at : "",
-                deadline: typeof g.deadline === "string" ? g.deadline : null,
-                awaiting: view === "resting" ? awaiting.map((w) => w.label) : [],
-              },
-            }
-          : {}),
       },
     } satisfies GoalResponse);
   });

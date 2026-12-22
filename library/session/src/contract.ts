@@ -212,13 +212,12 @@ export interface SessionPatchRequest {
   title?: string;
 }
 
-/** Goal-mode run state, read from the Session's GOAL.json — the goal plugin's file (the chat page's banner restores from it; a live status on an idle Session reads as `aborted`). */
+/** Goal-mode run state, read from the goal plugin's files in the Session's scratchpad (the chat page's banner restores from it; a live status no Task carries reads as `aborted`). */
 export interface GoalStateView {
   objective: string;
   /**
-   * `resting`, `time_limited` and `cancelled` are a persistent goal's only (PRFC-0032). A
-   * persistent goal reads `resting` only while the work it waits for can still report; a rest
-   * that lost it reads `aborted`, which is how its next re-entry ends it.
+   * `resting`, `time_limited` and `cancelled` are a persistent goal's only (PRFC-0032). It reads
+   * `active` while a Task of its runs, one that answers the user during a rest included.
    */
   status:
     | "active"
@@ -233,8 +232,21 @@ export interface GoalStateView {
   budget: number;
   used: number;
   rounds: number;
-  /** Present for a persistent goal: its start and deadline (ISO; null = none), and what a rest waits for (labels; empty when not resting). */
-  persistent?: { startedAt: string; deadline: string | null; awaiting: string[] };
+  /** Present for a persistent goal only. */
+  persistent?: PersistentGoalView;
+}
+
+/** What a persistent goal's state adds to a goal's (PRFC-0032). */
+export interface PersistentGoalView {
+  startedAt: string;
+  /** When its time limit runs out; null = it has none. */
+  deadline: string | null;
+  /** When it ended; null while it is live. */
+  endedAt: string | null;
+  /** The limit it reached: it is wrapping up for it, or ended on it. */
+  wrapUp: "time" | "budget" | null;
+  /** What a rest waits for (labels); empty when it does not rest. */
+  awaiting: string[];
 }
 
 export interface GoalResponse {

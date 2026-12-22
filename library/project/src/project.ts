@@ -87,6 +87,7 @@ import type {
   SessionApprovalsEvent,
   ProjectSummary,
 } from "@prismshadow/penguin-library-session";
+import type { GoalStateView } from "@prismshadow/penguin-library-session/contract";
 
 /** A Project in the user's reach: the session domain owns the archive page's DTO. */
 export type { ProjectSummary };
@@ -325,31 +326,25 @@ export type MachineServerEvent =
 
 /** Goal-mode progress on the session channel (the chat page drives its goal banner from these). */
 export type GoalServerEvent =
-  /**
-   * A goal run began (published before the first round). A persistent goal (PRFC-0032) also
-   * carries `persistent`, its start and its deadline (ISO instants; `deadline` null = none).
-   */
-  | {
-      type: "goal_started";
-      sessionId: string;
-      objective: string;
-      budget: number;
-      persistent?: { startedAt: string; deadline: string | null };
-    }
+  /** A goal run began (published before the first round). */
+  | { type: "goal_started"; sessionId: string; objective: string; budget: number }
   /** A round is starting; `used` is the runner's accounting up to this point. */
   | { type: "goal_round"; sessionId: string; round: number; used: number; budget: number }
-  /** A persistent goal came to rest: no Task runs until the awaited work (labels) reports, the user writes, or the deadline arrives. */
-  | { type: "goal_resting"; sessionId: string; round: number; used: number; awaiting: string[] }
-  /** A resting persistent goal is answering the user's message: a Task runs, no round is counted. */
-  | { type: "goal_answering"; sessionId: string; round: number; used: number }
-  /** The goal reached a terminal state (`time_limited` and `cancelled` are persistent goals' only). */
+  /** The goal reached a terminal state. */
   | {
       type: "goal_finished";
       sessionId: string;
-      outcome: "complete" | "blocked" | "budget_limited" | "aborted" | "time_limited" | "cancelled";
+      outcome: "complete" | "blocked" | "budget_limited" | "aborted";
       rounds: number;
       used: number;
-    };
+    }
+  /**
+   * A persistent goal (PRFC-0032) moved: it started, began a round, spent tokens, reached a
+   * limit, came to rest, woke or ended. `goal` is what `GET /api/sessions/:id/goal` answers at
+   * that moment, so a page that followed the channel and one that has just loaded show the
+   * same. Its Session publishes this one event in place of the three above.
+   */
+  | { type: "goal_state"; sessionId: string; goal: GoalStateView };
 
 /** Schedule notification (user-level event stream; firing and delivery are notified via /api/events). */
 export type ScheduleServerEvent =
