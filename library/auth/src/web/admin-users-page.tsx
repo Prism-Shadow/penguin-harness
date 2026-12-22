@@ -69,6 +69,7 @@ import {
   apiErrorText,
   failureNode,
   formatDateTime,
+  useArrived,
   useAuth,
 } from "@prismshadow/penguin-web/internal";
 
@@ -81,7 +82,7 @@ function ErrorNote({ children }: { children: ReactNode }) {
   );
 }
 
-/** `children` stand under the list, so they are drawn once it is there: it would push them away. */
+/** `children` stand under the list, so they wait for it: it would push them away. */
 export function AdminUsersSection({ children }: { children?: ReactNode }) {
   const { user } = useAuth();
   const [users, setUsers] = useState<UserInfo[] | null>(null);
@@ -117,11 +118,12 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
     if (user?.isAdmin) void reload();
   }, [user?.isAdmin, reload]);
 
+  const settled = users !== null || listError !== null;
+  const arrived = useArrived(settled);
+
   // Registry guard fallback: the settings dialog never offers this page to non-admins; render
   // nothing rather than half a surface if reached anyway.
   if (user && !user.isAdmin) return null;
-
-  const settled = users !== null || listError !== null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -216,7 +218,7 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
         </InsetGroupContent>
       </InsetGroup>
       {listError && <ErrorNote>{listError}</ErrorNote>}
-      {settled && children}
+      {arrived && children}
 
       <CreateUserDialog
         open={createOpen}

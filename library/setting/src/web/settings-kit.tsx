@@ -91,6 +91,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   buttonVariants,
+  Skeleton,
   cn,
 } from "@prismshadow/penguin-kit";
 import type { KubaiIconComponent } from "kubai-icons-react";
@@ -1487,6 +1488,21 @@ export function SettingsRow({
       {control !== undefined && control !== null && (
         <ItemActions className={BESIDE_TEXT}>{control}</ItemActions>
       )}
+    </Item>
+  );
+}
+
+/** A row that is on its way: its mark, its name and the line under it, as tall as the row will be. */
+export function SettingsRowSkeleton() {
+  return (
+    <Item aria-hidden size="sm">
+      <ItemMedia>
+        <Skeleton className="size-8 rounded-lg" />
+      </ItemMedia>
+      <ItemContent className="gap-1.5">
+        <Skeleton className="h-4 w-40 max-w-full" />
+        <Skeleton className="h-3 w-56 max-w-full" />
+      </ItemContent>
     </Item>
   );
 }

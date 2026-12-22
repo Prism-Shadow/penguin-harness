@@ -50,7 +50,6 @@ import {
   InsetGroupContent,
   ItemMedia,
   ItemTitle,
-  Skeleton,
   Spinner,
   Tooltip,
   TooltipContent,
@@ -72,7 +71,7 @@ import { webLocale } from "@prismshadow/penguin-web-plugin";
 import { contributedSections } from "./contributed-sections";
 import { pluginDrawing } from "./lib/plugin-drawings";
 import { StateMark } from "./plugin-config-parts";
-import { ConfirmDialog, PageIconMark } from "./settings-kit";
+import { ConfirmDialog, PageIconMark, SettingsRowSkeleton } from "./settings-kit";
 
 /** The drawing the plugin's own Settings page names, as its row in the list of plugins wears it. */
 const glyphOf = (pkg: string) =>
@@ -282,15 +281,7 @@ export function PluginModuleRequests({
         <InsetGroup>
           <InsetGroupContent role="list" aria-label={words.title} aria-busy={loading || undefined}>
             {loading ? (
-              <Item aria-hidden size="sm">
-                <ItemMedia>
-                  <Skeleton className="size-8 rounded-lg" />
-                </ItemMedia>
-                <ItemContent className="gap-1.5">
-                  <Skeleton className="h-4 w-40" />
-                  <Skeleton className="h-3 w-56" />
-                </ItemContent>
-              </Item>
+              <SettingsRowSkeleton />
             ) : (
               rows.map((row) => {
                 const state = stateOf(row);

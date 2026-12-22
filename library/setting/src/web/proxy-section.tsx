@@ -65,11 +65,18 @@ import {
   ApiError,
   S,
   apiErrorText,
-  useInstantSetting,
   toastApiError,
+  useArrived,
+  useInstantSetting,
 } from "@prismshadow/penguin-web/internal";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
-import { SettingsCard, SettingsFormFooter, SettingsRow, SettingsSwitchRow } from "./settings-kit";
+import {
+  SettingsCard,
+  SettingsFormFooter,
+  SettingsRow,
+  SettingsRowSkeleton,
+  SettingsSwitchRow,
+} from "./settings-kit";
 import { ProviderMark } from "@prismshadow/penguin-web/internal-hub";
 import { BotIcon, GaugeIcon, LinkIcon, ServerIcon } from "kubai-icons-react/line";
 
@@ -122,7 +129,7 @@ function breakableUrl(url: string): ReactNode {
   ));
 }
 
-/** `children` stand under the probe's list, so both are drawn once it is known: it would push them away. */
+/** `children` stand under the probe's list, so they wait for it: it would push them away. */
 export function ProxySection({ children }: { children?: ReactNode }) {
   /** Stored settings as hydrated on mount (null until then): what the switches show, the address's baseline. */
   const [settings, setSettings] = useState<ServerSettings | null>(null);
@@ -256,6 +263,7 @@ export function ProxySection({ children }: { children?: ReactNode }) {
     });
   };
 
+  const arrived = useArrived(targets !== null);
   const hydrated = settings !== null;
   // The switches act on the saved address: with edits pending they wait for Save.
   const switchesHeld = !hydrated || address.dirty || forApp.busy || forAgent.busy;
@@ -331,7 +339,13 @@ export function ProxySection({ children }: { children?: ReactNode }) {
       </SettingsCard>
 
       {/* The test measures the SAVED configuration, so it follows the form and its Save. */}
-      {targets !== null && (
+      {targets === null ? (
+        <SettingsCard anchor="proxy-probe" title={S.settings.proxyProbe}>
+          {Object.keys(PROVIDER_LABEL).map((id) => (
+            <SettingsRowSkeleton key={id} />
+          ))}
+        </SettingsCard>
+      ) : (
         <SettingsCard anchor="proxy-probe" title={S.settings.proxyProbe}>
           {targets.map((t) => {
             // This row's own answer, shown the moment it exists; the rows still waiting say so.
@@ -392,7 +406,7 @@ export function ProxySection({ children }: { children?: ReactNode }) {
           </SettingsRow>
         </SettingsCard>
       )}
-      {targets !== null && children}
+      {arrived && children}
     </>
   );
 }
