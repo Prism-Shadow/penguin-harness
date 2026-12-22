@@ -149,7 +149,7 @@ export function AppInfoBody(props: AppInfoBodyProps) {
         <InsetGroupContent data-settings-anchor="version">
           <Item size="sm">
             <ItemMedia>
-              <PenguinLogo src={PENGUIN_LOGO_URL} className="size-10 rounded-lg" />
+              <PenguinLogo src={PENGUIN_LOGO_URL} className="size-8 rounded-lg" />
             </ItemMedia>
             <ItemContent>
               <ItemTitle className="text-base">{S.appName}</ItemTitle>
@@ -459,7 +459,7 @@ function Credits({
               <RowName>{S.appInfo.copyright}</RowName>
             </ItemContent>
             <ItemActions>
-              <FoldTrigger>{S.appInfo.licenses}</FoldTrigger>
+              <FoldTrigger className="-me-2.75">{S.appInfo.licenses}</FoldTrigger>
             </ItemActions>
           </Item>
           <FoldContent keepMounted id={panelId} className="px-4 pb-4">
