@@ -383,3 +383,23 @@ test("the list stays where the reader is scrolling it", async ({ page }) => {
   const end = await list.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
   expect(end).toBeLessThan(2);
 });
+
+test("a folder keeps its place while something starts in it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1200 });
+  await openList(page);
+  const names = () => sidebarOf(page).locator("[data-session-group-head]").allInnerTexts();
+  const before = await names();
+  expect(before.at(-1)?.trim()).toBe("many");
+  const started = await create(many);
+  const task = await page.request.post(`${BASE}/api/sessions/${started}/tasks`, {
+    data: { input: [{ type: "text", text: "slow text test" }] },
+  });
+  expect(task.ok(), await task.text()).toBeTruthy();
+  await expect(rowsOf(page).locator('[data-glyph="running"]')).toHaveCount(1);
+  await page.waitForTimeout(800);
+  expect(await names()).toEqual(before);
+
+  // The next start puts them in order of last use again.
+  await page.reload();
+  await expect.poll(async () => (await names())[0]?.trim()).toBe("many");
+});
