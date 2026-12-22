@@ -29,6 +29,7 @@ import {
   useProject,
   useTheme,
   Currency,
+  MENU_KEY,
 } from "@prismshadow/penguin-web/internal";
 import {
   displayBalance,
@@ -105,10 +106,12 @@ export function BalanceMenu({
   return (
     <DropdownMenuContent align="end" className="w-56">
       <DropdownMenuGroup>
-        <DropdownMenuItem onClick={onPin}>
+        <DropdownMenuItem hotkey={MENU_KEY.pin} onClick={onPin}>
           {pinned ? S.models.unpinBalance : S.models.pinBalance}
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={onRefresh}>{S.models.balanceRefresh}</DropdownMenuItem>
+        <DropdownMenuItem hotkey={MENU_KEY.reload} onClick={onRefresh}>
+          {S.models.balanceRefresh}
+        </DropdownMenuItem>
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
       <p data-slot="balance-updated" className="text-muted-foreground px-2 py-1.5 text-xs">

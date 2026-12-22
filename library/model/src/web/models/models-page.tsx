@@ -101,7 +101,6 @@ import {
   HandIcon,
   PlusIcon,
   RefreshCwIcon,
-  RotateCcwIcon,
   SearchIcon,
   SlidersHorizontalIcon,
   StarIcon,
@@ -1994,25 +1993,24 @@ export function ModelsPage() {
                 <DropdownMenuContent align="end">
                   {secondaryFolded && (
                     <>
-                      <DropdownMenuItem onClick={requestDefaultModels}>
-                        <SlidersHorizontalIcon />
+                      <DropdownMenuItem hotkey={MENU_KEY.settings} onClick={requestDefaultModels}>
                         {S.defaultModels.title}
                       </DropdownMenuItem>
                       {isOwner && todo && presetHost && (
                         <DropdownMenuItem
+                          hotkey={MENU_KEY.upload}
                           disabled={busy || rows === null}
                           onClick={() => setSyncConfirmOpen(true)}
                         >
-                          <RefreshCwIcon />
                           {S.models.syncNewPresets}
                         </DropdownMenuItem>
                       )}
                       {isOwner && (
                         <DropdownMenuItem
+                          hotkey={MENU_KEY.new}
                           disabled={rows === null}
                           onClick={() => setAddGroupOpen(true)}
                         >
-                          <HandIcon />
                           {S.models.addGroup}
                         </DropdownMenuItem>
                       )}
@@ -2020,10 +2018,10 @@ export function ModelsPage() {
                   )}
                   {isOwner && (
                     <DropdownMenuItem
+                      hotkey={MENU_KEY.reload}
                       disabled={busy || rows === null}
                       onClick={() => setRestoreOpen(true)}
                     >
-                      <RotateCcwIcon />
                       {S.models.restoreDefaults}
                     </DropdownMenuItem>
                   )}

@@ -60,6 +60,8 @@ export const MENU_KEY = {
   closeOthers: "o",
   /** A user's password. */
   resetPassword: "p",
+  /** A channel. */
+  leave: "l",
   /** An employee. */
   budget: "b",
   thinking: "t",
