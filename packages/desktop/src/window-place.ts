@@ -29,6 +29,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { APP_MIN_SIZE } from "./util.js";
 
 /** File name, inside the data root. */
 export const WINDOW_PLACE_FILE = "desktop-window.json";
@@ -66,8 +67,6 @@ export interface WindowOpening {
 
 /** The size of a window nobody has sized yet. */
 const DEFAULT_SIZE = { width: 1280, height: 860 };
-/** The least a window opens at, whatever was recorded: the other windows' own minimum. */
-const MIN_SIZE = { width: 320, height: 240 };
 /** How much of the window's top row has to be on a display for a pointer to take hold of it. */
 const GRIP = { width: 160, height: 40 };
 
@@ -149,8 +148,8 @@ function fittingSize(
   area: Rect,
 ): { width: number; height: number } {
   return {
-    width: Math.max(MIN_SIZE.width, Math.min(size.width, area.width)),
-    height: Math.max(MIN_SIZE.height, Math.min(size.height, area.height)),
+    width: Math.max(APP_MIN_SIZE.width, Math.min(size.width, area.width)),
+    height: Math.max(APP_MIN_SIZE.height, Math.min(size.height, area.height)),
   };
 }
 
@@ -192,8 +191,8 @@ export function windowOpening(
   const now = displayAgain(was, displays);
   let bounds = {
     ...place.bounds,
-    width: Math.max(MIN_SIZE.width, place.bounds.width),
-    height: Math.max(MIN_SIZE.height, place.bounds.height),
+    width: Math.max(APP_MIN_SIZE.width, place.bounds.width),
+    height: Math.max(APP_MIN_SIZE.height, place.bounds.height),
   };
   if (now === undefined) {
     if (!reachable(bounds, displays)) bounds = centeredIn(bounds, primary.workArea);

@@ -15,7 +15,7 @@
  */
 import type { BrowserWindowConstructorOptions } from "electron";
 import type { DesktopOpenWindowMessage } from "@prismshadow/penguin-library-setting/types";
-import { APP_WINDOW_OPTIONS } from "./util.js";
+import { APP_MIN_SIZE, APP_WINDOW_OPTIONS } from "./util.js";
 
 /** Whether a frame off the port is the request to open a window. */
 export function parseOpenWindowRequest(data: unknown): boolean {
@@ -37,6 +37,8 @@ export function appWindowOptions(iconPath: string | null): BrowserWindowConstruc
       webviewTag: false,
     },
     ...APP_WINDOW_OPTIONS,
+    minWidth: APP_MIN_SIZE.width,
+    minHeight: APP_MIN_SIZE.height,
   };
 }
 

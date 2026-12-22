@@ -35,6 +35,7 @@ import {
   writeWindowPlace,
 } from "../src/window-place.js";
 import type { PlaceDisplay, PlacedWindow, Rect, WindowPlace } from "../src/window-place.js";
+import { APP_MIN_SIZE } from "../src/util.js";
 
 /** A laptop with its menu bar, and a monitor to its right. */
 const LAPTOP: PlaceDisplay = {
@@ -178,8 +179,7 @@ describe("opening the main window", () => {
     expect(windowOpening(sliver, both, LAPTOP).bounds).toEqual({
       x: 100,
       y: 100,
-      width: 320,
-      height: 240,
+      ...APP_MIN_SIZE,
     });
   });
 });
