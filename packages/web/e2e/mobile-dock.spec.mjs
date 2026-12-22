@@ -241,10 +241,12 @@ for (const browserName of ["webkit", "chromium"]) {
       await page.getByTestId("dock-toggle-bottom").tap();
       await field.tap();
       await field.fill("/agent");
-      await expect(page.getByRole("option", { name: /^\/agent/ }).first()).toBeVisible();
       await field.press("Enter");
       const agentSearch = page.getByPlaceholder(/Search agents/);
-      await expect(agentSearch).toBeFocused();
+      await expect(
+        agentSearch,
+        "/agent typed before the agents are loaded opens their list and is not sent",
+      ).toBeFocused();
       await agentSearch.dispatchEvent("keydown", { key: "Escape", isComposing: true });
       await expect(agentSearch).toBeFocused();
       await agentSearch.press("Escape");
