@@ -21,13 +21,13 @@
  * default export, whose manifests the package's generated `ifaces.json` carries.
  */
 import fs from "node:fs/promises";
-import { parse as parseToml } from "smol-toml";
 import {
   effectivePluginTable,
   IFACES_FILE,
   listProjectDirs,
   packageEntry,
   parsePluginTables,
+  parseProjectConfigToml,
   projectConfigPath,
   readPluginTable,
 } from "@prismshadow/penguin-core";
@@ -87,9 +87,10 @@ export async function readProjectPluginList(
   projectId: string,
   machineId: string | null = null,
 ): Promise<string[]> {
+  const file = projectConfigPath(root, projectId);
   let text: string;
   try {
-    text = await fs.readFile(projectConfigPath(root, projectId), "utf8");
+    text = await fs.readFile(file, "utf8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
     // A Project whose config cannot be read (permissions, a directory in its place) is a
@@ -101,17 +102,17 @@ export async function readProjectPluginList(
     );
     return [];
   }
-  let parsed: unknown;
+  let parsed: { plugins?: unknown };
   try {
-    parsed = parseToml(text);
+    parsed = parseProjectConfigToml(text, file);
   } catch (err) {
     // The same for one that does not parse.
     console.error(
-      `[plugins] ${projectId}: .project_config.toml is not valid TOML, its plugins are skipped: ${err instanceof Error ? err.message : String(err)}`,
+      `[plugins] ${projectId}: its plugins are skipped until the next start: ${err instanceof Error ? err.message : String(err)}`,
     );
     return [];
   }
-  const tables = parsePluginTables((parsed as { plugins?: unknown }).plugins);
+  const tables = parsePluginTables(parsed.plugins);
   return tables === undefined ? [] : Object.keys(effectivePluginTable(tables, machineId));
 }
 

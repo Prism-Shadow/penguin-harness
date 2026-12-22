@@ -190,7 +190,7 @@ Edit this file with the CLI (`penguin config model …`) or on the Web App's Mod
 > [!WARNING]
 > Do not edit `.project_config.toml` by hand while the service is running. The model has no right to read or write it.
 
-When the file is not valid TOML, nothing in it applies: new Sessions, the model table and the Project's settings are refused with an error that names the file and the line. The Web App shows the same across the top of the page. Correct the line and choose **Retry**; the server does not need a restart.
+When the file is not valid TOML, nothing in it applies: new Sessions, the model table and the Project's settings are refused with an error that names the file and the line. The Web App shows the same across the top of the page. Correct the line and choose **Retry**. A server that was started while the file was broken has skipped the Project's plugins; restart it to load them.
 
 ### Group connections
 

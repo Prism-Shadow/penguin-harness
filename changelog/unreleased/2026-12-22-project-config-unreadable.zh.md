@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-22
 - **Type:** fix
-- **Scope:** `core`, `project`, `session`, `web`, `docs`
+- **Scope:** `core`, `project`, `plugin`, `session`, `web`, `docs`
 
 [English](2026-12-22-project-config-unreadable.md)
 
@@ -12,5 +12,5 @@ Project 的 `.project_config.toml` 里只要有一处语法错误，整个 Web A
 
 - `GET /api/projects` 列出这样的 Project 时带有 `configFault`，其他 Project 照常列出。
 - 需要其中设置的请求返回 `500` `project_config_unreadable`，`details` 中有文件、行、列和原因。
-- 点“重试”后如果文件已改好，打开着的页面会重新读取数据，服务器不需要重启。
-- 错误不再打印出错位置前后的几行，因为其中可能有 API key。`penguin config` 也是如此。
+- 点“重试”后如果文件已改好，打开着的页面会重新读取数据。在文件损坏期间启动的服务器跳过了这个 Project 的插件，下次启动时才加载。
+- 错误不再打印出错位置前后的几行，因为其中可能有 API key。`penguin config` 和服务器日志也是如此。
