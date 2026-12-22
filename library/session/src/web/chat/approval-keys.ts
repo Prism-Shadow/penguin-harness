@@ -9,7 +9,8 @@
  *   command that scrolls in its own box;
  * - it is in view whole, or by its buttons where it is taller than the pane.
  * Until then a press decides nothing: it brings what has not been seen. As the keys pass to another
- * card the time starts again, so a second press never answers what has only just moved up.
+ * card the time starts again, so a second press never answers what has only just moved up. A key
+ * answers once until it is let go, whatever its repeats look like by the time they arrive.
  */
 import { useEffect, useSyncExternalStore } from "react";
 import type { RefObject } from "react";
@@ -199,9 +200,33 @@ function reveal(card: HTMLElement): void {
   refreshApprovalKeys();
 }
 
+/**
+ * When each key still down was last heard. The browser marks a held key's repeats, but a copy of one
+ * from an app's page has only what it was given: there, as long as a key could still be repeating,
+ * it counts as held.
+ */
+const down = new Map<string, number>();
+const REPEATS_MS = 2000;
+let held = false;
+function hearKey({ type, key, code, repeat, isTrusted }: KeyboardEvent): void {
+  held = false;
+  if (type === "keyup") {
+    // macOS doesn't say which keys were let go while Cmd was down.
+    if (key === "Meta") down.clear();
+    else down.delete(code);
+    return;
+  }
+  const now = performance.now();
+  held = repeat || (!isTrusted && now - (down.get(code) ?? -Infinity) < REPEATS_MS);
+  down.set(code, now);
+}
+if (typeof window !== "undefined")
+  for (const type of ["keydown", "keyup"] as const) window.addEventListener(type, hearKey, true);
+
 function answer(decision: "allow" | "deny"): boolean {
   refreshApprovalKeys();
   if (!next) return false;
+  if (held) return true;
   if (!armed) reveal(next);
   else {
     // The button's own click: a decision already on its way takes no second one.
