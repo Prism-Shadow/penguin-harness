@@ -2040,7 +2040,7 @@
      in the row's ink, the hover wash under it as on a ghost button. The wash hangs over the row's
      edges by its padding, so what is seen at rest, the words and the arrows, stands on them. */
   .pk-select-trigger[data-variant=plain] {
-    @apply -ms-2 -me-2.5 max-w-[calc(100%+--spacing(4.5))] gap-1 pe-1.5 ps-2 font-normal text-sm;
+    @apply -ms-2 -me-2.75 max-w-[calc(100%+--spacing(4.75))] gap-1 pe-1.5 ps-2 font-normal text-sm;
     border-color: transparent;
     background: transparent;
   }
