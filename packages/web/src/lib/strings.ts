@@ -576,6 +576,7 @@ export const zh = {
       "sidebar.toggle": "显示或隐藏侧栏",
       "dock.toggleRight": "显示或隐藏右侧栏",
       "dock.toggleBottom": "显示或隐藏下侧栏",
+      "dock.closeTab": "关闭面板的当前标签页",
       "terminal.toggle": "显示或隐藏终端",
       "terminal.new": "新建终端",
       "terminal.close": "关闭当前终端",
@@ -2218,6 +2219,8 @@ export const zh = {
     actions: "操作",
     created: "创建时间",
     cost: "成本",
+    /** A cost figure's label, with the currency it is in. */
+    costIn: (currency: string) => `成本（${currency}）`,
     time: "时间",
   },
 
@@ -5692,7 +5695,8 @@ export const zh = {
     clearTypedTitle: "清空输入框内容",
     clearTyped: "清空",
     clearTypedBody: "清空输入框里已输入的文字，另写自己的回答？",
-    statTokens: "Token 累计",
+    /** With its unit, as the cost beside it names its currency. */
+    statTokens: "Token 累计（Token）",
     /** Info-dropdown stats list: the tokens bullet's label and its cache-hit-rate parenthetical (rate = cacheRead ÷ all input, e.g. "68%"). */
     statTotalTokens: "总 Token",
     statCacheHit: (pct: string) => `缓存命中率 ${pct}`,

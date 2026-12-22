@@ -13,4 +13,5 @@
 - 规则沿整条派生链生效：子 Agent 的子 Agent 同时跟随上面的两个 Session。
 - 为子 Agent 的 Session 单独设的更严格的模式会保留，父 Session 运行它时也一样。比父 Session 更宽松的模式会以 `409` `approval_follows_parent` 拒绝。
 - 组织会话、定时任务、工作台会话和 Agent API 会话的子 Agent 跟随各自的 Session，所以在 `allow-all` 下运行方式不变。
+- 另一个 Session 向这样的子 Agent 发送任务，而它的调用需要有人批准时，`input_subagent` 会立即返回，并指出要在哪个 Session 作答。这个询问出现在子 Agent 自己的 Session 上，任何列表都不显示它，以前调用方会默默等待最多五分钟。
 - 旧版本留下的子 Agent Session 也跟随其父 Session，见[向后兼容](2026-12-22-backward-compatibility.zh.md)。

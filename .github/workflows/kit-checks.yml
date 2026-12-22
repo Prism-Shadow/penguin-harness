@@ -63,8 +63,8 @@ jobs:
 
       - name: Test Web
         if: matrix.shard != ''
-        # `test` runs vitest twice and hands `--shard` to the second run alone, one file it cannot
-        # split. So the shards call vitest themselves, and the first one runs that file whole.
+        # `test` also runs the Base UI patches, which need one shard only (the step after this one),
+        # so the shards call vitest themselves.
         run: |
           pnpm --filter @prismshadow/penguin-web exec node scripts/gen-web-table.mjs --tests
           pnpm --filter @prismshadow/penguin-web exec vitest run --shard=${{ matrix.shard }}

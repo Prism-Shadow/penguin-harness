@@ -89,9 +89,7 @@ function ServerGroup({
           <code className="shrink-0 font-mono text-xs text-foreground">{tool.name}</code>
           {tool.description !== undefined && (
             <Tooltip>
-              <TooltipTrigger
-                render={<span className="min-w-0 truncate text-xs" />}
-              >
+              <TooltipTrigger render={<span className="min-w-0 truncate text-xs" />}>
                 {tool.description}
               </TooltipTrigger>
               <TooltipContent className="max-w-md">{tool.description}</TooltipContent>
@@ -134,7 +132,8 @@ function namesInCode(names: readonly string[]): ReactNode {
 function connectResult(toolCount: number, failed: readonly string[], waiting: readonly string[]) {
   const t = S.chat.mcpConnectParts;
   const parts: ReactNode[] = [];
-  if (toolCount > 0 || (failed.length === 0 && waiting.length === 0)) parts.push(t.found(toolCount));
+  if (toolCount > 0 || (failed.length === 0 && waiting.length === 0))
+    parts.push(t.found(toolCount));
   if (failed.length > 0)
     parts.push(
       <>

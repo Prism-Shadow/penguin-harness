@@ -380,7 +380,11 @@ function Ticks({
     { length: count },
     (_, i) => view.start + ((view.end - view.start) * i) / (count - 1),
   );
-  const [drag, setDrag] = useState<{ pointerId: number; startX: number; el: HTMLDivElement } | null>(null);
+  const [drag, setDrag] = useState<{
+    pointerId: number;
+    startX: number;
+    el: HTMLDivElement;
+  } | null>(null);
   const [selection, setSelection] = useState<TimelineRangeZoomResult | null>(null);
 
   useEffect(() => {
@@ -479,9 +483,7 @@ function Ticks({
  */
 function LiveEnd({ status, dim }: { status: "pending" | "running"; dim: string }) {
   return (
-    <span
-      className={`pointer-events-none absolute inset-y-0 right-0.5 flex items-center ${dim}`}
-    >
+    <span className={`pointer-events-none absolute inset-y-0 right-0.5 flex items-center ${dim}`}>
       <StatusDot status={status} />
     </span>
   );
@@ -684,7 +686,8 @@ export function TimelineChart({
     for (const row of g.toolRows) {
       for (const s of row.spans) {
         const pending = s.approvalMs === null && s.outputMs === null;
-        if (pending || (s.approvalMs !== null && s.approvalMs > s.callMs)) drawn.add("approvalWait");
+        if (pending || (s.approvalMs !== null && s.approvalMs > s.callMs))
+          drawn.add("approvalWait");
         if (!pending) drawn.add("exec");
       }
     }
@@ -757,16 +760,24 @@ export function TimelineChart({
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">{heading}</div>
         <ButtonGroup aria-label={S.traces.zoom} className="shrink-0">
-    <ZoomButton label={S.traces.zoomOut} disabled={zoom <= ZOOM_MIN} onClick={() => zoomStep(1 / ZOOM_STEP)}>
-      <MinusIcon />
-    </ZoomButton>
-    <ZoomButton label={S.traces.zoomReset} disabled={zoom <= ZOOM_MIN} onClick={resetZoom}>
-      <span className="tabular-nums">{zoom.toFixed(1)}×</span>
-    </ZoomButton>
-    <ZoomButton label={S.traces.zoomIn} disabled={zoom >= ZOOM_MAX} onClick={() => zoomStep(ZOOM_STEP)}>
-      <PlusIcon />
-    </ZoomButton>
-  </ButtonGroup>
+          <ZoomButton
+            label={S.traces.zoomOut}
+            disabled={zoom <= ZOOM_MIN}
+            onClick={() => zoomStep(1 / ZOOM_STEP)}
+          >
+            <MinusIcon />
+          </ZoomButton>
+          <ZoomButton label={S.traces.zoomReset} disabled={zoom <= ZOOM_MIN} onClick={resetZoom}>
+            <span className="tabular-nums">{zoom.toFixed(1)}×</span>
+          </ZoomButton>
+          <ZoomButton
+            label={S.traces.zoomIn}
+            disabled={zoom >= ZOOM_MAX}
+            onClick={() => zoomStep(ZOOM_STEP)}
+          >
+            <PlusIcon />
+          </ZoomButton>
+        </ButtonGroup>
       </div>
       {/* The lanes scroll sideways under their labels once zoomed past the room they have. */}
       <TimelineLanes
@@ -777,178 +788,178 @@ export function TimelineChart({
         style={lanesStyle}
         onScroll={(event) => setPan(event.currentTarget.scrollLeft)}
       >
-          {groups.map((g) => {
-            return (
-              <Fragment key={g.taskIndex}>
-                {!hideTaskLabel && (
-                  <div className="flex items-center gap-2 ps-24">
-                    <Badge variant="secondary">{S.traces.task(g.taskIndex + 1)}</Badge>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {humanizeDuration(g.total)}
-                    </span>
-                  </div>
-                )}
+        {groups.map((g) => {
+          return (
+            <Fragment key={g.taskIndex}>
+              {!hideTaskLabel && (
+                <div className="flex items-center gap-2 ps-24">
+                  <Badge variant="secondary">{S.traces.task(g.taskIndex + 1)}</Badge>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {humanizeDuration(g.total)}
+                  </span>
+                </div>
+              )}
 
-                {/* Model lane: serial segments (thinking / model reply / tool-call generation) */}
-                <TimelineLane>
-                  <TimelineLaneLabel className={LABEL_COVER}>
-                    <span className="min-w-0 truncate">{S.traces.laneLLM}</span>
+              {/* Model lane: serial segments (thinking / model reply / tool-call generation) */}
+              <TimelineLane>
+                <TimelineLaneLabel className={LABEL_COVER}>
+                  <span className="min-w-0 truncate">{S.traces.laneLLM}</span>
+                </TimelineLaneLabel>
+                <TimelineLaneTrack>
+                  {g.segs.map((s, i) => {
+                    const lk = segmentLegendKey(s.kind);
+                    const legendMatch = legendKey === null || legendKey === lk;
+                    const barKey = `s-${g.taskIndex}-${i}`;
+                    const active = isActive(barKey);
+                    return (
+                      <Bar
+                        key={i}
+                        hint={`${segmentLabel(s.kind)}${s.name ? ` ${s.name}` : ""} · ${humanizeDuration(s.endMs - s.startMs)}`}
+                        kind={segmentKind(s.kind)}
+                        place={placeExact(s.startMs, s.endMs, g.t0, g.total)}
+                        className={dimClass(active, legendMatch)}
+                        onEnter={() => enter(barKey, s.ts)}
+                        onLeave={leave}
+                        onJump={() => onJump?.(s.ts)}
+                      />
+                    );
+                  })}
+                </TimelineLaneTrack>
+              </TimelineLane>
+
+              {/* Tool rows: one per (name, lane) — non-overlapping same-name calls share the row, each rendered as approval wait → execution */}
+              {g.toolRows.map((row, rowIdx) => (
+                <TimelineLane key={`${rowIdx}-${row.name}`}>
+                  {/* A tool's lanes are named once, on the first: calls that ran at the same
+                        time take further lanes under it, and a column of one repeated name said
+                        nothing about which was which. */}
+                  <TimelineLaneLabel className={LABEL_COVER} title={row.name}>
+                    <span
+                      className={
+                        g.toolRows[rowIdx - 1]?.name === row.name ? "sr-only" : "min-w-0 truncate"
+                      }
+                    >
+                      {row.name}
+                    </span>
                   </TimelineLaneLabel>
                   <TimelineLaneTrack>
-                    {g.segs.map((s, i) => {
-                      const lk = segmentLegendKey(s.kind);
-                      const legendMatch = legendKey === null || legendKey === lk;
-                      const barKey = `s-${g.taskIndex}-${i}`;
-                      const active = isActive(barKey);
+                    {row.spans.map((s) => {
+                      const execStart = s.approvalMs ?? s.callMs;
+                      const open = s.outputMs === null;
+                      const endMs = s.outputMs ?? g.t0 + g.total;
+                      const approvalTs = s.approvalTsRaw ?? s.callTs;
+                      const execTs = s.outputTsRaw ?? s.callTs;
                       return (
-                        <Bar
-                          key={i}
-                          hint={`${segmentLabel(s.kind)}${s.name ? ` ${s.name}` : ""} · ${humanizeDuration(s.endMs - s.startMs)}`}
-                          kind={segmentKind(s.kind)}
-                          place={placeExact(s.startMs, s.endMs, g.t0, g.total)}
-                          className={dimClass(active, legendMatch)}
-                          onEnter={() => enter(barKey, s.ts)}
-                          onLeave={leave}
-                          onJump={() => onJump?.(s.ts)}
-                        />
+                        <Fragment key={s.toolCallId}>
+                          {/* Approval-wait segment (positioned exactly, flush against the execution segment) */}
+                          {s.approvalMs !== null && s.approvalMs > s.callMs && (
+                            <Bar
+                              hint={`${s.name} · ${S.traces.legendApprovalWait}${s.decision ? ` (${s.decision})` : ""} · ${humanizeDuration(s.approvalMs - s.callMs)}`}
+                              kind="approvalWait"
+                              place={placeExact(s.callMs, s.approvalMs, g.t0, g.total)}
+                              className={dimClass(
+                                isActive(`w-${s.toolCallId}`),
+                                legendKey === null || legendKey === "approvalWait",
+                              )}
+                              onEnter={() => enter(`w-${s.toolCallId}`, approvalTs)}
+                              onLeave={leave}
+                              onJump={() => onJump?.(approvalTs)}
+                            />
+                          )}
+                          {/* Approval still pending (with its live mark) / execution segment */}
+                          {s.approvalMs === null && open
+                            ? (() => {
+                                const dim = dimClass(
+                                  isActive(`p-${s.toolCallId}`),
+                                  legendKey === null || legendKey === "approvalWait",
+                                );
+                                return (
+                                  <>
+                                    <Bar
+                                      hint={`${s.name} · ${S.traces.legendApprovalWait} · ${S.traces.inProgress}`}
+                                      kind="approvalWait"
+                                      place={placeExact(s.callMs, endMs, g.t0, g.total)}
+                                      className={dim}
+                                      onEnter={() => enter(`p-${s.toolCallId}`, s.callTs)}
+                                      onLeave={leave}
+                                      onJump={() => onJump?.(s.callTs)}
+                                    />
+                                    <LiveEnd status="pending" dim={dim} />
+                                  </>
+                                );
+                              })()
+                            : (() => {
+                                // Fade-out and the "running" translucency share the same opacity property: fade-out takes priority to avoid the two overriding each other.
+                                const dim = dimClass(
+                                  isActive(`e-${s.toolCallId}`),
+                                  legendKey === null || legendKey === "exec",
+                                );
+                                const running = open && !dim;
+                                return (
+                                  <>
+                                    <Bar
+                                      hint={`${s.name} · ${S.traces.legendToolExec} · ${
+                                        open
+                                          ? S.traces.inProgress
+                                          : humanizeDuration(endMs - execStart)
+                                      }${s.failed ? ` · ${s.status}` : ""}`}
+                                      kind="exec"
+                                      place={placeExact(execStart, endMs, g.t0, g.total)}
+                                      // A failed run is drawn in the failure's colour, on the
+                                      // bar itself: a mark, never an outline.
+                                      className={`${s.failed ? "bg-destructive" : ""} ${running ? "opacity-70" : dim}`}
+                                      onEnter={() => enter(`e-${s.toolCallId}`, execTs)}
+                                      onLeave={leave}
+                                      onJump={() => onJump?.(execTs)}
+                                    />
+                                    {open && <LiveEnd status="running" dim={dim} />}
+                                  </>
+                                );
+                              })()}
+                        </Fragment>
                       );
                     })}
                   </TimelineLaneTrack>
                 </TimelineLane>
+              ))}
 
-                {/* Tool rows: one per (name, lane) — non-overlapping same-name calls share the row, each rendered as approval wait → execution */}
-                {g.toolRows.map((row, rowIdx) => (
-                  <TimelineLane key={`${rowIdx}-${row.name}`}>
-                    {/* A tool's lanes are named once, on the first: calls that ran at the same
-                        time take further lanes under it, and a column of one repeated name said
-                        nothing about which was which. */}
-                    <TimelineLaneLabel className={LABEL_COVER} title={row.name}>
-                      <span
-                        className={
-                          g.toolRows[rowIdx - 1]?.name === row.name ? "sr-only" : "min-w-0 truncate"
-                        }
-                      >
-                        {row.name}
-                      </span>
+              {/* Non-tool auxiliary phases (MCP connect): one lane each, own legend category */}
+              {g.others.map((o) => {
+                const dim = dimClass(
+                  isActive(`o-${o.key}`),
+                  legendKey === null || legendKey === "other",
+                );
+                return (
+                  <TimelineLane key={o.key}>
+                    <TimelineLaneLabel className={LABEL_COVER} title={o.name}>
+                      <span className="min-w-0 truncate">{o.name}</span>
                     </TimelineLaneLabel>
                     <TimelineLaneTrack>
-                      {row.spans.map((s) => {
-                        const execStart = s.approvalMs ?? s.callMs;
-                        const open = s.outputMs === null;
-                        const endMs = s.outputMs ?? g.t0 + g.total;
-                        const approvalTs = s.approvalTsRaw ?? s.callTs;
-                        const execTs = s.outputTsRaw ?? s.callTs;
-                        return (
-                          <Fragment key={s.toolCallId}>
-                            {/* Approval-wait segment (positioned exactly, flush against the execution segment) */}
-                            {s.approvalMs !== null && s.approvalMs > s.callMs && (
-                              <Bar
-                                hint={`${s.name} · ${S.traces.legendApprovalWait}${s.decision ? ` (${s.decision})` : ""} · ${humanizeDuration(s.approvalMs - s.callMs)}`}
-                                kind="approvalWait"
-                                place={placeExact(s.callMs, s.approvalMs, g.t0, g.total)}
-                                className={dimClass(
-                                  isActive(`w-${s.toolCallId}`),
-                                  legendKey === null || legendKey === "approvalWait",
-                                )}
-                                onEnter={() => enter(`w-${s.toolCallId}`, approvalTs)}
-                                onLeave={leave}
-                                onJump={() => onJump?.(approvalTs)}
-                              />
-                            )}
-                            {/* Approval still pending (with its live mark) / execution segment */}
-                            {s.approvalMs === null && open
-                              ? (() => {
-                                  const dim = dimClass(
-                                    isActive(`p-${s.toolCallId}`),
-                                    legendKey === null || legendKey === "approvalWait",
-                                  );
-                                  return (
-                                    <>
-                                      <Bar
-                                        hint={`${s.name} · ${S.traces.legendApprovalWait} · ${S.traces.inProgress}`}
-                                        kind="approvalWait"
-                                        place={placeExact(s.callMs, endMs, g.t0, g.total)}
-                                        className={dim}
-                                        onEnter={() => enter(`p-${s.toolCallId}`, s.callTs)}
-                                        onLeave={leave}
-                                        onJump={() => onJump?.(s.callTs)}
-                                      />
-                                      <LiveEnd status="pending" dim={dim} />
-                                    </>
-                                  );
-                                })()
-                              : (() => {
-                                  // Fade-out and the "running" translucency share the same opacity property: fade-out takes priority to avoid the two overriding each other.
-                                  const dim = dimClass(
-                                    isActive(`e-${s.toolCallId}`),
-                                    legendKey === null || legendKey === "exec",
-                                  );
-                                  const running = open && !dim;
-                                  return (
-                                    <>
-                                      <Bar
-                                        hint={`${s.name} · ${S.traces.legendToolExec} · ${
-                                          open
-                                            ? S.traces.inProgress
-                                            : humanizeDuration(endMs - execStart)
-                                        }${s.failed ? ` · ${s.status}` : ""}`}
-                                        kind="exec"
-                                        place={placeExact(execStart, endMs, g.t0, g.total)}
-                                        // A failed run is drawn in the failure's colour, on the
-                                        // bar itself: a mark, never an outline.
-                                        className={`${s.failed ? "bg-destructive" : ""} ${running ? "opacity-70" : dim}`}
-                                        onEnter={() => enter(`e-${s.toolCallId}`, execTs)}
-                                        onLeave={leave}
-                                        onJump={() => onJump?.(execTs)}
-                                      />
-                                      {open && <LiveEnd status="running" dim={dim} />}
-                                    </>
-                                  );
-                                })()}
-                          </Fragment>
-                        );
-                      })}
+                      <Bar
+                        hint={`${o.name} · ${S.traces.legendOther} · ${humanizeDuration(o.endMs - o.startMs)}`}
+                        kind="other"
+                        place={placeExact(o.startMs, o.endMs, g.t0, g.total)}
+                        className={`${o.failed ? "bg-destructive" : ""} ${dim}`}
+                        onEnter={() => enter(`o-${o.key}`, o.ts)}
+                        onLeave={leave}
+                        onJump={() => onJump?.(o.ts)}
+                      />
                     </TimelineLaneTrack>
                   </TimelineLane>
-                ))}
+                );
+              })}
 
-                {/* Non-tool auxiliary phases (MCP connect): one lane each, own legend category */}
-                {g.others.map((o) => {
-                  const dim = dimClass(
-                    isActive(`o-${o.key}`),
-                    legendKey === null || legendKey === "other",
-                  );
-                  return (
-                    <TimelineLane key={o.key}>
-                      <TimelineLaneLabel className={LABEL_COVER} title={o.name}>
-                        <span className="min-w-0 truncate">{o.name}</span>
-                      </TimelineLaneLabel>
-                      <TimelineLaneTrack>
-                        <Bar
-                          hint={`${o.name} · ${S.traces.legendOther} · ${humanizeDuration(o.endMs - o.startMs)}`}
-                          kind="other"
-                          place={placeExact(o.startMs, o.endMs, g.t0, g.total)}
-                          className={`${o.failed ? "bg-destructive" : ""} ${dim}`}
-                          onEnter={() => enter(`o-${o.key}`, o.ts)}
-                          onLeave={leave}
-                          onJump={() => onJump?.(o.ts)}
-                        />
-                      </TimelineLaneTrack>
-                    </TimelineLane>
-                  );
-                })}
-
-                {/* Time-axis ticks */}
-                <Ticks
-                  total={g.total}
-                  view={view}
-                  scrollRef={scrollRef}
-                  zoomRef={zoomRef}
-                  onRangeZoom={applyRangeZoom}
-                />
-              </Fragment>
-            );
-          })}
+              {/* Time-axis ticks */}
+              <Ticks
+                total={g.total}
+                view={view}
+                scrollRef={scrollRef}
+                zoomRef={zoomRef}
+                onRangeZoom={applyRangeZoom}
+              />
+            </Fragment>
+          );
+        })}
       </TimelineLanes>
 
       {/* Legend: a swatch and a word per kind, as a chart's legend reads, on a row of its own so
@@ -968,7 +979,6 @@ export function TimelineChart({
             </li>
           ))}
         </ul>
-
       </div>
     </div>
   );

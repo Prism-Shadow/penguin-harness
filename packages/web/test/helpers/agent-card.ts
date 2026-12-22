@@ -10,7 +10,9 @@ export async function pressAll(element: Element): Promise<void> {
   await run(() => {
     for (const kind of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
       const Event =
-        kind.startsWith("pointer") && typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
+        kind.startsWith("pointer") && typeof PointerEvent === "function"
+          ? PointerEvent
+          : MouseEvent;
       element.dispatchEvent(new Event(kind, { bubbles: true, cancelable: true, button: 0 }));
     }
   });
@@ -101,6 +103,8 @@ export const pressDelete = (card: HTMLElement) => pressCardMenu(card, en.agent.d
 export async function pressOption(option: HTMLElement): Promise<void> {
   await run(() => option.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
   option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-  await run(() => option.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  await run(() =>
+    option.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })),
+  );
   await settle();
 }
