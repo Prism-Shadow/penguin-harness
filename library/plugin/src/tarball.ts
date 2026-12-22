@@ -7,7 +7,7 @@ export {
   PackageAdmissionError,
   readPackageTarball,
   readTarballPackageJson,
-  resolvePluginExportPath,
+  resolveRootEntryPath,
   TarballError,
   type ExtractedTarball,
   type ExtractTarballOptions,

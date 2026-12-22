@@ -23,3 +23,4 @@ export type { Migration } from "./migrations/migration.js";
 export { withSavepoint } from "./savepoint.js";
 export { Db, DbModule, PLATFORM_DB_RESOURCE_ID } from "./module.js";
 export type { DbSlots } from "./module.js";
+export { default } from "./plugin.js";

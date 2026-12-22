@@ -287,89 +287,45 @@ export function readPluginTable(dir: string): PluginTable | null {
   return parsePluginTable(text, file);
 }
 
-const PLUGIN_CODE_EXTS = new Set([".js", ".mjs", ".cjs"]);
+const ROOT_EXPORT_CONDITIONS = new Set(["node", "node-addons", "import", "module-sync", "default"]);
 
-function hasNestedPackageJson(startDir: string, stopDir: string): boolean {
-  const stop = path.resolve(stopDir);
-  let cursor = path.resolve(startDir);
-  while (cursor !== stop) {
-    if (fs.existsSync(path.join(cursor, "package.json"))) return true;
-    const parent = path.dirname(cursor);
-    if (parent === cursor) return true;
-    cursor = parent;
+// Matches Node ESM PACKAGE_TARGET_RESOLVE for root imports:
+// - unmatched condition branches return undefined and fall through;
+// - null or invalid targets return null and block subsequent condition keys;
+// - arrays try elements in order (skipping unmatched and null/invalid fallbacks, empty -> null).
+function selectRootCondition(value: unknown): string | null | undefined {
+  if (typeof value === "string") {
+    if (!value.startsWith("./")) return null;
+    const segments = value.slice(2).split("/");
+    return segments.some((s) => s === "." || s === ".." || s === "node_modules") ? null : value;
   }
-  return false;
-}
-
-function resolveDeclaredPluginEntry(dir: string, target: string): string | null {
-  if (
-    !target.startsWith("./") ||
-    target.includes("\\") ||
-    target.includes("\0") ||
-    target.includes("*")
-  ) {
-    return null;
+  if (Array.isArray(value)) {
+    if (value.length === 0) return null;
+    let sawNull = false;
+    for (const item of value) {
+      const hit = selectRootCondition(item);
+      if (typeof hit === "string") return hit;
+      if (hit === null) sawNull = true;
+    }
+    return sawNull ? null : undefined;
   }
-  const segments = target.slice(2).split("/");
-  const leaf = segments[segments.length - 1];
-  if (
-    leaf === undefined ||
-    segments.some((s) => s === "" || s === "." || s === ".." || s === "node_modules")
-  ) {
-    return null;
+  if (!isRecord(value)) return null;
+  for (const [key, nested] of Object.entries(value)) {
+    if (!ROOT_EXPORT_CONDITIONS.has(key)) continue;
+    const hit = selectRootCondition(nested);
+    if (hit !== undefined) return hit;
   }
-  if (!PLUGIN_CODE_EXTS.has(path.extname(leaf).toLowerCase())) {
-    return null;
-  }
-  const candidate = path.resolve(dir, ...segments);
-  let realRoot: string;
-  let realEntry: string;
-  try {
-    realRoot = fs.realpathSync(dir);
-    realEntry = fs.realpathSync(candidate);
-  } catch {
-    return null;
-  }
-  const relFromRoot = path.relative(realRoot, realEntry);
-  if (
-    relFromRoot === "" ||
-    relFromRoot === ".." ||
-    relFromRoot.startsWith(`..${path.sep}`) ||
-    path.isAbsolute(relFromRoot) ||
-    relFromRoot.split(path.sep).includes("node_modules")
-  ) {
-    return null;
-  }
-  if (!PLUGIN_CODE_EXTS.has(path.extname(realEntry).toLowerCase())) {
-    return null;
-  }
-  try {
-    if (!fs.statSync(realEntry).isFile()) return null;
-  } catch {
-    return null;
-  }
-  if (
-    hasNestedPackageJson(path.dirname(candidate), dir) ||
-    hasNestedPackageJson(path.dirname(realEntry), realRoot)
-  ) {
-    return null;
-  }
-  return candidate;
+  return undefined;
 }
 
 /**
- * The file an `import "<name>"` of the package at `dir` would load: `exports["."]` — a string, or
- * its `import` / `node` / `default` condition — else `main` (with `.js` supplied when it is written
- * without one), else `index.js`. When `options.preferPluginExport` is true and `exports["./plugin"]`
- * is declared, resolves that target with the same condition selection, validating that it is a real
- * contained relative code file inside `dir` without falling back to the root entry if broken. Null
- * when the package.json will not read (or when an explicit `./plugin` declaration is invalid). The
- * default root file may not exist: a package that carries only content has no entry at all.
+ * The file an `import "<name>"` of the package at `dir` would load: `exports` root target
+ * (`"."`, string, array fallback, or conditional object matching Node ESM default conditions;
+ * `null` when `exports` omits `"."` or blocks the root) — else `main` (with `.js` supplied when
+ * written without one), else `index.js`. Null when the package.json will not read. The file may
+ * not exist: a package that carries only content has no entry at all.
  */
-export function packageEntry(
-  dir: string,
-  options?: { preferPluginExport?: boolean },
-): string | null {
+export function packageEntry(dir: string): string | null {
   let pkg: { exports?: unknown; main?: unknown };
   try {
     const raw = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as unknown;
@@ -378,24 +334,25 @@ export function packageEntry(
   } catch {
     return null;
   }
-  const condition = (value: unknown): string | null => {
-    if (typeof value === "string") return value;
-    if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
-    const v = value as Record<string, unknown>;
-    return condition(v.import) ?? condition(v.node) ?? condition(v.default) ?? null;
-  };
-  let rel: string | null = null;
   const exp = pkg.exports;
-  if (options?.preferPluginExport === true && isRecord(exp) && Object.hasOwn(exp, "./plugin")) {
-    const target = condition(exp["./plugin"]);
-    return target === null ? null : resolveDeclaredPluginEntry(dir, target);
+  if (exp !== undefined && exp !== null) {
+    let rel: string | null | undefined;
+    if (typeof exp === "string" || Array.isArray(exp)) {
+      rel = selectRootCondition(exp);
+    } else if (isRecord(exp)) {
+      const keys = Object.keys(exp);
+      if (keys.length > 0 && keys.every((k) => k.startsWith("."))) {
+        rel = Object.hasOwn(exp, ".") ? selectRootCondition(exp["."]) : null;
+      } else if (keys.length > 0 && keys.every((k) => !k.startsWith("."))) {
+        rel = selectRootCondition(exp);
+      } else {
+        rel = null;
+      }
+    }
+    if (typeof rel !== "string") return null;
+    return path.resolve(dir, rel);
   }
-  if (typeof exp === "string") rel = exp;
-  else if (exp !== null && typeof exp === "object") {
-    const table = exp as Record<string, unknown>;
-    rel = condition("." in table ? table["."] : table);
-  }
-  rel ??= typeof pkg.main === "string" ? pkg.main : "./index.js";
+  const rel = typeof pkg.main === "string" ? pkg.main : "./index.js";
   const file = path.resolve(dir, rel);
   if (!fs.existsSync(file) && path.extname(file) === "" && fs.existsSync(`${file}.js`)) {
     return `${file}.js`;

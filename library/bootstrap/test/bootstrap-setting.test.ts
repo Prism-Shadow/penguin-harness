@@ -1,7 +1,7 @@
 /**
  * Direct `library/bootstrap` integration test using the unchanged stock `npm pack` of Setting
  * (`library/setting`, preserving its domain `main` and `dependencies`), proving admission by
- * `./plugin` dependency closure, refusal of unresolved/dynamic/broken closures, and preservation
+ * root entry (`exports["."]` / `main`) dependency closure, refusal of unresolved/dynamic/broken closures, and preservation
  * of whole-package admission for ordinary installs.
  */
 import { execFileSync } from "node:child_process";
@@ -14,7 +14,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as tar from "tar";
 import { describe, expect, it } from "vitest";
-import { buildLibraryPlugin, libraryPluginPackages } from "../../../scripts/lib/app-plugins.mjs";
+import { libraryPluginPackages } from "../../../scripts/lib/app-plugins.mjs";
 import { bootstrap } from "../src/index.js";
 import { installPackageTarballToDirectory } from "../src/tarball.js";
 
@@ -37,17 +37,17 @@ async function writeTree(root: string, files: Record<string, string>, execPaths:
   }
 }
 
-describe.skipIf(SKIP)("bootstrap with stock Setting and ./plugin closure", () => {
-  it("installs unchanged stock npm pack Setting by ./plugin closure and rejects unresolved entries", async () => {
+describe.skipIf(SKIP)("bootstrap with stock Setting and root-entry closure", () => {
+  it("installs unchanged stock npm pack Setting by root-entry closure and rejects unresolved entries", async () => {
     const setting = libraryPluginPackages(REPO_ROOT).find((pkg) => pkg.name === SETTING_NAME);
     expect(setting).toBeDefined();
 
-    // Ensure the real Setting ./plugin bundle and ifaces.json exist in library/setting.
+    // Ensure the real Setting root entry bundle and ifaces.json exist in library/setting.
     if (
-      !fs.existsSync(path.join(setting!.dir, setting!.entry)) ||
+      !fs.existsSync(path.join(setting!.dir, (setting!.entry ?? "dist/index.js"))) ||
       !fs.existsSync(path.join(setting!.dir, "ifaces.json"))
     ) {
-      buildLibraryPlugin(setting!.dir, REPO_ROOT);
+      execFileSync("pnpm", ["--dir", setting!.dir, "build"], { stdio: "inherit" });
     }
 
     const work = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-bootstrap-setting-"));
@@ -181,19 +181,25 @@ describe.skipIf(SKIP)("bootstrap with stock Setting and ./plugin closure", () =>
         dependencies?: Record<string, string>;
       };
       expect(stagedPkg.main).toBe("./dist/index.js");
-      expect(stagedPkg.exports?.["./plugin"]).toEqual({ import: "./dist/plugin.js" });
+      expect(stagedPkg.exports?.["./plugin"]).toBeUndefined();
+      expect(stagedPkg.exports?.["."]).toEqual({
+        types: "./dist/index.d.ts",
+        import: "./dist/index.js",
+      });
       expect(stagedPkg.dependencies?.hono).toBeDefined();
-      expect(await fsp.readFile(path.join(stagedSettingDir, "dist", "plugin.js"))).toEqual(
-        await fsp.readFile(path.join(setting!.dir, "dist", "plugin.js")),
+      expect(await fsp.readFile(path.join(stagedSettingDir, "dist", "index.js"))).toEqual(
+        await fsp.readFile(path.join(setting!.dir, "dist", "index.js")),
       );
       expect(await fsp.readFile(path.join(stagedSettingDir, "ifaces.json"))).toEqual(
         await fsp.readFile(path.join(setting!.dir, "ifaces.json")),
       );
       const imported = (await import(
-        pathToFileURL(path.join(stagedSettingDir, "dist", "plugin.js")).href
-      )) as { default?: { modules?: unknown[] } };
+        pathToFileURL(path.join(stagedSettingDir, "dist", "index.js")).href
+      )) as { default?: { modules?: unknown[] }; Settings?: unknown; UiPrefsStore?: unknown };
       expect(Array.isArray(imported.default?.modules)).toBe(true);
       expect((imported.default?.modules ?? []).length).toBeGreaterThan(0);
+      expect(typeof imported.Settings).toBe("function");
+      expect(typeof imported.UiPrefsStore).toBe("function");
 
       // 2. Ordinary direct install (default admissionMode: "package") still refuses the exact same
       //    stock tarball because of its whole-package dependencies.
@@ -212,7 +218,7 @@ describe.skipIf(SKIP)("bootstrap with stock Setting and ./plugin closure", () =>
           version: v,
           type: "module",
           main: "./dist/index.js",
-          exports: { "./plugin": { import: "./dist/plugin.js" } },
+          exports: { ".": { import: "./dist/index.js" } },
           dependencies: { hono: "^4.0.0" },
           ...extra,
         });
@@ -222,7 +228,7 @@ describe.skipIf(SKIP)("bootstrap with stock Setting and ./plugin closure", () =>
           "unresolved-direct",
           {
             "package/package.json": basePluginPkg(),
-            "package/dist/plugin.js": 'import { Hono } from "hono"; export default { Hono };\n',
+            "package/dist/index.js": 'import { Hono } from "hono"; export default { Hono };\n',
           },
           /unresolved external dependency "hono"/,
         ],
@@ -230,7 +236,7 @@ describe.skipIf(SKIP)("bootstrap with stock Setting and ./plugin closure", () =>
           "unresolved-transitive",
           {
             "package/package.json": basePluginPkg(),
-            "package/dist/plugin.js": 'export { x } from "./chunk.js";\n',
+            "package/dist/index.js": 'export { x } from "./chunk.js";\n',
             "package/dist/chunk.js": 'import "@prismshadow/penguin-core"; export const x = 1;\n',
           },
           /unresolved external dependency "@prismshadow\/penguin-core"/,
@@ -239,9 +245,9 @@ describe.skipIf(SKIP)("bootstrap with stock Setting and ./plugin closure", () =>
           "cjs-plugin-entry",
           {
             "package/package.json": basePluginPkg({
-              exports: { "./plugin": "./dist/plugin.cjs" },
+              exports: { ".": "./dist/index.cjs" },
             }),
-            "package/dist/plugin.cjs": 'const h = require("hono"); module.exports = { h };\n',
+            "package/dist/index.cjs": 'const h = require("hono"); module.exports = { h };\n',
           },
           /must be an ES module/,
         ],
@@ -249,7 +255,7 @@ describe.skipIf(SKIP)("bootstrap with stock Setting and ./plugin closure", () =>
           "non-module-js-entry",
           {
             "package/package.json": basePluginPkg({ type: "commonjs" }),
-            "package/dist/plugin.js": 'const h = require("hono"); module.exports = { h };\n',
+            "package/dist/index.js": 'const h = require("hono"); module.exports = { h };\n',
           },
           /must be an ES module/,
         ],
@@ -257,45 +263,39 @@ describe.skipIf(SKIP)("bootstrap with stock Setting and ./plugin closure", () =>
           "missing-entry",
           {
             "package/package.json": basePluginPkg(),
-            "package/dist/index.js": "export default { modules: [] };\n",
+            "package/dist/other.js": "export default { modules: [] };\n",
           },
-          /plugin entry "\.\/dist\/plugin\.js" is missing/,
+          /root entry "\.\/dist\/index\.js" is missing/,
         ],
         [
           "bad-export-target",
           {
-            "package/package.json": basePluginPkg({ exports: { "./plugin": "../escape.js" } }),
+            "package/package.json": basePluginPkg({ exports: { ".": "../escape.js" } }),
             "package/dist/index.js": "export default { modules: [] };\n",
           },
-          /invalid \.\/plugin export/,
+          /invalid root entry/,
+        ],
+        [
+          "subpath-only-no-root",
+          {
+            "package/package.json": basePluginPkg({ exports: { "./sub": "./dist/sub.js" } }),
+            "package/dist/sub.js": "export default { modules: [] };\n",
+          },
+          /invalid root entry/,
         ],
         [
           "postinstall-script",
           {
             "package/package.json": basePluginPkg({ scripts: { postinstall: "echo pwn" } }),
-            "package/dist/plugin.js": 'import path from "node:path"; export default { path };\n',
+            "package/dist/index.js": 'import path from "node:path"; export default { path };\n',
           },
           /needs npm to install: it has install scripts \(postinstall\)/,
-        ],
-        [
-          "no-plugin-export",
-          {
-            "package/package.json": JSON.stringify({
-              name: SETTING_NAME,
-              version: v,
-              type: "module",
-              main: "./dist/index.js",
-              dependencies: { hono: "^4.0.0" },
-            }),
-            "package/dist/index.js": "export default { modules: [] };\n",
-          },
-          /needs npm to install: it depends on hono/,
         ],
         [
           "mismatch-version",
           {
             "package/package.json": basePluginPkg({ version: "9.9.9" }),
-            "package/dist/plugin.js": "export default { modules: [] };\n",
+            "package/dist/index.js": "export default { modules: [] };\n",
           },
           /not the .* that was asked for/,
         ],
@@ -311,7 +311,7 @@ describe.skipIf(SKIP)("bootstrap with stock Setting and ./plugin closure", () =>
       //    host-provided native assets like node-pty or optional ws addons) pass static checks.
       await writeTree(p("src-multi"), {
         "package/package.json": basePluginPkg(),
-        "package/dist/plugin.js":
+        "package/dist/index.js":
           'import { createRequire } from "node:module";\n' +
           'import { tag } from "./helper.js";\n' +
           'export const loadAsset = (dir, name) => createRequire(dir)(name);\n' +

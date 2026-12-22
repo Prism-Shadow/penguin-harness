@@ -61,7 +61,6 @@ import { FAR_SIDE_SCRIPTS } from "./far-side-scripts.mjs";
 import { DOCS_BUNDLE_NAME, DOCS_BUNDLE_SOURCE, ensureDocsBundle } from "./docs-bundle.mjs";
 import {
   APP_PLUGINS_DIR,
-  buildLibraryPlugin,
   libraryPluginPackages,
   stageAppPlugins,
 } from "./lib/app-plugins.mjs";
@@ -325,6 +324,7 @@ async function compileEntry(entry, outfile) {
     for (const [p, dir] of sources) args.push("--sources", path.join(ROOT, "packages", p, dir));
     args.push("--sources", path.join(ROOT, "library"));
     args.push("--exclude", path.join(ROOT, "library", "*", "src", "web", "**"));
+    args.push("--exclude", path.join(ROOT, "library", "*", "src", "plugin.ts"));
     args.push("--exclude", path.join(ROOT, "plugins", "*", "src", "web", "**"));
     args.push("--out", path.join(ROOT, "packages", pkg, "src", "ifaces.json"));
     if (pkg === "cli")
@@ -455,7 +455,6 @@ async function readNativeAssets() {
     if (appPlugins.length > 0) {
       const appStage = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-app-plugins-"));
       try {
-        for (const plugin of appPlugins) buildLibraryPlugin(plugin.dir, ROOT);
         await stageAppPlugins(appStage, appPlugins);
         const entries = [];
         for (const entry of await fsp.readdir(appStage, { recursive: true, withFileTypes: true })) {
@@ -523,6 +522,15 @@ async function main() {
         shell: windows,
       });
     }
+  }
+
+  if (!skipAppPlugins) {
+    log("building library plugins…");
+    execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts", "ci-build.mjs"), "@prismshadow/penguin-library-*"],
+      { cwd: ROOT, stdio: "inherit" },
+    );
   }
 
   log("compiling platform + cli…");

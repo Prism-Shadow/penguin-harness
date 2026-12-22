@@ -105,3 +105,4 @@ export type {
 export type { UniEvent } from "@prismshadow/mmsp";
 
 export type { CredentialsUpdatedEvent, ToolBindingsChangedEvent } from "./ports.js";
+export { default } from "./plugin.js";

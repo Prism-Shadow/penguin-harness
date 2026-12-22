@@ -1068,12 +1068,12 @@ describe("manifest preflight and hot activation (`--manifest`)", () => {
             name: pkgName,
             version,
             type: "module",
-            exports: { "./plugin": { import: "./dist/plugin.js" } },
+            exports: { ".": { import: "./dist/index.js" } },
             dependencies: { "@prismshadow/penguin-core": "^0.2.23" },
           }),
         },
         {
-          name: "package/dist/plugin.js",
+          name: "package/dist/index.js",
           body: `export const ${exportName} = ${JSON.stringify(marker)};\n`,
         },
         {
@@ -1106,11 +1106,11 @@ describe("manifest preflight and hot activation (`--manifest`)", () => {
           name: "@prismshadow/penguin-library-setting",
           version: "0.2.26",
           type: "module",
-          exports: { "./plugin": { import: "./dist/plugin.js" } },
+          exports: { ".": { import: "./dist/index.js" } },
         }),
       },
       {
-        name: "package/dist/plugin.js",
+        name: "package/dist/index.js",
         body: 'import "hono";\nexport const settingMarker = "unbundled";\n',
       },
     ]);
@@ -1242,7 +1242,7 @@ describe("manifest preflight and hot activation (`--manifest`)", () => {
           };
           const apDir = path.join(hmrDir, ...genDoc.appPlugins!.dir.split("/"));
           const settingJs = readFileSync(
-            path.join(apDir, "@prismshadow", "penguin-library-setting", "dist", "plugin.js"),
+            path.join(apDir, "@prismshadow", "penguin-library-setting", "dist", "index.js"),
             "utf8",
           );
           if (settingJs.includes("BAD_SETTING")) {
@@ -1433,7 +1433,7 @@ describe("manifest preflight and hot activation (`--manifest`)", () => {
 
       const readActive = (pkg: string) =>
         readFileSync(
-          path.join(activeAppPluginsDir, ...pkg.split("/"), "dist", "plugin.js"),
+          path.join(activeAppPluginsDir, ...pkg.split("/"), "dist", "index.js"),
           "utf8",
         );
 
@@ -1579,7 +1579,7 @@ describe("manifest preflight and hot activation (`--manifest`)", () => {
       ).rejects.toThrow("outside package/");
       await expect(
         apply(manifestBytes("0.2.26", libUnbundled!.sri, "0.2.24", othB!.sri)),
-      ).rejects.toThrow("./plugin entry has unresolved dependencies");
+      ).rejects.toThrow("root entry has unresolved dependencies");
       await expect(
         apply(manifestBytes("0.2.25", libBad!.sri, "0.2.24", othB!.sri)),
       ).rejects.toThrow("App plugin failed to load");

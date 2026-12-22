@@ -5,3 +5,4 @@
  * it in `src/` as their own slices merge.
  */
 export * from "./session-manager.js";
+export { default } from "./plugin.js";
