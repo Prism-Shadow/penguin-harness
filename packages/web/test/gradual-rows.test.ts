@@ -5,7 +5,7 @@
  * for as long as they took, so the list gives each row its place at once and draws them a few per
  * frame.
  */
-import { act, createElement, type ReactElement } from "react";
+import { act, createElement, type ReactElement, type Ref } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -13,7 +13,7 @@ import {
   WaitingRow,
   useDrawn,
 } from "../../../library/session/src/web/session-list/gradual-rows";
-import { mount, unmountAll } from "./helpers/dom";
+import { mount, settle, unmountAll } from "./helpers/dom";
 
 let frames: FrameRequestCallback[] = [];
 /** One frame of the browser. */
@@ -37,19 +37,26 @@ afterEach(async () => {
 });
 
 const renders = new Map<number, number>();
-function Row({ n }: { n: number }): ReactElement {
+function Row({ n, ref }: { n: number; ref?: Ref<HTMLLIElement> }): ReactElement {
   renders.set(n, (renders.get(n) ?? 0) + 1);
   const { drawn, waited } = useDrawn();
   return drawn
-    ? createElement("li", { "data-row": n, "data-waited": waited }, `Conversation ${n}`)
-    : createElement(WaitingRow);
+    ? createElement(
+        "li",
+        // jsdom lays nothing out: the size motion measures is the one written here.
+        { ref, "data-row": n, "data-waited": waited, style: { width: 200, height: 26 } },
+        `Conversation ${n}`,
+      )
+    : createElement(WaitingRow, { ref });
 }
-const list = (count: number): ReactElement =>
-  createElement(
+const list = (count: number): ReactElement => {
+  const keys = Array.from({ length: count }, (_, n) => String(n));
+  return createElement(
     GradualRows,
-    null,
-    ...Array.from({ length: count }, (_, n) => createElement(Row, { key: n, n })),
+    // `children` belongs to the props' type.
+    { order: keys, instant: false, children: keys.map((key, n) => createElement(Row, { key, n })) },
   );
+};
 const drawn = () =>
   [...document.querySelectorAll("[data-row]")].map((row) => Number(row.getAttribute("data-row")));
 const places = () => document.querySelectorAll("li").length;
@@ -103,6 +110,31 @@ describe("a list drawn a few rows per frame", () => {
     await view.unmount();
     await frame();
     expect(frames).toHaveLength(0);
+  });
+
+  it("folds a long list back without restyling the page for each row that leaves", async () => {
+    // motion gives a row it lifts out of the flow, to fade over its neighbours, a style sheet.
+    const lifted = async (from: number, to: number): Promise<number> => {
+      const view = await mount(list(from));
+      while (frames.length > 0) await frame();
+      const added = vi.spyOn(document.head, "appendChild");
+      await view.rerender(list(to));
+      await settle();
+      expect(places()).toBe(to);
+      const sheets = added.mock.calls.filter(([node]) => node.nodeName === "STYLE").length;
+      added.mockRestore();
+      await view.unmount();
+      return sheets;
+    };
+    expect(await lifted(8, 5)).toBe(3);
+    expect(await lifted(235, 8)).toBe(0);
+  });
+
+  it("reserves the rows' own height for when the browser skips them", async () => {
+    await mount(list(3));
+    const rows = document.querySelector<HTMLElement>("[data-session-rows]")!;
+    // Three rows of 6.5 units, two gaps of a half.
+    expect(rows.style.getPropertyValue("contain-intrinsic-block-size")).toContain("* 20.5)");
   });
 
   it("keeps a waiting row out of what a screen reader reads", async () => {

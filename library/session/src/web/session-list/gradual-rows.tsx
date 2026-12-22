@@ -1,8 +1,16 @@
 /**
+ * What keeps a sidebar of many long lists light.
+ *
  * A long list opens in one click without holding a frame: its rows take their places at once, a few
  * of them drawn, and the others are drawn a few per frame from the top. A row that waits keeps a
  * line of its own height, so nothing moves as it is drawn, and it is drawn without the fade a new
  * row has: its place was already there.
+ *
+ * Folding it back is the same the other way: more than a few rows leave at once, without a fade.
+ *
+ * And a list out of view costs a frame nothing: the browser skips its rows (`content-visibility`)
+ * and keeps the height they would have, which is known, every row being one line. The group's own
+ * row stays outside: it sticks, and sticky-heads.tsx measures it on every scroll.
  */
 import {
   createContext,
@@ -13,12 +21,17 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { SidebarMenuItem } from "@prismshadow/penguin-kit";
+import { MotionList, SidebarMenuItem } from "@prismshadow/penguin-kit";
+
+import { GlidingRows } from "./list-motion";
 
 /** How many rows one change draws at once: more than an ordinary insert or a list's first page. */
 const AT_ONCE = 12;
 /** How many waiting rows a frame draws. */
 const PER_FRAME = 4;
+
+/** For a list that does not glide. */
+const NO_ORDER: readonly string[] = [];
 
 /** The rows that wait to be drawn, first come first, across every list. */
 const waiting = new Set<() => void>();
@@ -46,12 +59,46 @@ function wait(draw: () => void): () => void {
 /** What is left of a list's `AT_ONCE` in the render under way; the rows mounting in it draw on it. */
 const Allowance = createContext<{ left: number } | null>(null);
 
-/** Around one list's rows, inside which `useDrawn` spreads the drawing. */
-export function GradualRows({ children }: { children: ReactNode }) {
+/**
+ * One list's rows, `order` being their keys: skipped while out of view, drawn over some frames for
+ * the rows that ask `useDrawn`. A row fades in where it lands, fades out as it leaves, and glides
+ * when the order changes (a conversation that just ran rises to the top): `GlidingRows` moves the
+ * rows on a pure reorder, the `MotionList` on an insert or a removal. `instant` does all of it
+ * without motion.
+ */
+export function GradualRows({
+  order,
+  instant,
+  children,
+}: {
+  order: readonly string[];
+  instant: boolean;
+  children: ReactNode;
+}) {
   const allowance = useRef({ left: AT_ONCE });
   // Every render of the list is a change of its own. The rows it mounts render after this.
   allowance.current.left = AT_ONCE;
-  return <Allowance.Provider value={allowance.current}>{children}</Allowance.Provider>;
+  const before = useRef(order.length);
+  // Many rows fading at once would hang over the lists that close up under them.
+  const manyLeave = before.current - order.length > AT_ONCE;
+  useEffect(() => {
+    before.current = order.length;
+  }, [order.length]);
+  return (
+    <div
+      data-session-rows
+      // A compact row's 6.5 units and the half unit between two of them.
+      style={{ containIntrinsicBlockSize: `calc(var(--spacing) * ${order.length * 7 - 0.5})` }}
+      // The margin leaves room for a focused row's ring.
+      className="[content-visibility:auto] [overflow-clip-margin:--spacing(1)]"
+    >
+      <Allowance.Provider value={allowance.current}>
+        <GlidingRows order={instant ? NO_ORDER : order}>
+          <MotionList animate={!instant && !manyLeave}>{children}</MotionList>
+        </GlidingRows>
+      </Allowance.Provider>
+    </div>
+  );
 }
 
 /**
