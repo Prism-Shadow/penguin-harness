@@ -28,9 +28,10 @@
  * Robustness properties:
  * - **Bounded read**: at most the first 8MB of a text file are read and scanned — a multi-GB
  *   log cannot balloon the process. They are read in one go, so a save that lands meanwhile
- *   cannot show up as half of each version. The cap turns pathological requests (offsets deeper than the cap, files with no newlines) into a
- *   clean failure with guidance; a window that already produced lines when the cap hits is
- *   returned as a partial result with a lower-bound line count instead.
+ *   cannot show up as half of each version. The cap turns pathological requests (offsets
+ *   deeper than it, files with no newlines) into a clean failure with guidance; a window that
+ *   already produced lines when the cap hits is returned as a partial result with a
+ *   lower-bound line count instead.
  * - **Self-budgeted output**: the rendered window is trimmed to the tool's own
  *   maxOutputLength before Environment's front-keep truncation could cut the trailing
  *   continuation note — the note (and the shown range it reports) always survives.
