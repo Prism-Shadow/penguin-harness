@@ -173,6 +173,9 @@ legend {
   font-size: 1.5rem;
   line-height: 1;
 }
+.add-reference:hover:not(:disabled) {
+  color: var(--wb-fg);
+}
 .hint {
   color: var(--wb-muted);
   font-size: 0.75rem;
