@@ -6,6 +6,8 @@
  *   time at first, and after a few seconds says how long ago the message was sent.
  * - Given the first of the answer arrives, the row is gone in the same update, whether the answer
  *   opens with a thought, a tool or its words.
+ * - Given the answer is still lower than the row was, the transcript keeps the height it had with
+ *   the row, and lets go of it once the answer is taller, or the window gets another width.
  * - Given a conversation opened in the middle of a long wait, the row says the whole wait.
  * - Given the run is over, still prepares (connects its tools, compacts), or works on a tool while
  *   a steer waits, no such row: what is on screen says so already.
@@ -109,6 +111,64 @@ describe("while the model is silent", () => {
     expect(row()).not.toBeNull();
     await view.rerender(stream([asked(), first], 2));
     expect(row()).toBeNull();
+  });
+});
+
+describe("the row's room", () => {
+  const observers = new Set<{ el: Element; tell: ResizeObserverCallback }>();
+  /** The browser lays the column out: tells who watches it how large its content is. */
+  const layOut = (height: number, width = 720) =>
+    act(async () => {
+      for (const { el, tell } of [...observers])
+        if (el === column()) {
+          const kept = parseFloat(column().style.minHeight) || 0;
+          const contentRect = { height: Math.max(height, kept), width };
+          tell([{ target: el, contentRect }] as never, null as never);
+        }
+    });
+  const column = () => document.querySelector<HTMLElement>("[data-find-region] > div")!;
+
+  beforeEach(() => {
+    observers.clear();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        mine = new Set<{ el: Element; tell: ResizeObserverCallback }>();
+        constructor(private tell: ResizeObserverCallback) {}
+        observe(el: Element) {
+          const watch = { el, tell: this.tell };
+          this.mine.add(watch);
+          observers.add(watch);
+        }
+        unobserve() {}
+        disconnect() {
+          for (const watch of this.mine) observers.delete(watch);
+        }
+      },
+    );
+  });
+
+  const answer = openings[2]![1];
+  it.each([
+    ["the answer is taller", 921, 720],
+    ["the window is wider", 880, 740],
+  ])("is kept until %s", async (_, height, width) => {
+    const view = await mount(stream([asked()], 1));
+    await layOut(900);
+    expect(column().style.minHeight).toBe("");
+    await view.rerender(stream([asked(), answer], 2));
+    expect(column().style.minHeight).toBe("900px");
+    await layOut(860);
+    await layOut(892);
+    expect(column().style.minHeight).toBe("900px");
+    await layOut(height, width);
+    expect(column().style.minHeight).toBe("");
+  });
+
+  it("is not kept in a conversation that never waited", async () => {
+    await mount(stream([asked(), answer], 1));
+    await layOut(900);
+    expect(column().style.minHeight).toBe("");
   });
 });
 
