@@ -6,8 +6,8 @@
  * approval in its card, and the banner across the content pane.
  *
  * - Given a background, in each theme, the image is drawn under the shell, and the sidebar, the
- *   user bubble, the banner, the approval card and the composer let it through: translucent, never
- *   clear and never an opaque plate over it.
+ *   user bubble, the banner and the approval card let it through: translucent, never clear and
+ *   never an opaque plate over it. (The message box is opaque over it.)
  * - Given no background, the bubble is opaque, a gray for the theme's own accent.
  * - Given a background and reduced transparency, the sidebar, the bubble and the banner are
  *   opaque.
@@ -33,7 +33,6 @@ const SELECTORS = {
   bubble: '[data-slot="bubble-content"]',
   banner: '[data-slot="alert-banner"]',
   approval: '[data-slot="confirmation"]',
-  composer: '[data-slot="composer"]',
 };
 
 /** A small fixture image of strong, light and dark bands, as the PNG data URL the app stores. */
@@ -113,7 +112,7 @@ test.describe("message fills on a custom background", () => {
       await openChat(page, { theme, mode, wallpaper: true });
       const f = await fills(page);
       expect(f.layer).toBe(true);
-      for (const name of ["sidebar", "bubble", "banner", "approval", "composer"]) {
+      for (const name of ["sidebar", "bubble", "banner", "approval"]) {
         expect.soft(translucent(f[name]), `${name} ${JSON.stringify(f[name])}`).toBe(true);
       }
     });
