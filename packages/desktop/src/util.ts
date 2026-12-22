@@ -261,12 +261,35 @@ export function hidesOnClose(state: {
  * happening — the restart is never made, and the page waits on it forever. Its own event,
  * `before-quit-for-update` on Electron's `autoUpdater`, comes before the windows close, on
  * Windows and Linux too (electron-updater raises it there ahead of its own quit).
+ *
+ * `mayLeave` may hold an ordinary exit back (quit-question.ts): the app stays, and nothing was
+ * announced. An update's restart was agreed to before it got here (wireInstallGate in main.ts).
  */
 export function onLeaving(
-  app: { on(event: "before-quit", listener: () => void): unknown },
+  app: {
+    on(event: "before-quit", listener: (event: { preventDefault(): void }) => void): unknown;
+  },
   updater: { on(event: "before-quit-for-update", listener: () => void): unknown },
+  mayLeave: () => boolean,
   listener: () => void,
 ): void {
-  app.on("before-quit", listener);
+  app.on("before-quit", (event) => {
+    if (mayLeave()) listener();
+    else event.preventDefault();
+  });
   updater.on("before-quit-for-update", listener);
+}
+
+/**
+ * Whether closing a window for real is a quit: on Windows and Linux the last window takes the app
+ * with it. Such a close is made as a quit from the start, so whatever the quit asks is asked while
+ * the window is still there to stay in.
+ */
+export function closeIsQuit(state: {
+  platform: NodeJS.Platform;
+  /** The app is leaving already, or an update is closing its windows. */
+  leaving: boolean;
+  otherWindows: number;
+}): boolean {
+  return state.platform !== "darwin" && !state.leaving && state.otherWindows === 0;
 }

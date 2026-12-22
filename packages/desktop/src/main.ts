@@ -130,9 +130,12 @@ import { handleFolderAccessFrame } from "./folder-access.js";
 import type { FolderAccessFrameDeps } from "./folder-access.js";
 import { applyLoginShellEnv } from "./login-shell-env.js";
 import { installAppMenu } from "./menu.js";
+import { QUIT_LEAVE, quitGate, quitQuestion } from "./quit-question.js";
+import type { Leaving } from "./quit-question.js";
 import { isDevToolsKey, isMenuBarKey } from "./shortcuts.js";
 import {
   requestServerShutdown,
+  serverWork,
   startEmbeddedServer,
   stopEmbeddedServer,
 } from "./server-process.js";
@@ -182,6 +185,7 @@ import {
   appOriginFor,
   childGoneLine,
   classifyWindowOpen,
+  closeIsQuit,
   hidesOnClose,
   isAppUrl,
   isExternalScheme,
@@ -408,9 +412,10 @@ function createWindow(url: string): void {
       trayShown: tray !== null,
       closeToTray: tray?.closeToTray() ?? false,
     });
-    if (!hide) return;
-    event.preventDefault();
-    win?.hide();
+    if (hide) {
+      event.preventDefault();
+      win?.hide();
+    } else if (quitInsteadOfClosing()) event.preventDefault();
   });
   win.on("closed", () => {
     win = null;
@@ -451,6 +456,38 @@ function createWindow(url: string): void {
   target.webContents.on("responsive", () => logLine("[shell] the window responds again"));
   armSmokeProbe(win);
   void win.loadURL(url);
+}
+
+/** Makes the close of the last window the quit it is (closeIsQuit); true when it did. */
+function quitInsteadOfClosing(): boolean {
+  const quits = closeIsQuit({
+    platform: process.platform,
+    leaving: quitting || draining,
+    otherWindows: BrowserWindow.getAllWindows().length - 1,
+  });
+  // Once this close has been held: the quit closes the window again.
+  if (quits) setImmediate(() => app.quit());
+  return quits;
+}
+
+/**
+ * Asks before the server is stopped under work in progress (quit-question.ts); true at once when
+ * nothing would be cut off.
+ */
+async function agreesToLeave(origin: string, leaving: Leaving): Promise<boolean> {
+  const work = await serverWork(origin, shellCredential());
+  if (work === null) return true;
+  logLine(`[shell] asking before the ${leaving}: ${JSON.stringify(work)}`);
+  const question = quitQuestion(trayLocale, app.name, work, leaving);
+  // On the window when one is up, which comes forward with it: a quit from the tray or the Dock
+  // finds the app behind others, where nobody would see the question.
+  const host = win !== null && win.isVisible() ? win : null;
+  if (host !== null) host.show();
+  else app.focus({ steal: true });
+  const { response } = await (host !== null
+    ? dialog.showMessageBox(host, question)
+    : dialog.showMessageBox(question));
+  return response === QUIT_LEAVE;
 }
 
 /**
@@ -529,6 +566,9 @@ function guardOpenedWindow(child: BrowserWindow, iconPath: string | null): void 
   hideMenuBar(child);
   offerEditMenu(child);
   child.center();
+  child.on("close", (event) => {
+    if (quitInsteadOfClosing()) event.preventDefault();
+  });
   child.webContents.on("content-bounds-updated", (event) => event.preventDefault());
   child.webContents.setWindowOpenHandler(({ url: target }) => openWindowFor(target, iconPath));
   child.webContents.on("did-create-window", (next) => guardOpenedWindow(next, iconPath));
@@ -1208,6 +1248,8 @@ function wireInstallGate(): void {
   setInstallGate({
     prepare: async () => {
       if (draining) return false;
+      // The restart stops whichever server of this installation is running, started here or not.
+      if (appOrigin !== null && !(await agreesToLeave(appOrigin, "update"))) return false;
       draining = true;
       // The windows close for real rather than into the tray (hidesOnClose).
       quitting = true;
@@ -1331,11 +1373,19 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
   // announcement, which on macOS comes INSTEAD of it until every window is gone — only marks
   // the app as leaving, so the window's close is a real close rather than a hide into the tray;
   // the window may still refuse (a page with unsaved edits asks first, and "keep editing" calls
-  // the quit off). will-quit comes only once every window has closed: the tray goes, the
+  // the quit off). Before either, a quit that would cut an answer off asks (quit-question.ts), and
+  // is held until it is agreed to. will-quit comes only once every window has closed: the tray goes, the
   // link closes, the server this shell started is stopped gracefully (shutdown endpoint → kill),
   // and the quit is asked for again, which then passes through with nothing left to stop. A
   // server someone else started keeps running: the app is only one of its clients.
-  onLeaving(app, electronUpdater, () => {
+  const agreed = quitGate({
+    agrees: () => (server === null ? Promise.resolve(true) : agreesToLeave(server.origin, "quit")),
+    quit: () => app.quit(),
+    log: logLine,
+  });
+  // Only the server this shell started stops with it; the second pass finds it stopped.
+  const mayLeave = (): boolean => server === null || agreed();
+  onLeaving(app, electronUpdater, mayLeave, () => {
     quitting = true;
     // Its close would ask to quit again: it goes outright.
     closeStartWindow();
