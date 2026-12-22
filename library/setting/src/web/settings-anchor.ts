@@ -51,17 +51,25 @@ const FOCUSABLE =
 
 /**
  * Moves focus to the row, when it is itself a link or a button, or to its first control. False
- * when it has none yet. Focus that is somewhere else by now (a field, a dialog) is left alone.
+ * when it has none yet. Focus that is somewhere else by now (a field, a dialog) is left alone;
+ * focus still on the page this one replaces, inert from this commit on, is not anywhere else: the
+ * browser is about to drop it.
  */
 function focusControl(target: HTMLElement, scroller: HTMLElement): boolean {
   const active = document.activeElement;
-  if (active !== null && active !== document.body && !scroller.contains(active)) return true;
+  const leaving = active?.closest("[inert]") != null;
+  if (active !== null && active !== document.body && !leaving && !scroller.contains(active)) {
+    return true;
+  }
   const control = target.matches(FOCUSABLE) ? target : target.querySelector<HTMLElement>(FOCUSABLE);
   control?.focus({ preventScroll: true });
   return control !== null;
 }
 
-/** Waits for `target`'s first control to focus it, for `WAIT_MS` or until the reader takes over. */
+/**
+ * Waits for `target`'s first control, drawn or enabled, to focus it: for `WAIT_MS`, or until the
+ * reader takes over.
+ */
 function focusWhenDrawn(target: HTMLElement, scroller: HTMLElement): () => void {
   const observer = new MutationObserver(() => {
     if (focusControl(target, scroller)) stop();
@@ -73,7 +81,12 @@ function focusWhenDrawn(target: HTMLElement, scroller: HTMLElement): () => void 
     for (const type of INTENT) window.removeEventListener(type, stop, true);
   };
   for (const type of INTENT) window.addEventListener(type, stop, { capture: true, passive: true });
-  observer.observe(target, { childList: true, subtree: true });
+  observer.observe(target, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["disabled"],
+  });
   return stop;
 }
 
