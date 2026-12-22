@@ -163,18 +163,14 @@ export function renderMainSessionDetails(scope: MainChatView) {
             the row and fades out over the one coming in (`motion-fit`), so the first chip's
             icon and the info icon cross-fade in one cell. */}
         <span className="flex items-center gap-3 whitespace-nowrap px-0.5 text-xs motion-fit @max-lg/session-toolbar:absolute @max-lg/session-toolbar:start-1 @max-lg/session-toolbar:hidden @max-lg/session-toolbar:opacity-0">
-          <StatChip
-            icon={DatabaseIcon}
-            value={hs.tokensText}
-            label={`${S.chat.statTokens}（Token）`}
-          />
+          <StatChip icon={DatabaseIcon} value={hs.tokensText} label={S.chat.statTokens} />
           {/* A chip that arrives with the run (the first cost, background work starting) fades
               in where it sits, and fades out when it goes. */}
           <Presence inline show={hs.costText != null} height={false} className="flex">
             <StatChip
               icon={CircleDollarSignIcon}
               value={`${hs.costText}${hs.costUncosted ? " *" : ""}`}
-              label={`${S.common.cost}（${currency}）`}
+              label={S.common.costIn(currency)}
             />
           </Presence>
           {/* The elapsed time ticks every second while a run is live. Its digits are tabular, and
