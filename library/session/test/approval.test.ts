@@ -7,7 +7,8 @@
  * - Given any other line, then nothing is decided: the person is told so and asked again, and the
  *   input ending there denies.
  * - Given an input that is no terminal, then each line answers one question and any but a clear yes
- *   denies; an input that has ended denies every later call.
+ *   denies; an input that has ended denies every later call. An input its writer keeps open holds
+ *   the process only while a question is open.
  * - Given a terminal holding keys typed before the question, then they answer nothing, at the first
  *   question of a run as at the later ones; a Ctrl-C among them denies, and the answer typed after
  *   the question counts.
@@ -155,6 +156,25 @@ describe("promptApproval", () => {
       decisions.push(await promptApproval({ input, output: stream, t }));
     }
     expect(decisions).toEqual(["deny", "deny", "deny"]);
+  });
+});
+
+describe("promptApproval on a pipe", () => {
+  it("lets go of a pipe that stays open once the question is answered, each time", async () => {
+    let held = true;
+    const pipe = Object.assign(new PassThrough(), {
+      ref: () => void (held = true),
+      unref: () => void (held = false),
+    });
+    const { stream, text } = collector();
+    for (const [at, line] of ["y\n", "n\n"].entries()) {
+      const decision = promptApproval({ input: pipe, output: stream, t });
+      await vi.waitFor(() => expect(text().split("[y/N]")).toHaveLength(at + 2));
+      expect(held).toBe(true);
+      pipe.write(line);
+      expect(await decision).toBe(at === 0 ? "allow" : "deny");
+      expect(held).toBe(false);
+    }
   });
 });
 
