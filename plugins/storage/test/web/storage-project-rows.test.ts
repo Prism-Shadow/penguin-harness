@@ -59,11 +59,11 @@ it("lets the other users' row span the bar column, and keeps one bar track on ev
   const rows = [...container.querySelectorAll<HTMLElement>("div.grid")];
   const others = rows.find((r) => r.textContent?.includes(S.storage.otherProjects(2)))!;
   expect(others.children).toHaveLength(2);
-  expect(others.firstElementChild!.className).toContain("sm:col-span-2");
+  expect(others.firstElementChild!.className).toContain("@md:col-span-2");
   const projects = rows.filter((r) => r !== others);
   expect(projects).toHaveLength(2);
   for (const row of projects) {
     expect(row.children).toHaveLength(3);
-    expect(row.className).toContain("sm:grid-cols-[minmax(8rem,1fr)_minmax(4rem,10rem)_4.5rem]");
+    expect(row.className).toContain("@md:grid-cols-[minmax(8rem,1fr)_minmax(4rem,10rem)_4.5rem]");
   }
 });
