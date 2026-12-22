@@ -73,10 +73,7 @@ import { reducedMotion, timing, useChildPresence, useSwapFade } from "../motion"
 export const FILES_GUTTER = "px-[var(--dock-gutter,calc(var(--spacing)*3))]";
 
 /** The width of `ref`, live, kept current by a ResizeObserver; `initialWidth` (default 0) until measured. */
-export function useElementWidth(
-  ref: RefObject<HTMLElement | null>,
-  initialWidth = 0,
-): LiveSize {
+export function useElementWidth(ref: RefObject<HTMLElement | null>, initialWidth = 0): LiveSize {
   const [width] = useState(() => new LiveSize(initialWidth));
   useLayoutEffect(() => {
     const el = ref.current;
@@ -114,6 +111,11 @@ export interface FilesLayout {
   treeWidth: LiveSize;
 }
 
+/** The text size as a multiple of the usual one (the setting scales the root's font). */
+function textScale(): number {
+  return parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1;
+}
+
 /** Measures `ref` and lays a files browser out at its width, with the tree at `treeWidth` when it was ever dragged. */
 export function useFilesLayout(
   ref: RefObject<HTMLElement | null>,
@@ -121,7 +123,7 @@ export function useFilesLayout(
   initialWidth = 0,
 ): FilesLayout {
   const width = useElementWidth(ref, initialWidth);
-  const narrow = useLiveSize(width, (px) => isNarrowLayout(px ?? 0));
+  const narrow = useLiveSize(width, (px) => isNarrowLayout(px ?? 0, textScale()));
   return useMemo(() => ({ narrow, width, treeWidth }), [narrow, width, treeWidth]);
 }
 
@@ -533,7 +535,7 @@ function TreeSplit({
   // comes back), the panel is told, and nothing here renders.
   const follow = useCallback(() => {
     const handle = panel.current;
-    if (isNarrowLayout(layout.width.value ?? 0)) {
+    if (isNarrowLayout(layout.width.value ?? 0, textScale())) {
       given.current = 0;
       return;
     }
@@ -619,7 +621,10 @@ function TreeSplit({
       if (!reduced) {
         // Both shares move together, so the group's sum (what the panels measure by) holds.
         motions.push(
-          tree.animate({ flexGrow: [from.tree, to.tree], overflow: ["hidden", "hidden"] }, moveTiming),
+          tree.animate(
+            { flexGrow: [from.tree, to.tree], overflow: ["hidden", "hidden"] },
+            moveTiming,
+          ),
           pane.animate({ flexGrow: [from.pane, to.pane] }, moveTiming),
         );
       } else if (collapse) {
@@ -637,7 +642,12 @@ function TreeSplit({
       );
       const divider = handleEl.current;
       if (divider !== null) {
-        motions.push(divider.animate({ opacity: collapse ? [1, 0] : [0, 1] }, { ...fadeTiming, fill: collapse ? "forwards" : "none" }));
+        motions.push(
+          divider.animate(
+            { opacity: collapse ? [1, 0] : [0, 1] },
+            { ...fadeTiming, fill: collapse ? "forwards" : "none" },
+          ),
+        );
       }
       folding.current = motions;
       void Promise.all(motions.map((m) => m.finished)).then(

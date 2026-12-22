@@ -180,6 +180,13 @@ describe("layout", () => {
     expect(isNarrowLayout(TREE_LAYOUT_MIN_WIDTH)).toBe(false);
   });
 
+  it("asks for a wider panel at a larger text size, and never for a narrower one", () => {
+    expect(isNarrowLayout(599, 1.25)).toBe(true);
+    expect(isNarrowLayout(600, 1.25)).toBe(false);
+    expect(isNarrowLayout(TREE_LAYOUT_MIN_WIDTH, 0.875)).toBe(false);
+    expect(isNarrowLayout(TREE_LAYOUT_MIN_WIDTH - 1, 0.875)).toBe(true);
+  });
+
   it("gives an undragged tree about a third of the panel within readable bounds", () => {
     expect(defaultTreeWidth(480)).toBe(173);
     expect(defaultTreeWidth(320)).toBe(168);
