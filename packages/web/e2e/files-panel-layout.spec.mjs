@@ -3,7 +3,9 @@
  *
  * - The divider between the panes stays under the pointer through the whole drag, stops where the
  *   file has its least room, and the width it is let go at is kept. Dragged shut, the tree is
- *   hidden and its toggle says so.
+ *   hidden and its toggle says so. Shut from the keyboard, the toggle takes the focus.
+ * - One layout of the panel at a new width puts both panes where they stay: nothing moves them
+ *   again in the same frame.
  * - Under 480 px the panes share one column. A drag of the panel's edge through that width and back
  *   keeps the open file's element with its scroll, the tree's width, and the keyboard where it was:
  *   in the composer, in the file being edited at its caret, in the document's find field.
@@ -140,6 +142,51 @@ test("the divider follows the pointer through a whole drag, and its width is kep
   await expect(divider(page)).toBeVisible();
   await settled(tree(page));
   expect(Math.abs((await widthOf(tree(page))) - kept)).toBeLessThanOrEqual(1);
+});
+
+test("the keyboard goes to the tree's toggle when the divider folds the tree away", async ({
+  page,
+}) => {
+  await openGuide(page);
+  const toggle = panel(page).getByRole("button", { name: "文件树", exact: true });
+  for (const key of ["Home", "Enter"]) {
+    await divider(page).focus();
+    await page.keyboard.press(key);
+    await expect(toggle, key).toHaveAttribute("aria-pressed", "false");
+    await expect(toggle, key).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(divider(page), key).toBeVisible();
+    await settled(tree(page));
+  }
+});
+
+test("a new width of the panel lays its panes out once", async ({ page }) => {
+  await openGuide(page);
+  /** The panes' widths right after the panel took `px`, and some frames later. */
+  const at = (px) =>
+    panel(page).evaluate(async (dock, px) => {
+      const widths = () =>
+        ["files-tree", "files-preview"].map((id) =>
+          Math.round(document.getElementById(id).getBoundingClientRect().width),
+        );
+      dock.style.transition = "none";
+      dock.style.setProperty("--dock-size", `${px}px`);
+      const first = widths();
+      for (let i = 0; i < 6; i += 1) await new Promise(requestAnimationFrame);
+      return { first, last: widths() };
+    }, px);
+  // A width nobody chose is a share of the panel; one set by hand stays, and gives way to the file.
+  for (const px of [700, 560, 500, 640]) {
+    const { first, last } = await at(px);
+    expect(first, `untouched, at ${px}`).toEqual(last);
+  }
+  const drag = await press(page, divider(page));
+  await drag.by(70);
+  await drag.release();
+  for (const px of [700, 520, 490, 640]) {
+    const { first, last } = await at(px);
+    expect(first, `dragged, at ${px}`).toEqual(last);
+  }
 });
 
 /** Drags the panel's edge to one column, does `narrow`, drags back to two and does `wide`. */
