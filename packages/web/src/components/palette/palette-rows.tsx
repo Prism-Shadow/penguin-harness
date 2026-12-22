@@ -4,10 +4,7 @@
  * Its rows change under a key pressed many times a second, so it is built to do little:
  *
  * - only the entries on screen are drawn, placed by the view's known heights (palette-view.ts);
- * - an entry keeps its element as the results change, so typing and a tab switch write new words
- *   into the rows that stand there;
- * - a new view arrives a few rows a frame, from the top, the old rows standing until their turn.
- *   The frame that worked out the view writes none of them;
+ * - a new view arrives a few rows a frame, in the elements that stand there (palette-drawn.ts);
  * - the highlight is `aria-selected`, moved from one row to another. No render follows it, and
  *   nothing is measured, so an arrow key costs the two rows it touches. It is that attribute alone
  *   because the kit has rules for what stands inside a `data-selected` element: changing that one
@@ -26,23 +23,29 @@ import {
   type Ref,
 } from "react";
 import { flushSync } from "react-dom";
+import { Button } from "@prismshadow/penguin-kit";
 import { afterPaint } from "../../lib/palette/frames";
 import { clipToMatch, litParts, type MatchRange } from "../../lib/palette/palette-match";
 import {
+  firstDrawn,
+  followed,
+  further,
+  isUnfinished,
+  placedAt,
+  resizedTo,
+  scrolledTo,
+} from "../../lib/palette/palette-drawn";
+import {
   HEADING_REM,
   ROW_REM,
-  heightOf,
   moveFrom,
   scrollFor,
-  windowOf,
   type PaletteEntry,
   type PaletteMove,
   type PaletteView,
 } from "../../lib/palette/palette-view";
 import type { PaletteItem } from "../../lib/palette/palette-types";
 
-/** What one frame writes, in rows whose mark stays; a row with a new drawing is two of them. */
-const PER_FRAME = 4;
 /** The list's height before it is measured, in rem: what its box is given on a tall window. */
 const FULL_ROOM_REM = 26;
 
@@ -52,76 +55,6 @@ export interface PaletteListHandle {
   lit: () => PaletteItem | null;
 }
 
-/** An entry as it stands on screen. */
-interface Placed {
-  entry: PaletteEntry;
-  top: number;
-  text: string;
-  /** Where a row stands among its view's rows, from 1, and how many those are. */
-  place: number;
-  of: number;
-}
-
-interface Drawn {
-  view: PaletteView;
-  place: string;
-  from: number;
-  to: number;
-  /** The entry the first element was made for: a jump writes over the elements that stand. */
-  base: number;
-  /** Entries before this one are the view's; the rest are still the last view's. -1: not begun. */
-  fresh: number;
-  /** What the last view left on screen, until its places are written over. */
-  before: ReadonlyMap<number, Placed> | null;
-}
-
-/** What stands at each place: the view's entry, or the last view's while its turn has not come. */
-function placedAt({ view, from, to, fresh, before }: Drawn): Map<number, Placed> {
-  const out = new Map<number, Placed>();
-  let floor = 0;
-  for (let i = from; i < to; i++) {
-    const entry = view.entries[i]!;
-    if (i < fresh || before === null) {
-      if (i >= fresh) break;
-      const { rows, text, tops } = view;
-      out.set(i, { entry, top: tops[i]!, text, place: rows.indexOf(i) + 1, of: rows.length });
-      floor = view.tops[i]! + heightOf(entry);
-      continue;
-    }
-    const old = before.get(i);
-    // A row the new ones already reach over is not left under them.
-    if (old !== undefined && old.top >= floor) out.set(i, old);
-  }
-  return out;
-}
-
-/** The same entries `by` places on and `up` higher: what was on screen, for a list at its top. */
-function shifted(placed: ReadonlyMap<number, Placed>, by: number, up: number) {
-  if (by === 0 && up === 0) return placed;
-  return new Map([...placed].map(([i, p]) => [i + by, { ...p, top: p.top - up }]));
-}
-
-/** What entry `i` costs to write over what stands at its place; one that says the same is free. */
-function costOf(view: PaletteView, i: number, old: Placed | undefined): number {
-  const entry = view.entries[i]!;
-  if (entry.kind !== "row" || old?.entry.kind !== "row") return entry.kind === "row" ? 2 : 1;
-  const same = old.entry.item.id === entry.item.id;
-  if (same && old.text === view.text && old.top === view.tops[i]) return 0;
-  return same || old.entry.item.icon === entry.item.icon ? 1 : 2;
-}
-
-/** How far one more frame gets with the view. */
-function further({ view, from, to, fresh, before }: Drawn): number {
-  // The list's first frame is left to the panel's foot, which comes in then.
-  if (fresh === -1) return from;
-  let i = Math.max(fresh, from);
-  for (let left = PER_FRAME; i < to; i++) {
-    left -= costOf(view, i, before?.get(i));
-    if (left < 0) break;
-  }
-  return i;
-}
-
 export function PaletteRows({
   ref,
   id,
@@ -129,6 +62,7 @@ export function PaletteRows({
   view,
   place,
   waits,
+  superseded,
   wide,
   describe,
   onLit,
@@ -145,6 +79,8 @@ export function PaletteRows({
   place: string;
   /** More of the view comes in the next frame: rows drawn now would only move. */
   waits: boolean;
+  /** Another view is due in this very frame: writing more of this one would be for nothing. */
+  superseded: () => boolean;
   /** Whether a row has room for a long detail. */
   wide: boolean;
   /** The element that names a row's section, for a screen reader. */
@@ -165,25 +101,10 @@ export function PaletteRows({
   /** The reader moved the highlight since the view last started over. */
   const moved = useRef(false);
 
-  const [drawn, setDrawn] = useState<Drawn>(() => ({
-    view,
-    place,
-    ...windowOf(view, 0, FULL_ROOM_REM),
-    base: 0,
-    fresh: -1,
-    before: null,
-  }));
+  const [drawn, setDrawn] = useState(() => firstDrawn(view, place, FULL_ROOM_REM));
   let now = drawn;
   if (drawn.view !== view) {
-    // Another tab or text starts at the top, with what was on screen there until its turn; an
-    // answer that arrives later leaves the reader where they are.
-    const top = drawn.view.key === view.key ? room.current.top : 0;
-    const span = windowOf(view, top, room.current.height);
-    const by = drawn.view.key === view.key ? 0 : span.from - drawn.from;
-    const before =
-      drawn.place === place ? shifted(placedAt(drawn), by, room.current.top - top) : null;
-    const fresh = drawn.fresh === -1 ? -1 : span.from;
-    now = { view, place, ...span, base: drawn.base + by, fresh, before };
+    now = followed(drawn, view, place, room.current.top, room.current.height);
     setDrawn(now);
   }
   const placed = placedAt(now);
@@ -230,18 +151,13 @@ export function PaletteRows({
   });
 
   // The rest of the view, a few entries a frame.
-  const unfinished = !waits && now.fresh < now.to;
+  const unfinished = !waits && isUnfinished(now);
   useLayoutEffect(() => {
     if (!unfinished) return;
-    return afterPaint(() =>
-      flushSync(() =>
-        setDrawn((d) => {
-          const fresh = further(d);
-          return { ...d, fresh, before: fresh >= d.to ? null : d.before };
-        }),
-      ),
-    );
-  }, [now, unfinished]);
+    return afterPaint(() => {
+      if (!superseded()) flushSync(() => setDrawn(further));
+    });
+  }, [now, unfinished, superseded]);
 
   // The box's size, once it is on screen and whenever it changes (a turned phone, a text size).
   useLayoutEffect(() => {
@@ -252,28 +168,15 @@ export function PaletteRows({
       if (height === 0) return;
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       room.current = { ...room.current, rem, height: height / rem };
-      setDrawn((d) => {
-        const { from, to } = windowOf(d.view, room.current.top, room.current.height);
-        return from === d.from && to === d.to ? d : { ...d, from, to };
-      });
+      setDrawn((d) => resizedTo(d, room.current.top, room.current.height));
     });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
 
-  /**
-   * Draws the entries that stand between the edges with the list scrolled to `top`, whole: what is
-   * scrolled to never waits its turn. After a jump they stand in the elements of those that left.
-   */
   const show = (top: number) => {
     room.current.top = top;
-    setDrawn((d) => {
-      const { from, to } = windowOf(d.view, top, room.current.height);
-      if (from === d.from && to === d.to) return d;
-      const apart = from >= d.to || to <= d.from;
-      const base = apart ? d.base + from - d.from : d.base;
-      return { ...d, from, to, base, fresh: to, before: null };
-    });
+    setDrawn((d) => scrolledTo(d, top, room.current.height));
   };
 
   useImperativeHandle(ref, () => ({
@@ -389,19 +292,23 @@ const PaletteLine = memo(function PaletteLine({
     >
       <span className="min-w-0 truncate">{entry.label}</span>
       {/* For the pointer: a listbox holds options alone, and the keys have the filter tabs and each
-          recent search's own second action. Here without an action too, so the name before it never
-          becomes the last child, which would restyle it. */}
-      <button
-        type="button"
-        aria-hidden
-        tabIndex={-1}
-        hidden={entry.action === undefined}
-        title={entry.action?.name}
-        className="ms-auto shrink-0 font-normal whitespace-nowrap hover:text-foreground"
-        onClick={entry.action?.run}
-      >
-        {entry.action?.label}
-      </button>
+          recent search's own second action. */}
+      {entry.action !== undefined && (
+        <Button
+          variant="link"
+          size="xs"
+          aria-hidden
+          tabIndex={-1}
+          title={entry.action.name}
+          className="ms-auto h-auto min-h-0 shrink-0 p-0 text-xs font-normal text-muted-foreground no-underline hover:text-foreground hover:no-underline"
+          onClick={entry.action.run}
+        >
+          {entry.action.label}
+        </Button>
+      )}
+      {/* The last child with an action and without: the name before it is never restyled for
+          becoming it. */}
+      <span hidden />
     </div>
   );
 });
@@ -441,6 +348,7 @@ const PaletteRow = memo(function PaletteRow({
   return (
     <div
       id={id}
+      // kit-native: the kit's command items move the highlight among mounted rows; these are the few on screen
       role="option"
       aria-selected="false"
       aria-describedby={item.detail === undefined ? section : `${section} ${id}-detail`}

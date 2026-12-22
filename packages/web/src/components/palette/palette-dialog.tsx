@@ -54,7 +54,7 @@ import { LineIcon } from "../ui/group-list";
 import { S } from "../../lib/strings";
 import { currentPlatform } from "../../lib/shortcuts/platform";
 import { commandKeyHeld, modHeld } from "../../lib/shortcuts/mod-held";
-import { afterPaint, onNextFrame } from "../../lib/palette/frames";
+import { afterPaint } from "../../lib/palette/frames";
 import { arrangeSections } from "../../lib/palette/palette-arrange";
 import {
   closePalette,
@@ -151,29 +151,20 @@ function giveBackCaret(): void {
 }
 
 /** The panel, mounted by a host; it draws nothing while the palette is closed. */
-export function PaletteDialog(props: PaletteDialogProps) {
-  const state = usePaletteState();
-  return (
-    <CommandDialog
-      open={state.open}
-      onOpenChange={(next) => {
-        if (!next) closePalette();
-      }}
-      onOpenChangeComplete={(open: boolean) => {
-        // The panel is told of its close before it leaves the page: a frame later it has.
-        if (!open) onNextFrame(giveBackCaret);
-      }}
-      title={S.commandPalette.title}
-      description={S.commandPalette.placeholder.all}
-      // A search overlay: a plain field over a hairline, and a scrim that softly blurs the app.
-      variant="search"
-      // The kit's command dialog gives the panel its motion: a fade on effects.fast both ways,
-      // with no scale or travel, and only a fade under reduced motion.
-      className="top-[max(1rem,12dvh)] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-none gap-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:max-w-[53rem]"
-    >
-      {/* Keyed by the opening: each one starts over on the tab and text it asked for. */}
+export function PaletteDialog({
+  sources,
+  place,
+  placePicker,
+  userId,
+  onResultsCommit,
+}: PaletteDialogProps) {
+  const { open, opening, tab, query, focus } = usePaletteState();
+  // The same element from one render to the next: closing the panel does not draw it again.
+  const panel = useMemo(
+    () => (
+      // Keyed by the opening: each one starts over on the tab and text it asked for.
       <Command
-        key={state.opening}
+        key={opening}
         // The root alone: the panel has a list of its own (palette-rows.tsx) and reads the keys
         // itself. cmdk's Ctrl+J/K/N/P would take Ctrl+K, the palette's own close off macOS.
         shouldFilter={false}
@@ -184,12 +175,38 @@ export function PaletteDialog(props: PaletteDialogProps) {
         className="h-auto! min-h-0 bg-transparent"
       >
         <PalettePanel
-          {...props}
-          initialTab={state.tab}
-          initialQuery={state.query}
-          focusRequest={state.focus}
+          sources={sources}
+          place={place}
+          placePicker={placePicker}
+          userId={userId}
+          initialTab={tab}
+          initialQuery={query}
+          focusRequest={focus}
+          onResultsCommit={onResultsCommit}
         />
       </Command>
+    ),
+    [opening, tab, query, focus, sources, place, placePicker, userId, onResultsCommit],
+  );
+  return (
+    <CommandDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) closePalette();
+      }}
+      onOpenChangeComplete={(next: boolean) => {
+        // The panel is told of its close before it leaves the page: a frame later it has.
+        if (!next) afterPaint(giveBackCaret);
+      }}
+      title={S.commandPalette.title}
+      description={S.commandPalette.placeholder.all}
+      // A search overlay: a plain field over a hairline, and a scrim that softly blurs the app.
+      variant="search"
+      // The kit's command dialog gives the panel its motion: a fade on effects.fast both ways,
+      // with no scale or travel, and only a fade under reduced motion.
+      className="top-[max(1rem,12dvh)] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-none gap-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:max-w-[53rem]"
+    >
+      {panel}
     </CommandDialog>
   );
 }
@@ -299,6 +316,8 @@ function PalettePanel({
     waiting.current?.();
     waiting.current = afterPaint(() => ask(false));
   }, [ask]);
+  /** Whether results are due in this frame. */
+  const due = useCallback(() => waiting.current !== null, []);
   /** A key acts on the list: it must be the list of what is typed, whatever the frame costs. */
   const catchUp = () => {
     const last = answered.current;
@@ -306,11 +325,14 @@ function PalettePanel({
     if (last === null || last.text !== current.text || last.tab !== current.tab)
       ask(current.text !== "");
   };
-  // The field paints first, then the list, then the heavier sources join it.
+  // The field paints first. The frame after it is the dialog's own, which starts its motion there;
+  // then the list, then the heavier sources join it.
   useEffect(() => {
     let stop = afterPaint(() => {
-      if (answered.current === null) ask(false);
-      stop = afterPaint(() => ask(true));
+      stop = afterPaint(() => {
+        if (answered.current === null) ask(false);
+        stop = afterPaint(() => ask(true));
+      });
     });
     return () => {
       stop();
@@ -463,6 +485,7 @@ function PalettePanel({
         <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
           <SearchIcon aria-hidden size={18} strokeWidth={1.5} trigger="none" />
         </span>
+        {/* kit-native: the kit's CommandInput keeps cmdk's text and highlight; the panel has its own */}
         <input
           ref={inputRef}
           // The kit's search dialog opens on the field it finds by this name.
@@ -476,6 +499,7 @@ function PalettePanel({
           }}
           onKeyDown={onKeyDown}
           type="text"
+          // kit-native: names the lit one of palette-rows.tsx's rows, which are not all mounted
           role="combobox"
           aria-expanded
           aria-controls={listId}
@@ -512,6 +536,7 @@ function PalettePanel({
           link={link}
           live={live}
           wide={wide}
+          due={due}
           onGo={go}
           onLit={onLit}
           onCommit={onResultsCommit}
@@ -562,6 +587,7 @@ const PaletteResults = memo(function PaletteResults({
   link,
   live,
   wide,
+  due,
   onGo,
   onLit,
   onCommit,
@@ -575,6 +601,8 @@ const PaletteResults = memo(function PaletteResults({
   link: React.RefObject<PanelLink | null>;
   live: React.RefObject<HTMLDivElement | null>;
   wide: boolean;
+  /** Whether other results than these are due in this frame. */
+  due: () => boolean;
   onGo: (next: { tab?: PaletteTab; text?: string }) => void;
   onLit: (lit: { id: string; item: PaletteItem } | null) => void;
   onCommit?: (() => void) | undefined;
@@ -750,6 +778,7 @@ const PaletteResults = memo(function PaletteResults({
         view={view}
         place={`${query.place.projectId ?? ""}\n${query.place.machine ?? ""}`}
         waits={!query.ready}
+        superseded={due}
         wide={wide}
         describe={(section) => `${listId}-in-${section}`}
         onLit={onLit}

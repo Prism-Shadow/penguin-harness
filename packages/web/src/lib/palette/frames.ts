@@ -7,41 +7,21 @@
  */
 const NO_FRAME_MS = 100;
 
-function once(start: (run: () => void) => () => void, fn: () => void): () => void {
-  let live = true;
+/** Runs `fn` once the frame being made now is drawn. Returns the way to call it off. */
+export function afterPaint(fn: () => void): () => void {
+  let drawn: ReturnType<typeof setTimeout> | undefined;
   const stop = () => {
-    live = false;
-    cancel();
+    cancelAnimationFrame(frame);
+    clearTimeout(drawn);
     clearTimeout(late);
   };
   const run = () => {
-    if (!live) return;
     stop();
     fn();
   };
-  const cancel = start(run);
+  const frame = requestAnimationFrame(() => {
+    drawn = setTimeout(run, 0);
+  });
   const late = setTimeout(run, NO_FRAME_MS);
   return stop;
-}
-
-/** Runs `fn` in the next frame, before it is drawn. Returns the way to call it off. */
-export function onNextFrame(fn: () => void): () => void {
-  return once((run) => {
-    const frame = requestAnimationFrame(run);
-    return () => cancelAnimationFrame(frame);
-  }, fn);
-}
-
-/** Runs `fn` once the frame being made now is drawn. Returns the way to call it off. */
-export function afterPaint(fn: () => void): () => void {
-  return once((run) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const frame = requestAnimationFrame(() => {
-      timer = setTimeout(run, 0);
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-    };
-  }, fn);
 }
