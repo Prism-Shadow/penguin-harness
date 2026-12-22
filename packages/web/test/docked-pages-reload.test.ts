@@ -114,15 +114,14 @@ function Conversation() {
 }
 /** Its pane, which keeps the page at its own address while another page has the window's. */
 const ConversationPane = () =>
-  h(
-    PageSlot,
-    { id: `chat:${conversation}` },
-    h(
+  h(PageSlot, {
+    id: `chat:${conversation}`,
+    children: h(
       Routes,
       { location: `/chat/${conversation}` },
       h(Route, { path: "/chat/:sessionId", element: h(CompanyProvider, null, h(Conversation)) }),
     ),
-  );
+  });
 async function load() {
   setActiveStrings(en);
   agentServer(undefined, { workbenches: [board], admin: true });
