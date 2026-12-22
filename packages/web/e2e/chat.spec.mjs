@@ -123,17 +123,13 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   // External chat links open in a new tab and never navigate the SPA away — including bare URLs
   // the chat Markdown autolinks (the mock reply carries one inside a CJK sentence). A reply's link
   // to a Workspace file opens the Files panel instead (md.test.ts, reply-link.test.ts).
-  const replyLink = page
-    .locator("[data-slot=markdown][data-reveal] a", { hasText: "example.com" })
-    .first();
+  const replyLink = page.locator("[data-slot=markdown] a", { hasText: "example.com" }).first();
   await expect(replyLink).toBeVisible();
   await expect(replyLink).toHaveAttribute("href", /^https:\/\/example\.com\//);
   await expect(replyLink).toHaveAttribute("target", "_blank");
   await expect(replyLink).toHaveAttribute("rel", "noreferrer");
   // Wide Markdown tables scroll inside the message body instead of pushing the page wide.
-  const replyTable = page
-    .locator("[data-slot=markdown][data-reveal] [data-slot=table-container]")
-    .first();
+  const replyTable = page.locator("[data-slot=markdown] [data-slot=table-container]").first();
   await expect(replyTable).toBeVisible();
   expect(await replyTable.evaluate((el) => getComputedStyle(el).overflowX)).toBe("auto");
 
@@ -195,7 +191,7 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   const main = bottomDock.getByRole("tabpanel", { name: "Trace 观测" });
   await expect(bottomDock.getByRole("tab", { name: "Trace 观测", selected: true })).toBeVisible();
   // The sticky toolbar names the Session's own Trace file: its number, date and size.
-  await expect(main.getByText(/#\d{3} · /)).toBeVisible();
+  await expect(main).toContainText(/#\d{3}\s*\d+月\d+日\s*[\d.]+\s?KB/);
   // The legend distinguishes tool execution from model replies.
   await expect(main.getByText("工具调用执行").first()).toBeVisible();
   await expect(main.getByText("模型回复").first()).toBeVisible();
