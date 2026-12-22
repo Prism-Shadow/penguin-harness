@@ -16,8 +16,8 @@
  *   - `mix-blend-*`, which has the graphics process compose the whole page apart for every frame.
  *
  * And, in every stylesheet and component the app ships: an endless animation that changes more than
- * a transform or the opacity (check-keyframes.mjs says how it is found), or one made in script
- * (`iterations: Infinity`). It would paint for as long as its element is on screen.
+ * a transform or the opacity, from a stylesheet or from script (check-keyframes.mjs says how it is
+ * found). It would paint for as long as its element is on screen.
  *
  *   node scripts/check-motion-literals.mjs
  */
@@ -25,7 +25,7 @@ import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { endlessPaints } from "./check-keyframes.mjs"
+import { endlessInScript, endlessPaints, keyframesOf } from "./check-keyframes.mjs"
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const files = [
@@ -89,13 +89,17 @@ const shipped = execFileSync("git", ["ls-files", ...SHIPPED], { cwd: repo, encod
  * the owner chose. No page of the app draws that row; one that comes to draw it needs another way.
  */
 const KEPT = { "packages/ui/src/themes/modern/recipes.css": /^ui-frost-shimmer\b/ }
-for (const file of shipped) {
+const sources = shipped.flatMap((file) => {
   const at = path.join(repo, file)
-  if (!fs.existsSync(at)) continue
-  const src = fs.readFileSync(at, "utf8")
-  if (/\biterations\s*:\s*Infinity\b/.test(src)) found.push(`${file}: endless animation made in script`)
-  if (src.includes("infinite"))
-    for (const paint of endlessPaints(src)) if (!KEPT[file]?.test(paint)) found.push(`${file}: endless animation that paints: ${paint}`)
+  return fs.existsSync(at) ? [[file, fs.readFileSync(at, "utf8")]] : []
+})
+/** By name, for an animation whose keyframes are in another file. */
+const keyframes = new Map()
+for (const [file, src] of sources) if (/\.(?:css|html)$/.test(file)) keyframesOf(src, keyframes)
+for (const [file, src] of sources) {
+  const endless = /\.tsx?$/.test(file) ? endlessInScript(stripComments(src), keyframes) : endlessPaints(src, keyframes)
+  for (const paint of endless)
+    if (!KEPT[file]?.test(paint)) found.push(`${file}: endless animation that paints: ${paint}`)
 }
 
 if (found.length) {
