@@ -92,3 +92,29 @@ export function complaintOf(message: string | undefined): ProviderComplaint | nu
   if (message === undefined) return null;
   return COMPLAINTS.find(([, said]) => said.test(message))?.[0] ?? null;
 }
+
+/**
+ * What went wrong on the way where no status says it: a provider that failed or was overloaded in
+ * the middle of its answer, one that went silent, an answer that broke off, or a provider that
+ * could not be reached at all. Read from the words of the providers, the SDKs and Node's fetch; null
+ * when none of them is there.
+ */
+export type Breakdown = "busy" | "down" | "slow" | "garbled" | "offline";
+
+const BREAKDOWNS: readonly (readonly [Breakdown, RegExp])[] = [
+  ["busy", /rate[ _-]?limit|too many requests/i],
+  [
+    "down",
+    /overloaded|internal (?:server )?error|api_error|server_error|(?:service|temporarily) unavailable|bad gateway|(?:服务|系统)[^，。]{0,4}繁忙/i,
+  ],
+  ["slow", /(?:body|headers) timeout|UND_ERR_(?:BODY|HEADERS)_TIMEOUT|request timed out/i],
+  ["garbled", /^terminated\b|ended without|premature close|unexpected end/i],
+  [
+    "offline",
+    /fetch failed|connection error|connect timeout|other side closed|socket hang up|certificate|\b(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ENETUNREACH|ENETDOWN|EHOSTUNREACH|EHOSTDOWN|ETIMEDOUT|EPIPE|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET)\b/i,
+  ],
+];
+
+export function breakdownOf(message: string): Breakdown | null {
+  return BREAKDOWNS.find(([, said]) => said.test(message))?.[0] ?? null;
+}

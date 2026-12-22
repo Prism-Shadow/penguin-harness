@@ -5145,7 +5145,7 @@ export const zh = {
         garbled: (p: string, _m: string) => `${p} 发来的回答不完整`,
         refused: (p: string, _m: string) => `${p} 拒绝了这次请求`,
         ours: (_p: string, _m: string) => "PenguinHarness 没能发出这次请求",
-        unknown: (_p: string, _m: string) => "请求失败，没有说明原因",
+        unknown: (_p: string, _m: string) => "这次请求失败了",
       },
       /** `what.model` where the records don't name the model. */
       noSuchModel: (p: string) => `${p} 没有这个模型`,
@@ -5167,6 +5167,8 @@ export const zh = {
         ours: "这是 PenguinHarness 的问题，请报告给我们。",
         unknown: "可以重试。完整记录在详情里。",
       },
+      /** Instead of `todo`, once another model has been chosen. */
+      switched: (m: string) => `已换成 ${m}，重试就能继续。`,
       fix: {
         key: "更换 key",
         model: "换个模型",

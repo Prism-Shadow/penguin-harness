@@ -10,7 +10,7 @@
  */
 import { S, providerInfo } from "@prismshadow/penguin-web/internal";
 
-import { complaintOf, httpStatusOf } from "./provider-error";
+import { breakdownOf, complaintOf, httpStatusOf } from "./provider-error";
 
 export type FailureKind =
   | "key"
@@ -40,6 +40,8 @@ export interface FailedRequest {
   status?: string | undefined;
   message?: string | undefined;
   model?: { provider: string; modelId: string } | undefined;
+  /** The model the conversation went on to after the failure: the message goes to that one now. */
+  switchedTo?: { provider: string; modelId: string } | undefined;
 }
 
 export function failureKind(failed: FailedRequest): FailureKind {
@@ -58,11 +60,11 @@ export function failureKind(failed: FailedRequest): FailureKind {
       return complaint ?? (status === 413 ? "tooLong" : "refused");
     case "timeout":
       return "slow";
-    // Everything the engine could not place is `network` too: only a status in the message
-    // says that the provider answered.
+    // Everything the engine could not place is `network` too: an answer that broke off and a
+    // provider that failed in the middle of one carry no status, only words.
     case "network":
-      if (status === null)
-        return failed.message === undefined ? "offline" : (complaint ?? "offline");
+      if (failed.message === undefined) return "offline";
+      if (status === null) return complaint ?? breakdownOf(failed.message) ?? "unknown";
       return status >= 500 ? "down" : (complaint ?? "refused");
     case "malformed":
       return "garbled";
@@ -132,8 +134,15 @@ export function failureHelp(failed: FailedRequest): FailureHelp {
   const t = S.chat.failure;
   const kind = failureKind(failed);
   const { provider, account } = named(failed.model);
-  const fix: FailureFix =
-    kind === "key"
+  const { model, switchedTo } = failed;
+  // Another model has been chosen since: all that is left to do is to send the message again.
+  const moved =
+    switchedTo !== undefined &&
+    kind !== "ours" &&
+    (switchedTo.provider !== model?.provider || switchedTo.modelId !== model.modelId);
+  const fix: FailureFix = moved
+    ? "again"
+    : kind === "key"
       ? "key"
       : kind === "credit" && account !== null
         ? "account"
@@ -147,7 +156,7 @@ export function failureHelp(failed: FailedRequest): FailureHelp {
   return {
     kind,
     what: failureWhat(failed, kind),
-    todo: t.todo[kind],
+    todo: moved ? t.switched(switchedTo.modelId) : t.todo[kind],
     fix,
     label: fix === "account" ? t.fixAccount(provider) : t.fix[fix],
     href: fix === "account" ? account : null,

@@ -36,6 +36,8 @@ export interface RequestFailure {
   message?: string;
   /** The model the request went to. */
   model?: { provider: string; modelId: string };
+  /** The model the conversation went on to since (failure-help.ts). */
+  switchedTo?: { provider: string; modelId: string };
   /** When the request ended (epoch ms). */
   atMs?: number;
 }

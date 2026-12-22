@@ -30,7 +30,7 @@ import type {
 } from "@prismshadow/penguin-web/internal";
 
 import { failureHelp } from "./failure-help";
-import type { FailureHelp } from "./failure-help";
+import type { FailedRequest, FailureHelp } from "./failure-help";
 import { httpStatusOf } from "./provider-error";
 import type { RequestFailure } from "./request-failure-report";
 
@@ -41,6 +41,12 @@ export interface RequestRetryPresses {
   onRetryNow?: (() => void) | undefined;
   /** Stops retrying (the session abort); offered only while the countdown runs. */
   onStop?: (() => void) | undefined;
+}
+
+/** Where a failure stands in the conversation by now. */
+export interface FailureStanding {
+  last?: boolean;
+  switchedTo?: FailedRequest["switchedTo"];
 }
 
 export interface RequestNotice {
@@ -72,6 +78,11 @@ export function requestNotice(
   /** When the next attempt runs (epoch ms) while a live countdown runs to it; null otherwise. */
   countdownTo: number | null,
   presses: RequestRetryPresses = {},
+  /**
+   * `gaveUp`: whether the conversation still stands on it (what to do is said only while it is
+   * there to do), and the model it went on to since.
+   */
+  { last = true, switchedTo }: FailureStanding = {},
 ): RequestNotice {
   const t = S.chat.requestRetry;
   const m = DEFAULT_MAX_TURN_ATTEMPTS;
@@ -81,12 +92,12 @@ export function requestNotice(
     httpStatusOf(item.errorMessage),
   );
   if (item.gaveUp === true) {
-    const help = failureHelp(failedOf(item));
+    const help = failureHelp({ ...failedOf(item), switchedTo });
     const f = S.chat.failure;
     return {
       ...NO_WAIT,
       phase: "gaveUp",
-      text: f.line(help.what, `${f.tried(item.attempt)}${help.todo}`),
+      text: f.line(help.what, `${f.tried(item.attempt)}${last ? help.todo : ""}`),
       help,
     };
   }
@@ -114,9 +125,12 @@ const failedOf = (item: ReconnectItem | LlmErrorItem) => ({
 });
 
 /** A fatal request's line: what happened, what to do about it, and the button that does it. */
-export function llmErrorNotice(item: LlmErrorItem): { text: string; help: FailureHelp } {
-  const help = failureHelp(failedOf(item));
-  return { text: S.chat.failure.line(help.what, help.todo), help };
+export function llmErrorNotice(
+  item: LlmErrorItem,
+  { last = true, switchedTo }: FailureStanding = {},
+): { text: string; help: FailureHelp } {
+  const help = failureHelp({ ...failedOf(item), switchedTo });
+  return { text: S.chat.failure.line(help.what, last ? help.todo : ""), help };
 }
 
 /** A ladder's failure, as its details report it. */
