@@ -44,16 +44,6 @@ import { penguinKitScript } from "../src/commands/plugin.js";
 import { getMessages } from "@prismshadow/penguin-server/cli";
 import { FakeServer } from "./fake-server.js";
 
-// Every rule told, whichever of them library/ui-rules/src/rules/switches.ts holds back for now.
-vi.mock("@prismshadow/penguin-library-ui-rules", async (original) => {
-  const rules = await original<typeof import("@prismshadow/penguin-library-ui-rules")>();
-  const switches = { "*": "on" } as const;
-  return {
-    ...rules,
-    hints: (apps: Parameters<typeof rules.hints>[0]) => rules.hints(apps, switches),
-  };
-});
-
 const t = getMessages("en");
 
 /** The ifaces.json gen-ifaces writes for a package of content: one empty component contributing `contributes`. */
@@ -635,12 +625,12 @@ export default { modules: [DeskPlugin] } satisfies Plugin;
     const dir = await packageDir({
       ...BUILDABLE,
       "workbenches/desk/ui/style.css":
-        "/* ui-allow fixed-color: the brand's own red */\n.logo { color: #a13f38; }\n.note { font-size: 11px; }\n",
+        "/* ui-allow color-pair: the bar holds no text */\n.bar { background: var(--wb-accent); color: var(--wb-fg); }\n.send { background: var(--wb-accent); color: var(--wb-fg); }\n",
     });
     expect(await cli(["plugin", "build", dir])).toBe(0);
     expect(out()).toContain(t.plugin.buildPageHints());
-    expect(out()).toMatch(/^workbenches\/desk\/ui\/style\.css:3 — .*`0\.75rem` for `11px`/m);
-    expect(out()).not.toContain("[fixed-color");
+    expect(out()).toMatch(/^workbenches\/desk\/ui\/style\.css:3 — .*var\(--wb-accent-fg\)/m);
+    expect(out()).not.toContain("style.css:2");
     expect(stderr.join("")).toBe("");
   }, 60_000);
 

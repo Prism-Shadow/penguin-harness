@@ -121,17 +121,6 @@ import {
 import type { TestApp } from "./helpers.js";
 import { MOCK_MODEL_ID, requestText, startMockLLM } from "./live-session.js";
 
-// Every rule told, whichever of them library/ui-rules/src/rules/switches.ts holds back for now.
-vi.mock("@prismshadow/penguin-library-ui-rules", async (original) => {
-  const rules = await original<typeof import("@prismshadow/penguin-library-ui-rules")>();
-  const switches = { "*": "on" } as const;
-  return {
-    ...rules,
-    hintsAside: (files: Parameters<typeof rules.hintsAside>[0], options = {}) =>
-      rules.hintsAside(files, { ...options, switches }),
-  };
-});
-
 const PROJECT = "owner-wf";
 const AGENT = "default_agent";
 const BASE = `/api/projects/${PROJECT}/agents/${AGENT}/workbenches`;
@@ -1411,33 +1400,32 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     return status as Awaited<ReturnType<typeof settled>>;
   }
 
+  /** Two theme colours that do not belong together: what an Agent is told of. */
+  const send = ".send { background: var(--wb-accent); color: var(--wb-fg); }\n";
+
   it("says what is wrong in the pages after a load, and goes quiet as it is fixed or meant", async () => {
     const style = path.join(dir, "ui", "style.css");
-    await fs.writeFile(style, ".a { font-size: 11px; }\n.b { color: #a13f38; }\n");
+    await fs.writeFile(style, `.a { margin: 0; }\n${send}`);
     const first = await reload();
     // The load is answered first: its pages are still to be read, and the file says so.
     expect(first.hints).toEqual([]);
     const { hints } = await settled(first.revision);
-    expect(hints).toHaveLength(3);
-    expect(hints[0]).toMatch(/^ui\/style\.css:2 — .*\[fixed-color\]/);
-    expect(hints[1]).toMatch(/^ui\/style\.css:1 — .*`0\.75rem` for `11px`/);
-    expect(hints[2]).toContain("ui-allow <rule>: <reason>");
+    expect(hints).toHaveLength(2);
+    expect(hints[0]).toMatch(/^ui\/style\.css:2 — .*\[color-pair\].*var\(--wb-accent-fg\)/);
+    expect(hints[1]).toContain("ui-allow <rule>: <reason>");
     expect((await list())[0]).toMatchObject({ hints: [], pageHints: hints });
 
     // An edit of the handler alone: the pages are as they were, and so is what is said of them.
     await fs.writeFile(path.join(dir, "index.ts"), indexSource("bonjour"));
     expect((await reload()).pageHints).toEqual(hints);
 
-    await fs.writeFile(
-      style,
-      ".a { font-size: 0.75rem; }\n/* ui-allow fixed-color: the brand's own red */\n.b { color: #a13f38; }\n",
-    );
+    await fs.writeFile(style, `/* ui-allow color-pair: the bar holds no text */\n${send}`);
     expect((await settled((await reload()).revision)).hints).toEqual([]);
     expect((await list())[0]!.pageHints).toEqual([]);
   }, 60_000);
 
   it("a load that fails says only why, nothing about the pages", async () => {
-    await fs.writeFile(path.join(dir, "ui", "style.css"), ".a { font-size: 11px; }\n");
+    await fs.writeFile(path.join(dir, "ui", "style.css"), send);
     await fs.writeFile(path.join(dir, "index.ts"), "export default 1 + ;\n");
     const failed = await reload();
     expect(failed).toMatchObject({ error: expect.stringContaining("index.ts:1"), pageHints: [] });
@@ -1446,7 +1434,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
 
   it("hints still being found when the workbench is removed do not bring its folder back", async () => {
     // Long enough that its hints are still being found when the folder goes.
-    const rules = Array.from({ length: 4_000 }, (_, i) => `.a${i} { font-size: 11px; }\n`);
+    const rules = Array.from({ length: 4_000 }, (_, i) => send.replace(".send", `.a${i}`));
     await fs.writeFile(path.join(dir, "ui", "style.css"), rules.join(""));
     await reload();
     expect((await owner.delete(`${base}/demo`)).status).toBe(204);
