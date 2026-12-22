@@ -11,6 +11,8 @@
  *   nothing.
  * - Given two pages with the same draft, a message from either goes out under one key, until it was
  *   sent or the box was emptied: what is written then is another draft.
+ * - Given another window sent the message both show, this page is told once it left the draft
+ *   there, and what that window has written since is kept.
  * - Given a draft with nothing in it but the mark of a message, the mark is over unless the message
  *   is still being sent from here.
  */
@@ -124,6 +126,44 @@ describe("the key of a message", () => {
     expect(key(other())).toBe(first);
     other().onTextChange("");
     expect(key(other())).not.toBe(first);
+  });
+});
+
+describe("a message another window sent out of the same draft", () => {
+  /** What the other window writes in the draft, as this one hears of it. */
+  const written = (newValue: DraftCache | null) => {
+    const oldValue = localStorage.getItem(KEY);
+    if (newValue === null) localStorage.removeItem(KEY);
+    else saveDraft(KEY, newValue);
+    const change = { key: KEY, oldValue, newValue: localStorage.getItem(KEY) };
+    window.dispatchEvent(new StorageEvent("storage", change));
+  };
+  const mark = sendingMark(sent, { body: "fix", key: "k" });
+
+  it("is looked for here once it has gone, and keeps what is written there", async () => {
+    saveDraft(KEY, { id: "one", text: "fix" });
+    const draft = await page();
+    written({ id: "one", text: "fix", sending: mark });
+    expect(draft().unanswered).toBeNull();
+    written({ id: "two", text: "next" });
+    await waitFor(() => draft().unanswered !== null);
+    expect(draft().unanswered).toEqual(mark);
+    draft().discard(message(sent.sentAt, "fix"));
+    await waitFor(() => draft().unanswered === null);
+    expect(stored()).toEqual({ id: "two", text: "next" });
+  });
+
+  it("is nothing to this page when it was refused, or another draft is written here", async () => {
+    saveDraft(KEY, { id: "one", text: "fix" });
+    const draft = await page();
+    written({ id: "one", text: "fix", sending: mark });
+    written({ id: "one", text: "fix" });
+    draft().onTextChange("");
+    draft().onTextChange("something else");
+    written({ id: "one", text: "fix", sending: mark });
+    written(null);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(draft().unanswered).toBeNull();
   });
 });
 

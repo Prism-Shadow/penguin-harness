@@ -30,6 +30,7 @@ import { forgetSentFiles, randomHex, useAuth } from "@prismshadow/penguin-web/in
 import {
   clearDraft,
   loadDraft,
+  parseDraft,
   saveDraft,
   sessionDraftKey,
   type DraftCache,
@@ -105,6 +106,8 @@ export function useSessionDraft(sessionId: string | null): {
   // What this page has learnt since of the mark it found, for the Session it learnt it in.
   const [learnt, setLearnt] = useState<{ key: string | null; mark: SendingMark | null }>();
   const unanswered = learnt?.key === key ? learnt.mark : initialMark;
+  /** The message another window sent out of this draft, by its mark's time. */
+  const sentElsewhere = useRef<string | null>(null);
   /** The Session on screen; the refs above can be those of one that no longer is. */
   const openKey = useRef<string | null>(null);
   const timer = useRef<number | null>(null);
@@ -205,7 +208,8 @@ export function useSessionDraft(sessionId: string | null): {
         setLearnt({ key, mark: null });
       }
       if (openKey.current === key) {
-        persistNow();
+        // What the other window has written since is not overwritten with what is left here.
+        if (sentElsewhere.current !== sentAt) persistNow();
         return;
       }
       if (!key) return;
@@ -257,6 +261,22 @@ export function useSessionDraft(sessionId: string | null): {
       ),
     [settle],
   );
+  // Another window sent the message both show. Once it has left the draft there, this page looks
+  // for it like for one whose answer it never heard, and it leaves this box as well.
+  useEffect(() => {
+    if (!key) return undefined;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== key || sendingRef.current !== null) return;
+      const { id, sending } = parseDraft(event.oldValue);
+      // One handed to another Agent or model began a conversation there; here, nobody goes to it.
+      if (sending?.body === undefined || id !== idRef.current) return;
+      if (parseDraft(event.newValue).id === id) return;
+      sentElsewhere.current = sending.sentAt;
+      setLearnt({ key, mark: sending });
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [key]);
   const loseAnswer = useCallback(() => {
     if (seededKey.current === key) setLearnt({ key, mark: sendingRef.current });
   }, [key]);
