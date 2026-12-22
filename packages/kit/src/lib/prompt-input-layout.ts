@@ -11,10 +11,12 @@ import { laneTiming, prefersReducedMotion, timingOf } from "./presence"
  * A change of layout happens once, in the frame that asks for it, and the way there is drawn with
  * transforms and opacity alone: the box stands on its bottom edge, so the "+", the microphone and
  * send stay put, and its top edge, the text, the expand button and what stands over the box glide
- * from where they were drawn to where they now are. Turning back midway starts from the drawn
- * frame. The text element is never moved in the tree, so the caret, the selection, undo and a
- * composition (an IME) go through every change. A line typed into a box that is already tall
- * appears at once: the text never waits for a motion.
+ * from where they were drawn to where they now are. While the box grows, what is new in it stands in
+ * its final place and shows as the top edge passes it: nothing is ever drawn outside the box. The
+ * clip that does this is a wrapper that travels with the edge, and what is in it travels back.
+ * Turning back midway starts from the drawn frame. The text element is never moved in the tree, so
+ * the caret, the selection, undo and a composition (an IME) go through every change. A line typed
+ * into a box that is already tall appears at once: the text never waits for a motion.
  *
  * Typing measures the text on a canvas, not in the page, so a key that changes nothing about the
  * layout lays nothing out here. Sizes are read after layout, in a ResizeObserver.
@@ -33,7 +35,16 @@ type Parts = {
 }
 
 /** Where things stand at rest: heights, and offsets from the box's bottom corners. */
-type Rest = { height: number; width: number; body: number; empty: boolean; text: Point; corner: Point }
+type Rest = {
+  height: number
+  width: number
+  head: number
+  body: number
+  scroll: number
+  value: string
+  text: Point
+  corner: Point | null
+}
 type Point = [x: number, y: number]
 type Glide = { part: "box" | "text" | "corner" | "over"; by: Point; animation: Animation }
 
@@ -51,6 +62,8 @@ function lineWidth(text: string, font: string, spacing: string) {
 }
 
 const px = (value: string) => parseFloat(value) || 0
+
+const header = (box: HTMLElement) => box.querySelector<HTMLElement>(".pk-prompt-input-header")
 
 function createLayout(parts: () => Parts | null) {
   const want = { inline: false, expanded: false, hints: [] as readonly string[] }
@@ -93,8 +106,18 @@ function createLayout(parts: () => Parts | null) {
     if (text.placeholder !== fitting) text.placeholder = fitting
   }
 
+  /** How far down in the box an element stands. Offsets ignore transforms, so a glide does not show in them. */
+  const place = (el: HTMLElement, box: HTMLElement): Point => {
+    let x = 0
+    let y = 0
+    for (let at: Element | null = el; at instanceof HTMLElement && at !== box; at = at.offsetParent) {
+      x += at.offsetLeft
+      y += at.offsetTop
+    }
+    return [x, y]
+  }
+
   const read = ({ form, box, text, corner }: Parts): Rest => {
-    // Offsets ignore transforms, so a glide in flight does not show in them.
     const cs = getComputedStyle(text)
     const height = box.offsetHeight
     const width = box.offsetWidth
@@ -112,17 +135,34 @@ function createLayout(parts: () => Parts | null) {
       }
       hint(text)
     }
+    const [x, y] = place(text, box)
     return {
       height,
       width,
-      body: text.offsetHeight,
-      empty: text.value === "",
+      head: header(box)?.offsetHeight ?? 0,
+      body: text.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom),
+      scroll: text.scrollTop,
+      value: text.value,
       text: [
-        text.offsetLeft + px(cs.borderLeftWidth) + px(cs.paddingLeft),
-        text.offsetTop + px(cs.borderTopWidth) + px(cs.paddingTop) - text.scrollTop - height,
+        x + px(cs.borderLeftWidth) + px(cs.paddingLeft),
+        y + px(cs.borderTopWidth) + px(cs.paddingTop) - height,
       ],
-      corner: corner ? [corner.offsetLeft - width, corner.offsetTop - height] : [0, 0],
+      corner: corner && [corner.offsetLeft - width, corner.offsetTop - height],
     }
+  }
+
+  /** Brings the caret back into view in a text that has another height than before. */
+  const seeCaret = (text: HTMLTextAreaElement) => {
+    const { value, selectionEnd: caret, clientHeight: height } = text
+    if (text.scrollHeight <= height) return
+    let foot = text.scrollHeight
+    if (caret < value.length) {
+      foot = 0
+      for (const part of value.slice(0, caret).split("\n")) foot += Math.max(1, Math.ceil(lineWidth(part, font, spacing) / (line || 1))) * lineHeight
+      if (foot - lineHeight >= text.scrollTop && foot <= text.scrollTop + height) return
+      foot += height / 2
+    }
+    text.scrollTop = foot - height
   }
 
   const fits = ({ form, text }: Parts) => {
@@ -144,11 +184,12 @@ function createLayout(parts: () => Parts | null) {
 
   /** Where things are drawn now: at rest, less what their glides still have to go. */
   const drawn = (at: Rest): Rest => {
-    const now: Rest = { ...at, text: [...at.text], corner: [...at.corner] }
+    const now = { ...at }
     for (const { part, by, animation } of glides) {
       const left = 1 - (animation.effect?.getComputedTiming().progress ?? 1)
       if (part === "box") now.height -= by[1] * left
-      else if (part !== "over") now[part] = [now[part][0] + by[0] * left, now[part][1] + by[1] * left]
+      else if (part === "over") continue
+      else if (now[part]) now[part] = [now[part][0] + by[0] * left, now[part][1] + by[1] * left]
     }
     return now
   }
@@ -157,30 +198,56 @@ function createLayout(parts: () => Parts | null) {
     const { form, box, text, corner, dock, room: around } = p
     const rise = to.height - from.height
     const timing = rise < 0 ? laneTiming(form, "exit", "spatial-fast") : laneTiming(form, "layout", "spatial-default")
-    const glide = (part: Glide["part"], el: Element, by: Point, pseudoElement?: string) => {
-      if (Math.abs(by[0]) < 0.5 && Math.abs(by[1]) < 0.5) return
-      const animation = el.animate({ translate: [`${by[0]}px ${by[1]}px`, "0px 0px"] }, { ...timing, pseudoElement })
+    /** `back`: how far the wrapper around it travels, which it makes up for. */
+    const glide = (part: Glide["part"], el: Element, by: Point, pseudoElement?: string, back = 0) => {
+      if (Math.abs(by[0]) < 0.5 && Math.abs(by[1]) < 0.5 && !back) return
+      const animation = el.animate({ translate: [`${by[0]}px ${by[1] - back}px`, "0px 0px"] }, { ...timing, pseudoElement })
       glides.push({ part, by, animation })
       return animation
     }
+    const fade = (el: Element) =>
+      glides.push({ part: "over", by: [0, 0], animation: el.animate([{ opacity: 0, offset: 0 }], timingOf(form, "effects-fast")) })
     const surface = box.querySelector<HTMLElement>(".pk-prompt-input-surface")
+    const clip = rise > 0 && surface ? text.closest(".pk-prompt-input-body")?.firstElementChild : null
     if (surface && rise) {
-      surface.style.setProperty("--travel", `${Math.abs(rise)}px`)
-      form.setAttribute("data-moving", "")
+      box.style.setProperty("--travel", `${Math.abs(rise)}px`)
+      if (clip) {
+        const [, head] = place(clip as HTMLElement, box)
+        const foot = to.height - head - (clip as HTMLElement).offsetHeight
+        box.style.setProperty("--head", `${head}px`)
+        // Text that comes from the one line starts lower than its new room, where the controls are.
+        box.style.setProperty("--foot", `${from.text[1] + lineHeight > 1 - foot ? foot : 0}px`)
+      }
+      form.setAttribute("data-moving", rise > 0 ? "up" : "down")
       const top = glide("box", surface, [0, rise], "::before")
       if (top) top.onfinish = () => form.removeAttribute("data-moving")
       else form.removeAttribute("data-moving")
     }
-    // The same words, on as many lines or one more, travel. Others (a paste, a message sent, whose
-    // hint is back) fade in where they now stand.
-    if (opens || (from.empty === to.empty && to.body < from.body + lineHeight * 1.5)) {
-      glide("text", text, [from.text[0] - to.text[0], from.text[1] - to.text[1]])
-    } else {
-      glides.push({ part: "over", by: [0, 0], animation: text.animate([{ opacity: 0, offset: 0 }], timingOf(form, "effects-fast")) })
+    // The same words, on as many lines or one more, travel with the box; not from above it, where a
+    // long text was scrolled to. Others (a paste, a message sent, whose hint is back) stand in their
+    // place at once.
+    const same = (!from.value || from.value[0] === to.value[0]) && to.body < from.body + lineHeight * 1.5
+    const above = from.scroll >= lineHeight && !to.scroll
+    const scrolled = to.scroll - from.scroll
+    const by: Point = opens || (same && !above) ? [from.text[0] - to.text[0], from.text[1] - to.text[1] + scrolled] : [0, 0]
+    if (clip) glide("over", clip, [0, rise])
+    glide("text", text, by, undefined, clip ? rise : 0)
+    if (!clip && !by[0] && !by[1] && from.value !== to.value) fade(text)
+    // The files and chips over the text go with the top edge; new ones stand still.
+    const head = header(box)
+    if (head?.offsetHeight && (rise > 0 || from.head === to.head)) {
+      glide("over", head, [0, rise])
+      if (from.head !== to.head) for (const el of head.children) glide("over", el, [0, 0], undefined, rise)
     }
-    if (corner) glide("corner", corner, [from.corner[0] - to.corner[0], from.corner[1] - to.corner[1]])
+    if (corner && to.corner) {
+      const was = from.corner ?? [to.corner[0], to.corner[1] + Math.max(rise, 0)]
+      glide("corner", corner, [was[0] - to.corner[0], was[1] - to.corner[1]])
+      if (!from.corner) fade(corner)
+    }
     // What stands over the box, in the dock, and the scroller's own button above it.
     if (!dock || !rise) return
+    // The ground that covers the page comes with the box.
+    if (opens && rise > 0) glides.push({ part: "over", by: [0, 0], animation: dock.animate({ opacity: [0, 1] }, { ...timing, pseudoElement: "::before" }) })
     for (let el: Element = form; el !== dock; el = el.parentElement!)
       for (let over = el.previousElementSibling; over; over = over.previousElementSibling) glide("over", over, [0, rise])
     for (const button of around?.querySelectorAll(".pk-message-scroller-button") ?? []) glide("over", button, [0, rise])
@@ -192,14 +259,16 @@ function createLayout(parts: () => Parts | null) {
     const opens = want.expanded !== form.hasAttribute("data-expanded")
     stop()
     if (opens && dock && around) {
-      // The dock leaves the column to fill it; the room it had stays, so the page does not move.
-      around.style.paddingBottom = want.expanded ? `${dock.offsetHeight + px(getComputedStyle(dock).marginTop)}px` : ""
+      // The dock leaves the column to fill it; the room it had stays, to the fraction of a pixel,
+      // so the page does not move.
+      around.style.paddingBottom = want.expanded ? `${dock.getBoundingClientRect().height + px(getComputedStyle(dock).marginTop)}px` : ""
       dock.toggleAttribute("data-expanded", want.expanded)
       cover(dock, around, want.expanded)
     }
     form.toggleAttribute("data-inline", inline)
     form.toggleAttribute("data-expanded", want.expanded)
     form.removeAttribute("data-moving")
+    if (opens) seeCaret(p.text)
     rest = read(p)
     const visible = from?.height && settled && rest.height && getComputedStyle(form).visibility === "visible"
     if (visible && typeof form.animate === "function" && !prefersReducedMotion(form)) move(p, from, rest, opens)
@@ -215,7 +284,10 @@ function createLayout(parts: () => Parts | null) {
       lay(p, inline)
       // The one line's room is known only once it was laid out.
       if (inline && !fits(p)) lay(p, false)
-    } else if (hinted !== want.hints.join("\n")) hint(p.text)
+      return
+    }
+    rest.value = p.text.value
+    if (hinted !== want.hints.join("\n")) hint(p.text)
   }
 
   /** After the page is laid out: the box's width, its text or what is above the text changed. */
@@ -225,7 +297,7 @@ function createLayout(parts: () => Parts | null) {
     const before = rest
     const inline = p.form.hasAttribute("data-inline")
     // A list opened under a long text (the "/" commands) takes its room from it: the end stays in view.
-    if (want.expanded && p.text.selectionEnd === p.text.value.length) p.text.scrollTop = p.text.scrollHeight
+    if (want.expanded) seeCaret(p.text)
     const now = read(p)
     if (inline && p.text.scrollHeight > lineHeight * 1.5) {
       wrapped = { text: p.text.value.trimEnd(), room }
@@ -256,6 +328,10 @@ function createLayout(parts: () => Parts | null) {
     // page out in between. The box would be lower for that moment, and a transcript at its end
     // would lose its place. So the text keeps its height until the edit is done.
     const { text } = p
+    const scrolled = () => {
+      if (rest) rest.scroll = text.scrollTop
+    }
+    text.addEventListener("scroll", scrolled, { passive: true })
     const release = () => void text.style.removeProperty("min-height")
     const hold = () => {
       if (text.selectionStart === text.selectionEnd || !text.offsetHeight) return
@@ -267,6 +343,7 @@ function createLayout(parts: () => Parts | null) {
     text.addEventListener("input", release)
     return () => {
       cancelAnimationFrame(frame)
+      text.removeEventListener("scroll", scrolled)
       text.removeEventListener("beforeinput", hold)
       text.removeEventListener("input", release)
       release()
@@ -300,7 +377,7 @@ export function usePromptInputLayout(
         box,
         text,
         dock,
-        corner: box.querySelector<HTMLElement>('[data-slot="prompt-input-expand"]'),
+        corner: box.querySelector<HTMLElement>(".pk-prompt-input-expand"),
         room: dock?.closest<HTMLElement>("[data-prompt-input-room]") ?? null,
       }
     })

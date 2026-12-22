@@ -143,15 +143,13 @@ function PromptInput({
    */
   variant?: "filled" | "raised"
   /**
-   * One low line while the text fits one: the footer's start, the text, `PromptInputExpand` and
-   * the footer's end share a row. Text that no longer fits, a line break or anything in a
+   * One low line while the text fits one. Text that no longer fits, a line break or anything in a
    * `PromptInputHeader` gives the text the whole width and the controls a row under it.
    */
   inline?: boolean
   /**
-   * The box fills its room for long writing: the column marked `data-prompt-input-room` around
-   * its `PromptInputDock`, or most of the window without one. `PromptInputExpand` toggles it;
-   * Escape and sending go back.
+   * The box fills its room for long writing: the column marked `data-prompt-input-room`, or most
+   * of the window without one. Escape and sending go back.
    */
   expanded?: boolean
   defaultExpanded?: boolean
@@ -383,10 +381,8 @@ function PromptInput({
 }
 
 /**
- * The foot of a page that scrolls, with the composer on it. The page's text is read right down to
- * the box: the dock's own top padding (room for the box's shadow) lies over the scroller's end
- * instead of leaving a strip between them. Its sides line up with a scroller that reserves a thin
- * scrollbar. Mark the column that holds both `data-prompt-input-room`: an expanded box fills it.
+ * The foot of a page that scrolls, with the composer on it; the page is read right down to the box.
+ * Mark the column that holds both `data-prompt-input-room`: an expanded box fills it.
  */
 function PromptInputDock({ className, children, ...props }: React.ComponentProps<"div">) {
   return (
@@ -400,12 +396,9 @@ function PromptInputDock({ className, children, ...props }: React.ComponentProps
 }
 
 /**
- * The quiet row under the box: where the message goes and what answers it. Its children are plain
- * text with a mark each, pressable or not; `ms-auto` on one starts the row's far end. As the row
- * narrows, the words marked `data-leave="1"`, `"2"`, … go one after another (they stay for a screen
- * reader; give each item a tooltip that names it), and an item marked `data-shorten="5"` may be cut
- * with an ellipsis from that step on, down to some eight letters.
- * `data-come` marks what shows only from its step on, a mark in a name's place.
+ * The quiet row under the box: where the message goes and what answers it, `ms-auto` on the first of
+ * the row's far end. As it narrows, words marked `data-leave="1"`, `"2"`, … go one after another,
+ * an item marked `data-shorten` may be cut from its step on, and `data-come` shows from its step on.
  */
 function PromptInputDetails({ className, ref, ...props }: React.ComponentProps<"div">) {
   const localRef = React.useRef<HTMLDivElement>(null)
@@ -473,12 +466,13 @@ function PromptInputHeader({
   )
 }
 
-/**
- * A plain wrapper for the text body, as in AI SDK Elements. It takes no box (`display:
- * contents`), so the textarea inside lays out as a direct part of the composer.
- */
-function PromptInputBody({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="prompt-input-body" className={cn("pk-prompt-input-body contents", className)} {...props} />
+/** The wrapper for the text, as in AI SDK Elements. A raised box clips by it while it grows. */
+function PromptInputBody({ className, children, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div data-slot="prompt-input-body" className={cn("pk-prompt-input-body", className)} {...props}>
+      <div>{children}</div>
+    </div>
+  )
 }
 
 const supportsFieldSizing =

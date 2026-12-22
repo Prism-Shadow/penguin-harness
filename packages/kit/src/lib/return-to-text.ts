@@ -2,13 +2,11 @@
 
 import * as React from "react"
 
-/**
- * Whoever opens a menu or a list at the message box with the mouse goes on writing after it: when
- * it closes, the text has the keyboard. Left on the button that opened it, the next letter would go
- * nowhere, and the next key of any kind would draw a focus ring that nobody asked for. A button
- * reached with the keyboard keeps its focus, and so does one tapped, where the text would call up
- * the on-screen keyboard.
- */
+// Whoever opens a menu or a list at the message box with the mouse goes on writing after it: when
+// it closes, the text has the keyboard. Left on the button that opened it, the next letter would go
+// nowhere, and the next key of any kind would draw a focus ring that nobody asked for. A button
+// reached with the keyboard keeps its focus, and so does one tapped, where the text would call up
+// the on-screen keyboard.
 export function useReturnToText(ref: React.RefObject<HTMLElement | null>) {
   React.useEffect(() => {
     const area = ref.current

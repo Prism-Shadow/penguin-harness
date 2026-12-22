@@ -3692,6 +3692,10 @@
     }
   }
 
+  .pk-prompt-input-body, .pk-prompt-input-body > div {
+    display: contents;
+  }
+
   .pk-prompt-input-footer {
     @apply gap-2 px-2 pb-2 cursor-default;
   }
@@ -3823,6 +3827,18 @@
       padding-inline-start: calc(var(--spacing) * 4 - 1px);
     }
 
+    & .pk-prompt-input-body, & .pk-prompt-input-body > div {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    & .pk-prompt-input-body > div {
+      position: relative;
+    }
+
     /* The first line stands as far under the card's top as the one line's text does, level with the
        expand button in the corner. */
     & .pk-prompt-input-textarea {
@@ -3863,8 +3879,11 @@
 
     /* The width alone of the inset goes: its colour stays transparent, or it would fade in from the
        ink as a dark band. */
-    & > .pk-prompt-input-group .pk-prompt-input-textarea {
+    & .pk-prompt-input-body, & > .pk-prompt-input-group > .pk-prompt-input-textarea {
       grid-area: 1 / 2;
+    }
+
+    & > .pk-prompt-input-group .pk-prompt-input-textarea {
       height: auto !important;
       min-height: 0 !important;
       overflow: hidden;
@@ -3884,6 +3903,10 @@
     min-height: min(70dvh, 40rem);
 
     & > .pk-prompt-input-group {
+      flex: 1;
+    }
+
+    & .pk-prompt-input-body, & .pk-prompt-input-body > div {
       flex: 1;
     }
 
@@ -3912,7 +3935,15 @@
     inset: 0;
     margin-top: 0;
     pointer-events: auto;
-    background: var(--background);
+    isolation: isolate;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: var(--background);
+    }
 
     & :has(.pk-prompt-input-group), & .pk-prompt-input {
       min-height: 0;
@@ -3971,6 +4002,23 @@
         border-radius: var(--bar-radius) var(--bar-radius) 0 0;
         visibility: visible;
       }
+    }
+  }
+
+  /* While the card grows, what is in it shows as the top edge passes. The header and the text's
+     inner wrapper travel with that edge and cut there; the outer wrapper stands still and cuts at
+     the text's foot. */
+  .pk-prompt-input[data-moving="up"] {
+    & .pk-prompt-input-header {
+      clip-path: inset(0 -1rem -100vh);
+    }
+
+    & .pk-prompt-input-body {
+      clip-path: inset(-100vh -1rem calc(var(--foot) * -1));
+    }
+
+    & .pk-prompt-input-body > div {
+      clip-path: inset(calc(var(--head) * -1) -1rem -100vh);
     }
   }
 
