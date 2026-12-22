@@ -6,6 +6,7 @@
  *
  * - A component that asks for a right dock's width renders again when that width changes (the area
  *   became too narrow for it), and not for each px the area itself gains or loses.
+ * - The width a drag of the dock's edge ends with draws no panel again.
  * - Given a tab whose dock changes from the right to the bottom, while the right one still closes,
  *   its panel is the same one there: mounted once, told of its new dock, scrolled where it was.
  */
@@ -73,6 +74,46 @@ it("renders what it holds for a changed dock width, not for a changed area", () 
   resize(900);
   expect(seen.at(-1)).toBe(900 - 480 - 6);
   expect(area.dataset.rightDockWidth).toBe(String(900 - 480 - 6));
+});
+
+it("draws no panel again for the width a drag ends with", () => {
+  setPanelWidth(500);
+  let drawn = 0;
+  const container = document.createElement("div");
+  root = createRoot(container);
+  act(() =>
+    root.render(
+      h(DockPanelArea, {
+        mounts: [
+          {
+            view: {
+              position: "right",
+              merged: false,
+              tabs: [{ kind: "panel", panel: "workspace" }],
+              activeKey: "workspace",
+            },
+            open: true,
+            animateEntrance: false,
+          },
+        ],
+        Body: () => {
+          drawn += 1;
+          return null;
+        },
+        toolbar: null,
+        right: null,
+        children: null,
+      }),
+    ),
+  );
+  const area = container.querySelector<HTMLElement>("[data-dock-area]")!;
+  Object.defineProperty(area, "clientWidth", { configurable: true, value: 1300 });
+  act(() => observed.forEach((measure) => measure()));
+  expect(area.dataset.rightDockWidth).toBe("500");
+  expect(drawn).toBe(1);
+  act(() => setPanelWidth(620));
+  expect(area.dataset.rightDockWidth).toBe("620");
+  expect(drawn).toBe(1);
 });
 
 it("moves a tab's panel to the other dock as it is", () => {

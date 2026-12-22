@@ -145,6 +145,34 @@ export function useNativePanelSlots(): (id: string) => boolean {
   return (id) => pool !== null && (pool.nodes.has(id) || moves(id));
 }
 
+/**
+ * The row the conversation and its right dock stand in. It alone hears of the width a drag of the
+ * dock's edge ends with: what stands in it, a whole file tree among it, has nothing to draw for
+ * that and is laid out by CSS.
+ */
+function DockRow({
+  row,
+  size,
+  children,
+}: {
+  row: RefObject<HTMLDivElement | null>;
+  size: LiveSize;
+  children: ReactNode;
+}) {
+  const width = useLiveSize(size, rightDockWidth(usePanelWidthValue()));
+  return (
+    <div
+      ref={row}
+      data-dock-area
+      data-dock-row
+      data-right-dock-width={width}
+      className="flex min-h-0 min-w-0 flex-1"
+    >
+      {children}
+    </div>
+  );
+}
+
 export function DockPanelArea({
   mounts,
   owner = null,
@@ -161,7 +189,6 @@ export function DockPanelArea({
   right: ReactNode;
   children: ReactNode;
 }) {
-  const preferred = usePanelWidthValue();
   const area = useRef<HTMLDivElement>(null);
   const [size] = useState(() => new LiveSize());
   useLayoutEffect(() => {
@@ -184,7 +211,6 @@ export function DockPanelArea({
     observer.observe(element);
     return () => observer.disconnect();
   }, [size]);
-  const width = useLiveSize(size, rightDockWidth(preferred));
   const parking = useRef<HTMLDivElement>(null);
   const pool = useRef<PanelContainers>({ nodes: new Map(), parking }).current;
   const last = useRef(new Map<string, PanelBodyProps>());
@@ -238,13 +264,7 @@ export function DockPanelArea({
     <Containers.Provider value={pool}>
       <DockOwnerProvider value={owner}>
         <Area.Provider value={size}>
-          <div
-            ref={area}
-            data-dock-area
-            data-dock-row
-            data-right-dock-width={width}
-            className="flex min-h-0 min-w-0 flex-1"
-          >
+          <DockRow row={area} size={size}>
             <div ref={parking} hidden />
             <div
               data-session-column
@@ -261,7 +281,7 @@ export function DockPanelArea({
               const node = pool.nodes.get(props.id);
               return node ? createPortal(<Body {...props} />, node, props.id) : null;
             })}
-          </div>
+          </DockRow>
         </Area.Provider>
       </DockOwnerProvider>
     </Containers.Provider>
