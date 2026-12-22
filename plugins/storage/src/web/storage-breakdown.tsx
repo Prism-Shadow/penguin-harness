@@ -17,7 +17,6 @@
  *   also gets a row that opens onto the data root's top-level entries that are not Projects,
  *   largest first.
  */
-import { useState } from "react";
 import type { ReactNode } from "react";
 import {
   Collapsible,
@@ -38,8 +37,10 @@ import {
   UsageBar,
 } from "@prismshadow/penguin-kit";
 import { ChevronRightIcon, FolderOpenIcon } from "lucide-react";
+import type { SettingsPageProps } from "@prismshadow/penguin-web-plugin";
 import type { StorageRevealRequest, StorageServerEntry, StorageUsage } from "../types";
 import { categorySegments, formatSize } from "./storage-format";
+import { useKeptState } from "./storage-kept";
 import { S } from "./strings";
 
 /**
@@ -98,7 +99,20 @@ function RowTrigger({ children }: { children: ReactNode }) {
 const bySize = <T extends { bytes: number; name: string }>(a: T, b: T) =>
   b.bytes - a.bytes || a.name.localeCompare(b.name);
 
-export function ProjectBreakdown({ usage }: { usage: StorageUsage }) {
+export function ProjectBreakdown({
+  usage,
+  kept,
+}: {
+  usage: StorageUsage;
+  kept: SettingsPageProps["kept"];
+}) {
+  const [open, setOpen] = useKeptState<ReadonlySet<string>>(kept, "open-projects", new Set());
+  const toggle = (projectId: string) => (now: boolean) => {
+    const next = new Set(open);
+    if (now) next.add(projectId);
+    else next.delete(projectId);
+    setOpen(next);
+  };
   const projects = [...usage.projects].sort(bySize);
   const others = usage.server?.otherProjects;
   const scale = Math.max(0, ...projects.map((p) => p.bytes));
@@ -131,7 +145,11 @@ export function ProjectBreakdown({ usage }: { usage: StorageUsage }) {
               );
             }
             return (
-              <Collapsible key={project.projectId}>
+              <Collapsible
+                key={project.projectId}
+                open={open.has(project.projectId)}
+                onOpenChange={toggle(project.projectId)}
+              >
                 <div className={ROW}>
                   <RowTrigger>
                     <Truncate className="min-w-0">{project.name}</Truncate>
@@ -171,10 +189,12 @@ export function ProjectBreakdown({ usage }: { usage: StorageUsage }) {
 
 export function FolderBreakdown({
   usage,
+  kept,
   canReveal,
   onReveal,
 }: {
   usage: StorageUsage;
+  kept: SettingsPageProps["kept"];
   /** The page is in the desktop shell's own window, whose file manager can show a folder. */
   canReveal: boolean;
   onReveal: (body: StorageRevealRequest) => void;
@@ -225,7 +245,7 @@ export function FolderBreakdown({
         ))}
         {server !== undefined && server.entries.length > 0 && (
           <div className="px-4 py-2">
-            <ServerFiles entries={server.entries} />
+            <ServerFiles entries={server.entries} kept={kept} />
           </div>
         )}
       </InsetGroupContent>
@@ -234,10 +254,17 @@ export function FolderBreakdown({
 }
 
 /** An admin's row that opens onto the data root's top-level entries that are not Projects. */
-function ServerFiles({ entries }: { entries: readonly StorageServerEntry[] }) {
+function ServerFiles({
+  entries,
+  kept,
+}: {
+  entries: readonly StorageServerEntry[];
+  kept: SettingsPageProps["kept"];
+}) {
+  const [open, setOpen] = useKeptState(kept, "open-server-files", false);
   const sorted = [...entries].sort(bySize);
   return (
-    <Collapsible>
+    <Collapsible open={open} onOpenChange={setOpen}>
       <div className="flex min-h-8 items-center text-sm">
         <RowTrigger>
           {S.storage.serverFiles}

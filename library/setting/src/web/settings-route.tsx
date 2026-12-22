@@ -9,8 +9,7 @@
  * - `?section=<key>` is a page only the contributions can place (a plugin's page): it is resolved
  *   here, where they are known, and replaced by its place.
  * - A category this viewer does not have resolves like an unknown one, to their first.
- * - Esc leaves Settings for the address it was opened from, unless something above the page
- *   (a dialog, a menu, a field) takes the key.
+ * - Esc leaves Settings for the address it was opened from (settings-escape.ts).
  *
  * Every way off a page with unsaved edits — a category, a search result, back and forward,
  * leaving — is a route change, which the app's NavigationGuard asks about first.
@@ -21,20 +20,19 @@ import {
   Button,
   ButtonGroup,
   PageFrame,
+  SearchInput,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   useSidebar,
 } from "@prismshadow/penguin-kit";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import { hasEscLayers } from "@prismshadow/penguin-ui";
 import {
   S,
   categoryVisible,
   isSettingsCategory,
   parseSettingsPath,
   resolveSettingsCategory,
-  runningModulesKnown,
   settingsPath,
   settingsRequestPath,
   settingsTargetFor,
@@ -48,27 +46,18 @@ import {
   rememberSettingsCategory,
   useSettingsHistory,
 } from "./settings-runtime";
-import { SettingsNavList, useLeaveSettings } from "./settings-sidebar";
+import { useEscapeLeaves } from "./settings-escape";
+import { SettingsNavList } from "./settings-sidebar";
+import { useSettingsSearchField } from "./settings-search-field";
 import { CategoryBody, fillsPane } from "./settings-pages";
-import { useSettingsAnchor } from "./settings-anchor";
-
-/** How long a category a contribution brings (Backup & move) waits for the running list. */
-const CONTRIBUTIONS_WAIT_MS = 4000;
+import { useSettingsPlace } from "./settings-scroll";
+import { useContributionsSettled } from "./contributions-settled";
 
 /**
- * Whether the contributions are known: the server's running list (or the last one seen) is in,
- * or it has been long enough that an answer without one (an older server) is not coming.
+ * The page's scroller, between the bar and what a page keeps under it: rows dissolve at both edges
+ * rather than being cut there, and one the keyboard moves to stops clear of the fade.
  */
-function useContributionsSettled(): boolean {
-  const [waited, setWaited] = useState(false);
-  const known = runningModulesKnown();
-  useEffect(() => {
-    if (known) return;
-    const timer = window.setTimeout(() => setWaited(true), CONTRIBUTIONS_WAIT_MS);
-    return () => clearTimeout(timer);
-  }, [known]);
-  return known || waited;
-}
+const PAGE_EDGES = "scroll-fade-y scroll-py-10 [--scroll-fade-size:--spacing(8)]";
 
 /** Whether a contribution could still bring `raw` to this viewer (Backup & move, a member's Plugins). */
 function broughtByContribution(raw: string, model: SettingsModel): boolean {
@@ -142,38 +131,18 @@ export function SettingsRoutePage() {
 /** The category list as a page of its own: a phone's `/settings`. */
 function SettingsIndex() {
   useEscapeLeaves();
+  const search = useSettingsSearchField();
   return (
-    <PageFrame contentClassName="max-w-2xl" data-settings-page="index">
-      <h1 className="sr-only">{S.settingsPage.title}</h1>
-      <SettingsNavList current={null} />
+    <PageFrame
+      className="bg-surface/40"
+      contentClassName="max-w-2xl gap-3"
+      data-settings-page="index"
+    >
+      <h1 className="px-4 text-xl font-semibold">{S.settingsPage.title}</h1>
+      <SearchInput {...search.field} />
+      <div className="px-2">{search.results ?? <SettingsNavList current={null} touch />}</div>
     </PageFrame>
   );
-}
-
-/** Whether a key press belongs to something above the page: a dialog, a menu, a field. */
-function takenAbove(event: KeyboardEvent): boolean {
-  if (event.defaultPrevented || hasEscLayers()) return true;
-  const target = event.target;
-  if (!(target instanceof Element)) return false;
-  return (
-    target.closest(
-      'input, textarea, select, [contenteditable="true"], [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [data-slot$="-content"]',
-    ) !== null
-  );
-}
-
-/** Esc leaves Settings, on the category list and on every page, unless something above takes it. */
-function useEscapeLeaves(): void {
-  const leave = useLeaveSettings();
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || takenAbove(event)) return;
-      event.preventDefault();
-      leave();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [leave]);
 }
 
 function SettingsFrame({
@@ -188,9 +157,12 @@ function SettingsFrame({
   machine: string | null;
 }) {
   const navigate = useNavigate();
-  const location = useLocation();
   const { canBack, canForward } = useSettingsHistory();
-  const root = useSettingsAnchor(location.hash.slice(1), location.key);
+  const root = useSettingsPlace();
+  /** The bar's room for a sub-page's trail, which the page fills (settings-trail.tsx). */
+  const [trail, setTrail] = useState<HTMLElement | null>(null);
+  /** The room under the page's scroller (`SettingsPageProps.foot`). */
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
   useEscapeLeaves();
 
   // A page's link to another Settings page (a sandbox backend's line to its plugin's page) goes
@@ -204,8 +176,10 @@ function SettingsFrame({
           ? model.contributed.some((s) => s.data.key === key)
           : model.categories.includes(target.category);
       },
+      trail: { category, slot: trail },
+      foot,
     }),
-    [navigate, model],
+    [navigate, model, category, trail, foot],
   );
 
   const historyButton = (direction: "back" | "forward") => {
@@ -257,19 +231,33 @@ function SettingsFrame({
             {historyButton("back")}
             {historyButton("forward")}
           </ButtonGroup>
+          <div ref={setTrail} className="min-w-0 empty:hidden" />
         </div>
         {fillsPane(category, sub) ? (
-          <div
+          <PageFrame
             ref={root}
-            className="mx-auto flex min-h-0 w-full max-w-[768px] flex-1 flex-col gap-4 px-4 pb-4 md:px-6"
+            className="overflow-y-hidden"
+            contentClassName="h-full max-w-[768px] gap-4 pt-2 pb-4"
           >
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
-          </div>
+          </PageFrame>
         ) : (
-          <PageFrame ref={root} contentClassName="max-w-[768px] gap-6 pt-2 pb-10">
+          <PageFrame
+            ref={root}
+            className={PAGE_EDGES}
+            contentClassName="max-w-[768px] gap-6 pt-2 pb-10"
+          >
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </PageFrame>
         )}
+        {/* A frame too, so what is in it keeps the page's column, its scrollbar's room included. */}
+        <PageFrame
+          data-slot="settings-foot"
+          className="h-auto flex-none has-[>*>:empty]:hidden"
+          contentClassName="max-w-[768px] pt-0 pb-4"
+        >
+          <div ref={setFoot} />
+        </PageFrame>
       </div>
     </SettingsNavigationProvider>
   );

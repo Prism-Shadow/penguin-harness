@@ -23,20 +23,33 @@ import {
   zh,
 } from "@prismshadow/penguin-web/internal";
 
-/** Who is searching: the viewer and the categories they have. */
+/** Who is searching: the viewer, the categories they have, and what decides a row on its page. */
 export interface SearchContext {
   viewer: SettingsViewer;
   categories: readonly SettingsCategoryKey[];
+  /** The server has company mode on, so General offers it. */
+  companyMode?: boolean;
+}
+
+/** A name in both languages. */
+export interface Named {
+  en: string;
+  zh: string;
 }
 
 export interface SearchRow {
-  /** Unique; the anchor too, unless `anchor` says otherwise. */
+  /** Unique; the anchor too on a category's page, unless `anchor` says otherwise. */
   id: string;
   category: SettingsCategoryKey;
-  anchor?: string;
+  /** The row's `data-settings-anchor`; null opens the page at its top. */
+  anchor?: string | null;
   sub?: readonly string[];
-  /** The row's name in a dictionary. */
-  label: (d: Strings) => string;
+  /** The row's name: in a dictionary, or a contribution's own two. */
+  label: ((d: Strings) => string) | Named;
+  /** The page it is on, where that is not the category's own: a plugin's name. */
+  within?: Named;
+  /** Its drawing in the results, where it is not the category's. */
+  icon?: string;
   /** Other words for it, in either language. */
   also?: readonly string[];
   /** The row's own rule, beyond its category's. */
@@ -65,7 +78,13 @@ const COMMANDS = [
   "settings.open",
 ] as const;
 
-/** Every category, as a result that opens its page. */
+/** Every category, as a result that opens its page, with the other words for what is on it. */
+const CATEGORY_WORDS: Partial<Record<SettingsCategoryKey, readonly string[]>> = {
+  conversations: ["存储", "磁盘", "空间", "清理", "disk", "space", "storage", "cleanup"],
+  sandbox: ["沙箱", "隔离", "sandbox", "bwrap", "seatbelt", "wsl", "dsh"],
+  backup: ["备份", "恢复", "迁移", "导出", "export", "restore", "migrate"],
+};
+
 const CATEGORY_ROWS: readonly SearchRow[] = (
   [
     "account",
@@ -87,12 +106,20 @@ const CATEGORY_ROWS: readonly SearchRow[] = (
 ).map((category) => ({
   id: `category-${category}`,
   category,
+  anchor: null,
   label: (d: Strings) => d.settingsPage.categories[category].title,
+  also: CATEGORY_WORDS[category] ?? [],
 }));
 
 export const SEARCH_ROWS: readonly SearchRow[] = [
   ...CATEGORY_ROWS,
   // Account
+  {
+    id: "profile",
+    category: "account",
+    label: (d) => d.common.username,
+    also: ["账号", "account", "user name", "login name"],
+  },
   {
     id: "avatar",
     category: "account",
@@ -140,16 +167,10 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     also: ["归档", "历史", "archive", "history"],
   },
   {
-    id: "storage",
-    category: "conversations",
-    label: (d) => d.settingsPage.categories.conversations.title,
-    also: ["存储", "磁盘", "空间", "清理", "disk", "space", "cleanup"],
-  },
-  {
     id: "import-trace",
     category: "conversations",
     label: (d) => d.settings.importTrace,
-    also: ["trace", "导入", "import"],
+    also: ["trace", "导入到 Project", "导入到 Agent", "import into", "jsonl"],
   },
   // General
   {
@@ -181,6 +202,7 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     category: "general",
     label: (d) => d.settings.companyModePersonal,
     also: ["公司", "组织", "company", "organization"],
+    when: (c) => c.companyMode === true,
   },
   // Appearance
   {
@@ -238,6 +260,12 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     label: (d) => d.settings.notifications,
     also: ["提醒", "弹窗", "通知", "alert", "notify"],
   },
+  {
+    id: "notification-permission",
+    category: "notifications",
+    label: (d) => d.settingsPage.permission,
+    also: ["权限", "允许", "allow", "permission", "blocked"],
+  },
   // Keyboard
   ...COMMANDS.map((id): SearchRow => ({
     id: `shortcut-${id}`,
@@ -245,6 +273,12 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     label: (d) => d.shortcuts.commands[id],
     also: ["快捷键", "hotkey", "keybinding", "shortcut"],
   })),
+  {
+    id: "reset-shortcuts",
+    category: "keyboard",
+    label: (d) => d.shortcuts.resetAll,
+    also: ["快捷键", "恢复", "默认", "restore", "default", "hotkey"],
+  },
   // This device
   {
     id: "tray-icon",
@@ -257,13 +291,26 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     category: "device",
     label: (d) => d.settingsPage.cli,
     also: ["penguin", "命令行", "command line", "terminal"],
+    // Installing it is a host command, an administrator's.
+    when: admin,
   },
   // Users & organization
   {
     id: "users",
     category: "users",
     label: (d) => d.admin.users,
-    also: ["用户", "账号", "成员", "users", "accounts", "members"],
+    also: [
+      "用户",
+      "账号",
+      "成员",
+      "新增用户",
+      "创建用户",
+      "users",
+      "accounts",
+      "members",
+      "add user",
+      "create user",
+    ],
     when: admin,
   },
   {
@@ -273,17 +320,9 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     also: ["公司", "组织", "company"],
     when: admin,
   },
-  // Agent sandbox
-  {
-    id: "sandbox",
-    category: "sandbox",
-    label: (d) => d.settings.sandboxTitle,
-    also: ["沙箱", "隔离", "sandbox", "bwrap", "seatbelt", "wsl", "dsh"],
-    when: admin,
-  },
   // Network & limits
   {
-    id: "proxy",
+    id: "proxy-address",
     category: "network",
     label: (d) => d.settings.proxyAddress,
     also: ["代理", "proxy", "http_proxy", "网络"],
@@ -318,18 +357,38 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     when: admin,
   },
   {
+    id: "upload-max",
+    category: "network",
+    label: (d) => d.settings.attachmentMaxMb,
+    also: ["附件", "上传", "大小", "attachment", "upload", "MB"],
+    when: admin,
+  },
+  {
+    id: "upload-total",
+    category: "network",
+    label: (d) => d.settings.attachmentTotalMb,
+    also: ["附件", "上传", "attachment", "upload", "MB"],
+    when: admin,
+  },
+  {
     id: "limits",
     category: "network",
     label: (d) => d.settings.resourceLimits.title,
     also: ["终端", "浏览器", "terminal", "browser", "limit"],
     when: admin,
   },
-  // Backup & move
   {
-    id: "backup",
-    category: "backup",
-    label: (d) => d.settingsPage.categories.backup.title,
-    also: ["备份", "恢复", "迁移", "导出", "export", "restore", "migrate"],
+    id: "limit-terminals",
+    category: "network",
+    label: (d) => d.settings.resourceLimits.terminalMaxOpen,
+    also: ["终端数", "terminals", "limit"],
+    when: admin,
+  },
+  {
+    id: "limit-browsers",
+    category: "network",
+    label: (d) => d.settings.resourceLimits.browserMaxOpen,
+    also: ["浏览器", "browsers", "tabs", "limit"],
     when: admin,
   },
   // Plugins
@@ -364,6 +423,18 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     category: "about",
     label: (d) => d.settingsPage.updates,
     also: ["更新", "升级", "update", "upgrade"],
+  },
+  {
+    id: "links",
+    category: "about",
+    label: (d) => d.appInfo.homepage,
+    also: ["GitHub", "官网", "文档", "website", "docs", "source code"],
+  },
+  {
+    id: "release-notes",
+    category: "about",
+    label: (d) => d.appInfo.releaseNotes,
+    also: ["更新日志", "版本说明", "release notes", "changelog", "what's new"],
   },
   {
     id: "licenses",
@@ -435,20 +506,30 @@ export interface SearchResult {
   row: SearchRow;
   /** The row's name in the interface's language. */
   label: string;
-  /** Its category's name, or "opens its own page" for a screen outside Settings. */
-  where: string;
+  /** Its category's name, or "opens its own page" for a screen outside Settings; a category has none. */
+  where?: string;
   /** The address choosing it opens. */
   to: string;
 }
 
+/** The row's name in both languages. */
+function namesOf(row: SearchRow): Named {
+  return typeof row.label === "function" ? { en: row.label(en), zh: row.label(zh) } : row.label;
+}
+
 /** How well `query` names a row; 0 for not at all. */
 function scoreOf(row: SearchRow, query: string): number {
-  const names = [row.label(zh), row.label(en)].map(fold);
+  const own = namesOf(row);
+  const names = [own.zh, own.en].map(fold);
   if (names.some((n) => n === query)) return 100;
   if (names.some((n) => n.startsWith(query))) return 80;
   if (names.some((n) => n.includes(query))) return 60;
   if ((row.also ?? []).some((w) => fold(w).includes(query))) return 40;
-  if (/^[a-z]+$/.test(query) && pinyinInitials(row.label(zh)).startsWith(query)) return 30;
+  if (/^[a-z]+$/.test(query) && pinyinInitials(own.zh).startsWith(query)) return 30;
+  // The page it is on: a plugin's settings by the plugin's name, a category's by the category's.
+  if (row.within !== undefined) {
+    return [row.within.zh, row.within.en].map(fold).some((n) => n.includes(query)) ? 20 : 0;
+  }
   const zhCategory = zh.settingsPage.categories[row.category].title;
   const enCategory = en.settingsPage.categories[row.category].title;
   if (
@@ -472,6 +553,7 @@ export function searchSettings(
 ): SearchResult[] {
   const q = fold(query);
   if (q === "") return [];
+  const lang = S === en ? "en" : "zh";
   return rows
     .map((row, index) => ({ row, index, score: scoreOf(row, q) }))
     .filter(
@@ -481,24 +563,30 @@ export function searchSettings(
         (row.when?.(context) ?? true),
     )
     .sort((a, b) => b.score - a.score || a.index - b.index)
-    .map(({ row }) => ({
-      row,
-      label: row.label(S),
-      where:
-        row.outside !== undefined
-          ? S.settingsPage.opensElsewhere
-          : S.settingsPage.categories[row.category].title,
-      to:
-        row.outside === undefined
-          ? settingsPath({
-              category: row.category,
-              ...(row.sub !== undefined ? { sub: row.sub } : {}),
-              ...(row.sub === undefined && !row.id.startsWith("category-")
-                ? { anchor: row.anchor ?? row.id }
-                : {}),
-            })
-          : row.outside.startsWith("?")
-            ? `${returnPath.split(/[?#]/)[0]}${row.outside}`
-            : row.outside,
-    }));
+    .map(({ row }) => {
+      const label = namesOf(row)[lang];
+      const where = whereOf(row, lang);
+      return { row, label, to: addressOf(row, returnPath), ...(where === label ? {} : { where }) };
+    });
+}
+
+/** Where the row is, as the result's second line says it. */
+function whereOf(row: SearchRow, lang: keyof Named): string {
+  if (row.outside !== undefined) return S.settingsPage.opensElsewhere;
+  const category = S.settingsPage.categories[row.category].title;
+  return row.within === undefined ? category : `${category} › ${row.within[lang]}`;
+}
+
+function addressOf(row: SearchRow, returnPath: string): string {
+  if (row.outside !== undefined) {
+    return row.outside.startsWith("?")
+      ? `${returnPath.split(/[?#]/)[0]}${row.outside}`
+      : row.outside;
+  }
+  const anchor = row.anchor === undefined && row.sub === undefined ? row.id : row.anchor;
+  return settingsPath({
+    category: row.category,
+    ...(row.sub !== undefined ? { sub: row.sub } : {}),
+    ...(typeof anchor === "string" ? { anchor } : {}),
+  });
 }

@@ -1,9 +1,8 @@
 /**
- * What both Storage review flows share at the bottom: the foot — how much is chosen, the count
- * and the size together, and the one destructive button, Delete, off while nothing is chosen or a
- * delete runs — and the confirmation it opens, whose sentence is each flow's own, since each
- * says what goes. The foot is the pane's last row, ruled off and flush with the pane's edges (its
- * margins take back the pane's padding), where the Settings dialog draws a page's Save.
+ * What both Storage reviews share at the bottom: the foot — how much is chosen, the count and the
+ * size together, and the one destructive button, Delete, off while nothing is chosen or a delete
+ * runs — and the confirmation it opens, whose sentence is each review's own, since each says what
+ * goes. The foot is a card under the page, outside what scrolls (`SettingsPageProps.foot`).
  */
 import {
   AlertDialog,
@@ -14,6 +13,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
+  InsetGroupContent,
   Spinner,
 } from "@prismshadow/penguin-kit";
 import { formatSize } from "./storage-format";
@@ -31,22 +31,19 @@ export function ReviewFoot({
   onDelete: () => void;
 }) {
   return (
-    <div
-      data-slot="storage-review-foot"
-      className="-mx-4 -mb-5 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-4 py-3 sm:-mx-6 sm:-mb-6 sm:px-6"
-    >
-      <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
-        {S.storage.selected(count, formatSize(bytes))}
-      </p>
-      <Button
-        size="sm"
-        variant="destructive"
-        disabled={count === 0 || busy}
-        onClick={onDelete}
+    <InsetGroupContent>
+      <div
+        data-slot="storage-review-foot"
+        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5"
       >
-        {S.storage.delete}
-      </Button>
-    </div>
+        <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
+          {S.storage.selected(count, formatSize(bytes))}
+        </p>
+        <Button size="sm" variant="destructive" disabled={count === 0 || busy} onClick={onDelete}>
+          {S.storage.delete}
+        </Button>
+      </div>
+    </InsetGroupContent>
   );
 }
 

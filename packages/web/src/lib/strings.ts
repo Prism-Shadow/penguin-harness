@@ -732,7 +732,7 @@ export const zh = {
     openAppCenter: "打开应用中心",
     launcherShow: "显示快捷方式",
     launcherHide: "隐藏悬浮球",
-    launcherHiddenToast: "悬浮球已隐藏，可在 设置 › 外观 中重新开启",
+    launcherHiddenToast: "悬浮球已隐藏，可在 设置 › 通用 中重新开启",
     /** The dock header's fullscreen toggle while the dock is at its usual size. */
     fullscreen: "全屏",
     /** The same toggle while the dock is fullscreen: it leaves in place. */
@@ -818,7 +818,6 @@ export const zh = {
     /** A mixed card's caption: who its settings apply to. */
     scopeYou: "只对你",
     scopeServer: "对本服务端的所有用户",
-    scopeDevice: "只对这台设备",
     /** This device: the `penguin` command. */
     cli: "命令行工具",
     /** About: the update flow's card. */
@@ -837,6 +836,7 @@ export const zh = {
     /** Section headings the pages share. */
     sections: {
       interface: "界面",
+      taskAlerts: "任务提醒",
       costs: "费用",
       conversations: "对话",
       text: "文字",
@@ -2906,7 +2906,7 @@ export const zh = {
     /** The API tab: this server's switch for the Agent's public API, its approval mode, keys and examples. */
     apiEnable: "开启 API 访问",
     apiEnableHint:
-      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；对话默认归档，列在设置的「已归档对话」中。",
+      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；对话默认归档，列在「设置 › 对话与存储 › 已归档对话」中。",
     apiOwnerOnly: "只有 Project 所有者可以更改这些设置。",
     apiAdminOff:
       "管理员已在服务器设置中关闭 Agent API：所有 API 请求都会被拒绝，这里的设置与密钥保留。",

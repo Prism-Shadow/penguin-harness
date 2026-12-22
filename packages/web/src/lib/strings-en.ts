@@ -631,7 +631,7 @@ export const en: Strings = {
     openAppCenter: "Open App Center",
     launcherShow: "Show launcher",
     launcherHide: "Hide launcher",
-    launcherHiddenToast: "Launcher hidden — turn it back on in Settings › Appearance",
+    launcherHiddenToast: "Launcher hidden — turn it back on in Settings › General",
     fullscreen: "Full screen",
     exitFullscreen: "Exit full screen",
     panelUnavailable: "This panel isn't available",
@@ -694,7 +694,6 @@ export const en: Strings = {
     opensElsewhere: "Opens its own page",
     scopeYou: "Only you",
     scopeServer: "Everyone on this server",
-    scopeDevice: "Only this device",
     /** This device: the `penguin` command. */
     cli: "Command-line tool",
     /** About: the update flow's card. */
@@ -712,6 +711,7 @@ export const en: Strings = {
       "The permission belongs to the browser or desktop app on this device; each device asks once.",
     sections: {
       interface: "Interface",
+      taskAlerts: "Task alerts",
       costs: "Costs",
       conversations: "Conversations",
       text: "Text",
@@ -2730,7 +2730,7 @@ export const en: Strings = {
     kernelListSeparator: ", ",
     apiEnable: "Enable API access",
     apiEnableHint:
-      "External programs can talk to this Agent with the URL, a key and the Agent ID; the conversations are archived, listed in Settings › Archived chats.",
+      "External programs can talk to this Agent with the URL, a key and the Agent ID; the conversations are archived, listed in Settings › Conversations & storage › Archived chats.",
     apiOwnerOnly: "Only the Project owner can change these settings.",
     apiAdminOff:
       "An admin has turned the Agent API off for this server: every API request is refused, and the settings and keys here are kept.",

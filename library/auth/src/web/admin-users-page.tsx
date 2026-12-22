@@ -11,7 +11,7 @@
  * change. Closing one with anything typed asks first. Each form is mounted
  * only while its dialog is open, so every opening starts empty.
  */
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { UserInfo } from "@prismshadow/penguin-server/api";
 import { EllipsisIcon } from "lucide-react";
 import { UserPlusIcon } from "kubai-icons-react/line";
@@ -90,6 +90,19 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
   const createId = useId();
   const [resetting, setResetting] = useState<UserInfo | null>(null);
   const [deleting, setDeleting] = useState<UserInfo | null>(null);
+  // What opened the dialog on screen. Each is mounted only while it is open, with the caret
+  // already in its first field, so it cannot tell where focus came from: the page gives it back.
+  const opener = useRef<HTMLElement | null>(null);
+  const create = useRef<HTMLButtonElement | null>(null);
+  const dialogOpen = createOpen || resetting !== null || deleting !== null;
+  useEffect(() => {
+    if (!dialogOpen) return;
+    return () => {
+      const back = opener.current;
+      // A frame later, once the dialog has let go of focus; a deleted row has nothing to return to.
+      requestAnimationFrame(() => (back?.isConnected === true ? back : create.current)?.focus());
+    };
+  }, [dialogOpen]);
 
   const reload = useCallback(async () => {
     try {
@@ -155,6 +168,7 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
                         size="icon-sm"
                         variant="ghost"
                         aria-label={S.admin.rowActions(u.userId)}
+                        onFocus={(e) => (opener.current = e.currentTarget)}
                       />
                     }
                   >
@@ -187,9 +201,11 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
               </ItemContent>
               <ItemActions>
                 <Button
+                  ref={create}
                   size="sm"
                   variant="outline"
                   aria-labelledby={createId}
+                  onFocus={(e) => (opener.current = e.currentTarget)}
                   onClick={() => setCreateOpen(true)}
                 >
                   {S.common.create}

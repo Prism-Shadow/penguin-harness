@@ -1182,7 +1182,13 @@
 
   .pk-dropdown-menu-checkbox-item,
   .pk-dropdown-menu-radio-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+  }
+  /* Two selectors, not one variant on the pair: an `:is()` list before `*` is tried in full on
+     every element in the page. */
+  .pk-dropdown-menu-checkbox-item:focus *,
+  .pk-dropdown-menu-radio-item:focus * {
+    @apply text-accent-foreground;
   }
 
   .pk-dropdown-menu-item-indicator {
@@ -5101,17 +5107,24 @@
   .pk-settings-hero {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
+    align-items: start;
     column-gap: calc(var(--spacing) * 3);
   }
 
-  /* The icon spans the title and its line and is centred on them; laid out at no height, it never
-     stretches the rows it spans, so a title alone stays on its centre line. */
+  /* The icon is centred on the title's first line, whatever is under it: laid out at no height, it
+     never stretches the title's row, so every page's icon and title stand at the same height. */
   .pk-settings-hero-media {
-    grid-row: span 2;
+    /* The title's own type, so `lh` is its line. */
+    @apply text-xl leading-tight;
+    grid-row: 1;
     height: 0;
+    margin-top: 0.5lh;
     display: flex;
     align-items: center;
+  }
+
+  .pk-settings-hero > :not(.pk-settings-hero-media) {
+    grid-column: 2;
   }
 
   /* MARK: Section */
@@ -6579,14 +6592,21 @@
   }
 
   /* Hits are painted with the CSS Custom Highlight API (useFind), so only colour can change: a
-     glacier wash on every hit, a stronger one on the current. */
-  ::highlight(pk-find) {
-    background-color: color-mix(in oklab, var(--ring) 22%, transparent);
+     glacier wash on every hit, a stronger one on the current. The rules are on the styled root alone
+     and elements inherit them: a bare `::highlight()` is styled again with every element on every
+     change, open find or not. useFind covers an engine that does not inherit highlights. */
+  & {
+    --find-hit: color-mix(in oklab, var(--ring) 22%, transparent);
+    --find-current: color-mix(in oklab, var(--ring) 55%, transparent);
+  }
+
+  &::highlight(pk-find) {
+    background-color: var(--find-hit);
     color: inherit;
   }
 
-  ::highlight(pk-find-current) {
-    background-color: color-mix(in oklab, var(--ring) 55%, transparent);
+  &::highlight(pk-find-current) {
+    background-color: var(--find-current);
     color: inherit;
   }
 

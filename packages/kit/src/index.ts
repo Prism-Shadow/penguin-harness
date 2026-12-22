@@ -8,6 +8,7 @@ export { highlightCode, loadHighlighter, penguinCodeTheme } from "./lib/highligh
 export { spring, type SpringPreset } from "./lib/spring"
 export { formatTokenCount } from "./lib/format"
 export { usePresence, useSwapAnimation, fadeIn, fadeOut } from "./lib/presence"
+export { watchScrollFade } from "./lib/scroll"
 export * from "./components/accordion"
 export * from "./components/alert-dialog"
 export * from "./components/alert"

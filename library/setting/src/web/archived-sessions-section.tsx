@@ -9,7 +9,7 @@
  *   chosen far down the list is still in reach. The list holds the groups, one per Workspace of
  *   a Project, newest first, each with its count and Select all, which chooses every Session of
  *   the group, loaded or not (Deselect all once all of it is chosen). A group's head stays at the
- *   top of the list while its rows scroll under it, and the list fades out at the dialog's bottom
+ *   top of the list while its rows scroll under it, and the list fades out at the page's bottom
  *   edge. A group shows ten rows a page, with a pager under them once it has more than one page;
  *   while the next page loads, the page shown stays and the pager waits.
  * - A row: a box to choose it, the title and the time, the source as a word in a pill (on every
@@ -279,7 +279,8 @@ export function ArchivedSessionsSection() {
       <div
         ref={listRef}
         data-slot="archived-list"
-        className="scroll-fade-b -mx-1 -mb-5 min-h-0 flex-1 overflow-y-auto px-1 pb-5 [--scroll-fade-size:--spacing(8)] sm:-mb-6 sm:pb-6"
+        data-settings-scroller=""
+        className="scroll-fade-b -mx-1 -mb-4 min-h-0 flex-1 overflow-y-auto px-1 pb-4 [--scroll-fade-size:--spacing(8)]"
       >
         {state.groups === null ? (
           <WaitingRows rows={4} />
@@ -421,11 +422,12 @@ function ArchiveGroup({
   );
   return (
     <section>
-      {/* The head stays at the top of the list while its rows scroll: on the dialog's surface,
-          over the list's side insets, with the rule the rows pass under. */}
+      {/* The head stays at the top of the list while its rows scroll: the Settings page's own colour
+          (settings-route.tsx paints it as 40% surface over the background) made solid, over the
+          list's side insets, with the rule the rows pass under. */}
       <div
         data-slot="archived-group-head"
-        className="sticky top-0 z-sticky -mx-1 flex items-center gap-2 border-b bg-popover px-1 py-1.5"
+        className="sticky top-0 z-sticky -mx-1 flex items-center gap-2 border-b bg-[color-mix(in_srgb,var(--surface)_40%,var(--background))] px-1 py-1.5"
       >
         <span className="flex w-4 shrink-0 justify-center">
           <FolderIcon aria-hidden className="size-4 text-muted-foreground" />
