@@ -106,6 +106,7 @@ import { PinnedBalanceBadge } from "@prismshadow/penguin-library-model/web/model
 import { ProjectCreateLayer } from "@prismshadow/penguin-library-project/web/projects/project-create-layer";
 import { ProjectSettingsLayer } from "@prismshadow/penguin-library-project/web/projects/project-settings-layer";
 import { DefaultModelsLayer } from "@prismshadow/penguin-library-model/web/models/default-models-layer";
+import { ModelKeyLayer } from "@prismshadow/penguin-library-model/web/models/model-key-layer";
 import { ProjectMenu } from "@prismshadow/penguin-library-project/web/projects/project-menu";
 import {
   companyChannels,
@@ -332,6 +333,7 @@ describe("the booted shell slots", () => {
       ProjectSettingsLayer,
       DefaultModelsLayer,
       ProjectCreateLayer,
+      ModelKeyLayer,
       BuiltinBrowserLayer,
       DockScope,
     ]);

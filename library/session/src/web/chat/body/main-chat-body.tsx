@@ -2,7 +2,6 @@ import { Activity, memo, useMemo, type ReactNode } from "react";
 import { Button, Skeleton } from "@prismshadow/penguin-kit";
 import { MessageSquareIcon, MessagesSquareIcon, SearchXIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
-import { ModelPickerModal } from "@prismshadow/penguin-web/internal-hub";
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
@@ -31,6 +30,7 @@ import {
 import { ChatDockProvider } from "../session/main-dock-context";
 import {
   ConversationCitedFiles,
+  ModelPickerModal,
   PathCapsulesProvider,
 } from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";

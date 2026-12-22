@@ -193,14 +193,15 @@ const row = (path: string) => document.querySelector<HTMLElement>(`[data-tree-pa
 const rows = () =>
   [...document.querySelectorAll("[data-tree-path]")].map((r) => r.getAttribute("data-tree-path"));
 const preview = (): string =>
-  [...document.querySelectorAll('[data-slot="source-code"] .line')].map((l) => l.textContent).join("\n");
+  [...document.querySelectorAll('[data-slot="source-code"] .line')]
+    .map((l) => l.textContent)
+    .join("\n");
 /** The panel's own covered pane, and what its cover says ("" while none stands). */
 const covered = () => document.querySelector('[data-slot="covered-pane"][data-covered]') !== null;
 const cover = () =>
   document.querySelector('[data-slot="covered-pane"] > [data-slot="cover"]')?.textContent ?? "";
 /** Anything that says the read failed, in the panel or as a toast. */
-const failureSaid = () =>
-  /not_connected|isn't connected right now/.test(document.body.textContent ?? "");
+const failureSaid = () => (document.body.textContent ?? "").includes(S.errors.byCode.not_connected);
 const toasts = () => toastStore.getState().items;
 const editor = () => document.querySelector<HTMLTextAreaElement>("textarea[aria-label]");
 

@@ -10,14 +10,14 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 import { expect, it } from "vitest";
 import { apiClient, createTestApp, loginAdmin, restartTestApp } from "./helpers.js";
 import { startMmspServer } from "./fixtures/mmsp-server.js";
-import type { MmspResponse } from "./fixtures/mmsp-server.js";
+import type { MmspReply } from "./fixtures/mmsp-server.js";
 
 const project = "default_project";
 const agent = "default_agent";
 const text = (n: number) => ({ text: n, image: 0, video: 0, audio: 0, tool: 0 });
 
 /** The model's answer that starts a subagent and waits for it. */
-const runSubagent: MmspResponse = {
+const runSubagent: MmspReply = {
   events: [
     {
       role: "assistant",

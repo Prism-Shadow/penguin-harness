@@ -1989,7 +1989,11 @@ export function ChatInput({
   }, []);
   const focusBody = useCallback(() => textareaRef.current?.focus(), []);
   const handOver = useCallback((): HandedOver => {
-    const given = { text: textRef.current, skills: selectedSkills, tray: tray.isEmpty ? null : tray };
+    const given = {
+      text: textRef.current,
+      skills: selectedSkills,
+      tray: tray.isEmpty ? null : tray,
+    };
     trayGivenAway.current = given.tray !== null;
     // The mirror too: the box may go in the very commit that empties it.
     composerUiMirrorRef.current.text = "";
