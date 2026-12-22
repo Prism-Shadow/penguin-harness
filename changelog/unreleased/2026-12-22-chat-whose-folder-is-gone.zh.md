@@ -15,3 +15,7 @@
 - 对话的文件夹不能更换，所以下一步是新建对话。原来的对话仍可阅读。
 - 文件夹本身不能使用时，`POST /api/sessions/:id/files/stat` 返回 `workspaceTrouble`（`missing`、`locked` 或 `unplugged`）。恢复这样的对话会以 `workspace_missing`、`workspace_locked` 或 `workspace_unplugged` 拒绝，不再是 `session_unrecoverable`。
 - 「文件浏览」面板用界面语言说明同样的情况。
+
+## 兼容性
+
+对话的文件夹不能使用时，API 客户端原先收到的 `session_unrecoverable` 变为上面三个错误码之一，状态码仍是 409。本仓库中没有代码依赖原来的错误码，`session_unrecoverable` 的其他情形不变。

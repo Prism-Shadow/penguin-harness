@@ -47,7 +47,6 @@ export function createMainChatView(
     sessionDraft,
     folder,
     onMoveFolder,
-    scopedHost,
     onDraftTextChange,
     onDraftHandoffChange,
     onDraftPendingModelChange,
@@ -218,18 +217,11 @@ export function createMainChatView(
             banner: (
               <FolderGoneLine
                 projectId={projectId}
-                agentId={selected.agentId}
-                workspace={selected.workspace}
+                session={selected}
                 trouble={folder.trouble}
                 machineId={machineForSession(selected.sessionId)}
                 refusals={folder.refusals}
-                // A window that holds this one conversation has no new chat to go to, and an
-                // organization's desk is set in its chart.
-                onMove={
-                  scopedHost === undefined && selected.orgId === undefined
-                    ? onMoveFolder
-                    : undefined
-                }
+                onMove={onMoveFolder}
               />
             ),
           }

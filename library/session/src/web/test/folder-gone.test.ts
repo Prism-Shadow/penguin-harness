@@ -5,6 +5,7 @@
  * - Given the folder is there, or nobody can say whether it is, no line.
  * - Given it is gone, a line names it as soon as the conversation is open, before anything is
  *   sent, and its one button leads to another folder.
+ * - Given an organization's desk, whose folder is set in its chart, the line has no button.
  * - Given it may not be read, or its drive isn't connected, the line says that and not that it is
  *   gone, and turns to what is true when that changes.
  * - Given a run deleted it, the line is there when the run ends.
@@ -79,8 +80,11 @@ function Chat({ id, running }: { id: string; running: boolean }) {
   return folder.trouble !== null
     ? h(FolderGoneLine, {
         projectId: "p",
-        agentId: "a",
-        workspace: "/Users/someone/work/old-prototype",
+        session: {
+          agentId: "a",
+          workspace: "/Users/someone/work/old-prototype",
+          ...(id === "desk" ? { orgId: "o" } : {}),
+        },
         trouble: folder.trouble,
         machineId: null,
         refusals: folder.refusals,
@@ -128,6 +132,14 @@ describe("the line over the message box", () => {
     wrong = {};
     await wait(6_000);
     expect(line()).toBeNull();
+  });
+
+  it("offers no other folder to an organization's desk", async () => {
+    wrong = { desk: "missing" };
+    await mount(chat("desk"));
+    await wait(100);
+    expect(line()!.textContent).toContain("“old-prototype”");
+    expect(line()!.querySelector("button")).toBeNull();
   });
 
   it("says that it may not be read, or that its drive isn't connected, instead of gone", async () => {

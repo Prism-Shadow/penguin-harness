@@ -15,3 +15,7 @@ When the folder a chat works in no longer exists, a line over the message box na
 - A chat keeps its folder for good, so the way on is a new chat. The old one stays readable.
 - `POST /api/sessions/:id/files/stat` answers `workspaceTrouble` (`missing`, `locked` or `unplugged`) when the folder itself can't be used. Resuming a chat in it is refused as `workspace_missing`, `workspace_locked` or `workspace_unplugged`, no longer as `session_unrecoverable`.
 - The Files panel says the same in the interface's language.
+
+## Compatibility
+
+A client of the API that waits for `session_unrecoverable` when a chat's folder can't be used now gets one of the three codes above, with the same status 409. Nothing in this repository read the old one there, and the other cases of `session_unrecoverable` keep it.
