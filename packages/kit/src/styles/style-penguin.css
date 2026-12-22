@@ -3324,11 +3324,15 @@
   /* Beside a label in a row, the label asks for 12rem. Where that and the options do not fit one
      line, the control goes under the label and spans the row: in a settings card from the text's
      start, past the icon tile (the clamp is that indent under the label and 0 beside it). */
-  .pk-item-content:has(+ .pk-item-actions > .pk-segmented) {
+  .pk-field-orientation-horizontal:has(> .pk-segmented) {
+    flex-wrap: wrap;
+  }
+
+  .pk-item-content:has(+ .pk-item-actions > .pk-segmented), .pk-field-orientation-horizontal > :has(+ .pk-segmented) {
     flex: 9999 1 min(12rem, 100% - var(--spacing) * 11) !important;
   }
 
-  .pk-item-actions:has(> .pk-segmented), .pk-item-actions > .pk-segmented {
+  .pk-item-actions:has(> .pk-segmented), :is(.pk-item-actions, .pk-field-orientation-horizontal) > .pk-segmented {
     flex-grow: 1;
   }
 
