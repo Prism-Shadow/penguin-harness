@@ -42,7 +42,10 @@ export function Minimap({
   const region = where.split("/", 1)[0];
   const onClick = (event: MouseEvent<SVGSVGElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
-    onPoint(((event.clientX - box.left) / box.width) * w, ((event.clientY - box.top) / box.height) * h);
+    onPoint(
+      ((event.clientX - box.left) / box.width) * w,
+      ((event.clientY - box.top) / box.height) * h,
+    );
   };
   return (
     <button type="button" className="map-minimap" tabIndex={-1} aria-label={S.map.minimap}>

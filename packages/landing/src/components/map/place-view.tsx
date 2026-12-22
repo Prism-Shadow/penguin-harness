@@ -5,9 +5,9 @@ import type { NodeSummary } from "../../../../docs/map/src/types";
 import { AppTileIcon } from "@prismshadow/penguin-ui/site";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
 import { artOf } from "./map-art";
-import type { Rect } from "../../lib/map/geometry";
 import type { Place } from "../../lib/map/layout";
 import type { Face } from "../../lib/map/scene";
+import { S } from "../../lib/strings";
 import { MapIcon, iconOf } from "./map-icon";
 
 /** A count against its limit, with the "Size" switch on. */
@@ -28,29 +28,29 @@ export interface PlaceViewProps {
   /** On the thread that is showing. */
   lit: boolean;
   selected: boolean;
-  /** A capability in little room: a smaller icon, so its name keeps to a line. */
-  small: boolean;
+  /** A capability's icon while only its name shows: smaller in little room. */
+  iconSize: number;
   /** The one place Tab stops at; the arrow keys move it. */
   tabStop: boolean;
   /** The names of the lit places inside, when this one is closed. */
   chips: readonly { id: string; title: string; href: string }[];
+  moreChips: number;
   /** Its number on the worked example being followed. */
   step: { number: number; current: boolean } | null;
   meters: readonly Meter[];
-  /** The boxes of what it holds, outlined without their names while it is closed. */
-  footprint: readonly Rect[] | null;
+  /** With "Planned" on: how many planned places are in here, while it is closed. */
+  later: number;
+  /** With "Size" on, for a library, package or plugin: the size of the largest of its kind. */
+  largest: number | null;
+  /** Says which way its layers rest on each other, once they show. */
+  axis: string | null;
+  /** Whether there is room for its sentence. */
+  sentence: boolean;
+  /** The names of what it holds, as many as there is room for, and how many are left out. */
+  holds: readonly string[];
+  more: number;
   plannedLabel: string;
   experimentalLabel: string;
-}
-
-/** A capability's icon grows in steps: its drawing is made for whole sizes. */
-const ART_PX: Record<Face, number> = { name: 36, card: 44, open: 44 };
-
-/** Boxes as one path, in world units from the corner of the place that holds them. */
-function boxes(footprint: readonly Rect[], outer: Rect): string {
-  return footprint
-    .map(({ x, y, w, h }) => `M${x - outer.x} ${y - outer.y}h${w}v${h}h${-w}z`)
-    .join("");
 }
 
 type Role = "main" | "region" | "group" | "tile" | "cell";
@@ -71,19 +71,25 @@ export const PlaceView = memo(function PlaceView({
   dim,
   lit,
   selected,
-  small,
+  iconSize,
   tabStop,
   chips,
+  moreChips,
   step,
   meters,
-  footprint,
+  later,
+  largest,
+  axis,
+  sentence,
+  holds,
+  more,
   plannedLabel,
   experimentalLabel,
 }: PlaceViewProps) {
   const role = roleOf(place);
   const art = role === "tile" || role === "cell" ? artOf(node.id, node.source) : undefined;
-  const icon = role === "cell" && !art ? iconOf(node) : null;
-  const artSize = role === "cell" ? 20 : small && face === "name" ? 28 : ART_PX[face];
+  const icon = role === "cell" && !art && node.layer === undefined ? iconOf(node) : null;
+  const artSize = role === "cell" ? 20 : { name: iconSize, card: 44, open: 48 }[face];
   const { rect } = place;
   const style = {
     "--x": rect.x,
@@ -92,6 +98,8 @@ export const PlaceView = memo(function PlaceView({
     "--h": rect.h,
     "--u": place.seenAt,
     "--head": place.head,
+    "--p": place.pad,
+    "--o": place.opensAt < Infinity ? place.opensAt : 1,
   } as CSSProperties;
   return (
     <div
@@ -104,6 +112,7 @@ export const PlaceView = memo(function PlaceView({
       data-lit={lit ? "" : undefined}
       data-selected={selected ? "" : undefined}
       data-status={node.status}
+      data-layer={role === "cell" && node.layer !== undefined ? "" : undefined}
       data-step={step ? (step.current ? "current" : "") : undefined}
     >
       <a
@@ -116,29 +125,45 @@ export const PlaceView = memo(function PlaceView({
         <span className="map-name">
           {art && <AppTileIcon art={art} size={artSize} />}
           {icon && <MapIcon name={icon} className="map-icon" />}
-          <span className="map-title">{node.title[locale]}</span>
+          <span className="map-title">
+            {node.title[locale]}
+            {later > 0 && role === "tile" && face === "name" && (
+              <span className="map-later">{S.map.later(later)}</span>
+            )}
+          </span>
           {node.status !== "shipped" && (
             <span className="map-status">
               {node.status === "planned" ? plannedLabel : experimentalLabel}
             </span>
           )}
         </span>
-        <span className="map-line">{node.line[locale]}</span>
-        {node.stat && meters.length === 0 && (
+        {sentence && <span className="map-line">{node.line[locale]}</span>}
+        {holds.length > 0 && (
+          <span className="map-holds">
+            {holds.map((name) => (
+              <span key={name}>{name}</span>
+            ))}
+            {more > 0 && <span>+{more}</span>}
+          </span>
+        )}
+        {node.stat && (
           <span className="map-stat">
             <b>{node.stat.value[locale]}</b> {node.stat.label[locale]}
+            {later > 0 && role === "region" && (
+              <span className="map-later">{S.map.later(later)}</span>
+            )}
           </span>
         )}
       </a>
-      {footprint && (
-        <svg className="map-footprint" aria-hidden="true">
-          <path d={boxes(footprint, rect)} />
-        </svg>
-      )}
+      {axis && <span className="map-axis">{axis}</span>}
       {meters.length > 0 && (
         <span className="map-meters">
           {meters.map((meter) => (
-            <span key={meter.label} className="map-meter" data-full={meter.value >= meter.limit ? "" : undefined}>
+            <span
+              key={meter.label}
+              className="map-meter"
+              data-full={meter.value >= meter.limit ? "" : undefined}
+            >
               <span>
                 <b>{meter.value}</b> / {meter.limit} {meter.label}
               </span>
@@ -149,13 +174,25 @@ export const PlaceView = memo(function PlaceView({
           ))}
         </span>
       )}
-      {chips.length > 0 && (
+      {chips.length + moreChips > 0 && (
         <span className="map-chips">
           {chips.map((chip) => (
-            <a key={chip.id} href={chip.href} data-place={chip.id} tabIndex={-1} className="map-chip">
+            <a
+              key={chip.id}
+              href={chip.href}
+              data-place={chip.id}
+              tabIndex={-1}
+              className="map-chip"
+            >
               {chip.title}
             </a>
           ))}
+          {moreChips > 0 && <span className="map-chip">+{moreChips}</span>}
+        </span>
+      )}
+      {largest !== null && (
+        <span className="map-size" aria-hidden="true">
+          <span style={{ width: `${((node.size ?? 0) / largest) * 100}%` }} />
         </span>
       )}
       {step && (

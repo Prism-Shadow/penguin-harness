@@ -14,7 +14,6 @@
   --map-land-keep: #f6f7f9;
   --map-cell: #fff;
   --map-tile: #f6f7f9;
-  --map-block: rgb(17 24 39 / 0.028);
   --map-hover: #eef1f5;
   --map-line: #e2e5ea;
   --map-line-strong: #cfd4db;
@@ -41,7 +40,6 @@
   --map-land-keep: #161616;
   --map-cell: #212121;
   --map-tile: #242424;
-  --map-block: rgb(255 255 255 / 0.028);
   --map-hover: #2c2c2c;
   --map-line: #2c2c2c;
   --map-line-strong: #434343;
@@ -316,7 +314,8 @@
   cursor: default;
 }
 /* As on a printed map, a heading keeps the land's colour around it where a line runs behind. */
-.map-place:is([data-role="region"], [data-role="main"], [data-role="group"], [data-face="open"]) > .map-face {
+.map-place:is([data-role="region"], [data-role="main"], [data-role="group"], [data-face="open"])
+  > .map-face {
   z-index: 3;
 }
 .map-place:is([data-role="main"], [data-role="group"]) > .map-face :is(.map-title, .map-line) {
@@ -353,7 +352,7 @@
   color: var(--map-muted);
 }
 .map-line {
-  display: none;
+  display: -webkit-box;
   margin-top: 0.25em;
   overflow: hidden;
   color: var(--map-muted);
@@ -361,15 +360,13 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
-.map-place:not([data-face="name"]) .map-line {
-  display: -webkit-box;
-}
 .map-stat {
   position: absolute;
   top: var(--pad);
   right: var(--pad);
   color: var(--map-muted);
   font-size: clamp(12px, calc(var(--k) * 12px), 15px);
+  text-align: right;
   white-space: nowrap;
 }
 .map-stat b {
@@ -377,23 +374,26 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.map-footprint {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 1px;
-  height: 1px;
-  overflow: visible;
-  pointer-events: none;
+/* What a closed place holds, by name, while its places have no room of their own. */
+.map-holds {
+  --chip: clamp(12px, calc(var(--k) * 5px), 15px);
+  display: flex;
+  overflow: hidden;
+  flex-wrap: wrap;
+  gap: calc(var(--chip) * 0.45);
+  margin-top: 10px;
 }
-.map-footprint path {
-  fill: var(--map-block);
-  transform: scale(var(--z));
-  transition: fill 180ms;
-}
-/* Pointing at a closed place brings out what it is made of. */
-.map-place:hover > .map-footprint path {
-  fill: var(--map-line);
+.map-holds > span {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 0.5em;
+  border: 1px solid var(--map-line);
+  border-radius: 4px;
+  color: var(--map-muted);
+  font-size: var(--chip);
+  line-height: 1.7;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .map-status {
   flex-shrink: 0;
@@ -410,20 +410,45 @@
 .map-place:is([data-role="region"], [data-role="main"]) {
   box-shadow: 0 0 0 0.5px var(--map-line);
 }
-.map-place:is([data-region="libraries"], [data-region="engine"], [data-region="extensions"])[data-role="region"] {
+.map-place:is(
+    [data-region="libraries"],
+    [data-region="engine"],
+    [data-region="extensions"]
+  )[data-role="region"] {
   background: var(--map-land-carry);
 }
 .map-place:is([data-region="rules"], [data-region="repositories"])[data-role="region"] {
   background: var(--map-land-keep);
 }
 .map-place[data-role="region"] {
-  --pad: clamp(12px, calc(var(--z) * 18px), 26px);
+  --pad: clamp(10px, calc(var(--z) * 18px), 26px);
 }
 .map-place[data-role="region"] .map-name {
-  font-size: clamp(14px, calc(var(--z) * 16px), 26px);
+  font-size: clamp(13px, calc(var(--z) * 16px), 30px);
+}
+/* Open, a heading keeps in line with what is under it. */
+.map-place[data-face="open"]:not([data-role="main"], [data-role="group"]) {
+  --pad: calc(var(--p) * var(--z) * 1px);
+}
+.map-place[data-face="open"]:not([data-role="main"], [data-role="group"]) .map-line {
+  font-size: clamp(12px, calc(var(--z) / var(--o) * 13px), 18px);
+  -webkit-line-clamp: 1;
+}
+.map-place[data-face="open"][data-role="region"] .map-line {
+  font-size: clamp(12px, calc(var(--z) * 12px), 16px);
+}
+.map-place[data-face="open"]:is([data-role="tile"], [data-role="cell"]) .map-name {
+  font-size: clamp(16px, calc(var(--z) / var(--o) * 18px), 26px);
+}
+.map-axis {
+  position: absolute;
+  top: calc(var(--pad) + 1.7rem);
+  right: var(--pad);
+  color: var(--map-muted);
+  font-size: clamp(12px, calc(var(--z) / var(--o) * 12px), 15px);
 }
 .map-place[data-role="main"] {
-  --pad: clamp(12px, calc(var(--z) * 18px), 26px);
+  --pad: clamp(10px, calc(var(--z) * 18px), 26px);
 }
 .map-place[data-role="main"] .map-face {
   display: flex;
@@ -432,7 +457,7 @@
   padding-top: calc(var(--pad) * 0.9);
 }
 .map-place[data-role="main"] .map-name {
-  font-size: clamp(17px, calc(var(--z) * 22px), 32px);
+  font-size: clamp(15px, calc(var(--z) * 22px), 32px);
   white-space: nowrap;
 }
 .map-place[data-role="main"] .map-line {
@@ -442,6 +467,10 @@
 .map-place[data-role="main"] .map-stat {
   top: calc(var(--pad) * 1.15);
 }
+/* On the phone's tall sheet its sentence goes under its name. */
+.map-stage[data-tall] .map-place[data-role="main"] .map-face {
+  display: block;
+}
 .map-place[data-role="group"] > .map-face {
   display: flex;
   align-items: baseline;
@@ -450,7 +479,7 @@
 }
 .map-place[data-role="group"] .map-name {
   flex-shrink: 0;
-  font-size: clamp(13px, calc(var(--z) * 13px), 22px);
+  font-size: clamp(12px, calc(var(--z) * 13px), 22px);
 }
 .map-place[data-role="group"] .map-line {
   /* Beside its name only once the map is large enough for both. */
@@ -491,11 +520,20 @@
 .map-place[data-role="cell"][data-face="name"] .map-face {
   padding: 0 var(--pad);
 }
+/* In a stack of layers the names are all there is to say. */
+.map-place[data-layer] {
+  --pad: clamp(6px, calc(var(--k) * 8px), 18px);
+}
+.map-place[data-layer][data-face="name"] .map-name {
+  font-size: clamp(12px, calc(var(--k) * 12px), 20px);
+}
 .map-place[data-status="planned"] {
   border: 1px dashed var(--map-line-strong);
   background: transparent;
 }
-.map-place:is([data-role="tile"], [data-role="cell"], [data-role="region"]):not([data-face="open"]):hover {
+.map-place:is([data-role="tile"], [data-role="cell"], [data-role="region"]):not(
+    [data-face="open"]
+  ):hover {
   background: var(--map-hover);
 }
 
@@ -522,9 +560,9 @@
 .map-chips {
   position: absolute;
   z-index: 3;
-  top: calc(var(--pad) + clamp(23px, calc(var(--z) * 27px), 42px));
+  top: calc(var(--pad) + clamp(20px, calc(var(--z) * 27px), 42px));
   right: var(--pad);
-  bottom: 6px;
+  bottom: 2px;
   left: var(--pad);
   display: flex;
   flex-wrap: wrap;
@@ -535,20 +573,22 @@
 .map-chip {
   max-width: 100%;
   overflow: hidden;
-  padding: 1px 7px;
+  padding: 0 0.5em;
   border-radius: 4px;
   background: var(--map-lit-land);
   color: var(--map-lit-ink);
-  font-size: 0.8125rem;
+  font-size: clamp(12px, calc(var(--z) * 17px), 14px);
+  line-height: 1.6;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.map-chip:hover {
+a.map-chip:hover {
   background: var(--map-lit);
   color: var(--map-land);
 }
-.map-place:has(.map-chips) .map-line {
-  display: none;
+/* The map is answering now: its own introduction steps aside for the lines. */
+.map-stage[data-thread] .map-place[data-role="main"] .map-line {
+  opacity: 0;
 }
 .map-lines {
   position: absolute;
@@ -609,15 +649,25 @@
 }
 
 /* ---------- Size against limit ---------- */
+/* From afar in the free foot of a region; once it is open, beside its heading. */
 .map-meters {
   position: absolute;
-  top: var(--pad);
-  right: var(--pad);
+  bottom: calc(var(--pad) * 0.55);
+  left: var(--pad);
   display: flex;
-  gap: 1rem;
+  gap: 1.25rem;
   color: var(--map-muted);
   font-size: clamp(12px, calc(var(--k) * 12px), 15px);
   pointer-events: none;
+}
+.map-place[data-face="open"] > .map-meters {
+  top: calc(var(--pad) + 1.7rem);
+  right: var(--pad);
+  bottom: auto;
+  left: auto;
+}
+.map-place[data-face="open"]:has(> .map-axis) > .map-meters {
+  top: var(--pad);
 }
 .map-meter {
   display: block;
@@ -626,6 +676,7 @@
 .map-meter b {
   color: var(--map-ink);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .map-meter-track {
   display: block;
@@ -639,6 +690,27 @@
   height: 100%;
   border-radius: 2px;
   background: var(--map-ink);
+}
+/* How large one library, package or plugin is, against the largest of its kind. */
+.map-size {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: var(--map-line);
+  pointer-events: none;
+}
+.map-size span {
+  display: block;
+  height: 100%;
+  background: var(--map-muted);
+}
+.map-later {
+  display: block;
+  color: var(--map-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
 }
 
 /* ---------- In the corner ---------- */
@@ -1082,12 +1154,8 @@
 .map-row > button[aria-expanded="true"] svg {
   rotate: 90deg;
 }
-.map-row-icon {
-  width: 1.125rem;
-  height: 1.125rem;
-  flex-shrink: 0;
-  margin: 0.0625rem 0.375rem 0 0;
-  color: var(--map-muted);
+.map-row > [data-app-tile] {
+  margin-right: 0.5rem;
 }
 .map-row-text {
   min-width: 0;
@@ -1126,6 +1194,14 @@
     display: none;
   }
 }
+@media (min-width: 900px) and (max-width: 1179px) {
+  .map-panel {
+    width: 320px;
+  }
+  .map-body[data-view="outline"][data-panel] .map-outline {
+    margin-right: 320px;
+  }
+}
 @media (max-width: 899px) {
   .map-panel {
     top: auto;
@@ -1153,6 +1229,14 @@
   .map-search :is(span, kbd),
   .map-hint {
     display: none;
+  }
+  /* Where the reader is and what holds it; the rest of the way is a zoom out. */
+  .map-crumbs li:not(:nth-last-child(-n + 2)),
+  .map-crumbs li:nth-last-child(2) > svg {
+    display: none;
+  }
+  .map-crumbs li:nth-last-child(2) > a {
+    max-width: 5.5rem;
   }
   .map-outline {
     padding: 0.75rem 0.75rem 2rem;

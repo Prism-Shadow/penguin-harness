@@ -14,20 +14,23 @@ import type { Rect, Size } from "./geometry";
 import { PLANS } from "./plan";
 import type { Plan, PlanName } from "./plan";
 
-/** In CSS pixels, at the scale a place opens at. A capability's heading carries its icon. */
-const HEAD = 60;
-const TILE_HEAD = 112;
-const PAD = 16;
+/**
+ * In CSS pixels, at the scale a place opens at: its heading (name and sentence) and its margins.
+ * A capability's heading carries its app's icon.
+ */
+const FRAME = {
+  region: { head: 92, pad: 24 },
+  capability: { head: 112, pad: 20 },
+  other: { head: 78, pad: 14 },
+};
 const GAP = 10;
 /** The least room a child gets: its name on up to two lines. */
 const MIN_CHILD: Size = { w: 130, h: 42 };
 /** In a stack of layers, one line and no more: the shape of the stack matters more. */
-const MIN_LAYER: Size = { w: 116, h: 27 };
-const LAYER_GAP = 5;
-/** From afar only the capabilities show what is in them: other regions open one zoom in. */
-const REGION_OPENS = 1.45;
-/** Children of weight 2 wait until their parent takes up this much of the view. */
-const NEAR = 0.6;
+const MIN_LAYER: Size = { w: 108, h: 30 };
+const LAYER_GAP = 6;
+/** A place opens once it takes up this much of the canvas: until then it lists what it holds. */
+const OPENS_AT = 0.62;
 
 export interface Place {
   id: string;
@@ -37,13 +40,14 @@ export interface Place {
   children: string[];
   /** The scale at which this place is first seen: its text is laid out for it. */
   seenAt: number;
-  /** The scale from which its children show, those of weight 2 from `fullAt`. Infinity: a leaf. */
+  /** The scale from which its children show. Infinity: a leaf. */
   opensAt: number;
-  fullAt: number;
-  /** The height of its heading strip once open, in world units. */
+  /** The height of its heading strip and its side margin once open, in world units. */
   head: number;
-  weight: 1 | 2;
+  pad: number;
   planned: boolean;
+  /** Which way a stack of layers lies: each rests on the ones after it. undefined: no layers. */
+  layers?: "across" | "down";
 }
 
 export interface MapLayout {
@@ -54,7 +58,12 @@ export interface MapLayout {
 }
 
 /** Columns that give `count` equal cells the most room for a name, and the cells' size. */
-export function gridCells(count: number, area: Size, gap: number, least: Size): Size & { columns: number } {
+export function gridCells(
+  count: number,
+  area: Size,
+  gap: number,
+  least: Size,
+): Size & { columns: number } {
   let best = { columns: 1, w: 0, h: 0, score: -1 };
   for (let columns = 1; columns <= count; columns++) {
     const rows = Math.ceil(count / columns);
@@ -75,20 +84,51 @@ function ordered(nodes: NodeSummary[]): NodeSummary[] {
   return [...nodes].sort((a, b) => rank(a) - rank(b));
 }
 
-/** Rows by height in the dependency graph, the ones that rest on the others on top. */
-function layerRows(children: NodeSummary[], columns: number): NodeSummary[][] {
+interface Filled {
+  boxes: Map<string, Rect>;
+  layers?: "across" | "down";
+}
+
+/** The layers of a dependency graph, from the one that rests on all others down to the base. */
+function layersOf(children: NodeSummary[]): NodeSummary[][] {
   const byLayer = new Map<number, NodeSummary[]>();
-  for (const child of children) {
-    const layer = child.layer ?? 0;
-    byLayer.set(layer, [...(byLayer.get(layer) ?? []), child]);
-  }
-  return [...byLayer.entries()]
-    .sort(([a], [b]) => b - a)
-    .flatMap(([, row]) => {
-      const rows: NodeSummary[][] = [];
-      for (let at = 0; at < row.length; at += columns) rows.push(row.slice(at, at + columns));
-      return rows;
-    });
+  for (const child of children)
+    byLayer.set(child.layer ?? 0, [...(byLayer.get(child.layer ?? 0) ?? []), child]);
+  return [...byLayer.entries()].sort(([a], [b]) => b - a).map(([, layer]) => layer);
+}
+
+/**
+ * Layers side by side, or one under the other where the place is taller than wide: each a line of
+ * equal boxes. null when their names lack room.
+ */
+function stack(area: Rect, layers: NodeSummary[][], gap: number, least: Size): Filled | null {
+  const longest = Math.max(...layers.map((layer) => layer.length));
+  const cell = (columns: number, rows: number) => {
+    const w = (area.w - gap * (columns - 1)) / columns;
+    const h = (area.h - gap * (rows - 1)) / rows;
+    return {
+      w: Math.min(w, least.w * 2),
+      h: Math.min(h, least.h * 1.6),
+      fits: Math.min(w / least.w, h / least.h),
+    };
+  };
+  const side = cell(layers.length, longest);
+  const down = cell(longest, layers.length);
+  const across = side.fits >= down.fits;
+  const { w, h, fits } = across ? side : down;
+  if (fits < 1) return null;
+  const boxes = new Map<string, Rect>();
+  layers.forEach((layer, a) =>
+    layer.forEach((child, b) =>
+      boxes.set(child.id, {
+        x: area.x + (across ? a : b) * (w + gap),
+        y: area.y + (across ? b : a) * (h + gap),
+        w,
+        h,
+      }),
+    ),
+  );
+  return { boxes, layers: across ? "across" : "down" };
 }
 
 /**
@@ -101,46 +141,35 @@ function fill(
   scale: number,
   head: number,
   pad: number,
-): Map<string, Rect> | null {
-  const layered = children.length > 1 && children.every((child) => child.layer !== undefined);
-  const gap = (layered ? LAYER_GAP : GAP) / scale;
-  const least = layered
-    ? { w: MIN_LAYER.w / scale, h: MIN_LAYER.h / scale }
-    : { w: MIN_CHILD.w / scale, h: MIN_CHILD.h / scale };
+): Filled | null {
   const area: Rect = {
     x: rect.x + pad,
     y: rect.y + head,
     w: rect.w - 2 * pad,
-    h: rect.h - head - Math.min(pad, PAD / scale),
+    h: rect.h - head - pad,
   };
-  if (area.w < least.w || area.h < least.h) return null;
-  const boxes = new Map<string, Rect>();
-  const put = (id: string, column: number, row: number, cell: Size) =>
-    boxes.set(id, {
-      x: area.x + column * (cell.w + gap),
-      y: area.y + row * (cell.h + gap),
-      w: cell.w,
-      h: cell.h,
+  if (area.w <= 0 || area.h <= 0) return null;
+  if (children.length > 1 && children.every((child) => child.layer !== undefined))
+    return stack(area, layersOf(children), LAYER_GAP / scale, {
+      w: MIN_LAYER.w / scale,
+      h: MIN_LAYER.h / scale,
     });
-  if (layered) {
-    const columns = Math.max(1, Math.floor((area.w + gap) / (least.w + gap)));
-    const rows = layerRows(children, columns);
-    const widest = Math.max(...rows.map((row) => row.length));
-    const cell = {
-      w: Math.min((area.w - gap * (widest - 1)) / widest, least.w * 2),
-      h: (area.h - gap * (rows.length - 1)) / rows.length,
-    };
-    if (cell.h < least.h) return null;
-    cell.h = Math.min(cell.h, cell.w * 0.7);
-    rows.forEach((row, y) => row.forEach((child, x) => put(child.id, x, y, cell)));
-    return boxes;
-  }
+  const gap = GAP / scale;
+  const least = { w: MIN_CHILD.w / scale, h: MIN_CHILD.h / scale };
   const cell = gridCells(children.length, area, gap, least);
   if (cell.w < least.w * 0.999 || cell.h < least.h * 0.999) return null;
-  children.forEach((child, index) =>
-    put(child.id, index % cell.columns, Math.floor(index / cell.columns), cell),
+  const boxes = new Map(
+    children.map((child, index) => [
+      child.id,
+      {
+        x: area.x + (index % cell.columns) * (cell.w + gap),
+        y: area.y + Math.floor(index / cell.columns) * (cell.h + gap),
+        w: cell.w,
+        h: cell.h,
+      },
+    ]),
   );
-  return boxes;
+  return { boxes };
 }
 
 function capabilityRects(plan: Plan, groups: NodeSummary[]) {
@@ -204,9 +233,8 @@ export function layOut(nodes: readonly NodeSummary[], planName: PlanName, view: 
       children: children.map((child) => child.id),
       seenAt,
       opensAt: Infinity,
-      fullAt: Infinity,
       head: 0,
-      weight: node.weight === 1 ? 1 : 2,
+      pad: 0,
       planned: node.status === "planned",
     };
     places.set(node.id, place);
@@ -220,25 +248,26 @@ export function layOut(nodes: readonly NodeSummary[], planName: PlanName, view: 
           ? tileRects(plan, rect, children)
           : null;
     if (byHand) {
-      place.opensAt = place.fullAt = 0;
-      place.head = node.id === "capabilities" ? plan.capabilities.head : plan.capabilities.groupHead;
+      place.opensAt = 0;
+      place.head =
+        node.id === "capabilities" ? plan.capabilities.head : plan.capabilities.groupHead;
       for (const child of children) add(child, byHand.get(child.id)!, depth + 1, 1);
       return;
     }
 
-    const headAt = (scale: number) =>
-      depth === 0 ? plan.regionHead : (node.kind === "capability" ? TILE_HEAD : HEAD) / scale;
-    const padAt = (scale: number) => (depth === 0 ? plan.regionPad : PAD / scale);
-    let scale = seenAt * (depth === 0 ? REGION_OPENS : 1.2);
-    let boxes = fill(rect, children, scale, headAt(scale), padAt(scale));
-    while (boxes === null) {
-      scale *= 1.04;
-      boxes = fill(rect, children, scale, headAt(scale), padAt(scale));
+    const { head, pad } =
+      depth === 0 ? FRAME.region : node.kind === "capability" ? FRAME.capability : FRAME.other;
+    let scale = Math.max(seenAt * 1.15, OPENS_AT * fitScale(rect, view));
+    let filled = fill(rect, children, scale, head / scale, pad / scale);
+    while (filled === null) {
+      scale *= 1.03;
+      filled = fill(rect, children, scale, head / scale, pad / scale);
     }
     place.opensAt = scale;
-    place.head = headAt(scale);
-    place.fullAt = Math.max(scale, Math.min(NEAR * fitScale(rect, view), scale * 4));
-    for (const child of children) add(child, boxes.get(child.id)!, depth + 1, scale);
+    place.head = head / scale;
+    place.pad = pad / scale;
+    place.layers = filled.layers;
+    for (const child of children) add(child, filled.boxes.get(child.id)!, depth + 1, scale);
   };
 
   for (const region of byParent.get(null) ?? []) {
@@ -251,7 +280,7 @@ export function layOut(nodes: readonly NodeSummary[], planName: PlanName, view: 
 /** The scale at which the reader is inside a place: it fills `area`, and its children show. */
 export function insideScale(place: Place, area: Size): number {
   const fit = fitScale(place.rect, area);
-  return place.fullAt === Infinity ? fit : Math.max(fit, place.fullAt * 1.01);
+  return place.opensAt === Infinity ? fit : Math.max(fit, place.opensAt * 1.01);
 }
 
 /** A place and everything that holds it, the region first. */

@@ -117,7 +117,12 @@ function Switch({
         {label}
         <small>{hint}</small>
       </span>
-      <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} />
+      <input
+        type="checkbox"
+        role="switch"
+        checked={on}
+        onChange={(e) => onChange(e.target.checked)}
+      />
     </label>
   );
 }
@@ -158,7 +163,12 @@ export function Toolbar({
     <div className="map-toolbar">
       <Breadcrumb path={path} locale={locale} about={about} onAbout={onAbout} />
       <div className="map-tools">
-        <button type="button" className="map-search" aria-label={S.map.search.label} onClick={onSearch}>
+        <button
+          type="button"
+          className="map-search"
+          aria-label={S.map.search.label}
+          onClick={onSearch}
+        >
           <MapIcon name="search" />
           <span>{S.map.search.button}</span>
           <kbd>{shortcut}</kbd>

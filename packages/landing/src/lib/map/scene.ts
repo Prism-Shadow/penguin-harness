@@ -42,10 +42,7 @@ export function sceneAt(
     const face = faceOf(place, camera.z);
     seen.push({ id, face });
     if (face !== "open") return;
-    for (const child of place.children) {
-      if (layout.places.get(child)!.weight === 2 && camera.z < place.fullAt) continue;
-      visit(child);
-    }
+    place.children.forEach(visit);
   };
   for (const id of layout.order) if (layout.places.get(id)!.depth === 0) visit(id);
   return { seen, key: seen.map(({ id, face }) => `${id}:${face[0]}`).join(" ") };

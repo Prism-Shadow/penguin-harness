@@ -67,9 +67,16 @@ const FILES_ART: AppArt = {
   hue: "orange",
   glyph: ICONS.file,
   layers: [
-    { d: "M9 9A4 4 0 0 1 13 5H28L39 16V39A4 4 0 0 1 35 43H13A4 4 0 0 1 9 39Z", fill: porcelain("orange") },
+    {
+      d: "M9 9A4 4 0 0 1 13 5H28L39 16V39A4 4 0 0 1 35 43H13A4 4 0 0 1 9 39Z",
+      fill: porcelain("orange"),
+    },
     { d: poly(28, 5, 39, 16, 28, 16), fill: pale("orange") },
-    { d: polyline(16, 23, 32, 23) + polyline(16, 29.5, 32, 29.5), fill: t("orange", 300), stroke: 3 },
+    {
+      d: polyline(16, 23, 32, 23) + polyline(16, 29.5, 32, 29.5),
+      fill: t("orange", 300),
+      stroke: 3,
+    },
     { d: polyline(16, 36, 25, 36), fill: t("orange", 500), stroke: 3 },
   ],
 };

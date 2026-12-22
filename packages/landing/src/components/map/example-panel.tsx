@@ -33,7 +33,12 @@ export function ExamplePanel({
       <header>
         <div className="map-detail-top">
           <p>{S.map.example.kind}</p>
-          <button type="button" aria-label={S.map.example.close} title={S.map.example.close} onClick={onClose}>
+          <button
+            type="button"
+            aria-label={S.map.example.close}
+            title={S.map.example.close}
+            onClick={onClose}
+          >
             <MapIcon name="cross" />
           </button>
         </div>
@@ -47,8 +52,16 @@ export function ExamplePanel({
           const place = nodes.get(one.node);
           const current = index + 1 === step;
           return (
-            <li key={index} data-current={current ? "" : undefined} data-done={index + 1 < step ? "" : undefined}>
-              <button type="button" aria-current={current ? "step" : undefined} onClick={() => onStep(index + 1)}>
+            <li
+              key={index}
+              data-current={current ? "" : undefined}
+              data-done={index + 1 < step ? "" : undefined}
+            >
+              <button
+                type="button"
+                aria-current={current ? "step" : undefined}
+                onClick={() => onStep(index + 1)}
+              >
                 <span className="map-step-number">{index + 1}</span>
                 <span>{one.do[locale]}</span>
               </button>
@@ -74,7 +87,12 @@ export function ExamplePanel({
           {S.map.example.back}
         </button>
         <span>{S.map.example.count(step, last)}</span>
-        <button type="button" data-primary="" disabled={step >= last} onClick={() => onStep(step + 1)}>
+        <button
+          type="button"
+          data-primary=""
+          disabled={step >= last}
+          onClick={() => onStep(step + 1)}
+        >
           {S.map.example.next}
         </button>
       </footer>

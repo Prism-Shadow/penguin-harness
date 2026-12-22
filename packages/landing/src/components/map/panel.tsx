@@ -4,13 +4,15 @@
  */
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Fold } from "@prismshadow/penguin-ui/site";
+import { AppTileIcon, Fold } from "@prismshadow/penguin-ui/site";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
 import { REGION_IDS } from "../../../../docs/map/src/types";
 import type { CodePlace, MapNode, NodeSummary, RegionId } from "../../../../docs/map/src/types";
+import { siteHref } from "../../lib/map/address";
 import { loadRegion, world } from "../../lib/map/data";
 import type { NodeIndex, Thread } from "../../lib/map/thread";
 import { S } from "../../lib/strings";
+import { artOf } from "./map-art";
 import { MapIcon, iconOf } from "./map-icon";
 import { PlaceLink } from "./place-link";
 
@@ -98,7 +100,12 @@ function LongList<T>({
       <Fold open={open}>
         <ul className={className}>{rest.map(render)}</ul>
       </Fold>
-      <button type="button" className="map-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button
+        type="button"
+        className="map-more"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
         {open ? S.map.panel.less : S.map.panel.more(rest.length)}
       </button>
     </>
@@ -177,20 +184,28 @@ export function DetailPanel({
   if (withCommands) regions.add("entrances");
   const details = useDetails([...regions]);
   const full = details.get(node.id);
+  const facts = full?.facts ?? [];
   const parts = [...nodes.values()].filter((other) => other.parent === node.id);
   const parent = node.parent === null ? undefined : nodes.get(node.parent);
-  const icon = iconOf(node);
+  const art = artOf(node.id, node.source);
+  const icon = art ? null : iconOf(node);
   const layered = node.layer !== undefined || node.kind === "library" || node.kind === "package";
   return (
     <div className="map-detail">
       <header>
         <div className="map-detail-top">
           <p>{S.map.kind[node.kind]}</p>
-          <button type="button" aria-label={S.map.panel.close} title={S.map.panel.close} onClick={onClose}>
+          <button
+            type="button"
+            aria-label={S.map.panel.close}
+            title={S.map.panel.close}
+            onClick={onClose}
+          >
             <MapIcon name="cross" />
           </button>
         </div>
         <h2>
+          {art && <AppTileIcon art={art} size={32} />}
           {icon && <MapIcon name={icon} />}
           <span>{node.title[locale]}</span>
           {node.status !== "shipped" && (
@@ -208,10 +223,16 @@ export function DetailPanel({
 
       {full?.more && <About key={node.id} text={full.more[locale]} />}
 
-      {full?.facts && full.facts.length > 0 && (
+      {(facts.length > 0 || node.size !== undefined) && (
         <Block title={S.map.panel.facts}>
           <dl className="map-facts">
-            {full.facts.map((fact) => (
+            {node.size !== undefined && (
+              <div>
+                <dt>{S.map.panel.size}</dt>
+                <dd>{node.size.toLocaleString("en")}</dd>
+              </div>
+            )}
+            {facts.map((fact) => (
               <div key={fact.label.en}>
                 <dt>{fact.label[locale]}</dt>
                 <dd>
@@ -309,7 +330,7 @@ export function DetailPanel({
               return (
                 <li key={link.href}>
                   <a
-                    href={link.href}
+                    href={away ? link.href : siteHref(link.href)}
                     {...(away ? { target: "_blank", rel: "noreferrer" } : {})}
                   >
                     {link.label[locale]}

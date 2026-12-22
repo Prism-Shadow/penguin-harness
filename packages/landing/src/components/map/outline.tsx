@@ -2,14 +2,15 @@
  * The map as a list: the same places in the same order, nested. It is what a phone opens with and
  * what a screen reader can walk; the canvas is one switch away.
  */
-import { useEffect, useMemo, useState } from "react";
-import { Fold } from "@prismshadow/penguin-ui/site";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AppTileIcon, Fold } from "@prismshadow/penguin-ui/site";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
 import { REGION_IDS } from "../../../../docs/map/src/types";
 import type { NodeSummary } from "../../../../docs/map/src/types";
 import type { NodeIndex } from "../../lib/map/thread";
 import { S } from "../../lib/strings";
-import { MapIcon, iconOf } from "./map-icon";
+import { artOf } from "./map-art";
+import { MapIcon } from "./map-icon";
 import { PlaceLink } from "./place-link";
 
 function parentsOf(nodes: NodeIndex, id: string | null): string[] {
@@ -43,8 +44,20 @@ export function Outline({
   );
   useEffect(() => {
     if (selected === null) return;
-    setOpen((shown) => new Set([...shown, ...parentsOf(nodes, nodes.get(selected)?.parent ?? null)]));
+    setOpen(
+      (shown) => new Set([...shown, ...parentsOf(nodes, nodes.get(selected)?.parent ?? null)]),
+    );
   }, [selected, nodes]);
+
+  const list = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (selected === null) return;
+    // Once its parents have unfolded, clear of the panel that covers the foot of a phone.
+    const timer = setTimeout(() => {
+      list.current?.querySelector("[data-selected]")?.scrollIntoView({ block: "nearest" });
+    }, 260);
+    return () => clearTimeout(timer);
+  }, [selected]);
 
   const toggle = (id: string) =>
     setOpen((shown) => {
@@ -57,7 +70,7 @@ export function Outline({
     const inside = children.get(node.id) ?? [];
     const group = node.kind === "group" && node.parent === "capabilities";
     const isOpen = group || open.has(node.id);
-    const icon = iconOf(node);
+    const art = node.kind === "capability" ? artOf(node.id, node.source) : undefined;
     return (
       <li key={node.id} data-depth={depth} data-group={group ? "" : undefined}>
         <div className="map-row" data-selected={selected === node.id ? "" : undefined}>
@@ -73,7 +86,7 @@ export function Outline({
           ) : (
             <span className="map-row-space" />
           )}
-          {icon && node.kind === "capability" && <MapIcon name={icon} className="map-row-icon" />}
+          {art && <AppTileIcon art={art} size={24} />}
           <span className="map-row-text">
             <PlaceLink id={node.id}>{node.title[locale]}</PlaceLink>
             {node.status !== "shipped" && (
@@ -97,7 +110,7 @@ export function Outline({
   };
 
   return (
-    <nav className="map-outline" aria-label={S.map.outline.label}>
+    <nav ref={list} className="map-outline" aria-label={S.map.outline.label}>
       <ul>
         {REGION_IDS.flatMap((id) => {
           const region = nodes.get(id);

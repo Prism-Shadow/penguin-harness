@@ -35,3 +35,6 @@ export function writeAddress({ id, inside, example, step }: Partial<Address>): s
   if (example) return `${path}?example=${encodeURIComponent(example)}&step=${step ?? 1}`;
   return inside ? `${path}?inside` : path;
 }
+
+/** A page of this site as a plain link's target: `path` from the site's root, wherever that is. */
+export const siteHref = (path: string): string => import.meta.env.BASE_URL + path.slice(1);

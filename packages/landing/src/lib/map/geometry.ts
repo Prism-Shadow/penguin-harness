@@ -73,6 +73,17 @@ export function zoomAt(camera: Camera, point: { x: number; y: number }, z: numbe
   return { x: point.x - (point.x - camera.x) * k, y: point.y - (point.y - camera.y) * k, z };
 }
 
+/** The nearest view that shows no more emptiness beyond the world's edge than it must. */
+export function cover(camera: Camera, world: Size, area: Rect): Camera {
+  const along = (at: number, length: number, from: number, room: number) =>
+    length <= room ? from + (room - length) / 2 : clamp(at, from + room - length, from);
+  return {
+    x: along(camera.x, world.w * camera.z, area.x, area.w),
+    y: along(camera.y, world.h * camera.z, area.y, area.h),
+    z: camera.z,
+  };
+}
+
 /** Keeps the world within reach: centred in `area` when it fits, else covering most of it. */
 export function hold(camera: Camera, world: Size, area: Rect): Camera {
   const along = (at: number, length: number, from: number, room: number) => {
@@ -125,7 +136,8 @@ export function flight(
   const rho2 = rho * rho;
   const angle = (w: number, sign: 1 | -1) => {
     const n =
-      (b.w * b.w - a.w * a.w + sign * rho2 * rho2 * distance * distance) / (2 * w * rho2 * distance);
+      (b.w * b.w - a.w * a.w + sign * rho2 * rho2 * distance * distance) /
+      (2 * w * rho2 * distance);
     return Math.log(Math.sqrt(n * n + 1) - n);
   };
   const r0 = angle(a.w, 1);
@@ -137,8 +149,7 @@ export function flight(
       if (t >= 1) return to;
       const s = t * (r1 - r0);
       const cosh0 = Math.cosh(r0);
-      const along =
-        (a.w / (rho2 * distance)) * (cosh0 * Math.tanh(s + r0) - Math.sinh(r0));
+      const along = (a.w / (rho2 * distance)) * (cosh0 * Math.tanh(s + r0) - Math.sinh(r0));
       return camera(a.x + along * dx, a.y + along * dy, (a.w * cosh0) / Math.cosh(s + r0));
     },
   };

@@ -1,6 +1,7 @@
 /** A place's longer text, a chunk of its own: only the panel needs the Markdown renderer. */
 import Markdown from "react-markdown";
 import { useNavigate } from "react-router";
+import { siteHref } from "../../lib/map/address";
 
 export default function MapMarkdown({ text }: { text: string }) {
   const navigate = useNavigate();
@@ -11,7 +12,7 @@ export default function MapMarkdown({ text }: { text: string }) {
           const onMap = href.startsWith("/map/") && !href.startsWith("/map/code/");
           return (
             <a
-              href={href}
+              href={href.startsWith("/") ? siteHref(href) : href}
               onClick={(event) => {
                 if (!onMap || event.metaKey || event.ctrlKey || event.shiftKey) return;
                 event.preventDefault();

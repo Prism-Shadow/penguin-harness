@@ -44,6 +44,7 @@ const stays = (state: unknown) => (state as { mapStay?: boolean } | null)?.mapSt
 
 const SHEET_BELOW = 900;
 const PANEL_WIDTH = 368;
+const NARROW_PANEL = 320;
 
 interface PlaceResult extends SiteSearchResult {
   id: string;
@@ -132,7 +133,7 @@ export function MapPage() {
     if (panel === null || viewMode === "outline") return view;
     return view.w < SHEET_BELOW
       ? { ...view, h: view.h - Math.round(view.h * 0.46) }
-      : { ...view, w: view.w - PANEL_WIDTH };
+      : { ...view, w: view.w - (view.w < 1180 ? NARROW_PANEL : PANEL_WIDTH) };
   }, [view, panel, viewMode]);
 
   // ---- moving the map ----------------------------------------------------------------------
@@ -215,7 +216,10 @@ export function MapPage() {
   };
   const onWandered = (at: string | null) => {
     if (framing && !journey && at !== address.id)
-      goTo({ id: at, inside: at !== null && !isArea(nodes.get(at)) }, { stay: true, replace: true });
+      goTo(
+        { id: at, inside: at !== null && !isArea(nodes.get(at)) },
+        { stay: true, replace: true },
+      );
   };
   const toStep = (id: string, next: number) => {
     const journeyNext = atlas!.journeys.find((one) => one.id === id)!;
@@ -233,7 +237,7 @@ export function MapPage() {
   const pathOf = useCallback(
     (id: string | null) => {
       const path: NodeSummary[] = [];
-      for (let at = id; at !== null; ) {
+      for (let at = id; at !== null;) {
         const one = nodes.get(at);
         if (!one) break;
         path.unshift(one);

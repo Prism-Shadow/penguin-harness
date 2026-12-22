@@ -95,6 +95,8 @@ export function threadLines(
     const b = standIn(scene, nodes, to);
     if (a === null || b === null || a === b) continue;
     if (within(nodes, a, b) || within(nodes, b, a)) continue;
+    // Between two whole regions a line says nothing the names lit in them do not.
+    if (layout.places.get(a)!.depth === 0 && layout.places.get(b)!.depth === 0) continue;
     // Drawn from the selected place outwards, whichever way the edge points.
     const [start, end] = to === thread.id ? [b, a] : [a, b];
     const key = `${start} ${end}`;
@@ -109,7 +111,8 @@ export function threadLines(
 
 /**
  * Where a line from `start` to `goal` can run past the siblings in its way: the middle of the gap
- * beside `start`. undefined when nothing lies between, and it may leave straight.
+ * beside `start`. undefined when nothing lies between, and it may leave straight. A capability's
+ * lines always take the gap, so the ways up and down are one, clear of the headings.
  */
 export function gutterFor(start: string, goal: Rect, layout: MapLayout): number | undefined {
   const place = layout.places.get(start)!;
@@ -117,7 +120,7 @@ export function gutterFor(start: string, goal: Rect, layout: MapLayout): number 
   const siblings = place.parent === null ? [] : layout.places.get(place.parent)!.children;
   const down = goal.y >= a.y + a.h;
   let beside: number | undefined;
-  let blocked = false;
+  let blocked = place.parent !== null && layout.places.get(place.parent)!.parent === "capabilities";
   for (const id of siblings) {
     if (id === start) continue;
     const { rect: b } = layout.places.get(id)!;
@@ -131,7 +134,23 @@ export function gutterFor(start: string, goal: Rect, layout: MapLayout): number 
     if (beside === undefined || Math.abs(middle - a.x - a.w / 2) < Math.abs(beside - a.x - a.w / 2))
       beside = middle;
   }
-  return blocked ? beside : undefined;
+  if (!blocked) return undefined;
+  // Alone in its row: the gap beside what holds it.
+  return beside ?? (place.parent === null ? undefined : besideRow(place.parent, layout));
+}
+
+/** The middle of the gap right of a place, or left of it for the last in its row. */
+function besideRow(id: string, layout: MapLayout): number | undefined {
+  const { rect: a, parent } = layout.places.get(id)!;
+  if (parent === null) return undefined;
+  const row = layout.places
+    .get(parent)!
+    .children.map((other) => layout.places.get(other)!.rect)
+    .filter((b) => b !== a && b.y < a.y + a.h && a.y < b.y + b.h);
+  const right = row.filter((b) => b.x > a.x).map((b) => b.x);
+  if (right.length > 0) return (a.x + a.w + Math.min(...right)) / 2;
+  const left = row.map((b) => b.x + b.w);
+  return left.length > 0 ? (Math.max(...left) + a.x) / 2 : undefined;
 }
 
 /**
@@ -139,7 +158,12 @@ export function gutterFor(start: string, goal: Rect, layout: MapLayout): number 
  * top or bottom, or with a `gutter` from its side into that gap, and enters `b` from the edge
  * that faces it.
  */
-export function route(a: Rect, b: Rect, z: number, gutter?: number): Omit<ThreadLine, "key"> | null {
+export function route(
+  a: Rect,
+  b: Rect,
+  z: number,
+  gutter?: number,
+): Omit<ThreadLine, "key"> | null {
   const px = (value: number) => value / z;
   const down = b.y >= a.y + a.h - px(1);
   const up = b.y + b.h <= a.y + px(1);
@@ -154,7 +178,7 @@ export function route(a: Rect, b: Rect, z: number, gutter?: number): Omit<Thread
     const lane = edge - sign * Math.min(px(11), Math.abs(edge - y0) / 2);
     const path = new Path(px(8));
     if (gutter === undefined) path.to(x0, y0);
-    else path.to(gutter > a.x ? a.x + a.w : a.x, a.y + a.h / 2).to(x0, a.y + a.h / 2);
+    else path.to(gutter > a.x ? a.x + a.w : a.x, a.y + a.h / 2).to(x0, a.y + a.h / 2, true);
     if (Math.abs(x1 - x0) >= px(1)) path.to(x0, lane).to(x1, lane);
     return { d: path.to(x1, y1).toString(), end: { x: x1, y: y1 } };
   }
@@ -169,21 +193,22 @@ export function route(a: Rect, b: Rect, z: number, gutter?: number): Omit<Thread
 
 /** A path of straight runs whose corners are rounded by up to `radius`. */
 class Path {
-  private points: [number, number][] = [];
+  private points: [x: number, y: number, sharp: boolean][] = [];
   constructor(private radius: number) {}
-  to(x: number, y: number): this {
-    this.points.push([x, y]);
+  /** `sharp`: the ways up and down part here, and two round corners would leave a notch. */
+  to(x: number, y: number, sharp = false): this {
+    this.points.push([x, y, sharp]);
     return this;
   }
   toString(): string {
     const n = (value: number) => Math.round(value * 100) / 100;
     return this.points
-      .map(([x, y], index, all) => {
+      .map(([x, y, sharp], index, all) => {
         const before = all[index - 1];
         const after = all[index + 1];
         if (!before) return `M${n(x)} ${n(y)}`;
-        if (!after) return `L${n(x)} ${n(y)}`;
-        const near = ([px, py]: [number, number]): [number, number] => {
+        if (!after || sharp) return `L${n(x)} ${n(y)}`;
+        const near = ([px, py]: readonly [number, number, boolean]): [number, number] => {
           const length = Math.hypot(px - x, py - y);
           const k = length === 0 ? 0 : Math.min(this.radius, length / 2) / length;
           return [x + (px - x) * k, y + (py - y) * k];

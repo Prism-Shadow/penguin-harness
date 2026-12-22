@@ -17,10 +17,6 @@ export type PlanName = "wide" | "compact" | "narrow";
 export interface Plan {
   size: Size;
   regions: Record<RegionId, Rect>;
-  /** The height of a region's heading: its name, its number and one line under them. */
-  regionHead: number;
-  /** The space left and right of what is in a region: its heading's and its places'. */
-  regionPad: number;
   /** The capabilities region: its heading's height, and how its groups and their places stand. */
   capabilities: {
     head: number;
@@ -37,19 +33,17 @@ const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h
 
 export const PLANS: Record<PlanName, Plan> = {
   wide: {
-    size: { w: 1392, h: 690 },
+    size: { w: 1392, h: 640 },
     regions: {
-      scenarios: rect(0, 0, 792, 110),
-      entrances: rect(792, 0, 600, 110),
-      capabilities: rect(0, 110, 1392, 286),
-      libraries: rect(0, 396, 464, 188),
-      engine: rect(464, 396, 464, 188),
-      extensions: rect(928, 396, 464, 188),
-      rules: rect(0, 584, 696, 106),
-      repositories: rect(696, 584, 696, 106),
+      scenarios: rect(0, 0, 792, 102),
+      entrances: rect(792, 0, 600, 102),
+      capabilities: rect(0, 102, 1392, 294),
+      libraries: rect(0, 396, 464, 146),
+      engine: rect(464, 396, 464, 146),
+      extensions: rect(928, 396, 464, 146),
+      rules: rect(0, 542, 696, 98),
+      repositories: rect(696, 542, 696, 98),
     },
-    regionHead: 62,
-    regionPad: 18,
     capabilities: {
       head: 64,
       pad: 18,
@@ -61,19 +55,17 @@ export const PLANS: Record<PlanName, Plan> = {
     },
   },
   compact: {
-    size: { w: 976, h: 600 },
+    size: { w: 976, h: 564 },
     regions: {
-      scenarios: rect(0, 0, 548, 96),
-      entrances: rect(548, 0, 428, 96),
-      capabilities: rect(0, 96, 976, 252),
-      libraries: rect(0, 348, 326, 156),
-      engine: rect(326, 348, 324, 156),
-      extensions: rect(650, 348, 326, 156),
-      rules: rect(0, 504, 488, 96),
-      repositories: rect(488, 504, 488, 96),
+      scenarios: rect(0, 0, 548, 92),
+      entrances: rect(548, 0, 428, 92),
+      capabilities: rect(0, 92, 976, 256),
+      libraries: rect(0, 348, 326, 124),
+      engine: rect(326, 348, 324, 124),
+      extensions: rect(650, 348, 326, 124),
+      rules: rect(0, 472, 488, 92),
+      repositories: rect(488, 472, 488, 92),
     },
-    regionHead: 58,
-    regionPad: 18,
     capabilities: {
       head: 48,
       pad: 18,
@@ -85,21 +77,19 @@ export const PLANS: Record<PlanName, Plan> = {
     },
   },
   narrow: {
-    size: { w: 360, h: 1330 },
+    size: { w: 360, h: 1340 },
     regions: {
       scenarios: rect(0, 0, 360, 104),
       entrances: rect(0, 104, 360, 104),
-      capabilities: rect(0, 208, 360, 602),
-      libraries: rect(0, 810, 360, 104),
-      engine: rect(0, 914, 360, 104),
-      extensions: rect(0, 1018, 360, 104),
-      rules: rect(0, 1122, 360, 104),
-      repositories: rect(0, 1226, 360, 104),
+      capabilities: rect(0, 208, 360, 612),
+      libraries: rect(0, 820, 360, 104),
+      engine: rect(0, 924, 360, 104),
+      extensions: rect(0, 1028, 360, 104),
+      rules: rect(0, 1132, 360, 104),
+      repositories: rect(0, 1236, 360, 104),
     },
-    regionHead: 62,
-    regionPad: 16,
     capabilities: {
-      head: 74,
+      head: 84,
       pad: 16,
       groupColumns: 1,
       groupGap: 10,
