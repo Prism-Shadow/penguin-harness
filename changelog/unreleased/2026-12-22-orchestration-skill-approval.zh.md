@@ -1,7 +1,7 @@
 # 编排技能和文档改为描述现在的审批默认值
 
 - **Date:** 2026-12-22
-- **Type:** docs
+- **Type:** fix
 - **Scope:** `agent-development`, `docs`, `cli`
 
 [English](2026-12-22-orchestration-skill-approval.md)

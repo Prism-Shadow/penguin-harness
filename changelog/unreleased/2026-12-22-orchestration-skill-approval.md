@@ -1,7 +1,7 @@
 # The orchestration skill and the docs describe today's approval defaults
 
 - **Date:** 2026-12-22
-- **Type:** docs
+- **Type:** fix
 - **Scope:** `agent-development`, `docs`, `cli`
 
 [中文版](2026-12-22-orchestration-skill-approval.zh.md)
