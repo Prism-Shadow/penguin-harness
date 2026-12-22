@@ -61,6 +61,7 @@ import { FAR_SIDE_SCRIPTS } from "./far-side-scripts.mjs";
 import { DOCS_BUNDLE_NAME, DOCS_BUNDLE_SOURCE, ensureDocsBundle } from "./docs-bundle.mjs";
 import { buildBuiltinPlugins } from "./build-plugins.mjs";
 import { shippedCliPackages } from "./gen-cli-modules.mjs";
+import { pluginTablesCurrent } from "./lib/table-runs.mjs";
 import { archiveName, packArchive, prefixPackages } from "./asset-archives.mjs";
 import { nodeTypesPayload, typescriptPayload } from "./typescript-payload.mjs";
 import { deployRipgrepArchiveEntries } from "./ripgrep-payload.mjs";
@@ -264,20 +265,22 @@ async function targetRunsThisBuild(auth, build) {
 }
 
 /**
- * Compiles one entry to a self-contained ESM file, every npm dependency inlined (see
- * push-bundle.mjs, which holds the options).
+ * Writes the tables the bundles inline: once for both of them, each of which reads the same.
  */
-async function compileEntry(entry, outfile) {
-  if (!fs.existsSync(entry)) throw new Error(`compile entry missing: ${entry}`);
+function writeTables() {
   // The platform and the CLI each import their generated interface table; make sure both
   // are current.
-  const { execFileSync } = await import("node:child_process");
   // So are the tables the CLI's shipped modules boot against (a plugin's `cli-ifaces.json`,
-  // which the CLI bundle inlines): each is written by its plugin's own build, rerun here so a
-  // push never carries the one an earlier build left.
+  // which the CLI bundle inlines): each is written by its plugin's own build, rerun here unless
+  // it would write the same, so a push never carries the one an earlier build left.
   const windows = process.platform === "win32";
-  for (const name of shippedCliPackages(path.join(ROOT, "packages", "cli"))) {
-    execFileSync(windows ? "pnpm.cmd" : "pnpm", ["--filter", name, "run", "build"], {
+  // One pnpm call for all of them: it orders them by their dependencies and runs several at once.
+  const shipped = shippedCliPackages(path.join(ROOT, "packages", "cli")).filter(
+    (name) => !pluginTablesCurrent(path.join(ROOT, "plugins", path.posix.basename(name))),
+  );
+  if (shipped.length > 0) {
+    const filters = shipped.flatMap((name) => ["--filter", name]);
+    execFileSync(windows ? "pnpm.cmd" : "pnpm", [...filters, "run", "build"], {
       cwd: ROOT,
       stdio: "inherit",
       shell: windows,
@@ -324,6 +327,14 @@ async function compileEntry(entry, outfile) {
       args.push("--components-out", path.join(ROOT, "packages/cli/src/cli-commands.gen.ts"));
     execFileSync(process.execPath, args, { stdio: "inherit" });
   }
+}
+
+/**
+ * Compiles one entry to a self-contained ESM file, every npm dependency inlined (see
+ * push-bundle.mjs, which holds the options). Its tables are written before (writeTables).
+ */
+async function compileEntry(entry, outfile) {
+  if (!fs.existsSync(entry)) throw new Error(`compile entry missing: ${entry}`);
   await compilePushBundle(pushBundleOptions(entry, outfile));
 }
 
@@ -499,8 +510,11 @@ async function main() {
   }
 
   log("compiling platform + cli…");
-  await compileEntry(PLATFORM_ENTRY, PLATFORM_BUNDLE);
-  await compileEntry(CLI_ENTRY, CLI_BUNDLE);
+  writeTables();
+  await Promise.all([
+    compileEntry(PLATFORM_ENTRY, PLATFORM_BUNDLE),
+    compileEntry(CLI_ENTRY, CLI_BUNDLE),
+  ]);
 
   const files = await readWebManifest();
   const assets = await readNativeAssets();
