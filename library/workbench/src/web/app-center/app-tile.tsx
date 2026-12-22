@@ -201,7 +201,7 @@ function TileBadge({ kind, count = 0 }: { kind: TileBadgeKind | null; count?: nu
       ) : shown === "building" ? (
         <StatusIcon status="running" />
       ) : (
-        <CornerCount count={shownCount} />
+        <CornerCount count={shownCount} className="end-0 top-0" />
       )}
     </span>
   );

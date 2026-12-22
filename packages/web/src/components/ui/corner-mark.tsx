@@ -12,7 +12,7 @@ export const shownCount = (count: number): string => (count > 99 ? "99+" : Strin
 
 /**
  * How many things wait behind it: "something is waiting" without "how much" would send the reader
- * to open it just to look. A step under the smallest text, so the icon under it can still be told.
+ * to open it just to look. It hangs over the corner, so the icon under it can still be told.
  */
 export function CornerCount({
   count,
@@ -32,8 +32,9 @@ export function CornerCount({
       aria-hidden
       data-corner-count
       className={cn(
-        "pointer-events-none absolute end-0 top-0 min-w-3.5 rounded-full px-0.75 text-center text-[0.625rem] leading-3.5 font-semibold tabular-nums transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
-        // Opaque, since it stands over a coloured icon, and pale enough for the text's own colour.
+        "pointer-events-none absolute -end-1 -top-1 min-w-4 rounded-full px-1 text-center text-xs leading-4 font-semibold ring-1 ring-background tabular-nums transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+        // Opaque, since it stands over a coloured icon, and pale enough for the text's own colour;
+        // the hairline parts it from the fill of a selected entry, which is close to it.
         tone === "attention"
           ? "bg-[color-mix(in_oklab,var(--warning)_45%,var(--background))] text-foreground"
           : "bg-[color-mix(in_oklab,var(--muted-foreground)_25%,var(--background))] text-foreground",

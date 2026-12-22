@@ -781,7 +781,8 @@ function PhoneTopBar({ label, waiting }: { label: string; waiting: number }) {
     <AppShellHeader className="h-12 gap-2 border-b bg-background px-2 md:hidden in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:absolute in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:start-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:top-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:w-auto in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:border-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:bg-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:pe-0">
       <SidebarTrigger aria-label={label} className="relative">
         <ControlIcon icon={PanelLeftOpenIcon} />
-        {waiting > 0 && <CornerCount count={waiting} className="-end-0.5 anim-fade" />}
+        {/* Higher than on a rail entry: this button is smaller, and the count would cover its icon. */}
+        {waiting > 0 && <CornerCount count={waiting} className="-top-2 anim-fade" />}
       </SidebarTrigger>
       {/* The name fades out as a page's own header takes the bar's place, and back in when it
           goes (`display` waits for the fade: allow-discrete). */}

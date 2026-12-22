@@ -254,9 +254,7 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
                       className={`relative overflow-visible ${RAIL_ITEM}`}
                     >
                       <DestinationIcon name={item.icon} />
-                      {item.note !== null && (
-                        <CornerCount count={item.note.count} className="-end-1.25" />
-                      )}
+                      {item.note !== null && <CornerCount count={item.note.count} />}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 );
