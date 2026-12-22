@@ -42,6 +42,12 @@ coverage/
 test-results/
 playwright-report/
 
+# third-party skills, kept as their authors publish them so a refresh is a plain copy
+# (skills-lock.json names each one's source); only our own are formatted
+.agents/skills/*
+!.agents/skills/artspec-*
+!.agents/skills/penguin-harness-*
+
 # vendored verbatim from upstream (see the dev skill's reference/ai-slop.md); kept byte-identical
 # so a refresh is a plain copy
 .agents/skills/penguin-harness-dev/reference/ai-slop/
