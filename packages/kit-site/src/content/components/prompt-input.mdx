@@ -70,21 +70,23 @@ PromptInput
     └── PromptInputSubmit
 ```
 
-For a conversation's composer, stack floating capsules over the card, on the page's foot:
+For a conversation's composer, use the raised card with `inline`, and a row of details under it:
 
 ```text
 PromptInputDock
-└── PromptInputStack
-    ├── PromptInputPills
-    │   ├── Button or Toggle
-    │   ├── span (only read)
-    │   └── Context
-    └── PromptInput variant="raised"
-        └── PromptInputFooter
-            ├── PromptInputTools
-            │   ├── PromptInputActionMenu
-            │   └── PromptInputExtras
-            └── PromptInputSubmit
+├── PromptInput variant="raised" inline
+│   ├── PromptInputHeader
+│   │   └── PromptInputAttachments
+│   ├── PromptInputTextarea
+│   ├── PromptInputFooter
+│   │   ├── PromptInputTools
+│   │   │   └── PromptInputActionMenu
+│   │   └── PromptInputSubmit
+│   └── PromptInputExpand
+└── PromptInputDetails
+    ├── Button
+    ├── span (only read)
+    └── Context
 ```
 
 ## Coming From AI SDK Elements
@@ -125,20 +127,28 @@ Pass `PromptInputSubmit` the `status` from the AI SDK's `useChat`. While `submit
   previewClassName="h-auto"
 />
 
-### Floating Stack
+### Conversation
 
-The composer for a conversation. The capsules over the card say where the message goes: the agent, the workspace, another machine, the context left. The card holds the text, the "+", the run settings and send. Keep the row to what the next message depends on, and write a state as a word, never as a colored dot.
+The composer for a conversation. With `inline`, the box follows its content:
 
-`collapsed` rests it as one low bar: the toolbar's start (the "+"), one line of text, and the toolbar's end (a model label, the mic, send). Collapse it while the reader scrolls back through history and the composer is empty, even with the caret still in it. The capsules and `PromptInputExtras` fold away, and come back when it opens.
+- One short line: the "+", the text, expand and send share one low bar.
+- A staged file, or text that no longer fits: the text takes the full width and the controls go to a row of their own.
+- More lines: the box grows with the text up to its cap, then scrolls.
+
+`PromptInputDetails` is the quiet row under the box: where the message goes and what answers it. Keep it to what the next message depends on, and write a state as a word, never as a colored dot. Resize the preview to see the words give way.
 
 <ComponentPreview
-  name="prompt-input-stack"
+  name="prompt-input-conversation"
   previewClassName="h-auto"
 />
 
-The card keeps its bottom edge and its corners. Only its top edge and the text move, by transforms, so a frame lays nothing out. With reduced motion, or `animate={false}` for a state restored on load, it changes at once.
+The box keeps its bottom edge. Its top edge and the text move by transforms, so a frame lays nothing out. With reduced motion it changes at once.
 
-Put the stack in a `PromptInputDock` at the foot of a page that scrolls, and set `data-prompt-input-room` on the column that holds both. The open card stands over the scroller's end instead of pushing it up. A [Message Scroller](/docs/components/message-scroller) there keeps the room free at its end by itself; pad the end of a scroller of your own by `--prompt-input-rise`.
+### Expanded
+
+`PromptInputExpand` opens the box for long writing and folds it back. So does Escape, once any open menu is closed, and so does sending. The text, the caret and the undo history stay.
+
+Put the composer in a `PromptInputDock` at the foot of a page that scrolls, and set `data-prompt-input-room` on the column that holds both. The expanded box then fills that column. Elsewhere it grows to most of the window's height.
 
 ### Dictation
 
@@ -181,32 +191,42 @@ The form. Accepts every `<form>` prop except `onSubmit`, which takes the message
 | `defaultFiles` | `File[]` | - | Files staged when the composer mounts. |
 | `onFilesRejected` | `(files: File[]) => void` | - | Files that were offered but not staged. |
 | `globalDrop` | `boolean` | `false` | Accept files dropped anywhere on the page. |
-| `variant` | `"filled" \| "raised"` | `"filled"` | `filled` is a soft filled field with outlined toolbar pills. `raised` is a card lifted off the page, with ghost toolbar controls: the card of a `PromptInputStack`. |
-
-### PromptInputStack
-
-The floating composer: `PromptInputPills` over a `PromptInput variant="raised"`. Takes the props of a `div`.
-
-| Prop | Type | Default | Description |
-| --- | --- | --- | --- |
-| `collapsed` | `boolean` | `false` | Rest as one low bar. The capsules and `PromptInputExtras` fold away. |
-| `animate` | `boolean` | `true` | `false` applies the next change at once. |
+| `variant` | `"filled" \| "raised"` | `"filled"` | `filled` is a soft filled field with outlined toolbar pills. `raised` is a card lifted off the page, with ghost toolbar controls, for a conversation. |
+| `inline` | `boolean` | `false` | Be one line while the text fits it and nothing is staged. For `variant="raised"`. |
+| `expanded` / `defaultExpanded` | `boolean` | `false` | Whether the box is open for long writing. |
+| `onExpandedChange` | `(expanded: boolean) => void` | - | Called when the button, Escape or sending changes it. |
 
 ### PromptInputDock
 
-The foot of a page that scrolls, with the stack and whatever stands over it. Takes the props of a `div`.
+The foot of a page that scrolls, with the composer and whatever stands over it. The page's text is read right down to the box. Takes the props of a `div`.
 
-### PromptInputPills
+### PromptInputDetails
 
-Every child floats as the same capsule: a `Button`, a `Toggle` or a link that can be pressed, a plain `span` that is only read, and the `Context` trigger at the row's far end. On a narrow composer the row scrolls sideways. Takes the props of a `div`.
+The row under the box. Takes the props of a `div`.
 
-### PromptInputExtras
+Every child is plain text with a mark: a `Button` or a link that can be pressed, a plain `span` that is only read, and the `Context` trigger. `ms-auto` on one starts the row's far end.
 
-Toolbar controls that fold away while the stack is collapsed. Takes the props of a `div`.
+As the row narrows it gives way in steps, one at a time. Mark the parts:
+
+| Attribute | On | Description |
+| --- | --- | --- |
+| `data-leave="n"` | a part's words | They leave at step `n`; the mark stays. A screen reader still reads them. |
+| `data-shorten="n"` | a child of the row | It may be cut with an ellipsis from step `n` on, down to about eight letters. |
+| `data-come="n"` | a mark | It shows from step `n` on, in the place of words that left. Render it `hidden`. |
+
+Give each child whose words can leave a tooltip with its whole name.
+
+### PromptInputExpand
+
+An `InputGroupButton` that expands the box and folds it back. It stands at the end of the line, or in the box's top corner. Its accessible name is "Expand message box" or "Shrink message box".
 
 ### PromptInputTextarea
 
 An `InputGroupTextarea` named `message`. It grows to about six lines, then scrolls. Its accessible name is "Message"; pass `aria-label` to change it.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `hints` | `string[]` | - | The hint in its lengths, longest first. The longest that fits whole is shown, so none is cut in a word. Use it instead of `placeholder`. |
 
 ### PromptInputBody
 

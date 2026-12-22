@@ -1,0 +1,353 @@
+"use client"
+
+import * as React from "react"
+import { laneTiming, prefersReducedMotion, timingOf } from "./presence"
+
+/*
+ * The message box's layouts, decided by what is in it (DESIGN.md §Motion). `data-inline` on the
+ * form: the text shares one line with the controls. Without it the text has the box's whole width
+ * and the controls a row under it. `data-expanded`: the box fills the room it stands in.
+ *
+ * A change of layout happens once, in the frame that asks for it, and the way there is drawn with
+ * transforms and opacity alone: the box stands on its bottom edge, so the "+", the microphone and
+ * send stay put, and its top edge, the text, the expand button and what stands over the box glide
+ * from where they were drawn to where they now are. Turning back midway starts from the drawn
+ * frame. The text element is never moved in the tree, so the caret, the selection, undo and a
+ * composition (an IME) go through every change. A line typed into a box that is already tall
+ * appears at once: the text never waits for a motion.
+ *
+ * Typing measures the text on a canvas, not in the page, so a key that changes nothing about the
+ * layout lays nothing out here. Sizes are read after layout, in a ResizeObserver.
+ */
+
+/** Text that shrinks goes back to the one line once it is this much narrower than it (px). */
+const SLACK = 24
+
+type Parts = {
+  form: HTMLFormElement
+  box: HTMLElement
+  text: HTMLTextAreaElement
+  corner: HTMLElement | null
+  dock: HTMLElement | null
+  room: HTMLElement | null
+}
+
+/** Where things stand at rest: heights, and offsets from the box's bottom corners. */
+type Rest = { height: number; width: number; body: number; empty: boolean; text: Point; corner: Point }
+type Point = [x: number, y: number]
+type Glide = { part: "box" | "text" | "corner" | "over"; by: Point; animation: Animation }
+
+let ruler: CanvasRenderingContext2D | null | undefined
+
+/** The width of one line of text, measured off the page. */
+function lineWidth(text: string, font: string, spacing: string) {
+  if (ruler === undefined) {
+    ruler = typeof CanvasRenderingContext2D === "undefined" ? null : document.createElement("canvas").getContext("2d")
+  }
+  if (!ruler) return 0
+  ruler.font = font
+  ruler.letterSpacing = spacing
+  return ruler.measureText(text).width
+}
+
+const px = (value: string) => parseFloat(value) || 0
+
+function createLayout(parts: () => Parts | null) {
+  const want = { inline: false, expanded: false, hints: [] as readonly string[] }
+  let rest: Rest | null = null
+  let glides: Glide[] = []
+  // The text's room on the one line, what stands beside it there, and the text's type.
+  let room = 0
+  let beside = 0
+  let lineHeight = 0
+  let font = ""
+  let spacing = "0px"
+  let measured = { text: "", width: 0 }
+  // The text's own width as laid out now, and the hint shown for it.
+  let line = 0
+  let hinted = ""
+  // Text that wrapped on the one line although it measured as fitting: not tried again.
+  let wrapped = { text: "", room: 0 }
+  let settled = false
+
+  /** The longest hint its line holds whole, or none: never one cut in the middle of a word. */
+  const hint = (text: HTMLTextAreaElement) => {
+    if (!want.hints.length || !line) return
+    hinted = want.hints.join("\n")
+    const fitting = want.hints.find((h) => lineWidth(h, font, spacing) <= line) ?? ""
+    if (text.placeholder !== fitting) text.placeholder = fitting
+  }
+
+  const read = ({ form, box, text, corner }: Parts): Rest => {
+    // Offsets ignore transforms, so a glide in flight does not show in them.
+    const cs = getComputedStyle(text)
+    const height = box.offsetHeight
+    const width = box.offsetWidth
+    const inner = text.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight)
+    font = cs.font
+    spacing = cs.letterSpacing === "normal" ? "0px" : cs.letterSpacing
+    lineHeight = px(cs.lineHeight)
+    if (height) {
+      line = inner
+      if (form.hasAttribute("data-inline")) {
+        room = inner
+        beside = width - inner
+      } else if (beside) {
+        room = width - beside
+      }
+      hint(text)
+    }
+    return {
+      height,
+      width,
+      body: text.offsetHeight,
+      empty: text.value === "",
+      text: [
+        text.offsetLeft + px(cs.borderLeftWidth) + px(cs.paddingLeft),
+        text.offsetTop + px(cs.borderTopWidth) + px(cs.paddingTop) - text.scrollTop - height,
+      ],
+      corner: corner ? [corner.offsetLeft - width, corner.offsetTop - height] : [0, 0],
+    }
+  }
+
+  const fits = ({ form, text }: Parts) => {
+    if (!want.inline || want.expanded) return false
+    if (form.querySelector('[data-slot="prompt-input-header"]:not(:empty)')) return false
+    if (text.value.includes("\n")) return false
+    const value = text.value.trimEnd()
+    if (!value || !room) return true
+    // No glyph is this narrow: a long text need not be measured to be too long.
+    if (value.length > room / 2 || (value === wrapped.text && room <= wrapped.room)) return false
+    if (value !== measured.text) measured = { text: value, width: lineWidth(value, font, spacing) }
+    return measured.width <= room - (form.hasAttribute("data-inline") ? 1 : SLACK)
+  }
+
+  const stop = () => {
+    for (const glide of glides) glide.animation.cancel()
+    glides = []
+  }
+
+  /** Where things are drawn now: at rest, less what their glides still have to go. */
+  const drawn = (at: Rest): Rest => {
+    const now: Rest = { ...at, text: [...at.text], corner: [...at.corner] }
+    for (const { part, by, animation } of glides) {
+      const left = 1 - (animation.effect?.getComputedTiming().progress ?? 1)
+      if (part === "box") now.height -= by[1] * left
+      else if (part !== "over") now[part] = [now[part][0] + by[0] * left, now[part][1] + by[1] * left]
+    }
+    return now
+  }
+
+  const move = (p: Parts, from: Rest, to: Rest, opens: boolean) => {
+    const { form, box, text, corner, dock, room: around } = p
+    const rise = to.height - from.height
+    const timing = rise < 0 ? laneTiming(form, "exit", "spatial-fast") : laneTiming(form, "layout", "spatial-default")
+    const glide = (part: Glide["part"], el: Element, by: Point, pseudoElement?: string) => {
+      if (Math.abs(by[0]) < 0.5 && Math.abs(by[1]) < 0.5) return
+      const animation = el.animate({ translate: [`${by[0]}px ${by[1]}px`, "0px 0px"] }, { ...timing, pseudoElement })
+      glides.push({ part, by, animation })
+      return animation
+    }
+    const surface = box.querySelector<HTMLElement>(".pk-prompt-input-surface")
+    if (surface && rise) {
+      surface.style.setProperty("--travel", `${Math.abs(rise)}px`)
+      form.setAttribute("data-moving", "")
+      const top = glide("box", surface, [0, rise], "::before")
+      if (top) top.onfinish = () => form.removeAttribute("data-moving")
+      else form.removeAttribute("data-moving")
+    }
+    // The same words, on as many lines or one more, travel. Others (a paste, a message sent, whose
+    // hint is back) fade in where they now stand.
+    if (opens || (from.empty === to.empty && to.body < from.body + lineHeight * 1.5)) {
+      glide("text", text, [from.text[0] - to.text[0], from.text[1] - to.text[1]])
+    } else {
+      glides.push({ part: "over", by: [0, 0], animation: text.animate([{ opacity: 0, offset: 0 }], timingOf(form, "effects-fast")) })
+    }
+    if (corner) glide("corner", corner, [from.corner[0] - to.corner[0], from.corner[1] - to.corner[1]])
+    // What stands over the box, in the dock, and the scroller's own button above it.
+    if (!dock || !rise) return
+    for (let el: Element = form; el !== dock; el = el.parentElement!)
+      for (let over = el.previousElementSibling; over; over = over.previousElementSibling) glide("over", over, [0, rise])
+    for (const button of around?.querySelectorAll(".pk-message-scroller-button") ?? []) glide("over", button, [0, rise])
+  }
+
+  const lay = (p: Parts, inline: boolean) => {
+    const { form, dock, room: around } = p
+    const from = rest && drawn(rest)
+    const opens = want.expanded !== form.hasAttribute("data-expanded")
+    stop()
+    if (opens && dock && around) {
+      // The dock leaves the column to fill it; the room it had stays, so the page does not move.
+      around.style.paddingBottom = want.expanded ? `${dock.offsetHeight + px(getComputedStyle(dock).marginTop)}px` : ""
+      dock.toggleAttribute("data-expanded", want.expanded)
+    }
+    form.toggleAttribute("data-inline", inline)
+    form.toggleAttribute("data-expanded", want.expanded)
+    form.removeAttribute("data-moving")
+    rest = read(p)
+    const visible = from?.height && settled && rest.height && getComputedStyle(form).visibility === "visible"
+    if (visible && typeof form.animate === "function" && !prefersReducedMotion(form)) move(p, from, rest, opens)
+  }
+
+  /** After a change to what is in the box: lays it out again if that asks for another layout. */
+  const update = () => {
+    const p = parts()
+    if (!p) return
+    const inline = fits(p)
+    const same = inline === p.form.hasAttribute("data-inline") && want.expanded === p.form.hasAttribute("data-expanded")
+    if (!same || !rest) {
+      lay(p, inline)
+      // The one line's room is known only once it was laid out.
+      if (inline && !fits(p)) lay(p, false)
+    } else if (hinted !== want.hints.join("\n")) hint(p.text)
+  }
+
+  /** After the page is laid out: the box's width, its text or what is above the text changed. */
+  const resized = () => {
+    const p = parts()
+    if (!p || !p.box.offsetHeight) return
+    const before = rest
+    const inline = p.form.hasAttribute("data-inline")
+    const now = read(p)
+    if (inline && p.text.scrollHeight > lineHeight * 1.5) {
+      wrapped = { text: p.text.value.trimEnd(), room }
+      return lay(p, false)
+    }
+    if (before && inline !== fits(p)) return lay(p, !inline)
+    const from = before && drawn(before)
+    rest = now
+    // A row came or went over the text (files, chips): the top edge travels there.
+    if (from?.height && before && before.height !== now.height && before.body === now.body && before.width === now.width) {
+      if (!settled || prefersReducedMotion(p.form)) return
+      stop()
+      move(p, from, now, true)
+    }
+  }
+
+  const start = () => {
+    const p = parts()
+    if (!p) return
+    // What a page restores just after it mounts (a draft, its files) is drawn as it stands.
+    const frame = requestAnimationFrame(() => {
+      settled = true
+    })
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resized)
+    observer?.observe(p.box)
+    observer?.observe(p.text)
+    return () => {
+      cancelAnimationFrame(frame)
+      observer?.disconnect()
+      stop()
+      if (p.room) p.room.style.paddingBottom = ""
+      p.dock?.removeAttribute("data-expanded")
+    }
+  }
+
+  return { want, update, start }
+}
+
+export function usePromptInputLayout(
+  formRef: React.RefObject<HTMLFormElement | null>,
+  boxRef: React.RefObject<HTMLElement | null>,
+  textRef: React.RefObject<HTMLTextAreaElement | null>,
+  { inline, expanded, hints }: { inline: boolean; expanded: boolean; hints: React.RefObject<readonly string[]> }
+) {
+  const [layout] = React.useState(() =>
+    createLayout(() => {
+      const form = formRef.current
+      const box = boxRef.current
+      const text = textRef.current
+      if (!form || !box || !text) return null
+      const dock = form.closest<HTMLElement>('[data-slot="prompt-input-dock"]')
+      return {
+        form,
+        box,
+        text,
+        dock,
+        corner: box.querySelector<HTMLElement>('[data-slot="prompt-input-expand"]'),
+        room: dock?.closest<HTMLElement>("[data-prompt-input-room]") ?? null,
+      }
+    })
+  )
+  React.useLayoutEffect(() => layout.start(), [layout])
+  // Every render, since any of them may have changed the text or a row above it; it reads nothing
+  // from the page unless the layout changes.
+  React.useLayoutEffect(() => {
+    layout.want.inline = inline
+    layout.want.expanded = expanded
+    layout.want.hints = hints.current
+    layout.update()
+  })
+  return layout.update
+}
+
+/*
+ * The row under the box gives way in steps as it narrows, by what its own words need, not by set
+ * widths. Parts marked `data-leave` go in the order of their numbers, one step each, and stay for a
+ * screen reader; `data-come` marks what shows from its step on, in a part's place. An item marked
+ * `data-shorten` may be cut with an ellipsis from its step on, down to `SHORTEST_REM`. After the
+ * last word the marks move closer together (`data-tight` on the row). What each step needs is
+ * measured when the words change; a narrowing row (a panel's edge dragged) only compares.
+ */
+/** What a shortened item keeps: its mark and some eight letters. Fewer say nothing. */
+const SHORTEST_REM = 6.25
+
+type Step = { need: number; least: string[] }
+
+export function useDetailsFit(ref: React.RefObject<HTMLElement | null>) {
+  React.useLayoutEffect(() => {
+    const row = ref.current
+    if (!row || typeof ResizeObserver === "undefined") return
+    let steps: Step[] = []
+    let shown = -1
+    let last = 0
+    let height = 0
+    const names = () => [...row.querySelectorAll<HTMLElement>(":scope > [data-shorten]")]
+    const show = (n: number) => {
+      if (n === shown) return
+      shown = n
+      for (const el of row.querySelectorAll<HTMLElement>("[data-leave]")) el.toggleAttribute("data-gone", Number(el.dataset.leave) <= n)
+      for (const el of row.querySelectorAll<HTMLElement>("[data-come]")) el.toggleAttribute("hidden", Number(el.dataset.come) > n)
+      row.toggleAttribute("data-tight", n > last)
+      const least = steps[n]?.least
+      if (least) names().forEach((el, i) => (el.style.minWidth = least[i]!))
+    }
+    const fit = () => {
+      const width = row.offsetWidth
+      if (!width) return
+      const n = steps.findIndex((step) => step.need <= width)
+      show(n < 0 ? steps.length - 1 : n)
+    }
+    const measure = () => {
+      height = row.offsetHeight
+      steps = []
+      shown = -1
+      if (!height) return
+      const floor = SHORTEST_REM * px(getComputedStyle(document.documentElement).fontSize)
+      last = Math.max(0, ...[...row.querySelectorAll<HTMLElement>("[data-leave]")].map((el) => Number(el.dataset.leave)))
+      const items = names()
+      for (const el of items) el.style.minWidth = "max-content"
+      row.style.width = "max-content"
+      for (let n = 0; n <= last + 1; n++) {
+        show(n)
+        const natural = items.map((el) => el.getBoundingClientRect().width)
+        const least = natural.map((width, i) => (n < Number(items[i]!.dataset.shorten) ? width : Math.min(width, floor)))
+        const spare = natural.reduce((sum, width, i) => sum + width - least[i]!, 0)
+        steps.push({ need: Math.ceil(row.getBoundingClientRect().width - spare), least: least.map((width) => `${width}px`) })
+      }
+      row.style.width = ""
+      shown = -1
+      fit()
+    }
+    measure()
+    const words = new MutationObserver(measure)
+    words.observe(row, { childList: true, characterData: true, subtree: true })
+    const size = new ResizeObserver(() => (row.offsetHeight === height && steps.length ? fit() : measure()))
+    size.observe(row)
+    void document.fonts?.ready.then(() => row.isConnected && measure())
+    return () => {
+      words.disconnect()
+      size.disconnect()
+    }
+  }, [ref])
+}

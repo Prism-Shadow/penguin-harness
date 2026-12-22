@@ -164,13 +164,14 @@ function PopoverContent({
   sideOffset = 4,
   collisionPadding,
   animateSize,
+  anchor,
   ref,
   children,
   ...props
 }: PopoverPrimitive.Popup.Props &
   Pick<
     PopoverPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset" | "collisionPadding"
+    "align" | "alignOffset" | "side" | "sideOffset" | "collisionPadding" | "anchor"
   > & {
     /** While open, glide to a new height when the content changes it, instead of jumping. */
     animateSize?: boolean
@@ -198,7 +199,7 @@ function PopoverContent({
         {...position.placement}
         sideOffset={sideOffset}
         collisionPadding={position.collisionPadding}
-        anchor={position.anchor}
+        anchor={position.anchor ?? anchor}
         className="isolate z-50"
       >
         <PopoverPrimitive.Popup

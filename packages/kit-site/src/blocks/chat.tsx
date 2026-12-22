@@ -49,8 +49,8 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
-  PromptInputPills,
-  PromptInputStack,
+  PromptInputDetails,
+  PromptInputExpand,
   Separator,
   Sidebar,
   SidebarContent,
@@ -267,24 +267,14 @@ function SessionList({ label, items, running, waiting }: { label: string; items:
 
 function Composer({ t, onSend }: { t: (typeof copy)["en"]; onSend: (text: string) => void }) {
   return (
-    // The floating composer, as in a conversation: where the chat runs (the Agent, the project)
-    // floats as capsules over the card, which holds what is said and how.
-    <PromptInputStack>
-      <PromptInputPills className="@container/pills">
-        <span>
-          <BotIcon aria-hidden />
-          <span className="min-w-0 truncate @max-[24rem]/pills:sr-only">{t.agent}</span>
-        </span>
-        <span className="min-w-0 shrink">
-          <FolderIcon aria-hidden />
-          <span className="min-w-0 truncate">{chatSession.project}</span>
-        </span>
-      </PromptInputPills>
-      <PromptInput variant="raised" className="w-full" onSubmit={({ text }) => {
+    // The composer of a conversation: one line until there is more to say, and under it where the
+    // chat runs (the Agent, the project) and which model answers.
+    <div>
+      <PromptInput variant="raised" inline className="w-full" onSubmit={({ text }) => {
           if (text.trim()) onSend(text.trim())
         }}>
         <PromptInputBody>
-          <PromptInputTextarea placeholder={t.placeholder} />
+          <PromptInputTextarea hints={[t.placeholder]} />
         </PromptInputBody>
         <PromptInputFooter>
           <PromptInputTools>
@@ -294,23 +284,34 @@ function Composer({ t, onSend }: { t: (typeof copy)["en"]; onSend: (text: string
                 <PromptInputActionAddAttachments />
               </PromptInputActionMenuContent>
             </PromptInputActionMenu>
-            <PromptInputSelect items={models} defaultValue="opus">
-              <PromptInputSelectTrigger aria-label={t.model}>
-                <PromptInputSelectValue />
-              </PromptInputSelectTrigger>
-              <PromptInputSelectContent>
-                {models.map((m) => (
-                  <PromptInputSelectItem key={m.value} value={m.value}>
-                    {m.label}
-                  </PromptInputSelectItem>
-                ))}
-              </PromptInputSelectContent>
-            </PromptInputSelect>
           </PromptInputTools>
           <PromptInputSubmit />
         </PromptInputFooter>
+        <PromptInputExpand />
       </PromptInput>
-    </PromptInputStack>
+      <PromptInputDetails>
+        <span>
+          <BotIcon aria-hidden />
+          <span>{t.agent}</span>
+        </span>
+        <span data-shorten="0">
+          <FolderIcon aria-hidden />
+          <span className="min-w-0 truncate">{chatSession.project}</span>
+        </span>
+        <PromptInputSelect items={models} defaultValue="opus">
+          <PromptInputSelectTrigger aria-label={t.model} className="ms-auto">
+            <PromptInputSelectValue />
+          </PromptInputSelectTrigger>
+          <PromptInputSelectContent>
+            {models.map((m) => (
+              <PromptInputSelectItem key={m.value} value={m.value}>
+                {m.label}
+              </PromptInputSelectItem>
+            ))}
+          </PromptInputSelectContent>
+        </PromptInputSelect>
+      </PromptInputDetails>
+    </div>
   )
 }
 
