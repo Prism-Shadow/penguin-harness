@@ -181,6 +181,7 @@ import {
   updaterStatusMessage,
 } from "./updater-status.js";
 import {
+  APP_MIN_SIZE,
   APP_WINDOW_OPTIONS,
   appOriginFor,
   childGoneLine,
@@ -370,6 +371,8 @@ function createWindow(url: string): void {
   );
   win = new BrowserWindow({
     ...opening.bounds,
+    minWidth: APP_MIN_SIZE.width,
+    minHeight: APP_MIN_SIZE.height,
     show: false,
     autoHideMenuBar: true,
     // No system title bar: the Web App's top band takes its place (see title-bar.ts).

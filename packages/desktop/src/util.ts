@@ -150,6 +150,13 @@ export function classifyWindowOpen(
 }
 
 /**
+ * The smallest a window showing the App can be made: the size down to which every page of it is
+ * whole and a conversation can be read and answered with a panel open below it. A preview or a
+ * terminal, one surface with nothing beside it, goes smaller (APP_WINDOW_OPTIONS).
+ */
+export const APP_MIN_SIZE = { width: 640, height: 480 } as const;
+
+/**
  * What a window of this app looks like, whatever the page that opened it asked for.
  *
  * Electron builds a new window's options as `{ show: true, width: 800, height: 600,

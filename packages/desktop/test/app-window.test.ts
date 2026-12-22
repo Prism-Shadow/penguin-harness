@@ -35,7 +35,11 @@ describe("appWindowOptions", () => {
       sandbox: true,
       webviewTag: false,
     });
-    expect(options).toMatchObject(APP_WINDOW_OPTIONS);
+    // The App needs more room than a preview does, so its smallest size is its own.
+    const { minWidth, minHeight, ...pinned } = APP_WINDOW_OPTIONS;
+    expect(options).toMatchObject(pinned);
+    expect(options.minWidth).toBeGreaterThan(minWidth);
+    expect(options.minHeight).toBeGreaterThan(minHeight);
     expect(options.icon).toBe("/icons/app.png");
     expect(appWindowOptions(null)).not.toHaveProperty("icon");
   });
