@@ -76,10 +76,6 @@ import {
   ContextMenuTrigger,
   DestinationGrid,
   DestinationItem,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -90,6 +86,7 @@ import {
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
+  PageHeaderMore,
   PageHeaderSecondary,
   PageHeaderTitle,
   SearchInput,
@@ -104,7 +101,6 @@ import {
 } from "@prismshadow/penguin-kit";
 import {
   CircleAlertIcon,
-  EllipsisIcon,
   EyeOffIcon,
   FolderPlusIcon,
   LayoutGridIcon,
@@ -381,9 +377,6 @@ export function AppCenterPage() {
     next.delete(FOLDER_PARAM);
     setParams(next, { replace: true });
   }, [openFolderId, shortcuts, error, layout, params, setParams]);
-  /** The header's "New group" button is folded away (a narrow page): the menu offers it instead. */
-  const newFolderButton = useRef<HTMLButtonElement>(null);
-  const [newFolderFolded, setNewFolderFolded] = useState(false);
   /** Some Agent has an app here: the AI button sits in the header rather than under the grid. */
   const hasWorkbench = shortcuts !== null && shortcuts.length > 0;
   const titleOf = (shortcut: AppCenterShortcut) =>
@@ -633,50 +626,26 @@ export function AppCenterPage() {
   const headerActions = (
     <>
       <PageHeaderSecondary>
-        <Button
-          ref={newFolderButton}
-          variant="outline"
-          size="sm"
-          onClick={() => setNewFolderPicked([])}
-        >
+        <Button variant="outline" size="sm" onClick={() => setNewFolderPicked([])}>
           <FolderPlusIcon />
           {S.appCenter.newFolderAction}
         </Button>
       </PageHeaderSecondary>
-      <DropdownMenu
-        onOpenChange={(open) => {
-          if (open) setNewFolderFolded(newFolderButton.current?.offsetWidth === 0);
-        }}
-      >
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <DropdownMenuTrigger
-                render={<Button variant="outline" size="icon-sm" aria-label={S.chat.moreActions} />}
-              />
-            }
-          >
-            <EllipsisIcon />
-          </TooltipTrigger>
-          <TooltipContent>{S.chat.moreActions}</TooltipContent>
-        </Tooltip>
-        <DropdownMenuContent align="end" className="w-60">
-          {newFolderFolded && (
-            <DropdownMenuItem onClick={() => setNewFolderPicked([])}>
-              <FolderPlusIcon />
-              {S.appCenter.newFolderAction}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onClick={() => setShowHidden(true)}>
-            <EyeOffIcon />
-            {S.appCenter.hiddenWorkbenches}
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={layout === null} onClick={() => setRestoring(true)}>
-            <RotateCcwIcon />
-            {S.appCenter.menu.restoreDefault}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <PageHeaderMore>
+        <Button variant="outline" size="sm" onClick={() => setShowHidden(true)}>
+          <EyeOffIcon />
+          {S.appCenter.hiddenWorkbenches}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={layout === null}
+          onClick={() => setRestoring(true)}
+        >
+          <RotateCcwIcon />
+          {S.appCenter.menu.restoreDefault}
+        </Button>
+      </PageHeaderMore>
       {hasWorkbench && createWithAi("sm")}
     </>
   );
@@ -703,7 +672,6 @@ export function AppCenterPage() {
     <SearchInput
       ref={searchBox}
       size="sm"
-      className="w-48 @max-4xl/page-frame:min-w-24 @max-4xl/page-frame:flex-1 @max-lg/page-frame:basis-full"
       value={query}
       onValueChange={setQuery}
       placeholder={S.appCenter.searchPlaceholder}

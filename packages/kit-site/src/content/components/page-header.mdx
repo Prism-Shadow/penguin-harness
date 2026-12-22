@@ -56,9 +56,9 @@ PageFrame
 
 `PageFrame` is the frame of a top-level page: the page’s scroller and one centered column inside it. Put the `PageHeader` first, then the page’s sections. Every page in a frame has the same width and padding, and the scrollbar’s room is always reserved, so a title keeps its place from page to page.
 
-Inside a `PageFrame` narrower than `collapseBelow`, the actions take one row under the title, starting at its leading edge. A search field takes the width that is left, the actions in `PageHeaderSecondary` hide, and `PageHeaderMore` shows in their place.
+Inside a `PageFrame` narrower than `collapseBelow`, the actions take one row under the title, starting at its leading edge. A search field takes a line of its own, and the actions in `PageHeaderSecondary` go into the "…" menu at the end of the row.
 
-Put a more menu that lists the same actions in `PageHeaderMore`. A header outside a `PageFrame` never folds; its actions only wrap.
+`PageHeaderMore` holds the actions that are always in that menu. The menu is drawn only when it has something in it, so write each action once and give the page no more menu of its own. A header outside a `PageFrame` never folds; its actions only wrap.
 
 ## Examples
 
@@ -89,6 +89,8 @@ A board of columns, a week grid or a row of chips that does not wrap goes in `Pa
 ### In a Top Bar
 
 In an app shell that keeps one row across its top, wrap the page in `PageBar`. The page's `PageHeader`, wherever it renders, is then drawn in the bar: its title and actions on one line at the pane-header height.
+
+The title keeps a readable width: 10rem, or its own when that is less. It then ends in an ellipsis, with the full text on hover. The actions that do not fit beside it go into the "…" menu: first the ones in `PageHeaderSecondary`, then the others from the last to the first, then a search field, and the solid button last.
 
 The description stays in the page as its first line. A page with no `PageHeader` leaves the bar empty, so every page's content starts at the same height.
 
@@ -156,10 +158,12 @@ One line under the title, such as a status or an id.
 
 The page's controls. In a narrow `PageFrame`, an `Input`, an `InputGroup` or a `SearchInput` among them grows to fill the row. Add `data-grow` to any other child that should grow.
 
+Each action is one child. An icon button's `aria-label` is its name in the "…" menu.
+
 ### PageHeaderSecondary
 
-Actions that show beside the title on a wide page and hide on a narrow one.
+Actions that go into the "…" menu before the others.
 
 ### PageHeaderMore
 
-Shows only where `PageHeaderSecondary` is hidden. Put a [Dropdown Menu](/docs/components/dropdown-menu) on an icon button in it, with the same actions.
+Actions that are always in the "…" menu: rare ones, and ones that reset something. Use the same [Button](/docs/components/button) as beside the title; in the menu it is drawn as a row.

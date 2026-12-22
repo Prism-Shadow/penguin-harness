@@ -2843,8 +2843,6 @@ export const zh = {
         `- 运行 \`penguin agent import <该目录> --project-id ${projectId}\` 导入；id 已被占用时用 --agent-id 换一个。`,
         "- 最后告诉我：新 Agent 的 id，映射了哪些内容，哪些没能映射及原因，以及需要在保险柜里填写的键。",
       ].join("\n"),
-    /** The narrow header's more button: the manual and import paths behind it. */
-    moreWaysToAdd: "更多添加方式",
     /** The import dialog's two ways in: the choice's accessible name and its segments. */
     importWayLabel: "导入方式",
     importWayFile: "从文件",
@@ -4360,8 +4358,6 @@ export const zh = {
     waitingFor: (machine: string) => cjk`等待 ${machine} 答复`,
     /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
     openSettings: "设置",
-    /** The header's "⋯" menu: plugin settings and batch download. */
-    moreActions: "更多",
     pageDesc:
       "所有插件按分类列出。只含技能和／或钩子包的插件随本次构建自带，装到 Agent 上使用；服务端模块插件（如 Agent 运行沙箱后端）由管理员安装到整个服务端。",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */

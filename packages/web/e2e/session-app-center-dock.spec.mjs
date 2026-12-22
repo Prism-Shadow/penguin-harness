@@ -216,7 +216,7 @@ for (const lang of ["en", "zh"]) {
     await actions.focus();
     await page.keyboard.press("Enter");
     await expect(
-      page.getByRole("menuitem", { name: lang === "en" ? "New folder" : "新建分组", exact: true }),
+      page.getByRole("button", { name: lang === "en" ? "New folder" : "新建分组", exact: true }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
     const add = chat.getByTestId("dock-add").filter({ visible: true }).first();
