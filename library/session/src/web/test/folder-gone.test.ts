@@ -174,7 +174,12 @@ describe("the line over the message box", () => {
     });
     expect(taken).toBe(false);
     expect(line()).toBeNull();
-    const missing = () => refuse(new ApiError(409, "workspace_missing", "gone"));
+    const missing = () =>
+      refuse(
+        new ApiError(409, "session_unrecoverable", "gone", undefined, {
+          workspaceTrouble: "missing",
+        }),
+      );
     await act(async () => {
       taken = missing();
     });
