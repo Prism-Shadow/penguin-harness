@@ -33,6 +33,9 @@
  *   `--approve`. With `--approve` given, the answers are read from the input, whatever it is.
  *   A new Session to be left on the server (`--background`, `--timeout 0`) is not started at all
  *   in the Project's mode: its question would wait where nobody looks.
+ * - A run left on the server says how to answer what waits there, or may come to. Left at the end
+ *   of `--timeout` with a question open, the exit code is 3; `--background` and `--timeout 0` did
+ *   what they were asked once the Task has started, and exit 0 (unasked-approval.ts).
  * - Ctrl-C: during an approval prompt → deny that call; otherwise POST /abort and let
  *   the stream wind down (the abort event maps to exit code 1).
  * Docs: /docs/cli § "penguin run".
@@ -70,7 +73,7 @@ import {
 } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
 import type { TaskEnd } from "../task-outcome.js";
-import { hasTerminal, modeAsks, UnaskedApproval } from "../unasked-approval.js";
+import { hasTerminal, leaveBehind, modeAsks, UnaskedApproval } from "../unasked-approval.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
@@ -205,10 +208,16 @@ export function registerRunCommand(run: Command, t: Messages): void {
         const left = opts.background === true || timeoutMs === 0;
         const projectMode = opts.approve === undefined && caller === null;
         if (left && projectMode && modeAsks(session.approvalMode)) {
-          await client
-            .request("DELETE", `/api/sessions/${session.sessionId}`)
-            .catch(() => undefined);
-          process.stderr.write(`${t.error(t.run.approvalUnseen(session.approvalMode))}\n`);
+          const { sessionId } = session;
+          await client.request("DELETE", `/api/sessions/${sessionId}`).catch(() => {
+            process.stderr.write(`${dim(t.run.emptySessionLeft(sessionId))}\n`);
+          });
+          const message = t.run.approvalUnseen(session.approvalMode);
+          process.stderr.write(`${t.error(message)}\n`);
+          if (json) {
+            const error = { code: "approval_no_terminal", message };
+            process.stdout.write(`${JSON.stringify({ status: "aborted", text: "", error })}\n`);
+          }
           process.exitCode = 1;
           return;
         }
@@ -230,12 +239,18 @@ export function registerRunCommand(run: Command, t: Messages): void {
         ...(goalBudget !== null ? { goal: { budget: goalBudget } } : {}),
       };
 
+      const postAndLeave = async () => {
+        await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
+        return leaveBehind(client, session.sessionId, t, { waited: false });
+      };
       if (opts.background === true) {
         // POST and leave: the task runs on the server; the id is what `penguin session
         // input` / `penguin session log` address later.
-        await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
+        const approvals = await postAndLeave();
         process.stdout.write(
-          json ? `${JSON.stringify({ sessionId: session.sessionId })}\n` : `${session.sessionId}\n`,
+          json
+            ? `${JSON.stringify({ sessionId: session.sessionId, ...approvals })}\n`
+            : `${session.sessionId}\n`,
         );
         return;
       }
@@ -245,10 +260,10 @@ export function registerRunCommand(run: Command, t: Messages): void {
         // same return-after-POST shape `input --timeout 0` has. `--background` remains
         // the idiomatic fire-and-forget for NEW tasks (it prints the bare session id for
         // scripts); the zero timeout exists for symmetry with the wait budget.
-        await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
+        const approvals = await postAndLeave();
         if (json) {
           process.stdout.write(
-            `${JSON.stringify({ sessionId: session.sessionId, status: "running" })}\n`,
+            `${JSON.stringify({ sessionId: session.sessionId, status: "running", ...approvals })}\n`,
           );
         } else {
           process.stdout.write(
@@ -316,7 +331,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
           sessionId: session.sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          approvalPrompt: () => promptApproval({ t }),
+          approvalPrompt: () => promptApproval({ t, output: json ? process.stderr : out }),
           ...(goalBudget !== null && !json ? { goal: { out } } : {}),
           ...(goalBudget !== null && json ? { goal: { out: new NullSink() } } : {}),
           onAssistantText: (text) => {
@@ -345,9 +360,15 @@ export function registerRunCommand(run: Command, t: Messages): void {
         });
         if (result.timedOut && unasked.error === null) {
           // Soft yield, not an error: detach and leave the task running server-side.
+          const approvals = await leaveBehind(client, session.sessionId, t, { waited: true });
           if (json) {
             out.write(
-              `${JSON.stringify({ sessionId: session.sessionId, status: "running", text: texts.join("\n") })}\n`,
+              `${JSON.stringify({
+                sessionId: session.sessionId,
+                status: "running",
+                text: texts.join("\n"),
+                ...approvals,
+              })}\n`,
             );
           } else {
             out.write(`${dim(t.client.stillRunning(shortSessionId(session.sessionId)))}\n`);

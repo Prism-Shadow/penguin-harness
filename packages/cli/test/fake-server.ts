@@ -52,6 +52,8 @@ export interface FakeSessionState {
   archived: boolean;
   /** The source its Trace head records (`SessionInfo.source`); absent reads as a person's. */
   source?: string;
+  /** Which client opened it (`SessionInfo.client`); absent reads as the Web App's. */
+  client?: string;
   status: "idle" | "running" | "compacting";
   createdAt: string;
   lastActiveAt: string;
@@ -296,6 +298,8 @@ export class FakeServer {
   steerMode: "accept" | "reject" = "accept";
   /** How many Session-create POSTs still fail, with a 503 the way a server that is down or restarting answers. */
   failSessionCreates = 0;
+  /** While set, deleting a Session fails with a 500. */
+  failSessionDeletes = false;
   /** The Project's own approval mode: what a Session created without naming one starts with. */
   pinnedApprovalMode: string | null = null;
   /** Codes the next task POSTs are refused with, one per request, oldest first: a 409 each, the way a goal without its plugin is refused. */
@@ -324,7 +328,12 @@ export class FakeServer {
   quiescenceMarker = true;
   /** Runs when an approval decision is POSTed, after it is recorded: a test ends a hung turn here. */
   onApproval:
-    ((session: FakeSessionState, toolCallId: string, body: Json | undefined) => void) | null = null;
+    | ((
+        session: FakeSessionState,
+        toolCallId: string,
+        body: Json | undefined,
+      ) => void | Promise<void>)
+    | null = null;
   /** The password `POST /api/auth/login` accepts for any account; a sign-in mints a token into `logins`. */
   password = "fake-password";
   usage: Json = {
@@ -644,11 +653,12 @@ export class FakeServer {
       createdAt: s.createdAt,
       lastActiveAt: s.lastActiveAt,
       status: s.status,
-      pendingApprovalCount: 0,
+      pendingApprovalCount: s.status === "idle" ? 0 : this.pendingApprovals.length,
       pendingFollowUpCount: 0,
       hasTrace: s.tasks.length > 0,
       archived: s.archived,
       ...(s.source !== undefined ? { source: s.source } : {}),
+      ...(s.client !== undefined ? { client: s.client } : {}),
     };
   }
 
@@ -2408,6 +2418,7 @@ export class FakeServer {
       if (!session) return this.error(404, "session_not_found", "Session does not exist.");
       if (rest === "" && method === "GET") return this.json({ session: this.sessionInfo(session) });
       if (rest === "" && method === "DELETE") {
+        if (this.failSessionDeletes) return this.error(500, "internal", "Something went wrong.");
         this.sessions.delete(sessionId);
         return new Response(null, { status: 204 });
       }
@@ -2575,7 +2586,11 @@ export class FakeServer {
         return new Response(null, { status: 202 });
       }
       if (/^\/approvals\//.test(rest) && method === "POST") {
-        this.onApproval?.(session, decodeURIComponent(rest.slice("/approvals/".length)), body);
+        await this.onApproval?.(
+          session,
+          decodeURIComponent(rest.slice("/approvals/".length)),
+          body,
+        );
         return new Response(null, { status: 204 });
       }
     }

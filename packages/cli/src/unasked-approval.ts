@@ -1,14 +1,67 @@
 /**
- * A call that needs an approval in a command whose input is no terminal (a script, a CI job):
- * asking would wait on a pipe that may never answer. The command says so on stderr and exits 1
- * instead, with the code `approval_no_terminal` under `--json`. Shared by `penguin run`,
- * `penguin session input` and `penguin chat`.
+ * Approvals nobody at this command answers, shared by `penguin run`, `penguin session input` and
+ * `penguin chat`.
+ *
+ * - A call needs one while the command follows the run, and the input is no terminal (a script, a
+ *   CI job): asking would wait on a pipe that may never answer. The run is stopped, exit 1, with
+ *   the code `approval_no_terminal` under `--json`.
+ * - The command leaves a run behind. It says on stderr what waits for an answer, or may come to,
+ *   and names the command that shows the question and takes the answer. A command that waited for
+ *   the run and leaves it with a question open exits 3 (`approval_waiting`). One that only starts
+ *   a Task (`--background`, `--timeout 0`) has done so, and exits 0.
  */
 import { terminalInput, type Messages, type ServerClient } from "@prismshadow/penguin-server/cli";
+import { dim } from "./render.js";
+import { getSessionInfo } from "./server-session.js";
 import type { TaskError } from "./task-outcome.js";
+
+/** The command waited for a run and left it waiting for an approval: neither finished nor failed. */
+export const EXIT_APPROVAL_WAITING = 3;
 
 /** Whether a Session in this approval mode asks a person before tool calls, some or all of them. */
 export const modeAsks = (mode: string): boolean => mode === "always-ask" || mode === "read-only";
+
+/** Shows what a Session asks, and takes the answer. A full id is found in every Project. */
+export const answerCommand = (client: ServerClient, sessionId: string): string =>
+  `penguin chat --resume ${sessionId}${client.conn.fromRoot ? "" : ` --server ${client.conn.baseUrl}`}`;
+
+/** What `--json` prints about the approvals of a run left behind. */
+export interface LeftBehind {
+  /** The Session asks before tool calls; nothing waits yet. */
+  mayWaitForApproval?: true;
+  /** How many calls wait for an answer now. */
+  pendingApprovals?: number;
+  /** Only from a command that waited for the run. */
+  error?: TaskError;
+}
+
+/**
+ * The last word about a run the command leaves on the server: says on stderr what waits, or may
+ * come to wait, for an answer. `waited`: the command followed the run, so an open question sets
+ * the exit code. `said`: the open question was named before.
+ */
+export async function leaveBehind(
+  client: ServerClient,
+  sessionId: string,
+  t: Messages,
+  { waited, said = false }: { waited: boolean; said?: boolean },
+): Promise<LeftBehind> {
+  const session = await getSessionInfo(client, sessionId).catch(() => null);
+  if (session === null) return {};
+  const command = answerCommand(client, sessionId);
+  const pendingApprovals = session.pendingApprovalCount;
+  if (pendingApprovals > 0) {
+    const message = t.run.approvalWaits(command);
+    if (!said) process.stderr.write(`${waited ? t.error(message) : dim(message)}\n`);
+    if (!waited) return { pendingApprovals };
+    process.exitCode = EXIT_APPROVAL_WAITING;
+    return { pendingApprovals, error: { code: "approval_waiting", message } };
+  }
+  // An organization's calls are refused where a person's would wait.
+  if (!modeAsks(session.approvalMode) || session.client === "org") return {};
+  process.stderr.write(`${dim(t.run.approvalMayWait(session.approvalMode, command))}\n`);
+  return { mayWaitForApproval: true };
+}
 
 /** Whether an approval can be asked here: the input is a terminal. */
 export function hasTerminal(): boolean {
@@ -30,7 +83,7 @@ export class UnaskedApproval {
 
   /** Stops the run, and denies the call that needed the approval. For a run this command started. */
   async stop(message: string): Promise<"deny"> {
-    this.say(message);
+    this.say("approval_no_terminal", message);
     // Stopped before the call is denied, or the run would go on without it.
     await this.client
       .request("POST", `/api/sessions/${this.sessionId}/abort`)
@@ -40,13 +93,13 @@ export class UnaskedApproval {
 
   /** Leaves the call to whoever follows the run, undecided. For a run somebody else started. */
   leave(message: string): null {
-    this.say(message);
+    this.say("approval_waiting", message);
     return null;
   }
 
-  private say(message: string): void {
+  private say(code: string, message: string): void {
     if (this.error !== null) return;
-    this.error = { code: "approval_no_terminal", message };
+    this.error = { code, message };
     process.stderr.write(`${this.t.error(message)}\n`);
   }
 }

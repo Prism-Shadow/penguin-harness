@@ -18,7 +18,7 @@ import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow
 import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
 
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
-import { ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
+import { denyActivePrompt, ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
 
 import type { StreamRenderer } from "./render.js";
 import { dim } from "./render.js";
@@ -182,6 +182,8 @@ export interface WatchTaskOptions {
    * same for one call, and ends the watch: nobody here can decide it.
    */
   approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision | null>;
+  /** Told of every `approval_request` a passive watcher leaves pending; the watch goes on. */
+  onApprovalLeft?: () => void;
   /** Goal mode: receives the dim round/summary lines (same rhythm as the core-direct loop had); a minimal sink so --json can swallow them. */
   goal?: { out: { write(text: string): unknown } };
   /** Collects main-session assistant text (complete messages) for `--json` output. */
@@ -281,6 +283,8 @@ export async function watchTask(
   let queuedIn: string | undefined;
   let withdrawn = false;
   let timedOut = false;
+  /** The run is over: an answer given now has no use. */
+  let ended = false;
   /** Idle after a completed Task while background reports are owed (see `untilQuiescent`). */
   let awaitingReports = false;
   let outcome: GoalOutcome | undefined;
@@ -291,12 +295,17 @@ export async function watchTask(
   // Approval prompts serialize on a promise chain: concurrent requests (parent +
   // subagent) must not interleave their Q&A on one stdin.
   let promptChain: Promise<unknown> = Promise.resolve();
+  /** The watch ended with a question on this command's input: it is taken back, and nothing decided. */
+  let takenBack = false;
 
   const answerApproval = (ev: ServerEventFrame): void => {
     const tc = ev.toolCall;
-    if (tc === undefined || opts.approvalPrompt === undefined) return;
+    if (tc === undefined) return;
+    if (opts.approvalPrompt === undefined) return opts.onApprovalLeft?.();
     const prompt = opts.approvalPrompt;
     const run = async (): Promise<void> => {
+      // Its turn came after the watch ended: nobody would take the answer.
+      if (timedOut || ended) return;
       let decision: ApprovalDecision | null = "deny";
       renderer?.beginUserPrompt(tc);
       try {
@@ -304,9 +313,10 @@ export async function watchTask(
       } finally {
         // The decision line renders before the screen unlocks, keeping
         // call → prompt → result adjacent (same contract as the core-direct loop).
-        if (decision !== null) renderer?.noteApprovalDecision(tc, decision);
+        if (decision !== null && !takenBack) renderer?.noteApprovalDecision(tc, decision);
         renderer?.endUserPrompt();
       }
+      if (takenBack) return;
       if (decision === null) {
         stream.close();
         return;
@@ -367,7 +377,10 @@ export async function watchTask(
             opts.untilQuiescent !== undefined &&
             ev.quiescent === false &&
             tally.end().status === "completed";
-          if (!owed) break;
+          if (!owed) {
+            ended = true;
+            break;
+          }
           if (!awaitingReports) {
             awaitingReports = true;
             opts.untilQuiescent?.onWaiting?.(true);
@@ -426,7 +439,12 @@ export async function watchTask(
     }
     renderer?.handle(msg);
   }
-  // Settle any prompt still in flight (the run ended while a question was open).
+  // A question still open here has no use for an answer once the run is over, and at the deadline
+  // the command leaves it to others: the input, which may never answer, is not waited for.
+  if (timedOut || ended) takenBack = denyActivePrompt();
+  // The cursor stands behind the question; without a renderer (--json) that is on stderr.
+  if (takenBack) (renderer === undefined ? process.stderr : process.stdout).write("\n");
+  // Settle any prompt still in flight.
   await promptChain.catch(() => undefined);
   renderer?.endTask(Date.now() - segmentStartedAt);
   if (opts.goal && outcome) {

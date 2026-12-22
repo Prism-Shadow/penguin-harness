@@ -16,18 +16,20 @@
  * Ctrl-C while it is still queued withdraws it rather than stopping the run ahead. A turn that
  * ends aborted or failed (a fatal or exhausted request, a failed compaction) exits 1, and
  * `--json` reports `failed` with the record's `error`. In a Session that asks, without a terminal,
- * a call that needs an approval ends the wait with exit 1 (unasked-approval.ts): the message's own
- * run is stopped, and a run it only steered goes on, its call left undecided. `--timeout`
- * bounds the wait with soft-yield semantics — on expiry the command detaches (exit 0, the task
- * keeps running server-side) instead of erroring. `--timeout 0` is the degenerate window: return
- * immediately after delivery — the one timeout knob covers "don't wait" too.
+ * a call that needs an approval ends the wait (unasked-approval.ts): the message's own run is
+ * stopped (exit 1), and a run it only steered goes on, its call left waiting (exit 3). `--timeout`
+ * bounds the wait with soft-yield semantics — on expiry the command detaches (exit 0, or 3 with a
+ * question open; the task keeps running server-side) instead of erroring. `--timeout 0` is the
+ * degenerate window: return immediately after delivery — the one timeout knob covers "don't wait"
+ * too.
  *
  * Without `-m`: **poll** — print the session's most recent complete assistant text
  * (an idempotent last-answer snapshot from the messages tail; thinking, tool output and
  * compaction summaries are skipped), mirroring `input_subagent`'s empty-prompt semantics.
  * Nothing is queued or steered. A running session is waited on (silently, no rendering) up
  * to the window before the snapshot is taken; still running at expiry prints the current
- * latest text plus the still-running note, exit 0 (`--timeout 0` snapshots immediately).
+ * latest text plus the still-running note, exit 0 (`--timeout 0` snapshots immediately), or 3
+ * when it waits for an approval, which is said as soon as it is known.
  *
  * The fragment search scopes to the project (PENGUIN_PROJECT_ID / default_project);
  * a full session id needs no scope.
@@ -51,7 +53,14 @@ import {
 
 import { getSessionInfo, getSessionMessages, resolveSessionTarget } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
-import { hasTerminal, modeAsks, UnaskedApproval } from "../unasked-approval.js";
+import {
+  answerCommand,
+  EXIT_APPROVAL_WAITING,
+  hasTerminal,
+  leaveBehind,
+  modeAsks,
+  UnaskedApproval,
+} from "../unasked-approval.js";
 
 /**
  * The most recent complete assistant text of the main session (poll's snapshot); null when none
@@ -73,6 +82,12 @@ export function latestAssistantText(messages: AmspRecord[]): string | null {
     if (p.type === "text" && p.role !== "user" && typeof p.text === "string") latest = p.text;
   }
   return latest;
+}
+
+/** The calls that wait for an answer in a run that is known to have stopped at one. */
+async function countWaiting(client: ServerClient, sessionId: string): Promise<number> {
+  const session = await getSessionInfo(client, sessionId).catch(() => null);
+  return Math.max(1, session?.pendingApprovalCount ?? 1);
 }
 
 /** Registers `input` under the `penguin session` group (see session.ts). */
@@ -112,6 +127,14 @@ export function registerInputCommand(session: Command, t: Messages): void {
       if (opts.message === undefined) {
         const info = await getSessionInfo(client, sessionId);
         let status: "idle" | "running" = info.status === "idle" ? "idle" : "running";
+        // Said once, and before the wait, which an open question would make endless.
+        let said = false;
+        const sayItWaits = (): void => {
+          const message = t.run.approvalWaits(answerCommand(client, sessionId));
+          if (!said) process.stderr.write(`${dim(message)}\n`);
+          said = true;
+        };
+        if (info.pendingApprovalCount > 0) sayItWaits();
         if (status === "running" && timeoutMs !== 0) {
           // Wait (silently — the snapshot is the output, not the stream) for the turn to
           // end, bounded by --timeout when given; unbounded like every waiting command
@@ -126,6 +149,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
                 t,
                 // The snapshot is the final answer: owed background reports are waited out.
                 untilQuiescent: {},
+                onApprovalLeft: sayItWaits,
                 ...(timeoutMs !== undefined ? { deadlineMs: Date.now() + timeoutMs } : {}),
               });
               status = result.timedOut ? "running" : "idle";
@@ -137,8 +161,12 @@ export function registerInputCommand(session: Command, t: Messages): void {
           }
         }
         const text = latestAssistantText(await getSessionMessages(client, sessionId));
+        const approvals =
+          status === "running"
+            ? await leaveBehind(client, sessionId, t, { waited: true, said })
+            : {};
         if (json) {
-          out.write(`${JSON.stringify({ sessionId, status, text: text ?? "" })}\n`);
+          out.write(`${JSON.stringify({ sessionId, status, text: text ?? "", ...approvals })}\n`);
         } else {
           // Printed as the terminal shows replies: a2ui blocks as their text fallback. --json
           // keeps the stored text, which is what a program reading it expects.
@@ -166,7 +194,8 @@ export function registerInputCommand(session: Command, t: Messages): void {
         // The zero window: deliver and return — no subscription, no rendering. The
         // still-running note carries the id for the later poll/follow.
         await post();
-        if (json) out.write(`${JSON.stringify({ sessionId, status: "running" })}\n`);
+        const approvals = await leaveBehind(client, sessionId, t, { waited: false });
+        if (json) out.write(`${JSON.stringify({ sessionId, status: "running", ...approvals })}\n`);
         else out.write(`${dim(t.client.stillRunning(shortSessionId(sessionId)))}\n`);
         return;
       }
@@ -220,7 +249,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
           sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          approvalPrompt: () => promptApproval({ t }),
+          approvalPrompt: () => promptApproval({ t, output: json ? process.stderr : out }),
           onAssistantText: (chunk) => {
             texts.push(chunk);
           },
@@ -250,17 +279,23 @@ export function registerInputCommand(session: Command, t: Messages): void {
                 approvalPrompt: async (toolCall) => {
                   const tool = toolCall.payload.name;
                   return steered
-                    ? unasked.leave(t.input.approvalLeft(tool))
+                    ? unasked.leave(t.input.approvalLeft(tool, answerCommand(client, sessionId)))
                     : unasked.stop(t.input.approvalNoTerminal(tool, shortSessionId(sessionId)));
                 },
               }
             : {}),
         });
         if (result.timedOut && unasked.error === null) {
-          // Soft yield: detach, task keeps running server-side, exit 0.
+          // Soft yield: detach, task keeps running server-side.
+          const approvals = await leaveBehind(client, sessionId, t, { waited: true });
           if (json) {
             out.write(
-              `${JSON.stringify({ sessionId, status: "running", text: texts.join("\n") })}\n`,
+              `${JSON.stringify({
+                sessionId,
+                status: "running",
+                text: texts.join("\n"),
+                ...approvals,
+              })}\n`,
             );
           } else {
             out.write(`${dim(t.client.stillRunning(shortSessionId(sessionId)))}\n`);
@@ -272,17 +307,21 @@ export function registerInputCommand(session: Command, t: Messages): void {
         const status =
           unasked.error === null ? (end?.status ?? "aborted") : steered ? "running" : "aborted";
         const error = unasked.error ?? (end?.status === "failed" ? end.error : undefined);
+        /** The steered run waits for an answer to a call this command could not ask about. */
+        const leftWaiting = steered && unasked.error !== null;
         if (json) {
           out.write(
             `${JSON.stringify({
               sessionId,
               status,
               text: end === null ? "" : texts.join("\n"),
+              ...(leftWaiting ? { pendingApprovals: await countWaiting(client, sessionId) } : {}),
               ...(error !== undefined ? { error } : {}),
             })}\n`,
           );
         }
-        if (status !== "completed") process.exitCode = 1;
+        if (leftWaiting) process.exitCode = EXIT_APPROVAL_WAITING;
+        else if (status !== "completed") process.exitCode = 1;
       } finally {
         process.off("SIGINT", onSigint);
         stream.close();
