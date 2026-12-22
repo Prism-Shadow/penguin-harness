@@ -10,7 +10,8 @@
  * - Renaming asks in a dialog that says why it was refused and stays open; once it lands, the caller
  *   hears the new row, and that the dialog has closed.
  * - Archiving stops nothing: its line says whether the work goes on or waits for an approval, and
- *   its Undo brings the row back.
+ *   its Undo brings the row back. A person who opened something else by the time the server
+ *   answers, or by the time they undo it, stays there; a refusal is said.
  * - Archiving or deleting keeps a held row in step and never puts one in that the list does not
  *   hold; deleting leaves nothing behind of the conversation, and leaves the page only when it was
  *   the one open.
@@ -130,6 +131,7 @@ const place = (over: Partial<ActPlace> = {}): ActPlace => ({
   activeSessionId: null,
   ...over,
 });
+const at = (over?: Partial<ActPlace>) => ({ current: place(over) });
 
 describe("what a conversation's menu is given", () => {
   it("leaves out what cannot work on the conversation", async () => {
@@ -227,10 +229,10 @@ describe("the list it keeps in step", () => {
   it("archives a held row in place, and puts in none the list does not hold", async () => {
     server();
     const held = holding(session());
-    await archiveConversation(place({ store: held }), session());
+    await archiveConversation(at({ store: held }), session());
     expect(held.getState().sessions.map((s) => s.archived)).toEqual([true]);
     const without = holding();
-    await archiveConversation(place({ store: without }), session());
+    await archiveConversation(at({ store: without }), session());
     expect(without.getState().sessions).toEqual([]);
   });
 
@@ -248,7 +250,7 @@ describe("the list it keeps in step", () => {
       const heard: string[] = [];
       const archived = () => held.getState().sessions[0]!.archived;
       await run(() =>
-        archiveConversation(place({ store: held }), session(), {
+        archiveConversation(at({ store: held }), session(), {
           onStart: () => heard.push(`starts, archived: ${archived()}`),
           onChanged: () => heard.push(`changed, archived: ${archived()}`),
         }),
@@ -270,15 +272,67 @@ describe("the list it keeps in step", () => {
     );
   });
 
+  it("leaves an archived conversation for a new chat, and undoing it goes back only from there", async () => {
+    await mount(h(Toaster));
+    server();
+    const undo = () =>
+      [...document.querySelectorAll("button")].find((b) => b.textContent.startsWith(S.common.undo));
+    const navigate = vi.fn();
+    const here = at({ navigate, activeSessionId: "session-1" });
+    const open = (activeSessionId: string) => (here.current = place({ navigate, activeSessionId }));
+    const archive = async (meanwhile: () => void = () => undefined) => {
+      navigate.mockClear();
+      await run(async () => {
+        const answered = archiveConversation(here, session());
+        meanwhile();
+        await answered;
+      });
+      await waitFor(() => undo() !== undefined);
+    };
+    const paths = () => navigate.mock.calls.map(([path]) => path as string);
+
+    await archive();
+    expect(paths()).toEqual(["/chat/new"]);
+    open("new");
+    await click(undo()!);
+    await waitFor(() => paths().length === 2);
+    expect(paths()[1]).toBe("/chat/session-1");
+
+    // Another conversation was opened from the new chat.
+    open("session-1");
+    await archive();
+    open("session-2");
+    await click(undo()!);
+    await waitForMotion(() => undo() === undefined);
+    expect(paths()).toEqual(["/chat/new"]);
+
+    // Another one was opened while the server had not answered.
+    open("session-1");
+    await archive(() => open("session-2"));
+    expect(paths()).toEqual([]);
+  });
+
+  it("says that an archive was refused", async () => {
+    await mount(h(Toaster));
+    const fetch = server();
+    fetch.answer(() => apiError(500, "internal"));
+    const held = holding(session());
+    const onStart = vi.fn();
+    await run(() => archiveConversation(at({ store: held }), session(), { onStart }));
+    await waitFor(() => document.querySelector('[data-slot="toast-title"]') !== null);
+    expect(onStart).not.toHaveBeenCalled();
+    expect(held.getState().sessions[0]!.archived).toBe(false);
+  });
+
   it("leaves nothing of a deleted conversation, and leaves the page only when it was open", async () => {
     server();
     const next = session({ sessionId: "session-2" });
     savePinnedSessions(PROJECT, new Set(["session-1", "session-2"]));
-    const at = place({ store: holding(session(), next) });
-    await deleteConversation(at, session());
-    expect(at.store!.getState().sessions).toEqual([next]);
+    const away = place({ store: holding(session(), next) });
+    await deleteConversation(away, session());
+    expect(away.store!.getState().sessions).toEqual([next]);
     expect([...pinnedSessionsOf(PROJECT)]).toEqual(["session-2"]);
-    expect(at.navigate).not.toHaveBeenCalled();
+    expect(away.navigate).not.toHaveBeenCalled();
 
     const open = place({ store: holding(session(), next), activeSessionId: "session-1" });
     await deleteConversation(open, session());

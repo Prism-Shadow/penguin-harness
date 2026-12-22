@@ -40,7 +40,7 @@ import {
 import type { OpenPage, SessionRowAction } from "@prismshadow/penguin-web/internal";
 import { MessagingBindingModal } from "@prismshadow/penguin-web/internal-hub";
 
-import { clearDraft, findForkPosition, sessionDraftKey } from "../chat";
+import { DRAFT_SESSION_ID, clearDraft, findForkPosition, sessionDraftKey } from "../chat";
 import { releaseSessionCache } from "../lib/session-cache-release";
 import { ConfirmDelete, Linger, RenameSessionDialog } from "./session-dialogs";
 import { startNewChat, type NewChatPlace } from "./start-new-chat";
@@ -72,14 +72,17 @@ function keepInStep({ store }: ActPlace, row: SessionInfo): void {
 }
 
 /**
- * Archive: persists immediately and moves the row out of the list in place (fails silently;
- * the next list refresh self-corrects). Archiving the conversation on screen leaves it for a
- * new chat, as the New chat button does — it is filed away, not something to read on; only
- * its URL, opened again later, shows the archived stub. It asks nothing first and stops nothing:
- * one line says where the row went and what still goes on in it, and offers to undo it.
+ * Archive: persists immediately and moves the row out of the list in place. Archiving the
+ * conversation on screen leaves it for a new chat, as the New chat button does — it is filed away,
+ * not something to read on; only its URL, opened again later, shows the archived stub. It asks
+ * nothing first and stops nothing: one line says where the row went and what still goes on in it,
+ * and offers to undo it.
+ *
+ * `at` is read when the server has answered and when it is undone: a person who has opened
+ * something else by then stays there.
  */
 export async function archiveConversation(
-  place: ActPlace,
+  at: { readonly current: ActPlace },
   s: SessionInfo,
   { onStart, onChanged }: ConversationActOptions = {},
 ): Promise<void> {
@@ -87,6 +90,7 @@ export async function archiveConversation(
   try {
     const res = await api.patchSession(s.sessionId, { archived: true });
     releaseSessionCache(s.sessionId);
+    const place = at.current;
     // Leave first, so the page never paints the stub for the row it is about to drop.
     const wasOpen = place.activeSessionId === s.sessionId;
     if (wasOpen) startNewChat({ ...place, pages: getLatestPageWorkspace() });
@@ -101,12 +105,14 @@ export async function archiveConversation(
           : S.chat.sessionArchivedRunning;
     offerUndo(said, async () => {
       const back = await api.patchSession(s.sessionId, { archived: false });
-      keepInStep(place, back.session);
+      const now = at.current;
+      keepInStep(now, back.session);
       onChanged?.(back.session);
-      if (wasOpen) show(place, s.sessionId);
+      // Back from the new chat that took its place.
+      if (wasOpen && now.activeSessionId === DRAFT_SESSION_ID) show(now, s.sessionId);
     });
-  } catch {
-    /* Ignore: non-critical operation */
+  } catch (e) {
+    toastApiError(e);
   }
 }
 
@@ -346,7 +352,7 @@ export function useConversationActs(onNavigate?: () => void): ConversationActs {
         ? {}
         : {
             pin: () => toggleSessionPin(session.projectId, session.sessionId),
-            archive: () => void archiveConversation(place.current, session, options),
+            archive: () => void archiveConversation(place, session, options),
           }),
       delete: ask("delete"),
     };

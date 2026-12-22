@@ -700,7 +700,7 @@ describe("useSessionStream parked controller lifecycle", () => {
     expect(mocks.liveCalls[liveArchIdx]!.closed).toBe(false);
 
     await run(() =>
-      archiveConversation(actsAt("other"), makeSessionInfo("sess-sidebar-archive")),
+      archiveConversation({ current: actsAt("other") }, makeSessionInfo("sess-sidebar-archive")),
     );
     expect(mocks.liveCalls[liveArchIdx]!.closed).toBe(true);
     expect(readSessionUiSnapshot("acct:proj", "sess-sidebar-archive")).toBeNull();
