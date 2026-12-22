@@ -66,9 +66,13 @@ function streamedText(text: string): AmspRecord[] {
 
 const t = getMessages("en");
 
-/** The command a run left behind is answered with; the server is named, as it was to this command. */
-const answer = (sessionId: string) =>
-  `penguin chat --resume ${sessionId} --server http://127.0.0.1:7399`;
+/** The command a run left behind is answered with: it names the server and the data root, as they were to this command. */
+const answer = (sessionId: string) => {
+  const root = process.env.PENGUIN_HOME!;
+  const home =
+    process.platform === "win32" ? `$env:PENGUIN_HOME='${root}'; ` : `PENGUIN_HOME=${root} `;
+  return `${home}penguin chat --resume ${sessionId} --server http://127.0.0.1:7399`;
+};
 
 /** A call that waits for a person. */
 const waitingCall = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" });

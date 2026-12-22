@@ -31,6 +31,8 @@ export interface RunText {
     approvalMayWait(mode: string, command: string): string;
     /** The command leaves a run that waits for an approval now; `command` as above. */
     approvalWaits(command: string): string;
+    /** Stands behind such a command when the token is only in this command's environment. */
+    answerNeedsToken(): string;
     /** run's --title: name the Session being run (manual rename; the auto-title never overwrites it; with --session it renames the reused Session). */
     title: string;
   };
@@ -67,6 +69,7 @@ export const runEn: RunText = {
       `[approval mode ${mode}] this Session asks before tool calls, and waits for each answer. To see what it asks and answer it: ${command}`,
     approvalWaits: (command) =>
       `The run waits for an approval and goes no further without it. To see what it asks and answer it: ${command}`,
+    answerNeedsToken: () => "(PENGUIN_API_TOKEN must be set there as it is here)",
   },
 
   goalObjectiveEmpty: () => "Goal mode requires a non-empty objective: pass it via -m.",
@@ -99,6 +102,7 @@ export const runZh: RunText = {
       `[审批模式 ${mode}] 这个会话会在工具调用前询问，每次都等到有人回答。查看它问了什么并回答：${command}`,
     approvalWaits: (command) =>
       `运行正在等待审批，得到答复之前不会继续。查看它问了什么并回答：${command}`,
+    answerNeedsToken: () => "（那里也要像这里一样设置 PENGUIN_API_TOKEN）",
   },
 
   goalObjectiveEmpty: () => "目标模式需要非空的目标文本：请通过 -m 传入。",

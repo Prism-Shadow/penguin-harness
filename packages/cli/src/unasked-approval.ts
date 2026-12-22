@@ -10,7 +10,10 @@
  *   the run and leaves it with a question open exits 3 (`approval_waiting`). One that does
  *   not wait (`--background`, `--timeout 0`) has done what it was asked, and exits 0.
  */
+import path from "node:path";
+import { defaultRoot } from "@prismshadow/penguin-core";
 import { terminalInput, type Messages, type ServerClient } from "@prismshadow/penguin-server/cli";
+import { shellQuote } from "./plugin-cli-commands.js";
 import { dim } from "./render.js";
 import { getSessionInfo } from "./server-session.js";
 import type { TaskError } from "./task-outcome.js";
@@ -21,9 +24,29 @@ export const EXIT_APPROVAL_WAITING = 3;
 /** Whether a Session in this approval mode asks a person before tool calls, some or all of them. */
 export const modeAsks = (mode: string): boolean => mode === "always-ask" || mode === "read-only";
 
-/** Shows what a Session asks, and takes the answer. A full id is found in every Project. */
-export const answerCommand = (client: ServerClient, sessionId: string): string =>
-  `penguin chat --resume ${sessionId}${client.conn.fromRoot ? "" : ` --server ${client.conn.baseUrl}`}`;
+/** Sets `PENGUIN_HOME` for one command, as the platform's usual shell writes it. */
+const withDataRoot = (root: string): string =>
+  process.platform === "win32"
+    ? `$env:PENGUIN_HOME='${root.replaceAll("'", "''")}'; `
+    : `PENGUIN_HOME=${shellQuote(root)} `;
+
+/**
+ * Shows what a Session asks, and takes the answer, from any terminal of this machine: the command
+ * carries the server's address, and the data root when it is not the default one (it holds the
+ * server's lock and its token). A token that is only in this command's environment is never
+ * printed: the line says in words that it is needed. A full id is found in every Project.
+ */
+export function answerCommand(
+  { conn, tokenOnlyInEnv }: Pick<ServerClient, "conn" | "tokenOnlyInEnv">,
+  sessionId: string,
+  t: Messages,
+): string {
+  const root = path.resolve(conn.root);
+  const elsewhere = conn.loopback && root !== path.resolve(defaultRoot());
+  const server = conn.fromRoot ? "" : ` --server ${conn.baseUrl}`;
+  const command = `${elsewhere ? withDataRoot(root) : ""}penguin chat --resume ${sessionId}${server}`;
+  return tokenOnlyInEnv ? `${command} ${t.run.answerNeedsToken()}` : command;
+}
 
 /** What `--json` prints about the approvals of a run left behind. */
 export interface LeftBehind {
@@ -48,7 +71,7 @@ export async function leaveBehind(
 ): Promise<LeftBehind> {
   const session = await getSessionInfo(client, sessionId).catch(() => null);
   if (session === null) return {};
-  const command = answerCommand(client, sessionId);
+  const command = answerCommand(client, sessionId, t);
   const pendingApprovals = session.pendingApprovalCount;
   if (pendingApprovals > 0) {
     const message = t.run.approvalWaits(command);

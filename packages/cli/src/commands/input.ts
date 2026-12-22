@@ -130,7 +130,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
         // Said once, and before the wait, which an open question would make endless.
         let said = false;
         const sayItWaits = (): void => {
-          const message = t.run.approvalWaits(answerCommand(client, sessionId));
+          const message = t.run.approvalWaits(answerCommand(client, sessionId, t));
           if (!said) process.stderr.write(`${dim(message)}\n`);
           said = true;
         };
@@ -279,7 +279,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
                 approvalPrompt: async (toolCall) => {
                   const tool = toolCall.payload.name;
                   return steered
-                    ? unasked.leave(t.input.approvalLeft(tool, answerCommand(client, sessionId)))
+                    ? unasked.leave(t.input.approvalLeft(tool, answerCommand(client, sessionId, t)))
                     : unasked.stop(t.input.approvalNoTerminal(tool, shortSessionId(sessionId)));
                 },
               }
