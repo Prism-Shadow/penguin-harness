@@ -47,10 +47,10 @@ for (const { width, split } of [
       .locator('[data-tree-path="README.md"]')
       .getByText("README.md", { exact: true });
     await expect(file).toBeVisible();
-    // The tree occupies the full dock until the split preview mounts.
-    await expect(page.getByText("Select a file to preview", { exact: true })).toHaveCount(
-      split ? 1 : 0,
-    );
+    // In one column the tree has the whole row; the preview stays mounted beside it, undrawn.
+    await expect(page.getByText("Select a file to preview", { exact: true })).toBeVisible({
+      visible: split,
+    });
     await page.evaluate(() => document.fonts.ready);
     expect(await file.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   });

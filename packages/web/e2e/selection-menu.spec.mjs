@@ -41,6 +41,17 @@ async function selectReply(page, runOut = false) {
   );
 }
 
+/**
+ * A secondary click on `target`, scrolled into view beforehand: a scroll that is still on its way
+ * when the menu opens moves what it hangs from, and closes it.
+ */
+async function rightClick(page, target) {
+  await target.scrollIntoViewIfNeeded();
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r))));
+  const box = await target.boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: "right" });
+}
+
 const selectedText = (page) => page.evaluate(() => window.getSelection()?.toString() ?? "");
 
 test("selected conversation text offers Copy and Add to conversation", async ({ page }) => {
@@ -81,31 +92,36 @@ test("selected conversation text offers Copy and Add to conversation", async ({ 
 
   // Nothing selected: the app's menu stays shut and the browser keeps its own.
   await page.evaluate(() => window.getSelection()?.removeAllRanges());
-  await reply.click({ button: "right" });
+  await rightClick(page, reply);
   await expect(addRow).toHaveCount(0);
 
   // A selection that runs out of the stream: still the browser's menu.
   await selectReply(page, true);
-  await reply.click({ button: "right" });
+  await rightClick(page, reply);
   await expect(addRow).toHaveCount(0);
 
   // A selection inside the reply: the app's menu, Copy first.
   await selectReply(page);
-  await reply.click({ button: "right" });
+  await rightClick(page, reply);
   await expect(copyRow).toBeVisible();
   await expect(addRow).toBeVisible();
   await addRow.click();
 
   // Staged as a chip whose tooltip is the whole excerpt. The draft stays empty, nothing was
   // sent, the menu has closed, and the text is still selected.
-  const chip = page.locator(`span[data-tooltip="${SENTENCE}"]`);
+  const chip = page.locator('[data-slot="attachment"]').filter({ hasText: "Command finished;" });
   await expect(chip).toBeVisible();
+  await chip.getByText("Command finished;").hover();
+  const tooltip = page.locator('[data-slot="tooltip-content"]');
+  await expect(tooltip).toHaveText(SENTENCE);
+  await composer.hover();
+  await expect(tooltip).toHaveCount(0);
   await expect(composer).toHaveValue("");
   await expect(addRow).toHaveCount(0);
   await expect.poll(() => selectedText(page)).toBe(SENTENCE);
 
   // Copy: the selection reaches the clipboard, confirmed with a toast.
-  await reply.click({ button: "right" });
+  await rightClick(page, reply);
   await copyRow.click();
   await expect(page.getByText("已复制")).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(SENTENCE);
@@ -199,7 +215,7 @@ test("an open selection menu holds a live reply's auto-follow, and closing it ca
   await expect(async () => {
     const at = await page.evaluate(() => {
       const stream = document.querySelector("[data-outline-anchor]").closest(".overflow-y-auto");
-      const p = [...stream.querySelectorAll("p")].find(
+      const p = [...stream.querySelectorAll('[data-slot="bubble-content"]')].find(
         (el) => el.textContent?.trim() === "slow text test",
       );
       if (!p) throw new Error("prompt bubble not found");
@@ -214,12 +230,15 @@ test("an open selection menu holds a live reply's auto-follow, and closing it ca
     await page.mouse.click(at.x, at.y, { button: "right" });
     await expect(addRow).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 10_000 });
-  /** Where the menu panel is pinned (its fixed viewport coordinates). */
-  const pinnedAt = () =>
-    addRow.evaluate((row) => {
-      const panel = row.parentElement;
-      return { left: panel.style.left, top: panel.style.top, bottom: panel.style.bottom };
-    });
+  /** Where the menu stands in the window. */
+  const pinnedAt = () => page.getByRole("menu").boundingBox();
+  await expect
+    .poll(async () => {
+      const before = await pinnedAt();
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+      return (await pinnedAt()).height - before.height;
+    })
+    .toBe(0);
   const menuAt = await pinnedAt();
   const held = await metrics();
   const chunksAtOpen = await chunks();

@@ -114,6 +114,7 @@ const CI_ONLY = new Map([
   ["scripts/test/ci-plan.test.mjs", null],
   ["scripts/test/ci-build.test.mjs", null],
   ["scripts/test/ci-gate.test.mjs", null],
+  ["scripts/test/declarations.test.mjs", null],
   // The npm job's steps: npm packaging walks `stamp` and `test-smoke`; release.yml runs the rest.
   ["scripts/release-npm.sh", "packaging"],
   // node-pty's portable Linux bindings: built (linux-pty.yml), staged and checked by npm
