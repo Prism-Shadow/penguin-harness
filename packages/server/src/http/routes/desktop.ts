@@ -49,10 +49,14 @@ export class DesktopRoutes {
   setup() {
     this.routes = desktopRoutes({
       desktop: this.desktop.current() as DesktopService | null,
-      work: async () => ({
-        ...this.sessions.workInProgress(),
-        terminals: await this.terminals.countBusy(),
-      }),
+      work: async () => {
+        const jobs = await this.terminals.runningJobs();
+        return {
+          ...this.sessions.workInProgress(),
+          terminals: jobs.length,
+          programs: jobs.flat(),
+        };
+      },
     });
   }
 }
