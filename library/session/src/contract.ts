@@ -151,7 +151,8 @@ export interface SessionCreateRequest {
   /**
    * What the sender's page showed of the two: the Session starts with this or stricter, whatever
    * the defaults have become since the page read them. It holds for a value named above too, so
-   * a page leaves out the half the person picked.
+   * a page leaves out the half the person picked. `main` calls the mode's half
+   * `shownApprovalMode` (#2342): one name is enough, so a merge from there keeps this one only.
    */
   noLooserThan?: {
     approvalMode?: ApprovalMode;
