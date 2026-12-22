@@ -133,7 +133,11 @@ function SettingsIndex() {
   useEscapeLeaves();
   const search = useSettingsSearchField();
   return (
-    <PageFrame contentClassName="max-w-2xl gap-3" data-settings-page="index">
+    <PageFrame
+      className="bg-surface/40"
+      contentClassName="max-w-2xl gap-3"
+      data-settings-page="index"
+    >
       <h1 className="px-4 text-xl font-semibold">{S.settingsPage.title}</h1>
       <SearchInput {...search.field} />
       <div className="px-2">{search.results ?? <SettingsNavList current={null} touch />}</div>
