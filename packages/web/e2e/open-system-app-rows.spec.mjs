@@ -16,7 +16,7 @@ async function sidebar(page) {
   if (await apps(page).isVisible()) return;
   await page
     .getByRole("banner")
-    .getByRole("button", { name: /^Sessions/ })
+    .getByRole("button", { name: /^Chats/ })
     .click();
   await expect(apps(page)).toBeVisible();
 }

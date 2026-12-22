@@ -8,8 +8,9 @@
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
-import { watchSocket } from "./api-socket.mjs";
+import { watchApi, watchSocket } from "./api-socket.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { shortcutsButton } from "./shortcuts.mjs";
 
 const composer = '[data-slot="composer"] textarea';
 const slot = (page, id) => page.locator(`[data-workspace-page="${id}"]`);
@@ -104,7 +105,7 @@ for (const width of [1280, 375]) {
     const chat = slot(page, owner);
     const draft = chat.locator(composer);
     await draft.fill("Return to this conversation");
-    const drawer = page.getByRole("banner").getByRole("button", { name: /^Sessions/ });
+    const drawer = page.getByRole("banner").getByRole("button", { name: /^Chats/ });
     async function showSidebar() {
       if (width < 768) await drawer.click();
     }
@@ -126,8 +127,8 @@ for (const width of [1280, 375]) {
     await catalogApp(slides);
     await showSidebar();
     await sessionRow(page, owner).click();
-    await chat.getByRole("button", { name: "Shortcuts", exact: true }).click();
-    await chat.getByTestId("dock-launcher-open-agents").click();
+    await (await shortcutsButton(chat)).click();
+    await page.getByTestId("dock-launcher-open-agents").click();
     const original = new URL(page.url());
     const sessionsPath =
       "/api/projects/" + original.searchParams.get("project") + "/agents/default_agent/sessions";
@@ -166,7 +167,7 @@ test("a bound terminal row expands the owner's dock and Back restores the source
   await page.setViewportSize({ width: 1280, height: 800 });
   const chat = slot(page, owner);
   await chat.getByRole("button", { name: "Shortcuts", exact: true }).click();
-  await chat.getByTestId("dock-launcher-open-terminal").click();
+  await page.getByTestId("dock-launcher-open-terminal").click();
   const source = new URL(page.url());
   const row = apps(page)
     .locator('[data-app-row^="session-tool/terminal/"]')
@@ -192,7 +193,7 @@ test("a workbench shares the session viewport and its iframe survives changing p
   const shortcuts = chat.getByRole("button", { name: "Shortcuts", exact: true });
   await shortcuts.focus();
   await page.keyboard.press("Enter");
-  const openCenter = chat.getByRole("button", { name: "Open App Center", exact: true });
+  const openCenter = page.getByRole("menuitem", { name: "Open App Center", exact: true });
   await openCenter.focus();
   await page.keyboard.press("Enter");
   const directory = page.getByRole("list", { name: "App Center", exact: true });
@@ -229,7 +230,7 @@ test("dragging a running app previews the right dock that receives it", async ({
   const chat = slot(page, id);
   await chat.locator(composer).fill("Preserve this draft across the drop");
   await chat.getByRole("button", { name: "Shortcuts", exact: true }).click();
-  await chat.getByRole("button", { name: "Open App Center", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open App Center", exact: true }).click();
   await page.locator('li[data-app="penguin_support/support"] > button').first().click();
   const app = slot(page, "app:penguin_support/support");
   const frame = app.locator("iframe").first();
@@ -286,28 +287,18 @@ test.describe("on a touch phone", () => {
   test("the Session shortcut opens the App Center without starting an app or terminal", async ({
     page,
   }) => {
+    const { sent } = await watchApi(page);
     const [first] = await start(page, "mobileappshortcuts");
-    const written = [];
-    page.on("request", (request) => {
-      const url = new URL(request.url());
-      if (
-        request.method() === "POST" &&
-        (url.pathname === "/api/terminals" ||
-          url.pathname.endsWith("/windows") ||
-          url.pathname.endsWith("/tabs"))
-      )
-        written.push(url.pathname);
-    });
     const chat = slot(page, first);
-    await chat.getByRole("button", { name: "Shortcuts", exact: true }).tap();
-    const openCenter = chat.getByRole("button", { name: "Open App Center", exact: true });
+    await (await shortcutsButton(chat)).tap();
+    const openCenter = page.getByRole("menuitem", { name: "Open App Center", exact: true });
     await expect(openCenter).toBeVisible();
     const bounds = await openCenter.boundingBox();
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
     await openCenter.tap();
     await expect(page.getByRole("list", { name: "App Center", exact: true })).toBeVisible();
-    expect(written).toEqual([]);
+    expect(sent("POST", /^\/api\/terminals$|\/(windows|tabs)$/)).toEqual([]);
   });
 });
 
@@ -321,7 +312,7 @@ test("a phone switches between full conversations in the drawer", async ({ page 
   await expect(slot(page, second)).not.toBeVisible();
   await page
     .getByRole("banner")
-    .getByRole("button", { name: /^Sessions/ })
+    .getByRole("button", { name: /^Chats/ })
     .click();
   await sessionRow(page, second).click();
   await expect(slot(page, second)).toBeVisible();
@@ -472,7 +463,7 @@ test("machine-qualified chats read their own session and leave an existing same-
     const text = name + " new draft";
     await editor.fill(text);
     await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
-    await page.getByRole("button", { name: "Open App Center", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Open App Center", exact: true }).click();
     await page.locator('li[data-app="default_agent/slides"] > button').first().click();
     await expect(slot(page, "app:default_agent/slides")).toHaveAttribute("data-pane", "right");
     const slides = apps(page)

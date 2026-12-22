@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
+import { openTwice } from "./revisit.mjs";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { shortcutsButton } from "./shortcuts.mjs";
 
 async function seed(page, user, lang) {
   if (user === ADMIN_ID) await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
@@ -33,8 +35,9 @@ async function seed(page, user, lang) {
   return session;
 }
 
-// A delayed Agent configuration adds a notice above the composer while Shortcuts is open.
-// The first click must still open the catalog alongside the original draft.
+// The Agent's configuration arrives while Shortcuts is open, with a threshold a notice is due for.
+// It raises none behind the page's first frame, so nothing moves under the pointer, and the first
+// click opens the catalog alongside the original draft.
 test("the catalog in a conversation opens a native app beside its original draft and returns", async ({
   page,
 }) => {
@@ -58,10 +61,19 @@ test("the catalog in a conversation opens a native app beside its original draft
     buffer: Buffer.from("Keep this attachment"),
   });
   await chat.getByRole("button", { name: "Shortcuts", exact: true }).click();
-  const openCatalog = chat.getByRole("button", { name: "Open App Center", exact: true });
-  await expect(openCatalog).toBeVisible();
+  const openCatalog = page.getByRole("menuitem", { name: "Open App Center", exact: true });
+  // At rest: the menu grows into its place.
+  await openCatalog.click({ trial: true });
+  const before = await openCatalog.boundingBox();
+  const configured = socket.nextAnswer(
+    (call) => call.method === "GET" && call.path.endsWith("/agents/default_agent/config"),
+  );
   config.resolve();
-  await expect(chat.getByRole("button", { name: "Change to 175k", exact: true })).toBeVisible();
+  await configured;
+  await expect(chat.getByText("Change to 175k", { exact: true })).toHaveCount(0);
+  const after = await openCatalog.boundingBox();
+  expect(Math.abs(after.x - before.x)).toBeLessThan(1);
+  expect(Math.abs(after.y - before.y)).toBeLessThan(1);
   await openCatalog.click();
   const catalog = page.locator('[data-workspace-page="catalog"]');
   const modelsTile = catalog.locator('li[data-app="system_agent/models"] > button').first();
@@ -87,20 +99,21 @@ test("the catalog in a conversation opens a native app beside its original draft
   await expect(models).toHaveAttribute("data-pane", "full");
 });
 
-// A shorter viewport can turn the arc into a scrollable list while the keyboard is on
-// its last shortcut. The same action stays focused and visible in both layouts.
+// A shorter viewport makes the menu scroll while the keyboard is on its last shortcut. The same
+// action stays focused and visible at every size.
 test("the focused Session shortcut follows the available space", async ({ page }) => {
   const session = await seed(page, "resizedshortcuts", "en");
   await page.setViewportSize({ width: 390, height: 1100 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/chat/" + session.sessionId);
+  await openTwice(page, "/chat/" + session.sessionId);
   const chat = page.locator('[data-workspace-page="chat:' + session.sessionId + '"]');
   await expect(chat.getByRole("button", { name: "Change to 175k" })).toBeVisible();
-  const shortcuts = chat.getByRole("button", { name: "Shortcuts", exact: true });
+  const shortcuts = await shortcutsButton(chat);
   await shortcuts.focus();
   await page.keyboard.press("Enter");
+  await expect(page.getByTestId("dock-launcher-fan").locator(":focus")).toBeVisible();
   await page.keyboard.press("End");
-  const last = chat.getByTestId("dock-launcher-hide");
+  const last = page.getByTestId("dock-launcher-hide");
   await expect(last).toBeFocused();
   await expect(last).toBeInViewport({ ratio: 0.99 });
   await page.setViewportSize({ width: 390, height: 620 });
@@ -108,7 +121,7 @@ test("the focused Session shortcut follows the available space", async ({ page }
   await expect(last).toBeFocused();
   await expect(last).toBeInViewport({ ratio: 0.99 });
   await page.setViewportSize({ width: 844, height: 900 });
-  await expect(last).toHaveText("");
+  await expect(last).toHaveText("Hide launcher");
   await expect(last).toBeFocused();
   await expect(last).toBeInViewport({ ratio: 0.99 });
   await page.keyboard.press("Escape");
@@ -126,17 +139,18 @@ test.describe("Shortcuts in a short Session", () => {
       await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true });
       await page.setViewportSize({ width: 390, height: startHeight });
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.goto("/chat/" + session.sessionId);
+      await openTwice(page, "/chat/" + session.sessionId);
       const chat = page.locator('[data-workspace-page="chat:' + session.sessionId + '"]');
       const notice = chat.getByRole("button", { name: "Change to 175k" });
       await expect(notice).toBeVisible();
       const composer = chat.locator('[data-slot="composer"] textarea').first();
       await composer.fill("Keep this draft");
-      const shortcuts = chat.getByRole("button", { name: "Shortcuts", exact: true });
+      const shortcuts = await shortcutsButton(chat);
       await shortcuts.tap();
-      const last = chat.getByRole("button", { name: "Hide launcher", exact: true });
+      const list = page.getByTestId("dock-launcher-fan");
+      const last = list.getByRole("menuitem", { name: "Hide launcher", exact: true });
+      await expect(last).toBeVisible();
       if (startHeight === 360) {
-        const list = chat.getByRole("group", { name: "Shortcuts", exact: true });
         const box = await list.boundingBox();
         const x = box.x + box.width / 2;
         const cdp = await page.context().newCDPSession(page);
@@ -152,7 +166,7 @@ test.describe("Shortcuts in a short Session", () => {
         await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
         await cdp.detach();
       }
-      await shortcuts.press("End");
+      await page.keyboard.press("End");
       await page.setViewportSize({ width: 390, height: 360 });
       await expect(last).toHaveText("Hide launcher");
       await expect(last).toBeFocused();
@@ -179,17 +193,18 @@ for (const lang of ["en", "zh"]) {
     await chat
       .getByRole("button", { name: lang === "en" ? "Shortcuts" : "快捷方式", exact: true })
       .click();
-    const fan = chat.locator(
+    const fan = page.locator(
       '[data-testid^="dock-launcher-open-"],[data-testid="dock-launcher-hide"]',
     );
     const labels = (node) =>
       node.evaluateAll((rows) =>
         rows.map((row) => row.getAttribute("aria-label") || row.textContent.trim()),
       );
+    await expect(fan.first()).toBeVisible();
     // The ball's own "hide launcher" row is not a "+" menu choice.
     const choices = (await labels(fan)).slice(0, -1);
-    await expect(chat.getByTestId("dock-launcher-hide")).toHaveCount(1);
-    const launch = chat.getByTestId("dock-launcher-open-app-center");
+    await expect(page.getByTestId("dock-launcher-hide")).toHaveCount(1);
+    const launch = page.getByTestId("dock-launcher-open-app-center");
     await launch.focus();
     await page.keyboard.press("Enter");
     const catalog = page.locator('[data-workspace-page="catalog"][data-pane="right"]');
@@ -203,16 +218,14 @@ for (const lang of ["en", "zh"]) {
     await page.mouse.up();
     const bounds = await catalog.evaluate((root) => {
       const scroller = root.querySelector("[data-app-center-scroll]");
-      const first = root.querySelector("li[data-app] > button");
       return {
         w: scroller.clientWidth,
         overflow: scroller.scrollWidth - scroller.clientWidth,
-        first: first.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
       };
     });
     expect(bounds.w).toBeLessThan(380);
     expect(bounds.overflow).toBeLessThanOrEqual(1);
-    expect(bounds.first).toBeLessThan(100);
+    await expect(models).toBeInViewport({ ratio: 1 });
     const actions = catalog.getByRole("button", {
       name: lang === "en" ? "More actions" : "更多操作",
       exact: true,
@@ -220,7 +233,7 @@ for (const lang of ["en", "zh"]) {
     await actions.focus();
     await page.keyboard.press("Enter");
     await expect(
-      page.getByRole("menuitem", { name: lang === "en" ? "New folder" : "新建分组", exact: true }),
+      page.getByRole("menuitem", { name: lang === "en" ? "New group" : "新建分组", exact: true }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
     const add = chat.getByTestId("dock-add").filter({ visible: true }).first();

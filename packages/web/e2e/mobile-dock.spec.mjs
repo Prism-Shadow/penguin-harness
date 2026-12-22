@@ -15,13 +15,20 @@
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { openTwice } from "./revisit.mjs";
+import { shortcutsButton } from "./shortcuts.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 
 test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
-async function openSessionWithNotes(page, user, paths = ["notes/demo.md"]) {
+/** `open` shows the conversation: `openTwice` where the notice about the threshold has to stand. */
+async function openSessionWithNotes(
+  page,
+  user,
+  { paths = ["notes/demo.md"], open = (page, url) => page.goto(url) } = {},
+) {
   await provisionAndLogin(page.request, user, "password123");
   await setAccountPrefs(page.request, { lang: "en" });
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
@@ -65,7 +72,7 @@ async function openSessionWithNotes(page, user, paths = ["notes/demo.md"]) {
     expect(up.ok(), "upload " + path).toBeTruthy();
   }
 
-  await page.goto(`${BASE}/chat/${sessionId}`);
+  await open(page, `${BASE}/chat/${sessionId}`);
   return sessionId;
 }
 
@@ -73,9 +80,12 @@ test("mobile merged dock: workspace opens at the bottom → nested dir → md re
   page,
 }) => {
   const sessionId = await openSessionWithNotes(page, "sheetuser");
-  // Pull open the right dock: at this width it renders as the merged bottom surface, whose
-  // start page then opens the Workspace tool (its tab still records its right-dock home).
-  await page.getByTestId("dock-toggle-right").click();
+  // The conversation's record is here once its folder is named over the message box. Until then a
+  // picked tool opens as a plain panel, without an address of its own.
+  await expect(page.getByText(/^tmp-/)).toBeVisible();
+  // Below 1024 px both docks are one surface at the bottom, with one button in the toolbar. Its
+  // start page opens the Files tool.
+  await page.getByTestId("dock-toggle-bottom").click();
 
   // One merged bottom surface, never a right dock at this width.
   const dock = page.locator('[data-testid="dock"][data-position="bottom"]');
@@ -87,7 +97,7 @@ test("mobile merged dock: workspace opens at the bottom → nested dir → md re
   const files = dock.locator(
     '[data-testid="dock-tab"][data-tab-id^=":app:session-tool/workspace/"]',
   );
-  await expect(files).toHaveAttribute("data-active", "true");
+  await expect(files).toHaveAttribute("aria-selected", "true");
   // The tool has an address of its own beside the conversation; resizing never leaves it.
   const address = page.url();
   expect(address).toContain(`beside=${sessionId}`);
@@ -131,7 +141,7 @@ test("mobile merged dock: workspace opens at the bottom → nested dir → md re
   await expect(dock.getByTestId("dock-picker")).toBeVisible();
   await dock.getByTestId("dock-close").click();
   await expect(dock).toBeHidden();
-  await expect(page.getByTestId("dock-toggle-right")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByTestId("dock-toggle-bottom")).toHaveAttribute("aria-pressed", "false");
 });
 
 test.describe("short touch viewport", () => {
@@ -140,14 +150,14 @@ test.describe("short touch viewport", () => {
   test("tapping either toolbar button opens a usable panel while a notice shares the composer", async ({
     page,
   }) => {
-    await openSessionWithNotes(page, "shortdockuser");
+    await openSessionWithNotes(page, "shortdockuser", { open: openTwice });
     const composer = page.locator('[data-slot="composer"] textarea').first();
     const draft = "Keep my notes while inspecting the workspace.";
     await composer.fill(draft);
     const notice = page.getByRole("button", { name: "Change to 175k", exact: true });
     await expect(notice).toBeVisible();
     const dock = page.locator('[data-testid="dock"][data-position="bottom"][data-open="true"]');
-    await page.getByTestId("dock-toggle-right").tap();
+    await page.getByTestId("dock-toggle-bottom").tap();
     const choices = dock.getByTestId("dock-picker").getByRole("button");
     await expect(choices.first()).toBeInViewport({ ratio: 0.8 });
     await choices.last().scrollIntoViewIfNeeded();
@@ -195,11 +205,14 @@ for (const browserName of ["webkit", "chromium"]) {
     browserName + ": Files opens with a whole tappable row while both composer notices are present",
     async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 568 });
-      await openSessionWithNotes(page, "phonedirectory" + browserName, ["a.md", "b.md", "c.md"]);
+      await openSessionWithNotes(page, "phonedirectory" + browserName, {
+        paths: ["a.md", "b.md", "c.md"],
+        open: openTwice,
+      });
       await expect(page.getByText(/using its initial password/)).toBeVisible();
       await expect(page.getByText(/Compaction starts earlier/).first()).toBeVisible();
 
-      await page.getByRole("button", { name: "Shortcuts", exact: true }).tap();
+      await (await shortcutsButton(page)).tap();
       await page.getByTestId("dock-launcher-open-workspace").tap();
       const dock = page.locator('[data-testid="dock"][data-position="bottom"][data-open="true"]');
       // Check before the tap: Playwright can otherwise scroll a clipped target into position.

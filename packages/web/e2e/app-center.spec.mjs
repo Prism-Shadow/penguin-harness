@@ -683,7 +683,7 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     if (cdp) {
       await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
       await page.setViewportSize({ width: 390, height: 700 });
-      const opener = page.getByRole("banner").getByRole("button", { name: /^Sessions/ });
+      const opener = page.getByRole("banner").getByRole("button", { name: /^Chats/ });
       await expect(opener).toBeInViewport();
       const button = await opener.boundingBox();
       await cdp.send("Input.dispatchTouchEvent", {
@@ -900,7 +900,7 @@ test("only open workbenches appear across the App Center, Session directory and 
 
   await page.getByText("Directory inspection", { exact: true }).first().click();
   await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
-  await page.getByRole("button", { name: "Open App Center", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open App Center", exact: true }).click();
   const directory = page.getByRole("list", { name: "App Center", exact: true });
   const secondApp = directory.locator('li[data-app="default_agent/cabinet30"] > button').first();
   await expect(secondApp).toBeVisible();

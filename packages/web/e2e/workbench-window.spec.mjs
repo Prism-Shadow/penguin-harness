@@ -110,7 +110,7 @@ const row = (page, key = KEY) =>
   page.getByRole("navigation", { name: "应用", exact: true }).locator(`[data-app-row="${key}"]`);
 async function launchFromChat(page) {
   await page.getByRole("button", { name: "快捷方式", exact: true }).click();
-  await page.getByRole("button", { name: "打开应用中心", exact: true }).click();
+  await page.getByRole("menuitem", { name: "打开应用中心", exact: true }).click();
   await page
     .getByRole("list", { name: "应用中心", exact: true })
     .locator(`li[data-app="${KEY}"] > button`)
@@ -270,15 +270,15 @@ test("the toolbar's details card opens on top of a dock lifted to fullscreen", a
   await dockAt(page, "bottom").getByTestId("dock-fullscreen").click();
   await expect(page.locator('[data-testid="dock"][data-fullscreen="full"]')).toHaveCount(1);
 
-  await page.getByRole("button", { name: "Session 信息" }).click();
-  const card = page.getByRole("button", { name: "复制 Session ID" });
+  await page.getByRole("button", { name: /会话信息$/ }).click();
+  const card = page.getByRole("button", { name: "复制会话 ID" });
   await expect(card).toBeVisible();
   const box = await card.boundingBox();
   const onTop = await page.evaluate(
     ({ x, y }) => document.elementFromPoint(x, y)?.closest("button")?.getAttribute("aria-label"),
     { x: box.x + box.width / 2, y: box.y + box.height / 2 },
   );
-  expect(onTop).toBe("复制 Session ID");
+  expect(onTop).toBe("复制会话 ID");
 });
 
 test("opening a workbench in a second window leaves the first window's Apps list alone", async ({

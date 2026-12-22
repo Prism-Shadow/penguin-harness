@@ -46,7 +46,7 @@ for (const [name, width, themeId, themeMode] of [
       const filesTile = catalog.locator('li[data-app="system_agent/session-tools-workspace"]');
       await expect(filesTile).toHaveCount(0);
       const ids = [];
-      const drawer = page.getByRole("banner").getByRole("button", { name: /^Sessions/ });
+      const drawer = page.getByRole("banner").getByRole("button", { name: /^Chats/ });
       for (let i = 0; i < 2; i++) {
         const created = await page.request.post(project + "/agents/default_agent/sessions", {
           data: {},
