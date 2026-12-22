@@ -209,10 +209,9 @@ function SettingsFrame({
     <SettingsNavigationProvider value={navigation}>
       {/* The pane leans 40% toward the recessed plane (surface), about 251 under 255 cards in
           light, as the reference, so a card lifts off it by more than its ring; in dark the
-          recessed plane is darker still, so the cards stand further above it. It is a container
-          as a PageFrame is one, so what stands beside the frame keeps the frame's column. */}
+          recessed plane is darker still, so the cards stand further above it. */}
       <div
-        className="@container/page-frame flex h-full min-h-0 flex-col rounded-[inherit] bg-surface/40"
+        className="flex h-full min-h-0 flex-col rounded-[inherit] bg-surface/40"
         data-settings-page={category}
       >
         {/* The page's top bar: back and forward through the history. In the desktop window the
@@ -231,12 +230,13 @@ function SettingsFrame({
           <div ref={setTrail} className="min-w-0 empty:hidden" />
         </div>
         {fillsPane(category, sub) ? (
-          <div
+          <PageFrame
             ref={root}
-            className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 px-4 pt-2 pb-4 @3xl/page-frame:px-6"
+            className="overflow-y-hidden"
+            contentClassName="h-full max-w-3xl gap-4 pt-2 pb-4"
           >
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
-          </div>
+          </PageFrame>
         ) : (
           <PageFrame
             ref={root}
@@ -246,10 +246,14 @@ function SettingsFrame({
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </PageFrame>
         )}
-        <div
-          ref={setFoot}
-          className="mx-auto w-full max-w-3xl px-4 pb-4 empty:hidden @3xl/page-frame:px-6"
-        />
+        {/* A frame too, so what is in it keeps the page's column, its scrollbar's room included. */}
+        <PageFrame
+          data-slot="settings-foot"
+          className="h-auto flex-none has-[>*>:empty]:hidden"
+          contentClassName="max-w-3xl pt-0 pb-4"
+        >
+          <div ref={setFoot} />
+        </PageFrame>
       </div>
     </SettingsNavigationProvider>
   );
