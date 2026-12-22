@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:7d6ded17ad18 */}
+{/* en: sha256:36c8e790f1af */}
 
 <ComponentPreview
   name="context-demo"
@@ -101,7 +101,9 @@ Context
 
 ### ContextTrigger \{#contexttrigger\}
 
-一个悬停时也会打开的 `PopoverTrigger`。它的 children 会替换圆环后的百分比。放在 `PromptInputFooter` 里时，它和工具栏的其他控件一样是带边框的 32px 胶囊形按钮；输入框窄于 45rem 时，在达到警告级别之前只显示圆环。
+一个悬停时也会打开的 `PopoverTrigger`。它的 children 会替换圆环后的百分比，`label` 在两者之间放一个词，比如“上下文”。
+
+放在 `PromptInputFooter` 里时，它和工具栏的其他控件一样是带边框的 32px 胶囊形按钮。对话的输入框把它放在 `PromptInputDetails` 那一行里，那里它始终完整显示。
 
 ### ContextRing \{#contextring\}
 

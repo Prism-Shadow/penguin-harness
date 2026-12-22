@@ -88,8 +88,7 @@ export function TrendChart({
   // cost nothing has no step to follow (its top is a placeholder): its axis is a single zero.
   const ticks = peak > 0 ? [0, 0.25, 0.5, 0.75, 1].map((fraction) => max * fraction) : [0];
   // A caller's own formatter (company finance) keeps its axis; the usage page's follows the step.
-  const axisMoney =
-    moneyProp === undefined && peak > 0 ? formatMoneyAxis(ticks, currency) : money;
+  const axisMoney = moneyProp === undefined && peak > 0 ? formatMoneyAxis(ticks, currency) : money;
   const buckets = series.map((p) => p.bucket);
   const config: ChartConfig = { cost: { label, color: COST_COLOR } };
   const dotted = series.length <= MAX_DOTTED_POINTS;

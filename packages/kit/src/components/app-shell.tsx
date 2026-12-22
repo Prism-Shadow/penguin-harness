@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { hasChildElement } from "../lib/dom-flag"
+import { useDrawnScrollbars } from "../lib/drawn-scrollbars"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -30,6 +31,7 @@ function AppShell({
    */
   variant?: "flat" | "sheet"
 }) {
+  const drawnScrollbars = useDrawnScrollbars()
   const hasDirectTitleBar = hasChildElement(
     children,
     (el) =>
@@ -41,6 +43,7 @@ function AppShell({
       data-slot="app-shell"
       data-variant={variant}
       data-has-title-bar={hasDirectTitleBar ? "" : undefined}
+      data-drawn-scrollbars={drawnScrollbars ? "" : undefined}
       className={cn("pk-app-shell relative flex h-svh w-full flex-col overflow-hidden", className)}
       {...props}
     >

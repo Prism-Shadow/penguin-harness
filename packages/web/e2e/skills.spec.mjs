@@ -136,7 +136,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   await expect(facts.getByTestId("plugin-state")).toHaveText(/^\d+ 个 Agent 已装$/);
   await expect(openAction).toBeEnabled();
   await expect(
-    card("agent-company").getByRole("button", { name: "安装 智能体公司" }),
+    card("agent-company").getByRole("button", { name: "安装 Agent 公司" }),
   ).toBeEnabled();
   const plugins = (await (await page.request.get(BASE + "/api/plugins")).json()).groups.flatMap(
     (group) => group.plugins,

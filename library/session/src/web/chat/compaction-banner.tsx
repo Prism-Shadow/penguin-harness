@@ -49,7 +49,13 @@
  * turn ends** and manual compaction both go into the Session total (the Trace page lists
  * compaction turns separately); see the task-stats module comments.
  */
-import { Markdown, TraceIcon, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
+import {
+  Markdown,
+  TraceIcon,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import { CircleCheckIcon } from "lucide-react";
 import { toldReport } from "@prismshadow/penguin-ui";
 
@@ -122,10 +128,7 @@ function compactionOutcomeRows(item: CompactionItem): ActivityGroupRow[] {
       content: (
         <ActivityRow
           mark={
-            <RunMark
-              state={state}
-              label={item.running ? S.chat.workRunning : S.chat.workDone}
-            />
+            <RunMark state={state} label={item.running ? S.chat.workRunning : S.chat.workDone} />
           }
           title={S.chat.compactionResult}
           {...(item.running ? { status: "running" as const } : {})}
@@ -203,7 +206,9 @@ function compactionHead(item: CompactionItem): StepGroupHead {
                   <CircleCheckIcon />
                 </TraceIcon>
               </TooltipTrigger>
-              <TooltipContent className="max-w-sm whitespace-pre-line">{degradedHint}</TooltipContent>
+              <TooltipContent className="max-w-sm whitespace-pre-line">
+                {degradedHint}
+              </TooltipContent>
             </Tooltip>
           ),
         }

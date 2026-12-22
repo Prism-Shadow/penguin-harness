@@ -83,9 +83,9 @@ async function drawn(items: ChatItem[]): Promise<string> {
 
 /** The row (bubble and footer, the kit Message) holding `text`. */
 function rowOf(container: HTMLElement, text: string): HTMLElement {
-  const bubble = [
-    ...container.querySelectorAll<HTMLElement>('[data-slot="bubble-content"]'),
-  ].find((b) => b.textContent === text);
+  const bubble = [...container.querySelectorAll<HTMLElement>('[data-slot="bubble-content"]')].find(
+    (b) => b.textContent === text,
+  );
   expect(bubble).toBeDefined();
   return bubble!.closest<HTMLElement>('[data-slot="message"]')!;
 }

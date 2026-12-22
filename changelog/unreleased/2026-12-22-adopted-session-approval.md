@@ -10,6 +10,7 @@ At startup the server adopts every Session that has a Trace but no row in its da
 
 ## Details
 
-- An organization's Session is still adopted on `allow-all`, as its runtime starts it, and a subagent's follows the Session that spawned it.
+- An organization's Session asks when it is adopted, and takes the organization's own approval mode as soon as company mode names it as a desk or a ticket's Session. A Trace does not record that mode: an organization on `deny-all` used to get its desks back on `allow-all`. A person's own conversation attached to a ticket keeps its mode.
+- A subagent's Session follows the Session that spawned it.
 - When the Project's config cannot be read, the adopted Session asks before every tool call.
 - Sessions adopted by an earlier version keep the mode they have.

@@ -11,5 +11,5 @@ Every conversation on a model with a context window below 256,000 tokens, such a
 ## Details
 
 - The notice says in plain words what compaction does, at what size you set it to start and at what size it starts with this model.
-- Its button changes the setting to that size in one click, in place of opening the Agent settings.
+- Its button changes the setting to that size in one click, in place of opening the Agent settings. The setting holds in all the Agent's conversations: a message says so, with the old value, and offers Undo for ten seconds. Changing the threshold in the context panel does the same.
 - Agents created before 0.2.4, with a threshold of 128,000, show no notice on smaller models either.
