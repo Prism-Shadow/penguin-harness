@@ -41,6 +41,8 @@ export interface PluginPage<C extends { label: () => string }> {
   package: string;
   /** The page's name, in the interface's language. */
   title: string;
+  /** What the plugin is, in one line, in the interface's language where it has it. */
+  line?: string;
   /** The plugin library's entry for the package, when it lists one (icon, version, description). */
   library?: PluginItem;
   /** The glyph (an `ICONS` key) of the first contributed page: the icon when the library has none. */
@@ -55,6 +57,21 @@ export interface PluginPage<C extends { label: () => string }> {
   server: Array<PluginSectionRef<C>>;
   /** The names of this server's settings groups the page draws (admins only). */
   groups: string[];
+}
+
+/**
+ * A plugin's short description, else its description; in Chinese, either one in Chinese comes before
+ * an English one. The library's entry says it, or, for a plugin it does not list (a sandbox
+ * backend), the plugin's settings group.
+ */
+function lineOf(
+  locale: "en" | "zh",
+  item: PluginItem | undefined,
+  group: PluginConfigEntry | undefined,
+): string | undefined {
+  const inEnglish = item?.shortDescription || item?.description || group?.pluginDescription;
+  const inChinese = item?.shortDescriptionZh || item?.descriptionZh || group?.pluginDescriptionZh;
+  return (locale === "zh" && inChinese) || inEnglish || undefined;
 }
 
 /** A plugin page's key: `plugin:<package>`, what an old request for the page names. */
@@ -158,6 +175,8 @@ export function pluginPages<C extends { label: () => string }>(
     if (item !== undefined) page.library = item;
     const first = named.get(page.package);
     if (first?.pluginVersion !== undefined) page.version = first.pluginVersion;
+    const line = lineOf(locale, item, first);
+    if (line !== undefined) page.line = line;
     const group = first?.configuration;
     page.title =
       (item?.title !== undefined ? localizedText(locale, item.title, item.titleZh) : undefined) ??

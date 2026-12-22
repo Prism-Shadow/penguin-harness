@@ -56,21 +56,8 @@ function usePluginPages(model: SettingsModel): Page[] | null {
   );
 }
 
-/**
- * What a plugin is, in the one line under its name in a list: its short description, in Chinese
- * either Chinese text before an English one. A plugin the library does not list, or lists without
- * a word, says what its row opens.
- */
-function pluginLine({ library: item }: Page): string {
-  const own =
-    webLocale() === "zh"
-      ? item?.shortDescriptionZh ||
-        item?.descriptionZh ||
-        item?.shortDescription ||
-        item?.description
-      : item?.shortDescription || item?.description;
-  return own || S.settingsPage.pluginOptions;
-}
+/** The line under a plugin's name in a list: what it is, else what its row opens. */
+const pluginLine = (page: Page) => page.line ?? S.settingsPage.pluginOptions;
 
 /** The top of a plugin's page: its drawing, its name, what it is and its version. */
 function PluginHero({ page }: { page: Page }) {
@@ -78,7 +65,7 @@ function PluginHero({ page }: { page: Page }) {
   const item = page.library;
   const about =
     item === undefined || item.description === ""
-      ? undefined
+      ? page.line
       : localizedText(locale, item.description, item.descriptionZh);
   const version = pluginVersionLabel(page);
   return (

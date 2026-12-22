@@ -274,7 +274,11 @@ describe("/api/admin/plugin-config", () => {
             name: "AcmeBot",
             requires: {},
             provides: {},
-            contributes: { "PluginConfigProvider.groups": [{ id: "acme-bot", ...SCHEMA }] },
+            contributes: {
+              "PluginConfigProvider.groups": [{ id: "acme-bot", ...SCHEMA }],
+              // A card without a word of what the plugin is.
+              "PluginLibraryModule.cards": [{ id: "acme-bot.card", title: "Acme Bot" }],
+            },
             children: [],
           }),
           create: () => ({ api: {} }),
@@ -292,6 +296,20 @@ describe("/api/admin/plugin-config", () => {
             name: "AcmeKit",
             requires: {},
             provides: {},
+            // As a sandbox backend's card says it: no Skill, so the plugin library does not list it.
+            contributes: {
+              "PluginLibraryModule.cards": [
+                {
+                  id: "acme-kit.card",
+                  title: "Linux Sandbox",
+                  titleZh: "Linux 沙箱",
+                  descriptionZh: "在 Linux 上限制文件写入，并提供网络隔离与路径屏蔽。",
+                  shortDescription: "Linux: confine file writes, cut the network, mask paths.",
+                  shortDescriptionZh: "Linux：限制文件写入、断开网络、屏蔽路径。",
+                  category: "sandbox",
+                },
+              ],
+            },
             children: ["AcmeKitSettings"],
           }),
           create: () => ({ api: {} }),
@@ -321,6 +339,23 @@ describe("/api/admin/plugin-config", () => {
   afterEach(async () => {
     await t.cleanup();
     await rm(kitDir, { recursive: true, force: true });
+  });
+
+  it("says a plugin's name and what it is with its group, for one the plugin library does not list", async () => {
+    const { plugins } = (await (
+      await admin.get("/api/admin/plugin-config")
+    ).json()) as PluginConfigResponse;
+    // Its group is a child module's; its card, the parent's.
+    expect(plugins.find((p) => p.name === "acme-kit")).toMatchObject({
+      pluginTitle: "Linux Sandbox",
+      pluginTitleZh: "Linux 沙箱",
+      pluginDescription: "Linux: confine file writes, cut the network, mask paths.",
+      pluginDescriptionZh: "Linux：限制文件写入、断开网络、屏蔽路径。",
+    });
+    const bot = plugins.find((p) => p.name === "acme-bot")!;
+    expect(bot.pluginTitle).toBe("Acme Bot");
+    expect(bot).not.toHaveProperty("pluginDescription");
+    expect(bot).not.toHaveProperty("pluginDescriptionZh");
   });
 
   it("names a plugin's version and icon from its package here, and serves the icon to admins", async () => {

@@ -324,6 +324,9 @@ export interface PluginConfigEntry {
    */
   pluginTitle?: string;
   pluginTitleZh?: string;
+  /** What that plugin is, in one line, from its card (its short description, else the whole one). */
+  pluginDescription?: string;
+  pluginDescriptionZh?: string;
   /**
    * That plugin's version and icon as its package on this server says them, for the same page:
    * the npm version, and the icon (served at `GET /api/admin/plugin-config/icon?plugin=…`); each
