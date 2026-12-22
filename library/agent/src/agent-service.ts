@@ -174,12 +174,10 @@ function indexAgentPlugins(library: readonly LibraryPlugin[]) {
 export type { AgentListItem, AgentCreation } from "./types.js";
 
 /**
- * The agent service's component declaration: it keeps the server's manifest key
- * (`@prismshadow/penguin-server#AgentService`, the one plugins require) while the class lives
- * in this package; the server's provider node — named `AgentService`, as the component was —
- * builds and binds it, so this declaration is not itself an assembled node.
+ * The agent service's component declaration (`penguin#AgentService`): the server's provider node
+ * — named `AgentService` — builds and binds it, so this declaration is not itself an assembled node.
  */
-@Component({ name: "AgentServiceImpl", key: "@prismshadow/penguin-server#AgentService" })
+@Component({ name: "AgentServiceImpl" })
 export class AgentService implements AgentLifecycle {
   @Use() private readonly paths!: AgentPaths;
   private get root(): string {
@@ -344,7 +342,7 @@ export class AgentService implements AgentLifecycle {
    * migration), so what is counted, listed or installed here is what the Agent has, and an
    * install cannot take an id ahead of the move: the old folder would then be left where it is.
    */
-  private migrateWorkbenches(projectId: string, agentId: string): Promise<void> {
+  private migrateWorkbenches(projectId: string, agentId: string): Promise<string[]> {
     return this.workbenches.migrate(agentDir(this.root, projectId, agentId));
   }
 
@@ -579,10 +577,19 @@ export class AgentService implements AgentLifecycle {
    */
   async updatePlugin(projectId: string, agentId: string, pluginName: string): Promise<void> {
     const plugins = this.library.resolve([pluginName]);
-    await this.migrateWorkbenches(projectId, agentId);
-    for (const plugin of plugins) {
-      await this.pluginInstaller.installBare(this.root, projectId, agentId, plugin);
-    }
+    await this.workbenches.serialize(agentDir(this.root, projectId, agentId), async () => {
+      const pending = await this.migrateWorkbenches(projectId, agentId);
+      if (pending.length > 0) {
+        throw new HttpError(
+          503,
+          "workbench_migration_pending",
+          `Workbenches awaiting migration before plugin update: ${pending.join(", ")}`,
+        );
+      }
+      for (const plugin of plugins) {
+        await this.pluginInstaller.installBare(this.root, projectId, agentId, plugin);
+      }
+    });
   }
 
   /** Number of memory topic files: regular `*.md` files (minus each scope's MEMORY.md index) summed over the scope directories under memory/ (0 if the directory doesn't exist). */

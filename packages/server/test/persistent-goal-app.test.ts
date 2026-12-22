@@ -27,7 +27,6 @@ import { apiClient, createTestApp, loginAdmin, restartTestApp } from "./helpers.
 import type { TestApp } from "./helpers.js";
 import { MOCK_MODEL_ID, requestText, startMockLLM } from "./live-session.js";
 import type { MockLLM, MockReply } from "./live-session.js";
-import type { Reassembly } from "../src/hmr/capabilities.js";
 
 const PROJECT = "default_project";
 const AGENT = "default_agent";
@@ -226,8 +225,7 @@ it(
     });
     expect(started.status, await started.clone().text()).toBeLessThan(300);
     await until(async () => mock!.requests.length === 2);
-    const reassembly = host!.deps.tree.api<Reassembly>("RuntimeModule", "Reassembly");
-    expect(await reassembly.reassemble()).toBe(true);
+    expect(await host!.reload()).toBe(true);
     const { session } = (await (await client.get(url)).json()) as {
       session: { workspace: string };
     };

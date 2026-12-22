@@ -57,10 +57,123 @@ function arrayElem(s: string): string | null {
  */
 const leafDecisions = new Map<string, boolean>();
 
+const PRIMITIVE_LEAVES = new Set([
+  "string",
+  "number",
+  "boolean",
+  "null",
+  "undefined",
+  "bigint",
+  "symbol",
+  "object",
+]);
+
+function parseStringLiteral(s: string): string | null {
+  if (s.length < 2) return null;
+  const q = s[0];
+  if (q !== "'" && q !== '"') return null;
+  if (s[s.length - 1] !== q) return null;
+  // Bail out to arktype if there are internal unescaped quotes/backslashes.
+  const inner = s.slice(1, -1);
+  if (inner.includes("\\") || inner.includes(q)) return null;
+  return inner;
+}
+
+function parseNumberLiteral(s: string): number | null {
+  if (!/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+type SimpleAtom =
+  | { kind: "primitive"; name: string }
+  | { kind: "string"; value: string }
+  | { kind: "number"; value: number }
+  | { kind: "boolean"; value: boolean };
+
+function parseSimpleAtom(s: string): SimpleAtom | null {
+  if (PRIMITIVE_LEAVES.has(s)) return { kind: "primitive", name: s };
+  if (s === "true") return { kind: "boolean", value: true };
+  if (s === "false") return { kind: "boolean", value: false };
+  const str = parseStringLiteral(s);
+  if (str !== null) return { kind: "string", value: str };
+  const num = parseNumberLiteral(s);
+  if (num !== null) return { kind: "number", value: num };
+  return null;
+}
+
+function atomExtends(a: SimpleAtom, b: SimpleAtom): boolean {
+  if (b.kind === "primitive") {
+    if (a.kind === "primitive") return a.name === b.name;
+    return a.kind === b.name;
+  }
+  return a.kind === b.kind && a.value === b.value;
+}
+
+/**
+ * Pure-JS fast path for trivial primitive, literal, and simple literal-union leaves.
+ * Returns `null` for any syntax beyond simple atoms/unions so arktype handles it authoritatively.
+ */
+function fastLeafExtends(rawA: string, rawB: string): boolean | null {
+  const a = rawA.trim();
+  const b = rawB.trim();
+  if (b === "unknown") return true;
+  if (a === "never") return true;
+  if (b === "never") return false;
+
+  const aParts = splitUnion(a);
+  if (aParts !== null) {
+    for (const part of aParts) {
+      const r = fastLeafExtends(part, b);
+      if (r === null) return null;
+      if (!r) return false;
+    }
+    return true;
+  }
+
+  const aAtom = parseSimpleAtom(a);
+  if (aAtom === null) return null;
+
+  const bParts = splitUnion(b);
+  if (bParts !== null) {
+    if (aAtom.kind === "primitive" && aAtom.name === "boolean") {
+      let hasTrue = false;
+      let hasFalse = false;
+      for (const part of bParts) {
+        if (part === "boolean" || part === "unknown") return true;
+        if (part === "true") hasTrue = true;
+        else if (part === "false") hasFalse = true;
+      }
+      if (hasTrue && hasFalse) return true;
+      // Only return false if every member of b is a recognized simple atom.
+      for (const part of bParts) {
+        if (parseSimpleAtom(part) === null) return null;
+      }
+      return false;
+    }
+    let sawUnknownSyntax = false;
+    for (const part of bParts) {
+      const r = fastLeafExtends(a, part);
+      if (r === true) return true;
+      if (r === null) sawUnknownSyntax = true;
+    }
+    return sawUnknownSyntax ? null : false;
+  }
+
+  const bAtom = parseSimpleAtom(b);
+  if (bAtom === null) return null;
+  return atomExtends(aAtom, bAtom);
+}
+
 function leafExtends(a: string, b: string): boolean {
   const key = `${a}\u0000${b}`;
   const known = leafDecisions.get(key);
   if (known !== undefined) return known;
+  const fast = fastLeafExtends(a, b);
+  if (fast !== null) {
+    leafDecisions.set(key, fast);
+    return fast;
+  }
   let fits: boolean;
   try {
     fits = type.raw(a).extends(type.raw(b));

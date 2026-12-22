@@ -17,6 +17,7 @@
 
 import type { BuildInfo } from "./version-info.js";
 import { resolveBuildInfo } from "./internal/build-info.js";
+import { BUILD_COMMIT, BUILD_DATE, VERSION } from "./internal/version.js";
 
 // Protocol and interface contracts (foundation). The records and markers live in @prismshadow/amsp;
 // rejected-images is the engine's fallback for a request whose images the provider refused.
@@ -199,34 +200,23 @@ export type {
   ResumeSessionOptions,
 } from "./agent.js";
 
-/** SDK version number. */
-export const VERSION = "0.2.23";
-/** Release build date (UTC yyyy-mm-dd), stamped by the release workflow next to VERSION; null in a dev/source build. */
-export const BUILD_DATE: string | null = null;
-/** Full commit sha the release was built from, stamped by the release workflow next to VERSION; null in a dev/source build. */
-export const BUILD_COMMIT: string | null = null;
-
 /**
  * Identity of the running build — the sole producer behind `penguin version [--json]` and
- * GET /api/version. The three stamped constants above are the only inputs the release
- * workflow rewrites, so they are declared here and passed in rather than imported by
- * build-info.ts, which would make this barrel and that module a cycle.
+ * GET /api/version. The three stamped constants live in `./internal/version.js` so core's own
+ * LLM and MCP modules can read `VERSION` / `userAgent()` without importing this barrel
+ * circularly, and are re-exported here to preserve the public SDK surface.
  */
 export function buildInfo(): BuildInfo {
   return resolveBuildInfo({ version: VERSION, buildDate: BUILD_DATE, commit: BUILD_COMMIT });
 }
-/**
- * How PenguinHarness names itself on the wire: `penguinharness/<VERSION>`, a product token in
- * the standard `product/version` form, carrying the release-stamped version above. Every HTTP
- * request the harness builds sends it as its User-Agent, and this is the one place the string
- * is spelled. A function rather than a const because core's own callers import this barrel
- * circularly: a call reads VERSION after every module has evaluated.
- */
-export function userAgent(): string {
-  return `penguinharness/${VERSION}`;
-}
-// Version-string helpers (shared by the CLI's `penguin update` and the server's update check).
-export { compareVersions, normalizeVersion } from "./internal/version.js";
+export {
+  BUILD_COMMIT,
+  BUILD_DATE,
+  VERSION,
+  compareVersions,
+  normalizeVersion,
+  userAgent,
+} from "./internal/version.js";
 export {
   formatCompatibility,
   isCompatibleWithPenguin,
@@ -275,9 +265,17 @@ export {
   TARGET_TRIPLE_PATTERN,
   TargetFeature,
 } from "./plugin/features.js";
-export type { PluginTableDep, PluginTableFeature } from "./plugin/table.js";
+export type {
+  DepVersionOp,
+  ParsedDepVersionConstraint,
+  PluginTableDep,
+  PluginTableFeature,
+} from "./plugin/table.js";
 export {
+  isValidDepPackageName,
   isValidDepPackageSpecifier,
+  isValidDepVersionConstraint,
   isValidFeatureIdent,
+  parseDepVersionConstraint,
   parsePluginTable as parsePluginIfaceTable,
 } from "./plugin/table.js";

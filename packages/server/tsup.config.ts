@@ -1,11 +1,67 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Plugin } from "esbuild";
 import { defineConfig } from "tsup";
 import { FAR_SIDE_SCRIPTS } from "../../scripts/far-side-scripts.mjs";
 import { copyDocsBundle } from "../../scripts/docs-bundle.mjs";
+import {
+  APP_PLUGINS_DIR,
+  buildLibraryPlugin,
+  libraryPluginPackages,
+  stageAppPlugins,
+} from "../../scripts/lib/app-plugins.mjs";
 
 const jsOnly = process.env.PENGUIN_BUILD_JS_ONLY === "1";
+
+/** Guards the built pre-bind static graph of `dist/index.js` and `dist/lock.js`. */
+const FORBIDDEN_STARTUP_IMPORTS = [
+  /^@prismshadow\/penguin-core$/,
+  /^(?:node:)?sqlite$/,
+  /^fs-native-extensions$/,
+  /^@prismshadow\/(?:amsp|mmsp)$/,
+  /(?:^|\/)packages\/hmr\//,
+  /(?:^|\/)library\/(?!cli\/)/,
+  /(?:^|\/)src\/(?:boot|app|config|platform)\.ts$/,
+];
+
+const checkStartupBoundary: Plugin = {
+  name: "check-startup-boundary",
+  setup(build) {
+    build.onEnd((result) => {
+      if (result.errors.length > 0) return;
+      const outputs = result.metafile?.outputs;
+      if (!outputs) throw new Error("Missing esbuild metafile for startup boundary check");
+      for (const entry of ["dist/index.js", "dist/lock.js"]) {
+        if (!outputs[entry]) throw new Error(`Missing ${entry} in esbuild metafile`);
+        const seen = new Set<string>();
+        const stack = [entry];
+        const statics: string[] = [];
+        while (stack.length > 0) {
+          const file = stack.pop()!;
+          if (seen.has(file)) continue;
+          seen.add(file);
+          const out = outputs[file];
+          if (!out) throw new Error(`Missing chunk ${file} in esbuild metafile`);
+          statics.push(...Object.keys(out.inputs));
+          for (const imp of out.imports) {
+            if (imp.kind !== "import-statement" && imp.kind !== "require-call") continue;
+            if (imp.external) statics.push(imp.path);
+            else stack.push(imp.path);
+          }
+        }
+        const hits = [
+          ...new Set(statics.filter((s) => FORBIDDEN_STARTUP_IMPORTS.some((r) => r.test(s)))),
+        ];
+        if (hits.length > 0) {
+          throw new Error(
+            `${entry} static graph crossed the pre-bind boundary:\n  ${hits.join("\n  ")}`,
+          );
+        }
+      }
+    });
+  },
+};
 
 export default defineConfig({
   // Explicitly name entries to preserve subpath exports: "./api", "./lock",
@@ -68,6 +124,7 @@ export default defineConfig({
   dts: !jsOnly,
   clean: jsOnly ? ["!**/*.d.ts"] : true,
   sourcemap: true,
+  esbuildPlugins: [checkStartupBoundary],
   // The hot-update mechanism is a package for the boundary, not for npm (it is `private`):
   // inlined here so this package's published dist stays self-contained. So is the theme-pack
   // validator, a private source package; its own dependencies (css-tree, fflate) stay imports and
@@ -78,6 +135,8 @@ export default defineConfig({
     // The domain libraries are server code by another address: a hot push ships the
     // server bundle alone, so its migrations and connection module ride in it.
     "@prismshadow/penguin-library-db",
+    "@prismshadow/penguin-library-scope",
+    "@scure/base",
     "@prismshadow/penguin-library-docs",
     "@prismshadow/penguin-library-setting",
     "@prismshadow/penguin-library-auth",
@@ -122,6 +181,16 @@ export default defineConfig({
     for (const { name, from } of FAR_SIDE_SCRIPTS) {
       fs.copyFileSync(path.join(repo, from), path.join(here, "dist", name));
     }
+    // Ship the generated interface table beside the published declarations (`./ifaces.json`)
+    // so external plugins resolve `@prismshadow/penguin-server/plugin` contracts without checkout source.
+    fs.copyFileSync(path.join(here, "src", "ifaces.json"), path.join(here, "dist", "ifaces.json"));
+    // Build and stage library-owned app plugins under `dist/app-plugins/` (ordinary package.json
+    // + `<pkg>/`, no nested node_modules) so published npm tarballs ship each package intact.
+    const appPlugins = libraryPluginPackages(repo);
+    for (const plugin of appPlugins) {
+      buildLibraryPlugin(plugin.dir, repo);
+    }
+    await stageAppPlugins(path.join(here, "dist", APP_PLUGINS_DIR), appPlugins);
     if (!jsOnly) copyDocsBundle(repo, path.join(here, "dist"));
   },
 });

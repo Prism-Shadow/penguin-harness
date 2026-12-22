@@ -40,7 +40,7 @@ import type {
   WorkbenchProjects,
   WorkbenchTaskRunner,
 } from "../src/ports.js";
-import type { AgentStateEngines } from "../src/engines.js";
+import { EngineChoice, type AgentStateEngines } from "../src/engines.js";
 
 /** A fresh temp directory root; remove it with {@link removeRoot} when the test is done. */
 async function makeTempRoot(): Promise<string> {
@@ -220,7 +220,10 @@ export interface WorkbenchApp {
  * The workbench routes on one standalone app over a temp root. Users are the ids of `users`;
  * projects are created on `projects` (their owners' and members' access with them).
  */
-export async function makeWorkbenchApp(opts: { users: UserRow[] }): Promise<WorkbenchApp> {
+export async function makeWorkbenchApp(opts: {
+  users: UserRow[];
+  engines?: AgentStateEngines;
+}): Promise<WorkbenchApp> {
   const users = new Map(opts.users.map((u) => [u.userId, u]));
   const projects = new StubProjects();
   const access = new StubAccess(projects);
@@ -299,7 +302,8 @@ export async function makeWorkbenchApp(opts: { users: UserRow[] }): Promise<Work
     isQuiescent: () => true,
     startTask: () => Promise.resolve({ sessionId: "", queued: false }),
   };
-  const engines: AgentStateEngines = { current: () => null, drop: () => undefined };
+  const engines: AgentStateEngines =
+    opts.engines ?? new EngineChoice([], { root, log: () => undefined });
 
   const service = wire(WorkbenchService, {
     platformTable: { table: () => ({ ifaces: {}, types: {} }) },
@@ -332,7 +336,7 @@ export async function makeWorkbenchApp(opts: { users: UserRow[] }): Promise<Work
   });
   app.route(
     "/api/projects/:projectId/agents/:agentId/workbenches",
-    workbenchRoutes({ access, workbenches: service, root, agentConfig }),
+    workbenchRoutes({ access, workbenches: service, root, agentConfig, engines }),
   );
   app.onError(handleError);
   return { app, root, projects, workbenches: service, removeRoot: () => removeTempRoot(root) };
