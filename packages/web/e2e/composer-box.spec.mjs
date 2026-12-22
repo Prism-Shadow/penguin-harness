@@ -6,6 +6,9 @@
  *   is being made ready.
  * - However the box changes its height, nothing in it is drawn outside it on the way, and words
  *   that stay are on the screen in every frame.
+ * - What stands over the box goes with its upper edge, in the same frames: the end of a transcript
+ *   the whole way, the new chat's greeting half of it (it stands in the middle). A reader who
+ *   scrolled up keeps their place.
  * - A hint of the row under the box stands under the row, and never takes a press meant for the box.
  *   A name the row cut opens that one hint and no second one, and clear of the row while its line
  *   fits the window.
@@ -533,6 +536,129 @@ test("on the way to another height nothing is drawn outside the box, and words t
     ).toBeLessThanOrEqual(1);
     if (stays)
       expect(seen.filter((f) => !f.words).slice(0, 4), `${what}: the first line`).toEqual([]);
+  }
+});
+
+/**
+ * Every painted frame while `act` runs: the box's drawn upper edge, and where `mark` is drawn (the
+ * lower edge of its last element).
+ */
+async function together(page, mark, act) {
+  await page.evaluate((mark) => {
+    const form = [...document.querySelectorAll(".pk-prompt-input")].find((f) => f.offsetWidth);
+    const box = form.querySelector(".pk-prompt-input-group");
+    const surface = form.querySelector(".pk-prompt-input-surface");
+    const room = form.closest("[data-prompt-input-room]");
+    const seen = (window.__together = []);
+    const tick = () => {
+      if (window.__together !== seen) return;
+      const after = new ResizeObserver(() => {
+        after.disconnect();
+        const travel = form.hasAttribute("data-moving")
+          ? parseFloat(getComputedStyle(surface, "::before").translate.split(" ")[1]) || 0
+          : 0;
+        const at = [...room.querySelectorAll(mark)].at(-1);
+        seen.push({
+          edge: box.getBoundingClientRect().top + travel,
+          page: at.getBoundingClientRect().bottom,
+        });
+      });
+      after.observe(document.documentElement);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, mark);
+  await page.waitForTimeout(100);
+  await act();
+  await page.waitForTimeout(700);
+  return page.evaluate(() => {
+    const seen = window.__together;
+    window.__together = null;
+    return seen;
+  });
+}
+
+/** `share`: how much of the box's way the page goes. */
+function goesAlong(seen, share, what) {
+  const off = seen.map((f) => f.page - seen[0].page - (f.edge - seen[0].edge) * share);
+  const worst = Math.max(...off.map(Math.abs));
+  const shown = seen.map((f) => `${Math.round(f.edge)}/${Math.round(f.page)}`).join(" ");
+  expect(worst, `${what}: ${shown}`).toBeLessThanOrEqual(3);
+}
+
+/** [what happens, the act]: the box grows and shrinks by each of them. */
+const grownAndShrunk = (page, attachment) => [
+  ["the list of commands", () => page.keyboard.type("/")],
+  ["a shorter list", () => page.keyboard.type("go")],
+  ["the list closed", () => page.keyboard.press("Escape")],
+  [
+    "no text",
+    async () => {
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.press("Backspace");
+    },
+  ],
+  [
+    "a file",
+    () =>
+      page
+        .locator("input[type=file]")
+        .nth(1)
+        .setInputFiles([
+          { name: "s1.log", mimeType: "text/plain", buffer: Buffer.alloc(900, "x") },
+        ]),
+  ],
+  ["the file taken away", () => attachment.click()],
+  ["a second line", () => page.keyboard.press("Shift+Enter")],
+  ["back to one line", () => page.keyboard.press("Backspace")],
+  [
+    "a list closed on its way up",
+    async () => {
+      await page.keyboard.type("/");
+      await page.waitForTimeout(90);
+      await page.keyboard.press("Backspace");
+    },
+  ],
+];
+
+test("the end of the transcript goes with the box, and a reader further up stays", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const text = await conversation(page);
+  const cross = page.locator('[data-pane] [data-slot="attachment-action"]');
+  await text.focus();
+  await page.waitForTimeout(700);
+  for (const [what, act] of grownAndShrunk(page, cross)) {
+    const seen = await together(page, "[data-stream-block]", act);
+    goesAlong(seen, 1, what);
+  }
+
+  const view = page.locator('[data-pane] [data-slot="message-scroller-viewport"]');
+  await view.hover();
+  await page.mouse.wheel(0, -500);
+  await page.waitForTimeout(900);
+  await text.focus();
+  for (const [what, act] of grownAndShrunk(page, cross)) {
+    const seen = await together(page, "[data-stream-block]", act);
+    goesAlong(seen, 0, `scrolled up, ${what}`);
+  }
+});
+
+test("the new chat's greeting goes with the box", async ({ page }) => {
+  test.setTimeout(240_000);
+  // Room enough that the greeting stands in the middle however tall the box is.
+  await page.setViewportSize({ width: 1080, height: 960 });
+  await conversation(page);
+  await page.goto(`${BASE}/chat/new`);
+  const text = page.locator('[data-slot="composer"] textarea').filter({ visible: true });
+  await text.fill("");
+  await text.focus();
+  await page.waitForTimeout(1500);
+  const cross = page.locator('[data-slot="attachment-action"]').filter({ visible: true });
+  for (const [what, act] of grownAndShrunk(page, cross)) {
+    const seen = await together(page, '[data-slot="start"] [data-slot="title"]', act);
+    goesAlong(seen, 0.5, `the new chat, ${what}`);
   }
 });
 

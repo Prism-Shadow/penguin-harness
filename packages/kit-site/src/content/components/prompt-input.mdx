@@ -151,6 +151,8 @@ The box keeps its bottom edge. Its top edge and the text move by transforms, so 
 
 Put the composer in a `PromptInputDock` at the foot of a page that scrolls, and set `data-prompt-input-room` on the column that holds both. The expanded box then fills that column. Elsewhere it grows to most of the window's height.
 
+In that column the end of the transcript goes with the box's top edge, in the same frames, however the box changes its height. A reader who scrolled up keeps their place. Mark a page that is no `MessageScroller`, such as the greeting of an empty chat, `data-prompt-input-page` so it goes along too.
+
 ### Dictation
 
 `PromptInputSpeechButton` shows a microphone when `idle`, a check while `recording` (press it to finish), and a spinner while `waiting` for the microphone or the transcript. While recording, show `PromptInputMicrophoneMeter` in place of the tools.

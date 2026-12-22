@@ -81,6 +81,7 @@ export function StartDashboard({
           above the composer. They leave with the page once the first message is sent. */}
       <div
         data-slot="start"
+        data-prompt-input-page=""
         className="isolate flex min-h-0 flex-1 flex-col overflow-y-auto px-4 scrollbar-thin [scrollbar-gutter:stable] md:px-6"
       >
         <div className="mx-auto my-auto flex w-full max-w-3xl min-w-0 flex-col items-center gap-6 py-8">

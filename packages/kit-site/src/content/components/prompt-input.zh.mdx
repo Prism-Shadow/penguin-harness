@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:537dca9d62ad */}
+{/* en: sha256:6c4de3e84cc4 */}
 
 <ComponentPreview
   name="prompt-input-demo"
@@ -152,6 +152,8 @@ PromptInputDock
 `PromptInputExpand` 把框展开，适合写长文，再按一次收回。先关掉打开的菜单，再按 Escape 也会收回，发送后也会。文字、光标和撤销记录都保留。
 
 在会滚动的页面底部，把输入框放进 `PromptInputDock`，并在同时包含滚动容器和它的那一列上设置 `data-prompt-input-room`，展开的框就占满这一列。放在别处时，它长到窗口的大半高度。
+
+在这一列里，框的高度怎么变，对话的末尾都跟着框的顶边在同一帧里移动。往上翻看的读者停在原处。页面不是 `MessageScroller` 时，比如空对话的问候语，给它加上 `data-prompt-input-page`，它也会跟着移动。
 
 ### 听写 \{#dictation\}
 

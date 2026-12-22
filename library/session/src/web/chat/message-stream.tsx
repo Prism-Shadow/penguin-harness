@@ -1383,7 +1383,9 @@ export const MessageStream = memo(function MessageStream({
       if (olderRef.current?.hasMore) {
         lastHeightRef.current = contentHeight ?? el.scrollHeight;
       }
-      const edges = el.getBoundingClientRect();
+      // The frame's edges, which are the scroller's own: while the message box grows or shrinks the
+      // scroller is drawn on its way along with it, and that is no change of its place.
+      const edges = (el.parentElement ?? el).getBoundingClientRect();
       let held: Place | null = null;
       if (pendingRestoreAnchorRef.current !== null && !follow.snaps) {
         applyPendingAnchorRestore(el);
