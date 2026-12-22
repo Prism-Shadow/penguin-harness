@@ -93,6 +93,7 @@
       [data-slot="message-scroller-content"],
       [data-fold-column],
       [data-fold],
+      [data-fold-rows],
       [data-fold="open"] [data-active]
     ) {
     --fold: 1;
@@ -115,6 +116,7 @@
       [data-slot="message-scroller-content"],
       [data-fold-column],
       [data-fold],
+      [data-fold-rows],
       [data-fold="open"] [data-active]
     ) {
     --fold: 0;
@@ -150,6 +152,11 @@
     width: var(--sidebar-width-icon);
     transition: none;
   }
+  /* The page's box starts at the rail, so an open sidebar stands over the part of it that holds
+     nothing; under it, its rows could not be pressed. */
+  .ui-shell [data-slot="sidebar"] {
+    z-index: 1;
+  }
   .ui-shell [data-slot="sidebar-container"] {
     inset-block-start: var(--shell-row);
     /* One pixel short of the card, whose ring it would paint over. */
@@ -162,8 +169,8 @@
   .ui-shell [data-slot="sidebar-inner"] > * {
     min-width: 0;
   }
-  /* Cut, not scrolled: bringing a row into view must not slide the folded column sideways. */
-  .ui-shell [data-slot="sidebar-container"],
+  /* Cut, not scrolled: bringing a row into view must not slide the folded column sideways. The
+     drag handle on the column's edge is outside it. */
   .ui-shell [data-slot="sidebar-inner"] {
     overflow: clip;
   }
@@ -338,6 +345,18 @@
     width: var(--sidebar-width);
     opacity: calc(var(--fold) * 1.8 - 0.8);
   }
+  /* Lists whose rows stay: laid out once at the open width, each row as long as the edge leaves it,
+     so its fill and its focus ring are the rail's when folded. */
+  .ui-shell [data-slot="sidebar-container"] [data-fold-rows] {
+    --row-end: var(--fold-x);
+    width: var(--sidebar-width);
+  }
+  .ui-shell [data-fold-rows] .sidebar-row {
+    width: calc(var(--row-end) - var(--spacing) * 4);
+  }
+  .ui-shell [data-slot="sidebar-container"] [data-fold-rows] [data-fold="open"] {
+    width: auto;
+  }
   /* While it folds the lists are cut where a row's end is, not at the card's edge, and the current
      row keeps its round end. */
   .ui-shell[data-folding]
@@ -413,6 +432,20 @@
 .ui-shell [data-slot="sidebar-container"] .sidebar-row-fill {
   flex-basis: calc(var(--sidebar-width) - var(--spacing) * 4);
 }
+/* What stands at such a row's end beside it, an action or a count, in a wrapper of its own that
+   goes when the sidebar folds: on the row's line, with the row's text kept clear of it. */
+.sidebar-row ~ [data-fold="open"] > :is([data-sidebar="menu-action"], [data-sidebar="menu-badge"]) {
+  inset-block-start: calc(var(--spacing) * 0.75);
+}
+[data-has-action] > .sidebar-row > .sidebar-row-fill {
+  padding-inline-end: calc(var(--spacing) * 7);
+}
+[data-has-badge] > .sidebar-row > .sidebar-row-fill {
+  padding-inline-end: max(
+    var(--spacing) * 7,
+    var(--sidebar-menu-badge-width, 0px) + var(--spacing) * 2
+  );
+}
 /* A search field as such a row: the field fades as the edge comes over it, and its magnifier, in
    the icon column, is a row's icon that stays. */
 .sidebar-search,
@@ -468,7 +501,8 @@
 }
 .shell-nav-line {
   position: relative;
-  z-index: 1;
+  /* Over the sidebar's box, which is as tall as the window. */
+  z-index: 2;
   width: fit-content;
   height: var(--pane-header-height);
   margin-block-start: var(--shell-gap);
