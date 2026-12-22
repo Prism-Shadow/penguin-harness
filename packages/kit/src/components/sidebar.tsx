@@ -979,12 +979,18 @@ function SidebarResizeHandle({
   }
   const bound = (px: number) =>
     Math.round(Math.min(Math.min(max, window.innerWidth * 0.6), Math.max(min, px)))
-  const apply = (px: number) => {
+  // Per move, on the DOM alone: the width, and the value the handle reports.
+  const show = (px: number) => {
     const { wrapper } = parts()
     if (!wrapper) return px
     wrapper.style.setProperty("--sidebar-width", `${px}px`)
-    setWidth(px)
+    ref.current?.setAttribute("aria-valuenow", String(px))
     onValueChange?.(px)
+    return px
+  }
+  const apply = (px: number) => {
+    show(px)
+    setWidth(px)
     return px
   }
   const current = () => width ?? initial.current ?? min
@@ -1035,9 +1041,11 @@ function SidebarResizeHandle({
         if (initial.current === null && edge.width) initial.current = Math.round(edge.width)
         let last = edge.width
         const move = (e: PointerEvent) => {
-          last = apply(bound(side === "left" ? e.clientX - edge.left : edge.right - e.clientX))
+          const next = bound(side === "left" ? e.clientX - edge.left : edge.right - e.clientX)
+          if (next !== last) last = show(next)
         }
         const up = () => {
+          setWidth(Math.round(last))
           wrapper.removeAttribute("data-resizing")
           handle.removeEventListener("pointermove", move)
           handle.removeEventListener("pointerup", up)

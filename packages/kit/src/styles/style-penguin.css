@@ -4762,13 +4762,13 @@
   }
 
   /* MARK: SidebarResizeHandle */
+  /* The handle holds the pointer while it is dragged, so it alone carries the cursor and keeps the
+     text from being selected: both are inherited, and on the wrapper they restyled the page. */
   .pk-sidebar-resize-handle {
-    @apply cursor-col-resize outline-none after:absolute after:inset-y-0 after:start-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors hover:after:bg-sidebar-border focus-visible:after:bg-ring focus-visible:after:w-0.5;
+    @apply cursor-col-resize select-none outline-none after:absolute after:inset-y-0 after:start-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors hover:after:bg-sidebar-border focus-visible:after:bg-ring focus-visible:after:w-0.5;
   }
 
   [data-slot="sidebar-wrapper"][data-resizing] {
-    @apply cursor-col-resize select-none;
-
     & :is(.pk-sidebar-gap, .pk-sidebar-container) {
       @apply transition-none;
     }
@@ -4817,6 +4817,12 @@
   /* Laid out at the open size whatever the box's size, anchored to the edge the dock opens from. */
   .pk-dock-inner {
     @apply relative flex min-h-0 shrink-0 flex-col in-data-[side=bottom]:h-(--dock-size) in-data-[side=bottom]:w-full in-data-[side=right]:h-full in-data-[side=right]:w-(--dock-size);
+
+    /* A drag writes the size on every move: nothing under here inherits it, so none of it is
+       restyled. */
+    & > * {
+      --dock-size: initial;
+    }
   }
 
   .pk-dock[data-side="bottom"] {
