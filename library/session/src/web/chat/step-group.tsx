@@ -26,6 +26,7 @@ import {
   FindRevealContext,
   S,
   approvalKey,
+  hasPendingWithinOrigin,
   toolDisplayName,
   useActivityAppearance,
 } from "@prismshadow/penguin-web/internal";
@@ -52,6 +53,16 @@ export function stepNeedsAction(item: ChatItem, ctx: StreamRenderContext): boole
   if (item.kind === "reconnect") return !item.gaveUp && !item.retrying;
   return (
     item.kind === "tool_call" && ctx.pendingApprovals.has(approvalKey(ctx.origin, item.toolCallId))
+  );
+}
+
+/** Show the child's approval badge without changing the parent tool's own execution state. */
+function hasChildApproval(item: ChatItem, ctx: StreamRenderContext): boolean {
+  if (item.kind !== "tool_call" || ctx.pendingApprovals.size === 0) return false;
+  const child = item.subagentSessionId ?? item.subagentPointer;
+  return (
+    child !== undefined &&
+    hasPendingWithinOrigin(ctx.pendingApprovals.keys(), [...ctx.origin, child])
   );
 }
 
@@ -150,7 +161,10 @@ export function SessionStepGroup({
       {...head}
       displayMode={appearance?.activityDisplayMode ?? DEFAULT_ACTIVITY_DISPLAY_MODE}
       count={count ? S.chat.workGroupSteps(count) : undefined}
-      pending={steps.some((item) => stepNeedsAction(item, ctx)) || revealedForFind}
+      pending={
+        revealedForFind ||
+        steps.some((item) => stepNeedsAction(item, ctx) || hasChildApproval(item, ctx))
+      }
       stepNavigation={{ elapsed: S.chat.workElapsed, revealAll: revealedForFind }}
       {...(rows.length > 0 || expandable ? { rows } : {})}
     />

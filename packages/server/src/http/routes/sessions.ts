@@ -35,6 +35,10 @@ import type { Context } from "hono";
 import {
   THINKING_LEVEL_NAMES,
   imageUrlMessage,
+  inlineData,
+  inputAudioMime,
+  INPUT_AUDIO_MAX_BYTES,
+  INPUT_AUDIO_MAX_MB,
   isValidId,
   scratchpadDir,
   sessionScratchpadDir,
@@ -73,6 +77,7 @@ import {
 } from "@prismshadow/penguin-library-session/runtime/stream-images";
 import { SESSION_ROUTES_BASE } from "@prismshadow/penguin-library-trace/trace-images";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
+import { audioBase64 } from "../../amsp/audio-input.js";
 import { amspSessionStream } from "../../amsp/session-stream.js";
 import { pendingApprovals } from "../../amsp/approvals.js";
 import {
@@ -335,6 +340,35 @@ function requireImageUrl(url: unknown, field: string): string {
 }
 
 /**
+ * The audio-clip rule every audio-carrying request field obeys (PRFC-0041): a base64 `data:` URL
+ * of WAV or MP3 within the per-clip ceiling. Returns the clip as core takes it — an `inline_data`
+ * user record (core writes it to the scratchpad and keeps it by reference) — and its byte count,
+ * which spends the per-message attachment total like an image does.
+ */
+function requireAudioDataUrl(url: unknown, field: string): { record: AmspRecord; bytes: number } {
+  const refuse = () =>
+    badRequest(
+      `${field} must be a base64 data: URL of WAV or MP3 audio (data:audio/wav;base64,<bytes> or data:audio/mpeg;base64,<bytes>).`,
+    );
+  if (typeof url !== "string" || !url.startsWith("data:")) throw refuse();
+  // Sized before it is pattern-checked: an oversized body is refused without a scan.
+  const bytes = dataUrlByteLength(url);
+  if (bytes > INPUT_AUDIO_MAX_BYTES) {
+    throw new HttpError(
+      413,
+      "audio_too_large",
+      `${field} exceeds the ${INPUT_AUDIO_MAX_MB}MB audio limit.`,
+    );
+  }
+  const match = /^data:([^;,]+);base64,/.exec(url);
+  if (!match || bytes === 0) throw refuse();
+  const mime = inputAudioMime(match[1]!);
+  const data = audioBase64(url.slice(match[0].length));
+  if (!mime || !data) throw refuse();
+  return { record: inlineData("user", data, mime), bytes };
+}
+
+/**
  * Decoded byte length of a base64 data URL, computed from the payload's length rather than by
  * decoding it: the point is to reject an oversize image *before* materializing it as a Buffer.
  * Whitespace and padding are discounted, so the result is the file's real size.
@@ -381,6 +415,8 @@ interface ParsedTaskInput {
   texts: string[];
   /** The `image_url` parts in order, as submitted — the recall store's images. */
   images: string[];
+  /** The `audio` parts' data URLs in order, as submitted — the recall store's audio. */
+  audio: string[];
 }
 
 /** Validate Prompt input parts: text, image (data: / http(s) URL), or an uploaded file. */
@@ -393,6 +429,7 @@ function parseTaskInput(body: Record<string, unknown>, limits: AttachmentLimits)
   const attachments: TaskAttachment[] = [];
   const texts: string[] = [];
   const images: string[] = [];
+  const audio: string[] = [];
   let imageBytes = 0;
   input.forEach((item, i) => {
     if (item === null || typeof item !== "object" || Array.isArray(item)) {
@@ -418,6 +455,15 @@ function parseTaskInput(body: Record<string, unknown>, limits: AttachmentLimits)
       }
       return;
     }
+    if (part.type === "audio") {
+      // An audio clip lands in the scratchpad beside the images and files: same total.
+      const clip = requireAudioDataUrl(part.dataUrl, `input[${i}].dataUrl`);
+      messages.push(clip.record);
+      audio.push(part.dataUrl as string);
+      imageBytes += clip.bytes;
+      assertAttachmentBudget(attachments, limits, imageBytes);
+      return;
+    }
     if (part.type === "file") {
       // Not a record of its own: the file becomes an `[attached file: …]` line on the
       // text message once written to the scratchpad, so it carries no payload into the run.
@@ -427,9 +473,9 @@ function parseTaskInput(body: Record<string, unknown>, limits: AttachmentLimits)
       assertAttachmentBudget(attachments, limits, imageBytes);
       return;
     }
-    throw badRequest(`input[${i}].type must be one of text / image_url / file.`);
+    throw badRequest(`input[${i}].type must be one of text / image_url / audio / file.`);
   });
-  return { messages, attachments, texts, images };
+  return { messages, attachments, texts, images, audio };
 }
 
 /**
@@ -442,10 +488,12 @@ function recallStore(
   images: string[],
   attachments: TaskAttachment[],
   written: string[],
+  audio: string[] = [],
 ): RecallStore {
   return {
     text,
     images,
+    ...(audio.length > 0 ? { audio } : {}),
     files: written.map((p, i) => ({
       fileName: attachments[i]!.fileName,
       path: p,
@@ -462,7 +510,12 @@ function recallStore(
 async function recalledResponse(recall: RecallStore): Promise<RecalledMessageResponse> {
   const files = await readRecalledFiles(recall.files);
   await removeAttachments(recall.files.map((f) => f.path));
-  return { text: recall.text, images: recall.images, files };
+  return {
+    text: recall.text,
+    images: recall.images,
+    ...(recall.audio && recall.audio.length > 0 ? { audio: recall.audio } : {}),
+    files,
+  };
 }
 
 /**
@@ -474,6 +527,17 @@ function parseSteerImages(body: Record<string, unknown>): string[] {
   if (images === undefined) return [];
   if (!Array.isArray(images)) throw badRequest("images must be an array.");
   return images.map((url, i) => requireImageUrl(url, `images[${i}]`));
+}
+
+/**
+ * Validate the optional `audio` field of a steer request: a list of WAV / MP3 data URLs (same
+ * rule as a task input's `{type:"audio"}` part), absent or empty = no audio.
+ */
+function parseSteerAudio(body: Record<string, unknown>): { record: AmspRecord; bytes: number }[] {
+  const audio = body.audio;
+  if (audio === undefined) return [];
+  if (!Array.isArray(audio)) throw badRequest("audio must be an array.");
+  return audio.map((url, i) => requireAudioDataUrl(url, `audio[${i}]`));
 }
 
 /**
@@ -1113,7 +1177,8 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     // SECURITY BOUNDARY — do not extend casually. This map is an allowlist of types that are
     // safe to hand a browser inline from the App's own origin, and it is the only reason the
     // bytes below (arbitrary user uploads and Agent-written temp files) cannot become stored
-    // XSS. Every image type here is inert when rendered. Adding `.svg`, `.html`, `.pdf` or
+    // XSS. Every image and audio type here is inert when rendered (audio only plays, in a
+    // media element: PRFC-0041's sent audio tiles play from here). Adding `.svg`, `.html`, `.pdf` or
     // anything else that a browser parses as a document would look like a one-line convenience
     // and would immediately be same-origin script execution — such a type needs the treatment
     // the Workspace read gives it (plain-text downgrade or a sandbox CSP), not a map entry.
@@ -1123,6 +1188,14 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       ".jpeg": "image/jpeg",
       ".gif": "image/gif",
       ".webp": "image/webp",
+      ".wav": "audio/wav",
+      ".mp3": "audio/mpeg",
+      ".m4a": "audio/mp4",
+      ".aac": "audio/aac",
+      ".ogg": "audio/ogg",
+      ".oga": "audio/ogg",
+      ".flac": "audio/flac",
+      ".webm": "audio/webm",
     };
     const mime = MIME_BY_EXT[path.extname(fileName).toLowerCase()];
     return c.body(new Uint8Array(bytes), 200, {
@@ -1133,7 +1206,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       // same-origin (the same defense workspace file reads apply).
       "x-content-type-options": "nosniff",
       // Second, independent layer for everything that fell off the allowlist: the only reason
-      // this endpoint is fetched inline is the conversation's <img> tags, so anything that is
+      // this endpoint is fetched inline is the conversation's <img> and <audio> tags, so anything that is
       // not one of those images is served as a download and never renders as a document —
       // nosniff alone would be the whole defense otherwise.
       ...(mime === undefined
@@ -1205,6 +1278,9 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       {
         type: "task_state",
         state: deps.manager.statusOf(row.sessionId),
+        ...(deps.manager.statusOf(row.sessionId) === "idle"
+          ? { quiescent: deps.manager.isQuiescent(row.sessionId) }
+          : {}),
         queued: deps.manager.pendingFollowUpCount(row.sessionId),
         // Undelivered steering, queued follow-ups and live subagent children ride the
         // snapshot too, so the composer's queued hints and the panel's running marks
@@ -1287,7 +1363,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         throw badRequest("goal mode requires a non-empty text objective.");
       }
       if (attachments.length > 0) {
-        throw badRequest("goal mode accepts text and images only (no file attachments).");
+        throw badRequest("goal mode accepts text, images and audio clips (no file attachments).");
       }
       // The goal plugin owns the protocol — its user_prompt hook writes the goal file and
       // composes round 1, its stop hook drives every later round; the manager runs the
@@ -1337,7 +1413,13 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         // Original content, kept while the input waits in the follow-up queue (or as undelivered
         // steering) so a recall (DELETE /follow-ups/:id, DELETE /steer/:id) can hand it back;
         // unused when the task starts directly.
-        recall: recallStore(parsed.texts.join("\n"), parsed.images, parsed.attachments, written),
+        recall: recallStore(
+          parsed.texts.join("\n"),
+          parsed.images,
+          parsed.attachments,
+          written,
+          parsed.audio,
+        ),
         // The person sending it drives the run it starts (now, or when it leaves the queue).
         ...(driver !== null ? { driver } : {}),
       });
@@ -1375,16 +1457,18 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const body = staged.value;
     const text = typeof body.text === "string" ? body.text.trim() : "";
     const images = parseSteerImages(body);
+    const audio = parseSteerAudio(body);
     const limits = toAttachmentLimits(deps.serverSettingsRepo.getAttachmentLimitsMb());
-    // The images spend the per-message total the files do (they land in the same scratchpad).
+    // The images and audio spend the per-message total the files do (they land in the same scratchpad).
     let imageBytes = 0;
     for (const url of images) if (url.startsWith("data:")) imageBytes += dataUrlByteLength(url);
+    for (const clip of audio) imageBytes += clip.bytes;
     assertAttachmentBudget([], limits, imageBytes);
     const files = parseSteerFiles(body, limits, imageBytes);
-    // Any part can carry the message on its own: an image or a file with no caption is a
-    // complete steering message, and so is plain text.
-    if (!text && images.length === 0 && files.length === 0) {
-      throw badRequest("text, images or files must carry the steering message.");
+    // Any part can carry the message on its own: an image, a clip or a file with no caption is
+    // a complete steering message, and so is plain text.
+    if (!text && images.length === 0 && audio.length === 0 && files.length === 0) {
+      throw badRequest("text, images, audio or files must carry the steering message.");
     }
     // The wire shape becomes core's: a user text message (omitted when the images are the
     // whole message, so the fold's path lines aren't preceded by a blank one) plus one image
@@ -1392,7 +1476,11 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     // Session scratchpad exactly as a task's do and ride as `[attached file: <path>]` lines
     // on the steering text (a files-only input becomes a line-only text message).
     const { input, written } = await attachFilesToInput(
-      [...(text ? [userText(text)] : []), ...images.map((url) => imageUrlMessage(url))],
+      [
+        ...(text ? [userText(text)] : []),
+        ...images.map((url) => imageUrlMessage(url)),
+        ...audio.map((clip) => clip.record),
+      ],
       files,
       scratchpadDir(deps.config.root, row.projectId, row.agentId),
       row.sessionId,
@@ -1402,7 +1490,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       deps.manager.steer(
         row.sessionId,
         input,
-        recallStore(text, images, files, written),
+        recallStore(text, images, files, written, (body.audio as string[] | undefined) ?? []),
         c.var.sessionVia === "token" ? undefined : c.var.user.userId,
       );
     } catch (err) {
@@ -1432,6 +1520,9 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const before = c.req.query("before");
     if (before !== undefined && !/^\d+\.\d+$/.test(before))
       throw badRequest("Invalid subagent cursor.");
+    // A child a process exit left mid-Task is closed first, so `running` below reads true only
+    // for a child whose Task is open in a Trace this process is writing.
+    await deps.traceService.sealInterruptedTasks(row);
     const all = (await deps.traceService.ownedSubagents(row)).reverse();
     const [beforeFile, beforeOrdinal] = (before ?? "").split(".").map(Number);
     const candidates =
@@ -1442,13 +1533,25 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
             return file! < beforeFile! || (file === beforeFile && ordinal! < beforeOrdinal!);
           });
     const page = candidates.slice(0, Number(raw));
-    const items = page.map(({ sessionId, agentId, spawnedAt, title, turnKey }) => ({
-      sessionId,
-      agentId,
-      spawnedAt,
-      title,
-      turnKey,
-    }));
+    // Each child's running state is its own Trace's (amsp taskRunState: its last task_begin
+    // has no task_end or abort behind it), the rule the Web App and the CLI read too.
+    const items = await Promise.all(
+      page.map(async ({ sessionId, agentId, spawnedAt, title, turnKey, alias }) => {
+        const state = agentId
+          ? await deps.traceService.taskRunState(row.projectId, agentId, sessionId)
+          : { running: false };
+        // `subagentId`: the exact `subagent_id` the parent's model was handed, when it was.
+        return {
+          sessionId,
+          agentId,
+          spawnedAt,
+          title,
+          turnKey,
+          ...(alias ? { subagentId: alias } : {}),
+          ...state,
+        };
+      }),
+    );
     return c.json({
       items,
       nextCursor: candidates.length > page.length ? page.at(-1)!.position : null,

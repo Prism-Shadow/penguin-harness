@@ -26,13 +26,7 @@ import {
   topDialog,
   whereIs,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
-import {
-  button,
-  click,
-  hasButton,
-  unmountAll,
-  waitFor,
-} from "@prismshadow/penguin-web/test-helpers/dom";
+import { click, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const CHARTS = {
   name: "charts",
@@ -90,9 +84,8 @@ async function openInstalls(plugin: PluginItem, others: PluginItem[] = []) {
 
 /** Opens the guide from the detail, and its location's list. */
 async function openGuide(plugin: PluginItem) {
-  const manage = `${en.plugins.installModel.installAgent} ${plugin.name}`;
-  await waitFor(() => hasButton(manage));
-  await click(button(manage));
+  await waitFor(() => document.querySelector('[role="dialog"]') !== null);
+  await click(buttonIn(topDialog(), `${en.skills.install} ${plugin.name}`));
   await click(topDialog().querySelector<HTMLElement>("[data-guide-change]")!);
   await waitFor(() => choice("Helper") !== null);
 }

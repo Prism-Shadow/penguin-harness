@@ -12,7 +12,14 @@
  * notifications and the platform granted them here.
  */
 import { useState, useSyncExternalStore } from "react";
-import { PrefRow, Segmented, SettingsGroup, ToggleRow, guardLeave } from "@prismshadow/penguin-ui";
+import {
+  PrefRow,
+  Segmented,
+  type SegmentedOption,
+  SettingsGroup,
+  ToggleRow,
+  guardLeave,
+} from "@prismshadow/penguin-ui";
 import {
   S,
   sendShortcutLabel,
@@ -32,14 +39,15 @@ import {
   useLocale,
   type LangPref,
   useTheme,
-  type Currency,
+  type CurrencyPref,
 } from "@prismshadow/penguin-web/internal";
 
+import { AgentStateEngineRow } from "./agent-state-engine-row";
 import { TraceImportRow } from "./trace-import-row";
 
 export function GeneralSection() {
   const { lang, locale, setLang } = useLocale();
-  const { currency, setCurrency } = useTheme();
+  const { currencyPref, setCurrency } = useTheme();
   const sendShortcut = useSendShortcut();
   const { serverEnabled, personalEnabled, setPersonalEnabled } = useCompany();
 
@@ -60,9 +68,14 @@ export function GeneralSection() {
     { value: "enter", label: sendShortcutLabel("enter") },
     { value: "mod-enter", label: sendShortcutLabel("mod-enter") },
   ];
-  const currencyOptions: ReadonlyArray<{ value: Currency; label: string }> = [
+  const currencyOptions: ReadonlyArray<SegmentedOption<CurrencyPref>> = [
     { value: "USD", label: S.models.currencyUsd },
     { value: "CNY", label: S.models.currencyCny },
+    {
+      value: "language",
+      label: S.settings.currencyFollowLanguage,
+      shortLabel: S.settings.currencyFollowLanguageShort,
+    },
   ];
 
   /**
@@ -92,8 +105,8 @@ export function GeneralSection() {
       <PrefRow label={S.settings.language} info={S.settings.languageInfo}>
         <Segmented options={langOptions} value={lang} onChange={changeLang} />
       </PrefRow>
-      <PrefRow label={S.models.currency} info={S.settings.currencyInfo}>
-        <Segmented options={currencyOptions} value={currency} onChange={setCurrency} cols={2} />
+      <PrefRow label={S.models.currency} info={S.settings.currencyInfo} wrapControl>
+        <Segmented options={currencyOptions} value={currencyPref} onChange={setCurrency} />
       </PrefRow>
       <PrefRow
         label={S.settings.sendShortcut}
@@ -132,6 +145,7 @@ export function GeneralSection() {
         />
       )}
       <TraceImportRow />
+      <AgentStateEngineRow />
     </SettingsGroup>
   );
 }
