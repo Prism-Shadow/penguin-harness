@@ -877,6 +877,7 @@ export const zh = {
       proxyAddress: "形如 http://127.0.0.1:7890；留空则跟随系统代理。",
       proxyForApp: "服务端自己的出站请求走代理，例如调用模型和下载插件。",
       proxyForAgent: "Agent 运行的命令会带上 HTTP(S)_PROXY 环境变量。",
+      proxyProbe: "按已保存的设置测；改过地址，先保存再测。",
       traceProject: "只列出你拥有的 Project。",
       traceAgent: "导入的对话归到这个 Agent 名下。",
       traceFile: "一个 .jsonl 文件，选好就开始导入。",
@@ -1027,8 +1028,7 @@ export const zh = {
     importTraceTooLarge: "文件超过 14MB 上限。",
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "代理选项",
-    proxyInfo:
-      "服务端全局设置，保存即生效，无需重启。测速测的是已保存的设置，改过地址请先保存再测。",
+    proxyInfo: "服务端全局设置，保存即生效，无需重启。",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "应用程序使用代理",
     proxyForAgent: "Agent 环境使用代理",
@@ -1039,6 +1039,8 @@ export const zh = {
     saveProxyAddressFirst: "先保存代理地址",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
     proxyProbe: "连通性测速",
+    /** The row of its button: every provider listed under it is asked. */
+    proxyProbeAll: "全部 Provider",
     proxyProbeRun: "测速",
     proxyProbeRunning: "测速中…",
     /** A provider answered: the latency IS the result, so this is the only visible text. */

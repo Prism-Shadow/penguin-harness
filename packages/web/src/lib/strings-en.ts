@@ -751,6 +751,7 @@ export const en: Strings = {
       proxyForApp:
         "The server's own outbound requests use it, such as model calls and plugin downloads.",
       proxyForAgent: "Commands the Agents run get HTTP(S)_PROXY in their environment.",
+      proxyProbe: "Checks the saved settings: save an edited address first.",
       traceProject: "Lists only the Projects you own.",
       traceAgent: "The imported conversation belongs to this Agent.",
       traceFile: "A .jsonl file; the import starts as soon as you pick it.",
@@ -899,8 +900,7 @@ export const en: Strings = {
     importTraceTooLarge: "The file exceeds the 14MB limit.",
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "Proxy options",
-    proxyInfo:
-      "Server-global; applies at once, no restart. The test checks the saved settings, so save an edited address before testing.",
+    proxyInfo: "Server-global; applies at once, no restart.",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "Application uses the proxy",
     proxyForAgent: "Agent environment uses the proxy",
@@ -911,6 +911,8 @@ export const en: Strings = {
     saveProxyAddressFirst: "Save the proxy address first",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
     proxyProbe: "Reachability test",
+    /** The row of its button: every provider listed under it is asked. */
+    proxyProbeAll: "All providers",
     proxyProbeRun: "Test",
     proxyProbeRunning: "Testing…",
     /** A provider answered: the latency IS the result, so this is the only visible text. */

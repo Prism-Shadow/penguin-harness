@@ -27,7 +27,9 @@
  * SAVED configuration: only a PUT moves the server's outbound dispatcher, so a typed-but-unsaved
  * address is not in the path the probes travel. Reading top to bottom — edit, save, then
  * measure — is what makes that honest without a warning banner. Any write — a save or a flipped
- * switch — clears results that now describe a superseded configuration.
+ * switch — clears results that now describe a superseded configuration. It is the page's last
+ * block: its rows are as tall as the addresses the server names, which nobody knows before they
+ * come, and nothing stands under it to be pushed away.
  *
  * One request per target, fired together and rendered as each lands. A single response carrying
  * all of them would hold every row blank until the slowest answered, which for a host that
@@ -66,7 +68,6 @@ import {
   S,
   apiErrorText,
   toastApiError,
-  useArrived,
   useInstantSetting,
 } from "@prismshadow/penguin-web/internal";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
@@ -129,7 +130,7 @@ function breakableUrl(url: string): ReactNode {
   ));
 }
 
-/** `children` stand under the probe's list, so they wait for it: it would push them away. */
+/** `children` are the page's other cards, between the address and its test. */
 export function ProxySection({ children }: { children?: ReactNode }) {
   /** Stored settings as hydrated on mount (null until then): what the switches show, the address's baseline. */
   const [settings, setSettings] = useState<ServerSettings | null>(null);
@@ -263,7 +264,6 @@ export function ProxySection({ children }: { children?: ReactNode }) {
     });
   };
 
-  const arrived = useArrived(targets !== null);
   const hydrated = settings !== null;
   // The switches act on the saved address: with edits pending they wait for Save.
   const switchesHeld = !hydrated || address.dirty || forApp.busy || forAgent.busy;
@@ -338,11 +338,17 @@ export function ProxySection({ children }: { children?: ReactNode }) {
         />
       </SettingsCard>
 
+      {children}
+
       {/* The test measures the SAVED configuration, so it follows the form and its Save. */}
       <SettingsCard anchor="proxy-probe" title={S.settings.proxyProbe}>
         {/* First, so it stands still when the server names its providers late: their rows are
             taller than the placeholders where an address wraps. */}
-        <SettingsRow icon={GaugeIcon} label={S.settings.proxyProbe}>
+        <SettingsRow
+          icon={GaugeIcon}
+          label={S.settings.proxyProbeAll}
+          description={S.settingsPage.hints.proxyProbe}
+        >
           <Button
             size="sm"
             variant="outline"
@@ -402,7 +408,6 @@ export function ProxySection({ children }: { children?: ReactNode }) {
           );
         })}
       </SettingsCard>
-      {arrived && children}
     </>
   );
 }
