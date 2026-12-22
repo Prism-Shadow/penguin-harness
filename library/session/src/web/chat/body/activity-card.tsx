@@ -481,9 +481,15 @@ export function ActivityGroup({
                   ))
                 : children}
               {hasActions && (
-                <div data-slot="foot" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                <div
+                  data-slot="foot"
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
+                >
                   {hasDetail && <span className="min-w-0 wrap-anywhere">{detail}</span>}
-                  <span data-slot="actions" className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  <span
+                    data-slot="actions"
+                    className="flex shrink-0 flex-wrap items-center gap-1.5"
+                  >
                     {actions}
                   </span>
                 </div>

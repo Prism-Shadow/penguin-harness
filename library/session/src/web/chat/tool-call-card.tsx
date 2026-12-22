@@ -447,7 +447,10 @@ function toolState(item: ToolCallItem, state: RunState): ToolState {
   if (state === "waiting") return "approval-requested";
   if (state === "running") return item.callStreaming ? "input-streaming" : "input-available";
   if (state === "failed") {
-    if ((item.decision === "deny" || item.decision === "forbidden") && item.outputStatus === "aborted")
+    if (
+      (item.decision === "deny" || item.decision === "forbidden") &&
+      item.outputStatus === "aborted"
+    )
       return "output-denied";
     if (item.outputStatus === "aborted") return "output-cancelled";
     return "output-error";
@@ -456,7 +459,15 @@ function toolState(item: ToolCallItem, state: RunState): ToolState {
 }
 
 /** Text that may be cut, with its whole form one hover away when it differs. */
-function Hinted({ text, full, children }: { text: string; full?: string | null | undefined; children: ReactElement }) {
+function Hinted({
+  text,
+  full,
+  children,
+}: {
+  text: string;
+  full?: string | null | undefined;
+  children: ReactElement;
+}) {
   if (!full || full === text) return children;
   return (
     <Tooltip>
@@ -471,7 +482,15 @@ function Hinted({ text, full, children }: { text: string; full?: string | null |
  * scrolled to its end while it streams, left where the reader put it once settled. A failed
  * call's output is the well's "Failed" form.
  */
-function OutputBlock({ text, streaming, failed }: { text: string; streaming: boolean; failed: boolean }) {
+function OutputBlock({
+  text,
+  streaming,
+  failed,
+}: {
+  text: string;
+  streaming: boolean;
+  failed: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!streaming) return;
@@ -512,7 +531,15 @@ function ParameterValue({ value }: { value: unknown }) {
  * in a code well. Arguments that do not parse (still streaming, or folded by a history window)
  * show as they are in the tool's code well.
  */
-function ToolArguments({ name, text, said }: { name: string; text: string; said: ReadonlySet<string> }) {
+function ToolArguments({
+  name,
+  text,
+  said,
+}: {
+  name: string;
+  text: string;
+  said: ReadonlySet<string>;
+}) {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -617,7 +644,9 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   const preview = pending ? previewArguments(item.name, approvalArguments) : "";
   // What is being approved, in the model's words when it gave them: the card's title. The
   // tool's name is then the caption over it, and the real arguments are in the request below.
-  const approvalTitle = pending ? toolRowDetails(item.name, approvalArguments).description : undefined;
+  const approvalTitle = pending
+    ? toolRowDetails(item.name, approvalArguments).description
+    : undefined;
   // The arguments the row already says are not repeated under it; a command stays, since the
   // row may cut it and its description is the model's summary, not the command.
   const said = new Set<string>();
@@ -740,7 +769,9 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
             // What is approved is what the approval itself carries: the whole call. Y and N
             // answer it while the focus is in the block.
             <Confirmation state="approval-requested" className="ms-6">
-              {approvalTitle !== undefined && <ConfirmationCaption>{shownName}</ConfirmationCaption>}
+              {approvalTitle !== undefined && (
+                <ConfirmationCaption>{shownName}</ConfirmationCaption>
+              )}
               <ConfirmationTitle>{approvalTitle ?? shownName}</ConfirmationTitle>
               <ConfirmationRequest className="flex flex-col gap-2">
                 <CodeBlock size="sm">
@@ -772,7 +803,9 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
                       {S.chat.approvalPolicyReason[1]}
                     </span>
                   </TooltipTrigger>
-                  <TooltipContent className="max-w-xs">{S.chat.approvalPolicyReasonHint}</TooltipContent>
+                  <TooltipContent className="max-w-xs">
+                    {S.chat.approvalPolicyReasonHint}
+                  </TooltipContent>
                 </Tooltip>
               )}
               <ConfirmationActions>

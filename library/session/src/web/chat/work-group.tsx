@@ -86,49 +86,55 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
   };
 }
 
-export const SessionWorkGroup = memo(function SessionWorkGroup({
-  items,
-  ctx,
-  isLast,
-}: {
-  items: ChatItem[];
-  ctx: StreamRenderContext;
-  /** Whether this group is the last segment of the message stream (current turn still in progress): decides the default expanded/collapsed state. */
-  isLast: boolean;
-}) {
-  const originPrefix = ctx.origin.length > 0 ? `${ctx.origin.join("/")}:` : "";
-  return (
-    <SessionStepGroup
-      head={runHead(items, ctx, isLast)}
-      steps={items}
-      ctx={ctx}
-      renderStep={(item) => <MessageItem item={item} ctx={ctx} />}
-      persistKey={items[0] ? `${originPrefix}wg-${items[0].id}` : undefined}
-    />
-  );
-},
-(prev, next) => {
-  if (prev.isLast !== next.isLast || prev.ctx !== next.ctx || prev.items.length !== next.items.length) {
-    return false;
-  }
-  if (next.isLast || next.ctx.taskRunning) return false;
-  for (let i = 0; i < next.items.length; i++) {
-    const a = prev.items[i];
-    const b = next.items[i]!;
-    if (a !== b) return false;
-    if (b.kind === "thinking" && (b.streaming || b.elided || b.bodyLoad)) return false;
+export const SessionWorkGroup = memo(
+  function SessionWorkGroup({
+    items,
+    ctx,
+    isLast,
+  }: {
+    items: ChatItem[];
+    ctx: StreamRenderContext;
+    /** Whether this group is the last segment of the message stream (current turn still in progress): decides the default expanded/collapsed state. */
+    isLast: boolean;
+  }) {
+    const originPrefix = ctx.origin.length > 0 ? `${ctx.origin.join("/")}:` : "";
+    return (
+      <SessionStepGroup
+        head={runHead(items, ctx, isLast)}
+        steps={items}
+        ctx={ctx}
+        renderStep={(item) => <MessageItem item={item} ctx={ctx} />}
+        persistKey={items[0] ? `${originPrefix}wg-${items[0].id}` : undefined}
+      />
+    );
+  },
+  (prev, next) => {
     if (
-      b.kind === "tool_call" &&
-      (b.callStreaming ||
-        b.outputStreaming ||
-        !b.outputComplete ||
-        b.elidedCall ||
-        b.elidedOutput ||
-        b.bodyLoad)
+      prev.isLast !== next.isLast ||
+      prev.ctx !== next.ctx ||
+      prev.items.length !== next.items.length
     ) {
       return false;
     }
-    if (b.kind === "reconnect") return false;
-  }
-  return true;
-});
+    if (next.isLast || next.ctx.taskRunning) return false;
+    for (let i = 0; i < next.items.length; i++) {
+      const a = prev.items[i];
+      const b = next.items[i]!;
+      if (a !== b) return false;
+      if (b.kind === "thinking" && (b.streaming || b.elided || b.bodyLoad)) return false;
+      if (
+        b.kind === "tool_call" &&
+        (b.callStreaming ||
+          b.outputStreaming ||
+          !b.outputComplete ||
+          b.elidedCall ||
+          b.elidedOutput ||
+          b.bodyLoad)
+      ) {
+        return false;
+      }
+      if (b.kind === "reconnect") return false;
+    }
+    return true;
+  },
+);
