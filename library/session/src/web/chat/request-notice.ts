@@ -5,12 +5,12 @@
  * happened and what to do about it (failure-help.ts), with the button that does it.
  *
  * A retry ladder is one line from its first failure on, and for as long as it goes on it says one
- * thing: 「[重试中]」, what happened and the attempt it is at, of the engine's ceiling
+ * thing: 「[重试中]」, what happened and the attempt it is at
  * (`request_end.attempt` counts every attempt, the first request included). Between one attempt
  * and the next only the count and the end of the sentence change, and its two presses, Retry now
  * and Stop retrying (granted in the main session only), stay:
  *
- * - waiting, a live countdown running: 「…。第 3 次尝试（最多 10 次）将在 23 秒后开始。」;
+ * - waiting, a live countdown running: 「…。第 3 次尝试将在 23 秒后开始。」;
  * - the attempt running, or its wait too short to count: 「…正在进行。」, Retry now held, since it
  *   has nothing to skip;
  * - over, something having followed it: 「[已重试]」, the record of a ladder that recovered;
@@ -83,7 +83,6 @@ export function requestNotice(
   goesOn = ladderGoesOn(item, false),
 ): RequestNotice {
   const t = S.chat.requestRetry;
-  const m = DEFAULT_MAX_TURN_ATTEMPTS;
   const next = item.attempt + 1;
   if (item.gaveUp === true) {
     const help = failureHelp(failedOf(item));
@@ -96,13 +95,13 @@ export function requestNotice(
     };
   }
   const what = failureWhat(failedOf(item));
-  if (!goesOn) return { phase: "retried", text: t.retried(what, next, m), ...NO_WAIT };
+  if (!goesOn) return { phase: "retried", text: t.retried(what, next), ...NO_WAIT };
   const waits = countdownTo !== null;
   const { onRetryNow, onStop } = presses;
   return {
     phase: waits ? "waiting" : "trying",
-    text: t.trying(what, next, m),
-    countdown: waits ? (seconds) => t.waiting(what, seconds, next, m) : null,
+    text: t.trying(what, next),
+    countdown: waits ? (seconds) => t.waiting(what, seconds, next) : null,
     nextAt: countdownTo,
     retryNow:
       onRetryNow === undefined

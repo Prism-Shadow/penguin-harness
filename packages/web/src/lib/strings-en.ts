@@ -4864,10 +4864,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       return `[Aborted]${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
-      waiting: (what, seconds, n, m) =>
-        `[Retrying]: ${what}. Attempt ${n} of ${m} starts in ${seconds} s.`,
-      trying: (what, n, m) => `[Retrying]: ${what}. Attempt ${n} of ${m} is running.`,
-      retried: (what, n, m) => `[Retried]: ${what}. It was sent again, as attempt ${n} of ${m}.`,
+      waiting: (what, seconds, n) => `[Retrying]: ${what}. Attempt ${n} starts in ${seconds} s.`,
+      trying: (what, n) => `[Retrying]: ${what}. Attempt ${n} is running.`,
+      retried: (what, n) => `[Retried]: ${what}. It was sent again, as attempt ${n}.`,
       why: (cause: string, status: number | null) =>
         status === null ? cause : `${cause}, HTTP ${status}`,
       cause: (kind: string | undefined): string | null =>
