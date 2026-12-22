@@ -8,8 +8,7 @@
  * - Given it may not be read, or its drive isn't connected, the line says that and not that it is
  *   gone, and turns to what is true when that changes.
  * - Given a run deleted it, the line is there when the run ends.
- * - Given it comes back, the line goes by itself; given the server was away, it is asked for as
- *   soon as the server is back.
+ * - Given it comes back, the line goes by itself.
  * - Given a message was refused for the folder, no toast says it a second time: the focus moves
  *   to the button, also when the line came with that refusal. Any other refusal is not the line's to say.
  * - Given another conversation, what was known of the first is not said of it.
