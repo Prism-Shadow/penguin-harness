@@ -3931,17 +3931,20 @@
 
     & > .pk-prompt-input-group {
       flex: 1;
+      min-height: 0;
     }
 
     & .pk-prompt-input-body, & .pk-prompt-input-body > div {
       flex: 1;
     }
 
+    /* The room decides its height, never the text, which scrolls. `!important`: it sizes to its
+       content by a utility, which outranks this layer. */
     & .pk-prompt-input-textarea {
       flex: 1 !important;
       height: auto !important;
       max-height: none !important;
-      field-sizing: fixed;
+      field-sizing: fixed !important;
     }
 
     /* A list opened by typing stands under the text, which stays where it is. */
