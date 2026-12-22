@@ -11,6 +11,7 @@ import { act, createElement as h } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { SessionWorkbenchPage } from "@prismshadow/penguin-library-session/web/dock/session-workbench-page";
+import { ApiError } from "../src/api/client";
 import { en } from "../src/lib/strings-en";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import {
@@ -101,7 +102,7 @@ it.each(["terminal", "builtin-browser"])("%s retries only the failed machine", a
   ]);
   fixture.get.mockResolvedValue({ session: fixture.row });
   fixture.counts.mockImplementation(async (_kind, _project, machine: string | null) => {
-    if (machine === "remote-b") throw new Error("Not permitted");
+    if (machine === "remote-b") throw new ApiError(403, "forbidden", "Not permitted");
     return { shared: live.get(machine) ?? 0 };
   });
   let retry = false;
