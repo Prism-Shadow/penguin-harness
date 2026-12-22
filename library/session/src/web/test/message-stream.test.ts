@@ -447,7 +447,10 @@ describe("MessageStream error banner", () => {
       S.chat.retryRun,
       S.chat.failureReport.open,
     ]);
-    expect(pressNames(renderToStaticMarkup(show([refused, reply])))).not.toContain(changeKey);
+    const older = renderToStaticMarkup(show([refused, reply]));
+    expect(pressNames(older)).not.toContain(changeKey);
+    expect(older).toContain(S.chat.failure.what.key("DeepSeek"));
+    expect(older).not.toContain(S.chat.failure.todo.key);
 
     await mount(show([refused]));
     await click(button(changeKey));

@@ -338,7 +338,7 @@ export function RetryPresses({
  * Marker, the kit's one-line note between messages. A failure (a model request that failed or is
  * retrying, a part of the conversation that could not be read) is an Alert in its own place, as
  * Degraded service has it: the mark and `title` (what failed, in a word or two) on one line with
- * the presses at its end, and one plain sentence under it. Without a title the sentence takes the
+ * the presses at its end, and one plain sentence (or none) under it. Without a title the sentence takes the
  * title's place beside the presses. A long sentence is clamped at three lines with Show more.
  */
 export function NoticeLine({
@@ -393,7 +393,9 @@ export function NoticeLine({
       {title !== undefined ? (
         <>
           <AlertTitle>{title}</AlertTitle>
-          <AlertDescription className="wrap-break-word">{words}</AlertDescription>
+          {words !== null && (
+            <AlertDescription className="wrap-break-word">{words}</AlertDescription>
+          )}
         </>
       ) : (
         // No title: the sentence stands on the mark's line, in the title's column.

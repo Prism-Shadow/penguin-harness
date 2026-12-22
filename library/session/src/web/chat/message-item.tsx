@@ -368,7 +368,9 @@ function ReconnectLine({
           {notice.countdown !== null && target !== null && left !== null && left > 0 ? (
             <CountdownText sentence={notice.countdown} seconds={left} wait={target} />
           ) : (
-            <span>{notice.text}</span>
+            <span>
+              {notice.help === null || last ? notice.text : S.chat.failure.tried(item.attempt)}
+            </span>
           )}
         </span>
       </NoticeLine>
@@ -679,7 +681,8 @@ export const MessageItem = memo(function MessageItem({
           title={notice.title}
           actions={failureActions(notice.help, failure, ctx, last)}
         >
-          {notice.text}
+          {/* What to do is said while it is there to do; once the conversation went on, not any more. */}
+          {last ? notice.text : null}
         </NoticeLine>
       );
     }
