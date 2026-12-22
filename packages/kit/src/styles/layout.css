@@ -536,6 +536,7 @@
 @source inline("h-(--positioner-height)");
 @source inline("h-(--title-bar-height)");
 @source inline("h-1.5");
+@source inline("h-12");
 @source inline("h-2");
 @source inline("h-2.5");
 @source inline("h-40");
