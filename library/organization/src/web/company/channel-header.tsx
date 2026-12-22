@@ -409,7 +409,7 @@ export function ChannelHeader({
   return (
     <>
       <ChatHeader data-top-row="" className="shrink-0 gap-3 px-3 md:px-4">
-        <Glyph aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <Glyph aria-hidden data-fold-title="" className="size-4 shrink-0 text-muted-foreground" />
         <ChatHeaderContent>
           {/* The page's one heading, at a header row's size; the bar's title truncates and
               carries the whole name in its tooltip (the server caps a name at 100 characters). */}

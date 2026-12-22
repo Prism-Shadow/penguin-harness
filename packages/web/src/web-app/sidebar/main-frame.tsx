@@ -46,7 +46,7 @@ import { ControlIcon } from "./nav-icon";
 import { CommandKbd } from "../../components/ui/chord-kbd";
 import { useSwapFade } from "../../lib/swap-fade";
 import { SidebarAccountFooter } from "./account-footer";
-import { OpenOnly, SIDEBAR_ROW, RowFill, useSidebarFolded } from "./fold-row";
+import { OpenOnly, SIDEBAR_ROW, RowFill } from "./fold-row";
 import { SidebarRail } from "./rail";
 
 /**
@@ -77,12 +77,8 @@ function ModeFrame({
  * in place (`rows`), showing their rows' icons.
  */
 function Lists({ rows, ...props }: ComponentProps<typeof SidebarContent> & { rows: boolean }) {
-  const folded = useSidebarFolded();
   return (
-    <SidebarContent
-      {...(rows ? { "data-fold-rows": "" } : { "data-only": "open", inert: folded })}
-      {...props}
-    />
+    <SidebarContent {...(rows ? { "data-fold-rows": "" } : { "data-only": "open" })} {...props} />
   );
 }
 

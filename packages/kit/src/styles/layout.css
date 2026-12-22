@@ -506,8 +506,6 @@
 @source inline("group-data-[state=collapsed]:hidden");
 @source inline("group-data-[state=error]/attachment:bg-destructive/10");
 @source inline("group-data-[state=error]/attachment:text-destructive");
-@source inline("group-data-[state=expanded]:*:not-data-[sidebar=rail]:min-w-[calc(var(--sidebar-width)-(--spacing(4)))]");
-@source inline("group-data-[state=expanded]:*:not-data-[sidebar=rail]:min-w-[calc(var(--sidebar-width)-1px)]");
 @source inline("group-data-[state=processing]/attachment:shimmer");
 @source inline("group-data-[state=uploading]/attachment:shimmer");
 @source inline("group-data-[swipe-axis=y]/drawer-popup:text-center");

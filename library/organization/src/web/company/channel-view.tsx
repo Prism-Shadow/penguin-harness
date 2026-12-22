@@ -675,7 +675,6 @@ export function ChannelView() {
         >
           <div
             ref={streamBox}
-            data-fold-column=""
             className="relative mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col"
           >
             {days === null && error !== null ? (

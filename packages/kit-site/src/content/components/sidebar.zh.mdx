@@ -195,6 +195,7 @@ import {
 | `side`        | `left` 或 `right`                 | 侧边栏在哪一侧。          |
 | `variant`     | `sidebar`、`floating` 或 `inset` | 侧边栏的变体。       |
 | `collapsible` | `offcanvas`、`icon` 或 `none`    | 侧边栏的收起方式。 |
+| `layout`      | `state` 或 `expanded`             | 收起时采用的布局。 |
 
 | 值          | 说明                                                  |
 | ----------- | ------------------------------------------------------------ |
@@ -582,8 +583,10 @@ export function AppSidebar() {
 
 给每一行加上收起时用的工具提示，并让被边缘盖住的内容不能用键盘聚焦。
 
+给 `Sidebar` 设置 `layout="expanded"` 后，侧边栏自己的标记（`data-state`、`data-collapsible`）也始终为展开。这样折叠时，侧边栏里的内容都不用重算样式，无论内容多少，折叠都从下一帧开始。折叠的样子由你读取 `useSidebar().state`，画在自己的元素上。
+
 ```tsx
-<Sidebar collapsible="icon">
+<Sidebar collapsible="icon" layout="expanded">
   <div data-sidebar-layout="expanded">{/* 同一列，两种状态通用 */}</div>
 </Sidebar>
 ```

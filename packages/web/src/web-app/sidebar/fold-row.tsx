@@ -10,6 +10,9 @@
  * - `OpenOnly`: gone from the folded sidebar. It comes after every row both states show, so
  *   nothing above it moves; or it keeps its place empty between them (a group's heading).
  * - `RailOnly`: the folded sidebar's own, over the place of what the open one shows there.
+ *
+ * The styles hide what a state does not show (`visibility`, which takes it out of the tab order and
+ * the accessibility tree too), so neither needs `inert`, nor to render as the sidebar folds.
  */
 import type { ComponentProps, ReactNode } from "react";
 import { useSidebar } from "@prismshadow/penguin-kit";
@@ -40,10 +43,10 @@ export function RowFill({ icon, children }: { icon: ReactNode; children?: ReactN
 
 /** Shown while the sidebar is open; it fades as the edge comes over it, and keeps its state. */
 export function OpenOnly(props: ComponentProps<"div">) {
-  return <div data-only="open" inert={useSidebarFolded()} {...props} />;
+  return <div data-only="open" {...props} />;
 }
 
 /** Shown while the sidebar is folded. */
 export function RailOnly(props: ComponentProps<"div">) {
-  return <div data-only="rail" inert={!useSidebarFolded()} {...props} />;
+  return <div data-only="rail" {...props} />;
 }

@@ -1,0 +1,101 @@
+/**
+ * What the sidebar's fold moves beside the card, in the shell's own frame: the sidebar's column and
+ * what only one of its states shows, and the title and the rule of the page's top row. The
+ * stylesheet (window-chrome.css) says where each rests, open and folded; this is the way between.
+ */
+import { run, type Edge, type Path } from "./fold-edge.js";
+
+/** The lengths the ways are made of, in px, from the card's own style. */
+interface Lengths {
+  /** The sidebar's width, open and folded. */
+  open: number;
+  rail: number;
+  /** Where the row's own buttons end: a title goes no further. */
+  stop: number;
+  /** The room beside a list's rows. */
+  gap: number;
+}
+
+function lengthsOf(card: HTMLElement): Lengths {
+  const style = getComputedStyle(card);
+  const px = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0;
+  return {
+    open: px("--fold-open"),
+    rail: px("--fold-rail"),
+    stop: px("--fold-stop"),
+    gap: px("--fold-gap"),
+  };
+}
+
+/** Every kind of part, and its way in these lengths. */
+function ways({ open, rail, stop, gap }: Lengths): [selector: string, path: Path][] {
+  const edge = (fold: number) => rail + (open - rail) * fold;
+  /** The row starts at the open sidebar's edge or at its buttons' end; a title in it goes back. */
+  const title = (fold: number) => `${Math.max(edge(fold), stop) - Math.max(open, stop)}px`;
+  const titleBends = [(stop - rail) / (open - rail)];
+  return [
+    [".pk-sidebar-container", { at: (fold) => ({ width: `${edge(fold)}px` }) }],
+    // What only one state shows is gone, or there, a little after the edge has passed over it.
+    [
+      '.pk-sidebar-container [data-only="open"]',
+      { at: (fold) => ({ opacity: Math.max(0, fold * 1.8 - 0.8) }), bends: [0.8 / 1.8] },
+    ],
+    [
+      '.pk-sidebar-container [data-only="rail"]',
+      { at: (fold) => ({ opacity: Math.max(0, 1 - fold * 1.8) }), bends: [1 / 1.8] },
+    ],
+    // The lists are cut where a row's end is, not at the card's edge, and the current row keeps its
+    // round end.
+    [
+      '.pk-sidebar-content[data-only="open"]',
+      {
+        at: (fold) => ({
+          clipPath: `inset(0 ${open - edge(fold) + Math.min(gap, (1 - fold) * 40 * gap)}px 0 0)`,
+        }),
+        bends: [1 - 1 / 40],
+      },
+    ],
+    [
+      '[data-only="open"] [data-active]',
+      {
+        at: (fold) => ({
+          clipPath: `inset(0 calc((100% + ${gap * 2 - rail}px) * ${1 - fold}) 0 0 round var(--radius-md))`,
+        }),
+      },
+    ],
+    // Rows both states show: as long as the edge leaves them.
+    [
+      "[data-fold-rows] .sidebar-row",
+      { at: (fold) => ({ width: `calc(100% * ${fold} + ${(rail - gap * 2) * (1 - fold)}px)` }) },
+    ],
+    [
+      ".pk-page-bar-row > .pk-page-header > :is(.pk-page-header-media, .pk-page-header-content)",
+      { at: (fold) => ({ insetInlineStart: title(fold) }), bends: titleBends },
+    ],
+    [
+      "[data-fold-title]",
+      { at: (fold) => ({ marginInlineStart: title(fold) }), bends: titleBends },
+    ],
+    [
+      '.pk-page-bar-row:not(:empty), [data-top-row]:not([data-top-row="blank"])',
+      {
+        at: (fold) => ({
+          insetInlineStart: `${edge(fold) - Math.max(open, stop)}px`,
+          opacity: fold,
+        }),
+        pseudoElement: "::before",
+      },
+    ],
+  ];
+}
+
+/** Starts every part on screen on its way with the card's edge. */
+export function runParts(shell: HTMLElement, card: HTMLElement, edge: Edge): Animation[] {
+  // Every part is found before the first starts, so the browser works out their style once.
+  const found = ways(lengthsOf(card)).flatMap(([selector, path]) =>
+    [...shell.querySelectorAll(selector)]
+      .filter((el) => el.checkVisibility())
+      .map((el) => ({ el, path })),
+  );
+  return found.map(({ el, path }) => run(el, path, edge));
+}

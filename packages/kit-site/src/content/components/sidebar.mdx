@@ -192,6 +192,7 @@ The panel itself: which side it sits on, how it looks and how it collapses.
 | `side`        | `left` or `right`                 | The side of the sidebar.          |
 | `variant`     | `sidebar`, `floating`, or `inset` | The variant of the sidebar.       |
 | `collapsible` | `offcanvas`, `icon`, or `none`    | Collapsible state of the sidebar. |
+| `layout`      | `state` or `expanded`             | Which layout it has collapsed.    |
 
 | Value       | Description                                                  |
 | ----------- | ------------------------------------------------------------ |
@@ -580,8 +581,10 @@ Keep one column in both states, with its icons on the icon width's middle, and l
 
 Give each row a tooltip for the folded state, and hide from the keyboard what the edge covers.
 
+With `layout="expanded"` on the `Sidebar`, the sidebar's own marks (`data-state`, `data-collapsible`) keep saying expanded as well, so folding restyles nothing inside it and starts on the next frame, however much it holds. Draw the fold from `useSidebar().state`, on elements of your own.
+
 ```tsx
-<Sidebar collapsible="icon">
+<Sidebar collapsible="icon" layout="expanded">
   <div data-sidebar-layout="expanded">{/* one column, in both states */}</div>
 </Sidebar>
 ```

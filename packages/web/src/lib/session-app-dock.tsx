@@ -104,10 +104,12 @@ export function useDockBounds(id: string) {
     () => null,
   );
 }
-/** How far the sidebar's fold still carries the dock around this (web-app/shell-fold.tsx), in px. */
-function carried(element: HTMLElement): number {
-  const moving = element.closest("[data-fold-moving]");
-  return moving === null ? 0 : Number.parseFloat(getComputedStyle(moving).translate) || 0;
+/** How far the sidebar's fold still carries this inside its page (web-app/fold-carry.ts), in px. */
+function carried(element: HTMLElement, page: HTMLElement): number {
+  let by = 0;
+  for (let at: HTMLElement | null = element; at !== null && at !== page; at = at.parentElement)
+    by += Number.parseFloat(getComputedStyle(at).translate) || 0;
+  return by;
 }
 export const slotDomId = (id: string) => "workspace-page-" + encodeURIComponent(id);
 
@@ -133,7 +135,7 @@ function DockAppAnchor({ id, active }: { id: string; active: boolean }) {
         return;
       const root = host!.getBoundingClientRect();
       const next = {
-        left: rect.left - carried(element!) - root.left,
+        left: rect.left - carried(element!, host!) - root.left,
         top: rect.top - root.top,
         width: rect.width,
         height: rect.height,

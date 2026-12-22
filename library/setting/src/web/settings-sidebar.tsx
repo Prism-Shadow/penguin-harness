@@ -211,7 +211,7 @@ function SearchRow(props: Omit<ComponentProps<typeof SearchInput>, "ref">) {
   const field = useRef<HTMLInputElement | null>(null);
   return (
     <div className="sidebar-search relative">
-      <div data-only="open" inert={folded}>
+      <div data-only="open">
         <SearchInput ref={field} size="sm" {...props} />
       </div>
       {folded && (
