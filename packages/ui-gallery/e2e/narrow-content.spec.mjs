@@ -34,17 +34,27 @@ test("a long MCP result leaves the event name and disclosure in the row", async 
   expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });
 
-test("the default Files pane leaves room for README.md", async ({ page }) => {
-  await open(page, "/chat/s-hooks-index", 1280, "m");
-  await page.getByTestId("dock-launcher-ball").click();
-  await page.getByText("Files", { exact: true }).last().click();
-  const file = page.locator('[data-tree-path="README.md"]').getByText("README.md", { exact: true });
-  await expect(file).toBeVisible();
-  // The tree occupies the full dock until the split preview mounts.
-  await expect(page.getByText("Select a file to preview", { exact: true })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  expect(await file.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-});
+// The dock beside a 1280px window holds one column, the tree; from 1440px the preview is beside it.
+for (const { width, split } of [
+  { width: 1280, split: false },
+  { width: 1440, split: true },
+]) {
+  test(`the default Files pane leaves room for README.md at ${width}px`, async ({ page }) => {
+    await open(page, "/chat/s-hooks-index", width, "m");
+    await page.getByTestId("dock-launcher-ball").click();
+    await page.getByText("Files", { exact: true }).last().click();
+    const file = page
+      .locator('[data-tree-path="README.md"]')
+      .getByText("README.md", { exact: true });
+    await expect(file).toBeVisible();
+    // The tree occupies the full dock until the split preview mounts.
+    await expect(page.getByText("Select a file to preview", { exact: true })).toHaveCount(
+      split ? 1 : 0,
+    );
+    await page.evaluate(() => document.fonts.ready);
+    expect(await file.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  });
+}
 
 for (const lang of ["en", "zh"]) {
   test(`the model search scope fits at the largest text size in ${lang}`, async ({ page }) => {
