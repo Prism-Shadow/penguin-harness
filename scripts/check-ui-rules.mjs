@@ -14,15 +14,16 @@
  *   of their own; and packages/web/public/workbench-ui.css, the sheet the rules for plain pages
  *   start from, which its own tests hold.
  *
- * Fails on a problem the baseline (library/ui-rules/baseline.json) does not hold, on an exception
- * it does not list or that covers more places than listed, and on an entry that has become too
- * high. Advice is printed and never fails.
+ * Fails on a problem the baseline (library/ui-rules/baseline.json) does not hold, on an excused
+ * place it does not list, and on an entry nothing has any more. The baseline knows a place by its
+ * line, so a new fault under an old comment, or in place of an old one, is found. Advice is printed
+ * and never fails.
  *
  * Usage: node scripts/check-ui-rules.mjs [options]
  *   --fix               applies the changes that need no judgement (px font sizes to rem)
  *   --all               one line per finding, advice included
  *   --allow             lists the exceptions the sources now claim, for a reviewer to agree to
- *   --update-baseline   brings the baseline down to what is found; it never goes up
+ *   --update-baseline   takes out of the baseline what is no longer found; nothing comes in
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -52,6 +53,8 @@ const listed = execFileSync(
   "git",
   [
     "ls-files",
+    // While a merge is open, git lists a file once for each side.
+    "--deduplicate",
     "--cached",
     "--others",
     "--exclude-standard",
@@ -106,19 +109,24 @@ const now = baselineOf(results);
 let baseline = JSON.parse(readFileSync(baselineFile, "utf8"));
 const save = (next) => {
   baseline = next;
-  writeFileSync(
-    baselineFile,
-    `${JSON.stringify(next, null, 2).replace(/\[[\s\d,]+\]/g, (list) => list.replace(/\s+/g, " ").replace(/\[ | \]/g, (edge) => edge.trim()))}\n`,
+  // As the formatter has it: a list of one short line stands on the line of its key.
+  const text = JSON.stringify(next, null, 2).replace(
+    /^(.*)\[\n\s+(".*")\n\s+\](,?)$/gm,
+    (all, before, only, comma) =>
+      `${before}[${only}]${comma}`.length <= 100 ? `${before}[${only}]${comma}` : all,
   );
+  writeFileSync(baselineFile, `${text}\n`);
 };
 if (flags.has("--update-baseline")) save(lowered(baseline, now));
 if (flags.has("--allow")) save({ ...baseline, allowed: now.allowed });
 
 const { over, unlisted, stale } = compare(baseline, now);
+const id = (p) => `${p.path} ${p.rule} ${p.line}`;
+const added = new Set(over.map(id));
 let failed = 0;
 groups.forEach(({ name, surface, files }, i) => {
   const result = results[i];
-  const problems = result.findings.filter((f) => over.has(`${f.path} ${f.rule}`));
+  const problems = result.findings.filter((f) => added.has(id({ ...f, line: f.lineText })));
   const advice = result.findings.filter((f) => f.level === "advice");
   failed += problems.length;
   console.log(
@@ -136,23 +144,21 @@ groups.forEach(({ name, surface, files }, i) => {
     console.log(`  ${line}`);
 });
 
+const cut = (line) => (line.length > 90 ? `${line.slice(0, 90)}…` : line);
 const allowed = results.flatMap((r) => r.excused);
 console.log(`Exceptions: ${allowed.length}`);
 if (flags.has("--all"))
-  for (const e of allowed) console.log(`  ${e.path}:${e.line} ${e.rule} ×${e.count}: ${e.reason}`);
+  for (const e of allowed)
+    console.log(`  ${e.path}:${e.line} ${e.rule} ×${e.lines.length}: ${e.reason}`);
 if (unlisted.length > 0) {
   console.log(
-    `\nExceptions the baseline does not list, or that now cover more places than it lists; fix the place, or list them with --allow for a reviewer to agree to:`,
+    `\nExcused places the baseline does not list; fix the place, or list it with --allow for a reviewer to agree to:`,
   );
-  for (const entry of unlisted) {
-    const [path, rule] = entry.split(" ");
-    for (const e of allowed.filter((x) => x.path === path && x.rule === rule))
-      console.log(`  ${e.path}:${e.line} ${e.rule} ×${e.count}: ${e.reason}`);
-  }
+  for (const p of unlisted) console.log(`  ${p.path} ${p.rule}: ${cut(p.line)} (${p.reason})`);
 }
 if (stale.length > 0) {
-  console.log(`\nThe baseline is higher than what is found; bring it down with --update-baseline:`);
-  for (const entry of stale) console.log(`  ${entry}`);
+  console.log(`\nIn the baseline and nowhere else any more; take it out with --update-baseline:`);
+  for (const p of stale) console.log(`  ${p.path} ${p.rule}: ${cut(p.line)}`);
 }
 const unused = results.flatMap((r) => r.unused);
 if (unused.length > 0) {

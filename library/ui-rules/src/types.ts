@@ -89,6 +89,8 @@ export interface Finding extends Hit {
   readonly level: Level;
   readonly path: string;
   readonly line: number;
+  /** That line as it stands, runs of space as one: what this place is known by when lines move. */
+  readonly lineText: string;
   readonly column: number;
   /** How a comment is written on the line above: in code or a stylesheet, in HTML, between JSX tags. */
   readonly comment: "code" | "html" | "jsx";
@@ -101,8 +103,8 @@ export interface Excused {
   /** The comment's line. */
   readonly line: number;
   readonly reason: string;
-  /** How many findings it sets aside. */
-  readonly count: number;
+  /** The line of each finding it sets aside, as `Finding.lineText`. */
+  readonly lines: readonly string[];
 }
 
 export interface Skipped {
@@ -121,5 +123,5 @@ export interface ScanResult {
   readonly findings: readonly Finding[];
   readonly excused: readonly Excused[];
   /** Exceptions that set nothing aside: the place was fixed since, or the rule's name is misspelt. */
-  readonly unused: readonly Omit<Excused, "count">[];
+  readonly unused: readonly Omit<Excused, "lines">[];
 }

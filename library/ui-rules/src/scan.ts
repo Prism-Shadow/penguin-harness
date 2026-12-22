@@ -240,10 +240,11 @@ function* scanning(files: readonly ScanFile[], options: ScanOptions): Generator<
   const context: ScanContext = { surface, sources, declared };
 
   const findings: Finding[] = [];
-  const excused: { -readonly [K in keyof Excused]: Excused[K] }[] = [];
-  const unused: Omit<Excused, "count">[] = [];
+  const excused: (Omit<Excused, "lines"> & { lines: string[] })[] = [];
+  const unused: Omit<Excused, "lines">[] = [];
   for (const source of sources) {
     const allowed = allowances(source);
+    const lines = source.text.split("\n");
     const met = new Set<string>();
     for (const rule of rules) {
       const places = new Set<string>();
@@ -252,6 +253,7 @@ function* scanning(files: readonly ScanFile[], options: ScanOptions): Generator<
         if (places.has(place)) continue;
         places.add(place);
         const line = source.line(hit.at);
+        const lineText = lines[line - 1]!.replace(/\s+/g, " ").trim();
         const allowance = allowed.find(
           (a) => a.rules.includes(rule.id) && line >= a.from && line <= a.to,
         );
@@ -266,9 +268,9 @@ function* scanning(files: readonly ScanFile[], options: ScanOptions): Generator<
               path: source.path,
               line: allowance.line,
               reason: allowance.reason,
-              count: 1,
+              lines: [lineText],
             });
-          else same.count++;
+          else same.lines.push(lineText);
           continue;
         }
         const found = shown(hit.found);
@@ -281,6 +283,7 @@ function* scanning(files: readonly ScanFile[], options: ScanOptions): Generator<
           level: rule.level,
           path: source.path,
           line,
+          lineText,
           column: source.column(hit.at),
         });
       }

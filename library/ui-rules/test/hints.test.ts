@@ -124,7 +124,8 @@ describe("a scan between other work", () => {
     await others;
     expect(aside).toEqual(scan(many, { surface: "app-plain" }));
     expect(turns).toBeGreaterThan(5);
-  });
+    // Two scans of 60 files: seconds, on a machine with other work.
+  }, 60_000);
 
   it("stops when it is no longer wanted", async () => {
     const stop = new AbortController();

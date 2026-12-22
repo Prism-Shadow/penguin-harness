@@ -188,7 +188,11 @@ describe("an exception", () => {
       const { findings, excused } = plain(css(text));
       expect(findings).toEqual([]);
       expect(excused).toMatchObject([
-        { rule: "fixed-color", reason: "the brand's own red", count: 1 },
+        {
+          rule: "fixed-color",
+          reason: "the brand's own red",
+          lines: [expect.stringMatching(/^color: #c00;/)],
+        },
       ]);
     }
   });
@@ -215,7 +219,7 @@ describe("an exception", () => {
     const { findings, excused } = plain(
       css(`/* ui-allow fixed-color: a printed ticket's colours */\n${RED}${RED}`),
     );
-    expect(excused).toMatchObject([{ line: 1, count: 1 }]);
+    expect(excused).toMatchObject([{ line: 1, lines: ["color: #c00;"] }]);
     expect(findings.map((f) => f.line)).toEqual([6]);
     const table = scan(
       [
@@ -235,7 +239,10 @@ export const A = ({ k }) => <i style={{ color: COLORS[k] }} />;
     );
     expect(table.findings).toEqual([]);
     expect(table.excused).toMatchObject([
-      { count: 2, reason: "each place keeps its own colour, whatever the theme is" },
+      {
+        lines: ['a: "#f00",', 'b: "#0f0",'],
+        reason: "each place keeps its own colour, whatever the theme is",
+      },
     ]);
   });
 
