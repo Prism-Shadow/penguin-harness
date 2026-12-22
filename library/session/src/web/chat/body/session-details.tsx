@@ -54,7 +54,6 @@ export function SessionDetails({
           <Button
             type="button"
             variant="ghost"
-            data-slot="session-context"
             // The name starts with the words on screen, so saying them reaches it (WCAG 2.5.3).
             aria-label={`${agentName}, ${S.commandPalette.openAgentPage}`}
             onClick={onOpenAgent}
@@ -62,18 +61,13 @@ export function SessionDetails({
             {named}
           </Button>
         ) : (
-          <span data-slot="session-context">{named}</span>
+          <span>{named}</span>
         )}
       </DetailTip>
-      <DetailTip
-        name={path === "" ? folder : path}
-        mono={path !== ""}
-        does={S.chat.openFolderFiles}
-      >
+      <DetailTip name={path === "" ? folder : path} mono={path !== ""}>
         <Button
           type="button"
           variant="ghost"
-          data-slot="session-folder"
           data-shorten="5"
           aria-label={`${folder}, ${S.chat.openFolderFiles}`}
           onClick={() => openPanel("workspace")}

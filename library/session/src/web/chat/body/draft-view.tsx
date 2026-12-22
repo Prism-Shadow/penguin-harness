@@ -80,12 +80,7 @@ import {
   type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router";
-import {
-  Alert,
-  AlertAction,
-  AlertDescription,
-  Button,
-} from "@prismshadow/penguin-kit";
+import { Alert, AlertAction, AlertDescription, Button } from "@prismshadow/penguin-kit";
 import { FolderIcon, TriangleAlertIcon } from "lucide-react";
 import type {
   AgentSummary,
@@ -1192,11 +1187,13 @@ function WorkspaceFact({
   const name =
     path === "" ? S.chat.workspaceAuto : (path.split(/[\\/]/).filter(Boolean).at(-1) ?? path);
   return (
-    <DetailTip name={path === "" ? name : path} mono={path !== ""} does={S.chat.workspace}>
+    <DetailTip
+      name={path === "" ? name : path}
+      {...(path === "" ? { does: S.chat.workspace } : { mono: true })}
+    >
       <Button
         type="button"
         variant="ghost"
-        data-slot="session-folder"
         data-shorten="5"
         // The name starts with the words on screen, so saying them reaches it (WCAG 2.5.3).
         aria-label={`${name}, ${S.chat.workspace}`}
