@@ -32,9 +32,16 @@ export interface PlaceViewProps {
   iconSize: number;
   /** The one place Tab stops at; the arrow keys move it. */
   tabStop: boolean;
-  /** The names of the lit places inside, when this one is closed. */
-  chips: readonly { id: string; title: string; href: string }[];
-  moreChips: number;
+  /**
+   * A closed region's names, `top` px under its edge: of what is in it, or of what is lit in it.
+   * `href: null` is a name for several places.
+   */
+  slot: {
+    top: number;
+    lit: boolean;
+    names: readonly { key: string; title: string; href: string | null }[];
+    more: number;
+  } | null;
   /** Its number on the worked example being followed. */
   step: { number: number; current: boolean } | null;
   meters: readonly Meter[];
@@ -42,14 +49,22 @@ export interface PlaceViewProps {
   later: number;
   /** With "Size" on, for a library, package or plugin: the size of the largest of its kind. */
   largest: number | null;
-  /** Says which way its layers rest on each other, once they show. */
+  /** Says which way its bands rest on each other, once they show. */
   axis: string | null;
+  /** A capability's routes, commands and plugins: beside its heading, or under what it holds. */
+  reach: readonly { label: string; value: string; code: boolean }[];
   /** Whether there is room for its number beside its name, and for its sentence. */
   stat: boolean;
   sentence: boolean;
   /** The names of what it holds, as many as there is room for, and how many are left out. */
   holds: readonly { name: string; lit: boolean }[];
   more: number;
+  /** Where it is in the code: the path as much as there is room for, and what is there. */
+  code: readonly { path: string; text: string; role: string | null }[];
+  moreCode: number;
+  /** What it goes with. */
+  ties: readonly NodeSummary[];
+  moreTies: number;
   plannedLabel: string;
   experimentalLabel: string;
 }
@@ -74,23 +89,27 @@ export const PlaceView = memo(function PlaceView({
   selected,
   iconSize,
   tabStop,
-  chips,
-  moreChips,
+  slot,
   step,
   meters,
   later,
   largest,
   axis,
+  reach,
   stat,
   sentence,
   holds,
   more,
+  code,
+  moreCode,
+  ties,
+  moreTies,
   plannedLabel,
   experimentalLabel,
 }: PlaceViewProps) {
   const role = roleOf(place);
   const art = role === "tile" || role === "cell" ? artOf(node.id, node.source) : undefined;
-  const icon = role === "cell" && !art && node.layer === undefined ? iconOf(node) : null;
+  const icon = role === "cell" && !art && node.kind !== "library" ? iconOf(node) : null;
   const artSize = role === "cell" ? 20 : { name: iconSize, card: 44, open: 48 }[face];
   const { rect } = place;
   const style = {
@@ -109,13 +128,13 @@ export const PlaceView = memo(function PlaceView({
       style={style}
       data-role={role}
       data-region={node.id.split("/", 1)[0]}
-      data-face={face}
+      data-face={role === "tile" && face === "card" && !sentence ? "name" : face}
+      data-stacked={role === "tile" && rect.w < 120 ? "" : undefined}
       data-beside={place.beside ? "" : undefined}
       data-dim={dim ? "" : undefined}
       data-lit={lit ? "" : undefined}
       data-selected={selected ? "" : undefined}
       data-status={node.status}
-      data-layer={role === "cell" && node.layer !== undefined ? "" : undefined}
       data-step={step ? (step.current ? "current" : "") : undefined}
     >
       <a
@@ -156,7 +175,29 @@ export const PlaceView = memo(function PlaceView({
             {more > 0 && <span>+{more}</span>}
           </span>
         )}
-        {stat && node.stat && (
+        {face !== "open" && reach.length > 0 && <Reach rows={reach} />}
+        {code.length > 0 && (
+          <span className="map-code">
+            {code.map(({ path, text, role: does }, index) => (
+              <span key={index} title={path}>
+                {does && <span>{does}</span>}
+                <code>
+                  {text}
+                  {moreCode > 0 && index === code.length - 1 && <i>+{moreCode}</i>}
+                </code>
+              </span>
+            ))}
+          </span>
+        )}
+        {ties.length > 0 && (
+          <span className="map-ties">
+            {ties.map((tie) => (
+              <Tie key={tie.id} node={tie} locale={locale} />
+            ))}
+            {moreTies > 0 && <span>+{moreTies}</span>}
+          </span>
+        )}
+        {stat && meters.length === 0 && node.stat && (
           <span className="map-stat">
             <b>{node.stat.value[locale]}</b> {node.stat.label[locale]}
             {later > 0 && role === "region" && (
@@ -183,20 +224,19 @@ export const PlaceView = memo(function PlaceView({
           ))}
         </span>
       )}
-      {chips.length + moreChips > 0 && (
-        <span className="map-chips">
-          {chips.map((chip) => (
-            <a
-              key={chip.id}
-              href={chip.href}
-              data-place={chip.id}
-              tabIndex={-1}
-              className="map-chip"
-            >
-              {chip.title}
-            </a>
-          ))}
-          {moreChips > 0 && <span className="map-chip">+{moreChips}</span>}
+      {face === "open" && reach.length > 0 && <Reach rows={reach} />}
+      {slot !== null && slot.names.length > 0 && (
+        <span className="map-slot" data-lit={slot.lit ? "" : undefined} style={{ top: slot.top }}>
+          {slot.names.map(({ key, title, href: to }) =>
+            to === null ? (
+              <span key={key}>{title}</span>
+            ) : (
+              <a key={key} href={to} data-place={key} tabIndex={-1}>
+                {title}
+              </a>
+            ),
+          )}
+          {slot.more > 0 && <span data-more="">+{slot.more}</span>}
         </span>
       )}
       {largest !== null && (
@@ -212,3 +252,29 @@ export const PlaceView = memo(function PlaceView({
     </div>
   );
 });
+
+/** A place this one goes with, by its icon and its name; a click chooses it. */
+function Tie({ node, locale }: { node: NodeSummary; locale: SiteLocale }) {
+  const art = artOf(node.id, node.source);
+  const icon = art ? null : iconOf(node);
+  return (
+    <span className="map-tie" data-place={node.id}>
+      {art && <AppTileIcon art={art} size={16} />}
+      {icon && <MapIcon name={icon} className="map-icon" />}
+      {node.title[locale]}
+    </span>
+  );
+}
+
+function Reach({ rows }: { rows: PlaceViewProps["reach"] }) {
+  return (
+    <span className="map-reach">
+      {rows.map(({ label, value, code }) => (
+        <span key={label}>
+          <span>{label}</span>
+          <span data-code={code ? "" : undefined}>{value}</span>
+        </span>
+      ))}
+    </span>
+  );
+}

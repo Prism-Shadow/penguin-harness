@@ -33,19 +33,19 @@ const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h
 
 export const PLANS: Record<PlanName, Plan> = {
   wide: {
-    size: { w: 1392, h: 640 },
+    size: { w: 1392, h: 660 },
     regions: {
-      scenarios: rect(0, 0, 792, 112),
-      entrances: rect(792, 0, 600, 112),
-      capabilities: rect(0, 112, 1392, 284),
-      libraries: rect(0, 396, 464, 146),
-      engine: rect(464, 396, 464, 146),
-      extensions: rect(928, 396, 464, 146),
-      rules: rect(0, 542, 696, 98),
-      repositories: rect(696, 542, 696, 98),
+      scenarios: rect(0, 0, 792, 110),
+      entrances: rect(792, 0, 600, 110),
+      capabilities: rect(0, 110, 1392, 268),
+      libraries: rect(0, 378, 340, 164),
+      engine: rect(340, 378, 526, 164),
+      extensions: rect(866, 378, 526, 164),
+      rules: rect(0, 542, 696, 118),
+      repositories: rect(696, 542, 696, 118),
     },
     capabilities: {
-      head: 64,
+      head: 60,
       pad: 18,
       groupColumns: 4,
       groupGap: 28,
@@ -55,25 +55,25 @@ export const PLANS: Record<PlanName, Plan> = {
     },
   },
   compact: {
-    size: { w: 976, h: 564 },
+    size: { w: 976, h: 596 },
     regions: {
-      scenarios: rect(0, 0, 548, 92),
-      entrances: rect(548, 0, 428, 92),
-      capabilities: rect(0, 92, 976, 256),
-      libraries: rect(0, 348, 326, 124),
-      engine: rect(326, 348, 324, 124),
-      extensions: rect(650, 348, 326, 124),
-      rules: rect(0, 472, 488, 92),
-      repositories: rect(488, 472, 488, 92),
+      scenarios: rect(0, 0, 548, 94),
+      entrances: rect(548, 0, 428, 94),
+      capabilities: rect(0, 94, 976, 270),
+      libraries: rect(0, 364, 250, 138),
+      engine: rect(250, 364, 363, 138),
+      extensions: rect(613, 364, 363, 138),
+      rules: rect(0, 502, 488, 94),
+      repositories: rect(488, 502, 488, 94),
     },
     capabilities: {
-      head: 55,
-      pad: 18,
+      head: 52,
+      pad: 16,
       groupColumns: 4,
-      groupGap: 16,
-      groupHead: 26,
-      tileColumns: 1,
-      tileGap: 2,
+      groupGap: 20,
+      groupHead: 30,
+      tileColumns: 2,
+      tileGap: 4,
     },
   },
   narrow: {
@@ -99,6 +99,12 @@ export const PLANS: Record<PlanName, Plan> = {
     },
   },
 };
+
+/** The canvas a panel leaves free: beside it, or on a narrow canvas over its sheet. */
+export function besidePanel(view: Size): Size {
+  if (view.w < 900) return { w: view.w, h: view.h - Math.round(view.h * 0.46) };
+  return { w: view.w - (view.w < 1180 ? 320 : 368), h: view.h };
+}
 
 /** The plan a canvas of this width shows. It follows the canvas, not the room a panel leaves. */
 export function planFor(width: number): PlanName {

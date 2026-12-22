@@ -295,7 +295,8 @@
 .map-place {
   /* How much larger the map is than when this place came into view. */
   --k: calc(var(--z) / var(--u));
-  --pad: clamp(8px, calc(var(--k) * 11px), 18px);
+  --pad: clamp(8px, calc(var(--k) * 10px), 16px);
+  --small: clamp(12px, calc(var(--k) * 12px), 13px);
   top: calc(var(--y) * var(--z) * 1px);
   left: calc(var(--x) * var(--z) * 1px);
   /* No fill mode: a place at rest is no layer of its own, so its heading can lie over the lines. */
@@ -313,14 +314,9 @@
   color: inherit;
   cursor: default;
 }
-/* As on a printed map, a heading keeps the land's colour around it where a line runs behind. */
 .map-place:is([data-role="region"], [data-role="main"], [data-role="group"], [data-face="open"])
   > .map-face {
   z-index: 3;
-}
-.map-place:is([data-role="main"], [data-role="group"]) > .map-face :is(.map-title, .map-line) {
-  background: var(--map-land);
-  box-shadow: 0 0 0 2px var(--map-land);
 }
 .map-place[data-face="open"] > .map-face {
   bottom: auto;
@@ -334,7 +330,7 @@
   display: flex;
   align-items: center;
   gap: 0.5em;
-  font-size: clamp(13px, calc(var(--k) * 13px), 18px);
+  font-size: clamp(13px, calc(var(--k) * 15px), 17px);
   font-weight: 600;
   line-height: 1.3;
 }
@@ -376,7 +372,7 @@
 }
 /* What a closed place holds, by name, while its places have no room of their own. */
 .map-holds {
-  --chip: clamp(12px, calc(var(--k) * 5px), 13px);
+  --chip: var(--small);
   display: flex;
   overflow: hidden;
   flex-wrap: wrap;
@@ -401,6 +397,49 @@
 .map-holds > span[data-lit] {
   border-color: transparent;
   background: var(--map-lit-land);
+  color: var(--map-lit-ink);
+}
+/* Where a place is in the code, on its own card. */
+.map-code {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--map-muted);
+  font-size: var(--small);
+}
+.map-code > span > span,
+.map-code code {
+  display: block;
+}
+.map-code code {
+  overflow-wrap: anywhere;
+  color: var(--map-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+.map-code i {
+  margin-left: 0.75em;
+  color: var(--map-muted);
+  font-style: normal;
+}
+/* What it goes with: a plugin, a command, a capability. */
+.map-ties {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--small) * 0.45) calc(var(--small) * 1.1);
+  margin-top: 10px;
+  color: var(--map-muted);
+  font-size: var(--small);
+  line-height: 1.7;
+}
+.map-tie {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--map-ink);
+  white-space: nowrap;
+}
+.map-tie:hover {
   color: var(--map-lit-ink);
 }
 .map-status {
@@ -520,6 +559,7 @@
 
 /* A capability: its app's icon and its name, until there is room for its sentence. */
 .map-place[data-role="tile"] {
+  --pad: clamp(8px, calc(var(--k) * 10px), 14px);
   border-radius: 8px;
 }
 .map-place[data-role="tile"]:not([data-face="name"]) {
@@ -527,7 +567,7 @@
 }
 .map-place[data-role="tile"] .map-name {
   gap: clamp(6px, calc(var(--k) * 10px), 12px);
-  font-size: clamp(13px, calc(var(--k) * 15px), 22px);
+  font-size: clamp(12px, calc(var(--k) * 15px), 22px);
 }
 .map-place[data-role="tile"] .map-title {
   overflow-wrap: normal;
@@ -537,6 +577,14 @@
 }
 .map-place[data-role="tile"][data-face="name"] .map-face {
   padding: 0 clamp(3px, calc(var(--k) * 6px), 12px);
+}
+/* On a narrow canvas its icon stands over its name, as on a home screen. */
+.map-place[data-stacked][data-face="name"] .map-name {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.3em;
+  text-align: center;
+  white-space: nowrap;
 }
 .map-place[data-role="cell"] {
   border: 1px solid var(--map-line);
@@ -548,13 +596,6 @@
 }
 .map-place[data-role="cell"][data-face="name"] .map-face {
   padding: 0 var(--pad);
-}
-/* In a stack of layers the names are all there is to say. */
-.map-place[data-layer] {
-  --pad: clamp(6px, calc(var(--k) * 8px), 18px);
-}
-.map-place[data-layer][data-face="name"] .map-name {
-  font-size: clamp(12px, calc(var(--k) * 12px), 20px);
 }
 .map-place[data-status="planned"] {
   border: 1px dashed var(--map-line-strong);
@@ -586,34 +627,98 @@
 .map-place[data-selected]:not([data-face="open"]) {
   box-shadow: 0 0 0 2px var(--map-lit);
 }
-.map-chips {
+/* A closed region names what is in it, on one line from afar; on a thread, what is lit in it. */
+.map-slot {
   position: absolute;
   z-index: 3;
-  top: calc(var(--pad) + clamp(20px, calc(var(--z) * 27px), 42px));
-  right: var(--pad);
-  bottom: 2px;
-  left: var(--pad);
+  right: 0;
+  left: calc(var(--pad) - 0.5em);
   display: flex;
   flex-wrap: wrap;
-  align-content: flex-start;
-  gap: 5px;
-  overflow: hidden;
+  gap: 5px 0.4em;
+  font-size: clamp(12px, calc(var(--z) * 13px), 14px);
+  line-height: 1.6;
 }
-.map-chip {
-  max-width: 100%;
-  overflow: hidden;
+.map-slot > * {
   padding: 0 0.5em;
   border-radius: 4px;
-  background: var(--map-lit-land);
-  color: var(--map-lit-ink);
-  font-size: clamp(12px, calc(var(--z) * 17px), 14px);
-  line-height: 1.6;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
-a.map-chip:hover {
+.map-slot > [data-more] {
+  color: var(--map-muted);
+}
+.map-slot > a:hover {
+  background: var(--map-line);
+}
+.map-slot[data-lit] > :not([data-more]) {
+  background: var(--map-lit-land);
+  color: var(--map-lit-ink);
+}
+.map-slot[data-lit] > a:hover {
   background: var(--map-lit);
   color: var(--map-land);
+}
+/* How to reach an open capability from outside, beside its heading. */
+.map-reach {
+  position: absolute;
+  z-index: 3;
+  top: var(--pad);
+  right: var(--pad);
+  display: grid;
+  max-width: 50%;
+  gap: 4px 0.75rem;
+  grid-template-columns: auto auto;
+  font-size: 0.8125rem;
+}
+.map-face > .map-reach {
+  position: static;
+  max-width: none;
+  margin-top: 12px;
+  grid-template-columns: auto 1fr;
+  font-size: var(--small);
+}
+.map-reach > span {
+  display: contents;
+}
+.map-reach > span > :first-child {
+  color: var(--map-muted);
+}
+.map-reach [data-code] {
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+/* A band of the libraries: ruled over its whole width, its name in the column left of its cards. */
+.map-band {
+  position: absolute;
+  top: calc(var(--y) * var(--z) * 1px);
+  left: calc(var(--x) * var(--z) * 1px);
+  width: calc(var(--w) * var(--z) * 1px);
+  height: calc(var(--h) * var(--z) * 1px);
+  pointer-events: none;
+}
+.map-band + .map-band::before {
+  position: absolute;
+  top: -9px;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--map-line);
+  content: "";
+}
+.map-band > :is(b, span) {
+  display: block;
+  width: 122px;
+}
+.map-band > b {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.map-band > span {
+  margin-top: 0.125rem;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+}
+.map-stage[data-tall] .map-band > :is(b, span) {
+  width: auto;
 }
 /* The map is answering now: its own introduction steps aside for the lines. */
 .map-stage[data-thread] .map-place[data-role="main"] .map-line {
@@ -678,22 +783,17 @@ a.map-chip:hover {
 }
 
 /* ---------- Size against limit ---------- */
-/* From afar in the free foot of a region; once it is open, beside its heading. */
+/* In the place of the region's own number. */
 .map-meters {
   position: absolute;
-  bottom: calc(var(--pad) * 0.55);
-  left: var(--pad);
+  z-index: 3;
+  top: var(--pad);
+  right: var(--pad);
   display: flex;
   gap: 1.25rem;
   color: var(--map-muted);
   font-size: clamp(12px, calc(var(--k) * 12px), 15px);
   pointer-events: none;
-}
-.map-place[data-face="open"] > .map-meters {
-  top: calc(var(--pad) + 1.7rem);
-  right: var(--pad);
-  bottom: auto;
-  left: auto;
 }
 .map-meter {
   display: block;
@@ -747,6 +847,7 @@ a.map-chip:hover {
   display: flex;
   align-items: flex-end;
   gap: 8px;
+  pointer-events: none;
 }
 .map-zoom {
   display: flex;
@@ -754,6 +855,7 @@ a.map-chip:hover {
   border: 1px solid var(--map-line);
   border-radius: 6px;
   background: var(--map-raised);
+  pointer-events: auto;
 }
 .map-zoom button {
   display: grid;
@@ -774,10 +876,21 @@ a.map-chip:hover {
   height: 1rem;
 }
 .map-minimap {
+  visibility: hidden;
   overflow: hidden;
   border: 1px solid var(--map-line);
   border-radius: 6px;
   background: var(--map-raised);
+  opacity: 0;
+  transition:
+    opacity 180ms,
+    visibility 180ms;
+}
+.map-minimap[data-shown],
+.map-corner:hover .map-minimap {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
 }
 .map-minimap svg {
   display: block;

@@ -24,10 +24,11 @@ import { Toolbar } from "../../components/map/toolbar";
 import { useDocumentMeta } from "../../lib/document-meta";
 import { readAddress, writeAddress } from "../../lib/map/address";
 import type { Address } from "../../lib/map/address";
+import { cardsOf } from "../../lib/map/cards";
 import { loadIndex, world } from "../../lib/map/data";
 import type { Camera, Rect } from "../../lib/map/geometry";
 import { layOut } from "../../lib/map/layout";
-import { planFor } from "../../lib/map/plan";
+import { besidePanel, planFor } from "../../lib/map/plan";
 import { findPlaces, matchRanges } from "../../lib/map/search";
 import { threadOf } from "../../lib/map/thread";
 import { S } from "../../lib/strings";
@@ -41,10 +42,6 @@ const shown = { planned: false, size: false, view: null as "map" | "outline" | n
 /** History state of a move the reader made on the canvas: the map is already where it should be. */
 const STAY = { mapStay: true };
 const stays = (state: unknown) => (state as { mapStay?: boolean } | null)?.mapStay === true;
-
-const SHEET_BELOW = 900;
-const PANEL_WIDTH = 368;
-const NARROW_PANEL = 320;
 
 interface PlaceResult extends SiteSearchResult {
   id: string;
@@ -98,13 +95,17 @@ export function MapPage() {
     return () => observer.disconnect();
   }, []);
   const viewMode = chosenView ?? (view !== null && view.w < 640 ? "outline" : "map");
-  const layout = useMemo(
-    () => (view ? layOut([...nodes.values()], planFor(view.w), view) : null),
-    [nodes, view],
-  );
+  const node = address.id === null ? undefined : nodes.get(address.id);
+  // A planned place that is chosen shows, whatever the switch says.
+  const showPlanned = planned || node?.status === "planned";
+  const cards = useMemo(() => cardsOf([...nodes.values()], atlas?.edges ?? []), [nodes, atlas]);
+  const layout = useMemo(() => {
+    if (!view) return null;
+    const drawn = [...nodes.values()].filter((one) => showPlanned || one.status !== "planned");
+    return layOut(drawn, planFor(view.w), view, cards);
+  }, [nodes, cards, view, showPlanned]);
 
   // ---- what the address names --------------------------------------------------------------
-  const node = address.id === null ? undefined : nodes.get(address.id);
   const journey = atlas?.journeys.find((one) => one.id === address.example);
   const step = journey ? Math.min(address.step, journey.steps.length) : 0;
   useEffect(() => {
@@ -125,15 +126,11 @@ export function MapPage() {
     () => (chosen && atlas ? threadOf(node!.id, nodes, atlas.edges) : null),
     [chosen, atlas, node, nodes],
   );
-  // A planned place that is chosen shows, whatever the switch says.
-  const showPlanned = planned || node?.status === "planned";
 
   const area = useMemo<Rect | null>(() => {
     if (!view) return null;
     if (panel === null || viewMode === "outline") return view;
-    return view.w < SHEET_BELOW
-      ? { ...view, h: view.h - Math.round(view.h * 0.46) }
-      : { ...view, w: view.w - (view.w < 1180 ? NARROW_PANEL : PANEL_WIDTH) };
+    return { ...view, ...besidePanel(view) };
   }, [view, panel, viewMode]);
 
   // ---- moving the map ----------------------------------------------------------------------
@@ -314,6 +311,7 @@ export function MapPage() {
             ref={canvas}
             layout={layout}
             nodes={nodes}
+            cards={cards}
             budgets={world.budgets}
             locale={locale}
             view={view}

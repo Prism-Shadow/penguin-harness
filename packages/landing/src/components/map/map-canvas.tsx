@@ -14,24 +14,27 @@ import {
 } from "react";
 import type { KeyboardEvent, MouseEvent, Ref } from "react";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
-import type { AtlasWorld } from "../../../../docs/map/src/types";
+import type { AtlasWorld, NodeSummary } from "../../../../docs/map/src/types";
 import { siteHref, writeAddress } from "../../lib/map/address";
+import type { Cards } from "../../lib/map/cards";
 import { MapDriver } from "../../lib/map/driver";
 import { cover, fitScale, frame, toScreen } from "../../lib/map/geometry";
 import type { Camera, Rect } from "../../lib/map/geometry";
-import { insideScale, pathTo } from "../../lib/map/layout";
+import { FOOT, MARGIN, insideScale, pathTo } from "../../lib/map/layout";
 import type { MapLayout } from "../../lib/map/layout";
 import { neighbour } from "../../lib/map/neighbour";
 import type { Direction } from "../../lib/map/neighbour";
 import { placeAt, sceneAt } from "../../lib/map/scene";
 import type { Scene } from "../../lib/map/scene";
-import { lineBetween, litInside, shownAt, threadLines, within } from "../../lib/map/thread";
+import { lineBetween } from "../../lib/map/lanes";
+import { litInside, postFor, shownAt, threadLines, within } from "../../lib/map/thread";
 import type { NodeIndex, Thread } from "../../lib/map/thread";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { S } from "../../lib/strings";
 import { Minimap } from "./minimap";
+import { useDetails } from "./panel";
 import { PlaceView, roleOf } from "./place-view";
-import type { Meter } from "./place-view";
+import type { Meter, PlaceViewProps } from "./place-view";
 import { usePlaceText } from "./use-place-text";
 import { ZoomControls } from "./zoom-controls";
 
@@ -54,6 +57,8 @@ export interface MapCanvasProps {
   ref: Ref<MapCanvasHandle>;
   layout: MapLayout;
   nodes: NodeIndex;
+  /** What each place says on its own card. */
+  cards: Cards;
   budgets: AtlasWorld["budgets"];
   locale: SiteLocale;
   /** The stage's size, and the part of it no panel covers. */
@@ -81,9 +86,9 @@ type KeyPress = Pick<
   "key" | "altKey" | "metaKey" | "ctrlKey" | "shiftKey" | "preventDefault"
 > & { target: EventTarget | null };
 
-const MARGIN = 20;
 const DOUBLE_MS = 380;
 const NONE: readonly never[] = [];
+const CAPABILITIES = ["capabilities"] as const;
 
 /** Moves `camera` no more than it takes to have `rect` in `room`; false when it is there. */
 function bring(camera: Camera, rect: Rect, room: Rect): boolean {
@@ -99,17 +104,22 @@ function bring(camera: Camera, rect: Rect, room: Rect): boolean {
   return Math.hypot(dx, dy) > 1;
 }
 
-/** Kept free along the foot: for the zoom buttons and the hint, and inside the map for the minimap. */
-const FOOT = 52;
-const MINIMAP_FOOT = 108;
+/** The minimap stays this long after the map has come to rest. */
+const MINIMAP_MS = 700;
+/** Lines show up to this many times the scale of the whole map. */
+const LINES_TO = 1.4;
+/** An open capability this wide has room for how to reach it, beside its heading. */
+const REACH_FROM = 820;
+/** Closed, under what it holds: the height of one row of that. */
+const REACH_ROW = 24;
 
 /** The room a place is framed in: the free area less a margin and the foot. */
-function inset(area: Rect, margin: number, foot: number): Rect {
+function inset(area: Rect, margin: number): Rect {
   return {
     x: area.x + margin,
     y: area.y + margin,
     w: Math.max(80, area.w - 2 * margin),
-    h: Math.max(80, area.h - margin - foot),
+    h: Math.max(80, area.h - margin - FOOT),
   };
 }
 
@@ -128,6 +138,7 @@ export function MapCanvas({
   ref,
   layout,
   nodes,
+  cards,
   budgets,
   locale,
   view,
@@ -157,12 +168,8 @@ export function MapCanvas({
 
   const phone = view.w < 640;
   const margin = phone ? 10 : MARGIN;
-  const whole = useMemo(() => inset(area, margin, FOOT), [area, margin]);
-  const room = useMemo(
-    () => inset(area, margin, phone ? FOOT : MINIMAP_FOOT),
-    [area, margin, phone],
-  );
-  const minScale = homeScale(layout, whole);
+  const room = useMemo(() => inset(area, margin), [area, margin]);
+  const minScale = homeScale(layout, room);
   const maxScale = useMemo(() => {
     let max = 4;
     for (const { rect, opensAt } of layout.places.values())
@@ -203,6 +210,23 @@ export function MapCanvas({
     [whereAt],
   );
 
+  // The minimap says where the reader is on the way there, and then lets go of the corner.
+  const [moving, setMoving] = useState(false);
+  const calm = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(calm.current), []);
+  const jumping = useRef(false);
+  const stir = useCallback(() => {
+    if (jumping.current) return;
+    setMoving(true);
+    clearTimeout(calm.current);
+    calm.current = setTimeout(() => setMoving(false), MINIMAP_MS);
+  }, []);
+  const jump = useCallback((camera: Camera) => {
+    jumping.current = true;
+    driverRef.current!.jump(camera);
+    jumping.current = false;
+  }, []);
+
   // Where a disposed driver was going: one made anew on the same stage goes on from there.
   const left = useRef<Camera | null>(null);
   const started = useRef(false);
@@ -219,21 +243,22 @@ export function MapCanvas({
   useLayoutEffect(() => {
     driverRef.current!.configure({
       world: layout.size,
-      area: whole,
+      area: room,
       minScale,
       maxScale,
       reducedMotion,
       onMove: (camera, byHand) => {
         if (byHand) home.current = camera.z <= minScale * 1.001;
         look(camera);
+        stir();
       },
       onRest: () => latest.current.onWandered(whereAt(driverRef.current!.camera)),
     });
-  }, [layout, whole, minScale, maxScale, reducedMotion, look, whereAt]);
+  }, [layout, room, minScale, maxScale, reducedMotion, look, stir, whereAt]);
 
   const homeCamera = useCallback(
-    () => frame({ x: 0, y: 0, ...layout.size }, whole, minScale),
-    [layout, whole, minScale],
+    () => frame({ x: 0, y: 0, ...layout.size }, room, minScale),
+    [layout, room, minScale],
   );
 
   /** The camera that shows a target. */
@@ -253,10 +278,13 @@ export function MapCanvas({
     [layout, room, homeCamera],
   );
 
-  const go = useCallback((camera: Camera, instant = false) => {
-    if (instant) driverRef.current!.jump(camera);
-    else driverRef.current!.fly(camera);
-  }, []);
+  const go = useCallback(
+    (camera: Camera, instant = false) => {
+      if (instant) jump(camera);
+      else driverRef.current!.fly(camera);
+    },
+    [jump],
+  );
 
   useImperativeHandle(
     ref,
@@ -271,7 +299,7 @@ export function MapCanvas({
         const driver = driverRef.current!;
         const place = layout.places.get(id);
         if (!place) return;
-        if (home.current && layout.size.h * minScale <= whole.h + 1) return go(homeCamera());
+        if (home.current && layout.size.h * minScale <= room.h + 1) return go(homeCamera());
         const camera = { ...driver.camera };
         if (bring(camera, place.rect, room)) driver.fly(camera);
       },
@@ -282,7 +310,7 @@ export function MapCanvas({
       },
       focus: (id) => setFocused(id),
     }),
-    [cameraFor, go, homeCamera, layout, minScale, room, whole],
+    [cameraFor, go, homeCamera, layout, minScale, room],
   );
 
   // The first frame, and a stage or a panel that changes size: the world stays framed; elsewhere
@@ -291,10 +319,10 @@ export function MapCanvas({
     const driver = driverRef.current!;
     if (!started.current) {
       started.current = true;
-      driver.jump(left.current ?? homeCamera());
+      jump(left.current ?? homeCamera());
     } else if (home.current) driver.fly(homeCamera());
     else look(driver.camera);
-  }, [homeCamera, look]);
+  }, [homeCamera, jump, look]);
   useLayoutEffect(() => look(driverRef.current!.camera), [planned, look]);
   useEffect(() => onWhere(where), [where, onWhere]);
 
@@ -400,19 +428,23 @@ export function MapCanvas({
     () => (thread ? litInside(scene, nodes, thread) : new Map<string, string[]>()),
     [thread, scene, nodes],
   );
-  const { textOf, chipsIn, later, largest } = usePlaceText({
+  const near = scale > minScale * 1.2;
+  const { textOf, later, largest } = usePlaceText({
     scene,
     layout,
     nodes,
+    cards,
     chips,
     scale,
-    near: scale > minScale * 1.2,
+    near,
     planned,
     locale,
   });
+  // Lines are for the whole map: nearer, they would come from nowhere and lead off the screen.
+  const far = scale < minScale * LINES_TO;
   const lines = useMemo(
-    () => (thread ? threadLines(thread, scene, nodes, layout, scale) : []),
-    [thread, scene, nodes, layout, scale],
+    () => (thread && far ? threadLines(thread, nodes, layout, scale) : []),
+    [thread, far, nodes, layout, scale],
   );
   const stops = useMemo(() => {
     const at = new Map<string, { number: number; current: boolean }>();
@@ -425,15 +457,14 @@ export function MapCanvas({
     return at;
   }, [journey, layout, nodes, scale]);
   const legs = useMemo(() => {
-    if (!journey) return [];
+    if (!journey || !far) return [];
     return journey.nodes.slice(1).flatMap((to, index) => {
-      const a = shownAt(layout, nodes, journey.nodes[index]!, scale);
-      const b = shownAt(layout, nodes, to, scale);
-      if (a === null || b === null || a === b) return [];
-      const line = lineBetween(a, b, layout, scale);
+      const a = postFor(layout, nodes, journey.nodes[index]!);
+      const b = postFor(layout, nodes, to);
+      const line = a === null || b === null ? null : lineBetween(a, b, layout, scale);
       return line ? [{ key: `${index}`, done: index < journey.current, ...line }] : [];
     });
-  }, [journey, layout, nodes, scale]);
+  }, [journey, far, layout, nodes, scale]);
 
   const metersOf = (id: string): readonly Meter[] =>
     size && id in METER_REGION
@@ -446,6 +477,29 @@ export function MapCanvas({
       : NONE;
 
   const open = new Set(thread ? pathTo(layout, thread.id) : []);
+  const details = useDetails(near ? CAPABILITIES : NONE);
+  const reachOf = (id: string): PlaceViewProps["reach"] => {
+    const { ties } = cards.get(id)!;
+    const routes = details.get(id)?.facts?.filter(({ value }) => value.en.startsWith("/api/"));
+    const named = (kind: NodeSummary["kind"]) => {
+      const all = ties.filter((tie) => tie.kind === kind).map(({ title }) => title[locale]);
+      const rest = all.length > 4 ? all.length - 3 : 0;
+      const shown = all.slice(0, all.length - rest).join(locale === "zh" ? "、" : ", ");
+      return rest > 0 ? `${shown} +${rest}` : shown;
+    };
+    return [
+      ...(routes ?? []).map(({ label, value }) => ({
+        label: label[locale],
+        value: value[locale],
+        code: true,
+      })),
+      { label: S.map.panel.commands, value: named("command"), code: true },
+      { label: S.map.panel.plugins, value: named("plugin"), code: false },
+    ].filter(({ value }) => value !== "");
+  };
+  const bands = scene.seen.some(({ id, face }) => id === "libraries" && face === "open")
+    ? (layout.places.get("libraries")!.bands ?? NONE)
+    : NONE;
 
   return (
     <div
@@ -477,7 +531,11 @@ export function MapCanvas({
               thread.ids.has(id) ||
               // A closed place too small to list what is lit in it.
               (inside !== undefined && place.depth > 0 && face === "name"));
-          const text = textOf(id, face, inside !== undefined);
+          const { spare, ...text } = textOf(id, face);
+          const width = place.rect.w * scale;
+          const reach = near && roleOf(place) === "tile" ? reachOf(id) : NONE;
+          const reachShows =
+            face === "open" ? width >= REACH_FROM : 12 + reach.length * REACH_ROW <= spare;
           return (
             <PlaceView
               key={id}
@@ -494,27 +552,39 @@ export function MapCanvas({
               iconSize={
                 place.rect.h * scale < 34
                   ? 20
-                  : place.rect.w * scale < 136 || place.rect.h * scale < 44
-                    ? 28
-                    : 40
+                  : place.rect.w * scale < 116 && place.rect.w >= 120
+                    ? 24
+                    : place.rect.w * scale < 136 || place.rect.h * scale < 44
+                      ? place.rect.h * scale < 70
+                        ? 28
+                        : 36
+                      : 40
               }
               tabStop={tabStop === id}
-              chips={chipsIn.get(id)?.shown ?? NONE}
-              moreChips={chipsIn.get(id)?.more ?? 0}
               later={planned && face !== "open" ? (later.get(id) ?? 0) : 0}
               largest={size && node.size !== undefined ? largest.get(node.kind)! : null}
               step={stops.get(id) ?? null}
               meters={metersOf(id)}
-              stat={text.stat}
-              axis={!phone && face === "open" && place.layers ? S.map.layers[place.layers] : null}
-              sentence={text.sentence && !(inside && place.depth === 0)}
-              holds={text.holds}
-              more={text.more}
+              axis={!phone && face === "open" && place.bands ? S.map.bands.order : null}
+              reach={reachShows ? reach : NONE}
+              {...text}
               plannedLabel={S.map.status.planned}
               experimentalLabel={S.map.status.experimental}
             />
           );
         })}
+        {bands.map(({ name, rect }) => (
+          <div
+            key={name}
+            className="map-band"
+            style={
+              { "--x": rect.x, "--y": rect.y, "--w": rect.w, "--h": rect.h } as React.CSSProperties
+            }
+          >
+            <b>{S.map.bands[name].name}</b>
+            <span>{S.map.bands[name].line}</span>
+          </div>
+        ))}
         {(lines.length > 0 || legs.length > 0) && (
           <svg className="map-lines" aria-hidden="true">
             <g>
@@ -542,6 +612,7 @@ export function MapCanvas({
             layout={layout}
             view={view}
             where={where}
+            shown={moving}
             watch={(watcher) => {
               watchers.current.add(watcher);
               watcher(driverRef.current!.camera);

@@ -1,4 +1,7 @@
-/** The whole world in the corner once the reader has left it, with the part on screen marked. */
+/**
+ * The whole world in the corner, with the part on screen marked: while the map moves, or with the
+ * pointer in the corner. At rest it lies on nothing.
+ */
 import { useEffect, useRef } from "react";
 import type { MouseEvent } from "react";
 import type { Camera, Rect } from "../../lib/map/geometry";
@@ -9,12 +12,14 @@ export function Minimap({
   layout,
   view,
   where,
+  shown,
   watch,
   onPoint,
 }: {
   layout: MapLayout;
   view: Rect;
   where: string;
+  shown: boolean;
   /** Calls back with every camera, starting with the current one; returns how to stop. */
   watch: (watcher: (camera: Camera) => void) => () => void;
   onPoint: (x: number, y: number) => void;
@@ -48,7 +53,13 @@ export function Minimap({
     );
   };
   return (
-    <button type="button" className="map-minimap" tabIndex={-1} aria-label={S.map.minimap}>
+    <button
+      type="button"
+      className="map-minimap"
+      data-shown={shown ? "" : undefined}
+      tabIndex={-1}
+      aria-label={S.map.minimap}
+    >
       <svg viewBox={`0 0 ${w} ${h}`} onClick={onClick}>
         {[...layout.places.values()]
           .filter((place) => place.depth === 0)

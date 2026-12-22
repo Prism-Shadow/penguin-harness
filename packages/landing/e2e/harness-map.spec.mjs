@@ -43,12 +43,36 @@ test("opens on the capabilities, and zooming in says more about them", async ({ 
   await expect(page).toHaveURL(/\/map\/capabilities/);
 });
 
+test("names what is in every region from afar, and what a thread touches in the same spot", async ({
+  page,
+}) => {
+  await open(page);
+  const slot = (region) => page.locator(`.map-place[data-region="${region}"] > .map-slot`);
+  for (const region of ["scenarios", "entrances", "libraries", "engine", "extensions", "rules"])
+    await expect(slot(region).locator("> *").first()).toBeVisible();
+  await expect(slot("entrances")).toContainText("Desktop");
+  await slot("entrances").getByRole("link", { name: "CLI" }).click();
+  await expect(page).toHaveURL(/\/map\/entrances\/cli\/$/);
+});
+
+test("the parts of a capability say where they are in the code", async ({ page }) => {
+  await open(page, "/map/capabilities/chat/?inside");
+  const card = page.locator('.map-place:has(> [data-place="capabilities/chat/approvals"])');
+  await expect(card.locator("code").first()).toHaveText(/\.ts/);
+});
+
+test("libraries stand in bands, each with its sentence", async ({ page }) => {
+  await open(page, "/map/libraries/");
+  await expect(page.locator(".map-band")).toHaveCount(3);
+  await expect(place(page, "libraries/session").locator(".map-line")).toBeVisible();
+});
+
 test("a capability shows what carries it, and Back returns to the whole map", async ({ page }) => {
   await open(page);
   await place(page, "capabilities/chat").click();
   await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
   await expect(panel(page).getByRole("heading", { level: 2, name: "Chat" })).toBeVisible();
-  await expect(page.locator('.map-chip[data-place="libraries/session"]')).toBeVisible();
+  await expect(page.locator('.map-slot [data-place="libraries/session"]')).toBeVisible();
   // A command names the file that registers it, as a link to the source.
   await expect(panel(page).locator(".map-commands .map-source").first()).toHaveAttribute(
     "href",
@@ -136,13 +160,16 @@ test("opens as a list on a phone, with the map one press away", async ({ page })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
 
-/** Text on the canvas that is cut off, or lies over other text. */
-const untidy = (page) =>
-  page.evaluate(() => {
+/** Text on the canvas that is cut off, or lies over other text or under a line. */
+const untidy = async (page) => {
+  // The minimap goes a moment after the map has come to rest.
+  await expect(page.locator(".map-minimap[data-shown]")).toHaveCount(0);
+  await expect(page.locator(".map-minimap")).toBeHidden();
+  return page.evaluate(() => {
     const stage = document.querySelector(".map-stage").getBoundingClientRect();
     const words = [
       ...document.querySelectorAll(
-        ".map-title, .map-line, .map-stat, .map-axis, .map-holds > span, .map-chip",
+        ".map-title, .map-line, .map-stat, .map-meter, .map-holds > span, .map-slot > *, .map-code > span > *, .map-ties > *, .map-reach > span > *, .map-band > *",
       ),
     ].filter((one) => Number(getComputedStyle(one).opacity) > 0.05);
     const boxes = words.map((one) => {
@@ -162,8 +189,26 @@ const untidy = (page) =>
         if (w > 1 && h > 3) found.push(`over: ${a.text} / ${b.text}`);
       }
     }
+    // A line keeps clear of every word, and at rest nothing lies on the map but the buttons.
+    for (const path of document.querySelectorAll(".map-lines path")) {
+      const matrix = path.getScreenCTM();
+      const steps = Math.ceil((path.getTotalLength() * matrix.a) / 4);
+      const crossed = new Set();
+      for (let step = 0; step <= steps; step++) {
+        const at = path
+          .getPointAtLength((path.getTotalLength() * step) / steps)
+          .matrixTransform(matrix);
+        for (const { box, text } of boxes)
+          if (at.x > box.left && at.x < box.right && at.y > box.top && at.y < box.bottom)
+            crossed.add(text);
+      }
+      for (const text of crossed) found.push(`line through: ${text}`);
+    }
+    const minimap = document.querySelector(".map-minimap");
+    if (minimap && getComputedStyle(minimap).visibility !== "hidden") found.push("minimap");
     return found;
   });
+};
 
 for (const [locale, width, height] of [
   ["en", 1440, 900],
@@ -175,6 +220,13 @@ for (const [locale, width, height] of [
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, "/map/", { locale, width, height });
     expect(await untidy(page)).toEqual([]);
+    for (const id of ["chat", "session", "model", "resources"]) {
+      await place(page, `capabilities/${id}`).click();
+      await still(page);
+      expect(await page.locator(".map-lines path").count()).toBeGreaterThan(0);
+      expect(await untidy(page), id).toEqual([]);
+    }
+    await page.goto("/map/");
     for (const region of ["scenarios", "entrances", "libraries", "engine", "extensions", "rules"]) {
       await page.goto(`/map/${region}/`);
       await still(page);

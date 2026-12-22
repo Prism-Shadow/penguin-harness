@@ -20,12 +20,14 @@ export interface Scene {
   key: string;
 }
 
-const CARD_W = 190;
-const CARD_H = 74;
+/** From this size on a place has room for more than its name; a capability has its icon too. */
+const CARD = { w: 150, h: 54 };
+const CAPABILITY = { w: 190, h: 74 };
 
 export function faceOf(place: Place, z: number): Face {
   if (z >= place.opensAt) return "open";
-  return place.rect.w * z >= CARD_W && place.rect.h * z >= CARD_H ? "card" : "name";
+  const least = place.id.startsWith("capabilities/") && place.depth === 2 ? CAPABILITY : CARD;
+  return place.rect.w * z >= least.w && place.rect.h * z >= least.h ? "card" : "name";
 }
 
 export function sceneAt(

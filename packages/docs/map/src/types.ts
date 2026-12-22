@@ -202,7 +202,10 @@ export interface Atlas {
 }
 
 /** A node without what only the detail panel shows. */
-export type NodeSummary = Omit<MapNode, "more" | "facts" | "code" | "links">;
+export type NodeSummary = Omit<MapNode, "more" | "facts" | "code" | "links"> & {
+  /** Where it lives in the code, for a place that says so on the map itself; in the index only. */
+  code?: Pick<CodeRef, "path" | "role">[];
+};
 
 /** In the page's own chunk: the world level, every region and the nodes named on it. */
 export interface AtlasWorld extends Pick<Atlas, "commit" | "date" | "version" | "budgets"> {

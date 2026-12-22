@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 import { fixtureAtlas } from "../../docs/map/src/fixture";
 import { splitAtlas } from "../../docs/map/src/chunks";
 import { contains, cover, flight, frame, hold, toScreen, zoomAt } from "../src/lib/map/geometry";
+import { lineBetween } from "../src/lib/map/lanes";
 import { insideScale, layOut } from "../src/lib/map/layout";
 import { neighbour } from "../src/lib/map/neighbour";
 import { placeAt, sceneAt } from "../src/lib/map/scene";
 import { litInside, shownAt, threadLines, threadOf } from "../src/lib/map/thread";
-import { cardText, lineCount, namesThatFit } from "../src/lib/map/words";
+import { cardText, lineCount, namesThatFit, shortPath } from "../src/lib/map/words";
 
 const { index } = splitAtlas(fixtureAtlas);
 const nodes = new Map(index.nodes.map((node) => [node.id, node]));
@@ -117,8 +118,7 @@ describe("the thread of a capability", () => {
   });
 
   it("draws one line to each region it touches, ending inside it", () => {
-    const scene = sceneAt(layout, home, view, { planned: false });
-    const lines = threadLines(thread, scene, nodes, layout, 1);
+    const lines = threadLines(thread, nodes, layout, 1);
     const touched = ["engine", "entrances", "extensions", "libraries"];
     const ends = lines.map(({ end }) =>
       touched.find((id) => contains(layout.places.get(id)!.rect, { ...end, w: 0, h: 0 })),
@@ -129,8 +129,7 @@ describe("the thread of a capability", () => {
   it("runs down the margin of a phone's map, beside every region's text", () => {
     const phone = { x: 0, y: 0, w: 360, h: 595 };
     const narrow = layOut(index.nodes, "narrow", phone);
-    const scene = sceneAt(narrow, { x: 0, y: 0, z: 1 }, { ...phone, h: 2000 }, { planned: false });
-    const lines = threadLines(thread, scene, nodes, narrow, 1);
+    const lines = threadLines(thread, nodes, narrow, 1);
     expect(lines).toHaveLength(4);
     for (const { end } of lines) expect(Math.min(end.x, narrow.size.w - end.x)).toBeLessThan(12);
   });
@@ -157,6 +156,50 @@ describe("the way an example takes", () => {
   });
 });
 
+describe("a line between two places", () => {
+  const PLANS_AT = [
+    [layout, 1],
+    [layout, 0.7],
+    [layOut(index.nodes, "compact", { w: 1024, h: 620 }), 0.7],
+    [layOut(index.nodes, "narrow", { w: 360, h: 595 }), 1],
+  ] as const;
+
+  it("joins any two regions or capabilities, and runs through neither region nor capability", () => {
+    for (const [map, z] of PLANS_AT) {
+      const ends = [...map.places.values()].filter(
+        ({ id, depth }) =>
+          (depth === 0 && id !== "capabilities") || (depth === 2 && id.startsWith("capabilities/")),
+      );
+      for (const a of ends)
+        for (const b of ends) {
+          const line = lineBetween(a.id, b.id, map, z);
+          if (a === b) {
+            expect(line).toBeNull();
+            continue;
+          }
+          expect(contains(b.rect, { ...line!.end, w: 0, h: 0 }, 1e-6), `${a.id} ${b.id}`).toBe(
+            true,
+          );
+          // Its corners, in order; the first and the last lie in its two places.
+          const numbers = line!.d.match(/[A-Z][^A-Z]*/g)!.flatMap((step) => {
+            const at = step.slice(1).trim().split(/\s+/).map(Number);
+            return step[0] === "H" ? [] : [{ x: at[at.length - 2]!, y: at[at.length - 1]! }];
+          });
+          for (const point of numbers.slice(1, -1))
+            for (const other of ends) {
+              // A region's words keep clear of its edge by more than a line comes in.
+              const inset = other.depth === 0 ? 9 / z : 1 / z;
+              const { x, y, w, h } = other.rect;
+              const words = { x: x + inset, y: y + inset, w: w - 2 * inset, h: h - 2 * inset };
+              expect(contains(words, { ...point, w: 0, h: 0 }), `${a.id} ${b.id} ${other.id}`).toBe(
+                false,
+              );
+            }
+        }
+    }
+  });
+});
+
 describe("the text on a card", () => {
   const words = {
     title: "Session",
@@ -172,7 +215,22 @@ describe("the text on a card", () => {
       if (before.sentence) expect(now.sentence).toBe(true);
       before = now;
     }
-    expect(before).toEqual({ sentence: true, names: words.names.length });
+    expect(before).toMatchObject({ sentence: true, names: words.names.length });
+  });
+
+  it("says where it is in the code before what it goes with, and the file's name always", () => {
+    const code = [
+      { path: "library/session/src/web/chat/steer-mode.ts", role: "The choice of how to send" },
+      { path: "packages/core/src/engine/steering.ts", role: "Merges it into the running Task" },
+    ];
+    const card = { ...words, names: [], code, ties: ["Goal mode"] };
+    const seen = [90, 110, 130, 160, 220].map((h) => cardText(card, { w: 260, h }, 1, "other"));
+    expect(seen.map((one) => one.code)).toEqual([...seen.map((one) => one.code)].sort());
+    for (const one of seen) if (one.ties > 0) expect(one.code).toBeGreaterThan(0);
+    expect(seen[seen.length - 1]).toMatchObject({ code: 2, ties: 1 });
+    for (const width of [60, 140, 220, 400])
+      expect(shortPath(code[0]!.path, width, 12)).toMatch(/steer-mode\.ts$/);
+    expect(shortPath(code[0]!.path, 400, 12)).toBe(code[0]!.path);
   });
 
   it("leaves room to say how many names did not fit", () => {
