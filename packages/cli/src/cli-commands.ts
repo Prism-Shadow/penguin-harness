@@ -52,7 +52,10 @@ export interface CliCommandsSlots {
   commands: Slot<CliCommandData, CliCommandCode<CliMessages>>;
 }
 
-/** Owns the `commands` slot; its contributors are the command classes of the generated table. */
+/**
+ * Owns the `commands` slot; its contributors are the command classes of the generated table.
+ * For the interface generator and the tests: a start asks {@link builtinCommands}.
+ */
 @Module()
 export class CliCommandsModule {
   @Provide() cliCommands!: CliCommands;

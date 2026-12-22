@@ -74,7 +74,10 @@ export interface ShippedCommandsSlots {
   commands: Slot<CliCommandData, CliCommandCode>;
 }
 
-/** Owns the slot a shipped module's classes contribute to. */
+/**
+ * Owns the slot a shipped module's classes contribute to. For the interface generator and the
+ * tests: a start asks {@link withShippedCommands}.
+ */
 @Module()
 export class ShippedCommandsModule {
   @Provide() shippedCommands!: ShippedCommands;

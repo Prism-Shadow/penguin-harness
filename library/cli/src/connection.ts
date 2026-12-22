@@ -123,7 +123,8 @@ export async function autoStartServer(
   child.unref();
 
   const deadline = Date.now() + (opts.timeoutMs ?? 20_000);
-  // Asked often: the person is waiting, and each time costs one read of a small file.
+  // Asked often: the person is waiting, and each time costs one read of a small file, with a
+  // connection to a port of this machine once a lock names one.
   for (;;) {
     const lock = await liveServerLock(root);
     if (lock !== null) return { port: lock.port, logPath };

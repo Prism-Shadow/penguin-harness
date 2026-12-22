@@ -46,7 +46,8 @@ function isCompanyIfacesTable(value: unknown): value is IfaceTable & { modules: 
 
 /**
  * Boots `CompanyCommandsModule` against this package's generated interface table, which is loaded
- * for it: {@link companyCommands} answers with the same commands without either.
+ * for it. For the tests, and kept as a public export: the CLI asks {@link companyCommands}, which
+ * answers with the same commands without either.
  */
 export async function bootCompanyCommands(): Promise<readonly CompanyCommand[]> {
   const { default: serverIfaces } = await import("../ifaces.json", { with: { type: "json" } });
