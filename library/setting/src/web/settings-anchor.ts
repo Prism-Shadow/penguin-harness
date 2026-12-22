@@ -27,7 +27,7 @@ function holdInView(target: HTMLElement): () => void {
   const until = performance.now() + SETTLE_MS;
   const stop = () => {
     cancelAnimationFrame(frame);
-    for (const type of INTENT) window.removeEventListener(type, stop, true);
+    for (const type of READER_INTENT) window.removeEventListener(type, stop, true);
   };
   const tick = () => {
     if (!target.isConnected || performance.now() > until) return stop();
@@ -38,13 +38,14 @@ function holdInView(target: HTMLElement): () => void {
     }
     frame = requestAnimationFrame(tick);
   };
-  for (const type of INTENT) window.addEventListener(type, stop, { capture: true, passive: true });
+  for (const type of READER_INTENT)
+    window.addEventListener(type, stop, { capture: true, passive: true });
   frame = requestAnimationFrame(tick);
   return stop;
 }
 
 /** What says the reader has taken over the scroll. */
-const INTENT = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+export const READER_INTENT = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 
 const FOCUSABLE =
   'input:not([disabled]):not([type="hidden"]), button:not([disabled]), [role=switch], [tabindex]:not([tabindex="-1"]), a[href]';
@@ -78,9 +79,10 @@ function focusWhenDrawn(target: HTMLElement, scroller: HTMLElement): () => void 
   const stop = () => {
     observer.disconnect();
     clearTimeout(giveUp);
-    for (const type of INTENT) window.removeEventListener(type, stop, true);
+    for (const type of READER_INTENT) window.removeEventListener(type, stop, true);
   };
-  for (const type of INTENT) window.addEventListener(type, stop, { capture: true, passive: true });
+  for (const type of READER_INTENT)
+    window.addEventListener(type, stop, { capture: true, passive: true });
   observer.observe(target, {
     childList: true,
     subtree: true,

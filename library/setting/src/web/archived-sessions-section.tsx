@@ -278,7 +278,8 @@ export function ArchivedSessionsSection() {
       <div
         ref={listRef}
         data-slot="archived-list"
-        className="scroll-fade-b -mx-1 -mb-5 min-h-0 flex-1 overflow-y-auto px-1 pb-5 [--scroll-fade-size:--spacing(8)] sm:-mb-6 sm:pb-6"
+        data-settings-scroller=""
+        className="scroll-fade-b -mx-1 -mb-4 min-h-0 flex-1 overflow-y-auto px-1 pb-4 [--scroll-fade-size:--spacing(8)]"
       >
         {state.groups === null ? (
           <WaitingRows rows={4} />

@@ -49,7 +49,7 @@ import {
 import { useEscapeLeaves } from "./settings-escape";
 import { SettingsNavList } from "./settings-sidebar";
 import { CategoryBody, fillsPane } from "./settings-pages";
-import { useSettingsAnchor } from "./settings-anchor";
+import { useSettingsPlace } from "./settings-scroll";
 
 /** How long a category a contribution brings (Backup & move) waits for the running list. */
 const CONTRIBUTIONS_WAIT_MS = 4000;
@@ -161,9 +161,8 @@ function SettingsFrame({
   machine: string | null;
 }) {
   const navigate = useNavigate();
-  const location = useLocation();
   const { canBack, canForward } = useSettingsHistory();
-  const root = useSettingsAnchor(location.hash.slice(1), location.key);
+  const root = useSettingsPlace();
   useEscapeLeaves();
 
   // A page's link to another Settings page (a sandbox backend's line to its plugin's page) goes
