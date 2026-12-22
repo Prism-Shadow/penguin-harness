@@ -1,0 +1,16 @@
+# Unsent attachments stay when you switch to another conversation
+
+- **Date:** 2026-12-23
+- **Type:** fix
+- **Scope:** `web`, `library/session`
+
+[中文版](2026-12-23-attachments-wait-with-the-text.zh.md)
+
+Attaching a file in one conversation, opening another and coming back left the text in the input box but dropped the file without a word. Attachments now wait with the unsent text for as long as the app is open.
+
+## Details
+
+- This covers files, pictures with their previews, audio clips, an upload still running (it carries on) and one that failed (it can still be retried).
+- They also stay while a conversation's history is read again, and over a change of Project.
+- An attachment that waited longer than half a day is sent along with the message itself, since the server drops an unused upload after a day.
+- A sent or removed attachment does not come back. Deleting the conversation, here or in another window, and signing out drop what was waiting, uploaded copies included.
