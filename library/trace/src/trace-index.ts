@@ -260,6 +260,9 @@ export class TraceIndexService implements TraceIndex {
       if (row.metaRead) classified.add(row.sessionId);
     }
     const newSessions = new Set<string>();
+    // Rows this pass has written. A Session has one row per file number whatever the day, so a
+    // copy in another day's directory takes it over, and what was `known` before is its no more.
+    const written = new Set<string>();
     for (const date of listDirs(dir)) {
       await pace.rest();
       const m = statNow(path.join(dir, date))?.mtimeMs ?? null;
@@ -279,8 +282,9 @@ export class TraceIndexService implements TraceIndex {
         const fileKey = `${sessionId}\0${fileIndex}`;
         const size = statNow(path.join(dir, date, file))?.size;
         if (size === undefined) continue; // Vanished between readdir and stat: skip; a later pass settles it.
-        if (known.get(fileKey)?.sizeBytes !== size) {
+        if (written.has(fileKey) || known.get(fileKey)?.sizeBytes !== size) {
           this.repo.upsertFile({ projectId, agentId, sessionId, fileIndex, date, sizeBytes: size });
+          written.add(fileKey);
         }
         known.delete(fileKey);
         if (!classified.has(sessionId) && this.repo.getSession(sessionId)?.metaRead !== true) {

@@ -218,6 +218,25 @@ describe("trace-index", () => {
     expect(turns).toBeGreaterThan(3);
   });
 
+  it("the same file in two days' directories: every start settles on the later day", async () => {
+    const real = [sessionMeta(meta(S1)), userText("the conversation"), userText("goes on")];
+    for (const [earlier, later] of [
+      [[userText("a copy")], real],
+      [real, [userText("a copy")]],
+    ] as const) {
+      await writeTraceFile(root, P, A, "2026-07-04", S1, 1, [...earlier]);
+      const file = await writeTraceFile(root, P, A, "2026-07-05", S1, 1, [...later]);
+      const { size } = await fs.stat(file);
+      const { repo } = h.traceIndex;
+      for (let start = 0; start < 4; start++) {
+        const index = wire(TraceIndexService, { paths: { root }, repo, sources: h.sources });
+        await index.reconcileAgent(P, A);
+        const rows = repo.listFilesBySession(P, A, S1);
+        expect(rows.map((r) => [r.date, r.sizeBytes])).toEqual([["2026-07-05", size]]);
+      }
+    }
+  });
+
   it("import registers synchronously (rows + facts, no re-read); Session delete removes files and rows", async () => {
     const IMP = "session-2026-07-03-12-00-00-aabb0004";
     const lines = [
