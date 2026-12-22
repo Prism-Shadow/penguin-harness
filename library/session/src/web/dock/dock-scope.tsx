@@ -19,7 +19,7 @@ import {
  * outgoing conversation's docks flash on the incoming one.
  */
 import { useLayoutEffect, useRef } from "react";
-import { useLocation, useMatch } from "react-router";
+import { useLocation, useMatch, useNavigationType } from "react-router";
 
 import { announceDockScope } from "./dock-listeners";
 
@@ -27,6 +27,7 @@ import {
   attachDockPage,
   detachDockPage,
   dockScopeOf,
+  leaveStart,
   setDockFullscreen,
   setDockScope,
 } from "./dock-state";
@@ -60,6 +61,14 @@ export function DockScope() {
   const paired = useRef({ workspace, session: pair ? pair.session : undefined });
   paired.current = { workspace, session: pair ? pair.session : undefined };
   const { currentProject } = useProject();
+  // Coming up, the app may send itself on (`replace`) to the conversation it was left at.
+  const start = useRef(location.key);
+  const sent = useNavigationType() === "REPLACE";
+  useLayoutEffect(() => {
+    if (location.key === start.current) return;
+    if (sent) start.current = location.key;
+    else leaveStart();
+  }, [location.key, sent]);
   useLayoutEffect(() => {
     const projectId = currentProject?.projectId ?? null;
     const dockScope = dockScopeOf(scope, projectId);

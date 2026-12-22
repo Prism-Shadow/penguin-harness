@@ -370,10 +370,17 @@ let fullscreenByLayout = new WeakMap<ScopeLayout, DockPosition>();
  */
 const keptBack = new WeakSet<ScopeLayout>();
 let mustKeepBack: () => boolean = () => false;
+/** The app is still at the page it came up with, which comes whole, as it was left. */
+let atStart = true;
 
 function settleKeptBack(): void {
   keptBack.delete(layout);
-  if (mustKeepBack()) keptBack.add(layout);
+  if (!atStart && mustKeepBack()) keptBack.add(layout);
+}
+
+/** The person went to another page (DockScope). */
+export function leaveStart(): void {
+  atStart = false;
 }
 
 /**
