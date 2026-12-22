@@ -91,10 +91,10 @@ function NoteItem({
   return (
     <li className="py-3 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h4 className="flex items-center gap-2 text-sm font-medium">
+        <h3 className="flex items-center gap-2 text-sm font-medium">
           {`v${note.version}`}
           {current && <Badge variant="secondary">{S.appInfo.current}</Badge>}
-        </h4>
+        </h3>
         <span className="shrink-0 text-xs text-muted-foreground">
           {formatYearMonthDay(note.date, locale)}
         </span>
