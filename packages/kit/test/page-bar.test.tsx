@@ -10,6 +10,8 @@ import {
   PageHeaderActions,
   PageHeaderContent,
   PageHeaderDescription,
+  PageHeaderMore,
+  PageHeaderSecondary,
   PageHeaderTitle,
 } from "../src/components/page-header"
 
@@ -77,5 +79,91 @@ describe("PageBar", () => {
     expect(row().querySelector("h1")).not.toBeNull()
     expect(document.querySelector("main")).toBe(page)
     expect(mounts).toBe(1)
+  })
+})
+
+// jsdom lays nothing out, so the boxes are given: a bar of `bar` px, 100 px for each action's words.
+describe("PageHeaderActions on a bar", () => {
+  let bar = 1000
+  const kept: [object, string, PropertyDescriptor | undefined][] = []
+  const give = (target: object, name: string, value: PropertyDescriptor) => {
+    kept.push([target, name, Object.getOwnPropertyDescriptor(target, name)])
+    Object.defineProperty(target, name, { configurable: true, ...value })
+  }
+  beforeEach(() => {
+    give(HTMLElement.prototype, "clientWidth", { get: () => bar })
+    give(HTMLElement.prototype, "scrollWidth", { get: () => 100 })
+    give(Range.prototype, "getBoundingClientRect", { value: () => ({ width: 100 }) })
+  })
+  afterEach(() => {
+    for (const [target, name, was] of kept.splice(0).reverse())
+      if (was) Object.defineProperty(target, name, was)
+      else delete (target as Record<string, unknown>)[name]
+  })
+
+  const pressed: string[] = []
+  const at = (width: number, more = false) => {
+    bar = width
+    draw(
+      <PageBar key={`${width}`}>
+        <PageHeader>
+          <PageHeaderContent>
+            <PageHeaderTitle>Agents</PageHeaderTitle>
+          </PageHeaderContent>
+          <PageHeaderActions>
+            <button onClick={() => pressed.push("Sort")}>Sort</button>
+            <PageHeaderSecondary>
+              <button onClick={() => pressed.push("Import")}>Import</button>
+              <button onClick={() => pressed.push("Archive")}>Archive</button>
+            </PageHeaderSecondary>
+            {more && (
+              <PageHeaderMore>
+                <button>Restore</button>
+              </PageHeaderMore>
+            )}
+            <button className="pk-button-variant-default">Create</button>
+          </PageHeaderActions>
+        </PageHeader>
+      </PageBar>
+    )
+  }
+  const names = (box: Element | null) =>
+    [...(box?.querySelectorAll("button") ?? [])].map((el) => el.getAttribute("aria-label") ?? el.textContent)
+  const shown = () => names(row().querySelector('[data-slot="page-header-actions"]'))
+  const menu = () => names(document.querySelector(".pk-page-header-menu"))
+
+  it("shows every action while they fit, and no menu", () => {
+    at(1000)
+    expect(shown()).toEqual(["Sort", "Import", "Archive", "Create"])
+    expect(document.querySelector(".pk-page-header-menu")).toBeNull()
+  })
+
+  it("folds the secondary actions first, from the last, and the solid button last", () => {
+    at(450)
+    expect(shown()).toEqual(["Sort", "Import", "More actions", "Create"])
+    expect(menu()).toEqual(["Archive"])
+    at(250)
+    expect(shown()).toEqual(["More actions", "Create"])
+    expect(menu()).toEqual(["Sort", "Import", "Archive"])
+  })
+
+  it("has one menu, with what is always in it last", () => {
+    at(1000, true)
+    expect(shown()).toEqual(["Sort", "Import", "Archive", "More actions", "Create"])
+    expect(menu()).toEqual(["Restore"])
+    at(350, true)
+    expect(shown()).toEqual(["Sort", "More actions", "Create"])
+    expect(menu()).toEqual(["Import", "Archive", "Restore"])
+  })
+
+  it("does in the menu what the action does on the bar, then closes", () => {
+    at(350)
+    const trigger = row().querySelector<HTMLButtonElement>('[aria-label="More actions"]')!
+    act(() => trigger.click())
+    expect(trigger.getAttribute("aria-expanded")).toBe("true")
+    const item = [...document.querySelectorAll<HTMLButtonElement>(".pk-page-header-menu button")]
+    act(() => item.find((el) => el.textContent === "Import")!.click())
+    expect(pressed).toEqual(["Import"])
+    expect(trigger.getAttribute("aria-expanded")).toBe("false")
   })
 })

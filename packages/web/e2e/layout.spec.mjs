@@ -503,7 +503,7 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   // The sidebar's own rows above the lists, and the one entry that stands in the lists' place.
   const rail = page.locator('[data-slot="sidebar-container"]');
   const entries = rail.locator(
-    ':is([data-slot="sidebar-header"], nav, [data-fold="rail"]) :is(a, button)',
+    ':is([data-slot="sidebar-header"], nav, [data-only="rail"]) :is(a, button)',
   );
   await expect(entries).toHaveCount(6);
   await expect(rail.getByRole("button", { name: "Last chat" })).toBeDisabled();

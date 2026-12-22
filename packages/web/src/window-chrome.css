@@ -183,7 +183,7 @@
   /* The page's box starts at the rail, so an open sidebar stands over the part of it that holds
      nothing; under it, its rows could not be pressed. */
   .ui-shell [data-slot="sidebar"] {
-    z-index: 1;
+    z-index: var(--layer-sticky);
   }
   .ui-shell [data-slot="sidebar-container"] {
     inset-block-start: var(--shell-row);
@@ -237,7 +237,7 @@
   .ui-shell .pk-dock[data-side="right"][data-state="open"] [data-slot="dock-header"]::before {
     content: "";
     position: absolute;
-    z-index: 1;
+    z-index: var(--layer-sticky);
     pointer-events: none;
     inset-block: var(--pane-header-height) 0;
     inset-inline-start: 0;
@@ -480,7 +480,7 @@
   /* The sidebar's own parts. What only the open sidebar shows is laid out at its open width and
      fades as the edge passes over it; what only the rail shows fades in as that has gone. Either is
      there for as long as the fold runs, and hidden at rest in the other state. */
-  .ui-shell [data-slot="sidebar-container"] [data-fold="open"] {
+  .ui-shell [data-slot="sidebar-container"] [data-only="open"] {
     width: var(--sidebar-width);
   }
   /* Lists whose rows stay: laid out once at the open width, each row as long as the edge leaves it,
@@ -500,34 +500,34 @@
   .ui-shell[data-sidebar="collapsed"] [data-fold-rows] .sidebar-row {
     width: calc(var(--sidebar-width-icon) - var(--spacing) * 4);
   }
-  .ui-shell [data-slot="sidebar-container"] [data-fold-rows] [data-fold="open"] {
+  .ui-shell [data-slot="sidebar-container"] [data-fold-rows] [data-only="open"] {
     width: auto;
   }
   .ui-shell[data-folding] .sidebar-search {
     overflow: clip;
     border-radius: var(--radius-md);
   }
-  .ui-shell[data-sidebar="expanded"] .pk-sidebar-container [data-fold="rail"],
-  .ui-shell[data-sidebar="collapsed"] .pk-sidebar-container [data-fold="open"] {
+  .ui-shell[data-sidebar="expanded"] .pk-sidebar-container [data-only="rail"],
+  .ui-shell[data-sidebar="collapsed"] .pk-sidebar-container [data-only="open"] {
     opacity: 0;
   }
-  .ui-shell[data-sidebar="expanded"]:not([data-folding]) .pk-sidebar-container [data-fold="rail"],
+  .ui-shell[data-sidebar="expanded"]:not([data-folding]) .pk-sidebar-container [data-only="rail"],
   .ui-shell[data-sidebar="collapsed"]:not([data-folding])
     .pk-sidebar-container
-    [data-fold="open"]:not(.pk-sidebar-content) {
+    [data-only="open"]:not(.pk-sidebar-content) {
     visibility: hidden;
   }
   /* The lists have the most in them, and `visibility` is inherited: turning it restyles every
      element there. Skipping them hides them as well, from the keyboard and from a screen reader
      too, and touches the one box. It keeps their scroll. */
-  .ui-shell[data-sidebar="collapsed"]:not([data-folding]) .pk-sidebar-content[data-fold="open"] {
+  .ui-shell[data-sidebar="collapsed"]:not([data-folding]) .pk-sidebar-content[data-only="open"] {
     content-visibility: hidden;
   }
 
   /* The notices lie under the top row, over the page, whose header keeps their height free. */
   .ui-shell [data-shell-notices] {
     position: absolute;
-    z-index: 1;
+    z-index: var(--layer-sticky);
     inset-block-start: var(--pane-header-height);
     inset-inline: 0;
     overflow: clip;
@@ -571,7 +571,7 @@
 }
 /* What stands at such a row's end beside it, an action or a count, in a wrapper of its own that
    goes when the sidebar folds: on the row's line, with the row's text kept clear of it. */
-.sidebar-row ~ [data-fold="open"] > :is([data-sidebar="menu-action"], [data-sidebar="menu-badge"]) {
+.sidebar-row ~ [data-only="open"] > :is([data-sidebar="menu-action"], [data-sidebar="menu-badge"]) {
   inset-block-start: calc(var(--spacing) * 0.75);
 }
 [data-has-action] > .sidebar-row > .sidebar-row-fill {
@@ -589,7 +589,7 @@
 .sidebar-search [data-slot="search-input"] {
   height: calc(var(--spacing) * 6.5);
 }
-.ui-shell [data-slot="sidebar-container"] .sidebar-search > [data-fold="open"] {
+.ui-shell [data-slot="sidebar-container"] .sidebar-search > [data-only="open"] {
   width: calc(var(--sidebar-width) - var(--spacing) * 4);
 }
 .sidebar-search [data-slot="input-group-addon"]:first-child {
@@ -614,7 +614,7 @@
 }
 
 @media (width < 48rem) {
-  [data-fold="rail"] {
+  [data-only="rail"] {
     display: none;
   }
   /* In the sheet nothing folds: the icon stands where the lists' own do. */
@@ -639,7 +639,7 @@
 .shell-nav-line {
   position: relative;
   /* Over the sidebar's box, which is as tall as the window. */
-  z-index: 2;
+  z-index: var(--layer-sticky-head);
   width: fit-content;
   height: var(--pane-header-height);
   margin-block-start: var(--shell-gap);

@@ -1,11 +1,17 @@
 import * as React from "react"
-import { createPortal } from "react-dom"
+import { createPortal, flushSync } from "react-dom"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
+import { MoreHorizontalIcon } from "lucide-react"
+import { hasNativeRO } from "../lib/env"
 import { useScrollFocusable } from "../lib/scroll"
-import { useComposedRefs } from "../lib/text"
+import { truncateText, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { part } from "../lib/part"
+import { Button } from "./button"
+import { useKitStrings } from "./kit-provider"
+import { Popover, PopoverContent, PopoverTrigger } from "./popover"
+import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
 
 /**
  * The frame of a top-level page: the page's scroller and, inside it, one centred column. Every
@@ -61,14 +67,17 @@ function PageFrameBleed({ className, ref, tabIndex, ...props }: React.ComponentP
 
 /** The bar the page's PageHeader stands in, and under it the place its description keeps. */
 const PageBarContext = React.createContext<HTMLElement | null>(null)
-const PageIntroContext = React.createContext<HTMLElement | null>(null)
+/** Undefined outside a bar; null until the description's place is there. */
+const PageIntroContext = React.createContext<HTMLElement | null | undefined>(undefined)
 
 /**
  * A page under one fixed top bar: for an app shell that keeps one row across the window's top, the
  * sidebar's controls and then the page's title and actions. The PageHeader inside it, wherever the
  * page renders it, is drawn in the bar: its title (at a ChatHeader's size), its mark and its actions
- * on one line, always, the secondary ones folding by the page's width as they do in a PageFrame. Its
- * description stays where the header was, the first line of the page. A page with no PageHeader
+ * on one line, always. The title keeps a readable width (10rem, or its own when that is less) and
+ * ends in an ellipsis with its full text as a hint; the actions that do not fit beside it go into the
+ * "…" menu, the least important first (see PageHeaderActions). Its description stays where the
+ * header was, the first line of the page. A page with no PageHeader
  * leaves the bar empty and without its rule, so every page's content starts at one height.
  * `disabled` draws no bar and leaves the header in the page (a phone); the page stays mounted when
  * it changes.
@@ -127,7 +136,8 @@ function PageHeader({
       data-size={size}
       data-collapse-below={collapseBelow}
       className={cn(
-        "pk-page-header group/page-header flex min-w-0 flex-wrap items-center",
+        "pk-page-header group/page-header flex min-w-0 items-center",
+        inBar ? "flex-nowrap" : "flex-wrap",
         className
       )}
       {...props}
@@ -152,7 +162,8 @@ const PageHeaderContent = part("div", "pk-page-header-content", "flex min-w-0 gr
  * The page's name, an `h1` by default (`render={<h2 />}` in a dialog). Facts that sit on the
  * name's line (a Badge, a version, a "?" popover) go inside it, after the text.
  */
-function PageHeaderTitle({ className, render, ...props }: useRender.ComponentProps<"h1">) {
+function PageHeaderTitle({ className, render, children, ...props }: useRender.ComponentProps<"h1">) {
+  const inBar = React.useContext(PageIntroContext) !== undefined
   return useRender({
     defaultTagName: "h1",
     props: mergeProps<"h1">(
@@ -161,6 +172,7 @@ function PageHeaderTitle({ className, render, ...props }: useRender.ComponentPro
           "pk-page-header-title pk-font-heading flex min-w-0 flex-wrap items-center",
           className
         ),
+        children: inBar ? truncateText(children) : children,
       },
       props
     ),
@@ -174,28 +186,222 @@ const PageHeaderDescriptionLine = part("p", "pk-page-header-description")
 /** One line under the title: what the page holds, or the entity's id. */
 function PageHeaderDescription(props: React.ComponentProps<"p">) {
   const intro = React.useContext(PageIntroContext)
+  if (intro === null) return null
   const line = <PageHeaderDescriptionLine {...props} />
   return intro ? createPortal(line, intro) : line
 }
 
-/**
- * The page's own controls (search, filters, create), at the end of the title row. In a narrow
- * PageFrame they go under the title, starting at its leading edge: a search field among them (an
- * Input, an InputGroup, a SearchInput, or anything marked `data-grow`) takes a full-width line of
- * its own, first, with the buttons on the line under it; the actions inside `PageHeaderSecondary`
- * go away, and `PageHeaderMore` (a menu of those same actions) takes their place, so one primary
- * action and one more button are what stay.
- */
-const PageHeaderActions = part("div", "pk-page-header-actions", "flex max-w-full min-w-0 items-center")
+/** Actions that go into the "…" menu before the others when room is short. */
+function PageHeaderSecondary({ children }: { children?: React.ReactNode }) {
+  return <>{children}</>
+}
 
-/** Actions shown beside the title on a wide page and folded away on a narrow one. */
-const PageHeaderSecondary = part("div", "pk-page-header-secondary")
+/** Actions that are always in the "…" menu: the rare ones, and the ones that reset something. */
+function PageHeaderMore({ children }: { children?: React.ReactNode }) {
+  return <>{children}</>
+}
+
+type Rank = "action" | "secondary" | "more"
+type Action = { key: string; node: React.ReactNode; rank: Rank }
+
+/** The header's actions one by one: a fragment, PageHeaderSecondary or PageHeaderMore is its children. */
+function listActions(children: React.ReactNode, rank: Rank = "action"): Action[] {
+  return React.Children.toArray(children).flatMap((node, index) => {
+    if (!React.isValidElement<{ children?: React.ReactNode }>(node)) return { key: `${index}`, node, rank }
+    const key = String(node.key)
+    const inner =
+      node.type === React.Fragment
+        ? rank
+        : node.type === PageHeaderSecondary
+          ? "secondary"
+          : node.type === PageHeaderMore
+            ? "more"
+            : null
+    if (inner === null) return { key, node, rank }
+    return listActions(node.props.children, inner).map((action) => ({ ...action, key: key + action.key }))
+  })
+}
+
+/** The PageFrame widths, in rem, under which a header in the page folds its secondary actions. */
+const COLLAPSE_BELOW: Record<string, number> = { sm: 32, md: 40, lg: 56 }
+/** The least a title is cut to and the least width of a field, in rem. */
+const TITLE_ROOM = 10
+const FIELD_ROOM = 9
+const FIELD =
+  ':is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow])'
+
+/** The width of what `el` holds; `el` itself has no box (`display: contents`). */
+function widthIn(el: Element) {
+  const range = document.createRange()
+  range.selectNodeContents(el)
+  // jsdom lays nothing out, and has no box for a range.
+  return range.getBoundingClientRect?.().width ?? 0
+}
+
+/** Pressed for itself (a menu of its own, a tab, a field's clear button), not to do something and go. */
+const STAYS_OPEN = `[aria-haspopup], [role], ${FIELD} *`
 
 /**
- * Shown only where PageHeaderSecondary is folded: hold a "more" menu here (a DropdownMenu on an
- * icon button) that lists the same actions.
+ * The page's own controls (search, filters, create), at the end of the title's row. The ones that
+ * do not fit move into a "…" menu, each a row of it, the same controls with their own handlers:
+ * first those in `PageHeaderSecondary`, then the others from the last to the first, then a field,
+ * and the one solid button last. `PageHeaderMore` holds what is always in that menu. So every
+ * action is written once, and a page has no "more" menu of its own. Each is one child, labelled:
+ * an icon button's `aria-label` is its name in the menu.
+ *
+ * In a `PageBar` what fits is measured. In the page the menu takes the secondary actions when the
+ * PageFrame is narrower than the header's `collapseBelow`, and the actions go under the title,
+ * starting at its leading edge: a search field among them (an Input, an InputGroup, a SearchInput,
+ * or anything marked `data-grow`) takes a full-width line of its own, first.
  */
-const PageHeaderMore = part("div", "pk-page-header-more")
+function PageHeaderActions({ className, children, ref, ...props }: React.ComponentProps<"div">) {
+  const inBar = React.useContext(PageIntroContext) !== undefined
+  const t = useKitStrings()
+  const [open, setOpen] = React.useState(false)
+  /** The keys of the actions in the menu, and whether the last one shown is the solid button. */
+  const [fit, setFit] = React.useState({ folded: "", solid: false })
+  const actions = listActions(children)
+  const latest = React.useRef(actions)
+  latest.current = actions
+  const seen = React.useRef(new Map<string, { width: number; order: number }>()).current
+  const box = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(box, ref)
+
+  const measure = React.useCallback(() => {
+    const row = box.current
+    const header = row?.closest<HTMLElement>('[data-slot="page-header"]')
+    if (!row || !header) return
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    const shown = [...row.querySelectorAll<HTMLElement>(":scope > [data-action]")]
+    for (const el of shown) {
+      const field = el.querySelector(FIELD)
+      seen.set(el.dataset.action!, {
+        width: field ? FIELD_ROOM * rem : widthIn(el),
+        order: field ? 2 : el.querySelector(".pk-button-variant-default") ? 3 : 1,
+      })
+    }
+    const all = latest.current
+    const width = (action: Action) => seen.get(action.key)?.width ?? 0
+    const order = (action: Action) =>
+      action.rank === "secondary" ? 0 : (seen.get(action.key)?.order ?? 1)
+    // The first to go first. An action drawn as nothing takes no room and stays.
+    const movable = all
+      .filter((action) => action.rank !== "more" && width(action) > 0)
+      .reverse()
+      .sort((a, b) => order(a) - order(b))
+    let folded: Action[] = []
+    if (inBar) {
+      const gapOf = (el: Element) => parseFloat(getComputedStyle(el).columnGap) || 0
+      const between = gapOf(header)
+      const content = header.querySelector(':scope > [data-slot="page-header-content"]')
+      let room = header.clientWidth
+      for (const el of header.children) {
+        if (el !== row && el !== content) room -= (el as HTMLElement).offsetWidth + between
+      }
+      const title = content?.querySelector('[data-slot="page-header-title"]')
+      if (title) {
+        const parts = [...title.children]
+        const own = parts.reduce((sum, el) => sum + el.scrollWidth, gapOf(title) * (parts.length - 1))
+        const kept = Math.min(own + 1, TITLE_ROOM * rem)
+        header.style.setProperty("--page-title-room", `${kept}px`)
+        room -= kept + between
+      }
+      const gap = gapOf(row)
+      const more = 2 * rem + gap
+      let used = movable.reduce((sum, action) => sum + width(action) + gap, -gap)
+      if (all.some((action) => action.rank === "more")) used += more
+      else if (used > room) used += more
+      while (used > room && folded.length < movable.length) {
+        const next = movable[folded.length]
+        folded = [...folded, next]
+        used -= width(next) + gap
+      }
+    } else {
+      const frame = header.closest('[data-slot="page-frame"]')
+      const below = (COLLAPSE_BELOW[header.dataset.collapseBelow ?? ""] ?? 0) * rem
+      if (frame && frame.clientWidth < below) folded = movable.filter((a) => a.rank === "secondary")
+    }
+    const last = shown.at(-1)?.dataset.action
+    const next = {
+      folded: folded.map((action) => action.key).join("\n"),
+      solid: last !== undefined && seen.get(last)?.order === 3,
+    }
+    setFit((was) => (was.folded === next.folded && was.solid === next.solid ? was : next))
+  }, [inBar, seen])
+
+  React.useLayoutEffect(measure)
+  React.useLayoutEffect(() => {
+    const row = box.current
+    const header = row?.closest('[data-slot="page-header"]')
+    if (!row || !header || !hasNativeRO()) return
+    // Before the frame is painted, so a window made narrower never draws two controls on one place.
+    const resize = new ResizeObserver(() => (inBar ? flushSync(measure) : measure()))
+    resize.observe(header)
+    resize.observe(row)
+    return () => resize.disconnect()
+  }, [inBar, measure])
+
+  const folded = new Set(fit.folded.split("\n"))
+  const cells = actions
+    .filter((action) => action.rank !== "more" && !folded.has(action.key))
+    .map((action) => (
+      <div key={action.key} data-action={action.key} className="contents">
+        {action.node}
+      </div>
+    ))
+  const menu = [
+    ...actions.filter((action) => action.rank !== "more" && folded.has(action.key)),
+    ...actions.filter((action) => action.rank === "more"),
+  ]
+  if (menu.length > 0) {
+    // Before the solid button, which keeps the row's end.
+    cells.splice(
+      fit.solid ? cells.length - 1 : cells.length,
+      0,
+      <Popover key="…" open={open} onOpenChange={setOpen}>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <PopoverTrigger
+                render={<Button variant="outline" size="icon-sm" aria-label={t.moreActions} />}
+              />
+            }
+          >
+            <MoreHorizontalIcon />
+          </TooltipTrigger>
+          <TooltipContent hidden={open}>{t.moreActions}</TooltipContent>
+        </Tooltip>
+        {/* Kept in the page: an action may hold the dialog it opens. */}
+        <PopoverContent
+          keepMounted
+          align="end"
+          aria-label={t.moreActions}
+          className="pk-page-header-menu"
+          onClick={(event) => {
+            const pressed = (event.target as Element).closest("button, a")
+            if (pressed && event.currentTarget.contains(pressed) && !pressed.matches(STAYS_OPEN)) {
+              setOpen(false)
+            }
+          }}
+        >
+          {menu.map((action) => (
+            <React.Fragment key={action.key}>{action.node}</React.Fragment>
+          ))}
+        </PopoverContent>
+      </Popover>
+    )
+  }
+  return (
+    <div
+      ref={composedRef}
+      data-slot="page-header-actions"
+      className={cn("pk-page-header-actions flex max-w-full min-w-0 items-center", className)}
+      {...props}
+    >
+      {cells}
+    </div>
+  )
+}
 
 export {
   PageBar,

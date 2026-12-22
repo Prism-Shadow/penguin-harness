@@ -2045,6 +2045,13 @@
      first and last --spacing(6); scroll-py-6 reserves that band, so an option reached by the arrow
      keys stops clear of both arrows. */
   .pk-select-list {
+    /* The popup reads the measurements Base UI writes on its positioner, the rows do not: stopped
+       here, a write does not restyle every row. */
+    --available-width: initial;
+    --available-height: initial;
+    --anchor-width: initial;
+    --anchor-height: initial;
+    --transform-origin: initial;
     @apply scroll-py-6;
   }
 
@@ -4969,12 +4976,17 @@
     @apply min-h-8 grow flex-wrap justify-start gap-2 self-start sm:grow-0 group-data-[size=sm]/page-header:min-h-7;
   }
 
-  .pk-page-header-secondary {
-    @apply contents;
-  }
+  /* The "…" menu: the controls themselves, each a row of it, an icon button with its name. */
+  .pk-page-header-menu {
+    @apply w-auto min-w-48 gap-0.5 p-1;
 
-  .pk-page-header-more {
-    @apply hidden;
+    > .pk-button, > div > .pk-button:only-child {
+      @apply w-full justify-start border-transparent bg-transparent bg-none px-1.5 font-normal text-popover-foreground shadow-none hover:bg-accent hover:text-accent-foreground;
+
+      &[class*="size-icon"]::after {
+        content: attr(aria-label);
+      }
+    }
   }
 
   /* Narrow, inside a PageFrame: the actions are one row under the title from its leading edge (a
@@ -4989,17 +5001,9 @@
         @apply basis-full;
       }
 
-      > .pk-page-header-actions > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
+      > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
         order: -1;
-      }
-
-      .pk-page-header-secondary {
-        @apply hidden;
-      }
-
-      .pk-page-header-more {
-        @apply contents;
       }
     }
   }
@@ -5010,17 +5014,9 @@
         @apply basis-full;
       }
 
-      > .pk-page-header-actions > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
+      > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
         order: -1;
-      }
-
-      .pk-page-header-secondary {
-        @apply hidden;
-      }
-
-      .pk-page-header-more {
-        @apply contents;
       }
     }
   }
@@ -5031,17 +5027,9 @@
         @apply basis-full;
       }
 
-      > .pk-page-header-actions > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
+      > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
         order: -1;
-      }
-
-      .pk-page-header-secondary {
-        @apply hidden;
-      }
-
-      .pk-page-header-more {
-        @apply contents;
       }
     }
   }
@@ -5053,10 +5041,11 @@
     @apply @container/page-frame flex h-(--pane-header-height) shrink-0 items-center border-b px-4 empty:border-transparent;
 
     > .pk-page-header {
-      @apply flex-1 flex-nowrap justify-end;
+      @apply flex-1 justify-end;
 
       > .pk-page-header-content {
         @apply basis-0;
+        min-width: var(--page-title-room) !important;
       }
 
       /* The mark is as tall as the buttons on the line, whatever it is on a page's own header. */
@@ -5072,20 +5061,16 @@
         @apply min-h-0 flex-nowrap text-sm font-medium whitespace-nowrap;
       }
 
-      /* As wide as they are: a narrow bar takes the room from the fields and the selects. */
+      /* What does not fit is in the "…" menu; a field gives a little of its width first. */
       &[data-collapse-below] > .pk-page-header-actions {
-        @apply max-w-none flex-none flex-nowrap basis-auto self-center;
+        @apply max-w-none flex-initial flex-nowrap self-center;
 
-        > * {
-          @apply order-none basis-auto! grow-0!;
+        > * > * {
+          @apply flex-none;
         }
 
-        > [data-slot="search-input"] {
-          width: clamp(6rem, 22cqi, 12rem) !important;
-        }
-
-        > [data-slot="select-trigger"] {
-          max-width: max(5.5rem, 22cqi);
+        > * > [data-slot="search-input"] {
+          @apply w-48 min-w-36! flex-initial;
         }
       }
     }

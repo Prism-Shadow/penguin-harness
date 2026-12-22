@@ -15,6 +15,7 @@ In the desktop window the traffic lights, the sidebar toggle, back and forward n
 - The folded sidebar is the same sidebar with its text covered: the Project switcher, New chat, Agents, App Center, Search and your picture keep their order and their places. The way back to the last conversation comes after them, where the list of workspaces begins. On macOS the folded sidebar is as narrow as everywhere else again.
 - In company mode the channels and the desks keep their places as icons too, and so do the pages in the Settings sidebar.
 - Every page's title and buttons are on that row, and every page's content starts at the same height. A page's description is the first line of the page.
+- In a narrow window the row stays one line. The buttons that do not fit move into the page's “…” menu, and a long title ends in “…” and shows its full text when you point at it.
 - Folding can be turned back halfway and continues from where it is. The page is not laid out again on the way, so a long conversation folds as smoothly as a short one.
 - On Windows and Linux, minimize, maximize and close are at the end of the same row, and the page's buttons keep clear of them in both states.
 - In a browser the row holds the sidebar toggle alone; the browser has its own back and forward.

@@ -198,7 +198,7 @@ export function createMainSidebarNavigation(
         </NavRow>
         {children !== undefined && children.length > 0 && (
           /* A child is a plain indented row under its parent, the open sidebar's alone. */
-          <SidebarMenuSub data-fold="open">
+          <SidebarMenuSub data-only="open">
             {children.map((child) => {
               const childActive = child.to !== null && isCurrentPath(child.to, location.pathname);
               return (

@@ -37,17 +37,17 @@ function ways({ open, rail, stop, gap }: Lengths): [selector: string, path: Path
     [".pk-sidebar-container", { at: (fold) => ({ width: `${edge(fold)}px` }) }],
     // What only one state shows is gone, or there, a little after the edge has passed over it.
     [
-      '.pk-sidebar-container [data-fold="open"]',
+      '.pk-sidebar-container [data-only="open"]',
       { at: (fold) => ({ opacity: Math.max(0, fold * 1.8 - 0.8) }), bends: [0.8 / 1.8] },
     ],
     [
-      '.pk-sidebar-container [data-fold="rail"]',
+      '.pk-sidebar-container [data-only="rail"]',
       { at: (fold) => ({ opacity: Math.max(0, 1 - fold * 1.8) }), bends: [1 / 1.8] },
     ],
     // The lists are cut where a row's end is, not at the card's edge, and the current row keeps its
     // round end.
     [
-      '.pk-sidebar-content[data-fold="open"]',
+      '.pk-sidebar-content[data-only="open"]',
       {
         at: (fold) => ({
           clipPath: `inset(0 ${open - edge(fold) + Math.min(gap, (1 - fold) * 40 * gap)}px 0 0)`,
@@ -56,7 +56,7 @@ function ways({ open, rail, stop, gap }: Lengths): [selector: string, path: Path
       },
     ],
     [
-      '[data-fold="open"] [data-active]',
+      '[data-only="open"] [data-active]',
       {
         at: (fold) => ({
           clipPath: `inset(0 calc((100% + ${gap * 2 - rail}px) * ${1 - fold}) 0 0 round var(--radius-md))`,

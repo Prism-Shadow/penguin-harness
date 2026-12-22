@@ -17,6 +17,8 @@ const ALLOWED_NON_INHERITED = new Set([
   "--collapsible-panel-width",
   "--accordion-panel-height",
   "--accordion-panel-width",
+  // cmdk-owned (set inline on the command list, read by nothing)
+  "--cmdk-list-height",
   // Pre-existing kit animation/effect internals (present on branch base)
   "--scroll-fade-t",
   "--scroll-fade-b",

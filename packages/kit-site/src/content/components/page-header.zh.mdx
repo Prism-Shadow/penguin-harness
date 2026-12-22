@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:06f8e7ee1de9 */}
+{/* en: sha256:ab1b64af6b71 */}
 
 <ComponentPreview name="page-header-demo" />
 
@@ -58,9 +58,9 @@ PageFrame
 
 `PageFrame` 是顶层页面的外框：页面的滚动容器，里面是一个居中的栏。先放 `PageHeader`，再放页面的各个区块。放在外框里的页面宽度和内边距都相同，滚动条的位置始终预留，所以切换页面时标题的位置不变。
 
-`PageFrame` 的宽度小于 `collapseBelow` 时，操作在标题下方单独占一行，从标题的起始边开始排。搜索框占满剩下的宽度，`PageHeaderSecondary` 里的操作隐藏，`PageHeaderMore` 显示在它们的位置。
+`PageFrame` 的宽度小于 `collapseBelow` 时，操作在标题下方单独占一行，从标题的起始边开始排。搜索框单独占一行，`PageHeaderSecondary` 里的操作收进行尾的“…”菜单。
 
-在 `PageHeaderMore` 里放一个列出同样操作的更多菜单。不在 `PageFrame` 里的头部不会折叠，操作只会换行。
+`PageHeaderMore` 里的操作始终在这个菜单里。菜单里有内容时才会显示，所以每个操作只写一次，页面不用自己做更多菜单。不在 `PageFrame` 里的头部不会折叠，操作只会换行。
 
 ## 示例 \{#examples\}
 
@@ -91,6 +91,8 @@ PageFrame
 ### 放进顶栏 \{#in-a-top-bar\}
 
 如果应用外壳的顶部始终只有一行，就把页面包在 `PageBar` 里。页面的 `PageHeader` 不论写在哪里，都会画在这条顶栏上：标题和操作排在一行，高度是面板头部的高度。
+
+标题至少保留 10rem，本身更短时保留它自己的宽度；再窄就以省略号结尾，悬停时显示全文。放不下的操作收进“…”菜单：先是 `PageHeaderSecondary` 里的，然后是其余操作，从最后一个往前收，再是搜索框，实心按钮最后收。
 
 描述留在页面里，作为第一行。没有 `PageHeader` 的页面，顶栏是空的，所以每个页面的内容都从同一高度开始。
 
@@ -158,10 +160,12 @@ PageFrame
 
 页面的控件。在较窄的 `PageFrame` 里，其中的 `Input`、`InputGroup` 或 `SearchInput` 会伸展占满这一行。其他需要伸展的子元素加上 `data-grow`。
 
+每个操作是一个子元素。图标按钮的 `aria-label` 就是它在“…”菜单里的名称。
+
 ### PageHeaderSecondary
 
-宽页面上显示在标题旁、窄页面上隐藏的操作。
+比其他操作先收进“…”菜单的操作。
 
 ### PageHeaderMore
 
-只在 `PageHeaderSecondary` 隐藏时显示。在里面放一个图标按钮触发的 [Dropdown Menu](/docs/components/dropdown-menu)，列出同样的操作。
+始终在“…”菜单里的操作：不常用的，以及会重置内容的。写法和标题旁的 [Button](/docs/components/button) 一样，在菜单里显示成一行。

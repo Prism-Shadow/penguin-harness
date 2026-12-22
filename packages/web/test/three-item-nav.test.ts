@@ -114,7 +114,7 @@ const fixedRows = () =>
 const foldedEntries = () =>
   [
     ...document.querySelectorAll(
-      'aside[aria-label="Folded"] :is(nav, [data-fold="rail"]) :is(a, button)',
+      'aside[aria-label="Folded"] :is(nav, [data-only="rail"]) :is(a, button)',
     ),
   ].map((el) => el.getAttribute("aria-label") ?? el.textContent?.trim());
 /** Whether the column offers anything that stars or drags a nav row, or folds the nav away. */

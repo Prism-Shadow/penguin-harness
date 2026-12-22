@@ -208,7 +208,7 @@ function ChannelRow({
           icon={
             <>
               <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} />
-              <span data-fold="rail" className="absolute inset-0">
+              <span data-only="rail" className="absolute inset-0">
                 <RailUnreadDot show={unread} mention={channel.mentionsMe > 0} />
               </span>
             </>

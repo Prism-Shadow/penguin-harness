@@ -78,7 +78,7 @@ function ModeFrame({
  */
 function Lists({ rows, ...props }: ComponentProps<typeof SidebarContent> & { rows: boolean }) {
   return (
-    <SidebarContent {...(rows ? { "data-fold-rows": "" } : { "data-fold": "open" })} {...props} />
+    <SidebarContent {...(rows ? { "data-fold-rows": "" } : { "data-only": "open" })} {...props} />
   );
 }
 
