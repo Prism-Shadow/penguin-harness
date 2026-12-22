@@ -160,10 +160,7 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
       stream.markLocalDecision(toolCallId);
       const key = approvalKey(origin, toolCallId);
       try {
-        await api.postApproval(selected.sessionId, toolCallId, {
-          decision,
-          ...(origin.length > 0 ? { origin } : {}),
-        });
+        await api.postApproval(selected.sessionId, toolCallId, { decision, origin });
         stream.resolveApproval(key);
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) stream.resolveApproval(key);

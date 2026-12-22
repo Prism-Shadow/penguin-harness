@@ -1111,8 +1111,8 @@ type TaskInputPart =
 // POST /api/sessions/:sessionId/approvals/:toolCallId
 interface ApprovalDecisionRequest {
   decision: "allow" | "deny";
-  // 所指调用属于哪个子 Agent，与它的 approval_request 一致。省略时：指 Session 自己的调用，
-  // 否则指以该 id 等待的唯一一个子 Agent；有多个时返回 409 approval_ambiguous
+  // 所指的是谁的调用：子 Agent 的与它的 approval_request 一致，Session 自己的传 []。
+  // 省略时：以该 id 请求过审批的调用方始终只有一个才接受，否则返回 409 approval_ambiguous
   origin?: string[];
 }
 ```

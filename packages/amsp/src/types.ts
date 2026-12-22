@@ -101,9 +101,9 @@ export interface ApprovalsResponse {
 export interface ApprovalRequest {
   decision: "allow" | "deny";
   /**
-   * The subagent whose call is meant, as {@link PendingApproval} names it: a `tool_call_id` is
-   * unique within one Session only. Needed when several subagents wait under the same id (409
-   * `approval_ambiguous` without it).
+   * Whose call is meant: a subagent's as {@link PendingApproval} names it, `[]` for the main
+   * Session's own. A `tool_call_id` is unique within one Session only, so without it an answer
+   * under an id that several calls have used is refused (409 `approval_ambiguous`).
    */
   origin?: MessageOrigin[];
 }

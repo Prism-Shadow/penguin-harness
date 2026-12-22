@@ -10,7 +10,12 @@
  * - The same when the parent's call has waited its time and hands the turn back.
  * - Given two subagents whose calls have the same id (a provider without ids is given the
  *   function's name), both questions stay open; an answer says which one it means, and one that
- *   does not is refused (409).
+ *   does not is refused (409), also once only one of them is left: its giver saw the other.
+ * - Given the Session's own call and its subagent's under one id, the own call answered twice (two
+ *   pages, or a page and a terminal) never answers the subagent's.
+ * - Whatever the order of the answers, each of them given twice at once and one without a name
+ *   between them, the command that was allowed runs once and the refused one never. An answer
+ *   without a name, as a page or a terminal from before `origin` sends it, says what to do.
  * - Given a run that is stopped while its subagent waits, the question is gone from the list, the
  *   count and every page (`approval_closed`), an answer to it finds nothing (404), and the
  *   subagent's record says it was stopped, not that a person refused.
@@ -21,11 +26,14 @@
  * - Given a question asked under always-ask and the Session set to allow-all since, the subagent's
  *   move to the background answers it by the new mode, and no question is left behind.
  */
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type {
   ProjectCreateResponse,
   ServerEvent,
   SessionCreateResponse,
+  SessionResponse,
 } from "../src/api/types.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -52,12 +60,21 @@ function script(request: { messages?: unknown[] } | undefined, n: number) {
   if (last.includes("spawn briefly")) return spawn({ yield_time_ms: 1000 });
   if (last.includes("spawn aside")) return spawn({ run_in_background: true });
   if (last.includes("spawn")) return spawn();
+  // The Session's own call under the id its subagent uses.
+  if (last.includes("run own"))
+    return {
+      toolUse: {
+        id: "toolu_same",
+        name: "exec_command",
+        input: { description: "d", cmd: "echo own | tee -a ran.log" },
+      },
+    };
   if (last.includes("run it"))
     return {
       toolUse: {
         id: "toolu_same",
         name: "exec_command",
-        input: { description: "d", cmd: "echo it-ran" },
+        input: { description: "d", cmd: "echo it-ran | tee -a ran.log" },
       },
     };
   return "Done.";
@@ -179,12 +196,79 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
     await idle(second);
     expect(await recordOf(second)).toContain("it-ran\\n");
     expect(ofChild().map((p) => p.origin)).toEqual([[first]]);
+    // Whoever answers without a name now may still mean the one that is gone.
+    expect((await answer("toolu_same", "allow")).status).toBe(409);
+    expect(ofChild().map((p) => p.origin)).toEqual([[first]]);
     // From the subagent's own page its call is the Session's own.
     expect((await answer("toolu_same", "deny", first)).status).toBe(204);
     await idle(first);
     expect(await recordOf(first)).toContain("denied by user");
     expect(pending()).toEqual([]);
     await idle(parent);
+  });
+
+  /** The commands that ran, in order: each leaves its line in the Workspace, which both share. */
+  const ran = async (): Promise<string[]> => {
+    const res = await api.get(`/api/sessions/${parent}`);
+    const { workspace } = ((await res.json()) as SessionResponse).session;
+    const lines = await readFile(path.join(workspace, "ran.log"), "utf8").catch(() => "");
+    return lines.split("\n").filter((line) => line !== "");
+  };
+
+  /** A subagent in the background and the Session itself ask under the same id. Its Session's id. */
+  const bothAsk = async (): Promise<string> => {
+    const child = await untilItAsks("spawn aside");
+    await idle(parent);
+    await send(parent, "run own");
+    await waitFor(() => pending().some((p) => !p.origin?.length), 20_000);
+    expect(pending().map((p) => p.toolCall.payload.tool_call_id)).toEqual([
+      "toolu_same",
+      "toolu_same",
+    ]);
+    return child;
+  };
+
+  it("is never answered by a second answer to the Session's own call of the same id", async () => {
+    const child = await bothAsk();
+    expect((await answer("toolu_same", "allow")).status).toBe(409);
+    expect((await answer("toolu_same", "deny", parent, [])).status).toBe(204);
+    expect((await answer("toolu_same", "allow", parent, [])).status).toBe(404);
+    expect((await answer("toolu_same", "allow")).status).toBe(409);
+    expect(pending().map((p) => p.origin)).toEqual([[child]]);
+    expect(await recordOf(child)).not.toContain("approval_decision");
+    expect((await answer("toolu_same", "deny", parent, [child])).status).toBe(204);
+    await idle(child);
+    await idle(parent);
+  });
+
+  it.each([
+    { allowed: "own", first: "own" },
+    { allowed: "own", first: "subagent" },
+    { allowed: "subagent", first: "own" },
+    { allowed: "subagent", first: "subagent" },
+  ])("runs only what was allowed: $allowed, answered first: $first", async (given) => {
+    const child = await bothAsk();
+    const origins = { own: [] as string[], subagent: [child] };
+    const twice = async (who: "own" | "subagent") => {
+      const decision = given.allowed === who ? "allow" : "deny";
+      const both = [0, 1].map(() => answer("toolu_same", decision, parent, origins[who]));
+      expect((await Promise.all(both)).map((res) => res.status).sort()).toEqual([204, 404]);
+    };
+    const unnamed = async (status: number) => {
+      const res = await answer("toolu_same", "allow");
+      expect(res.status).toBe(status);
+      return ((await res.json()) as { error: { message: string } }).error.message;
+    };
+    expect(await unnamed(409)).toMatch(/question stays open.*Reload the page, or update penguin/);
+    expect(pending()).toHaveLength(2);
+    await twice(given.first as "own" | "subagent");
+    await unnamed(409);
+    expect(pending()).toHaveLength(1);
+    await twice(given.first === "own" ? "subagent" : "own");
+    await unnamed(404);
+    await idle(child);
+    await idle(parent);
+    expect(await ran()).toEqual([given.allowed === "own" ? "own" : "it-ran"]);
   });
 
   it("stays open when the subagent is sent to the background, and its answer counts", async () => {

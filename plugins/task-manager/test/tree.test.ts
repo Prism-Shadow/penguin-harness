@@ -514,7 +514,22 @@ describe("taskRoutes actions (kill session & signal process)", () => {
     const killedProcs: Array<{ sessionId: string; processId: string }> = [];
     const removedProcs: Array<{ sessionId: string; processId: string }> = [];
     const abortedSessions: string[] = [];
-    const deniedApprovals: Array<{ sessionId: string; toolCallId: string }> = [];
+    const waiting: ReturnType<TaskRouteDeps["pendingOf"]>[number]["toolCall"] = {
+      type: "model_msg",
+      timestamp: AT.toISOString(),
+      payload: {
+        type: "tool_call",
+        role: "assistant",
+        tool_call_id: "tc-pending",
+        name: "exec_command",
+        arguments: '{"cmd":"rm -f tmp"}',
+      },
+    };
+    const deniedApprovals: Array<{
+      sessionId: string;
+      toolCallId: string;
+      origin: readonly string[];
+    }> = [];
 
     const app = taskRoutes(
       makeDeps({
@@ -560,19 +575,9 @@ describe("taskRoutes actions (kill session & signal process)", () => {
           },
         ],
         pendingOf: () => [
-          {
-            toolCall: {
-              type: "model_msg",
-              timestamp: AT.toISOString(),
-              payload: {
-                type: "tool_call",
-                role: "assistant",
-                tool_call_id: "tc-pending",
-                name: "exec_command",
-                arguments: '{"cmd":"rm -f tmp"}',
-              },
-            },
-          },
+          // A subagent's call under the same id: its row is the subagent's, not this one.
+          { toolCall: waiting, origin: ["s-child-2"] },
+          { toolCall: waiting },
         ],
         signalPid: (pid, signal) => {
           signals.push({ pid, signal });
@@ -590,8 +595,8 @@ describe("taskRoutes actions (kill session & signal process)", () => {
           abortedSessions.push(sessionId);
           return true;
         },
-        denyApproval: (sessionId, toolCallId) => {
-          deniedApprovals.push({ sessionId, toolCallId });
+        denyApproval: (sessionId, toolCallId, origin) => {
+          deniedApprovals.push({ sessionId, toolCallId, origin });
           return true;
         },
       }),
@@ -639,7 +644,7 @@ describe("taskRoutes actions (kill session & signal process)", () => {
 
     // Signaling a pending approval denies it.
     expect((await postSignal("s-1", "tc-pending", "SIGTERM")).status).toBe(204);
-    expect(deniedApprovals).toEqual([{ sessionId: "s-1", toolCallId: "tc-pending" }]);
+    expect(deniedApprovals).toEqual([{ sessionId: "s-1", toolCallId: "tc-pending", origin: [] }]);
 
     // Invalid signal, unknown process, or inaccessible session.
     expect((await postSignal("s-1", "proc-run", "SIGUSR99")).status).toBe(400);

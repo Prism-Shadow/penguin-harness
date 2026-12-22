@@ -421,7 +421,7 @@ describe("the panel", () => {
     );
     await (buttons!.props.onDecide as (d: "allow" | "deny") => Promise<void>)("allow");
     await running;
-    expect(answered).toEqual({ decision: "allow" });
+    expect(answered).toEqual({ decision: "allow", origin: [] });
     expect(find(ApiTryView(viewProps(h.state)), TryApproval)).toHaveLength(0);
     expect(h.state.result?.run.status).toBe("completed");
   });

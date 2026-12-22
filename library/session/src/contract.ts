@@ -349,9 +349,9 @@ export interface RecalledMessageResponse {
 export interface ApprovalDecisionRequest {
   decision: "allow" | "deny";
   /**
-   * The subagent whose call is meant, as its `approval_request` names it. A `tool_call_id` is
-   * unique within one Session only. Omitted: the Session's own call, else the only subagent that
-   * waits under this id; several → 409 `approval_ambiguous`.
+   * Whose call is meant: a subagent's as its `approval_request` names it, `[]` for the Session's
+   * own. A `tool_call_id` is unique within one Session only. Omitted, the answer is taken while
+   * one single caller has asked under this id; with several → 409 `approval_ambiguous`.
    */
   origin?: string[];
 }

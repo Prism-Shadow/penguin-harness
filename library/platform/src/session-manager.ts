@@ -2322,10 +2322,10 @@ export class SessionManager {
 
   /**
    * Submit an approval decision; returns false if the pending approval doesn't exist (already
-   * decided/unknown). `origin` names the subagent whose call is meant, as the pending approval
-   * does. Without it the Session's own call is meant, else the one subagent that waits under
-   * this id; several of them are refused (409), so an answer never lands on a call its giver
-   * did not see.
+   * decided/unknown). `origin` names whose call is meant, `[]` for the Session's own. An answer
+   * without it is taken only while one single caller has asked under this id, else refused
+   * (409): its giver may have seen the other question, and an answer must not run a call that
+   * nobody allowed.
    */
   decideApproval(
     sessionId: string,
@@ -2336,21 +2336,32 @@ export class SessionManager {
     const asked = this.questionsOf(sessionId).filter(
       ({ pending }) => pending.toolCall.payload.tool_call_id === toolCallId,
     );
-    const from = ({ pending }: (typeof asked)[number]): string => pending.origin?.join("/") ?? "";
-    const meant = (origin ?? []).join("/");
-    let question = asked.find((q) => from(q) === meant);
-    if (question === undefined && origin === undefined) {
-      if (asked.length > 1) {
-        throw new HttpError(
-          409,
-          "approval_ambiguous",
-          `Several subagents wait for approval under ${toolCallId}; name one with \`origin\`: ${asked.map(from).join(", ")}.`,
-        );
-      }
-      question = asked[0];
+    if (asked.length === 0) return false;
+    if (origin === undefined && this.askersOf(sessionId, toolCallId).size > 1) {
+      const waiting = asked.map(({ pending }) => JSON.stringify(pending.origin ?? []));
+      throw new HttpError(
+        409,
+        "approval_ambiguous",
+        `Nothing was decided, and the question stays open: several calls asked under "${toolCallId}", and this answer does not say which one it means. Reload the page, or update penguin, and answer again. A program names the call with \`origin\`; waiting now: ${waiting.join(", ")}.`,
+      );
     }
-    if (question === undefined) return false;
-    return question.registry.decide(toolCallId, decision, question.origin);
+    const meant = origin?.join("/");
+    const question = asked.find(
+      ({ pending }) => meant === undefined || (pending.origin ?? []).join("/") === meant,
+    );
+    return question?.registry.decide(toolCallId, decision, question.origin) ?? false;
+  }
+
+  /** Who has asked a person under this id on one Session's page, each as `origin` names it there. */
+  private askersOf(sessionId: string, toolCallId: string): Set<string> {
+    const askers = new Set<string>();
+    for (const entry of this.entries.values()) {
+      for (const origin of entry.approvals.askers(toolCallId)) {
+        if (entry.sessionId === sessionId) askers.add(origin.join("/"));
+        else if (origin[0] === sessionId) askers.add(origin.slice(1).join("/"));
+      }
+    }
+    return askers;
   }
 
   /**
@@ -4209,8 +4220,8 @@ export abstract class Sessions {
   abstract onModelChanged(listener: (sessionId: string, model: ModelRefDto) => void): () => void;
   /**
    * Submit an approval decision; returns false if the pending approval doesn't exist (already
-   * decided/unknown). `origin` names the subagent whose call is meant; left out where several
-   * wait under the same id, the answer is refused (409 `approval_ambiguous`).
+   * decided/unknown). `origin` names whose call is meant, `[]` for the Session's own; left out
+   * where several have asked under the same id, the answer is refused (409 `approval_ambiguous`).
    */
   abstract decideApproval(
     sessionId: string,

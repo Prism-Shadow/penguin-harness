@@ -77,6 +77,8 @@ const asPending = ({
 /** Pending approval registry (see `callKey`), one per Session runtime. */
 export class ApprovalRegistry implements Approvals {
   private readonly pending = new Map<string, PendingEntry>();
+  /** Who has put a call to a person under each `tool_call_id`, the ones that ended included (see `askers`). */
+  private readonly asked = new Map<string, Map<string, readonly string[]>>();
   /** Inside a multi-entry change (`wait` replacing an entry, `denyAll`, `denyMain`): reported once, at its end. */
   private batching = false;
 
@@ -94,6 +96,15 @@ export class ApprovalRegistry implements Approvals {
     return this.pending.size;
   }
 
+  /**
+   * The origins that have asked a person under this id, `[]` for the Session's own call. An
+   * answer that names none is clear only while there is one: with a second, its giver may have
+   * seen the other's question, even one that has ended since.
+   */
+  askers(toolCallId: string): (readonly string[])[] {
+    return [...(this.asked.get(toolCallId)?.values() ?? [])];
+  }
+
   /** All currently pending approvals (for subscription replay). */
   list(): PendingApproval[] {
     return [...this.pending.values()].map(asPending);
@@ -102,9 +113,9 @@ export class ApprovalRegistry implements Approvals {
   /**
    * Register and wait for a decision. A call that waits already keeps its entry and gets the
    * same answer: a subagent's question is put again when the parent's call that held it returns
-   * (sent to the background, or its waiting time up). Another call under the same key, which
-   * core's ids rule out, resolves the old entry as deny. When `signal` aborts, nobody needs the
-   * answer any more and the question is closed.
+   * (sent to the background, or its waiting time up). Another call under the same key comes from
+   * a subagent whose runtime was built anew, so nobody waits for the old entry: it is closed.
+   * When `signal` aborts, nobody needs the answer any more and the question is closed.
    */
   wait(
     toolCall: AmspRecord<ToolCallPayload>,
@@ -115,6 +126,9 @@ export class ApprovalRegistry implements Approvals {
     const key = callKey(toolCall.origin, toolCall.payload.tool_call_id);
     const open = this.pending.get(key);
     if (open !== undefined && isSameCall(open.toolCall, toolCall)) return open.answer;
+    const { tool_call_id: id } = toolCall.payload;
+    const askers = this.asked.get(id) ?? new Map<string, readonly string[]>();
+    this.asked.set(id, askers.set(key, toolCall.origin ?? []));
     return this.batch(() => {
       open?.close();
       let resolve!: (decision: ApprovalDecision) => void;

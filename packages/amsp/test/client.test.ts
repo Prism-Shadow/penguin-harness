@@ -526,6 +526,7 @@ describe("approvals", () => {
     await clientOf(fake).run({ input: "x", ...(onApproval ? { onApproval } : {}) });
     expect(fake.calls.find((c) => c.path === answerPath("call_1"))?.body).toEqual({
       decision: "deny",
+      origin: [],
     });
   });
 

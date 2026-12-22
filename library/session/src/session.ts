@@ -614,6 +614,8 @@ export interface Approvals {
     reason?: ApprovalReason,
     signal?: AbortSignal,
   ): Promise<ApprovalDecision>;
+  /** The origins that have asked a person under this id, answered or not; `[]` is the Session's own call. */
+  askers(toolCallId: string): (readonly string[])[];
   /** `origin` is the subagent whose call is meant; without it, the Session's own call. */
   decide(toolCallId: string, decision: ApprovalDecision, origin?: readonly string[]): boolean;
   denyAll(): void;

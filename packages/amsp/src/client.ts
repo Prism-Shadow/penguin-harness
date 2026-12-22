@@ -235,10 +235,7 @@ class ApprovalLoop {
       try {
         await this.#transport.post(
           approvalPath(sessionId, approval.tool_call.tool_call_id),
-          {
-            decision,
-            ...(approval.origin !== undefined ? { origin: approval.origin } : {}),
-          } satisfies ApprovalRequest,
+          { decision, origin: approval.origin ?? [] } satisfies ApprovalRequest,
           { signal: this.#runSignal },
         );
       } catch (err) {
@@ -499,7 +496,8 @@ export class AgentClient {
 
   /**
    * Answers a pending approval; an {@link AmspHttpError} `approval_not_found` when it was already
-   * decided. `origin` is the approval's own, for a subagent's call.
+   * decided. `origin` is the approval's own, `[]` when it has none; without it, an answer under
+   * an id that several calls have used is refused (`approval_ambiguous`).
    */
   async approve(
     sessionId: string,

@@ -66,7 +66,7 @@ it("puts pending decisions inside the status and leaves a failed turn's retry be
   group.open = true;
   expect(group.querySelector("pre")?.textContent).toContain("notes");
   group.querySelector("button")!.click();
-  expect(options.decide).toHaveBeenCalledWith("file", "allow");
+  expect(options.decide).toHaveBeenCalledWith("file", "allow", []);
   emit({ type: "request_end", status: "failed", error_message: "Disconnected" });
   emit({ type: "task_end" });
   render({ running: false });

@@ -139,7 +139,7 @@ All paths are relative to the Base URL. A path under it that matches no route is
 | GET | `/sessions/:sessionId/approvals` | `{approvals: [{tool_call, origin?}]}`, the calls waiting for an answer; `?wait=<1–60>` holds the answer until one waits. See [Approvals](/amsp#approvals) |
 | POST | `/sessions/:sessionId/tasks` | `{input}` → `202` `{session_id}`: a run that does not hold the connection |
 | POST | `/sessions/:sessionId/abort` | `202` when a run was interrupted, `204` when none was running |
-| POST | `/sessions/:sessionId/approvals/:toolCallId` | `{decision: "allow" \| "deny", origin?}`; `204`, or `404` `approval_not_found` when it was already answered. `origin` is the approval's own, for a subagent's call |
+| POST | `/sessions/:sessionId/approvals/:toolCallId` | `{decision: "allow" \| "deny", origin?}`; `204`, or `404` `approval_not_found` when it was already answered. `origin` is the approval's own, `[]` when it has none |
 
 Every `/sessions/:sessionId` route answers only for an API conversation of the agent the key belongs to; any other id is `404` `session_not_found`.
 
@@ -192,7 +192,7 @@ A request refused before the stream starts gets an HTTP status and one envelope,
 | 404 | `agent_not_found` | No such agent, its API is off, or the key belongs to another agent |
 | 404 | `session_not_found` | No such Session, it is not an API conversation, or it belongs to another agent |
 | 404 | `approval_not_found` | The approval was already answered, or never existed |
-| 409 | `approval_ambiguous` | Several subagents wait under this `tool_call_id`; send the `origin` of the one that is meant |
+| 409 | `approval_ambiguous` | Several calls have asked under this `tool_call_id`, and the answer has no `origin`; send that of the one you mean, `[]` for the main Session's |
 | 404 | `not_found` | No route at this path |
 | 409 | `task_in_progress`, `compacting` | The conversation is busy |
 | 409 | `resync_required` | A Session stream's `Last-Event-ID` (or `lastEventId`) is no longer in the server's buffer; read the history and subscribe without it |
