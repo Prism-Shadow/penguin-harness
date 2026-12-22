@@ -141,18 +141,23 @@ test("a conversation's menu opens at the pointer, marks its row, and is the same
   page,
 }) => {
   await openApp(page);
+  // A row that is not the open conversation's, which has its fill anyway.
+  const quiet = chat(page, QUIET);
+  const fill = () => quiet.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const rest = await fill();
+  await rightClick(page, quiet);
+  // The pointer leaves the row for the menu: the mark is the menu's, not the hover's.
+  await entry(page, "Rename").hover();
+  await expect.poll(fill).not.toBe(rest);
+  await page.keyboard.press("Escape");
+  await expect(openMenu(page)).toHaveCount(0);
+
   const row = chat(page, REPLIED);
-  const rest = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
   const at = await rightClick(page, row);
   const box = await openMenu(page).boundingBox();
   expect(Math.abs(box.x - at.x), "opens at the pointer, across").toBeLessThan(8);
   expect(Math.abs(box.y - at.y), "opens at the pointer, down").toBeLessThan(8);
   expect(await entriesOf(page)).toEqual(CHAT_ENTRIES);
-  // The pointer leaves the row for the menu: the mark is the menu's, not the hover's.
-  await entry(page, "Rename").hover();
-  await expect
-    .poll(() => row.evaluate((el) => getComputedStyle(el).backgroundColor))
-    .not.toBe(rest);
   await page.keyboard.press("Escape");
   await expect(openMenu(page)).toHaveCount(0);
 
@@ -284,7 +289,8 @@ test("a folder's menu, from the row and from its button", async ({ page }) => {
 
 test("New chat opens in a window of its own, and Search has no menu", async ({ page }) => {
   await openApp(page);
-  const nav = (name) => sidebarOf(page).getByRole("button", { name, exact: true });
+  const nav = (name) =>
+    sidebarOf(page).getByRole("button", { name, exact: true, includeHidden: true });
   const opened = page.waitForEvent("popup");
   await rightClick(page, nav("New chat"));
   await page.keyboard.press("w");
