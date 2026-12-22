@@ -5,7 +5,7 @@
  * become a tag or a code fence.
  */
 import { blockFallback } from "./fallback.js";
-import { Reader, START, type State } from "./parser.js";
+import { Reader, START, type State } from "./reader.js";
 import { tagAt } from "./tags.js";
 
 export class FallbackStream {
