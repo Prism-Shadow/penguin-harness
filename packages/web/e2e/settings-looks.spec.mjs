@@ -598,6 +598,7 @@ for (const scrolled of [false, true]) {
 
 for (const width of [1920, 1440, 1024]) {
   test(`no description ends on a scrap of a line (${width})`, async ({ page }) => {
+    test.slow(); // six pages
     const scraps = [];
     for (const path of ["appearance", "conversations", "general", "sandbox", "plugins", "users"]) {
       await open(page, path, { width });
