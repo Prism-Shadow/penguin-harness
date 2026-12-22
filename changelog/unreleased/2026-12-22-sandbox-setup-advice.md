@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** feature
 - **Scope:** `library/sandbox`, `library/platform`, `docs`
+- **PR:** [#2363](https://github.com/Prism-Shadow/penguin-harness/pull/2363)
 
 [中文版](2026-12-22-sandbox-setup-advice.zh.md)
 
