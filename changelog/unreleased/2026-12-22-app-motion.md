@@ -10,7 +10,7 @@ Opening another page never shows an empty window or two pages through each other
 
 ## Details
 
-- Switching from one conversation to another has no fade: the old one stays until the new one is ready, then the new one is there in one frame, at its final place. An app docked beside the old one stays and goes with it.
+- Switching from one conversation to another has no fade: the new one is there in one frame, at its final place. One whose messages take longer than a moment to load shows its title and message box right away, ready to type in, and the messages come in above it.
 - Tabs and dock panels change at once under reduced motion; a change to another kind of page keeps a short fade.
 - A finished reply no longer blurs in again each time its conversation is opened, and a reply still arriving does not start its reveal over.
 - During a run the conversation's tokens and cost count to each new value, and steps added to an open work group fade in.

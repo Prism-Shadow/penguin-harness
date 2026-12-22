@@ -5,7 +5,8 @@
  * - One conversation for another: the one on screen stands, and the arriving one is unseen, until it
  *   has loaded and been laid out for one frame more. Then they change places in one frame, with
  *   everything that moved in the arriving one at its end. No page fades.
- * - It stands for a second at most, and for the next one too when the reader goes on before that.
+ * - It stands for a tenth of a second at most, however long the other loads, and for the next one
+ *   too when the reader goes on before that.
  *   Going back to it, or deleting it, waits for nothing. An app docked beside both stays as it is.
  * - Any other change: the arriving page comes up from a visible strength at once, and nothing stands.
  *   So does New chat becoming the conversation it created (the route is replaced).
@@ -177,7 +178,7 @@ describe("one conversation for another", () => {
     await opens();
     expect(found).toBe("conversation");
     expect([waits(), stand()]).toEqual([true, ["chat:a"]]);
-    await pass(500);
+    await pass(48);
     expect([waits(), stand()]).toEqual([true, ["chat:a"]]);
     load();
     await frame();
@@ -217,12 +218,14 @@ describe("one conversation for another", () => {
     expect(spinner.finish).not.toHaveBeenCalled();
   });
 
-  it("stands for a second at most", async () => {
+  it("stands for a tenth of a second at most: then the other is shown as it loads", async () => {
     await opens();
-    await pass(990);
+    await pass(96);
     expect(stand()).toEqual(["chat:a"]);
-    await pass(40);
+    await frame();
     expect([waits(), stand()]).toEqual([false, []]);
+    expect(slot("chat:b").querySelector("[data-slot=skeleton]")).not.toBeNull();
+    expect(fades).toEqual([]);
   });
 
   it("stands for the next one too when the reader goes on, never one that was not seen", async () => {

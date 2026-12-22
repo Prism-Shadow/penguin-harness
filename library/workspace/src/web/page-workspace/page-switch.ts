@@ -2,9 +2,10 @@
  * How one page gives way to another (DESIGN.md §Motion). What leaves is gone in the frame that the
  * arriving page is there, so no frame is empty and none shows two texts:
  *
- * - "conversation": one conversation for another. The one on screen stands until the arriving one
- *   has loaded and been laid out, unseen; then that one is there in one frame, at full strength and
- *   in its final place. Nothing fades: only the sidebar's marker moves.
+ * - "conversation": one conversation for another. The one on screen stands for the moment the
+ *   arriving one takes to load and be laid out, unseen; then that one is there in one frame, at
+ *   full strength and in its final place. One that takes longer is shown as it loads: its title,
+ *   its panels and its composer, where the messages then come in. Nothing fades.
  * - "page": any other change. The arriving page is visible from its first frame and comes up to
  *   full strength on effects.default.
  * - "sent": New chat becomes the conversation its first message created. As "page", and the
@@ -28,9 +29,11 @@ import { holdComposer, isLoading } from "./composer-hold";
 /** The pages of the page area: a slot (an app docked beside a conversation has its own), a route. */
 const PAGES = ":is([data-pane], [data-page-route])";
 
-/** The longest a conversation stands in for one that loads: then that one shows how it is doing,
- * as its own loading row does from here on (history-loading.tsx). */
-const STAND_MS = 1000;
+/**
+ * The longest a conversation stands in for another (ms). Going back to one that is in memory takes
+ * less, a first visit more; past this, the old one reads as a press that did not count.
+ */
+const STAND_MS = 100;
 
 /** The strength an arriving page is first seen at. */
 const ENTER_FROM = 0.6;
@@ -97,7 +100,7 @@ function standIn(area: HTMLElement, standing: readonly Element[], done: () => vo
   };
   const check = () => {
     const loading = isLoading(area);
-    if ((laidOut && !loading) || performance.now() - since > STAND_MS) {
+    if ((laidOut && !loading) || performance.now() - since >= STAND_MS) {
       for (const page of area.querySelectorAll("[data-pane]")) settle(page);
       release();
       return done();
