@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** feature
 - **Scope:** `plugins`, `library/toolchain`, `skills`, `ci`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2362](https://github.com/Prism-Shadow/penguin-harness/pull/2362)
 
 [English](2026-12-22-plugin-guides-setup-skill.md)
 
