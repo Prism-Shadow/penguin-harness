@@ -190,6 +190,8 @@ export function OrgSwitcher({
         </Tooltip>
         <DropdownMenuContent
           {...(rail ? { side: "right" as const, align: "start" as const } : {})}
+          // Closer to the window's edge than the kit's own margin: the menu lines up with its row.
+          collisionPadding={4}
           className={rail ? "min-w-56" : "w-(--anchor-width) min-w-56"}
         >
           <DropdownMenuRadioGroup value={currentKey ?? ""}>

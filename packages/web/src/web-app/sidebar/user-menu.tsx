@@ -105,6 +105,8 @@ export function UserMenu({
             ? { side: "right" as const, align: "end" as const }
             : { side: "top" as const, align: "start" as const })}
           sideOffset={4}
+          // Closer to the window's edge than the kit's own margin: the menu lines up with its row.
+          collisionPadding={4}
           className="w-(--anchor-width) min-w-64"
         >
           {/* Whose account this is, and the way to its settings. The id shows under the nickname

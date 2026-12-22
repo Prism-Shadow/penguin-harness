@@ -87,6 +87,8 @@ export function ProjectSwitcher({ modes, rail = false }: { modes?: ReactNode; ra
       <DropdownMenuContent
         {...(rail ? { side: "right" as const } : {})}
         align="start"
+        // Closer to the window's edge than the kit's own margin: the menu lines up with its row.
+        collisionPadding={4}
         className="w-(--anchor-width) min-w-64"
       >
         <DropdownMenuGroup>
