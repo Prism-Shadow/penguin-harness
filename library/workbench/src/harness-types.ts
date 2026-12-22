@@ -214,6 +214,13 @@ Every save reloads the workbench. \`.build/status.json\` says what came of it: \
 \`error\` when it did not load (the previous version keeps serving), the \`tabs\` now showing, and
 \`hints\` — things that loaded but are probably not what you meant, each with the edit that
 settles it. Read it after every edit before telling anyone the work is done.
+
+Most hints are about the pages: what a person will trip over in them (text nobody can read on its
+background, a control the keyboard cannot reach, colours that ignore the theme), as
+\`ui/<file>:<line>\` and what to write there. They follow the load by a moment; \`pending\` says so
+until they are in. Settle each one. Where the page is right as it is, say why in a comment on the
+line above, in the form the last hint gives (\`ui-allow <rule>: <reason>\`): the hint does not come
+back, and the next reader knows. A whole stylesheet rule or table takes one comment.
 `;
 
 /** Keeps `.harness/README.md` at this harness's text; best effort, it is documentation. */

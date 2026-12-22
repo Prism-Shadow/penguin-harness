@@ -169,6 +169,8 @@ export function writeLoadStatus(
     error: string | null;
     tabs: string[];
     hints: string[];
+    /** Present while more hints are to come: what the file does not say yet. */
+    pending?: string;
   },
 ): void {
   try {
@@ -182,6 +184,11 @@ export function writeLoadStatus(
   } catch {
     // The folder may have just been removed; the status of a workbench that is gone is moot.
   }
+}
+
+/** Whether a load has left its status in this folder. */
+export function hasLoadStatus(dir: string): boolean {
+  return fs.existsSync(path.join(dir, BUILD_DIR, STATUS_FILE));
 }
 
 /** What `.build/status.json` records of the last load of a folder. */

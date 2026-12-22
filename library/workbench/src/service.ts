@@ -122,17 +122,19 @@ import { WorkbenchSubscriptions } from "./subscribe.js";
 import {
   BUILD_DIR,
   compileWorkbench,
+  hasLoadStatus,
   pruneBuilds,
   readLoadStatus,
   writeLoadStatus,
 } from "./compile.js";
 import { compileWorkbenchUi, hasTsxPages, type UiBuild } from "./compile-ui.js";
+import { PageHints, READING_PAGES } from "./page-hints.js";
 import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
 import { openUiRuntime, requireUiRuntime, type UiRuntime, type WebFiles } from "./ui-runtime.js";
-import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
+import { AgentStateRepo, agentStateRepoDir, type SourceFile } from "./repo.js";
 import type { AgentStateEngines } from "./engines.js";
 import { WorkbenchNotFound } from "./errors.js";
 import type { VersionAuthor } from "./git-identity.js";
@@ -396,6 +398,11 @@ export class WorkbenchService implements Workbenches {
   private readonly loading = new Map<string, Promise<Loaded>>();
   /** The revision the newest queued load will load, while one is queued (see reloadIfChanged). */
   private readonly loadingRevision = new Map<string, string>();
+  /** What the UI rules say about the pages of each workbench, found after its load (./page-hints.ts). */
+  private readonly pageHints = new PageHints(
+    () => this.loading.values(),
+    (line) => this.log.line(`[workbenches] ${line}`),
+  );
   /** Workbenches whose folder is being deleted: the watcher schedules no reload for them. */
   private readonly removing = new Set<string>();
   private resources: ClassCtx["resources"] | null = null;
@@ -450,6 +457,7 @@ export class WorkbenchService implements Workbenches {
       for (const w of this.watchers.values()) w.close();
       for (const l of this.loaded.values()) l.tree?.dispose();
       this.loaded.clear();
+      this.pageHints.dispose();
       this.pageIds.clear();
     });
   }
@@ -1061,6 +1069,7 @@ export class WorkbenchService implements Workbenches {
     l: Loaded,
   ): Promise<WorkbenchInfo> {
     const { icon, colorIcon } = l.appCenter;
+    const pageHints = this.pageHintsOf(key(projectId, agentId, id), l);
     return {
       id,
       name: l.folder.pkg.name,
@@ -1072,6 +1081,7 @@ export class WorkbenchService implements Workbenches {
       loadedAt: l.loadedAt,
       error: l.error,
       hints: hintsOf(l),
+      ...(pageHints === undefined ? {} : { pageHints }),
       showInSidebar: !(await isSwitchedOff(l.folder.dir, HIDDEN_FROM_SIDEBAR)),
       enabled: true,
       ...(l.appCenter.appCenter !== undefined ? { appCenter: l.appCenter.appCenter } : {}),
@@ -1081,6 +1091,11 @@ export class WorkbenchService implements Workbenches {
         ? { colorIcon: appCenterColorIconRef(projectId, agentId, id, colorIcon) }
         : {}),
     };
+  }
+
+  /** The hints about its pages; none while it does not load, undefined while they are being read. */
+  private pageHintsOf(k: string, l: Loaded): string[] | undefined {
+    return l.error === null ? this.pageHints.of(k, l.folder.uiRev) : [];
   }
 
   /** One that does not run, from its folder alone (see WorkbenchInfo). */
@@ -1103,6 +1118,7 @@ export class WorkbenchService implements Workbenches {
       loadedAt: null,
       error: null,
       hints: [],
+      pageHints: [],
       showInSidebar: !(await isSwitchedOff(folder.dir, HIDDEN_FROM_SIDEBAR)),
       enabled,
       ...(appCenter !== undefined ? { appCenter } : {}),
@@ -1284,6 +1300,9 @@ export class WorkbenchService implements Workbenches {
     let subscriptions: WorkbenchSubscriptions | null = null;
     /** Its compiled pages, emitted aside until the load has succeeded. */
     let pages: UiBuild | null = null;
+    /** The bytes that loaded, or null when an edit since then left other ones on disk. */
+    let source: SourceFile[] | null = null;
+    this.pageHints.stop(k);
     // Read whether or not the load succeeds: what the files declare is not the serving instance's.
     const appCenter = await readAppCenterManifest(folder.dir, folder.id);
     try {
@@ -1384,15 +1403,15 @@ export class WorkbenchService implements Workbenches {
           );
         }
         // Exactly the bytes that loaded: an edit since then is the next load's version.
-        const files = await readLoadedSource(folder);
-        if (files === null) {
+        source = await readLoadedSource(folder);
+        if (source === null) {
           this.log.line(
             `[workbenches] ${k}@${folder.revision}: version not recorded: the files changed after they were read`,
           );
         } else {
           await this.repo(projectId, agentId).commitPath(
             repoPath(folder.id),
-            files,
+            source,
             `workbench ${folder.id} @${folder.revision}`,
             { by },
           );
@@ -1430,14 +1449,26 @@ export class WorkbenchService implements Workbenches {
       next.tree?.dispose();
       return next;
     }
-    writeLoadStatus(folder.dir, {
-      revision: folder.revision,
-      checkedAt: loadedAt,
-      error: next.error,
-      tabs: next.tabs.map((tab) => tab.key),
-      hints: hintsOf(next),
-    });
+    const writeStatus = () => {
+      const pageHints = this.pageHintsOf(k, next);
+      writeLoadStatus(folder.dir, {
+        revision: folder.revision,
+        checkedAt: loadedAt,
+        error: next.error,
+        tabs: next.tabs.map((tab) => tab.key),
+        hints: [...hintsOf(next), ...(pageHints ?? [])],
+        ...(pageHints === undefined ? { pending: READING_PAGES } : {}),
+      });
+    };
+    writeStatus();
     this.loaded.set(k, next);
+    if (source !== null && folder.uiRev !== null && this.pageHintsOf(k, next) === undefined) {
+      this.pageHints.read(k, folder.uiRev, source, () => {
+        // Only over the status this load wrote: a folder that is gone stays gone.
+        if (this.loaded.get(k) !== next || this.removing.has(k)) return;
+        if (hasLoadStatus(folder.dir)) writeStatus();
+      });
+    }
     this.notify(projectId, agentId, await this.info(projectId, agentId, folder.id, next));
     return next;
   }
@@ -1581,6 +1612,7 @@ export class WorkbenchService implements Workbenches {
   private forget(projectId: string, agentId: string, workbenchId: string): void {
     const k = key(projectId, agentId, workbenchId);
     this.unload(k);
+    this.pageHints.forget(k);
     this.pageIds.delete(k);
     this.publish(projectId, { type: "workbench_removed", projectId, agentId, workbenchId });
   }

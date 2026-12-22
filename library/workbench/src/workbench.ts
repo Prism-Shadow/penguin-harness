@@ -42,6 +42,13 @@ export interface WorkbenchInfo {
    */
   hints: string[];
   /**
+   * Faults of its pages the UI rules know (library/ui-rules), worst first, each with the file, the
+   * line and what to write instead: for the Agent that writes them, never for the user. Empty when
+   * the pages are clean or do not load. Read after the load, so absent for a moment after a change
+   * of `ui/`; absent also from a server that predates the rules.
+   */
+  pageHints?: string[];
+  /**
    * What the current package.json declares for the App Center, with `show` as it takes effect: a
    * manifest that declares nothing, or no `show`, reads `show: true`. Absent when the declaration
    * does not hold up (a hint says why), and from a server that predates the default.
