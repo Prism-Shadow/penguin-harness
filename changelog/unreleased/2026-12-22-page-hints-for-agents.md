@@ -14,4 +14,4 @@ After every save, the server reads a workbench's pages with the UI rules and wri
 - Pages load as fast as before: the scan starts after a load is answered and no other load runs, shares the thread as it goes, and is left out when nothing under `ui/` changed. Until it is done, the status file says so under `pending`.
 - The hints fail nothing: not a load, not a build, not the Skill's check. `WorkbenchInfo` carries them as `pageHints`, apart from the load's own `hints`, which the app shows to people.
 - What is meant to be as it is gets a comment on the line above, with a reason (`ui-allow <rule>: <reason>`), and the hint does not come back. The `penguin-plugin` Skill and each workbench's `.harness/README.md` say how.
-- One table, `library/ui-rules/src/rules/switches.ts`, takes a rule back: `report` keeps it for people and out of every Agent's sight, `off` stops it.
+- One table, `library/ui-rules/src/rules/switches.ts`, says which rules an Agent hears of. A rule starts as `report`, for people only, until its answers have been applied to real apps and looked at; `on` tells it, `off` stops it.
