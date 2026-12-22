@@ -132,4 +132,6 @@ export interface OutsidePath {
   argument: string;
   /** The absolute path it leads to, links followed. */
   path: string;
+  /** The person allowed the call before the path led here, so it is asked again. */
+  moved?: true;
 }
