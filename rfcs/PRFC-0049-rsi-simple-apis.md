@@ -42,7 +42,8 @@ path, in both languages the community writes harness tooling in.
 A host thinks in four ports and three verbs.
 
 The ports are the host's harness seen from the loop: a **mutation** port proposes the next
-candidate's files from the parent's files, the banked lessons and the score history; a
+candidate's files from a copy of the parent's files — an in-place edit cannot corrupt the
+tree — the banked lessons and the score history; a
 **rollout** port runs one benchmark case once under a candidate's files; an **evaluator**
 port owns the rubric and grades an output; a **reflector** port turns an evaluation into one
 lesson sentence. The host implements them against whatever it has — real Sessions and a
@@ -50,7 +51,8 @@ model endpoint, a subprocess, or a deterministic fake in a test.
 
 The verbs are the loop's bookkeeping. **sample** proposes candidates and commits them as new
 versions of the candidate tree. **evaluate** runs the full case-by-runs matrix and returns
-an evaluation record: aggregated metrics, per-case spread, and a canonical evaluation ID —
+an evaluation record: aggregated metrics, per-case spread, the `rsi-state-v1` hash of the
+evaluated file set sealed before any cell runs, and a canonical evaluation ID —
 or, if any cell is missing, a void record with a failure code. **update** compares a
 challenger's record against a baseline's under a gate policy, and on approval rolls the tree
 forward and seals a `VerificationProof`; on refusal it rejects the challenger's version.
@@ -98,12 +100,19 @@ rollout cannot attest to are simply absent rather than fabricated.
 
 **The gate.** `update` first resolves the challenger's `agent_state_version` against the
 tree: an unknown or malformed version refuses with `unknown_version`, an already-rejected
-version with `version_rejected`, neither touching the tree. Then it checks, in order: both
+version with `version_rejected`, neither touching the tree. Both records must then belong
+to this tree: each must name a version the tree holds and carry the state hash of exactly
+that version's files, or the gate refuses with `candidate_mismatch` — again without
+touching the tree, since a record evaluated against another tree's same-numbered candidate
+does not implicate the candidate it names here. Then it checks, in order: both
 records complete; one benchmark content hash on both sides, matching the published
 benchmark passed in; symmetric `runs_per_case >= 2`; both evaluation IDs intact under
 recomputation; complete per-case evidence on both sides — every benchmark case present
 exactly once, one score per run — or the gate refuses with `incomplete_evidence`, since
-the evaluation ID seals the metrics, not the evidence. Then the policy: `score_strict` requires a positive score delta and no
+the evaluation ID seals the metrics, not the evidence. The evidence must also agree with
+the metrics it summarizes: every per-case mean and the overall score are recomputed from
+the individual runs, in benchmark order and left to right, and a record that contradicts
+its own runs refuses with `inconsistent_evidence`. Then the policy: `score_strict` requires a positive score delta and no
 per-case regression; `pareto` requires no comparable metric to regress and at least one to
 strictly improve, again with no per-case regression; a complete user override (approver,
 time, reason, acknowledged regressions) decides instead of the policy. The override is
@@ -111,7 +120,9 @@ stricter than PRFC-0028's completeness-only rule by design: it must acknowledge 
 per-case regression it waives, or the gate refuses with `override_unacknowledged` — an
 override speaks only for the regressions it names. Approval rolls the tree's current
 pointer to the challenger and seals the proof; refusal marks the challenger's version
-rejected with the reasons. Promotion is internal to that approval path: neither SDK
+rejected with the reasons, except the root, which is never rejected — it is the fallback
+every retreat depends on. A rejection validates its retreat before mutating the tree, so
+it can never leave the tree without a current version. Promotion is internal to that approval path: neither SDK
 exposes a public method that moves the current pointer, so no candidate becomes current
 without passing the gate.
 
@@ -178,7 +189,7 @@ list.
 
 ### The gate is deterministic and sealed
 
-> An approval requires complete matrices, one published benchmark on both sides, symmetric runs of at least two, intact evaluation IDs, complete per-case evidence on both sides, and the gate policy satisfied or a complete user override that acknowledges every regression it waives; every approval is sealed by a proof whose integrity hash covers all of its other fields.
+> An approval requires records bound to this tree's candidate snapshots, complete matrices, one published benchmark on both sides, symmetric runs of at least two, intact evaluation IDs, complete per-case evidence consistent with its individual runs on both sides, and the gate policy satisfied or a complete user override that acknowledges every regression it waives; every approval is sealed by a proof whose integrity hash covers all of its other fields.
 
 The gate is the only path that promotes a challenger to current, and the proof is the
 auditable record of why it moved. A rollback only retreats the pointer to the root or to a
