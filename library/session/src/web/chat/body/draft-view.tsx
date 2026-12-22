@@ -1023,6 +1023,8 @@ export function DraftView({
    * through this handle.
    */
   const ownComposerRef = useRef<ComposerControl | null>(null);
+  /** The start page's region above the composer, which rests as a bar while that is read away from its end. */
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const composerRef = pageComposerRef ?? ownComposerRef;
   const fillComposer = useCallback((prompt: string, skills: readonly string[]) => {
     requestedExample.current = prompt;
@@ -1197,6 +1199,7 @@ export function DraftView({
         initialText={cached.text ?? ""}
         onTextChange={onTextChange}
         pills={pills}
+        restAgainst={scrollRef}
       />
 
     </>
@@ -1205,6 +1208,7 @@ export function DraftView({
   return (
     <StartDashboard
       composer={composer}
+      scrollRef={scrollRef}
       skillsLoaded={skillsLoaded}
       fill={fillComposer}
       exampleText={exampleText}

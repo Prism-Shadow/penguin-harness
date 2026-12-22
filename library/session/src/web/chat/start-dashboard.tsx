@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
@@ -46,8 +46,10 @@ import { useProjectApps, type ProjectApps } from "./use-project-apps";
 import { ComposerFooter } from "./body/composer-footer";
 
 export interface StartDashboardProps {
-  /** The composer on its tray: pinned at the page's foot, where a conversation has it. */
+  /** The composer under its capsules: pinned at the page's foot, where a conversation has it. */
   composer: ReactNode;
+  /** The region above the composer that scrolls, which the composer rests against. */
+  scrollRef?: Ref<HTMLDivElement>;
   /** Whether the Agent's Skills have been read: until then nothing knows what a fill would pin. */
   skillsLoaded: boolean;
   /** Put a prompt in the composer with the Skills it pins; nothing is sent. */
@@ -64,6 +66,7 @@ export interface StartDashboardProps {
 
 export function StartDashboard({
   composer,
+  scrollRef,
   skillsLoaded,
   exampleText = null,
   fill,
@@ -75,13 +78,14 @@ export function StartDashboard({
   const activeProjectId = projectId ?? currentProject?.projectId ?? null;
   return (
     // `ui-start`: the whole start page, the composer included (the theme hook).
-    <div className="ui-start flex min-h-0 flex-1 flex-col">
+    <div data-prompt-input-room="" className="ui-start flex min-h-0 flex-1 flex-col">
       {/* The conversation's transcript before its first message: the region a conversation
           scrolls in, holding the mark, the one line and the quick starts, centred in the room
           above the composer. They leave with the page once the first message is sent. */}
       <div
+        ref={scrollRef}
         data-slot="start"
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 scrollbar-thin [scrollbar-gutter:stable] md:px-6"
+        className="ui-start-page flex min-h-0 flex-1 flex-col overflow-y-auto scroll-pb-(--prompt-input-rise) px-4 pb-(--prompt-input-rise) scrollbar-thin [scrollbar-gutter:stable] md:px-6"
       >
         <div className="mx-auto my-auto flex w-full max-w-3xl min-w-0 flex-col items-center gap-6 py-8">
           {/* A calm mark and one line: the app's tile lifted as a card (shadow-4, the soft
@@ -113,7 +117,7 @@ export function StartDashboard({
         </div>
       </div>
       {/* The conversation's foot, as in every conversation (ComposerFooter): what waits on the
-          person just above the composer, then the composer on its tray. */}
+          person just above the composer, then the composer under its capsules. */}
       <ComposerFooter>
         <WaitingRow />
         {composer}
@@ -124,7 +128,7 @@ export function StartDashboard({
 
 /**
  * The home speaks about other work only when it needs the person: one row, just above the
- * composer's tray and on its edges, while a conversation waits on an approval. One waiting opens
+ * composer and on its edges, while a conversation waits on an approval. One waiting opens
  * it; more say how many and open a list of them. Nothing waiting, it takes no room: the foot
  * grows upward, so the composer under it never moves.
  */

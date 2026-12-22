@@ -8,8 +8,10 @@
  *   open.
  * - Given the folded bar, when the reader presses "jump to latest", the composer opens with
  *   motion (its card and its line animate).
- * - Given a fold in flight, when the reader turns back to the end, the stack turns around from
+ * - Given a fold in flight, when the reader turns back to the end, the card turns around from
  *   the frame it is drawn at: no frame jumps.
+ * - Folding and opening lay out nothing on the page: the transcript keeps its size, its length
+ *   and its place, and its last line still ends above the open composer.
  * - Given a folded composer, when the reader opens another conversation that ends on screen, that
  *   conversation's composer is drawn open, with no motion.
  * - At 1280 and 1920, on home and in a conversation, open and folded, the composer's label shows
@@ -32,7 +34,7 @@ const P = "password123";
 const PANE = "[data-pane]";
 const TEXT = `${PANE} [data-slot="composer"] textarea`;
 const FORM = `${PANE} [data-slot="prompt-input"]`;
-const STACK = `${PANE} [data-slot="prompt-input-stack"]`;
+const GROUP = `${PANE} [data-slot="prompt-input-group"]`;
 const TRANSCRIPT = `${PANE} [data-find-region]`;
 
 async function setUp(page, userId) {
@@ -106,18 +108,18 @@ async function wheelUp(page, times = 10) {
 }
 
 /**
- * Counts the Web Animations the fold itself starts from now on: the card's height, the text's
- * glide and the line over the card (a content swap inside, such as the model picker fading in
- * as the models load, is not the fold).
+ * Counts the Web Animations the fold itself starts from now on: the card's surface, the text and
+ * the line over the card gliding (a content swap inside, such as the model picker fading in as
+ * the models load, is not the fold).
  */
 async function countMotion(page) {
   await page.evaluate(() => {
     window.__composerMotion = 0;
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (...args) {
-      if (["prompt-input-group", "prompt-input-textarea", "prompt-input-pills-frame"].includes(this.dataset?.slot)) {
+      if (this.matches('.pk-prompt-input-surface, [data-slot="prompt-input-textarea"], [data-slot="prompt-input-pills-frame"]')) {
         window.__composerMotion++;
-        (window.__composerMotionWhat ??= []).push(`${this.closest("[data-pane]") ? "front" : "hidden"} ${this.dataset.slot ?? this.tagName}:${JSON.stringify(args[0]).slice(0, 60)}`);
+        (window.__composerMotionWhat ??= []).push(`${this.closest("[data-pane]") ? "front" : "hidden"} ${this.dataset.slot ?? this.className}:${JSON.stringify(args[0]).slice(0, 60)}`);
       }
       return animate.apply(this, args);
     };
@@ -137,7 +139,7 @@ test("scrolling up folds the focused, empty composer; a key opens it and keeps i
   await expect.poll(() => folded(page)).toBe(true);
   // The bar keeps the keyboard: nothing has to be clicked to type.
   await expect(page.locator(TEXT)).toBeFocused();
-  await expect(page.locator(`${PANE} [data-slot="prompt-input-pills"]`)).toHaveCount(0);
+  await expect(page.locator(`${PANE} [data-slot="prompt-input-pills"]`)).toBeHidden();
 
   // Keys that type nothing leave it folded: Escape, a modifier, ⌘F (and the find bar closing,
   // which hands the focus back).
@@ -176,27 +178,30 @@ test("jump to latest opens the folded composer with motion", async ({ page }) =>
   expect(await motionSeen(page)).toBeGreaterThan(0);
 });
 
-test("turning back mid-fold moves the stack from where it is drawn", async ({ page }) => {
+test("turning back mid-fold moves the card from where it is drawn", async ({ page }) => {
   await setUp(page, "composerturn");
   await longConversation(page);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Animation.enable");
   await cdp.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
-  await page.evaluate(([stack, text]) => {
-    window.__heights = [];
+  await page.evaluate(([group, text]) => {
+    window.__tops = [];
     window.__textX = [];
     window.__at = [];
-    const el = document.querySelector(stack);
+    const box = document.querySelector(group);
+    const surface = box.querySelector(".pk-prompt-input-surface");
+    // The card's top edge as drawn: its box, and the glide its surface is on.
+    const glide = () => parseFloat(getComputedStyle(surface, "::before").translate.split(" ")[1] ?? "") || 0;
     const ta = document.querySelector(text);
     const t0 = performance.now();
     const tick = () => {
       window.__at.push(performance.now());
-      window.__heights.push(el.getBoundingClientRect().height);
+      window.__tops.push(box.getBoundingClientRect().top + glide());
       window.__textX.push(ta.getBoundingClientRect().left + parseFloat(getComputedStyle(ta).paddingLeft));
       if (performance.now() - t0 < 6000) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-  }, [STACK, TEXT]);
+  }, [GROUP, TEXT]);
 
   await wheelUp(page);
   await expect.poll(() => folded(page)).toBe(true);
@@ -208,22 +213,48 @@ test("turning back mid-fold moves the stack from where it is drawn", async ({ pa
   await expect.poll(() => folded(page)).toBe(false);
   await page.waitForTimeout(5000);
 
-  const heights = await page.evaluate(() => window.__heights);
+  const tops = await page.evaluate(() => window.__tops);
   // Movement per 60 Hz frame's worth of time, so a frame the busy machine drops (two frames' motion
   // in one sample) is not read as a jump.
   const at = await page.evaluate(() => window.__at);
   const perFrame = (values) =>
     values.slice(1).map((v, i) => Math.abs(v - values[i]) / Math.max(1, (at[i + 1] - at[i]) / (1000 / 60)));
-  const steps = perFrame(heights);
-  // At a tenth of the speed the stack moves under a few pixels a frame; the old turn-around
+  const steps = perFrame(tops);
+  // At a tenth of the speed the card moves under a few pixels a frame; the old turn-around
   // jumped some 40px in one.
   expect(Math.max(...steps)).toBeLessThan(8);
-  expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(20);
+  expect(Math.max(...tops) - Math.min(...tops)).toBeGreaterThan(20);
   // The text glides between the card's first line and the bar's, never jumping sideways (the
   // toolbar's extras once held their column through the fold, and the text snapped at its end).
   const textX = await page.evaluate(() => window.__textX);
   const glide = perFrame(textX);
   expect(Math.max(...glide)).toBeLessThan(8);
+});
+
+test("folding and opening lay out nothing on the page", async ({ page }) => {
+  await setUp(page, "composerstill");
+  await longConversation(page);
+  const read = () =>
+    page.locator(TRANSCRIPT).evaluate((el, group) => {
+      const { top, height } = el.getBoundingClientRect();
+      const last = [...el.querySelectorAll("p")].at(-1).getBoundingClientRect();
+      return {
+        view: { top, height, length: el.scrollHeight },
+        end: last.bottom + el.scrollTop,
+        room: document.querySelector(group).getBoundingClientRect().top - last.bottom,
+      };
+    }, GROUP);
+  await page.waitForTimeout(600);
+  const open = await read();
+  // At the end of the transcript its last line stands clear of the open composer.
+  expect(open.room).toBeGreaterThan(0);
+
+  await wheelUp(page);
+  await expect.poll(() => folded(page)).toBe(true);
+  await page.waitForTimeout(600);
+  const resting = await read();
+  expect(resting.view).toEqual(open.view);
+  expect(Math.abs(resting.end - open.end)).toBeLessThan(1);
 });
 
 test("opening another conversation from the folded composer draws its composer as it stands", async ({ page }) => {

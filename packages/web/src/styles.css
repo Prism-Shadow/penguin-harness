@@ -223,6 +223,25 @@
   flex-direction: column-reverse;
   overflow-y: auto;
   overscroll-behavior-y: contain;
+  pointer-events: auto;
+  background-color: var(--background);
+}
+
+/* Scrolling, the foot is its own fill and holds no empty strip. */
+.dock-composer-scroll::before,
+.dock-composer-scroll > [data-slot="prompt-input-dock-fill"] {
+  display: none;
+}
+
+/* On a wallpaper the page's foot is clear, so what runs on under the open composer is cut at its
+   top instead of covered. */
+.ui-shell[data-wallpaper] [data-slot="prompt-input-dock-fill"] {
+  background-color: transparent;
+}
+.ui-shell[data-wallpaper]
+  [data-prompt-input-room="open"]
+  :is(.pk-message-scroller, .ui-start-page) {
+  clip-path: inset(0 0 var(--prompt-input-rise, 0px));
 }
 
 /* Let the textarea scroll its own caret into view when the whole draft cannot fit. */

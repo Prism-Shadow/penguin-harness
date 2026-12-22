@@ -1290,15 +1290,16 @@ export function ChatInput({
   resizableDraft?: boolean;
   /**
    * Where the message goes, as the capsules floating over the card (the kit's `PromptInputPills`):
-   * the Agent, the workspace, Files and the machine — pickers on the home, facts in a
-   * conversation. The context gauge joins them at the row's end.
+   * the Agent, the workspace with its files, and a machine that is not this one. The context
+   * gauge joins them at the row's end.
    */
   pills?: ReactNode;
   /**
-   * The transcript this composer sits under. While the reader has scrolled it away from its end,
+   * What scrolls above this composer. While the reader has scrolled it away from its end,
    * an empty composer rests as a low bar (transcript-away.ts), the caret kept in it; it opens
    * again at the end, on input typed into it, a press on its text, a Tab into it, or once it holds
-   * anything. Without it the composer always stands open.
+   * anything. Without it the composer always stands open. It stands in the page's foot
+   * (ComposerFooter), over the end of what scrolls, so neither moves the other.
    */
   restAgainst?: RefObject<HTMLElement | null>;
   /** Something in the conversation waits on the reader (a pending approval): the composer stays open. */
@@ -3838,9 +3839,13 @@ export function ChatInput({
                         "aria-description": S.chat.resizeDraft,
                       }
                     : {})}
-                  // The start page's card keeps room for a longer first prompt; a conversation's
-                  // card is one line until more is typed, as the bar it grows out of.
-                  className={cn("text-base", resizableDraft ? "min-h-16" : "min-h-0")}
+                  // One line until more is typed, as the bar it grows out of, on the start page as
+                  // in a conversation. There the line is spelled out (it, and the insets over and
+                  // under it), since a height set by hand is measured against it.
+                  className={cn(
+                    "text-base",
+                    resizableDraft ? "min-h-[calc(1lh+--spacing(4))]" : "min-h-0",
+                  )}
                   onChange={(e) => {
                     let value = e.target.value;
                     let caretNow = e.target.selectionStart ?? value.length;

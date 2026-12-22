@@ -4,8 +4,7 @@ import * as React from "react"
 import { ArrowUpIcon, CheckIcon, FileTextIcon, Loader2Icon, MicIcon, PaperclipIcon, PlusIcon, SquareIcon, XIcon } from "lucide-react"
 import { useScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
-import { getReducedMotionQuery } from "../lib/env"
-import { holdClip, laneTiming, prefersReducedMotion, usePresence } from "../lib/presence"
+import { laneTiming, prefersReducedMotion, usePresence } from "../lib/presence"
 import { cn } from "../lib/utils"
 
 import {
@@ -69,15 +68,23 @@ const PromptInputSurfaceContext = React.createContext<React.RefObject<HTMLDivEle
 
 const PromptInputStackContext = React.createContext<{ collapsed: boolean; animate: boolean } | null>(null)
 
+/** The room the open composer takes over the bar, set on the dock's room (`PromptInputDock`). */
+const RISE = "--prompt-input-rise"
+
 /*
- * The collapse is a layout change, so it moves rather than jumps: the card's height runs from
- * where it is drawn to its new height, and the text body, laid out at its destination from the
- * first frame (nothing rewraps), is carried there from where it was drawn by `translate`. The card stands on
- * its bottom edge, so the toolbar row, the "+" and send stay put. Opening takes the theme pack's
- * layout lane (spatial.default in the stock theme), folding its exit lane (spatial.fast). Measured
- * as drawn, so turning back mid-flight retargets from the current frame. The first render, a
- * restored state (`animate` false) and reduced motion change at once. `data-moved` lets the
- * toolbar's extras fade back in (CSS) only after a change that moved.
+ * The collapse changes the layout once and draws the way there with transforms and opacity alone,
+ * so no frame lays anything out and a busy page cannot hold it up. The card stands on its bottom
+ * edge: the "+", the model label and send stay put; its top edge, the text and what stands over it
+ * (the pills, a dock's notices and fill) glide from where they were drawn to where the new layout
+ * has them. The card's surface travels as a top half of its own (`prompt-input-surface`, see the
+ * recipe). Opening takes the theme pack's layout lane (spatial.default in the stock theme),
+ * folding its exit lane (spatial.fast). Measured as drawn, so turning back mid-flight starts from
+ * the current frame. The first render, a restored state (`animate` false) and reduced motion
+ * change at once. `data-moved` lets what folds away fade (CSS) only in a change that moved.
+ *
+ * In a dock the composer also says how far it rises over its bar (`--prompt-input-rise`), measured
+ * while it is empty: the dock keeps that room at the end of the scroller, so opening and folding
+ * change nothing outside the dock.
  */
 function useCollapseMotion(
   formRef: React.RefObject<HTMLFormElement | null>,
@@ -88,34 +95,106 @@ function useCollapseMotion(
 ) {
   const running = React.useRef<Animation[]>([])
   const painted = React.useRef(false)
-  React.useLayoutEffect(() => {
+  // The stack's two heights, as last seen while the composer was empty.
+  const heights = React.useRef<number[]>([])
+
+  const parts = React.useCallback(() => {
     const form = formRef.current!
+    const stack = form.closest<HTMLElement>('[data-slot="prompt-input-stack"]')
+    const dock = form.closest<HTMLElement>('[data-slot="prompt-input-dock"]')
+    const room = dock?.closest<HTMLElement>("[data-prompt-input-room]")
+    const mark = (on: boolean) => {
+      form.toggleAttribute("data-collapsed", on)
+      for (const el of [stack, dock]) el?.toggleAttribute("data-resting", on)
+      room?.setAttribute("data-prompt-input-room", on ? "resting" : "open")
+    }
+    const empty = () => !textRef.current?.value && !form.querySelector('[data-slot="prompt-input-header"]:not(:empty)')
+    const seen = (now: number, other: number) => {
+      heights.current = [now, other]
+      // Written on a change alone: everything in the room inherits it, so writing it restyles all.
+      const rise = `${Math.abs(now - other)}px`
+      if (room && room.style.getPropertyValue(RISE) !== rise) room.style.setProperty(RISE, rise)
+    }
+    return { form, stack, dock, room, mark, empty, seen }
+  }, [formRef, textRef])
+
+  React.useLayoutEffect(() => {
+    const { form, stack, dock, room, mark, empty, seen } = parts()
     const box = group.current!
     const text = textRef.current
-    const moves = painted.current && animate && text && box.getClientRects().length > 0 && !prefersReducedMotion(form)
+    const moves =
+      painted.current && animate && stack && text && box.getClientRects().length > 0 &&
+      getComputedStyle(form).visibility === "visible" && !prefersReducedMotion(form)
     painted.current = true
     if (form.hasAttribute("data-collapsed") === collapsed) return
-    // The first line's origin inside its insets, from the card's bottom-left corner.
-    const origin = () => {
+    const surface = box.querySelector<HTMLElement>(".pk-prompt-input-surface")
+    // What stands over the card, in the stack and in the dock around it, and the scroller's button.
+    const over: Element[] = []
+    if (moves) {
+      for (let el: Element = form; el !== (dock ?? stack); el = el.parentElement!)
+        for (let s = el.previousElementSibling; s; s = s.previousElementSibling) over.push(s)
+      over.push(...(room?.querySelectorAll(".pk-message-scroller-button") ?? []))
+    }
+    // Offsets from the card's bottom edge: its top edge, the first line inside its insets, the rest.
+    const at = () => {
       const b = box.getBoundingClientRect()
       const r = text!.getBoundingClientRect()
       const cs = getComputedStyle(text!)
-      return [b.height, r.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft) - b.left, r.top + parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop) - b.bottom]
+      const drawn = parseFloat(getComputedStyle(surface!, "::before").translate.split(" ")[1] ?? "") || 0
+      return [
+        [0, drawn - b.height],
+        [r.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft) - b.left, r.top + parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop) - b.bottom],
+        ...over.map((el) => [0, el.getBoundingClientRect().top - b.bottom]),
+      ] as [number, number][]
     }
-    const before = moves ? origin() : []
+    const from = moves ? at() : []
+    const before = room ? stack!.getBoundingClientRect().height : 0
     for (const a of running.current) a.cancel()
-    form.toggleAttribute("data-collapsed", collapsed)
-    form.toggleAttribute("data-moved", !!moves)
+    running.current = []
+    mark(collapsed)
+    stack?.toggleAttribute("data-moved", !!moves)
+    form.toggleAttribute("data-moving", !!moves)
+    if (room && before && empty()) seen(stack!.getBoundingClientRect().height, before)
     if (!moves) return
-    const [h, x, y] = origin()
+    const to = at()
     const timing = collapsed ? laneTiming(form, "exit", "spatial-fast") : laneTiming(form, "layout", "spatial-default")
-    const release = holdClip(box)
-    const grow = box.animate({ height: [`${before[0]}px`, `${h}px`] }, timing)
-    grow.onfinish = grow.oncancel = release
-    running.current = [grow, text!.animate({ translate: [`${before[1]! - x!}px ${before[2]! - y!}px`, "0px 0px"] }, timing)]
+    const glide = (el: Element, i: number, pseudoElement?: string) =>
+      el.animate({ translate: [`${from[i]![0] - to[i]![0]}px ${from[i]![1] - to[i]![1]}px`, "0px 0px"] }, { ...timing, pseudoElement })
+    surface!.style.setProperty("--travel", `${Math.abs(from[0]![1] - to[0]![1])}px`)
+    const card = glide(surface!, 0, "::before")
+    card.onfinish = () => form.removeAttribute("data-moving")
+    running.current = [card, glide(text!, 1), ...over.map((el, i) => glide(el, i + 2))]
     // `animate` is read when `collapsed` changes: it says how that change is drawn.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [collapsed, formRef, group, textRef])
+  }, [collapsed, group, parts, textRef])
+
+  React.useLayoutEffect(() => {
+    const { form, stack, room, mark, empty, seen } = parts()
+    if (!stack || !room || typeof ResizeObserver === "undefined") return
+    const height = () => stack.getBoundingClientRect().height
+    // Both layouts, read in one task before anything is painted.
+    const measure = () => {
+      if (!empty() || form.hasAttribute("data-moving") || !height()) return
+      const now = form.hasAttribute("data-collapsed")
+      stack.removeAttribute("data-moved")
+      const own = height()
+      mark(!now)
+      const other = height()
+      mark(now)
+      seen(own, other)
+    }
+    measure()
+    // Another text size or theme pack: neither of the two heights known.
+    const observer = new ResizeObserver(() => {
+      const now = height()
+      if (!heights.current.some((h) => Math.abs(h - now) < 0.5)) measure()
+    })
+    observer.observe(stack)
+    return () => {
+      observer.disconnect()
+      room.style.removeProperty(RISE)
+    }
+  }, [parts])
 }
 
 /** The composer's state, for a part of your own: the staged files and the file dialog. */
@@ -365,6 +444,7 @@ function PromptInput({
         />
         <InputGroup ref={surfaceRef} data-slot="prompt-input-group" className="pk-prompt-input-group">
           {children}
+          {stack && <span aria-hidden="true" className="pk-prompt-input-surface" />}
         </InputGroup>
       </form>
       </PromptInputSurfaceContext.Provider>
@@ -387,27 +467,35 @@ function PromptInputStack({
     <PromptInputStackContext.Provider value={value}>
       <div
         data-slot="prompt-input-stack"
-        className={cn("pk-prompt-input-stack flex w-full min-w-0 flex-col", className)}
+        className={cn("pk-prompt-input-stack relative flex w-full min-w-0 flex-col", className)}
         {...props}
       />
     </PromptInputStackContext.Provider>
   )
 }
 
-/** The line over the card: plain spans are facts, controls float as capsules; folds while collapsed. */
+/**
+ * The foot of a page that scrolls, with the composer on it: a `PromptInputStack` (`collapsed` or
+ * open) and whatever stands over it. The open composer stands over the scroller's end instead of
+ * pushing it up, so opening and folding move nothing on the page. Give the column that holds the
+ * scroller and the dock `data-prompt-input-room`; a message scroller in it keeps the room free at
+ * its end by itself, a scroller of your own pads its end by `--prompt-input-rise`.
+ */
+function PromptInputDock({ className, children, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div data-slot="prompt-input-dock" className={cn("pk-prompt-input-dock relative", className)} {...props}>
+      <div aria-hidden="true" data-slot="prompt-input-dock-fill" className="pk-prompt-input-dock-fill absolute inset-x-0 bottom-0 bg-background" />
+      {children}
+    </div>
+  )
+}
+
+/** The line over the card: capsules of where the message goes; folds away while collapsed. */
 function PromptInputPills({ className, ref, children, ...props }: React.ComponentProps<"div">) {
-  const stack = React.useContext(PromptInputStackContext)
-  const presenceRef = React.useRef<HTMLDivElement>(null)
-  const mounted = usePresence(presenceRef, !stack?.collapsed, {
-    height: true,
-    // A restored state, and reduced motion, change at once: the line folds with the card.
-    instant: stack?.animate === false || !!getReducedMotionQuery()?.matches,
-  })
   const fadeRef = useScrollFade<HTMLDivElement>("x")
   const composedRef = useComposedRefs(ref, fadeRef)
-  if (!mounted) return null
   return (
-    <div ref={presenceRef} data-slot="prompt-input-pills-frame" className="pk-prompt-input-pills-frame min-w-0 pb-1">
+    <div data-slot="prompt-input-pills-frame" className="pk-prompt-input-pills-frame min-w-0 pb-1">
       <div
         ref={composedRef}
         data-slot="prompt-input-pills"
@@ -950,6 +1038,7 @@ function PromptInputMicrophoneMeter({
 
 export {
   PromptInput,
+  PromptInputDock,
   PromptInputStack,
   PromptInputPills,
   PromptInputExtras,

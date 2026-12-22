@@ -486,7 +486,7 @@ export const ConversationOutline = memo(function ConversationOutline({
     // back-to-bottom control, below the menus.
     <nav
       aria-label={S.chat.outlineTitle}
-      className="pointer-events-none absolute inset-y-0 left-0 z-raised flex flex-col items-start justify-center"
+      className="pointer-events-none absolute top-0 bottom-(--prompt-input-rise) left-0 z-raised flex flex-col items-start justify-center"
     >
       {/* max-h + clip is a safety net only: the height-adaptive window keeps the stack
           inside the rail by construction, and this guarantees a mismeasure still can't

@@ -3826,14 +3826,57 @@
      squares it. Written as plain declarations: Tailwind's ring, shadow and variant
      stacks would cost the kit's CSS budget several times over. */
   .pk-prompt-input-stack .pk-prompt-input-group {
-    border-radius: min(calc(var(--spacing) * 5.5), calc(var(--radius) * 2.3));
-    justify-content: end !important;
+    --bar-radius: min(calc(var(--spacing) * 5.5), calc(var(--radius) * 2.3));
+    border-radius: var(--bar-radius);
   }
 
-  /* While the card's height runs, its parts keep their own heights and the overflow is cut at
-     the top (the text body inside PromptInputBody's `display: contents` too). */
-  .pk-prompt-input-stack :is(.pk-prompt-input-group, .pk-prompt-input-body) > * {
-    flex: none !important;
+  /* While the card opens or folds (`data-moving`) its surface is drawn in two pieces, so its top
+     edge can travel by a transform with its corners, edge and shadow whole. The group keeps its
+     box and its values but not its paint, and both pieces inherit them (focus and theme changes
+     included): below, the bar's lower half, which every height of the card shares and which stays
+     still; above, the rest, gliding inside a clip that ends where the lower half begins. */
+  .pk-prompt-input-surface {
+    display: none;
+  }
+
+  .pk-prompt-input[data-moving] > .pk-prompt-input-group {
+    isolation: isolate;
+    visibility: hidden;
+
+    & > * {
+      visibility: visible;
+    }
+
+    &::after, & > .pk-prompt-input-surface, & > .pk-prompt-input-surface::before {
+      content: "";
+      display: block;
+      position: absolute;
+      z-index: -1;
+      box-shadow: inherit;
+      background: inherit;
+    }
+
+    &::after {
+      inset: auto -1px -1px;
+      height: calc(var(--spacing) * 11);
+      border-radius: 0 0 var(--bar-radius) var(--bar-radius);
+      /* The fill starts a pixel above the seam, so no gap can show in it; the edge and the shadow
+         beside it start on the seam, where the upper half's end. */
+      clip-path: polygon(-1rem 50%, 0 50%, 0 calc(50% - 1px), 100% calc(50% - 1px), 100% 50%, calc(100% + 1rem) 50%, calc(100% + 1rem) calc(100% + 1rem), -1rem calc(100% + 1rem));
+      visibility: visible;
+    }
+
+    & > .pk-prompt-input-surface {
+      inset: calc(-1rem - var(--travel)) -1rem calc(var(--spacing) * 5.5 - 1px);
+      overflow: clip;
+      visibility: hidden;
+
+      &::before {
+        inset: calc(1rem - 1px + var(--travel)) calc(1rem - 1px) calc(var(--travel) * -1);
+        border-radius: var(--bar-radius) var(--bar-radius) 0 0;
+        visibility: visible;
+      }
+    }
   }
 
   /* The controls stand 1.5 units in from the card's outer edge, its 1px border included, on every
@@ -3931,6 +3974,7 @@
 
     & .pk-prompt-input-textarea {
       grid-area: 1 / 2;
+      height: auto !important;
       min-height: 0 !important;
       overflow: hidden;
       /* The width alone: the inset's colour stays transparent, or it would fade in from the ink as
@@ -3944,23 +3988,82 @@
         overflow: hidden;
       }
     }
+  }
 
-    /* `!important`: the part's own `flex` is a utility, which outranks this layer. */
+  /* What folds away (the pills, the toolbar's extras) leaves the layout at once, so the bar is laid
+     out without it, and fades where it stood; opening, it fades back in, the extras half an exit
+     late, once the text has left their row. Only a change that moved fades (`data-moved`), never a
+     load. */
+  .pk-prompt-input-stack[data-resting] :is(.pk-prompt-input-pills-frame, .pk-prompt-input-extras) {
+    position: absolute;
+    inset: auto 0 100%;
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .pk-prompt-input-stack[data-resting] .pk-prompt-input-extras {
+    inset: auto auto calc(var(--spacing) * 1.5 - 1px) calc(var(--spacing) * 11.5 - 1px);
+  }
+
+  .pk-prompt-input-stack[data-moved] {
+    & :is(.pk-prompt-input-pills-frame, .pk-prompt-input-extras) {
+      transition: opacity var(--motion-layout-duration, var(--duration-spring-effects-default)) var(--motion-layout-ease, var(--ease-spring-effects-default)), visibility var(--motion-layout-duration, var(--duration-spring-effects-default));
+    }
+
     & .pk-prompt-input-extras {
-      display: none !important;
+      transition-delay: calc(var(--motion-exit-duration, var(--duration-spring-effects-fast)) / 2);
+    }
+
+    &[data-resting] :is(.pk-prompt-input-pills-frame, .pk-prompt-input-extras) {
+      transition-delay: 0s;
+      transition-duration: var(--motion-exit-duration, var(--duration-spring-effects-fast));
     }
   }
 
-  /* Leaving, the extras go at once: held in their row for a fade they would push the text the
-     bar lays out beside the "+", which would then jump when they left. Coming back after a change
-     that moved (`data-moved`, never on load), they fade in on the layout lane, half an exit late,
-     once the text has left their row. */
-  .pk-prompt-input[data-moved]:not([data-collapsed]) .pk-prompt-input-extras {
-    transition: opacity var(--motion-layout-duration, var(--duration-spring-effects-default)) var(--motion-layout-ease, var(--ease-spring-effects-default)) calc(var(--motion-exit-duration, var(--duration-spring-effects-fast)) / 2);
+  /* MARK: Prompt Input Dock
+     The dock stands over the end of the scroller above it by as much as the open composer rises
+     over its bar (`--prompt-input-rise`, measured, set on the room), and the scroller keeps that
+     much free at its end. Folded, the dock keeps its box with that strip empty at its top, where
+     the page shows through and takes the pointer: opening and folding lay out nothing around it. */
+  .pk-prompt-input-dock {
+    margin-top: calc(var(--prompt-input-rise, 0px) * -1);
+    pointer-events: none;
 
-    @starting-style {
-      opacity: 0;
+    & > * {
+      pointer-events: auto;
     }
+
+    &[data-resting]::before {
+      content: "";
+      display: block;
+      height: var(--prompt-input-rise, 0px);
+    }
+
+    & > .pk-prompt-input-dock-fill {
+      top: 0;
+    }
+
+    &[data-resting] > .pk-prompt-input-dock-fill {
+      top: var(--prompt-input-rise, 0px);
+    }
+  }
+
+  [data-prompt-input-room] .pk-message-scroller-viewport {
+    scroll-padding-bottom: var(--prompt-input-rise, 0px);
+
+    &::after {
+      content: "";
+      display: block;
+      height: var(--prompt-input-rise, 0px);
+    }
+  }
+
+  [data-prompt-input-room="open"] .pk-message-scroller-button {
+    margin-bottom: var(--prompt-input-rise, 0px);
+  }
+
+  [data-prompt-input-room="open"] .pk-message-scroller[data-has-end-button] > .pk-message-scroller-viewport {
+    mask-size: 100% calc(100% - var(--prompt-input-rise, 0px)) !important;
   }
 
   .pk-prompt-input-microphone-meter {

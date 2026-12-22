@@ -1,21 +1,19 @@
 /**
- * Whether the reader has scrolled the transcript away from its end: the main composer rests as a
- * low bar while they read history, and opens again when they come back to the end (chat-input.tsx,
- * the kit's `PromptInputStack collapsed`).
+ * Whether the reader has scrolled the page above the composer away from its end: the main composer
+ * rests as a low bar while they read history, and opens again when they come back to the end
+ * (chat-input.tsx, the kit's `PromptInputStack collapsed`).
  *
- * Two thresholds, so the change cannot feed itself. Folding the composer gives its height back to
- * the transcript, which brings the end that much closer: were the fold judged at the same
- * distance that opens the composer again, a reader who stopped just past it would see the bar
- * open and close in turn. So the composer opens within `AT_END_PX` of the end (where the stream
- * also follows the newest line), and folds only past `AWAY_PX`, or past the room the fold gives
- * back plus twice the opening distance when that is more.
+ * Two thresholds, so a reader who stops near one does not see the bar open and close in turn: the
+ * composer opens within `AT_END_PX` of the end (where the stream also follows the newest line),
+ * and folds only past `AWAY_PX`, or past the open composer's own height plus twice the opening
+ * distance when that is more. The page keeps the room the open composer stands over free at its
+ * end (the kit's `PromptInputDock`), so past that height a fold uncovers text, not that room.
  *
  * What is judged: a new transcript element (a conversation opened, history read again), every
  * scroll of it, and every resize of it or of its content. A resize folds the composer only when
  * the reader had already left the end before it (they scrolled up while a reply streams on
  * below): content arriving under a view that follows the end can be measured a moment before the
- * stream follows it down, and must not fold it. The composer opening or folding resizes the
- * scroller without moving its content, which the thresholds above absorb.
+ * stream follows it down, and must not fold it. The composer opening or folding resizes neither.
  *
  * `byUser` says whether a change is drawn with motion: a scroll the reader made (any key, press,
  * wheel or touch in the page just before, so the jump-to-latest glide counts) and a fold under a
@@ -91,7 +89,7 @@ export function hearReaderInput(): void {
 
 export function useTranscriptAway(
   scrollRef: RefObject<HTMLElement | null> | undefined,
-  /** The height the composer gives back when it folds (px), read only when a fold is judged. */
+  /** The open composer's height (px), read only when a fold is judged. */
   foldRoom: () => number,
 ): TranscriptAway {
   const [state, setState] = useState<TranscriptAway>(AT_END);

@@ -104,11 +104,12 @@ function keepEditingLine(editor: HTMLTextAreaElement, oldTop: number, oldHeight:
 }
 
 /** Keep the input and its notices reachable when a phone cannot fit them above an open dock.
- * The viewport starts at the input end of the composer. Its content keeps its natural height.
+ * `element` is the page's foot (ComposerFooter); past its room it scrolls, starting at the input
+ * end, and its content keeps its natural height.
  */
 export function measureMergedComposer(element: HTMLElement | null): (() => void) | undefined {
   if (element === null) return undefined;
-  const content = element.firstElementChild;
+  const content = element.lastElementChild;
   const chat = element.parentElement;
   const area = element.closest<HTMLElement>("[data-dock-area]");
   const host = element.closest<HTMLElement>("[data-dock-host]");
@@ -136,7 +137,7 @@ export function measureMergedComposer(element: HTMLElement | null): (() => void)
     // both regions can still scroll; the user's stored dock ratio does not change.
     const editingRoom = Math.min(Math.max(editor.offsetHeight, editor.scrollHeight), available / 2);
     const limit = Math.max(available - DOCK_MIN_HEIGHT_PX, editingRoom);
-    const scroll = content.getBoundingClientRect().height > limit;
+    const scroll = element.scrollHeight > limit;
     const maxHeight = scroll ? `${Math.floor(limit)}px` : "";
     const resized = element.style.getPropertyValue("--dock-composer-max-height") !== maxHeight;
     const oldHeight = editor.clientHeight;
