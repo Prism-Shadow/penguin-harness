@@ -2890,6 +2890,7 @@ export function WorkspaceBrowser({
           preview={previewPane}
           dividerLabel={S.files.treeWidth}
           onTreeWidthCommit={writeTreeWidth}
+          onTreeCollapsed={() => setTree(false)}
         >
           {/* Drop feedback: a dashed frame over the panel and a label naming the directory the
             files will land in. Pure feedback — it keeps the hit test on the rows underneath,
