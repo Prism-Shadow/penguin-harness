@@ -19,8 +19,6 @@ import type { Profile } from "./app-identity.js";
 import { embeddedCliEntry } from "./launcher.js";
 import { osProxyEnv } from "./os-proxy.js";
 import { choosePort, readPreferredPort, rememberPreferredPort } from "./port-memory.js";
-import { workInProgress } from "./quit-question.js";
-import type { WorkInProgress } from "./quit-question.js";
 import type { StartStep } from "@prismshadow/penguin-server/start-progress";
 import { superviseStart } from "./start-watch.js";
 import { appOriginFor } from "./util.js";
@@ -170,27 +168,6 @@ export async function startEmbeddedServer(opts: {
 function readText(file: string): string | null {
   try {
     return fs.readFileSync(file, "utf8");
-  } catch {
-    return null;
-  }
-}
-
-/**
- * What stopping a server would cut off (GET /api/desktop/work), or null when nothing is in
- * progress. A server that does not answer, or is too old to know, is taken to have nothing: a quit
- * must not wait on a server that is gone.
- */
-export async function serverWork(
-  origin: string,
-  credential: string | null,
-): Promise<WorkInProgress | null> {
-  if (credential === null) return null;
-  try {
-    const res = await fetch(`${origin}/api/desktop/work`, {
-      headers: { cookie: credential },
-      signal: AbortSignal.timeout(3000),
-    });
-    return res.ok ? workInProgress(await res.json()) : null;
   } catch {
     return null;
   }

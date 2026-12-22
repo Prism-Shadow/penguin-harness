@@ -1,24 +1,34 @@
 /**
- * Quitting while something runs (src/quit-question.ts; main.ts asks the server and shows the box).
+ * Quitting while something runs (src/quit-question.ts and src/server-work.ts; main.ts shows the box).
  *
  * - Given nothing in progress, or an answer that is not a count (an older server's, a broken one),
  *   there is nothing to ask about.
  * - Given work in progress, the box names what stops and nothing else, in the app's language, and
  *   every way of not deciding (Return, Escape, closing it) stays.
+ * - Given a server that does not say what is running (no answer in time, a refusal, or no credential
+ *   to ask with), the box comes all the same and says so; given that no server listens any more,
+ *   there is nothing to lose and no box.
+ * - Given nothing in progress, the app leaves without a question; given a log-out, a restart or a
+ *   shutdown of the system, it does whatever is running, and a question already open goes away.
+ * - Given a log-out that was called off, a later quit is asked about again.
  * - Given an attempt to quit, it is held until the person agrees, and then made once more; the
  *   attempt after an agreed one is asked about again.
  * - Given the person stays, no quit follows, and a later attempt asks afresh.
  * - Given more attempts while the question is open, there is still one question.
  * - Given a question that cannot be shown, the app stays and can be asked again.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   QUIT_LEAVE,
   QUIT_STAY,
+  SYSTEM_LEAVES_MS,
+  leaveQuestion,
   quitGate,
   quitQuestion,
   workInProgress,
 } from "../src/quit-question.js";
+import type { Work } from "../src/quit-question.js";
+import { serverWork } from "../src/server-work.js";
 
 describe("what a quit would cut off", () => {
   it("is nothing when the server counts nothing, or does not count", () => {
@@ -42,7 +52,42 @@ describe("what a quit would cut off", () => {
   });
 });
 
+describe("asking the server", () => {
+  afterEach(() => void vi.unstubAllGlobals());
+  const asked = (answer: () => Promise<Response>, credential: string | null = "session=1") => {
+    vi.stubGlobal("fetch", answer);
+    return serverWork("http://localhost:1", credential);
+  };
+
+  it("takes a count for what it says", async () => {
+    const chats = { chats: 1, messages: 0, commands: 0 };
+    expect(await asked(async () => Response.json(chats))).toEqual(chats);
+    expect(await asked(async () => Response.json({ ...chats, chats: 0 }))).toBeNull();
+  });
+
+  it("does not take silence, a refusal or a missing credential for nothing", async () => {
+    const late = new DOMException("no answer in time", "TimeoutError");
+    expect(await asked(() => Promise.reject(late))).toBe("unknown");
+    expect(await asked(async () => new Response(null, { status: 503 }))).toBe("unknown");
+    expect(await asked(async () => Response.json({}), null)).toBe("unknown");
+  });
+
+  it("finds nothing to lose where no server listens", async () => {
+    const refused = new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
+    expect(await asked(() => Promise.reject(refused))).toBeNull();
+  });
+});
+
 describe("the question", () => {
+  it("says it when the server gave no answer", () => {
+    const box = quitQuestion("en", "App", "unknown", "quit");
+    expect(box.detail).toBe("App doesn't answer right now. A chat may still be working.");
+    expect(box.message).not.toBe(
+      quitQuestion("en", "App", { chats: 1, messages: 0, commands: 0 }, "quit").message,
+    );
+    expect(box.defaultId).toBe(QUIT_STAY);
+  });
+
   it("names what stops, and only that", () => {
     const box = quitQuestion("en", "App", { chats: 1, messages: 2, commands: 0 }, "quit");
     expect(box.detail?.split("\n")).toHaveLength(2);
@@ -59,6 +104,70 @@ describe("the question", () => {
       expect(box.buttons).toHaveLength(2);
       expect(box.buttons?.[QUIT_LEAVE]).toMatch(leaving === "quit" ? /^Quit$/ : /^Restart/);
     }
+  });
+});
+
+describe("leaving", () => {
+  const running = { chats: 1, messages: 0, commands: 0 };
+  /** One app's leavings: what the server says, and the box, which stays open until it is answered. */
+  function app(work: Work) {
+    const seen = { asked: [] as Work[], now: 0 };
+    const leave = leaveQuestion(() => seen.now);
+    let answer!: (leaves: boolean) => void;
+    const agrees = () =>
+      leave.agrees({
+        work: async () => work,
+        ask: (found, gone) => {
+          seen.asked.push(found);
+          return new Promise((resolve) => {
+            answer = resolve;
+            // As Electron's box does: taken away, it answers with its cancel button.
+            gone.addEventListener("abort", () => resolve(false));
+          });
+        },
+      });
+    return { seen, leave, agrees, answer: (leaves: boolean) => answer(leaves) };
+  }
+
+  it("asks when something runs, and when nobody knows", async () => {
+    for (const work of [running, "unknown"] as const) {
+      const { seen, agrees, answer } = app(work);
+      const left = agrees();
+      await vi.waitFor(() => expect(seen.asked).toEqual([work]));
+      answer(false);
+      expect(await left).toBe(false);
+    }
+  });
+
+  it("asks nothing when nothing runs", async () => {
+    const { seen, agrees } = app(null);
+    expect(await agrees()).toBe(true);
+    expect(seen.asked).toEqual([]);
+  });
+
+  it("does not hold up the system's own", async () => {
+    const { seen, leave, agrees } = app("unknown");
+    leave.systemLeaves();
+    expect(await agrees()).toBe(true);
+    expect(seen.asked).toEqual([]);
+  });
+
+  it("takes the open question away when the system leaves", async () => {
+    const { seen, leave, agrees } = app(running);
+    const left = agrees();
+    await vi.waitFor(() => expect(seen.asked).toHaveLength(1));
+    leave.systemLeaves();
+    expect(await left).toBe(true);
+  });
+
+  it("asks again after a log-out that was called off", async () => {
+    const { seen, leave, agrees, answer } = app(running);
+    leave.systemLeaves();
+    seen.now += SYSTEM_LEAVES_MS;
+    const left = agrees();
+    await vi.waitFor(() => expect(seen.asked).toHaveLength(1));
+    answer(true);
+    expect(await left).toBe(true);
   });
 });
 
