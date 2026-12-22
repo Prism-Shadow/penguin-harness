@@ -28,6 +28,13 @@ CREATE TABLE IF NOT EXISTS scope_server_identity (
   server_id  TEXT NOT NULL,
   created_at TEXT NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS scope_id_reservations (
+  kind       TEXT NOT NULL,
+  local_date TEXT NOT NULL,
+  suffix     TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (kind, local_date, suffix)
+) WITHOUT ROWID, STRICT;
 `;
 
 @Component({

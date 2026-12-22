@@ -1,6 +1,11 @@
 import { StorageModule } from "./storage.js";
 import { DbModule } from "@prismshadow/penguin-library-db";
-import { DataRootModule, ScopeNodes, ServerIdentity } from "@prismshadow/penguin-library-scope";
+import {
+  DataRootModule,
+  ScopeIds,
+  ScopeNodes,
+  ServerIdentity,
+} from "@prismshadow/penguin-library-scope";
 import { Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/kernel";
 import type { ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import table from "./ifaces.json" with { type: "json" };
@@ -367,6 +372,7 @@ export class Startup {
     Db,
     Channels,
     ServerIdentity,
+    ScopeIds,
     ScopeNodes,
     Proxy,
     Hmr,

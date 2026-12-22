@@ -105,6 +105,7 @@ import type {
 import type { SkillMetadataItem, TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 import {
   AgentAvatar,
+  AttachmentAudio,
   AttachmentFile,
   AttachmentImage,
   AttachmentList,
@@ -184,6 +185,8 @@ import type {
 } from "@prismshadow/penguin-web/internal";
 
 import { useDictation } from "./voice/dictation";
+import { useClipRecording } from "./voice/clip-recording";
+import { audioClipMime, isAudioFileName, splitAudioClips } from "./audio-clips";
 import { useDraftHeight } from "./use-draft-height";
 
 import { PermissionSelect } from "./permission-select";
@@ -219,7 +222,7 @@ import { ReferenceChip } from "./reference-chip";
 import { readSteerMode, writeSteerMode } from "./steer-mode";
 import type { SteerMode } from "./steer-mode";
 import { imageQualityOf, useUploadOriginal } from "./upload-original";
-import { QueuedSteering } from "./queued-steering";
+import { attachmentCounts, QueuedSteering } from "./queued-steering";
 
 /**
  * Agent candidate panel for the `/agent` switch picker, on the shared PickerList (search, scroll
@@ -524,14 +527,10 @@ function trayStatus(
   }
 }
 
-/** One-line summary of a queued follow-up: its text, then image/file counts for what the text cannot show. */
-function queuedSummary(p: { text: string; images: number; files: number }): string {
-  const parts: string[] = [];
+/** A queued follow-up can consist entirely of attachments. */
+function queuedSummary(p: PendingFollowUpInfo): string {
   const line = p.text.replace(/\s+/g, " ").trim();
-  if (line) parts.push(line);
-  if (p.images > 0) parts.push(S.chat.imagesInMessage(p.images));
-  if (p.files > 0) parts.push(S.chat.filesInMessage(p.files));
-  return parts.join(" \u00b7 ");
+  return [line, attachmentCounts(p)].filter(Boolean).join(" · ");
 }
 
 /**
@@ -594,7 +593,7 @@ function QueuedMessageLine({
 }
 
 /**
- * Appends the draft's attachments to a task input — images first (in pick order), then files —
+ * Appends the draft's attachments to a task input — images first (in pick order), then audio and files —
  * as a message to `target` names them: by upload id where they are staged there, inline
  * otherwise. One place, because every send path submits the same draft: the normal send, the
  * follow-up queue, the @ handoff and the `/model` switch.
@@ -605,6 +604,7 @@ async function appendAttachmentParts(
   target: string | null,
 ): Promise<void> {
   for (const part of await tray.imageParts(target)) input.push({ type: "image_url", ...part });
+  for (const dataUrl of await tray.audioParts()) input.push({ type: "audio", dataUrl });
   for (const part of await tray.fileParts(target)) input.push({ type: "file", ...part });
 }
 
@@ -700,6 +700,7 @@ export function ChatInput({
   contextStale = false,
   sessionId,
   vision,
+  audio = false,
   approvalMode,
   approvalModes,
   sandbox,
@@ -755,6 +756,7 @@ export function ChatInput({
     text: string,
     images: SteerRequest["images"],
     files: SteerRequest["files"],
+    audio?: string[],
   ) => Promise<"queued" | "not_running" | "failed">;
   /**
    * The subagent panel's only: count of user inputs already visible in the child's stream. A
@@ -908,6 +910,11 @@ export function ChatInput({
   sessionId?: string;
   /** Whether the current model supports image input (models config's vision; assumed supported by default). */
   vision: boolean;
+  /**
+   * Whether the current model hears audio (as reported by the server, PRFC-0041): WAV / MP3 files then stage as audio clips sent to the model, and the "+" menu can
+   * record one. Otherwise audio files are ordinary attachments and recording is refused.
+   */
+  audio?: boolean;
   /** Null while it is not known yet (a draft whose server has not answered): no level is drawn. */
   approvalMode: ApprovalMode | null;
   /**
@@ -1044,7 +1051,11 @@ export function ChatInput({
     () => (draftUploads?.tray === tray ? undefined : () => tray.dispose()),
     [tray, draftUploads],
   );
-  const { images, files: attachments } = useSyncExternalStore(tray.subscribe, tray.getSnapshot);
+  const {
+    images,
+    audio: audioClips,
+    files: attachments,
+  } = useSyncExternalStore(tray.subscribe, tray.getSnapshot);
   /**
    * Quotations staged from the Files panel. Held here rather than in the draft cache, exactly
    * like attachments: what they quote is a file on disk that may have moved on by the time a
@@ -1095,6 +1106,7 @@ export function ChatInput({
     text.trim().length > 0 ||
     images.length > 0 ||
     attachments.length > 0 ||
+    audioClips.length > 0 ||
     references.length > 0 ||
     target !== null ||
     pendingModel !== null ||
@@ -1284,7 +1296,7 @@ export function ChatInput({
     hasPendingModel: pendingModel !== null,
     hasText: text.trim().length > 0 || steeringSkills.some((name) => selectedSkills.includes(name)),
     hasImages: images.length > 0,
-    hasFiles: attachments.length > 0,
+    hasFiles: attachments.length > 0 || audioClips.length > 0,
     hasContent: draftHasContent,
   });
   const steerAction = running && midRun === "steer";
@@ -1352,7 +1364,7 @@ export function ChatInput({
     // A goal draft cannot carry the restored files — release the staged chip rather than
     // strand them behind a dead Send (why: see mergeRecalledDraft).
     if (r.files.length > 0 && dropGoal) toggleGoal(false);
-    tray.restore({ images: r.images, files: r.files });
+    tray.restore(r);
     requestAnimationFrame(() => {
       const el = textareaRef.current;
       if (!el) return;
@@ -1862,9 +1874,7 @@ export function ChatInput({
         const goalInput: TaskInputPart[] = [
           { type: "text", text: buildSkillsMessage(selectedSkills, t) },
         ];
-        for (const part of await tray.imageParts(machineId)) {
-          goalInput.push({ type: "image_url", ...part });
-        }
+        await appendAttachmentParts(goalInput, tray, machineId);
         const ok = await onSend(goalInput, { budget: goalBudget! });
         if (ok) {
           setText("");
@@ -1983,7 +1993,7 @@ export function ChatInput({
           "uploadId" in p ? { uploadId: p.uploadId } : p.imageUrl,
         );
         const steerFiles = await tray.fileParts(machineId);
-        res = await onSteer!(steerText, steerImages, steerFiles);
+        res = await onSteer!(steerText, steerImages, steerFiles, await tray.audioParts());
         if (res === "queued") {
           // The subagent panel shows the "queued" hint until the steering message shows up in
           // the child's stream (steeringDeliveredCount increases) — see the effect above.
@@ -2039,8 +2049,9 @@ export function ChatInput({
     });
   };
 
+  const clipRecording = useClipRecording({ onClip: (file) => tray.addAudio(file, "audio/wav") });
   const dictation = useDictation({
-    disabled: busy,
+    disabled: busy || clipRecording.active,
     insert: (spoken) => {
       const el = textareaRef.current;
       const current = el?.value ?? text;
@@ -2074,7 +2085,7 @@ export function ChatInput({
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (resizeFromKeyboard(e)) return;
     const sends = isSendShortcut(e.nativeEvent, sendShortcut, currentPlatform());
-    if (dictation.active && e.key === "Enter") {
+    if ((dictation.active || clipRecording.active) && e.key === "Enter") {
       if (sends) e.preventDefault();
       return;
     }
@@ -2172,12 +2183,14 @@ export function ChatInput({
     for (const item of e.clipboardData.items) {
       if (item.kind === "file") {
         const file = item.getAsFile();
-        if (file) files.push(file);
+        if (file && (isImageFile(file) || audioClipMime(file) || isAudioFileName(file.name))) {
+          files.push(file);
+        }
       }
     }
     if (files.length > 0) {
       e.preventDefault();
-      addFiles(files);
+      addDroppedFiles(files);
       return;
     }
     // A paste too long for the text box (a whole log) is attached as a text file instead:
@@ -2205,8 +2218,13 @@ export function ChatInput({
    * message ends up with — follow the order the files were picked in.
    */
   const addAttachments = (files: Iterable<File>) => {
-    if (goalOn) return; // a goal takes no file attachments: the server refuses them
-    tray.addFiles(files, intake());
+    // Audio clips first: like images, a clip rides a goal's first message.
+    const picked = [...files];
+    const { clips, rest } = audio ? splitAudioClips(picked) : { clips: [], rest: picked };
+    for (const { file, mime } of clips) tray.addAudio(file, mime);
+    if (!rest.length) return;
+    if (goalOn) toastInfo(S.chat.dropFilesGoalHint);
+    else tray.addFiles(rest, intake());
   };
 
   const onPickAttachments = (e: ChangeEvent<HTMLInputElement>) => {
@@ -2235,10 +2253,7 @@ export function ChatInput({
     if (variant !== "session") return; // Text-only surface: drops have nowhere to go.
     const batch = splitDroppedFiles(dropped);
     if (batch.images.length > 0) addFiles(batch.images);
-    if (batch.files.length > 0) {
-      if (goalOn) toastInfo(S.chat.dropFilesGoalHint);
-      else addAttachments(batch.files);
-    }
+    if (batch.files.length > 0) addAttachments(batch.files);
   };
   /**
    * The image picker moved into the "+" menu, so the file input can no longer be a `<label>`
@@ -2528,6 +2543,14 @@ export function ChatInput({
           {S.chat.imagesAsPathHint}
         </p>
       )}
+      {/* The same note for audio (PRFC-0041): when the model does not accept audio, an audio file is an
+          ordinary attachment the Agent opens by path, and this line says so while one is staged. */}
+      {!audio &&
+        (audioClips.length > 0 || attachments.some((file) => isAudioFileName(file.name))) && (
+          <p className="anim-fade mb-1 text-xs text-gray-400 dark:text-gray-500">
+            {S.chat.audioAsFileHint}
+          </p>
+        )}
 
       {/* A staged /model fork that has to wait for this Session to go idle (a run started from
           outside the composer, or a compaction): the Send button is disabled either way, and
@@ -2627,6 +2650,7 @@ export function ChatInput({
             text.trim() !== "" ||
               images.length > 0 ||
               attachments.length > 0 ||
+              audioClips.length > 0 ||
               references.length > 0 ||
               selectedSkills.length > 0 ||
               target !== null ||
@@ -2639,7 +2663,7 @@ export function ChatInput({
           // card: the same tiles the message shows once sent. A file's name is the picked
           // file's — the server sanitizes it when writing to the scratchpad, and the sent
           // message then shows the on-disk name.
-          images.length > 0 || attachments.length > 0 ? (
+          images.length > 0 || audioClips.length > 0 || attachments.length > 0 ? (
             <AttachmentList>
               {images.map((image) => {
                 const status = trayStatus(image, uploadLimits.imageMaxMb, () =>
@@ -2658,6 +2682,18 @@ export function ChatInput({
                   />
                 );
               })}
+              {audioClips.map((clip) => (
+                <AttachmentAudio
+                  key={clip.id}
+                  name={clip.name}
+                  size={formatBytes(clip.size)}
+                  src={clip.src}
+                  playLabel={S.chat.playAudio}
+                  pauseLabel={S.chat.pauseAudio}
+                  removeLabel={`${S.chat.removeFile} ${clip.name}`}
+                  onRemove={() => tray.remove(clip.id)}
+                />
+              ))}
               {attachments.map((file) => {
                 const status = trayStatus(file, uploadLimits.attachmentMaxMb, () =>
                   tray.retry(file.id),
@@ -2831,15 +2867,22 @@ export function ChatInput({
                     key: "file",
                     icon: ICONS.paperclip,
                     label: S.chat.uploadFile,
-                    // The description doubles as the explanation of where the file ends up:
-                    // it is filed into the session scratchpad and reached by path, never
-                    // inlined into the conversation.
-                    desc: S.chat.uploadFileDesc,
-                    active: attachments.length > 0,
+                    desc: audio ? S.chat.uploadFileAudioDesc : S.chat.uploadFileDesc,
+                    active: attachments.length > 0 || audioClips.length > 0,
                     // Unlike images, a file cannot ride a goal: the server refuses file
                     // attachments on a goal request.
                     disabled: goalOn,
                     onSelect: () => attachmentInputRef.current?.click(),
+                  },
+                  {
+                    // Keep recording next to Upload file, even when the model does not accept audio.
+                    key: "record",
+                    icon: ICONS.microphone,
+                    label: S.chat.uploadRecording,
+                    desc: audio ? S.chat.recordAudioDesc : S.chat.recordAudioUnsupported,
+                    active: clipRecording.active,
+                    disabled: !audio || busy || clipRecording.active || dictation.active,
+                    onSelect: () => void clipRecording.start(),
                   },
                   {
                     key: "goal",
@@ -2928,7 +2971,7 @@ export function ChatInput({
         hint={S.chat.slashHint}
         // While a dictation runs, its strip (cancel, time, level) stands in for the tools and the
         // hint; the right group keeps every control, so Send stays where it was.
-        strip={dictation.strip}
+        strip={clipRecording.strip ?? dictation.strip}
         actions={
           <>
             {/* Draft state (model still changeable = no session created yet) has no context usage to speak of: the ring isn't shown, it displays as usual once the session is created. */}
@@ -3015,11 +3058,15 @@ export function ChatInput({
               Merging the pair keeps the running-state row within a 320px viewport. */}
             {/* The record button keeps this slot for the whole dictation, and Send holds still
                   beside it, disabled until the text is in the draft. */}
-            {dictation.trigger}
+            {/* A clip recording uses the same slot for its finish button. */}
+            {clipRecording.trigger ?? dictation.trigger}
             <SendButton
               action={stopAction ? "stop" : "send"}
               label={stopAction ? S.chat.stop : running ? midRunSendLabel : S.chat.send}
-              disabled={(!stopAction && dictation.active) || (running ? !canMidRunSend : !canSend)}
+              disabled={
+                (!stopAction && (dictation.active || clipRecording.active)) ||
+                (running ? !canMidRunSend : !canSend)
+              }
               onClick={() => (stopAction ? void onStop() : void send())}
             />
           </>

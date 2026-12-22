@@ -13,8 +13,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import { atomicWriteFile } from "../internal/atomic-write.js";
-import { agentVaultPath } from "./paths.js";
-import { assertValidId } from "./agent-state.js";
+import { agentDir, agentVaultPath, agentVaultPathFrom } from "./paths.js";
+import { assertValidId } from "./ids.js";
 
 /** Vault key-name constraint: matches shell environment variable names (starts with a letter or underscore, followed by letters/digits/underscores only). */
 const VAULT_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -58,16 +58,11 @@ export function assertValidVaultValue(key: string, value: string): void {
  * environment, and an invalid key surfaced by a GET view would make a full-table PUT 400, leaving
  * the vault page unable to add or remove any further entries).
  */
-export async function loadAgentVault(
-  root: string,
-  projectId: string,
-  agentId: string,
-): Promise<Record<string, string>> {
-  assertValidId("project_id", projectId);
-  assertValidId("agent_id", agentId);
+/** Reads the Agent vault directly from an already-resolved Agent directory. */
+export async function loadAgentVaultFrom(agentDirPath: string): Promise<Record<string, string>> {
   let raw: string;
   try {
-    raw = await fs.readFile(agentVaultPath(root, projectId, agentId), "utf8");
+    raw = await fs.readFile(agentVaultPathFrom(agentDirPath), "utf8");
   } catch {
     return {};
   }
@@ -79,6 +74,16 @@ export async function loadAgentVault(
     }
   }
   return vault;
+}
+
+export async function loadAgentVault(
+  root: string,
+  projectId: string,
+  agentId: string,
+): Promise<Record<string, string>> {
+  assertValidId("project_id", projectId);
+  assertValidId("agent_id", agentId);
+  return loadAgentVaultFrom(agentDir(root, projectId, agentId));
 }
 
 /**

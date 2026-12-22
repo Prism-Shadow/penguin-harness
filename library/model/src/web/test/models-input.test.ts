@@ -5,7 +5,7 @@
  *   characters from paste/IME input are stripped and never reach the form);
  * - DTO -> row edit state (toRow): provider and modelId are both plain entry
  *   fields with no prefix parsing; the loaded identity (original) is a paired
- *   reference;
+ *   reference. A saved audio capability is never sent as an override, even on rename;
  * - Ownership of the default/vision-agent model pointers after save
  *   (nextPointers): always compared as pairs; renaming (either provider or
  *   model_id changes) moves the pointer along.
@@ -30,7 +30,7 @@
  *   the add dialog shows only the model id, display name and group, folding
  *   the connection, the test and the rest; the settings dialog keeps the API
  *   key, base URL and actions in view and folds the limits, prices and
- *   capability switches; a wrong field inside the closed fold is what opens it
+ *   fast mode; a wrong field inside the closed fold is what opens it
  *   (Save waits on every field, so the reason it waits must be in view).
  */
 import { createElement } from "react";
@@ -38,7 +38,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ModelInfo } from "@prismshadow/penguin-server/api";
 import {
-  capabilityRow,
   clientTypeAfterProviderChange,
   connectionPlaceholders,
   decimalOnly,
@@ -352,6 +351,15 @@ describe("toRow (DTO → row edit state)", () => {
     const plain = toRow(dto({ provider: "deepseek", modelId: "deepseek-v4-pro" }));
     expect(rowToEntry(plain)).not.toHaveProperty("thinkingLevels");
   });
+
+  it("shows the connection's audio capability without submitting it as a setting", () => {
+    const row = toRow(dto({ provider: "openai", modelId: "gpt-6.3-astra", audio: true }));
+    expect(row.audioInput).toBe(true);
+    expect(rowToEntry(row)).not.toHaveProperty("audio");
+    expect(rowToEntry(row)).not.toHaveProperty("audioInput");
+    expect(rowToEntry({ ...row, provider: "custom" })).not.toHaveProperty("audioInput");
+    expect(toRow(dto({ provider: "custom", modelId: "local-qwen" })).audioInput).toBe(false);
+  });
 });
 
 describe("nextPointers (where the default/vision-agent model pointers land after save; always paired)", () => {
@@ -585,37 +593,6 @@ describe("fastModeState (whether the dialog offers the fast-mode switch, and on 
     expect(
       fastModeState(draft({ provider: "anthropic", modelId: "claude-fable-5" })).protocol,
     ).toBe("anthropic");
-  });
-});
-
-describe("capabilityRow (vision support + fast mode sharing one row)", () => {
-  it("splits the row into two half-width cells when both switches are there", () => {
-    expect(capabilityRow({ vision: true, fastMode: true })).toEqual({
-      show: true,
-      cellClass: undefined,
-    });
-  });
-
-  it("gives a lone switch the full width, in either direction", () => {
-    // The pair is a coincidence, not an invariant. Fast mode is withheld for every model
-    // whose routed client rejects the parameter (the common case), and the vision switch has
-    // to keep rendering on its own — full width, not squeezed into half a row beside a hole.
-    expect(capabilityRow({ vision: true, fastMode: false })).toEqual({
-      show: true,
-      cellClass: "col-span-2",
-    });
-    // The mirror image: a preset model annotated by the catalog shows no vision switch, so
-    // fast mode is alone.
-    expect(capabilityRow({ vision: false, fastMode: true })).toEqual({
-      show: true,
-      cellClass: "col-span-2",
-    });
-  });
-
-  it("drops the row entirely when neither switch is there", () => {
-    // A preset model whose client rejects fast mode has no capability switches at all: the
-    // grid must not render, or the dialog's space-y would draw a gap around an empty box.
-    expect(capabilityRow({ vision: false, fastMode: false }).show).toBe(false);
   });
 });
 

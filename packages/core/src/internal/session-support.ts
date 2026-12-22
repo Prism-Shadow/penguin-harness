@@ -12,7 +12,7 @@ import { formatLocalDate } from "./dates.js";
 import { sessionShell } from "../environment/tools/command/shell.js";
 import type { SessionEnvironmentValues } from "../state/agent-state.js";
 import { modelVisiblePath } from "./model-visible-path.js";
-import { workspacesDir } from "../state/index.js";
+import { agentDir, workspacesDirFrom } from "../state/index.js";
 import { attachedImageLine, isWholeOriginBlock } from "@prismshadow/amsp/markers";
 import { imageFileReference, parseImageFileReference, userText } from "@prismshadow/amsp/records";
 import type { McpServerConnectResult, AmspRecord, PageSource } from "@prismshadow/amsp/records";
@@ -58,10 +58,11 @@ export function formatSessionId(date: Date = new Date()): string {
 }
 
 /**
- * Generate a Workbench page id of the form `page-YYYY-MM-DD-HH-mm-ss-<8-hex>`: a Session id's
- * shape with `page-` in place of `session-` (local timezone, zero-padded; hex from randomUUID).
- * The server assigns one in memory per workbench, exposes it on the workbench's module `ctx` and
- * `WorkbenchHost`, and every Session the workbench opens records it as its source (`PageSource`).
+ * @deprecated COMPAT(0.3.0): Legacy standalone Workbench page id formatter
+ * (`page-YYYY-MM-DD-HH-mm-ss-<8-hex>`). Production server Workbench minting now allocates
+ * PRFC-0029 `page-YYYY-MM-DD-<14-char Base58>` ids via `ScopeIds` (carrying `ServerIdentity` and
+ * durable per-day uniqueness in `web.db`). Retained in 0.2.x for existing public consumers and
+ * legacy Trace tests; scheduled for explicit removal review in 0.3.0.
  */
 export function formatPageId(date: Date = new Date()): PageSource {
   const hex = randomUUID().replace(/-/g, "").slice(0, 8);
@@ -129,12 +130,9 @@ const MAX_TMP_ID_ATTEMPTS = 16;
  * the model composes absolute paths (to Agent State, scratchpad, etc.) directly from the
  * Environment placeholders (App Data Dir / Agent ID) in the system prompt.
  */
-export async function createTempWorkspace(
-  root: string,
-  projectId: string,
-  agentId: string,
-): Promise<string> {
-  const base = workspacesDir(root, projectId, agentId);
+/** Create a temporary Workspace directly under `<agentDir>/workspaces/tmp-<8hex>`. */
+export async function createTempWorkspaceFrom(agentDirPath: string): Promise<string> {
+  const base = workspacesDirFrom(agentDirPath);
   await fs.mkdir(base, { recursive: true });
   // The final directory must use a non-recursive mkdir: recursive mkdir succeeds
   // silently when the directory already exists, which would put a new Session into
@@ -151,6 +149,14 @@ export async function createTempWorkspace(
   throw new Error(
     `failed to allocate a unique temp workspace id under ${base} after ${MAX_TMP_ID_ATTEMPTS} attempts`,
   );
+}
+
+export async function createTempWorkspace(
+  root: string,
+  projectId: string,
+  agentId: string,
+): Promise<string> {
+  return createTempWorkspaceFrom(agentDir(root, projectId, agentId));
 }
 
 /**
@@ -260,7 +266,7 @@ export async function imagesToScratchpadPaths(
  * not a whole-message origin block, or -1 when there is none and the lines become a message of
  * their own at the end.
  */
-function attachmentAnchor(input: AmspRecord[]): number {
+export function attachmentAnchor(input: AmspRecord[]): number {
   return input.findLastIndex((m) => {
     const p = m.payload as { type?: string; role?: string; text?: string };
     return p.type === "text" && p.role === "user" && !isWholeOriginBlock(p.text ?? "");

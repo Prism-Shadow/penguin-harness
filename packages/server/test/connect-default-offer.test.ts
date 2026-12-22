@@ -1,20 +1,10 @@
 /**
- * Saving a group key offers a model of that group as the Project's default model — the group's
- * catalog `connectDefault` when it declares one (TokenDance, Penguin Go: their DeepSeek V4.1
- * Flash), else the group's first chat-eligible model in the table — here through the group
- * settings (`PUT /models/providers/:provider` with a key). The connect flows land on the same
- * rule: model-oauth.test.ts and platform-auth.test.ts cover them. The default only moves when the
- * user accepts, through `PUT /models/default`.
+ * Connecting a provider through group settings.
  *
- * - Given a Project whose default is DeepSeek's, when the owner saves a TokenDance key (for the
- *   first time, or replacing a stored one), then the answer offers TokenDance's DeepSeek V4.1
- *   Flash and names the current default, and the stored default is still DeepSeek's.
- * - Given a group that declares no `connectDefault`, saving a key offers its first chat model in
- *   the table.
- * - Given a Project with no default model, the same save offers it and names no current default,
- *   and the Project still has none.
- * - No offer when the write sets no key, when the Project no longer holds the row (or the group
- *   holds only tool models), and when the default already is a model of the group.
+ * - A first DeepSeek bundle sets the chat model when unset, even with the tools plugin absent.
+ * - A different current group needs confirmation, including when replacing a key by hand.
+ * - Other groups still offer their first chat model. Missing rows, tool-only groups, the
+ *   current group and edits without a key do not prompt.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type {
@@ -26,7 +16,7 @@ import type {
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
-const TOKENDANCE_FLASH: ModelRefDto = { provider: "tokendance", modelId: "deepseek-v4.1-flash" };
+const TOKENDANCE_FLASH: ModelRefDto = { provider: "tokendance", modelId: "deepseek-flash-latest" };
 const TOKENDANCE_PRO: ModelRefDto = { provider: "tokendance", modelId: "deepseek-v4-pro-0813" };
 const OPENROUTER_FIRST_CHAT: ModelRefDto = {
   provider: "openrouter",
@@ -48,7 +38,7 @@ describe("saving a group key offers its default model", () => {
   afterAll(async () => {
     await t.cleanup();
   });
-  // Every case runs against a new Project of its own, whose owner chose DeepSeek V4.1 Flash as
+  // Every case runs against a new Project of its own, whose owner chose DeepSeek Flash Latest as
   // its default (a new Project starts with none).
   beforeEach(async () => {
     projects += 1;
@@ -75,7 +65,7 @@ describe("saving a group key offers its default model", () => {
     expect(res.status).toBe(200);
   };
 
-  it("a TokenDance key saved by hand offers its DeepSeek V4.1 Flash, naming the current default, and moves nothing", async () => {
+  it("a TokenDance key saved by hand offers its DeepSeek Flash Latest, naming the current default, and moves nothing", async () => {
     expect((await models()).defaultModel).toEqual(DEEPSEEK_FLASH);
 
     const res = await saveKey("tokendance");
@@ -101,14 +91,17 @@ describe("saving a group key offers its default model", () => {
     expect((await models()).defaultModel).toEqual(DEEPSEEK_FLASH);
   });
 
-  it("a Project with no default is offered one, and still has none", async () => {
+  it("a first key sets Flash without a tools plugin when the Project has no default", async () => {
     await dropRows((m) => m.provider === "deepseek");
     expect((await models()).defaultModel).toBeUndefined();
 
     const res = await saveKey("tokendance");
 
     expect(res.defaultOffer).toEqual({ model: TOKENDANCE_FLASH });
-    expect((await models()).defaultModel).toBeUndefined();
+    expect(res.defaultModel).toEqual(TOKENDANCE_FLASH);
+    const saved = await models();
+    expect(saved.defaultModel).toEqual(TOKENDANCE_FLASH);
+    expect(saved.toolModels ?? {}).toEqual({});
   });
 
   it("no offer when a group write does not set a key", async () => {

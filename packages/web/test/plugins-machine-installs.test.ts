@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 /**
- * The plugin market's "Install on Agent" on a machine's Agents (library/plugin/src/web/plugins-page.tsx
+ * The plugin market's install guide for a machine's Agents (library/plugin/src/web/plugins-page.tsx
  * and plugin-card.tsx): a connected machine's own Agents are install targets of their own, and
  * everything done to one happens on that machine (lib/agent-location.ts).
  *
  * - Given this server's `helper` and a connected machine with a `helper` of its own, the install
  *   guide's location lists both — this server's first, the machine's named `[SSH: gpu-box]`.
  * - Installing on the machine's Agent installs from that machine's library onto that Agent, and
- *   the detail then lists it with Uninstall; this server's `helper` gets nothing.
+ *   the detail then lists it with Remove from Agent; this server's `helper` gets nothing.
  * - A plugin the machine's library does not have is refused there, and the guide says so.
  * - Uninstalling from the machine's Agent in the detail is one request for the whole plugin, to
  *   that machine, and no request for any of its parts.
@@ -63,12 +63,8 @@ async function openInstalls(machines: FakeMachine[]) {
   );
   const server = agentServer(undefined, { machines, library: [CHARTS] });
   await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins?plugin=charts" });
-  await waitFor(() =>
-    [...document.querySelectorAll("button")].some(
-      (b) => b.getAttribute("aria-label") === `${en.plugins.installModel.installAgent} charts`,
-    ),
-  );
-  await click(button(`${en.plugins.installModel.installAgent} charts`));
+  await waitFor(() => document.querySelector('[role="dialog"]') !== null);
+  await click(buttonIn(topDialog(), `${en.skills.install} charts`));
   await click(topDialog().querySelector<HTMLElement>("[data-guide-change]")!);
   return server;
 }
@@ -126,9 +122,9 @@ describe("installing a library plugin on a machine's Agent", () => {
       ["gpu1", { names: ["charts"], skipModules: true }],
     ]);
     expect(server.skillsOn(null, AGENT_ID)).toEqual([]);
-    // The detail under the guide lists the machine's Agent with its Uninstall.
+    // The detail under the guide offers removal from the machine's Agent.
     await click(buttonIn(topDialog(), en.plugins.installModel.finish));
-    await waitFor(() => offers(`${en.skills.uninstall} ${MACHINE_HELPER}`));
+    await waitFor(() => offers(`${en.plugins.uninstallRun.fromAgent} · ${MACHINE_HELPER}`));
   });
 
   it("uninstalls from the machine's Agent with one request for the whole plugin, and none per part", async () => {
@@ -136,10 +132,10 @@ describe("installing a library plugin on a machine's Agent", () => {
     await waitFor(() => rows().length === 2);
     await installOn(MACHINE_HELPER);
     await click(buttonIn(topDialog(), en.plugins.installModel.finish));
-    await waitFor(() => offers(`${en.skills.uninstall} ${MACHINE_HELPER}`));
-    await click(button(`${en.skills.uninstall} ${MACHINE_HELPER}`));
-    await click(buttonIn(topDialog(), en.skills.uninstall));
-    await waitFor(() => !offers(`${en.skills.uninstall} ${MACHINE_HELPER}`));
+    await waitFor(() => offers(`${en.plugins.uninstallRun.fromAgent} · ${MACHINE_HELPER}`));
+    await click(button(`${en.plugins.uninstallRun.fromAgent} · ${MACHINE_HELPER}`));
+    await click(buttonIn(topDialog(), en.plugins.uninstallRun.fromAgent));
+    await waitFor(() => !offers(`${en.plugins.uninstallRun.fromAgent} · ${MACHINE_HELPER}`));
     const deletes = server.fetch.requests.filter((r) => r.method === "DELETE");
     expect(deletes.map((r) => [r.machine, r.path])).toEqual([
       ["gpu1", `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/plugins/charts`],

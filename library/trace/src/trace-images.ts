@@ -25,8 +25,19 @@
  * `text/html` data URL served there would be a document, not a picture. Any other data URL
  * stays inline, where it is as harmless as it always was. The live stream's links follow the
  * same rule (`referableImage`, shared with the session library's stream-images.ts).
+ *
+ * A user audio clip recorded by reference (an `inline_data` whose `data` is `penguin-file:<name>`,
+ * PRFC-0041) has no route: wherever a reference would leave for a client — a windowed page, the
+ * Agent API's full read and stream frames — the record goes out with `data: ""` (zero bytes),
+ * and the clip is the file the message text's `[attached file: …]` line names
+ * ({@link withoutAudioReference}).
  */
-import { isImageFileReference, parseImageFileReference } from "@prismshadow/amsp/records";
+import {
+  isImageFileReference,
+  isUserAudioRecord,
+  parseAudioFileReference,
+  parseImageFileReference,
+} from "@prismshadow/amsp/records";
 import type { ImageUrlPayload, AmspRecord, ToolCallOutputPayload } from "@prismshadow/penguin-core";
 import { referableImage } from "@prismshadow/penguin-library-session/runtime/referable-image";
 import { streamImageDigest } from "@prismshadow/penguin-library-session/runtime/stream-images";
@@ -68,6 +79,7 @@ export function withScratchpadImageUrls<M extends AmspRecord>(
   base: string = SESSION_ROUTES_BASE,
 ): M {
   if (record.type !== "model_msg" || (record.origin?.length ?? 0) > 0) return record;
+  if (isUserAudioRecord(record)) return withoutAudioReference(record);
   const payload = record.payload as ImageUrlPayload;
   if (payload.type !== "image_url" || typeof payload.image_url !== "string") return record;
   const name = parseImageFileReference(payload.image_url);
@@ -76,6 +88,16 @@ export function withScratchpadImageUrls<M extends AmspRecord>(
     ...record,
     payload: { ...payload, image_url: scratchpadImageUrl(sessionId, name, base) },
   };
+}
+
+/**
+ * A user audio record as it leaves for a client: a scratchpad reference becomes zero bytes
+ * (`data: ""`), any other record is returned as it is. The input is never mutated.
+ */
+export function withoutAudioReference<M extends AmspRecord>(record: M): M {
+  const payload = record.payload as { data?: unknown };
+  if (parseAudioFileReference(payload.data) === null) return record;
+  return { ...record, payload: { ...record.payload, data: "" } };
 }
 
 /**
@@ -91,6 +113,7 @@ export function withImagesByReference(
 ): HistoryMessage {
   const at = msg.tracePosition;
   if (at === undefined || msg.type !== "model_msg") return msg;
+  if (isUserAudioRecord(msg)) return withoutAudioReference(msg);
   const kind = (msg.payload as { type?: string }).type;
   if (kind === "image_url") {
     const payload = msg.payload as ImageUrlPayload;
