@@ -1,0 +1,9 @@
+# The buttons at the top right no longer move when you open a conversation
+
+- **Date:** 2026-12-23
+- **Type:** fix
+- **Scope:** `session`
+
+[中文版](2026-12-23-header-buttons-stay.zh.md)
+
+The tokens, cost and elapsed time now stand to the left of the buttons, so a figure that arrives or grows no longer pushes them aside. When you return to a conversation, its cost is there at once.

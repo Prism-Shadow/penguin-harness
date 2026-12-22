@@ -48,7 +48,7 @@ import { advancePanelTaskScope, createPanelTaskScope } from "../panel-task-scope
 import { type AgentConfigRefresher, createAgentConfigRefresher } from "../agent-config-refresh";
 import { exitedProcessIds, reportableProcessFailure } from "../process-list";
 import { PROCESS_POLL_MS, STAT_PATHS_PER_REQUEST } from "./main-chat-helpers";
-import { lastAgentSettings, lastModels } from "./last-read";
+import { lastAgentSettings, lastModels, lastUsage } from "./last-read";
 import type { useMainChatTranscript } from "./main-chat-transcript";
 
 /** Exact consecutive main ChatPage statements 76..128; called once, in original order. */
@@ -680,6 +680,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         const alreadyApplied = usageAppliedRef.current === usageSessionId;
         usageAppliedRef.current = usageSessionId;
         applyUsageFetch(costHoldRef.current, usageSessionId, row);
+        if (row) lastUsage.set(user?.userId, usageSessionId, row);
         const nextBuckets = row
           ? { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output }
           : null;

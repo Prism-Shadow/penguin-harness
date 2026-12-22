@@ -37,11 +37,14 @@
 import {
   memo,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 
 import { TableOfContentsIcon } from "lucide-react";
 import {
@@ -170,6 +173,9 @@ function getSharedOutlineRO(): ResizeObserver | null {
   return sharedOutlineRO;
 }
 
+/** What the last page measured, for the next one to start from. */
+let lastGutterOk = false;
+
 /**
  * Live rail-fit measurement, owned by the page so the toolbar fallback can render exactly
  * when the rail cannot. Keyed on `version` besides the ref: the scroll container remounts
@@ -181,12 +187,14 @@ export function useOutlineRailFit(
   version: number,
 ): OutlineRailFit {
   const pointerFine = useSyncExternalStore(subscribeHoverQuery, matchesHoverQuery, () => false);
-  const [gutterOk, setGutterOk] = useState(false);
+  const [gutterOk, setGutterOk] = useState(() => lastGutterOk);
+  const drawnRef = useRef(gutterOk);
+  drawnRef.current = gutterOk;
   // Outside React: the page renders when the rail comes or goes, not on every frame in which the
   // composer folds or a panel is dragged and the stream's height follows.
   const [height] = useState(() => new LiveSize());
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const measure = (entry?: ResizeObserverEntry) => {
@@ -203,7 +211,11 @@ export function useOutlineRailFit(
         : el.clientWidth - padLeft - (parseFloat(style.paddingRight) || 0);
       if (inner <= 0 && tall === 0) return;
       height.set(tall);
-      setGutterOk(padLeft + Math.max(0, inner - COLUMN_MAX_REM * rem) / 2 >= GUTTER_MIN_PX);
+      const ok = padLeft + Math.max(0, inner - COLUMN_MAX_REM * rem) / 2 >= GUTTER_MIN_PX;
+      lastGutterOk = ok;
+      // Drawn in the frame it is measured in: the rail and the toolbar's button change places by it.
+      if (entry && ok !== drawnRef.current) flushSync(() => setGutterOk(ok));
+      else setGutterOk(ok);
     };
     const hasNativeRO =
       typeof ResizeObserver !== "undefined" && String(ResizeObserver).includes("[native code]");

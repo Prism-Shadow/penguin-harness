@@ -13,6 +13,8 @@
  * - The rows on screen keep their place; none is mounted a second time, none fades or slides in,
  *   nor does the text in them or anything in the message box.
  * - Conversations clicked one after another, faster than each settles, keep the reader's place.
+ * - The buttons and figures of the bar above stand where they stay: on a return all of them from the
+ *   first frame, on a first visit the cost joins at the start of the row and moves nothing.
  * - A message sent there still rises in.
  * - Given a compaction threshold above the model's window, the notice about it stands over the
  *   message box from the first frame of the next conversation opened, and does not unfold there.
@@ -35,7 +37,15 @@ async function setUp(page, contextWindow = 1_000_000) {
   const put = await page.request.put(`${BASE}/api/projects/${projects[0].projectId}/models`, {
     data: {
       defaultModel: MODEL,
-      models: [{ ...MODEL, apiKey: "sk-mock", baseUrl: MOCK, contextWindow }],
+      models: [
+        {
+          ...MODEL,
+          apiKey: "sk-mock",
+          baseUrl: MOCK,
+          contextWindow,
+          pricing: { cacheRead: 1, cacheWrite: 5, output: 10 },
+        },
+      ],
     },
   });
   expect(put.ok(), "put models").toBeTruthy();
@@ -66,7 +76,10 @@ async function conversation(page, projectId, title, turns, words) {
   return id;
 }
 
-/** Reads every frame from here on: the shown conversation's rows, its message box, its scroller. */
+/**
+ * Reads every frame from here on: the shown conversation's rows, its message box, its scroller and
+ * the icons of the bar above it.
+ */
 const watch = (page, id) =>
   page.evaluate((sessionId) => {
     const ids = new WeakMap();
@@ -100,11 +113,18 @@ const watch = (page, id) =>
           veils: veils(el, pane),
         };
       }
+      const bar = {};
+      for (const el of pane.querySelectorAll("[data-session-toolbar] svg")) {
+        if (!el.checkVisibility({ visibilityProperty: true })) continue;
+        const { width, right } = el.getBoundingClientRect();
+        if (width > 0) bar[el.classList[1]] = { right: Math.round(right), veils: veils(el, pane) };
+      }
       frames.push({
         t: Math.round(performance.now()),
         box: Math.round(box?.height ?? 0),
         boxVeils: composer ? veils(composer, pane) : "",
         foot: Math.round(at.bottom),
+        bar,
         rows,
       });
     };
@@ -140,8 +160,11 @@ async function frames(page) {
 
 const row = (page, id) => page.locator(`[data-slot=sidebar] [data-session-id="${id}"]`).first();
 
-/** Opens the conversation from its sidebar row and says what moved in the frames that followed. */
-async function open(page, id) {
+/**
+ * Opens the conversation from its sidebar row and says what moved in the frames that followed. On a
+ * first visit (`again` false) an icon may join the bar after its first frame, and fade in there.
+ */
+async function open(page, id, again = true) {
   await row(page, id).hover();
   await watch(page, id);
   await row(page, id).click();
@@ -155,6 +178,16 @@ async function open(page, id) {
       moved.push(`frame ${i}: message box "${frame.boxVeils}", then "${last.boxVeils}"`);
     if (frame.foot !== last.foot)
       moved.push(`frame ${i}: transcript ends at ${frame.foot}, then ${last.foot}`);
+    for (const [icon, is] of Object.entries(last.bar)) {
+      const was = frame.bar[icon];
+      if (was === undefined && !again) continue;
+      if (was?.right !== is.right)
+        moved.push(`frame ${i}: ${icon} in the bar ends at ${was?.right}, then ${is.right}`);
+      else if (again && was.veils !== is.veils)
+        moved.push(`frame ${i}: ${icon} in the bar is veiled by "${was.veils}"`);
+    }
+    for (const icon of Object.keys(frame.bar))
+      if (!(icon in last.bar)) moved.push(`frame ${i}: ${icon} is in the bar, later gone`);
     for (const [key, is] of Object.entries(last.rows)) {
       const was = frame.rows[key];
       if (was === undefined) moved.push(`frame ${i}: ${key} is not there`);
@@ -185,7 +218,7 @@ test("a conversation opened from the sidebar stands still from its first frame",
   await expect(row(page, sessions.long)).toBeVisible();
   for (const visit of ["first", "second"]) {
     for (const name of ["short", "long"]) {
-      const { moved } = await open(page, sessions[name]);
+      const { moved } = await open(page, sessions[name], visit === "second");
       expect.soft(moved, `${visit} visit to ${name}`).toEqual([]);
       await open(page, sessions.other);
     }
@@ -214,7 +247,8 @@ test("a conversation opened from the sidebar stands still from its first frame",
   const middle = await open(page, sessions.short);
   for (const [key, { bottom }] of Object.entries(left)) {
     const back = middle.last.rows[key]?.bottom;
-    expect(Math.abs(back - bottom), `${key} was at ${bottom}, now ${back}`).toBeLessThanOrEqual(1);
+    const now = `${back} among ${Object.keys(middle.last.rows)}`;
+    expect(Math.abs(back - bottom), `${key} was at ${bottom}, now ${now}`).toBeLessThanOrEqual(1);
   }
   expect(middle.moved, "back where the reader left it").toEqual([]);
   expect(middle.last.box, "the message box rests as the bar").toBeLessThan(Math.round(before));
