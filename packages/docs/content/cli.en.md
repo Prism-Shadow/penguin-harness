@@ -71,6 +71,8 @@ When `--timeout` expires, `run` prints what has rendered so far and a dim still-
 
 Ctrl-C at an approval prompt denies that tool call. While `run` waits for owed background reports, no Task is running: Ctrl-C ends the wait at once with the answer so far, the last Task's, and exits as that Task did. The background work keeps running, and its report later arrives in the Session as a new Task. At any other time Ctrl-C aborts the Task on the server.
 
+Approvals are asked on the terminal. When the input is not one (a script, a CI job), `--approve` was not given and the Session asks (`always-ask` or `read-only`, set by the Project for instance), `run` stops the Task at the first call that needs approval, prints an error naming `--approve` and exits 1. Under `--json` the final object then has `status: "aborted"` and `error: {code: "approval_no_terminal", message}`. With `--approve` given, the answer is read from the input. With `--background` or `--timeout 0`, `run` starts no new Session in a Project whose mode asks, unless `--approve` names one: nobody would see the question.
+
 ```bash
 penguin run -m "Summarize the code structure of this directory"
 penguin run -m "keep going" --session 402a2e24        # reuse a session by fragment
@@ -214,11 +216,13 @@ penguin session input [session_id] [options]
 
 With `-m`, the message goes in one request whatever the Session is doing: an idle Session starts a new Task, a running one receives the text as steering, delivered between turns, and one that is compacting or between runs queues it behind the run under way. By default the command waits and renders until the turn completes; for a queued message that is the run it starts, and Ctrl+C while it is still queued withdraws it instead of stopping the run ahead. A message withdrawn from the queue, by Ctrl+C or from another client, reports `aborted`. A turn that is aborted or fails exits 1. Like `run`, the command waits out background reports the turn still owes, renders the Tasks they start and reports the last one; Ctrl+C during that wait ends it with the answer so far and stops nothing.
 
+When the input is not a terminal and the Session asks (`always-ask` or `read-only`), the first call that needs approval ends the command with an error and exit 1. A run the message started is stopped, as on `run`; to answer or set the mode from a script, use `penguin run --session <id> --approve <mode>`; the Session keeps that mode. A run the message only steered goes on, and the call keeps waiting for an answer in the Web App.
+
 Without `-m`, the command is a poll that mirrors `input_subagent`'s empty-prompt semantics. It prints the Session's most recent complete assistant text, an idempotent snapshot of the last answer taken from the end of the history. Thinking, tool output and compaction summaries are skipped, and nothing is queued or steered. If the Session is running, the command first waits silently, up to `--timeout` when given (`--timeout 0` takes the snapshot immediately), including any background reports the turn still owes when it ends. If the Session is still running at expiry, the command prints the latest text with the still-running note and exits 0.
 
 Under `--json`:
 
-- With `-m`, the command prints `{sessionId, status, text}`, where `status` is `completed`, `aborted`, `failed` or `running`; `failed` adds `error: {code, message}`, as on `run`. The `--timeout 0` shape has no `text`.
+- With `-m`, the command prints `{sessionId, status, text}`, where `status` is `completed`, `aborted`, `failed` or `running`; `failed` adds `error: {code, message}`, as on `run`. An approval nobody could be asked for adds it with the code `approval_no_terminal`, to `aborted` when the run was stopped and to `running` when it goes on. The `--timeout 0` shape has no `text`.
 - The poll form prints `{sessionId, status, text}`, where `status` is `idle` or `running`, and `text` is `""` when there is no reply yet.
 
 ```bash

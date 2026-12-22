@@ -9,10 +9,20 @@
  *   then the error names PENGUIN_API_TOKEN and the token file it looked for.
  * - Given schedule add with --session-id and a new-session flag, or schedule update with --enable
  *   and --disable, the command is refused before any request, naming the flags that collide.
+ * - Given a Project that asks before every tool call and no terminal to ask on, when a call of
+ *   `penguin run` without --approve needs an approval, the run is stopped on the server and exits
+ *   1 naming --approve, under --json too; with --approve given, the input is read for the answer, as
+ *   it is when the mode does not ask but a rule of the command policy does.
+ * - Given the same Project, `penguin run` with --background or --timeout 0 and without --approve
+ *   starts nothing, leaves no Session and exits 1 naming --approve.
+ * - Given a Session that asks and `penguin session input -m` without a terminal, the run the message
+ *   started is stopped the same way; a run it only steered goes on with the call undecided, and the
+ *   command still exits 1.
  * - A log tail starting inside a compaction hides its draft in text and retains all raw JSON records.
  * - Given session log --timeout without -f, it is refused before any request, naming -f/--follow.
  */
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   abortEvent,
@@ -26,6 +36,7 @@ import {
   requestEnd,
   taskBegin,
   taskEnd,
+  toolCall,
   userText,
   type AmspRecord,
 } from "@prismshadow/penguin-core";
@@ -879,6 +890,128 @@ describe("penguin schedule ls", () => {
   });
 });
 
+describe("an approval nobody here can give", () => {
+  /** Runs `argv` over an input that is no terminal: a pipe holding `piped`, left open. */
+  async function runPiped(argv: string[], piped = ""): Promise<number> {
+    const stdin = new PassThrough();
+    stdin.write(piped);
+    const realStdin = process.stdin;
+    Object.defineProperty(process, "stdin", { value: stdin, configurable: true });
+    try {
+      return await cli(argv);
+    } finally {
+      Object.defineProperty(process, "stdin", { value: realStdin, configurable: true });
+    }
+  }
+  const run = ["run", "-m", "clean up"];
+  /** What the server was told about the call: aborts of the run, and decisions on the call. */
+  let decisions: unknown[];
+  beforeEach(() => {
+    decisions = [];
+    server.pinnedApprovalMode = "always-ask";
+    server.hangTasks = true;
+    server.onTask = (session) => {
+      server.emitServerEvent(session.sessionId, {
+        type: "approval_request",
+        toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"rm x"}', toolCallId: "c1" }),
+      });
+      return [];
+    };
+    server.onApproval = (session, _callId, body) => {
+      decisions.push(body?.decision);
+      server.finishRun(session.sessionId);
+    };
+  });
+
+  it("stops the run and names --approve", async () => {
+    expect(await runPiped(run)).toBe(1);
+    expect(err()).toContain(t.run.approvalNoTerminal("exec_command", "always-ask"));
+    expect(t.run.approvalNoTerminal("exec_command", "always-ask")).toContain("--approve");
+    const session = [...server.sessions.values()][0]!;
+    expect(session.aborts).toBe(1);
+    expect(decisions).toEqual(["deny"]);
+  });
+
+  it("says so in the --json object", async () => {
+    expect(await runPiped([...run, "--json"])).toBe(1);
+    expect(JSON.parse(out())).toMatchObject({
+      status: "aborted",
+      error: {
+        code: "approval_no_terminal",
+        message: t.run.approvalNoTerminal("exec_command", "always-ask"),
+      },
+    });
+  });
+
+  it("reads the answer from the input when --approve was given", async () => {
+    expect(await runPiped([...run, "--approve", "always-ask"], "y\n")).toBe(0);
+    expect(decisions).toEqual(["allow"]);
+    expect([...server.sessions.values()][0]!.aborts).toBe(0);
+  });
+
+  it.each([["--background"], ["--timeout", "0"]])(
+    "starts nothing that would be left asking on the server: %s %s",
+    async (...left) => {
+      expect(await runPiped([...run, ...left])).toBe(1);
+      expect(err()).toContain(t.run.approvalUnseen("always-ask"));
+      expect(out()).toBe("");
+      expect(server.sessions.size).toBe(0);
+      expect(server.requests.some((r) => r.path.endsWith("/tasks"))).toBe(false);
+
+      expect(await runPiped([...run, ...left, "--approve", "always-ask"])).toBe(0);
+      expect([...server.sessions.values()][0]!.tasks).toHaveLength(1);
+    },
+  );
+
+  it("reads the answer from the input when only the command policy asks", async () => {
+    server.pinnedApprovalMode = null;
+    expect(await runPiped(run, "y\n")).toBe(0);
+    expect(decisions).toEqual(["allow"]);
+  });
+
+  describe("in `penguin session input`", () => {
+    const input = ["session", "input", "a99a0001", "-m", "clean up"];
+    const session = (status?: "running") =>
+      server.addSession({
+        sessionId: "session-2026-08-25-10-00-00-a99a0001",
+        approvalMode: "always-ask",
+        ...(status !== undefined ? { status } : {}),
+      });
+
+    it("stops the run the message started and names a way out", async () => {
+      const s = session();
+      const said = t.input.approvalNoTerminal("exec_command", "a99a0001");
+      expect(await runPiped([...input, "--json"], "y\n")).toBe(1);
+      expect(err()).toContain(said);
+      expect(said).toContain("penguin run --session a99a0001 --approve");
+      expect(s.aborts).toBe(1);
+      expect(decisions).toEqual(["deny"]);
+      expect(JSON.parse(out())).toEqual({
+        sessionId: s.sessionId,
+        status: "aborted",
+        text: "",
+        error: { code: "approval_no_terminal", message: said },
+      });
+    });
+
+    it("leaves a run it only steered going, its call undecided", async () => {
+      const s = session("running");
+      const command = runPiped([...input, "--json"]);
+      await vi.waitFor(() => expect(s.steers).toHaveLength(1));
+      server.onTask(s, {});
+      expect(await command).toBe(1);
+      expect(s.aborts).toBe(0);
+      expect(decisions).toEqual([]);
+      expect(JSON.parse(out())).toEqual({
+        sessionId: s.sessionId,
+        status: "running",
+        text: "",
+        error: { code: "approval_no_terminal", message: t.input.approvalLeft("exec_command") },
+      });
+    });
+  });
+});
+
 describe("caller-context defaults (PENGUIN_SESSION_ID inheritance)", () => {
   it("run inherits workspace/model/approve from the calling session and pins its thinking level on the new session", async () => {
     const caller = server.addSession({
@@ -902,6 +1035,9 @@ describe("caller-context defaults (PENGUIN_SESSION_ID inheritance)", () => {
     });
     const created = [...server.sessions.values()].find((x) => x.sessionId !== caller.sessionId)!;
     expect(created.patches).toContainEqual({ thinkingLevel: "high" });
+
+    expect(await cli(["run", "-m", "another", "--background"])).toBe(0);
+    expect([...server.sessions.values()].at(-1)).toMatchObject({ approvalMode: "always-ask" });
   });
 
   it("an explicit flag overrides its own field only (the rest still inherit)", async () => {
