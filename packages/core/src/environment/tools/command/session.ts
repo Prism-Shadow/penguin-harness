@@ -274,10 +274,10 @@ export class ManagedSession {
   private exitWatchers: Array<() => void> = [];
   /** Persistent exit listener (see setExitListener); null until the registry subscribes. */
   private exitListener: (() => void) | null = null;
-  /** A caller is waiting on the process itself (see holdExitWatchers): an exit inside the hold leaves the one-shot watchers armed. */
-  private watchersHeld = false;
+  /** Callers waiting on the process itself (see holdExitWatchers): while there is one, an exit leaves the one-shot watchers armed. */
+  private exitHolds = 0;
   private fireExitWatchers(): void {
-    if (!this.watchersHeld) this.fireOneShotWatchers();
+    if (this.exitHolds === 0) this.fireOneShotWatchers();
     this.exitListener?.();
   }
   private fireOneShotWatchers(): void {
@@ -291,16 +291,20 @@ export class ManagedSession {
    * (input_command's poll): an exit inside the hold does not fire them. The returned release
    * takes whether the caller saw the exit: if it did, its own result carries the outcome and
    * the watchers are dropped, as a kill drops them; if it did not (it gave up first), an exit
-   * that happened inside the hold fires them now. A process still running at the release
-   * keeps them armed.
+   * that happened inside the hold fires them now, unless another caller still waits — several
+   * polls of one process can run at once, and the last of them answers for the exit. A process
+   * still running at the release keeps them armed.
    */
   holdExitWatchers(): (sawExit: boolean) => void {
-    this.watchersHeld = true;
+    this.exitHolds += 1;
+    let held = true;
     return (sawExit) => {
-      this.watchersHeld = false;
+      if (!held) return;
+      held = false;
+      this.exitHolds -= 1;
       if (!this.exited) return;
       if (sawExit) this.exitWatchers = [];
-      else this.fireOneShotWatchers();
+      else if (this.exitHolds === 0) this.fireOneShotWatchers();
     };
   }
 

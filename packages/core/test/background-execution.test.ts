@@ -1663,6 +1663,8 @@ describe("moving an input_subagent wait to the background", () => {
  *   call returns the answer and no report arrives.
  * - Given a background subagent still running when the poll's window closes, the report
  *   arrives when the round settles later.
+ * - Given two polls of the same work at once, one with a short window and one that waits until
+ *   the end, the longer call returns the outcome and no report arrives.
  * - Given a caller that stops waiting after the end happened inside its wait (an interrupted
  *   poll), the report is delivered once, when the caller lets go.
  */
@@ -1750,6 +1752,39 @@ describe("a poll that sees the end is the only delivery", () => {
     await waitFor(() => events.length === 1);
     expect(events[0]).toMatchObject({ kind: "subagent", id, status: "completed" });
   });
+  it("a background command two polls wait on at once is not reported again", async () => {
+    const { env } = await makeEnv();
+    const events: BackgroundTaskDoneEvent[] = [];
+    env.setBackgroundTaskListener((e) => events.push(e));
+    const res = await runTool(env, "exec_command", {
+      cmd: "sleep 0.5; printf finished",
+      run_in_background: true,
+    });
+    const id = extractProcessId(res.output);
+    const [short, long] = await Promise.all([
+      runTool(env, "input_command", { process_id: id, yield_time_ms: 250 }),
+      runTool(env, "input_command", { process_id: id, yield_time_ms: 5000 }),
+    ]);
+    expect(short.output).toContain(`still running with process_id ${id}`);
+    expect(long.output).toContain("finished");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(events).toHaveLength(0);
+  });
+
+  it("a background subagent two polls wait on at once is not reported again", async () => {
+    const { events, gates, run, input } = backgroundSubagent();
+    const launched = await drive(run, { prompt: "evaluate", run_in_background: true });
+    const id = extractSubagentId(launched.note);
+    await waitFor(() => gates.has("evaluate"));
+    const long = drive(input, { subagent_id: id, prompt: "", yield_time_ms: 5000 });
+    const short = await drive(input, { subagent_id: id, prompt: "", yield_time_ms: 50 });
+    expect(short.note).toContain(`still running with subagent_id ${id}`);
+    gates.get("evaluate")!();
+    expect((await long).output).toContain("answer to: evaluate");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(events).toHaveLength(0);
+  });
+
   it("a caller that gives up after the end it was waiting on lets the report through once", async () => {
     const { dir } = await makeEnv();
     const events: BackgroundTaskDoneEvent[] = [];
