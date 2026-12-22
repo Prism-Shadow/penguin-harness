@@ -51,6 +51,7 @@ import type {
   SessionSandboxPreset,
   UnavailableSandboxBackend,
 } from "./session.js";
+import { DEFAULT_APPROVAL_MODE } from "./session.js";
 import type { SessionRuntimes, SessionDefaultModel, SessionServiceEvent } from "./ports.js";
 import type { SessionRow } from "./repos/sessions.js";
 import {
@@ -356,7 +357,7 @@ export class SessionService {
   private startApproval(requested: ApprovalMode | undefined, client?: string): ApprovalMode {
     if (requested !== undefined) return requested;
     if (client === "org") return "allow-all";
-    return this.deps.sandboxDefaultApproval?.() ?? "allow-all";
+    return this.deps.sandboxDefaultApproval?.() ?? DEFAULT_APPROVAL_MODE;
   }
 
   /** A Session's policy: its snapshot, or — for a row from before snapshots — the settings. */
