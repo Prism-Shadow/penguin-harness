@@ -17,6 +17,7 @@ import {
 import { useComposedRefs } from "../lib/text"
 import { usePresence } from "../lib/presence"
 import { useDetailsFit, usePromptInputLayout } from "../lib/prompt-input-layout"
+import { useReturnToText } from "../lib/return-to-text"
 import { cn } from "../lib/utils"
 
 import {
@@ -283,6 +284,7 @@ function PromptInput({
   // `data-inline` and `data-expanded` are set by the layout, not rendered: it reads where things
   // are drawn first.
   const layOut = usePromptInputLayout(formRef, surfaceRef, textareaRef, { inline, expanded, hints })
+  useReturnToText(formRef)
   const context = React.useMemo<PromptInputContextValue>(
     () => ({
       files,
@@ -409,6 +411,7 @@ function PromptInputDetails({ className, ref, ...props }: React.ComponentProps<"
   const localRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(ref, localRef)
   useDetailsFit(localRef)
+  useReturnToText(localRef)
   return (
     <div
       ref={composedRef}

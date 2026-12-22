@@ -13,6 +13,7 @@ The message box is one low line until you write more or attach a file. Then the 
 - Under the box, one quiet row says where the message goes and what answers it: the Agent, the folder, the machine, the permission, the model with its thinking level, and how full the context is. Press one to open it. The Agent opens its page, and the folder opens in Files.
 - The permission and the model moved from the box to this row. Skills are in the "+" menu, and `/` still finds them.
 - When the conversation is narrow, words give way to their icons one at a time. The context gauge is never cut, and a shortened name shows whole when you point at it.
+- After you pick a model or a permission with the mouse, what you type next goes into the message. Before, it went nowhere until you pressed the box again.
 - A machine that is out of reach shows a warning and says so in words.
 - The hint in the empty box has shorter forms, so it is no longer cut in the middle of a word.
 - Pictures and files stand above the text, each with a × on its corner.

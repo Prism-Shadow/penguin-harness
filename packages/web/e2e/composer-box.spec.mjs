@@ -9,6 +9,8 @@
  * - Expanded by its button: one movement up and one back down, the transcript under it unmoved and
  *   out of reach. The caret, undo and the staged files go through it. Escape folds it back, after
  *   an open list; so do sending and a search of the conversation. A reload keeps the text.
+ * - A list opened with the mouse gives the keyboard back to the text, however it is closed; one
+ *   opened with the keyboard gives it back to its button.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -122,6 +124,35 @@ test("text put in place of a selection leaves the transcript at its end", async 
     await page.waitForTimeout(400);
     expect(await fromEnd(page), `"${then}" over "${first}"`).toBeLessThan(2);
   }
+});
+
+test("after a list opened with the mouse, what is typed goes into the message", async ({ page }) => {
+  const text = await conversation(page);
+  const name = page.locator('[data-pane] [data-slot="prompt-input-details"] button').filter({ hasText: "claude-4-8" });
+  const list = page.locator('[data-slot="model-selector-content"]');
+  const ways = {
+    "a row pressed": () => list.locator('[data-slot="model-selector-item"]').first().click(),
+    "Enter on a row": () => page.keyboard.press("Enter"),
+    Escape: () => page.keyboard.press("Escape"),
+    "the name pressed again": () => name.click(),
+  };
+  for (const [way, close] of Object.entries(ways)) {
+    await name.click();
+    await expect(list, way).toBeVisible();
+    await page.waitForTimeout(300);
+    await close();
+    await expect(list, way).toBeHidden();
+    await expect(text, way).toBeFocused();
+  }
+  await page.keyboard.type("on");
+  await expect(text).toHaveValue("on");
+
+  await name.focus();
+  await page.keyboard.press("Enter");
+  await expect(list).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
+  await expect(name).toBeFocused();
 });
 
 /** Every painted frame while `act` runs: the box's drawn top edge, the text's, the transcript's rows. */
