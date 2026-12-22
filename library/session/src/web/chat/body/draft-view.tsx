@@ -154,7 +154,7 @@ import { useAgentSkills } from "../use-agent-skills";
 import { useSendWait } from "../use-send-wait";
 
 import { FilesPanelToggle } from "../dock-toggles";
-import { toastError } from "@prismshadow/penguin-ui";
+import { toastError, withdrawToast } from "@prismshadow/penguin-ui";
 
 /** Coalescing window for writing body text to the cache: keystrokes are frequent, so a short batch accumulates before persisting (option changes are still written immediately). */
 const DRAFT_SAVE_DEBOUNCE_MS = 300;
@@ -1059,6 +1059,20 @@ export function DraftView({
       ? S.defaultModels.composerNone
       : S.defaultModels.composerNoneMember;
   };
+  /** What the last message that did not go was said to miss: taken back once someone tries again. */
+  const saidRef = useRef<string | null>(null);
+  const sayNotSent = useCallback((text: string) => {
+    saidRef.current = text;
+    toastError(text);
+  }, []);
+  const takeBackNotSent = useCallback(() => {
+    if (saidRef.current !== null) withdrawToast(saidRef.current);
+    saidRef.current = null;
+  }, []);
+  const retryDefaults = useCallback(() => {
+    takeBackNotSent();
+    reloadHere();
+  }, [takeBackNotSent, reloadHere]);
   // As of the latest render, for a message that waited through several.
   const now = { ready, sendNow, askAgain, notSentBecause, shown };
   const latestSend = useRef(now);
@@ -1073,6 +1087,7 @@ export function DraftView({
       // at once, so the text is safe however long the message takes to go.
       aiPrefillRef.current = false;
       persistRef.current();
+      takeBackNotSent();
       // The level the person sent it at, or the first one shown while it waited.
       const shownThen = latestSend.current.shown;
       if (!latestSend.current.ready) {
@@ -1084,13 +1099,13 @@ export function DraftView({
           if (where === "new-chat") toastError(S.chat.notSentInNewChat);
           if (where === "drafts") toastError(S.chat.notSentInDrafts);
         } else if (end !== "ready") {
-          toastError(latestSend.current.notSentBecause());
+          sayNotSent(latestSend.current.notSentBecause());
         }
         if (end !== "ready") return false;
       }
       return latestSend.current.sendNow(input, goal, sent, shownThen ?? latestSend.current.shown);
     },
-    [waitToSend, userId, projectId, draftId],
+    [waitToSend, userId, projectId, draftId, sayNotSent, takeBackNotSent],
   );
 
   /**
@@ -1158,7 +1173,15 @@ export function DraftView({
       <TriangleAlertIcon />
       <AlertDescription>{S.chat.start.defaultsNotRead}</AlertDescription>
       <AlertAction>
-        <Button type="button" size="xs" onClick={reloadHere}>
+        <Button
+          type="button"
+          size="xs"
+          onClick={() => {
+            retryDefaults();
+            // The banner goes with its button; what is left to do here is in the text box.
+            composerRef.current?.focus();
+          }}
+        >
           {S.common.retry}
         </Button>
       </AlertAction>
@@ -1278,7 +1301,7 @@ export function DraftView({
         vision={vision}
         approvalMode={shownMode}
         {...(shownMode === null && (target.failed || here.failed)
-          ? { onReadPermission: defaultsFailed ? reloadHere : reloadTarget }
+          ? { onReadPermission: defaultsFailed ? retryDefaults : reloadTarget }
           : {})}
         // A draft becomes an ordinary conversation, never an organization's: every mode.
         approvalModes={APPROVAL_MODES}

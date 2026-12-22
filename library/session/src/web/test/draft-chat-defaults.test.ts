@@ -10,7 +10,8 @@
  *   left to the server, which starts it in the Project's.
  * - Given a first read that fails, they are read again and the waiting message goes out with them.
  * - Given every read failing, nothing is created, the text stays, and the page says so with a way
- *   to try again; the message sent after that goes out.
+ *   to try again. Trying again takes the notice back and puts the keyboard in the text box, and
+ *   the message sent after that goes out.
  * - Given defaults on their way, the permission button says its level is not known yet and cannot be
  *   opened.
  * - Given the page left before they arrived, the next visit still starts in the Project's
@@ -161,6 +162,8 @@ describe("a new conversation and its Project's defaults", () => {
     down = false;
     const before = defaultsReads(world);
     await click(button(S.common.retry));
+    expect(document.activeElement).toBe(composer());
+    expect(errorToasts().every((t) => t.leaving === true)).toBe(true);
     await pass(1);
     expect(defaultsReads(world)).toBe(before + 1);
     expect(document.body.textContent).not.toContain(S.chat.start.defaultsNotRead);
