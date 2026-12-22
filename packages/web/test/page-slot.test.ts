@@ -14,6 +14,7 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { layer } from "@prismshadow/penguin-ui";
 import type { OpenPage } from "../src/lib/page-layout";
 import { PageSlot } from "../src/lib/page-slot";
 import {
@@ -122,7 +123,7 @@ describe("PageSlot", () => {
     expect(slot(agents)!.hasAttribute("inert")).toBe(false);
     expect(classes(a)).toEqual(expect.arrayContaining(["opacity-0", through]));
     expect(slot(a)!.hasAttribute("inert")).toBe(true);
-    expect(slot(a)!.style.zIndex).toBe("-1");
+    expect(slot(a)!.style.zIndex).toBe(layer("behind"));
     expect(slot(agents)!.style.zIndex).toBe("");
   });
 
