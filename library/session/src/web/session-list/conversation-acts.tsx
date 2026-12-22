@@ -18,12 +18,14 @@ import {
   S,
   api,
   failureNode,
+  forgetKeptFiles,
   forgetSession,
   getLatestPageWorkspace,
   latestConversation,
   loadSessionOrder,
   removeFromSessionOrder,
   saveSessionOrder,
+  sessionFilesDraft,
   showDeletionLeftovers,
   toastApiError,
   toastFailure,
@@ -150,7 +152,10 @@ export async function deleteConversation(
   // The totals count a row the list does not hold, and only a new read takes it out of them.
   if (!held && target.projectId === place.projectId) void list?.reload();
   // The session is gone, so clear its input draft too (no orphaned keys left in localStorage; keys are scoped per user, #68).
-  if (place.user) clearDraft(sessionDraftKey(place.user.userId, target.sessionId));
+  if (place.user) {
+    clearDraft(sessionDraftKey(place.user.userId, target.sessionId));
+    forgetKeptFiles(sessionFilesDraft(place.user.userId, target.sessionId));
+  }
   // Prune its pin and its place in the manual orders as well.
   setPinnedSessions(
     target.projectId,

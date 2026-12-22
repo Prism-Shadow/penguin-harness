@@ -62,7 +62,7 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
 } from "@prismshadow/penguin-kit";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, TEXT_ONLY_BOX, refusePastedFiles } from "@prismshadow/penguin-web/internal";
 
 import { PrincipalChip } from "./shared";
 import {
@@ -368,6 +368,7 @@ export function ChannelComposer({
       // The group is as tall as its text (one line at rest), not an input's fixed height: the
       // kit's own `has-[>textarea]:h-auto` cannot see the box through the layer's frame.
       className="shrink-0 *:data-[slot=prompt-input-group]:h-auto"
+      {...TEXT_ONLY_BOX}
       onSubmit={() => send()}
     >
       <PromptInputBody>
@@ -380,7 +381,11 @@ export function ChannelComposer({
           >
             {segments.map((seg, i) =>
               seg.mention ? (
-                <span key={i} data-mention="" className="rounded-sm bg-foreground/10 ring-2 ring-foreground/10">
+                <span
+                  key={i}
+                  data-mention=""
+                  className="rounded-sm bg-foreground/10 ring-2 ring-foreground/10"
+                >
                   {seg.text}
                 </span>
               ) : (
@@ -425,8 +430,7 @@ export function ChannelComposer({
               setDraft(
                 base !== null
                   ? draftFollowEdit(base, value, at)
-                  : (draftRecall(draftHistory.current, value) ??
-                      draftFollowEdit(draft, value, at)),
+                  : (draftRecall(draftHistory.current, value) ?? draftFollowEdit(draft, value, at)),
               );
               setCaret(at);
               focusAt.current = at;
@@ -458,7 +462,10 @@ export function ChannelComposer({
             }}
             onCopy={onCopyOrCut}
             onCut={onCopyOrCut}
-            onPaste={(e) => expectClip("insertFromPaste", e.clipboardData)}
+            onPaste={(e) => {
+              refusePastedFiles(e);
+              expectClip("insertFromPaste", e.clipboardData);
+            }}
             onDragStart={onDragStart}
             onDrop={(e) => expectClip("insertFromDrop", e.dataTransfer)}
             onScroll={syncLayer}

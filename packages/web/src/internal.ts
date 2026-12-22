@@ -227,7 +227,12 @@ export {
   parkDraftUploads,
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
-export { AttachmentTray } from "./lib/attachment-tray";
+export {
+  AttachmentTray,
+  forgetKeptFiles,
+  keepFiles,
+  sessionFilesDraft,
+} from "./lib/attachment-tray";
 export type {
   ImageQuality,
   IntakeRefusal,
@@ -243,6 +248,8 @@ export {
   splitDroppedFiles,
 } from "./lib/file-drop";
 export type { DragSignal, DropRegionAction } from "./lib/file-drop";
+export { readPaste } from "./lib/paste-files";
+export { TEXT_ONLY_BOX, refusePastedFiles } from "./lib/text-only-box";
 export * from "./lib/file-path";
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";
 export { FindRevealContext, useRegionRevealed } from "./lib/find-expand";
