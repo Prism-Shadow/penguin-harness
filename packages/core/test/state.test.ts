@@ -1575,6 +1575,13 @@ describe("command_policy (sandbox command policy block)", () => {
     expect(withRulesLackingPattern(stored, [])).toEqual([bare, typo]);
     // A rule of the same name is the repaired one: it takes the place of the broken one.
     expect(withRulesLackingPattern(stored, [curl!, mkfs!, own!])).toEqual([bare, curl, mkfs, own]);
+    // One the list held already, by its name or by its place, is not: it repairs nothing.
+    const shared = { rules: [curl, { name: "curl", patern: "wget" }, { pattern: "mkfs" }] };
+    const third = { name: "rule 3", pattern: "mkfs" };
+    expect(withRulesLackingPattern(shared, [curl!, third])).toEqual([curl, shared.rules[1], third]);
+    const byPlace = { rules: [{ pattern: "mkfs" }, { name: "rule 1" }] };
+    const first = { name: "rule 1", pattern: "mkfs" };
+    expect(withRulesLackingPattern(byPlace, [first])).toEqual([first, { name: "rule 1" }]);
     for (const none of [undefined, "strict", { rules: "strict" }]) {
       expect(withRulesLackingPattern(none, [curl!])).toEqual([curl]);
     }

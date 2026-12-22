@@ -10,7 +10,7 @@ A command policy rule written by hand with its `pattern` missing or misspelled g
 
 ## Details
 
-- The rule keeps its place in the list. It goes when it is deleted in the file, or when a rule of the same name is saved on the tab.
+- The rule keeps its number in the list. It goes when it is deleted in the file, or when a rule of the same name is added on the tab. A valid rule that already has its name does not replace it.
 - Such a rule alone no longer opens Save. Where `rules` is not a list, the tab now says that saving replaces it.
 - With the policy off, the notes about the file are no longer dimmed with the rule list.
 - The server log now says what is wrong with an approval mode it cannot read, and that `always-ask` is used instead. A `default_chat = "always-ask"` was reported as naming no approval mode.
