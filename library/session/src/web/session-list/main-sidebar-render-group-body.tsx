@@ -1,7 +1,13 @@
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { ListNote, ListWaiting } from "./list-parts";
 import { CrossFade, rowSet } from "./list-motion";
-import { S, cutAtWatermark, orderSessionRows, revealPlan } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  SIDEBAR_PAGE_SIZE,
+  cutAtWatermark,
+  orderSessionRows,
+  revealPlan,
+} from "@prismshadow/penguin-web/internal";
 
 import type { useMainSidebarShowMore } from "./main-sidebar-show-more";
 
@@ -10,6 +16,8 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
   const {
     hasMoreFor,
     activityWatermarkFor,
+    isLoadedFor,
+    groupMode,
     loading,
     activeSessionId,
     pinnedSessions,
@@ -80,11 +88,25 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
     const shownActive = searching ? orderedActive : orderedActive.slice(0, plan.shown);
     const hiddenActive = searching ? 0 : plan.hidden;
     const empty = visibleActive.length === 0;
-    const activePending = pendingLoads.has(groupKey);
+    // On their way, or about to be asked for: a folder's own stream is asked for right after it is
+    // first drawn (useMainSidebarFetchScope), and one that failed counts as read.
+    const activePending =
+      pendingLoads.has(groupKey) ||
+      (groupMode === "workspace" && activeAgents.some((id) => !isLoadedFor(id, groupKey)));
     // Rows the server counts that no page has loaded yet — a Workspace group known from
     // the counts alone while its own first page is on its way (or, after a failed fetch,
     // waiting on the reveal row below to be asked for again). Not "no conversations".
     const awaitingRows = !searching && visibleActive.length === 0 && hiddenActive > 0;
+    // The rows still to come for a folder's first page: their room is held exactly, so no folder
+    // below moves when they come, and the reveal row counts only what will stay hidden. An opened
+    // list holds nothing: what it waits for may be hundreds of rows, and its own row says so.
+    const held =
+      searching || !activePending || openLists.has(groupKey)
+        ? 0
+        : Math.max(
+            0,
+            Math.min(SIDEBAR_PAGE_SIZE, shownActive.length + hiddenActive) - shownActive.length,
+          );
     const bodyKey = !empty
       ? "rows"
       : loading || (awaitingRows && activePending)
@@ -101,20 +123,27 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
               // The same window the chat pane's skeleton covers: the Agent groups render as
               // soon as the Agents arrive, but the session pages are still being fetched —
               // "no Sessions yet" is not the honest answer until they land.
-              <ListWaiting rows={2} />
+              <ListWaiting rows={held || 2} />
             ) : awaitingRows ? null : (
               <ListNote>{S.chat.noSessions}</ListNote>
             )
           ) : (
-            // Drag-reorder is offered under manual sort, and never on a search-filtered view.
-            renderRows(shownActive, withAgentHint, dragCtx)
+            <>
+              {/* Drag-reorder is offered under manual sort, and never on a search-filtered view. */}
+              {renderRows(shownActive, withAgentHint, dragCtx)}
+              {held > 0 && (
+                <div className="pt-0.5">
+                  <ListWaiting rows={held} />
+                </div>
+              )}
+            </>
           )}
         </CrossFade>
 
         {!searching &&
           renderRevealRows(
             groupKey,
-            plan,
+            held > 0 ? { ...plan, hidden: plan.hidden - held } : plan,
             activeAgents,
             canFetch,
             `${bodyKey}\n${rowSet(shownActive.map((s) => s.sessionId))}`,

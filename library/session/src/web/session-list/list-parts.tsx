@@ -23,13 +23,16 @@ import { CrossFade } from "./list-motion";
  */
 export const ICON_BOX = { width: "1rem" } as const;
 
-/** Skeleton rows that hold the list's place while its first page loads. */
+/**
+ * Skeleton rows that hold the list's place while its first page loads. Each is as tall as a
+ * conversation's row, so a group that knows how many are coming holds their exact room.
+ */
 export function ListWaiting({ rows }: { rows: number }) {
   return (
-    <SidebarMenu role="status" aria-label={S.common.loading}>
+    <SidebarMenu compact role="status" aria-label={S.common.loading}>
       {Array.from({ length: rows }, (_, i) => (
         <SidebarMenuItem key={i}>
-          <SidebarMenuSkeleton />
+          <SidebarMenuSkeleton className="h-6.5 ps-7.5" />
         </SidebarMenuItem>
       ))}
     </SidebarMenu>
