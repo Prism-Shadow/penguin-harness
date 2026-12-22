@@ -3767,9 +3767,8 @@ export function ChatInput({
 
       {/* The hidden inputs behind the "+" menu's upload entries: kept mounted here (outside the
           menu, which unmounts its items on select) and clicked by those entries. The file picker
-          has no `accept` — an attachment can be any type, the model reads it from disk. */}
-      {/* ui-allow raw-control: hidden, and clicked by the "+" menu's entries after the menu unmounts;
-          a FileUpload root here would claim the drops the chat column's drop zone handles */}
+          has no `accept` — an attachment can be any type, the model reads it from disk. A FileUpload
+          root here would claim the drops the chat column's drop zone handles. */}
       <input
         ref={imageInputRef}
         type="file"
@@ -3778,8 +3777,6 @@ export function ChatInput({
         className="hidden"
         onChange={onPickFiles}
       />
-      {/* ui-allow raw-control: hidden, and clicked by the "+" menu's entries after the menu unmounts;
-          a FileUpload root here would claim the drops the chat column's drop zone handles */}
       <input
         ref={attachmentInputRef}
         type="file"

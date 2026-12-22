@@ -1,21 +1,19 @@
 {
   "findings": {},
   "allowed": {
-    "library/organization/src/web/company/path-capsule.tsx raw-control": 1,
-    "library/session/src/web/chat/chat-input.tsx raw-control": 2,
-    "library/session/src/web/chat/context-gauge.tsx clickable-box": 1,
-    "library/session/src/web/chat/context-gauge.tsx focus-hidden": 1,
-    "library/session/src/web/chat/conversation-outline.tsx raw-control": 1,
-    "library/setting/src/web/settings-kit.tsx fixed-color": 1,
-    "library/terminal/src/web/terminal-appearance.ts fixed-color": 1,
-    "library/terminal/src/web/terminal-page.tsx page-background": 1,
-    "library/terminal/src/web/terminal-panel.tsx page-background": 1,
-    "library/workspace/src/web/workspace-browser.tsx raw-control": 2,
-    "packages/web/src/pages/login.tsx page-background": 1,
-    "packages/web/src/rescue/rescue-panel.tsx page-background": 1,
-    "packages/web/src/web-app/sidebar/nav-icon.tsx fixed-color": 2,
-    "plugins/browser-automation/src/web/browser.css fixed-color": 4,
-    "plugins/browser-automation/src/web/browser.css fixed-duration": 1,
-    "plugins/use-bento-slides/workbenches/slides/ui/deck-files.css fixed-font": 1
+    "library/organization/src/web/company/path-capsule.tsx raw-control": [1],
+    "library/session/src/web/chat/context-gauge.tsx clickable-box": [1],
+    "library/session/src/web/chat/conversation-outline.tsx raw-control": [1],
+    "library/session/src/web/dock/dock-panel.tsx clickable-box": [1],
+    "library/setting/src/web/settings-kit.tsx fixed-color": [34],
+    "library/terminal/src/web/terminal-appearance.ts fixed-color": [19],
+    "library/terminal/src/web/terminal-page.tsx page-background": [1],
+    "library/terminal/src/web/terminal-panel.tsx page-background": [1],
+    "packages/web/src/pages/login.tsx page-background": [1],
+    "packages/web/src/rescue/rescue-panel.tsx page-background": [1],
+    "packages/web/src/web-app/sidebar/nav-icon.tsx fixed-color": [23, 1],
+    "plugins/browser-automation/src/web/browser.css fixed-color": [2, 1, 1, 1],
+    "plugins/browser-automation/src/web/browser.css fixed-duration": [1],
+    "plugins/use-bento-slides/workbenches/slides/ui/deck-files.css fixed-font": [1]
   }
 }

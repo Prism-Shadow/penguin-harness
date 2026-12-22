@@ -2899,9 +2899,8 @@ export function WorkspaceBrowser({
 
         {/* The pickers: the toolbar's (the current directory) and the menu's (the folder it was
           opened on). Neither sits in the tab order: each is opened by a named button or a menu
-          row, and an unnamed control must not be a stop of its own. */}
-        {/* ui-allow raw-control: hidden, and opened from a toolbar button and a menu row elsewhere in
-          the tree; FileUpload's root would also claim the drops this panel aims at its folder rows */}
+          row, and an unnamed control must not be a stop of its own. FileUpload's root would also
+          claim the drops this panel aims at its folder rows. */}
         <input
           ref={toolbarUploadRef}
           type="file"
@@ -2911,8 +2910,6 @@ export function WorkspaceBrowser({
           className="hidden"
           onChange={onPick}
         />
-        {/* ui-allow raw-control: hidden, and opened from a toolbar button and a menu row elsewhere in
-          the tree; FileUpload's root would also claim the drops this panel aims at its folder rows */}
         <input
           ref={menuUploadRef}
           type="file"

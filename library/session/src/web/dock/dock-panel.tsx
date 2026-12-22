@@ -913,6 +913,7 @@ function TabSpeaker({
     <Tooltip>
       <TooltipTrigger
         render={
+          // ui-allow clickable-box: for the pointer only, inside the tab's own button; the sidebar's row has the button
           <span
             role="button"
             aria-label={label}

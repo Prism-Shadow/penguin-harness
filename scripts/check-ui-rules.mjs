@@ -1,11 +1,18 @@
 #!/usr/bin/env node
 /**
- * The UI rules (library/ui-rules) over everything this repository draws: the product
- * (packages/web, the web halves of the libraries and of the bundled plugins) and the pages of the
- * bundled plugins' workbenches. It reads sources only, so it needs no build.
+ * The UI rules (library/ui-rules) over what this repository draws in the app. It reads sources
+ * only, so it needs no build.
+ *
+ * - The product (packages/web, the web halves of the libraries and of the bundled plugins) and the
+ *   pages of the bundled plugins' workbenches: every rule of their surface.
+ * - Left out: the public sites (packages/landing, packages/docs, packages/kit-site,
+ *   packages/ui-gallery) and the browser extension, which are not drawn in the app and have looks
+ *   of their own; and packages/web/public/workbench-ui.css, the sheet the rules for plain pages
+ *   start from, which its own tests hold.
  *
  * Fails on a problem the baseline (library/ui-rules/baseline.json) does not hold, on an exception
- * it does not list, and on an entry that has become too high. Advice is printed and never fails.
+ * it does not list or that covers more places than listed, and on an entry that has become too
+ * high. Advice is printed and never fails.
  *
  * Usage: node scripts/check-ui-rules.mjs [options]
  *   --fix               applies the changes that need no judgement (px font sizes to rem)
@@ -87,7 +94,10 @@ const now = baselineOf(results);
 let baseline = JSON.parse(readFileSync(baselineFile, "utf8"));
 const save = (next) => {
   baseline = next;
-  writeFileSync(baselineFile, `${JSON.stringify(next, null, 2)}\n`);
+  writeFileSync(
+    baselineFile,
+    `${JSON.stringify(next, null, 2).replace(/\[[\s\d,]+\]/g, (list) => list.replace(/\s+/g, " ").replace(/\[ | \]/g, (edge) => edge.trim()))}\n`,
+  );
 };
 if (flags.has("--update-baseline")) save(lowered(baseline, now));
 if (flags.has("--allow")) save({ ...baseline, allowed: now.allowed });
@@ -120,12 +130,12 @@ if (flags.has("--all"))
   for (const e of allowed) console.log(`  ${e.path}:${e.line} ${e.rule} ×${e.count}: ${e.reason}`);
 if (unlisted.length > 0) {
   console.log(
-    `\nExceptions the baseline does not list; fix the place, or list them with --allow for a reviewer to agree to:`,
+    `\nExceptions the baseline does not list, or that now cover more places than it lists; fix the place, or list them with --allow for a reviewer to agree to:`,
   );
   for (const entry of unlisted) {
     const [path, rule] = entry.split(" ");
     for (const e of allowed.filter((x) => x.path === path && x.rule === rule))
-      console.log(`  ${e.path}:${e.line} ${e.rule}: ${e.reason}`);
+      console.log(`  ${e.path}:${e.line} ${e.rule} ×${e.count}: ${e.reason}`);
   }
 }
 if (stale.length > 0) {
