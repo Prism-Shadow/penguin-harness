@@ -25,22 +25,39 @@ const ANSWER_MS = 1000;
 
 type Places = [HTMLElement, number][];
 
-/** Where a row stands in the list's length: no scrolling, and no motion on its way, counted in. */
-function placeOf(row: HTMLElement, scroller: HTMLElement): number {
+/** How far down its group a box stands, whatever moves it on its way there. */
+function within(box: HTMLElement, group: Element | null): number {
   let place = 0;
-  let box: Element | null = row;
-  while (box instanceof HTMLElement && box !== scroller && scroller.contains(box)) {
-    place += box.offsetTop;
-    box = box.offsetParent;
-  }
+  for (
+    let at: Element | null = box;
+    at instanceof HTMLElement && at !== group;
+    at = at.offsetParent
+  )
+    place += at.offsetTop;
   return place;
+}
+
+/**
+ * Says where a group or a row stands in the list's length, as laid out now. The group's part is
+ * exact: an offset is rounded, and over the frames a folder takes to close that would add up.
+ */
+function ruler(scroller: HTMLElement): (box: HTMLElement) => number {
+  const start = scroller.getBoundingClientRect().top - scroller.scrollTop;
+  const tops = new Map<Element, number>();
+  return (box) => {
+    const group = box.closest(GROUPS) ?? box;
+    const top = tops.get(group) ?? group.getBoundingClientRect().top - start;
+    tops.set(group, top);
+    return top + within(box, group);
+  };
 }
 
 /** The groups, and the rows that show: a closing folder's leave as its panel shrinks. */
 function placesIn(list: HTMLElement, scroller: HTMLElement): Places {
-  const at = (box: HTMLElement): Places[number] => [box, placeOf(box, scroller)];
+  const placeOf = ruler(scroller);
+  const at = (box: HTMLElement): Places[number] => [box, placeOf(box)];
   const rows = Array.from(list.querySelectorAll<HTMLElement>(PANELS)).flatMap((panel) => {
-    const end = placeOf(panel, scroller) + panel.offsetHeight;
+    const end = placeOf(panel) + panel.offsetHeight;
     return Array.from(panel.querySelectorAll<HTMLElement>(ROWS), at).filter(
       ([, place]) => place < end,
     );
@@ -67,6 +84,8 @@ export function holdPlace(
 ): HeldPlace {
   let top = scroller.scrollTop;
   let places: Places = [];
+  /** What the last scrolling was short of: it takes whole pixels of the screen. */
+  let owed = 0;
   let clicked: { row: HTMLElement; y: number; at: number } | null = null;
 
   const answering = () => clicked !== null && performance.now() - clicked.at <= ANSWER_MS;
@@ -114,8 +133,16 @@ export function holdPlace(
       const from = top + headsEnd();
       const to = top + scroller.clientHeight;
       const seen = places.filter(([box, at]) => at >= from && at < to && box.isConnected);
-      const by = leastMove(seen.map(([box, at]) => placeOf(box, scroller) - at));
-      if (by !== 0) scroller.scrollTop = top + by;
+      const placeOf = ruler(scroller);
+      const by = leastMove(seen.map(([box, at]) => placeOf(box) - at));
+      // What stayed is told from what moved a little by the exact places.
+      if (Math.abs(by) > 0.01) {
+        const wanted = top + by + owed;
+        scroller.scrollTop = wanted;
+        const short = wanted - scroller.scrollTop;
+        // More than a rounding is the list's end.
+        owed = Math.abs(short) < 1 ? short : 0;
+      }
     }
     top = scroller.scrollTop;
     places = placesIn(list, scroller);
@@ -128,7 +155,10 @@ export function holdPlace(
   };
   const scrolled = () => {
     // By the reader, not by the lines above.
-    if (scroller.scrollTop !== top) clicked = null;
+    if (scroller.scrollTop !== top) {
+      clicked = null;
+      owed = 0;
+    }
     top = scroller.scrollTop;
     if (list.style.minHeight !== "") keepRoom();
   };
