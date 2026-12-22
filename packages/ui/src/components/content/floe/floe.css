@@ -108,7 +108,7 @@
 /* Figures side by side: columns with a hairline between them. */
 .floe-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
   gap: calc(var(--ui-space-unit) * 4) 0;
   /* Every figure stands behind a rule and its room. The ones that start a line, the first and any
      that wrap, have theirs cut off, so each line starts at the block's own edge. */
@@ -131,10 +131,6 @@
   /* A unit stays in one piece ("570万元"); only a figure wider than its place breaks. */
   word-break: keep-all;
   overflow-wrap: anywhere;
-}
-/* Four and more share the width of three: a step smaller, so each still fits on its line. */
-.floe-stats:has(> :nth-child(4)) .floe-figure {
-  font-size: 1.375rem;
 }
 .floe-figure-text {
   font-size: 1.125rem;
