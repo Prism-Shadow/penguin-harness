@@ -207,6 +207,13 @@ export function rowSet(ids: readonly string[]): string {
 // The glide each row is running, so a reorder mid-glide starts the next from where it is.
 const glides = new WeakMap<Element, Animation>();
 
+/** A row that is no longer gliding over its neighbours: back among them, with no cover. */
+function settle(li: HTMLElement): void {
+  li.style.removeProperty("z-index");
+  li.style.removeProperty("background-color");
+  li.style.removeProperty("transition");
+}
+
 /**
  * A session list whose rows glide on the compositor when only their order changes (a conversation
  * that just ran rises to the top): the rows are measured before the commit and after it, and each
@@ -241,7 +248,7 @@ export class GlidingRows extends Component<{ order: readonly string[]; children:
     const tops = new Map(rows.map(([id, li]) => [id, li.getBoundingClientRect().top]));
     for (const [, li] of rows) {
       glides.get(li)?.cancel();
-      li.style.removeProperty("z-index");
+      settle(li);
     }
     return tops;
   }
@@ -267,9 +274,10 @@ export class GlidingRows extends Component<{ order: readonly string[]; children:
       if (Math.abs(dy) >= 0.5) moves.push([li, dy]);
     }
     // The row that travels furthest (the one that jumped places) crosses its neighbours: it is
-    // drawn over them while it glides, so its fill covers the rows it passes and their text never
-    // shows through it. The list is a stacking context of its own, so the row stays under the
-    // sidebar's stuck heads.
+    // drawn over them while it glides, on a cover in the sidebar's own colour, as its hover and
+    // current fills are washes the text beneath would show through. Over the desktop window's
+    // material the sidebar is clear, and `--sidebar-cover` is the material's tint made solid. The
+    // list is a stacking context of its own, so the row stays under the sidebar's stuck heads.
     const furthest = Math.max(0, ...moves.map(([, dy]) => Math.abs(dy)));
     for (const [li, dy] of moves) {
       const glide = li.animate(
@@ -279,8 +287,11 @@ export class GlidingRows extends Component<{ order: readonly string[]; children:
       glides.set(li, glide);
       if (reduce || Math.abs(dy) < furthest) continue;
       li.style.zIndex = layer("raised");
+      li.style.backgroundColor = "var(--sidebar-cover, var(--sidebar))";
+      // At once: the kit's fade between a row's fills would last half the glide.
+      li.style.transition = "none";
       const lower = () => {
-        if (glides.get(li) === glide) li.style.removeProperty("z-index");
+        if (glides.get(li) === glide) settle(li);
       };
       glide.finished.then(lower, lower);
     }

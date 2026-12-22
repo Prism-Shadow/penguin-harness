@@ -359,3 +359,38 @@ for (const platform of ["win32", "linux", "darwin"]) {
     }
   });
 }
+
+test("a conversation that rises covers the rows it passes", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // A glide is held half way, so its row can be read over the rows it crosses.
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate;
+    globalThis.glides = [];
+    Element.prototype.animate = function (keyframes, timing) {
+      const animation = animate.call(this, keyframes, timing);
+      if (this.tagName === "LI" && Array.isArray(keyframes?.transform)) {
+        animation.pause();
+        animation.currentTime = timing.duration / 2;
+        globalThis.glides.push(animation);
+      }
+      return animation;
+    };
+  });
+  await page.goto("/app.html?route=/chat/s-mcp-setup&mode=light&lang=en");
+  const composer = page.locator("textarea[data-slot=prompt-input-textarea]");
+  await composer.fill("One more thing");
+  await composer.press("Enter");
+  const raised = page.locator('li[data-sidebar="menu-item"][style*="z-index"]');
+  await expect(raised).toHaveCount(1);
+  const fill = () =>
+    raised.evaluate((li) => {
+      const g = new OffscreenCanvas(1, 1).getContext("2d");
+      g.fillStyle = getComputedStyle(li).backgroundColor;
+      g.fillRect(0, 0, 1, 1);
+      return g.getImageData(0, 0, 1, 1).data[3];
+    });
+  expect(await fill()).toBe(255);
+  // Landed, the row is one of the list again: no layer and no cover of its own.
+  await page.evaluate(() => globalThis.glides.forEach((glide) => glide.finish()));
+  await expect(raised).toHaveCount(0);
+});
