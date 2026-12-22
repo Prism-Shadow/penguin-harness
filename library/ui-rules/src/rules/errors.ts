@@ -158,13 +158,13 @@ export const rawError: Rule = {
   why: "“Failed to fetch” tells them neither what went wrong nor what to do next.",
   how: "A caught error's message, stack or string put in the page on its own; a sentence beside it, or a function that words it, settles it.",
   instead: {
-    product: '`failureNode(error, { what: "the ticket could not be saved" })`',
+    product: '`failureNode(error, { what: "<what> could not be <done>" })`',
     "app-tsx":
-      '`setError("The ticket could not be saved. Check the connection and try again.")`; `console.error(error)` keeps the detail',
+      '`setError("<what> could not be <done>. <what to do next>.")`; `console.error(error)` keeps the detail',
     "app-plain":
-      '`el.textContent = "The ticket could not be saved. Check the connection and try again."`; `console.error(error)` keeps the detail',
+      '`el.textContent = "<what> could not be <done>. <what to do next>."`; `console.error(error)` keeps the detail',
     standalone:
-      '`el.textContent = "The form could not be sent. Check the connection and try again."`; `console.error(error)` keeps the detail',
+      '`el.textContent = "<what> could not be <done>. <what to do next>."`; `console.error(error)` keeps the detail',
   },
   bad: {
     surface: "app-plain",

@@ -1,9 +1,99 @@
 /** An answer done as it says leaves a page that can be moved through, read and run. */
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { formatFindings, scan, type ScanFile, type Surface } from "../src/index.js";
+import { applyFixes, formatFindings, scan, type ScanFile, type Surface } from "../src/index.js";
 
 const css = (text: string): ScanFile => ({ path: "ui/style.css", text });
+const answers = (file: ScanFile, surface: Surface, rule: string) =>
+  scan([file], { surface, rules: [rule] }).findings.map((f) => f.write ?? f.todo);
+
+describe("the other answers", () => {
+  const FADE =
+    ".card { opacity: 0; animation: rise 0.5s forwards }\n@keyframes rise { to { opacity: 1 } }";
+
+  it("stop motion without leaving what fades in unseen", () => {
+    for (const surface of ["standalone", "app-tsx"] as const) {
+      const { findings } = scan([css(FADE)], { surface, rules: ["reduced-motion"] });
+      const line = formatFindings({ ...scan([css(FADE)], { surface }), findings }).join("\n");
+      expect(line).not.toMatch(/animation: none/);
+      const rule = /`(@media \(prefers-reduced-motion: reduce\).*?\} \})`/.exec(line)![1]!;
+      expect(rule).toMatch(/animation-duration: 0\.01ms !important/);
+      expect(
+        scan([css(`${FADE}\n${rule}`)], { surface, rules: ["reduced-motion"] }).findings,
+      ).toEqual([]);
+    }
+  });
+
+  it("keep the old time beside a duration variable a page may not have", () => {
+    const text = ".a { transition: opacity 300ms }";
+    expect(answers(css(text), "app-plain", "fixed-duration")).toEqual([
+      "var(--ui-dur-slow, 300ms)",
+    ]);
+  });
+
+  it("keep a row a row, a list item a list item and a shape a shape", () => {
+    const write = (tag: string) =>
+      answers(
+        { path: "ui/index.html", text: `<${tag} onclick="open()">Reports</${tag}>` },
+        "app-plain",
+        "clickable-box",
+      )[0];
+    expect(write("div")).toBe('<button type="button">');
+    expect(write("tr")).toMatch(/cell/);
+    expect(write("li")).toMatch(/inside/);
+    const [shape] = answers(
+      { path: "ui/index.html", text: '<svg><g onclick="open()"><path d="M0 0" /></g></svg>' },
+      "app-plain",
+      "clickable-box",
+    );
+    expect(shape).toMatch(/role="button" tabindex="0"/);
+  });
+
+  it("send a clicked box in components to the component the next scan accepts", () => {
+    const page = (inner: string): ScanFile => ({
+      path: "ui/app.tsx",
+      text: `export const A = () => ${inner};`,
+    });
+    for (const surface of ["app-tsx", "product"] as const) {
+      const { findings } = scan([page("<div onClick={open}>Reports</div>")], { surface });
+      expect(findings[0]!.write).toMatch(/^<Button/);
+    }
+  });
+
+  it("do not put one app's sentence into another", () => {
+    for (const surface of ["app-plain", "app-tsx", "standalone"] as const) {
+      const file = {
+        path: "ui/app.js",
+        text: "try { a() } catch (e) { out.textContent = e.message }",
+      };
+      const text = formatFindings(scan([file], { surface })).join("\n");
+      expect(text).not.toMatch(/ticket|form could/);
+      expect(text).toMatch(/<what>/);
+    }
+  });
+
+  it("do not call a size in rem one in px", () => {
+    const file = { path: "a.tsx", text: 'const A = () => <p className="text-[0.8rem]">x</p>;' };
+    const [line] = formatFindings(scan([file], { surface: "product" }));
+    expect(line).toContain("px-text");
+    expect(line).not.toMatch(/sized in px/);
+  });
+
+  it("do not offer a description that passes when it is copied", () => {
+    const image = (alt: string): ScanFile => ({
+      path: "index.html",
+      text: `<img src="a.png"${alt}>`,
+    });
+    const line = formatFindings(scan([image("")], { surface: "standalone" }))[0]!;
+    const copied = /`(alt="[^"]+")`/.exec(line)![1]!;
+    expect(scan([image(` ${copied}`)], { surface: "standalone" }).findings).toHaveLength(1);
+  });
+
+  it("say one thing about a page's own background", () => {
+    const { findings } = scan([css("body { background: #fff }")], { surface: "app-plain" });
+    expect(findings.map((f) => f.rule)).toEqual(["page-background"]);
+  });
+});
 
 describe("the way to set a false alarm aside", () => {
   const hint = (file: ScanFile, surface: Surface) =>
@@ -127,6 +217,46 @@ export const B = () => {
     }
   },
 );
+
+describe("--fix leaves code that runs", () => {
+  const fix = (text: string, path = "ui/app.tsx", surface: Surface = "app-tsx") => {
+    const file = { path, text };
+    const { findings } = scan([file], { surface, rules: ["px-text"] });
+    return { found: findings.length, text: applyFixes([file], findings)[0]?.text ?? text };
+  };
+
+  it.each([
+    "const SIZES = { sm: 20 };\nconst A = ({ size }) => <i style={{ width: SIZES[size], fontSize: Math.round(SIZES[size] * 0.45) }} />;",
+    "const SIZES = { sm: 20 };\nconst A = ({ size }) => <i style={{ width: SIZES[size], fontSize: SIZES[size] }} />;",
+    "const style = { fontSize: 13 };\nconst row = style.fontSize * 2;\nconst A = () => <i style={style} />;",
+    'const probe = { fontSize: 14 };\nruler.style.font = probe.fontSize + "px sans-serif";\nconst A = () => <i style={probe} />;',
+    "export const SIZES = { sm: 13 };\nconst A = ({ size }) => <i style={{ fontSize: SIZES[size] }} />;",
+  ])("reports a number that is also used in a sum, and leaves it: %s", (text) => {
+    expect(fix(text)).toEqual({ found: expect.any(Number), text });
+  });
+
+  it("leaves a size a script reads back", () => {
+    const text = 'a.style.fontSize = "13px";\nconst n = parseFloat(a.style.fontSize) + 1;';
+    expect(fix(text, "ui/app.js", "app-plain")).toEqual({ found: 1, text });
+  });
+
+  it("changes a table whose every use is a font size", () => {
+    const text =
+      "const SIZES = { sm: 12, lg: 20 };\nconst A = ({ size }) => <i style={{ fontSize: SIZES[size] }} />;";
+    expect(fix(text).text).toContain('{ sm: "0.75rem", lg: "1.25rem" }');
+  });
+
+  it.each(["--text-gap: 8px", "--text-shadow: 0 1px 3px #0003", "--text-width: 640px"])(
+    "does not take %s for a font size",
+    (declaration) => {
+      const { findings } = scan([css(`:root { ${declaration} }`)], {
+        surface: "app-plain",
+        rules: ["px-text", "small-text"],
+      });
+      expect(findings).toEqual([]);
+    },
+  );
+});
 
 it("prints no control characters for what a page computes", () => {
   const file = {
