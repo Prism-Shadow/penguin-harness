@@ -37,6 +37,10 @@
  *   defers acting on the intent (`snaps`); it never changes the intent (`stick`), so the user's
  *   own scrolling still exits or resumes follow during a hold, and releasing it lets a view that
  *   was following catch up with whatever arrived meanwhile.
+ * - Layout, not the reader: with no input since the view was put at its end (`beforeInput`), a
+ *   move up that comes with a change of height is the browser's. Just after a glide has landed
+ *   (`settling`) so is one without: rows are measured around the end then, and the browser clamps
+ *   the view against a height that is gone again by the time it reports the move.
  */
 export interface ScrollMetrics {
   scrollTop: number;
@@ -73,7 +77,10 @@ export interface StreamFollow {
   resume(): void;
 }
 
-export function createStreamFollow(beforeInput?: () => boolean): StreamFollow {
+export function createStreamFollow(
+  beforeInput?: () => boolean,
+  settling?: () => boolean,
+): StreamFollow {
   let stick = true;
   let held = false;
   let lastTop: number | null = null;
@@ -104,7 +111,7 @@ export function createStreamFollow(beforeInput?: () => boolean): StreamFollow {
       // During initial layout, fonts, the composer and Markdown may all reflow
       // between scroll events. The browser can clamp against an intermediate
       // height we never observed. Once the reader acts, respect their position.
-      if (stick && !held && resized && beforeInput?.()) return;
+      if (stick && !held && (settling?.() || (resized && beforeInput?.()))) return;
       // Viewport growth while following at bottom clamps scrollTop down with the same bottom edge;
       // same-frame content growth can still leave dist > 1 even though the user did not scroll up.
       const viewportClamp =
