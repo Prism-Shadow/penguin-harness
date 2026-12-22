@@ -213,11 +213,13 @@ penguin session input [session_id] [options]
 
 带 `-m` 时，无论 Session 处于什么状态，消息都以一次请求发出：空闲的 Session 启动一个新 Task；运行中的 Session 把文本作为插话，在两轮之间送达；正在压缩或处于两次运行之间的 Session 则把它排在当前运行之后。默认情况下，命令会等待并渲染，直到这一轮完成；排队的消息等的是它自己启动的那次运行，仍在排队时按 Ctrl+C 会撤回这条消息，而不是停止前面的运行。消息从队列中撤回（无论是按 Ctrl+C 还是由其他客户端撤回）时报告 `aborted`。这一轮中止或失败时以 1 退出。
 
+输入不是终端时，第一次需要审批的调用会让命令报错并退出 1。由这条消息启动的运行会被停止，与 `run` 相同；要在脚本里作答或指定模式，请用 `penguin run --session <id> --approve <mode>`。消息只是插话的运行会继续，这次调用留待在 Web App 中作答。
+
 不带 `-m` 时，命令是一次轮询，语义与 `input_subagent` 的空 Prompt 一致。它打印 Session 最近一次完整的 助手文本——从历史末尾取得的最后一次回答的幂等快照。思考、工具输出与压缩摘要一概跳过，也不会排队或插话。如果 Session 正在运行，命令会先静默等待，给了 `--timeout` 就最多等这么久（`--timeout 0` 表示立即拍快照）。到时如果 Session 仍在运行，命令打印最新文本并注明仍在运行，退出 0。
 
 `--json` 下：
 
-- 带 `-m` 时，命令打印 `{sessionId, status, text}`，`status` 取 `completed`、`aborted`、`failed` 或 `running`；`failed` 时附带 `error: {code, message}`，与 `run` 相同。`--timeout 0` 的结构没有 `text`。
+- 带 `-m` 时，命令打印 `{sessionId, status, text}`，`status` 取 `completed`、`aborted`、`failed` 或 `running`；`failed` 时附带 `error: {code, message}`，与 `run` 相同。审批无人可问时附带代码为 `approval_no_terminal` 的 `error`：运行被停止时 `status` 为 `aborted`，继续时为 `running`。`--timeout 0` 的结构没有 `text`。
 - 轮询形式打印 `{sessionId, status, text}`，`status` 取 `idle` 或 `running`，还没有回复时 `text` 为 `""`。
 
 ```bash
