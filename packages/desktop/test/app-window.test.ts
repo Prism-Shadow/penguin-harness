@@ -2,7 +2,8 @@
  * The shell's half of New Window: the frame it reads off the port, and the window it opens.
  *
  * - Only the open-window frame is one; every other frame is left to the handlers after it.
- * - The window has no Node and no <webview>, and none of the options a page could hide it with.
+ * - The window has no Node and no <webview>, and none of the options a page could hide it with. The
+ *   one preload it runs is the one it is given.
  * - It is guarded before it loads, and loads the App's front page or the page it is given; before
  *   the server has an origin nothing is created.
  * - It opens in its place, out of sight, and shows once its page has painted, or when that page
@@ -30,8 +31,9 @@ describe("parseOpenWindowRequest", () => {
 
 describe("appWindowOptions", () => {
   it("is as hardened as a window a page opens, and cannot be hidden", () => {
-    const options = appWindowOptions("/icons/app.png");
+    const options = appWindowOptions("/icons/app.png", "/app/second-window-preload.cjs");
     expect(options.webPreferences).toEqual({
+      preload: "/app/second-window-preload.cjs",
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -43,7 +45,7 @@ describe("appWindowOptions", () => {
     expect(minWidth).toBeGreaterThan(APP_WINDOW_OPTIONS.minWidth);
     expect(minHeight).toBeGreaterThan(APP_WINDOW_OPTIONS.minHeight);
     expect(options.icon).toBe("/icons/app.png");
-    expect(appWindowOptions(null)).not.toHaveProperty("icon");
+    expect(appWindowOptions(null, "/app/second-window-preload.cjs")).not.toHaveProperty("icon");
   });
 });
 
@@ -58,6 +60,7 @@ describe("openAppWindow", () => {
       deps: {
         origin,
         iconPath: null,
+        preload: "/app/second-window-preload.cjs",
         create: () => {
           calls.push("create");
           return { id: 1 };
@@ -105,7 +108,7 @@ describe("openAppWindow", () => {
   it("shows the window once its page has painted, and not before", () => {
     const { calls, paint, log, deps: d } = deps("http://127.0.0.1:4100");
     openAppWindow({ ...d, log });
-    expect(appWindowOptions(null).show).toBe(false);
+    expect(appWindowOptions(null, d.preload).show).toBe(false);
     expect(calls).not.toContain("show");
     paint.now?.();
     expect(calls.at(-1)).toBe("show");

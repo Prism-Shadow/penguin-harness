@@ -81,12 +81,13 @@ import {
   dialog,
   ipcMain,
   Menu,
+  Notification,
   powerMonitor,
   screen,
   session,
   shell,
 } from "electron";
-import type { WindowOpenHandlerResponse } from "electron";
+import type { IpcMainEvent, WebContents, WindowOpenHandlerResponse } from "electron";
 import { installedWindowsDataLocation, resolveRoot } from "@prismshadow/penguin-core";
 import { mintApiToken } from "@prismshadow/penguin-server/auth-token";
 import { liveServerLock } from "@prismshadow/penguin-server/lock";
@@ -131,6 +132,8 @@ import { handleFolderAccessFrame } from "./folder-access.js";
 import type { FolderAccessFrameDeps } from "./folder-access.js";
 import { applyLoginShellEnv } from "./login-shell-env.js";
 import { installAppMenu } from "./menu.js";
+import { NOTICE_CHANNEL } from "./notice-bridge.js";
+import { installNotices } from "./notices.js";
 import { QUIT_LEAVE, leaveQuestion, quitGate, quitQuestion } from "./quit-question.js";
 import type { Leaving } from "./quit-question.js";
 import { isDevToolsKey, isMenuBarKey } from "./shortcuts.js";
@@ -686,6 +689,53 @@ function navigateMainWindow(target: string): void {
   void win.loadURL(url);
 }
 
+/** The page behind a message, when it is the App's own page in a window of the App. */
+function ownAppPage(event: IpcMainEvent, what: string): WebContents | null {
+  const owner = BrowserWindow.fromWebContents(event.sender);
+  if (
+    owner !== null &&
+    appWindows.has(owner) &&
+    event.senderFrame === event.sender.mainFrame &&
+    isAppUrl(event.sender.getURL(), appOrigin)
+  )
+    return event.sender;
+  logLine(`[shell] refused a ${what} from a page other than the App's`);
+  return null;
+}
+
+// --- notifications -------------------------------------------------------
+
+/** Shows a system notification; returns what takes it away. */
+function raiseNotification(text: { title: string; body: string }, clicked: () => void): () => void {
+  // macOS shows the app's own icon, and would add this one as a picture.
+  const icon =
+    process.platform === "darwin" ? null : resolveWindowIcon(app.getAppPath(), process.platform);
+  const notification = new Notification({ ...text, ...(icon !== null ? { icon } : {}) });
+  notification.on("click", () => {
+    notification.close();
+    clicked();
+  });
+  notification.show();
+  return () => notification.close();
+}
+
+/** Brings the main window forward and has its page go to a conversation. */
+function openConversationInMain(sessionId: string): void {
+  // A page that is still loading would miss the message: it loads the conversation instead.
+  if (win === null || win.webContents.isLoadingMainFrame()) {
+    navigateMainWindow(`/chat/${sessionId}`);
+    return;
+  }
+  showMainWindow();
+  win.webContents.send(NOTICE_CHANNEL.open, sessionId);
+}
+
+/** The path of the App's page a window shows; empty while it shows none. */
+function appPathOf(target: BrowserWindow): string {
+  const url = target.webContents.getURL();
+  return isAppUrl(url, appOrigin) ? new URL(url).pathname : "";
+}
+
 // --- signing the window in -------------------------------------------------
 
 /** The data root this shell owns; null until boot resolves it. */
@@ -876,6 +926,7 @@ function newAppWindow(page?: string): void {
     {
       origin: appOrigin,
       iconPath,
+      preload: path.join(app.getAppPath(), "dist", "second-window-preload.cjs"),
       create: (options) => new BrowserWindow(options),
       guard: (child) => {
         guardOpenedWindow(child, iconPath);
@@ -923,8 +974,13 @@ function openAppPage(target: string): void {
     newAppWindow(`${pathname}${search}`);
     return;
   }
-  if (open.isMinimized()) open.restore();
-  open.show();
+  bringToFront(open);
+}
+
+/** Shows a window New Window opened, in whatever state it is. */
+function bringToFront(target: BrowserWindow): void {
+  if (target.isMinimized()) target.restore();
+  target.show();
 }
 
 /**
@@ -1526,6 +1582,17 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       // The window-controls bridge's handlers: the one IPC channel the window has, open to its
       // own page alone (window-controls.ts).
       installWindowControls(ipcMain, () => win, logLine);
+      // A conversation has finished: one notification, whichever windows' pages report it.
+      installNotices(ipcMain, {
+        ownPage: (event) => ownAppPage(event, "notice"),
+        watched: () => frontAppWindow() !== null,
+        windows: () => [...appWindows].sort((a, b) => +b.isVisible() - +a.isVisible()),
+        pathOf: appPathOf,
+        raise: raiseNotification,
+        bringForward: (target) => (target === win ? showMainWindow() : bringToFront(target)),
+        openInMain: openConversationInMain,
+        now: Date.now,
+      });
       // Downloads in the app's session, listed in the page's download panel (shell-downloads.ts).
       installShellDownloads({ session, ipcMain, app, shell }, () => win, logLine, fs.existsSync);
       // Standard menu plus native desktop-only actions.

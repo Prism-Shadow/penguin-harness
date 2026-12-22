@@ -6,11 +6,13 @@
  * conversation arrives as a window-open request from the page, of which the shell takes the
  * address alone: it cannot tell which frame asked, so it refuses the page a window of its own and
  * opens this one instead (see classifyWindowOpen in util.ts). A conversation has one such window;
- * asked for again, that one comes forward. The
- * window it opens is a subordinate one, like a detached terminal: the same options a page-opened
- * window gets, the same guard, and no `<webview>` — the built-in browser's tabs are guests of
- * the main window alone, and the page does not offer the built-in browser where the tag is
- * missing. The main window stays the one that hides to the tray, reloads after a crash and
+ * asked for again, that one comes forward.
+ *
+ * The window it opens is a subordinate one, like a detached terminal: the same options a
+ * page-opened window gets, the same guard, and no `<webview>` — the built-in browser's tabs are
+ * guests of the main window alone, and the page does not offer the built-in browser where the tag
+ * is missing. Its one preload is the notifications' bridge (second-window-preload.ts), since its
+ * page sees a conversation finish as the main window's does. The main window stays the one that hides to the tray, reloads after a crash and
  * signs back in.
  */
 import type { BrowserWindowConstructorOptions } from "electron";
@@ -29,10 +31,14 @@ export function parseOpenWindowRequest(data: unknown): boolean {
  * starts out of sight, and the shell shows it once its page has something to show (openAppWindow):
  * until then it would be an empty white sheet, in a dark theme too.
  */
-export function appWindowOptions(iconPath: string | null): BrowserWindowConstructorOptions {
+export function appWindowOptions(
+  iconPath: string | null,
+  preload: string,
+): BrowserWindowConstructorOptions {
   return {
     ...(iconPath !== null ? { icon: iconPath } : {}),
     webPreferences: {
+      preload,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -49,6 +55,8 @@ export interface AppWindowDeps<W> {
   /** The App's origin; null before the embedded server has one. */
   origin: string | null;
   iconPath: string | null;
+  /** The preload of the window, by its absolute path. */
+  preload: string;
   create(options: BrowserWindowConstructorOptions): W;
   /** The rules every window this app opens lives under (guardOpenedWindow in main.ts). */
   guard(window: W): void;
@@ -70,7 +78,7 @@ export function openAppWindow<W>(deps: AppWindowDeps<W>, page = "/"): W | null {
     deps.log("[shell] a window was asked for before the server was up");
     return null;
   }
-  const window = deps.create(appWindowOptions(deps.iconPath));
+  const window = deps.create(appWindowOptions(deps.iconPath, deps.preload));
   deps.guard(window);
   deps.place(window);
   let shown = false;
