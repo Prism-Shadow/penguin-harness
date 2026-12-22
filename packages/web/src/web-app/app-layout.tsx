@@ -55,12 +55,14 @@ import { useAiBridge } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { useWebAppLayers } from "./index";
 import { webAppDeps } from "./deps";
 import { useAuth } from "../state/auth";
+import { useProject } from "../state/project";
 import { useCompletionNotifications } from "../state/use-completion-notifications";
 import { useTrayLocale } from "../state/use-tray-locale";
 import { ChangePasswordDialog } from "../components/account/change-password-dialog";
 import { UpdateFlowOwner } from "../lib/use-update-flow";
 import { UpdateNotice } from "../components/account/update-notice";
 import { HostCommandNotice } from "./host-command-notice";
+import { ProjectConfigNotice, useConfigMended, useConfigNotice } from "./project-config-notice";
 
 import { FindBar } from "../components/find/find-bar";
 import { ShellPalette } from "./palette/shell-palette";
@@ -367,14 +369,18 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       release();
     };
   }, [shownCollapsed]);
+  const { currentProject } = useProject();
+  const configMended = useConfigMended(currentProject);
+  const configNotice = useConfigNotice(currentProject);
+  const bannerMounted = passwordBannerMounted || configNotice.mounted;
   // Mirror banner presence onto <html> so view-transition rules do not need :root:has(...).
   useLayoutEffect(() => {
-    if (!passwordBannerMounted) return;
+    if (!bannerMounted) return;
     document.documentElement.setAttribute("data-has-shell-banner", "");
     return () => {
       document.documentElement.removeAttribute("data-has-shell-banner");
     };
-  }, [passwordBannerMounted]);
+  }, [bannerMounted]);
   return (
     <SidebarProvider
       open={!shownCollapsed}
@@ -446,7 +452,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
               wallpaper rules, keyed on `.ui-shell[data-wallpaper]`, clear the surfaces inside). */}
           <SidebarInset
             render={<div />}
-            data-has-banner={passwordBannerMounted ? "" : undefined}
+            data-has-banner={bannerMounted ? "" : undefined}
             className={cn(
               "min-h-0 overflow-hidden",
               background.image === null ? "bg-background" : "bg-transparent",
@@ -500,10 +506,15 @@ function ShellLayout({ renderRoute }: LayoutProps) {
               </AlertBanner>
             )}
 
+            {configNotice.mounted && (
+              <ProjectConfigNotice ref={configNotice.ref} pageId={PAGE_MAIN_ID} />
+            )}
+
             {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
             <HostCommandNotice />
 
             <PageArea
+              mended={configMended}
               renderRoute={renderRoute}
               layers={layers.map(
                 ({ id, Component, area }) => area === "page" && <Component key={id} />,

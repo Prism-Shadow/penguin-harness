@@ -928,6 +928,17 @@ describe("an approval nobody here can give", () => {
     expect(decisions).toEqual(["deny"]);
   });
 
+  it("says of an existing Session that it would keep the mode", async () => {
+    server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-a99a0001",
+      approvalMode: "always-ask",
+    });
+    expect(await runPiped([...run, "--session", "a99a0001"])).toBe(1);
+    const said = t.input.approvalNoTerminal("exec_command", "a99a0001");
+    expect(err()).toContain(said);
+    expect(said).toContain("the Session then keeps it");
+  });
+
   it("says so in the --json object", async () => {
     expect(await runPiped([...run, "--json"])).toBe(1);
     expect(JSON.parse(out())).toMatchObject({
@@ -943,6 +954,82 @@ describe("an approval nobody here can give", () => {
     expect(await runPiped([...run, "--approve", "always-ask"], "y\n")).toBe(0);
     expect(decisions).toEqual(["allow"]);
     expect([...server.sessions.values()][0]!.aborts).toBe(0);
+  });
+
+  it("takes nothing but a yes from an input that is no terminal", async () => {
+    expect(await runPiped([...run, "--approve", "always-ask"], "\n")).toBe(0);
+    expect(decisions).toEqual(["deny"]);
+  });
+
+  describe("a command-policy rule that asks under every mode", () => {
+    const RULE = "gh-pr-merge";
+    beforeEach(() => {
+      server.pinnedApprovalMode = null;
+      server.onTask = (session) => {
+        server.emitServerEvent(session.sessionId, {
+          type: "approval_request",
+          toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+          reason: { kind: "policy", rule: RULE },
+        });
+        return [];
+      };
+    });
+
+    it.each([
+      ["without --approve", run],
+      ["with --approve allow-all", [...run, "--approve", "allow-all"]],
+    ])("stops the run %s and names the rule, not --approve", async (_, argv) => {
+      expect(await runPiped(argv, "y\n")).toBe(1);
+      const said = t.run.approvalRule("exec_command", RULE);
+      expect(err()).toContain(said);
+      expect(said).toContain(RULE);
+      expect(said).not.toContain("--approve");
+      expect(decisions).toEqual(["deny"]);
+    });
+
+    it("stops `penguin session input` the same way", async () => {
+      server.addSession({ sessionId: "session-2026-08-25-10-00-00-a99a0001" });
+      expect(await runPiped(["session", "input", "a99a0001", "-m", "merge"])).toBe(1);
+      expect(err()).toContain(t.run.approvalRule("exec_command", RULE));
+    });
+  });
+
+  describe("in a run left on the server", () => {
+    const LEFT = [["--background"], ["--timeout", "0"]];
+    const creates = () =>
+      server.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sessions"));
+
+    it.each(LEFT)("starts nothing with %s, and names --approve", async (...flags) => {
+      for (const mode of ["always-ask", "read-only"]) {
+        server.pinnedApprovalMode = mode;
+        expect(await cli([...run, ...flags])).toBe(1);
+        expect(err()).toContain(t.run.approvalUnseen(mode));
+        expect(t.run.approvalUnseen(mode)).toContain("--approve");
+      }
+      expect(out()).toBe("");
+      expect(server.sessions.size).toBe(0);
+      expect(server.requests.filter((r) => r.path.endsWith("/tasks"))).toEqual([]);
+    });
+
+    it("starts nothing on a mode the calling Session handed down either", async () => {
+      server.pinnedApprovalMode = null;
+      const caller = server.addSession({
+        sessionId: "session-2026-08-25-10-00-00-ca11e009",
+        approvalMode: "always-ask",
+      });
+      process.env.PENGUIN_SESSION_ID = caller.sessionId;
+      expect(await cli([...run, "--background"])).toBe(1);
+      expect(err()).toContain(t.run.approvalUnseen("always-ask"));
+      expect([...server.sessions.keys()]).toEqual([caller.sessionId]);
+    });
+
+    it("starts on a mode that never asks, or that --approve named", async () => {
+      expect(await cli([...run, "--background", "--approve", "always-ask"])).toBe(0);
+      server.pinnedApprovalMode = "deny-all";
+      expect(await cli([...run, "--background"])).toBe(0);
+      expect(creates()).toHaveLength(2);
+      expect(server.sessions.size).toBe(2);
+    });
   });
 
   describe("in `penguin session input`", () => {
@@ -1056,10 +1143,10 @@ describe("caller-context defaults (PENGUIN_SESSION_ID inheritance)", () => {
       server.requests
         .filter((r) => r.method === "POST" && r.path.endsWith("/sessions"))
         .map((r) => r.body?.approvalMode);
-    expect(await cli(["run", "-m", "x", "--background"])).toBe(0);
+    expect(await cli(["run", "-m", "x"])).toBe(0);
     expect(createdModes()).toEqual(["always-ask"]);
     expect(stderr.join("")).toContain(caller.sessionId);
-    expect(await cli(["run", "-m", "x", "--background", "--approve", "allow-all"])).toBe(0);
+    expect(await cli(["run", "-m", "x", "--approve", "allow-all"])).toBe(0);
     expect(createdModes()).toEqual(["always-ask", "allow-all"]);
   });
 

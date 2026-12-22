@@ -7,6 +7,9 @@
 import { terminalInput, type Messages, type ServerClient } from "@prismshadow/penguin-server/cli";
 import type { TaskError } from "./task-outcome.js";
 
+/** Whether a Session in this approval mode asks a person before tool calls, some or all of them. */
+export const modeAsks = (mode: string): boolean => mode === "always-ask" || mode === "read-only";
+
 /** Whether an approval can be asked here: the input is a terminal. */
 export function hasTerminal(): boolean {
   const input = terminalInput();
