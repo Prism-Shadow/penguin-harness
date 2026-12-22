@@ -5,7 +5,12 @@
  * The keymap stays the one definition of a shortcut (lib/shortcuts/): the menu shows what the page
  * reports from it, and reports again whenever a binding or the keyboard layout changes, so a key
  * set in Settings › Keyboard is the key beside the menu's entry a moment later. An entry chosen
- * with the pointer runs the same handler the key runs.
+ * with the pointer runs the same handler the key runs, and one that would do nothing now is greyed:
+ * the condition is the handler's own (`onCommand`'s `when`).
+ *
+ * Those conditions read the page as it is and announce no change, so the page looks again when one
+ * may have changed: handlers coming and going, the panels, the focus, the window's size, and the
+ * pointer leaving the page, which it does on its way to the menu bar.
  *
  * The shell's windows of the App carry the bridge (`window.penguinMenu`,
  * packages/desktop/src/menu-bridge.ts). A browser has none, nor has an older desktop app, and there
@@ -13,16 +18,26 @@
  * does not ask.
  */
 import { useEffect } from "react";
+import { subscribeDock } from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import { chordAccelerator } from "../lib/shortcuts/accelerator";
-import { runMenuCommand } from "../lib/shortcuts/dispatcher";
+import {
+  canRunCommand,
+  heldBack,
+  runMenuCommand,
+  watchCommands,
+} from "../lib/shortcuts/dispatcher";
 import { currentPlatform } from "../lib/shortcuts/platform";
 import { SHORTCUT_COMMANDS } from "../lib/shortcuts/registry";
 import { bindingOf, keyboardLayout, subscribeKeymap } from "../lib/shortcuts/store";
+import type { CommandId } from "../lib/shortcuts/types";
 
 /** What the shell's preload hands the page. */
 export interface MenuBridge {
-  /** The commands the page answers now, each with its key as an Electron accelerator, or null. */
-  setKeys(keys: Record<string, string | null>): void;
+  /**
+   * The page's commands, each with its key as an Electron accelerator, or null, and those of them
+   * that would do nothing now.
+   */
+  setKeys(keys: Record<string, string | null>, idle: readonly string[]): void;
   /** Calls `listener` with each command chosen in the menu; `byKey`: by the entry's key. */
   onCommand(listener: (id: string, byKey: boolean) => void): () => void;
 }
@@ -39,6 +54,17 @@ function shellMenuBridge(): MenuBridge | null {
 /** Commands of a focus scope (the terminal's, an editor's) belong to that surface, not to a menu. */
 const MENU_COMMANDS = SHORTCUT_COMMANDS.filter((cmd) => cmd.scope === "global");
 
+/**
+ * How long after the last sign of a change the page looks again: a panel's edge being dragged
+ * gives one every frame, and none of those frames pays for it.
+ */
+const LOOK_AFTER_MS = 120;
+
+/** Whether the menu's entry would do something now. */
+function answered(id: CommandId): boolean {
+  return canRunCommand(id) && !heldBack(id);
+}
+
 function menuKeys(): Record<string, string | null> {
   const platform = currentPlatform();
   return Object.fromEntries(
@@ -51,17 +77,42 @@ function menuKeys(): Record<string, string | null> {
 
 /** Serves the menu until the returned function is called, which leaves it with nothing to run. */
 export function serveDesktopMenu(bridge: MenuBridge): () => void {
-  const report = () => bridge.setKeys(menuKeys());
+  let told = "";
+  const report = () => {
+    const keys = menuKeys();
+    const idle = MENU_COMMANDS.map(({ id }) => id).filter((id) => !answered(id));
+    const text = JSON.stringify([keys, idle]);
+    if (text === told) return;
+    told = text;
+    bridge.setKeys(keys, idle);
+  };
+  let look: ReturnType<typeof setTimeout> | undefined;
+  const soon = () => {
+    clearTimeout(look);
+    look = setTimeout(report, LOOK_AFTER_MS);
+  };
   report();
+  const stopWatchingCommands = watchCommands(soon);
+  document.addEventListener("focusin", soon);
+  window.addEventListener("resize", soon);
+  document.documentElement.addEventListener("pointerleave", report);
   const stopReporting = subscribeKeymap(report);
+  const stopWatchingPanels = subscribeDock(soon);
   const stopListening = bridge.onCommand((id, byKey) => {
     const command = MENU_COMMANDS.find((cmd) => cmd.id === id);
-    if (command !== undefined) runMenuCommand(command.id, byKey);
+    // Nothing took it: what the menu knows of the page may be old.
+    if (command !== undefined && !runMenuCommand(command.id, byKey)) report();
   });
   return () => {
+    clearTimeout(look);
+    stopWatchingCommands();
+    document.removeEventListener("focusin", soon);
+    window.removeEventListener("resize", soon);
+    document.documentElement.removeEventListener("pointerleave", report);
     stopReporting();
+    stopWatchingPanels();
     stopListening();
-    bridge.setKeys({});
+    bridge.setKeys({}, []);
   };
 }
 

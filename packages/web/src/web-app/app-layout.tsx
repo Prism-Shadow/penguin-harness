@@ -144,20 +144,27 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   const [openSearchOnExpand, setOpenSearchOnExpand] = useState(false);
   useEffect(() => {
     const offs = [
-      onCommand("sidebar.toggle", () => {
-        if (!pinnedSidebarOnScreen()) return false;
-        setOpenSearchOnExpand(false);
-        toggleCollapsed();
-      }),
-      onCommand("chat.new", () => {
-        if (!inDefaultMode) return false;
-        newChat();
-      }),
-      onCommand("sessions.search", () => {
-        if (!inDefaultMode || !pinnedSidebarOnScreen() || !collapsed) return false;
-        setOpenSearchOnExpand(true);
-        toggleCollapsed();
-      }),
+      onCommand(
+        "sidebar.toggle",
+        () => {
+          setOpenSearchOnExpand(false);
+          toggleCollapsed();
+        },
+        pinnedSidebarOnScreen,
+      ),
+      onCommand(
+        "chat.new",
+        () => newChat(),
+        () => inDefaultMode,
+      ),
+      onCommand(
+        "sessions.search",
+        () => {
+          setOpenSearchOnExpand(true);
+          toggleCollapsed();
+        },
+        () => inDefaultMode && pinnedSidebarOnScreen() && collapsed,
+      ),
       onCommand("settings.open", () => requestSettings()),
     ];
     return () => {

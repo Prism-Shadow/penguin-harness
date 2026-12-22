@@ -1,15 +1,19 @@
+// @vitest-environment jsdom
 /**
  * The desktop app's menu bar, served by the page (src/web-app/desktop-menu.ts).
  *
- * - Given the desktop app on a Mac, the menu is told every command the page answers with the key it
- *   has now, and null for one without a key or with a key no menu can show.
+ * - Given the desktop app on a Mac, the menu is told every command of the page with the key it has
+ *   now, and null for one without a key or with a key no menu can show.
+ * - Given a command that would do nothing now (its surface is not there, its own condition fails, or
+ *   a dialog is open), the menu is told so, with its key; and told again once it would, whether a
+ *   surface came, the focus moved or the pointer went to the menu bar.
  * - Given a key changed in Settings › Keyboard, or a keyboard layout that arrives, it is told again.
  * - Given an entry chosen in the menu, the command's own handler runs, once.
  * - Given an open dialog, an entry runs nothing behind it, like its key; the palette still opens.
  * - Given a command the page does not offer the menu, or does not know, nothing runs.
  * - Given the page signed out, the menu is told that nothing answers, and hears no more of keys.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onCommand, setShortcutBlocker } from "../src/lib/shortcuts/dispatcher";
 import { setHostForTests, setPlatformForTests } from "../src/lib/shortcuts/platform";
 import {
@@ -24,11 +28,14 @@ import { serveDesktopMenu } from "../src/web-app/desktop-menu";
 function fakeShell() {
   let listener: ((id: string, byKey: boolean) => void) | null = null;
   const shell = {
-    told: [] as Array<Record<string, string | null>>,
-    keys: () => shell.told.at(-1)!,
+    told: [] as Array<{ keys: Record<string, string | null>; idle: readonly string[] }>,
+    keys: () => shell.told.at(-1)!.keys,
+    /** Whether the menu's entry can be chosen. */
+    offers: (id: string) => id in shell.keys() && !shell.told.at(-1)!.idle.includes(id),
     choose: (id: string, byKey = false) => listener?.(id, byKey),
     bridge: {
-      setKeys: (keys: Record<string, string | null>) => void shell.told.push(keys),
+      setKeys: (keys: Record<string, string | null>, idle: readonly string[]) =>
+        void shell.told.push({ keys, idle }),
       onCommand: (next: (id: string, byKey: boolean) => void) => {
         listener = next;
         return () => {
@@ -113,6 +120,55 @@ describe("the keys beside the menu's entries", () => {
     );
     expect(shell.keys()["sidebar.toggle"]).toBe("Command+M");
     expect(shell.keys()["find.all"]).toBeNull();
+  });
+});
+
+describe("an entry that would do nothing now", () => {
+  const leave = () => document.documentElement.dispatchEvent(new Event("pointerleave"));
+
+  it("is greyed until its surface is there, and again when it is gone", async () => {
+    const { shell } = serve();
+    expect(shell.offers("chat.new")).toBe(false);
+    const off = onCommand("chat.new", () => {});
+    await vi.waitFor(() => expect(shell.offers("chat.new")).toBe(true));
+    off();
+    await vi.waitFor(() => expect(shell.offers("chat.new")).toBe(false));
+    expect(shell.keys()["chat.new"]).toBe("Command+N");
+  });
+
+  it("follows its own condition as the pointer leaves for the menu bar, or the focus moves", async () => {
+    let there = false;
+    undo.push(
+      onCommand(
+        "find.open",
+        () => {},
+        () => there,
+      ),
+    );
+    const { shell } = serve();
+    expect(shell.offers("find.open")).toBe(false);
+    there = true;
+    leave();
+    expect(shell.offers("find.open")).toBe(true);
+    there = false;
+    document.body.dispatchEvent(new Event("focusin", { bubbles: true }));
+    await vi.waitFor(() => expect(shell.offers("find.open")).toBe(false));
+    // Nothing changed: the menu is not told the same again.
+    const told = shell.told.length;
+    leave();
+    expect(shell.told).toHaveLength(told);
+  });
+
+  it("is greyed behind an open dialog, except the palette", () => {
+    for (const id of ["sidebar.toggle", "palette.toggle"] as const) counted(id);
+    const { shell } = serve();
+    setShortcutBlocker(() => true);
+    leave();
+    expect(shell.offers("sidebar.toggle")).toBe(false);
+    expect(shell.offers("palette.toggle")).toBe(true);
+    setShortcutBlocker(null);
+    leave();
+    expect(shell.offers("sidebar.toggle")).toBe(true);
   });
 });
 

@@ -13,7 +13,7 @@
 import { MENU_CHANNEL, isMenuCommand } from "./menu-channel.js";
 import type { MenuCommand } from "./menu-channel.js";
 
-/** The commands a page answers, each with its accelerator, or null when it has none. */
+/** A page's commands, each with its accelerator, or null when it has none. */
 export type MenuKeys = ReadonlyMap<MenuCommand, string | null>;
 
 /** A window's page: its WebContents, reduced to what is sent there. */
@@ -30,9 +30,9 @@ export interface MenuCommandsDeps<Event> {
 }
 
 export interface MenuCommands {
-  /** The keys to draw: the last ones a page reported. They are the same in every window. */
+  /** The keys to draw: the last a page reported for each. They are the same in every window. */
   keys(): MenuKeys;
-  /** Whether the page answers the command; null while it has said nothing. */
+  /** Whether the page would do something for the command now; null while it has said nothing. */
   answers(page: MenuPage, id: MenuCommand): boolean | null;
   /** Hands the command to the page, or keeps it until the page is ready. */
   run(page: MenuPage, id: MenuCommand, byKey: boolean): void;
@@ -61,18 +61,23 @@ export function installMenuCommands<Event>(
   ipc: { on(channel: string, listener: (event: Event, ...args: unknown[]) => void): unknown },
   deps: MenuCommandsDeps<Event>,
 ): MenuCommands {
-  const reports = new WeakMap<MenuPage, MenuKeys>();
+  const reports = new WeakMap<MenuPage, { keys: MenuKeys; idle: ReadonlySet<unknown> }>();
   const waiting = new WeakMap<MenuPage, { id: MenuCommand; until: number }>();
   let latest: MenuKeys = new Map();
-  ipc.on(MENU_CHANNEL.keys, (event, value) => {
+  // What a page has said, less what it said would do nothing now.
+  const answered = (page: MenuPage, id: MenuCommand): boolean | null => {
+    const report = reports.get(page);
+    return report === undefined ? null : report.keys.has(id) && !report.idle.has(id);
+  };
+  ipc.on(MENU_CHANNEL.keys, (event, value, idle) => {
     const page = deps.ownPage(event);
     if (page === null) return;
     const keys = menuKeysOf(value);
-    reports.set(page, keys);
-    // A page that answers nothing (signed out) says nothing about the keys either.
-    if (keys.size > 0) latest = keys;
+    reports.set(page, { keys, idle: new Set(Array.isArray(idle) ? idle : []) });
+    // A page that has signed out names no commands: their keys stay as they were.
+    latest = new Map([...latest, ...keys]);
     const next = waiting.get(page);
-    if (next !== undefined && keys.has(next.id)) {
+    if (next !== undefined && answered(page, next.id)) {
       waiting.delete(page);
       if (deps.now() <= next.until) page.send(MENU_CHANNEL.run, next.id, false);
     }
@@ -80,11 +85,11 @@ export function installMenuCommands<Event>(
   });
   return {
     keys: () => latest,
-    answers: (page, id) => reports.get(page)?.has(id) ?? null,
+    answers: answered,
     run(page, id, byKey) {
-      const keys = reports.get(page);
-      if (keys === undefined) waiting.set(page, { id, until: deps.now() + MENU_WAIT_MS });
-      else if (keys.has(id)) page.send(MENU_CHANNEL.run, id, byKey);
+      const answers = answered(page, id);
+      if (answers === null) waiting.set(page, { id, until: deps.now() + MENU_WAIT_MS });
+      else if (answers) page.send(MENU_CHANNEL.run, id, byKey);
     },
     navigated(page) {
       if (reports.delete(page)) deps.changed();
