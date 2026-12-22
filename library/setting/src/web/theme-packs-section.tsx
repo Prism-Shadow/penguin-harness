@@ -33,7 +33,7 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import { DownloadIcon, Trash2Icon } from "lucide-react";
-import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -127,6 +127,8 @@ export function ThemePacksSection() {
   const { dark } = useTheme();
   const installed = useThemePacks().value ?? [];
   const [importing, setImporting] = useState(false);
+  /** Why the last file was refused: said in the import row, where the next one is chosen. */
+  const [refused, setRefused] = useState<string | null>(null);
   const [replacing, setReplacing] = useState<PendingReplace | null>(null);
   const [removing, setRemoving] = useState<ThemeEntry | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
@@ -144,6 +146,7 @@ export function ThemePacksSection() {
 
   const upload = async (file: Blob, replace: boolean) => {
     setImporting(true);
+    setRefused(null);
     try {
       const { theme } = await api.importThemePack(file, replace);
       acceptThemePacks(withPack(installed, theme));
@@ -158,7 +161,7 @@ export function ThemePacksSection() {
         return;
       }
       if (err instanceof ApiError && err.code === "theme_invalid" && err.details !== undefined) {
-        toastError(
+        setRefused(
           S.settings.themePacks.invalid(
             refusalPlace(err.details),
             err.details.reason ?? err.message,
@@ -247,7 +250,12 @@ export function ThemePacksSection() {
     >
       {rows}
       {admin && (
-        <SettingsRow icon={ImportIcon} label={T.importTitle} description={T.importHint}>
+        <SettingsRow
+          icon={ImportIcon}
+          label={T.importTitle}
+          description={T.importHint}
+          error={refused ?? undefined}
+        >
           <FileUploadTrigger render={<Button size="sm" variant="outline" />}>
             {importing && <Spinner />}
             {importing ? T.importing : T.importPick}
@@ -268,7 +276,7 @@ export function ThemePacksSection() {
           aria-label={T.importTitle}
           onValueChange={onPick}
           onFileReject={(_file, reason) =>
-            toastError(reason === "size" ? T.tooLarge : T.importHint)
+            setRefused(reason === "size" ? T.tooLarge : T.importHint)
           }
         >
           {card}
