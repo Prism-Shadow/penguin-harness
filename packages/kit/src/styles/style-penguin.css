@@ -76,13 +76,14 @@
     @apply text-foreground;
   }
 
-  /* A banner is one line where it can be: icon, text and action side by side on the first row. */
+  /* A banner, and an alert without a title, is one line where it can be: icon, text and action side
+     by side on the first row. */
   .pk-alert-banner > svg {
     grid-row: 1;
   }
 
   @container alert (width >= 28rem) {
-    .pk-alert-banner[data-has-action] > .pk-alert-description:first-of-type {
+    .pk-alert[data-has-action] > .pk-alert-description:first-of-type {
       grid-column: -3 / -2;
       grid-row: 1;
       align-self: center;
