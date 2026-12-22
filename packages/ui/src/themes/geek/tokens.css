@@ -228,6 +228,7 @@
   --ui-shell-field: #eceaea;
   --ui-shell-nav-bg: transparent;
   --ui-shell-nav-vibrant: none;
+  --ui-shell-fg-muted-vibrant: var(--ui-fg-muted);
   --ui-shell-main-bg: var(--ui-canvas);
   --ui-shell-line: var(--ui-line);
   --ui-shell-gap: 0px;
