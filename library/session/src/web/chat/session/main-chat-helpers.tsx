@@ -72,5 +72,3 @@ export function headerStats(
     }),
   };
 }
-
-export const STAT_PATHS_PER_REQUEST = 100;

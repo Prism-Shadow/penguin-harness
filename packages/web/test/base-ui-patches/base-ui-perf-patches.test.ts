@@ -71,8 +71,14 @@ beforeEach(() => {
       y: 0,
       toJSON: () => ({}),
     }) as DOMRect;
-  Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get: () => 100 });
-  Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 32 });
+  Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+    configurable: true,
+    get: () => 100,
+  });
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+    configurable: true,
+    get: () => 32,
+  });
 });
 
 afterEach(async () => {
@@ -81,7 +87,8 @@ afterEach(async () => {
   HTMLElement.prototype.getClientRects = origGetClientRects;
   HTMLElement.prototype.getBoundingClientRect = origGetBoundingClientRect;
   if (origOffsetWidth) Object.defineProperty(HTMLElement.prototype, "offsetWidth", origOffsetWidth);
-  if (origOffsetHeight) Object.defineProperty(HTMLElement.prototype, "offsetHeight", origOffsetHeight);
+  if (origOffsetHeight)
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", origOffsetHeight);
   document.body.innerHTML = "";
   document.documentElement.style.cssText = "";
   document.body.style.cssText = "";
@@ -161,7 +168,10 @@ describe("Base UI perf patches (transformed runtime modules)", () => {
     expect(document.activeElement).toBe(input);
 
     // Hold exit animations open (just like real CSS transitions) so closing keeps the portal mounted.
-    const pendingAnim = { finished: new Promise<void>(() => {}), cancel: () => {} } as unknown as Animation;
+    const pendingAnim = {
+      finished: new Promise<void>(() => {}),
+      cancel: () => {},
+    } as unknown as Animation;
     popup.getAnimations = () => [pendingAnim];
 
     // Move focus out of the modal to an external toast button.
@@ -205,11 +215,7 @@ describe("Base UI perf patches (transformed runtime modules)", () => {
               DropdownMenu,
               { modal: false },
               h(DropdownMenuTrigger, { id: "menu-btn" }, "Actions"),
-              h(
-                DropdownMenuContent,
-                null,
-                h(DropdownMenuItem, { id: "item-1" }, "Delete"),
-              ),
+              h(DropdownMenuContent, null, h(DropdownMenuItem, { id: "item-1" }, "Delete")),
             ),
             h("button", { id: "after-trigger", type: "button" }, "Next"),
           ),
@@ -263,12 +269,7 @@ describe("Base UI perf patches (transformed runtime modules)", () => {
       h(
         Dialog,
         { open: true, modal: true },
-        h(
-          DialogContent,
-          { showCloseButton: false },
-          h(DialogTitle, null, "Outer"),
-          h(OuterBody),
-        ),
+        h(DialogContent, { showCloseButton: false }, h(DialogTitle, null, "Outer"), h(OuterBody)),
       ),
     );
     const outer = document.getElementById("outer-content");
@@ -370,11 +371,7 @@ describe("Base UI perf patches (transformed runtime modules)", () => {
           DropdownMenu,
           null,
           h(DropdownMenuTrigger, { id: "click-menu-trigger" }, "Open"),
-          h(
-            DropdownMenuContent,
-            { id: "click-menu-popup" },
-            h(DropdownMenuItem, null, "One"),
-          ),
+          h(DropdownMenuContent, { id: "click-menu-popup" }, h(DropdownMenuItem, null, "One")),
         ),
       );
       const trigger = document.getElementById("click-menu-trigger")!;
@@ -536,8 +533,14 @@ describe("Base UI perf patches (transformed runtime modules)", () => {
     const origOffsetLeft = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetLeft");
     const origOffsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetParent");
     Element.prototype.scrollTo = scrollToSpy as unknown as typeof Element.prototype.scrollTo;
-    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 200 });
-    Object.defineProperty(HTMLElement.prototype, "scrollWidth", { configurable: true, get: () => 600 });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get: () => 200,
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+      configurable: true,
+      get: () => 600,
+    });
     Object.defineProperty(HTMLElement.prototype, "offsetLeft", {
       configurable: true,
       get() {
@@ -570,10 +573,14 @@ describe("Base UI perf patches (transformed runtime modules)", () => {
     } finally {
       globalThis.requestAnimationFrame = origRaf;
       Element.prototype.scrollTo = origScrollTo;
-      if (origClientWidth) Object.defineProperty(HTMLElement.prototype, "clientWidth", origClientWidth);
-      if (origScrollWidth) Object.defineProperty(HTMLElement.prototype, "scrollWidth", origScrollWidth);
-      if (origOffsetLeft) Object.defineProperty(HTMLElement.prototype, "offsetLeft", origOffsetLeft);
-      if (origOffsetParent) Object.defineProperty(HTMLElement.prototype, "offsetParent", origOffsetParent);
+      if (origClientWidth)
+        Object.defineProperty(HTMLElement.prototype, "clientWidth", origClientWidth);
+      if (origScrollWidth)
+        Object.defineProperty(HTMLElement.prototype, "scrollWidth", origScrollWidth);
+      if (origOffsetLeft)
+        Object.defineProperty(HTMLElement.prototype, "offsetLeft", origOffsetLeft);
+      if (origOffsetParent)
+        Object.defineProperty(HTMLElement.prototype, "offsetParent", origOffsetParent);
     }
   });
 

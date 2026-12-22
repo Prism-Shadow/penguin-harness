@@ -43,13 +43,7 @@ const HIGHLIGHT_LIMIT = 64 * 1024;
 
 /** How a read-only preview draws a file. */
 export type FileBrowserPreviewKind =
-  | "text"
-  | "md"
-  | "image"
-  | "pdf"
-  | "video"
-  | "audio"
-  | "unsupported";
+  "text" | "md" | "image" | "pdf" | "video" | "audio" | "unsupported";
 
 /** The file in the preview pane, and everything it takes to draw it. */
 export interface FileBrowserPreview {
@@ -198,7 +192,9 @@ export function FileBrowser<Row extends FileTreeRow>({
       : null;
 
   const truncatedNote = (p: FileBrowserPreview): ReactNode =>
-    p.truncated === true ? <p className="mt-2 text-xs text-muted-foreground">{truncatedLabel}</p> : null;
+    p.truncated === true ? (
+      <p className="mt-2 text-xs text-muted-foreground">{truncatedLabel}</p>
+    ) : null;
 
   const previewBody = (): ReactNode => {
     if (preview === null) {
@@ -229,7 +225,11 @@ export function FileBrowser<Row extends FileTreeRow>({
     }
     if (preview.kind === "pdf") {
       return (
-        <iframe src={preview.url} title={preview.name} className="h-[50vh] w-full rounded-md border" />
+        <iframe
+          src={preview.url}
+          title={preview.name}
+          className="h-[50vh] w-full rounded-md border"
+        />
       );
     }
     if ((preview.kind === "video" || preview.kind === "audio") && preview.url !== undefined) {
@@ -281,7 +281,11 @@ export function FileBrowser<Row extends FileTreeRow>({
             {preview === null ? (
               <p className="truncate text-sm text-muted-foreground">{headerFallback}</p>
             ) : (
-              <FilesPath crumbs={preview.path.split("/")} title={preview.path} className="text-sm" />
+              <FilesPath
+                crumbs={preview.path.split("/")}
+                title={preview.path}
+                className="text-sm"
+              />
             )}
           </div>
           {preview !== null && preview.onDownload !== undefined ? (

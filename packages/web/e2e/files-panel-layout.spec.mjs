@@ -215,7 +215,9 @@ test("the open file stays at what is being read as the window gets narrow and wi
     await page.setViewportSize({ width, height: 900 });
     await expect(text).toHaveCount(1);
     // Another width breaks the lines elsewhere: the same words, within a row of them.
-    await expect.poll(async () => Math.abs((await read()) - start), `${width} px`).toBeLessThan(110);
+    await expect
+      .poll(async () => Math.abs((await read()) - start), `${width} px`)
+      .toBeLessThan(110);
   }
   await page.setViewportSize({ width: 1600, height: 900 });
   await expect.poll(async () => Math.abs((await read()) - start), "wide again").toBeLessThan(3);

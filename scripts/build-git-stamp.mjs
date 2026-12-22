@@ -28,6 +28,12 @@ import { findCheckoutRoot, git, readCheckout } from "../packages/core/src/intern
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+/**
+ * How long a build waits for git. The two seconds `penguin version` gives it pass easily on a
+ * machine that runs several builds, and the artifact would then never know its revision.
+ */
+const GIT_TIMEOUT_MS = 120_000;
+
 /** The identifier the bundlers replace; `build-info.ts` declares and reads the same name. */
 export const BUILD_GIT_DEFINE = "__PENGUIN_BUILD_GIT__";
 
@@ -51,7 +57,7 @@ function root() {
 export function originUrl() {
   const dir = root();
   if (dir === null) return null;
-  const url = git(dir, ["remote", "get-url", "origin"]);
+  const url = git(dir, ["remote", "get-url", "origin"], GIT_TIMEOUT_MS);
   return url === null ? path.basename(dir) : withoutCredentials(url);
 }
 
@@ -77,7 +83,7 @@ export function withoutCredentials(url) {
 export function checkoutFacts() {
   const dir = root();
   if (dir === null) return null;
-  const facts = readCheckout(dir);
+  const facts = readCheckout(dir, GIT_TIMEOUT_MS);
   // Naming neither a description nor a commit says nothing about the artifact; the runtime
   // treats such a stamp as absent too, so do not emit one.
   return facts.described === null && facts.commit === null ? null : facts;

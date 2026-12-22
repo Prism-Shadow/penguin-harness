@@ -33,7 +33,8 @@
  *     idle refetch always has);
  *   - a brand-new session with no recorded cost and a still-zero estimate shows nothing
  *     (not $0.00), and a recorded zero-cost session still shows $0 — both unchanged;
- *   - everything resets only on session switch (advanceCostStat re-keys on sessionId).
+ *   - everything resets only on session switch (advanceCostStat re-keys on sessionId), and
+ *     starts there from the row last read for that session, when one is known.
  */
 import { formatMoney } from "@prismshadow/penguin-web/internal";
 
@@ -112,6 +113,8 @@ export interface CostStatObservation {
   loading: boolean;
   /** bucketCostUsd of the open Task's live buckets; null with no open Task or no pricing. */
   liveUsd: number | null;
+  /** The row last read for this session, by a page before this one; read when the hold re-keys. */
+  known?: UsageCostRow | null;
   currency: "USD" | "CNY";
 }
 
@@ -151,6 +154,7 @@ function show(hold: CostStatHold, usd: number | null, uncosted: boolean, currenc
 export function advanceCostStat(hold: CostStatHold, obs: CostStatObservation): CostStatDisplay {
   if (obs.sessionId !== hold.sessionId) {
     Object.assign(hold, createCostStatHold(), { sessionId: obs.sessionId });
+    if (obs.sessionId !== null) applyUsageFetch(hold, obs.sessionId, obs.known ?? null);
   }
   if (obs.loading) {
     // A (re)loading model emits placeholder observations (empty items, closed task): fold and
@@ -181,8 +185,10 @@ export function advanceCostStat(hold: CostStatHold, obs: CostStatObservation): C
   }
   // Task boundary — a new Task started (goal rounds included) or the open one closed: fold the
   // finished Task's un-absorbed live remainder into the settled base, so the total carries
-  // across the boundary instead of restarting from the zeroed buckets.
-  if (
+  // across the boundary instead of restarting from the zeroed buckets. Not in the observation
+  // that took the snapshot: the fetch holds the finished Tasks already, and folding would drop
+  // the snapshot and count the open one twice (a page opened while it runs).
+  else if (
     obs.taskCount > hold.taskCount ||
     (!obs.taskOpen && (hold.lastLiveUsd > 0 || hold.liveAtFetchUsd > 0))
   ) {

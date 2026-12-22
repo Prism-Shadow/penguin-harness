@@ -485,6 +485,9 @@ class EmptyPluginLibrary {
   list(): LibraryPlugin[] {
     return [];
   }
+  async current(): Promise<LibraryPlugin[]> {
+    return [];
+  }
   get(_name: string): LibraryPlugin | undefined {
     return undefined;
   }
