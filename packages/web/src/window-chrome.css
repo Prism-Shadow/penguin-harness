@@ -140,6 +140,13 @@
   ~ [data-slot="sidebar-inset"] {
   --window-row-inset-start: max(0px, calc(var(--window-nav-width) - var(--sidebar-width-icon)));
 }
+/* A page being left keeps the start it had beside the sidebar it had (styles.css). */
+:root[data-window-controls] [data-left-beside="sidebar"] {
+  --window-row-inset-start: 0px;
+}
+:root[data-window-controls] [data-left-beside="rail"] {
+  --window-row-inset-start: max(0px, calc(var(--window-nav-width) - var(--sidebar-width-icon)));
+}
 @media (width < 48rem) {
   :root[data-window-controls] .pk-app-shell-body > [data-slot="sidebar-inset"] {
     --window-row-inset-start: var(--window-nav-width);

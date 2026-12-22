@@ -104,6 +104,9 @@ export function fadeIn(el: Box): Animation | undefined {
   return inViewTransition() ? undefined : fade(el, true);
 }
 
+/** What the desktop window's controls take of a page's top bar at its start (window-chrome.css). */
+const BAR_START = "--window-row-inset-start";
+
 /**
  * Fades a box React has just removed out where it stood (on effects.default; effects.fast under
  * reduced motion): it is put back, fixed over its old place, inert and hidden from assistive
@@ -116,6 +119,8 @@ export function leaveInPlace(el: HTMLElement): void {
   if (parent === null || typeof el.animate !== "function") return;
   const box = el.getBoundingClientRect();
   if (box.width === 0 || box.height === 0) return;
+  // Where its top bar starts, which it reads from beside the sidebar: that may fold with this change.
+  const start = getComputedStyle(el).getPropertyValue(BAR_START);
   const t = timing(reducedMotion() ? "effects-fast" : "effects-default");
   if (!t.duration) return;
   const photographed = inViewTransition();
@@ -141,6 +146,7 @@ export function leaveInPlace(el: HTMLElement): void {
       margin: "0",
       pointerEvents: "none",
     });
+    if (start) el.style.setProperty(BAR_START, start);
     parent.appendChild(el);
     const out = el.animate({ opacity: [1, 0] }, { ...t, fill: "forwards" });
     void out.finished.then(

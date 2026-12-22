@@ -203,6 +203,9 @@ export function usePresence(ref: RefObject<HTMLElement | null>, show: boolean): 
   return mounted;
 }
 
+/** What the desktop window's controls take of a page's top bar at its start (window-chrome.css). */
+const BAR_START = "--window-row-inset-start";
+
 /**
  * Lets a box React has just removed fade out where it stood, on the kit's effects.default spring
  * (effects.fast under reduced motion), above what replaced it. Call it before the removal (an
@@ -219,6 +222,8 @@ export function leaveInPlace(el: HTMLElement | null): void {
   // Not on screen (hidden, or already faded out): it can just go.
   if (style.visibility === "hidden" || !(from > 0)) return;
   const box = el.getBoundingClientRect();
+  // Where its top bar starts, which it reads from beside the sidebar: that may fold with this change.
+  const start = style.getPropertyValue(BAR_START);
   // It leaves at its fade's end state: nothing paints between here and its return below.
   const opacity = el.style.opacity;
   el.style.opacity = "0";
@@ -244,6 +249,7 @@ export function leaveInPlace(el: HTMLElement | null): void {
       pointerEvents: "none",
       opacity: "0",
     });
+    if (start) el.style.setProperty(BAR_START, start);
     parent.appendChild(el);
     const fade = el.animate({ opacity: [from, 0] }, { ...t, fill: "forwards" });
     void fade.finished.then(

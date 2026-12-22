@@ -1,5 +1,6 @@
 import {
   Activity,
+  useContext,
   useLayoutEffect,
   useRef,
   useState,
@@ -9,7 +10,7 @@ import {
 } from "react";
 import { layer } from "@prismshadow/penguin-ui";
 import { useDockBounds, sessionAppPair, slotDomId, contextualDockPage } from "./session-app-dock";
-import { PaneFocus, PageArrival, PageIdentity } from "./page-focus";
+import { PaneFocus, PageArrival, PageIdentity, SidebarBeside } from "./page-focus";
 import { usePageWorkspace } from "./page-workspace-context";
 import { leaveInPlace, springMs } from "./swap-fade";
 
@@ -102,6 +103,13 @@ export function PageSlot({
     setLingering(!shown);
     if (shown) setArrival((n) => n + 1);
   }
+  // A page left for one that folds the sidebar, or brings it back, keeps its place and its width
+  // while it fades: it stays laid out beside the sidebar as it was (`data-left-beside`, styles.css).
+  const sidebar = useContext(SidebarBeside);
+  const [collapsed, setCollapsed] = useState(sidebar.collapsed);
+  const leaving = !shown && (wasShown || lingering);
+  if (collapsed !== sidebar.collapsed && !(leaving && sidebar.atOnce))
+    setCollapsed(sidebar.collapsed);
   useLayoutEffect(() => {
     if (!lingering) return;
     const slot = slotRef.current;
@@ -160,6 +168,9 @@ export function PageSlot({
       id={slotDomId(id)}
       data-workspace-page={id}
       data-pane={shown ? (pair ? (docked ? "right" : "left") : "full") : undefined}
+      data-left-beside={
+        collapsed === sidebar.collapsed ? undefined : collapsed ? "rail" : "sidebar"
+      }
       ref={slotRef}
       className={`absolute inset-0 min-w-0 ${SLOT_FADE} ${shown ? "" : hidden ? "pointer-events-none invisible opacity-0" : "pointer-events-none opacity-0"}`}
       inert={!shown}

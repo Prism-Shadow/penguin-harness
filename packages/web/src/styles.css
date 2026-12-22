@@ -194,6 +194,19 @@
 :root:active-view-transition [data-workspace-page] {
   transition: none;
 }
+/* The sidebar folds to its rail, or comes back, with a change of page (app-layout.tsx): what
+   follows its width is in its last place in the first frame of the new page, and the page being
+   left fades out where it stood, as wide as it was (`data-left-beside`, lib/page-slot.tsx). */
+.ui-shell[data-fold-at-once]
+  :is(.pk-sidebar-gap, .pk-sidebar-container, .pk-chat-header, .pk-page-header) {
+  transition: none;
+}
+[data-left-beside="sidebar"] {
+  margin-inline-start: calc(var(--sidebar-width) - var(--sidebar-width-icon));
+}
+[data-left-beside="rail"] {
+  margin-inline-start: calc(var(--sidebar-width-icon) - var(--sidebar-width));
+}
 
 /* Reduced motion: nothing broader than the page's own scrolling. The kit turns its own motion
    into instant changes and keeps its overlay fades, and the UI package silences its own; a

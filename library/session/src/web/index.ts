@@ -87,6 +87,7 @@ export {
   detachDockPage,
   dockActiveKey,
   dockVersion,
+  instantVersion,
   isNarrow,
   isTabShown,
   launcherHiddenVersion,
