@@ -57,7 +57,7 @@ import {
   type ProxyControl,
 } from "./hmr/capabilities.js";
 import { ensureCliShim, resolveCli, shimFromResolution } from "./services/cli-shim.js";
-import { openDatabase } from "@prismshadow/penguin-library-db";
+import { openDatabase } from "@prismshadow/penguin-library-db/database";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";

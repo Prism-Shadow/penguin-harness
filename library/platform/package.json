@@ -43,7 +43,7 @@
     }
   },
   "scripts": {
-    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.plugin.json --sources src --exclude \"src/web/**\" --out ifaces.json && tsup",
+    "build": "pek build --project tsconfig.plugin.json --sources src --exclude \"src/web/**\" && tsup",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests"
   },
@@ -80,6 +80,5 @@
   "engines": {
     "node": ">=24"
   },
-  "private": true,
-  "sideEffects": false
+  "private": true
 }
