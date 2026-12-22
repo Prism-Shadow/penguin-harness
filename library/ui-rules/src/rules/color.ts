@@ -19,6 +19,7 @@ import {
   type Fill,
   type Themed,
 } from "./theme.js";
+import { statePair, statePairs, type StateHit } from "./states.js";
 import { wholePage } from "./page.js";
 import { brief, colorsIn, type Color, type Ink } from "./values.js";
 
@@ -623,6 +624,14 @@ export const fixedColor: Rule = {
   },
 };
 
+const states = new WeakMap<ScanContext, StateHit[]>();
+function stateHits(context: ScanContext, surface: Themed): StateHit[] {
+  let found = states.get(context);
+  if (found === undefined)
+    states.set(context, (found = statePairs(painterOf(context, surface), surface)));
+  return found;
+}
+
 const tokenIn = (value: string) => /^var\(\s*(--[\w-]+)/.exec(value.trim())?.[1] ?? null;
 
 export const colorPair: Rule = {
@@ -632,7 +641,7 @@ export const colorPair: Rule = {
   surfaces: ["product", "app-tsx", "app-plain"],
   says: "text colour that does not belong to its background",
   why: "Both change with the theme, and in some of them the text becomes unreadable on this background.",
-  how: "A theme variable for the text beside a theme variable for the background, in one rule, style or class list, when the two are not a pair in every theme.",
+  how: "A theme variable for the text over a theme variable for the background when the two are not a pair in every theme: in one rule, style or class list, or once :hover, :active, :focus, :disabled or a class like .active changes only one of them.",
   instead: {
     product: "the pair: `bg-primary text-primary-foreground`, `bg-muted text-foreground`",
     "app-tsx": "the pair: `background: var(--ui-accent); color: var(--ui-accent-fg)`",
@@ -669,7 +678,7 @@ export const colorPair: Rule = {
       if (back === undefined) {
         // The background is written elsewhere: speak up when it is the same kind everywhere.
         const token = painter.tokenOf(text.value);
-        const kinds = token === null || isDark(text) ? [] : (painter.behind(text) ?? []);
+        const kinds = token === null || isDark(text) ? [] : (painter.behind(text, false) ?? []);
         const [fill] = kinds;
         if (fill === undefined || !kinds.every((k) => isStrong(k) && !belongs(token!, k, surface)))
           continue;
@@ -689,22 +698,45 @@ export const colorPair: Rule = {
         write: `color: ${textOn(fill, null, surface)}`,
       };
     }
+    for (const { path, ...hit } of stateHits(context, surface)) if (path === source.path) yield hit;
     const lists = source.classes.flatMap(({ classes }) =>
       [...new Set(classes.map((c) => c.list))].map((list) =>
         classes.filter((c) => c.list === list),
       ),
     );
+    const reads = (text: ClassToken, fill: Fill) =>
+      belongs(`--${/^text-\(?(?:--)?([\w-]+)\)?$/.exec(text.utility)![1]!}`, fill, surface);
     for (const classes of lists) {
-      const back = classes.findLast(
-        (c) => c.variants.length === 0 && kitFill(c.utility, surface) !== null,
-      );
-      const text = classes.findLast(
-        (c) => c.variants.length === 0 && /^text-(\(--[\w-]+\)|[a-z][a-z-]*)$/.test(c.utility),
-      );
+      const inks = classes.filter((c) => /^text-(\(--[\w-]+\)|[a-z][a-z-]*)$/.test(c.utility));
+      const grounds = classes.filter((c) => kitFill(c.utility, surface) !== null);
+      const back = grounds.findLast((c) => c.variants.length === 0);
+      const text = inks.findLast((c) => c.variants.length === 0);
+      for (const state of new Set([...grounds, ...inks].map(stateOf))) {
+        if (
+          state === "" ||
+          /(^|:)(group|peer|in|has|not|\*|before|after|placeholder|sm|md|lg|xl|2xl|max-\w+)\b/.test(
+            state,
+          )
+        )
+          continue;
+        const ownBack = grounds.findLast((c) => stateOf(c) === state);
+        const ownText = inks.findLast((c) => stateOf(c) === state);
+        const under = ownBack ?? back;
+        const over = ownText ?? text;
+        if (under === undefined || over === undefined || (ownBack && ownText)) continue;
+        const rest = back === undefined ? null : kitFill(back.utility, surface);
+        const fill = kitFill(under.utility, surface)!;
+        if (reads(over, fill)) continue;
+        const next = statePair(fill, rest, /disabled/.test(state), surface);
+        yield {
+          at: (ownBack ?? ownText)!.at,
+          found: ownBack ? `${over.token} ${ownBack.token}` : `${under.token} ${over.token}`,
+          write: inState(state, [classFor("bg", next.back), classFor("text", next.text)]),
+        };
+      }
       if (back === undefined || text === undefined) continue;
-      const token = /^text-\(?(?:--)?([\w-]+)\)?$/.exec(text.utility)![1]!;
       const fill = kitFill(back.utility, surface)!;
-      if (!isStrong(fill) || belongs(`--${token}`, fill, surface)) continue;
+      if (!isStrong(fill) || reads(text, fill)) continue;
       yield {
         at: text.at,
         found: `${back.token} ${text.token}`,

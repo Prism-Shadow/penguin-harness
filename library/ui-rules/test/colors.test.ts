@@ -1,6 +1,8 @@
 /** A colour answer done as it says leaves text that can be read in every theme. */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { scan, type ScanFile, type Surface } from "../src/index.js";
+import { BASE_BUTTON } from "../src/rules/states.js";
 import { background, textOn, type Fill, type Tone } from "../src/rules/theme.js";
 import {
   classColor,
@@ -12,6 +14,7 @@ import {
   read,
 } from "./readable.js";
 
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const css = (text: string): ScanFile => ({ path: "ui/style.css", text });
 const answers = (file: ScanFile, surface: Surface, rule: string) =>
   scan([file], { surface, rules: [rule] }).findings.map((f) => f.write ?? f.todo);
@@ -242,4 +245,135 @@ it("writes a colour answer as declarations or as words, never something in betwe
   for (const text of PAIRS)
     for (const { write } of colors(text, "app-plain"))
       if (/^[a-z-]+: /.test(write ?? "")) expect(declarations(write!), write).not.toBeNull();
+});
+
+/** A state that changes one half of a pair leaves the other half on the wrong ground. */
+describe("a state keeps its text readable", () => {
+  const PRIMARY = ".primary { background: var(--wb-accent); color: var(--wb-accent-fg) }";
+  const page = (sheet: string, body = '<button class="primary">Go</button>'): ScanFile[] => [
+    css(sheet),
+    { path: "ui/index.html", text: body },
+  ];
+  const found = (files: ScanFile[], surface: Surface = "app-plain") =>
+    scan(files, { surface, rules: ["color-pair"] }).findings;
+
+  it.each([
+    ["only the background", `${PRIMARY}\n.primary:hover { background: var(--wb-hover) }`],
+    ["only the text", `${PRIMARY}\n.primary:hover { color: var(--wb-fg) }`],
+    ["when pressed", `${PRIMARY}\n.primary:active { background: var(--wb-surface) }`],
+    ["when focused", `${PRIMARY}\n.primary:focus-visible { background: var(--wb-surface) }`],
+    ["when off", `${PRIMARY}\n.primary:disabled { background: var(--wb-surface) }`],
+    ["when off, by attribute", `${PRIMARY}\n.primary[disabled] { background: var(--wb-surface) }`],
+    [
+      "by a rule for every link",
+      `${PRIMARY}\na:hover { background: var(--wb-hover) }\n.primary:hover { font-weight: 600 }`,
+    ],
+    [
+      "by a stronger rule for every link",
+      `${PRIMARY}\n.primary:hover { background: var(--wb-accent) }\na:hover:not(:disabled):not(.off) { background: var(--wb-hover) }`,
+    ],
+    ["when chosen", ".tab { color: var(--wb-muted) }\n.tab.on { background: var(--wb-accent) }"],
+    [
+      "when chosen, by attribute",
+      '.tab { color: var(--wb-muted) }\n.tab[aria-selected="true"] { background: var(--wb-accent) }',
+    ],
+  ])("finds a change of %s", (_, sheet) => {
+    const [first, ...more] = found(page(sheet, '<a class="primary" href="/">Go</a>'));
+    expect(first?.rule).toBe("color-pair");
+    expect(first!.write ?? first!.todo).toMatch(/color: /);
+    expect(more).toEqual([]);
+  });
+
+  it("finds the hover every button of a plain page gets", () => {
+    // `button:hover:not(:disabled)` of /workbench-ui.css is stronger than one class.
+    const [first] = found(page(PRIMARY));
+    expect(first!.found).toMatch(/:hover/);
+    expect(first!.todo ?? first!.write).toContain("wb-primary");
+    expect(found(page(`${PRIMARY}\n.primary:hover { background: var(--wb-accent) }`))).toHaveLength(
+      1,
+    );
+    expect(found(page(PRIMARY, '<a class="primary" href="/">Go</a>'))).toEqual([]);
+    expect(found(page(PRIMARY, "<p>Go</p>"))).toEqual([]);
+    expect(
+      found([
+        css(PRIMARY),
+        {
+          path: "ui/app.js",
+          text: 'const go = document.createElement("button");\ngo.className = "primary";',
+        },
+      ]),
+    ).toHaveLength(1);
+    expect(
+      found(
+        page(
+          `${PRIMARY}\nbutton.primary:hover:not(:disabled) { background: var(--ui-accent-hover, var(--wb-accent)) }`,
+        ),
+      ),
+    ).toEqual([]);
+    expect(found(page(".primary { font-weight: 600 }"))).toEqual([]);
+    // Said in the same round as the two literals, not after they were replaced.
+    expect(found(page(".primary { background: #4f46e5; color: #fff }"))[0]!.todo).toContain(
+      "wb-primary",
+    );
+    expect(found(page(".primary { background: #f3f4f6; color: #374151 }"))).toEqual([]);
+  });
+
+  it("knows the base sheet's own rule for buttons as it is written", () => {
+    const base = readFileSync(
+      new URL("../../../packages/web/public/workbench-ui.css", import.meta.url),
+      "utf8",
+    );
+    for (const { selector, background } of BASE_BUTTON)
+      expect(base).toMatch(
+        new RegExp(`\\n${escaped(selector)} \\{[^}]*background: ${escaped(background)};`),
+      );
+  });
+
+  it("offers a state that can be read in every theme", () => {
+    for (const state of [":hover", ":active", ":disabled"])
+      for (const back of ["--wb-hover", "--wb-surface", "--wb-canvas"]) {
+        const sheet = `a.primary { background: var(--wb-accent); color: var(--wb-accent-fg) }\na.primary${state}:not(.x) { background: var(${back}) }`;
+        const after = followed(sheet, found([css(sheet)]));
+        expect(pairs(after)).toHaveLength(2);
+        for (const pair of pairs(after))
+          expect(read(after, pair, "app-plain").ratio, pair.text).toBeGreaterThan(4.45);
+      }
+  });
+
+  it.each([
+    "bg-primary text-primary-foreground hover:bg-accent",
+    "bg-primary text-primary-foreground hover:text-foreground",
+    "bg-muted text-foreground data-[state=active]:bg-primary",
+    "bg-primary text-primary-foreground disabled:bg-muted",
+  ])("finds it in classes: %s", (list) => {
+    const text = `const A = () => <p className="${list}">a</p>;`;
+    const [first, ...more] = found([{ path: "a.tsx", text }], "product");
+    expect(first!.write).toMatch(/^(\S+:)bg-\S+ \1text-\S+$/);
+    expect(more).toEqual([]);
+    const after = text.replace(first!.found.split(" ").at(-1)!, first!.write!);
+    expect(found([{ path: "a.tsx", text: after }], "product")).toEqual([]);
+  });
+
+  it.each([
+    `${PRIMARY}\n.primary:hover { background: var(--wb-accent); opacity: 0.9 }\nbutton.primary:hover:not(:disabled) { background: var(--wb-accent) }`,
+    ".row { color: var(--wb-fg) }\n.row:hover { background: var(--wb-hover) }",
+    ".row { color: var(--wb-muted) }\n.row:hover { color: var(--wb-fg) }",
+    `${PRIMARY}\nbutton.primary:hover:not(:disabled) { background: var(--wb-hover); color: var(--wb-fg) }`,
+    `${PRIMARY}\nbutton:not(.primary):hover { background: var(--wb-hover) }\nbutton.primary:hover:not(:disabled) { background: var(--wb-accent) }`,
+    ".bar { background: var(--wb-border) }\n.bar.on { background: var(--wb-accent) }",
+  ])("leaves a state that can be read alone: %s", (sheet) => {
+    expect(found(page(sheet, '<button class="primary">Go</button><i class="bar on"></i>'))).toEqual(
+      [],
+    );
+  });
+
+  it.each([
+    "bg-primary text-primary-foreground hover:bg-primary/90",
+    "text-muted-foreground hover:bg-accent hover:text-foreground",
+    "bg-muted text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground",
+  ])("leaves classes that can be read alone: %s", (list) => {
+    expect(
+      found([{ path: "a.tsx", text: `const A = () => <p className="${list}">a</p>;` }], "product"),
+    ).toEqual([]);
+  });
 });

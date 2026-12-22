@@ -12,7 +12,7 @@ import {
   type Compound,
   type Selector,
 } from "../read/selector.js";
-import type { Declaration } from "../read/source.js";
+import { stringsIn, type Declaration, type Source } from "../read/source.js";
 import type { ScanContext } from "../types.js";
 import {
   background,
@@ -36,7 +36,7 @@ const FILL = /^background(-color|-image)?$/;
 const DARK =
   /prefers-color-scheme:\s*dark|(^|[\s,(])(html|body|:root)?\.(is-|theme-|mode-)?(dark|night)(-(theme|mode))?(?![\w-])|\[data-(dark|night)\b|(theme|mode|scheme|appearance)[~|^$*]?=\s*["']?(dark|night)/;
 
-interface Paint {
+export interface Paint {
   readonly selector: Selector;
   readonly d: Declaration;
   readonly order: number;
@@ -89,6 +89,7 @@ export class Painter {
   readonly #variables = new Map<string, Declaration>();
   readonly #uses = new Map<string, Declaration[]>();
   readonly #elements: Element[] = [];
+  readonly #made: Made[] = [];
   readonly #styles = new Map<Element, Declaration[]>();
   readonly #classes = new Map<Element, ClassToken[]>();
   readonly #kinds = new Map<Declaration, Fill | null>();
@@ -143,6 +144,7 @@ export class Painter {
         }
       }
       this.#elements.push(...source.elements);
+      this.#made.push(...madeIn(source));
       for (const { classes, element } of source.classes)
         if (element !== null)
           this.#classes.set(element, [...(this.#classes.get(element) ?? []), ...classes]);
@@ -396,6 +398,56 @@ export class Painter {
     return fill === null ? null : { fill, ink: null };
   }
 
+  /** Every text colour a rule sets on something at rest. */
+  resting(): readonly Paint[] {
+    return this.#texts.filter(
+      ({ selector: { subject } }) => subject.states.length === 0 && subject.pseudo === "",
+    );
+  }
+
+  /** Every background a rule sets, on anything. */
+  grounds(): readonly Paint[] {
+    return this.#fills;
+  }
+
+  /** The rules that style what `selector` names, whatever state it is in and whatever tag it has. */
+  meeting({ subject, around }: Selector, tag: string | null): Paint[] {
+    const marks = tag === null ? subject.marks : [...subject.marks, tag];
+    const narrow = { marks, states: [], pseudo: subject.pseudo };
+    return [...new Set(this.#marked({ ...subject, marks: [...marks, "*"] }))].filter((p) =>
+      covers(
+        {
+          subject: { ...p.selector.subject, states: [] },
+          around: p.selector.around,
+        },
+        { subject: narrow, around },
+        true,
+      ),
+    );
+  }
+
+  pathOf(d: Declaration): string {
+    return this.#paths.get(d) ?? "";
+  }
+
+  /** The tags the page writes with these classes and ids, in markup or from a script. */
+  tagsOf(selector: Selector): string[] {
+    const tags = new Set<string>();
+    for (const element of this.#elements)
+      if (matches(element, selector)) tags.add(element.tag.toLowerCase());
+    for (const { tag, classes } of this.#made)
+      if (selector.subject.marks.every((m) => m === tag || classes.includes(m.slice(1))))
+        tags.add(tag);
+    return [...tags];
+  }
+
+  /** Whether an element a rule styles has words of its own. */
+  written(d: Declaration): boolean {
+    return this.styled(d).some((e) =>
+      e.children.some((c) => c.kind === "text" && /\p{L}{2,}/u.test(c.text)),
+    );
+  }
+
   /** Reads a background from utility classes; the colour rule, which knows them, sets it. */
   classFill: ((classes: readonly ClassToken[]) => Fill | null) | undefined;
 
@@ -407,8 +459,8 @@ export class Painter {
     return this.#elements.filter((e) => selectors.some((s) => matches(e, s))).slice(0, 60);
   }
 
-  /** Every fill a text can lie on, or null when the source does not say. */
-  behind(d: Declaration): Fill[] | null {
+  /** Every fill a text can lie on, or null when the source does not say; `sorts`: `.badge.ok` too for `.badge`. */
+  behind(d: Declaration, sorts = true): Fill[] | null {
     const ink = this.inkOf(d.value);
     const fills = new Set<Fill>();
     const add = (seen: Seen | null) => {
@@ -437,7 +489,7 @@ export class Painter {
         if (at !== undefined && at !== null) add(this.#seen(at.d));
       }
       // `.badge.ok { background: … }` fills what `.badge { color: … }` writes on.
-      if (subject.states.length > 0) continue;
+      if (subject.states.length > 0 || !sorts) continue;
       for (const paint of this.#marked(subject)) {
         const more = paint.selector.subject;
         if (
@@ -456,11 +508,39 @@ export class Painter {
   }
 }
 
+/** An element a script makes: `const go = document.createElement("button"); go.className = "primary"`. */
+interface Made {
+  readonly tag: string;
+  readonly classes: readonly string[];
+}
+
+function madeIn(source: Source): Made[] {
+  const made: Made[] = [];
+  for (const part of source.code)
+    for (const m of part.code.matchAll(
+      /\b(?:const|let|var)\s+([\w$]+)\s*=\s*document\.createElement\(\s*(?=["'])/g,
+    )) {
+      const at = part.base + m.index + m[0].length;
+      const tag = stringsIn(part, { at, end: at + 3 })[0]?.text;
+      if (tag === undefined) continue;
+      const name = m[1]!.replaceAll("$", "\\$");
+      const after = part.code.slice(m.index, m.index + 1200);
+      const set = new RegExp(
+        `(?<![\\w$.])${name}\\.(?:className\\s*=\\s*|classList\\.add\\(\\s*)(?=["'\`])`,
+      ).exec(after);
+      if (set === null) continue;
+      const from = part.base + m.index + set.index + set[0].length;
+      const classes = stringsIn(part, { at: from, end: from + 3 })[0]?.text.split(/\s+/) ?? [];
+      made.push({ tag, classes });
+    }
+  return made;
+}
+
 /** Whether a rule for `wide` also styles what `narrow` names: `.btn` and `.btn.big:hover`. */
-function within(wide: Compound, narrow: Compound): boolean {
+function within(wide: Compound, narrow: Compound, any = false): boolean {
   return (
     wide.pseudo === narrow.pseudo &&
-    wide.marks.length > 0 &&
+    (any || wide.marks.length > 0) &&
     wide.marks.every((m) => narrow.marks.includes(m)) &&
     wide.states.every((s) => narrow.states.includes(s))
   );
@@ -470,8 +550,10 @@ function within(wide: Compound, narrow: Compound): boolean {
 const covers = (
   wide: Pick<Selector, "subject" | "around">,
   narrow: Pick<Selector, "subject" | "around">,
+  /** `*` too, which asks for nothing. */
+  any = false,
 ) =>
-  within(wide.subject, narrow.subject) &&
+  within(wide.subject, narrow.subject, any) &&
   wide.around.every((c) => narrow.around.some((up) => within(c, up)));
 
 const classesNamed = (element: Element | null) =>
