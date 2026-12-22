@@ -149,29 +149,23 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   // there (main-chat-composer.tsx). Posted here, it leaves the composer (chat-input.tsx).
   const handedOn = unanswered?.body === undefined ? landed : null;
   const { pendingSteering, pendingFollowUps, returnedSteering } = stream;
+  /** What the server holds for the run. */
+  const waitingHere = useMemo(
+    () => [...pendingSteering, ...pendingFollowUps, ...returnedSteering],
+    [pendingSteering, pendingFollowUps, returnedSteering],
+  );
   const alreadySent = useMemo(
     () =>
       unanswered?.body !== undefined &&
       (landed !== null ||
-        (fate !== "not-taken" &&
-          arrivedHere(unanswered, allItems, [
-            ...pendingSteering,
-            ...pendingFollowUps,
-            ...returnedSteering,
-          ])))
+        // Of the same words sent twice, the server knows which: one of them can be on its way from
+        // the waiting messages to the transcript right now, and be counted in both.
+        ((fate === "unknown" || (fate === null && !unanswered.already)) &&
+          arrivedHere(unanswered, allItems, waitingHere)))
         ? unanswered
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      unanswered,
-      landed,
-      fate,
-      stream.version,
-      routeSessionId,
-      pendingSteering,
-      pendingFollowUps,
-      returnedSteering,
-    ],
+    [unanswered, landed, fate, stream.version, routeSessionId, waitingHere],
   );
   // Posted here, and the server no longer knows: it can lie above the loaded part of the
   // transcript, which is read back to where it was sent. A read that fails leaves the text in the
@@ -287,6 +281,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     isDraftOpen,
     unanswered,
     alreadySent,
+    waitingHere,
     handedOn,
     sendWaiting,
     allItems,

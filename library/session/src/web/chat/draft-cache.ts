@@ -105,6 +105,8 @@ export interface SendingMark {
   body?: string;
   /** The time (ms) of the newest message that conversation held when it was sent. */
   after?: number;
+  /** How many messages with the same words, newer than that, were on their way in before it. */
+  already?: number;
 }
 
 /** Minimal storage interface (a subset of localStorage). */
@@ -137,7 +139,7 @@ function parseModelRef(value: unknown): { provider: string; modelId: string } | 
 function parseSending(value: unknown): SendingMark | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const o = value as Record<string, unknown>;
-  const { sentAt, text, skills, attachments, goal, to, machineId, key, body, after } = o;
+  const { sentAt, text, skills, attachments, goal, to, machineId, key, body, after, already } = o;
   if (typeof sentAt !== "string" || typeof text !== "string") return undefined;
   return {
     sentAt,
@@ -152,6 +154,7 @@ function parseSending(value: unknown): SendingMark | undefined {
     ...(typeof key === "string" ? { key } : {}),
     ...(typeof body === "string" ? { body } : {}),
     ...(typeof after === "number" ? { after } : {}),
+    ...(typeof already === "number" ? { already } : {}),
   };
 }
 

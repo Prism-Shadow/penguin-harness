@@ -23,7 +23,7 @@ import { handoffMessage, modelSwitchMessage } from "../agent-handoff";
 import { promptHooksField } from "../prompt-modes";
 import {
   answerLost,
-  newestSent,
+  before,
   passOn,
   postedText,
   sendUnderWay,
@@ -31,6 +31,7 @@ import {
   sentBody,
   type SentDraft,
 } from "../sent-draft";
+import type { SendingMark } from "../draft-cache";
 import { composed } from "../type-ahead";
 import type { useMainChatLifecycle } from "./main-chat-lifecycle";
 
@@ -53,6 +54,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     loseDraftAnswer,
     messageKeyFor,
     unanswered,
+    waitingHere,
     isDraftOpen,
     allItems,
     turnThinkingLevel,
@@ -65,6 +67,10 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   const switchesOn = switches.on;
   const itemsRef = useRef(allItems);
   itemsRef.current = allItems;
+  const waitingRef = useRef(waitingHere);
+  waitingRef.current = waitingHere;
+  /** The last message a conversation took from this page. */
+  const lastTaken = useRef<{ id: string; mark: SendingMark } | null>(null);
 
   /**
    * A message goes out. Its draft is marked before anything is asked for (sent-draft.ts), and a
@@ -102,12 +108,17 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     ) => {
       const body = sentBody(posted);
       const key = messageKeyFor(id, body, sent);
+      const last = lastTaken.current?.id === id ? lastTaken.current.mark : null;
       // The first try may have arrived all the same: then it is as old as that one.
-      const after =
-        (unanswered?.key === key ? unanswered.after : undefined) ?? newestSent(itemsRef.current);
-      const sending = startSend(sent, { key, body, after });
+      const { after, already } =
+        unanswered?.key === key
+          ? unanswered
+          : before(body, itemsRef.current, waitingRef.current, last);
+      const at = { key, body, after, already };
+      const sending = startSend(sent, at);
       try {
         const res = await request(key);
+        lastTaken.current = { id, mark: sendingMark(sent, at) };
         discardSessionDraft(sent);
         sending.end({ sessionId: id, attachments: sent.attachments });
         return res;

@@ -11,6 +11,8 @@
  *   and is newer than what was there when it was sent, or when they wait for the run; the same
  *   words said before do not count. Nobody can say while the loaded part of the transcript starts
  *   after the message was sent.
+ * - Given the same words were sent just before, and wait for the run or are not to be seen yet, the
+ *   message has arrived only when they are there once more than that.
  * - Given New chat opened again while its message is on its way, it learns where the message went,
  *   and the page that sent it knows that there is one to go on there; once left, there is none.
  */
@@ -28,6 +30,7 @@ import {
 } from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
 import {
   arrivedHere,
+  before as foundThere,
   followSend,
   isUnderWay,
   latestMark,
@@ -134,6 +137,26 @@ describe("a message sent into a conversation, its answer never heard", () => {
     );
     expect(arrivedHere(pictures, [picture(3_000), picture(3_001)], [])).toBe(true);
     expect(newestSent([said("look", 1_000), picture(4_000)])).toBe(4_000);
+  });
+
+  it("is not there because of the same words sent just before it", () => {
+    const waiting = [{ text: "yes" }];
+    const twice = (...found: Parameters<typeof foundThere>) =>
+      sendingMark(sent, { body: "yes", ...foundThere(...found) });
+    // The first one waits for the run, and then goes into the transcript.
+    const second = twice("yes", before, waiting, null);
+    expect(second).toMatchObject({ after: 2_000, already: 1 });
+    expect(arrivedHere(second, before, waiting)).toBe(false);
+    expect(arrivedHere(second, [...before, said("yes", 3_000)], [])).toBe(false);
+    expect(arrivedHere(second, [...before, said("yes", 3_000)], waiting)).toBe(true);
+    expect(arrivedHere(second, before, [...waiting, ...waiting])).toBe(true);
+    // The server took the first one a moment ago, and the page has yet to see it.
+    const unseen = twice("yes", before, [], mark);
+    expect(arrivedHere(unseen, before, waiting)).toBe(false);
+    expect(arrivedHere(unseen, before, [...waiting, ...waiting])).toBe(true);
+    // Seen by now, or other words: nothing to wait for.
+    expect(foundThere("yes", [...before, said("yes", 3_000)], [], mark).already).toBe(0);
+    expect(foundThere("no", before, waiting, mark).already).toBe(0);
   });
 
   it("can lie above the loaded part, until that goes back to where it was sent", () => {

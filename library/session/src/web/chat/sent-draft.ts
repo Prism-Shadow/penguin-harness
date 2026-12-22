@@ -121,7 +121,7 @@ export function passOn(
 /** The mark a sent message leaves on its draft; `at` says where it was posted, once it was. */
 export const sendingMark = (
   { sentAt, text, skills, attachments, goal }: Omit<SentDraft, "box" | "left" | "handOver">,
-  at: Pick<SendingMark, "to" | "machineId" | "key" | "body" | "after"> = {},
+  at: Pick<SendingMark, "to" | "machineId" | "key" | "body" | "after" | "already"> = {},
 ): SendingMark => ({
   sentAt,
   text,
@@ -277,22 +277,44 @@ function wordsAt(items: readonly ChatItem[], at: number): string | null {
 export const newestSent = (items: readonly ChatItem[]): number =>
   items.reduce((newest, item) => (isSent(item) ? Math.max(newest, item.atMs ?? 0) : newest), 0);
 
+/** A message the server holds for the run. */
+type Waiting = { text: string };
+
+const waitingWith = (body: string, waiting: readonly Waiting[]): number =>
+  waiting.filter(({ text }) => sentBody(text) === body).length;
+
 /**
  * Whether the message `mark` stands for is in the conversation it was written in: in its
- * transcript, newer than everything that was there when it was sent, or among `waiting`, the
- * messages the server holds for the run.
+ * transcript, newer than everything that was there when it was sent, or among `waiting`. The same
+ * words can have been sent just before it: it takes one more than those to say that it arrived.
  */
 export function arrivedHere(
   mark: SendingMark,
   items: readonly ChatItem[],
-  waiting: readonly { text: string }[],
+  waiting: readonly Waiting[],
 ): boolean {
-  const { body, after = 0 } = mark;
+  const { body, after = 0, already = 0 } = mark;
   if (body === undefined) return false;
-  if (waiting.some(({ text }) => sentBody(text) === body)) return true;
-  return items.some(
+  const shown = items.filter(
     (item, at) => isSent(item) && (item.atMs ?? 0) > after && wordsAt(items, at) === body,
   );
+  return shown.length + waitingWith(body, waiting) > already;
+}
+
+/**
+ * What a message with the words `body` finds as it goes into a conversation, for `arrivedHere`:
+ * the time of the newest message there, and how many with the same words are newer than that.
+ * `last` is the mark of the one this page sent before, which can be missing from both lists yet.
+ */
+export function before(
+  body: string,
+  items: readonly ChatItem[],
+  waiting: readonly Waiting[],
+  last: SendingMark | null,
+): Required<Pick<SendingMark, "after" | "already">> {
+  const unseen = last?.body === body && !arrivedHere(last, items, waiting);
+  const already = Math.max(waitingWith(body, waiting), unseen ? (last.already ?? 0) + 1 : 0);
+  return { after: newestSent(items), already };
 }
 
 /**
