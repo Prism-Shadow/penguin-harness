@@ -3694,8 +3694,14 @@
     @apply opacity-50;
   }
 
+  /* What stands here is as far from the card's top as from its sides (the attachments bring half of
+     it, room for a focus ring), and the text's own inset is all the room under it. */
   .pk-prompt-input-header {
-    @apply px-2 pt-2 gap-2;
+    @apply px-2 pt-2 pb-0 gap-2;
+  }
+
+  .pk-prompt-input-attachments {
+    @apply -mt-1;
   }
 
   /* The 3-unit inset above the text is a transparent top border, not padding: a border sits
