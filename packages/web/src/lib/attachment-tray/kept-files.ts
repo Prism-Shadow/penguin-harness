@@ -215,6 +215,13 @@ export class KeptFiles {
     await this.store.remove((await this.store.ofDraft(draft)).map((row) => row.id));
   }
 
+  /** Drops what the composer of a deleted conversation had, whoever wrote there. */
+  async forgetSession(sessionId: string): Promise<void> {
+    const drafts = `,"session",${JSON.stringify(sessionId)}]`;
+    const gone = (await this.store.all()).filter((row) => row.draft.endsWith(drafts));
+    if (gone.length > 0) await this.store.remove(gone.map((row) => row.id));
+  }
+
   /** Drops everything: the person signs out of this browser. */
   async forgetAll(): Promise<void> {
     await this.store.remove((await this.store.all()).map((row) => row.id));
@@ -254,6 +261,9 @@ export function moveKeptFiles(from: string, to: string): void {
 }
 export function forgetKeptFiles(draft: string): void {
   browserFiles.forget(draft).catch(ignored);
+}
+export function forgetSessionFiles(sessionId: string): void {
+  browserFiles.forgetSession(sessionId).catch(ignored);
 }
 export function forgetAllKeptFiles(): void {
   browserFiles.forgetAll().catch(ignored);
