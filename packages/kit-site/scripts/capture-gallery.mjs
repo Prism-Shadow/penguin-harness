@@ -218,8 +218,8 @@ try {
           const surface = surfaceById(id);
           await page.goto(frameUrl(source.base, surface, mode, lang), { waitUntil: "load" });
           await page.waitForSelector("html[data-gallery-ready]", { timeout: 60_000 });
-          // A surface that opens a dialog is not ready until the dialog is on screen.
-          if (surface.open) await page.waitForSelector('[role="dialog"]', { timeout: 30_000 });
+          // A surface that opens Settings is not ready until its page is on screen.
+          if (surface.open) await page.waitForSelector("[data-settings-page]", { timeout: 30_000 });
           await page.waitForTimeout(settle);
           const png = await page.screenshot();
           const file = path.join(dir, `${id}.webp`);

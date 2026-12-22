@@ -97,7 +97,7 @@ export interface FrameTarget {
   route: string;
   /** Start signed out (the login surface). */
   signedOut?: boolean;
-  /** A dialog to open once the app is up. */
+  /** What to open once the app is up: Settings (`settings`, `settings.<page>`). */
   open?: string;
   /**
    * Framed by a page other than the gallery (the public landing page), which goes on scrolling

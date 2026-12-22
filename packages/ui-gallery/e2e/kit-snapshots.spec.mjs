@@ -23,7 +23,7 @@ for (const [view, viewport] of Object.entries(views)) {
             if (surface.company) query.set("company", "1");
             await page.goto(`/app.html?${query}`);
             await page.locator("html[data-gallery-ready]").waitFor();
-            if (surface.open) await page.getByRole("dialog").first().waitFor();
+            if (surface.open) await page.locator("[data-settings-page]").waitFor();
             await page.evaluate(() => document.fonts.ready.then(() => undefined));
             // Match capture-gallery.mjs, including the wait for lazy plugin sections.
             await page.waitForTimeout(1500);
