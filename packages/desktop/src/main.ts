@@ -470,6 +470,10 @@ function adoptAppWindow(host: BrowserWindow): void {
   host.on("show", whenPainted);
   host.on("restore", whenPainted);
   host.webContents.on("did-navigate", () => materialPage?.replaced(host));
+  // A load that fails ends on the browser's own error page, and no navigation is reported for it.
+  host.webContents.on("did-fail-load", (_event, code, _reason, _url, isMainFrame) => {
+    if (isMainFrame && code !== LOAD_ABORTED) materialPage?.replaced(host);
+  });
   host.webContents.on("dom-ready", whenPainted);
   reportMaximized(host);
   const stayOnApp = (event: {
