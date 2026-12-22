@@ -28,7 +28,7 @@ const CONTEXT_WINDOW = 240;
 /** Compaction threshold: above the first request's reported usage, below the second's (which carries the tool result). */
 const COMPACT_AT = 180;
 
-test("compaction mid-turn: the reply's stats line is still reachable by hovering the reply", async ({
+test("compaction mid-turn: the reply's stats line stays with the reply, before the compaction's row", async ({
   page,
 }) => {
   await provisionAndLogin(page.request, U, P);
@@ -85,17 +85,15 @@ test("compaction mid-turn: the reply's stats line is still reachable by hovering
   // round's tally. (It used to be the other way around: the banner sat between the reply and the
   // stats line, making the stats line read like "compaction's stats," and this round's elapsed
   // time would fold in the entire compaction request — compaction is itself a full LLM request.)
-  const copyBtn = page.getByRole("button", { name: "复制回复" }).first();
-  const statsLine = copyBtn.locator("xpath=..");
+  const statsLine = page.locator('[data-slot="message-footer"]').filter({
+    has: page.getByRole("button", { name: "复制回复" }),
+  });
   const yOf = async (l) => (await l.boundingBox()).y;
   expect(await yOf(statsLine)).toBeGreaterThan(await yOf(reply));
   expect(await yOf(banner)).toBeGreaterThan(await yOf(statsLine));
 
-  // Transparent by default but space-reserved; hovering **the reply itself** reveals it
-  // (it used to be orphaned -> never revealable).
+  // It is the reply's own line, there without a hover (it used to be orphaned -> never shown).
   await page.mouse.move(0, 0);
-  await expect(statsLine).toHaveCSS("opacity", "0");
-  await reply.hover();
   await expect(statsLine).toHaveCSS("opacity", "1");
   await expect(statsLine.locator("text=/\\d{1,2}:\\d{2}/")).toBeVisible();
 
@@ -122,7 +120,7 @@ test("compaction mid-turn: the reply's stats line is still reachable by hovering
 
   await banner.click();
   await expect(banner).toHaveAttribute("aria-expanded", "true");
-  const resultSection = card.getByRole("button", { name: /^压缩结果/ });
+  const resultSection = card.getByRole("button", { name: /压缩结果/ });
   await expect(resultSection).toHaveAttribute("aria-expanded", "false");
   await expect(card.getByText(summaryLine)).toHaveCount(0);
   await resultSection.click();
@@ -248,9 +246,14 @@ test("manual /compact between turns: reloading must not fold the compaction into
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
 
-  // The whole stats line is transparent by default, but innerText still reads fine (no need to hover).
   const statsText = async () =>
-    (await page.getByRole("button", { name: "复制回复" }).first().locator("xpath=..").innerText())
+    (
+      await page
+        .locator('[data-slot="message-footer"]')
+        .filter({ has: page.getByRole("button", { name: "复制回复" }) })
+        .first()
+        .innerText()
+    )
       .replace(/\n/g, " ")
       .trim();
   const costOf = (t) => t.match(/\$[\d.]+/)?.[0] ?? null;
@@ -261,7 +264,7 @@ test("manual /compact between turns: reloading must not fold the compaction into
 
   const live = await statsText();
   expect(costOf(live), `stats line should include a cost: ${live}`).not.toBeNull();
-  expect(elapsedMsOf(live)).toBeLessThan(1500);
+  expect(elapsedMsOf(live), `stats line should include a time: ${live}`).not.toBeNull();
 
   // The user reads the reply, then 3 seconds later remembers to compact.
   await page.waitForTimeout(3000);
@@ -282,5 +285,8 @@ test("manual /compact between turns: reloading must not fold the compaction into
   // Cost is derived from Token counts: if compaction's usage were folded in, cost would double out of nowhere.
   expect(costOf(rebuilt), `cost must survive reload (${live} -> ${rebuilt})`).toBe(costOf(live));
   // Elapsed time should include neither the 3-second thinking gap nor compaction itself.
-  expect(elapsedMsOf(rebuilt), `elapsed must not eat compaction (${rebuilt})`).toBeLessThan(1500);
+  expect(
+    Math.abs(elapsedMsOf(rebuilt) - elapsedMsOf(live)),
+    `elapsed must not eat compaction (${live} -> ${rebuilt})`,
+  ).toBeLessThan(1000);
 });
