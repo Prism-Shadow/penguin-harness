@@ -62,7 +62,6 @@ const middle = (box) => box.y + box.height / 2;
 test("every page has the same top", async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto(`${BASE}/settings/account`);
-  /** Where the title and icon stand, by page. */
   const tops = new Map();
   for (const path of PAGES) {
     await go(page, `/settings/${path}`);
@@ -76,13 +75,9 @@ test("every page has the same top", async ({ page }) => {
     const [t, i] = [await title.boundingBox(), await icon.boundingBox()];
     expect(Math.abs(middle(t) - middle(i)), `${path}: icon beside its title`).toBeLessThan(2);
     const size = await title.evaluate((e) => getComputedStyle(e).fontSize);
-    tops.set(path, { x: t.x, top: `${Math.round(t.y)} ${Math.round(i.width)} ${size}` });
+    tops.set(path, [t.x, t.y, i.x, i.width].map(Math.round).join(" ") + ` ${size}`);
   }
-  const all = [...tops.values()];
-  expect([...new Set(all.map((p) => p.top))], JSON.stringify([...tops])).toHaveLength(1);
-  // Archived chats scrolls inside its page, so it has no room for a scrollbar beside the page.
-  const [left, right] = [Math.min(...all.map((p) => p.x)), Math.max(...all.map((p) => p.x))];
-  expect(right - left, JSON.stringify([...tops])).toBeLessThanOrEqual(6);
+  expect([...new Set(tops.values())], JSON.stringify([...tops])).toHaveLength(1);
 });
 
 for (const width of [320, 1280]) {

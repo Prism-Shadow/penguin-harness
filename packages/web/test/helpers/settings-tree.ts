@@ -2,7 +2,12 @@
  * Settings as the app mounts it, for the suites that open its pages: the providers a page reads,
  * the runtime that remembers the visit, and the route. The server is the suite's own fetch fake.
  */
-import { createElement as h, type ReactElement, type ReactNode } from "react";
+import {
+  createElement as h,
+  type FunctionComponent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { vi } from "vitest";
 import { SidebarProvider } from "@prismshadow/penguin-kit";
 import { SettingsRoutePage } from "@prismshadow/penguin-library-setting/web/settings-route";
@@ -37,8 +42,12 @@ export function settingsTree(...beside: ReactNode[]): ReactElement {
     h(SidebarProvider, null, h(SettingsRuntime), h(SettingsRoutePage), ...beside),
   );
   // As the app nests them (main.tsx, App.tsx), outermost first.
-  return [LocaleProvider, ThemeProvider, AuthProvider, LocaleScope, ProjectProvider].reduceRight(
-    (tree, Provider) => h(Provider, null, tree),
-    inside,
-  );
+  const nesting: FunctionComponent<{ children: ReactNode }>[] = [
+    LocaleProvider,
+    ThemeProvider,
+    AuthProvider,
+    LocaleScope,
+    ProjectProvider,
+  ];
+  return nesting.reduceRight<ReactElement>((tree, Provider) => h(Provider, null, tree), inside);
 }
