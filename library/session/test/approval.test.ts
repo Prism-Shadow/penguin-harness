@@ -95,6 +95,16 @@ describe("promptApproval", () => {
     });
     expect(decision).toBe("deny");
   });
+
+  it('returns "deny" for every later call of a run whose input has ended', async () => {
+    const input = Readable.from([]);
+    const { stream } = collector();
+    const decisions = [];
+    for (let call = 0; call < 3; call++) {
+      decisions.push(await promptApproval({ input, output: stream, t }));
+    }
+    expect(decisions).toEqual(["deny", "deny", "deny"]);
+  });
 });
 
 describe("resolveApprovalMode", () => {

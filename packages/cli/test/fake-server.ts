@@ -276,6 +276,10 @@ export class FakeServer {
   steerMode: "accept" | "reject" = "accept";
   /** How many Session-create POSTs still fail, with a 503 the way a server that is down or restarting answers. */
   failSessionCreates = 0;
+  /** While set, reading one Session fails with a 500: the server knows it but cannot answer for it. */
+  failSessionReads = false;
+  /** The Project's own approval mode: what a Session created without naming one starts with. */
+  pinnedApprovalMode: string | null = null;
   /** Codes the next task POSTs are refused with, one per request, oldest first: a 409 each, the way a goal without its plugin is refused. */
   refuseTasks: string[] = [];
   /** The Project's default model GET models reports: what a Session created without one runs on. */
@@ -2206,7 +2210,11 @@ export class FakeServer {
           ...(typeof body?.workspace === "string" ? { workspace: body.workspace } : {}),
           ...(typeof body?.modelId === "string" ? { modelId: body.modelId } : {}),
           ...(typeof body?.provider === "string" ? { provider: body.provider } : {}),
-          ...(typeof body?.approvalMode === "string" ? { approvalMode: body.approvalMode } : {}),
+          ...(typeof body?.approvalMode === "string"
+            ? { approvalMode: body.approvalMode }
+            : this.pinnedApprovalMode !== null
+              ? { approvalMode: this.pinnedApprovalMode }
+              : {}),
           // The server's listing rule: a Session `penguin run` opens is archived until someone
           // keeps it, so `session ls` shows it only with -a.
           ...(body?.source === "cli" ? { archived: true } : {}),
@@ -2352,7 +2360,10 @@ export class FakeServer {
       const rest = m[2] ?? "";
       const session = this.sessions.get(sessionId);
       if (!session) return this.error(404, "session_not_found", "Session does not exist.");
-      if (rest === "" && method === "GET") return this.json({ session: this.sessionInfo(session) });
+      if (rest === "" && method === "GET") {
+        if (this.failSessionReads) return this.error(500, "internal", "Something went wrong.");
+        return this.json({ session: this.sessionInfo(session) });
+      }
       if (rest === "" && method === "DELETE") {
         this.sessions.delete(sessionId);
         return new Response(null, { status: 204 });
