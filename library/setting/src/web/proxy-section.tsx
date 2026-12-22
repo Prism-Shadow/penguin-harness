@@ -340,6 +340,20 @@ export function ProxySection({ children }: { children?: ReactNode }) {
 
       {/* The test measures the SAVED configuration, so it follows the form and its Save. */}
       <SettingsCard anchor="proxy-probe" title={S.settings.proxyProbe}>
+        {/* First, so it stands still when the server names its providers late: their rows are
+            taller than the placeholders where an address wraps. */}
+        <SettingsRow icon={GaugeIcon} label={S.settings.proxyProbe}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!hydrated || targets === null || targets.length === 0 || probing}
+            aria-busy={probing}
+            onClick={runProbe}
+          >
+            {probing && <Spinner />}
+            {probing ? S.settings.proxyProbeRunning : S.settings.proxyProbeRun}
+          </Button>
+        </SettingsRow>
         {targets === null &&
           Object.keys(PROVIDER_LABEL).map((id) => <SettingsRowSkeleton key={id} />)}
         {targets?.map((t) => {
@@ -387,18 +401,6 @@ export function ProxySection({ children }: { children?: ReactNode }) {
             </Item>
           );
         })}
-        <SettingsRow icon={GaugeIcon} label={S.settings.proxyProbe}>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!hydrated || targets === null || targets.length === 0 || probing}
-            aria-busy={probing}
-            onClick={runProbe}
-          >
-            {probing && <Spinner />}
-            {probing ? S.settings.proxyProbeRunning : S.settings.proxyProbeRun}
-          </Button>
-        </SettingsRow>
       </SettingsCard>
       {arrived && children}
     </>
