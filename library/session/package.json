@@ -257,6 +257,7 @@
     "./web/chat/slash-token": "./src/web/chat/slash-token.ts",
     "./web/chat/start-dashboard": "./src/web/chat/start-dashboard.tsx",
     "./web/chat/stream-follow": "./src/web/chat/stream-follow.ts",
+    "./web/chat/stream-menu": "./src/web/chat/stream-menu.tsx",
     "./web/chat/stream-selection-menu": "./src/web/chat/stream-selection-menu.tsx",
     "./web/chat/tool-call-card": "./src/web/chat/tool-call-card.tsx",
     "./web/chat/transcript-rows": "./src/web/chat/transcript-rows.tsx",

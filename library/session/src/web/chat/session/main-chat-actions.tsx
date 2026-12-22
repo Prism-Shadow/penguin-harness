@@ -4,6 +4,7 @@ import {
   S,
   api,
   bucketCostUsd,
+  filesApi,
   toastApiError,
   toastFailure,
   toldFailure,
@@ -178,6 +179,16 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     [],
   );
 
+  const sessionId = selected?.sessionId ?? null;
+  const files = useMemo<StreamRenderContext["files"]>(() => {
+    if (sessionId === null) return undefined;
+    const session = filesApi({ kind: "session", sessionId });
+    return {
+      url: (path) => session.fileUrl(path, true),
+      reveal: (path) => void session.reveal(path).catch(toastApiError),
+    };
+  }, [sessionId]);
+
   const taskRunning = stream.taskState !== "idle";
   const canRetry = Boolean(selected && !taskRunning);
   const workspace = selected?.workspace ?? null;
@@ -200,6 +211,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       onLocateMemoryChange,
       ...(deletedMemoryKeys !== undefined ? { deletedMemoryKeys } : {}),
       workspace,
+      ...(files ? { files } : {}),
       statFiles,
       onFork,
       a2uiActions,
@@ -222,6 +234,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       onLocateMemoryChange,
       deletedMemoryKeys,
       workspace,
+      files,
       statFiles,
       onFork,
       a2uiActions,

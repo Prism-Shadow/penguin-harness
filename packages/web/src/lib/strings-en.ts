@@ -1962,6 +1962,7 @@ export const en: Strings = {
 
   common: {
     save: "Save",
+    open: "Open",
     cancel: "Cancel",
     close: "Close",
     create: "Create",
@@ -5774,6 +5775,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
     copyReply: "Copy reply",
+    copyImage: "Copy picture",
+    copyImageFailed: "Couldn't copy this picture.",
+    quote: "Quote",
     a2ui: {
       lang: "en",
       fill: "Fill in",

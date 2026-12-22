@@ -292,6 +292,11 @@ export interface StreamRenderContext {
   deletedMemoryKeys?: ReadonlySet<string>;
   /** Absolute Workspace path of the current Session (used by the file-summary card to normalize body paths). */
   workspace?: string | null;
+  /**
+   * The Workspace's files as a menu on one needs them: the address to download it from, and
+   * showing it in its folder. A file's menu keeps to its path if this isn't wired up.
+   */
+  files?: { url: (path: string) => string; reveal: (path: string) => void };
   /** Batch file-existence check (with session-level caching); the card doesn't render if this isn't wired up. */
   statFiles?: (paths: string[]) => Promise<ReadonlySet<string>>;
   /** Creates a new root Session through the selected completed assistant turn. */
@@ -710,7 +715,7 @@ export const MessageStream = memo(function MessageStream({
   const navigate = useNavigate();
   // A search of this region opens its collapsed work groups (lib/find-expand.ts).
   const revealedForFind = useRegionRevealed(scrollRef);
-  const selectionMenu = useStreamSelectionMenu(onAddExcerpt);
+  const selectionMenu = useStreamSelectionMenu(onAddExcerpt, items, ctx);
   // Painted: the first frame after the conversation first showed messages; reset on hide and
   // unmount, so rows that joined while it was off screen are there when it comes back.
   const paintedRef = useRef(false);

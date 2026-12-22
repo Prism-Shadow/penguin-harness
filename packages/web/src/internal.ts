@@ -318,8 +318,6 @@ export * from "./lib/reply-link";
 export * from "./lib/app-route";
 export { inEditable, writeSelectionCopy } from "./lib/selection-copy";
 export {
-  LINK_MENU_ITEMS,
-  SELECTION_MENU_ITEMS,
   excerptLabel,
   excerptReference,
   linkAnchor,

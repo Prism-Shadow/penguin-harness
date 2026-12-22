@@ -2116,6 +2116,7 @@ export const zh = {
 
   common: {
     save: "保存",
+    open: "打开",
     cancel: "取消",
     close: "关闭",
     create: "创建",
@@ -6086,6 +6087,10 @@ export const zh = {
     approvalWaiting: "待审批",
     copyCode: "复制代码",
     copyReply: "复制回复",
+    /** The conversation's own menu, on a picture and on a message or the text selected in it. */
+    copyImage: "复制图片",
+    copyImageFailed: "没能复制这张图片。",
+    quote: "引用",
     /**
      * The words around a reply's A2UI blocks (a choice, a form, steps, a callout, a diagram, a
      * chart, and the weather, clock, countdown, metrics and resources widgets), handed to the UI

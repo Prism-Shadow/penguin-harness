@@ -1,7 +1,8 @@
 /**
  * The right-click menus and their keys, place by place, in a real browser.
  *
- * Seeded: two folders of two conversations each, one of them with a finished reply.
+ * Seeded: two folders of two conversations each, one of them with a finished reply that holds
+ * words, a web link, a file and a code block.
  *
  * - A right-click on a conversation, a folder, an Agent's group or the New chat row opens the menu
  *   at the pointer, inside the window, and the row stays marked until it closes. Search, which has
@@ -12,9 +13,12 @@
  * - The same key pressed with no menu open does nothing.
  * - An entry that can't be used now says why where its key would stand.
  * - Every key drawn in a menu is the key that menu answers to.
+ * - In a conversation the menu is about the thing under the pointer: a message or its code block
+ *   (copy, quote, fork at a reply), a web link, a file from its link or its card. A press selects
+ *   no word the menu would then be about, and a place with nothing to act on opens no menu.
  */
 import { test, expect, request } from "@playwright/test";
-import { mkdir, mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { login, provisionAndLogin } from "./auth.mjs";
@@ -70,6 +74,7 @@ test.beforeAll(async () => {
   const harbour = join(root, "harbour");
   await mkdir(other);
   await mkdir(harbour);
+  await writeFile(join(harbour, "plan.md"), "# Plan\n");
   await create(other);
   await create(other);
   ids[QUIET] = (await create(harbour, QUIET)).sessionId;
@@ -77,7 +82,7 @@ test.beforeAll(async () => {
   ids[REPLIED] = replied.sessionId;
   folderPath = replied.workspace;
   const sent = await ctx.post(`${BASE}/api/sessions/${replied.sessionId}/tasks`, {
-    data: { input: [{ type: "text", text: "Hello" }] },
+    data: { input: [{ type: "text", text: "message menu test" }] },
   });
   expect(sent.ok(), await sent.text()).toBeTruthy();
   await expect
@@ -274,7 +279,10 @@ test("a folder's menu, from the row and from its button", async ({ page }) => {
   await expect(row).toHaveAttribute("aria-expanded", "true");
 
   await row.hover();
-  await row.locator("xpath=ancestor::li").getByRole("button", { name: "Workspace options" }).click();
+  await row
+    .locator("xpath=ancestor::li")
+    .getByRole("button", { name: "Workspace options" })
+    .click();
   expect(await entriesOf(page)).toEqual(entries);
   await page.keyboard.press("Backspace");
   const ask = page.getByRole("alertdialog");
@@ -311,4 +319,79 @@ test("the menu stays inside a small window and shows its last entry", async ({ p
   await page.keyboard.press("End");
   await expect(entry(page, "Delete")).toBeFocused();
   await expect(entry(page, "Delete")).toBeInViewport({ ratio: 1 });
+});
+
+test("in a conversation the menu is about what is under the pointer", async ({ page }) => {
+  await openApp(page);
+  await page.goto(`${BASE}/chat/${ids[REPLIED]}`);
+  const reply = page.locator('[data-stream-block^="turn-"]').last();
+  const words = reply.getByText("The tables are in order.");
+  await expect(words).toBeVisible({ timeout: 30_000 });
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+  const entries = async (target) => {
+    await target.click({ button: "right" });
+    await expect(openMenu(page)).toHaveCount(1);
+    return openMenu(page).getByRole("menuitem").allInnerTexts();
+  };
+  const read = (texts) => texts.map((text) => text.replace(/\s+/g, " "));
+
+  // The reply: a press on a word acts on the whole of it, and leaves no word selected.
+  expect(read(await entries(words))).toEqual(["Copy C", "Quote Q", "Fork chat from here F"]);
+  expect(await page.evaluate(() => getSelection().toString())).toBe("");
+  await page.keyboard.press("c");
+  await expect(openMenu(page)).toHaveCount(0);
+  await expect.poll(clipboard).toContain("The tables are in order.");
+  await expect.poll(clipboard).toContain("Written to `plan.md`.");
+
+  // Its code block: the same letter copies the code alone.
+  const code = reply.locator('[data-slot="code-block-code"]');
+  expect(read(await entries(code))[0]).toBe("Copy code C");
+  await page.keyboard.press("c");
+  await expect.poll(clipboard).toMatch(/^pnpm run harbour\n?$/);
+
+  // What the person wrote can be copied and quoted; a fork is cut at a reply.
+  const prompt = page.locator('[data-slot="bubble-content"]').last();
+  expect(read(await entries(prompt))).toEqual(["Copy C", "Quote Q"]);
+  await page.keyboard.press("q");
+  await expect(page.locator('span[data-tooltip="message menu test"]')).toBeVisible();
+
+  // A web link, then a file: from its link and from its card, the same entries.
+  const link = reply.getByRole("link", { name: "the harbour office", includeHidden: true });
+  expect(read(await entries(link))).toEqual(["Open in new tab W", "Copy link address L"]);
+  await page.keyboard.press("l");
+  await expect.poll(clipboard).toBe("https://example.com/tides");
+  const file = reply.getByRole("link", { name: "the plan", includeHidden: true });
+  const card = reply.locator("[data-file-path]");
+  const ofFile = ["Open O", "Copy relative path C", "Download D"];
+  expect(read(await entries(card))).toEqual(ofFile);
+  await page.keyboard.press("Escape");
+  await expect(openMenu(page)).toHaveCount(0);
+  expect(read(await entries(file))).toEqual(ofFile);
+  await page.keyboard.press("o");
+  await expect(page.getByTestId("dock").getByText("plan.md").first()).toBeVisible();
+});
+
+test("a reply forks from its own menu, and a selection has its own entries", async ({ page }) => {
+  await openApp(page);
+  await page.goto(`${BASE}/chat/${ids[REPLIED]}`);
+  const words = page
+    .locator('[data-stream-block^="turn-"]')
+    .last()
+    .getByText("The tables are in order.");
+  await expect(words).toBeVisible({ timeout: 30_000 });
+
+  await words.selectText();
+  await words.click({ button: "right" });
+  await expect(openMenu(page).getByRole("menuitem")).toHaveCount(2);
+  await page.keyboard.press("c");
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe("The tables are in order.");
+
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await words.click({ button: "right" });
+  await page.keyboard.press("f");
+  await expect(page).not.toHaveURL(new RegExp(ids[REPLIED]));
+  await expect(page).toHaveURL(/\/chat\/session-/);
+  await expect(words).toBeVisible();
 });
