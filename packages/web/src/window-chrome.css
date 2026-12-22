@@ -177,15 +177,14 @@
   }
   .ui-shell [data-slot="sidebar-container"] {
     inset-block-start: var(--shell-row);
-    /* One pixel short of the card, whose ring it would paint over. */
-    width: calc(var(--fold-x) - 1px);
+    width: var(--fold-x);
   }
   .ui-shell [data-slot="sidebar-container"] > [data-slot="sidebar-inner"] {
-    width: calc(100% + 1px);
     background-color: transparent;
   }
-  /* Cut, not scrolled: bringing a row into view must not slide the folded column sideways. The
-     drag handle on the column's edge, half of it over the page, is beside this. */
+  /* Cut, not scrolled: bringing a row into view must not slide the folded column sideways. One pixel
+     short of the card, whose ring it would paint over; the drag handle on the column's edge, half of
+     it over the page, is beside this. */
   .ui-shell [data-slot="sidebar-inner"] > [data-sidebar-layout] {
     min-width: 0;
     overflow: clip;
