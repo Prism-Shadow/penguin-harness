@@ -444,7 +444,7 @@ export const nodes: MapNodeInput[] = [
   more(
     "sandbox-dsh",
     t("通用沙箱", "Portable sandbox"),
-    t("三种系统都能用，只限制写入。", "Works on all three systems and limits writes only."),
+    t("各个系统都能用，只限制写入。", "Works on every system and limits writes only."),
   ),
   more(
     "agent-state-gix",

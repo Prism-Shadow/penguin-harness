@@ -25,8 +25,8 @@ export const nodes: MapNodeInput[] = [
       "One library per domain, with its routes, pages and commands together.",
     ),
     more: t(
-      "想改一项能力，先找到它的库。服务器和 Web App 只负责把这些库装配起来。\n\n分层不是画出来的，而是从依赖关系算出来的。会话、模型、账号等几个库目前互相引用，所以画在同一层。",
-      "To change an ability, start from its library. The server and the Web App put the libraries together.\n\nThe layers are computed from the dependencies, not drawn by hand. A few of them, session, model and auth among them, still refer to each other, so they share one layer.",
+      "想改一项能力，先找到它的库。服务器和 Web App 只负责把这些库装配起来。\n\n分层不是画出来的，而是从运行时的引用关系算出来的：下层的代码不会调用上层。只共用类型或界面的引用不计入分层。",
+      "To change an ability, start from its library. The server and the Web App put the libraries together.\n\nThe layers are computed from what the running code uses, not drawn by hand: a lower one never calls an upper one. Libraries that only share types or interface pieces are not counted.",
     ),
     status: "shipped",
     weight: 1,
@@ -101,7 +101,7 @@ export const nodes: MapNodeInput[] = [
   library(
     "messaging",
     t("messaging", "messaging"),
-    t("四种聊天软件的连接器和转发。", "The connectors for four chat apps, and the relay between."),
+    t("各个聊天软件的连接器和转发。", "A connector for each chat app, and the relay to a Session."),
   ),
   library(
     "organization",

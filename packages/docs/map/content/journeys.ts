@@ -76,7 +76,7 @@ export const journeys: Journey[] = [
           "在应用中心打开「自进化工作台」。",
           "In the App Center, open the Self-Evolution Workbench.",
         ),
-        t("三张步骤卡：出题、评估、优化。", "Three step cards: Create, Evaluate, Optimize."),
+        t("步骤卡片：出题、评估、优化。", "Step cards: Create, Evaluate, Optimize."),
       ),
       step(
         "extensions/plugins/rsi-workbench",

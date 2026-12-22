@@ -223,6 +223,7 @@ export const nodes: MapNodeInput[] = [
         at("packages/core/src/agent.ts", "SDK 的入口", "Where the SDK starts", "createAgent"),
       ],
       facts: [
+        { label: t("HTTP 接口", "HTTP routes"), from: "route:/api/amsp/v1" },
         {
           label: t("默认并发运行数", "Runs at once by default"),
           from: "value:library/agent-api/src/agent-api.ts#DEFAULT_API_CONCURRENT_RUNS",

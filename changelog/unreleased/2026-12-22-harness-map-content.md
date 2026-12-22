@@ -1,0 +1,19 @@
+# What the Harness Map says about the product
+
+- **Date:** 2026-12-22
+- **Type:** docs
+- **Scope:** `docs`
+- **PR:** [#2352](https://github.com/Prism-Shadow/penguin-harness/pull/2352)
+
+[中文](2026-12-22-harness-map-content.zh.md)
+
+The Harness Map has its text, written separately in Chinese and in English.
+
+## Details
+
+- The 16 capabilities, in four groups, each with its parts and the code behind it.
+- Every library, package, built-in plugin and top-level command, with one line on what it is for.
+- How one Task runs, how the server is updated while it works, and what is in the data folder.
+- What a plugin can carry, and how it reaches a server and an Agent.
+- Four scenarios, each saying what is not possible yet, and three journeys through the product.
+- The public repositories and what each one holds.

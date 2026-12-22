@@ -1,4 +1,4 @@
-import type { CodeRef, MapNodeInput, Text } from "../src/types";
+import type { CodeRef, FactRef, MapNodeInput, Text } from "../src/types";
 
 /** Capabilities: what a person can do with it, in four groups. */
 
@@ -26,6 +26,27 @@ const group = (id: string, title: Text, line: Text): MapNodeInput => ({
   weight: 1,
 });
 
+/** The HTTP group of a capability; A2UI is content of a message and has none. */
+const ROUTES: Record<string, string> = {
+  chat: "/api/sessions",
+  session: "/api/projects/:projectId/agents/:agentId/sessions",
+  world: "/api/projects/:projectId/messaging",
+  project: "/api/projects",
+  agent: "/api/projects/:projectId/agents",
+  model: "/api/projects/:projectId/models",
+  plugins: "/api/plugins",
+  workspace: "/api/projects/:projectId/dirs",
+  "file-browser": "/api/projects/:projectId/workspace-files",
+  browser: "/api/builtin-browser",
+  machines: "/api/projects/:projectId/machines",
+  trigger: "/api/projects/:projectId/schedules",
+  cost: "/api/projects/:projectId/usage",
+  resources: "/api/me/tasks",
+};
+
+const routeOf = (id: string): FactRef[] =>
+  id in ROUTES ? [{ label: t("HTTP 接口", "HTTP routes"), from: `route:${ROUTES[id]}` }] : [];
+
 const capability = (
   id: string,
   parent: string,
@@ -41,6 +62,7 @@ const capability = (
   status: "shipped",
   weight: 1,
   ...rest,
+  facts: [...(rest.facts ?? []), ...routeOf(id)],
 });
 
 /** `id` is `<capability>/<part>`; the capability is its parent. */
@@ -127,8 +149,8 @@ const talk: MapNodeInput[] = [
       code: [
         at(
           "library/session/src/web/chat/steer-mode.ts",
-          "三种发送方式的选择",
-          "The choice between the three",
+          "选择发送方式",
+          "The choice of how to send",
         ),
         at(
           "packages/core/src/engine/steering.ts",
@@ -147,16 +169,11 @@ const talk: MapNodeInput[] = [
     ),
     {
       more: t(
-        "四种方式：全部放行、只读放行、每次询问、全部拒绝。随时可以在对话里切换。",
-        "Four modes: approve everything, approve read-only calls, ask every time, deny everything. Switch at any point in a conversation.",
+        "可以选：全部放行、只读放行、每次询问、全部拒绝。随时可以在对话里切换。",
+        "Choose one: approve everything, approve read-only calls, ask every time, deny everything. Switch at any point in a conversation.",
       ),
       code: [
-        at(
-          "library/session/src/session.ts",
-          "四种审批方式",
-          "The four approval modes",
-          "ApprovalMode",
-        ),
+        at("library/session/src/session.ts", "各种审批方式", "The approval modes", "ApprovalMode"),
         at(
           "library/session/src/runtime/approvals.ts",
           "保存等待你回答的调用",
@@ -501,7 +518,7 @@ const talk: MapNodeInput[] = [
   ),
   part(
     "world/channels",
-    t("四个渠道", "Four channels"),
+    t("支持的聊天软件", "Chat apps"),
     t(
       "飞书、Telegram、QQ、微信，各有一个连接器。",
       "Feishu, Telegram, QQ and WeChat, with one connector each.",
@@ -1158,6 +1175,13 @@ const hands: MapNodeInput[] = [
         ),
         at("library/workspace/src/web/workspace-panel.tsx", "文件面板", "The Files panel"),
       ],
+      facts: [
+        {
+          label: t("单个上传上限", "Largest upload"),
+          from: "value:library/workspace/src/workspace-files-service.ts#MAX_UPLOAD_BYTES",
+          text: t("{MB} MB", "{MB} MB"),
+        },
+      ],
       links: [doc("files", "文件面板", "Files panel")],
     },
   ),
@@ -1493,6 +1517,13 @@ const run: MapNodeInput[] = [
         ),
         disk("scheduleDir", "每个任务一个文件", "one file per task"),
       ],
+      facts: [
+        {
+          label: t("最短间隔", "Shortest interval"),
+          from: "value:library/session/src/schedule-file.ts#MIN_PERIOD_MS",
+          text: t("{minutes} 分钟", "{minutes} minutes"),
+        },
+      ],
       links: [doc("schedules", "定时任务", "Scheduled tasks")],
     },
   ),
@@ -1577,7 +1608,7 @@ const run: MapNodeInput[] = [
     t("请求数、成功率、Token 和费用的趋势。", "Trends of requests, success rate, tokens and cost."),
     {
       code: [
-        at("library/observability/src/web/usage/usage-charts.tsx", "四张图", "The four charts"),
+        at("library/observability/src/web/usage/usage-charts.tsx", "趋势图", "The trend charts"),
       ],
     },
   ),
@@ -1625,8 +1656,8 @@ const run: MapNodeInput[] = [
     t("正在运行什么，磁盘被什么占用。", "What is running now, and what fills the disk."),
     {
       more: t(
-        "由三个预装插件组成：任务管理器看进程，存储看磁盘，备份负责保存和搬家。\n\n备份不包含账号、密钥、机器人绑定、Workspace 文件夹和用量记录。",
-        "Three preinstalled plugins make it up: Task Manager for processes, Storage for the disk, Backup for keeping a copy or moving to another server.\n\nA backup leaves out accounts, keys, bot bindings, Workspace folders and usage history.",
+        "由几个预装插件组成：任务管理器看进程，存储看磁盘，备份负责保存和搬家。\n\n备份不包含账号、密钥、机器人绑定、Workspace 文件夹和用量记录。",
+        "It is made of preinstalled plugins: Task Manager for processes, Storage for the disk, Backup for keeping a copy or moving to another server.\n\nA backup leaves out accounts, keys, bot bindings, Workspace folders and usage history.",
       ),
       code: [
         at(
