@@ -4,7 +4,15 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { TOKEN_NAMES, TONES } from "@prismshadow/penguin-ui";
+import {
+  INITIAL_THEME_ID,
+  THEME_IDS,
+  THEME_MODES,
+  TOKEN_NAMES,
+  TONES,
+} from "@prismshadow/penguin-ui";
+import { contrastRatio, parseColor } from "../../ui/src/testing/color";
+import { analyzePack, resolveThemeValue } from "../../ui/src/testing/theme-tokens";
 
 const css = readFileSync(new URL("../public/workbench-ui.css", import.meta.url), "utf8").replace(
   /\/\*[\s\S]*?\*\//g,
@@ -144,10 +152,51 @@ describe("workbench-ui.css", () => {
     for (const [selector, weight] of weights) expect(weigh(selector), selector).toEqual(weight);
   });
 
-  it("never outweighs one class of the page's own, which comes after it", () => {
+  /** The keyboard's ring, by the element it is for. */
+  const ring = new Map(
+    rules.flatMap(({ selector, body }) => {
+      const tag = /^([a-z]+):focus-visible$/.exec(selector)?.[1];
+      return tag === undefined ? [] : [[tag, { selector, body }] as const];
+    }),
+  );
+
+  it("never outweighs one class of the page's own, which comes after it, the ring apart", () => {
     expect(rules.length).toBeGreaterThan(50);
     const stronger = rules.filter(({ selector }) => heavier(weigh(selector), [0, 1, 0]) > 0);
-    expect(stronger.map(({ selector }) => selector)).toEqual([]);
+    expect(stronger.map(({ selector }) => selector)).toEqual(
+      [...ring.values()].map(({ selector }) => selector),
+    );
+  });
+
+  it("leaves a ring where a page writes `outline: none`, and gives way to a ring of its own", () => {
+    for (const tag of ["input", "select", "textarea", "button", "a", "summary"]) {
+      const { selector, body } = ring.get(tag)!;
+      expect(body).toMatch(/outline: 2px solid /);
+      const weight = weigh(selector);
+      for (const off of ["*", tag, ".field", ":focus", ":focus-visible"])
+        expect(heavier(weight, weigh(off)), `${selector} over ${off}`).toBeGreaterThan(0);
+      for (const own of [`${tag}:focus-visible`, ".field:focus", ".field:focus-visible"])
+        expect(heavier(weight, weigh(own)), `${own} over ${selector}`).toBeLessThanOrEqual(0);
+    }
+  });
+
+  it("draws the ring in two colours, one of which stands out from any fill, in every look", () => {
+    // Nine to one apart, one of the two is at three to one from whatever colour is beside them.
+    const { body } = ring.get("button")!;
+    const line = /outline: 2px solid var\((--wb-[\w-]+)\)/.exec(body)![1]!;
+    const band = /box-shadow: 0 0 0 2px var\((--wb-[\w-]+)\)/.exec(body)![1]!;
+    expect(body).toContain("outline-offset: 2px");
+    const token = (name: string) => /^var\(\s*(--ui-[\w-]+)/.exec(rootMapping.get(name)!)![1]!;
+    const base = analyzePack(INITIAL_THEME_ID);
+    for (const id of THEME_IDS) {
+      const pack = analyzePack(id);
+      for (const mode of THEME_MODES)
+        for (const preset of [null, ...pack.accents.values()]) {
+          const colour = (name: string) =>
+            parseColor(resolveThemeValue(token(name), mode, pack, base, preset)!)!;
+          expect(contrastRatio(colour(line), colour(band)), `${id} ${mode}`).toBeGreaterThan(9);
+        }
+    }
   });
 
   it("gives a state a background only where the page gave the element none", () => {

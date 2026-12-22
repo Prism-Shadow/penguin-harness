@@ -29,14 +29,16 @@
  * and any background a page sets on its own wins. Opened on its own, the page paints `--wb-canvas`.
  *
  * This is a floor, not a framework: it styles the plain HTML an agent writes (headings, lists,
- * forms, tables, code) and gets out of the way. A page's own rules always win: this sheet is
- * injected FIRST in the head, and no selector in it weighs more than one class. What would weigh
- * more stands in `:where()`, which weighs nothing.
- * - A state's own sign (a link's underline, the focus ring, a disabled button's fading) weighs one
- *   class: `button { cursor: pointer }` leaves it standing, any class of the page replaces it.
+ * forms, tables, code) and gets out of the way. A page's own rules win: this sheet is injected
+ * FIRST in the head, and no selector in it weighs more than one class. What would weigh more
+ * stands in `:where()`, which weighs nothing.
+ * - A state's own sign (a link's underline, a disabled button's fading) weighs one class:
+ *   `button { cursor: pointer }` leaves it standing, any class of the page replaces it.
  * - A state's background weighs no more than the bare element. A page that gives its buttons a
  *   background chose the label's colour for it, so the background may not change under the pointer
  *   behind the page's back: the label would be gone.
+ * - The keyboard's ring alone weighs more. `outline: none` on a field or a button is written
+ *   against a ring after a click, and would leave someone at the keyboard with no sign at all.
  */
 
 :root {
@@ -298,9 +300,18 @@ textarea {
   border-radius: var(--wb-radius);
   padding: 5px 8px;
 }
-:where(input, select, textarea, button):focus-visible {
-  outline: 2px solid var(--wb-accent);
-  outline-offset: 1px;
+/* The ring is stronger than a class on purpose: see the head of this file. A page's own rule for
+   the focus of a class still replaces it. It is drawn in two colours, the text's and the page's,
+   far enough apart that one of them stands out from any fill, a page's own included. */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--wb-fg);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--wb-canvas);
 }
 :where(input)[type="checkbox"],
 :where(input)[type="radio"] {
