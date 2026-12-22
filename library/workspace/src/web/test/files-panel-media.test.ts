@@ -2,8 +2,7 @@
 /**
  * Video and audio files in the Files panel (library/workspace/src/web/workspace-browser.tsx),
  * against a Session's Workspace behind the package's fetch fake that lists a video, an audio file
- * a file of a type nothing can preview
- * and a text file that is deleted meanwhile.
+ * a file of a type nothing can preview, and a text file and a picture that are deleted meanwhile.
  *
  * - Given a video, when it is opened, it plays in the browser's player straight from the file's
  *   content URL, and the panel reads nothing of it first.
@@ -11,7 +10,8 @@
  * - Given a video the browser cannot decode, when the player fails, the preview says the browser
  *   cannot play it and to download it instead — and Download is still in the path row.
  * - Given a file of a type nothing previews, it still says the type is not supported.
- * - Given a text file that was deleted after its row was drawn, it says that the file is gone.
+ * - Given a text file or a picture that was deleted after its row was drawn, it says that the file
+ *   is gone.
  */
 import { act, createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -24,10 +24,10 @@ import type { FetchRequest } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
 
 const SESSION = "session-media";
-const DELETED = "notes.md";
-const FILES = ["teaser.mp4", "voice.flac", "archive.tar.gz", DELETED];
+const FILES = ["teaser.mp4", "voice.flac", "archive.tar.gz", "notes.md", "chart.png"];
 
-function disk(): { contentReads: () => FetchRequest[] } {
+function disk(): { contentReads: () => FetchRequest[]; remove: (name: string) => void } {
+  let there = FILES;
   const fetch = stubFetch(async ({ method, path, query }) => {
     if (path === "/api/me") return json(ADMIN_ME);
     if (path === "/api/me/prefs") return json({ prefs: {} });
@@ -35,7 +35,7 @@ function disk(): { contentReads: () => FetchRequest[] } {
     if (path === base && method === "GET") {
       return json({
         path: query.get("path") ?? "",
-        entries: FILES.map((name) => ({
+        entries: there.map((name) => ({
           name,
           kind: "file",
           sizeBytes: 80 * 1024 * 1024,
@@ -43,7 +43,7 @@ function disk(): { contentReads: () => FetchRequest[] } {
         })),
       });
     }
-    if (path === `${base}/content` && query.get("path") === DELETED)
+    if (path === `${base}/content` && !there.includes(query.get("path") ?? ""))
       return apiError(404, "path_not_found");
     if (path === `${base}/content` && method === "GET") {
       return new Response(new Uint8Array([0, 1, 2, 3]), {
@@ -53,6 +53,9 @@ function disk(): { contentReads: () => FetchRequest[] } {
     return apiError(404, "not_found");
   });
   return {
+    remove: (name) => {
+      there = there.filter((other) => other !== name);
+    },
     contentReads: () =>
       fetch.requests.filter((r) => r.method === "GET" && r.path.endsWith("/files/content")),
   };
@@ -69,9 +72,10 @@ const panel = () =>
     ),
   );
 
-async function open(name: string): Promise<void> {
+async function open(name: string, meanwhile = () => {}): Promise<void> {
   await mount(panel());
   await waitFor(() => document.querySelector(`[data-tree-path="${name}"]`) !== null);
+  meanwhile();
   await click(document.querySelector(`[data-tree-path="${name}"]`)!);
 }
 
@@ -127,9 +131,9 @@ describe("a media file in the Files panel", () => {
     expect(player()).toBeNull();
   });
 
-  it("says that a file deleted meanwhile no longer exists", async () => {
-    disk();
-    await open(DELETED);
+  it.each(["notes.md", "chart.png"])("says that %s, deleted meanwhile, is gone", async (name) => {
+    const files = disk();
+    await open(name, () => files.remove(name));
     await waitFor(() => document.body.textContent?.includes(S.files.previewMissing) === true);
     expect(document.body.textContent).not.toContain(S.files.previewUnsupported);
   });

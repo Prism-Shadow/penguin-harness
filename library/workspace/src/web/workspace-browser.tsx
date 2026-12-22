@@ -435,6 +435,19 @@ function readSelection(
     : { text, range: captured, fromLine: from + 1, toLine: to + 1 };
 }
 
+/** Whether the folder of this file no longer has it. One that does not say so may still. */
+async function isGone(
+  files: Pick<ReturnType<typeof filesApi>, "list">,
+  path: string,
+): Promise<boolean> {
+  try {
+    const { entries } = await files.list(parentDir(path));
+    return !entries.some((entry) => entry.name === baseName(path));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * A drop's files, with dropped folders held out: the browser puts a directory into
  * `dataTransfer.files` as an unreadable pseudo-file, so uploading one gets as far as the
@@ -1000,27 +1013,17 @@ export function WorkspaceBrowser({
         discardPrefetchToken(prefetchToken);
         return;
       }
-      // Video and audio stream into the browser's player from the content URL: nothing is read
-      // here, so a long recording is never pulled into the page to be looked at.
-      if (kind === "image" || kind === "video" || kind === "audio") {
+      // Video and audio stream into the browser's player from the content URL, a PDF and isolated
+      // HTML are frames onto theirs: nothing is read here, so a long recording is never pulled
+      // into the page, and a transient fetch failure can't downgrade a page the frame would serve
+      // fine. The source text of HTML is fetched lazily on the first Source toggle (see the effect
+      // below).
+      if (byUrl) {
         discardPrefetchToken(prefetchToken);
         present({ path: filePath, name, kind, nonce });
-        return;
-      }
-      // PDF: the server returns it inline as application/pdf, embedded directly in an iframe and rendered by the browser.
-      if (kind === "pdf") {
-        discardPrefetchToken(prefetchToken);
-        present({ path: filePath, name, kind: "pdf", nonce });
-        return;
-      }
-      // Isolated HTML: the rendered view is an iframe onto the preview origin and needs no
-      // text here, so the iframe mounts with no upfront fetch — a large file isn't
-      // downloaded twice, and a transient fetch failure can't downgrade a page the iframe
-      // would serve fine. The source text is fetched lazily on the first Source toggle
-      // (see the effect below).
-      if (kind === "html" && previewIsolatedRef.current) {
-        discardPrefetchToken(prefetchToken);
-        present({ path: filePath, name, kind: "html", nonce });
+        // The browser draws a file that is gone as a broken one, so its folder is asked for it.
+        if (!refresh && (await isGone(files, filePath)))
+          present({ path: filePath, name, kind: "missing", nonce });
         return;
       }
       try {
