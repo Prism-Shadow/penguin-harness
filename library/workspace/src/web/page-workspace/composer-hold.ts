@@ -60,6 +60,8 @@ export function holdComposer(area: HTMLElement, draftId: string): () => void {
     top: `${box.top - origin.top}px`,
     width: `${box.width}px`,
     height: `${box.height}px`,
+    // The foot's own (it reaches up under the messages) would move the picture off that place.
+    margin: "0",
     zIndex: String(layer("raised")),
     pointerEvents: "none",
   });

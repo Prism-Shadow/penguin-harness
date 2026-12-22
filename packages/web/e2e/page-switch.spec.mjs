@@ -9,6 +9,8 @@
  *   is there with its message box and the caret in it, which takes what is typed, and the messages
  *   come in above it once, at full strength, moving nothing.
  * - Given a message sent there before its history is in, it goes to that conversation, once.
+ * - Given a first message sent from New chat, its message box stays where it is, to the pixel, until
+ *   the conversation's own takes over: it moves at most once.
  * - Given pages of different kinds, one page is on screen in every frame, visible from the first.
  *
  * The probe reads from a ResizeObserver made in the frame's own animation callback: its first
@@ -95,14 +97,24 @@ async function record(page) {
             caret: box?.querySelector("textarea") === document.activeElement,
           };
         });
+    // The message boxes drawn at all, the picture that stands for one through a first send included.
+    const boxes = () =>
+      [...area.querySelectorAll("[data-slot=composer]")]
+        .filter((el) => el.checkVisibility({ visibilityProperty: true }) && strength(el) > 0.01)
+        .map((el) => {
+          const { top, left, width, height } = el.getBoundingClientRect();
+          const place = [top, left, width, height].map((at) => Math.round(at * 10) / 10).join(" ");
+          return { place, strength: strength(el), picture: !el.closest("[data-workspace-page]") };
+        });
     const run = { on: true, frames: [], pressed: 0 };
     window.pageFrames = run;
-    window.addEventListener("pointerdown", (event) => (run.pressed ||= event.timeStamp), true);
+    for (const type of ["pointerdown", "keydown"])
+      window.addEventListener(type, (event) => (run.pressed ||= event.timeStamp), true);
     requestAnimationFrame(function frame(at) {
       if (!run.on) return;
       const painted = new ResizeObserver(() => {
         painted.disconnect();
-        run.frames.push({ at, pages: read() });
+        run.frames.push({ at, pages: read(), boxes: boxes() });
       });
       painted.observe(area);
       requestAnimationFrame(frame);
@@ -262,4 +274,33 @@ test("another kind of page is visible from its first frame, and alone", async ({
     }
     expect(frames.at(-1).pages[0].strength).toBe(1);
   }
+});
+
+test("New chat's message box stays in its place until the conversation's own takes over", async ({
+  page,
+}) => {
+  await seed(page, "switchfirst");
+  await page.goto("/chat/new");
+  const text = page.locator("[data-pane] [data-slot=composer] textarea").first();
+  await text.fill("the first message");
+  await expect(text).toBeFocused();
+  await page.waitForTimeout(800);
+  const stop = await record(page);
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/chat\/session-/);
+  await expect(page.locator("[data-pane] [data-stream-block]").last()).toBeVisible();
+  await page.waitForTimeout(1500);
+  const frames = await stop();
+  for (const { after, boxes } of frames)
+    expect(
+      boxes.map(({ strength }) => strength),
+      `after ${after} ms`,
+    ).toEqual([1]);
+  const drawn = frames.map(({ boxes }) => boxes[0]);
+  expect(drawn.some(({ picture }) => picture)).toBe(true);
+  expect(new Set(drawn.filter(({ picture }) => picture).map(({ place }) => place))).toEqual(
+    new Set([drawn[0].place]),
+  );
+  const places = drawn.map(({ place }) => place).filter((place, i, all) => place !== all[i - 1]);
+  expect(places.length, places.join(" | ")).toBeLessThanOrEqual(2);
 });
