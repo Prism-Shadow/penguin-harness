@@ -1616,6 +1616,7 @@
     -webkit-line-clamp: unset !important;
     font-size: var(--text-xs);
     text-wrap: balance;
+    overflow-wrap: break-word;
   }
 
   .pk-inset-group-content .pk-item-actions {
