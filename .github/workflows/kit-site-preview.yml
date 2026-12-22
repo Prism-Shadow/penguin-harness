@@ -15,7 +15,9 @@ name: Kit Site Preview
 
 on:
   push:
-    branches: [ui-rewrite, "kit/**"]
+    # Topic branches ask for a preview by hand (workflow_dispatch): each push of one took a runner
+    # for about ten minutes, and Kit Checks waited for it.
+    branches: [ui-rewrite]
     paths:
       - "packages/kit/**"
       - "packages/kit-site/**"
