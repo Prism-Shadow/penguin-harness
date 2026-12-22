@@ -107,6 +107,31 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
     navigate(`/chat/${lastSession.sessionId}`);
   };
 
+  /** The last conversation, with the page's right-click menu while there is one. */
+  const lastChatButton = (
+    <SidebarMenuButton
+      aria-label={S.nav.lastConversation}
+      tooltip={S.nav.lastConversation}
+      isActive={onConversation}
+      aria-disabled={!lastSession && !loading ? true : undefined}
+      className={cn(RAIL_ITEM, ROW_MENU_MARK, "aria-disabled:opacity-50")}
+      onClick={() => {
+        if (lastSession || loading) openLastSession();
+      }}
+    >
+      <ControlIcon icon={HistoryIcon} />
+    </SidebarMenuButton>
+  );
+  const lastChatEntry = lastSession ? (
+    <RowContextMenu getItems={() => pageMenu(`/chat/${lastSession.sessionId}`)}>
+      <SidebarMenuItem>
+        <ContextMenuTrigger render={lastChatButton} />
+      </SidebarMenuItem>
+    </RowContextMenu>
+  ) : (
+    <SidebarMenuItem>{lastChatButton}</SidebarMenuItem>
+  );
+
   /** Mirrors the pinned sidebar's "New chat" (use-new-chat.ts): parks any typed-but-unsent draft text first, then opens a draft that names nothing, so it starts on the Project's new-chat defaults. */
   const newChat = useNewChat();
 
@@ -192,20 +217,7 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
                   </SidebarMenuItem>
                 ) : null
               ) : (
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    aria-label={S.nav.lastConversation}
-                    tooltip={S.nav.lastConversation}
-                    isActive={onConversation}
-                    aria-disabled={!lastSession && !loading ? true : undefined}
-                    className={`${RAIL_ITEM} aria-disabled:opacity-50`}
-                    onClick={() => {
-                      if (lastSession || loading) openLastSession();
-                    }}
-                  >
-                    <ControlIcon icon={HistoryIcon} />
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
+                lastChatEntry
               )}
               {/* 2. New chat: lit while on the draft page (pinned-sidebar convention). Company
                 mode leaves this slot empty — a channel is made rarely, from the channel list's
