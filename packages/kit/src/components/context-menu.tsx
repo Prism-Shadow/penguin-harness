@@ -8,6 +8,13 @@ import { MenuHotkey, hotkeyProps, runMenuHotkey } from "../lib/menu-hotkey"
 import { selectToClick, type MenuSelectHandler } from "../lib/menu-select"
 import { POPUP_COLLISION_PADDING } from "./popover"
 
+/**
+ * A right-click ends within this time of its press (Base UI's own bound between a click and a
+ * press that is held to choose). On a Mac the press opens the menu and a release over an entry
+ * runs it, so a click whose release slips a few pixels would run whatever stands there.
+ */
+const CLICK_MS = 500
+let pressedAt = -CLICK_MS
 
 function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
@@ -28,6 +35,7 @@ function ContextMenuPortal({ ...props }: ContextMenuPrimitive.Portal.Props) {
  */
 function ContextMenuTrigger({
   className,
+  onContextMenu,
   onKeyDown,
   ...props
 }: ContextMenuPrimitive.Trigger.Props) {
@@ -35,6 +43,12 @@ function ContextMenuTrigger({
     <ContextMenuPrimitive.Trigger
       data-slot="context-menu-trigger"
       className={cn("pk-context-menu-trigger select-none", className)}
+      onContextMenu={(event) => {
+        // A right-click in a popup opened from the area reaches it through React, not on the page.
+        if (!event.currentTarget.contains(event.target as Node)) event.preventBaseUIHandler()
+        pressedAt = event.timeStamp
+        onContextMenu?.(event)
+      }}
       onKeyDown={(event) => {
         onKeyDown?.(event as never)
         if (event.defaultPrevented) return
@@ -123,6 +137,7 @@ function ContextMenuItem({
   inset,
   variant = "default",
   hotkey,
+  onMouseUp,
   children,
   ...props
 }: Omit<ContextMenuPrimitive.Item.Props, "onSelect"> & {
@@ -146,6 +161,10 @@ function ContextMenuItem({
         className
       )}
       onClick={selectToClick(onSelect, onClick)}
+      onMouseUp={(event) => {
+        if (event.button === 2 && event.timeStamp - pressedAt < CLICK_MS) event.preventBaseUIHandler()
+        onMouseUp?.(event)
+      }}
       {...hotkeyProps(hotkey)}
       {...props}
     >
