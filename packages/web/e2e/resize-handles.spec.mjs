@@ -354,6 +354,39 @@ test("a drag goes on over a web page in the panel, which has its pointer back af
   expect(await widthOf(panel(page))).toBeCloseTo(before - 220 + 44, 0);
 });
 
+/** The line between the Files panel's tree and what it shows. */
+const divider = (page) => panel(page).locator('[data-slot="resizable-handle"]');
+const middleOf = async (handle) => {
+  const { x, width } = await handle.boundingBox();
+  return x + width / 2;
+};
+
+test("a drag of the Files panel's divider goes on over a web page too", async ({ page }) => {
+  await openChat(page, { files: FILES });
+  await page.getByTestId("dock-toggle-right").click();
+  await CONTENTS["a web page"](page, panel(page));
+  await settled(panel(page));
+  const before = await middleOf(divider(page));
+  // Past the page's smallest width the divider stays, and the pointer is over the page.
+  let drag = await press(page, divider(page));
+  for (const dx of [60, 140, 220, 260, 280, 290, 220, 140, 40]) {
+    await drag.by(dx, 1);
+    await page.waitForTimeout(60);
+  }
+  expect((await middleOf(divider(page))) - before, "back from over the page").toBeCloseTo(40, 0);
+  await drag.by(260, 4);
+  await page.waitForTimeout(200);
+  await drag.by(270, 4);
+  await drag.release();
+  await expect(divider(page), "let go over the page").not.toHaveAttribute(
+    "data-separator",
+    "active",
+  );
+  const { x, y, width, height } = await panel(page).locator("iframe").boundingBox();
+  const at = [x + width / 2, y + height / 2];
+  expect(await page.evaluate((p) => document.elementFromPoint(...p)?.tagName, at)).toBe("IFRAME");
+});
+
 /** What lies over `handle`: asked at every px across it, 39 times along it. */
 const over = (handle) =>
   handle.evaluate((el) => {

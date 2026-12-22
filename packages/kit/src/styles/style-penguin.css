@@ -1982,6 +1982,12 @@
     @apply bg-border h-6 w-1 rounded-lg;
   }
 
+  /* Held, the divider lies over its panels: a web page in one of them would take the pointer. */
+  .pk-resizable-handle[data-separator="active"]::before {
+    @apply fixed inset-0 z-[2147483647];
+    content: "";
+  }
+
   /* MARK: Scroll Area */
   .pk-scroll-area-scrollbar {
     @apply data-horizontal:h-2.5 data-horizontal:flex-col data-horizontal:border-t data-horizontal:border-t-transparent data-vertical:h-full data-vertical:w-2.5 data-vertical:border-l data-vertical:border-l-transparent;
