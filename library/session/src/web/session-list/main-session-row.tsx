@@ -12,9 +12,10 @@
  * the row moves when it shows. On a phone, where the button always shows and keeps its own gutter,
  * the mark stands just before it, and a row with no mark keeps no box for one.
  *
- * The title starts one icon in, under its folder's name. A cut title ends in an ellipsis and says
- * itself whole on hover (the kit's `SidebarMenuButton` sets its title while the label is cut). The
- * Agent is not drawn: the row's accessible name says it after the title.
+ * The title starts one icon in, under its folder's name, and is heavier while the row has an unread
+ * reply. A cut title ends in an ellipsis and says itself whole on hover (the kit's
+ * `SidebarMenuButton` sets its title while the label is cut). The Agent is not drawn: the row's
+ * accessible name says it after the title.
  */
 import {
   memo,
@@ -28,6 +29,7 @@ import {
   ActivityIcon,
   AlarmClockIcon,
   ChevronsDownUpIcon,
+  CircleCheckIcon,
   ExternalLinkIcon,
   HourglassIcon,
   PinIcon,
@@ -50,7 +52,6 @@ import {
 import { withEntries, MainRowExtensions } from "./index";
 import {
   CONTEXT_MENU_ACTIONS,
-  GlyphPath,
   LineIcon,
   RegistryIcon,
   RowActionsMenu,
@@ -94,7 +95,7 @@ export function glyphLabel(glyph: RowGlyph): string {
   }
 }
 
-/** The mark's drawing: a spinner for live work, a dot for an unread reply, else a line icon. */
+/** The mark's drawing: a spinner for live work, else a line icon, each kind its own shape. */
 function GlyphMark({ glyph }: { glyph: RowGlyph }) {
   switch (glyph.kind) {
     case "approvals":
@@ -113,7 +114,7 @@ function GlyphMark({ glyph }: { glyph: RowGlyph }) {
     case "compacting":
       return <LineIcon icon={ChevronsDownUpIcon} box={14} className="text-muted-foreground" />;
     case "unread":
-      return <span aria-hidden className="size-2 rounded-full bg-info" />;
+      return <LineIcon icon={CircleCheckIcon} box={14} className="text-info" />;
     case "scheduled":
       return <LineIcon icon={AlarmClockIcon} box={14} className="text-muted-foreground" />;
     case "background":
@@ -123,11 +124,7 @@ function GlyphMark({ glyph }: { glyph: RowGlyph }) {
     case "pinned":
       return <LineIcon icon={PinIcon} box={14} className="text-muted-foreground" />;
     case "source":
-      return (
-        <span className="flex text-muted-foreground">
-          <GlyphPath d={glyph.glyph} size={14} />
-        </span>
-      );
+      return <LineIcon icon={glyph.icon} box={14} className="text-muted-foreground" />;
   }
 }
 
@@ -389,7 +386,13 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
           >
             {/* One icon in, so the title starts under its folder's name. */}
             <span aria-hidden className="shrink-0" style={ICON_BOX} />
-            <span data-row-part="title" className="min-w-0 flex-1 truncate">
+            <span
+              data-row-part="title"
+              className={cn(
+                "min-w-0 flex-1 truncate",
+                activity === "completedUnread" && "font-semibold",
+              )}
+            >
               {title}
             </span>
             {/* The "more" button's box, kept on a row with a mark (MARKED_ACTION). */}

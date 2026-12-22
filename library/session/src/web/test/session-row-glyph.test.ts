@@ -13,6 +13,7 @@
  * - The row's accessible name starts with its title, then the Agent and the mark's words.
  */
 import { createElement as h } from "react";
+import { TerminalIcon } from "kubai-icons-react/line";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { SidebarProvider, SidebarMenu } from "@prismshadow/penguin-kit";
@@ -126,6 +127,38 @@ describe("the session row", () => {
     expect(classesOf(more)).not.toContain("md:right-8");
   });
 
+  it("shows an unread reply by a heavier title and a mark with a shape and a name of its own", async () => {
+    const read = classesOf((await renderRow({})).querySelector('[data-row-part="title"]'));
+    await unmountAll();
+    const row = await renderRow({ activity: "completedUnread" });
+    const title = row.querySelector('[data-row-part="title"]');
+    expect(classesOf(title).filter((c) => !read.includes(c))).toEqual(["font-semibold"]);
+    // Drawn as an icon, never as a bare dot: a dot says nothing but its colour.
+    const mark = row.querySelector('[data-glyph="unread"] [role="img"]')!;
+    expect(mark.querySelector("svg")).not.toBeNull();
+    expect(mark.querySelector(".rounded-full")).toBeNull();
+    expect(mark.getAttribute("aria-label")).toBeTruthy();
+  });
+
+  it("draws every mark at one size, which follows the text size", async () => {
+    const marks = [
+      { activity: "completedUnread" as const },
+      { pinned: true },
+      { s: session({ pendingApprovalCount: 1 }) },
+      { s: session({ source: "cli" }) },
+      { s: session({ source: "api" }) },
+    ];
+    const sizes = [];
+    for (const props of marks) {
+      const row = await renderRow(props);
+      const svg = row.querySelector<SVGElement>('[data-row-part="glyph"] svg')!;
+      sizes.push([svg.style.width, svg.getAttribute("stroke-width")]);
+      await unmountAll();
+    }
+    expect(new Set(sizes.map(String)).size).toBe(1);
+    expect(sizes[0]![0]).toMatch(/rem$/);
+  });
+
   it("names itself by its title first, then the Agent and the mark", async () => {
     const row = await renderRow({ agentHint: "Helper", activity: "completedUnread" });
     const name = row.getAttribute("aria-label")!;
@@ -153,7 +186,7 @@ describe("rowGlyph", () => {
     );
   });
   it("orders the standing facts: scheduled, background, relayed, pinned, its source", () => {
-    const source = { sourceLabel: "CLI", sourceGlyph: "M0 0" };
+    const source = { sourceLabel: "CLI", sourceIcon: TerminalIcon };
     const all = {
       ...base,
       scheduled: "Daily",
