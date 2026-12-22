@@ -466,6 +466,16 @@ describe("the palette panel", () => {
       ["typing on", () => type(field(), "quay ")],
       ["a key that moves the highlight", () => key("ArrowDown")],
       ["another tab", () => key("Tab")],
+      ["a key that moves the caret", () => key("ArrowLeft")],
+      ["the key of the place menu", () => key("ArrowDown", { altKey: true })],
+      [
+        "a press anywhere in the panel",
+        () =>
+          act(async () => {
+            const list = document.querySelector("[data-palette-list]")!;
+            list.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+          }),
+      ],
       [
         "closing",
         async () => {

@@ -260,6 +260,9 @@ const FIELD_BOX = "flex h-12 shrink-0 items-center gap-3 border-b border-border 
 const META_BOX = "flex min-h-10 items-center gap-3 px-5 py-1.5 text-xs text-muted-foreground";
 const FOOT_BOX = "flex h-12 items-center gap-3 border-t border-border ps-2.5 pe-5";
 
+/** Held for a chord, they say nothing on their own. */
+const MODIFIERS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta"]);
+
 /** The keys that move the highlight. */
 const MOVES: Readonly<Record<string, PaletteMove>> = {
   ArrowDown: "next",
@@ -335,8 +338,8 @@ function PalettePanel({
   /**
    * An Enter pressed before the row it means could be seen. It opens the first row once no answer
    * can put another before it and it has been drawn: never a row the reader did not have before
-   * them. Until then the best find still takes the first place. Typing on, another tab or place, a
-   * key for the highlight and closing call it off.
+   * them. Until then the best find still takes the first place. Whatever the reader does next
+   * calls it off: typing on, another key, a press of the pointer, closing.
    */
   const early = useRef<{ second: boolean } | null>(null);
   const openEarly = useCallback(() => {
@@ -361,6 +364,13 @@ function PalettePanel({
     (key: string) => (early.current === null ? list.current?.standing(key) : undefined),
     [],
   );
+  useEffect(() => {
+    const callOff = () => {
+      early.current = null;
+    };
+    document.addEventListener("pointerdown", callOff, true);
+    return () => document.removeEventListener("pointerdown", callOff, true);
+  }, []);
   // The field paints first. The frame after it is the dialog's own, which starts its motion there;
   // then the list, then the heavier sources join it.
   useEffect(() => {
@@ -424,6 +434,7 @@ function PalettePanel({
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter" && !MODIFIERS.has(event.key)) early.current = null;
     // An input method is choosing its characters: its keys are its own.
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     const mod = commandKeyHeld(event);
@@ -473,7 +484,6 @@ function PalettePanel({
       const move = MOVES[event.key];
       if (move === undefined || event.shiftKey) return;
       take();
-      early.current = null;
       catchUp();
       list.current?.move(
         event.altKey && move === "next"
