@@ -5069,6 +5069,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
           : "Messages can't be sent until it's back."),
       dockNote: "The panels resume once it's back.",
     },
+    unsaved: {
+      disk_full:
+        "This conversation isn't being saved: the disk is full on the computer PenguinHarness runs on. Free some space, and it is saved by itself.",
+      no_permission:
+        "This conversation isn't being saved: PenguinHarness isn't allowed to write to its data folder. Once it is, the conversation is saved by itself.",
+      other:
+        "This conversation isn't being saved: PenguinHarness can't write to its data folder. Its log says why.",
+    },
     machineRestartNeeded: {
       body: (alias: string) =>
         `${alias} is on a different version, so this conversation won't update by itself. Go to Machines and restart it.`,

@@ -5314,6 +5314,13 @@ export const zh = {
       /** Over the dock's panels: they stay as they were underneath, and resume once it is back. */
       dockNote: "连上后面板自动恢复。",
     },
+    /** Above the composer while the disk refuses the conversation's Trace, by the reason. */
+    unsaved: {
+      disk_full: "这段对话没有保存：运行 PenguinHarness 的电脑磁盘已满。腾出空间后会自动保存。",
+      no_permission:
+        "这段对话没有保存：PenguinHarness 没有写入数据文件夹的权限。恢复权限后会自动保存。",
+      other: "这段对话没有保存：PenguinHarness 无法写入数据文件夹，原因见它的日志。",
+    },
     /** Above the composer while the conversation's machine reads as needing a restart. */
     machineRestartNeeded: {
       body: (alias: string) =>
