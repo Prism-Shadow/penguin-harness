@@ -217,7 +217,8 @@
 
   /* What a page draws to its edges is cut to the card's corners. A page that draws its own top row
      has only docks there. */
-  .ui-shell:not([data-folding]) [data-slot="page-bar-content"]:not(:has(> [data-page-top], > * > [data-page-top])),
+  .ui-shell:not([data-folding])
+    [data-slot="page-bar-content"]:not(:has(> [data-page-top], > * > [data-page-top])),
   .ui-shell [data-slot="page-bar-content"][data-fold-moving],
   .ui-shell .pk-dock[data-side="bottom"] {
     overflow: clip;
@@ -302,7 +303,10 @@
   }
   /* The rule under it runs from the card's edge, and fades as the card's top comes down to it. */
   .ui-shell
-    :is([data-slot="page-bar-row"]:not(:empty), [data-top-row]:not([data-top-row="blank"]))::before {
+    :is(
+      [data-slot="page-bar-row"]:not(:empty),
+      [data-top-row]:not([data-top-row="blank"])
+    )::before {
     --fold: inherit;
     --fold-x: inherit;
     content: "";
@@ -336,7 +340,9 @@
   }
   /* While it folds the lists are cut where a row's end is, not at the card's edge, and the current
      row keeps its round end. */
-  .ui-shell[data-folding] [data-slot="sidebar-container"] [data-slot="sidebar-content"][data-fold="open"] {
+  .ui-shell[data-folding]
+    [data-slot="sidebar-container"]
+    [data-slot="sidebar-content"][data-fold="open"] {
     clip-path: inset(
       0
         calc(
@@ -527,12 +533,7 @@
   app-region: drag;
 }
 :root[data-window-controls]
-  :is(
-    [data-window-drag],
-    [data-slot="page-bar-row"],
-    [data-top-row],
-    .pk-app-shell-header
-  )
+  :is([data-window-drag], [data-slot="page-bar-row"], [data-top-row], .pk-app-shell-header)
   :is(
     button,
     a,

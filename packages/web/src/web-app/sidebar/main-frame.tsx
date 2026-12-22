@@ -211,10 +211,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
       )}
       {fixedNav}
       <div className="relative mt-1.5 flex min-h-0 flex-1 flex-col">
-        <OpenLists
-          data-find-region="sessions"
-          className="relative overflow-x-clip px-2 pb-2"
-        >
+        <OpenLists data-find-region="sessions" className="relative overflow-x-clip px-2 pb-2">
           {inCompany ? (
             renderSections("body")
           ) : (

@@ -18,7 +18,5 @@ export function Sidebar(props: MainSidebarProps) {
   const { rows } = useSidebarApps(workspace?.layout.pages);
   const appRowLit = rows.some((row) => row.page.id === workspace?.current?.id);
   const folded = useSidebarFolded();
-  return renderMainSidebarFrame(
-    createMainSidebarNavigation(state, onSystemApp, appRowLit, folded),
-  );
+  return renderMainSidebarFrame(createMainSidebarNavigation(state, onSystemApp, appRowLit, folded));
 }

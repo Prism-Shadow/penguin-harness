@@ -425,40 +425,40 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                 nagging. Permanently dismissible (per-user ui_prefs); only rendered once hydrated
                 prefs confirm it was never dismissed, so it does not flash-then-vanish on load. */}
             <div ref={noticesRef} data-shell-notices="" className="shrink-0">
-            {passwordBannerMounted && (
-              <AlertBanner
-                ref={passwordBannerRef}
-                variant="warning"
-                data-banner
-                inert={!showPasswordBanner}
-              >
-                <TriangleAlertIcon />
-                <AlertDescription className="flex flex-wrap items-center gap-x-3">
-                  {S.account.initialPasswordBanner}
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="h-auto p-0"
-                    onClick={() => setChangePasswordOpen(true)}
-                  >
-                    {S.account.changeNow}
-                  </Button>
-                </AlertDescription>
-                <AlertAction>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={S.common.close}
-                    onClick={dismissPasswordBanner}
-                  >
-                    <XIcon />
-                  </Button>
-                </AlertAction>
-              </AlertBanner>
-            )}
+              {passwordBannerMounted && (
+                <AlertBanner
+                  ref={passwordBannerRef}
+                  variant="warning"
+                  data-banner
+                  inert={!showPasswordBanner}
+                >
+                  <TriangleAlertIcon />
+                  <AlertDescription className="flex flex-wrap items-center gap-x-3">
+                    {S.account.initialPasswordBanner}
+                    <Button
+                      variant="link"
+                      size="sm"
+                      className="h-auto p-0"
+                      onClick={() => setChangePasswordOpen(true)}
+                    >
+                      {S.account.changeNow}
+                    </Button>
+                  </AlertDescription>
+                  <AlertAction>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={S.common.close}
+                      onClick={dismissPasswordBanner}
+                    >
+                      <XIcon />
+                    </Button>
+                  </AlertAction>
+                </AlertBanner>
+              )}
 
-            {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
-            <HostCommandNotice />
+              {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
+              <HostCommandNotice />
             </div>
 
             <PageArea

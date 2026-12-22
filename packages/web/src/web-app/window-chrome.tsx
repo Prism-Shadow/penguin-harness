@@ -28,11 +28,7 @@ import {
   useSidebar,
 } from "@prismshadow/penguin-kit";
 import type { KubaiIconComponent } from "kubai-icons-react";
-import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  PanelRightIcon,
-} from "kubai-icons-react/line";
+import { ArrowLeftIcon, ArrowRightIcon, PanelRightIcon } from "kubai-icons-react/line";
 import { S } from "../lib/strings";
 import { useHistoryReach, useWindowMaximized, windowBridge } from "../lib/window-bridge";
 import type { WindowBridge } from "../lib/window-bridge";
@@ -143,10 +139,7 @@ function SidebarToggle() {
       <TooltipTrigger
         render={
           // A toggle, not an open menu: no fill at rest while the sidebar is open.
-          <SidebarTrigger
-            aria-label={label}
-            className="not-hover:aria-expanded:bg-transparent"
-          />
+          <SidebarTrigger aria-label={label} className="not-hover:aria-expanded:bg-transparent" />
         }
       >
         {/* The set has the plain panel on the right only: mirrored, it is the sidebar's. */}

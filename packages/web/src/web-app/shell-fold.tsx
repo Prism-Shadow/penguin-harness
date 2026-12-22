@@ -43,7 +43,11 @@ function cutters(columns: HTMLElement[]): { el: HTMLElement; inset: string }[] {
     for (let el = column.parentElement; el !== null && !el.matches(PAGE); el = el.parentElement) {
       if (found.has(el)) break;
       const style = getComputedStyle(el);
-      if (style.overflowX === "auto" || style.overflowX === "hidden" || style.overflowX === "scroll")
+      if (
+        style.overflowX === "auto" ||
+        style.overflowX === "hidden" ||
+        style.overflowX === "scroll"
+      )
         found.set(el, style.paddingInlineStart);
     }
   }

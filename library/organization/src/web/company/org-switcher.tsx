@@ -178,9 +178,7 @@ export function OrgSwitcher({
     <>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <Tooltip>
-          <TooltipTrigger render={<DropdownMenuTrigger render={trigger} />}>
-            {row}
-          </TooltipTrigger>
+          <TooltipTrigger render={<DropdownMenuTrigger render={trigger} />}>{row}</TooltipTrigger>
           {/* The name may be cut, and the Project and the counts are words only here. */}
           {!open && <TooltipContent side="right">{triggerLabel}</TooltipContent>}
         </Tooltip>

@@ -90,7 +90,11 @@ async function open(modes: readonly ModeEntry[] = [], sections: readonly Section
         null,
         // One column, open and folded: each reads its provider.
         h(SidebarProvider, null, h("aside", { "aria-label": "Sidebar" }, h(Column))),
-        h(SidebarProvider, { defaultOpen: false }, h("aside", { "aria-label": "Folded" }, h(Column))),
+        h(
+          SidebarProvider,
+          { defaultOpen: false },
+          h("aside", { "aria-label": "Folded" }, h(Column)),
+        ),
       ),
     ),
     { route: "/home", at: "/home", pages: SYSTEM_APP_PAGES },
@@ -109,7 +113,9 @@ const fixedRows = () =>
 /** What the folded sidebar offers, by name, top to bottom: the rows both states show, then its own. */
 const foldedEntries = () =>
   [
-    ...document.querySelectorAll('aside[aria-label="Folded"] :is(nav, [data-fold="rail"]) :is(a, button)'),
+    ...document.querySelectorAll(
+      'aside[aria-label="Folded"] :is(nav, [data-fold="rail"]) :is(a, button)',
+    ),
   ].map((el) => el.getAttribute("aria-label") ?? el.textContent?.trim());
 /** Whether the column offers anything that stars or drags a nav row, or folds the nav away. */
 const pinOrFold = () =>

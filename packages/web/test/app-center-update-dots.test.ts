@@ -95,7 +95,11 @@ function shell(page: ReactElement): ReactElement {
         Owner,
         null,
         h(SidebarProvider, null, h("aside", { "aria-label": "Sidebar" }, h(Column))),
-        h(SidebarProvider, { defaultOpen: false }, h("aside", { "aria-label": "Folded" }, h(Column))),
+        h(
+          SidebarProvider,
+          { defaultOpen: false },
+          h("aside", { "aria-label": "Folded" }, h(Column)),
+        ),
         h("main", null, page),
       ),
     ),
@@ -110,7 +114,8 @@ const folder = () => document.querySelector<HTMLButtonElement>('li[data-folder="
 /** Whether a tile or an entry wears the update dot. */
 const dotted = (el: Element) => el.querySelector(".bg-mark-new, [data-update-dot]") !== null;
 /** What the sidebar's entry names: its label, then what waits behind its dot. */
-const entryName = (where: "Sidebar" | "Folded") => appCenterEntry(where)?.getAttribute("aria-label");
+const entryName = (where: "Sidebar" | "Folded") =>
+  appCenterEntry(where)?.getAttribute("aria-label");
 
 beforeAll(() => setActiveStrings(en));
 afterAll(() => setActiveStrings(zh));
@@ -144,7 +149,9 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
     `${en.appCenter.title} · ${both}`,
   );
   expect(dotted(appCenterEntry("Sidebar").parentElement!)).toBe(true);
-  expect(appCenterEntry("Folded").getAttribute("aria-label")).toBe(`${en.appCenter.title} · ${both}`);
+  expect(appCenterEntry("Folded").getAttribute("aria-label")).toBe(
+    `${en.appCenter.title} · ${both}`,
+  );
 
   // Each tile its own trail; the folder the trails of the apps inside it.
   await waitFor(() => tile(USAGE) !== null && folder() !== null, 40);
