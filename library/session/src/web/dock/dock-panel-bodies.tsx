@@ -5,6 +5,7 @@ import {
   useRef,
   useLayoutEffect,
   useState,
+  useSyncExternalStore,
   type ComponentType,
   type ReactNode,
   type RefObject,
@@ -41,11 +42,44 @@ interface PanelContainers {
   nodes: Map<string, HTMLElement>;
   parking: RefObject<HTMLDivElement | null>;
 }
-const AreaWidth = createContext<number | null>(null);
-
-export function useDockAreaWidth() {
-  return useContext(AreaWidth);
+/** The area's measured width (null before the first measure), outside React's state. */
+class AreaSize {
+  width: number | null = null;
+  private readonly listeners = new Set<() => void>();
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
+  set(width: number) {
+    if (width === this.width) return;
+    this.width = width;
+    for (const listener of this.listeners) listener();
+  }
 }
+const Area = createContext<AreaSize | null>(null);
+const noArea = () => () => {};
+
+/** The dock area's measured size, for a component that reads it once (null outside an area). */
+export function useDockArea(): { readonly width: number | null } | null {
+  return useContext(Area);
+}
+
+/**
+ * What `of` makes of the area's width, as a value that re-renders its component when the result
+ * changes. The width itself changes on every move of a drag (the sidebar's edge, the window's), so
+ * a component asks for what it draws, not for the width.
+ */
+export function useDockAreaWidth<T extends string | number | boolean | null>(
+  of: (width: number | null) => T,
+): T {
+  const area = useContext(Area);
+  const read = () => of(area?.width ?? null);
+  return useSyncExternalStore(area?.subscribe ?? noArea, read, read);
+}
+
+/** The width of a dock at the right: the one the reader chose, within what the area leaves it. */
+export const rightDockWidth = (preferred: number) => (width: number | null) =>
+  width === null ? preferred : dockWidthFor(preferred, width);
 
 const Containers = createContext<PanelContainers | null>(null);
 
@@ -99,29 +133,29 @@ export function DockPanelArea({
 }) {
   const preferred = usePanelWidthValue();
   const area = useRef<HTMLDivElement>(null);
-  const [hostWidth, setHostWidth] = useState<number | null>(null);
+  const [size] = useState(() => new AreaSize());
   useLayoutEffect(() => {
     const element = area.current;
     if (!element) return;
-    const apply = (w: number) => setHostWidth((prev) => (prev === w ? prev : w));
     const hasNativeRO =
       typeof ResizeObserver !== "undefined" && String(ResizeObserver).includes("[native code]");
     if (!hasNativeRO) {
-      apply(element.clientWidth);
+      size.set(element.clientWidth);
       if (typeof ResizeObserver === "undefined") return;
-      const observer = new ResizeObserver(() => apply(element.clientWidth));
+      const observer = new ResizeObserver(() => size.set(element.clientWidth));
       observer.observe(element);
       return () => observer.disconnect();
     }
     const observer = new ResizeObserver((entries) => {
       const entry = entries?.[0];
       const w = entry?.contentRect ? Math.round(entry.contentRect.width) : element.clientWidth;
-      if (w > 0) apply(w);
+      if (w > 0) size.set(w);
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
-  const width = hostWidth === null ? preferred : dockWidthFor(preferred, hostWidth);
+  }, [size]);
+  const widthNow = () => rightDockWidth(preferred)(size.width);
+  const width = useSyncExternalStore(size.subscribe, widthNow, widthNow);
   const page = useContext(PageIdentity);
   const parking = useRef<HTMLDivElement>(null);
   const pool = useRef<PanelContainers>({ nodes: new Map(), parking }).current;
@@ -167,7 +201,7 @@ export function DockPanelArea({
   }
   return (
     <Containers.Provider value={pool}>
-      <AreaWidth.Provider value={hostWidth}>
+      <Area.Provider value={size}>
         <div
           ref={area}
           data-dock-area
@@ -192,7 +226,7 @@ export function DockPanelArea({
             return node ? createPortal(<Body {...props} />, node, props.id) : null;
           })}
         </div>
-      </AreaWidth.Provider>
+      </Area.Provider>
     </Containers.Provider>
   );
 }
