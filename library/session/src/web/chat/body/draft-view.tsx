@@ -1075,7 +1075,8 @@ export function DraftView({
   // The composer's capsules: where the conversation runs. The Agent, the Workspace and its files,
   // then the machine (with its connection); pickers drawn as floating capsules, the composer's
   // card under them holds how it runs. The machine opens the same finder as the Workspace, on its
-  // Machines section: a workspace is a directory on a machine, so the two are chosen together.
+  // Machines section: a workspace is a directory on a machine, so the two are chosen together. A
+  // phone's row spends its width on the words, not on the pickers' chevrons.
   const machineName =
     workspaceMachine === null
       ? S.chat.start.thisMachine
@@ -1135,7 +1136,7 @@ export function DraftView({
                 }
               >
                 <MachineFact name={machineName} link={remoteLink} />
-                <ChevronDownIcon />
+                <ChevronDownIcon className="@max-[24rem]/tray:hidden" />
               </TooltipTrigger>
               <TooltipContent>{S.chat.start.machine}</TooltipContent>
             </Tooltip>
@@ -1246,11 +1247,11 @@ function WorkspacePill({
       aria-expanded={open}
       onClick={onToggle}
       // The one capsule that gives way on a narrow row, so the machine after it stays in view.
-      className={folderCapsuleClass(name, true)}
+      className={folderCapsuleClass(name)}
     >
       <FolderIcon />
       <span className="min-w-0 truncate">{name}</span>
-      <ChevronDownIcon />
+      <ChevronDownIcon className="@max-[24rem]/tray:hidden" />
     </Button>
   );
   return (

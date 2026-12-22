@@ -158,7 +158,7 @@ export function AgentSelect({
           <span className="min-w-0 truncate @max-[24rem]/tray:hidden">
             {selected ? agentDisplayName(selected) : S.common.loading}
           </span>
-          <ChevronDownIcon />
+          <ChevronDownIcon className="@max-[24rem]/tray:hidden" />
         </Button>
       </Tip>
       <CommandDialog open={open} onOpenChange={setOpen} title={S.chat.chooseAgent}>

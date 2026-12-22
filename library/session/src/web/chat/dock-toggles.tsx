@@ -151,12 +151,11 @@ export function DockToggles({ agentsPending }: DockTogglesProps) {
 
 /**
  * How a folder's capsule gives way on a narrow row: its name truncates, down to a few letters that
- * still tell one folder from another (`picker`: with a chevron beside them). Past that the row
- * scrolls sideways. A short name keeps its width.
+ * still tell one folder from another (home's stands beside a chevron where the row has room for
+ * one). Past that the row scrolls sideways. A short name keeps its width.
  */
-export function folderCapsuleClass(name: string, picker = false): string {
-  if (name.length <= 4) return "max-w-56";
-  return picker ? "max-w-56 min-w-26 shrink" : "max-w-56 min-w-20 shrink";
+export function folderCapsuleClass(name: string): string {
+  return name.length > 4 ? "max-w-56 min-w-20 shrink @min-[24rem]/tray:min-w-26" : "max-w-56";
 }
 
 /**
