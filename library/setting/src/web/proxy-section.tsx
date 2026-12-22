@@ -276,7 +276,7 @@ export function ProxySection() {
           error={addressError ?? undefined}
         >
           {(describedBy) => (
-            <div className="w-72 max-w-full">
+            <div className="w-72 max-w-full @max-md:w-full">
               <Input
                 id={addressId}
                 aria-label={S.settings.proxyAddress}

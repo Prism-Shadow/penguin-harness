@@ -117,7 +117,7 @@ export function ConfigField({
       description={description}
       error={error}
     >
-      {field ? <div className="w-64 max-w-full">{control}</div> : control}
+      {field ? <div className="w-64 max-w-full @max-md:w-full">{control}</div> : control}
     </SettingsRow>
   );
   /** A list's or a table's row naming it, with its editor across the card under it. */
@@ -279,7 +279,7 @@ export function ConfigField({
           }
           error={error}
         >
-          <div className="w-64 max-w-full">
+          <div className="w-64 max-w-full @max-md:w-full">
             <PasswordInput
               id={id}
               aria-invalid={invalid}

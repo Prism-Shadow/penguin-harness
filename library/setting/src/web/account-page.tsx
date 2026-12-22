@@ -151,7 +151,7 @@ export function AccountPage() {
           labelFor="account-nickname"
         >
           {(describedBy) => (
-            <div className="w-56 max-w-full">
+            <div className="w-56 max-w-full @max-md:w-full">
               <Input
                 id="account-nickname"
                 {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
