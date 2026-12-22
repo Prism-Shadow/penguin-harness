@@ -1325,6 +1325,15 @@ export function rowDescribedBy(
   return on.length === 0 ? undefined : on.map((k) => ids[k]).join(" ");
 }
 
+/**
+ * Beside its text (a card of 28rem or more; under that it stands below), a control leaves the text
+ * 12rem of what the card's padding, the icon's tile and the gaps leave (22 units): a field gets
+ * narrower, a long value or a second button takes another line. A Segmented moves under the text
+ * by itself.
+ */
+const BESIDE_TEXT =
+  "@md:not-has-[>[data-slot=segmented]]:max-w-[calc(100cqi-12rem-var(--spacing)*22)]";
+
 export function SettingsRow({
   rowId: givenRowId,
   icon,
@@ -1407,7 +1416,9 @@ export function SettingsRow({
           </p>
         )}
       </ItemContent>
-      {control !== undefined && control !== null && <ItemActions>{control}</ItemActions>}
+      {control !== undefined && control !== null && (
+        <ItemActions className={BESIDE_TEXT}>{control}</ItemActions>
+      )}
     </Item>
   );
 }
@@ -1512,6 +1523,8 @@ export function SettingsSelectRow<T extends string>({
           onChange={onChange}
           {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
           {...(disabled !== undefined ? { disabled } : {})}
+          // Choices still on their way: the row keeps the room, and the picker is drawn with its value.
+          {...(options.length === 0 ? { className: "invisible" } : {})}
         />
       )}
     </SettingsRow>
