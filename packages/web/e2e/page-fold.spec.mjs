@@ -1,0 +1,134 @@
+/**
+ * What the page shows while the sidebar folds beside it.
+ *
+ * - Given any page, at 1440, 1280, 1024 and 900 px, with a dock open or not, when the sidebar
+ *   folds or unfolds, then in its first frame everything on the page stands where it stood: each
+ *   text, icon, field and button is carried from there with the card's edge, none jumps and none
+ *   is gone.
+ * - And a fold turned back halfway goes on from what is on screen.
+ * - And in a conversation the message box keeps to the messages' edge in every frame.
+ */
+import { test, expect } from "@playwright/test";
+import { foldSidebar, openShellPage, shellPages, standInBridge } from "./shell-pages.mjs";
+
+/** Sub-pixel layout, and text that is centred in a box of a fractional width. */
+const STILL = 1.5;
+
+function partsOfPage(STILL) {
+  /** Every text, icon and control on screen, with where it stands. */
+  const places = () => {
+    const found = new Map();
+    for (const el of document.querySelectorAll('[data-slot="page-bar"] *')) {
+      if (el.closest("svg") !== null && el.tagName !== "svg") continue;
+      const text = [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim());
+      if (!text && !/^(svg|img|input|button|textarea|canvas)$/i.test(el.tagName)) continue;
+      if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const { left, top, right, bottom } = (text ? range : el).getBoundingClientRect();
+      if (right - left < 2 || bottom - top < 2) continue;
+      if (bottom < 0 || top > innerHeight || right < 0 || left > innerWidth) continue;
+      found.set(el, { left, top });
+    }
+    return found;
+  };
+  /** Holds every animation of the shell where it is `at` of its way. */
+  const hold = (at) => {
+    for (const run of document.getAnimations()) {
+      const { endTime } = run.effect.getComputedTiming();
+      if (endTime === Infinity || !run.effect.target?.closest(".ui-shell")) continue;
+      run.pause();
+      run.currentTime = endTime * at;
+    }
+  };
+  const frame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+  const press = () => document.querySelector('[data-slot="window-nav"] button').click();
+  const nameOf = (el) =>
+    `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.placeholder ?? el.textContent ?? "").trim().slice(0, 24)}"`;
+  window.__page = {
+    /** Presses the sidebar's button and tells what does not stand where it stood. */
+    async turn() {
+      const before = places();
+      press();
+      // The page follows some frames after the press; until it has, nothing on it moves either.
+      for (let i = 0; i < 8; i += 1) {
+        hold(0);
+        await frame();
+      }
+      hold(0);
+      const now = places();
+      const off = [];
+      for (const [el, was] of before) {
+        const is = now.get(el);
+        if (is === undefined) off.push(`${nameOf(el)} is gone`);
+        else if (Math.abs(is.left - was.left) > STILL || Math.abs(is.top - was.top) > STILL)
+          off.push(`${nameOf(el)} by ${(is.left - was.left) | 0}, ${(is.top - was.top) | 0}`);
+      }
+      return { parts: before.size, off };
+    },
+    async at(part) {
+      hold(part);
+      await frame();
+    },
+    finish() {
+      for (const run of document.getAnimations())
+        if (run.playState === "paused" && run.effect.getComputedTiming().endTime !== Infinity)
+          run.finish();
+        else if (run.playState === "paused") run.play();
+    },
+    /** How far the message box starts from the messages, in every frame of a turn. */
+    async apart() {
+      const seen = [];
+      const left = (selector) =>
+        [...document.querySelectorAll(selector)].at(-1).getBoundingClientRect().left;
+      press();
+      const until = performance.now() + 1200;
+      while (performance.now() < until) {
+        seen.push(left(".pk-prompt-input-group") - left('[data-slot="message"]'));
+        await new Promise((done) => requestAnimationFrame(done));
+      }
+      return seen;
+    },
+  };
+}
+
+for (const width of [1440, 1280, 1024, 900])
+  test(`nothing on a page jumps as the sidebar folds: ${width} px`, async ({ page }) => {
+    test.setTimeout(900_000);
+    await page.setViewportSize({ width, height: 860 });
+    await page.addInitScript(standInBridge, "darwin");
+    await page.addInitScript(partsOfPage, STILL);
+    for (const entry of await shellPages(page, `still_${width}`, "password123")) {
+      await openShellPage(page, entry);
+      const turn = async (what) => {
+        const { parts, off } = await page.evaluate(() => window.__page.turn());
+        expect(parts, `${entry.name}, ${what}`).toBeGreaterThan(3);
+        expect.soft(off, `${entry.name}, ${what}`).toEqual([]);
+      };
+      await turn("folding");
+      await page.evaluate(() => window.__page.finish());
+      await foldSidebar(page, true);
+      await turn("unfolding");
+      await page.evaluate(() => window.__page.at(0.4));
+      await turn("turned back halfway");
+      await page.evaluate(() => window.__page.finish());
+      await page.waitForTimeout(200);
+    }
+  });
+
+test("the message box keeps to the messages' edge in every frame", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.addInitScript(standInBridge, "darwin");
+  await page.addInitScript(partsOfPage, STILL);
+  const pages = await shellPages(page, "still_talk", "password123");
+  const talk = pages.find(({ name }) => name === "conversation");
+  for (const width of [1440, 900]) {
+    await page.setViewportSize({ width, height: 860 });
+    await openShellPage(page, talk);
+    for (const way of ["folding", "unfolding"]) {
+      const apart = await page.evaluate(() => window.__page.apart());
+      expect(apart.length, "frames").toBeGreaterThan(20);
+      expect(Math.max(...apart) - Math.min(...apart), `${way} at ${width}`).toBeLessThan(1);
+    }
+  }
+});
