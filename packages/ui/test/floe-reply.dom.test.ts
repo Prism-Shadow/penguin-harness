@@ -103,6 +103,18 @@ describe("a form in a reply", () => {
     expect(fill.mock.calls[0]![0]).toContain("Boston");
   });
 
+  it("lets a pick answer at once outside it, and only with the rest inside it", async () => {
+    const fill = vi.fn();
+    const pick = `<Choice label="Plan" options={["Monthly", "Yearly"]} />`;
+    await reply(pick, { fill });
+    await act(async () => button("Yearly")!.click());
+    expect(fill.mock.calls).toEqual([["Yearly"]]);
+    await unmountAll();
+    await reply(`<Form submit="Use these">\n${pick}\n</Form>`, { fill });
+    await act(async () => button("Yearly")!.click());
+    expect(fill).toHaveBeenCalledOnce();
+  });
+
   it("comes back half filled in after a reload", async () => {
     const kept = new Map<string, unknown>();
     const drafts: A2uiDrafts = {

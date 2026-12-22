@@ -146,7 +146,7 @@ test("with the plugin off a reply reads as text, and draws again once it is back
   await decide("decline");
   try {
     await page.reload();
-    await expect(page.getByText(/已改进/)).toBeVisible();
+    await expect(page.locator("main")).toContainText("noncompete-settlement");
     await expect(block(page, "Evolution")).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText("<Evolution");
   } finally {
