@@ -12,6 +12,8 @@
  *   Forward; another Enter sends nothing, and what was typed meanwhile goes to the conversation.
  * - Given a message handed to another Agent or model, what is typed after it goes along to the
  *   conversation it began, whether the answer comes late or never.
+ * - Given a goal whose answer was lost, the box is empty after the reload, however many rounds
+ *   the goal has run since.
  */
 import { test, expect } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
@@ -192,3 +194,28 @@ for (const command of ["/agent", "/model"]) {
     await expect(box).toHaveValue("");
   });
 }
+
+test("a goal that has run on for many rounds is not in the box again", async ({ page }) => {
+  const { frames, box } = await open(page, "reloadgoal", { conversation: true });
+  const session = `${process.env.BASE_URL}/api/sessions/${page.url().split("/").at(-1)}`;
+  await page.keyboard.type("/goal");
+  await page.getByRole("option").filter({ visible: true }).first().waitFor();
+  await page.keyboard.press("Enter");
+  await expect(box).toHaveValue("");
+  await write(page, "reach the goal");
+  frames.answers.length = 0;
+  await sendUnheard(page, frames);
+  await page.keyboard.type(" and later");
+  // More rounds than a conversation opens on.
+  await expect
+    .poll(async () => (await (await page.request.get(`${session}/goal`)).json()).goal?.rounds, {
+      timeout: 120_000,
+    })
+    .toBeGreaterThan(25);
+  await page.request.post(`${session}/abort`);
+
+  await page.reload();
+  await expect(box).toHaveValue("and later");
+  await page.reload();
+  await expect(box).toHaveValue("and later");
+});

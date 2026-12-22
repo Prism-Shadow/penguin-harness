@@ -9,7 +9,8 @@
  * - Given text written after the message, it stays, unless it goes along to the conversation.
  * - Given a message sent into a conversation, it has arrived when the transcript holds its words
  *   and is newer than what was there when it was sent, or when they wait for the run; the same
- *   words said before do not count.
+ *   words said before do not count. Nobody can say while the loaded part of the transcript starts
+ *   after the message was sent.
  * - Given New chat opened again while its message is on its way, it learns where the message went,
  *   and the page that sent it knows that there is one to go on there; once left, there is none.
  */
@@ -32,6 +33,7 @@ import {
   latestMark,
   newestSent,
   notePosted,
+  reachesBack,
   sendUnderWay,
   sendingMark,
   takeSentFromDraft,
@@ -116,6 +118,14 @@ describe("a message sent into a conversation, its answer never heard", () => {
     expect(arrivedHere(first, [said("yes", 10)], [])).toBe(true);
     // Never posted here: there is nothing to look for.
     expect(arrivedHere(sendingMark(sent), [said("fix", 10)], [])).toBe(false);
+  });
+
+  it("can lie above the loaded part, until that goes back to where it was sent", () => {
+    const rounds = [said("go on with the goal", 5_000), said("go on with the goal", 6_000)];
+    expect(reachesBack(mark, rounds)).toBe(false);
+    expect(reachesBack(mark, [said("go on", 2_000), ...rounds])).toBe(true);
+    // The first message of a conversation: only its very beginning is far enough.
+    expect(reachesBack(sendingMark(sent, { body: "yes", after: 0 }), rounds)).toBe(false);
   });
 });
 

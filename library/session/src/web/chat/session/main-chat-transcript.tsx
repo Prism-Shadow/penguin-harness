@@ -15,7 +15,7 @@ import { deletedChangeKeys } from "../memory-nav";
 import { isPanelOpen, panelDock } from "../../dock";
 import { useSessionDraft } from "../use-session-draft";
 import type { SendingMark } from "../draft-cache";
-import { arrivedHere, whereArrived, type Landed } from "../sent-draft";
+import { arrivedHere, reachesBack, whereArrived, type Landed } from "../sent-draft";
 import { useMachineHold, useOfflineSessionHistory } from "../offline-session-history";
 import { useSessionStream } from "../use-session-stream";
 import type { useMainChatRouting } from "./main-chat-routing";
@@ -154,7 +154,20 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   }, [unanswered]);
   const asked = found !== null && found.mark === unanswered;
   const handedOn = asked ? found.landed : null;
-  const sendWaiting = unanswered?.to !== undefined && !asked;
+  // Posted here, it can lie above the loaded part of the transcript: that is read back to where it
+  // was sent. A read that fails leaves the text in the box.
+  const { older, loadOlder } = stream;
+  const lookingBack =
+    unanswered?.body !== undefined &&
+    alreadySent === null &&
+    !stream.loading &&
+    older.hasMore &&
+    older.error === null &&
+    !reachesBack(unanswered, allItems);
+  useEffect(() => {
+    if (lookingBack && !older.loading) loadOlder();
+  }, [lookingBack, older.loading, loadOlder, stream.version]);
+  const sendWaiting = lookingBack || (unanswered?.to !== undefined && !asked);
   const outline = useMemo(
     () => buildOutline(allItems),
     // eslint-disable-next-line react-hooks/exhaustive-deps

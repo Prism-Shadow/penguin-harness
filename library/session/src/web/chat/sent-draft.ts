@@ -32,6 +32,8 @@ export interface SentDraft {
   box: HTMLTextAreaElement | null;
   /** The skills it takes from the selection. */
   skills: readonly string[];
+  /** It starts a goal, which ends goal mode in the composer once it has gone. */
+  goal?: true;
   /** When it was sent (ISO), which names it (SendingMark). */
   sentAt: string;
   /** The staged images and files it carries, by tray id. */
@@ -101,9 +103,15 @@ export function passOn(
 
 /** The mark a sent message leaves on its draft; `at` says where it was posted, once it was. */
 export const sendingMark = (
-  { sentAt, text, skills }: Pick<SentDraft, "sentAt" | "text" | "skills">,
+  { sentAt, text, skills, goal }: Pick<SentDraft, "sentAt" | "text" | "skills" | "goal">,
   at: Pick<SendingMark, "to" | "machineId" | "body" | "after"> = {},
-): SendingMark => ({ sentAt, text, ...(skills.length > 0 ? { skills: [...skills] } : {}), ...at });
+): SendingMark => ({
+  sentAt,
+  text,
+  ...(skills.length > 0 ? { skills: [...skills] } : {}),
+  ...(goal ? { goal } : {}),
+  ...at,
+});
 
 /** A stored draft with a message on its way: the new-chat slot, or an entry in the sidebar. */
 type StoredSent = { id: string | null; draft: DraftCache };
@@ -225,6 +233,13 @@ export function arrivedHere(
       sentBody((item as { text: string }).text) === body,
   );
 }
+
+/**
+ * Whether `items`, the loaded end of a transcript, go back to where that message was sent. Until
+ * they do, a run that went on for long since (a goal's rounds) can hide it above them.
+ */
+export const reachesBack = ({ after = 0 }: SendingMark, items: readonly ChatItem[]): boolean =>
+  items.some((item) => isSent(item) && (item.atMs ?? Infinity) <= after);
 
 /** Whether a post ended without an answer: the server may have the message all the same. */
 export const answerLost = (e: unknown): boolean => e instanceof ApiError && e.status === 0;

@@ -87,6 +87,8 @@ export interface SendingMark {
   /** What it takes from the draft. */
   text: string;
   skills?: string[];
+  /** It started a goal. */
+  goal?: true;
   /** The new Session it was posted to, and the machine that one is on; absent before it was. */
   to?: string;
   machineId?: string;
@@ -125,12 +127,14 @@ function parseModelRef(value: unknown): { provider: string; modelId: string } | 
 
 function parseSending(value: unknown): SendingMark | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  const { sentAt, text, skills, to, machineId, body, after } = value as Record<string, unknown>;
+  const o = value as Record<string, unknown>;
+  const { sentAt, text, skills, goal, to, machineId, body, after } = o;
   if (typeof sentAt !== "string" || typeof text !== "string") return undefined;
   return {
     sentAt,
     text,
     ...(Array.isArray(skills) ? { skills: skills.filter((s) => typeof s === "string") } : {}),
+    ...(goal === true ? { goal } : {}),
     ...(typeof to === "string" ? { to } : {}),
     ...(typeof machineId === "string" ? { machineId } : {}),
     ...(typeof body === "string" ? { body } : {}),

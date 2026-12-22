@@ -2468,7 +2468,7 @@ export function ChatInput({
   const lastSent = useRef<SentDraft | null>(null);
   /** What a message takes from the composer (sent-draft.ts), `quoted` included. */
   const sentDraft = (
-    took: Pick<SentDraft, "text" | "skills" | "sentAt" | "attachments">,
+    took: Pick<SentDraft, "text" | "skills" | "goal" | "sentAt" | "attachments">,
     quoted: readonly ComposerReference[],
   ): SentDraft => {
     let handedOver = false;
@@ -2495,7 +2495,13 @@ export function ChatInput({
   /** What a message sent now takes, with these of the selected skills. */
   const takeDraft = (skills: readonly string[]): SentDraft =>
     (lastSent.current = sentDraft(
-      { text, skills, sentAt: new Date().toISOString(), attachments: tray.ids },
+      {
+        text,
+        skills,
+        ...(goalOn ? { goal: true } : {}),
+        sentAt: new Date().toISOString(),
+        attachments: tray.ids,
+      },
       references,
     ));
   const sentBefore = ({ sentAt, text: gone, skills = [] }: SendingMark): SentDraft =>
@@ -2527,6 +2533,7 @@ export function ChatInput({
   useLayoutEffect(() => {
     if (alreadySent === null) return;
     onAlreadySent?.();
+    if (alreadySent.goal) toggleGoal(false);
     const own = lastSent.current?.sentAt === alreadySent.sentAt ? lastSent.current : null;
     clearSent(own ?? sentBefore(alreadySent), machineId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
