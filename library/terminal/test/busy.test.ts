@@ -33,6 +33,14 @@ describe("the jobs of a shell", () => {
     expect(jobsOf([41, 70, 99], listing, false)).toEqual([["node", "my editor"]]);
   });
 
+  it("are named without the path in a title the program gave itself", () => {
+    const named = (listed: string) =>
+      jobsOf([41], `41 1 41 ttys001 Ss -zsh\n50 41 50 ttys001 S+ ${listed}`, false)[0]?.[0];
+    expect(named("vite /Users/x/my project")).toBe("vite");
+    expect(named("npm run dev")).toBe("npm run dev");
+    expect(named("/usr/local/bin/node")).toBe("node");
+  });
+
   it("leave out what goes on when the terminal closes", () => {
     const listing = [
       "41 1 41 pts/1 Ss 0000000000384004 zsh",

@@ -11,6 +11,8 @@
  * job that ignores the hangup (`nohup`). macOS does not say which jobs ignore it, and no system says
  * which the shell has let go (`disown`), so those are counted although closing leaves them alone.
  *
+ * A program that takes the shell's own place (`exec`) is not told from the shell, and not counted.
+ *
  * `ps` says so on macOS and Linux. Windows has no process groups, so no terminal is busy there.
  */
 import { execFile } from "node:child_process";
@@ -23,6 +25,14 @@ const HANGUP = 1n;
 
 /** Linux names tmux's client "tmux: client". */
 const GOES_ON = /^(tmux|screen)(:|$)/i;
+
+/**
+ * A program's name as `ps` has it: macOS gives the whole path, in which a folder may hold spaces. A
+ * program that sets its own title ("vite /work/my project") is named by what stands before a path.
+ */
+function nameOf(listed: string): string {
+  return listed.startsWith("/") ? path.basename(listed) : listed.replace(/ \/.*$/, "");
+}
 
 /**
  * The names of the jobs of each shell in `pids` that has some, out of the processes on their
@@ -41,8 +51,7 @@ export function jobsOf(pids: readonly number[], listing: string, withIgnored: bo
       // Ended, and not yet collected by the shell.
       ended: state.startsWith("Z"),
       ignoresHangup: (ignored & HANGUP) !== 0n,
-      // macOS gives the whole path, and a name may hold spaces.
-      name: path.basename(rest.join(" ")),
+      name: nameOf(rest.join(" ")),
     };
   });
   const terminals = new Map(processes.map((one) => [one.pid, one.terminal]));
