@@ -54,6 +54,7 @@ import {
   useMachines,
   usePageWorkspace,
   useProject,
+  apiErrorText,
 } from "@prismshadow/penguin-web/internal";
 import type { SessionWorkbenchKind } from "@prismshadow/penguin-web/internal";
 
@@ -67,7 +68,6 @@ const ENTER =
 const RESOURCE_REFRESH_MS = 5_000;
 type Row = { session: SessionInfo; machineId: string | null; host: string; count: number | null };
 const idOf = (row: Row) => JSON.stringify([row.machineId, row.session.sessionId]);
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function SessionWorkbenchPage() {
   const { kind } = useParams();
@@ -92,7 +92,8 @@ export function SessionWorkbenchPage() {
     );
   // An address that does not parse names no conversation: say so under the tool's own title,
   // with the way to one that exists.
-  if (location.search) return <ToolUnavailable title={definition.label()} pick={location.pathname} />;
+  if (location.search)
+    return <ToolUnavailable title={definition.label()} pick={location.pathname} />;
   // With no conversation named, every tool lists the conversations it can open beside: a tool
   // without a resource directory of its own (Trace, memory, schedules) picks from all of them.
   return (
@@ -299,7 +300,7 @@ function SessionPicker({
                 if (index === pages - 1) hasLaterSessions = true;
               }
             } catch (error) {
-              listErrors.push(host + " (" + agent.agentId + "): " + messageOf(error));
+              listErrors.push(host + " (" + agent.agentId + "): " + apiErrorText(error));
             }
           }),
         ),
@@ -324,7 +325,7 @@ function SessionPicker({
               counts = await listSessionResourceCounts(resource, project, machineId);
             } catch (error) {
               active.clear();
-              problems.push(host + ": " + messageOf(error));
+              problems.push(host + ": " + apiErrorText(error));
             }
           if (!current) return;
           // Off-page owners (including historical subagents) come from the complete
@@ -351,7 +352,7 @@ function SessionPicker({
                     )
                       active.set(id, session);
                   } catch (error) {
-                    problems.push(host + ": " + messageOf(error));
+                    problems.push(host + ": " + apiErrorText(error));
                   }
                 }),
               );
@@ -492,7 +493,7 @@ function SessionPicker({
           }
         } catch (e) {
           for (const row of batch) unresolved.push(idOf(row));
-          failures.push(batch[0]!.host + ": " + messageOf(e));
+          failures.push(batch[0]!.host + ": " + apiErrorText(e));
         }
       }),
     );
@@ -541,12 +542,7 @@ function SessionPicker({
       {lists
         .filter((l) => !l.live)
         .map((l) => (
-          <Alert
-            key={l.machine.machineId}
-            variant="warning"
-            role="status"
-            className={ENTER}
-          >
+          <Alert key={l.machine.machineId} variant="warning" role="status" className={ENTER}>
             <AlertTitle>
               {l.machine.label} ({S.dock.unavailableMachine})
             </AlertTitle>

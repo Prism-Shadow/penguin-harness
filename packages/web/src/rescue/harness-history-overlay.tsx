@@ -148,14 +148,9 @@ function IfaceRow({ i }: { i: IfaceChange }) {
   );
 }
 
-/** An error's own words, as this panel has always shown them. */
-function messageOf(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
 /** The history could not be read. */
 function historyFailure(err: unknown): ReactNode {
-  return failureNode(err, { text: messageOf(err), what: "the harness history could not be read" });
+  return failureNode(err, { what: "the harness history could not be read" });
 }
 
 type DiffLoad =
@@ -257,7 +252,7 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
     } catch (err) {
       setRollback({
         state: "error",
-        failure: failureNode(err, { text: messageOf(err), what: "a harness rollback failed" }),
+        failure: failureNode(err, { what: "a harness rollback failed" }),
       });
     } finally {
       conn.close();
@@ -287,7 +282,6 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
         setDiff({
           state: "error",
           failure: failureNode(err, {
-            text: messageOf(err),
             what: "a harness version's changes could not be read",
           }),
         });
@@ -371,9 +365,7 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
                       {entry.source?.revision ?? t.noProvenance}
                     </h2>
                     {entry.source ? (
-                      <p className={`break-all ${muted}`}>
-                        {entry.source.repo}
-                      </p>
+                      <p className={`break-all ${muted}`}>{entry.source.repo}</p>
                     ) : null}
                     <DescriptionList className="mt-3">
                       <DescriptionListItem>
