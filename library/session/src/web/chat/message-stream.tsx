@@ -127,11 +127,11 @@ export interface StreamRenderContext {
   onShowFailure?: (failure: RequestFailure, press: FailurePress | null) => void;
   /**
    * Opens what helps with a failed request (failure-help.ts): where the model's key is set, the
-   * model's own settings, or the model picker. `model` is the model the request went to, null when
+   * model's own settings, the proxy's, or the model picker. `model` is the model the request went to, null when
    * the records do not say. Offered where Retry is; the button does not render if this isn't wired up.
    */
   onFixRequest?: (
-    fix: "key" | "settings" | "model",
+    fix: "key" | "settings" | "model" | "network",
     model: { provider: string; modelId: string } | null,
   ) => void;
   /**

@@ -14,7 +14,8 @@
  *   and what to do, with the help for it (failure-help.test.ts).
  * - What happened is said in words, never the provider's message or a status code; a cause with no
  *   words still reads as one.
- * - Given a fatal error, it says what happened and what to do, never the provider's words.
+ * - Given a fatal error, it says what happened and what to do; the provider's words only where
+ *   nobody can say what happened.
  */
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -195,7 +196,7 @@ describe("a fatal error's line", () => {
     ...over,
   });
 
-  it("says what happened and what to do, never the provider's words", () => {
+  it("says what happened and what to do, and the provider's words where nobody knows", () => {
     expect(inLang("zh", () => llmErrorNotice(fatal()))).toMatchObject({
       text: "[请求失败]：模型服务不接受这个 API key。换一个可用的 key，再重试。",
       help: { fix: "key", label: "更换 key" },
@@ -208,7 +209,18 @@ describe("a fatal error's line", () => {
     expect(
       inLang("en", () => llmErrorNotice(fatal({ errorCode: undefined, errorMessage: "boom" }))),
     ).toMatchObject({
-      text: "[Failed]: The request failed. Retry, and if that doesn’t help, choose another model.",
+      text: "[Failed]: The request failed. It says: “boom”",
     });
+  });
+
+  it("says that the request was sent again, once it was", () => {
+    const again = { sentAgainAtMs: NEXT_AT };
+    expect(inLang("en", () => llmErrorNotice(fatal(again), { last: false })).text).toBe(
+      "[Failed]: The model provider doesn’t accept this API key. It was sent again.",
+    );
+    const gaveUp = ladder({ attempt: 6, gaveUp: true, errorCode: "timeout", ...again });
+    expect(lineIn("zh", gaveUp).line).toBe(
+      "[请求失败]：模型服务迟迟没有回应。已尝试 6 次。已重新发送。",
+    );
   });
 });

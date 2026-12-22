@@ -9,6 +9,7 @@ import {
   machineForSession,
   pushMessage,
   requestModelSettings,
+  requestSettings,
   toastApiError,
   toastFailure,
   toldFailure,
@@ -168,16 +169,16 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     onGiveUp: () => {
       void onStop();
     },
-    // Retry after a failed run, and Edit beside it after a stopped one: offered only while the
-    // composer could send — a Session on screen with nothing running or compacting, the same
-    // state its Send requires.
-    ...(selected && stream.taskState === "idle" ? { onRetry, onEditStopped } : {}),
+    // Retry after a failed run, and Edit beside it after a stopped one, with a Session on screen.
+    // Whoever draws them holds them while a run goes on (retryOffer, failureActions).
+    ...(selected ? { onRetry, onEditStopped } : {}),
     onShowFailure,
     // What helps with a failed request (failure-help.ts): the model picker, the key's page, or
     // the model's own settings.
     onFixRequest: (fix, model) => {
       const ref = model ?? activeModelRef;
       if (fix === "model") setModelAsked(true);
+      else if (fix === "network") requestSettings({ section: "proxy" });
       else if (ref !== null)
         requestModelSettings({
           provider: ref.provider,

@@ -334,7 +334,13 @@ export interface SubagentItem {
   model: StreamModel;
 }
 
-export interface AbortItem {
+/** A line that a run ended on, holding the unfinished turn's input until a Retry sends it. */
+export interface HeldRunEnd {
+  /** When a Retry sent the request again (its request_begin, epoch ms); absent until then. */
+  sentAgainAtMs?: number;
+}
+
+export interface AbortItem extends HeldRunEnd {
   kind: "abort";
   id: number;
   /** Machine-readable cause (the records' ErrorCode vocabulary); the banner localizes from it. */
@@ -349,7 +355,7 @@ export interface AbortItem {
  * A run-ending LLM failure, from a `request_end` with status `fatal` (an LLM failure
  * produces no abort event — the request_end is its terminal record).
  */
-export interface LlmErrorItem extends RequestFailureFacts {
+export interface LlmErrorItem extends RequestFailureFacts, HeldRunEnd {
   kind: "llm_error";
   id: number;
   /** Machine-readable cause (request_end.error_code). */
@@ -380,7 +386,7 @@ function isReconnectStatus(status: string | undefined): status is ReconnectStatu
 }
 
 /** An LLM Request ending retryable → the engine retries carrying the content already produced. */
-export interface ReconnectItem extends RequestFailureFacts, WorkStep {
+export interface ReconnectItem extends RequestFailureFacts, WorkStep, HeldRunEnd {
   kind: "reconnect";
   id: number;
   /** Trigger status (legacy Traces carry the finer pre-convergence spellings). */
@@ -1019,7 +1025,10 @@ export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number =
     }
     // A Retry's first request opens its Task here, before anything is timed against the
     // cut-short one — the same point a Prompt opens its own (see StreamModel.runEnded).
-    if (startsRetryRun(model, msg)) startTask(model, msg.timestamp, nowMs);
+    if (startsRetryRun(model, msg)) {
+      markSentAgain(model, tsMs ?? nowMs);
+      startTask(model, msg.timestamp, nowMs);
+    }
     touchTask(model, msg.timestamp);
     handleEvent(model, msg.payload as EventPayload, tsMs, nowMs);
     advanceLastTs(model, msg.timestamp);
@@ -1099,6 +1108,17 @@ function startsRetryRun(model: StreamModel, msg: AmspRecord): boolean {
     !model.stats.compactionActive &&
     (msg.payload as { type?: string }).type === "request_begin"
   );
+}
+
+/** Tells the line that the last run ended on that its request went out again. */
+function markSentAgain(model: StreamModel, atMs: number): void {
+  const end = model.items.findLast(
+    (item) =>
+      item.kind === "abort" ||
+      item.kind === "llm_error" ||
+      (item.kind === "reconnect" && item.gaveUp === true),
+  );
+  if (end !== undefined) (end as HeldRunEnd).sentAgainAtMs = atMs;
 }
 
 /** Whether the message is a complete user image — the only kind that can join an open steering message. */

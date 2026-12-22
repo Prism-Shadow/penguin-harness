@@ -279,7 +279,11 @@ describe("MessageStream error banner", () => {
         onAddExcerpt: () => {},
       }),
     );
-  const offersRetry = (html: string) => pressNames(html).includes(S.chat.retryRun);
+  /** Whether a Retry is there to press, not held. */
+  const offersRetry = (html: string) =>
+    pressNames(html.replace(/<button\b[^>]*\bdisabled=""[^>]*>.*?<\/button>/g, "")).includes(
+      S.chat.retryRun,
+    );
   // A Retry run's reply lands right after the line: the held input has been sent again.
   const reply: ChatItem = { kind: "assistant_text", id: 2, text: "Done.", streaming: false };
   const gaveUp: ChatItem = {
@@ -301,6 +305,31 @@ describe("MessageStream error banner", () => {
     expect(offersRetry(stream([ended]))).toBe(true);
     expect(offersRetry(stream([ended, reply]))).toBe(false);
     expect(offersRetry(stream([ended], true))).toBe(false);
+  });
+
+  it("a failed run's presses stand with its line, held until the run is over", () => {
+    const failed: ChatItem = { kind: "llm_error", id: 1, errorCode: "auth", errorMessage: "401" };
+    const names = [S.chat.failure.fix.key, S.chat.retryRun, S.chat.failureReport.open];
+    const show = (item: ChatItem, taskRunning: boolean) =>
+      renderToStaticMarkup(
+        createElement(RouterStream, {
+          items: [item],
+          version: 1,
+          ctx: {
+            ...ctx,
+            taskRunning,
+            onRetry: async () => {},
+            onShowFailure: () => {},
+            onFixRequest: () => {},
+          },
+          onAddExcerpt: () => {},
+        }),
+      );
+    const [running, over] = [show(failed, true), show(failed, false)];
+    expect(pressNames(running)).toEqual(names);
+    expect(running.match(/<button\b[^>]*\bdisabled=""/g)).toHaveLength(2);
+    expect(pressNames(over)).toEqual(names);
+    expect(over).not.toMatch(/<button\b[^>]*\bdisabled=""/);
   });
 
   const t = S.chat.requestRetry;

@@ -18,8 +18,9 @@
  * - the run ended on it (the attempts ran out, or a stop came during a wait): the same line a
  *   fatal error leaves, and how often it was tried.
  *
- * The provider's message itself is never on the line: that is the failure details'
- * (`RequestFailure`, the line's 「[详情]」).
+ * The provider's message is the failure details' (`RequestFailure`, the line's 「[详情]」). Its
+ * sentence is on the line only where a run ended on it and nobody can say for certain what
+ * happened.
  */
 import type { RetryAction } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
@@ -108,7 +109,7 @@ export function requestNotice(
     return {
       ...NO_WAIT,
       phase: "gaveUp",
-      text: f.line(help.what, `${f.tried(item.attempt)}${last ? help.todo : ""}`),
+      text: f.line(help.what, `${f.tried(item.attempt)}${whatNow(item, help, last)}`),
       help,
     };
   }
@@ -143,13 +144,24 @@ const failedOf = (item: ReconnectItem | LlmErrorItem) => ({
   model: item.model,
 });
 
+/**
+ * What follows what happened: what to do about it while that is there to do, or the provider's own
+ * sentence where nobody knows; that it was sent again, once it was.
+ */
+function whatNow(item: ReconnectItem | LlmErrorItem, help: FailureHelp, last: boolean): string {
+  const t = S.chat.failure;
+  if (item.sentAgainAtMs !== undefined) return t.sentAgain;
+  if (!last) return "";
+  return help.words === null ? help.todo : t.itSays(help.words);
+}
+
 /** A fatal request's line: what happened, what to do about it, and the button that does it. */
 export function llmErrorNotice(
   item: LlmErrorItem,
   { last = true, switchedTo }: FailureStanding = {},
 ): { text: string; help: FailureHelp } {
   const help = failureHelp({ ...failedOf(item), switchedTo });
-  return { text: S.chat.failure.line(help.what, last ? help.todo : ""), help };
+  return { text: S.chat.failure.line(help.what, whatNow(item, help, last)), help };
 }
 
 /** A ladder's failure, as its details report it. */

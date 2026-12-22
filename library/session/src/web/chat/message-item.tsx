@@ -165,12 +165,19 @@ function retryOffer(ctx: StreamRenderContext, last: boolean): StreamRenderContex
  * gave up — as a text action at the end of the line, never a boxed button. A click disables it,
  * and it stays disabled: the Task starting, or anything landing after the line, takes it away
  * (and with it this state). A refused retry enables it again — the page has already said why.
+ * `held` while the run it would repeat is still ending.
  */
-function RetryRunButton({ onRetry }: { onRetry: () => Promise<void> }) {
+function RetryRunButton({
+  onRetry,
+  held = false,
+}: {
+  onRetry: () => Promise<void>;
+  held?: boolean;
+}) {
   const [acted, setActed] = useState(false);
   return (
     <TextAction
-      disabled={acted}
+      disabled={acted || held}
       onClick={() => {
         setActed(true);
         void onRetry().catch(() => setActed(false));
@@ -224,7 +231,8 @@ function helpPress(
 /**
  * The presses of the line a failed request ended the run on: what helps comes first, then Retry
  * where that is something else, then the details, which offer the same help. Only the stream's
- * last line, with no Task running, has anything to help with (see retryOffer).
+ * last line has anything to help with (see retryOffer), until its request is sent again. A run is
+ * over a moment after its line stands: the presses come with the line and are held that long.
  */
 function failureActions(
   help: FailureHelp,
@@ -232,21 +240,22 @@ function failureActions(
   ctx: StreamRenderContext,
   last: boolean,
 ): ReactNode {
-  const retry = retryOffer(ctx, last);
+  const held = ctx.taskRunning;
+  const retry = retryOffer({ ...ctx, taskRunning: false }, last);
   const press = retry === undefined ? null : helpPress(help, failure, ctx, retry);
   const show = ctx.onShowFailure;
   return lineActions(
     retry === undefined ? null : (
       <>
         {press !== null && help.fix !== "again" && (
-          <TextAction data-failure-fix={help.fix} onClick={press.onClick}>
+          <TextAction data-failure-fix={help.fix} disabled={held} onClick={press.onClick}>
             {press.label}
           </TextAction>
         )}
-        <RetryRunButton onRetry={retry} />
+        <RetryRunButton onRetry={retry} held={held} />
       </>
     ),
-    show === undefined ? undefined : () => show(failure, press),
+    show === undefined ? undefined : () => show(failure, held ? null : press),
     help.fix === "report" ? help.label : undefined,
   );
 }
