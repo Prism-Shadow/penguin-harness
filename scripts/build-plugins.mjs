@@ -265,6 +265,8 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
   });
   const h = createHash("sha256").update(`pack ${PACK_FORMAT}\0`);
   h.update(process.env.PENGUIN_RELEASE_TAG || "").update("\0");
+  // Packages built as JavaScript alone hold no declarations: a full build never ships those.
+  if (env.PENGUIN_BUILD_JS_ONLY === "1") h.update("js-only\0");
   h.update(lockCacheInput(lock, closure)).update("\0");
   const appManifestFile = path.join(root, APP_PLUGINS_MANIFEST);
   if (fs.existsSync(appManifestFile)) {

@@ -537,7 +537,7 @@ describe("a plugin with both main and browser entries in one tsconfig", () => {
             skipLibCheck: true,
             paths: {
               "@prismshadow/penguin-core/kernel": [
-                path.join(coreDist, "dist", "kernel", "index.d.ts"),
+                path.join(coreDist, "src", "kernel", "index.ts"),
               ],
             },
           },
