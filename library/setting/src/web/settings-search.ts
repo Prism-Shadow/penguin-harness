@@ -1,9 +1,9 @@
 /**
  * Settings search: one row per setting, in both languages, so a Chinese query finds it in the
  * English interface and the reverse. A row is found by its name in either dictionary, by its
- * synonyms (the words someone would type instead: "dark mode", "镜像", "hotkey"), by a query that
- * goes on from either ("permissions", "退出登录"), and by the pinyin initials of its Chinese name
- * ("zt" finds 主题). A result is a place: the category, a sub-page and the row's anchor, which the
+ * synonyms (the words someone would type instead: "dark mode", "镜像", "hotkey"), by the pinyin
+ * initials of its Chinese name ("zt" finds 主题), and by a query that says what to do with it
+ * ("修改密码"; settings-search-words.ts reads those). A result is a place: the category, a sub-page and the row's anchor, which the
  * page scrolls to and lights.
  *
  * Project, Agent, Model and Machine settings live on their own screens; they are rows here too, and
@@ -23,6 +23,15 @@ import {
   en,
   zh,
 } from "@prismshadow/penguin-web/internal";
+import {
+  aboutOf,
+  fold,
+  isAbout,
+  looselyAbout,
+  mistyped,
+  vocabularyOf,
+  type Vocabulary,
+} from "./settings-search-words";
 
 /** Who is searching: the viewer, the categories they have, and what decides a row on its page. */
 export interface SearchContext {
@@ -79,11 +88,31 @@ const COMMANDS = [
   "settings.open",
 ] as const;
 
+/** What else a command is called. */
+const COMMAND_WORDS: Partial<Record<(typeof COMMANDS)[number], readonly string[]>> = {
+  "sidebar.toggle": ["侧边栏"],
+};
+
 /** Every category, as a result that opens its page, with the other words for what is on it. */
 const CATEGORY_WORDS: Partial<Record<SettingsCategoryKey, readonly string[]>> = {
-  conversations: ["存储", "磁盘", "空间", "清理", "disk", "space", "storage", "cleanup"],
-  sandbox: ["沙箱", "隔离", "sandbox", "bwrap", "seatbelt", "wsl", "dsh"],
-  backup: ["备份", "恢复", "迁移", "导出", "export", "restore", "migrate"],
+  usage: ["账单", "计费", "费用", "billing", "bill"],
+  conversations: [
+    "存储",
+    "磁盘",
+    "空间",
+    "清理",
+    "聊天",
+    "聊天记录",
+    "disk",
+    "space",
+    "storage",
+    "cleanup",
+    "chat history",
+  ],
+  general: ["偏好", "preferences"],
+  keyboard: ["键盘", "按键", "热键", "shortcuts"],
+  sandbox: ["沙箱", "沙盒", "隔离", "sandbox", "bwrap", "seatbelt", "wsl", "dsh"],
+  backup: ["备份", "恢复", "还原", "迁移", "导出", "export", "restore", "migrate"],
 };
 
 const CATEGORY_ROWS: readonly SearchRow[] = (
@@ -119,7 +148,7 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     id: "profile",
     category: "account",
     label: (d) => d.common.username,
-    also: ["账号", "account", "user name", "login name"],
+    also: ["账号", "个人资料", "account", "profile", "user name", "login name"],
   },
   {
     id: "avatar",
@@ -144,7 +173,7 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     id: "logout",
     category: "account",
     label: (d) => d.auth.logout,
-    also: ["退出", "sign out", "log out"],
+    also: ["退出", "退出登录", "登出", "注销", "sign out", "log out", "log off"],
     when: (c) => !isDesktopShellWindow(c.viewer),
   },
   // Usage & costs
@@ -152,7 +181,7 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     id: "currency",
     category: "usage",
     label: (d) => d.models.currency,
-    also: ["货币", "人民币", "美元", "CNY", "USD", "price"],
+    also: ["货币", "人民币", "美元", "价格", "CNY", "USD", "price"],
   },
   {
     id: "cost-center",
@@ -178,7 +207,7 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     id: "language",
     category: "general",
     label: (d) => d.settings.language,
-    also: ["中文", "English", "语言", "language", "locale"],
+    also: ["中文", "英文", "英语", "English", "Chinese", "语言", "language", "locale"],
   },
   {
     id: "activity-display",
@@ -216,13 +245,27 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     id: "color-mode",
     category: "appearance",
     label: (d) => d.settings.colorMode,
-    also: ["深色", "暗色", "夜间", "浅色", "dark mode", "light mode", "night"],
+    also: [
+      "深色",
+      "暗色",
+      "暗黑",
+      "黑夜",
+      "夜间",
+      "浅色",
+      "亮色",
+      "跟随系统",
+      "dark mode",
+      "light mode",
+      "dark theme",
+      "light theme",
+      "night",
+    ],
   },
   {
     id: "accent",
     category: "appearance",
     label: (d) => d.settings.accent,
-    also: ["颜色", "color", "colour"],
+    also: ["颜色", "主题色", "color", "colour", "theme color"],
   },
   {
     id: "background",
@@ -234,7 +277,7 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     id: "text-size",
     category: "appearance",
     label: (d) => d.settings.fontSize,
-    also: ["字号", "大小", "text size", "zoom"],
+    also: ["字号", "字体大小", "文字大小", "缩放", "放大", "缩小", "text size", "zoom"],
   },
   {
     id: "fonts",
@@ -272,13 +315,13 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     id: `shortcut-${id}`,
     category: "keyboard",
     label: (d) => d.shortcuts.commands[id],
-    also: ["快捷键", "hotkey", "keybinding", "shortcut"],
+    also: ["快捷键", "hotkey", "keybinding", "shortcut", ...(COMMAND_WORDS[id] ?? [])],
   })),
   {
     id: "reset-shortcuts",
     category: "keyboard",
     label: (d) => d.shortcuts.resetAll,
-    also: ["快捷键", "恢复", "默认", "restore", "default", "hotkey"],
+    also: ["快捷键", "恢复", "默认", "重置", "restore", "default", "reset", "hotkey"],
   },
   // This device
   {
@@ -291,7 +334,7 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     id: "cli",
     category: "device",
     label: (d) => d.settingsPage.cli,
-    also: ["penguin", "命令行", "command line", "terminal"],
+    also: ["penguin", "命令行", "cli", "command line", "terminal"],
     // Installing it is a host command, an administrator's.
     when: admin,
   },
@@ -304,11 +347,13 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
       "用户",
       "账号",
       "成员",
+      "管理员",
       "新增用户",
       "创建用户",
       "users",
       "accounts",
       "members",
+      "administrators",
       "add user",
       "create user",
     ],
@@ -326,7 +371,7 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     id: "proxy-address",
     category: "network",
     label: (d) => d.settings.proxyAddress,
-    also: ["代理", "proxy", "http_proxy", "网络"],
+    also: ["代理", "proxy", "http_proxy", "vpn", "网络"],
     when: admin,
   },
   {
@@ -472,7 +517,17 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     id: "models",
     category: "general",
     label: (d) => d.models.title,
-    also: ["模型", "model", "provider", "API key", "密钥"],
+    also: [
+      "模型",
+      "语言模型",
+      "大模型",
+      "model",
+      "language model",
+      "LLM",
+      "provider",
+      "API key",
+      "密钥",
+    ],
     outside: "/models",
   },
   {
@@ -511,20 +566,6 @@ export function pinyinInitials(text: string): string {
     .join("");
 }
 
-/** Without case, spaces and hyphens: "Log out", "log-out" and "logout" are one word. */
-const fold = (text: string) =>
-  text
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[\s-]+/g, "");
-
-/**
- * The query begins with the word and says more: "permissions", "退出登录", "外观设置". A short word
- * begins too many others ("MB", "npm"), so it takes four letters, or two Han characters.
- */
-const goesOnFrom = (word: string, query: string) =>
-  word.length >= (/[一-鿿]/.test(word) ? 2 : 4) && query.startsWith(word);
-
 export interface SearchResult {
   row: SearchRow;
   /** The row's name in the interface's language. */
@@ -540,17 +581,33 @@ function namesOf(row: SearchRow): Named {
   return typeof row.label === "function" ? { en: row.label(en), zh: row.label(zh) } : row.label;
 }
 
-/** How well `query` names a row; 0 for not at all. */
+const vocabularies = new WeakMap<SearchRow, Vocabulary>();
+/** The row's words in both languages, and those of the page it is on. */
+function wordsOf(row: SearchRow): Vocabulary {
+  let words = vocabularies.get(row);
+  if (words === undefined) {
+    const { zh: name, en: english } = namesOf(row);
+    const categories = [zh, en].map((d) => d.settingsPage.categories[row.category].title);
+    const place = row.within ? [row.within.zh, row.within.en, ...categories] : categories;
+    words = vocabularyOf(
+      [name, english, ...(row.also ?? [])],
+      row.outside === undefined ? place : [],
+    );
+    vocabularies.set(row, words);
+  }
+  return words;
+}
+
+/** How well `query`, as it is written, names a row; 0 for not at all. */
 function scoreOf(row: SearchRow, query: string): number {
-  const own = namesOf(row);
-  const names = [own.zh, own.en].map(fold);
+  const [name, english, ...also] = wordsOf(row).phrases;
+  const names = [name!, english!];
   if (names.some((n) => n === query)) return 100;
+  if (also.includes(query)) return 90;
   if (names.some((n) => n.startsWith(query))) return 80;
   if (names.some((n) => n.includes(query))) return 60;
-  const also = (row.also ?? []).map(fold);
   if (also.some((w) => w.includes(query))) return 40;
-  if ([...names, ...also].some((w) => goesOnFrom(w, query))) return 35;
-  if (/^[a-z]+$/.test(query) && pinyinInitials(own.zh).startsWith(query)) return 30;
+  if (/^[a-z]+$/.test(query) && pinyinInitials(namesOf(row).zh).startsWith(query)) return 30;
   // The page it is on: a plugin's settings by the plugin's name, a category's by the category's.
   if (row.within !== undefined) {
     return [row.within.zh, row.within.en].map(fold).some((n) => n.includes(query)) ? 20 : 0;
@@ -565,6 +622,18 @@ function scoreOf(row: SearchRow, query: string): number {
   return 0;
 }
 
+/** The ways to read a query, the plainest first (settings-search-words.ts). */
+function readingsOf(query: string): readonly ((row: SearchRow) => number)[] {
+  const about = aboutOf(query);
+  const joined = about.join("");
+  return [
+    (row) => scoreOf(row, fold(query)),
+    (row) => (joined === "" ? 0 : scoreOf(row, joined) || (isAbout(wordsOf(row), about) ? 5 : 0)),
+    (row) => looselyAbout(wordsOf(row), about),
+    (row) => (mistyped(wordsOf(row), about, pinyinInitials) ? 1 : 0),
+  ];
+}
+
 /**
  * The rows `query` names that this viewer may open, best first (a row's order in the index breaks
  * ties, so a category's rows stay together). An empty query names none.
@@ -576,17 +645,21 @@ export function searchSettings(
   /** Where a screen outside Settings is opened from: the page Settings was opened on. */
   returnPath = "/",
 ): SearchResult[] {
-  const q = fold(query);
-  if (q === "") return [];
+  if (fold(query) === "") return [];
   const lang = S === en ? "en" : "zh";
-  return rows
-    .map((row, index) => ({ row, index, score: scoreOf(row, q) }))
-    .filter(
-      ({ row, score }) =>
-        score > 0 &&
-        (row.outside !== undefined || context.categories.includes(row.category)) &&
-        (row.when?.(context) ?? true),
-    )
+  const open = rows.filter(
+    (row) =>
+      (row.outside !== undefined || context.categories.includes(row.category)) &&
+      (row.when?.(context) ?? true),
+  );
+  let found: { row: SearchRow; index: number; score: number }[] = [];
+  for (const score of readingsOf(query)) {
+    found = open
+      .map((row, index) => ({ row, index, score: score(row) }))
+      .filter((hit) => hit.score > 0);
+    if (found.length > 0) break;
+  }
+  return found
     .sort((a, b) => b.score - a.score || a.index - b.index)
     .map(({ row }) => {
       const label = namesOf(row)[lang];
