@@ -44,6 +44,12 @@ beforeEach(() => {
   vi.useFakeTimers();
   stubLocalStorage(memoryStorage({ "penguin.lang": "en" }));
   gone = new Set();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
   vi.stubGlobal(
     "EventSource",
     class {
