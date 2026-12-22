@@ -17,6 +17,8 @@
  * - Given a place whose top row no pointer could reach, it opens where one can.
  *
  * Following the window:
+ * - Given a window in front, a new one opens a step beside it on the same display, in its size,
+ *   and never exactly over it.
  * - Given a drag of many events, the place is written once, after it has come to rest.
  * - Given a window that closes, its place is written at once, and not a second time after the rest.
  * - Given a maximized window, the record holds the size it goes back to.
@@ -29,6 +31,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   PLACE_REST_MS,
   WINDOW_PLACE_FILE,
+  besideWindow,
   followWindowPlace,
   readWindowPlace,
   windowOpening,
@@ -184,6 +187,28 @@ describe("opening the main window", () => {
   });
 });
 
+describe("a new window beside the one in front", () => {
+  const area = MONITOR.workArea;
+  const front = { x: 1712, y: 125, width: 1000, height: 700 };
+
+  it("opens a step away, on the same display and in the same size", () => {
+    expect(besideWindow(front, area)).toEqual({ ...front, x: 1740, y: 153 });
+  });
+
+  it("starts over at the near edge where the far one is reached", () => {
+    const corner = { ...front, x: area.x + area.width - 1000, y: area.y + area.height - 700 };
+    expect(besideWindow(corner, area)).toEqual({ ...front, x: area.x, y: area.y });
+  });
+
+  it("leaves something to be seen of a window as large as the display, and stays on it", () => {
+    const opened = besideWindow(area, area);
+    expect(opened.x).toBeGreaterThan(area.x);
+    expect(opened.y).toBeGreaterThan(area.y);
+    expect(opened.x + opened.width).toBeLessThanOrEqual(area.x + area.width);
+    expect(opened.y + opened.height).toBeLessThanOrEqual(area.y + area.height);
+  });
+});
+
 describe("following the window", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
@@ -198,8 +223,7 @@ describe("following the window", () => {
       isMaximized: () => state.maximized,
       isFullScreen: () => false,
       getNormalBounds: () => state.bounds,
-      on: (event, listener) =>
-        listeners.set(event, [...(listeners.get(event) ?? []), listener]),
+      on: (event, listener) => listeners.set(event, [...(listeners.get(event) ?? []), listener]),
     };
     const written: WindowPlace[] = [];
     followWindowPlace(target, { displayOf: () => MONITOR, write: (place) => written.push(place) });

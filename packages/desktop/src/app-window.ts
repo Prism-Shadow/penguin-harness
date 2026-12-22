@@ -25,7 +25,9 @@ export function parseOpenWindowRequest(data: unknown): boolean {
 
 /**
  * The options of a window the shell opens on the App. The hardening is the page-opened
- * window's (openWindowFor in main.ts): no Node, no `<webview>`, and nothing that hides it.
+ * window's (openWindowFor in main.ts): no Node, no `<webview>`, and nothing that hides it. It
+ * starts out of sight, and the shell shows it once its page has something to show (openAppWindow):
+ * until then it would be an empty white sheet, in a dark theme too.
  */
 export function appWindowOptions(iconPath: string | null): BrowserWindowConstructorOptions {
   return {
@@ -39,6 +41,7 @@ export function appWindowOptions(iconPath: string | null): BrowserWindowConstruc
     ...APP_WINDOW_OPTIONS,
     minWidth: APP_MIN_SIZE.width,
     minHeight: APP_MIN_SIZE.height,
+    show: false,
   };
 }
 
@@ -49,6 +52,11 @@ export interface AppWindowDeps<W> {
   create(options: BrowserWindowConstructorOptions): W;
   /** The rules every window this app opens lives under (guardOpenedWindow in main.ts). */
   guard(window: W): void;
+  /** Puts it where it opens, beside the window in front. */
+  place(window: W): void;
+  /** Calls back once the page has painted for the first time. */
+  painted(window: W, show: () => void): void;
+  show(window: W): void;
   load(window: W, url: string): Promise<void>;
   log(line: string): void;
 }
@@ -64,8 +72,17 @@ export function openAppWindow<W>(deps: AppWindowDeps<W>, page = "/"): W | null {
   }
   const window = deps.create(appWindowOptions(deps.iconPath));
   deps.guard(window);
+  deps.place(window);
+  let shown = false;
+  const show = () => {
+    if (!shown) deps.show(window);
+    shown = true;
+  };
+  deps.painted(window, show);
   deps.load(window, `${deps.origin}${page}`).catch((err: unknown) => {
     deps.log(`[shell] the new window did not load: ${String(err)}`);
+    // Somebody asked for a window: an empty one says more than none.
+    show();
   });
   return window;
 }

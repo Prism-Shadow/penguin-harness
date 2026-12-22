@@ -8,10 +8,11 @@
  * window last moved, and when the window closes, never on the move events themselves; a place just
  * written is not written again.
  *
- * Only the main window is remembered. It is the one window a launch opens. The others (New Window,
- * a preview, a terminal) are opened by hand and gone with the app, so they keep the size and the
- * place this app gives them (APP_WINDOW_OPTIONS in util.ts, guardOpenedWindow in main.ts), and
- * they cannot overwrite the main window's place with their own.
+ * Only the main window is remembered. It is the one window a launch opens. The others are opened by
+ * hand and gone with the app, and they cannot overwrite the main window's place with their own.
+ * New Window opens beside the window in front (besideWindow); a preview or a terminal keeps the
+ * size and the place this app gives it (APP_WINDOW_OPTIONS in util.ts, guardOpenedWindow in
+ * main.ts).
  *
  * How the window comes back:
  *
@@ -67,6 +68,8 @@ export interface WindowOpening {
 
 /** The size of a window nobody has sized yet. */
 const DEFAULT_SIZE = { width: 1280, height: 860 };
+/** How far a new window stands from the one it was opened from, down and to the right. */
+const CASCADE = 28;
 /** How much of the window's top row has to be on a display for a pointer to take hold of it. */
 const GRIP = { width: 160, height: 40 };
 
@@ -170,6 +173,26 @@ function centeredIn(bounds: Rect, area: Rect): Rect {
   return {
     x: Math.round(area.x + (area.width - size.width) / 2),
     y: Math.round(area.y + (area.height - size.height) / 2),
+    ...size,
+  };
+}
+
+/**
+ * Where a new window opens: on the display of the window it was opened from, in that one's size, a
+ * step down and to the right, so that both can be seen. At the display's far edge it starts over
+ * from the near one, and it is never as large as the display, or it would hide the other.
+ */
+export function besideWindow(front: Rect, area: Rect): Rect {
+  const size = fittingSize(front, {
+    ...area,
+    width: area.width - CASCADE,
+    height: area.height - CASCADE,
+  });
+  const step = (at: number, length: number, start: number, room: number) =>
+    at + CASCADE + length > start + room ? start : Math.max(start, at + CASCADE);
+  return {
+    x: step(front.x, size.width, area.x, area.width),
+    y: step(front.y, size.height, area.y, area.height),
     ...size,
   };
 }
