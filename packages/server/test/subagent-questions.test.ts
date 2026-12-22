@@ -25,8 +25,8 @@
  * - Given a run stopped with its subagent, the parent's page is sent the subagent's last records:
  *   without its `abort`, the page goes on showing it at work.
  * - Given a subagent in the background, stopping its parent's run leaves its question open.
- * - Given a question asked under always-ask and the Session set to allow-all since, the subagent's
- *   move to the background answers it by the new mode, and no question is left behind.
+ * - Given a question asked under always-ask and the Session set to allow-all or deny-all since, the
+ *   subagent's move to the background answers nothing: the open question waits for its person.
  */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -342,17 +342,18 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
     await isGone(child, onChildPage);
   });
 
-  it("is answered by the mode when that no longer asks as the subagent moves away", async () => {
-    const child = await untilItAsks("spawn");
-    const res = await api.patch(`/api/sessions/${parent}`, { approvalMode: "allow-all" });
+  it.each([
+    { mode: "allow-all", move: "is sent to the background", text: "spawn" },
+    { mode: "deny-all", move: "is no longer waited for", text: "spawn briefly" },
+  ])("waits for its person under $mode since, when the subagent $move", async (given) => {
+    const child = await untilItAsks(given.text);
+    const res = await api.patch(`/api/sessions/${parent}`, { approvalMode: given.mode });
     expect(res.status).toBe(200);
-    expect(ofChild()).toHaveLength(1);
-    await api.post(`/api/sessions/${parent}/tool-calls/toolu_${spawnCall()}/background`, {});
-    await idle(child);
-    expect(await recordOf(child)).toContain("it-ran\\n");
-    expect(pending()).toEqual([]);
-    expect(closed()).toHaveLength(1);
+    if (given.text === "spawn") {
+      await api.post(`/api/sessions/${parent}/tool-calls/toolu_${spawnCall()}/background`, {});
+    }
     await idle(parent);
+    await staysOpenAndRuns(child);
   });
 
   it("is not the next question of the same subagent, even with one id for both", async () => {

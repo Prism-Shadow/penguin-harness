@@ -10,5 +10,6 @@ A subagent that waited for your approval was refused as soon as you sent it to t
 
 ## Details
 
+- It waits for you even if you have changed the approval mode since. The new mode applies from the next call.
 - The question is asked once, so a messaging bridge no longer sends a second notice for it.
 - The parent's call still returns after five minutes, or at its own `yield_time_ms`; only the subagent goes on waiting.

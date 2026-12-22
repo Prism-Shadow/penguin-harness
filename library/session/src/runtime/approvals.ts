@@ -20,8 +20,9 @@
  * route under every mode but deny-all (still a denial) — with the reason on the pending
  * entry, so the card can say why it asks.
  *
- * Every approval decision re-reads the current approval_mode (`getMode` reads the DB),
- * so mode changes take effect immediately.
+ * Every new call re-reads the current approval_mode (`getMode` reads the DB), so a mode change
+ * takes effect with the next one. A question that is open waits for its person whatever the mode
+ * has become since.
  * Docs: /docs/tools § "Approval".
  */
 import type { ApprovalMode, ApprovalReason, Approvals, PendingApproval } from "../session.js";
@@ -238,15 +239,16 @@ export function makeApprove(args: {
     { reason, signal }: ApprovalContext = {},
   ): Promise<ApprovalDecision> => {
     if (unattended?.() === true) return Promise.resolve<ApprovalDecision>("deny");
-    const open = registry.list().some((pending) => isSameCall(pending.toolCall, toolCall));
     const answer = registry.wait(toolCall, reason, signal);
-    // Asked once: the pages, the terminal and the messaging bridge have this question already.
-    if (!open && !signal?.aborted) {
-      publishRequest(asPending({ toolCall, origin: toolCall.origin, reason }));
-    }
+    if (!signal?.aborted) publishRequest(asPending({ toolCall, origin: toolCall.origin, reason }));
     return answer;
   };
   return async (toolCall, context) => {
+    // Asked already, and still open: the pages, the terminal and the messaging bridge show it. Its
+    // answer is the person's, and is asked for once.
+    if (registry.list().some((pending) => isSameCall(pending.toolCall, toolCall))) {
+      return registry.wait(toolCall, context?.reason, context?.signal);
+    }
     const mode = getMode(toolCall);
     // The Project's security policy wants a person: the mode's automatic yes does not apply.
     if (context?.reason !== undefined) {
