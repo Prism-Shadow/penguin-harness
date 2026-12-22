@@ -81,6 +81,7 @@ import {
   requestBegin,
   requestEnd,
   sessionMeta,
+  taskBegin,
   thinkingMessage,
   tokenUsage,
   toolCall,
@@ -254,6 +255,9 @@ const HISTORY_TASK: AmspRecord[] = [
   at(assistantText("answer"), "2026-07-05T00:00:03.000Z"),
   at(tokenUsage(counts(1000), counts(1000)), "2026-07-05T00:00:05.000Z"),
 ];
+
+/** After everything in `HISTORY_TASK`. */
+const LATER = "2026-07-05T00:01:00.000Z";
 
 /** `n` Tasks of one question and one answer each, a minute apart on day `day`. */
 const turns = (n: number, day = "04"): AmspRecord[] =>
@@ -620,6 +624,51 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     h.controller.handleRecord(at(approvalDecision("allow", "t1"), "2026-07-05T00:00:05.000Z"));
     expect(card.approvalAtMs).toBe(Date.parse("2026-07-05T00:00:05.000Z"));
     expect(card.localApprovalAtMs).toBe(1_000_000);
+  });
+});
+
+describe("a record the stream delivers after the window that holds it was built", () => {
+  const [question, answer] = HISTORY_TASK as [AmspRecord, AmspRecord];
+  const load = async (records: AmspRecord[]) => {
+    const h = createHarness();
+    h.controller.handleServer({ type: "task_state", state: "running" });
+    const done = h.controller.load();
+    h.resolveLoad(records);
+    await done;
+    return h;
+  };
+  const kinds = (h: Harness) => h.controller.model.items.map((i) => i.kind);
+
+  // The server writes a record before it publishes it, and a window can be read in between.
+  it("is drawn once", async () => {
+    const h = await load([question]);
+    h.controller.handleRecord(question, "e1-1");
+    h.controller.handleRecord(answer, "e1-2");
+    expect(kinds(h)).toEqual(["user_text", "assistant_text"]);
+  });
+
+  it("is drawn once when a subagent's record comes first", async () => {
+    const h = await load([question, answer]);
+    h.controller.handleRecord(withOrigin(at(assistantText("child"), LATER), "c1"), "e1-1");
+    h.controller.handleRecord(question, "e1-2");
+    h.controller.handleRecord(answer, "e1-3");
+    expect(kinds(h).filter((kind) => kind !== "subagent")).toEqual(["user_text", "assistant_text"]);
+  });
+
+  // The window can hold a message its run has not written yet; the run announces its start first.
+  it("is drawn once when the run's own start is announced before it", async () => {
+    const h = await load([...turns(2), question]);
+    h.controller.handleRecord(at(taskBegin(), LATER), "e1-1");
+    h.controller.handleRecord(question, "e1-2");
+    h.controller.handleRecord(at(assistantText("answer"), LATER), "e1-3");
+    expect(kinds(h).filter((kind) => kind === "user_text")).toHaveLength(3);
+  });
+
+  it("does not swallow the same words sent again", async () => {
+    const h = await load([question]);
+    h.controller.handleRecord(question, "e1-1");
+    h.controller.handleRecord(at(userText("question"), LATER), "e1-2");
+    expect(kinds(h)).toEqual(["user_text", "user_text"]);
   });
 });
 
