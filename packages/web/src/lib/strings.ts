@@ -5420,6 +5420,8 @@ export const zh = {
     sessionScheduled: "有待触发的定时任务",
     /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Plain words in the row's muted face: no brackets. */
     backgroundCall: "后台任务",
+    /** On a command's row, when it did not end with 0. */
+    exitCode: (code: string) => `退出码 ${code}`,
     /** The tool row's inline text action, shown while the call is executing (also its accessible name). */
     sendToBackground: "转入后台执行",
     /** Its tooltip: what the click does to the call and to the conversation. */
@@ -6096,8 +6098,11 @@ export const zh = {
     workRetryStep: (n: number) => `第 ${n} 次重试`,
     workElapsed: "活动用时",
     workGroupSteps: (n: number) => `${n} 步`,
-    /** Beside the step count: how many of the steps were refused. */
-    workGroupDenied: (n: number) => `${n} 步被拒绝`,
+    /** A run whose every step failed, one that was refused aside. */
+    workStepsFailed: "失败",
+    /** Beside the step count: how many of the steps failed and were refused; nothing for none. */
+    workGroupUndone: (failed: number, denied: number) =>
+      [failed && `${failed} 步失败`, denied && `${denied} 步被拒绝`].filter(Boolean).join("，"),
     approvalWaiting: "待审批",
     copyCode: "复制代码",
     copyReply: "复制回复",

@@ -35,7 +35,7 @@ import type { ChatItem } from "@prismshadow/penguin-web/internal";
 import { toolRowDetails } from "./tool-call-card";
 import { toolActivity } from "./tool-activity";
 import type { StreamRenderContext } from "./message-stream";
-import { deniedWork, summarizeWork } from "./work-summary";
+import { summarizeWork, undoneWork } from "./work-summary";
 
 /** Whether a step is still in progress (drives spinner display): streaming, executing, or has a pending approval. */
 export function stepActive(item: ChatItem, ctx: StreamRenderContext): boolean {
@@ -139,7 +139,12 @@ export function SessionStepGroup({
   // this region, which can only see the rows while they are mounted.
   const revealedForFind = useContext(FindRevealContext);
   const { steps: count } = summarizeWork(steps);
-  const denied = head.state === "denied" ? 0 : deniedWork(steps).denied.length;
+  const { denied, failed, all } = undoneWork(steps);
+  // What the title says of all of them is not counted again.
+  const told = head.state === "denied" || (head.state === "failed" && all && !denied.length);
+  const undone = told
+    ? undefined
+    : S.chat.workGroupUndone(failed.length, denied.length) || undefined;
   const rows: ActivityGroupRow[] = [
     ...steps.map((item) => ({
       key: item.id,
@@ -155,7 +160,7 @@ export function SessionStepGroup({
       {...head}
       displayMode={appearance?.activityDisplayMode ?? DEFAULT_ACTIVITY_DISPLAY_MODE}
       count={count ? S.chat.workGroupSteps(count) : undefined}
-      denied={denied ? S.chat.workGroupDenied(denied) : undefined}
+      undone={undone}
       pending={steps.some((item) => stepNeedsAction(item, ctx)) || revealedForFind}
       stepNavigation={{ elapsed: S.chat.workElapsed, revealAll: revealedForFind }}
       {...(persistKey !== undefined ? { persistKey } : {})}

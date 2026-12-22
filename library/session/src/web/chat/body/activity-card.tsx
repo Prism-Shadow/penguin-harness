@@ -92,8 +92,8 @@ export interface ActivityGroupProps {
   attention?: boolean;
   /** A count as words ("3 steps"), hidden below `sm`. */
   count?: string | undefined;
-  /** How many of the steps were refused, as words, shown at every width. */
-  denied?: string | undefined;
+  /** How many of the steps failed or were refused, as words, shown at every width. */
+  undone?: string | undefined;
   /**
    * One line of status or result after the title, in the UI face; it is the part of the line
    * that is cut. A name inside it (a server, a file) is the caller's `<code>`.
@@ -155,7 +155,7 @@ export function ActivityGroup({
   mark,
   attention = false,
   count,
-  denied,
+  undone,
   detail,
   detailTitle,
   startMs,
@@ -357,7 +357,7 @@ export function ActivityGroup({
 
   // The line's metrics come and go with a fade (a count arriving once the first step lands, the
   // clock once it runs), not a pop; the whole box goes when both have.
-  const metaShown = count !== undefined || denied !== undefined || showDuration;
+  const metaShown = count !== undefined || undone !== undefined || showDuration;
   const metaRef = useRef<HTMLSpanElement | null>(null);
   const metaMounted = usePresence(metaRef, metaShown, false);
   const lastCount = useRef(count);
@@ -415,8 +415,8 @@ export function ActivityGroup({
           >
             {count ?? lastCount.current}
           </Presence>
-          <Presence show={denied !== undefined} inline height={false} data-step-denied="">
-            {denied}
+          <Presence show={undone !== undefined} inline height={false} data-step-undone="">
+            {undone}
           </Presence>
           <Presence show={showDuration} inline height={false} data-step-elapsed="">
             {stepNavigation && <span className="sr-only">{stepNavigation.elapsed}</span>}

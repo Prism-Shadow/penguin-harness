@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * A tool call that was refused, in the transcript (work-group.tsx, step-group.tsx,
+ * A tool call that was refused or failed, in the transcript (work-group.tsx, step-group.tsx,
  * tool-call-card.tsx), from the records of the stream:
  *
  * - Given the only call of a run was refused, the folded group says "Denied" and never "Done":
@@ -9,7 +9,10 @@
  * - Given some calls of a run were refused, the folded group counts them beside its steps.
  * - It says so both while the Task goes on and once it is over.
  * - Given two calls refused by different deciders, the group names neither.
- * - Its row says the same in words once the group is open, with no time: it never ran.
+ * - Given the only call of a run failed or ran out of time, the folded group says "Failed" and
+ *   never "Done"; beside calls that did their work, or refused ones, it is counted like them.
+ * - Given a command ended with a code of its own, or a signal, its row says which.
+ * - A refused call's row says the same in words once the group is open, with no time: it never ran.
  * - An approved call says who approved it only when that is known, and a call cut short while it
  *   ran is no refusal.
  */
@@ -42,13 +45,14 @@ interface Call {
   /** Answered in this window. */
   here?: boolean;
   /** The output's status; a refusal's is `aborted`. */
-  status?: "completed" | "aborted";
+  status?: "completed" | "aborted" | "fatal" | "timeout";
+  output?: string;
 }
 
 /** The items the stream makes of these calls, as a live run or a reload would, its Task `over`. */
 function transcript(calls: Call[], over: boolean): ChatItem[] {
   const model = createStreamModel();
-  calls.forEach(({ decision, here, status }, i) => {
+  calls.forEach(({ decision, here, status, output }, i) => {
     const toolCallId = `c${i}`;
     pushMessage(model, toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId }));
     if (here) model.localDecisions.add(toolCallId);
@@ -56,7 +60,7 @@ function transcript(calls: Call[], over: boolean): ChatItem[] {
     pushMessage(
       model,
       toolCallOutput({
-        output: "out",
+        output: output ?? "out",
         toolCallId,
         status: status ?? (decision === "allow" ? "completed" : "aborted"),
       }),
@@ -79,7 +83,8 @@ const show = (calls: Call[], over = true) =>
   );
 const head = () => document.querySelector<HTMLButtonElement>("button[data-group-header]")!;
 const title = () => head().querySelector("[data-step-summary]")!.textContent;
-const beside = () => head().querySelector("[data-step-denied]")?.textContent;
+const meta = () => document.querySelector('[data-slot="tool-meta"]')?.textContent;
+const beside = () => head().querySelector("[data-step-undone]")?.textContent;
 
 beforeEach(() => {
   stubLocalStorage(memoryStorage());
@@ -119,12 +124,55 @@ describe("a refused step", () => {
   it("is counted beside the steps of a run that did something", async () => {
     await show([{ decision: "allow" }, { decision: "deny" }, { decision: "deny", here: true }]);
     expect(title()).toBe(S.chat.workDone);
-    expect(beside()).toBe(S.chat.workGroupDenied(2));
+    expect(beside()).toBe(S.chat.workGroupUndone(0, 2));
   });
 
   it("names nobody for a run whose calls were refused by different deciders", async () => {
     await show([{ decision: "forbidden" }, { decision: "deny", here: true }]);
     expect(title()).toBe(S.chat.denied);
+  });
+});
+
+describe("a step that failed", () => {
+  it.each(["fatal", "timeout"] as const)(
+    "reads as failed, its status %s, not as done",
+    async (status) => {
+      await show([{ decision: "allow", status }]);
+      expect(title()).toBe(S.chat.workStepsFailed);
+      expect(head().closest("[data-state]")?.getAttribute("data-state")).toBe("error");
+      expect(beside()).toBeUndefined();
+    },
+  );
+
+  it("is counted beside the steps of a run that did something, with the refused ones", async () => {
+    const failed: Call = { decision: "allow", status: "fatal" };
+    await show([{ decision: "allow" }, failed, failed, { decision: "deny" }]);
+    expect(title()).toBe(S.chat.workDone);
+    expect(beside()).toBe(S.chat.workGroupUndone(2, 1));
+  });
+
+  it("does not hide a refusal beside it", async () => {
+    await show([{ decision: "allow", status: "fatal" }, { decision: "deny" }]);
+    expect(title()).toBe(S.chat.workStepsFailed);
+    expect(beside()).toBe(S.chat.workGroupUndone(1, 1));
+  });
+});
+
+describe("a command that ended with a code of its own", () => {
+  it.each([
+    ["no\n[exit code: 3]", S.chat.exitCode("3")],
+    ["[terminated by signal SIGKILL]", "SIGKILL"],
+  ])("says so on its row, and is no failed step", async (output, words) => {
+    await show([{ decision: "allow", output }]);
+    expect(title()).toBe(S.chat.workDone);
+    await click(head());
+    expect(meta()).toContain(words);
+  });
+
+  it("says nothing of a code its text only mentions", async () => {
+    await show([{ decision: "allow", output: "it says [exit code: 3] in its text" }]);
+    await click(head());
+    expect(meta() ?? "").not.toContain(S.chat.exitCode("3"));
   });
 });
 

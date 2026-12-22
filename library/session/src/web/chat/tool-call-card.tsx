@@ -76,7 +76,7 @@ import { agentIdFromRunSubagentArgs } from "./agent-topology";
 import { refreshApprovalKeys, useApprovalKey, useApprovalKeys } from "./approval-keys";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
 import { Presence, usePresence } from "./presence";
-import { toolActivity } from "./tool-activity";
+import { exitText, toolActivity } from "./tool-activity";
 import {
   DurationText,
   RequestedScope,
@@ -94,6 +94,9 @@ const DESCRIBED_TOOLS = new Set([
   "run_subagent",
   "input_subagent",
 ]);
+
+/** The tools whose output ends with the code their command ended with. */
+const COMMAND_TOOLS = new Set(["exec_command", "input_command"]);
 
 /** The three file tools: previewed by their `file_path` argument. */
 const FILE_TOOLS = new Set(["read_file", "edit_file", "write_file"]);
@@ -670,9 +673,13 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   // and a row that loads already settled shows them at once.
   const metaRef = useRef<HTMLSpanElement>(null);
   const denied = state === "denied" ? stateLabel : undefined;
+  const note =
+    denied ??
+    (COMMAND_TOOLS.has(item.name) && item.outputComplete ? exitText(output) : undefined) ??
+    (background ? S.chat.backgroundCall : undefined);
   const metaMounted = usePresence(
     metaRef,
-    duration !== undefined || background || denied !== undefined,
+    duration !== undefined || note !== undefined,
     false,
   );
 
@@ -707,11 +714,12 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           )}
           {metaMounted && (
             // The row's figures, in the list's column: a call made with run_in_background (or
-            // moved there) says where its work went, then how long it ran. A refused one says who
-            // refused it, in place of a time: it never ran.
+            // moved there) says where its work went, then how long it ran; a command that ended
+            // with a code of its own says that. A refused one says who refused it, in place of a
+            // time: it never ran.
             <ToolMeta ref={metaRef}>
-              {denied ?? (background && S.chat.backgroundCall)}
-              {background && duration !== undefined && " · "}
+              {note}
+              {note !== undefined && duration !== undefined && " · "}
               {duration !== undefined && <DurationText duration={duration} />}
             </ToolMeta>
           )}

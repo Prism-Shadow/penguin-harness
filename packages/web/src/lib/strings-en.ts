@@ -5177,6 +5177,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionScheduled: "Has a scheduled task still to fire",
     /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Plain words in the row's muted face: no brackets. */
     backgroundCall: "Background",
+    /** On a command's row, when it did not end with 0. */
+    exitCode: (code: string) => `Exit code ${code}`,
     /** The tool row's inline text action, shown while the call is executing (also its accessible name). */
     sendToBackground: "Send to background",
     /** Its tooltip: what the click does to the call and to the conversation. */
@@ -5786,8 +5788,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     workRetryStep: (n: number) => `Retry #${n}`,
     workElapsed: "Activity time",
     workGroupSteps: (n: number) => `${n} ${n === 1 ? "step" : "steps"}`,
-    /** Beside the step count: how many of the steps were refused. */
-    workGroupDenied: (n: number) => `${n} denied`,
+    /** A run whose every step failed, one that was refused aside. */
+    workStepsFailed: "Failed",
+    /** Beside the step count: how many of the steps failed and were refused; nothing for none. */
+    workGroupUndone: (failed: number, denied: number) =>
+      [failed && `${failed} failed`, denied && `${denied} denied`].filter(Boolean).join(", "),
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
     copyReply: "Copy reply",

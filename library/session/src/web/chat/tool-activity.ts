@@ -14,6 +14,22 @@ export function isDenied(item: ToolCallItem): boolean {
   );
 }
 
+/** Whether the call ran, or was to run, and did not do it: an error, a time limit. */
+export function isFailed({ outputStatus }: ToolCallItem): boolean {
+  return outputStatus !== undefined && outputStatus !== "completed" && outputStatus !== "aborted";
+}
+
+/**
+ * How a command ended that did not end well, in words, from the note core puts on its output's
+ * last line (`resultForExit`). The call itself did its work, so its row stays "done": `grep` ends
+ * with 1 when nothing matches. Only the number says which it was.
+ */
+export function exitText(output: string): string | undefined {
+  const [, code, signal] =
+    /\[(?:exit code: (\w+)|terminated by signal (\w+))\]\s*$/.exec(output) ?? [];
+  return code === undefined ? signal : S.chat.exitCode(code);
+}
+
 /**
  * Who decided, in words, as far as it is known. A command-policy rule has a decision of its own,
  * and an answer given in this browser is remembered while the page is open. Every other decision
