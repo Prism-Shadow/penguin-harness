@@ -95,9 +95,10 @@ const RESIZE_SETTLE_MS = 120;
 
 /**
  * While the box is moving under a mouse, the screen is refitted this often at most, and no more
- * than an eighth of the time goes into it: wrapping a long scrollback again takes a few ms.
+ * than an eighth of the time goes into it: wrapping a long scrollback again and drawing the
+ * screen takes a few ms, which every frame of the drag would pay. In between the edge cuts it.
  */
-const FOLLOW_GAP_MS = 32;
+const FOLLOW_GAP_MS = 70;
 const FOLLOW_SHARE = 8;
 /** The same for a full-screen program, which has to draw its screen again each time. */
 const FOLLOW_PROGRAM_GAP_MS = 100;
