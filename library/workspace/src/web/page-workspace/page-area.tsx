@@ -5,6 +5,7 @@ import {
   RescuePanel,
   S,
   PageSlot,
+  leaveInPlace,
   pageSessionId,
   useRunningAppRecords,
   usePageReloads,
@@ -18,7 +19,7 @@ import {
 import { ScopedChat } from "./scoped-chat";
 import { useAppDockDrop } from "./app-dock-drop";
 import { WorkbenchDirectory } from "./workbench-directory";
-import { fadeIn, fadeThroughDelay, leaveInPlace, timing, usePresence } from "../motion";
+import { fadeIn, fadeThroughDelay, timing, usePresence } from "../motion";
 import { MAX_MOUNTED_SESSIONS, selectMountedPages } from "./session-mount-cap";
 
 /** A hidden page keeps its own history entry. DraftView uses that entry's key to

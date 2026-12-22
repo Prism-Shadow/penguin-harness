@@ -61,51 +61,6 @@ export function fadeIn(el: Box, delay = 0): Animation | undefined {
   return kitFadeIn(el, "effects-default", delay);
 }
 
-/**
- * Fades a box React has just removed out where it stood, on effects.fast (an exit): it is put back, fixed over its old place, inert and hidden from assistive
- * technology, and removed when its fade ends. Call it from the box's ref cleanup. Under a view
- * transition the photograph already fades it, so it leaves transparent and is not put back. A box
- * still in place when the cleanup's microtask runs (its ref only re-attached) is left as it was.
- */
-export function leaveInPlace(el: HTMLElement): void {
-  const parent = el.parentNode;
-  if (parent === null || typeof el.animate !== "function") return;
-  const box = el.getBoundingClientRect();
-  if (box.width === 0 || box.height === 0) return;
-  const t = timing("effects-fast");
-  if (!t.duration) return;
-  const photographed = inViewTransition();
-  // It leaves the tree transparent and, unless a view transition fades it, comes back at once,
-  // before anything paints, under its fade: no frame shows it gone or at 0.
-  const opacity = el.style.opacity;
-  el.style.opacity = "0";
-  queueMicrotask(() => {
-    if (el.isConnected) {
-      el.style.opacity = opacity;
-      return;
-    }
-    if (photographed || !parent.isConnected) return;
-    for (const frame of el.querySelectorAll("iframe")) frame.remove();
-    el.inert = true;
-    el.setAttribute("aria-hidden", "true");
-    Object.assign(el.style, {
-      position: "fixed",
-      left: `${box.left}px`,
-      top: `${box.top}px`,
-      width: `${box.width}px`,
-      height: `${box.height}px`,
-      margin: "0",
-      pointerEvents: "none",
-    });
-    parent.appendChild(el);
-    const out = el.animate({ opacity: [1, 0] }, { ...t, fill: "forwards" });
-    void out.finished.then(
-      () => el.remove(),
-      () => el.remove(),
-    );
-  });
-}
-
 /** The finite animations still running in `el`'s subtree, other than its own fade. */
 function settling(el: Box, own: Animation): Animation[] {
   return el

@@ -11,7 +11,7 @@ import { layer } from "@prismshadow/penguin-ui";
 import { useDockBounds, sessionAppPair, slotDomId, contextualDockPage } from "./session-app-dock";
 import { PaneFocus, PageArrival, PageIdentity } from "./page-focus";
 import { usePageWorkspace } from "./page-workspace-context";
-import { leaveInPlace, springMs } from "./swap-fade";
+import { LEAVING, finishEarlierLeaves, leaveInPlace, springMs } from "./swap-fade";
 
 const narrowQuery = "(max-width: 767px)";
 let narrowMatchMedia: typeof window.matchMedia | null = null;
@@ -98,10 +98,21 @@ export function PageSlot({
   // A page leaving stays drawn (its Activity visible) until its fade has run.
   const slotRef = useRef<HTMLDivElement>(null);
   // A slot its parent drops while it is on screen (an app's window closed, a stand-in replaced)
-  // fades out where it stood rather than vanishing.
+  // fades out where it stood rather than vanishing. A conversation dropped as another takes its
+  // place goes at once here too: the area's mark is read when the change is done, since the slot
+  // may go without a render that saw it (its last one still had it on screen).
+  const conversation = useRef(false);
+  if (page) conversation.current = page.kind === "session";
   useLayoutEffect(() => {
     const slot = slotRef.current;
-    return () => leaveInPlace(slot);
+    return () =>
+      leaveInPlace(
+        slot,
+        (area) =>
+          conversation.current &&
+          area instanceof HTMLElement &&
+          area.dataset.pageSwitch === "conversation",
+      );
   }, []);
   const [lingering, setLingering] = useState(false);
   const [wasShown, setWasShown] = useState(shown);
@@ -112,6 +123,10 @@ export function PageSlot({
     setLingering(!shown);
     if (shown) setArrival((n) => n + 1);
   }
+  useLayoutEffect(() => {
+    const slot = slotRef.current;
+    if (lingering && slot?.parentElement) finishEarlierLeaves(slot.parentElement, slot);
+  }, [lingering]);
   useLayoutEffect(() => {
     if (!lingering) return;
     const slot = slotRef.current;
@@ -180,6 +195,7 @@ export function PageSlot({
       ref={slotRef}
       className={`absolute inset-0 min-w-0 ${SLOT_FADE} ${shown ? SLOT_ENTER : `${cut ? "duration-0" : SLOT_LEAVE} pointer-events-none opacity-0 ${hidden ? "invisible" : ""}`}`}
       inert={!shown}
+      {...{ [LEAVING]: lingering ? "" : undefined }}
       style={style}
       onTransitionEnd={(event) => {
         if (event.target === event.currentTarget && event.propertyName === "opacity" && !shown)
