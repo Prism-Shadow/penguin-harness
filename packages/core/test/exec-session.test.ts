@@ -330,7 +330,9 @@ describe("the end of a command", () => {
           kill.mockClear();
           await runTool(env, "exec_command", { cmd: "true" });
           await vi.advanceTimersByTimeAsync(5_000);
-          return kill.mock.calls.map(([, signal]) => signal);
+          // Only this command's group: a command of an earlier test may get its second signal now.
+          const group = kill.mock.calls.find(([, signal]) => signal === "SIGTERM")?.[0];
+          return kill.mock.calls.filter(([pid]) => pid === group).map(([, signal]) => signal);
         };
         try {
           kill.mockImplementation(() => true); // A background child is left in the group
