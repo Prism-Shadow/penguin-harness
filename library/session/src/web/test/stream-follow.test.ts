@@ -127,6 +127,20 @@ describe("createStreamFollow", () => {
     expect(f.stick).toBe(false);
   });
 
+  it("just after a glide landed, takes a move up at constant size for the browser's too", () => {
+    let settling = true;
+    const f = createStreamFollow(
+      () => true,
+      () => settling,
+    );
+    f.scrolled({ scrollTop: 2461, clientHeight: 277, scrollHeight: 2738 });
+    f.scrolled({ scrollTop: 2420, clientHeight: 277, scrollHeight: 2738 });
+    expect(f.stick).toBe(true);
+    settling = false;
+    f.scrolled({ scrollTop: 2400, clientHeight: 277, scrollHeight: 2738 });
+    expect(f.stick).toBe(false);
+  });
+
   it("respects a selection hold, a wheel pause and callers without initial follow", () => {
     const held = createStreamFollow(() => true);
     held.scrolled({ scrollHeight: 2738, clientHeight: 277, scrollTop: 2461 });

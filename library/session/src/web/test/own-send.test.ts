@@ -13,7 +13,9 @@
  *   scrollbar or a jump (of which the page hears only the scroll), the view stays; given they do so
  *   on the way down or while the reply streams, it stops there and stays.
  * - Given the transcript scrolls itself meanwhile, to keep what is in view where it is, that is not
- *   the reader, and the view goes to the message.
+ *   the reader, and the view goes to the message. Nor is it when the browser pulls the view up a
+ *   little because rows around the end are measured, on the way down or just after: the view ends
+ *   at the end. Given the reader takes the scrollbar just then, it stays where they put it.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -216,6 +218,54 @@ describe("a view that moves by itself", () => {
     await grow([...HISTORY, MINE], 2800);
     await pass(1000);
     expect(top).toBe(end());
+  });
+});
+
+describe("rows measured around the end", () => {
+  /** What the page hears when the view was clamped against a height that is gone again. */
+  const pulledUp = async () => {
+    await act(async () => {
+      top -= 40;
+      scroller.current!.dispatchEvent(new Event("scroll"));
+    });
+  };
+  const sendAndLand = async () => {
+    await act(async () => {
+      await ownSend(scroller, async () => true)();
+    });
+    await grow([...HISTORY, MINE], 3100);
+    for (let i = 0; i < 100 && top !== end(); i++) await pass(16);
+    await pass(16);
+  };
+
+  it("do not stop the view on its way down", async () => {
+    await act(async () => {
+      await ownSend(scroller, async () => true)();
+    });
+    await grow([...HISTORY, MINE], 3100);
+    await pass(64);
+    await pulledUp();
+    await pass(1000);
+    expect(top).toBe(end());
+  });
+
+  it("do not take the view from the end just after it arrived", async () => {
+    await sendAndLand();
+    await pulledUp();
+    expect(top).toBe(end());
+    await grow([...HISTORY, MINE], 3400);
+    await pass(100);
+    expect(top).toBe(end());
+  });
+
+  it("do not hold back a reader who takes the scrollbar just then", async () => {
+    await sendAndLand();
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await pulledUp();
+    const left = end() - 40;
+    await grow([...HISTORY, MINE], 3400);
+    await pass(100);
+    expect(top).toBe(left);
   });
 });
 
