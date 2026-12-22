@@ -6,6 +6,9 @@
  * - The output stream is subscribed before the history is read, as a visit does it.
  * - The visit takes both over: it sends nothing of its own, and holds the history once and every
  *   record a running conversation added in between, those before the visit and those after it.
+ * - An approval that came or was answered and a turn that ended in between are in the first
+ *   picture the visit draws, and nothing in it is corrected afterwards. Mode and model are not
+ *   among what is asked for ahead.
  * - A history that is complete before the visit is closed, so the socket never reads it again.
  * - Nobody came: both calls are cancelled, and a later visit asks for itself.
  * - After a refusal the visit asks for itself, and so it does after a read that failed; one that
@@ -14,15 +17,23 @@
  *   reads the history once more, whoever asked before. A read still under way has no age. A press
  *   after a long rest costs one more history read, and one output stream stays open.
  */
-import { assistantText, userText, type AmspRecord } from "@prismshadow/amsp";
+import {
+  approvalDecision,
+  assistantText,
+  toolCall,
+  toolCallOutput,
+  userText,
+  type AmspRecord,
+} from "@prismshadow/amsp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { MessagesPageInfo } from "@prismshadow/penguin-server/api";
+import type { MessagesPageInfo, ServerEvent } from "@prismshadow/penguin-server/api";
 import {
   REST_MS,
   createAskAhead,
 } from "../../../library/session/src/web/session-list/ask-ahead-pointer";
 import { FakeSocket } from "./fake-socket";
 import { windowEvents } from "./helpers/history-stream";
+import { approvalKey } from "../src/lib/amsp/stream-model";
 
 const S = "s1";
 const HISTORY = `/api/sessions/${S}/history?tailLimit=20&budget=65536&fill=1`;
@@ -61,14 +72,34 @@ async function page() {
   socket().open();
   await settle();
   const visit = () => {
+    /** What the page draws once the loading is over: one entry for each call to draw. */
+    const drawn: { items: string[]; pending: string[]; state: string }[] = [];
+    let [state, loaded] = ["", false];
+    const draw = (): void => {
+      if (!loaded) return;
+      const items = controller.model.items.map((item) =>
+        item.kind === "tool_call"
+          ? `${item.name}: ${item.decision ?? "undecided"}`
+          : "text" in item
+            ? (item.text as string)
+            : item.kind,
+      );
+      drawn.push({ items, pending: [...controller.pendingApprovals.keys()], state });
+    };
     const controller = createStreamController({
       sessionId: S,
       openHistory: (query, handlers) => openHistoryStream(S, query, handlers),
-      onTaskState: () => undefined,
-      onLoading: () => undefined,
+      onTaskState: (now) => {
+        state = now;
+        draw();
+      },
+      onLoading: (on) => {
+        loaded = !on;
+        draw();
+      },
       onError: (message) => expect(message).toBeNull(),
-      onModelChange: () => undefined,
-      onPendingChange: () => undefined,
+      onModelChange: draw,
+      onPendingChange: draw,
     });
     const output = openSessionStream(S, {
       onRecord: (msg, id) => controller.handleRecord(msg, id),
@@ -77,7 +108,7 @@ async function page() {
     void controller.load();
     const texts = () =>
       controller.model.items.flatMap((item) => ("text" in item ? [item.text as string] : []));
-    return { controller, output, texts };
+    return { controller, output, texts, drawn };
   };
   return { apiSocket, ahead: () => openVisitAhead(S, FIRST_READ), visit, openSessionStream };
 }
@@ -89,6 +120,9 @@ function start(id: number): void {
 function sayRecord(id: number, seq: number, msg: AmspRecord): void {
   socket().receive({ id, event: "message", eventId: `e-${seq}`, data: JSON.stringify(msg) });
 }
+function sayServer(id: number, event: ServerEvent): void {
+  socket().receive({ id, event: "server_event", data: JSON.stringify(event) });
+}
 function sayHistory(id: number, messages: AmspRecord[]): void {
   for (const { name, data } of windowEvents({ messages, page: PAGE })) {
     socket().receive({ id, event: name, data: JSON.stringify(data) });
@@ -97,6 +131,8 @@ function sayHistory(id: number, messages: AmspRecord[]): void {
 }
 
 const HELD = [userText("ask"), assistantText("first")];
+const FIRST_CALL = toolCall({ name: "first", arguments: "{}", toolCallId: "t1" });
+const SECOND_CALL = toolCall({ name: "second", arguments: "{}", toolCallId: "t2" });
 
 beforeEach(() => {
   vi.resetModules();
@@ -157,6 +193,60 @@ it("goes on with an answer still under way when the visit comes", async () => {
   expect(asked()).toEqual([OUTPUT, HISTORY]);
   conn.close();
   expect(cancelled()).toEqual([history, output]);
+});
+
+it("draws an approval that came meanwhile at once, and corrects nothing", async () => {
+  const { ahead, visit } = await page();
+  ahead();
+  const [output, history] = [callTo(OUTPUT), callTo(HISTORY)];
+  start(output);
+  start(history);
+  sayServer(output, { type: "task_state", state: "running" });
+  sayServer(output, { type: "approval_request", toolCall: FIRST_CALL });
+  sayHistory(history, [userText("ask"), FIRST_CALL]);
+  // Newer than the history: the one it was waiting for is answered elsewhere, another is asked.
+  sayRecord(output, 1, approvalDecision("allow", "t1"));
+  sayRecord(output, 2, toolCallOutput({ output: "ok", toolCallId: "t1" }));
+  sayRecord(output, 3, SECOND_CALL);
+  sayServer(output, { type: "approval_request", toolCall: SECOND_CALL });
+
+  const { drawn } = visit();
+  await settle();
+  const now = {
+    items: ["ask", "first: allow", "second: undecided"],
+    pending: [approvalKey(undefined, "t2")],
+    state: "running",
+  };
+  expect(drawn.length).toBeGreaterThan(0);
+  expect(drawn).toEqual(drawn.map(() => now));
+});
+
+it("draws a turn that ended meanwhile as ended at once, and corrects nothing", async () => {
+  const { ahead, visit } = await page();
+  ahead();
+  const [output, history] = [callTo(OUTPUT), callTo(HISTORY)];
+  start(output);
+  start(history);
+  sayServer(output, { type: "task_state", state: "running" });
+  sayServer(output, { type: "approval_request", toolCall: FIRST_CALL });
+  sayHistory(history, [userText("ask"), FIRST_CALL]);
+  sayRecord(output, 1, approvalDecision("deny", "t1"));
+  sayRecord(output, 2, assistantText("done"));
+  sayServer(output, { type: "task_state", state: "idle" });
+
+  const { drawn } = visit();
+  await settle();
+  const end = { items: ["ask", "first: deny", "done", "task_stats"], pending: [], state: "idle" };
+  expect(drawn.length).toBeGreaterThan(0);
+  expect(drawn).toEqual(drawn.map(() => end));
+});
+
+it("asks ahead for nothing that tells the mode or the model", async () => {
+  const { ahead } = await page();
+  ahead();
+  // Both stand in the conversation's row, which the page keeps itself: a change made while the
+  // pointer rests is in it already, and no answer from ahead may tell another.
+  expect(asked()).toEqual([OUTPUT, HISTORY]);
 });
 
 it("drops an answer nobody came for; a later visit asks for itself", async () => {
