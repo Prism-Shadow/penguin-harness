@@ -142,7 +142,12 @@ import {
   type ChatDefaultsChangedDetail,
 } from "../chat-defaults-event";
 import { newChatAgentId } from "../new-chat";
-import { requestedApproval, shownApproval, useTargetDefaults } from "../draft-permission";
+import {
+  requestedPermission,
+  shownPermission,
+  useTargetDefaults,
+  type DraftPermission,
+} from "../draft-permission";
 import { takeSentFromDraft, whereUnsent, type SentDraft } from "../sent-draft";
 import { ensureSessionUiSnapshot } from "../session-ui-state";
 import { useAgentSkills } from "../use-agent-skills";
@@ -490,9 +495,12 @@ export function DraftView({
     }
     setWorkspaceKnown(true);
   }, [chatDefaults, stateWorkspace, cached.workspace]);
-  // What the permission button shows, and the approval mode the create request names.
-  const shownMode = shownApproval(approvalPick, target, chatDefaults);
-  const sentMode = requestedApproval(approvalPick, target, chatDefaults);
+  const shown = shownPermission(
+    { approvalMode: approvalPick, sandbox: sandboxPick },
+    target,
+    chatDefaults,
+  );
+  const shownMode = shown?.approvalMode ?? null;
 
   const chatModels = useMemo(
     () => models?.models.filter((m) => m.chatEligible !== false) ?? [],
@@ -923,6 +931,7 @@ export function DraftView({
       input: TaskInputPart[],
       goal: { budget: number } | null,
       sent: SentDraft,
+      shownThen: DraftPermission | null,
     ): Promise<boolean> => {
       // Reached only through onSend below, which waits for the Agent and model; the in-flight
       // guard holds because the composer stays busy until this returns.
@@ -934,11 +943,12 @@ export function DraftView({
       const dockScope = currentDockScope();
       let createdId: string | null = null;
       try {
-        const body: SessionCreateRequest = {};
-        // Only a choice: without one, the server creating the Session starts it from its own
-        // default preset (draft-permission.ts).
-        if (sentMode !== undefined) body.approvalMode = sentMode;
-        if (Object.keys(sandboxPick).length > 0) body.sandbox = sandboxPick;
+        const body: SessionCreateRequest = await requestedPermission(
+          projectId,
+          workspaceMachine,
+          { approvalMode: approvalPick, sandbox: sandboxPick },
+          shownThen,
+        );
         body.modelId = modelInfo.modelId;
         body.provider = modelInfo.provider;
         if (workspace.trim()) body.workspace = workspace.trim();
@@ -996,7 +1006,7 @@ export function DraftView({
     [
       projectId,
       resolvedAgentId,
-      sentMode,
+      approvalPick,
       sandboxPick,
       modelRef,
       modelInfo,
@@ -1050,7 +1060,7 @@ export function DraftView({
       : S.defaultModels.composerNoneMember;
   };
   // As of the latest render, for a message that waited through several.
-  const now = { ready, sendNow, askAgain, notSentBecause };
+  const now = { ready, sendNow, askAgain, notSentBecause, shown };
   const latestSend = useRef(now);
   latestSend.current = now;
   const onSend = useCallback(
@@ -1063,6 +1073,8 @@ export function DraftView({
       // at once, so the text is safe however long the message takes to go.
       aiPrefillRef.current = false;
       persistRef.current();
+      // The level the person sent it at, or the first one shown while it waited.
+      const shownThen = latestSend.current.shown;
       if (!latestSend.current.ready) {
         latestSend.current.askAgain();
         const end = await waitToSend();
@@ -1076,7 +1088,7 @@ export function DraftView({
         }
         if (end !== "ready") return false;
       }
-      return latestSend.current.sendNow(input, goal, sent);
+      return latestSend.current.sendNow(input, goal, sent, shownThen ?? latestSend.current.shown);
     },
     [waitToSend, userId, projectId, draftId],
   );
