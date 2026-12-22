@@ -209,7 +209,7 @@ describe("the new-user guide", { timeout: 30_000 }, () => {
     await ok(
       user.api.put(`${models}/default`, {
         provider: "deepseek",
-        modelId: "deepseek-flash-latest",
+        modelId: "deepseek-flash",
         reveal: true,
       }),
     );
@@ -255,7 +255,8 @@ describe("the new-user guide", { timeout: 30_000 }, () => {
 
   it("ticks customising for an app of the user's own, and leads there from an installed one", async () => {
     const user = await account();
-    expect(stepOf(await user.guide(), "customise")?.target?.app).toBeUndefined();
+    // Until then it leads to one the product came with.
+    expect(stepOf(await user.guide(), "customise")?.target?.app).toBeDefined();
     await writeApp(user.projectId, "checklist");
     expect(doneIn(await user.guide())).toEqual(["customise"]);
 

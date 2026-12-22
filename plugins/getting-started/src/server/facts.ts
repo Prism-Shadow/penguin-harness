@@ -221,6 +221,8 @@ function withoutServerKeys(source: string): string {
       const { appCenter } = pkg.penguin;
       if (appCenter !== null && typeof appCenter === "object") {
         delete (appCenter as { show?: unknown }).show;
+        // The switch adds the whole key to an app that declares none.
+        if (Object.keys(appCenter).length === 0) delete pkg.penguin.appCenter;
       }
     }
     return JSON.stringify(pkg);

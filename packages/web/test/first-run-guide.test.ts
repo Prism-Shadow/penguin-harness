@@ -16,6 +16,7 @@ import { MemoryRouter } from "react-router";
 import type { FirstRunGuideStatus } from "@prismshadow/penguin-web-plugin";
 import { DefaultModelsLayer } from "@prismshadow/penguin-library-model/web/models/default-models-layer";
 import { AuthProvider } from "../src/state/auth";
+import { LocaleProvider } from "../src/state/locale";
 import { ProjectProvider } from "../src/state/project";
 import { setFirstRunGuides } from "../src/lib/first-run-guide";
 import { setRunningServerModules, setServerModuleGates } from "../src/lib/module-gate";
@@ -66,7 +67,11 @@ async function openChatPage() {
     h(
       MemoryRouter,
       { initialEntries: ["/chat/new"] },
-      h(AuthProvider, null, h(SignedIn, null, h(ProjectProvider, null, h(DefaultModelsLayer)))),
+      h(
+        AuthProvider,
+        null,
+        h(SignedIn, null, h(LocaleProvider, null, h(ProjectProvider, null, h(DefaultModelsLayer)))),
+      ),
     ),
   );
   await waitFor(() => fetch.requests.some((r) => r.path === "/api/projects"));

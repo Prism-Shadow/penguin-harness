@@ -15,7 +15,7 @@ export interface GuideSnapshot {
   guide: GuideResponse | null;
   /** The first read failed: there is no guide to wait for. */
   failed: boolean;
-  /** Shown again from Settings in this window: finished steps are what the reader asked to see. */
+  /** Shown again from Settings in this window: it does not end by itself, all its steps done. */
   reopened: boolean;
 }
 
@@ -67,7 +67,10 @@ export async function changeGuide(projectId: string | null, patch: GuidePatch): 
   const mine = ++asked;
   set(
     "view" in patch
-      ? { guide: { ...before.guide, view: patch.view }, reopened: false }
+      ? {
+          guide: { ...before.guide, view: patch.view },
+          reopened: before.reopened && (patch.view === "open" || patch.view === "folded"),
+        }
       : {
           guide: {
             ...before.guide,
@@ -88,10 +91,10 @@ export async function changeGuide(projectId: string | null, patch: GuidePatch): 
   }
 }
 
-/** Shows the guide from Settings, whatever stands in it. */
+/** Shows the guide from Settings, whatever stands in it: one with nothing left to do stays too. */
 export async function reopenGuide(projectId: string | null): Promise<void> {
+  set({ reopened: true });
   await changeGuide(projectId, { view: "open" });
-  if (now.guide?.view === "open") set({ reopened: true });
 }
 
 /** On screen while there is something left to do: the panel or its pill. */
