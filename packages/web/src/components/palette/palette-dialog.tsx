@@ -51,9 +51,15 @@ import { LineIcon } from "../ui/group-list";
 import { S } from "../../lib/strings";
 import { currentPlatform } from "../../lib/shortcuts/platform";
 import { commandKeyHeld, modHeld } from "../../lib/shortcuts/mod-held";
-import { afterPaint } from "../../lib/palette/frames";
+import { afterPaint, onNextFrame } from "../../lib/palette/frames";
 import { arrangeSections } from "../../lib/palette/palette-arrange";
-import { closePalette, paletteTrigger, usePaletteState } from "../../lib/palette/palette-store";
+import {
+  closePalette,
+  paletteGone,
+  paletteState,
+  paletteTrigger,
+  usePaletteState,
+} from "../../lib/palette/palette-store";
 import { layOut, type PaletteEntry, type PaletteMove } from "../../lib/palette/palette-view";
 import {
   clearRecentQueries,
@@ -128,6 +134,16 @@ function keepCaret(event: ReactMouseEvent<HTMLElement>): void {
     event.preventDefault();
 }
 
+/** The panel has left the page: who has the keyboard now. */
+function giveBackCaret(): void {
+  if (paletteState().open) return;
+  // A page an item went to takes the caret first (its composer waited for this).
+  paletteGone();
+  // Nothing took it (Escape, the scrim, a command that stays here): back to where it was.
+  if (document.activeElement === null || document.activeElement === document.body)
+    paletteTrigger()?.focus();
+}
+
 /** The panel, mounted by a host; it draws nothing while the palette is closed. */
 export function PaletteDialog(props: PaletteDialogProps) {
   const state = usePaletteState();
@@ -138,10 +154,8 @@ export function PaletteDialog(props: PaletteDialogProps) {
         if (!next) closePalette();
       }}
       onOpenChangeComplete={(open: boolean) => {
-        // Closed with nothing else taking focus (Escape, the scrim): back to where it was.
-        if (open || (document.activeElement !== null && document.activeElement !== document.body))
-          return;
-        paletteTrigger()?.focus();
+        // The panel is told of its close before it leaves the page: a frame later it has.
+        if (!open) onNextFrame(giveBackCaret);
       }}
       title={S.commandPalette.title}
       description={S.commandPalette.placeholder.all}
