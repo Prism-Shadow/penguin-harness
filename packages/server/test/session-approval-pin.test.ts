@@ -14,7 +14,8 @@
  * - Given a pin the file misspells, a Session naming no mode starts on `always-ask`, never on the
  *   looser `allow-all` of no pin, and the server's log says once which file and value it is.
  * - Given a Project config that cannot be read, a create naming no mode is refused and leaves no
- *   Session, rather than starting one without the pin.
+ *   Session, rather than starting one without the pin; the read of the pin alone failing is
+ *   enough, since every other read of the file would refuse it too.
  * - Given a Trace this server has no Session for, the Session adopted from it takes the pin; an
  *   organization's takes `allow-all`; and one of a Project whose config cannot be read asks.
  *
@@ -153,6 +154,15 @@ describe("a Project's pinned approval mode", () => {
     const res = await owner.post(`${agentUrl()}/sessions`, MODEL);
     expect(res.status).toBeGreaterThanOrEqual(400);
     expect(rows()).toEqual([]);
+  });
+
+  it("refuses it as well when no other read of the config fails", async () => {
+    await pin("always-ask");
+    vi.spyOn(t.deps.projectConfigService, "getChatDefaults").mockRejectedValueOnce(new Error());
+    expect((await owner.post(`${agentUrl()}/sessions`, MODEL)).status).toBe(500);
+    expect(rows()).toEqual([]);
+    // The read works again, and so does the pin.
+    expect(await storedMode(MODEL)).toBe("always-ask");
   });
 
   /** Leaves the Trace of a Session no server knows, and has the startup sweep adopt it. */
