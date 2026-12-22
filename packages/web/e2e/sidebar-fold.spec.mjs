@@ -426,6 +426,61 @@ for (const [name, platform] of [
   });
 }
 
+test("an app's window stays in the card, beside the open sidebar and under the row", async ({
+  page,
+}) => {
+  await provisionAndLogin(page.request, "fold_app", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/apps?app=default_agent%2Fimages`);
+  const frame = page.locator("[data-window] iframe");
+  await expect(frame).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(() => window.__fold.icons());
+  for (let state = 0; state < 2; state++) {
+    const box = await frame.boundingBox();
+    const place = await page.evaluate(() => window.__fold.sample());
+    expect(box.x).toBeCloseTo(place.card.left, 0);
+    expect(box.y).toBeCloseTo(place.contentTop, 0);
+    expect(await page.evaluate(() => window.__fold.covered())).toEqual([]);
+    await page.evaluate(() => window.__fold.record(null));
+  }
+});
+
+test("a dock grown over the page has its tabs on the row, clear of the window's buttons", async ({
+  page,
+}) => {
+  await provisionAndLogin(page.request, "fold_dock", P);
+  await prepare(page, {});
+  const chat = await conversation(page);
+  await page.goto(`${BASE}${chat}`);
+  await page.getByRole("button", { name: "右侧栏" }).click();
+  const dock = page.locator('.pk-dock[data-side="right"]');
+  await dock.getByRole("button", { name: "应用中心" }).first().click();
+  await dock.getByRole("button", { name: "全屏", exact: true }).click();
+  const box = dock.locator("[data-dock-content]");
+  await expect(dock).toHaveAttribute("data-fullscreen", "full");
+  await page.evaluate(() => window.__fold.icons());
+  const ends = [];
+  for (let state = 0; state < 2; state++) {
+    const place = await page.evaluate(() => window.__fold.sample());
+    const tab = await dock.getByRole("tab").first().boundingBox();
+    const hide = await dock.getByTestId("dock-close").boundingBox();
+    const title = await page
+      .locator('[data-pane="right"] [data-slot="page-header"] h1')
+      .boundingBox();
+    expect(tab.x).toBeGreaterThan(Math.max(place.row.end, place.card.left));
+    expect(Math.abs(tab.y + tab.height / 2 - place.row.center)).toBeLessThan(1);
+    // The page in it is the card's content: no second header slides under the first.
+    expect(title.x).toBeGreaterThan(place.card.left);
+    expect(title.x - place.card.left).toBeLessThan(200);
+    expect(title.y).toBeGreaterThan(place.contentTop);
+    expect((await box.boundingBox()).x).toBeCloseTo(place.card.left, 0);
+    await expect(page.locator("[data-session-toolbar] h1")).toBeHidden();
+    ends.push(hide.x);
+    await page.evaluate(() => window.__fold.record(null));
+  }
+  expect(ends[1]).toBeCloseTo(ends[0], 0);
+});
+
 test("a notice stands under the row, and the page's title and actions stay on it", async ({
   page,
 }) => {
