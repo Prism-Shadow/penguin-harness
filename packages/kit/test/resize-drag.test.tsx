@@ -190,7 +190,7 @@ describe("dragging an edge", () => {
       const native = globalThis.ResizeObserver
       vi.stubGlobal("ResizeObserver", Observer)
       try {
-        const { handle, size, at } = edge(which)
+        const { handle, root, size, at } = edge(which)
         laidOut(400)
         expect(handle.getAttribute("aria-valuenow")).toBe("400")
         // In a drag the handle reports for itself.
@@ -204,12 +204,28 @@ describe("dragging an edge", () => {
         expect(handle.getAttribute("aria-valuenow")).toBe("320")
         press(handle, which === "sidebar" ? "ArrowRight" : "ArrowLeft")
         expect(size()).toBe("336px")
+        // Drawn a pixel off that size, it moves by what the pointer moves.
+        box(which === "sidebar" ? host!.querySelector('[data-slot="sidebar-container"]')! : root, 335, which === "sidebar" ? 335 : 1600)
+        pointer(handle, "pointerdown", at(334))
+        pointer(handle, "pointermove", at(344))
+        expect(size()).toBe("346px")
+        pointer(handle, "pointermove", at(334))
+        pointer(handle, "pointerup", at(334))
         // Hidden with its page, it measures nothing and keeps what it had.
         laidOut(0)
         expect(handle.getAttribute("aria-valuenow")).toBe("336")
       } finally {
         vi.stubGlobal("ResizeObserver", native)
       }
+    })
+
+    it("keeps the point of the handle the pointer took", () => {
+      const { handle, size, at } = edge(which)
+      pointer(handle, "pointerdown", at(397))
+      pointer(handle, "pointermove", at(398))
+      expect(size()).toBe("401px")
+      pointer(handle, "pointermove", at(447))
+      expect(size()).toBe("450px")
     })
 
     it("writes one size a frame, the newest", () => {

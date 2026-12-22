@@ -71,10 +71,10 @@ async function settled(locator) {
     .toBeLessThan(0.1);
 }
 
-/** Presses `handle` in its middle, and returns how to move and let go. */
-async function press(page, handle) {
+/** Presses `handle`, `off` px from its middle, and returns how to move and let go. */
+async function press(page, handle, off = 0) {
   const box = await handle.boundingBox();
-  const x = box.x + box.width / 2;
+  const x = box.x + box.width / 2 + off;
   const y = box.y + box.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
@@ -99,6 +99,23 @@ for (const edge of ["sidebar", "panel"]) {
   const resizing = (page) => page.locator("[data-resizing]");
 
   test.describe(`the ${edge}'s edge`, () => {
+    test("stays under the pointer where it was taken", async ({ page }) => {
+      await open(page);
+      const before = await widthOf(box(page));
+      for (const off of [-2, 2]) {
+        const drag = await press(page, handle(page), off);
+        await drag.by(-1, 1);
+        await frame(page);
+        expect(await widthOf(box(page))).toBeCloseTo(before + grown(-1), 0);
+        await drag.by(-40);
+        await frame(page);
+        expect(await widthOf(box(page))).toBeCloseTo(before + grown(-40), 0);
+        await drag.by(0);
+        await drag.release();
+        expect(await widthOf(box(page))).toBeCloseTo(before, 0);
+      }
+    });
+
     test("is let go when the pointer is lost without a release", async ({ page }) => {
       await open(page);
       const before = await widthOf(box(page));

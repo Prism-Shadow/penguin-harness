@@ -72,12 +72,12 @@ export function useResizeHandle({
   }
 
   /**
-   * Starts a drag of the box, `start` px large now. `at` is the size that puts its edge at the
-   * pointer.
+   * Starts a drag of the box, drawn `drawn` px large now. `at` is the size that would put its edge
+   * at the pointer; the edge keeps its distance from it, so the first move is no jump.
    */
   const drag = (
     event: React.PointerEvent<HTMLElement>,
-    start: number,
+    drawn: number,
     at: (pointer: { clientX: number; clientY: number }) => number
   ) => {
     const box = root()
@@ -85,6 +85,9 @@ export function useResizeHandle({
     end.current?.()
     event.preventDefault()
     const handle = event.currentTarget
+    // At rest a box may be drawn a pixel off its size (a part of a pixel, a margin around it).
+    const start = size !== null && Math.abs(size - drawn) <= 1 ? size : drawn
+    const grab = start - at(event)
     let last = start
     let next = start
     let frame = 0
@@ -96,7 +99,7 @@ export function useResizeHandle({
       if (next !== last) show((last = next))
     }
     const move = (e: PointerEvent) => {
-      next = bound(at(e))
+      next = bound(at(e) + grab)
       if (!frame) frame = requestAnimationFrame(write)
     }
     const stop = () => {
