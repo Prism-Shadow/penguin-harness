@@ -117,20 +117,16 @@ test("a server install and two Agent installs can be managed independently from 
   // The detail's Uninstall from server, an admin's, removes the package for every Agent.
   const remove = page.getByRole("button", { name: "Uninstall from server " + name, exact: true });
   // Interrupt the first read of the affected Agents. No destructive action is available until a successful retry.
-  let failHolders = true;
-  await page.route(
-    (url) => url.pathname === "/api/admin/plugins/holders",
-    (r) =>
-      failHolders
-        ? r.fulfill({ status: 409, json: { error: "busy", message: "Please retry" } })
-        : r.continue(),
-  );
+  const readable = socket.answer("GET", /^\/api\/admin\/plugins\/holders\?/, {
+    status: 409,
+    body: { error: { code: "busy", message: "Please retry" } },
+  });
   await remove.click();
   const confirmServer = page.getByRole("dialog", { name: "Uninstall " + title, exact: true });
   const confirm = confirmServer.getByRole("button", { name: "Uninstall from server" });
   await expect(confirm).toBeDisabled();
   await expect(confirmServer.getByRole("alert")).toBeVisible();
-  failHolders = false;
+  readable();
   await confirmServer.getByRole("button", { name: "Retry" }).click();
   await expect(confirm).toBeEnabled();
   await expect(confirmServer).toContainText("General Agent");

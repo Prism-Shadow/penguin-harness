@@ -29,9 +29,11 @@ function socketFrame(message) {
  *   The function may also wait for a test-controlled release before returning the delay;
  * - `nextCall(test)` — a promise for the next call frame `test(call)` accepts;
  * - `nextAnswer(test)` — a promise for the next answer frame whose call `test(call)` accepts;
- * - `answer(method, path, { status, body })` — answer every later call to exactly that method
- *   and path here, the way the server would, without forwarding it. Faked answers are not
- *   recorded in `answers`.
+ * - `answerLate(test, wait)` — hold back the server's answer to each call `test(call)` accepts
+ *   until the promise from `wait(call)` settles; the server has done its work by then;
+ * - `answer(method, path, { status, body })` — answer every later call to that method and path
+ *   (a string, or a pattern for a path with a query) here, the way the server would, without
+ *   forwarding it. Faked answers are not recorded in `answers`. Returns a function that ends it.
  */
 export async function watchSocket(page, { forwardPath } = {}) {
   const silent = new Set();
@@ -42,6 +44,7 @@ export async function watchSocket(page, { forwardPath } = {}) {
   const callWaiters = [];
   const answerWaiters = [];
   const fakes = [];
+  const late = [];
   let slowdown = null;
   const streams = new Map();
   const callOf = new Map();
@@ -68,7 +71,11 @@ export async function watchSocket(page, { forwardPath } = {}) {
         callOf.set(call.id, call);
         calls.push(call);
         for (const hook of callHooks) hook(call);
-        const fake = fakes.find((f) => f.method === call.method && f.path === call.path);
+        const fake = fakes.find(
+          (f) =>
+            f.method === call.method &&
+            (typeof f.path === "string" ? f.path === call.path : f.path.test(call.path)),
+        );
         if (fake !== undefined) {
           for (let i = callWaiters.length - 1; i >= 0; i -= 1) {
             if (callWaiters[i].test(call)) callWaiters.splice(i, 1)[0].resolve(call);
@@ -97,8 +104,11 @@ export async function watchSocket(page, { forwardPath } = {}) {
         if (delay > 0) setTimeout(() => server.send(forwarded), delay);
         else server.send(forwarded);
       });
-      server.onMessage((message) => {
+      server.onMessage(async (message) => {
         const frame = socketFrame(message);
+        const asked = frame === null ? undefined : callOf.get(frame.id);
+        const hold = asked && late.find((entry) => entry.test(asked));
+        if (hold) await hold.wait(asked);
         if (frame !== null && typeof frame.id === "number") {
           answers.push(frame);
           const call = callOf.get(frame.id);
@@ -125,9 +135,14 @@ export async function watchSocket(page, { forwardPath } = {}) {
     slowDown: (fn) => {
       slowdown = fn;
     },
+    answerLate: (test, wait) => late.push({ test, wait }),
     nextCall: (test) => new Promise((resolve) => callWaiters.push({ test, resolve })),
     nextAnswer: (test) => new Promise((resolve) => answerWaiters.push({ test, resolve })),
-    answer: (method, path, response) => fakes.push({ method, path, response }),
+    answer: (method, path, response) => {
+      const fake = { method, path, response };
+      fakes.push(fake);
+      return () => fakes.splice(fakes.indexOf(fake), 1);
+    },
     emit(path, event, data) {
       const stream = streams.get(path);
       if (!stream) throw new Error("The page has not subscribed to " + path);
