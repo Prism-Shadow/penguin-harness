@@ -148,6 +148,7 @@ export {
 } from "./lib/amsp/stream-controller";
 export type {
   HistoryTransfer,
+  NamedFilesReading,
   OlderHistoryState,
   PendingApproval,
   StreamController,
