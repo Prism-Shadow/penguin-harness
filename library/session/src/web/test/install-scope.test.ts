@@ -91,6 +91,7 @@ const PREFERENCES: Record<string, string> = {
   "penguin.dock.launcherHidden": "1",
   "penguin.files.treeVisible": "0",
   "penguin.files.treeWidth.v2": "220",
+  "penguin.files.treeWidth": "300",
   "penguin.files.editorWrap": "1",
   "penguin.notifications": "1",
   "penguin.keybindings": '{"v":1,"linux":{"terminal.close":"Mod+Alt+KeyW"}}',

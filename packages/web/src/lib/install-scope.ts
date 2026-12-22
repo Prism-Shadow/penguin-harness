@@ -253,6 +253,12 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
+    key: "penguin.files.treeWidth",
+    scope: "browser",
+    why: "The same width as earlier versions stored it, still read while the key above is not set.",
+  },
+  {
+    kind: "exact",
     key: "penguin.files.editorWrap",
     scope: "browser",
     why: "Whether the Files panel's editor soft-wraps long lines; a reading habit, valid against any root.",
