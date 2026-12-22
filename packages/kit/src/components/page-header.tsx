@@ -7,10 +7,30 @@ import { cn } from "../lib/utils"
 import { part } from "../lib/part"
 
 /**
+ * The room a page's scrollbar takes, in px: none where scrollbars lie over the page, else as wide as
+ * the theme's. CSS cannot tell, so every frame reads its own once it is laid out, before it is
+ * painted, and the next one starts from what the last one read.
+ */
+let scrollbarRoom = 0
+const frameSizes =
+  typeof ResizeObserver === "undefined"
+    ? undefined
+    : new ResizeObserver((entries) => {
+        for (const { target, borderBoxSize, contentBoxSize } of entries) {
+          const room = borderBoxSize[0]!.inlineSize - contentBoxSize[0]!.inlineSize
+          if (borderBoxSize[0]!.inlineSize && room !== scrollbarRoom) {
+            scrollbarRoom = room
+            ;(target as HTMLElement).style.setProperty("--frame-scrollbar", `${room}px`)
+          }
+        }
+      })
+
+/**
  * The frame of a top-level page: the page's scroller and, inside it, one centred column. Every
  * page that uses it has the same gutter, the same top padding and the same width, so a title keeps
  * its place when the reader moves between pages; the scrollbar's room is always reserved, so a page
- * that scrolls and one that does not line up too. Put the PageHeader first, then the page's
+ * that scrolls and one that does not line up too, and the column is centred on the frame rather than
+ * on what the scrollbar leaves of it. Put the PageHeader first, then the page's
  * sections. `width="full"` drops the maximum width for a page that is a canvas or a wide table.
  * The frame is also what a PageHeader measures to know it is narrow (see PageHeaderActions).
  * `className` styles the scroller; `contentClassName` the column (its gap, for one).
@@ -20,13 +40,28 @@ function PageFrame({
   contentClassName,
   width = "default",
   children,
+  ref,
+  style,
   ...props
 }: React.ComponentProps<"div"> & {
   width?: "default" | "full"
   contentClassName?: string
 }) {
+  const frame = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    const el = frame.current!
+    frameSizes?.observe(el)
+    return () => frameSizes?.unobserve(el)
+  }, [])
   return (
-    <div data-slot="page-frame" data-width={width} className={cn("pk-page-frame", className)} {...props}>
+    <div
+      ref={useComposedRefs(frame, ref)}
+      data-slot="page-frame"
+      data-width={width}
+      className={cn("pk-page-frame", className)}
+      style={{ "--frame-scrollbar": `${scrollbarRoom}px`, ...style } as React.CSSProperties}
+      {...props}
+    >
       <div data-slot="page-frame-content" className={cn("pk-page-frame-content", contentClassName)}>
         {children}
       </div>
