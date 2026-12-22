@@ -83,9 +83,18 @@ const SOURCES = [
   source("commands", 60, COMMANDS),
 ];
 
-/** Lets the panel come to rest: the list follows the field by a frame, a few rows a frame. */
+/**
+ * Lets the panel come to rest: the list follows the field by a frame, a few rows a frame. How many
+ * rounds of timers that takes is up to the machine, so it waits until nothing changes any more.
+ */
 async function settle() {
-  for (let i = 0; i < 12; i++) await settleOnce();
+  let last = "";
+  for (let quiet = 0, i = 0; quiet < 10 && i < 400; i++) {
+    await settleOnce();
+    const now = document.body.innerHTML;
+    quiet = now === last ? quiet + 1 : 0;
+    last = now;
+  }
 }
 
 const field = () => document.querySelector<HTMLInputElement>("[role=dialog] input")!;
@@ -284,13 +293,16 @@ describe("the palette panel", () => {
 
     it("opens the first of them once it is there and drawn", async () => {
       await early();
-      told.set("conversations", { items: FOUND });
-      await act(async () => redraws.get("conversations")!());
-      // On screen first, as the lit row.
-      expect(highlighted()).toBe("conversations:Quay plan");
-      expect(ran).toEqual([]);
-      await settle();
+      const [plan, costs] = FOUND;
+      let seen: string | null | undefined;
+      const run = () => {
+        seen = highlighted();
+        plan!.run();
+      };
+      await answer("conversations", { items: [{ ...plan!, run }, costs!] });
       expect(ran).toEqual(["conversations:Quay plan"]);
+      // On screen first, as the lit row.
+      expect(seen).toBe("conversations:Quay plan");
       expect(paletteState().open).toBe(false);
     });
 
