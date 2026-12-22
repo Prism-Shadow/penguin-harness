@@ -310,7 +310,9 @@ function handleHostRecords(
   }
   if (
     !host.isConnected ||
-    (sawRemoval && host.getAttribute("data-state") !== "streaming" && host.querySelector(`[${ARRIVE}]`) === null)
+    (sawRemoval &&
+      host.getAttribute("data-state") !== "streaming" &&
+      host.querySelector(`[${ARRIVE}]`) === null)
   ) {
     disconnectTracker(host);
   }
@@ -324,12 +326,17 @@ function pinAllUnder(host: Element): void {
 export function pinArrivals(host: Element): void {
   if (typeof host.getAnimations !== "function") return;
   if (typeof host.querySelectorAll === "function" && isNativeFn(host.getAnimations)) {
-    if (typeof MutationObserver === "function" && typeof Node === "function" && host instanceof Node) {
+    if (
+      typeof MutationObserver === "function" &&
+      typeof Node === "function" &&
+      host instanceof Node
+    ) {
       if (!host.isConnected) {
         disconnectTracker(host);
         return;
       }
-      const reveal = typeof host.getAttribute === "function" ? host.getAttribute("data-reveal") : null;
+      const reveal =
+        typeof host.getAttribute === "function" ? host.getAttribute("data-reveal") : null;
       const existing = hostTrackers.get(host);
       if (existing !== undefined) {
         const extRecords = existing.externalObserver?.takeRecords() ?? [];
@@ -349,7 +356,10 @@ export function pinArrivals(host: Element): void {
           handleHostRecords(host, existing, hostRecords);
           return;
         }
-        if (host.getAttribute("data-state") !== "streaming" && host.querySelector(`[${ARRIVE}]`) === null) {
+        if (
+          host.getAttribute("data-state") !== "streaming" &&
+          host.querySelector(`[${ARRIVE}]`) === null
+        ) {
           disconnectTracker(host);
         }
         return;

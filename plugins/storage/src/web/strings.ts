@@ -8,9 +8,9 @@
 import { defineStrings } from "@prismshadow/penguin-web-plugin";
 
 const zh = {
-  /** Settings › Personal › Storage (this folder). */
+  /** Settings › Conversations & storage: the plugin's part of the page, and its reviews. */
   storage: {
-    /** The page's name on the rail and over the pane, and its "?" beside the heading. */
+    /** The page's name in the lists. */
     title: "存储空间",
     info: "清理只删除可以再生的文件。数字来自上次测量；在别处删除对话后，按「刷新」重新测量。",
     /** The words the page shares with the rest of the app. */
@@ -54,27 +54,31 @@ const zh = {
     serverFiles: "服务端文件",
     cleanup: "清理",
     cleanTemp: "清理临时文件",
-    cleanTempHint: "草稿区、孤立的临时工作区与缓存",
+    cleanTempHint: "草稿区、孤立的临时工作区与缓存。",
+    /** Its page's line. */
+    cleanTempInfo: "只列出可以再生的文件，删除前先在这里核对。",
     cleanOld: "清理旧对话",
-    cleanOldHint: "已归档、30 天以上没有活动的对话",
+    cleanOldHint: "已归档、30 天以上没有活动的对话。",
     manageSessions: "管理对话",
-    manageSessionsHint: "永久删除，连同它们的 Trace 与草稿区",
-    archived: "已归档对话",
+    manageSessionsHint: "永久删除，连同它们的 Trace 与草稿区。",
     review: "审阅",
-    open: "打开",
-    /** Both review dialogs: the list's words, the footer, and the delete. */
+    /** Both reviews: the list's words, the foot, and the delete. */
     selectAll: "全选",
     deselectAll: "取消全选",
+    /** The same two buttons as a screen reader hears them: which group they act on. */
+    selectAllOf: (group: string): string => `全选：${group}`,
+    deselectAllOf: (group: string): string => `取消全选：${group}`,
     count: (n: number): string => `${n} 项`,
     select: (title: string): string => `选择「${title}」`,
     selected: (n: number, size: string): string => `已选 ${n} 项，${size}`,
     actionFailed: (reason: string): string => `操作没有完成：${reason}`,
-    /** The Clean up temporary files dialog. */
+    /** Clean up temporary files. */
     temp: {
-      /** The idle-age field sits in this sentence, between its two halves. */
-      idleBefore: "闲置的草稿区：最近活动早于",
-      idleAfter: "天",
+      /** The idle-age row: its name, what it does, and the unit after the number. */
       idleDays: "闲置天数",
+      idleDaysHint: "草稿区的对话超过这么多天没有活动才会列出。",
+      idleUnit: "天",
+      idleDaysInvalid: (min: number, max: number): string => `请填写 ${min}–${max} 的整数`,
       reviewing: "正在测量并审阅，可能需要一会儿…",
       orphanScratchpads: "已删除对话的草稿区",
       /** A scratchpad row whose chat is gone: it has no title, and its folder's name is an id. */
@@ -103,7 +107,7 @@ const zh = {
           .filter((part) => part !== "")
           .join("。"),
     },
-    /** The Clean up old chats and Manage chats dialog. */
+    /** Clean up old chats and Manage chats. */
     chats: {
       agentFilter: "Agent",
       allAgents: "全部 Agent",
@@ -137,7 +141,6 @@ const zh = {
 
 const en: typeof zh = {
   storage: {
-    /** The page's name on the rail and over the pane, and its "?" beside the heading. */
     title: "Storage",
     info: "Cleanup removes only what can be regenerated. The numbers are from the last measurement; after deleting chats elsewhere, press Refresh.",
     cancel: "Cancel",
@@ -175,24 +178,28 @@ const en: typeof zh = {
     serverFiles: "Server files",
     cleanup: "Clean up",
     cleanTemp: "Clean up temporary files",
-    cleanTempHint: "Scratchpads, orphaned temporary workspaces and caches",
+    cleanTempHint: "Scratchpads, orphaned temporary workspaces and caches.",
+    cleanTempInfo: "Only what can be made again is listed; check it here before it goes.",
     cleanOld: "Clean up old chats",
-    cleanOldHint: "Archived chats idle for 30 days or more",
+    cleanOldHint: "Archived chats idle for 30 days or more.",
     manageSessions: "Manage chats",
-    manageSessionsHint: "Deleted for good, with their Traces and scratchpads",
-    archived: "Archived chats",
+    manageSessionsHint: "Deleted for good, with their Traces and scratchpads.",
     review: "Review",
-    open: "Open",
     selectAll: "Select all",
     deselectAll: "Deselect all",
+    selectAllOf: (group: string): string => `Select all: ${group}`,
+    deselectAllOf: (group: string): string => `Deselect all: ${group}`,
     count: (n: number): string => (n === 1 ? "1 item" : `${n} items`),
     select: (title: string): string => `Select ${title}`,
     selected: (n: number, size: string): string => `${n} selected, ${size}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
     temp: {
-      idleBefore: "Idle scratchpads: last active more than",
-      idleAfter: "days ago",
       idleDays: "Idle days",
+      idleDaysHint:
+        "A scratchpad is listed once its chat has had no activity for longer than this.",
+      idleUnit: "days",
+      idleDaysInvalid: (min: number, max: number): string =>
+        `Enter a whole number from ${min} to ${max}`,
       reviewing: "Measuring and reviewing, this can take a moment…",
       orphanScratchpads: "Scratchpads of deleted chats",
       deletedChat: "Deleted chat",
@@ -235,8 +242,8 @@ const en: typeof zh = {
       allAgents: "All Agents",
       listingFilter: "Archive",
       listing: { all: "All", archived: "Archived", active: "Not archived" },
-      olderBefore: "Last active more than",
-      olderAfter: "days ago",
+      olderBefore: "Idle more than",
+      olderAfter: "days",
       olderDays: "Days since last activity",
       olderAny: "Any",
       sortFilter: "Sort",
@@ -262,3 +269,6 @@ const en: typeof zh = {
 };
 
 export const S = defineStrings({ zh, en });
+
+/** A name in both languages at once, for the Settings search. */
+export const bilingual = (pick: (d: typeof zh) => string) => ({ en: pick(en), zh: pick(zh) });

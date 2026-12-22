@@ -35,6 +35,7 @@
   "files": [
     "assets",
     "dist",
+    "!dist/metafile-*.json",
     "skills",
     "workbenches",
     "icon.svg",

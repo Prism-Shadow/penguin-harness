@@ -237,7 +237,10 @@ export function useDictation({
         {recording && microphone ? (
           <DictationMeter {...microphone} />
         ) : (
-          <span role="status" className="truncate whitespace-nowrap px-1 text-xs text-muted-foreground">
+          <span
+            role="status"
+            className="truncate whitespace-nowrap px-1 text-xs text-muted-foreground"
+          >
             {S.voice[phase]}
           </span>
         )}

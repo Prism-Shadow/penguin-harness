@@ -61,6 +61,8 @@ export interface AvatarPickerProps {
    * and `null` as a new file is picked, clearing what was said before.
    */
   onError: (message: string | null) => void;
+  /** The buttons' size: a settings row's own actions are `sm`, a form's the default. */
+  size?: "default" | "sm";
   /** Drawn after the buttons, in their group: the caller's progress mark for the write. */
   children?: ReactNode;
 }
@@ -71,6 +73,7 @@ export function AvatarPicker({
   run,
   save,
   onError,
+  size = "default",
   children,
 }: AvatarPickerProps) {
   /** The picked image, decoded and waiting for its crop to be chosen. */
@@ -117,12 +120,13 @@ export function AvatarPicker({
         onValueChange={onPickFile}
         onFileReject={() => onError(S.profile.avatarUnreadable)}
       >
-        <FileUploadTrigger render={<Button variant="outline" className="shrink-0" />}>
+        <FileUploadTrigger render={<Button variant="outline" size={size} className="shrink-0" />}>
           {S.profile.changeAvatar}
         </FileUploadTrigger>
       </FileUpload>
       <Button
         variant="outline"
+        size={size}
         className="shrink-0"
         aria-label={restoreLabel}
         disabled={busy || !hasPicture}

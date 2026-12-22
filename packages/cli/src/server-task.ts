@@ -18,7 +18,7 @@ import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow
 import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
 
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
-import { ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
+import { denyActivePrompt, ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
 
 import type { StreamRenderer } from "./render.js";
 import { dim } from "./render.js";
@@ -31,6 +31,8 @@ interface ServerEventFrame {
   contextWindow?: number | string;
   toolCall?: AmspRecord<ToolCallPayload>;
   origin?: string[];
+  /** A command-policy rule asked (`approval_request`), not the Session's approval mode. */
+  reason?: { kind: "policy"; rule: string };
   /** The follow-ups queued behind the run, oldest first (`task_state`). */
   pendingFollowUps?: Array<{ id: string; text: string }>;
 }
@@ -177,9 +179,15 @@ export interface WatchTaskOptions {
    * Answers an `approval_request` (the [Y/n] prompt); the decision is POSTed back.
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
    * `--json` collectors) must never decide another surface's approvals. Answering null does the
-   * same for one call, and ends the watch: nobody here can decide it.
+   * same for one call, and ends the watch: nobody here can decide it. `rule` names the
+   * command-policy rule that asked, where the Session's approval mode did not.
    */
-  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision | null>;
+  approvalPrompt?: (
+    tc: AmspRecord<ToolCallPayload>,
+    rule?: string,
+  ) => Promise<ApprovalDecision | null>;
+  /** Told of every `approval_request` a passive watcher leaves pending; the watch goes on. */
+  onApprovalLeft?: () => void;
   /** Goal mode: receives the dim round/summary lines (same rhythm as the core-direct loop had); a minimal sink so --json can swallow them. */
   goal?: { out: { write(text: string): unknown } };
   /** Collects main-session assistant text (complete messages) for `--json` output. */
@@ -264,6 +272,7 @@ export async function watchTask(
   let queuedIn: string | undefined;
   let withdrawn = false;
   let timedOut = false;
+  let ended = false;
   let outcome: GoalOutcome | undefined;
   let round = 0;
   // Set by a stop hook's `continue` event, spent by the input that follows it.
@@ -272,22 +281,27 @@ export async function watchTask(
   // Approval prompts serialize on a promise chain: concurrent requests (parent +
   // subagent) must not interleave their Q&A on one stdin.
   let promptChain: Promise<unknown> = Promise.resolve();
+  /** The watch ended with a question on this command's input: it is taken back, and nothing decided. */
+  let takenBack = false;
 
   const answerApproval = (ev: ServerEventFrame): void => {
     const tc = ev.toolCall;
-    if (tc === undefined || opts.approvalPrompt === undefined) return;
+    if (tc === undefined) return;
+    if (opts.approvalPrompt === undefined) return opts.onApprovalLeft?.();
     const prompt = opts.approvalPrompt;
     const run = async (): Promise<void> => {
+      if (takenBack) return;
       let decision: ApprovalDecision | null = "deny";
       renderer?.beginUserPrompt(tc);
       try {
-        decision = await prompt(tc);
+        decision = await prompt(tc, ev.reason?.rule);
       } finally {
         // The decision line renders before the screen unlocks, keeping
         // call → prompt → result adjacent (same contract as the core-direct loop).
-        if (decision !== null) renderer?.noteApprovalDecision(tc, decision);
+        if (decision !== null && !takenBack) renderer?.noteApprovalDecision(tc, decision);
         renderer?.endUserPrompt();
       }
+      if (takenBack) return;
       if (decision === null) {
         stream.close();
         return;
@@ -343,7 +357,10 @@ export async function watchTask(
       }
       if (ev.type === "task_state") {
         if (ev.contextWindow !== undefined) renderer?.setContextWindow(ev.contextWindow);
-        if (ev.state === "idle") break;
+        if (ev.state === "idle") {
+          ended = true;
+          break;
+        }
       }
       if (waiting) continue;
       if (ev.type === "approval_request") answerApproval(ev);
@@ -390,7 +407,12 @@ export async function watchTask(
     }
     renderer?.handle(msg);
   }
-  // Settle any prompt still in flight (the run ended while a question was open).
+  // A question still open here has no use for an answer once the run is over, and at the deadline
+  // the command leaves it to others: the input, which may never answer, is not waited for.
+  if (timedOut || ended) takenBack = denyActivePrompt();
+  // The cursor stands behind the question; without a renderer (--json) that is on stderr.
+  if (takenBack) (renderer === undefined ? process.stderr : process.stdout).write("\n");
+  // Settle any prompt still in flight.
   await promptChain.catch(() => undefined);
   renderer?.endTask(Date.now() - segmentStartedAt);
   if (opts.goal && outcome) {

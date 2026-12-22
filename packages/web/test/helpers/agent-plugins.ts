@@ -145,7 +145,9 @@ export function subPageButton(label: string): HTMLElement {
 }
 
 /** The list rows on screen (kit `Item`s in an `ItemGroup`). */
-const listRows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[role="listitem"]')];
+const listRows = (): HTMLElement[] => [
+  ...document.querySelectorAll<HTMLElement>('[role="listitem"]'),
+];
 
 /** The list row whose title is `name`. */
 export function rowOf(name: string): HTMLElement {
@@ -160,7 +162,9 @@ export function rowOf(name: string): HTMLElement {
 
 /** The plugin rows on screen, every section's. */
 const pluginRows = (): HTMLElement[] => [
-  ...document.querySelectorAll<HTMLElement>('section [role="list"][aria-label] > [role="listitem"]'),
+  ...document.querySelectorAll<HTMLElement>(
+    'section [role="list"][aria-label] > [role="listitem"]',
+  ),
 ];
 
 /** A plugin row's name: its button, which opens the detail. */
@@ -211,7 +215,9 @@ async function pressAll(element: Element): Promise<void> {
   await run(() => {
     for (const kind of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
       const Event =
-        kind.startsWith("pointer") && typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
+        kind.startsWith("pointer") && typeof PointerEvent === "function"
+          ? PointerEvent
+          : MouseEvent;
       element.dispatchEvent(new Event(kind, { bubbles: true, cancelable: true, button: 0 }));
     }
   });

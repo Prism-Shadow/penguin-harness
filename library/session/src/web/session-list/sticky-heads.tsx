@@ -6,10 +6,21 @@
  * Sticking is CSS (`position: sticky`, the classes below). What CSS cannot say is whether a head
  * is pinned right now, and the rule under a pinned head belongs to the lowest one only: a rule
  * under each of two stacked heads would box the upper one in. `StickyHeads` watches the scroller
- * and marks every pinned head `data-stuck` and the lowest of them `data-stuck-edge`, which draws
- * the hairline over the rows passing beneath.
+ * and marks the lowest pinned head `data-stuck-edge`, which draws the hairline over the rows
+ * passing beneath.
+ *
+ * An opaque head hides those rows by its fill. Over the macOS material (`data-vibrancy` on the
+ * root) a head has none: any fill there would show as a patch on a column that lets the desktop
+ * through. A group's rows, and its own row once the next group pushes it under the heading, are
+ * wrapped in `HeadCut` instead, which cuts them off at the head's lower edge. The cut is CSS on the
+ * scroller's own timeline (web: window-chrome.css) and needs no script: the list scrolls off the
+ * main thread, so a cut set from a scroll handler comes a frame late, or many when the page is
+ * busy, and the rows print over the head meanwhile.
  */
 import { useEffect, useRef } from "react";
+import type { ReactNode } from "react";
+
+import { holdPlace } from "./hold-place";
 
 /** The rule under the lowest pinned head: the sidebar's width, shown only while it is the edge. */
 const EDGE =
@@ -29,6 +40,22 @@ export const LIST_HEAD_STICKY = `sticky top-0 z-sticky-head -mx-2 bg-sidebar px-
  * (2) for the same full-width rule.
  */
 export const GROUP_HEAD_STICKY = `sticky top-8 z-sticky -mx-2 bg-sidebar px-2 ${EDGE}`;
+
+/**
+ * What passes under a pinned head, in a `data-session-group`: the group's conversations (`rows`)
+ * under its row, and that row (`head`) under the section's heading. Over the window material the
+ * middle box moves down with the head, cut at its top, and the inner one moves up by as much, so
+ * the contents stay where they scroll to and end at the head's edge. Elsewhere the boxes do nothing.
+ */
+export function HeadCut({ of, children }: { of: "rows" | "head"; children: ReactNode }) {
+  return (
+    <div data-head-cut={of}>
+      <div>
+        <div>{children}</div>
+      </div>
+    </div>
+  );
+}
 
 const HEADS = "[data-session-list-head], [data-session-group-head]";
 
@@ -53,7 +80,10 @@ function stickyTop(head: HTMLElement): number {
   return Number.parseFloat(getComputedStyle(head).top) || 0;
 }
 
-/** Marks the pinned heads of the list it is rendered in. Draws nothing. */
+/**
+ * Marks the lowest pinned head of the list it is rendered in, and keeps the list's place as it
+ * changes (hold-place.ts). Draws nothing.
+ */
 export function StickyHeads() {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -61,50 +91,33 @@ export function StickyHeads() {
     const list = ref.current?.parentElement;
     if (!scroller || !list) return;
     let frame = 0;
-    let anyStuck = false;
+    let edge: HTMLElement | null = null;
+    const mark = (next: HTMLElement | null) => {
+      if (next === edge) return;
+      edge?.removeAttribute("data-stuck-edge");
+      next?.setAttribute("data-stuck-edge", "");
+      edge = next;
+    };
     const update = () => {
       frame = 0;
       if (scroller.scrollTop <= 0) {
-        if (!anyStuck) return;
-        anyStuck = false;
-        const heads = scroller.querySelectorAll<HTMLElement>(HEADS);
-        for (const head of heads) {
-          if (head.hasAttribute("data-stuck")) head.removeAttribute("data-stuck");
-          if (head.hasAttribute("data-stuck-edge")) head.removeAttribute("data-stuck-edge");
-        }
+        mark(null);
         return;
       }
-      const heads = scroller.querySelectorAll<HTMLElement>(HEADS);
-      // Read phase: batch all geometry reads before any DOM attribute writes to prevent layout thrash.
-      const results: { head: HTMLElement; stuck: boolean; bottom: number }[] = [];
-      let edge: HTMLElement | null = null;
-      let edgeBottom = -Infinity;
+      // Every read comes before the first write.
       const scrollerTop = scroller.getBoundingClientRect().top;
-      for (const head of heads) {
+      let next: HTMLElement | null = null;
+      let edgeBottom = -Infinity;
+      for (const head of scroller.querySelectorAll<HTMLElement>(HEADS)) {
         const box = head.getBoundingClientRect();
-        // Pinned: moved down from where it would sit, and still at its sticky line. A head its
-        // section box is pushing out has left that line: it paints clear as it goes, or its fill
-        // over the window material would flash as a light band under the nav.
-        const pinnedAt = scrollerTop + stickyTop(head);
-        const stuck =
-          box.height > 0 && box.top - naturalTop(head) > 0.5 && box.top >= pinnedAt - 0.5;
-        results.push({ head, stuck, bottom: box.bottom });
-        if (stuck && box.bottom > edgeBottom) {
-          edge = head;
+        // Moved down from where it would sit: pinned, or being pushed out by the end of its box.
+        if (box.height === 0 || box.top - naturalTop(head) <= 0.5) continue;
+        if (box.top >= scrollerTop + stickyTop(head) - 0.5 && box.bottom > edgeBottom) {
+          next = head;
           edgeBottom = box.bottom;
         }
       }
-      anyStuck = edge !== null;
-      // Write phase: mutate attributes only when state changed.
-      for (const { head, stuck } of results) {
-        if (stuck !== head.hasAttribute("data-stuck")) {
-          head.toggleAttribute("data-stuck", stuck);
-        }
-        const isEdge = head === edge;
-        if (isEdge !== head.hasAttribute("data-stuck-edge")) {
-          head.toggleAttribute("data-stuck-edge", isEdge);
-        }
-      }
+      mark(next);
     };
     const schedule = () => {
       if (frame === 0) frame = requestAnimationFrame(update);
@@ -115,10 +128,17 @@ export function StickyHeads() {
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
     resize?.observe(scroller);
     resize?.observe(list);
+    // Under the lowest place a head sticks at, whichever is pinned now: a group's row, at its line.
+    const release = holdPlace(scroller, list, () => {
+      const row = list.querySelector<HTMLElement>("[data-session-group-head]");
+      return row === null ? 0 : stickyTop(row) + row.offsetHeight;
+    });
     return () => {
       scroller.removeEventListener("scroll", schedule);
       resize?.disconnect();
+      release();
       if (frame !== 0) cancelAnimationFrame(frame);
+      mark(null);
     };
   }, []);
   return <span ref={ref} hidden />;

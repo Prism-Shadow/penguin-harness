@@ -1,4 +1,6 @@
-export { docksOnScreen } from "./dock-state";
+export { dockScopeOf, docksOnScreen, matchesDockOwner } from "./dock-state";
+
+export { DockOwnerProvider, useDockOwner, useHeld, useOwnDocks } from "./dock-owner";
 
 export {
   clearDockPages,
@@ -15,6 +17,8 @@ export { dockWorkspace } from "./dock-terminal";
 export { currentDockScope } from "./dock-state";
 
 export { isTabShown } from "./dock-state";
+
+export { togglePanelShown } from "./dock-state";
 
 export { dockPanelDefinition } from "./panel-registry";
 

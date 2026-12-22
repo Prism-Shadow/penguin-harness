@@ -8,7 +8,11 @@
  *   command, a settings row.
  * - The prefixes `>`, `@` and `#` narrow to Commands, Agents and Conversations.
  * - Enter on an Agent opens a new chat with it; ⌘Enter opens its page instead.
+ * - An answer that lands late joins below the lit row, and Enter opens that row.
+ * - While an input method composes a word the list stands; the word is searched once confirmed.
  * - Escape closes the panel and gives focus back to where it was.
+ * - One left edge runs down the panel, no tab is cut for a hint in either language, and on a phone
+ *   the tab strip shows that it goes on, with a placeholder that fits.
  *
  * Standalone spec: it registers its own user (which auto-provisions a default Project), an Agent,
  * a workspace folder on disk and two conversations, one of them in that folder.
@@ -166,6 +170,63 @@ test.describe("search palette", () => {
     await page.keyboard.press("Enter");
     await expect(panel(page)).toHaveCount(0);
     await expect(page).toHaveURL(/\/chat\//);
+    // The new chat is ready to be written in, though the palette had the caret as it came up.
+    await expect(page.getByRole("textbox").last()).toBeFocused();
+
+    // From the draft itself, and from the sidebar's row: the caret goes to the composer too.
+    const searchRow = page
+      .locator("[data-sidebar=sidebar] nav")
+      .first()
+      .getByRole("button", { name: /^搜索/ });
+    await searchRow.click();
+    await expect(field(page)).toBeFocused();
+    await field(page).pressSequentially(">新建对话");
+    await expect(row(page, "新建对话")).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(panel(page)).toHaveCount(0);
+    await expect(page.getByRole("textbox").last()).toBeFocused();
+  });
+
+  test("a late answer joins below the lit row, which Enter opens", async ({ page }) => {
+    // The file's name starts with the word, so it would come first; its answer is held back.
+    let land;
+    const held = new Promise((done) => (land = done));
+    await page.route(/\/search\?workspace=/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await openPalette(page);
+    await field(page).pressSequentially("harbour");
+    const lit = row(page, "Chart the northern harbour");
+    await expect(lit).toHaveAttribute("aria-selected", "true");
+    const { y } = await lit.boundingBox();
+    land();
+    await expect(row(page, "harbour-map.ts")).toBeVisible();
+    await expect(lit).toHaveAttribute("aria-selected", "true");
+    expect((await lit.boundingBox()).y).toBe(y);
+    await page.keyboard.press("Enter");
+    await expect(panel(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/chat\//);
+  });
+
+  test("keeps the list while a word is composed, and searches it once confirmed", async ({
+    page,
+  }) => {
+    const input = await page.context().newCDPSession(page);
+    await openPalette(page);
+    const recent = row(page, "Plan the spring regatta");
+    await expect(recent).toBeVisible();
+    for (const text of ["g", "gang", "gang\u2006kou", "港kou"]) {
+      const end = text.length;
+      await input.send("Input.imeSetComposition", { text, selectionStart: end, selectionEnd: end });
+      await expect(field(page)).toHaveValue(text);
+      // Longer than a server answer waits for typing to pause.
+      await page.waitForTimeout(300);
+      await expect(recent).toBeVisible();
+    }
+    await input.send("Input.insertText", { text: "northern" });
+    await expect(row(page, "Chart the northern harbour")).toHaveAttribute("aria-selected", "true");
+    await expect(recent).toHaveCount(0);
   });
 
   test("closes on Escape and gives focus back", async ({ page }) => {
@@ -233,7 +294,7 @@ test.describe("search palette", () => {
     await page.evaluate(() => {
       window.__sawFarLamp = false;
       const watch = () => {
-        const rows = [...document.querySelectorAll("[role=dialog] [cmdk-item]")];
+        const rows = [...document.querySelectorAll("[role=dialog] [role=option]")];
         if (window.__watching && rows.some((r) => r.textContent.includes("Polish the far lamp")))
           window.__sawFarLamp = true;
         if (document.querySelector("[role=dialog]")) requestAnimationFrame(watch);
@@ -283,7 +344,7 @@ test.describe("search palette", () => {
     await openPalette(page);
     await field(page).pressSequentially(FOLDER_NAME);
     // The folder's own row: a conversation's row names the folder too, in its detail.
-    const folder = panel(page).locator('[cmdk-item][data-value^="folder:"]').first();
+    const folder = panel(page).locator('[role=option][data-value^="folder:"]').first();
     await expect(folder).toBeVisible();
     // The server's conversation search lands after a pause: let every row arrive, then move to
     // the folder by keyboard, so no row slides in under the highlight.
@@ -319,5 +380,91 @@ test.describe("search palette", () => {
     await expect(field(page)).toBeFocused();
     await expect(pressedTab(page)).toHaveText("全部");
     await expect(field(page)).toHaveValue("");
+  });
+
+  test("one left edge runs down the panel, and no tab is cut for a hint", async ({ page }) => {
+    for (const lang of ["zh", "en"]) {
+      await page.request.put(`${BASE}/api/me/prefs`, { data: { lang } });
+      await page.reload();
+      await expect(page.getByText("Plan the spring regatta").first()).toBeVisible();
+      await openPalette(page);
+      await expect(row(page, "Plan the spring regatta")).toBeVisible();
+      const edges = await page.evaluate(() => {
+        const dialog = document.querySelector("[role=dialog]");
+        const words = (el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getBoundingClientRect().left;
+        };
+        const option = dialog.querySelector("[role=option]");
+        return {
+          headings: [
+            words(dialog.querySelector("[data-palette-meta] > span")),
+            words(dialog.querySelector("[data-palette-heading] > span")),
+            words(dialog.querySelector("[data-palette-tab]")),
+          ],
+          names: [
+            dialog.querySelector("input").getBoundingClientRect().left,
+            words(option.children[1]),
+          ],
+        };
+      });
+      for (const group of Object.values(edges))
+        expect(Math.max(...group) - Math.min(...group), JSON.stringify(edges)).toBeLessThan(1);
+      // On every tab that has rows, with the row lit that names the longest second action.
+      const cut = () =>
+        page.evaluate(() => {
+          const strip = document.querySelector("[data-palette-foot] [role=group]").parentElement;
+          return strip.scrollWidth - strip.clientWidth;
+        });
+      for (let i = 0; i < 7; i++) {
+        expect(await cut(), `${lang}, tab ${i}`).toBeLessThanOrEqual(0);
+        await page.keyboard.press("Tab");
+        await page.waitForTimeout(150);
+      }
+      await page.keyboard.press("Escape");
+      await expect(panel(page)).toHaveCount(0);
+    }
+  });
+
+  test("on a phone the placeholder fits, and the tab strip says that it goes on", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const lang of ["zh", "en"]) {
+      await page.request.put(`${BASE}/api/me/prefs`, { data: { lang } });
+      await page.reload();
+      await page.waitForLoadState("networkidle");
+      await openPalette(page);
+      for (let i = 0; i < 7; i++) {
+        const { text, room } = await field(page).evaluate((input) => {
+          const style = getComputedStyle(input);
+          const pen = document.createElement("canvas").getContext("2d");
+          pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+          return { text: pen.measureText(input.placeholder).width, room: input.clientWidth };
+        });
+        expect(text, `${lang}, tab ${i}`).toBeLessThanOrEqual(room);
+        const strip = panel(page).locator("[data-palette-foot] [role=group]").locator("..");
+        const goesOn = await strip.evaluate((e) => ({
+          left: e.scrollLeft > 1,
+          right: e.scrollLeft < e.scrollWidth - e.clientWidth - 1,
+          faded: ["s", "e"].map(
+            (side) => parseFloat(e.style.getPropertyValue(`--_sf-${side}`) || "0") > 0,
+          ),
+        }));
+        expect(goesOn.faded, `${lang}, tab ${i}`).toEqual([goesOn.left, goesOn.right]);
+        await page.keyboard.press("Tab");
+        await page.waitForTimeout(600);
+        // The tab switched to is in sight, whole.
+        const inSight = await pressedTab(page).evaluate((button) => {
+          const box = button.parentElement.parentElement.getBoundingClientRect();
+          const own = button.getBoundingClientRect();
+          return own.left >= box.left - 1 && own.right <= box.right + 1;
+        });
+        expect(inSight, `${lang}, after ${i + 1} switches`).toBe(true);
+      }
+      await page.keyboard.press("Escape");
+      await expect(panel(page)).toHaveCount(0);
+    }
   });
 });

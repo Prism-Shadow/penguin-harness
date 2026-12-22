@@ -18,6 +18,7 @@ import {
   desktopWindowRoutes,
 } from "@prismshadow/penguin-library-setting/desktop-routes";
 import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
+import type { SessionActivity } from "@prismshadow/penguin-library-session/runtime/session-activity";
 import type { Desktop } from "../../hmr/capabilities.js";
 
 export {
@@ -27,6 +28,7 @@ export {
   desktopUpdateRoutes,
   desktopWindowRoutes,
   type DesktopRouteDeps,
+  type DesktopStopDeps,
 } from "@prismshadow/penguin-library-setting/desktop-routes";
 
 @Component({
@@ -40,10 +42,12 @@ export {
 })
 export class DesktopRoutes {
   @Use() private readonly desktop!: Desktop;
+  @Use() private readonly sessions!: SessionActivity;
   @Bind("DesktopRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
     this.routes = desktopRoutes({
       desktop: this.desktop.current() as DesktopService | null,
+      work: () => this.sessions.workInProgress(),
     });
   }
 }

@@ -219,6 +219,8 @@ interface KitStrings {
   moreInfoAbout: string
   /** FieldLabel's `optional` marker, after the label's text. */
   optional: string
+  /** The menu of every tab at the end of a TabsList that is too narrow for them. */
+  allTabs: string
   /** DockTab's close button when the tab has no text (with text it is "Close README.md"). */
   closeTab: string
   /** FloatingPanel's resize grip. */
@@ -239,6 +241,9 @@ interface KitStrings {
   /** ClampedText's toggle. */
   expandText: string
   collapseText: string
+  /** PromptInputExpand: the message box fills its room, and back. */
+  expandInput: string
+  collapseInput: string
   /** Image's fallback when its source fails to load. */
   imageError: string
   /** Name of the button that opens an image larger, and of the lightbox dialog. */
@@ -466,6 +471,7 @@ const en: KitStrings = {
   moreInfo: "More info",
   moreInfoAbout: "More info: {subject}",
   optional: "(optional)",
+  allTabs: "All tabs",
   closeTab: "Close tab",
   resizePanel: "Resize panel",
   hideToEdge: "Hide to edge",
@@ -480,6 +486,8 @@ const en: KitStrings = {
   statusIdle: "Not started",
   expandText: "Show more",
   collapseText: "Show less",
+  expandInput: "Expand message box",
+  collapseInput: "Shrink message box",
   imageError: "Image failed to load",
   viewImage: "View image",
   onThisPage: "On this page",
@@ -679,6 +687,7 @@ const zh: KitStrings = {
   moreInfo: "说明",
   moreInfoAbout: "说明：{subject}",
   optional: "（可选）",
+  allTabs: "全部标签页",
   closeTab: "关闭标签页",
   resizePanel: "调整面板大小",
   hideToEdge: "收到边缘",
@@ -693,6 +702,8 @@ const zh: KitStrings = {
   statusIdle: "未开始",
   expandText: "展开",
   collapseText: "收起",
+  expandInput: "展开输入框",
+  collapseInput: "收起输入框",
   imageError: "图片加载失败",
   viewImage: "查看图片",
   onThisPage: "本页内容",

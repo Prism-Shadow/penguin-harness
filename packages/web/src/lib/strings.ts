@@ -577,6 +577,7 @@ export const zh = {
       "sidebar.toggle": "显示或隐藏侧栏",
       "dock.toggleRight": "显示或隐藏右侧栏",
       "dock.toggleBottom": "显示或隐藏下侧栏",
+      "dock.closeTab": "关闭面板的当前标签页",
       "terminal.toggle": "显示或隐藏终端",
       "terminal.new": "新建终端",
       "terminal.close": "关闭当前终端",
@@ -746,7 +747,7 @@ export const zh = {
     openAppCenter: "打开应用中心",
     launcherShow: "显示快捷方式",
     launcherHide: "隐藏悬浮球",
-    launcherHiddenToast: "悬浮球已隐藏，可在 设置 › 外观 中重新开启",
+    launcherHiddenToast: "悬浮球已隐藏，可在 设置 › 通用 中重新开启",
     /** The dock header's fullscreen toggle while the dock is at its usual size. */
     fullscreen: "全屏",
     /** The same toggle while the dock is fullscreen: it leaves in place. */
@@ -832,7 +833,6 @@ export const zh = {
     /** A mixed card's caption: who its settings apply to. */
     scopeYou: "只对你",
     scopeServer: "对本服务端的所有用户",
-    scopeDevice: "只对这台设备",
     /** This device: the `penguin` command. */
     cli: "命令行工具",
     /** About: the update flow's card. */
@@ -851,6 +851,7 @@ export const zh = {
     /** Section headings the pages share. */
     sections: {
       interface: "界面",
+      taskAlerts: "任务提醒",
       costs: "费用",
       conversations: "对话",
       text: "文字",
@@ -870,6 +871,7 @@ export const zh = {
       language: "界面文字的语言；跟随系统时用浏览器或系统的语言。",
       colorMode: "跟随系统时随系统的浅色或深色外观切换。",
       textSize: "整个界面的文字一起放大或缩小。",
+      resetShortcuts: "你改过的快捷键都回到默认的按键。",
       fontLatin: "英文字母和数字使用的字体。",
       fontCjk: "中文使用的字体。",
       terminalTheme: "跟随主题时随应用的明暗变化；也可以固定为浅色或深色。",
@@ -1267,7 +1269,6 @@ export const zh = {
     themePacks: {
       title: "主题包",
       versionLabel: (version: string) => `v${version}`,
-      idHint: (id: string) => `id：${id}`,
       /** What a pack builds on: Frost itself, a pack on Frost, a pack on the foundation alone. */
       base: { root: "基准", modern: "基于白领", foundation: "独立" },
       baseHint: {
@@ -1402,6 +1403,16 @@ export const zh = {
       commands: "输入要执行的命令…",
       settings: "搜索设置项…",
     },
+    /** The same on a phone: whole at 320 px and the largest text, where some 145 px of 14 px type fit. */
+    placeholderShort: {
+      all: "搜索或执行命令…",
+      conversations: "搜索对话…",
+      agents: "搜索 Agent…",
+      workspaces: "搜索文件夹或文件…",
+      apps: "搜索应用…",
+      commands: "输入命令…",
+      settings: "搜索设置…",
+    },
     tabs: {
       all: "全部",
       conversations: "对话",
@@ -1424,17 +1435,42 @@ export const zh = {
       commands: "命令",
       navigation: "前往",
       settings: "设置",
+      /** The last group: rows found by their detail, when names come before them. */
+      others: "其他匹配",
     },
-    /** The meta row's title: recents while the field is empty, results once something is typed. */
-    recent: "最近",
+    /** The meta row's title while the field is empty: what each filter tab lists. */
+    listed: {
+      all: "建议",
+      conversations: "最近对话",
+      agents: "Agent",
+      workspaces: "最近工作区",
+      apps: "应用",
+      commands: "命令",
+      settings: "设置",
+    },
+    /** The meta row's title once something is typed. */
     results: "搜索结果",
     searching: "正在搜索…",
-    count: (n: number): string => `${n} 个`,
+    /** `more`: there are at least so many; how many is not known. */
+    count: (n: number, more = false): string => `${n}${more ? "+" : ""} 个`,
+    /** At a group's heading: goes to the group's own tab, which lists all of its finds. */
+    showAll: (n: string): string => `查看全部 ${n} 个`,
+    /** Under a tab's rows, when it lists only the first of what there is. */
+    latestListed: (n: number): string => `这里列出最近的 ${n} 个，输入关键词可找到其余的。`,
+    firstListed: (n: number): string => `这里列出前 ${n} 个，再输入几个字可缩小范围。`,
     keySelect: "选择",
     keyOpen: "打开",
     keyTabs: "切换",
     noResults: "没有找到搜索结果",
     noResultsHint: "换个关键词试试，比如对话标题、Agent 名称、文件名或命令。",
+    /** A filter tab with no finds: only it was searched. */
+    noResultsInTab: (tab: string): string => `「${tab}」中没有匹配项`,
+    noResultsInTabHint: "其他分类里可能有。",
+    searchAll: "在全部中搜索",
+    /** Nothing found, and a server did not answer: there may be something. */
+    unfinished: "搜索没有完成",
+    unfinishedHint: "服务器没有回应，可能有结果没找到。",
+    searchAgain: "再搜一次",
     noRecents: "还没有最近记录",
     noRecentsHint: "输入关键词开始搜索。",
     /** The place picker beside the count. */
@@ -1446,10 +1482,13 @@ export const zh = {
     allMachines: "所有机器",
     thisComputer: "这台电脑",
     placeShortcut: (chord: string): string => `${chord} 打开`,
-    clearRecentQueries: "清除最近搜索",
+    /** Forgets every recent search: the word at their heading, and its full name. */
+    clear: "清除",
+    /** Forgets one recent search. */
+    forgetQuery: "移除",
     /** What Enter does on a row whose meaning is not its title. */
-    newChatHere: "在此文件夹中新建对话",
-    showConversations: "显示其中的对话",
+    newChatHere: "在此新建对话",
+    showConversations: "显示对话",
     openAgentPage: "打开 Agent 页面",
     /** Commands the palette offers on its own. */
     newChat: "新建对话",
@@ -2144,6 +2183,7 @@ export const zh = {
     close: "关闭",
     create: "创建",
     delete: "删除",
+    undo: "撤销",
     edit: "编辑",
     settings: "设置",
     confirm: "确认",
@@ -2192,6 +2232,8 @@ export const zh = {
     actions: "操作",
     created: "创建时间",
     cost: "成本",
+    /** A cost figure's label, with the currency it is in. */
+    costIn: (currency: string) => `成本（${currency}）`,
     time: "时间",
   },
 
@@ -2932,7 +2974,7 @@ export const zh = {
     /** The API tab: this server's switch for the Agent's public API, its approval mode, keys and examples. */
     apiEnable: "开启 API 访问",
     apiEnableHint:
-      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；对话默认归档，列在设置的「已归档对话」中。",
+      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；对话默认归档，列在「设置 › 对话与存储 › 已归档对话」中。",
     apiOwnerOnly: "只有 Project 所有者可以更改这些设置。",
     apiAdminOff:
       "管理员已在服务器设置中关闭 Agent API：所有 API 请求都会被拒绝，这里的设置与密钥保留。",
@@ -5266,7 +5308,7 @@ export const zh = {
       appsNoMatch: "没有匹配的应用",
       /** The start page's heading under the mark. */
       greeting: "今天要做什么？",
-      /** The composer tray's machine picker: this server, and the picker's name. */
+      /** The machine picker under the message box: this server, and the picker's name. */
       thisMachine: "本机",
       machine: "机器",
       machinePill: (machine: string) => `${machine}，选择机器`,
@@ -5457,7 +5499,10 @@ export const zh = {
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "回答生成中…",
     resizeDraft: "按 Alt+Shift+上方向键调低输入框，按 Alt+Shift+下方向键调高。",
-    inputPlaceholderShort: "输入消息，/ 使用命令",
+    /** The folder in the row under the message box: a press opens its files. */
+    openFolderFiles: "打开这个文件夹的文件",
+    inputPlaceholder: "输入消息，/ 使用命令",
+    inputPlaceholderShort: "输入消息",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "给运行中的 Agent 留言，随下一轮对话送达",
     steerPlaceholderShort: "给运行中的 Agent 留言…",
@@ -5663,7 +5708,8 @@ export const zh = {
     clearTypedTitle: "清空输入框内容",
     clearTyped: "清空",
     clearTypedBody: "清空输入框里已输入的文字，另写自己的回答？",
-    statTokens: "Token 累计",
+    /** With its unit, as the cost beside it names its currency. */
+    statTokens: "Token 累计（Token）",
     /** Info-dropdown stats list: the tokens bullet's label and its cache-hit-rate parenthetical (rate = cacheRead ÷ all input, e.g. "68%"). */
     statTotalTokens: "总 Token",
     statCacheHit: (pct: string) => `缓存命中率 ${pct}`,
@@ -5912,12 +5958,17 @@ export const zh = {
     contextThresholdField: "压缩阈值（Token）",
     contextThresholdInvalid: "请输入大于 0 的整数，例如 120000。",
     contextThresholdCapped: (n: string): string => `超出模型窗口，实际生效的阈值是 ${n}`,
-    contextThresholdSaved: (n: string): string => `压缩阈值已改为 ${n}，立即生效`,
-    /** Composer notice: the model's window is below the Agent's configured compaction threshold; n = window, m = threshold. */
-    contextWindowUnderThreshold: (n: string, m: string): string =>
-      `当前模型的上下文窗口（${n}）小于压缩阈值（${m}），压缩会在窗口边缘触发。拖动上下文面板里的虚线，或在 Agent 设置中调低阈值，立即生效。`,
+    /** Toast after a change of the threshold, with Undo (`common.undo`) beside it. */
+    contextThresholdChanged: (from: string, to: string): string =>
+      `已将这个 Agent 的压缩阈值从 ${from} 改为 ${to}，对它的所有对话生效。`,
+    contextThresholdRestored: (n: string): string => `已将这个 Agent 的压缩阈值恢复为 ${n}。`,
+    /** Composer notice: the model's window is below the compaction threshold the user set (`set`); `startsAt` is the size in force. */
+    contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
+      `对话变长时，压缩会精简较早的消息。你为该 Agent 设置在 ${set} Token 时开始压缩，但当前模型最多容纳 ${window}，因此会在 ${startsAt} 时开始。`,
     /** The notice's title: the cause, ahead of the sentence that says what to change. */
-    contextWindowUnderThresholdTitle: "压缩要等到窗口边缘才触发",
+    contextWindowUnderThresholdTitle: "压缩会比你设置的更早开始",
+    /** The button that writes the size in force into the Agent's settings. */
+    contextWindowUnderThresholdFix: (startsAt: string): string => `改为 ${startsAt}`,
     contextWindowUnderThresholdAction: "打开 Agent 设置",
     contextWindowUnderThresholdDismiss: "忽略",
     /**
@@ -6273,6 +6324,15 @@ export const zh = {
     dropFilesDesc: "图片与文件将添加到输入框",
     /** Toast when non-image files are dropped in goal mode (the objective carries images only). */
     dropFilesGoalHint: "目标模式仅支持附加图片，文件未添加。",
+    /** Toast: folders in a paste, by name; "" stands for a file that cannot be read. */
+    pasteRefused: (names: string[]): string => {
+      const named = names.filter((name) => name !== "");
+      return named.length === 0
+        ? "复制的内容无法作为文件读取，未添加。"
+        : `不能添加文件夹：${named.join("、")}。请复制里面的文件。`;
+    },
+    /** Toast: a file pasted into or dropped on a box that takes text only (a subagent's, a channel's). */
+    textOnlyBox: "此处仅支持文本，文件未添加。",
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string => `粘贴的文本较长，已作为附件 ${name} 添加。`,
     /** Toast: a picked batch went past the per-message image count; the rest were not added. */
@@ -6296,6 +6356,7 @@ export const zh = {
     attachmentHeic:
       "此浏览器无法读取 HEIC 照片。请把相机格式设为 JPEG（兼容性优先），或将照片以 JPEG 分享后再添加。",
     attachmentUploadFailed: "上传失败，点击重试",
+    attachmentLost: "文件已不在，请重新添加",
     attachmentRefused: (reason: string): string => `上传被拒绝：${reason}`,
     retryUpload: "重试上传",
     goalMode: "目标模式",
@@ -7898,6 +7959,8 @@ export const zh = {
      * An answer that is not the server's: no JSON came back. Something between the page and the
      * server answered in its place, and the generic failure would blame the server.
      */
+    projectConfigUnreadable: (file: string, line: string) =>
+      `这个 Project 的配置文件第 ${line} 行有语法错误，读不出来：${file}。改好后请重试。`,
     notTheServer: {
       /** A web page came back: a dev server or reverse proxy in front did not forward the request. */
       page: (status: number) =>
@@ -8034,6 +8097,8 @@ export const zh = {
       wechat_send_failed: "微信消息发送失败。",
       wechat_needs_recent_message:
         "微信暂时不接受机器人发消息：先在微信里给机器人发一条消息，再发送测试消息。",
+      approval_follows_parent:
+        "子 Agent 的会话不能比派生它的会话更宽松：请在派生它的会话里修改审批模式。",
       another_channel_enabled: "该会话已启用另一渠道的连接：先停用它，再启用当前渠道。",
       // Deliberately names nothing about the other conversation: it may live in a Project
       // this user cannot see, and the remedy does not depend on knowing which one it is.

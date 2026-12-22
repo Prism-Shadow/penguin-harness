@@ -14,6 +14,7 @@ import { approvalModeChoices } from "../approval-mode";
 
 import { advanceCostStat } from "../header-stats";
 
+import { lastUsage } from "../session/last-read";
 import { headerStats } from "../session/main-chat-helpers";
 import type { useChatController } from "../session/use-chat-controller";
 import { agentPagePath } from "../session/main-chat-dock";
@@ -21,7 +22,8 @@ import { agentPagePath } from "../session/main-chat-dock";
 import { handoffFailure } from "../request-notice";
 import { MachineCover } from "../machine-cover";
 import { offlineCover } from "../offline-session-history";
-import { SessionTray } from "./session-tray";
+import { ownSend } from "../own-send";
+import { SessionDetails } from "./session-details";
 
 export function createMainChatView(
   scope: ReturnType<typeof useChatController> & {
@@ -35,6 +37,8 @@ export function createMainChatView(
     agents,
     projectId,
     costHoldRef,
+    historyReadRef,
+    user,
     modeSaving,
     models,
     usageBuckets,
@@ -106,9 +110,15 @@ export function createMainChatView(
       taskOpen: stream.model.taskOpen,
       loading: stream.loading,
       liveUsd: liveTaskUsd,
+      known: lastUsage.get(user?.userId, selected?.sessionId ?? null),
       currency,
     }),
   );
+  // Read once it stays read: history read again mid-run keeps the header's figures on screen.
+  if (selected && (!stream.loading || stream.error || offlineHistory)) {
+    historyReadRef.current = selected.sessionId;
+  }
+  const historyRead = historyReadRef.current === (selected?.sessionId ?? null);
   // Cache hit rate over the recorded input buckets (cacheRead = hits, cacheWrite =
   // uncached input) — the details card's tokens-line parenthetical. Null until a usage
   // row with any input has applied, so a fresh session shows no "0%" out of thin air.
@@ -141,16 +151,17 @@ export function createMainChatView(
     <ChatInput
       controlRef={composerRef}
       status={stream.taskState}
-      onSend={onSend}
-      onSteer={onSteer}
+      // Each send takes a reader who scrolled up to their message (own-send.ts).
+      onSend={ownSend(streamScrollRef, onSend)}
+      onSteer={ownSend(streamScrollRef, onSteer)}
       // Steering not delivered yet: the queued tray above the input, fed by the stream
       // controller so a row leaves in the same update that adds its delivered bubble.
       pendingSteering={stream.pendingSteering}
       onInterruptSteering={onInterruptSteering}
       returnedSteering={stream.returnedSteering}
       onRecallSteering={onRecallSteering}
-      onQueueFollowUp={onQueueFollowUp}
-      onInterruptSend={onInterruptSend}
+      onQueueFollowUp={ownSend(streamScrollRef, onQueueFollowUp)}
+      onInterruptSend={ownSend(streamScrollRef, onInterruptSend)}
       onInterruptFollowUp={onInterruptFollowUp}
       queuedFollowUps={stream.queuedFollowUps}
       pendingFollowUps={stream.pendingFollowUps}
@@ -213,12 +224,16 @@ export function createMainChatView(
         ? { initialPendingModelRef: sessionDraft.switchModelRef }
         : {})}
       onPendingModelChange={onDraftPendingModelChange}
-      // The home's capsules, as facts: where this conversation runs (session-tray.tsx).
-      pills={<SessionTray session={selected} agent={sessionAgent} />}
-      // Read away from its end, the transcript lets the empty composer rest as a low bar.
-      restAgainst={streamScrollRef}
-      // A tool call waiting for approval, here or in a subagent, keeps it open.
-      awaitingReader={stream.pendingApprovals.size > 0}
+      // The home's pickers, settled: where this conversation runs (session-details.tsx).
+      details={
+        <SessionDetails
+          session={selected}
+          agent={sessionAgent}
+          onOpenAgent={() =>
+            navigate(agentPagePath(selected.agentId, machineForSession(selected.sessionId)))
+          }
+        />
+      }
       // The conversation's machine out of reach: the box says where it stands, over what is
       // typed in it, which stays as it was until the machine is back.
       cover={
@@ -248,6 +263,7 @@ export function createMainChatView(
     ...scope,
     liveTaskUsd,
     hs,
+    historyRead,
     recordedInput,
     cacheHitRate,
     sessionAgent,

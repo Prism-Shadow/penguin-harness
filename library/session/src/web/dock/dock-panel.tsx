@@ -99,6 +99,7 @@ import { announceDockLayout } from "./dock-listeners";
 import { DockDragOverlay, dockDropCandidate } from "./dock-drag";
 import { DockPanelProvider, type DockPanelHandle } from "./panel-context";
 import { CoveredPane, useDockCover } from "./dock-cover";
+import { useOwnDocks } from "./dock-owner";
 import { DockFrame } from "./dock-frame";
 import { DockStartPage, type DockStartChoice } from "./dock-start-page";
 import { usePointerDrag } from "./gesture";
@@ -207,7 +208,7 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
     }),
     [id, position, merged, active, fullscreen, ownerId, workspace],
   );
-  const session = workspace && sessionAppPair(workspace.layout)?.session;
+  const session = useOwnDocks(workspace && sessionAppPair(workspace.layout)?.session);
   const Body = dockPanelDefinition(id)?.Body;
   return (
     <DockPanelProvider handle={handle}>
@@ -262,7 +263,7 @@ export function DockPanel({
   useKeymap();
   // The panels offered here, in registry order: what the "+" menu and the start page list, and
   // what re-renders the strip when a definition arrives for a tab it already shows.
-  const offered = useDockPanels();
+  const offered = useOwnDocks(useDockPanels());
   const { position, merged, tabs, activeKey } = view;
   const shortcuts = useSessionShortcuts(offered, merged ? undefined : "right");
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -275,7 +276,7 @@ export function DockPanel({
 
   // The store decides which surface (if any) is fullscreen; this one is it while it is open and
   // the store names its position (the merged view's is "bottom", like the bottom dock's).
-  const fullscreen = open && fullscreenDock() === position;
+  const fullscreen = useOwnDocks(open && fullscreenDock() === position);
 
   // ---------------------------------------------------------------------------- selection
 
@@ -450,7 +451,8 @@ export function DockPanel({
   };
 
   const composer = useComposerHeight();
-  const bottomSpace = { ...column, composer };
+  const coarsePointer = useCoarsePointer();
+  const bottomSpace = { ...column, composer, touch: coarsePointer };
   const bottomMax = bottomDockMaxHeight(bottomSpace);
   const bottomHeight = bottomDockHeight(bottomRatio(), bottomSpace);
   const bottomBox = bottomDockHeightCss(bottomRatio(), bottomSpace);
@@ -465,7 +467,6 @@ export function DockPanel({
   // The header's button toggles in place (corners out ↔ corners in): a flip made there keeps the
   // focus where it is, and a quick second click lands on the same button rather than on whatever
   // slid into its slot. The header button toggles the fullscreen surface.
-  const coarsePointer = useCoarsePointer();
   const toggleFullscreen = () => setDockFullscreen(fullscreen ? null : position);
   // A layer that lays content over a panel's slot by coordinates caches, per slot, which
   // ancestors clip it and whether it sits in a lifted surface. The frame's phase — not the store's
@@ -911,7 +912,7 @@ function DockEdge({
     <DockResizeHandle
       data-testid="dock-resizer"
       aria-label={S.dock.resize}
-      min={bottomMax === null ? 320 : DOCK_MIN_HEIGHT_PX}
+      min={bottomMax === null ? 320 : Math.min(DOCK_MIN_HEIGHT_PX, bottomMax)}
       max={bottomMax ?? rightMax}
       {...props}
     />

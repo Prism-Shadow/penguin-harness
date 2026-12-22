@@ -1,31 +1,45 @@
 /**
- * Node module hooks for the suites (vitest.config.ts `execArgv`): Kubai's React binding stays a
- * plain Node dependency, and its `kubai-icons/runtime` import resolves to the app's shim
- * (src/lib/kubai-runtime.js) as vite.config.ts's alias does in the app. The shim's own
- * `kubai-icons-runtime-upstream` import is the real runtime.
+ * How the suites read Kubai's React binding (vitest.config.ts `execArgv`). It stays a plain Node
+ * dependency, with two things of the app's:
+ *
+ * - its `kubai-icons/runtime` import resolves to the app's shim (src/lib/kubai-runtime.js) as
+ *   vite.config.ts's alias does in the app. The shim's own `kubai-icons-runtime-upstream` import
+ *   is the real runtime;
+ * - its entries, each of which imports every icon as a module of its own, are read from one
+ *   bundle (kubai-bundle.mjs). Each suite is a process of its own, and nearly all of them reach
+ *   an icon: thousands of files opened for each were most of what the web tests waited for.
  *
  * Why not vitest's `server.deps.inline`: that sent all of `kubai-icons` and `kubai-icons-react`
- * through Vite — some 9,000 icon and data modules — in every worker that touched the app's
- * module graph, and suites that import the app's whole face (`@prismshadow/penguin-web/internal`)
- * spent a minute on it before their first test.
+ * through Vite in every worker that touched the app's module graph.
  */
-import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { ENTRIES, kubaiBundle, KUBAI } from "./kubai-bundle.mjs";
 
-const require = createRequire(import.meta.url);
 const SHIM = new URL("../src/lib/kubai-runtime.js", import.meta.url).href;
-/** A module inside the React binding, to resolve the runtime the way the binding would. */
-const BINDING = pathToFileURL(
-  path.join(path.dirname(require.resolve("kubai-icons-react/package.json")), "dist/create.js"),
-).href;
+const bundle = kubaiBundle();
+/** A module inside the React binding, to resolve what the bundle imports the way the binding would. */
+const BINDING = pathToFileURL(path.join(KUBAI, "dist/create.js")).href;
+const BUNDLE = pathToFileURL(`${bundle}${path.sep}`).href;
+const bundled = new Map(
+  ENTRIES.map((entry) => [
+    pathToFileURL(path.join(KUBAI, "dist", `${entry}.js`)).href,
+    pathToFileURL(path.join(bundle, `${entry}.js`)).href,
+  ]),
+);
 
-export async function resolve(specifier, context, next) {
-  if (specifier === "kubai-icons/runtime" && context.parentURL?.includes("/kubai-icons-react/")) {
+export function resolve(specifier, context, next) {
+  const from = context.parentURL ?? "";
+  if (
+    specifier === "kubai-icons/runtime" &&
+    (from.startsWith(BUNDLE) || from.includes("/kubai-icons-react/"))
+  )
     return { url: SHIM, shortCircuit: true };
-  }
-  if (specifier === "kubai-icons-runtime-upstream") {
+  if (specifier === "kubai-icons-runtime-upstream")
     return next("kubai-icons/runtime", { ...context, parentURL: BINDING });
-  }
-  return next(specifier, context);
+  if (from.startsWith(BUNDLE) && !specifier.startsWith("."))
+    return next(specifier, { ...context, parentURL: BINDING });
+  const found = next(specifier, context);
+  const url = bundled.get(found.url);
+  return url === undefined ? found : { ...found, url };
 }

@@ -6,4 +6,4 @@
 
 [中文版](2026-12-22-message-box-steady-on-switch.zh.md)
 
-When you opened another conversation, its message box was drawn folded for one frame and open in the next, which pushed the text up. It now has its final height from the first frame: open at the conversation's end, folded where you had left the conversation scrolled up.
+When you opened another conversation, its message box was drawn low for one frame and higher in the next, which pushed the text up. It now has its final height from the first frame, with a message half written too.
