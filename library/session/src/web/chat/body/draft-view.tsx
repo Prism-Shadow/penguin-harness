@@ -1082,7 +1082,8 @@ export function DraftView({
       : (machineLabels.get(workspaceMachine) ?? workspaceMachine);
   // Named where there is one to choose: a Project with this machine alone has nothing to say here.
   const choosesMachine =
-    workspaceMachine !== null || workspaceMachines(machines.state).some((machine) => !machine.local);
+    workspaceMachine !== null ||
+    workspaceMachines(machines.state).some((machine) => !machine.local);
   const pills = (
     <>
       <AgentSelect
@@ -1200,7 +1201,6 @@ export function DraftView({
         pills={pills}
         restAgainst={scrollRef}
       />
-
     </>
   );
 
@@ -1233,7 +1233,8 @@ function WorkspacePill({
   onToggle: () => void;
 }) {
   const path = workspace.trim();
-  const name = path === "" ? S.chat.workspaceAuto : (path.split(/[\\/]/).filter(Boolean).at(-1) ?? path);
+  const name =
+    path === "" ? S.chat.workspaceAuto : (path.split(/[\\/]/).filter(Boolean).at(-1) ?? path);
   const pill = (
     <Button
       type="button"
@@ -1245,7 +1246,7 @@ function WorkspacePill({
       aria-expanded={open}
       onClick={onToggle}
       // The one capsule that gives way on a narrow row, so the machine after it stays in view.
-      className={folderCapsuleClass(name)}
+      className={folderCapsuleClass(name, true)}
     >
       <FolderIcon />
       <span className="min-w-0 truncate">{name}</span>
@@ -1255,7 +1256,9 @@ function WorkspacePill({
   return (
     <Tooltip>
       <TooltipTrigger render={pill} />
-      <TooltipContent className={path !== "" && path !== name ? "max-w-96 font-mono wrap-anywhere" : undefined}>
+      <TooltipContent
+        className={path !== "" && path !== name ? "max-w-96 font-mono wrap-anywhere" : undefined}
+      >
         {path !== "" && path !== name ? path : S.chat.workspace}
       </TooltipContent>
     </Tooltip>
