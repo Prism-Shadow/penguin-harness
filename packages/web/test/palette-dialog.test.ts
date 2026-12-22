@@ -263,6 +263,27 @@ describe("the palette panel", () => {
     expect(document.activeElement).toBe(field());
   });
 
+  it("keeps the caret in the field wherever the panel is pressed", async () => {
+    await open();
+    /** What a browser does with a press nothing refused: the focus leaves the field. */
+    const press = (el: Element) => {
+      const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 });
+      el.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const dialog = document.querySelector("[role=dialog]")!;
+    const parts = [
+      ...document.querySelectorAll("[data-palette-tab]"),
+      dialog.querySelector("[data-palette-meta]")!,
+      dialog.querySelector("[role=listbox]")!,
+      dialog.querySelector("[role=option]")!,
+      dialog.querySelector("[data-palette-foot]")!,
+    ];
+    for (const part of parts) expect(press(part), part.outerHTML.slice(0, 80)).toBe(true);
+    // The field itself keeps its own press: that is how the caret moves inside it.
+    expect(press(field())).toBe(false);
+  });
+
   it("closes on Ctrl+K off macOS: cmdk's Ctrl+K/J/N/P keys are off", async () => {
     setPlatformForTests("windows");
     const off = onCommand("search.open", () => togglePalette());

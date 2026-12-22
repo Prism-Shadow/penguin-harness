@@ -24,7 +24,11 @@ import {
   useRef,
   useState,
 } from "react";
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+  ReactNode,
+} from "react";
 import {
   Command,
   CommandEmpty,
@@ -118,6 +122,17 @@ export interface PaletteDialogProps {
   onResultsCommit?: () => void;
 }
 
+/**
+ * The keys are read in the field, so the caret never leaves it: a press anywhere else in the panel
+ * is refused its focus. The field keeps its own press (it places the caret), and so does a menu
+ * opened from the panel, which is drawn outside it.
+ */
+function keepCaret(event: ReactMouseEvent<HTMLElement>): void {
+  const target = event.target as Element;
+  if (event.currentTarget.contains(target) && target.closest("input") === null)
+    event.preventDefault();
+}
+
 /** The panel, mounted by a host; it draws nothing while the palette is closed. */
 export function PaletteDialog(props: PaletteDialogProps) {
   const state = usePaletteState();
@@ -150,6 +165,7 @@ export function PaletteDialog(props: PaletteDialogProps) {
         // highlight instead; the arrows already move it.
         vimBindings={false}
         label={S.commandPalette.title}
+        onMouseDown={keepCaret}
         // The kit's root fills its box; here it is the panel's whole height, laid out by its parts.
         className="h-auto! min-h-0 bg-transparent"
       >
@@ -536,7 +552,10 @@ function PaletteResults({
 
   return (
     <>
-      <div className="flex min-h-10 items-center gap-3 px-4 py-1.5 text-xs text-muted-foreground">
+      <div
+        data-palette-meta=""
+        className="flex min-h-10 items-center gap-3 px-4 py-1.5 text-xs text-muted-foreground"
+      >
         <span className="shrink-0 font-medium text-foreground">
           {recent ? S.commandPalette.recent : S.commandPalette.results}
         </span>
@@ -604,7 +623,10 @@ function PaletteResults({
           </CommandGroup>
         ))}
       </CommandList>
-      <div className="flex items-center gap-2 border-t border-border px-2 py-2">
+      <div
+        data-palette-foot=""
+        className="flex items-center gap-2 border-t border-border px-2 py-2"
+      >
         {/* The edge fade only where the strip can scroll (a phone): it is a scroll-driven
             animation, and the dialog waits out its running animations as it opens. */}
         <div className="no-scrollbar max-sm:scroll-fade-x min-w-0 overflow-x-auto">
