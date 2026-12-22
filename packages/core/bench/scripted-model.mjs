@@ -15,7 +15,7 @@
  * A script is a list of steps, one per model reply; `{ repeat, step }` stands for the same step
  * many times. A step is a list of parts, streamed in order:
  *
- *   { text: n, size }                    n text deltas of `size` characters
+ *   { text: n, size }                    n text deltas of `size` characters, `PACE` a millisecond
  *   { think: n, size }                   n reasoning deltas
  *   { call, args, deltas, count }        `count` tool calls, each one's arguments in `deltas` pieces;
  *                                        "{i}", "{turn}" and "{process}" (the id of the
@@ -24,7 +24,8 @@
  *   { hang: true }                       silence until the client goes away
  *   { fail: status }                     an HTTP error, when it is the first part
  *
- * A request past the script's end is answered with a short text, which ends the Task.
+ * A request past the script's end is answered with a short text, which ends the Task; so is one that
+ * offers no tools, which is the harness asking for a title.
  */
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -32,8 +33,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const BEGIN = "@@script ";
 const END = " @@end";
-/** Deltas written to the socket at once: large enough that this process never sets the pace. */
-const BATCH = 256;
+/**
+ * Deltas a millisecond of a long stream: a dozen fast models at once. It is a pace, and not as fast
+ * as the socket takes them, because a reader that has fallen behind finds hundreds of events in one
+ * read, and the OpenAI SDK's splitter copies the rest of the read for each: a cost no real stream
+ * has, which would drown everything else.
+ */
+const PACE = 10;
 
 /**
  * The user text that makes the model follow `steps`. The script is not on the first line, which is
@@ -95,18 +101,22 @@ const chunk = (delta, more = {}) =>
     ...more,
   })}\n\n`;
 
-async function write(res, data) {
-  if (!res.write(data)) await Promise.race([once(res, "drain"), once(res, "close")]);
-}
-
-async function writeDeltas(res, count, line) {
-  for (let sent = 0; sent < count && !res.closed; sent += BATCH) {
-    await write(res, line.repeat(Math.min(BATCH, count - sent)));
+/** Writes `count` events, each a write of its own, at `PACE`. */
+async function writeDeltas(res, count, eventAt) {
+  const start = now();
+  for (let sent = 0; sent < count && !res.closed;) {
+    const due = Math.min(count, Math.ceil((now() - start) * PACE) + 1);
+    // After a stall, no more than a few milliseconds' worth at once.
+    for (const until = Math.min(due, sent + 4 * PACE); sent < until; sent++)
+      res.write(eventAt(sent));
+    await sleep(1);
   }
 }
 
 async function reply(req, res, body, log) {
-  const { script, turn, parts } = stepOf(body.messages);
+  const { script, turn, parts } = body.tools?.length
+    ? stepOf(body.messages)
+    : { script: null, turn: 0, parts: null };
   const entry = { ...log.open, script, turn, marks: [] };
   log.entries.push(entry);
   const steps = parts ?? [{ text: 1, size: 4 }];
@@ -128,17 +138,12 @@ async function reply(req, res, body, log) {
       res.write(chunk({ role: "assistant", content: "" }));
       await once(res, "close");
       return;
-    } else if (part.text !== undefined) {
-      output += part.text;
-      await writeDeltas(
-        res,
-        part.text,
-        chunk({ content: "word ".repeat(200).slice(0, part.size ?? 4) }),
-      );
-    } else if (part.think !== undefined) {
-      output += part.think;
-      const text = "idea ".repeat(200).slice(0, part.size ?? 4);
-      await writeDeltas(res, part.think, chunk({ reasoning_content: text }));
+    } else if (part.text !== undefined || part.think !== undefined) {
+      const count = part.text ?? part.think;
+      const text = "word ".repeat(200).slice(0, part.size ?? 4);
+      const event = chunk(part.text ? { content: text } : { reasoning_content: text });
+      output += count;
+      await writeDeltas(res, count, () => event);
     } else if (part.call !== undefined) {
       for (let i = 0; i < (part.count ?? 1); i++) {
         const index = calls++;
@@ -147,58 +152,34 @@ async function reply(req, res, body, log) {
           fill(value, { i, turn, process: running }),
         ]);
         const args = JSON.stringify(Object.fromEntries(filled));
-        const pieces = Math.min(part.deltas ?? 1, args.length);
-        const size = Math.ceil(args.length / pieces);
+        const deltas = Math.min(part.deltas ?? 1, args.length);
+        const size = Math.ceil(args.length / deltas);
         const id = `call_${turn}_${index}`;
-        let data = chunk({
-          tool_calls: [
-            { index, id, type: "function", function: { name: part.call, arguments: "" } },
-          ],
-        });
-        for (let at = 0; at < args.length; at += size) {
-          const piece = args.slice(at, at + size);
-          data += chunk({ tool_calls: [{ index, function: { arguments: piece } }] });
-          if (data.length > 65_536) {
-            await write(res, data);
-            data = "";
-          }
-        }
-        output += pieces;
-        await write(res, data);
+        const call = { index, id, type: "function", function: { name: part.call, arguments: "" } };
+        res.write(chunk({ tool_calls: [call] }));
+        const pieceAt = (n) => args.slice(n * size, (n + 1) * size);
+        const eventAt = (n) =>
+          chunk({ tool_calls: [{ index, function: { arguments: pieceAt(n) } }] });
+        if (deltas === 1) res.write(eventAt(0));
+        else await writeDeltas(res, Math.ceil(args.length / size), eventAt);
+        output += deltas;
       }
     }
   }
   entry.last = now();
-  const usage = {
-    prompt_tokens: Math.ceil(log.open.bytes / 4),
-    completion_tokens: Math.max(1, output),
-    total_tokens: Math.ceil(log.open.bytes / 4) + Math.max(1, output),
-  };
-  res.end(
-    `data: ${JSON.stringify({
-      id: "chatcmpl-bench",
-      object: "chat.completion.chunk",
-      created: 0,
-      model: "bench-model",
-      choices: [{ index: 0, delta: {}, finish_reason: calls > 0 ? "tool_calls" : "stop" }],
-    })}\n\n` +
-      `data: ${JSON.stringify({
-        id: "chatcmpl-bench",
-        object: "chat.completion.chunk",
-        created: 0,
-        model: "bench-model",
-        choices: [],
-        usage,
-      })}\n\ndata: [DONE]\n\n`,
-  );
+  const usage = { prompt_tokens: Math.ceil(log.open.bytes / 4), completion_tokens: output };
+  usage.total_tokens = usage.prompt_tokens + usage.completion_tokens;
+  const finish_reason = calls > 0 ? "tool_calls" : "stop";
+  res.write(chunk({}, { choices: [{ index: 0, delta: {}, finish_reason }] }));
+  res.end(`${chunk({}, { choices: [], usage })}data: [DONE]\n\n`);
   entry.end = now();
 }
 
 /**
  * Starts the server on a free loopback port. `take()` hands over what was recorded since the last
- * call: one entry per request — `script` and `turn` (what it was answered by), `arrive` (its headers), `body` (its last byte), `marks` (each part's
- * start), `last` (the last part written), `end` (the reply closed) — the connections opened and,
- * with `keepBodies`, each request's body as it came.
+ * call: one entry per request — `script` and `turn` (what it was answered by), `arrive` (its
+ * headers), `body` (its last byte), `marks` (each part's start), `last` (the last part written),
+ * `end` (the reply closed) — the connections opened and, with `keepBodies`, each request's body.
  */
 export async function startScriptedModel({ keepBodies = false } = {}) {
   let entries = [];

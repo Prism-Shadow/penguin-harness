@@ -148,7 +148,7 @@ export const scenes = {
     return metrics;
   },
 
-  /** A reply of 100,000 text deltas, sent faster than it can be read. */
+  /** A reply of 100,000 text deltas. */
   async "stream-text"(lab) {
     await warmUp(lab);
     const session = await lab.openSession();
@@ -165,7 +165,7 @@ export const scenes = {
     await session.dispose();
     return {
       cpu_per_delta_us: (cpu * 1000) / deltas,
-      wall_per_delta_us: ((last - entries[0].marks[0]) * 1000) / deltas,
+      last_delta_late_ms: last - entries[0].last,
       rss_mb: maxRssMb(),
     };
   },
@@ -180,10 +180,7 @@ export const scenes = {
     const { cpu } = await timed(() => lab.run(session, [[write], DONE]));
     const { entries } = await lab.model.take();
     await session.dispose();
-    return {
-      cpu_per_delta_us: (cpu * 1000) / deltas,
-      wall_per_delta_us: ((entries[1].arrive - entries[0].marks[0]) * 1000) / deltas,
-    };
+    return { cpu_per_delta_us: (cpu * 1000) / deltas, gap_ms: gapsOf(entries)[0] };
   },
 
   /** A turn's quick calls, 1, 8 and 32 of them: from the reply's end to the next request. */
@@ -438,7 +435,7 @@ export const scenes = {
     });
     const [reply] = await requests(steps);
     metrics.stream_cpu_per_delta_us = (((await server.cpu()) - before) * 1000) / deltas;
-    metrics.stream_wall_per_delta_us = ((last - reply.marks[0]) * 1000) / deltas;
+    metrics.stream_last_delta_late_ms = last - reply.last;
     metrics.rss_mb = await server.memoryMb();
     await server.close();
     return metrics;
