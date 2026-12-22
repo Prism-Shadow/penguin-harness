@@ -134,10 +134,12 @@ export function PageArea({
   const routeBoxRef = useCallback((el: HTMLDivElement | null) => {
     routeBox.current = el;
     if (el === null) return;
-    if (areaMounted.current) fadeIn(el);
+    const entrance = areaMounted.current ? fadeIn(el) : undefined;
     return () => {
       routeBox.current = null;
       leaveInPlace(el);
+      // A development remount runs this again on the same box: two entrances would multiply.
+      entrance?.cancel();
     };
   }, []);
   const mainRef = useRef<HTMLElement>(null);
