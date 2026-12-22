@@ -130,14 +130,13 @@ describe("classifyWindowOpen", () => {
 
   it("has the shell open a conversation's own address, and only that", () => {
     const chat = "/chat/session-2026-12-22-21-04-05-0a1b2c3d";
-    expect(asked(`http://localhost:7364${chat}`)).toBe("conversation");
+    expect(asked(`http://localhost:7364${chat}`)).toBe("app");
     for (const url of [
       // A footnote's link inside a reply, and links a reply writes relative to its own address.
       `http://localhost:7364${chat}#user-content-fn-1`,
       `http://localhost:7364${chat}/notes`,
       `http://localhost:7364${chat}.html`,
       "http://localhost:7364/chat/session-notes",
-      "http://localhost:7364/chat/new",
       "http://localhost:7364/chat",
       // The preview host serves Agent-written pages, and sends other paths back to the App.
       `http://127.0.0.1:7364${chat}`,
@@ -153,10 +152,23 @@ describe("classifyWindowOpen", () => {
     expect(asked(`http://localhost:7364${chat}`, null)).toBe("deny");
   });
 
-  it("opens no conversation for a preview window, whose page an Agent wrote", () => {
-    const chat = `${origin}/chat/session-2026-12-22-21-04-05-0a1b2c3d`;
+  it("has the shell open a new chat and the sidebar's pages, by their exact path", () => {
+    for (const path of ["/chat/new", "/agents", "/apps", "/machines", "/plugins"]) {
+      expect(asked(`${origin}${path}`), path).toBe("app");
+      for (const near of [`${path}/x`, `${path}?tab=tools`, `${path}#x`, `${path}.html`])
+        expect(asked(`${origin}${near}`), near).toBe("deny");
+      expect(asked(`http://127.0.0.1:7364${path}`), path).toBe("deny");
+      expect(asked(`https://example.com${path}`), path).toBe("external");
+    }
+    // A running app shows a page an Agent wrote; the rest of the App stays in the window it is in.
+    for (const path of ["/app/p-1/default_agent/w-1", "/settings/general", "/models"])
+      expect(asked(`${origin}${path}`), path).toBe("deny");
+  });
+
+  it("opens no page of the App for a preview window, whose page an Agent wrote", () => {
     const preview = "http://127.0.0.1:7364/preview/tok/x.html";
-    expect(classifyWindowOpen(chat, origin, preview)).toBe("deny");
+    for (const path of ["/chat/session-2026-12-22-21-04-05-0a1b2c3d", "/agents"])
+      expect(classifyWindowOpen(`${origin}${path}`, origin, preview), path).toBe("deny");
   });
 
   it("refuses a relative chat link resolved onto an SPA route", () => {
