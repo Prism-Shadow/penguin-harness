@@ -2,12 +2,13 @@
 /**
  * How one page gives way to another (page-workspace/page-switch.ts), and the composer that stays
  * through a first send (composer-hold.ts), through a real router:
- * - One conversation for another: the one on screen stands, and the arriving one is unseen, until it
- *   has loaded and been laid out for one frame more. Then they change places in one frame, with
- *   everything that moved in the arriving one at its end. No page fades.
- * - It stands for a tenth of a second at most, however long the other loads, and for the next one
- *   too when the reader goes on before that.
- *   Going back to it, or deleting it, waits for nothing. An app docked beside both stays as it is.
+ * - One conversation for another that is in memory: the one on screen stands, and the arriving one
+ *   is unseen, until it has been drawn and laid out for one frame more. Then they change places in
+ *   one frame, with everything that moved in the arriving one at its end. No page fades.
+ * - One that has to fetch its messages is there from the first frame, in one go too.
+ * - A press on the page ends the wait. It lasts a tenth of a second at most, and goes on for the
+ *   next one when the reader goes on before that. Going back to the one that stands, or deleting
+ *   it, waits for nothing. An app docked beside both stays as it is.
  * - Any other change: the arriving page comes up from a visible strength at once, and nothing stands.
  *   So does New chat becoming the conversation it created (the route is replaced).
  * - The mark is on before any page's layout effect runs, since one that measures starts the slots'
@@ -32,6 +33,8 @@ let root: Root;
 let go: NavigateFunction;
 /** Whether the conversation on screen has loaded and drawn its composer. */
 let loaded = true;
+/** What stands for its messages until then: in memory and to be drawn, or a skeleton. */
+let loading = "page-loading";
 
 /** The chat page's own foot, so that another name for it fails here and not on screen. */
 const foot = (id: string) =>
@@ -86,7 +89,7 @@ function Area() {
           "data-pane": id === current?.id ? "full" : undefined,
         },
         (id === "chat:new" || (id.startsWith("chat:") && loaded)) && foot(id),
-        id.startsWith("chat:") && !loaded && h("div", { "data-slot": "skeleton" }),
+        id.startsWith("chat:") && !loaded && h("div", { "data-slot": loading }),
         h(Measures, { on: id === current?.id }),
       ),
     ),
@@ -149,7 +152,7 @@ beforeEach(() => {
       return { cancel: () => (fade.cancelled = true) };
     },
   });
-  loaded = true;
+  [loaded, loading] = [true, "page-loading"];
   [deleted, fades, docked, unsettled, reduced] = [[], [], false, false, false];
   host = document.createElement("div");
   document.body.append(host);
@@ -173,9 +176,9 @@ describe("one conversation for another", () => {
     await visit("/chat/b");
   }
   /** What b loads has come. */
-  const load = () => slot("chat:b").querySelector("[data-slot=skeleton]")!.remove();
+  const load = () => slot("chat:b").querySelector(`[data-slot=${loading}]`)!.remove();
 
-  it("stands until the other has loaded and been laid out, then both change in one frame", async () => {
+  it("stands until the other has been drawn and laid out, then both change in one frame", async () => {
     await opens();
     expect(found).toBe("conversation");
     expect([waits(), stand()]).toEqual([true, ["chat:a"]]);
@@ -219,14 +222,36 @@ describe("one conversation for another", () => {
     expect(spinner.finish).not.toHaveBeenCalled();
   });
 
-  it("stands for a tenth of a second at most: then the other is shown as it loads", async () => {
+  it("does not stand for one that has to fetch its messages: it is there from the first frame", async () => {
+    for (loading of ["skeleton", "history-loading"]) {
+      await opens();
+      // The callback of the first frame, before it is painted.
+      await frame();
+      expect([waits(), stand()]).toEqual([false, []]);
+      expect(mark()).toBe("conversation");
+      expect(slot("chat:b").querySelector(`[data-slot=${loading}]`)).not.toBeNull();
+      expect(fades).toEqual([]);
+      await act(async () => root.unmount());
+      root = createRoot(host);
+      loaded = true;
+    }
+  });
+
+  it("ends the wait for a press on the page, which is the arriving one's", async () => {
+    await opens();
+    slot("chat:b").dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect([waits(), stand()]).toEqual([false, []]);
+    // Nothing is left that would answer the next press.
+    await pass(232);
+    expect(mark()).toBeUndefined();
+  });
+
+  it("stands for a tenth of a second at most, should the other never be drawn", async () => {
     await opens();
     await pass(96);
     expect(stand()).toEqual(["chat:a"]);
     await frame();
     expect([waits(), stand()]).toEqual([false, []]);
-    expect(slot("chat:b").querySelector("[data-slot=skeleton]")).not.toBeNull();
-    expect(fades).toEqual([]);
   });
 
   it("stands for the next one too when the reader goes on, never one that was not seen", async () => {
@@ -384,7 +409,7 @@ describe("the composer through the first send", () => {
   it("goes when the conversation never draws one, or another page takes over", async () => {
     await send();
     // It failed: neither loading any more nor drawing a composer.
-    area().querySelector("[data-pane] [data-slot=skeleton]")!.remove();
+    area().querySelector("[data-pane] [data-slot=page-loading]")!.remove();
     await pass(2100);
     expect(picture()).toBeNull();
     await visit("/chat/new");
