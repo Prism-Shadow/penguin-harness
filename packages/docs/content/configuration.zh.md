@@ -214,13 +214,13 @@ output = 30
 
 ### 新对话默认值
 
-`[default_chat]` 块为 Web App 的新对话预填默认值，在 **Project 设置** 的 **默认值** 标签页管理。每个键都可选且相互独立；加载时发现无效的值会直接丢弃，不影响其他键。
+`[default_chat]` 块为 Web App 的新对话预填默认值，在 **Project 设置** 的 **默认值** 标签页管理。每个键都可选且相互独立；加载时发现无效的值会直接丢弃，不影响其他键。`approval_mode` 例外：不是任何一种模式的值（例如拼错的值）按 `always-ask` 处理，不会当作未设置。此时**默认值**标签页会引用文件里的原文，服务器日志也会记一次文件与该值。
 
 | 键 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `agent_id` | 字符串 | — | 新对话预选的 Agent；必须是已存在的 Agent |
 | `workspace` | 字符串 | 临时 Workspace | 预填的 Workspace 目录 |
-| `approval_mode` | 字符串 | `allow-all` | 预填的审批模式：`allow-all`、`deny-all`、`read-only` 或 `always-ask` |
+| `approval_mode` | 字符串 | `allow-all` | 预填的审批模式：`allow-all`、`deny-all`、`read-only` 或 `always-ask`。创建时未指定模式的新 Session（包括 `penguin run` 与 `penguin chat`）也以它开始 |
 | `thinking_level` | 字符串 | 默认模型自身的默认等级 | 新对话思考等级（`none` / `low` / `medium` / `high` / `xhigh` / `max`）：新建 Agent 写入的等级，也是配置里没有 `model.thinking_level` 的 Agent 的回退值 |
 
 默认模型不在这个块里：它仍然是顶层的 `default_model`。
@@ -248,7 +248,7 @@ output = 30
 
 `[command_policy]` 块是 Project 为 shell 命令设下的护栏：一组在审批边界直接生效的规则。每条规则对命中的命令要么直接拒绝（`deny`），要么等人允许后才放行（`ask`）。
 
-只有块里写着 `enabled = true` 时策略才生效。块里没有这个键，或者根本没有这个块，都算关闭。新建的 Project 带着出厂规则，策略处于关闭状态。
+只有块里写着 `enabled = true` 时策略才生效。块里没有这个键，或者根本没有这个块，都算关闭。文件里无法识别的值不会让策略变松，见[无法识别的值](#无法识别的值)。新建的 Project 带着出厂规则，策略处于关闭状态。
 
 | 键 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -288,6 +288,19 @@ enabled = false
 ```
 
 打开 Web App 的 **Project 设置**，在 **安全策略** 标签页管理这套策略，打开那里的 **启用策略**，规则才会生效。只有 Project 所有者能编辑；成员看到的是当前生效的策略。
+
+### 无法识别的值
+
+拼错或类型不对的值按更严格的一侧处理。**安全策略**标签页会指出是哪一个、实际按什么处理，服务器日志记一次文件与该值；下次保存时，写入的就是标签页上显示的策略。
+
+| 文件里的内容 | 实际生效 |
+| --- | --- |
+| `enabled` 既不是 `true` 也不是 `false`，或 `command_policy` 不是表 | 策略打开 |
+| `rules` 不是列表 | 出厂规则集 |
+| 规则没有 `name` | 规则照常生效，以它在列表中的位置命名（`rule 2`） |
+| 规则的 `enabled` 不是布尔值 | 规则启用 |
+| 规则的 `action` 不是 `"deny"` 或 `"ask"` | `deny` |
+| 规则没有 `pattern` | 不生效：没有可匹配的正则表达式，不拦截任何命令 |
 
 ### 生效方式
 

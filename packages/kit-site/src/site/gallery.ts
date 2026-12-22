@@ -224,8 +224,8 @@ export const surfaceCopy: Record<SurfaceId, { title: L; description: L }> = {
   settings: {
     title: { en: "Settings", zh: "设置" },
     description: {
-      en: "The Settings dialog: profile, general, appearance, account and server settings.",
-      zh: "设置对话框：个人资料、通用、外观、账户与服务器设置。",
+      en: "Settings: account, app, administration and extensions, each category a page.",
+      zh: "设置：账户、应用、管理与扩展，每个分类一页。",
     },
   },
   "settings-appearance": {

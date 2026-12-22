@@ -354,12 +354,15 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
     ceoDeskSessionId: IDS.sessions.orgDesk,
   };
 
+  // The server's defaults for `budget_warn_ratio` and `budget_pause_ratio`.
+  const budgetRatios = { budgetWarnRatio: 0.8, budgetPauseRatio: 1 };
+
   return {
     lang,
     today,
     summary,
     detail,
-    chart: { ceoAgentId: CEO, employees },
+    chart: { ceoAgentId: CEO, employees, ...budgetRatios },
     channels,
     members,
     messages: { default_channel: allHands, ch_releases: releases, ch_design: [], ch_launch: [] },
@@ -368,6 +371,7 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
     finance: {
       period,
       currency: "USD",
+      ...budgetRatios,
       employees: employees.map((e) => ({
         agentId: e.agentId,
         name: e.name,

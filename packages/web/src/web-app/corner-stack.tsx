@@ -153,8 +153,8 @@ export function CornerStack() {
           <div
             ref={columnRef}
             data-corner-column=""
-            // kit-native: floats over the page like the kit's FloatingPanel (z-50), under the Toaster (z-60)
-            className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col items-end sm:left-auto"
+            // Over the page, level with the kit's own overlays and under its toasts.
+            className="pointer-events-none fixed inset-x-4 bottom-4 z-window-overlay flex flex-col items-end sm:left-auto"
             style={
               place === null ? undefined : { bottom: place.bottom, maxHeight: place.maxHeight }
             }
