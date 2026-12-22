@@ -64,10 +64,15 @@ export interface AppWindowDeps<W> {
   /** The rules every window this app opens lives under (guardOpenedWindow in main.ts). */
   guard(window: W): void;
   load(window: W, url: string): Promise<void>;
+  /** Calls back at the page's first paint. */
+  whenPainted(window: W, then: () => void): void;
   /** Puts the window on screen, unless it is there or gone. */
   show(window: W): void;
   log(line: string): void;
 }
+
+/** How long a window waits for its page to paint before it is shown as it is. */
+export const SHOW_ANYWAY_MS = 5000;
 
 /** Opens the window on the App's front page. Before boot has an origin there is nothing to show. */
 export function openAppWindow<W>(deps: AppWindowDeps<W>): W | null {
@@ -77,10 +82,20 @@ export function openAppWindow<W>(deps: AppWindowDeps<W>): W | null {
   }
   const window = deps.create(deps.options);
   deps.guard(window);
+  // It waits hidden for its page's first paint, which may never come: the page fails, or nothing
+  // answers. Shown once, so that no late event brings back a window that was put away.
+  let waiting = true;
+  const show = () => {
+    if (!waiting) return;
+    waiting = false;
+    clearTimeout(patience);
+    deps.show(window);
+  };
+  const patience = setTimeout(show, SHOW_ANYWAY_MS);
+  deps.whenPainted(window, show);
   deps.load(window, `${deps.origin}/`).catch((err: unknown) => {
     deps.log(`[shell] the new window did not load: ${String(err)}`);
-    // It waits hidden for its page's first paint, which may never come now.
-    deps.show(window);
+    show();
   });
   return window;
 }

@@ -823,12 +823,12 @@ function handleShellFrame(message: unknown): void {
       guard: (child) => {
         guardOpenedWindow(child, iconPath);
         adoptAppWindow(child);
-        child.once("ready-to-show", () => showNewWindow(child));
         // A window of the full App can hold unsaved edits like the main one can: answer the
         // page's refusal the same way instead of letting Electron cancel the close silently.
         armUnloadPrompt(child);
       },
       load: (child, url) => child.loadURL(url),
+      whenPainted: (child, then) => child.once("ready-to-show", then),
       show: showNewWindow,
       log: logLine,
     });

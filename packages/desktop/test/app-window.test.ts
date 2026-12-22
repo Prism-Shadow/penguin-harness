@@ -5,11 +5,18 @@
  * - The window has no Node and no <webview>, and none of the options a page could hide it with.
  * - It looks like the main one: no system title bar, the macOS material behind it, and the window
  *   bridge, told that this is not the main window. It shows once its page has painted.
+ * - A window whose page fails, or never answers, is shown all the same, and shown once: what comes
+ *   later must not bring back a window put away meanwhile.
  * - It is guarded before it loads, and loads the App's front page; before the server has an
  *   origin nothing is created.
  */
 import { describe, expect, it, vi } from "vitest";
-import { appWindowOptions, openAppWindow, parseOpenWindowRequest } from "../src/app-window.js";
+import {
+  SHOW_ANYWAY_MS,
+  appWindowOptions,
+  openAppWindow,
+  parseOpenWindowRequest,
+} from "../src/app-window.js";
 import { SECOND_WINDOW_ARGUMENT, titleBarWindowOptions } from "../src/title-bar.js";
 import { materialWindowOptions } from "../src/window-material.js";
 import { APP_WINDOW_OPTIONS } from "../src/util.js";
@@ -66,8 +73,10 @@ describe("appWindowOptions", () => {
 describe("openAppWindow", () => {
   function deps(origin: string | null) {
     const calls: string[] = [];
+    const painted: (() => void)[] = [];
     return {
       calls,
+      painted,
       log: vi.fn(),
       deps: {
         origin,
@@ -78,6 +87,9 @@ describe("openAppWindow", () => {
         },
         guard: () => {
           calls.push("guard");
+        },
+        whenPainted: (_window: { id: number }, then: () => void) => {
+          painted.push(then);
         },
         show: () => {
           calls.push("show");
@@ -103,6 +115,29 @@ describe("openAppWindow", () => {
     openAppWindow({ ...d, load, log });
     await vi.waitFor(() => expect(calls).toContain("show"));
     expect(log).toHaveBeenCalledOnce();
+  });
+
+  it("shows a window whose page never answers, and shows it once", () => {
+    vi.useFakeTimers();
+    try {
+      const { calls, painted, log, deps: d } = deps("http://127.0.0.1:4100");
+      const shown = () => calls.filter((call) => call === "show").length;
+      openAppWindow({ ...d, load: () => new Promise<void>(() => {}), log });
+      vi.advanceTimersByTime(SHOW_ANYWAY_MS - 1);
+      expect(shown()).toBe(0);
+      vi.advanceTimersByTime(1);
+      expect(shown()).toBe(1);
+      painted.forEach((then) => then());
+      expect(shown()).toBe(1);
+
+      openAppWindow({ ...d, log });
+      painted.at(-1)?.();
+      expect(shown()).toBe(2);
+      vi.advanceTimersByTime(SHOW_ANYWAY_MS * 2);
+      expect(shown()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("opens nothing before the server has an origin", () => {
