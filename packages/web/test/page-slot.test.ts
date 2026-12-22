@@ -191,6 +191,8 @@ describe("PageSlot", () => {
 
   it("fades out an app dropped from the dock of a conversation that stays", async () => {
     show(a, [a, app], { dock: app });
+    // A stand-in stays clear for its first beat; this one has been there longer.
+    act(() => void vi.advanceTimersByTime(232));
     show(a, [a]);
     await act(async () => {});
     expect(slot(app)!.style.position).toBe("fixed");

@@ -52,6 +52,8 @@ let deleted: string[] = [];
 let docked = false;
 /** The layout has not followed the address yet. */
 let unsettled = false;
+/** The reader asked for less motion. */
+let reduced = false;
 
 /** A page area as PageArea draws it: a slot per page visited, those on screen with `data-pane`. */
 function Area() {
@@ -98,7 +100,7 @@ const waits = () => area().dataset.pageWait !== undefined;
 const stand = () =>
   [...area().querySelectorAll<HTMLElement>("[data-stands]")].map((el) => el.dataset.workspacePage);
 /** Every fade of a whole page: which page, from what strength, and whether it was called off. */
-let fades: { page: string; from: number; cancelled: boolean }[] = [];
+let fades: { page: string; from: number; ms: number; cancelled: boolean }[] = [];
 /** A frame of the screen, as the faked clock counts them. */
 const frame = () => pass(16);
 /** The composers drawn: the picture held in place, or the one of the page on screen. */
@@ -121,23 +123,32 @@ beforeEach(() => {
     ],
   });
   document.documentElement.style.cssText =
-    "--duration-spring-effects-default: 232ms; --duration-spring-effects-through: 51ms";
+    "--duration-spring-effects-default: 232ms; --duration-spring-effects-fast: 153ms; --duration-spring-effects-through: 51ms";
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: reduced && query.includes("reduced-motion"),
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   // jsdom draws nothing: an element is on screen while it is in the document.
   Object.assign(HTMLElement.prototype, {
     checkVisibility(this: HTMLElement) {
       return this.isConnected;
     },
     getAnimations: () => [],
-    animate(this: HTMLElement, { opacity }: { opacity: number[] }) {
+    animate(
+      this: HTMLElement,
+      { opacity }: { opacity: number[] },
+      { duration }: KeyframeAnimationOptions,
+    ) {
       const page = this.dataset.workspacePage ?? this.dataset.pageRoute;
       if (!page) return { finished: Promise.resolve() };
-      const fade = { page, from: opacity[0]!, cancelled: false };
+      const fade = { page, from: opacity[0]!, ms: Number(duration), cancelled: false };
       fades.push(fade);
       return { cancel: () => (fade.cancelled = true) };
     },
   });
   loaded = true;
-  [deleted, fades, docked, unsettled] = [[], [], false, false];
+  [deleted, fades, docked, unsettled, reduced] = [[], [], false, false, false];
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -146,6 +157,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   for (const name of ["checkVisibility", "getAnimations", "animate"])
     delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
   document.documentElement.style.cssText = "";
@@ -274,12 +286,19 @@ describe("any other change of page", () => {
       await visit(to);
       expect(mark()).toBe("page");
       expect([waits(), stand()]).toEqual([false, []]);
-      expect(fades.at(-1)).toEqual({ page, from: 0.6, cancelled: false });
+      expect(fades.at(-1)).toEqual({ page, from: 0.6, ms: 232, cancelled: false });
     }
     // One change ends the fade of the one before: a page left is gone at once.
     expect(fades.map((fade) => fade.cancelled)).toEqual([true, true, true, false]);
     await pass(232);
     expect(mark()).toBeUndefined();
+  });
+
+  it("keeps that fade under reduced motion, on the fast spring", async () => {
+    reduced = true;
+    await mount("/chat/a");
+    await visit("/agents");
+    expect(fades).toEqual([{ page: "/agents", from: 0.6, ms: 153, cancelled: false }]);
   });
 
   it("ends the wait of a conversation left before it was seen", async () => {
@@ -348,7 +367,7 @@ describe("the composer through the first send", () => {
   it("stands for as long as the conversation is loading", async () => {
     await send();
     const pane = area().querySelector("[data-pane]")!;
-    for (const slot of ["skeleton", "history-loading"]) {
+    for (const slot of ["skeleton", "history-loading", "page-loading"]) {
       pane.innerHTML = `<div data-slot="${slot}">`;
       await pass(5000);
       expect(picture()).not.toBeNull();
@@ -360,6 +379,8 @@ describe("the composer through the first send", () => {
 
   it("goes when the conversation never draws one, or another page takes over", async () => {
     await send();
+    // It failed: neither loading any more nor drawing a composer.
+    area().querySelector("[data-pane] [data-slot=skeleton]")!.remove();
     await pass(2100);
     expect(picture()).toBeNull();
     await visit("/chat/new");
