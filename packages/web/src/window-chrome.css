@@ -173,7 +173,7 @@
   /* The page's box starts at the rail, so an open sidebar stands over the part of it that holds
      nothing; under it, its rows could not be pressed. */
   .ui-shell [data-slot="sidebar"] {
-    z-index: 1;
+    z-index: var(--layer-sticky);
   }
   .ui-shell [data-slot="sidebar-container"] {
     inset-block-start: var(--shell-row);
@@ -219,7 +219,7 @@
   .ui-shell .pk-dock[data-side="right"][data-state="open"] [data-slot="dock-header"]::before {
     content: "";
     position: absolute;
-    z-index: 1;
+    z-index: var(--layer-sticky);
     pointer-events: none;
     inset-block: var(--pane-header-height) 0;
     inset-inline-start: 0;
@@ -531,7 +531,7 @@
   /* The notices lie under the top row, over the page, whose header keeps their height free. */
   .ui-shell [data-shell-notices] {
     position: absolute;
-    z-index: 1;
+    z-index: var(--layer-sticky);
     inset-block-start: var(--pane-header-height);
     inset-inline: 0;
     overflow: clip;
@@ -643,7 +643,7 @@
 .shell-nav-line {
   position: relative;
   /* Over the sidebar's box, which is as tall as the window. */
-  z-index: 2;
+  z-index: var(--layer-sticky-head);
   width: fit-content;
   height: var(--pane-header-height);
   margin-block-start: var(--shell-gap);
