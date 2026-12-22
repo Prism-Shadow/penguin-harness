@@ -19,7 +19,7 @@ import { useMemo, type ReactNode } from "react";
 import { Navigate, useNavigate } from "react-router";
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
-import { Badge, Skeleton } from "@prismshadow/penguin-kit";
+import { Badge, Skeleton, cn } from "@prismshadow/penguin-kit";
 import {
   S,
   localizedText,
@@ -27,23 +27,19 @@ import {
   settingsRequestPath,
   useSessionsIfAny,
 } from "@prismshadow/penguin-web/internal";
-import { pluginPages, type PluginPage } from "./lib/plugin-pages";
+import { isSandboxBackend, pluginPages, type PluginPage } from "./lib/plugin-pages";
 import { usePluginPagesIndex } from "./plugin-pages-index";
 import { ModuleRequestsPage, useModuleRequestsWaiting } from "./module-requests-page";
-import { PluginPageBody, PluginPageIcon, PluginRailIcon, pluginVersionLabel } from "./plugin-page";
+import { PluginPageBody, PluginRailIcon, pluginPageIcon, pluginVersionLabel } from "./plugin-page";
 import { PluginsSection } from "./plugins-section";
 import { HandIcon, PackageIcon } from "kubai-icons-react/line";
-import { PageIconMark, SettingsCard, SettingsLinkRow, pageIcon } from "./settings-kit";
+import { useSectionProps } from "./section-props";
+import { LIT_ROWS, SettingsCard, SettingsLinkRow, pageIcon } from "./settings-kit";
 import { contributedVisible, type SettingsModel } from "./settings-model";
 import { SubPageHero } from "./settings-heroes";
 import { settingsReturnPath } from "./settings-runtime";
 
 type Page = PluginPage<SettingsSectionCode>;
-
-/** A sandbox backend's package: one of the sandbox-* plugins. */
-export function isSandboxBackend(pkg: string): boolean {
-  return /(^|\/)sandbox-[a-z0-9-]+$/.test(pkg);
-}
 
 /** This viewer's plugin pages, once the library (and an admin's plugin settings) answered. */
 function usePluginPages(model: SettingsModel): Page[] | null {
@@ -60,7 +56,7 @@ function usePluginPages(model: SettingsModel): Page[] | null {
   );
 }
 
-/** A plugin page's hero: its own picture, its name, its version and what it is. */
+/** The top of a plugin's page: its drawing, its name, what it is and its version. */
 function PluginHero({ page }: { page: Page }) {
   const locale = webLocale();
   const item = page.library;
@@ -70,11 +66,7 @@ function PluginHero({ page }: { page: Page }) {
       : localizedText(locale, item.description, item.descriptionZh);
   const version = pluginVersionLabel(page);
   return (
-    <SubPageHero
-      media={<PluginPageIcon page={page} size={40} />}
-      title={page.title}
-      description={about}
-    >
+    <SubPageHero icon={pluginPageIcon(page)} title={page.title} description={about}>
       {version !== undefined && (
         <Badge variant="outline" className="font-mono font-normal tabular-nums">
           {version}
@@ -100,8 +92,8 @@ function PluginSubPage({ page, model }: { page: Page; model: SettingsModel }) {
 }
 
 /** A contributed page of its own (no category, no plugin), opened from the directory. */
-function ContributedSubPage({ sectionKey, model }: { sectionKey: string; model: SettingsModel }) {
-  const navigate = useNavigate();
+function StandalonePage({ sectionKey, model }: { sectionKey: string; model: SettingsModel }) {
+  const props = useSectionProps(sectionKey);
   const section = model.contributed.find(
     (s) => s.data.key === sectionKey && contributedVisible(s, model.viewer),
   );
@@ -110,12 +102,15 @@ function ContributedSubPage({ sectionKey, model }: { sectionKey: string; model: 
   return (
     <>
       <SubPageHero
-        media={<PageIconMark name={section.data.icon} box={40} />}
+        icon={section.data.icon}
         title={section.code.label()}
         description={section.code.info?.()}
       />
-      <div data-settings-anchor={section.data.key} className="flex flex-col gap-6">
-        <Body openPage={(key) => void navigate(settingsRequestPath(key))} />
+      <div
+        data-settings-anchor={section.data.key}
+        className={cn("flex scroll-mt-6 flex-col gap-6", LIT_ROWS)}
+      >
+        <Body {...props} />
       </div>
     </>
   );
@@ -142,7 +137,7 @@ export function PluginsDirectory({
     return (
       <>
         <SubPageHero
-          media={<PageIconMark name="plugins" box={40} />}
+          icon="pluginSources"
           title={S.settings.pluginsTitle}
           description={S.settings.pluginsInfo}
         />
@@ -154,7 +149,7 @@ export function PluginsDirectory({
     return (
       <>
         <SubPageHero
-          media={<PageIconMark name="moduleRequests" box={40} />}
+          icon="moduleRequests"
           title={S.settings.moduleRequests.title}
           description={S.settings.moduleRequests.info}
         />
@@ -166,7 +161,7 @@ export function PluginsDirectory({
     const pkg = sub.join("/");
     if (pages === null) return <Waiting />;
     const page = pages.find((p) => p.package === pkg);
-    if (page === undefined) return <ContributedSubPage sectionKey={pkg} model={model} />;
+    if (page === undefined) return <StandalonePage sectionKey={pkg} model={model} />;
     if (isSandboxBackend(pkg)) {
       return <Navigate replace to={settingsPath({ category: "sandbox", sub: [pkg] })} />;
     }

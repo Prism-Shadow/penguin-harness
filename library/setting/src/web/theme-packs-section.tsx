@@ -1,7 +1,7 @@
 /**
  * Settings → Appearance, the theme-pack group: every theme pack this server offers, the built-in
- * ones first, one kit Item each — its colours in the current mode, its name, its id, its version
- * and what it builds on — with Export on every row and Remove on an imported pack's. The section's
+ * ones first, one kit Item each — its colours in the current mode, its name, its version and what
+ * it builds on — with Export on every row and Remove on an imported pack's. The section's
  * title row carries Import (an admin's), and the whole list takes a dropped pack.
  *
  * An admin imports per server, and every account picks from what is installed. So importing and
@@ -24,7 +24,6 @@ import {
   Item,
   ItemActions,
   ItemContent,
-  ItemDescription,
   ItemMedia,
   ItemTitle,
   Spinner,
@@ -33,8 +32,8 @@ import {
   TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
-import { DownloadIcon, Trash2Icon, UploadIcon } from "lucide-react";
-import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
+import { DownloadIcon, Trash2Icon } from "lucide-react";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -88,21 +87,29 @@ function refusalPlace(details: Partial<ThemeInvalidDetails>): string {
     .join(":");
 }
 
-/** A pack's three colours in the mode on screen: page, ink and accent. Decoration beside its name. */
-function PackSwatches({ entry, inDark }: { entry: ThemeEntry; inDark: boolean }) {
-  const swatch = inDark ? entry.swatches.dark : entry.swatches.light;
+/**
+ * A pack's colours in the mode on screen, as the row's tile: two lines of its ink and a mark of
+ * its accent on its page. Decoration beside its name.
+ */
+function PackTile({ entry, inDark }: { entry: ThemeEntry; inDark: boolean }) {
+  const { canvas, ink, accent } = inDark ? entry.swatches.dark : entry.swatches.light;
   return (
-    <span aria-hidden className="flex shrink-0 items-center gap-1">
-      {[swatch.canvas, swatch.ink, swatch.accent].map((color, i) => (
-        <span key={i} className="size-3.5 rounded-full border" style={{ backgroundColor: color }} />
-      ))}
-    </span>
+    <ItemMedia
+      aria-hidden
+      variant="icon"
+      className="flex-col items-start gap-1 border px-1.5"
+      style={{ backgroundColor: canvas }}
+    >
+      <span className="h-0.5 w-full rounded-full" style={{ backgroundColor: ink }} />
+      <span className="h-0.5 w-3/5 rounded-full" style={{ backgroundColor: ink }} />
+      <span className="h-1.5 w-1/2 rounded-full" style={{ backgroundColor: accent }} />
+    </ItemMedia>
   );
 }
 
 /** What a pack builds on, as the row's label says it and its hint explains it. */
 function baseOf(entry: ThemeEntry): keyof typeof S.settings.themePacks.base {
-  if (entry.builtin && entry.base === "modern") return "root";
+  if (entry.id === entry.base) return "root";
   return entry.base;
 }
 
@@ -120,6 +127,8 @@ export function ThemePacksSection() {
   const { dark } = useTheme();
   const installed = useThemePacks().value ?? [];
   const [importing, setImporting] = useState(false);
+  /** Why the last file was refused: said in the import row, where the next one is chosen. */
+  const [refused, setRefused] = useState<string | null>(null);
   const [replacing, setReplacing] = useState<PendingReplace | null>(null);
   const [removing, setRemoving] = useState<ThemeEntry | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
@@ -137,6 +146,7 @@ export function ThemePacksSection() {
 
   const upload = async (file: Blob, replace: boolean) => {
     setImporting(true);
+    setRefused(null);
     try {
       const { theme } = await api.importThemePack(file, replace);
       acceptThemePacks(withPack(installed, theme));
@@ -151,7 +161,7 @@ export function ThemePacksSection() {
         return;
       }
       if (err instanceof ApiError && err.code === "theme_invalid" && err.details !== undefined) {
-        toastError(
+        setRefused(
           S.settings.themePacks.invalid(
             refusalPlace(err.details),
             err.details.reason ?? err.message,
@@ -198,15 +208,9 @@ export function ThemePacksSection() {
     const name = nameOf(entry);
     const base = baseOf(entry);
     return (
-      <Item
-        key={entry.id}
-        size="sm"
-        className="@container/pack @max-xs/pack:grid @max-xs/pack:grid-cols-[minmax(0,1fr)_auto]"
-      >
-        <ItemMedia className="@max-xs/pack:justify-self-start">
-          <PackSwatches entry={entry} inDark={dark} />
-        </ItemMedia>
-        <ItemContent className="@max-xs/pack:col-span-full @max-xs/pack:row-start-2">
+      <Item key={entry.id} size="sm">
+        <PackTile entry={entry} inDark={dark} />
+        <ItemContent>
           <ItemTitle className="flex-wrap font-normal">
             <span
               data-pack-id={entry.id}
@@ -222,9 +226,8 @@ export function ThemePacksSection() {
               </HintBadge>
             )}
           </ItemTitle>
-          <ItemDescription className="break-all font-mono text-xs">{entry.id}</ItemDescription>
         </ItemContent>
-        <ItemActions className="@max-xs/pack:col-start-2 @max-xs/pack:row-start-1">
+        <ItemActions>
           <IconAction label={T.exportLabel(name)} onClick={() => void exportPack(entry)}>
             <DownloadIcon />
           </IconAction>
@@ -247,9 +250,14 @@ export function ThemePacksSection() {
     >
       {rows}
       {admin && (
-        <SettingsRow icon={ImportIcon} label={T.importPick} description={T.importHint}>
+        <SettingsRow
+          icon={ImportIcon}
+          label={T.importTitle}
+          description={T.importHint}
+          error={refused ?? undefined}
+        >
           <FileUploadTrigger render={<Button size="sm" variant="outline" />}>
-            {importing ? <Spinner /> : <UploadIcon />}
+            {importing && <Spinner />}
             {importing ? T.importing : T.importPick}
           </FileUploadTrigger>
         </SettingsRow>
@@ -265,10 +273,10 @@ export function ThemePacksSection() {
           accept=".zip"
           maxSize={MAX_PACK_BYTES}
           disabled={importing}
-          aria-label={T.importPick}
+          aria-label={T.importTitle}
           onValueChange={onPick}
           onFileReject={(_file, reason) =>
-            toastError(reason === "size" ? T.tooLarge : T.importHint)
+            setRefused(reason === "size" ? T.tooLarge : T.importHint)
           }
         >
           {card}

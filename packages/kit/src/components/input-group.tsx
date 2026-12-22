@@ -10,11 +10,11 @@ import { Button } from "./button"
 import { Input } from "./input"
 import { Textarea } from "./textarea"
 
-const INPUT_GROUP_HOST = '[data-slot="input-group"], [data-slot="prompt-input-group"]'
+const INPUT_GROUP_SLOTS = ["input-group", "prompt-input-group", "search-input"]
+const INPUT_GROUP_HOST = INPUT_GROUP_SLOTS.map((slot) => `[data-slot="${slot}"]`).join(", ")
 
 function isInputGroupEl(el: HTMLElement | null | undefined): el is HTMLElement {
-  const slot = el?.getAttribute("data-slot")
-  return slot === "input-group" || slot === "prompt-input-group"
+  return INPUT_GROUP_SLOTS.includes(el?.getAttribute("data-slot") ?? "")
 }
 
 function scanInputGroup(children: React.ReactNode) {
