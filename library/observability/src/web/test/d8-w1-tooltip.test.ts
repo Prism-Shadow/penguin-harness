@@ -6,7 +6,7 @@
  */
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { TooltipItem } from "@prismshadow/penguin-library-observability/web/usage/chart-parts";
+import { TooltipItem } from "../usage/chart-parts";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 afterEach(unmountAll);

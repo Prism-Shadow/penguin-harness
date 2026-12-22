@@ -7,7 +7,7 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { OrgMark } from "@prismshadow/penguin-library-organization/web/company/org-switcher";
+import { OrgMark } from "../company/org-switcher";
 
 const mark = (orgKey: string | null) => {
   const html = renderToStaticMarkup(h(OrgMark, { orgKey }));

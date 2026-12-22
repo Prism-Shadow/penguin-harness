@@ -51,10 +51,7 @@ import {
 } from "@prismshadow/penguin-library-trace/web/traces/trace-file-view";
 
 import { TRACE_ROUNDS_PAGE } from "@prismshadow/penguin-library-trace/web/traces/trace-rounds";
-import {
-  roundFactsOf,
-  roundFactsText,
-} from "@prismshadow/penguin-library-trace/web/traces/round-facts";
+import { roundFactsOf, roundFactsText } from "../traces/round-facts";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** Events per synthetic round: a prompt, a request, thinking, a tool call and its output, a reply… */
