@@ -257,7 +257,7 @@ function Mermaid({
       {...props}
     >
       {html ? (
-        <MermaidDiagram html={html} label={t.diagram} />
+        <MermaidDiagram html={html} label={t.diagram} cut={late} />
       ) : error !== undefined ? (
         <CodeBlock variant="destructive" size="sm" data-slot="mermaid-error">
           <CodeBlockHeader>
@@ -290,9 +290,9 @@ const MIN_SCALE = 12 / LABEL_SIZE
  * upscaled). It shrinks to fit a narrow column, but never below MIN_SCALE, so its labels stay
  * 12–14px: past that it scrolls sideways, and is a tab stop while it does. The well (border, fill,
  * corners) is the outer box and stays whole; only the drawing inside scrolls and fades at its
- * edges.
+ * edges: at the sides, or above and below while it is `cut` to a room.
  */
-function MermaidDiagram({ html, label }: { html: { __html: string }; label: string }) {
+function MermaidDiagram({ html, label, cut }: { html: { __html: string }; label: string; cut: boolean }) {
   const ref = useScrollFocusable<HTMLDivElement>()
   React.useLayoutEffect(() => {
     const scroller = ref.current
@@ -343,7 +343,10 @@ function MermaidDiagram({ html, label }: { html: { __html: string }; label: stri
         data-slot="mermaid-scroller"
         role="img"
         aria-label={label}
-        className="pk-mermaid-scroller min-w-0 scroll-fade-x scrollbar-thin overflow-x-auto [&>svg]:mx-auto [&>svg]:h-auto [&>svg]:max-w-full"
+        className={cn(
+          "pk-mermaid-scroller min-w-0 scrollbar-thin overflow-x-auto [&>svg]:mx-auto [&>svg]:h-auto [&>svg]:max-w-full",
+          cut ? "scroll-fade-y" : "scroll-fade-x"
+        )}
         dangerouslySetInnerHTML={html}
       />
     </div>
