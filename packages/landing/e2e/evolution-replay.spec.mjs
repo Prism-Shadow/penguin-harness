@@ -14,7 +14,9 @@ const open = async (page, lang = "en") => {
   const section = page.locator("section", { has: page.locator("#evolution-cases") });
   await section.getByRole("tabpanel").scrollIntoViewIfNeeded();
   // The renderer is many modules on a cold dev server.
-  await expect(section.getByRole("region")).toBeVisible({ timeout: 45_000 });
+  await expect(section.getByRole("region", { name: /Replay of a run|运行回放/ })).toBeVisible({
+    timeout: 45_000,
+  });
   return section;
 };
 test.setTimeout(120_000);

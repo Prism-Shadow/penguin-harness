@@ -160,7 +160,9 @@ function Player({ cases }: { cases: ReturnType<typeof recordedCases> }) {
                 </span>
                 <span className="truncate">{recording.model}</span>
                 <time className="hidden sm:inline">{recording.recordedAt.slice(0, 10)}</time>
-                {recording.sample && <strong className="shrink-0">SAMPLE, NOT A RUN</strong>}
+                {import.meta.env.DEV && recording.sample && (
+                  <strong className="shrink-0">SAMPLE, NOT A RUN</strong>
+                )}
               </>
             )}
           </p>
