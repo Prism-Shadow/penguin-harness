@@ -198,7 +198,8 @@ export function ArchivedSessionsSection() {
     <section className="flex h-full min-h-0 flex-col gap-4">
       <div className="flex shrink-0 flex-col gap-3">
         {/* One toolbar size. The search takes the room the filters leave; when the row is too
-            narrow for all three, the two filters move to the next line together. */}
+            narrow for all three, the two filters move to the next line together; on a phone each
+            takes a line of its own once their choices do not fit side by side. */}
         <div className="flex flex-wrap items-center gap-2">
           <SearchInput
             size="sm"
@@ -209,7 +210,7 @@ export function ArchivedSessionsSection() {
             autoFocus={autoFocus}
             className="min-w-0 flex-[4_1_13rem]"
           />
-          <div className="flex min-w-0 flex-[1_0_calc(var(--spacing)*78)] items-center gap-2 max-sm:flex-[1_1_100%]">
+          <div className="flex min-w-0 flex-[1_0_calc(var(--spacing)*78)] items-center gap-2 max-sm:flex-[1_1_100%] max-sm:flex-wrap">
             {/* ALL stands for "every source" / "every Project" inside the pickers; the filters hold null. */}
             <ChoiceSelect<typeof ALL | Source>
               aria-label={S.archivedSessions.sourceFilter}
@@ -220,7 +221,7 @@ export function ArchivedSessionsSection() {
               ]}
               onChange={(next) => setSource(next === ALL ? null : next)}
               size="sm"
-              className="flex-1 basis-32"
+              className="flex-1 basis-32 max-sm:min-w-fit max-sm:basis-0"
             />
             <ChoiceSelect
               aria-label={S.archivedSessions.projectFilter}
@@ -231,7 +232,7 @@ export function ArchivedSessionsSection() {
               ]}
               onChange={(next) => setProjectId(next === ALL ? null : next)}
               size="sm"
-              className="flex-1 basis-44"
+              className="flex-1 basis-44 max-sm:min-w-fit max-sm:basis-0"
             />
           </div>
         </div>
