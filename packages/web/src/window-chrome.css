@@ -494,8 +494,9 @@
   }
   .ui-shell [data-fold-rows] .sidebar-row {
     width: 100%;
-    transition: none var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
     transition-property: color, background-color;
+    transition-duration: var(--duration-spring-effects-fast);
+    transition-timing-function: var(--ease-spring-effects-fast);
   }
   .ui-shell[data-sidebar="collapsed"] [data-fold-rows] .sidebar-row {
     width: calc(var(--sidebar-width-icon) - var(--spacing) * 4);
