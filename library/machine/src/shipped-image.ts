@@ -20,10 +20,7 @@
  * the running program ships, so after an upgrade the new body names a new directory and the
  * old one is never read again — it is removed when the new one is laid down.
  */
-import {
-  carriedStoreImageId,
-  layCarriedStore,
-} from "@prismshadow/penguin-library-bootstrap/carried-store";
+import { layCarriedStore } from "@prismshadow/penguin-library-bootstrap/carried-store";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -46,7 +43,7 @@ export class ShippedImage {
     private readonly dir: string,
     /** The release the image stands on: the program's own version. */
     private readonly baseVersion: string,
-    /** The shipped body: `<program>/dist/hmr` or `<program>/dist/install-image.gz`. */
+    /** The shipped body: `<program>/dist/install-image.gz`. */
     private readonly body: string,
     private readonly now: () => Date = () => new Date(),
     /** The server's own store writer (hmr/pushed-build.ts); null where none runs, and a body then fails to lay. */
@@ -74,15 +71,16 @@ export class ShippedImage {
   #bodyId(): string | null {
     if (this.#id === undefined) {
       try {
-        if (fs.statSync(this.body).isDirectory()) {
-          this.#id = carriedStoreImageId(this.body);
-        } else {
-          this.#id = crypto
-            .createHash("sha256")
-            .update(fs.readFileSync(this.body))
-            .digest("hex")
-            .slice(0, 16);
-        }
+        const hash = crypto
+          .createHash("sha256")
+          .update(
+            fs.readFileSync(
+              fs.statSync(this.body).isDirectory()
+                ? path.join(this.body, "harness.json")
+                : this.body,
+            ),
+          );
+        this.#id = hash.digest("hex").slice(0, 16);
       } catch {
         this.#id = null;
       }
@@ -100,24 +98,24 @@ export class ShippedImage {
       await fsp.mkdir(this.dir, { recursive: true });
       if (fs.statSync(this.body).isDirectory()) {
         await layCarriedStore(this.body, path.join(this.dir, id, "hmr"));
-      } else {
-        let build: MachinePushedBuild;
-        try {
-          build = JSON.parse(zlib.gunzipSync(await fsp.readFile(this.body)).toString("utf8"));
-        } catch (err) {
-          return { ok: false, detail: `this release's image is not readable: ${message(err)}` };
-        }
-        await fsp.rm(staging, { recursive: true, force: true });
-        if (this.writeBuild === null) {
-          return {
-            ok: false,
-            detail: "this server cannot lay a build's store down (no push seam).",
-          };
-        }
-        await this.writeBuild(path.join(staging, "hmr"), build, this.now());
-        await fsp.rm(path.join(this.dir, id), { recursive: true, force: true });
-        await fsp.rename(staging, path.join(this.dir, id));
+        const plan = this.plan();
+        return plan === null
+          ? { ok: false, detail: "the image was written but cannot be read back." }
+          : { ok: true, plan };
       }
+      let build: MachinePushedBuild;
+      try {
+        build = JSON.parse(zlib.gunzipSync(await fsp.readFile(this.body)).toString("utf8"));
+      } catch (err) {
+        return { ok: false, detail: `this release's image is not readable: ${message(err)}` };
+      }
+      await fsp.rm(staging, { recursive: true, force: true });
+      if (this.writeBuild === null) {
+        return { ok: false, detail: "this server cannot lay a build's store down (no push seam)." };
+      }
+      await this.writeBuild(path.join(staging, "hmr"), build, this.now());
+      await fsp.rm(path.join(this.dir, id), { recursive: true, force: true });
+      await fsp.rename(staging, path.join(this.dir, id));
       // Every other image is an older release's, or a lay-down that died with its process:
       // nothing reads either again.
       for (const name of await fsp.readdir(this.dir)) {

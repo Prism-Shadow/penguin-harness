@@ -13,26 +13,11 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import * as tar from "tar";
-import { layCarriedStore } from "@prismshadow/penguin-library-bootstrap/carried-store";
-import { HmrHost, HMR_MANIFEST_UPGRADE_CONTENT_TYPE } from "@prismshadow/penguin-hmr";
-import { bootAppDeps, createApp } from "../src/app.js";
-import type { ServerBoot } from "../src/app.js";
-import { unpackedAssetsDir } from "../src/hmr/asset-archives.js";
+import { HmrHost, sameStoreSelection, type Manifest } from "@prismshadow/penguin-hmr";
 import type { PlatformApi } from "../src/hmr/platform.js";
 import { packagedPlatform } from "../src/hmr/platform.js";
 import { readHarnessInfo } from "../src/hmr/manifest.js";
-import { writePushedBuild } from "../src/hmr/pushed-build.js";
-import {
-  apiClient,
-  createTestApp,
-  flattenForTests,
-  loginAdmin,
-  makeTempRoot,
-  removeTempRoot,
-  replacementsFor,
-  testConfig,
-} from "./helpers.js";
+import { apiClient, createTestApp, loginAdmin, removeTempRoot } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 /** Minimal but content-distinguishable platform bundle, inline (see hmr-http-seam.test.ts). */
@@ -1073,399 +1058,80 @@ describe("double fault: the upgrade channel survives a failed push whose recover
   });
 });
 
-/** Platform bundle whose GET /api/install observes the marker inside `archives/app-plugins.tgz`. */
-const SETTING_PROOF_PLATFORM = `
-import fs from "node:fs";
-import path from "node:path";
-import zlib from "node:zlib";
-const anySchema = {
-  strictParse: (doc) => ({ ok: true, value: doc === undefined ? {} : doc }),
-  describe: () => ({ kind: "any" }),
-};
-const iface = {
-  kind: "iface",
-  name: "platform",
-  version: 1,
-  context: anySchema,
-  methods: ["park", "info"],
-  children: {},
-  migrations: {},
-};
-const impl = {
-  create(ctx, context) {
-    const assetsDir = ctx.resources.claim("platform.host").assetsDir();
-    if (!assetsDir) throw new Error("missing assetsDir");
-    const tarText = zlib
-      .gunzipSync(fs.readFileSync(path.join(assetsDir, "archives", "app-plugins.tgz")))
-      .toString("utf8");
-    if (tarText.includes("BROKEN_SETTING_C")) {
-      throw new Error("setting plugin C failed to boot");
-    }
-    const m = /setting-v[A-Z]/.exec(tarText);
-    const marker = m ? m[0] : "missing";
-    return {
-      park: () => context,
-      info: () => ({ impl: "setting-proof", marker }),
-      http(request) {
-        const { pathname } = new URL(request.url);
-        if (pathname.startsWith("/api/hmr/")) {
-          return ctx.resources.claim("platform.hmrControl").endpoint(request);
-        }
-        if (pathname !== "/api/install") return null;
-        return new Response(JSON.stringify({ installId: marker }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        });
-      },
-    };
-  },
-};
-export const hotPlatform = { id: "setting-proof", iface, impl, context: {} };
-`;
-
-describe("manifest hot upgrade over real HTTP middleware, verified plugin precedence, and restore isolation", () => {
-  const roots: string[] = [];
-  let boot: ServerBoot | undefined;
+describe("HmrHost store selection", () => {
+  let t: TestApp | undefined;
 
   afterEach(async () => {
-    if (boot !== undefined) {
-      boot.hmr.dispose();
-      boot.channels.dispose();
-      boot.db.close();
-      boot = undefined;
-    }
-    while (roots.length > 0) await removeTempRoot(roots.pop()!);
+    if (t) await t.cleanup();
+    t = undefined;
   });
 
-  const sha256 = (buf: Buffer) => createHash("sha256").update(buf).digest("hex");
-  const sri = (seed: string) => `sha512-${createHash("sha512").update(seed).digest("base64")}`;
-
-  async function packTgz(
-    scratch: string,
-    name: string,
-    files: Record<string, string>,
-  ): Promise<Buffer> {
-    const src = path.join(scratch, `src-${name}`);
-    const rels: string[] = [];
-    for (const [rel, body] of Object.entries(files)) {
-      const abs = path.join(src, ...rel.split("/"));
-      await fs.mkdir(path.dirname(abs), { recursive: true });
-      await fs.writeFile(abs, body, "utf8");
-      rels.push(rel);
-    }
-    const out = path.join(scratch, `${name}.tgz`);
-    tar.createSync({ gzip: true, file: out, cwd: src, portable: true, mtime: new Date(0) }, rels);
-    return fs.readFile(out);
-  }
-
-  async function readLaidAssets(laidDir: string): Promise<Record<string, Buffer>> {
-    const hmr = JSON.parse(await fs.readFile(path.join(laidDir, "harness.json"), "utf8")) as {
-      assets: { dir: string };
-    };
-    const assetsRoot = path.join(laidDir, ...hmr.assets.dir.split("/"));
-    const out: Record<string, Buffer> = {};
-    for (const entry of await fs.readdir(assetsRoot, { recursive: true, withFileTypes: true })) {
-      if (!entry.isFile() || entry.name === ".materialized" || entry.name === ".manifest.json") {
-        continue;
-      }
-      const abs = path.join(entry.parentPath, entry.name);
-      const rel = path.relative(assetsRoot, abs).split(path.sep).join("/");
-      const segs = rel.split("/");
-      if (segs[0] === ".unpacked" || segs.some((s) => s.endsWith(".tmp"))) continue;
-      out[rel] = await fs.readFile(abs);
-    }
-    return out;
-  }
-
-  it("enforces CSRF/auth/resident gates on real createApp, lets verified B beat embedded/flat A, and keeps B live after broken C", async () => {
-    const root = await makeTempRoot();
-    roots.push(root);
-    const work = await makeTempRoot();
-    roots.push(work);
-
-    const rtA = sri("runtime-a");
-    const hostA = sri("host-a");
-    const hostB = sri("host-b");
-    const host = new HmrHost<PlatformApi>(root, packagedPlatform, { runtime: rtA, host: hostA });
-    boot = await bootAppDeps(
-      testConfig(root),
-      replacementsFor({ log: () => {} }, root),
-      undefined,
-      undefined,
-      host,
+  async function writeCarriedVersion(root: string, name: string, platform: string): Promise<Manifest> {
+    const rel = `store/carried/${name}`;
+    const dir = path.join(root, "hmr", rel);
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, "platform.mjs"), platform, "utf8");
+    await fs.writeFile(path.join(dir, "cli.mjs"), MINIMAL_CLI, "utf8");
+    await fs.writeFile(
+      path.join(dir, "web.webz"),
+      zlib.gzipSync(Buffer.from(JSON.stringify({ files: MINIMAL_WEB }))),
     );
-    await flattenForTests(boot).authService.seedAdmin();
-    const app = createApp(boot);
-    const token = fsSync.readFileSync(path.join(root, "api-token"), "utf8").trim();
-    const auth = { authorization: `Bearer ${token}` };
-
-    const stageInstall = async (tag: string, settingVersion: string, marker: string) => {
-      const installDir = path.join(work, `install-${tag}`);
-      const carriedDir = path.join(installDir, "lib", "dist", "hmr");
-      const embeddedAppPlugins = await packTgz(work, `embedded-${tag}`, {
-        "plugins/app-plugins/package.json": JSON.stringify({
-          dependencies: { "@prismshadow/penguin-library-setting": "0.2.23" },
-        }),
-        "plugins/app-plugins/@prismshadow/penguin-library-setting/package.json": JSON.stringify({
-          name: "@prismshadow/penguin-library-setting",
-          version: "0.2.23",
-        }),
-        "plugins/app-plugins/@prismshadow/penguin-library-setting/dist/index.js":
-          'export const settingMarker = "setting-vA";\n',
-      });
-      // Named `z-embedded.tgz` so lexicographical extraction would run AFTER `app-plugins.tgz`.
-      const zEmbedded = await packTgz(work, `z-embedded-${tag}`, {
-        "plugins/package.json": "{}",
-        "plugins/app-plugins/@prismshadow/penguin-library-setting/dist/index.js":
-          'export const settingMarker = "setting-vA";\n',
-        "plugins/app-plugins/stale-from-z.js": 'export const stale = "setting-vA";\n',
-      });
-      await writePushedBuild(
-        carriedDir,
-        {
-          platform: SETTING_PROOF_PLATFORM,
-          cli: MINIMAL_CLI,
-          web: { files: MINIMAL_WEB },
-          assets: {
-            files: {
-              "archives/app-plugins.tgz": embeddedAppPlugins.toString("base64"),
-              "archives/z-embedded.tgz": zEmbedded.toString("base64"),
-              "plugins/app-plugins/loose-a.js": Buffer.from(
-                'export const loose = "setting-vA";\n',
-              ).toString("base64"),
-            },
-          },
-        },
-        new Date(0),
-      );
-      // Plant a stale flat `lib/dist/app-plugins/` beside `lib/dist/hmr`.
-      const flatSettingDir = path.join(
-        installDir,
-        "lib",
-        "dist",
-        "app-plugins",
-        "@prismshadow",
-        "penguin-library-setting",
-        "dist",
-      );
-      await fs.mkdir(flatSettingDir, { recursive: true });
-      await fs.writeFile(
-        path.join(installDir, "lib", "dist", "app-plugins", "package.json"),
-        JSON.stringify({ dependencies: { "@prismshadow/penguin-library-setting": "0.2.23" } }),
-      );
-      await fs.writeFile(
-        path.join(flatSettingDir, "index.js"),
-        'export const settingMarker = "setting-vA";\n',
-      );
-      // Plant the manifest-verified server `dist/app-plugins/` containing the target Setting.
-      const verifiedRoot = path.join(
-        installDir,
-        "lib",
-        "node_modules",
-        "@prismshadow",
-        "penguin-server",
-        "dist",
-        "app-plugins",
-      );
-      const verifiedDist = path.join(
-        verifiedRoot,
-        "@prismshadow",
-        "penguin-library-setting",
-        "dist",
-      );
-      await fs.mkdir(verifiedDist, { recursive: true });
-      await fs.writeFile(
-        path.join(verifiedRoot, "package.json"),
-        JSON.stringify({
-          dependencies: { "@prismshadow/penguin-library-setting": settingVersion },
-        }),
-      );
-      await fs.writeFile(
-        path.join(verifiedRoot, "@prismshadow", "penguin-library-setting", "package.json"),
-        JSON.stringify({
-          name: "@prismshadow/penguin-library-setting",
-          version: settingVersion,
-        }),
-      );
-      await fs.writeFile(
-        path.join(verifiedDist, "index.js"),
-        `export const settingMarker = ${JSON.stringify(marker)};\n`,
-      );
-      const laidDir = path.join(work, `laid-${tag}`);
-      await layCarriedStore(carriedDir, laidDir);
-      return readLaidAssets(laidDir);
+    return {
+      platform: { bundle: `${rel}/platform.mjs` },
+      cli: { bundle: `${rel}/cli.mjs` },
+      web: { manifest: `${rel}/web.webz` },
     };
+  }
 
-    const pushManifest = async (
-      assetsFiles: Record<string, Buffer>,
-      resident: { runtime: string; host: string },
-    ) => {
-      const blobs = new Map<string, Buffer>();
-      const ref = (buf: Buffer) => {
-        const sha = sha256(buf);
-        blobs.set(sha, buf);
-        return { sha };
-      };
-      const payload = {
-        platform: ref(Buffer.from(SETTING_PROOF_PLATFORM, "utf8")),
-        cli: ref(Buffer.from(MINIMAL_CLI, "utf8")),
-        web: {
-          files: Object.fromEntries(
-            Object.entries(MINIMAL_WEB).map(([k, v]) => [k, ref(Buffer.from(v, "base64"))]),
-          ),
-        },
-        assets: {
-          files: Object.fromEntries(Object.entries(assetsFiles).map(([k, v]) => [k, ref(v)])),
-          exec: [],
-        },
-        resident,
-      };
-      const probeRes = await app.request("/api/hmr/assets/probe", {
-        method: "POST",
-        headers: { ...auth, "content-type": "application/json" },
-        body: JSON.stringify({ hashes: [...blobs.keys()] }),
-      });
-      expect(probeRes.status).toBe(200);
-      const { missing } = (await probeRes.json()) as { missing: string[] };
-      for (const sha of missing) {
-        const putRes = await app.request(`/api/hmr/blobs/${sha}`, {
-          method: "PUT",
-          headers: { ...auth, "content-type": "application/octet-stream" },
-          body: blobs.get(sha)!,
-        });
-        expect(putRes.status).toBe(200);
-      }
-      return app.request("/api/hmr/upgrade", {
-        method: "POST",
-        headers: { ...auth, "content-type": HMR_MANIFEST_UPGRADE_CONTENT_TYPE },
-        body: zlib.gzipSync(Buffer.from(JSON.stringify(payload))),
-      });
-    };
+  it("skips re-boot on an exact repeat and keeps A live and committed when a subsequent select fails", async () => {
+    t = await createTestApp();
+    const versionA = await writeCarriedVersion(
+      t.root,
+      "version-a",
+      platformServing(["/api/demo/a"], "sel-a"),
+    );
+    const broken = await writeCarriedVersion(t.root, "version-broken", BOOM_PLATFORM);
 
-    // Normal routes and non-POST methods still reject the manifest-upgrade media type with 415.
-    const normalRoute = await app.request("/api/projects", {
-      method: "POST",
-      headers: { ...auth, "content-type": HMR_MANIFEST_UPGRADE_CONTENT_TYPE },
-      body: zlib.gzipSync(Buffer.from("{}")),
+    const first = await t.deps.hmr.upgradeAll(async (live) => {
+      expect(live).toBeNull();
+      return versionA;
     });
-    expect(normalRoute.status).toBe(415);
-    const wrongMethod = await app.request("/api/hmr/upgrade", {
-      method: "PUT",
-      headers: { ...auth, "content-type": HMR_MANIFEST_UPGRADE_CONTENT_TYPE },
-      body: zlib.gzipSync(Buffer.from("{}")),
+    expect(first).toMatchObject({ status: "ok", mode: "silent", persisted: true });
+    const instA = await t.deps.hmr.ensure();
+    expect(instA.api.info()).toMatchObject({ impl: "sel-a" });
+    const root = t.root;
+    const committed = async () =>
+      JSON.parse(await fs.readFile(path.join(root, "hmr", "harness.json"), "utf8")) as Manifest;
+    expect(sameStoreSelection(await committed(), versionA)).toBe(true);
+
+    // Exact repeat: no reboot, same instance, unchanged mode.
+    const repeat = await t.deps.hmr.upgradeAll(async (live) => {
+      expect(sameStoreSelection(live, versionA)).toBe(true);
+      return null;
     });
-    expect(wrongMethod.status).toBe(415);
-    // Cross-origin CSRF and unauthenticated requests stay refused on POST /api/hmr/upgrade.
-    const crossOrigin = await app.request("/api/hmr/upgrade", {
-      method: "POST",
-      headers: {
-        ...auth,
-        origin: "https://evil.example",
-        "content-type": HMR_MANIFEST_UPGRADE_CONTENT_TYPE,
-      },
-      body: zlib.gzipSync(Buffer.from("{}")),
-    });
-    expect(crossOrigin.status).toBe(403);
-    const unauthed = await app.request("/api/hmr/upgrade", {
-      method: "POST",
-      headers: { "content-type": HMR_MANIFEST_UPGRADE_CONTENT_TYPE },
-      body: zlib.gzipSync(Buffer.from("{}")),
-    });
-    expect(unauthed.status).toBe(401);
+    expect(repeat).toMatchObject({ status: "ok", mode: "unchanged", persisted: true });
+    expect(await t.deps.hmr.ensure()).toBe(instA);
 
-    const assetsB = await stageInstall("b", "0.2.24", "setting-vB");
-    expect(Object.keys(assetsB).some((k) => k.startsWith("plugins/app-plugins/"))).toBe(false);
-
-    // Stale resident pin is refused with 409 before any swap.
-    const staleRes = await pushManifest(assetsB, { runtime: rtA, host: hostB });
-    expect(staleRes.status).toBe(409);
-
-    // Matching resident pin hot-activates B over the real HTTP stack without 415.
-    const resB = await pushManifest(assetsB, { runtime: rtA, host: hostA });
-    expect(resB.status, await resB.clone().text()).toBe(200);
-    expect(await resB.json()).toMatchObject({ status: "ok", persisted: true });
-
-    const installAfterB = await app.request("/api/install");
-    expect(installAfterB.status).toBe(200);
-    expect(await installAfterB.json()).toEqual({ installId: "setting-vB" });
-
-    // Unpacking archives puts dedicated `app-plugins.tgz` last over `z-embedded.tgz`.
-    const assetsDirB = boot.hmr.assetsDir();
-    expect(assetsDirB).not.toBeNull();
-    const unpackedB = unpackedAssetsDir(assetsDirB!);
-    expect(
-      await fs.readFile(
-        path.join(
-          unpackedB,
-          "plugins",
-          "app-plugins",
-          "@prismshadow",
-          "penguin-library-setting",
-          "dist",
-          "index.js",
-        ),
-        "utf8",
+    // Failing selection: harness.json stays on A and recovery keeps A live.
+    const replaced: unknown[] = [];
+    await expect(
+      t.deps.hmr.upgradeAll(
+        async () => broken,
+        undefined,
+        (instance) => replaced.push(instance),
       ),
-    ).toContain("setting-vB");
-    expect(
-      fsSync.existsSync(path.join(unpackedB, "plugins", "app-plugins", "stale-from-z.js")),
-    ).toBe(false);
-    const harnessAfterB = await fs.readFile(path.join(root, "hmr", "harness.json"), "utf8");
+    ).rejects.toThrow(/failed to boot.*boom/);
 
-    // Broken Setting C fails to boot and leaves B observable and durable.
-    const assetsC = await stageInstall("c", "0.2.25", "BROKEN_SETTING_C");
-    const resC = await pushManifest(assetsC, { runtime: rtA, host: hostA });
-    expect(resC.status).toBe(400);
-    expect(await resC.text()).toContain("setting plugin C failed to boot");
+    const recovered = await t.deps.hmr.ensure();
+    expect(recovered.api.info()).toMatchObject({ impl: "sel-a" });
+    expect(replaced).toEqual([recovered]);
+    expect(sameStoreSelection(await committed(), versionA)).toBe(true);
 
-    const installAfterC = await app.request("/api/install");
-    expect(installAfterC.status).toBe(200);
-    expect(await installAfterC.json()).toEqual({ installId: "setting-vB" });
-    expect(boot.hmr.assetsDir()).toBe(assetsDirB);
-    expect(await fs.readFile(path.join(root, "hmr", "harness.json"), "utf8")).toBe(harnessAfterB);
-  });
-
-  it("does not publish rejected assets when HmrHost.restore() fails during validation or boot", async () => {
-    for (const fault of ["missing-index", "boot-throws"] as const) {
-      const root = await makeTempRoot();
-      roots.push(root);
-      await writePushedBuild(
-        path.join(root, "hmr"),
-        {
-          platform:
-            fault === "boot-throws"
-              ? BOOM_PLATFORM
-              : platformServing(["/api/demo/x"], "with-assets"),
-          cli: MINIMAL_CLI,
-          web: { files: MINIMAL_WEB },
-          assets: {
-            files: {
-              "node_modules/demo-native/package.json":
-                Buffer.from('{"name":"demo-native"}').toString("base64"),
-            },
-          },
-        },
-        new Date(0),
-      );
-      if (fault === "missing-index") {
-        const webDir = path.join(root, "hmr", "store", "web");
-        const [webz] = (await fs.readdir(webDir)).filter((name) => name.endsWith(".webz"));
-        await fs.writeFile(
-          path.join(webDir, webz!),
-          zlib.gzipSync(Buffer.from(JSON.stringify({ files: { "app.js": "Lw==" } }))),
-        );
-      }
-
-      const spy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-      const fresh = new HmrHost<PlatformApi>(root, packagedPlatform);
-      try {
-        await fresh.ensure().catch(() => undefined);
-        expect(fresh.resolveWebSource()).toBeNull();
-        expect(fresh.assetsDir()).toBeNull();
-      } finally {
-        spy.mockRestore();
-        fresh.dispose();
-      }
-    }
+    // The live record was never overwritten by the failed candidate.
+    const afterFailure = await t.deps.hmr.upgradeAll(async (live) => {
+      expect(sameStoreSelection(live, versionA)).toBe(true);
+      return null;
+    });
+    expect(afterFailure).toMatchObject({ status: "ok", mode: "unchanged", persisted: true });
   });
 });

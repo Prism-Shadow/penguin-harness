@@ -120,7 +120,7 @@ import { vetPluginDirectory } from "../vet.js";
 import { parsePluginSource, type PluginSource } from "../source.js";
 import { parsePluginArchive } from "../plugin-archive.js";
 import { integrityOf, offlineArchiveFor, type OfflineArchive } from "../offline-archives.js";
-import { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { ReassemblyChange } from "../ports.js";
 import { withInstallSignal } from "../install-cancel.js";
 import {

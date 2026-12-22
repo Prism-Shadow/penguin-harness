@@ -34,7 +34,7 @@ import {
   isNewSemanticId,
   PROJECT_ID_MAX_LENGTH,
   PROJECT_SUFFIX_PATTERN,
-} from "@prismshadow/penguin-library-agent/ids";
+} from "@prismshadow/penguin-library-http/ids";
 
 /**
  * What a proposed semantic id names. Each kind has its own shape — organization and channel

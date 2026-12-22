@@ -35,7 +35,6 @@
     "tsconfig.web.json"
   ],
   "type": "module",
-  "sideEffects": false,
   "main": "./dist/index.js",
   "exports": {
     ".": {
@@ -141,6 +140,7 @@
     },
     "./resource-limits": {
       "types": "./dist/resource-limits.d.ts",
+      "browser": "./src/resource-limits.ts",
       "import": "./dist/resource-limits.js"
     },
     "./setting": {
@@ -207,7 +207,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --exclude \"src/web/**\" --out ifaces.json && tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",

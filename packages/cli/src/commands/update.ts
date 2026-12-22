@@ -55,36 +55,26 @@
  * Docs: /docs/cli § "penguin update".
  */
 import { spawn } from "node:child_process";
-import http from "node:http";
 import { createInterface } from "node:readline";
-import {
-  existsSync,
-  lstatSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import zlib from "node:zlib";
 import { VERSION, compareVersions, normalizeVersion, userAgent } from "@prismshadow/penguin-core";
 import { resolveRoot } from "@prismshadow/penguin-core/runtime-env";
 import type { Command } from "commander";
 import type { CliMessages, InstallerSource } from "../messages/index.js";
-import { terminalInput } from "@prismshadow/penguin-server/cli";
+import { ApiError, ServerClient, terminalInput } from "@prismshadow/penguin-server/cli";
+import { liveServerLock } from "@prismshadow/penguin-server/lock";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
-import { prepareLocalGeneration, readResidentStamp } from "@prismshadow/penguin-library-bootstrap";
 import {
   manifestHotGuardReason,
   parseManifest,
-  type Manifest,
-  type ResidentStamp,
-} from "@prismshadow/penguin-library-bootstrap/manifest";
+  prepareLocalSelection,
+  resolveResidentInstall,
+} from "@prismshadow/penguin-library-bootstrap";
 
 // The version helpers live in core (internal/version.ts) so the server's update-check
 // endpoint shares them; re-exported because they are part of this module's public,
@@ -587,224 +577,104 @@ function refusalMessage(plan: Extract<UpdatePlan, { action: "refuse" }>, t: CliM
   }
 }
 
-export { readResidentStamp, type ResidentStamp };
-
-interface LocalServerConn {
-  readonly host: "127.0.0.1" | "::1";
-  readonly port: number;
-  readonly token: string;
+// A selection only exists in this Home. Unlike resolveConnection, never follow
+// PENGUIN_API_URL or start another server to consume it.
+async function livePort(root: string): Promise<number> {
+  const lock = await liveServerLock(root);
+  if (lock === null) throw new Error(`no live PenguinHarness server found for data root ${root}`);
+  return lock.port;
 }
 
-const HMR_MANIFEST_UPGRADE_CONTENT_TYPE = "application/vnd.penguin.hmr-manifest-upgrade+gzip";
-
-function currentResidentInstall(): { installDir: string; stamp: ResidentStamp } | null {
-  try {
-    const realExec = realpathSync(process.execPath);
-    if (realExec.split(path.sep).slice(-3).join("/") !== "node/bin/node") return null;
-    const installDir = path.resolve(realExec, "../../..");
-    const rel = path.relative(path.join(installDir, "lib"), selfPath());
-    if (!rel || rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
-      return null;
-    }
-    const stamp = readResidentStamp(installDir);
-    return stamp ? { installDir, stamp } : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Formats `--check --manifest` preflight lines without claiming hot activation. */
-export function formatManifestPreflight(
-  manifest: Manifest,
-  summaryLine: string,
-  installed: ResidentStamp | null = null,
-): string {
-  const main = manifest.nonRuntime.find((entry) => entry.name === manifest.main);
-  if (!main) throw new Error(`manifest main ${manifest.main} is missing from nonRuntime entries`);
-  const { runtime, host } = manifest;
-  const verdict =
-    manifestHotGuardReason(manifest, installed) ??
-    (installed?.main === undefined
-      ? "resident pins match; installed main not stamped"
-      : "resident pins match");
-
-  return [
-    summaryLine,
-    `main: ${main.name}@${main.version} (${main.role}) ${main.integrity}`,
-    `runtime: ${runtime.name}@${runtime.version} ${runtime.integrity}`,
-    `host: ${host.name}@${host.version} ${host.integrity}`,
-    `preflight: ${verdict} (preflight only; no hot activation performed)`,
-  ].join("\n");
-}
-
-function readLocalServerConn(dataRoot: string, env: NodeJS.ProcessEnv): LocalServerConn {
-  const root = path.resolve(dataRoot);
-  const lockPath = path.join(root, "server.lock");
-  let lockDoc: Record<string, unknown>;
-  try {
-    if (!lstatSync(lockPath).isFile()) throw new Error("not a file");
-    const parsed: unknown = JSON.parse(readFileSync(lockPath, "utf8"));
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-      throw new Error("not an object");
-    lockDoc = parsed as Record<string, unknown>;
-  } catch {
-    throw new Error(
-      `no live PenguinHarness server found for data root ${root} (missing or invalid server.lock)`,
-    );
-  }
-  const { pid, port, host } = lockDoc;
-  if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error(`invalid port in ${lockPath}`);
-  }
-  if (typeof pid === "number" && Number.isInteger(pid) && pid > 0) {
-    try {
-      process.kill(pid, 0);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ESRCH") {
-        throw new Error(`server recorded in ${lockPath} (pid ${pid}) is not running`);
-      }
-    }
-  }
-  let token = env.PENGUIN_API_TOKEN?.trim() ?? "";
-  if (!token) {
-    const tokenPath = path.join(root, "api-token");
-    try {
-      if (lstatSync(tokenPath).isFile()) token = readFileSync(tokenPath, "utf8").trim();
-    } catch {
-      // Handled below.
-    }
-  }
-  if (!token) {
-    throw new Error(
-      `missing local server API token (expected ${path.join(root, "api-token")} or PENGUIN_API_TOKEN)`,
-    );
-  }
-  return { host: host === "::1" ? "::1" : "127.0.0.1", port, token };
-}
-
-function loopbackRequest(
-  conn: LocalServerConn,
-  method: "POST" | "PUT",
-  reqPath: string,
-  contentType: string,
-  body: Buffer,
-): Promise<{ status: number; body: Buffer }> {
-  return new Promise((resolve, reject) => {
-    const req = http.request(
-      {
-        hostname: conn.host,
-        port: conn.port,
-        path: reqPath,
-        method,
-        headers: {
-          "content-type": contentType,
-          host: "localhost",
-          authorization: `Bearer ${conn.token}`,
-          "content-length": String(body.length),
-        },
-      },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (chunk: Buffer) => chunks.push(chunk));
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) }));
-      },
-    );
-    req.on("error", reject);
-    req.end(body);
-  });
-}
-
-/**
- * Prepares a verified immutable local generation in `<dataRoot>/hmr/store/generations/<id>/` via
- * bootstrap (reusing the resident host's carried store and unchanged libraries without re-packing
- * or retransmitting bundles over localhost), then asks the live server to activate that generation.
- */
-export async function applyManifestUpdate(opts: {
-  manifestPath?: string;
-  manifestBytes?: Uint8Array;
-  registryBase: string;
-  dataRoot: string;
-  installDir: string;
-  installed: ResidentStamp | null;
-  cacheDir?: string;
-  env?: NodeJS.ProcessEnv;
-}): Promise<{
-  version: string;
-  target: string;
-  main: string;
-  outcome: {
-    status: "ok";
-    mode: "silent" | "migrated";
-    impl: string;
-    web: { rev: string };
-    persisted: boolean;
-  };
-}> {
-  const manifestBytes =
-    opts.manifestBytes ?? (opts.manifestPath ? await readFile(opts.manifestPath) : null);
-  if (manifestBytes === null) throw new Error("manifestPath or manifestBytes is required");
-  const manifest = parseManifest(manifestBytes, {
+async function updateFromManifest(
+  file: string,
+  opts: { check?: boolean; registry?: string; yes?: boolean },
+  t: CliMessages,
+): Promise<void> {
+  const manifest = parseManifest(await readFile(file), {
     expectedTarget: `${process.platform}-${process.arch}`,
   });
-  const guardErr = manifestHotGuardReason(manifest, opts.installed);
-  if (guardErr !== null) throw new Error(`cannot hot-activate manifest: ${guardErr}`);
-
-  const conn = readLocalServerConn(opts.dataRoot, opts.env ?? process.env);
-  const cacheDir = opts.cacheDir ?? path.join(opts.installDir, ".cache", "blobs");
-  const prepared = await prepareLocalGeneration({
-    manifest,
-    registryBase: opts.registryBase,
-    installDir: opts.installDir,
-    dataRoot: opts.dataRoot,
-    cacheDir,
-  });
-
-  const body = zlib.gzipSync(
-    Buffer.from(
-      JSON.stringify({
-        generation: prepared.id,
-        resident: prepared.resident,
-      }),
-    ),
-  );
-  const res = await loopbackRequest(
-    conn,
-    "POST",
-    "/api/hmr/upgrade",
-    HMR_MANIFEST_UPGRADE_CONTENT_TYPE,
-    body,
-  );
-  const text = res.body.toString("utf8");
-  let parsed: Record<string, unknown> | null = null;
-  try {
-    parsed = JSON.parse(text) as Record<string, unknown>;
-  } catch {
-    parsed = null;
-  }
-  if (res.status < 200 || res.status >= 300) {
-    const detail =
-      (parsed?.error as { message?: string } | undefined)?.message ??
-      (text || `HTTP ${res.status}`);
-    throw new Error(`hot activation refused (HTTP ${res.status}): ${detail}`);
-  }
-  if (parsed?.status === "blocked") {
-    throw new Error(
-      "hot activation blocked by server state check; previous version remains active",
+  const { version, target, runtime, host } = manifest;
+  const summary = t.update.manifestCheckReport(version, target);
+  const resident = resolveResidentInstall();
+  const refusal = manifestHotGuardReason(manifest, resident?.stamp ?? null);
+  if (opts.check) {
+    const main = manifest.nonRuntime.find((entry) => entry.name === manifest.main);
+    if (!main) throw new Error(`manifest main ${manifest.main} is missing from nonRuntime entries`);
+    const verdict = refusal ?? "resident pins match";
+    process.stdout.write(
+      [
+        summary,
+        `main: ${main.name}@${main.version} (${main.role}) ${main.integrity}`,
+        `runtime: ${runtime.name}@${runtime.version} ${runtime.integrity}`,
+        `host: ${host.name}@${host.version} ${host.integrity}`,
+        `preflight: ${verdict} (preflight only; no hot activation performed)`,
+        "",
+      ].join("\n"),
     );
+    return;
   }
-  if (parsed?.status !== "ok") throw new Error(`unexpected HMR upgrade response: ${text}`);
-  return {
-    version: manifest.version,
-    target: manifest.target,
-    main: manifest.main,
-    outcome: parsed as {
-      status: "ok";
-      mode: "silent" | "migrated";
-      impl: string;
-      web: { rev: string };
-      persisted: boolean;
-    },
-  };
+
+  const registryBase = opts.registry ?? process.env.PENGUIN_REGISTRY;
+  if (!registryBase) throw new Error(t.update.manifestRequiresRegistry());
+  if (resident === null || refusal !== null) {
+    throw new Error(`cannot hot-activate manifest: ${refusal}`);
+  }
+  const root = path.resolve(resolveRoot());
+  await livePort(root);
+  process.stdout.write(`${summary}\n`);
+  if (!(await confirmUpgrade(opts.yes, t))) return;
+
+  const prepared = await prepareLocalSelection({
+    manifest,
+    registryBase,
+    installDir: resident.installDir,
+    dataRoot: root,
+    cacheDir: path.join(resident.installDir, ".cache", "blobs"),
+  });
+  try {
+    // The prompt and staging may take time. Get the live port again before sending credentials.
+    const baseUrl = `http://localhost:${await livePort(root)}`;
+    const client = new ServerClient(
+      { baseUrl, root, autoStarted: false, loopback: true, fromRoot: true },
+      t,
+    );
+    const outcome = await client.request<
+      | { status: "blocked" }
+      | { status: "ok"; mode: string; web: { rev: string }; persisted: boolean }
+    >("POST", "/api/hmr/upgrade", { selection: prepared.selectionId });
+    if (outcome?.status === "blocked") {
+      throw new Error(
+        "hot activation blocked by server state check; previous version remains active",
+      );
+    }
+    if (outcome?.status !== "ok") {
+      throw new Error(`unexpected HMR upgrade response: ${JSON.stringify(outcome)}`);
+    }
+    const verb = outcome.mode === "unchanged" ? "Already active" : "Hot-activated";
+    process.stdout.write(
+      `${verb} ${version} (${target}, main: ${manifest.main}, mode: ${outcome.mode}, web: ${outcome.web.rev})\n`,
+    );
+    if (!outcome.persisted) {
+      process.stderr.write(
+        "warning: hot activation is live, but persistence to harness.json failed; a restart will revert.\n",
+      );
+    }
+  } catch (err) {
+    if (err instanceof ApiError) {
+      throw new Error(`hot activation refused (HTTP ${err.status}): ${err.detail || err.message}`);
+    }
+    throw err;
+  } finally {
+    await prepared.cleanup();
+  }
+}
+
+interface UpdateCommandOptions {
+  check?: boolean;
+  release?: string;
+  manifest?: string;
+  registry?: string;
+  yes?: boolean;
 }
 
 export function registerUpdateCommand(update: Command, t: CliMessages): void {
@@ -814,175 +684,125 @@ export function registerUpdateCommand(update: Command, t: CliMessages): void {
     .option("--manifest <file>", t.update.manifestOpt)
     .option("--registry <url>", t.update.registryOpt)
     .option("-y, --yes", t.update.yes)
-    .action(
-      async (opts: {
-        check?: boolean;
-        release?: string;
-        manifest?: string;
-        registry?: string;
-        yes?: boolean;
-      }) => {
-        if (opts.registry !== undefined && opts.manifest === undefined) {
-          throw new Error(t.update.registryRequiresManifest());
+    .action(async (opts: UpdateCommandOptions) => {
+      if (opts.registry !== undefined && opts.manifest === undefined) {
+        throw new Error(t.update.registryRequiresManifest());
+      }
+      if (opts.manifest !== undefined) {
+        if (opts.release !== undefined) {
+          throw new Error(t.update.manifestWithRelease());
         }
-        if (opts.manifest !== undefined) {
-          if (opts.release !== undefined) {
-            throw new Error(t.update.manifestWithRelease());
-          }
-          const manifestBytes = await readFile(opts.manifest);
-          const manifest = parseManifest(manifestBytes, {
-            expectedTarget: `${process.platform}-${process.arch}`,
-          });
-          const resident = currentResidentInstall();
-          if (opts.check) {
-            process.stdout.write(
-              `${formatManifestPreflight(
-                manifest,
-                t.update.manifestCheckReport(manifest.version, manifest.target),
-                resident?.stamp ?? null,
-              )}\n`,
-            );
-            return;
-          }
-          const registryBase = opts.registry ?? process.env.PENGUIN_REGISTRY;
-          if (!registryBase) throw new Error(t.update.manifestRequiresRegistry());
-          const guardErr = manifestHotGuardReason(manifest, resident?.stamp ?? null);
-          if (guardErr !== null) throw new Error(`cannot hot-activate manifest: ${guardErr}`);
-          const dataRoot = resolveRoot();
-          readLocalServerConn(dataRoot, process.env);
-          process.stdout.write(
-            `${t.update.manifestCheckReport(manifest.version, manifest.target)}\n`,
-          );
-          if (!(await confirmUpgrade(opts.yes, t))) return;
-          const applied = await applyManifestUpdate({
-            manifestBytes,
-            registryBase,
-            dataRoot,
-            installDir: resident!.installDir,
-            installed: resident!.stamp,
-          });
-          process.stdout.write(
-            `Hot-activated ${applied.version} (${applied.target}, main: ${applied.main}, mode: ${applied.outcome.mode}, web: ${applied.outcome.web.rev})\n`,
-          );
-          if (!applied.outcome.persisted) {
-            process.stderr.write(
-              "warning: hot activation is live, but persistence to harness.json failed; a restart will revert.\n",
-            );
-          }
-          return;
-        }
-        const current = VERSION;
-        const source = parseDownloadSource(process.env.PENGUIN_DOWNLOAD_SOURCE);
-        if (!source) throw new Error(t.update.invalidDownloadSource());
-        const release = await resolveRelease(source, opts.release, t);
-        const target = release.version;
-        const modulePath = selfPath();
-        const defaultInstallDir = path.join(homedir(), ".penguin");
-        const plan = planUpdate({
-          current,
-          target,
-          ...(opts.check !== undefined ? { check: opts.check } : {}),
-          install: detectInstall(modulePath, { electron: process.versions.electron !== undefined }),
-          modulePath,
-          platform: process.platform,
-          defaultInstallDir,
-        });
+        return updateFromManifest(opts.manifest, opts, t);
+      }
+      const current = VERSION;
+      const source = parseDownloadSource(process.env.PENGUIN_DOWNLOAD_SOURCE);
+      if (!source) throw new Error(t.update.invalidDownloadSource());
+      const release = await resolveRelease(source, opts.release, t);
+      const target = release.version;
+      const modulePath = selfPath();
+      const defaultInstallDir = path.join(homedir(), ".penguin");
+      const plan = planUpdate({
+        current,
+        target,
+        ...(opts.check !== undefined ? { check: opts.check } : {}),
+        install: detectInstall(modulePath, { electron: process.versions.electron !== undefined }),
+        modulePath,
+        platform: process.platform,
+        defaultInstallDir,
+      });
 
-        if (plan.action === "report") {
-          process.stdout.write(`${t.update.checkReport(plan.current, plan.target)}\n`);
-          process.stdout.write(
-            `${plan.comparison > 0 ? t.update.upgradeAvailable(plan.target) : plan.comparison < 0 ? t.update.targetIsOlder(plan.target) : t.update.upToDate(plan.current)}\n`,
-          );
-          return;
-        }
-        if (plan.action === "up-to-date") {
-          process.stdout.write(`${t.update.upToDate(plan.current)}\n`);
-          return;
-        }
-        if (plan.action === "refuse") {
-          process.stdout.write(`${refusalMessage(plan, t)}\n`);
-          return;
-        }
-
-        // --- npm global install ---
-        if (plan.action === "npm") {
-          process.stdout.write(
-            `${t.update.planNpm(current, target, plan.manager, `${plan.command} ${plan.args.join(" ")}`)}\n`,
-          );
-          if (!(await confirmUpgrade(opts.yes, t))) return;
-          const code = await run(plan.command, plan.args, {});
-          process.stdout.write(`${code === 0 ? t.update.done(target) : t.update.failed()}\n`);
-          if (code !== 0) process.exitCode = 1;
-          return;
-        }
-
-        // --- tarball install: re-run the installer, preserving this install's shape ---
-        const installDir = plan.installDir;
-        const hasBundledNode = existsSync(path.join(installDir, "node"));
+      if (plan.action === "report") {
+        process.stdout.write(`${t.update.checkReport(plan.current, plan.target)}\n`);
         process.stdout.write(
-          `${t.update.planTarball(current, target, installDir, !hasBundledNode)}\n`,
+          `${plan.comparison > 0 ? t.update.upgradeAvailable(plan.target) : plan.comparison < 0 ? t.update.targetIsOlder(plan.target) : t.update.upToDate(plan.current)}\n`,
+        );
+        return;
+      }
+      if (plan.action === "up-to-date") {
+        process.stdout.write(`${t.update.upToDate(plan.current)}\n`);
+        return;
+      }
+      if (plan.action === "refuse") {
+        process.stdout.write(`${refusalMessage(plan, t)}\n`);
+        return;
+      }
+
+      // --- npm global install ---
+      if (plan.action === "npm") {
+        process.stdout.write(
+          `${t.update.planNpm(current, target, plan.manager, `${plan.command} ${plan.args.join(" ")}`)}\n`,
         );
         if (!(await confirmUpgrade(opts.yes, t))) return;
-
-        const explicitBaseValue = process.env.PENGUIN_DOWNLOAD_BASE_URL;
-        const explicitFallbackValue = process.env.PENGUIN_DOWNLOAD_FALLBACK_BASE_URL;
-        let candidates: InstallerCandidate[];
-        if (explicitBaseValue) {
-          const explicitBase = normalizeHttpsBaseUrl(explicitBaseValue);
-          if (!explicitBase)
-            throw new Error(t.update.downloadBaseMustBeHttps("PENGUIN_DOWNLOAD_BASE_URL"));
-          let explicitFallback: string | undefined;
-          if (explicitFallbackValue) {
-            const normalizedFallback = normalizeHttpsBaseUrl(explicitFallbackValue);
-            if (!normalizedFallback)
-              throw new Error(
-                t.update.downloadBaseMustBeHttps("PENGUIN_DOWNLOAD_FALLBACK_BASE_URL"),
-              );
-            explicitFallback = normalizedFallback;
-          }
-          candidates = [configuredInstallerCandidate(explicitBase, explicitFallback)];
-        } else {
-          candidates = installerCandidates(source, release);
-        }
-        const downloaded = await downloadInstaller(candidates);
-        if (!downloaded) {
-          const sources = candidates.map((candidate) => candidate.source);
-          process.stdout.write(`${t.update.installerFetchFailed(sources)}\n`);
-          process.exitCode = 1;
-          return;
-        }
-
-        // A private 0700 directory with an unpredictable name, never a fixed path in the shared
-        // world-writable temp dir: nobody else can pre-create this path as a symlink to overwrite,
-        // or swap the file out between the write below and the spawn. `wx` refuses to truncate an
-        // existing entry rather than inheriting its mode and owner. It is outside installDir on
-        // purpose — the installer replaces that tree, and a shell script deleted mid-execution is
-        // not something to rely on.
-        const scriptDir = mkdtempSync(path.join(tmpdir(), "penguin-update-"));
-        const scriptPath = path.join(scriptDir, "install.sh");
-        writeFileSync(scriptPath, downloaded.script, { mode: 0o700, flag: "wx" });
-
-        const { args, env } = buildInstallerInvocation({
-          scriptPath,
-          installDir,
-          hasBundledNode,
-          defaultInstallDir,
-          version: target,
-          ...payloadSourceEnv(downloaded.candidate, Boolean(explicitBaseValue)),
-        });
-        // Past this point the installer may delete the tree this process runs from. Everything below
-        // is already-loaded code and already-resolved strings: no import, no file read, no re-entry.
-        const code = await run("sh", args, env);
-        // Safe only here: `close` has fired, so the child `sh` has exited and nothing is still
-        // reading the script (install.sh runs to completion synchronously and backgrounds nothing —
-        // it does its own `trap 'rm -rf "$TMP"' EXIT` cleanup and then returns). Deleting it any
-        // earlier would pull the script out from under a running interpreter. `force` keeps a
-        // failed cleanup from turning a successful upgrade into an error.
-        rmSync(scriptDir, { recursive: true, force: true });
+        const code = await run(plan.command, plan.args, {});
         process.stdout.write(`${code === 0 ? t.update.done(target) : t.update.failed()}\n`);
         if (code !== 0) process.exitCode = 1;
-      },
-    );
+        return;
+      }
+
+      // --- tarball install: re-run the installer, preserving this install's shape ---
+      const installDir = plan.installDir;
+      const hasBundledNode = existsSync(path.join(installDir, "node"));
+      process.stdout.write(
+        `${t.update.planTarball(current, target, installDir, !hasBundledNode)}\n`,
+      );
+      if (!(await confirmUpgrade(opts.yes, t))) return;
+
+      const explicitBaseValue = process.env.PENGUIN_DOWNLOAD_BASE_URL;
+      const explicitFallbackValue = process.env.PENGUIN_DOWNLOAD_FALLBACK_BASE_URL;
+      let candidates: InstallerCandidate[];
+      if (explicitBaseValue) {
+        const explicitBase = normalizeHttpsBaseUrl(explicitBaseValue);
+        if (!explicitBase)
+          throw new Error(t.update.downloadBaseMustBeHttps("PENGUIN_DOWNLOAD_BASE_URL"));
+        let explicitFallback: string | undefined;
+        if (explicitFallbackValue) {
+          const normalizedFallback = normalizeHttpsBaseUrl(explicitFallbackValue);
+          if (!normalizedFallback)
+            throw new Error(t.update.downloadBaseMustBeHttps("PENGUIN_DOWNLOAD_FALLBACK_BASE_URL"));
+          explicitFallback = normalizedFallback;
+        }
+        candidates = [configuredInstallerCandidate(explicitBase, explicitFallback)];
+      } else {
+        candidates = installerCandidates(source, release);
+      }
+      const downloaded = await downloadInstaller(candidates);
+      if (!downloaded) {
+        const sources = candidates.map((candidate) => candidate.source);
+        process.stdout.write(`${t.update.installerFetchFailed(sources)}\n`);
+        process.exitCode = 1;
+        return;
+      }
+
+      // A private 0700 directory with an unpredictable name, never a fixed path in the shared
+      // world-writable temp dir: nobody else can pre-create this path as a symlink to overwrite,
+      // or swap the file out between the write below and the spawn. `wx` refuses to truncate an
+      // existing entry rather than inheriting its mode and owner. It is outside installDir on
+      // purpose — the installer replaces that tree, and a shell script deleted mid-execution is
+      // not something to rely on.
+      const scriptDir = mkdtempSync(path.join(tmpdir(), "penguin-update-"));
+      const scriptPath = path.join(scriptDir, "install.sh");
+      writeFileSync(scriptPath, downloaded.script, { mode: 0o700, flag: "wx" });
+
+      const { args, env } = buildInstallerInvocation({
+        scriptPath,
+        installDir,
+        hasBundledNode,
+        defaultInstallDir,
+        version: target,
+        ...payloadSourceEnv(downloaded.candidate, Boolean(explicitBaseValue)),
+      });
+      // Past this point the installer may delete the tree this process runs from. Everything below
+      // is already-loaded code and already-resolved strings: no import, no file read, no re-entry.
+      const code = await run("sh", args, env);
+      // Safe only here: `close` has fired, so the child `sh` has exited and nothing is still
+      // reading the script (install.sh runs to completion synchronously and backgrounds nothing —
+      // it does its own `trap 'rm -rf "$TMP"' EXIT` cleanup and then returns). Deleting it any
+      // earlier would pull the script out from under a running interpreter. `force` keeps a
+      // failed cleanup from turning a successful upgrade into an error.
+      rmSync(scriptDir, { recursive: true, force: true });
+      process.stdout.write(`${code === 0 ? t.update.done(target) : t.update.failed()}\n`);
+      if (code !== 0) process.exitCode = 1;
+    });
 }
 
 /**

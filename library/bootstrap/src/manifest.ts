@@ -281,6 +281,27 @@ export function residentStampForManifest(manifest: Manifest): ResidentStamp {
   };
 }
 
+function isPinMap(value: unknown): value is Record<string, string> {
+  return (
+    isObj(value) &&
+    Object.entries(value).every(([name, pin]) => isValidPkgName(name) && isCanonicalSha512(pin))
+  );
+}
+
+/** Accept only the complete identity written by residentStampForManifest. */
+export function parseResidentStamp(value: unknown): ResidentStamp | null {
+  if (!isObj(value)) return null;
+  const { runtime, host, main, web, assets, plugins } = value;
+  if (typeof main !== "string" || !isValidPkgName(main)) return null;
+  if (!isPinMap(assets) || !isPinMap(plugins)) return null;
+  if (!isCanonicalSha512(runtime) || !isCanonicalSha512(host) || !isCanonicalSha512(web)) {
+    return null;
+  }
+  Object.freeze(assets);
+  Object.freeze(plugins);
+  return Object.freeze({ runtime, host, main, web, assets, plugins });
+}
+
 function samePinMap(
   installed: Readonly<Record<string, string>>,
   expected: Readonly<Record<string, string>>,

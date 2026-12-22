@@ -22,10 +22,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  carriedStore,
-  isStrippedCarriedImage,
-} from "@prismshadow/penguin-library-bootstrap/carried-store";
+import { carriedStore } from "@prismshadow/penguin-library-bootstrap/carried-store";
 import * as tar from "tar";
 import { runInstallScriptCommand, unpackStoreCommand } from "./commands.js";
 import type { RemoteTarget } from "./commands.js";
@@ -56,14 +53,12 @@ import type { MachineChannel } from "./transport/index.js";
 function referencedStoreEntries(
   hmrDir: string,
   harnessText: string,
-): { entries: string[]; assetsDir?: string; manifest: unknown } | null {
+): { entries: string[]; assetsDir?: string } | null {
   let manifest: {
     platform?: { bundle?: unknown };
     cli?: { bundle?: unknown };
     web?: { manifest?: unknown };
     assets?: { dir?: unknown };
-    appPlugins?: { dir?: unknown };
-    generation?: unknown;
     blobs?: unknown;
   } | null;
   try {
@@ -110,22 +105,6 @@ function referencedStoreEntries(
     manifest.assets === undefined
       ? undefined
       : addArtifact("assets.dir", manifest.assets?.dir, true);
-  if (manifest.appPlugins !== undefined) {
-    const apRel = addArtifact("appPlugins.dir", manifest.appPlugins?.dir, true);
-    const genMatch = /^store\/generations\/([0-9a-f]{16,64})\/app-plugins$/.exec(apRel);
-    if (genMatch !== null) {
-      addArtifact("generation.json", `store/generations/${genMatch[1]}/generation.json`, false);
-    }
-  } else if (
-    typeof manifest.generation === "string" &&
-    /^[0-9a-f]{16,64}$/.test(manifest.generation)
-  ) {
-    addArtifact(
-      "generation.json",
-      `store/generations/${manifest.generation}/generation.json`,
-      false,
-    );
-  }
 
   const addBlob = (sha: unknown) => {
     if (typeof sha !== "string" || !/^[0-9a-f]{64}$/.test(sha)) return;
@@ -150,26 +129,7 @@ function referencedStoreEntries(
       }
     }
   }
-  return {
-    entries: [...entries].sort(),
-    ...(assetsDir !== undefined ? { assetsDir } : {}),
-    manifest,
-  };
-}
-
-/** Strips machine-local `installActivation` receipts before sending `harness.json` to another host. */
-function exportHarnessBytes(harnessText: string, manifest: unknown): Buffer {
-  if (
-    manifest !== null &&
-    typeof manifest === "object" &&
-    !Array.isArray(manifest) &&
-    "installActivation" in manifest
-  ) {
-    const copy = { ...(manifest as Record<string, unknown>) };
-    delete copy.installActivation;
-    return Buffer.from(JSON.stringify(copy, null, 2), "utf8");
-  }
-  return Buffer.from(harnessText, "utf8");
+  return { entries: [...entries].sort(), ...(assetsDir !== undefined ? { assetsDir } : {}) };
 }
 
 export async function packHmrState(
@@ -182,31 +142,23 @@ export async function packHmrState(
     throw new Error("harness.json changed after the push was planned");
   }
   const referenced = referencedStoreEntries(hmrDir, harnessText);
-  const assetsAbs =
-    referenced?.assetsDir !== undefined ? path.join(hmrDir, referenced.assetsDir) : null;
-  if (referenced !== null && isStrippedCarriedImage(referenced.manifest, assetsAbs)) {
-    throw new Error(
-      "carried image is missing required app-plugins; explicitly re-lay or reinstall before replicating",
-    );
-  }
   const entries = referenced?.entries ?? [];
   const unpackedPrefix =
     referenced?.assetsDir !== undefined ? `${referenced.assetsDir}/.unpacked` : null;
-  // Emit the harness.json read above (never re-open the live file), strip local activation
-  // receipts, and omit runtime `.unpacked/` caches and `*.tmp` staging entries.
+  // Emit the exact harness.json bytes read above (never re-open the live file) and omit only
+  // the top-level runtime `.unpacked/` cache directly under assets.dir.
   const archive = tar.create(
     {
       gzip: true,
       cwd: hmrDir,
       portable: true,
       filter: (entryPath) => {
-        const normalized = entryPath.replaceAll("\\", "/").replace(/^(?:\.\/)+/, "");
-        if (normalized.split("/").some((seg) => seg.endsWith(".tmp"))) return false;
-        if (
-          unpackedPrefix !== null &&
-          (normalized === unpackedPrefix || normalized.startsWith(`${unpackedPrefix}/`))
-        ) {
-          return false;
+        if (entryPath.endsWith(".tmp")) return false;
+        if (unpackedPrefix !== null) {
+          const normalized = entryPath.replaceAll("\\", "/").replace(/^\.\//, "");
+          if (normalized === unpackedPrefix || normalized.startsWith(`${unpackedPrefix}/`)) {
+            return false;
+          }
         }
         return true;
       },
@@ -215,7 +167,7 @@ export async function packHmrState(
       ...(entries.length > 0 ? entries : ["store"]),
       new tar.WriteEntry(
         { path: stageName, type: "File", mode: 0o644, mtime: new Date() },
-        exportHarnessBytes(harnessText, referenced?.manifest),
+        Buffer.from(harnessText, "utf8"),
       ),
     ],
   );
@@ -246,7 +198,7 @@ export function transferBudgetMs(bytes: number): number {
  * Read off the event loop: a store can be thousands of files.
  */
 export async function hmrStateBytes(hmrDir: string): Promise<number> {
-  let referenced: ReturnType<typeof referencedStoreEntries>;
+  let referenced: { entries: string[]; assetsDir?: string } | null;
   try {
     const harnessText = await fs.promises.readFile(path.join(hmrDir, "harness.json"), "utf8");
     referenced = referencedStoreEntries(hmrDir, harnessText);

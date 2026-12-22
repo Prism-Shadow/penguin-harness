@@ -19,7 +19,7 @@
  * Moved from the server (http/routes/agent-api.ts); the server's AgentRoutes component still
  * wires these and supplies the key mint and the approval modes (services/agent-routes.ts).
  */
-import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api";
+import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api/agent-api";
 import type {
   ModelRefDto,
   AgentApi,

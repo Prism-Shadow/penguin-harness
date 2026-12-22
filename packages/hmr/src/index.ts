@@ -23,18 +23,17 @@ export {
   HMR_UPGRADE_PATH,
   HMR_PROBE_PATH,
   HMR_BLOBS_PATH,
-  HMR_MANIFEST_UPGRADE_CONTENT_TYPE,
   probeEndpoint,
   blobEndpoint,
 } from "./main.js";
 export type { Hmr, Replace } from "./main.js";
-export { HmrHost, isGenerationId } from "./host.js";
+export { HmrHost } from "./host.js";
 export type {
   PlatformBundle,
   GitSource,
   UpgradeAssets,
   UpgradeAllTarget,
-  ActivateGenerationTarget,
+  UpgradeTarget,
   UpgradeOutcome,
 } from "./host.js";
 export { HotResources } from "./resources.js";

@@ -15,20 +15,23 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import {
   assertNoSymlinkChain,
-  ensureCarriedStoreInHome,
-  hashAppPluginDir,
+  carriedImageIdForAppPlugins,
   hashAppPluginFiles,
   inspectCarriedSelection,
+  prepareCarriedStore,
+  publishPreparedSelection,
   readAppPluginFiles,
+  readResidentStamp,
+  validateCarriedSelection,
   type AppPluginFileEntry,
 } from "./carried-store.js";
 import {
-  isCanonicalSha512,
   isSupportedTarget,
   manifestHotGuardReason,
   parseManifest,
@@ -36,7 +39,6 @@ import {
   type Manifest,
   type ManifestEntry,
   type ManifestTarget,
-  type ResidentStamp,
 } from "./manifest.js";
 import {
   createCollisionTracker,
@@ -946,540 +948,126 @@ export async function stageManifestLibraries(
   }
 }
 
-function parsePinMap(raw: unknown): Record<string, string> | null {
-  if (!isObj(raw)) return null;
-  const out: Record<string, string> = {};
-  for (const [name, integrity] of Object.entries(raw)) {
-    if (!name || !isCanonicalSha512(integrity)) return null;
-    out[name] = integrity;
-  }
-  return out;
-}
-
-/** Reads a non-symlinked `<installDir>/lib/.install-identity.json` stamp; fails closed (`null`). */
-export function readResidentStamp(installDir: string): ResidentStamp | null {
-  try {
-    const libDir = path.join(installDir, "lib");
-    const stamp = path.join(libDir, ".install-identity.json");
-    if (!fs.lstatSync(libDir).isDirectory() || !fs.lstatSync(stamp).isFile()) return null;
-    const doc: unknown = JSON.parse(fs.readFileSync(stamp, "utf8"));
-    if (!isObj(doc)) return null;
-    const { runtime, host, main, web, assets, plugins } = doc;
-    if (!isCanonicalSha512(runtime) || !isCanonicalSha512(host)) return null;
-    if (main !== undefined && (typeof main !== "string" || !main)) return null;
-    if (web !== undefined && !isCanonicalSha512(web)) return null;
-    const parsedAssets = assets !== undefined ? parsePinMap(assets) : undefined;
-    if (parsedAssets === null) return null;
-    const parsedPlugins = plugins !== undefined ? parsePinMap(plugins) : undefined;
-    if (parsedPlugins === null) return null;
-    return {
-      runtime,
-      host,
-      ...(main !== undefined ? { main } : {}),
-      ...(web !== undefined ? { web } : {}),
-      ...(parsedAssets !== undefined ? { assets: parsedAssets } : {}),
-      ...(parsedPlugins !== undefined ? { plugins: parsedPlugins } : {}),
-    };
-  } catch {
-    return null;
-  }
-}
-
-export interface PreparedLocalGeneration {
-  readonly id: string;
-  readonly generationDir: string;
-  readonly reused: boolean;
-  readonly downloadedLibraries: number;
-  readonly resident: { readonly runtime: string; readonly host: string };
-}
-
-async function linkOrCopyFile(srcFile: string, dstFile: string, exec: boolean): Promise<void> {
-  await fsp.mkdir(path.dirname(dstFile), { recursive: true, mode: 0o755 });
-  try {
-    await fsp.link(srcFile, dstFile);
-  } catch (err) {
-    if (errCode(err) !== "EXDEV" && errCode(err) !== "EPERM" && errCode(err) !== "EMLINK") {
-      throw err;
-    }
-    await fsp.copyFile(srcFile, dstFile, fs.constants.COPYFILE_EXCL);
-    await fsp.chmod(dstFile, exec ? 0o755 : 0o644);
-  }
-}
-
-async function findResidentCarriedHmrDir(absInstall: string): Promise<string> {
-  const candidates: ReadonlyArray<readonly string[]> = [
-    ["lib", "dist", "hmr"],
-    ["lib", "node_modules", "@prismshadow", "penguin-server", "dist", "hmr"],
-  ];
-  for (const segs of candidates) {
-    const candidate = path.join(absInstall, ...segs);
-    if (!fs.existsSync(path.join(candidate, "harness.json"))) continue;
-    const safe = await assertNoSymlinkChain(absInstall, [...segs, "harness.json"], "file", {
-      requireExist: true,
-    });
-    if (!safe.ok) throw new Error(`installed carried HMR store is unsafe: ${safe.reason}`);
-    return candidate;
-  }
-  throw new Error(
-    "installed release is missing carried HMR store (expected lib/dist/hmr/harness.json); cannot hot-activate",
-  );
-}
-
-async function resolveActiveAppPluginsSource(
-  absRoot: string,
-  absInstall: string,
-  extractDir: string,
-): Promise<string | undefined> {
-  const active = await inspectCarriedSelection(absRoot);
-  if (active.kind === "broken") {
-    throw new Error(`active Home HMR store is invalid: ${active.reason}`);
-  }
-  if (active.kind === "none") {
-    const segs = APP_PLUGIN_DIR.split("/");
-    const installedSafe = await assertNoSymlinkChain(absInstall, [...segs, "package.json"], "file");
-    if (!installedSafe.ok) {
-      throw new Error(`installed app-plugins is unsafe: ${installedSafe.reason}`);
-    }
-    const installedAppPlugins = path.join(absInstall, ...segs);
-    return fs.existsSync(path.join(installedAppPlugins, "package.json"))
-      ? installedAppPlugins
-      : undefined;
-  }
-  const hmrDir = path.join(absRoot, "hmr");
-  const appPluginsRel = active.manifest.appPlugins?.dir;
-  if (typeof appPluginsRel === "string" && appPluginsRel.length > 0) {
-    const apSafe = await assertNoSymlinkChain(
-      hmrDir,
-      [...appPluginsRel.split("/"), "package.json"],
-      "file",
-    );
-    if (!apSafe.ok) throw new Error(`active Home HMR store is unsafe: ${apSafe.reason}`);
-    const apDir = path.join(hmrDir, ...appPluginsRel.split("/"));
-    if (fs.existsSync(path.join(apDir, "package.json"))) return apDir;
-  }
-  const assetsRel = active.manifest.assets?.dir;
-  if (!assetsRel) return undefined;
-  const assetsRoot = path.join(hmrDir, ...assetsRel.split("/"));
-  // Prefer already-unpacked `plugins/app-plugins` inside `.unpacked/` to avoid re-extracting
-  // the 36 MB `app-plugins.tgz`; every reused library is still verified against its recorded
-  // `filesSha256` before hardlinking into the new generation.
-  const unpackedSafe = await assertNoSymlinkChain(
-    assetsRoot,
-    [".unpacked", "plugins", "app-plugins", "package.json"],
-    "file",
-  );
-  if (unpackedSafe.ok) {
-    const unpackedDir = path.join(assetsRoot, ".unpacked", "plugins", "app-plugins");
-    if (fs.existsSync(path.join(unpackedDir, "package.json"))) return unpackedDir;
-  }
-  const archiveSafe = await assertNoSymlinkChain(
-    assetsRoot,
-    ["archives", "app-plugins.tgz"],
-    "file",
-  );
-  if (!archiveSafe.ok) throw new Error(`active Home HMR store is unsafe: ${archiveSafe.reason}`);
-  const archivePath = path.join(assetsRoot, "archives", "app-plugins.tgz");
-  if (fs.existsSync(archivePath))
-    return await extractActiveAppPluginsArchive(archivePath, extractDir);
-  const looseSafe = await assertNoSymlinkChain(
-    assetsRoot,
-    ["plugins", "app-plugins", "package.json"],
-    "file",
-  );
-  if (!looseSafe.ok) throw new Error(`active Home HMR store is unsafe: ${looseSafe.reason}`);
-  const looseDir = path.join(assetsRoot, "plugins", "app-plugins");
-  return fs.existsSync(path.join(looseDir, "package.json")) ? looseDir : undefined;
-}
-
-async function verifyExistingGeneration(opts: {
-  hmrDir: string;
-  genId: string;
-  expectedDescriptor: {
-    platform: string;
-    cli: string;
-    web: string;
-    assets: string | null;
-    appPlugins: string | null;
-    resident: { runtime: string; host: string };
-  };
-  expectedLibraries: ReadonlyMap<string, ManifestEntry>;
-}): Promise<boolean> {
-  const { hmrDir, genId, expectedDescriptor, expectedLibraries } = opts;
-  const genChain = await assertNoSymlinkChain(
-    hmrDir,
-    ["store", "generations", genId, "generation.json"],
-    "file",
-  );
-  if (!genChain.ok) throw new Error(`prepared generation path is unsafe: ${genChain.reason}`);
-  const genFile = path.join(hmrDir, "store", "generations", genId, "generation.json");
-  if (!fs.existsSync(genFile)) return false;
-
-  const doc = await readStagedJsonObject(genFile, `store/generations/${genId}/generation.json`);
-  const res = isObj(doc.resident) ? doc.resident : null;
-  if (
-    doc.schemaVersion !== 1 ||
-    doc.id !== genId ||
-    !isObj(doc.platform) ||
-    doc.platform.bundle !== expectedDescriptor.platform ||
-    !isObj(doc.cli) ||
-    doc.cli.bundle !== expectedDescriptor.cli ||
-    !isObj(doc.web) ||
-    doc.web.manifest !== expectedDescriptor.web ||
-    ((isObj(doc.assets) ? doc.assets.dir : null) ?? null) !== expectedDescriptor.assets ||
-    ((isObj(doc.appPlugins) ? doc.appPlugins.dir : null) ?? null) !==
-      expectedDescriptor.appPlugins ||
-    res?.runtime !== expectedDescriptor.resident.runtime ||
-    res?.host !== expectedDescriptor.resident.host
-  ) {
-    throw new Error(`corrupt prepared generation ${genId}: descriptor mismatch`);
-  }
-
-  if (expectedLibraries.size > 0) {
-    const apRel = expectedDescriptor.appPlugins!;
-    const pkgChain = await assertNoSymlinkChain(
-      hmrDir,
-      [...apRel.split("/"), "package.json"],
-      "file",
-      { requireExist: true },
-    );
-    if (!pkgChain.ok) throw new Error(`corrupt prepared generation ${genId}: ${pkgChain.reason}`);
-    const apDir = path.join(hmrDir, ...apRel.split("/"));
-    const pkg = await readStagedJsonObject(
-      path.join(apDir, "package.json"),
-      `${apRel}/package.json`,
-    );
-    const recorded = parseRecordedLibraryIntegrities(pkg, `${apRel}/package.json`);
-    if (recorded.size !== expectedLibraries.size) {
-      throw new Error(`corrupt prepared generation ${genId}: library count mismatch`);
-    }
-    for (const [name, entry] of expectedLibraries) {
-      const rec = recorded.get(name);
-      if (rec === undefined || rec.integrity !== entry.integrity) {
-        throw new Error(`corrupt prepared generation ${genId}: integrity mismatch for ${name}`);
-      }
-      const libChain = await assertNoSymlinkChain(apDir, name.split("/"), "dir", {
-        requireExist: true,
-      });
-      if (!libChain.ok) throw new Error(`corrupt prepared generation ${genId}: ${libChain.reason}`);
-      const pkgDir = path.join(apDir, ...name.split("/"));
-      const hashed = hashAppPluginDir(pkgDir);
-      if (hashed.sha256 !== rec.filesSha256) {
-        throw new Error(
-          `corrupt prepared generation ${genId}: content digest mismatch for ${name}@${entry.version}`,
-        );
-      }
-    }
-  }
-  return true;
-}
-
-/**
- * Prepares a verified immutable local generation under `<dataRoot>/hmr/store/generations/<id>/`
- * reusing the resident host's carried store and unchanged installed libraries (via hardlinks and
- * single-pass SHA-256 verification), downloading and admitting only changed `role: "library"`
- * packages. Never modifies `<dataRoot>/hmr/harness.json`; HMR owns activation and commit.
- */
-export async function prepareLocalGeneration(opts: {
+export interface PrepareLocalSelectionOptions {
   manifest: Manifest;
   registryBase: string;
   installDir: string;
   dataRoot: string;
   cacheDir: string;
-}): Promise<PreparedLocalGeneration> {
-  const registry = validateRegistryBase(opts.registryBase);
+}
+
+export interface PreparedLocalSelection {
+  readonly selectionId: string;
+  cleanup(): Promise<void>;
+}
+
+/**
+ * Prepares a complete immutable local version under `<dataRoot>/hmr/store/carried/<image>/`
+ * outside the live HMR swap:
+ * - verifies the resident installation stamp against `manifest` (`manifestHotGuardReason`),
+ * - reuses verified unchanged libraries from the active Home selection (or installed host)
+ *   and downloads only changed library tarballs through `stageManifestLibraries`,
+ * - lays the complete carried store via `prepareCarriedStore` without touching `harness.json`,
+ * - hands the staged harness to the live server by a single-use selection id.
+ */
+export async function prepareLocalSelection(
+  opts: PrepareLocalSelectionOptions,
+): Promise<PreparedLocalSelection> {
   const absInstall = path.resolve(opts.installDir);
-  const absRoot = path.resolve(opts.dataRoot);
-  const hmrDir = path.join(absRoot, "hmr");
+  const absDataRoot = path.resolve(opts.dataRoot);
   const absCache = path.resolve(opts.cacheDir);
-  await assertPhysicallyDisjoint(hmrDir, absCache);
-  const guardErr = manifestHotGuardReason(opts.manifest, readResidentStamp(absInstall));
-  if (guardErr !== null) {
-    throw new Error(`cannot prepare local generation: ${guardErr}`);
+
+  const resident = readResidentStamp(absInstall);
+  const guardErr = manifestHotGuardReason(opts.manifest, resident);
+  if (resident === null || guardErr !== null) {
+    throw new Error(`cannot hot-activate manifest: ${guardErr}`);
   }
 
-  const activeCheck = await inspectCarriedSelection(absRoot);
-  if (activeCheck.kind === "broken") {
-    throw new Error(`active Home HMR store is invalid: ${activeCheck.reason}`);
+  const carriedChain = await assertNoSymlinkChain(absInstall, ["lib", "dist", "hmr"], "dir", {
+    requireExist: true,
+  });
+  if (!carriedChain.ok) {
+    throw new Error(`installed host carried store unavailable: ${carriedChain.reason}`);
   }
-  const gensCheck = await assertNoSymlinkChain(absRoot, ["hmr", "store", "generations"], "dir");
-  if (!gensCheck.ok) throw new Error(`Home HMR store path is unsafe: ${gensCheck.reason}`);
+  const sourceStore = path.join(absInstall, "lib", "dist", "hmr");
 
-  const carriedSrcDir = await findResidentCarriedHmrDir(absInstall);
-  const { manifest: carriedManifest, source: carriedSource } = await ensureCarriedStoreInHome(
-    carriedSrcDir,
-    hmrDir,
-  );
-  const platformBundle = carriedManifest.platform?.bundle;
-  const cliBundle = carriedManifest.cli?.bundle;
-  const webManifest = carriedManifest.web?.manifest;
-  const assetsDir = carriedManifest.assets?.dir ?? null;
-  if (!platformBundle || !cliBundle || !webManifest) {
-    throw new Error("resident carried store is missing required bundle pointers");
+  const active = await inspectCarriedSelection(absDataRoot, { checkCarriedDir: true });
+  if (active.kind === "broken") {
+    throw new Error(`active Home HMR selection is broken: ${active.reason}`);
   }
 
-  const expectedEntries = manifestLibraryEntries(opts.manifest);
-  let containerPkgBase: Record<string, unknown> | null = null;
-  if (expectedEntries.size === 0) {
-    if (await lstatOrNull(path.join(absInstall, ...APP_PLUGIN_DIR.split("/")), true)) {
-      throw new Error(
-        `installed layout contains penguin/${APP_PLUGIN_DIR} without matching role=library manifest rows`,
-      );
-    }
-  } else {
-    let installedDir = absInstall;
-    for (const seg of APP_PLUGIN_DIR.split("/")) {
-      installedDir = path.join(installedDir, seg);
-      await assertStagedPath(
-        installedDir,
-        "dir",
-        `installed ${path.relative(absInstall, installedDir)}`,
-      );
-    }
-    const installedPkg = path.join(installedDir, "package.json");
-    containerPkgBase = await readStagedJsonObject(
-      installedPkg,
-      `installed ${APP_PLUGIN_DIR}/package.json`,
-    );
-    if (!isObj(containerPkgBase.dependencies)) {
-      throw new Error(
-        `installed ${APP_PLUGIN_DIR}/package.json must declare a dependencies object`,
-      );
-    }
-    const hostDepNames = Object.keys(containerPkgBase.dependencies).sort((a, b) =>
-      a < b ? -1 : a > b ? 1 : 0,
-    );
-    const manifestDepNames = [...expectedEntries.keys()].sort((a, b) =>
-      a < b ? -1 : a > b ? 1 : 0,
-    );
-    if (
-      hostDepNames.length !== manifestDepNames.length ||
-      hostDepNames.some((n, i) => n !== manifestDepNames[i])
-    ) {
-      throw new Error(
-        `installed ${APP_PLUGIN_DIR}/package.json library set does not match manifest role=library entries`,
-      );
-    }
-  }
-
-  const resident = {
-    runtime: opts.manifest.runtime.integrity,
-    host: opts.manifest.host.integrity,
-  };
-  const sortedLibs = [...expectedEntries.values()].sort((a, b) =>
-    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
-  );
-  const genId = createHash("sha256")
-    .update(
-      JSON.stringify({
-        schemaVersion: 1,
-        platform: platformBundle,
-        cli: cliBundle,
-        web: webManifest,
-        assets: assetsDir,
-        resident,
-        libraries: sortedLibs.map((e) => [e.name, e.version, e.integrity]),
-      }),
-    )
-    .digest("hex")
-    .slice(0, 32);
-
-  const appPluginsRel = expectedEntries.size > 0 ? `store/generations/${genId}/app-plugins` : null;
-  const generationsRoot = path.join(hmrDir, "store", "generations");
-  const generationDir = path.join(generationsRoot, genId);
-
-  if (
-    await verifyExistingGeneration({
-      hmrDir,
-      genId,
-      expectedDescriptor: {
-        platform: platformBundle,
-        cli: cliBundle,
-        web: webManifest,
-        assets: assetsDir,
-        appPlugins: appPluginsRel,
-        resident,
-      },
-      expectedLibraries: expectedEntries,
-    })
-  ) {
-    return {
-      id: genId,
-      generationDir,
-      reused: true,
-      downloadedLibraries: 0,
-      resident,
-    };
-  }
-
-  await fsp.mkdir(generationsRoot, { recursive: true, mode: 0o755 });
-  const staging = path.join(generationsRoot, `.staging-${genId}-${process.pid}-${++partSeq}`);
-  const extractTmp = path.join(generationsRoot, `.extract-${genId}-${process.pid}-${partSeq}`);
-  await fsp.mkdir(staging, { recursive: true, mode: 0o755 });
-  let downloadedLibraries = 0;
-
+  const workDir = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-local-select-"));
   try {
-    if (expectedEntries.size > 0) {
-      const activeAppPlugins = await resolveActiveAppPluginsSource(absRoot, absInstall, extractTmp);
-      let activeIntegrities = new Map<string, LibraryIntegrityRecord>();
-      if (activeAppPlugins !== undefined) {
-        const pkg = await readStagedJsonObject(
-          path.join(activeAppPlugins, "package.json"),
-          "active app-plugins/package.json",
-        );
-        activeIntegrities = parseRecordedLibraryIntegrities(pkg, "active app-plugins/package.json");
-      }
-
-      const stagedAppPlugins = path.join(staging, "app-plugins");
-      await fsp.mkdir(stagedAppPlugins, { recursive: true, mode: 0o755 });
-      const nextDeps: Record<string, string> = {};
-      const nextIntegrities: Record<string, LibraryIntegrityRecord> = {};
-      const [expectedOs, expectedArch] = opts.manifest.target.split("-") as [string, string];
-
-      const toDownload: ManifestEntry[] = [];
-      for (const entry of sortedLibs) {
-        const rec = activeIntegrities.get(entry.name);
-        if (
-          activeAppPlugins !== undefined &&
-          rec !== undefined &&
-          rec.integrity === entry.integrity
-        ) {
-          let candidatePkg = activeAppPlugins;
-          for (const seg of entry.name.split("/")) {
-            candidatePkg = path.join(candidatePkg, seg);
-            await assertStagedPath(candidatePkg, "dir", `active app-plugins/${entry.name}`);
-          }
-          const hashed = hashAppPluginDir(candidatePkg);
-          if (hashed.sha256 !== rec.filesSha256) {
-            throw new Error(
-              `corrupt active library ${entry.name}@${entry.version}: content digest mismatch`,
-            );
-          }
-          const pkgJson = await readStagedJsonObject(
-            path.join(candidatePkg, "package.json"),
-            `active app-plugins/${entry.name}/package.json`,
-          );
-          if (pkgJson.name !== entry.name || pkgJson.version !== entry.version) {
-            throw new Error(
-              `corrupt active library ${entry.name}@${entry.version}: package.json identity mismatch`,
-            );
-          }
-          const dstPkgDir = path.join(stagedAppPlugins, ...entry.name.split("/"));
-          await fsp.mkdir(dstPkgDir, { recursive: true, mode: 0o755 });
-          for (const { rel, exec } of hashed.files) {
-            await linkOrCopyFile(
-              path.join(candidatePkg, ...rel.split("/")),
-              path.join(dstPkgDir, ...rel.split("/")),
-              exec,
-            );
-          }
-          nextDeps[entry.name] = entry.version;
-          nextIntegrities[entry.name] = {
-            integrity: entry.integrity,
-            filesSha256: rec.filesSha256,
-          };
-        } else {
-          toDownload.push(entry);
-        }
-      }
-
-      if (toDownload.length > 0) {
-        await fsp.mkdir(absCache, { recursive: true });
-        await assertPhysicallyDisjoint(hmrDir, absCache);
-        for (const entry of toDownload) {
-          const filePath = await ensureVerifiedBlob(entry, registry, absCache);
-          downloadedLibraries += 1;
-          const dstPkgDir = path.join(stagedAppPlugins, ...entry.name.split("/"));
-          await installPackageTarballToDirectory(filePath, dstPkgDir, entry.name, {
-            expectedVersion: entry.version,
-            platform: expectedOs,
-            arch: expectedArch,
-            expectedTop: "package",
-            symlinks: "preserve",
-            requireGzip: true,
-            admissionMode: "entry-closure",
-          });
-          const pkgJson = await readStagedJsonObject(
-            path.join(dstPkgDir, "package.json"),
-            `${entry.name}/package.json`,
-          );
-          if (pkgJson.name !== entry.name || pkgJson.version !== entry.version) {
-            throw new Error(
-              `staged library ${entry.name}@${entry.version} package.json identity mismatch`,
-            );
-          }
-          const hashed = hashAppPluginDir(dstPkgDir);
-          nextDeps[entry.name] = entry.version;
-          nextIntegrities[entry.name] = {
-            integrity: entry.integrity,
-            filesSha256: hashed.sha256,
-          };
-        }
-      }
-
-      await fsp.writeFile(
-        path.join(stagedAppPlugins, "package.json"),
-        `${JSON.stringify(
-          {
-            ...containerPkgBase,
-            dependencies: nextDeps,
-            [LIBRARY_INTEGRITY_FIELD]: nextIntegrities,
-          },
-          null,
-          2,
-        )}\n`,
-        { mode: 0o644, flag: "wx" },
+    const hmrDir = path.join(absDataRoot, "hmr");
+    let activeAppPluginsDir: string | undefined;
+    if (active.kind === "existing" && active.manifest.assets?.dir !== undefined) {
+      const assetsParts = active.manifest.assets.dir.split("/");
+      const archiveChain = await assertNoSymlinkChain(
+        hmrDir,
+        [...assetsParts, "archives", "app-plugins.tgz"],
+        "file",
+        { requireExist: true },
       );
+      if (archiveChain.ok) {
+        activeAppPluginsDir = await extractActiveAppPluginsArchive(
+          path.join(hmrDir, ...assetsParts, "archives", "app-plugins.tgz"),
+          path.join(workDir, "active"),
+        );
+      } else {
+        const looseChain = await assertNoSymlinkChain(
+          hmrDir,
+          [...assetsParts, "plugins", "app-plugins", "package.json"],
+          "file",
+          { requireExist: true },
+        );
+        if (looseChain.ok) {
+          activeAppPluginsDir = path.join(hmrDir, ...assetsParts, "plugins", "app-plugins");
+        }
+      }
     }
 
-    const descriptor = {
-      schemaVersion: 1,
-      id: genId,
-      platform: { bundle: platformBundle },
-      cli: { bundle: cliBundle },
-      web: { manifest: webManifest },
-      ...(assetsDir !== null ? { assets: { dir: assetsDir } } : {}),
-      ...(appPluginsRel !== null ? { appPlugins: { dir: appPluginsRel } } : {}),
-      source: carriedSource,
-      resident,
-    };
-    await fsp.writeFile(
-      path.join(staging, "generation.json"),
-      `${JSON.stringify(descriptor, null, 2)}\n`,
-      { mode: 0o644, flag: "wx", flush: true },
+    const activeSrc =
+      active.kind === "existing"
+        ? (active.manifest.source as { channel?: unknown; image?: unknown } | undefined)
+        : undefined;
+    const baseImage =
+      activeSrc?.channel === "shipped-image" && typeof activeSrc.image === "string"
+        ? activeSrc.image
+        : null;
+
+    const stagedAppPlugins = await stageManifestLibraries(
+      opts.manifest,
+      opts.registryBase,
+      absInstall,
+      path.join(workDir, "stage"),
+      absCache,
+      { activeAppPluginsDir: activeAppPluginsDir ?? path.join(absInstall, APP_PLUGIN_DIR) },
     );
 
-    try {
-      await fsp.rename(staging, generationDir);
-    } catch (err) {
-      if (!["EEXIST", "ENOTEMPTY", "EPERM"].includes(errCode(err) ?? "")) throw err;
-      const ok = await verifyExistingGeneration({
-        hmrDir,
-        genId,
-        expectedDescriptor: {
-          platform: platformBundle,
-          cli: cliBundle,
-          web: webManifest,
-          assets: assetsDir,
-          appPlugins: appPluginsRel,
-          resident,
-        },
-        expectedLibraries: expectedEntries,
+    // A verified target can reuse the committed image, but the installed fallback isn't
+    // evidence of what's in Home. The server still has to confirm what's live.
+    if (
+      active.kind === "existing" &&
+      baseImage !== null &&
+      (await carriedImageIdForAppPlugins(sourceStore, stagedAppPlugins)) === baseImage &&
+      (await validateCarriedSelection(hmrDir, active.manifest, { checkWebArchive: true })).ok
+    ) {
+      const current = await carriedImageIdForAppPlugins(sourceStore, activeAppPluginsDir ?? null);
+      if (current !== baseImage) {
+        throw new Error("active Home libraries do not match the committed image");
+      }
+      return await publishPreparedSelection(hmrDir, active.manifest, {
+        resident,
+        baseImage,
       });
-      if (!ok) throw err;
-      await fsp.rm(staging, { recursive: true, force: true }).catch(() => {});
     }
 
-    return {
-      id: genId,
-      generationDir,
-      reused: false,
-      downloadedLibraries,
+    return await prepareCarriedStore(sourceStore, hmrDir, {
+      appPluginsDir: stagedAppPlugins,
       resident,
-    };
-  } catch (err) {
-    await fsp.rm(staging, { recursive: true, force: true }).catch(() => {});
-    throw err;
+      baseImage,
+    });
   } finally {
-    await fsp.rm(extractTmp, { recursive: true, force: true }).catch(() => {});
+    await fsp.rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
 }

@@ -29,7 +29,6 @@ import {
   Channels,
   Clock,
   Config,
-  Db,
   HmrControl,
   Log,
   Paths,
@@ -197,6 +196,7 @@ export const HMR_DB_RESOURCE_ID = "platform.db";
 export const HMR_CHANNELS_RESOURCE_ID = "platform.channels";
 export const HMR_PROXY_RESOURCE_ID = "platform.proxyControl";
 export const HMR_HOST_RESOURCE_ID = "platform.host";
+export const RESIDENT_HOST_RESOURCE_ID = "platform.residentHost";
 /** The frozen operations over the host (packages/hmr's main.ts): what the upgrade route drives. */
 export const HMR_CONTROL_RESOURCE_ID = "platform.hmrControl";
 /**
@@ -422,7 +422,8 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
  * Runtime* providers below are the compile-time proof that the claimed objects still
  * satisfy the published classes.
  */
-export { Channels, Clock, Config, Db, HmrControl, Log, Paths, Proxy, ResourceGroups };
+export type { Db } from "@prismshadow/penguin-library-http/host-ports";
+export { Channels, Clock, Config, HmrControl, Log, Paths, Proxy, ResourceGroups };
 
 /** One SSE channel (the class in runtime/channel.ts satisfies this). */
 export type ChannelApi = Pick<
@@ -444,8 +445,6 @@ export abstract class Hmr {
     NonNullable<ReturnType<HmrHost["resolveWebSource"]>>
   > | null;
   abstract assetsDir(): string | null;
-  /** Older resident hosts predate generation-owned app plugins. */
-  abstract appPluginsDir?(): string | null;
   abstract dispose(): void;
 }
 export type _HmrCheck = HmrHost extends Hmr ? true : never;

@@ -18,7 +18,7 @@ import type { SessionVia, Auth } from "./auth.js";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { parse } from "hono/utils/cookie";
-import { AMSP_PREFIX } from "@prismshadow/penguin-library-agent-api";
+import { AMSP_PREFIX } from "@prismshadow/penguin-library-agent-api/agent-api";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
 import {
@@ -239,10 +239,6 @@ const ALLOWED_WRITE_CONTENT_TYPES = [
   "application/octet-stream",
 ];
 
-/** Manifest-gated hot upgrades use a distinct non-form media type on POST /api/hmr/upgrade only. */
-const HMR_UPGRADE_PATH = "/api/hmr/upgrade";
-const HMR_MANIFEST_UPGRADE_CONTENT_TYPE = "application/vnd.penguin.hmr-manifest-upgrade+gzip";
-
 /**
  * A workbench's own handler (`…/workbenches/:id/api/*`) takes any body — an upload, a form of a
  * program it relays — so there the content type cannot be the defense. What stands in for it
@@ -282,13 +278,10 @@ export const jsonOnlyWrites =
     if (WRITE_METHODS.has(c.req.method)) {
       const contentType = c.req.header("content-type");
       const type = mediaType(contentType);
-      const essence = type?.essence ?? "";
-      const allowed =
-        ALLOWED_WRITE_CONTENT_TYPES.includes(essence) ||
-        (c.req.method === "POST" &&
-          c.req.path === HMR_UPGRADE_PATH &&
-          essence === HMR_MANIFEST_UPGRADE_CONTENT_TYPE);
-      const forgeable = contentType !== undefined && contentType !== "" && !allowed;
+      const forgeable =
+        contentType !== undefined &&
+        contentType !== "" &&
+        !ALLOWED_WRITE_CONTENT_TYPES.includes(type?.essence ?? "");
       const hasBody =
         Number(c.req.header("content-length") ?? 0) > 0 ||
         c.req.header("transfer-encoding") !== undefined;

@@ -15,7 +15,8 @@
   "files": [
     "dist",
     "ifaces.json",
-    "LICENSE"
+    "LICENSE",
+    "src/model-catalog/catalog.ts"
   ],
   "type": "module",
   "main": "./dist/index.js",
@@ -57,6 +58,10 @@
       "types": "./dist/model.d.ts",
       "import": "./dist/model.js"
     },
+    "./off-peak-schedule": {
+      "types": "./dist/off-peak-schedule.d.ts",
+      "import": "./dist/off-peak-schedule.js"
+    },
     "./origins": {
       "types": "./dist/origins.d.ts",
       "import": "./dist/origins.js"
@@ -83,6 +88,7 @@
     },
     "./model-catalog/catalog": {
       "types": "./dist/model-catalog/catalog.d.ts",
+      "browser": "./src/model-catalog/catalog.ts",
       "import": "./dist/model-catalog/catalog.js"
     },
     "./model-catalog/client-protocols": {
@@ -157,7 +163,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --exclude \"src/web/**\" --out ifaces.json && tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
@@ -182,6 +188,5 @@
   "engines": {
     "node": ">=24"
   },
-  "private": true,
-  "sideEffects": false
+  "private": true
 }
