@@ -119,6 +119,7 @@ export { VersionStamp } from "./components/account/version-stamp";
 export * from "./components/ui/chord-kbd";
 export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
+export * from "./components/ui/thing-menu";
 export * from "./components/ui/work-mark";
 export * from "./components/waiting-chats";
 export { onSelection, restoreSelection } from "./components/ui/text-selection";

@@ -3,8 +3,8 @@
  *
  * A verb has one letter, the same in every menu, so what a person learns on a conversation holds
  * on a file. A letter serves a second verb only where the first can't stand: a running app has no
- * name to change and no history to fork. The letter runs the entry only while its menu is open; a shortcut that works anywhere
- * (⌘N) is the registry's (lib/shortcuts).
+ * name to change, a directory no history to fork. The letter runs the entry only while its menu is
+ * open; a shortcut that works anywhere (⌘N) is the registry's (lib/shortcuts).
  */
 
 /** The verbs and their letters. */
@@ -13,13 +13,21 @@ export const MENU_KEY = {
   newWindow: "w",
   /** A new thing in this one: a chat in a folder, a file in a directory. */
   new: "n",
+  newFolder: "f",
+  upload: "u",
   browse: "b",
   pin: "p",
   rename: "r",
   edit: "e",
   settings: "s",
+  /** Brings a list up to date from where it came. */
+  sync: "s",
+  /** Takes this one, where the page asks for one. */
+  select: "s",
   /** Remote control. */
   remote: "t",
+  /** Tries a server or a model out. */
+  test: "t",
   move: "m",
   fork: "f",
   /** Copies what the thing is known by: its text, its path, its ID. */
@@ -28,8 +36,20 @@ export const MENU_KEY = {
   copyLink: "l",
   /** Beside a copy that keeps the Markdown: the words alone. */
   copyPlain: "t",
+  paste: "v",
+  /** Where text is what the menu is on; it stands with copying. */
+  selectAll: "a",
   quote: "q",
+  /** Hands a file to the message box. */
+  addToChat: "a",
+  /** Hands it over as a file: a download, an export. */
   download: "d",
+  usage: "u",
+  history: "h",
+  /** Asks an AI to repair it. */
+  fix: "f",
+  /** Reports its error. */
+  report: "i",
   archive: "a",
   remove: "backspace",
   /** A running app or a tab. */
@@ -37,6 +57,13 @@ export const MENU_KEY = {
   reload: "r",
   mute: "m",
   close: "x",
+  closeOthers: "o",
+  /** A user's password. */
+  resetPassword: "p",
+  /** An employee. */
+  budget: "b",
+  thinking: "t",
+  renew: "f",
 } as const;
 
 /** What a menu offers, in the order it offers it: the group that ends the thing comes last. */
