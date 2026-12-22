@@ -3709,7 +3709,7 @@
   /* chat & agent build-out */
 
   /* MARK: Prompt Input */
-  /* The composer measures itself, so its toolbar can fit a phone (below). */
+  /* What stands in the composer can ask for its width. */
   .pk-prompt-input {
     @apply @container/prompt-input;
   }
@@ -3780,7 +3780,8 @@
   }
 
   /* The model pill is the one toolbar control that may shrink: on a phone its name truncates and
-     the pill keeps its edge and caret, instead of being cut by the scrolling tools row. */
+     the pill keeps its edge and caret, instead of being cut by the scrolling tools row. A composer
+     with more to say than a toolbar holds says it in the row under it (PromptInputDetails). */
   .pk-prompt-input-footer .pk-model-selector-trigger {
     @apply shrink!;
   }
@@ -3793,43 +3794,6 @@
      32px pill too: a composer toolbar never mixes pills with rectangles (DESIGN.md §Shape). */
   .pk-prompt-input-footer :is(.pk-button, .pk-select-trigger):not(.pk-prompt-input-submit) {
     @apply h-8 min-h-8 rounded-full;
-  }
-
-  /* On a narrow composer (below 45rem: a phone, a tablet, a narrow window) the toolbar's selects
-     and the context gauge show their icon alone (no value, no caret), so the whole row fits and
-     the submit button never leaves it. Each trigger keeps its accessible name; a select or model
-     pill with no icon of its own (a bare value, nothing chosen yet) keeps its words. The words leave the
-     row at once, so the icon centres in its square, and fade out past its end, clipped to the
-     pill; they fade back in as the composer widens (`motion-fit`, DESIGN.md §Motion). */
-  .pk-prompt-input-footer .pk-context-trigger[data-tone=default] .pk-context-trigger-percent,
-  .pk-prompt-input-footer .pk-prompt-input-select-trigger > svg ~ [data-slot=prompt-input-select-value],
-  .pk-prompt-input-footer .pk-prompt-input-select-trigger[data-has-icon-value] > .pk-select-trigger-icon {
-    @apply motion-fit @max-[45rem]/prompt-input:hidden @max-[45rem]/prompt-input:absolute @max-[45rem]/prompt-input:start-[calc(50%+--spacing(3))] @max-[45rem]/prompt-input:opacity-0;
-  }
-
-  /* The model's name gives way last: the pill keeps it whole down to 30.5rem and shows its logo
-     alone below that. The step sits where the tools row reaches its floor, so the name is whole or
-     hidden, never cut (at 30rem it truncated across 480–487px in the app, d7 K1-03). The order of
-     giving way on a narrowing composer is the permission name (the app's chip, at 48rem), the
-     select values and the context share (45rem), then the model name (30.5rem). */
-  .pk-prompt-input-footer .pk-model-selector-trigger[data-has-logo] :is(.pk-model-selector-name, .pk-model-selector-caret) {
-    @apply motion-fit @max-[30.5rem]/prompt-input:hidden @max-[30.5rem]/prompt-input:absolute @max-[30.5rem]/prompt-input:start-[calc(50%+--spacing(3))] @max-[30.5rem]/prompt-input:opacity-0;
-  }
-
-  /* Shown as an icon alone, a select or model pill is a square, as an icon button beside it. The
-     select is sized by its padding, less its 1px edge (its own `w-fit` and `justify-between` are
-     utilities, which a width here could not beat). */
-  .pk-prompt-input-footer .pk-prompt-input-select-trigger[data-has-icon-value] {
-    @apply @max-[45rem]/prompt-input:px-1.75 @max-[45rem]/prompt-input:relative @max-[45rem]/prompt-input:overflow-clip;
-  }
-
-  .pk-prompt-input-footer .pk-model-selector-trigger[data-has-logo] {
-    @apply @max-[30.5rem]/prompt-input:w-8 @max-[30.5rem]/prompt-input:px-0 @max-[30.5rem]/prompt-input:relative @max-[30.5rem]/prompt-input:overflow-clip;
-  }
-
-  /* So is the context gauge while its share is hidden (below the warning tone). */
-  .pk-prompt-input-footer .pk-context-trigger[data-tone=default] {
-    @apply @max-[45rem]/prompt-input:w-8 @max-[45rem]/prompt-input:px-0 @max-[45rem]/prompt-input:relative @max-[45rem]/prompt-input:overflow-clip;
   }
 
   .pk-prompt-input-submit {
