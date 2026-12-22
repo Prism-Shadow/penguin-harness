@@ -1472,6 +1472,7 @@ export const MessageStream = memo(function MessageStream({
       // A selection inside the stream answers a secondary click with the app's own menu;
       // everything else keeps the browser's (see stream-selection-menu.tsx).
       onPointerDown={selectionMenu.hostProps.onPointerDown}
+      onMouseDown={selectionMenu.hostProps.onMouseDown}
       onContextMenu={selectionMenu.hostProps.onContextMenu}
       onKeyDown={(e) => {
         if (pendingRestoreAnchorRef.current !== null && SCROLL_KEYS.has(e.key)) {

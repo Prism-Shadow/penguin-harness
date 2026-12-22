@@ -4,6 +4,7 @@ import { CheckIcon, ChevronRightIcon } from "lucide-react"
 import * as React from "react"
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu"
 import { cn } from "../lib/utils"
+import { holdFocus, useMenuFocus } from "../lib/menu-focus"
 import { MenuHotkey, hotkeyProps, runMenuHotkey } from "../lib/menu-hotkey"
 import { selectToClick, type MenuSelectHandler } from "../lib/menu-select"
 import { POPUP_COLLISION_PADDING } from "./popover"
@@ -37,12 +38,17 @@ function ContextMenuTrigger({
   className,
   onContextMenu,
   onKeyDown,
+  onMouseDown,
   ...props
 }: ContextMenuPrimitive.Trigger.Props) {
   return (
     <ContextMenuPrimitive.Trigger
       data-slot="context-menu-trigger"
       className={cn("pk-context-menu-trigger select-none", className)}
+      onMouseDown={(event) => {
+        holdFocus(event)
+        onMouseDown?.(event)
+      }}
       onContextMenu={(event) => {
         // A right-click in a popup opened from the area reaches it through React, not on the page.
         if (!event.currentTarget.contains(event.target as Node)) event.preventBaseUIHandler()
@@ -83,6 +89,7 @@ function ContextMenuContent({
     ContextMenuPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "collisionPadding"
   >) {
+  const focus = useMenuFocus(false)
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Positioner
@@ -95,6 +102,7 @@ function ContextMenuContent({
       >
         <ContextMenuPrimitive.Popup
           data-slot="context-menu-content"
+          {...focus}
           onKeyDownCapture={runMenuHotkey}
           className={cn(
             "pk-context-menu-content pk-menu-target z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto outline-none",

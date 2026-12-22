@@ -35,6 +35,15 @@ function runMenuHotkey(event: React.KeyboardEvent<HTMLElement>) {
   event.stopPropagation()
   if (event.repeat || !menu.hasAttribute("data-open") || item.hasAttribute("data-disabled")) return
   item.click()
+  // The focus is back where it was by now: the rest of a held key is not typed there.
+  const { code } = event
+  const hold = (next: KeyboardEvent) => {
+    if (next.type === "keydown" && next.repeat && next.code === code) return next.preventDefault()
+    document.removeEventListener("keydown", hold, true)
+    document.removeEventListener("keyup", hold, true)
+  }
+  document.addEventListener("keydown", hold, true)
+  document.addEventListener("keyup", hold, true)
 }
 
 // What an entry with a `hotkey` carries: the key for the menu to find and for a screen reader to say.

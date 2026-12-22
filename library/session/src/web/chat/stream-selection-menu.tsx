@@ -49,6 +49,7 @@ import {
   selectionEndAnchor,
   streamMenuContent,
   useAuth,
+  currentPlatform,
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, ComposerReference } from "@prismshadow/penguin-web/internal";
 
@@ -267,6 +268,7 @@ export interface StreamSelectionMenu {
   /** Spread onto the same element. */
   hostProps: {
     onPointerDown: (e: ReactPointerEvent) => void;
+    onMouseDown: (e: ReactMouseEvent) => void;
     onContextMenu: (e: ReactMouseEvent) => void;
     onKeyDown: (e: ReactKeyboardEvent) => void;
   };
@@ -312,26 +314,12 @@ export function useStreamSelectionMenu(
    * asks for the menu; that word is nobody's selection, and the message under it is meant.
    */
   const selectedBefore = useRef<Range | null>(null);
-  /**
-   * Where the closing menu hands focus: for a menu the keyboard opened, back to the element inside
-   * the stream that held it. One the pointer opened leaves the focus be: handed to the stream, it
-   * would frame the whole conversation, as the letter that closed the menu came from the keyboard.
-   */
-  const focusAfter = useRef<HTMLElement | boolean>(false);
 
   const { onOpenFile, files, onFork, origin } = ctx;
   const acts: Omit<StreamActs, "desktopShell" | "linkRows"> = {
     ...(onOpenFile ? { onOpenFile } : {}),
     ...(files ? { fileUrl: files.url, revealFile: files.reveal } : {}),
-    ...(onAddExcerpt
-      ? {
-          onQuote: (reference) => {
-            // The message box takes the focus with the quote.
-            focusAfter.current = false;
-            onAddExcerpt(reference);
-          },
-        }
-      : {}),
+    ...(onAddExcerpt ? { onQuote: onAddExcerpt } : {}),
     // A subagent's conversation is the parent's to fork, as its replies' footers have it.
     ...(onFork && origin.length === 0 ? { onFork: (to) => void onFork(to) } : {}),
   };
@@ -399,13 +387,6 @@ export function useStreamSelectionMenu(
     const kept: CapturedSelection | null =
       selected !== null ? { text: selectedText, range: selected.cloneRange() } : null;
     setCaptured({ target: found, selection: kept });
-    const active = document.activeElement;
-    focusAfter.current =
-      pointerType !== ""
-        ? false
-        : active instanceof HTMLElement && host.contains(active)
-          ? active
-          : true;
     // Put back at once, as the Files preview does: the press that asked for the menu, and the
     // panel taking focus, can each collapse the highlight the menu is about to act on.
     if (kept !== null) restoreSelection(kept.range);
@@ -419,6 +400,13 @@ export function useStreamSelectionMenu(
     onPointerDown: (e) => {
       lastPointer.current = e.pointerType;
       selectedBefore.current = selectedRange()?.cloneRange() ?? null;
+    },
+    // The press takes the focus from nobody, as on a kit `ContextMenuTrigger`: with the message
+    // box focused, a person types on once the menu has closed.
+    onMouseDown: (e) => {
+      const secondary =
+        e.button === 2 || (e.button === 0 && e.ctrlKey && currentPlatform() === "mac");
+      if (secondary && e.target instanceof Node && !inEditable(e.target)) e.preventDefault();
     },
     onContextMenu: (e) => {
       const named = (e.nativeEvent as MouseEvent & { pointerType?: unknown }).pointerType;
@@ -458,7 +446,6 @@ export function useStreamSelectionMenu(
       <DropdownMenuContent
         anchor={virtualAnchor}
         className={cn(ROW_MENU_WIDTH, "max-w-[calc(100vw-2rem)]")}
-        finalFocus={() => focusAfter.current}
       >
         {captured !== null && (
           <StreamMenuRows

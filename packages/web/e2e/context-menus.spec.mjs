@@ -13,6 +13,8 @@
  * - The same key pressed with no menu open does nothing.
  * - An entry that can't be used now says why where its key would stand.
  * - Every key drawn in a menu is the key that menu answers to.
+ * - A menu opened while a person writes gives the message box its focus back as it closes, on a key,
+ *   on Escape and on a press beside it: what is typed next is in the message.
  * - In a conversation the menu is about the thing under the pointer: a message or its code block
  *   (copy, quote, fork at a reply), a web link, a file from its link or its card. A press selects
  *   no word the menu would then be about, and a place with nothing to act on opens no menu.
@@ -319,6 +321,47 @@ test("the menu stays inside a small window and shows its last entry", async ({ p
   await page.keyboard.press("End");
   await expect(entry(page, "Delete")).toBeFocused();
   await expect(entry(page, "Delete")).toBeInViewport({ ratio: 1 });
+});
+
+test("a person writes on after a menu has closed", async ({ page }) => {
+  await openApp(page);
+  await page.goto(`${BASE}/chat/${ids[REPLIED]}`);
+  const words = page
+    .locator('[data-stream-block^="turn-"]')
+    .last()
+    .getByText("The tables are in order.");
+  await expect(words).toBeVisible({ timeout: 30_000 });
+  const message = page.getByRole("textbox", { name: "Message" });
+  await message.fill("Compare");
+  const closings = [
+    [chat(page, QUIET), () => page.keyboard.press("c")],
+    [chat(page, QUIET), () => page.keyboard.press("Escape")],
+    [chat(page, QUIET), () => page.mouse.click(900, 200)],
+    [folderRow(page, "harbour"), () => page.keyboard.press("c")],
+    [words, () => page.keyboard.press("c")],
+    [words, () => page.keyboard.press("Escape")],
+  ];
+  for (const [thing, close] of closings) {
+    await thing.click({ button: "right" });
+    await expect(openMenu(page)).toBeVisible();
+    await close();
+    // With no wait: the menu is still fading out.
+    await page.keyboard.type(" it");
+  }
+  await expect(message).toHaveValue("Compare it it it it it it");
+
+  // Opened from the keyboard, it goes back to the row.
+  await chat(page, QUIET).focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(openMenu(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(chat(page, QUIET)).toBeFocused();
+
+  // New chat on a folder: its own message box has the focus.
+  await rightClick(page, folderRow(page, "harbour"));
+  await page.keyboard.press("n");
+  await expect(page).toHaveURL(/\/chat\/new/);
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
 });
 
 test("in a conversation the menu is about what is under the pointer", async ({ page }) => {

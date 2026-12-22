@@ -4,6 +4,7 @@ import { CheckIcon, ChevronRightIcon } from "lucide-react"
 import * as React from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { cn } from "../lib/utils"
+import { holdFocus, useMenuFocus } from "../lib/menu-focus"
 import { MenuHotkey, hotkeyProps, runMenuHotkey } from "../lib/menu-hotkey"
 import { selectToClick, type MenuSelectHandler } from "../lib/menu-select"
 import { POPUP_COLLISION_PADDING, PopupAnchorReset, usePopupPlacement } from "./popover"
@@ -17,8 +18,17 @@ function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props) {
   return <MenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />
 }
 
-function DropdownMenuTrigger({ ...props }: MenuPrimitive.Trigger.Props) {
-  return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />
+function DropdownMenuTrigger({ onMouseDown, ...props }: MenuPrimitive.Trigger.Props) {
+  return (
+    <MenuPrimitive.Trigger
+      data-slot="dropdown-menu-trigger"
+      onMouseDown={(event) => {
+        holdFocus(event)
+        onMouseDown?.(event)
+      }}
+      {...props}
+    />
+  )
 }
 
 function DropdownMenuContent({
@@ -39,6 +49,7 @@ function DropdownMenuContent({
   // A menu given its own anchor keeps it; otherwise inside a PopupAnchorProvider on a phone it
   // takes the provider's footprint (popover.tsx).
   const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
+  const focus = useMenuFocus(anchor === undefined)
   const footprint = anchor === undefined ? position : undefined
   return (
     <MenuPrimitive.Portal>
@@ -51,6 +62,7 @@ function DropdownMenuContent({
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
+          {...focus}
           onKeyDownCapture={runMenuHotkey}
           data-anchor-footprint={footprint?.footprint}
           className={cn(
