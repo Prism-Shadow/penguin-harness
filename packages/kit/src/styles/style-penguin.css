@@ -4738,35 +4738,6 @@
     @apply bg-background h-12 gap-2 border-b px-3;
   }
 
-  /* Without a title bar the app may lay a strip of its own over the folded sidebar and the main
-     column (the window's buttons), giving the column a start margin for it: the column drops ahead
-     of the closing edge and rises behind the opening one, so its corner passes below the strip's
-     buttons either way. */
-  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] {
-    transition: margin-block-start var(--duration-spring-spatial-slow) var(--ease-spring-spatial-slow);
-  }
-
-  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar"][data-state="collapsed"] ~ [data-slot="sidebar-inset"] {
-    transition-duration: var(--duration-spring-spatial-fast);
-    transition-timing-function: var(--ease-spring-spatial-fast);
-  }
-
-  /* Without a title bar: a desktop window whose caption buttons (Windows, Linux) lie over the end of
-     the main column's top row. The app sets `data-window-controls` on the root and writes how far
-     they reach over it (--window-row-inset-end); its ChatHeader, or the PageHeader that opens a
-     PageFrame, keeps that much clear. `!` because a bar's padding is otherwise its call site's
-     utility. */
-  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] .pk-chat-header:not(.pk-dock *) {
-    padding-inline-end: calc(var(--window-row-inset-end, 0px) + --spacing(4)) !important;
-  }
-
-  /* A page's header sits in the frame's centred column: it gives up only what the buttons reach
-     past that column's end (the frame's side padding, and half of what the frame has beyond its
-     64rem column). The header may stand in a wrapper that opens the frame. */
-  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] :is(.pk-page-frame-content, .pk-page-frame-content > :first-child) > .pk-page-header:first-child {
-    padding-inline-end: max(0px, var(--window-row-inset-end, 0px) - max(0px, (100cqw - 64rem) / 2) - --spacing(4));
-  }
-
   /* variant="sheet" (DESIGN.md §Elevation): the window is the chrome plane, the title bar and the
      sidebar one grey with no rule between them or beside the sidebar, and from md up the main
      column is the content layer laid on it: the background fill, inset 2 units (none on the side
@@ -5055,6 +5026,37 @@
         @apply contents;
       }
     }
+  }
+
+  /* PageBar: the page's header on one line in a fixed bar over the page, as a ChatHeader is: the
+     pane-header height, the title at the chat title's size, nothing wrapping. The rule under it is
+     there only with a header in it. */
+  .pk-page-bar {
+    @apply @container/page-frame;
+  }
+
+  .pk-page-bar-row {
+    @apply flex h-(--pane-header-height) shrink-0 items-center border-b px-4 empty:border-transparent;
+
+    > .pk-page-header {
+      @apply flex-1 flex-nowrap;
+
+      .pk-page-header-title {
+        @apply min-h-0 flex-nowrap text-sm font-medium whitespace-nowrap;
+      }
+
+      &[data-collapse-below] > .pk-page-header-actions {
+        @apply flex-none flex-nowrap basis-auto self-center;
+
+        > * {
+          @apply order-none basis-auto grow-0!;
+        }
+      }
+    }
+  }
+
+  [data-slot="page-header-intro"] > .pk-page-header-description {
+    @apply mt-0;
   }
 
   /* MARK: Settings Hero */

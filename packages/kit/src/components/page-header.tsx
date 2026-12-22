@@ -1,4 +1,5 @@
 import * as React from "react"
+import { createPortal } from "react-dom"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { useScrollFocusable } from "../lib/scroll"
@@ -58,13 +59,48 @@ function PageFrameBleed({ className, ref, tabIndex, ...props }: React.ComponentP
   )
 }
 
+/** The bar the page's PageHeader stands in, and under it the place its description keeps. */
+const PageBarContext = React.createContext<HTMLElement | null>(null)
+const PageIntroContext = React.createContext<HTMLElement | null>(null)
+
+/**
+ * A page under one fixed top bar: for an app shell that keeps one row across the window's top, the
+ * sidebar's controls and then the page's title and actions. The PageHeader inside it, wherever the
+ * page renders it, is drawn in the bar: its title (at a ChatHeader's size), its mark and its actions
+ * on one line, always, the secondary ones folding by the page's width as they do in a PageFrame. Its
+ * description stays where the header was, the first line of the page. A page with no PageHeader
+ * leaves the bar empty and without its rule, so every page's content starts at one height.
+ * `disabled` draws no bar and leaves the header in the page (a phone).
+ */
+function PageBar({
+  className,
+  disabled = false,
+  children,
+  ...props
+}: React.ComponentProps<"div"> & { disabled?: boolean }) {
+  const [bar, setBar] = React.useState<HTMLElement | null>(null)
+  return (
+    <div
+      data-slot="page-bar"
+      className={cn("pk-page-bar flex size-full min-h-0 min-w-0 flex-col", className)}
+      {...props}
+    >
+      {!disabled && <div ref={setBar} data-slot="page-bar-row" className="pk-page-bar-row" />}
+      <div data-slot="page-bar-content" className="min-h-0 min-w-0 flex-1">
+        {/* The page mounts once its bar is there, in the same paint: its header never moves. */}
+        <PageBarContext value={disabled ? null : bar}>{(disabled || bar) && children}</PageBarContext>
+      </div>
+    </div>
+  )
+}
+
 /**
  * The head of a page: its title (the page's one `h1`), a line under it, the page's own actions at
  * the end, and, for a page about one thing (an agent, a model, a plugin), that thing's mark before
  * the title. The title sits on a row of the control height and the actions share that row, with
  * or without a description under the title. Inside a PageFrame narrower than `collapseBelow`
  * (`md`, 40rem; `sm` is 32rem, `lg` 56rem) the actions take their own row under the title, from
- * the leading edge. `size="sm"` is the same anatomy one step down, for the head of a dialog or a
+ * the leading edge. Inside a `PageBar` it stands in that bar instead. `size="sm"` is the same anatomy one step down, for the head of a dialog or a
  * panel about one thing; give its title `render={<h2 />}`.
  */
 function PageHeader({
@@ -77,7 +113,10 @@ function PageHeader({
   /** The PageFrame width under which the actions move to their own row and the secondary ones fold. */
   collapseBelow?: "sm" | "md" | "lg"
 }) {
-  return (
+  const bar = React.useContext(PageBarContext)
+  const [intro, setIntro] = React.useState<HTMLElement | null>(null)
+  const inBar = size === "default" ? bar : null
+  const header = (
     <header
       data-slot="page-header"
       data-size={size}
@@ -88,6 +127,13 @@ function PageHeader({
       )}
       {...props}
     />
+  )
+  if (!inBar) return header
+  return (
+    <>
+      <div ref={setIntro} data-slot="page-header-intro" className="empty:hidden" />
+      <PageIntroContext value={intro}>{createPortal(header, inBar)}</PageIntroContext>
+    </>
   )
 }
 
@@ -118,8 +164,14 @@ function PageHeaderTitle({ className, render, ...props }: useRender.ComponentPro
   })
 }
 
+const PageHeaderDescriptionLine = part("p", "pk-page-header-description")
+
 /** One line under the title: what the page holds, or the entity's id. */
-const PageHeaderDescription = part("p", "pk-page-header-description")
+function PageHeaderDescription(props: React.ComponentProps<"p">) {
+  const intro = React.useContext(PageIntroContext)
+  const line = <PageHeaderDescriptionLine {...props} />
+  return intro ? createPortal(line, intro) : line
+}
 
 /**
  * The page's own controls (search, filters, create), at the end of the title row. In a narrow
@@ -141,6 +193,7 @@ const PageHeaderSecondary = part("div", "pk-page-header-secondary")
 const PageHeaderMore = part("div", "pk-page-header-more")
 
 export {
+  PageBar,
   PageFrame,
   PageFrameBleed,
   PageHeader,
