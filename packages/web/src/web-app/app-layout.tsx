@@ -642,11 +642,16 @@ function FoldPane({
   // No inline `opacity: 0` under it: the fade's keyframes name only their end, so an inline zero
   // would be its start too, and the pane would drop out on the first frame instead of fading.
   return (
+    // The pane takes the sidebar's width and what it holds does not inherit it, so dragging the
+    // edge restyles the pane and not every row (styles.css has the same line for the page).
     <div
       ref={ref}
       data-sidebar-layout={layout}
       inert={!shown}
-      className={shown ? (returned ? `anim-fade ${className}` : className) : leavingClassName}
+      className={cn(
+        "*:[--sidebar-width:initial]",
+        shown ? (returned ? `anim-fade ${className}` : className) : leavingClassName,
+      )}
     >
       {children}
     </div>
