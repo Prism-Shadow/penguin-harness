@@ -11,5 +11,5 @@ The desktop app's window now comes back with the size and place it had when the 
 ## Details
 
 - With its display unplugged, the window keeps its size and opens in the middle of the main display. A display that got smaller, or a place mostly off the screen, moves the window to where all of it can be seen.
-- Only the main window is remembered, the one a start opens. Windows opened with New Window start at the size they always had.
+- Only the main window is remembered, the one a start opens. Windows opened with New Window open beside the one in front, in its size.
 - The place is kept in `desktop-window.json` in the data root, so two installations with data roots of their own do not share it. It is written when the window has rested for a second and when it closes, not while it moves.
