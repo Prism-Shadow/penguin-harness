@@ -32,7 +32,7 @@ export function SidebarAccountFooter({
   const role = !user ? "" : user.isAdmin ? S.admin.roleAdmin : S.nav.roleMember;
   const name = [accountName, role, note].filter((part) => part !== null && part !== "").join(" · ");
   return (
-    <SidebarFooter className="gap-0.5">
+    <SidebarFooter className="gap-1">
       <SidebarUpdate />
       <UserMenu
         trigger={({ open }) => (
