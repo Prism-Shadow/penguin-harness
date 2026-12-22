@@ -12,7 +12,8 @@
  * the file loads:
  *
  *   <stem>.<tile>.svg        the tile from 28px up: the tile's fall of light, the artwork over its
- *                            middle four fifths, the object's soft shadow
+ *                            middle four fifths, the object's soft shadow (drawn, never a live
+ *                            blur: `shadow` below)
  *   <stem>.<tile>.flat.svg   the tile under 28px: the same drawing with no shadow
  *   <stem>.<tile>.disc.svg   the round mark: the artwork's `mark`, else its layers without the
  *                            `fine` ones, over 84% of the box, with no shadow
@@ -67,6 +68,60 @@ function gradient(id, paint) {
   return `<linearGradient id="${id}" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient>`;
 }
 
+/**
+ * The object's soft shadow on its tile, drawn. Main's is a live filter (`feDropShadow`: down 1.1
+ * units, a blur of 1.15, the tile's own shade), which the graphics process computes again each time
+ * the icon is painted, as when the card behind it changes colour. This lays the same fall-off with
+ * plain paths: the object's outline moved down 1.1 and stroked five times, each wider and fainter
+ * (`half`: how far past the outline, `share`: how much of the shade's strength the strokes reach
+ * there together, half of it at the outline itself), and once filled a little higher, for the
+ * darker rim right under the object. Against main's blur it is off by about 2 of 255 where the
+ * shadow falls. Only the outside shows, so finishing marks and veils cast none.
+ */
+const FALL = [
+  { half: 2.163, share: 0.06 },
+  { half: 1.442, share: 0.15 },
+  { half: 0.947, share: 0.26 },
+  { half: 0.538, share: 0.38 },
+  { half: 0.174, share: 0.5 },
+];
+const RIM = { up: 0.491, share: 0.33 };
+const ROUND = 'stroke-linecap="round" stroke-linejoin="round"';
+
+function shadow(drawing, defs) {
+  const [, r, g, b, strength] = /^rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)$/.exec(
+    art.APP_TILE_SHADOWS[drawing.tile],
+  );
+  const shade = `rgb(${r},${g},${b})`;
+  // The object's outlines, by the width they are stroked with (0: a filled shape), so shapes of one
+  // width cast one shadow where they meet.
+  const outlines = new Map();
+  for (const layer of drawing.layers) {
+    if (layer.fine || (layer.opacity ?? 1) < 0.9) continue;
+    const width = layer.stroke ?? 0;
+    outlines.set(width, (outlines.get(width) ?? "") + layer.d);
+  }
+  const uses = (paint) =>
+    [...outlines.keys()].map((width, i) => `<use href="#s${i}" ${paint(width)}/>`).join("");
+  [...outlines.values()].forEach((d, i) => defs.push(`<path id="s${i}" d="${d}"/>`));
+  let under = 0;
+  const fall = FALL.map(({ half, share }) => {
+    const reached = strength * share;
+    const alpha = num((reached - under) / (1 - under));
+    under = reached;
+    return uses((width) => `stroke-width="${num(width + 2 * half)}" stroke-opacity="${alpha}"`);
+  });
+  const rim = num((strength * RIM.share) / (1 - 0.35 * strength));
+  fall.push(
+    uses((width) =>
+      width === 0
+        ? `y="-${RIM.up}" fill="${shade}" fill-opacity="${rim}" stroke="none"`
+        : `y="-${RIM.up}" stroke-width="${width}" stroke-opacity="${rim}"`,
+    ),
+  );
+  return `<g id="shadow" fill="none" stroke="${shade}" ${ROUND} transform="translate(0 1.1)">${fall.join("")}</g>`;
+}
+
 /** One drawing on its tile, as main's `AppArtSvg` paints it over `AppTileIcon`'s material. */
 function svg(drawing, { compact, lift: liftable }) {
   const fraction = compact ? 0.84 : 0.8;
@@ -90,17 +145,14 @@ function svg(drawing, { compact, lift: liftable }) {
     const opacity = layer.opacity === undefined ? "" : ` opacity="${layer.opacity}"`;
     return layer.stroke === undefined
       ? `<path d="${layer.d}" fill="${paint}"${opacity}/>`
-      : `<path d="${layer.d}" fill="none" stroke="${paint}" stroke-width="${layer.stroke}" stroke-linecap="round" stroke-linejoin="round"${opacity}/>`;
+      : `<path d="${layer.d}" fill="none" stroke="${paint}" stroke-width="${layer.stroke}" ${ROUND}${opacity}/>`;
   });
-  if (lift)
-    defs.push(
-      `<filter id="l" x="-25%" y="-25%" width="150%" height="160%"><feDropShadow dy="1.1" stdDeviation="1.15" flood-color="${art.APP_TILE_SHADOWS[drawing.tile]}"/></filter>`,
-    );
+  const cast = lift ? shadow(drawing, defs) : "";
   const box = `${num(-pad)} ${num(-pad)} ${num(span)} ${num(span)}`;
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}"><defs>${defs.join("")}</defs>` +
     `<rect x="${num(-pad)}" y="${num(-pad)}" width="${num(span)}" height="${num(span)}" fill="url(#t)"/>` +
-    `<g${lift ? ' filter="url(#l)"' : ""}>${paths.join("")}</g></svg>\n`
+    `${cast}${paths.join("")}</svg>\n`
   );
 }
 
