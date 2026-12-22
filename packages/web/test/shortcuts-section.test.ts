@@ -48,13 +48,18 @@ afterEach(() => {
 });
 
 describe("ShortcutsSection", () => {
-  it("lists every command under its group, in both dictionaries", () => {
+  it("lists every command under its group with its icon and what it does, in both dictionaries", () => {
     for (const dict of [zh, en]) {
       setActiveStrings(dict);
       const html = render();
       // A marked command's last word shares an unbreakable span with its mark, so read the text.
       const text = html.replace(/<[^>]*>/g, "").replace(/\u00A0/g, " ");
-      for (const cmd of SHORTCUT_COMMANDS) expect(text).toContain(dict.shortcuts.commands[cmd.id]);
+      for (const cmd of SHORTCUT_COMMANDS) {
+        expect(text).toContain(dict.shortcuts.commands[cmd.id]);
+        expect(text, `what ${cmd.id} does`).toContain(dict.settingsPage.commandHints[cmd.id]);
+      }
+      // Every command's row and the reset's carry a drawing, so names start at one place.
+      expect(count(html, 'data-slot="item-media"')).toBe(SHORTCUT_COMMANDS.length + 1);
       for (const group of ["general", "panels", "terminal", "editor"] as const) {
         expect(count(html, `>${dict.shortcuts.groups[group]}<`)).toBe(1);
       }

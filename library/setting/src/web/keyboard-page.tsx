@@ -23,8 +23,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
+import { RotateCcwIcon as ResetIcon } from "kubai-icons-react/line";
 import { InfoIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import {
+  COMMAND_ICONS,
   S,
   currentHost,
   currentPlatform,
@@ -45,7 +47,14 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { conflictsOf, findConflicts, type Conflict } from "./lib/shortcuts/conflicts";
 import { ShortcutRecorder } from "./shortcut-recorder";
-import { ConfirmDialog, IconAction, SettingsCard, sentences } from "./settings-kit";
+import {
+  ConfirmDialog,
+  IconAction,
+  RowMedia,
+  SettingsCard,
+  sentences,
+  type RowIcon,
+} from "./settings-kit";
 
 interface RowHint {
   text: string;
@@ -114,16 +123,19 @@ const EVEN_ROWS =
   "*:data-[slot=inset-group-content]:grid *:data-[slot=inset-group-content]:auto-rows-fr *:data-[slot=inset-group-content]:grid-cols-[minmax(0,1fr)]";
 
 /**
- * One row of keys: what they do, and the keys at the end, beside it in a narrow card too. Every
- * row keeps the room of a name and one line under it (two in a narrow card, where that line
- * wraps), whether it has that line or not, so the keys stand at one pitch down the page.
+ * One row of keys: its icon, what they do, and the keys at the end, beside it in a narrow card too
+ * and under it in a card under 20rem, where the name would no longer fit beside them.
+ * Every row keeps the room of a name and one line under it (two in a narrow card, where that line
+ * wraps), however long that line is, so the keys stand at one pitch down the page.
  */
 function KeyRow({
   anchor,
+  icon,
   children,
   keys,
 }: {
   anchor: string;
+  icon: RowIcon;
   children: ReactNode;
   keys: ReactNode;
 }) {
@@ -133,10 +145,13 @@ function KeyRow({
       data-settings-anchor={anchor}
       className="scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset"
     >
+      <RowMedia icon={icon} />
       <ItemContent className="min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*1.5)] justify-center @max-md:min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*3)]">
         {children}
       </ItemContent>
-      <ItemActions className="@max-md:basis-auto @max-md:justify-end">{keys}</ItemActions>
+      <ItemActions className="@xs:ms-auto @xs:max-w-full @xs:basis-auto @xs:justify-end">
+        {keys}
+      </ItemActions>
     </Item>
   );
 }
@@ -160,6 +175,7 @@ function ShortcutRow({
   return (
     <KeyRow
       anchor={`shortcut-${cmd.id}`}
+      icon={COMMAND_ICONS[cmd.id]}
       keys={
         <>
           {overridden && (
@@ -208,10 +224,7 @@ function ShortcutRow({
           )}
         </span>
       </ItemTitle>
-      {/* What the command does, where its name alone does not say. */}
-      {S.settingsPage.commandHints[cmd.id] !== undefined && (
-        <ItemDescription>{S.settingsPage.commandHints[cmd.id]}</ItemDescription>
-      )}
+      <ItemDescription>{S.settingsPage.commandHints[cmd.id]}</ItemDescription>
       {/* A conflict names the other command, so it is said in full under the row. */}
       {hint !== null && hint.mark === undefined && (
         <ItemDescription className="flex items-start gap-1.5">
@@ -272,6 +285,7 @@ export function KeyboardPage() {
       <SettingsCard>
         <KeyRow
           anchor="reset-shortcuts"
+          icon={ResetIcon}
           keys={
             <Button
               size="sm"

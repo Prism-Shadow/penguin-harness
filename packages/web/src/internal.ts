@@ -420,6 +420,7 @@ export * from "./lib/settings-request";
 export * from "./lib/settings-categories";
 export * from "./lib/route-sidebar";
 export * from "./lib/shortcuts/format";
+export { COMMAND_ICONS } from "./lib/shortcuts/command-icons";
 export * from "./lib/shortcuts/registry";
 export * from "./lib/shortcuts/reserved";
 export * from "./lib/shortcuts/store";

@@ -14,6 +14,7 @@ import type { AccentChoice } from "@prismshadow/penguin-ui/boot";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
+import type { CommandId } from "./shortcuts/types";
 import type { ModelGroupSort } from "@prismshadow/penguin-library-model/web/models/model-sort";
 import type { AgentAuthor, SemanticIdSuggestReason } from "@prismshadow/penguin-server/api";
 import { setWebLocale } from "@prismshadow/penguin-web-plugin/host";
@@ -886,10 +887,20 @@ export const zh = {
     /** Keyboard: what a command does, where its name alone does not say. */
     commandHints: {
       "palette.toggle": "搜索并运行任意命令，或跳到一个页面。",
+      "search.open": "查找对话、Agent、工作区里的文件或设置。",
       "sessions.search": "在你所有的对话里查找。",
+      "chat.new": "打开一个空白对话。",
       "find.open": "在你正在使用的区域里查找文字。",
       "find.all": "同时在页面的每个区域里查找文字。",
-    } as Partial<Record<string, string>>,
+      "sidebar.toggle": "左侧的对话列表和页面入口。",
+      "dock.toggleRight": "对话右侧的工具区。",
+      "dock.toggleBottom": "对话下方的工具区。",
+      "terminal.toggle": "当前对话的终端。",
+      "terminal.new": "在当前对话的工作区里再开一个终端。",
+      "terminal.close": "结束你正在输入的终端，结束前会先询问。",
+      "editor.save": "保存你正在编辑的文件。",
+      "settings.open": "从任何页面打开设置。",
+    } satisfies Record<CommandId, string>,
     /** A row's button to a screen outside Settings. */
     open: "打开",
     /** General: the chat card's caption. */
