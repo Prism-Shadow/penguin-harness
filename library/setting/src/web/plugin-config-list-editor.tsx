@@ -124,34 +124,37 @@ export function ConfigListEditor({
                 />
               )}
             </div>
-            {lines.length > 1 && (
-              <>
-                <IconAction
-                  label={S.settings.pluginListMoveUp}
-                  disabled={disabled || index === 0}
-                  onClick={() => move(index, -1)}
-                  className="shrink-0 text-muted-foreground"
-                >
-                  <ChevronUpIcon />
-                </IconAction>
-                <IconAction
-                  label={S.settings.pluginListMoveDown}
-                  disabled={disabled || index === lines.length - 1}
-                  onClick={() => move(index, 1)}
-                  className="shrink-0 text-muted-foreground"
-                >
-                  <ChevronDownIcon />
-                </IconAction>
-              </>
-            )}
-            <IconAction
-              label={S.settings.pluginListRemove}
-              disabled={disabled}
-              onClick={() => set(lines.filter((_, i) => i !== index))}
-              className="shrink-0 text-muted-foreground"
-            >
-              <Trash2Icon />
-            </IconAction>
+            {/* Together, on the line or under it: never one arrow left beside the name. */}
+            <div className="flex gap-1">
+              {lines.length > 1 && (
+                <>
+                  <IconAction
+                    label={S.settings.pluginListMoveUp}
+                    disabled={disabled || index === 0}
+                    onClick={() => move(index, -1)}
+                    className="shrink-0 text-muted-foreground"
+                  >
+                    <ChevronUpIcon />
+                  </IconAction>
+                  <IconAction
+                    label={S.settings.pluginListMoveDown}
+                    disabled={disabled || index === lines.length - 1}
+                    onClick={() => move(index, 1)}
+                    className="shrink-0 text-muted-foreground"
+                  >
+                    <ChevronDownIcon />
+                  </IconAction>
+                </>
+              )}
+              <IconAction
+                label={S.settings.pluginListRemove}
+                disabled={disabled}
+                onClick={() => set(lines.filter((_, i) => i !== index))}
+                className="shrink-0 text-muted-foreground"
+              >
+                <Trash2Icon />
+              </IconAction>
+            </div>
           </div>
         ))}
         <div>
