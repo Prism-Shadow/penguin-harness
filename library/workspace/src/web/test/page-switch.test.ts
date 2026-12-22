@@ -18,8 +18,10 @@
  */
 import { act, createElement as h, useLayoutEffect, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ComposerFooter } from "@prismshadow/penguin-library-session/web/chat/body/composer-footer";
 import type { OpenPage } from "@prismshadow/penguin-web/internal";
 import { pageOnScreen, pageSwitch, usePageSwitch } from "../page-workspace/page-switch";
 
@@ -31,12 +33,11 @@ let go: NavigateFunction;
 /** Whether the conversation on screen has loaded and drawn its composer. */
 let loaded = true;
 
+/** The chat page's own foot, so that another name for it fails here and not on screen. */
 const foot = (id: string) =>
-  h(
-    "div",
-    { "data-slot": "composer-footer", id: `foot-${id}` },
-    h("textarea", { defaultValue: "" }),
-  );
+  h(ComposerFooter, null, h("textarea", { id: `foot-${id}`, defaultValue: "" }));
+/** What the foot is drawn as, where a test puts one in by hand. */
+const FOOT = renderToStaticMarkup(h(ComposerFooter, null));
 
 /** The mark as a page's own layout effect found it. */
 let found: string | undefined;
@@ -105,7 +106,7 @@ let fades: { page: string; from: number; ms: number; cancelled: boolean }[] = []
 /** A frame of the screen, as the faked clock counts them. */
 const frame = () => pass(16);
 /** The composers drawn: the picture held in place, or the one of the page on screen. */
-const picture = () => area().querySelector<HTMLElement>(":scope > [data-slot=composer-footer]");
+const picture = () => area().querySelector<HTMLElement>(":scope > [aria-hidden=true]");
 const visit = (to: string, replace = false) => act(async () => go(to, { replace }));
 const pass = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
 
@@ -346,7 +347,7 @@ describe("the composer through the first send", () => {
       .querySelector("[data-pane]")!
       .append(
         Object.assign(document.createElement("div"), {
-          innerHTML: '<div data-slot="composer-footer">',
+          innerHTML: FOOT,
         }).firstChild!,
       );
     expect(picture()).not.toBeNull();
@@ -358,7 +359,7 @@ describe("the composer through the first send", () => {
   it("waits for the arriving page to have faded in", async () => {
     await send();
     const slot = area().querySelector<HTMLElement>("[data-pane]")!;
-    slot.innerHTML = '<div data-slot="composer-footer">';
+    slot.innerHTML = FOOT;
     slot.getAnimations = () => [{}] as Animation[];
     await pass(100);
     expect(picture()).not.toBeNull();
@@ -375,7 +376,7 @@ describe("the composer through the first send", () => {
       await pass(5000);
       expect(picture()).not.toBeNull();
     }
-    pane.innerHTML = '<div data-slot="composer-footer">';
+    pane.innerHTML = FOOT;
     await pass(17);
     expect(picture()).toBeNull();
   });

@@ -1,17 +1,19 @@
 /**
  * The composer through the first send. New chat's page gives way to the conversation it created,
- * and the two draw their composer in the same place; but a conversation draws its own only once it
- * has loaded, so in between there would be none, just where the person is looking. A picture of New
- * chat's composer stands there, at full strength, over both pages, and goes in the frame that the
+ * and the two draw their composer in the same place; but the arriving page comes up from a lower
+ * strength, and its composer with it, just where the person is looking. A picture of New chat's
+ * composer stands there, at full strength, over both pages, and goes in the frame that the
  * conversation's own is ready to be seen.
  */
 import { layer } from "@prismshadow/penguin-ui";
 import { fadeOut } from "@prismshadow/penguin-kit";
 
-const FOOT = "[data-slot=composer-footer]";
+/** The chat page's foot (ComposerFooter), by either of the names it is drawn under. */
+const FOOT = ":is([data-slot=composer-footer], [data-slot=prompt-input-dock])";
 
 /** For the page area: the arriving composer is not drawn under the picture that stands for it. */
-export const HOLDING = "[&[data-composer-held]_[data-pane]_[data-slot=composer-footer]]:opacity-0";
+export const HOLDING =
+  "[&[data-composer-held]_[data-pane]_:is([data-slot=composer-footer],[data-slot=prompt-input-dock])]:opacity-0";
 
 /** Skeletons, where a conversation's messages come from, the room left for what comes next. */
 const LOADING =
