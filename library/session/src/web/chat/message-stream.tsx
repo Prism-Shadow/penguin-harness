@@ -1702,6 +1702,7 @@ export const MessageStream = memo(function MessageStream({
       scrollTop: el.scrollTop,
       scrollHeight: el.scrollHeight,
       clientHeight: el.clientHeight,
+      clientWidth: el.clientWidth,
     });
     maybeLoadOlder(el);
     recordAnchor(el);
