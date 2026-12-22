@@ -26,6 +26,8 @@ export interface HeaderStats {
    */
   counting: boolean;
   scope: string | null;
+  /** Whether a Task is running, so the figures may still grow. */
+  taskOpen: boolean;
   /** Formatted session cost; null = nothing to show yet for this session (see header-stats.ts). */
   costText: string | null;
   /** Server-reported "some usage had no pricing" flag riding the shown figure (the chip's `*`). */
@@ -55,6 +57,7 @@ export function headerStats(
     costUncosted: cost.costUncosted,
     counting: live.counting,
     scope: live.scope,
+    taskOpen: model.taskOpen,
     elapsedNode: (
       <SessionElapsed
         stats={stats}

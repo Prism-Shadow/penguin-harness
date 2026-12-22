@@ -181,13 +181,13 @@ export function renderMainSessionDetails(scope: MainChatView) {
             icon and the info icon cross-fade in one cell. */}
         <span className="flex items-center gap-3 whitespace-nowrap px-0.5 text-xs motion-fit @max-lg/session-toolbar:absolute @max-lg/session-toolbar:start-1 @max-lg/session-toolbar:hidden @max-lg/session-toolbar:opacity-0">
           {/* The token and cost figures count to each new value during a run (LiveNumber), on
-              tabular digits, each keeping the width of its longest form (`999.9k`, `$0.123`) so
-              a count does not push the chips beside it. */}
+              tabular digits. While a Task runs each keeps the width of its longest form (`999.9k`,
+              `$0.123`), so a count does not push the chips beside it; at rest the row is tight. */}
           <StatChip
             icon={DatabaseIcon}
             value={tokensNumber}
             label={`${S.chat.statTokens}（Token）`}
-            valueClassName="min-w-[5ch] text-start"
+            valueClassName={hs.taskOpen ? "min-w-[5ch] text-start" : ""}
           />
           {/* A chip that arrives with the run (the first cost, background work starting) fades
               in where it sits, and fades out when it goes. */}
@@ -196,7 +196,9 @@ export function renderMainSessionDetails(scope: MainChatView) {
               icon={CircleDollarSignIcon}
               value={
                 <>
-                  <span className="inline-block min-w-[5ch] text-start">{costNumber}</span>
+                  <span className={hs.taskOpen ? "inline-block min-w-[5ch] text-start" : ""}>
+                    {costNumber}
+                  </span>
                   {hs.costUncosted ? " *" : ""}
                 </>
               }
