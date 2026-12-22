@@ -11,7 +11,7 @@ The built-in plugins gained a hand-written guide that tells the running Agent wh
 
 ## Plugin guides
 
-- 22 plugins gained `docs/guide.md`. The server copies it to `<data root>/docs/reference/plugins/<name>/` with the pages `penguin-kit docs` generates, whose `index.md` now links the guide first. A guide points to the plugin's Skills instead of repeating them.
+- 22 plugins gained `docs/guide.md`. The server copies the guide of every active plugin to `<data root>/docs/reference/plugins/<name>/` with the pages `penguin-kit docs` generates, whose `index.md` now links the guide first. A guide points to the plugin's Skills instead of repeating them.
 - `agent-state-gix` and `agent-state-gitcl` now ship and register their `docs/` folder; before, neither had any documentation at run time.
 - `penguin-kit docs` keeps a package's `docs/guide.md`, links it, and says so when a package has none.
 - `scripts/check-plugin-docs.mjs` runs in CI and names each plugin whose guide is missing, incomplete or not shipped. Computer Use is listed as waiting.

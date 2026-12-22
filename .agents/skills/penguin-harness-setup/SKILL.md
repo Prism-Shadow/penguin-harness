@@ -60,9 +60,11 @@ on. Run it only when the task needs a site, and say so first.
 
 ## 4. Run it on a throwaway data root
 
-Set the two variables on the one command; never export them.
+Set the two variables on the one command; never export them. `set -m` gives the run its own process
+group, so stopping it also stops the servers it starts.
 
 ```sh
+set -m
 PENGUIN_HOME="$(mktemp -d)" PENGUIN_SEED_ADMIN_PASSWORD=penguin-setup-check pnpm dev > dev.log 2>&1 &
 ```
 
@@ -79,7 +81,11 @@ the backend is still starting; read `dev.log`. Sign in at http://localhost:7365 
 password above. No model key is needed for any of this.
 
 Port 7368 in use? Another dev backend has it: add `PORT=<free port>` before `pnpm dev`, and the Web
-App follows. Stop with `kill %1`, then delete `dev.log` and the directory after `Data root:` in it.
+App follows.
+
+To stop it, run `kill %1` in the same shell and check that nothing answers on port 7365. From
+another shell, end the `concurrently` process of this checkout instead. Then delete `dev.log` and
+the directory after `Data root:` in it.
 
 Everything else about running it (the other surfaces, their ports and data roots, sign-in links,
 what looks broken and is not) is in
@@ -104,7 +110,7 @@ longer and proves nothing more about the setup.
 | `node-gyp` errors during install on Linux | the third row of the table in step 1 |
 | `Cannot find module …/dist/…`, or `TS2307`/`TS2305` for a `@prismshadow/*` import | step 3 was skipped, or `main` moved: install and build again |
 | `ERR_PNPM_OUTDATED_LOCKFILE` | the branch changed a `package.json` without its lockfile; run `pnpm install` and commit the lockfile |
-| the clone or a plugin download hangs | no route to github.com; ask the user for a proxy or a mirror instead of changing the pins |
+| the clone hangs, or the install repeats `[WARN] GET https://github.com/…` | no route to github.com; ask the user for a proxy or a mirror instead of changing the pins |
 
 ## Next
 
