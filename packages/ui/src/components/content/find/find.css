@@ -5,12 +5,20 @@
    `::highlight()`, and both rules must stand alone (no selector lists, no nesting). The wash is
    the info tone's emphasis, deliberately translucent so the text under it keeps its own weight;
    `color: inherit` is spelled out because a highlight otherwise inherits the highlight pseudo's
-   own (user-agent) colour. */
-::highlight(penguin-find) {
-  background-color: color-mix(in srgb, var(--ui-tone-info-emphasis) 32%, transparent);
+   own (user-agent) colour.
+
+   The rules are the root's, and elements inherit them. Written for every element (a bare
+   `::highlight()`), they are styled again with each one on every change in the page, searching or
+   not. find-dom.ts gives them to every element where an engine does not inherit highlights. */
+:root {
+  --penguin-find-hit: color-mix(in srgb, var(--ui-tone-info-emphasis) 32%, transparent);
+  --penguin-find-current: color-mix(in srgb, var(--ui-tone-info-emphasis) 70%, transparent);
+}
+:root::highlight(penguin-find) {
+  background-color: var(--penguin-find-hit);
   color: inherit;
 }
-::highlight(penguin-find-current) {
-  background-color: color-mix(in srgb, var(--ui-tone-info-emphasis) 70%, transparent);
+:root::highlight(penguin-find-current) {
+  background-color: var(--penguin-find-current);
   color: inherit;
 }
