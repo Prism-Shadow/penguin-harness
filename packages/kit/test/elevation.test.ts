@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
+import { Separator } from "../src/components/separator"
+import { SidebarSeparator } from "../src/components/sidebar"
 
 // DESIGN.md §Elevation, level 1: a card's edge is `ring-1 ring-foreground/10`, with no border and
 // no shadow. EntityCard shipped with `shadow-sm` and no ring (R1-b-006).
@@ -83,6 +85,13 @@ describe("theme-pack bridge", () => {
     expect(vibrant.slice(0, vibrant.indexOf("}"))).toMatch(
       /--sidebar-border:\s*color-mix\(in srgb, var\(--sidebar-foreground\) \d+%, transparent\)/,
     )
+  })
+
+  it("draws the sidebar's separator in that ink, not in the page's border colour", () => {
+    const { className } = SidebarSeparator({}).props as { className: string }
+    const drawn = Separator({ className }).props as { className: string }
+    expect(drawn.className.split(" ")).toContain("bg-sidebar-border")
+    expect(drawn.className.split(" ")).not.toContain("bg-border")
   })
 })
 
