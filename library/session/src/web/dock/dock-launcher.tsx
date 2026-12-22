@@ -146,13 +146,13 @@ function FloatingLauncher({
   });
 
   // Where the ball rests: its height is the stored preference, its side and whether it is tucked
-  // last for this mount. On a phone it starts tucked into its edge handle: the transcript runs
+  // hold in every conversation until the app is loaded again. On a phone it starts tucked into its edge handle: the transcript runs
   // edge to edge there, and a resting ball would cover a line of it (an approval's command, a
   // reply). The handle brings it out.
   const [ball, setBall] = useState<FloatingBallValue>(() => ({
-    side: "right",
+    side: chosen.side,
     y: readLauncherRatio(),
-    tucked: narrow || lastCrowded,
+    tucked: narrow || lastCrowded || chosen.tucked,
   }));
   // Between the phone and a wide window the transcript's column can reach the pane's edge (about
   // 900-1200px, or a wide sidebar): a resting ball would cover its end. Wherever the margin beside
@@ -196,11 +196,15 @@ function FloatingLauncher({
   }, [leaving, wrapRef]);
   const forced = narrow || crowded;
   const [prevForced, setPrevForced] = useState(forced);
-  const [desktopTucked, setDesktopTucked] = useState(false);
-  const onBallChange = useCallback((next: FloatingBallValue) => {
-    setBall(next);
-    writeLauncherRatio(next.y);
-  }, []);
+  const [desktopTucked, setDesktopTucked] = useState(chosen.tucked);
+  const onBallChange = useCallback(
+    (next: FloatingBallValue) => {
+      setBall(next);
+      writeLauncherRatio(next.y);
+      chosen = { side: next.side, tucked: forced ? chosen.tucked : next.tucked };
+    },
+    [forced],
+  );
 
   // The menu opens from the ball's own click, which the kit's ball drops after a drag; the menu's
   // press-to-open on the trigger would open it under every drag.
@@ -314,6 +318,9 @@ function FloatingLauncher({
 
 /** What the last ball measured, for the next one to start from: it does not tuck in as it comes. */
 let lastCrowded = false;
+
+/** The side the reader left the ball on, and whether they tucked it away: the next page's too. */
+let chosen: Pick<FloatingBallValue, "side" | "tucked"> = { side: "right", tucked: false };
 
 /**
  * Whether the transcript's column leaves the ball too little room on its side: the free margin
