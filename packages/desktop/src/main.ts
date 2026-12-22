@@ -27,7 +27,8 @@
  * The window is a plain browser environment (no node integration); every capability flows
  * through the server's HTTP API. Its one preload is the window-controls bridge (preload.ts),
  * which carries minimize, maximize and close for the title band the page draws (title-bar.ts),
- * and nothing else.
+ * and, for the macOS menu bar, which of its commands it answers and with which keys
+ * (menu-bridge.ts), and nothing else.
  *
  * Updating replaces the app's files, which no process of this installation may hold: before
  * the updater takes over, the shell closes its windows and stops every process running from the
@@ -130,7 +131,12 @@ import { editMenuItems, runEditAction } from "./edit-menu.js";
 import { handleFolderAccessFrame } from "./folder-access.js";
 import type { FolderAccessFrameDeps } from "./folder-access.js";
 import { applyLoginShellEnv } from "./login-shell-env.js";
+import { MENU_COMMANDS } from "./menu-channel.js";
+import type { MenuCommand } from "./menu-channel.js";
+import { installMenuCommands } from "./menu-commands.js";
+import type { MenuCommands } from "./menu-commands.js";
 import { installAppMenu } from "./menu.js";
+import type { AppMenuHandle } from "./menu.js";
 import { QUIT_LEAVE, quitGate, quitQuestion } from "./quit-question.js";
 import type { Leaving } from "./quit-question.js";
 import { isDevToolsKey, isMenuBarKey } from "./shortcuts.js";
@@ -153,7 +159,7 @@ import {
   type WindowMaterialPage,
 } from "./window-material.js";
 import { readWindowAppearance, writeWindowAppearance } from "./window-appearance.js";
-import { resolveTrayLocale } from "./tray-menu.js";
+import { resolveTrayLocale, TRAY_NAV_PATHS } from "./tray-menu.js";
 import { afterUnloadAnswer, unloadPrompt } from "./unload-prompt.js";
 import { installWindowControls, reportMaximized } from "./window-controls.js";
 import {
@@ -227,6 +233,11 @@ if (process.platform === "win32") app.setAppUserModelId(identity.appUserModelId)
 let win: BrowserWindow | null = null;
 /** Told when the main window's page changes, for the appearance it may not report. */
 let materialPage: WindowMaterialPage | null = null;
+/** The windows that show the App itself: the main one, and those New Window opened. */
+const appWindows = new Set<BrowserWindow>();
+/** The macOS menu bar, and what the App's pages say about its entries (menu.ts, menu-commands.ts). */
+let appMenuBar: AppMenuHandle | null = null;
+let menuCommands: MenuCommands | null = null;
 /**
  * The start window (start-window.ts), while a start of the shell's own server is in progress or
  * has failed and waits for Retry; it goes once the main window is on screen.
@@ -403,6 +414,7 @@ function createWindow(url: string): void {
       webviewTag: true,
     },
   });
+  admitAppWindow(win);
   builtinBrowser.host(win);
   reportMaximized(win);
   followWindowPlace(win, {
@@ -691,6 +703,60 @@ function navigateMainWindow(target: string): void {
   void win.loadURL(url);
 }
 
+// --- the menu bar's commands ----------------------------------------------
+
+/** Counts a window among those that show the App, which are the ones the menu bar acts on. */
+function admitAppWindow(target: BrowserWindow): void {
+  const contents = target.webContents;
+  appWindows.add(target);
+  // A page that comes after this one has not said yet what it answers.
+  contents.on("did-navigate", () => menuCommands?.navigated(contents));
+  target.on("closed", () => {
+    appWindows.delete(target);
+    appMenuBar?.refresh();
+  });
+}
+
+/** The window of the App in front of the person, if one is. */
+function frontAppWindow(): BrowserWindow | null {
+  const front = BrowserWindow.getFocusedWindow();
+  return front !== null && appWindows.has(front) ? front : null;
+}
+
+/** Whether an entry for one of the page's commands would do something now. */
+function menuCommandEnabled(id: MenuCommand): boolean {
+  if (appOrigin === null) return false;
+  const opens = MENU_COMMANDS[id] === "app";
+  // A window that has just closed is no longer among them, though `win` may still name it.
+  const main = win !== null && appWindows.has(win) ? win : null;
+  const target = frontAppWindow() ?? (opens ? main : null);
+  // No window: such a command opens one. A page that has said nothing yet is still loading.
+  if (target === null) return opens;
+  return menuCommands?.answers(target.webContents, id) ?? opens;
+}
+
+/**
+ * Runs one of the page's commands for the menu bar: in the window of the App in front, or, for a
+ * command that opens something of its own, in the main window, which comes forward for it.
+ */
+function runMenuCommand(id: MenuCommand, byKey: boolean): void {
+  if (menuCommands === null) return;
+  const front = frontAppWindow();
+  if (front !== null) {
+    menuCommands.run(front.webContents, id, byKey);
+    return;
+  }
+  if (MENU_COMMANDS[id] !== "app") return;
+  // With no page to ask, a new chat is an address like any other, as it is for the tray. It also
+  // is for a page that never answers: an older server's.
+  if (id === "chat.new" && (win === null || menuCommands.answers(win.webContents, id) === null)) {
+    navigateMainWindow(TRAY_NAV_PATHS["new-session"]);
+    return;
+  }
+  showMainWindow();
+  if (win !== null) menuCommands.run(win.webContents, id, byKey);
+}
+
 // --- signing the window in -------------------------------------------------
 
 /** The data root this shell owns; null until boot resolves it. */
@@ -835,6 +901,7 @@ function setTrayLocale(next: TrayLocale): void {
     logLine(`[shell] the tray language could not be saved: ${String(err)}`);
   }
   tray?.setLocale(next);
+  appMenuBar?.redraw();
   pushTrayStatus();
 }
 
@@ -855,15 +922,17 @@ function hostCommandsFrame(): ReturnType<typeof hostCommandsMessage> {
   );
 }
 
-/** Another window on the App (app-window.ts): on its front page, or on the given one. */
+/** Another window on the App (app-window.ts): on its front page, for New Window, or on the given one. */
 function newAppWindow(page?: string): void {
   const iconPath = resolveWindowIcon(app.getAppPath(), process.platform);
   openAppWindow(
     {
       origin: appOrigin,
       iconPath,
+      preload: path.join(app.getAppPath(), "dist", "menu-preload.cjs"),
       create: (options) => new BrowserWindow(options),
       guard: (child) => {
+        admitAppWindow(child);
         guardOpenedWindow(child, iconPath);
         // A window of the full App can hold unsaved edits like the main one can: answer the
         // page's refusal the same way instead of letting Electron cancel the close silently.
@@ -879,9 +948,9 @@ function newAppWindow(page?: string): void {
 /** A conversation in a window of its own, or the one it has already. */
 function openConversation(target: string): void {
   const { origin, pathname, search } = new URL(target);
-  const open = BrowserWindow.getAllWindows().find((other) => {
-    if (other === win || !isAppUrl(other.webContents.getURL(), origin)) return false;
-    return new URL(other.webContents.getURL()).pathname === pathname;
+  const open = [...appWindows].find((other) => {
+    const url = other.webContents.getURL();
+    return other !== win && isAppUrl(url, origin) && new URL(url).pathname === pathname;
   });
   if (open === undefined) {
     newAppWindow(`${pathname}${search}`);
@@ -1051,6 +1120,7 @@ function useServer(holder: OtherServer, origin: string): void {
   const moved = appOrigin !== origin;
   appOrigin = origin;
   currentServer = holder;
+  appMenuBar?.refresh();
   linkTo(origin);
   // A window already up shows the server from here; a new one closes the start window once it
   // is on screen (createWindow).
@@ -1517,14 +1587,6 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       });
       // Downloads in the app's session, listed in the page's download panel (shell-downloads.ts).
       installShellDownloads({ session, ipcMain, app, shell }, () => win, logLine, fs.existsSync);
-      // Standard menu plus native desktop-only actions.
-      // The install item is the release profile's, like the per-launch repair below: the
-      // `penguin` command has one owner, and a `--dev` instance of the same install would
-      // rewrite it and record having done so in its own userData.
-      installAppMenu({
-        includeCliInstall: profile === "release" && currentCliInstallKind() !== null,
-        onInstallCli: () => void installCliCommand(win),
-      });
       // Before boot, and whatever the window is doing: the icon is there for as long as the
       // app runs. Its menu's navigation entries tolerate an origin that is not resolved yet,
       // and the close-to-tray preference has to be in hand before the first window close can
@@ -1535,6 +1597,43 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       // same rule the Web App applies to its own "follow the system" default.
       trayLocale = trayPrefs.locale ?? resolveTrayLocale(app.getLocale());
       openTray();
+      // What the App's pages answer of the menu bar's entries, and with which keys: from the App's
+      // own page in a window of the App, and from nothing else such a window may come to show.
+      menuCommands = installMenuCommands(ipcMain, {
+        ownPage: (event) => {
+          const owner = BrowserWindow.fromWebContents(event.sender);
+          if (
+            owner !== null &&
+            appWindows.has(owner) &&
+            event.senderFrame === event.sender.mainFrame &&
+            isAppUrl(event.sender.getURL(), appOrigin)
+          )
+            return event.sender;
+          logLine("[shell] refused a menu message from a page other than the App's");
+          return null;
+        },
+        changed: () => {
+          appMenuBar?.redraw();
+          appMenuBar?.refresh();
+        },
+        now: Date.now,
+      });
+      // The application menu, in the language settled just above.
+      // The install item is the release profile's, like the per-launch repair below: the
+      // `penguin` command has one owner, and a `--dev` instance of the same install would
+      // rewrite it and record having done so in its own userData.
+      appMenuBar = installAppMenu({
+        includeCliInstall: profile === "release" && currentCliInstallKind() !== null,
+        onInstallCli: () => void installCliCommand(win),
+        onNewWindow: () => newAppWindow(),
+        onCommand: runMenuCommand,
+        locale: () => trayLocale,
+        keys: () => menuCommands?.keys() ?? new Map(),
+        enabled: menuCommandEnabled,
+        canOpenWindow: () => appOrigin !== null,
+      });
+      app.on("browser-window-focus", () => appMenuBar?.refresh());
+      app.on("browser-window-blur", () => appMenuBar?.refresh());
       initUpdater(() => win);
       wireInstallGate();
       // Every updater fold goes to whichever server is linked; a link that comes up later gets

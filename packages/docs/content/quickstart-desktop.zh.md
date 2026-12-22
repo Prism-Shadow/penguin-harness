@@ -75,7 +75,7 @@ PenguinHarness 不内置任何模型凭据。为要使用的模型配置 API Key
 | Linux（deb） | `/usr/bin/penguin`，由软件包自己的安装脚本创建。 |
 | Linux（AppImage） | `~/.local/bin/penguin`，一个用来运行 AppImage 的包装脚本。多数发行版会在登录时把这个目录加入 `PATH`。 |
 
-应用绝不会替换已有的 `penguin`。如果别处已经提供了这个命令，比如 [CLI 安装](/quickstart-cli)、全局 npm 包或你自己写的脚本，应用会原样保留它，自己的那份不安装。要主动替换，在应用菜单里选择 **Install 'penguin' Command…**。如果在 macOS 上拒绝过管理员授权，也可以通过这个菜单项重新安装。
+应用绝不会替换已有的 `penguin`。如果别处已经提供了这个命令，比如 [CLI 安装](/quickstart-cli)、全局 npm 包或你自己写的脚本，应用会原样保留它，自己的那份不安装。要主动替换，在应用菜单里选择**安装 penguin 命令…**（Windows 上为 **Install 'penguin' Command…**）。如果在 macOS 上拒绝过管理员授权，也可以通过这个菜单项重新安装。
 
 在 macOS 上，应用从挂载的 dmg 里运行时不会安装命令，因为推出磁盘映像后链接就会失效。请把应用拖入**应用程序**文件夹，再从那里打开。
 

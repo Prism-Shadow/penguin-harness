@@ -431,7 +431,7 @@ Ctrl+F（Mac 上为 ⌘F）在焦点所在的区域打开查找栏：对话、�
 | Ctrl+Alt+` | 确认后关闭当前聚焦的终端 |
 | Ctrl+S | 在文件浏览面板的编辑器或手册中保存 |
 
-在 Mac 上，Ctrl+S、Ctrl+F、Ctrl+Shift+F 以及终端之外的 Ctrl+Alt 组合里，Ctrl 换成 ⌘（⌘S、⌘F、⌥⌘S）；三个终端按键在 Mac 上同样用 Control 键。从 Ctrl+Alt+S 起的各行都是缺省组合，可以在[系统设置 › 快捷键](/settings#快捷键)中修改。
+在 Mac 上，Ctrl+S、Ctrl+F、Ctrl+Shift+F 以及终端之外的 Ctrl+Alt 组合里，Ctrl 换成 ⌘（⌘S、⌘F、⌥⌘S）；三个终端按键在 Mac 上同样用 Control 键。从 Ctrl+Alt+S 起的各行都是缺省组合，可以在[系统设置 › 快捷键](/settings#快捷键)中修改。在 macOS 桌面应用里，菜单栏提供同样的命令，并显示你设置的组合。
 
 ## 限制
 

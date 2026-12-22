@@ -1,10 +1,11 @@
 /**
- * What the main window's preload may import. It runs sandboxed, where `require` knows Electron's
- * renderer modules and nothing else: one Node module anywhere in what it imports stops the whole
- * preload, and the page is left without its window bridge.
+ * What a preload may import. It runs sandboxed, where `require` knows Electron's renderer modules
+ * and nothing else: one Node module anywhere in what it imports stops the whole preload, and the
+ * page is left without its bridges.
  *
- * - Given the preload and every module of ours it reaches, the only package they import is
- *   `electron`. Type-only imports are erased, so they do not count.
+ * - Given the main window's preload, or that of a window New Window opens, and every module of ours
+ *   it reaches, the only package they import is `electron`. Type-only imports are erased, so they
+ *   do not count.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -32,6 +33,9 @@ function packagesReached(file: string, seen = new Set<string>()): string[] {
   return reached;
 }
 
-it("the preload reaches no module a sandboxed preload cannot load", () => {
-  expect(packagesReached(path.join(SRC, "preload.ts"))).toEqual(["electron (preload.ts)"]);
-});
+it.each(["preload.ts", "menu-preload.ts"])(
+  "%s reaches no module a sandboxed preload cannot load",
+  (preload) => {
+    expect(packagesReached(path.join(SRC, preload))).toEqual([`electron (${preload})`]);
+  },
+);

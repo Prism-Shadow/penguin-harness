@@ -2,7 +2,8 @@
  * The shell's half of New Window: the frame it reads off the port, and the window it opens.
  *
  * - Only the open-window frame is one; every other frame is left to the handlers after it.
- * - The window has no Node and no <webview>, and none of the options a page could hide it with.
+ * - The window has no Node and no <webview>, and none of the options a page could hide it with. The
+ *   one preload it runs is the one it is given.
  * - It is guarded before it loads, and loads the App's front page or the page it is given; before
  *   the server has an origin nothing is created.
  */
@@ -28,8 +29,9 @@ describe("parseOpenWindowRequest", () => {
 
 describe("appWindowOptions", () => {
   it("is as hardened as a window a page opens, and cannot be hidden", () => {
-    const options = appWindowOptions("/icons/app.png");
+    const options = appWindowOptions("/icons/app.png", "/app/menu-preload.cjs");
     expect(options.webPreferences).toEqual({
+      preload: "/app/menu-preload.cjs",
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -41,7 +43,7 @@ describe("appWindowOptions", () => {
     expect(options.minWidth).toBeGreaterThan(minWidth);
     expect(options.minHeight).toBeGreaterThan(minHeight);
     expect(options.icon).toBe("/icons/app.png");
-    expect(appWindowOptions(null)).not.toHaveProperty("icon");
+    expect(appWindowOptions(null, "/app/menu-preload.cjs")).not.toHaveProperty("icon");
   });
 });
 
@@ -54,6 +56,7 @@ describe("openAppWindow", () => {
       deps: {
         origin,
         iconPath: null,
+        preload: "/app/menu-preload.cjs",
         create: () => {
           calls.push("create");
           return { id: 1 };
