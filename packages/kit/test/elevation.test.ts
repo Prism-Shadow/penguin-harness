@@ -75,6 +75,15 @@ describe("theme-pack bridge", () => {
   it("takes the pack's text-grade tone for destructive", () => {
     expect(style("theme-pack.css")).toMatch(/--destructive:\s*var\(--ui-tone-danger-fg\)/)
   })
+
+  it("rules the sidebar with its own ink over a desktop window's material", () => {
+    // An opaque grey lands on whatever the desktop makes of the column, and can match it.
+    const css = style("theme-pack.css")
+    const vibrant = css.slice(css.indexOf(":root[data-theme][data-vibrancy] {"))
+    expect(vibrant.slice(0, vibrant.indexOf("}"))).toMatch(
+      /--sidebar-border:\s*color-mix\(in srgb, var\(--sidebar-foreground\) \d+%, transparent\)/,
+    )
+  })
 })
 
 // DESIGN.md §Long content: the scroll hint is a fade into the surface and nothing else. Its ink

@@ -126,10 +126,12 @@
 }
 
 /* Over a desktop window's own material (`data-vibrancy`, AppShell) secondary text sits on a colour
-   the desktop decides, so the pack gives it an ink of its own there. */
+   the desktop decides, so the pack gives it an ink of its own there. The sidebar's rules are its
+   own ink, thinned: an opaque grey can match the column. */
 @media not (prefers-reduced-transparency: reduce) {
   :root[data-theme][data-vibrancy] {
     --muted-foreground: var(--ui-shell-fg-muted-vibrant, var(--ui-fg-muted));
+    --sidebar-border: color-mix(in srgb, var(--sidebar-foreground) 8%, transparent);
   }
 }
 
