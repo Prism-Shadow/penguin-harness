@@ -36,8 +36,18 @@
 @import "../../kit/src/styles/index.css";
 @import "../../kit/src/styles/fonts.css";
 @import "../../kit/src/styles/theme-pack.css" layer(components);
+
 /* The desktop window's top row: inert in a browser. */
 @import "./window-chrome.css";
+
+/* The main column's white sheet is Frost's own. A pack built on Frost that names no main column
+   has its page colour there, so an imported theme that sets only `--ui-canvas` still shows it; a
+   pack that names one wins by layer. */
+@layer ui-base {
+  :root[data-theme-base="modern"]:not([data-theme="modern"]) {
+    --ui-shell-main-bg: var(--ui-canvas);
+  }
+}
 
 /* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */
 @layer base {
