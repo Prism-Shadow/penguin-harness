@@ -1,7 +1,7 @@
 /** Motion: it names what moves, keeps the theme's pace, and stops for people who ask it to. */
 import { splitTop, type CssRule } from "../read/css.js";
 import { closing, stringsIn, type Declaration, type Source } from "../read/source.js";
-import type { Rule, ScanContext } from "../types.js";
+import type { Rule, ScanContext, Surface } from "../types.js";
 import { lengthsIn } from "./values.js";
 
 const TIMING =
@@ -60,10 +60,14 @@ export const transitionAll: Rule = {
 const reducing = (rule: CssRule) =>
   rule.atRules.some((a) => /prefers-reduced-motion:\s*reduce/.test(a));
 
-/** The theme's name for about this long. */
-function pace(ms: number, product: boolean): string {
-  if (product) return ms <= 170 ? "var(--duration-state)" : "var(--duration-enter)";
-  return ms <= 160 ? "var(--ui-dur-fast)" : ms <= 260 ? "var(--ui-dur-base)" : "var(--ui-dur-slow)";
+/**
+ * The theme's name for about this long. A plain page opened outside the app has no such name, and a
+ * declaration with an unknown one is dropped whole: the time it had stays beside it.
+ */
+function pace(ms: number, surface: Surface): string {
+  if (surface === "product") return ms <= 170 ? "var(--duration-state)" : "var(--duration-enter)";
+  const name = ms <= 160 ? "fast" : ms <= 260 ? "base" : "slow";
+  return `var(--ui-dur-${name}${surface === "app-plain" ? `, ${ms}ms` : ""})`;
 }
 
 export const fixedDuration: Rule = {
@@ -78,7 +82,7 @@ export const fixedDuration: Rule = {
     product:
       "`duration-(--duration-state)` for a state, `duration-(--duration-enter)` for an entrance",
     "app-tsx": "`transition: opacity var(--ui-dur-fast) var(--ui-ease-out)`",
-    "app-plain": "`transition: opacity var(--ui-dur-fast) var(--ui-ease-out)`",
+    "app-plain": "`transition: opacity var(--ui-dur-fast, 150ms)`",
   },
   bad: {
     surface: "app-tsx",
@@ -112,7 +116,7 @@ export const fixedDuration: Rule = {
         yield {
           at: d.valueAt + part.at + time.at,
           found: `${d.property}: ${time.text}`,
-          write: pace(ms, product),
+          write: pace(ms, surface),
         };
         break;
       }
@@ -128,7 +132,7 @@ export const fixedDuration: Rule = {
             found: c.token,
             write: product
               ? `duration-(--duration-${ms <= 170 ? "state" : "enter"})`
-              : pace(ms, false),
+              : pace(ms, surface),
           };
       }
     for (const part of source.code)
@@ -139,22 +143,26 @@ export const fixedDuration: Rule = {
           yield {
             at: part.base + m.index + time.index,
             found: `duration: ${time[1] ?? time[2]}`,
-            write: `the time read from ${pace(Number(time[1] ?? time[2]), product)}`,
+            write: `the time read from ${pace(Number(time[1] ?? time[2]), surface)}`,
           };
       }
   },
 };
 
+/** Everything jumps to its end: `animation: none` would leave what fades in from nothing unseen. */
+const STILL =
+  "`@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; scroll-behavior: auto !important; } }`; ask `matchMedia` before `animate()`";
+
 /** Whether a reduced-motion query stops this rule's animation, or the rule only runs without one. */
-function stops(rule: CssRule, context: ScanContext): boolean {
+function stops({ rule, property }: Declaration, context: ScanContext): boolean {
+  if (rule === null) return false;
+  const kind = property.startsWith("animation") ? "animation" : property;
   if (rule.atRules.some((a) => /prefers-reduced-motion/.test(a))) return true;
   return context.sources.some((source) =>
     source.rules.some(
       (other) =>
         reducing(other) &&
-        other.declarations.some((d) =>
-          /^(animation|transition|scroll-behavior)/.test(d.property),
-        ) &&
+        other.declarations.some((d) => d.property.startsWith(kind)) &&
         rule.selectors.every((mine) =>
           other.selectors.some(
             (s) =>
@@ -184,12 +192,9 @@ export const reducedMotion: Rule = {
   instead: {
     product:
       '`behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"`; time an animation from a token (`var(--duration-enter)`)',
-    "app-tsx":
-      "`@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }`; ask `matchMedia` before `animate()`",
-    "app-plain":
-      "`@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }`; ask `matchMedia` before `animate()`",
-    standalone:
-      "`@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }`; ask `matchMedia` before `animate()`",
+    "app-tsx": STILL,
+    "app-plain": STILL,
+    standalone: STILL,
   },
   bad: {
     surface: "standalone",
@@ -217,7 +222,7 @@ export const reducedMotion: Rule = {
       const smooth = d.property === "scroll-behavior" && d.value === "smooth";
       if (
         (((sheet || past(d)) && animates) || (smooth && context.surface !== "product")) &&
-        !stops(d.rule, context)
+        !stops(d, context)
       )
         yield { at: d.at, found: `${d.property}: ${d.value.slice(0, 40)}` };
     }
