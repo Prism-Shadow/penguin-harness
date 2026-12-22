@@ -182,8 +182,10 @@ export function advanceCostStat(hold: CostStatHold, obs: CostStatObservation): C
   }
   // Task boundary — a new Task started (goal rounds included) or the open one closed: fold the
   // finished Task's un-absorbed live remainder into the settled base, so the total carries
-  // across the boundary instead of restarting from the zeroed buckets.
-  if (
+  // across the boundary instead of restarting from the zeroed buckets. Not in the observation
+  // that took the snapshot: the fetch holds the finished Tasks already, and folding would drop
+  // the snapshot and count the open one twice (a page opened while it runs).
+  else if (
     obs.taskCount > hold.taskCount ||
     (!obs.taskOpen && (hold.lastLiveUsd > 0 || hold.liveAtFetchUsd > 0))
   ) {

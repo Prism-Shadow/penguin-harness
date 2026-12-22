@@ -15,6 +15,7 @@
  * - Conversations clicked one after another, faster than each settles, keep the reader's place.
  * - The buttons and figures of the bar above stand where they stay: on a return all of them from the
  *   first frame, on a first visit the cost joins at the start of the row and moves nothing.
+ * - While a reply is written the figures grow, and no button of the bar moves, wide or narrow.
  * - A message sent there still rises in.
  * - Given a compaction threshold above the model's window, the notice about it stands over the
  *   message box from the first frame of the next conversation opened, and does not unfold there.
@@ -43,7 +44,8 @@ async function setUp(page, contextWindow = 1_000_000) {
           apiKey: "sk-mock",
           baseUrl: MOCK,
           contextWindow,
-          pricing: { cacheRead: 1, cacheWrite: 5, output: 10 },
+          // So dear that one short reply costs a few dollars and two cost over ten: a digit more.
+          pricing: { cacheRead: 5000, cacheWrite: 25_000, output: 50_000 },
         },
       ],
     },
@@ -283,6 +285,52 @@ test("quick clicks between two conversations keep the place in each", async ({ p
     }
   }
 });
+
+// The wide bar draws the figures, the narrow one only the icon that opens them.
+for (const width of [1080, 480]) {
+  test(`the bar's buttons stand while a reply is written, ${width} px wide`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.setViewportSize({ width, height: 720 });
+    const id = await conversation(page, await setUp(page), "Counted", 1, 5);
+    await page.goto(`${BASE}/chat/${id}`);
+    const text = page.locator('[data-pane] [data-slot="composer"] textarea');
+    await text.click();
+    await text.fill("slow text test");
+    await page.waitForTimeout(1500);
+    // Both edges of every button of the bar on each frame; the figures are the button that grows.
+    await page.evaluate(() => {
+      window.__bar = [];
+      const tick = () => {
+        const bar = {};
+        for (const el of document.querySelectorAll("[data-pane] [data-session-toolbar] button")) {
+          const { left, right, width: wide } = el.getBoundingClientRect();
+          const name = el.getAttribute("aria-label") ?? "figures";
+          if (wide > 0) bar[name] = { left: Math.round(left), right: Math.round(right) };
+        }
+        window.__bar.push(bar);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.keyboard.press("Enter");
+    await expect(page.locator("[data-pane]")).toContainText("chunk-39", { timeout: 60_000 });
+    await page.waitForTimeout(2500);
+    const bars = await page.evaluate(() => window.__bar);
+    const first = bars[0];
+    expect(Object.keys(first).length).toBeGreaterThan(1);
+    const moved = new Set();
+    for (const bar of bars)
+      for (const [name, at] of Object.entries(first)) {
+        const now = bar[name];
+        if (now?.right !== at.right || (name !== "figures" && now.left !== at.left))
+          moved.add(`${name} at ${at.left} to ${at.right}, then ${now?.left} to ${now?.right}`);
+      }
+    expect([...moved]).toEqual([]);
+    const grown = new Set(bars.map((bar) => bar.figures.left));
+    if (width === 1080) expect(grown.size, "the figures grew").toBeGreaterThan(1);
+    else expect(grown.size).toBe(1);
+  });
+}
 
 test("a message sent into an open conversation still rises in", async ({ page }) => {
   const id = await conversation(page, await setUp(page), "Sent", 2, 150);
