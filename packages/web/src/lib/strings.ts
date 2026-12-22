@@ -6256,8 +6256,8 @@ export const zh = {
         ? "复制的内容无法作为文件读取，未添加。"
         : `不能添加文件夹：${named.join("、")}。请复制里面的文件。`;
     },
-    /** Toast: a file pasted into the box of a subagent's conversation, which takes text only. */
-    pasteTextOnly: "发给子 Agent 的消息仅支持文本，文件未添加。",
+    /** Toast: a file pasted into or dropped on a box that takes text only (a subagent's, a channel's). */
+    textOnlyBox: "此处仅支持文本，文件未添加。",
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string => `粘贴的文本较长，已作为附件 ${name} 添加。`,
     /** Toast: a picked batch went past the per-message image count; the rest were not added. */

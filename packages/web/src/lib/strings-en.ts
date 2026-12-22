@@ -5910,7 +5910,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
         : `Folders can't be attached: ${named.join(", ")}. Copy the files inside instead.`;
     },
     /** Toast: a file pasted into the box of a subagent's conversation, which takes text only. */
-    pasteTextOnly: "Messages to a subagent are text only; the file was not attached.",
+    textOnlyBox: "Only text can go in here; the file was not attached.",
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string =>
       `The pasted text was long, so it was attached as ${name}.`,

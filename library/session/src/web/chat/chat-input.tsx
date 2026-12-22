@@ -214,6 +214,7 @@ import {
   readPaste,
   skillSlashItems,
   splitDroppedFiles,
+  TEXT_ONLY_BOX,
   useAgentAvatarSrc,
   useAuth,
   useKeepCornerClear,
@@ -2739,7 +2740,7 @@ export function ChatInput({
     if (paste.kind === "files") {
       e.preventDefault();
       if (variant !== "session") {
-        toastInfo(S.chat.pasteTextOnly);
+        TEXT_ONLY_BOX.onFilesRejected();
         return;
       }
       if (paste.refused.length > 0) toastError(S.chat.pasteRefused([...paste.refused]));
@@ -3863,8 +3864,10 @@ export function ChatInput({
           >
             <PromptInput
               // Files are this composer's own (images and attachments above); the kit's staging
-              // takes none, so a paste or drop it sees adds nothing twice.
-              accept="application/x-penguin-none"
+              // takes none, so a paste or drop it sees adds nothing twice. A subagent's box, which
+              // takes text only, says so when a file is dropped on it.
+              accept={TEXT_ONLY_BOX.accept}
+              onFilesRejected={variant === "session" ? undefined : TEXT_ONLY_BOX.onFilesRejected}
               onSubmit={() => {}}
               variant="raised"
               className="@container"

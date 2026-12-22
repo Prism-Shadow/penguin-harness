@@ -141,6 +141,6 @@ describe("pasting into the message box", () => {
     await composer({ variant: "subagent" });
     expect(await paste([{ file: CSV }], { "text/plain": "sales.csv" })).toBe(false);
     expect(uploads).toHaveLength(0);
-    expect(page()).toContain(S.chat.pasteTextOnly);
+    expect(page()).toContain(S.chat.textOnlyBox);
   });
 });
