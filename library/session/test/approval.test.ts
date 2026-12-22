@@ -33,11 +33,14 @@ const perms: Record<string, "r" | "rw"> = {
 };
 const toolPermission = (name: string): "r" | "rw" | undefined => perms[name];
 
+/** What a terminal sends, one line of it. */
+const typed = (line: string) => Object.assign(Readable.from([line]), { isTTY: true });
+
 describe("promptApproval", () => {
   it('returns "allow" when the user types "y"', async () => {
     const { stream, text } = collector();
     const decision = await promptApproval({
-      input: Readable.from(["y\n"]),
+      input: typed("y\n"),
       output: stream,
       t,
     });
@@ -49,12 +52,22 @@ describe("promptApproval", () => {
   it('returns "allow" on empty input (Enter) — tool approval defaults to yes', async () => {
     const { stream } = collector();
     const decision = await promptApproval({
-      input: Readable.from(["\n"]),
+      input: typed("\n"),
       output: stream,
       t,
     });
     expect(decision).toBe("allow");
   });
+
+  it.each(["\n", "maybe\n", "Review the notes\n"])(
+    "denies on %j from an input that is no terminal: only a yes approves there",
+    async (line) => {
+      const { stream, text } = collector();
+      const decision = await promptApproval({ input: Readable.from([line]), output: stream, t });
+      expect(decision).toBe("deny");
+      expect(text()).toBe("? Approve this tool call? [y/N] ");
+    },
+  );
 
   it('returns "allow" for "yes" (case-insensitive, trimmed)', async () => {
     const { stream } = collector();
@@ -79,7 +92,7 @@ describe("promptApproval", () => {
   it('returns "allow" for unrelated input (tool approval defaults to yes)', async () => {
     const { stream } = collector();
     const decision = await promptApproval({
-      input: Readable.from(["maybe\n"]),
+      input: typed("maybe\n"),
       output: stream,
       t,
     });

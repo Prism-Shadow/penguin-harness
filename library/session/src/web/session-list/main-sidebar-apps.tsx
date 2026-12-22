@@ -388,6 +388,14 @@ interface AppRowActs {
 }
 
 /**
+ * The warning mark's room: a round hole in the tile under it, so that the two never run into each
+ * other. A disc in the row's colour cannot do it: the row lights up under the pointer, and over
+ * the macOS material it has no colour of its own.
+ */
+const ROOM_FOR_WARNING =
+  "mask-[radial-gradient(circle_6px_at_calc(100%+var(--spacing)-5px)_calc(5px-var(--spacing)),transparent_92%,black)]";
+
+/**
  * One open app: its tile (dimmed with a spinner while it builds, with a warning mark when the
  * build failed) and its name; the row drags to reorder under the default order. Its × is always
  * there, as a browser tab's is, with the speaker before it while the app sounds or is muted, and
@@ -448,8 +456,9 @@ function AppMenuRow({
       <span aria-hidden className="relative flex size-4 shrink-0 items-center justify-center">
         <span
           className={cn(
-            "flex transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+            "flex size-full items-center justify-center transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
             (building || failed) && "opacity-50",
+            failed && ROOM_FOR_WARNING,
           )}
         >
           <TileIcon shortcut={shortcut} size={TILE_PX} />
@@ -459,11 +468,7 @@ function AppMenuRow({
           <Spinner className="size-3" />
         </FadeMark>
         <FadeMark show={failed} className="absolute -end-1 -top-1 flex">
-          <LineIcon
-            icon={TriangleAlertIcon}
-            box={10}
-            className="rounded-full bg-sidebar text-warning"
-          />
+          <LineIcon icon={TriangleAlertIcon} box={10} className="text-warning" />
         </FadeMark>
       </span>
       <span className="min-w-0 flex-1 truncate">{row.title}</span>
