@@ -128,6 +128,7 @@ import {
   ProviderLogo,
   SendButton,
   SlashMenuRows,
+  ToolbarToggle,
   noAutofill,
   toastError,
   toastInfo,

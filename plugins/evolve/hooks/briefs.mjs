@@ -3,7 +3,7 @@
 //
 // Kept from whom: a worker sees neither the rubric, a score, a review nor another try; the
 // author of the sibling task is the only one who sees its answer besides its judges; the lesson's
-// author never sees the sibling; a judge sees letters, not versions, and not the review.
+// author never sees the sibling; a judge sees letters, not versions, and of the review only its sources.
 import { checkList } from "./score.mjs";
 
 const quote = (text) => `<<<\n${text.trim()}\n>>>`;
@@ -102,22 +102,38 @@ ${RULES}
 ${closing(check, "the file")}`;
 }
 
+/** How a reviewer and a judge find out what is correct before they see an answer. */
+const factsPart = (
+  dir,
+  workspace,
+) => `First solve the task yourself, as far as it takes to know the correct result (for a program: what it has to answer to which input, not a program of your own). Then fill in ${dir}/facts.json, which is already there. For every check:
+- \`expected\`: what is correct.
+- \`source\`: where you have that from. \`page\`, a web page you opened; \`command\`, something you ran; \`file\`, a file you read; \`task\`, the task's own words; \`opinion\`, only for a check of taste; \`none\`, when you found nothing to hold it against. \`none\` is an honest answer, and memory is \`none\`: a law, a price, a rate, a date or any other fact the task does not state needs a page.
+- \`ref\`: the address, the command or the file.
+
+How to look up a rule or fact from outside: open the primary source, then look for a more specific one that would change the result, because the general rule is rarely the last word: a local one, a newer one, an exception for this kind of person or case. A statement in the task can itself be wrong. When a page does not load, try another official one, or find one with a search page such as https://html.duckduckgo.com/html/?q=... or https://www.bing.com/search?q=... with curl.
+The user's Workspace, if you need it: ${workspace}
+The answer is nowhere on this machine until this part is done, so do not look for it; the command below brings it.`;
+
 /** Check the first answer against evidence found independently, and say why points were lost. */
-export function reviewBrief({ dir, check, workspace, task, criteria, lang }) {
+export function reviewBrief({ dir, check, workspace, task, criteria, lang, faults }) {
   return `# Review an answer
 Another subagent did the task below. Find out what is right, score the answer, and say why it lost points.
 
 ${taskSection(task)}
 ${rubricSection(criteria)}
 
-## How to work
-1. First establish the correct facts yourself, WITHOUT opening the answer: work out figures with a command, look up rules at their primary source with their effective dates, run code.
-2. Then read ${dir}/work/answer.md and the files beside it. The user's Workspace, if you need it: ${workspace}
-3. Decide every check. \`true\` only when you have evidence that it holds; when you cannot confirm it, it is \`false\`. Do not trust a claim because the answer makes it.
-4. For what failed, name the cause: which step of the work was skipped or done wrong. Not the correct figure, not advice.
+## Part 1: what is correct
+You do not have the answer yet. ${factsPart(dir, workspace)}
+Run \`${check}\`. When part 1 is complete it puts the answer into your folder.
+
+## Part 2: the answer
+1. Read ${dir}/work/answer.md and the files beside it. Run what can be run, on all your trials.${faults ? " Your job is to find what is wrong with it: go after every statement and every limit, and try to prove it false. A check still fails only for a reason you can show." : ""}
+2. Decide every check. \`true\` only when you have evidence that it holds; when you cannot confirm it, it is \`false\`. Do not trust a claim because the answer makes it. Where the answer differs from part 1, find out who is right.
+3. For what failed, name the cause: which step of the work was skipped or done wrong. Not the correct figure, not advice.
 
 ## How to hand it in
-Fill in ${dir}/review.json, which is already there: \`expected\` (what is correct, from step 1), \`pass\` and \`why\` (your evidence, one sentence) for every check, and \`causes\`: one short sentence per cause, the most costly first, at most 4, an empty list when nothing failed. ${languageRule(lang)}
+Fill in ${dir}/review.json, which part 1 leaves in your folder: \`pass\` and \`why\` (your evidence, one sentence) for every check, and \`causes\`: one short sentence per cause, the most costly first, at most 4, an empty list when nothing failed. ${languageRule(lang)}
 ${RULES}
 
 ${closing(check, "that every check is decided")}`;
@@ -174,21 +190,24 @@ ${closing(check, "both files, and that no data of this case leaked into them")}`
 }
 
 /** Score answers known only by a letter. */
-export function judgeBrief({ dir, check, workspace, task, criteria, labels, key, lang }) {
+export function judgeBrief({ dir, check, workspace, task, criteria, labels, key, pages, lang }) {
   return `# Score ${labels.length} answers
 Several people did the task below, each on their own. You do not know who they are, and the letters mean nothing. Score every answer by the same standard.
 
 ${taskSection(task)}
 ${key ? `## The correct answer\n${quote(key)}\n\n` : ""}${rubricSection(criteria)}
 
-## How to work
-1. First work out for every check what a correct answer must contain, WITHOUT opening the answers, and write it to \`expected\`: with a command for figures, at the primary source for rules, by running for code.${key ? " Verify the answer given above too." : ""}
-2. Then read ${labels.map((l) => `${dir}/${l}/answer.md`).join(", ")} and the files beside each. The Workspace the task speaks of, if you need it: ${workspace}
-3. Go check by check, not answer by answer: decide the check for all letters before the next one, so that all are held to the same bar. \`true\` only with evidence.
-4. Length, tone and layout count only where a check says so. Equal work gets equal verdicts.
+## Part 1: what is correct
+You do not have the answers yet. ${factsPart(dir, workspace)}${key ? "\nVerify the correct answer given above too; it can be wrong." : ""}${pages.length > 0 ? `\nPages an earlier reader opened for this task; read them yourself, and look further:\n${pages.map((p) => `- ${p}`).join("\n")}` : ""}
+Run \`${check}\`. When part 1 is complete it puts the answers into your folder.
+
+## Part 2: the answers
+1. Read ${labels.map((l) => `${dir}/${l}/answer.md`).join(", ")} and the files beside each. Run what can be run, all answers on the same trials.
+2. Go check by check, not answer by answer: decide the check for all letters before the next one, so that all are held to the same bar. \`true\` only with evidence.
+3. Length, tone and layout count only where a check says so. Equal work gets equal verdicts.
 
 ## How to hand it in
-Fill in ${dir}/scores.json, which is already there: for every check \`expected\`, \`true\` or \`false\` under each letter, and \`why\` in one sentence. ${languageRule(lang)}
+Fill in ${dir}/scores.json, which part 1 leaves in your folder: for every check \`true\` or \`false\` under each letter, and \`why\` in one sentence. ${languageRule(lang)}
 ${RULES}
 
 ${closing(check, "that every check is decided for every letter")}`;

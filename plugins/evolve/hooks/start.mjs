@@ -67,7 +67,7 @@ if (last?.status === "running") {
     `1. Write ${setup}, before anyone has seen an answer:`,
     "```json",
     "{",
-    '  "context": "what the task depends on and its text does not say: earlier decisions in this conversation, paths of files. Empty when there is nothing.",',
+    '  "context": "what the user said or decided EARLIER in this conversation and the task depends on. Empty for a first message. Only facts: no rule, interpretation or conclusion of yours.",',
     '  "criteria": [',
     '    { "name": "short name", "points": 40, "checks": ["a yes/no statement about the result"], "judged": false, "mandatory": false }',
     "  ]",
@@ -75,7 +75,9 @@ if (last?.status === "running") {
     "```",
     "   This is the scoring standard: 3 to 6 criteria, 100 points in total, each with 1 to 5 checks. Names and checks in the user's language.",
     "   - Scoring rules the user gave come first, with their points, word for word.",
-    "   - Derive the rest from what the user needs from the result. Prefer facts anybody can check (a figure, a deadline, code that runs, a source that says so) over style. Say what must be right without claiming to know the answer.",
+    "   - Derive the rest from what the user needs from the result. Prefer facts anybody can check (a figure, a deadline, code that runs, a source that says so) over style.",
+    '   - A check says WHAT must be right, never the value you expect: "the total payable is correct", not "the total is 1,500". You have not looked into the task, so you do not know the answer. What the user only mentions (a plan, an estimate, a draft) may be wrong; do not make it a check that the result agrees with it.',
+    "   - Where rules matter, one check asks whether the rules that hold for exactly this place, date and kind of person were found and applied.",
     '   - "judged": true for what only an opinion can settle, like tone. "mandatory": true only for what the user said must be so.',
     ...(again
       ? [

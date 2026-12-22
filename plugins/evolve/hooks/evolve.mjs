@@ -12,7 +12,13 @@ import path from "node:path";
 import { holdsAgent, recover, undo } from "./agent-state.mjs";
 import { readJson, readText, visiblePath } from "./files.mjs";
 import { checkJob } from "./jobs.mjs";
-import { evolutionBlock, phaseLine, progressLine, reportText, standardText } from "./report.mjs";
+import {
+  evolutionBlock,
+  finalInstruction,
+  phaseLine,
+  progressLine,
+  standardText,
+} from "./report.mjs";
 import {
   advance,
   beginRun,
@@ -24,8 +30,6 @@ import {
   stopRun,
 } from "./run.mjs";
 import { readSession } from "./trace.mjs";
-
-const LONGEST_INLINE = 12_000;
 
 const say = (text) => `Say this to the user, as it is, and nothing else:\n<<<\n${text}\n>>>`;
 
@@ -69,23 +73,12 @@ function bestSoFar(run) {
 }
 
 /** The last instruction of a run: the answer, then the report. */
-function reportInstruction(run) {
-  const answer = (readText(run.delivered.answer) ?? "").trim();
-  const inline = answer.length <= LONGEST_INLINE;
-  const files =
-    run.delivered.files.length > 0
-      ? `\nIts files are already in the Workspace: ${run.delivered.files.join(", ")}.`
-      : "";
-  return `The run is over. Write your final message now, in two parts and nothing else.
-
-PART 1, the user's answer, complete and unchanged${inline ? "" : `: the content of ${visiblePath(run.delivered.answer)}`}.${files}
-${inline ? `<<<\n${answer}\n>>>\n` : ""}
-PART 2, the report, copied character by character, tags included, NOT in a code block:
-<<<
-${reportText(run)}
->>>
-${run.outcome === "improved" ? `\nIf the user later asks to take this upgrade back, run \`${run.command} undo\`.` : ""}`;
-}
+const reportInstruction = (run) =>
+  `The run is over. ${finalInstruction(run)}${
+    run.outcome === "improved"
+      ? `\n\nIf the user later asks to take this upgrade back, run \`${run.command} undo\`.`
+      : ""
+  }`;
 
 function nextText(run, phaseBefore) {
   if (run.reported) {

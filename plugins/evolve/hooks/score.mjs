@@ -8,12 +8,26 @@ export const FULL = 100;
 
 const isText = (value) => typeof value === "string" && value.trim() !== "";
 
+/** The figures of a text that say something about a result: two digits or more. 4.8万 is 48000. */
+export function figures(text) {
+  const found = new Set();
+  for (const [, raw, unit] of text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(万|亿|k\b)?/gi)) {
+    const factor = { 万: 1e4, 亿: 1e8, k: 1e3 }[unit?.toLowerCase()] ?? 1;
+    const value = Number(raw.replaceAll(",", ""));
+    if (value >= 10 || !Number.isInteger(value)) found.add(value).add(value * factor);
+  }
+  return found;
+}
+
 /**
  * Checks the criteria of a rubric and returns them normalised, or the list of what is wrong.
+ * `given`, when there is one, is all the user has said: a check that names a figure which is not
+ * in there names a result its author worked out before anybody had looked into the task, and
+ * every later step would be measured against that guess.
  * `{ name, points, checks: [yes/no statement…], mandatory?, judged? }`: `judged` marks a
  * criterion that is the judge's opinion and cannot be checked against a fact.
  */
-export function readCriteria(value) {
+export function readCriteria(value, given) {
   const errors = [];
   if (!Array.isArray(value)) return { errors: ["`criteria` must be a list"] };
   if (value.length < MIN_CRITERIA || value.length > MAX_CRITERIA) {
@@ -40,6 +54,16 @@ export function readCriteria(value) {
       ...(e.judged === true ? { judged: true } : {}),
     };
   });
+  if (given !== undefined) {
+    const known = figures(given);
+    criteria.forEach((c, i) => {
+      const own = c.checks.flatMap((text) => [...figures(text)].filter((f) => !known.has(f)));
+      if (own.length === 0) return;
+      errors.push(
+        `criteria[${i}].checks name ${own.join(", ")}, which the user never said: that is your own guess at the result. Name WHAT must be right ("the total payable is correct"), not its value`,
+      );
+    });
+  }
   const names = new Set(criteria.map((c) => c.name));
   if (names.size !== criteria.length) errors.push("every criterion needs a name of its own");
   const sum = criteria.reduce((n, c) => n + (Number.isInteger(c.points) ? c.points : 0), 0);
@@ -55,10 +79,16 @@ export const checkList = (criteria) =>
 
 const round = (n) => Math.round(n * 10) / 10;
 
-/** A sheet of verdicts (`{ "1a": true, … }`) as points per criterion and their total. */
-export function score(criteria, verdicts) {
+/**
+ * A sheet of verdicts (`{ "1a": true, … }`) as points per criterion and their total. A check in
+ * `open` earns nothing whatever its verdict: nobody could hold it against anything.
+ */
+export function score(criteria, verdicts, open = []) {
   const points = criteria.map((c, i) => {
-    const passed = c.checks.filter((_, k) => verdicts[`${i + 1}${"abcde"[k]}`] === true).length;
+    const passed = c.checks.filter((_, k) => {
+      const id = `${i + 1}${"abcde"[k]}`;
+      return verdicts[id] === true && !open.includes(id);
+    }).length;
     return round((c.points * passed) / c.checks.length);
   });
   return { points, total: round(points.reduce((n, p) => n + p, 0)) };

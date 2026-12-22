@@ -149,6 +149,14 @@ export function doneNotices(records) {
   return notices;
 }
 
+/** What the user wrote in `records`, one entry per message; the harness's own messages left out. */
+export const userTexts = (records) =>
+  records
+    .filter((r) => own(r) && r.type === "model_msg")
+    .map((r) => r.payload || {})
+    .filter((p) => p.type === "text" && p.role === "user" && !p.sender)
+    .map((p) => p.text || "");
+
 /** The assistant's visible text in `records`. */
 export const saidIn = (records) =>
   records

@@ -199,10 +199,23 @@ describe("a task the Agent does not get better at", () => {
     const kinds: string[] = [];
     const chat = stage.session();
     const report = chat.evolve(TASK, { old: [5], act: (job) => void kinds.push(job.kind) });
-    expect(kinds).toEqual(["work", "review"]);
+    expect(kinds).toEqual(["work", "review", "review"]);
     expect(report).toContain('outcome="kept"');
     expect(stage.bytes()).toEqual(before);
     expect(stage.version()).toBe(4);
+  });
+
+  it("is not left at full marks by one reviewer: the faults a second one finds are learned from", () => {
+    const report = stage.session().evolve(TASK, {
+      old: [5, 3],
+      secondReview: 2,
+      fresh: [
+        [5, 5],
+        [5, 5],
+      ],
+    });
+    expect(report).not.toContain('outcome="kept"');
+    expect(report).toContain("The dates were worked out in the head.");
   });
 
   it("counts the task done again as the check when there is no other task of its kind", () => {
@@ -236,6 +249,98 @@ describe("what the judges can tell", () => {
   });
 });
 
+describe("a reviewer and a judge", () => {
+  it("get the answers only after they have written down what is correct", () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.endTurn(chat.reply(chat.begin()));
+    chat.step(BETTER);
+    const [, job] = [...chat.working][0]!;
+    expect(stage.check(job.dir).text).toContain("expected is empty");
+    expect(fs.readdirSync(job.dir)).not.toContain("work");
+    chat.play(BETTER);
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+  });
+});
+
+describe("an answer that is a program", () => {
+  const files = () => ({ "bot.py": "print('hi')" });
+  const trials = (n: number) =>
+    JSON.stringify({
+      tests: Array.from({ length: n }, (_, i) => ({ input: `${i}`, expected: "x" })),
+    });
+
+  it("is handed over only when the reviewer has thought up trials for it", () => {
+    const chat = stage.session();
+    let told = "";
+    chat.evolve(TASK, {
+      old: [5],
+      files,
+      act: ({ kind, dir }) => {
+        if (kind !== "review") return;
+        told = stage.check(dir).text;
+        expect(fs.readdirSync(dir)).not.toContain("work");
+        return true;
+      },
+    });
+    expect(told).toContain("write 10 trials or more");
+  });
+
+  it("cannot have full marks when it failed one of them", () => {
+    let told = "";
+    stage.session().evolve(TASK, {
+      old: [5],
+      files,
+      act: ({ kind, dir }) => {
+        if (kind !== "review") return;
+        fs.writeFileSync(path.join(dir, "tests.json"), trials(10));
+        stage.check(dir);
+        const file = path.join(dir, "review.json");
+        const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
+        sheet.tests.forEach((t: Record<string, unknown>, i: number) => (t.pass = i > 0));
+        for (const row of Object.values<any>(sheet.checks))
+          Object.assign(row, { pass: true, why: "ok" });
+        fs.writeFileSync(file, JSON.stringify(sheet));
+        told = stage.check(dir).text;
+        return true;
+      },
+    });
+    expect(told).toContain("failed a trial, but every check is true");
+  });
+});
+
+describe("a fact nobody could check", () => {
+  const evolve = (source: string, ref: string) =>
+    stage.session().evolve(TASK, {
+      old: [5, 5],
+      fresh: [
+        [5, 5],
+        [5, 5],
+      ],
+      source: { source, ref },
+    });
+
+  it("earns no points, so the answer that rests on it is not at full marks, and the report says so", () => {
+    const report = evolve("none", "");
+    expect(report).not.toContain('outcome="kept"');
+    expect(report).toContain("Not verified, because nobody could open a source");
+    expect(report).toContain("Amount, Dates, Tone");
+  });
+
+  it("is one whose page the reviewer names but never opened", () => {
+    const report = evolve("page", "https://law.example/rule-12");
+    expect(report).toContain("Not verified");
+  });
+
+  it("is not one whose page the reviewer did open", () => {
+    const chat = stage.session();
+    const page = "https://law.example/rule-12";
+    chat.onStart = (session) => chat.childTrace(session, `curl ${page}`, "x".repeat(200));
+    const report = chat.evolve(TASK, { old: [5], source: { source: "page", ref: page } });
+    expect(report).toContain('outcome="kept"');
+  });
+});
+
 describe("the frozen standard", () => {
   it("is shown to the user with what is checked by facts and what by opinion", () => {
     const chat = stage.session();
@@ -251,6 +356,25 @@ describe("the frozen standard", () => {
     const short = criteria.slice(0, 2).concat({ ...criteria[2]!, points: 10 });
     expect(chat.begin({ context: "", criteria: short })).toContain("add up to 100");
     expect(chat.begin()).toContain("frozen");
+  });
+
+  it("is refused when it names a result nobody has worked out yet", () => {
+    const chat = stage.session();
+    chat.send("Three payments of 0.8万 are planned. What do we owe, in 90 days?");
+    const guess = (check: string) => ({
+      context: "",
+      criteria: [{ ...criteria[0]!, checks: [check] }, ...criteria.slice(1)],
+    });
+    expect(chat.begin(guess("the total is 24,000"))).toContain("name 24000");
+    // What the user said may be named, however it is written.
+    expect(chat.begin(guess("8000 a payment, due in 90 days, is used"))).toContain("frozen");
+  });
+
+  it("takes nothing from the main Agent as context of a first message", () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.begin({ context: "The answer is surely 40.", criteria });
+    expect(chat.current().context).toBe("");
   });
 
   it("cannot be replaced once the run has begun", () => {
@@ -294,6 +418,26 @@ describe("the conversation during a run", () => {
     chat.send("Thanks!");
     expect(chat.endTurn("You are welcome.")).toBeNull();
     expect(fs.existsSync(path.join(chat.scratchpad, "EVOLVE.json"))).toBe(false);
+  });
+
+  it("asks for the answer again when the main Agent reworded it", () => {
+    const chat = stage.session();
+    chat.rewording = 1;
+    const last = chat.evolve(TASK, BETTER);
+    expect(last).toContain("The answer, quality 5 fresh.");
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+  });
+
+  it("leaves the exact answer as a file when the main Agent cannot copy it", () => {
+    const chat = stage.session();
+    chat.rewording = 9;
+    chat.evolve(TASK, BETTER);
+    const files = fs.readdirSync(stage.workspace);
+    expect(files).toHaveLength(1);
+    expect(fs.readFileSync(path.join(stage.workspace, files[0]!), "utf8")).toBe(
+      "The answer, quality 5 fresh.\n",
+    );
+    expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 
   it("asks for the report again when the main Agent leaves it out", () => {

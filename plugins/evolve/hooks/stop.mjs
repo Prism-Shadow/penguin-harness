@@ -9,12 +9,14 @@
 //         run is over: the record a host and the Trace keep.
 import path from "node:path";
 import { readInput } from "./files.mjs";
-import { holdsReport, reportText } from "./report.mjs";
-import { loadRun, observe, saveRun, stopRun } from "./run.mjs";
+import { finalInstruction, strayed } from "./report.mjs";
+import { handOver, loadRun, observe, saveRun, stopRun } from "./run.mjs";
 import { endOf, lastTask, readTrace, saidIn, toolCalls } from "./trace.mjs";
 
 /** Turns in a row the hook asks for the same step before it lets go. */
 const MAX_STALLS = 3;
+/** How often the last message is asked for again when it is not the text the script printed. */
+const MAX_RESENDS = 2;
 
 const input = readInput();
 const tracePath = typeof input.trace_path === "string" ? input.trace_path : "";
@@ -86,10 +88,14 @@ if (run.status === "running") {
     }
   } else saveRun(run);
 } else if (run.status === "done") {
-  if (end !== "completed" || holdsReport(saidIn(task), reportText(run))) conclude();
+  const lost = end === "completed" ? strayed(saidIn(task), run) : null;
+  if (lost === null || run.resent >= MAX_RESENDS) conclude();
   else {
+    run.resent = (run.resent ?? 0) + 1;
+    // A model that cannot copy the text will not learn to: the file has the exact words.
+    if (run.resent === MAX_RESENDS && !run.delivered.file) handOver(run);
     again(
-      `Self-evolution run: the report did not reach the user as it was printed. Send it now, copied character by character, not in a code block, and nothing else:\n<<<\n${reportText(run)}\n>>>`,
+      `Self-evolution run: your message is not the text it had to be. It strays at: "…${lost}…". ${finalInstruction(run)}`,
     );
   }
 } else conclude();

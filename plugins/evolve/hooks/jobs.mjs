@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   hashTree,
+  listFiles,
   readJson,
   readText,
   visiblePath,
@@ -16,7 +17,9 @@ import { readLesson } from "./lesson.mjs";
 import { checkList, readCriteria } from "./score.mjs";
 
 const PASSED = "passed.json";
-const OWN_FILES = new Set([PASSED, "job.json", "check", "check.cmd", "BRIEF.md"]);
+/** Written once the first part of a review or a judgement is in: the answers are in the folder now. */
+const OPENED = "opened.json";
+const OWN_FILES = new Set([PASSED, OPENED, "job.json", "check", "check.cmd", "BRIEF.md"]);
 
 /** Creates a job folder; `write(dir, check)` lays its inputs down and returns the brief. */
 export function createJob(jobsDir, id, spec, write) {
@@ -28,8 +31,140 @@ export function createJob(jobsDir, id, spec, write) {
   return dir;
 }
 
+/**
+ * Where the answers wait until a reviewer or a judge has written down what is correct. Whoever
+ * reads an answer first tends to find it right; so they establish the facts first, and the check
+ * command hands the answers over afterwards.
+ */
+const heldDir = (dir) => {
+  const { run, id } = readJson(path.join(dir, "job.json"));
+  return path.join(dir, "..", "..", run, "held", id);
+};
+
+/** Lays down the first part, `facts.json`, and keeps `answers` (label to writer) for the second. */
+export function holdAnswers(dir, criteria, answers) {
+  for (const [label, copy] of Object.entries(answers)) copy(path.join(heldDir(dir), label));
+  const facts = checkList(criteria).map(({ id, text }) => [
+    id,
+    { check: text, expected: "", source: "", ref: "" },
+  ]);
+  writeJson(path.join(dir, "facts.json"), Object.fromEntries(facts));
+}
+
+/** How many trials a reviewer or a judge thinks up for an answer that is a program. */
+const MIN_TESTS = 10;
+const PROGRAM = /\.(py|[cm]?[jt]sx?|sh|rb|go|rs|java|kt|swift|c|cc|cpp|cs|php|lua|sql|html)$/i;
+const isProgram = (dir) =>
+  listFiles(heldDir(dir)).some((f) => f.includes("/files/") && PROGRAM.test(f));
+
+function readTests(dir) {
+  const { tests } = readJson(path.join(dir, "tests.json")) ?? {};
+  const good = Array.isArray(tests)
+    ? tests.filter((t) => isText(t?.input) && isText(t.expected))
+    : [];
+  return good.length < MIN_TESTS
+    ? [
+        `tests.json: the answer is a program, so write ${MIN_TESTS} trials or more before you see it, found ${good.length}: { "tests": [{ "input": "what a user would really type or do", "expected": "the correct result" }] }. At least half of them awkward: other wording, spelled-out numbers, a limit just reached and just missed, a change of mind, two things at once, something missing`,
+      ]
+    : [];
+}
+
+const PAGE = /https?:\/\/[^\s"'<>()，。、；）》]+/g;
+const SEARCH = /[/.](bing|google|duckduckgo|baidu|sogou|so)\.[a-z.]+\/(html\/?|search|s|web)\b/;
+
+/** Where a fact comes from, and what each kind of source has to name. */
+const sources = {
+  page: ({ ref }) => {
+    const pages = String(ref).match(PAGE) ?? [];
+    if (pages.length === 0) return "names no address; give the page you opened, or `none`";
+    return pages.every((p) => SEARCH.test(p))
+      ? "is a search page; open a result that states the fact, or use `none`"
+      : null;
+  },
+  command: () => null,
+  file: () => null,
+  task: () => null,
+  opinion: (_, criterion) =>
+    criterion.judged ? null : "is `opinion`, but this check is about a fact",
+  none: () => null,
+};
+
+function readFacts(facts, criteria) {
+  return checkList(criteria).flatMap(({ id, criterion }) => {
+    const row = facts[id] ?? {};
+    if (!isText(row.expected)) return [`facts.json: "${id}".expected is empty`];
+    const source = sources[row.source];
+    if (!source) {
+      return [`facts.json: "${id}".source must be one of ${Object.keys(sources).join(", ")}`];
+    }
+    const wrong = source(row, criteria[criterion]);
+    return wrong ? [`facts.json: the source of "${id}" ${wrong}`] : [];
+  });
+}
+
+/**
+ * The checks nobody could hold against anything: the reviewer says so, or names a page it never
+ * got to see or a command it never ran. `calls` are its tool calls, as its Trace has them.
+ */
+export function unverified(dir, criteria, calls) {
+  const facts = readJson(path.join(dir, "facts.json")) ?? {};
+  const seen = (page) => {
+    const address = page.replace(/^https?:\/\/|[.,;:/]+$/g, "");
+    return calls.some((c) => c.args.includes(address) && c.output.trim().length >= 40);
+  };
+  const ran = calls.some((c) => c.name === "exec_command" && !/[\\/]check\b/.test(c.args));
+  return checkList(criteria)
+    .map(({ id }) => id)
+    .filter((id) => {
+      const { source, ref } = facts[id] ?? {};
+      if (source === "page") return !(String(ref).match(PAGE) ?? []).some(seen);
+      return source === "none" || source === undefined || (source === "command" && !ran);
+    });
+}
+
+/** The pages a reviewer took its facts from: a judge may start from them, not from its verdicts. */
+export const pagesOf = (dir) => [
+  ...new Set(
+    Object.values(readJson(path.join(dir, "facts.json")) ?? {})
+      .filter((row) => row?.source === "page")
+      .flatMap((row) => String(row.ref).match(PAGE) ?? []),
+  ),
+];
+
+/** The first part of a review or judgement: null when it is in, else what to do about it. */
+function firstPart(dir, job) {
+  if (job.criteria === undefined || fs.existsSync(path.join(dir, OPENED))) return null;
+  const facts = readJson(path.join(dir, "facts.json"));
+  if (!facts) return ["facts.json is missing or is not valid JSON"];
+  const program = isProgram(dir);
+  const errors = [...readFacts(facts, job.criteria), ...(program ? readTests(dir) : [])];
+  if (errors.length > 0) return errors;
+  fs.cpSync(heldDir(dir), dir, { recursive: true });
+  const checks = blankSheet(job.criteria, job.labels ?? ["pass"]);
+  for (const [id, row] of Object.entries(checks)) row.expected = facts[id].expected;
+  const undecided = Object.fromEntries((job.labels ?? ["pass"]).map((label) => [label, null]));
+  const tests = program
+    ? readJson(path.join(dir, "tests.json")).tests.map((t) => ({ ...t, ...undecided }))
+    : null;
+  const sheet = job.kind === "review" ? "review.json" : "scores.json";
+  writeJson(path.join(dir, sheet), {
+    ...(tests ? { tests } : {}),
+    checks,
+    ...(job.kind === "review" ? { causes: [] } : {}),
+  });
+  writeJson(path.join(dir, OPENED), { at: new Date().toISOString() });
+  return [
+    `Part 1 is in. Now do part 2: ${fs
+      .readdirSync(heldDir(dir))
+      .map((label) => visiblePath(path.join(dir, label, "answer.md")))
+      .join(
+        ", ",
+      )} and the files beside are there to read, and ${visiblePath(path.join(dir, sheet))} to fill in`,
+  ];
+}
+
 /** The verdict sheet a judge or a reviewer fills in: every check is there, undecided. */
-export function blankSheet(criteria, labels) {
+function blankSheet(criteria, labels) {
   const verdicts = Object.fromEntries(labels.map((label) => [label, null]));
   return Object.fromEntries(
     checkList(criteria).map(({ id, text }) => [
@@ -39,7 +174,7 @@ export function blankSheet(criteria, labels) {
   );
 }
 
-function readSheet(sheet, criteria, labels) {
+function readSheet({ checks: sheet, tests }, criteria, labels) {
   const errors = [];
   const verdicts = Object.fromEntries(labels.map((label) => [label, {}]));
   for (const { id } of checkList(criteria)) {
@@ -54,6 +189,15 @@ function readSheet(sheet, criteria, labels) {
       else verdicts[label][id] = row[label];
     }
     if (!String(row.why ?? "").trim()) errors.push(`checks["${id}"].why is empty`);
+  }
+  for (const label of Array.isArray(tests) ? labels : []) {
+    if (!tests.every((t) => typeof t?.[label] === "boolean")) {
+      errors.push(`tests: run every trial and set "${label}" to true or false`);
+    } else if (tests.some((t) => !t[label]) && !Object.values(verdicts[label]).includes(false)) {
+      errors.push(
+        `"${label}" failed a trial, but every check is true; the check that the trial belongs to does not hold`,
+      );
+    }
   }
   return { errors, verdicts };
 }
@@ -87,7 +231,7 @@ const readers = {
   review(dir, job) {
     const value = readJson(path.join(dir, "review.json"));
     if (!value) return { errors: ["review.json is missing or is not valid JSON"] };
-    const { errors, verdicts } = readSheet(value.checks, job.criteria, ["pass"]);
+    const { errors, verdicts } = readSheet(value, job.criteria, ["pass"]);
     const causes = Array.isArray(value.causes)
       ? value.causes.filter(isText).map((c) => c.trim())
       : [];
@@ -113,7 +257,7 @@ const readers = {
   judge(dir, job) {
     const value = readJson(path.join(dir, "scores.json"));
     if (!value) return { errors: ["scores.json is missing or is not valid JSON"] };
-    const { errors, verdicts } = readSheet(value.checks, job.criteria, job.labels);
+    const { errors, verdicts } = readSheet(value, job.criteria, job.labels);
     if (errors.length > 0) return { errors };
     const why = Object.fromEntries(Object.entries(value.checks).map(([id, row]) => [id, row.why]));
     return { result: { verdicts, why } };
@@ -131,7 +275,8 @@ const resultHash = (dir) => hashTree(dir, (rel) => OWN_FILES.has(rel));
 
 /** The subagent's last step: passes the result, or says what is missing. */
 export function checkJob(dir) {
-  const { errors } = readResult(dir);
+  const job = readJson(path.join(dir, "job.json"));
+  const errors = (job && firstPart(dir, job)) ?? readResult(dir).errors;
   if (errors) {
     fs.rmSync(path.join(dir, PASSED), { force: true });
     return errors;

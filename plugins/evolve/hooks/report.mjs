@@ -1,6 +1,7 @@
 // What a run says to the user, word for word: the standard, one line per step, and the finished
 // report with its `<Evolution>` block. The model passes these on unchanged, so the figures a user
 // sees are the ones the script worked out. Chinese for a Chinese request, English otherwise.
+import { readText } from "./files.mjs";
 import { FULL } from "./score.mjs";
 
 const TEXT = {
@@ -16,6 +17,7 @@ const TEXT = {
     phase: {
       baseline: "Version 1 of the work is on its way.",
       review: "The first result is in. Another subagent is checking it.",
+      review2: "The first reviewer took no points off. A second one is looking for faults.",
       optimize: "The review is done. The causes of the lost points are becoming a lesson.",
       again: "The first lesson did not help enough. A second one is being written.",
       verify:
@@ -27,7 +29,7 @@ const TEXT = {
     improved: (r) =>
       `**The Agent went from version ${r.agent.from} to version ${r.agent.to}.** Two judges who did not know which version was which scored the new one ${r.last} out of 100, and the old one ${r.first}.`,
     kept: (r) =>
-      `**The first result got full marks in the review, so there was nothing to learn.** The Agent stays at version ${r.agent.from}.`,
+      `**Two reviewers took no points off the first result, so there was nothing to learn.** The Agent stays at version ${r.agent.from}.`,
     rolled_back: (r) =>
       `**No real improvement, so the Agent stays at version ${r.agent.from}.** ${r.reasons.join(" ")}`,
     reason: {
@@ -52,6 +54,8 @@ const TEXT = {
     effect: (r) =>
       `New conversations use version ${r.agent.to} from now on; this one does after its context is next compacted.`,
     judged: (names) => `Scored by opinion, not against a fact: ${names.join(", ")}.`,
+    open: (names) =>
+      `Not verified, because nobody could open a source or run anything for it: ${names.join(", ")}.`,
     untested: (r) =>
       `${r.untested} ${r.untested === 1 ? "file of this Agent was" : "files of this Agent were"} changed without a test since version ${r.agent.from} was accepted.`,
     left: (files) => `Not overwritten, because you changed them meanwhile: ${files.join(", ")}.`,
@@ -72,6 +76,7 @@ const TEXT = {
     phase: {
       baseline: "第一版正在进行。",
       review: "第一版已完成，另一个子智能体正在复核。",
+      review2: "第一位复核者没有扣分，第二位正在专门挑错。",
       optimize: "复核完成，正在把失分原因归纳成一条经验。",
       again: "第一条经验的效果不够，正在写第二条。",
       verify: "经验已写好，新的子智能体正带着它从头重做。",
@@ -82,7 +87,7 @@ const TEXT = {
     improved: (r) =>
       `**智能体从版本 ${r.agent.from} 升级到版本 ${r.agent.to}。** 两名评委在不知道版本的情况下打分，新版 ${r.last} 分，旧版 ${r.first} 分（满分 100）。`,
     kept: (r) =>
-      `**第一版在复核中得了满分，没有需要改进的地方。** 智能体保持版本 ${r.agent.from}。`,
+      `**两位复核者都没有给第一版扣分，没有需要改进的地方。** 智能体保持版本 ${r.agent.from}。`,
     rolled_back: (r) =>
       `**没有真正的提高，智能体保持版本 ${r.agent.from}。** ${r.reasons.join("")}`,
     reason: {
@@ -105,6 +110,7 @@ const TEXT = {
     lessonAgents: () => "经验已保存到 AGENTS.md。",
     effect: (r) => `新对话从现在起使用版本 ${r.agent.to}；本对话在下一次压缩上下文之后使用。`,
     judged: (names) => `以下各项由评委判断，没有可核对的事实：${names.join("、")}。`,
+    open: (names) => `以下各项未经核实，没有人能找到依据或实际验证：${names.join("、")}。`,
     untested: (r) => `版本 ${r.agent.from} 通过之后，有 ${r.untested} 个文件未经测试就改动过。`,
     left: (files) => `以下文件你在此期间改过，没有覆盖：${files.join("、")}。`,
     missedLabel: "评分标准漏了什么",
@@ -160,6 +166,7 @@ export function phaseLine(run) {
     );
     if (judging) return t.judge;
   }
+  if (run.phase === "review" && run.jobs.some((j) => j.step === "review-2")) return t.review2;
   if (run.phase === "optimize" && run.attempts.length > 0) return t.again;
   return t[run.phase] ?? "";
 }
@@ -259,6 +266,7 @@ export function reportText(run) {
   }
   const judged = run.rubric.criteria.filter((c) => c.judged).map((c) => c.name);
   if (judged.length > 0) lines.push(t.judged(judged));
+  if (run.unverified?.length > 0) lines.push(t.open(run.unverified));
   if (run.untested_edits > 0) lines.push(t.untested(facts));
   if (run.delivered?.left.length > 0) lines.push(t.left(run.delivered.left));
   const buttons = [
@@ -270,5 +278,48 @@ export function reportText(run) {
 
 const squash = (text) => text.replace(/\s+/g, " ").trim();
 
-/** Whether `said` holds the report as it was printed, line breaks aside. */
-export const holdsReport = (said, report) => squash(said).includes(squash(report));
+/** The longest answer a message carries; a longer one goes into the Workspace as a file. */
+export const LONGEST_MESSAGE = 12_000;
+
+/** What the last message of a run has to hold, word for word: the answer, then the report. */
+const partsOf = (run) => [
+  ...(run.delivered.file ? [] : [(readText(run.delivered.answer) ?? "").trim()]),
+  reportText(run),
+];
+
+/** The last instruction of a run. */
+export function finalInstruction(run) {
+  const { files, file } = run.delivered;
+  const [answer, report] = file ? [null, partsOf(run)[0]] : partsOf(run);
+  const first = file
+    ? `PART 1, one sentence: the complete answer is in the Workspace, in \`${file}\`.`
+    : `PART 1, the user's answer. Copy it; do not shorten, correct or improve a single word:\n<<<\n${answer}\n>>>`;
+  const beside =
+    files.length > 0 ? `\n(Its files are in the Workspace already: ${files.join(", ")}.)` : "";
+  return `Write your final message now, in two parts and nothing else. The lines <<< and >>> only mark where a text begins and ends.
+
+${first}${beside}
+
+PART 2, the report. Copy it character by character, tags included, NOT in a code block:
+<<<
+${report}
+>>>`;
+}
+
+/** The first place where a message left the text it had to hold; null when it holds all of it. */
+export function strayed(said, run) {
+  const heard = squash(said);
+  for (const part of partsOf(run)) {
+    const words = squash(part);
+    if (heard.includes(words)) continue;
+    // The longest beginning that was passed on, then what should have followed.
+    let [low, high] = [0, words.length];
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (heard.includes(words.slice(0, middle))) low = middle;
+      else high = middle - 1;
+    }
+    return words.slice(Math.max(0, low - 20), low + 40);
+  }
+  return null;
+}

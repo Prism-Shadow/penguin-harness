@@ -33,6 +33,10 @@ export interface Job {
 /** How good the answers are: quality 0 to 5, per version and try. */
 export interface Script {
   old: number[];
+  /** What the second reviewer sees in the first answer; the same as the first one when absent. */
+  secondReview?: number;
+  /** Where a reviewer or a judge says it has its facts from. */
+  source?: { source: string; ref: string };
   /** Per attempt, the two tries. */
   fresh?: number[][];
   oldCheck?: number;
@@ -72,7 +76,7 @@ export class Stage {
   readonly state = path.join(this.agentDir, "agent_state");
   readonly snapshots = path.join(this.agentDir, "snapshots");
   readonly workspace = path.join(this.root, "workspace");
-  private counts = { work: 0, fresh: 0, judge: 0, sub: 0 };
+  private counts = { review: 0, work: 0, fresh: 0, judge: 0, sub: 0 };
 
   constructor() {
     write(path.join(this.state, "system_config.yaml"), "name: tester\nversion: 4\n");
@@ -132,7 +136,19 @@ export class Stage {
     const lesson =
       read(path.join(dir, "skill", "SKILL.md")) ?? read(path.join(dir, "instruction.md"));
     const job: Job = { dir, kind, brief, lesson, onSibling: brief.includes("Another customer") };
+    if (kind === "review" || kind === "judge") this.factsFirst(dir, script.source);
     if (script.act?.(job, this) !== true) this.byDefault(job, script);
+  }
+
+  /** A reviewer or a judge writes down what is correct before the answers are handed over. */
+  private factsFirst(dir: string, source = { source: "task", ref: "" }) {
+    const file = path.join(dir, "facts.json");
+    const facts = JSON.parse(fs.readFileSync(file, "utf8"));
+    for (const row of Object.values<any>(facts)) {
+      Object.assign(row, { expected: "known", ...source });
+    }
+    write(file, JSON.stringify(facts));
+    this.check(dir);
   }
 
   private byDefault({ dir, kind, brief, lesson, onSibling }: Job, script: Script) {
@@ -163,7 +179,9 @@ export class Stage {
       };
       write(path.join(dir, "sibling.json"), JSON.stringify(value));
     } else if (kind === "review") {
-      const q = this.qualityOf(path.join(dir, "work"));
+      const first = this.counts.review++ === 0;
+      const seen = this.qualityOf(path.join(dir, "work"));
+      const q = first ? seen : (script.secondReview ?? seen);
       const file = path.join(dir, "review.json");
       const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
       CHECK_IDS.forEach((id, i) => Object.assign(sheet.checks[id], { pass: i < q, why: "seen" }));
@@ -203,7 +221,7 @@ export class Stage {
 
   /** A new run counts its tries from the start. */
   restart() {
-    Object.assign(this.counts, { work: 0, fresh: 0, judge: 0 });
+    Object.assign(this.counts, { review: 0, work: 0, fresh: 0, judge: 0 });
   }
 
   nextId() {
@@ -225,8 +243,12 @@ export class Chat {
   readonly said: string[] = [];
   /** The host's record of the finished run. */
   event: Record<string, unknown> | null = null;
+  /** Runs for every subagent started, with its Session. */
+  onStart: ((session: string) => void) | null = null;
   /** Whether the main Agent forgets to pass the report on, for that many turns. */
   forgetful = 0;
+  /** Whether it rewords the answer it passes on, for that many turns. */
+  rewording = 0;
 
   constructor(
     readonly stage: Stage,
@@ -301,15 +323,25 @@ export class Chat {
       `[subagent started in background with subagent_id ${id}; Session ID: ${session}]`,
     );
     this.childTrace(session, `cat ${dir}/BRIEF.md`);
+    this.onStart?.(session);
     this.working.set(id, { dir, session });
   }
 
   /** What a subagent ran, as its own Trace tells. */
-  childTrace(session: string, command: string) {
+  childTrace(session: string, command: string, output = "") {
     const file = path.join(this.stage.agentDir, "traces", "2026-12-22", `${session}_001.jsonl`);
     this.record(file, {
       type: "model_msg",
-      payload: { type: "tool_call", tool_call_id: "c", name: "exec_command", arguments: command },
+      payload: {
+        type: "tool_call",
+        tool_call_id: `c-${this.callId}`,
+        name: "exec_command",
+        arguments: command,
+      },
+    });
+    this.record(file, {
+      type: "model_msg",
+      payload: { type: "tool_call_output", tool_call_id: `c-${this.callId}`, output },
     });
     this.record(file, {
       type: "event_msg",
@@ -348,9 +380,13 @@ export class Chat {
   /** What the main Agent says after a command: the text it was handed, or the finished report. */
   reply(printed: string): string {
     const parts = [...printed.matchAll(/<<<\n([\s\S]*?)\n>>>/g)].map((m) => m[1]!);
-    if (printed.startsWith("The run is over") && this.forgetful > 0) {
+    if (printed.includes("PART 2") && this.forgetful > 0) {
       this.forgetful -= 1;
       return parts[0]!;
+    }
+    if (printed.includes("PART 1, the user") && this.rewording > 0) {
+      this.rewording -= 1;
+      return [parts[0]!.replace("answer", "reply"), ...parts.slice(1)].join("\n\n");
     }
     return parts.join("\n\n") || "Done.";
   }
