@@ -13,18 +13,18 @@
  * The hourly forecast's line is a line chart's, and its draw-in is the chart's
  * (charts/cartesian/line-chart.css).
  *
- * A drawing in view runs for good, and each frame it draws costs the whole page: every loop takes
- * some 20 steps a second, too small to be seen at this size. Console's own steps make them jump
- * the way its other live signals do (themes/geek/recipes.css). A repeated part
- * starts at its own point of the loop (`--a2ui-delay`, set by the drawing) so a shower never
- * falls in step.
+ * What a theme owns is the timing: the loops run on `--ui-live-timing`. A drawing in view runs for
+ * good, and each frame it draws costs the whole page, so Frost and Primer take steps too small to
+ * be seen at this size, and Console's few make them jump the way its other live signals do. A
+ * repeated part starts at its own point of the loop (`--a2ui-delay`, set by the drawing) so a
+ * shower never falls in step.
  *
  * Still: the gallery's switch on the root, then the system preference, then anything scrolled
  * away (a widget's surface carries `data-offscreen`). Every keyframe changes transform or opacity
  * only, and every part is drawn at rest in full, so a still widget is the whole picture.
  */
 [data-art] [data-anim] {
-  animation-timing-function: steps(20);
+  animation-timing-function: var(--ui-live-timing, steps(20));
   animation-iteration-count: infinite;
   animation-delay: var(--a2ui-delay, 0s);
 }
@@ -37,7 +37,6 @@
 [data-art] [data-anim="stars"] {
   animation-name: a2ui-breathe;
   animation-duration: 2.5s;
-  animation-timing-function: steps(8);
 }
 [data-art] [data-anim="cloud"] {
   animation-name: a2ui-drift;

@@ -496,9 +496,6 @@
   stroke-linejoin: miter;
   shape-rendering: crispEdges;
 }
-:root[data-theme="geek"] [data-art] [data-anim]:not([data-anim="rays"]) {
-  animation-timing-function: var(--ui-live-timing);
-}
 
 /* An Agent's avatar is the pixel drawing, like the icons: the penguin on whole pixels from
    16 px up, on a square tile. */
