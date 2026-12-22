@@ -9,8 +9,12 @@
  *   nothing of its own to offer, opens none.
  * - The row's "…" opens the same entries with the same keys, on a click and on a right-click.
  * - Each key does its entry's work: from the right-click menu, from "…", and with a Chinese input
- *   method on. ⌫ asks before anything goes; archiving can be taken back from its toast.
- * - The same key pressed with no menu open does nothing.
+ *   method on. ⌫ asks before anything goes; archiving can be taken back from its line, or by ⌘Z.
+ *   Rename takes the whole old name. A row that leaves hands the focus to the next one.
+ * - Archiving stops no work: a conversation that waits for an approval says so in that line, on the
+ *   start page and in the archived chats, and deleting its folder names it before the press.
+ * - A parked draft has a menu too; its heading, which has none, selects no word on a right-click.
+ * - The same key pressed with no menu open does nothing, and no app shortcut runs behind a menu.
  * - An entry that can't be used now says why where its key would stand.
  * - Every key drawn in a menu is the key that menu answers to.
  * - A menu opened while a person writes gives the message box its focus back as it closes, on a key,
@@ -134,12 +138,12 @@ const entriesOf = (page) =>
     );
 
 const CHAT_ENTRIES = [
-  ["Open in a new window", "W", "w"],
+  ["Open in a new tab", "W", "w"],
   ["Pin", "P", "p"],
   ["Rename", "R", "r"],
   ["Remote control", "T", "t"],
   ["Fork", "F", "f"],
-  ["Copy session ID", "C", "c"],
+  ["Copy ID", "C", "c"],
   ["Archive", "A", "a"],
   ["Delete", process.platform === "darwin" ? "⌫" : "Del", "backspace"],
 ];
@@ -219,8 +223,19 @@ test("each key on a conversation does its entry's work, and only while the menu 
   );
   await expect(dialog).toBeVisible();
   await expect(openMenu(page)).toHaveCount(0);
+  const name = dialog.getByRole("textbox");
+  await expect(name).toBeFocused();
+  expect(await name.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe(
+    QUIET,
+  );
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+
+  await rightClick(page, row());
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openMenu(page)).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // Deleting asks first; Escape keeps the conversation.
   await rightClick(page, row());
@@ -231,11 +246,23 @@ test("each key on a conversation does its entry's work, and only while the menu 
   await expect(ask).toHaveCount(0);
   await expect(row()).toBeVisible();
 
-  // Archiving does not ask; its toast takes it back.
+  // Archiving does not ask; its line takes it back, and so does ⌘Z. From the keyboard, the focus
+  // is on the next row by then.
   await rightClick(page, row());
   await page.keyboard.press("a");
   await expect(row()).toHaveCount(0);
   await page.getByRole("button", { name: "Undo" }).click();
+  await expect(row()).toBeVisible();
+  await row().focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(openMenu(page).getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("a");
+  await expect(row()).toHaveCount(0);
+  expect(
+    await page.evaluate(() => document.activeElement.getAttribute("data-sidebar")),
+    "the focus is on a row",
+  ).toBe("menu-button");
+  await page.keyboard.press("ControlOrMeta+z");
   await expect(row()).toBeVisible();
 
   const opened = page.waitForEvent("popup");
@@ -297,7 +324,79 @@ test("a folder's menu, from the row and from its button", async ({ page }) => {
   await expect(page).toHaveURL(/\/chat\/new$/);
 });
 
-test("New chat opens in a window of its own, and Search has no menu", async ({ page }) => {
+test("archiving a conversation that waits for an approval says that it still does", async ({
+  page,
+}) => {
+  await openApp(page);
+  const { session } = await (await page.request.get(`${BASE}/api/sessions/${ids[QUIET]}`)).json();
+  const at = `${BASE}/api/projects/${session.projectId}/agents/${session.agentId}/sessions`;
+  const workspace = join(folderPath, "..", "slips");
+  await mkdir(workspace, { recursive: true });
+  const made = await page.request.post(at, {
+    data: { workspace, provider: "custom", modelId: "claude-4-8", approvalMode: "always-ask" },
+  });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { sessionId } = (await made.json()).session;
+  const url = `${BASE}/api/sessions/${sessionId}`;
+  await page.request.patch(url, { data: { title: "Paint the boats" } });
+  await page.request.post(`${url}/tasks`, {
+    data: { input: [{ type: "text", text: "check the directory" }] },
+  });
+  await expect
+    .poll(async () => (await (await page.request.get(url)).json()).session.pendingApprovalCount, {
+      timeout: 30_000,
+    })
+    .toBe(1);
+  const row = sidebarOf(page).locator(`[data-session-id="${sessionId}"]`);
+  await expect(row.locator('[data-glyph="approvals"]')).toBeVisible();
+
+  await rightClick(page, folderRow(page, "slips"));
+  await page.keyboard.press("Backspace");
+  const ask = page.getByRole("alertdialog");
+  await expect(ask).toContainText("1 is waiting for your approval; archiving stops nothing.");
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+
+  await rightClick(page, row);
+  await page.keyboard.press("a");
+  await expect(page.getByText("Archived, still waiting for your approval")).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await expect(page.locator('[data-slot="waiting"]')).toContainText("Paint the boats");
+  await sidebarOf(page).getByRole("button", { name: "Archived chats" }).click();
+  await expect(
+    page.locator('[data-slot="archived-list"]').getByRole("img", { name: "1 pending approval" }),
+  ).toBeVisible();
+  await page.goto(`${BASE}/chat/${sessionId}`);
+  await expect(page.getByText("It is waiting for your approval.")).toBeVisible();
+  await page.request.delete(url);
+});
+
+test("a parked draft can be discarded from its menu", async ({ page }) => {
+  await openApp(page);
+  const nav = sidebarOf(page).getByRole("button", { name: "New chat", exact: true });
+  await nav.click();
+  const message = page.getByRole("textbox", { name: "Message" });
+  await message.fill("Ask about the lanterns");
+  await nav.click();
+  const draft = sidebarOf(page).locator("[data-draft-id]", { hasText: "Ask about the lanterns" });
+  await expect(draft).toBeVisible();
+
+  const heading = sidebarOf(page).getByRole("button", { name: "Drafts", exact: true });
+  await heading.click({ button: "right" });
+  await expect(openMenu(page)).toHaveCount(0);
+  expect(await page.evaluate(() => String(getSelection()))).toBe("");
+
+  await rightClick(page, draft);
+  expect((await entriesOf(page)).map(([words, , key]) => [words, key])).toEqual([
+    ["Delete draft", "backspace"],
+  ]);
+  await page.keyboard.press("Backspace");
+  const ask = page.getByRole("alertdialog");
+  await ask.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(draft).toHaveCount(0);
+});
+
+test("New chat opens in a tab of its own, and Search has no menu", async ({ page }) => {
   await openApp(page);
   const nav = (name) =>
     sidebarOf(page).getByRole("button", { name, exact: true, includeHidden: true });
