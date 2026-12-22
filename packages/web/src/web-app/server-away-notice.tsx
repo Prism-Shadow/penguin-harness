@@ -6,7 +6,7 @@
  * by itself; it has no close button. It stands in the strip under the header (page-strip.tsx).
  */
 import { useEffect, useState } from "react";
-import { Button, InfoPopover } from "@prismshadow/penguin-kit";
+import { AlertTitle, Button, InfoPopover } from "@prismshadow/penguin-kit";
 import { UnplugIcon } from "lucide-react";
 import { retryServer, useServerReach } from "../lib/server-reach";
 import { S } from "../lib/strings";
@@ -34,7 +34,7 @@ export function ServerAwayNotice() {
   return (
     <PageStrip show={reach !== "here"} variant="warning" data-server-away="">
       <UnplugIcon />
-      <span className="truncate font-medium">{title}</span>
+      <AlertTitle className="truncate">{title}</AlertTitle>
       <span className="sr-only">{more}</span>
       <InfoPopover subject={title} side="bottom" align="start">
         {more}
