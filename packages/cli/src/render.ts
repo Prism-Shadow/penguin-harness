@@ -46,6 +46,7 @@
  * all only when the output stream supports color (see `supportsColor`): piped output, e.g. a
  * nested `penguin run` driven through `exec_command`, must stay plain (#102).
  */
+import type { WriteStream } from "node:tty";
 import type {
   AbortPayload,
   ApprovalDecision,
@@ -65,6 +66,7 @@ import type {
   SessionMetaPayload,
   TextPayload,
   TokenUsagePayload,
+  OutsidePath,
   ToolCallPayload,
   ToolDefinition,
   ToolListReadyPayload,
@@ -75,11 +77,13 @@ import {
   isModelMessage,
   parseInPlaceModelSwitch,
   parseUserSteeringText,
+  textLabel,
 } from "@prismshadow/penguin-core";
 
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import { A2uiStreamFilter } from "./a2ui-stream.js";
-import { renderFileToolApprovalPayload, renderPartialToolCall } from "./tool-render.js";
+import { approvalRequestLines } from "./approval-request.js";
+import { renderPartialToolCall } from "./tool-render.js";
 import { ToolOutputCollapser, collapseLines } from "./output-collapse.js";
 import { ImagePlaceholders } from "./image-placeholders.js";
 import type { Messages } from "@prismshadow/penguin-server/cli";
@@ -328,7 +332,7 @@ export function renderHistory(
         if (p.name) toolNames.set(nameKey(msg, p.tool_call_id ?? ""), p.name);
         const preview =
           renderPartialToolCall(p.name ?? "", p.arguments ?? "", { final: true }) ??
-          `${p.name} ${p.arguments}`;
+          textLabel(`${p.name} ${p.arguments}`);
         out.write(`${cyan(`[${callTag(p.tool_call_id ?? "")}] ${preview}`, c)}\n`);
         break;
       }
@@ -605,24 +609,23 @@ export class StreamRenderer {
    * arrive in the meantime — guaranteeing "tool call -> approval prompt" stay adjacent,
    * for both the main Agent and subagents.
    */
-  beginUserPrompt(toolCall?: AmspRecord<ToolCallPayload>): void {
+  beginUserPrompt(toolCall?: AmspRecord<ToolCallPayload>, outside?: readonly OutsidePath[]): void {
     this.hideInput?.();
     if (toolCall) this.ensureAdjacentCallLine(toolCall);
     this.finishLine();
-    // File-tool approvals: the one-line preview shows only the (shortened) path, but the
-    // user is approving a concrete rewrite — print the decoded payload
-    // (old_string/new_string/content), bounded with an explicit elision note, right before
-    // the prompt.
+    // The call line is a label; what the person approves is the call itself, printed whole right
+    // before the prompt.
     if (toolCall) {
-      const payload = renderFileToolApprovalPayload(
-        toolCall.payload.name,
-        toolCall.payload.arguments,
-      );
-      if (payload !== null) {
-        for (const line of payload.split("\n")) this.out.write(`${dim(line, this.c)}\n`);
-        // lastLineKey stays on the call's key: the payload lines belong to this call, so
-        // the later noteApprovalDecision must not re-render the call line as "not adjacent".
-      }
+      const { columns, rows } = this.out as Partial<WriteStream>;
+      const lines = approvalRequestLines(toolCall.payload, {
+        t: this.t,
+        c: this.c,
+        ...(outside !== undefined ? { outside } : {}),
+        ...(columns !== undefined && rows !== undefined ? { size: { columns, rows } } : {}),
+      });
+      for (const line of lines) this.out.write(`${line}\n`);
+      // lastLineKey stays on the call's key: these lines belong to this call, so the later
+      // noteApprovalDecision must not re-render the call line as "not adjacent".
     }
     this.promptActive = true;
     this.promptKey = toolCall
@@ -696,7 +699,8 @@ export class StreamRenderer {
     // gutter-rendered, and a child id could collide with a parent id).
     if (!origin || origin.length === 0) this.toolNames.set(p.tool_call_id, p.name);
     const preview =
-      renderPartialToolCall(p.name, p.arguments, { final: true }) ?? `${p.name} ${p.arguments}`;
+      renderPartialToolCall(p.name, p.arguments, { final: true }) ??
+      textLabel(`${p.name} ${p.arguments}`);
     this.finishLine();
     this.out.write(`${cyan(`[${callTag(p.tool_call_id, origin)}] ${preview}`, this.c)}\n`);
     this.lastLineKey = key;
