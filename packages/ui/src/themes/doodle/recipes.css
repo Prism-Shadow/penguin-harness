@@ -647,7 +647,9 @@
   :root[data-theme="doodle"] .ui-waiting [data-skeleton]:nth-child(4 of [data-skeleton])::before {
     animation-name: ui-doodle-scribble-4;
   }
-  :root[data-theme="doodle"] .ui-waiting [data-skeleton]:nth-child(n + 5 of [data-skeleton])::before {
+  :root[data-theme="doodle"]
+    .ui-waiting
+    [data-skeleton]:nth-child(n + 5 of [data-skeleton])::before {
     animation-name: ui-doodle-scribble-5;
   }
   /* Each line starts 14% of the round after the line above it and takes 18% to draw, so the pen
