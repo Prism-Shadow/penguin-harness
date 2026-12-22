@@ -46,7 +46,7 @@
  *   entry carries, with the same sentence, and so does a folder holding one
  *   (lib/system-app-notes.ts); the page clears it.
  * - Every change of the arrangement, and an app hidden, is said in one line that takes it back
- *   (lib/offer-undo.ts). A focused card also answers the keyboard: the arrows, Home and End, F2,
+ *   (lib/offer-undo.tsx). A focused card also answers the keyboard: the arrows, Home and End, F2,
  *   Delete (`onCardKey`), and the focus stays by what was changed (card-focus.ts).
  * - Every tile, every folder and the grid's empty space have a context menu: right-click,
  *   Shift+F10 or the ContextMenu key, or press and hold on touch. It is also the keyboard's and

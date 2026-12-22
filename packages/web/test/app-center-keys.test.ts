@@ -118,8 +118,10 @@ const fromMenu = async (element: HTMLElement, row: string) => {
   await waitForMotion(() => document.querySelector('[role="menu"]') === null);
   await settle();
 };
+/** The Undo of the line; its keys are drawn beside the word. */
 const undo = async () => {
-  await click(button(en.common.undo));
+  const buttons = [...document.querySelectorAll("button")];
+  await click(buttons.find((found) => found.textContent?.startsWith(en.common.undo))!);
   await settle();
 };
 const says = (line: string) => document.body.textContent?.includes(line) === true;
