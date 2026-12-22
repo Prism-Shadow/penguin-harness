@@ -815,7 +815,7 @@ class Reader {
   private readValue(tag: TagState, value: NonNullable<TagState["value"]>): boolean {
     const { scan, name, start } = value;
     // A blank line ends a tag, closing mark or not, so one lost quote cannot swallow the reply.
-    const from = Math.max(start, this.source.lastIndexOf("\n", scan.at));
+    const from = Math.max(start, this.source.lastIndexOf("\n", scan.at - 1));
     const closes = scanValue(this.source, scan);
     const gap = this.source.slice(from, scan.at).search(/\n[ \t]*\n/);
     if (gap !== -1) {

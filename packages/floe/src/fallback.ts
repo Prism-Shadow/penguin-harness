@@ -259,7 +259,8 @@ function control(node: FloeElement, print: Print): Piece {
   );
   const note =
     about.length === 0 ? "" : `${words.open}${about.join(words.evolution.join)}${words.shut}`;
-  return { text: `- ${field.label}${words.colon}${field.answer}${note}`.trimEnd(), tight: true };
+  const answer = field.answer === "" ? words.colon.trim() : `${words.colon}${field.answer}`;
+  return { text: `- ${field.label}${answer}${note}`, tight: true };
 }
 
 function evolution(value: FloeEvolutionProps, { words, lang }: Print): Piece {
@@ -470,28 +471,31 @@ export function createFallbackStream(options: FallbackOptions = {}): FallbackStr
   let source = "";
   let done = 0;
   let written = 0;
-  let started = false;
+  /** The last thing printed; undefined before the first. */
+  let last: Piece | undefined;
 
   const print = (doc: FloeDoc): string => {
     let out = "";
     let printing: Print | undefined;
-    const lead = () => {
-      const gap = started ? "\n\n" : "";
-      started = true;
+    const lead = (next: Piece) => {
+      const tight = last?.tight === true && next.tight === true;
+      const gap = last === undefined ? "" : tight ? "\n" : "\n\n";
+      last = next;
       return gap;
     };
     for (; done < doc.nodes.length; done++) {
       const node = doc.nodes[done]!;
       if (node.type === "text") {
         const text = node.parts.map((part) => (typeof part === "string" ? part : "")).join("");
-        if (text.length > written) out += (written === 0 ? lead() : "") + text.slice(written);
+        if (text.length > written)
+          out += (written === 0 ? lead({ text }) : "") + text.slice(written);
         written = text.length;
         if (node.open) return out;
       } else {
         if (node.open) return out;
         printing ??= printer(doc, options.lang ?? detectLang(source));
-        const { text } = printElement(node, printing);
-        if (text !== "") out += lead() + text;
+        const piece = printElement(node, printing);
+        if (piece.text !== "") out += lead(piece) + piece.text;
       }
       written = 0;
     }

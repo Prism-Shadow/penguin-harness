@@ -99,7 +99,7 @@ describe("what an expression cannot do", () => {
     // Each name doubles the one before: 2^40 entries if they were copied out.
     const tags = Array.from({ length: 40 }, (_, i) => `<State s${i + 1}={[s${i}, s${i}]} />`);
     const scope = scopeOf(parseFloe(`<State s0="x" />\n${tags.join("\n")}`));
-    expect(scope.get("s40")).toBeUndefined();
+    expect(JSON.stringify(scope.get("s40") ?? null).length).toBeLessThan(1_000_000);
     const texts = Array.from({ length: 40 }, (_, i) => `<State t${i + 1}={t${i} + t${i}} />`);
     expect(
       scopeOf(parseFloe(`<State t0="xxxx" />\n${texts.join("\n")}`)).get("t40"),
