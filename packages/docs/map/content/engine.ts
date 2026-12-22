@@ -231,9 +231,10 @@ export const nodes: MapNodeInput[] = [
     {
       code: [
         at(
-          "packages/server/src/hmr/upgrade-seam.ts",
-          "服务器一侧的更换",
-          "The server's side of the change",
+          "packages/hmr/src/host.ts",
+          "三者一起提交，或者都不提交",
+          "Commits all of them, or none",
+          "HmrHost",
         ),
       ],
     },

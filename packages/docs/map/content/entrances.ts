@@ -78,7 +78,7 @@ export const nodes: MapNodeInput[] = [
     {
       more: t(
         "账号由管理员创建，没有自助注册。服务默认只在本机可见，要给别人用，需要自己放到 HTTPS 后面。",
-        "An admin creates the accounts; nobody can sign up alone. The server is visible on its own machine only until you put it behind HTTPS.",
+        "An admin creates the accounts; nobody can sign up alone. The server answers its own machine only, until you open it up; do that behind HTTPS.",
       ),
       code: [
         at("packages/web/src", "页面外壳与导航", "The page frame and its navigation"),
@@ -178,12 +178,12 @@ export const nodes: MapNodeInput[] = [
   command("backup", t("备份与恢复。", "Backs up and restores."), 3),
   command(
     "exec",
-    t("列出 Agent 放到后台的命令。", "Lists the commands an Agent put in the background."),
+    t("列出并运行插件自带的命令。", "Lists and runs the commands that plugins bring."),
     3,
   ),
   command(
     "auth",
-    t("登录另一台服务器，查看登录状态。", "Signs in to a server and shows who you are."),
+    t("登录服务器，查看登录状态。", "Signs in to a server and shows who you are."),
     3,
   ),
   command("update", t("检查并安装新版本。", "Checks for a new version and installs it."), 3),

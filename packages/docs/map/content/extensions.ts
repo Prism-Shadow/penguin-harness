@@ -173,8 +173,8 @@ export const nodes: MapNodeInput[] = [
     ),
     {
       more: t(
-        "插件和服务器自己的模块接在同一棵树上，用同样的方式声明需要什么。页面和命令也能由插件提供，但这两部分目前只对随产品一起构建的插件开放。",
-        "A plugin joins the same tree as the server's own modules and names what it needs in the same way. A plugin can also bring its own interface and its own command, though today those two are built in with the product.",
+        "插件和服务器自己的模块接在同一棵树上，用同样的方式声明需要什么。插件也能带来自己的页面和命令。随产品一起构建的插件，还能把界面直接编进 Web App。",
+        "A plugin joins the same tree as the server's own modules and names what it needs in the same way. It can bring a page and a command of its own. A plugin that is built with the product can also put its interface straight into the Web App.",
       ),
       code: [at("packages/server/src/platform.ts", "插件接入的模块树", "The tree a plugin joins")],
       links: [doc("plugins", "服务器模块能用什么", "What a server module reaches")],
@@ -237,7 +237,12 @@ export const nodes: MapNodeInput[] = [
           "The built-in mirrors",
           "MIRROR_RULES",
         ),
-        at("library/plugin/src/asset-verify.ts", "校验下载的内容", "Checks what was downloaded"),
+        at(
+          "library/plugin/src/install.ts",
+          "比对下载内容的校验值",
+          "Compares the checksum of what was downloaded",
+          "sameDigest",
+        ),
       ],
     },
   ),

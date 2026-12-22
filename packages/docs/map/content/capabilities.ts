@@ -473,7 +473,9 @@ const talk: MapNodeInput[] = [
     "a2ui/widgets",
     t("小组件", "Widgets"),
     t("天气、时钟、倒计时和系统占用。", "Weather, clocks, countdowns and system load."),
-    { code: [at("packages/a2ui/src/widgets.ts", "小组件的格式", "The widget formats")] },
+    {
+      code: [at("packages/a2ui/src/catalog.ts", "小组件的数据格式", "The data format of widgets")],
+    },
   ),
   part(
     "a2ui/fallback",
@@ -650,8 +652,8 @@ const setup: MapNodeInput[] = [
     "project/security-policy",
     t("安全策略", "Security policy"),
     t(
-      "匹配到规则的命令一律询问或拒绝。",
-      "A command that matches a rule is asked about or refused.",
+      "匹配到规则的命令要询问或拒绝，默认关闭。",
+      "A command that matches a rule is asked about or refused. Off at first.",
     ),
     {
       more: t(
@@ -888,8 +890,8 @@ const setup: MapNodeInput[] = [
     "model/custom-endpoint",
     t("自己的接口", "Your own endpoint"),
     t(
-      "填地址就能接本地模型，协议自动识别。",
-      "Give an address to add a local model; the protocol is detected.",
+      "填地址就能接本地模型，协议一键识别。",
+      "Give an address to add a local model; one click finds its protocol.",
     ),
     {
       code: [
@@ -1189,11 +1191,16 @@ const hands: MapNodeInput[] = [
   part(
     "file-browser/browse",
     t("浏览与搜索", "Browse and search"),
-    t("展开目录，或按名字直接找到文件。", "Open the tree, or find a file by its name."),
+    t("展开目录，或用搜索框直接找到文件。", "Open the tree, or find a file with the search box."),
     {
       code: [
         at("library/workspace/src/web/workspace-tree-view.tsx", "目录树", "The tree"),
-        at("library/workspace/src/web/workspace-finder.tsx", "搜索", "Search"),
+        at(
+          "library/workspace/src/workspace-files-service.ts",
+          "搜索文件",
+          "Searches the files",
+          "WorkspaceFilesService",
+        ),
       ],
     },
   ),
@@ -1218,10 +1225,18 @@ const hands: MapNodeInput[] = [
     "file-browser/transfer",
     t("上传与下载", "Upload and download"),
     t(
-      "把文件拖进目录，整个文件夹打包下载。",
-      "Drop files into a folder; download a folder as one archive.",
+      "把文件拖进目录就能上传，单个文件可以下载。",
+      "Drop files onto a folder to upload them; download any single file.",
     ),
-    { code: [at("library/workspace/src/workspace-archive.ts", "打包文件夹", "Packs a folder")] },
+    {
+      code: [
+        at(
+          "library/workspace/src/byte-range.ts",
+          "大文件分段下载",
+          "Lets a large download continue in parts",
+        ),
+      ],
+    },
   ),
 
   capability(
@@ -1353,8 +1368,8 @@ const hands: MapNodeInput[] = [
     "browser/own-chrome",
     t("你自己的 Chrome", "Your own Chrome"),
     t(
-      "装上扩展后，Agent 只碰 Penguin 分组的标签。",
-      "With the extension, it touches only the Penguin tab group.",
+      "装上扩展后，Agent 只碰你交给它的标签页。",
+      "With the extension, it touches only the tabs you hand it.",
     ),
     {
       code: [
