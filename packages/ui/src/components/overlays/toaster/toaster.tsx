@@ -11,9 +11,9 @@
  * A toast is a notice: each one renders through `NoticeStrip` as a button, so it carries the
  * `ui-notice` hook and the strip's tone colours, and a theme that restyles notices restyles toasts
  * with them. An error toast may carry a problem report (`toastError(text, { report })`, for a
- * failure rather than a refusal: `isReportable`), or the press that helps with a refusal
- * (`toastError(text, { action })`): it then holds two presses, its words (dismiss) and 「[报告问题]」
- * or that press after them, and stays a little longer so the second can be reached. The stack is portaled to the body on the `toast` layer, above dialogs and
+ * failure rather than a refusal: `isReportable`) or the press that helps with a refusal, and a
+ * success an action such as Undo (`toastSuccess(text, { action })`): the toast then holds two
+ * presses, its words (dismiss) and 「[报告问题]」 or the action after them, and stays a little longer so the second can be reached. The stack is portaled to the body on the `toast` layer, above dialogs and
  * drawers (`modal`) and their menus (`popover`), so a toast raised inside a dialog is still seen; the stack lets the pointer through and
  * only the toasts take it.
  *
@@ -40,9 +40,10 @@ import type { ErrorReport } from "../../report/error-report";
 /** `attention` is the advisory kind: the write went through, and something in it needs a look. */
 export type ToastKind = "success" | "error" | "info" | "attention";
 
+/** A second press on the toast, such as Undo. Pressing it also dismisses the toast. */
 export interface ToastAction {
   label: string;
-  onClick: () => void;
+  onPress: () => void;
 }
 
 export interface ToastItem {
@@ -51,7 +52,6 @@ export interface ToastItem {
   text: string;
   /** An error's problem report, opened from 「[报告问题]」 on the toast. */
   report?: ErrorReport | (() => ErrorReport);
-  /** What helps with it, one press away. */
   action?: ToastAction;
   /** Leaving: plays the exit animation first, and is removed from the list once it has run. */
   leaving?: boolean;
@@ -68,8 +68,8 @@ const DURATION: Readonly<Record<ToastKind, number>> = {
   error: 6000,
 };
 
-/** How long an error toast with a second press stays, ms: long enough to reach it. */
-const PRESS_DURATION = 10_000;
+/** How long a toast with a report or an action stays, ms: long enough to reach its second press. */
+const SECOND_PRESS_DURATION = 10_000;
 
 /** The exit animation's length, ms (the web app's `anim-toast-out`). */
 const LEAVE_MS = 160;
@@ -98,12 +98,23 @@ function dismiss(id: number): void {
   }, LEAVE_MS);
 }
 
-function push(kind: ToastKind, text: string, options: ErrorToastOptions = {}): void {
+function push(
+  kind: ToastKind,
+  text: string,
+  { report, action }: ErrorToastOptions & SuccessToastOptions = {},
+): void {
   if (!text) return;
   const id = nextId++;
-  toastStore.setState((s) => ({ items: [...s.items, { id, kind, text, ...options }] }));
-  const plain = options.report === undefined && options.action === undefined;
-  setTimeout(() => dismiss(id), plain ? DURATION[kind] : PRESS_DURATION);
+  const item: ToastItem = {
+    id,
+    kind,
+    text,
+    ...(report !== undefined && { report }),
+    ...(action !== undefined && { action }),
+  };
+  toastStore.setState((s) => ({ items: [...s.items, item] }));
+  const plain = report === undefined && action === undefined;
+  setTimeout(() => dismiss(id), plain ? DURATION[kind] : SECOND_PRESS_DURATION);
 }
 
 export interface ErrorToastOptions {
@@ -113,31 +124,16 @@ export interface ErrorToastOptions {
   action?: ToastAction;
 }
 
-export const toastSuccess = (text: string): void => push("success", text);
+export interface SuccessToastOptions {
+  action?: ToastAction;
+}
+
+export const toastSuccess = (text: string, options?: SuccessToastOptions): void =>
+  push("success", text, options);
 export const toastError = (text: string, options?: ErrorToastOptions): void =>
   push("error", text, options);
 export const toastInfo = (text: string): void => push("info", text);
 export const toastAttention = (text: string): void => push("attention", text);
-
-/** A toast's second press: what helps, or the problem report. */
-function ToastPress({ item, onDone }: { item: ToastItem; onDone: () => void }) {
-  if (item.action === undefined)
-    return item.report === undefined ? null : (
-      <ReportIssueAction report={item.report} onOpen={onDone} />
-    );
-  const { label, onClick } = item.action;
-  return (
-    <TextAction
-      data-toast-action=""
-      onClick={() => {
-        onDone();
-        onClick();
-      }}
-    >
-      {label}
-    </TextAction>
-  );
-}
 
 /** The stack as it is drawn, without the portal: what `Toaster` renders into the body. */
 export function ToastStack({
@@ -176,7 +172,7 @@ export function ToastStack({
               <span data-slot="body">{t.text}</span>
             </NoticeStrip>
           ) : (
-            // Two presses cannot nest in one button: the words dismiss, the other one helps.
+            // Two presses cannot nest in one button: the words dismiss, the other one acts.
             <NoticeStrip
               as="div"
               tone={KIND_TONE[t.kind]}
@@ -190,7 +186,19 @@ export function ToastStack({
               >
                 <span data-slot="body">{t.text}</span>
               </button>
-              <ToastPress item={t} onDone={() => onDismiss(t.id)} />
+              {t.report !== undefined && (
+                <ReportIssueAction report={t.report} onOpen={() => onDismiss(t.id)} />
+              )}
+              {t.action !== undefined && (
+                <TextAction
+                  onClick={() => {
+                    onDismiss(t.id);
+                    t.action?.onPress();
+                  }}
+                >
+                  {t.action.label}
+                </TextAction>
+              )}
             </NoticeStrip>
           )}
         </div>

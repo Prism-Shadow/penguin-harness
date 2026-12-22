@@ -79,6 +79,7 @@ import type {
   TokenModalities,
 } from "@prismshadow/penguin-core";
 import { distinctPromptLabels, promptLabel } from "./trace-prompt-label.js";
+import type { ApprovalMode } from "@prismshadow/penguin-library-session";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -448,6 +449,8 @@ export class TraceService implements Traces {
    * newest shard and vice versa). Production wiring leaves it unset.
    */
   observeShardRead?: (path: string) => void;
+  /** See `Traces.importedApproval`. */
+  importedApproval?: (projectId: string) => Promise<ApprovalMode>;
   /** A windowed page's byte cap (MESSAGES_PAGE_MAX_BYTES; tests set it small). */
   pageMaxBytes = MESSAGES_PAGE_MAX_BYTES;
   /** The most any history answer carries (HISTORY_RESPONSE_MAX_BYTES; tests set it small). */
@@ -2777,6 +2780,7 @@ export class TraceService implements Traces {
   ): Promise<{ imported: number; skipped: string[] }> {
     // One forced pass for the whole set: the index is never the authority for absence.
     await this.index.reconcileAgent(projectId, agentId, { force: true });
+    const approvalMode = (await this.importedApproval?.(projectId)) ?? "always-ask";
     const skipped: string[] = [];
     for (const { sessionId, files } of sessions) {
       const taken =
@@ -2799,7 +2803,7 @@ export class TraceService implements Traces {
           records: parseTraceLines(file.body),
         });
       }
-      this.indexImportedSession(projectId, agentId, sessionId);
+      this.indexImportedSession(projectId, agentId, sessionId, approvalMode);
     }
     return { imported: sessions.length - skipped.length, skipped };
   }
@@ -2838,12 +2842,17 @@ export class TraceService implements Traces {
    * a file the user deliberately imported is not one of those. Hence `client: "web"`: an
    * imported conversation is a conversation of this install.
    *
-   * `approvalMode` is backfilled with the default (a Trace does not record it), and the
-   * origin is recorded in the shared registry so the row lands in the right sidebar
-   * category. Facts too old or too broken to name a model are skipped rather than inserted
+   * `approvalMode` is the Project's (a Trace does not record one); a subagent's Session has none
+   * of its own and runs under its parent's. The origin is recorded in the shared registry so the
+   * row lands in the right sidebar category. Facts too old or too broken to name a model are skipped rather than inserted
    * half-formed — the Trace file itself is already written and readable either way.
    */
-  private indexImportedSession(projectId: string, agentId: string, sessionId: string): void {
+  private indexImportedSession(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    approvalMode: ApprovalMode,
+  ): void {
     const sessions = this.sessions;
     if (!sessions) return;
     const facts = this.store.getSession(sessionId);
@@ -2857,7 +2866,7 @@ export class TraceService implements Traces {
       provider: facts.provider,
       modelId: facts.modelId,
       workspace: facts.workspace,
-      approvalMode: "allow-all",
+      approvalMode: facts.source === "subagent" ? "allow-all" : approvalMode,
       title: facts.title,
       client: "web",
       hasTrace: true,

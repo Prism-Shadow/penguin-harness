@@ -85,7 +85,7 @@ describe("a failure in a toast", () => {
       [S.errors.enterModelKey.text("deepseek-chat"), undefined],
       [S.errors.chooseDefaultModel.text, undefined],
     ]);
-    for (const toast of shown()) toast.action!.onClick();
+    for (const toast of shown()) toast.action!.onPress();
     expect(asked.mock.calls).toEqual([[{ ...model, what: "key" }], ["default"]]);
     for (const stop of stops) stop();
   });

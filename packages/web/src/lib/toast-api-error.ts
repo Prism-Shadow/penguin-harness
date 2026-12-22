@@ -35,7 +35,7 @@ function helpWith(
   if (!(err instanceof ApiError)) return null;
   if (err.code === "no_default_model") {
     const { text, label } = S.errors.chooseDefaultModel;
-    return { text, action: { label, onClick: requestDefaultModels } };
+    return { text, action: { label, onPress: requestDefaultModels } };
   }
   const { provider, modelId } = ctx ?? {};
   if (err.code !== "model_credential_missing" || provider === undefined || modelId === undefined)
@@ -43,7 +43,7 @@ function helpWith(
   const { text, label } = S.errors.enterModelKey;
   return {
     text: text(modelId),
-    action: { label, onClick: () => requestModelSettings({ provider, modelId, what: "key" }) },
+    action: { label, onPress: () => requestModelSettings({ provider, modelId, what: "key" }) },
   };
 }
 
