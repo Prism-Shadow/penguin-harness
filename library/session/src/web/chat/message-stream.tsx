@@ -2049,7 +2049,7 @@ export const MessageStream = memo(function MessageStream({
     (older.loading || (older.error === null && (older.transfer?.fill ?? null) !== null));
 
   // The back-to-bottom button fades in and out (DESIGN.md §Motion, presence), out of reach while
-  // it leaves. It stays the scroller's own child, which the kit's mask band looks for.
+  // it leaves.
   const jumpRef = useRef<HTMLButtonElement | null>(null);
   const jumpMounted = usePresence(jumpRef, showJump, false);
 
@@ -2113,8 +2113,8 @@ export const MessageStream = memo(function MessageStream({
                 // floating button by its slot, so the trigger carries it.
                 data-slot="message-scroller-floating-button"
                 render={
-                  // The kit's scroll-to-end control: opaque, at the scroller's inline end above its
-                  // foot, off the reading line. This stream keeps its own follow rules
+                  // The kit's scroll-to-end control: small and opaque, centred just above the
+                  // scroller's foot, over the text. This stream keeps its own follow rules
                   // (wheel-first pause, the glide back), so it is the floating button with no
                   // scroll behaviour of its own, not MessageScrollerButton.
                   <MessageScrollerFloatingButton

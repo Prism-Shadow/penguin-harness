@@ -3221,6 +3221,12 @@
     @apply inset-x-0 mx-auto z-3 rounded-full border-border bg-popover text-popover-foreground shadow-sm hover:bg-muted hover:text-foreground dark:border-border dark:bg-popover dark:hover:bg-muted;
   }
 
+  /* As wide as its label ("2 new messages"), never the column it is centred on; an icon button's
+     own size outranks this. */
+  :where(.pk-message-scroller-button) {
+    @apply w-fit;
+  }
+
   .pk-message-scroller-button:is([data-direction=end], [data-slot=message-scroller-floating-button]) {
     @apply bottom-2;
   }

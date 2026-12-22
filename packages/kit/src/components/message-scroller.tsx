@@ -8,7 +8,6 @@ import {
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,
 } from "@shadcn/react/message-scroller"
-import { useScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -178,15 +177,14 @@ function MessageScrollerViewport({
   const t = useKitStrings()
   const stuckRef = useStuckHeads<HTMLDivElement>()
   const endRef = useStayAtEnd<HTMLDivElement>()
-  const fadeRef = useScrollFade<HTMLDivElement>("y")
-  const composedRef = useComposedRefs(ref, stuckRef, endRef, fadeRef)
+  const composedRef = useComposedRefs(ref, stuckRef, endRef)
   return (
     <MessageScrollerPrimitive.Viewport
       ref={composedRef}
       data-slot="message-scroller-viewport"
       aria-label={ariaLabel ?? t.messages}
       className={cn(
-        "pk-message-scroller-viewport size-full min-h-0 min-w-0 scroll-fade-y scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-autoscrolling:scrollbar-thumb-transparent data-autoscrolling:scrollbar-track-transparent data-pending-scroll:invisible",
+        "pk-message-scroller-viewport size-full min-h-0 min-w-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-autoscrolling:scrollbar-thumb-transparent data-autoscrolling:scrollbar-track-transparent data-pending-scroll:invisible",
         className
       )}
       {...props}
