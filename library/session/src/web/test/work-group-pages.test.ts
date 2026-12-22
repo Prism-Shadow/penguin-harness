@@ -109,6 +109,36 @@ describe("work display modes", () => {
     expect(elapsed()).toBe("400ms");
   });
 
+  it("says that it waits, and holds still, while a step or its subagent asks for an approval", async () => {
+    const asked = { ...call(2), callStartedAtMs: Date.now(), output: "", outputComplete: false };
+    const line = () => header().querySelector("[data-slot=trace-line]")!;
+    const title = () => header().querySelector("[data-slot=trace-title]")!.textContent;
+    const view = await mount(group([call(1), asked]));
+    expect(title()).toBe(S.chat.workRunning);
+    expect(line().getAttribute("data-status")).toBe("running");
+
+    await view.rerender(
+      group([call(1), asked], { ...context, pendingApprovals: waitingOn([asked]) }),
+    );
+    expect(title()).toBe(S.chat.runWaiting);
+    expect(header().getAttribute("data-state")).toBe("waiting");
+    expect(line().hasAttribute("data-status")).toBe(false);
+    expect(document.querySelector(".animate-spin")).toBeNull();
+    expect(header().getAttribute("aria-expanded")).toBe("true");
+
+    const spawned = { ...asked, name: "run_subagent", subagentSessionId: "child" };
+    const below = new Map([
+      [approvalKey(["child", "grandchild"], "deep"), waitingOn([asked]).values().next().value!],
+    ]);
+    await view.rerender(group([call(1), spawned], { ...context, pendingApprovals: below }));
+    expect(title()).toBe(S.chat.runWaiting);
+    expect(document.querySelector(".animate-spin")).toBeNull();
+    // Another conversation's approval, or none, leaves it running.
+    await view.rerender(group([call(1), spawned]));
+    expect(title()).toBe(S.chat.workRunning);
+    expect(document.querySelector(".animate-spin")).not.toBeNull();
+  });
+
   it("keeps an incomplete history record from restarting the group clock on a new turn", async () => {
     const now = Date.now();
     const previous = { ...call(1), callStartedAtMs: now - 90_000, durationMs: 400 };

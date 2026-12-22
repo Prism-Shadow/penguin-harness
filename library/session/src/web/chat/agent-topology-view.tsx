@@ -85,6 +85,7 @@ export function AgentTopologyView({
   selectedId,
   labelFor,
   avatarFor,
+  awaitsReader,
   onSelect,
   pager,
   notice,
@@ -96,6 +97,8 @@ export function AgentTopologyView({
   labelFor: (node: TopologyNode) => string;
   /** A node's Agent's own picture, when it has one (resolved by the view, like the label). */
   avatarFor: (node: TopologyNode) => string | undefined;
+  /** Whether a running node waits for the person: an approval is asked there or under it. */
+  awaitsReader?: (node: TopologyNode) => boolean;
   onSelect: (node: TopologyNode) => void;
   /** Optional turn pager rendered at the right end of the header row. */
   pager?: ReactNode;
@@ -450,9 +453,13 @@ export function AgentTopologyView({
                     </span>
                   );
                   const selected = node.sessionId === selectedId;
-                  const stateLabel = node.running
-                    ? S.subagentPanel.nodeRunning
-                    : S.subagentPanel.nodeDone;
+                  const waits = node.running && (awaitsReader?.(node) ?? false);
+                  const stateLabel = waits
+                    ? S.chat.approvalWaiting
+                    : node.running
+                      ? S.subagentPanel.nodeRunning
+                      : S.subagentPanel.nodeDone;
+                  const mark = waits ? "pending" : node.running ? "running" : "success";
                   // The node renders the description truncated on its second line; the tooltip carries
                   // the full sentence, which is the only place it appears untruncated.
                   const tooltip =
@@ -507,7 +514,7 @@ export function AgentTopologyView({
                             </span>
                             <span className="flex shrink-0 flex-col items-end gap-1">
                               <StatusIcon
-                                status={node.running ? "running" : "success"}
+                                status={mark}
                                 aria-hidden="true"
                                 className="size-3.5 shrink-0"
                               />
@@ -528,7 +535,7 @@ export function AgentTopologyView({
                               {elapsed}
                               {/* Status is already part of the button's accessible name: keep the glyph decorative. */}
                               <StatusIcon
-                                status={node.running ? "running" : "success"}
+                                status={mark}
                                 aria-hidden="true"
                                 className="size-3.5 shrink-0"
                               />

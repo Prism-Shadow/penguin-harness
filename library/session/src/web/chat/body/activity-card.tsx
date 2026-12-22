@@ -78,7 +78,10 @@ export interface ActivityStepNavigation {
 
 export interface ActivityGroupProps {
   kind: ActivityKind;
-  /** Running while it may still change (the caller decides), then done, failed or stopped. */
+  /**
+   * Running while it may still change (the caller decides), waiting while it stands still for the
+   * person's answer, then done, failed or stopped.
+   */
   state: RunState;
   /** A step is in flight right now: the clock ticks. Defaults to `state === "running"`. */
   stepRunning?: boolean;
@@ -113,10 +116,10 @@ export interface ActivityGroupProps {
   actions?: ReactNode;
 }
 
-/** The run state as the head's `data-state` hook reads it: running, done or error. */
-function hookState(state: RunState): "running" | "done" | "error" {
+/** The run state as the head's `data-state` hook reads it: running, waiting, done or error. */
+function hookState(state: RunState): "running" | "waiting" | "done" | "error" {
   if (state === "failed") return "error";
-  return state === "running" || state === "waiting" ? "running" : "done";
+  return state === "running" || state === "waiting" ? state : "done";
 }
 
 /**
@@ -170,7 +173,7 @@ export function ActivityGroup({
   // before it painted (the body would seem to vanish). Until then the line keeps its running
   // look and the body stays open; then the line settles and the body folds, together. The hold
   // also lets a body that was still opening finish first.
-  const propRunning = stateProp === "running";
+  const propRunning = stateProp === "running" || stateProp === "waiting";
   const propInFlight = stepRunningProp ?? propRunning;
   const [settling, setSettling] = useState({
     running: propRunning,
@@ -186,7 +189,7 @@ export function ActivityGroup({
   const state: RunState = holdOpen ? "running" : stateProp;
   const title = holdOpen ? settling.title : titleProp;
   const terminal = holdOpen ? undefined : terminalProp;
-  const running = state === "running";
+  const running = state === "running" || state === "waiting";
   const inFlight = holdOpen ? settling.inFlight : propInFlight;
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -319,7 +322,7 @@ export function ActivityGroup({
   // as a short dip of the words instead, since a gradient cannot transition and the same words
   // should not blink. The shimmer starting is its own motion.
   const titleRef = useRef<HTMLSpanElement>(null);
-  const lineRunning = inFlight && !terminal;
+  const lineRunning = inFlight && !terminal && state !== "waiting";
   const [titleSwap, setTitleSwap] = useState({
     label: summary.label,
     running: lineRunning,

@@ -75,7 +75,7 @@ import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 import { agentIdFromRunSubagentArgs } from "./agent-topology";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
 import { Presence, usePresence } from "./presence";
-import { toolActivity } from "./tool-activity";
+import { toolActivity, toolAwaitsReader } from "./tool-activity";
 import {
   DurationText,
   RequestedScope,
@@ -630,7 +630,11 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
       : undefined,
     BACKGROUND_ACTION_DELAY_MS,
   );
-  const { state, stateLabel, duration } = toolActivity(item, !!pending);
+  const { state, stateLabel, duration } = toolActivity(
+    item,
+    !!pending,
+    toolAwaitsReader(item, ctx),
+  );
   const sendToBackground = ctx.onSendToBackground;
 
   const row = useRowOpen(false);

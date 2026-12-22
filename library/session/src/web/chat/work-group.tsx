@@ -10,6 +10,8 @@
  *   a brief gap between two steps where no item is active), so it shows "Running"; it flips to
  *   "Done" once a later message pushes it away from the end, or the Task finishes. Following this
  *   rather than the per-item activity is what keeps the group from collapsing between steps.
+ * - Waiting: a step asks for an approval, its own or its subagent's. Nothing goes on until the
+ *   person answers, so the line says that it waits, with the hourglass, and nothing in it moves.
  * - The group clock runs only while thinking, generating tool arguments or executing a tool.
  * - The last step of a settled Task carries how the Task ended, which the title reports.
  */
@@ -20,6 +22,7 @@ import type { ChatItem } from "@prismshadow/penguin-web/internal";
 import { MessageItem } from "./message-item";
 import type { StreamRenderContext } from "./message-stream";
 import { SessionStepGroup, stepActive, stepNeedsAction, type StepGroupHead } from "./step-group";
+import { toolAwaitsReader } from "./tool-activity";
 import { summarizeWork } from "./work-summary";
 
 /**
@@ -42,7 +45,6 @@ function hasWaitingRetry(items: ChatItem[]): boolean {
 
 /** The run's head: its title as status, its state and its activity clock. */
 function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): StepGroupHead {
-  // A pending approval still needs the activity indicator, even though its clock is paused.
   const stepRunning = items.some((it) => stepActive(it, ctx));
   // Last segment + Task running = the model might still call another tool → Running, even with
   // no active item right now.
@@ -53,6 +55,11 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
       ? last
       : undefined;
   const outcome = work?.workOutcome;
+  // One step that waits for the person outranks those that run: the line says so and holds still.
+  const waiting =
+    running &&
+    outcome === undefined &&
+    items.some((it) => it.kind === "tool_call" && toolAwaitsReader(it, ctx));
   const { durationMs, startMs } = summarizeWork(
     items,
     isLast && ctx.taskRunning && !outcome ? (item) => stepNeedsAction(item, ctx) : undefined,
@@ -66,20 +73,22 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
       ? S.chat.workFailed
       : outcome?.state === "stopped"
         ? S.chat.workStopped
-        : !outcome && running
-          ? thinkingOnly
-            ? S.chat.workThinking
-            : S.chat.workRunning
-          : thinkingOnly
-            ? S.chat.workThought
-            : S.chat.workDone;
+        : waiting
+          ? S.chat.runWaiting
+          : !outcome && running
+            ? thinkingOnly
+              ? S.chat.workThinking
+              : S.chat.workRunning
+            : thinkingOnly
+              ? S.chat.workThought
+              : S.chat.workDone;
   return {
     terminal: outcome && { ...outcome, label: title },
-    state: outcome?.state ?? (running ? "running" : "done"),
+    state: outcome?.state ?? (waiting ? "waiting" : running ? "running" : "done"),
     stepRunning,
     // A group of thinking only is thinking; anything with a tool call in it is tool work.
     kind: thinkingOnly ? "thinking" : "tool",
-    // The title doubles as status: "Running" while in progress, "Done" when finished.
+    // The title doubles as status: "Running", "Waiting for you", then "Done".
     title,
     ...(startMs !== undefined ? { startMs } : {}),
     durationMs,

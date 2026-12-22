@@ -1,9 +1,39 @@
 import type { RunState, ToolCallDuration } from "@prismshadow/penguin-ui";
-import { S, localWorkTime } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  approvalKey,
+  hasPendingWithinOrigin,
+  localWorkTime,
+} from "@prismshadow/penguin-web/internal";
 import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
-/** State and clock shared by the tool's detail card and its compact step header. */
-export function toolActivity(item: ToolCallItem, pending: boolean) {
+/**
+ * Whether a call waits for the person: its own approval is asked, or one anywhere under the
+ * subagent it runs. Nothing goes on until they answer, so what stands for the call (its row, its
+ * group's line, the child's node) says so and holds still.
+ */
+export function toolAwaitsReader(
+  item: ToolCallItem,
+  {
+    origin,
+    pendingApprovals,
+  }: { origin: readonly string[]; pendingApprovals: ReadonlyMap<string, unknown> },
+): boolean {
+  if (pendingApprovals.has(approvalKey(origin, item.toolCallId))) return true;
+  const child = item.subagentSessionId ?? item.subagentPointer;
+  return (
+    child !== undefined &&
+    !item.outputComplete &&
+    hasPendingWithinOrigin(pendingApprovals.keys(), [...origin, child])
+  );
+}
+
+/**
+ * State and clock shared by the tool's detail card and its compact step header. `pending`: this
+ * call's own approval is asked, which stops its clock; `awaits`: it waits for the person, for
+ * itself or for its subagent, whose wait is part of the time the call takes.
+ */
+export function toolActivity(item: ToolCallItem, pending: boolean, awaits = pending) {
   const executing = item.callComplete && !item.outputComplete && !pending;
   // Argument-generation segment (settled): the live execution timer accumulates on top of this as a baseline, so the displayed duration doesn't shrink back once output arrives.
   const genMs =
@@ -11,7 +41,7 @@ export function toolActivity(item: ToolCallItem, pending: boolean) {
       ? Math.max(0, item.callStartedAtMs - item.argStartedAtMs)
       : 0;
   const failed = item.outputStatus !== undefined && item.outputStatus !== "completed";
-  const state: RunState = pending
+  const state: RunState = awaits
     ? "waiting"
     : executing || item.callStreaming
       ? "running"
@@ -37,7 +67,7 @@ export function toolActivity(item: ToolCallItem, pending: boolean) {
   // deny decision, so the label falls through to its status below.
   const denied =
     (item.decision === "deny" || item.decision === "forbidden") && item.outputStatus === "aborted";
-  const stateLabel = pending
+  const stateLabel = awaits
     ? S.chat.approvalWaiting
     : state === "running"
       ? S.chat.workRunning

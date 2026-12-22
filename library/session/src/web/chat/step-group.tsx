@@ -32,7 +32,7 @@ import {
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
 import { toolRowDetails } from "./tool-call-card";
-import { toolActivity } from "./tool-activity";
+import { toolActivity, toolAwaitsReader } from "./tool-activity";
 import type { StreamRenderContext } from "./message-stream";
 import { summarizeWork } from "./work-summary";
 
@@ -69,7 +69,11 @@ function stepSummary(
     };
   }
   if (item.kind === "tool_call") {
-    const { state, stateLabel } = toolActivity(item, stepNeedsAction(item, ctx));
+    const { state, stateLabel } = toolActivity(
+      item,
+      stepNeedsAction(item, ctx),
+      toolAwaitsReader(item, ctx),
+    );
     const { description, target } = toolRowDetails(
       item.name,
       item.argumentsText,
