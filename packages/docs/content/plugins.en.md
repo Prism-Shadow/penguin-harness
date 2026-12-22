@@ -85,6 +85,7 @@ The plugins in this table come with PenguinHarness. They are already on your com
 | Data Analysis | `@penguinharness/data-analysis` | Yes |
 | Default RSI Toolkit | `@penguinharness/default-rsi-toolkit` | Yes |
 | Goal Mode | `@penguinharness/goal` | Yes |
+| New-user guide | `@penguinharness/getting-started` | Yes |
 | Model Development | `@penguinharness/model-development` | Yes |
 | Multimodal tools | `@penguinharness/multimodal-tools` | Yes |
 | Plan mode | `@penguinharness/plan` | Yes |

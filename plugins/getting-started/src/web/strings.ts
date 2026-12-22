@@ -17,7 +17,7 @@ const zh = {
     customise: "修改第一个插件",
     messaging: "连接远程消息应用",
   },
-  states: { todo: "未完成", done: "已完成", skipped: "已跳过" },
+  states: { todo: "未完成", running: "进行中", done: "已完成", skipped: "已跳过" },
   outcomes: { improved: "已进化", kept: "保持原样", rolled_back: "已退回" },
 
   steps: {
@@ -31,8 +31,12 @@ const zh = {
     },
     evolve: {
       description:
-        "Agent 做完一个任务后总结教训、重做一遍，由盲评决定要不要保留。比普通回答慢，也更贵。",
+        "写一个退票客服机器人，看它答错在哪、怎么改好。在后台运行，耗时和花费都是普通回答的数倍。",
       action: "打开示例",
+    },
+    evolveRunning: {
+      description: "正在后台运行，可以先做后面的步骤。结束后，结果会写在这里和那个对话里。",
+      action: "查看进展",
     },
     evolveInstall: {
       description: "先给 Agent 装上自进化插件，再用它自带的示例开始。",
@@ -80,7 +84,7 @@ const en: typeof zh = {
     customise: "Change your first plugin",
     messaging: "Connect a messaging app",
   },
-  states: { todo: "To do", done: "Done", skipped: "Skipped" },
+  states: { todo: "To do", running: "Running", done: "Done", skipped: "Skipped" },
   outcomes: { improved: "Improved", kept: "Kept as it was", rolled_back: "Rolled back" },
 
   steps: {
@@ -94,8 +98,13 @@ const en: typeof zh = {
     },
     evolve: {
       description:
-        "The agent does a task, learns from its mistakes and tries again; blind judges decide whether to keep the lesson. Slower than a normal answer, and it costs more.",
+        "Build a refund bot, see where it slips and how it gets better. It runs in the background and takes several times as long, and costs several times as much, as a normal answer.",
       action: "Open the example",
+    },
+    evolveRunning: {
+      description:
+        "It is running in the background, so you can carry on with the next steps. The result will show here and in that chat.",
+      action: "See progress",
     },
     evolveInstall: {
       description: "Install the self-evolution plugin on your agent, then start from its example.",

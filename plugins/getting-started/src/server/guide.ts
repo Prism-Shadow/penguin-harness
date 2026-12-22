@@ -29,6 +29,7 @@ import {
   hasSentMessage,
   hasUsableModel,
   latestConversation,
+  runningEvolution,
   SUPPORT_PLUGIN,
   wasChanged,
   type AppFact,
@@ -68,6 +69,8 @@ export interface GuideDeps extends FactSources {
 interface Found {
   done: Set<GuideStepId>;
   outcome?: EvolveOutcome;
+  /** The conversation a self-evolution run is going on in. */
+  running?: string;
   apps: AppFact[];
 }
 
@@ -98,7 +101,7 @@ export class GuideService {
       return { view: state.view, steps: [] };
     }
     const found = await this.look(caller.userId, state);
-    return this.answer(caller, projectId, this.keep(caller.userId, found), found.apps);
+    return this.answer(caller, projectId, this.keep(caller.userId, found), found);
   }
 
   async patch(
@@ -148,6 +151,10 @@ export class GuideService {
     await step("evolve", async () => {
       const outcome = await finishedEvolution(deps, userId);
       if (outcome) found.outcome = outcome;
+      if (outcome === undefined) {
+        const running = await runningEvolution(deps, userId);
+        if (running !== null) found.running = running;
+      }
       return outcome !== undefined;
     });
     await step("app", () => found.apps.some((app) => app.origin === "installed"));
@@ -176,7 +183,7 @@ export class GuideService {
     caller: GuideCaller,
     projectId: string | null,
     state: GuideState,
-    apps: AppFact[],
+    found: Found,
   ): Promise<GuideResponse> {
     const here =
       projectId !== null && this.deps.access.find(caller.userId, projectId) !== null
@@ -192,8 +199,13 @@ export class GuideService {
         });
         continue;
       }
+      if (id === "evolve" && found.running !== undefined) {
+        steps.push({ id, state: "running", target: { sessionId: found.running } });
+        continue;
+      }
       if (!this.offered(id, caller, here)) continue;
-      const target = here === null ? undefined : await this.target(id, caller.userId, here, apps);
+      const target =
+        here === null ? undefined : await this.target(id, caller.userId, here, found.apps);
       steps.push({
         id,
         state: state.skipped.includes(id) ? "skipped" : "todo",

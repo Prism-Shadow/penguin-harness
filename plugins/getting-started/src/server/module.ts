@@ -19,6 +19,7 @@ import type {
   PluginLibrary,
   ProjectModels,
   Projects,
+  SessionActivity,
   SessionDrivers,
   SessionIndex,
   Settings,
@@ -55,6 +56,7 @@ export class GettingStartedModule {
   @Use() private readonly projects!: Projects;
   @Use() private readonly sessions!: SessionIndex;
   @Use() private readonly drivers!: SessionDrivers;
+  @Use() private readonly activity!: SessionActivity;
   @Use() private readonly bindings!: MessagingBindings;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly library!: PluginLibrary;
@@ -75,6 +77,7 @@ export class GettingStartedModule {
       projects: this.projects,
       sessions: this.sessions,
       drivers: this.drivers,
+      activity: this.activity,
       bindings: this.bindings,
       workbenches: this.workbenches,
       library: this.library,

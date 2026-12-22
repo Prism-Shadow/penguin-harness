@@ -13,7 +13,8 @@ export type GuideStepId = "model" | "message" | "evolve" | "app" | "customise" |
  */
 export type GuideView = "open" | "folded" | "closed" | "finished";
 
-export type GuideStepState = "todo" | "done" | "skipped";
+/** `running`: started, at work in the background; the other steps can be taken meanwhile. */
+export type GuideStepState = "todo" | "running" | "done" | "skipped";
 
 /** How a self-evolution run ended; null when its record names an outcome this version does not know. */
 export type EvolveOutcome = "improved" | "kept" | "rolled_back";
@@ -28,7 +29,7 @@ export interface GuidePrompt {
 export interface GuideTarget {
   /** The Agent the new conversation opens on; absent leaves it to the reader's current one. */
   agentId?: string;
-  /** The conversation whose messaging panel opens. */
+  /** The conversation that opens: the one a run is in, or the one a messaging app is bound to. */
   sessionId?: string;
   /** The market plugin whose page opens. */
   plugin?: string;

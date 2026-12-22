@@ -14,6 +14,7 @@ import type {
   DataLayout,
   PluginLibrary,
   ProjectModels,
+  SessionActivity,
   SessionDrivers,
   SessionIndex,
   SessionRow,
@@ -28,11 +29,12 @@ export interface FactSources {
   models: Pick<ProjectModels, "getModels">;
   sessions: Pick<SessionIndex, "listByProject" | "findById">;
   drivers: Pick<SessionDrivers, "driverOf">;
+  activity: Pick<SessionActivity, "sessionInUse">;
   bindings: Pick<MessagingBindings, "listAll">;
   workbenches: Pick<Workbenches, "appCenter">;
   library: Pick<PluginLibrary, "get" | "list" | "preinstalled" | "defaultInstalled">;
   agentConfig: Pick<AgentConfig, "isBuiltinAgent">;
-  layout: Pick<DataLayout, "agentsDir" | "agentStateDir" | "snapshotsDir">;
+  layout: Pick<DataLayout, "agentsDir" | "agentDir" | "agentStateDir" | "snapshotsDir">;
 }
 
 /** An app of a Project's App Center, and what it is to this guide. */
@@ -154,6 +156,30 @@ export async function finishedEvolution(
     }
   }
   return latest?.outcome;
+}
+
+/** What a run holds its Agent with, naming its Session; gone once the run is over. */
+const EVOLVE_LOCK = "evolve.lock";
+
+/**
+ * The conversation a self-evolution run is going on in. One whose Session is no longer at work (a
+ * crash, a stop) left its lock behind and is not running.
+ */
+export async function runningEvolution(
+  sources: FactSources,
+  userId: string,
+): Promise<string | null> {
+  for (const projectId of sources.access.accessibleProjectIds(userId)) {
+    for (const agentId of await subfolders(sources.layout.agentsDir(projectId))) {
+      const lock: unknown = await fs
+        .readFile(path.join(sources.layout.agentDir(projectId, agentId), EVOLVE_LOCK), "utf8")
+        .then((raw) => JSON.parse(raw) as unknown)
+        .catch(() => null);
+      const session = (lock as { session?: unknown } | null)?.session;
+      if (typeof session === "string" && sources.activity.sessionInUse(session)) return session;
+    }
+  }
+  return null;
 }
 
 /** Every app of the user's Projects, the ones kept off the App Center included. */

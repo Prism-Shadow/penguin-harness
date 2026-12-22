@@ -30,11 +30,15 @@ function SamplePanel() {
     return {
       id,
       title,
-      description,
+      description: states[id] === "running" ? t.running : description,
       state: states[id],
       stateLabel: t.states[states[id]],
-      action: { label: action, onClick: () => move(id, "done") },
+      action: {
+        label: action,
+        onClick: () => move(id, id === "evolve" && states[id] === "todo" ? "running" : "done"),
+      },
       ...(states[id] === "todo" ? { onSkip: () => move(id, "skipped") } : {}),
+      ...(id === "evolve" && states[id] === "running" ? { note: t.states.running } : {}),
       ...(id === "evolve" && states[id] === "done" ? { note: t.outcome } : {}),
     };
   });

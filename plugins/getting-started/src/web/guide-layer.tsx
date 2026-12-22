@@ -186,7 +186,9 @@ export function GuideLayer() {
   const [asked, setAsked] = useState(false);
   const [closing, setClosing] = useState(false);
   const complete =
-    shown && guide.steps.length > 0 && guide.steps.every((step) => step.state !== "todo");
+    shown &&
+    guide.steps.length > 0 &&
+    guide.steps.every((step) => step.state === "done" || step.state === "skipped");
   const finish = complete && !reopened;
   useEffect(() => {
     if (!finish) return;

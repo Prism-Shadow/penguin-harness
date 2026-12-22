@@ -2419,7 +2419,8 @@ export const zh = {
       close: "关闭",
       skip: "跳过",
       again: "重来",
-      states: { todo: "未完成", done: "已完成", skipped: "已跳过" },
+      states: { todo: "未完成", running: "进行中", done: "已完成", skipped: "已跳过" },
+      running: "正在后台运行，可以先做后面的步骤。",
       end: "最初的几步都走完了。之后可以在设置里再看。",
       steps: {
         model: ["设置模型", "连接一个模型供应商，或填写自己的 API key。", "设置模型"],

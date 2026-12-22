@@ -55,6 +55,10 @@ function copyOf(step: GuideStep): { description: string; action: string; run: ()
     case "message":
       return { ...S.steps.message, run: () => openPrompt(target) };
     case "evolve":
+      if (step.state === "running" && target?.sessionId !== undefined) {
+        const { sessionId } = target;
+        return { ...S.steps.evolveRunning, run: () => navigate(`/chat/${sessionId}`) };
+      }
       return target?.plugin !== undefined
         ? { ...S.steps.evolveInstall, run: () => openMarket(target.plugin) }
         : { ...S.steps.evolve, run: () => openPrompt(target) };
@@ -80,9 +84,13 @@ function copyOf(step: GuideStep): { description: string; action: string; run: ()
   }
 }
 
-/** What a step says once it is done: the self-evolution's true outcome, nothing for the others. */
+/** What a step says after its name: that it is running, or how the self-evolution really ended. */
 export const noteOf = (step: GuideStep): string | undefined =>
-  step.state === "done" && step.outcome != null ? S.outcomes[step.outcome] : undefined;
+  step.state === "running"
+    ? S.states.running
+    : step.state === "done" && step.outcome != null
+      ? S.outcomes[step.outcome]
+      : undefined;
 
 /** The step as the panel draws it. `leave` runs before its button takes the reader away. */
 export function panelStep(

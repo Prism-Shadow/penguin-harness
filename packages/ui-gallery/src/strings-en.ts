@@ -2482,7 +2482,8 @@ export const en: GalleryStrings = {
       close: "Close",
       skip: "Skip",
       again: "Start over",
-      states: { todo: "To do", done: "Done", skipped: "Skipped" },
+      states: { todo: "To do", running: "Running", done: "Done", skipped: "Skipped" },
+      running: "It is running in the background, so you can carry on with the next steps.",
       end: "Those are the first steps. You can find them again in Settings.",
       steps: {
         model: ["Set up a model", "Connect a provider or add your own API key.", "Set up a model"],

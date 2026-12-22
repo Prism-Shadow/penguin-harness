@@ -18,17 +18,19 @@ import { CloseButton } from "../../actions/close-button/close-button";
 import { Ring } from "../../charts/ring/ring";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
+import { Spinner } from "../../icons/spinner/spinner";
 import { CornerWindow } from "../corner-window/corner-window";
 
-export type GuideStepState = "todo" | "done" | "skipped";
+/** `running`: under way by itself, so another step is the open one unless the reader picks it. */
+export type GuideStepState = "todo" | "running" | "done" | "skipped";
 
 export interface GuidePanelStep {
   id: string;
   title: string;
   state: GuideStepState;
-  /** The state's word, for whoever cannot see the mark. */
+  /** The state's word, for whoever cannot see the mark (a running step's names its spinner). */
   stateLabel: string;
-  /** What came of a done step, after its name. */
+  /** What came of a done step, or how a running one stands, after its name. */
   note?: string;
   /** One line: what the step gives. Shown while the step is open. */
   description?: ReactNode;
@@ -53,11 +55,18 @@ export interface GuidePanelProps {
 const doneOf = (steps: ReadonlyArray<{ state: GuideStepState }>) =>
   steps.filter((step) => step.state === "done").length;
 
-function StepMark({ state }: { state: GuideStepState }) {
+function StepMark({ state, label }: { state: GuideStepState; label: string }) {
   if (state === "done") {
     return (
       <span className="shrink-0 text-tone-success-fg">
         <GlyphIcon d={ICONS.checkCircle} size={ICON_SIZE.navRow} className="block" />
+      </span>
+    );
+  }
+  if (state === "running") {
+    return (
+      <span className="flex w-4 shrink-0 justify-center text-fg-muted">
+        <Spinner label={label} />
       </span>
     );
   }
@@ -89,14 +98,18 @@ function StepRow({
 }) {
   const heading = (
     <>
-      <StepMark state={step.state} />
+      <StepMark state={step.state} label={step.stateLabel} />
       <span
         className={`min-w-0 flex-1 truncate text-sm ${
-          step.state === "todo" ? (open ? "font-medium text-fg" : "text-fg") : "text-fg-muted"
+          step.state === "todo" || step.state === "running"
+            ? open
+              ? "font-medium text-fg"
+              : "text-fg"
+            : "text-fg-muted"
         }`}
       >
         {step.title}
-        <span className="sr-only"> ({step.stateLabel})</span>
+        {step.state !== "running" && <span className="sr-only"> ({step.stateLabel})</span>}
       </span>
       {step.note !== undefined && (
         <span className="shrink-0 text-xs text-fg-muted">{step.note}</span>
