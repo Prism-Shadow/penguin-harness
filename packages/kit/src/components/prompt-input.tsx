@@ -52,7 +52,8 @@ type PromptInputStatus = "ready" | "submitted" | "streaming" | "error"
 
 type PromptInputContextValue = {
   files: PromptInputFile[]
-  addFiles: (files: FileList | File[]) => void
+  /** Stages the files the composer accepts; answers whether it took any. */
+  addFiles: (files: FileList | File[]) => boolean
   removeFile: (id: string) => void
   clearFiles: () => void
   openFileDialog: () => void
@@ -243,6 +244,7 @@ function PromptInput({
         })
       }
       if (rejected.length) onFilesRejected?.(rejected)
+      return accepted.length > 0
     },
     [accept, maxFiles, multiple, onFilesRejected]
   )
@@ -511,11 +513,10 @@ function PromptInputTextarea({
       onPaste={(event) => {
         onPaste?.(event)
         if (event.defaultPrevented) return
+        // Files this composer takes stand for the paste. Ones it refuses leave the paste's text to
+        // the field: cells copied in a spreadsheet bring their picture along.
         const pasted = Array.from(event.clipboardData.files)
-        if (pasted.length) {
-          event.preventDefault()
-          addFiles(pasted)
-        }
+        if (pasted.length && addFiles(pasted)) event.preventDefault()
       }}
       onKeyDown={(event) => {
         onKeyDown?.(event)

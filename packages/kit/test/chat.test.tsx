@@ -31,6 +31,7 @@ import {
 import { Plan, PlanAction, PlanContent, PlanDescription, PlanHeader, PlanTitle, PlanTrigger } from "../src/components/plan"
 import {
   PromptInput,
+  PromptInputAttachments,
   PromptInputBody,
   PromptInputSpeechButton,
   PromptInputSubmit,
@@ -343,6 +344,26 @@ describe("PromptInput (F1-api-006, F1-api-007, F1-a11y-021)", () => {
       </PromptInput>
     )
     expect(el.querySelector("textarea")!.getAttribute("aria-label")).toBe("Reply to Ada")
+  })
+
+  it("takes a pasted file it accepts, and leaves the paste to the field when it refuses the file", () => {
+    const el = render(
+      <PromptInput accept="text/csv">
+        <PromptInputAttachments />
+        <PromptInputTextarea />
+      </PromptInput>
+    )
+    const paste = (file: File) => {
+      const event = new Event("paste", { bubbles: true, cancelable: true })
+      Object.defineProperty(event, "clipboardData", { value: { files: [file] } })
+      act(() => void el.querySelector("textarea")!.dispatchEvent(event))
+      return event.defaultPrevented ? "taken" : "left to the field"
+    }
+    // Cells copied in a spreadsheet: their text, and a picture of them.
+    expect(paste(new File(["x"], "image.png", { type: "image/png" }))).toBe("left to the field")
+    expect(paste(new File(["a,b"], "sales.csv", { type: "text/csv" }))).toBe("taken")
+    expect(el.textContent).toContain("sales.csv")
+    expect(el.textContent).not.toContain("image.png")
   })
 })
 

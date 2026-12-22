@@ -42,11 +42,11 @@ beforeEach(() => {
     removeEventListener() {},
   }));
   uploads = [];
-  stubFetch(async ({ path, method }) => {
+  stubFetch(async ({ path, url, method }) => {
     if (path === "/api/me") return json(ADMIN_ME);
     if (path === "/api/me/prefs") return json({ prefs: {} });
     if (path.startsWith("/api/me/uploads") && method === "POST") {
-      uploads.push(path);
+      uploads.push(url);
       return json({ uploadId: `up-${uploads.length}` }, 201);
     }
     return apiError(404, "not_found");
@@ -91,6 +91,7 @@ async function paste(
         getAsFile: () => file,
         webkitGetAsEntry: () => ({ isDirectory: folder === true, name: file.name }),
       })),
+      files: files.map(({ file }) => file),
       getData: (type: string) => data[type] ?? "",
     },
   });
