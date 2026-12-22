@@ -161,7 +161,7 @@ export function createMainSidebarNavigation(
             icon={
               <>
                 <DestinationIcon name={icon} />
-                {note !== null && <UpdateDot className="absolute end-0.5 top-0.5" />}
+                {note !== null && <UpdateDot className="absolute end-0 top-0" />}
               </>
             }
           >

@@ -42,7 +42,7 @@ export function UpdateDot({ className = "" }: { className?: string }) {
     <span
       aria-hidden
       data-update-dot
-      className={`inline-block size-2 shrink-0 rounded-full bg-info ${DOT_ARRIVES} ${className}`}
+      className={`inline-block size-1.5 shrink-0 rounded-full bg-info ${DOT_ARRIVES} ${className}`}
     />
   );
 }

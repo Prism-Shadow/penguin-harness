@@ -17,7 +17,7 @@
  * Built from the kit's Sidebar parts, as the shell's own nav is, with Kubai line marks in the
  * text colour (sidebar-glyph.tsx).
  */
-import { useRef, useState, type Ref } from "react";
+import { useRef, useState } from "react";
 import { NavLink, useMatch, useNavigate } from "react-router";
 import type { OrgChannelItem } from "@prismshadow/penguin-library-organization/types";
 import {
@@ -199,7 +199,7 @@ function ChannelRow({
         // The purpose is not on screen: the hint carries it beside the name.
         tooltip={
           channel.purpose !== ""
-            ? { hidden: false, children: `${label} · ${channel.purpose}` }
+            ? { hidden: false, children: `${name} · ${channel.purpose}` }
             : name
         }
         className={`${SIDEBAR_ROW} ${unread ? "font-medium text-sidebar-foreground" : "text-muted-foreground"}`}
@@ -209,7 +209,7 @@ function ChannelRow({
             <>
               <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} />
               <span data-fold="rail" className="absolute inset-0">
-                <RailCount count={channel.unread} mention={channel.mentionsMe > 0} />
+                <RailUnreadDot show={unread} mention={channel.mentionsMe > 0} />
               </span>
             </>
           }
@@ -403,36 +403,18 @@ export function ChannelSidebar({
 }
 
 /**
- * The count on a folded row's corner, not a bare dot: the icons are the whole sidebar then, and
- * "something is waiting" without "how much" sends the reader back to unfolding it just to look. A
- * mention takes the warning hue; the row's name says it in words.
+ * Unread messages on a folded row: a dot on the icon's corner, in the warning hue for a mention.
+ * How many is in the row's name and its hint; a number there would cover the icon.
  */
-function RailCount({ count, mention }: { count: number; mention: boolean }) {
+function RailUnreadDot({ show, mention }: { show: boolean; mention: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const show = count > 0;
-  const last = useLastWhile({ count, mention }, show);
+  const warn = useLastWhile(mention, show);
   if (!usePresence(ref, show)) return null;
-  return <RailCountMark ref={ref} count={last.count} mention={last.mention} />;
-}
-
-function RailCountMark({
-  ref,
-  count,
-  mention,
-}: {
-  ref: Ref<HTMLSpanElement>;
-  count: number;
-  mention: boolean;
-}) {
   return (
     <span
       ref={ref}
       aria-hidden
-      className={`pointer-events-none absolute end-0 top-0 min-w-4 rounded-full px-1 text-center text-xs leading-4 font-semibold tabular-nums transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) ${
-        mention ? "bg-warning text-background" : "bg-muted-foreground/25 text-foreground"
-      }`}
-    >
-      {count > 99 ? "99+" : count}
-    </span>
+      className={`pointer-events-none absolute end-0 top-0 size-1.5 rounded-full transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) ${warn ? "bg-warning" : "bg-info"}`}
+    />
   );
 }
