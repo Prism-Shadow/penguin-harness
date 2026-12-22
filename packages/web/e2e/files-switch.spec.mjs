@@ -5,8 +5,7 @@
  * Under per-conversation docks the guard is structural: B has no workspace tab of its
  * own, so switching shows NO dock at all — nothing to replay A's preview into — and B's
  * own workspace (opened via the toolbar toggle and the picker) starts on B's empty list.
- * Switching back to A remounts A's workspace tab fresh, on A's file list (the preview
- * state does not survive the scope switch — the tab's body unmounted with it).
+ * Switching back to A shows A's workspace tab as it was left, with A's preview open.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -64,7 +63,10 @@ test("switching conversations closes the old session's HTML preview and shows th
   await ta.fill("files card test");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText(/Report generated/)).toBeVisible();
-  const cardRow = page.locator('button[data-tooltip="demo.html"]').filter({ hasText: "点击预览" });
+  const cardRow = page
+    .getByRole("button")
+    .filter({ hasText: "demo.html" })
+    .filter({ hasText: "点击预览" });
   await cardRow.click();
   await expect(page.frameLocator("iframe").getByText("Session A page")).toBeVisible();
 
@@ -79,14 +81,16 @@ test("switching conversations closes the old session's HTML preview and shows th
   // demo.html. B's own workspace then opens on B's (empty) list.
   await expect(page.locator('[data-testid="dock"]')).toHaveCount(0);
   await expect(page.locator("iframe")).toHaveCount(0);
-  await page.getByTestId("dock-toggle-right").click();
+  // The page left behind is kept, so for a moment there are two of its toggle.
+  const toggle = page.getByTestId("dock-toggle-right").filter({ visible: true });
+  await expect(toggle).toHaveCount(1);
+  await toggle.click();
   await page.getByTestId("dock-pick-workspace").click();
   await expect(page.getByRole("button", { name: "返回列表" })).toHaveCount(0);
   await expect(page.getByText("空目录")).toBeVisible();
 
-  // --- switching back to A restores A's own workspace tab, fresh on A's file list ---
+  // --- switching back to A restores A's own workspace tab, with its preview ---
   await sidebar.getByText("Configure Tailwind theme").first().click();
   await expect(page).toHaveURL(new RegExp(sidA));
-  await expect(page.getByText("demo.html").first()).toBeVisible();
-  await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(page.frameLocator("iframe").getByText("Session A page")).toBeVisible();
 });

@@ -1,0 +1,529 @@
+/**
+ * The rows of the main transcript that are mounted, with a spacer for those above and one for
+ * those below.
+ *
+ * - A short transcript (up to `VIRTUALIZE_MIN_BLOCKS` rows) mounts the screen the reader lands on
+ *   in the first frame and the rest in slices after it, each within a frame.
+ * - A longer one mounts the rows around the screen and moves that window as the reader scrolls.
+ *
+ * One component draws both, and the rows stand in the same place of the same tree throughout: as
+ * the rest is filled in, as older history joins above and carries the transcript past the limit,
+ * as the find bar mounts every row. A row on screen is never mounted twice, so it keeps what is
+ * open in it and nothing flickers. The mounted range names its rows by index, so it moves along
+ * with them when rows join above (`carryRange`).
+ */
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+
+export interface TranscriptRow {
+  key: string;
+  /** The id an outline entry names this row by. */
+  anchorId?: number;
+  estHeight: number;
+  estChars: number;
+  render: () => ReactNode;
+}
+
+const VIRTUALIZE_MIN_BLOCKS = 20;
+const VIRTUAL_OVERSCAN_PX = 800;
+/** Rows a window holds at least, however tall: short ones never leave a blank band above. */
+const VIRTUAL_MIN_ROWS = 12;
+/**
+ * Floor on the initial screen coverage target (px) committed synchronously on Frame 1, so
+ * approximate height estimates never under-fill the scrollport before its real height is read.
+ */
+const FIRST_SCREEN_MIN_VIEWPORT_PX = 800;
+/**
+ * Minimum estimated off-screen height (px, about two average rows) required before splitting a
+ * medium transcript across frames. Below this, the overhead of an extra React commit and spacer
+ * swap outweighs rendering the remaining row synchronously.
+ */
+const FIRST_SCREEN_MIN_OFFSCREEN_PX = 480;
+/**
+ * Minimum off-screen text volume (characters, roughly one short multi-paragraph reply) that
+ * still warrants progressive slicing even when a dense row's height estimate is conservative,
+ * keeping heavy off-screen Markdown parsing off Frame 1.
+ */
+const FIRST_SCREEN_MIN_OFFSCREEN_CHARS = 1200;
+/** Per-slice text cap (~10–15 ms of Markdown + React commit) to keep each yielded fill ≤ 1 frame. */
+const FILL_SLICE_MAX_CHARS = 4800;
+/** Per-slice row count cap so short consecutive tool/text rows stay inside one frame budget. */
+const FILL_SLICE_MAX_BLOCKS = 6;
+
+/** The scrollport's height as last observed (no layout read in a commit). */
+let lastViewportPx = FIRST_SCREEN_MIN_VIEWPORT_PX;
+export function noteTranscriptViewport(px: number): void {
+  if (px > 0) lastViewportPx = px;
+}
+
+/** Yields to the browser scheduler between incremental transcript fill slices (≤ 1 frame each). */
+async function yieldToMain(): Promise<void> {
+  const sched = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  if (typeof sched?.yield === "function") {
+    await sched.yield();
+    return;
+  }
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+function nextAnimationFrame(): Promise<void> {
+  if (typeof requestAnimationFrame !== "function") return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    requestAnimationFrame(() => resolve());
+  });
+}
+
+/**
+ * Computes the minimal initial row range covering one visible viewport around either the
+ * bottom of the transcript (when following) or the restored message anchor (when scrolled up).
+ * Uses cached measured heights when available and content-based estimates otherwise (zero
+ * layout reads inside React commit).
+ */
+export function initialScreenRange(
+  blocks: readonly { key: string; estHeight: number; estChars?: number }[],
+  heights: ReadonlyMap<string, number> | null,
+  anchorKey: string | null,
+  viewportPx: number = lastViewportPx,
+  /** Where the anchor's row starts, from the top of the screen: negative inside a tall row. */
+  anchorOffsetPx = 0,
+): { start: number; end: number } {
+  if (blocks.length === 0) return { start: 0, end: 0 };
+  const target = Math.max(viewportPx, FIRST_SCREEN_MIN_VIEWPORT_PX);
+  const hOf = (i: number) => heights?.get(blocks[i]!.key) ?? blocks[i]!.estHeight;
+  let totalH = 0;
+  for (let i = 0; i < blocks.length; i++) totalH += hOf(i);
+  if (totalH <= target) return { start: 0, end: blocks.length };
+
+  const finalize = (start: number, end: number): { start: number; end: number } => {
+    if (start <= 0 && end >= blocks.length) return { start: 0, end: blocks.length };
+    let offPx = 0;
+    let offChars = 0;
+    for (let i = 0; i < start; i++) {
+      offPx += hOf(i);
+      offChars += blocks[i]!.estChars ?? 0;
+    }
+    for (let i = end; i < blocks.length; i++) {
+      offPx += hOf(i);
+      offChars += blocks[i]!.estChars ?? 0;
+    }
+    // Don't pay an extra fill commit + layout pass for a single tiny off-screen row.
+    if (offPx < FIRST_SCREEN_MIN_OFFSCREEN_PX && offChars < FIRST_SCREEN_MIN_OFFSCREEN_CHARS) {
+      return { start: 0, end: blocks.length };
+    }
+    return { start, end };
+  };
+
+  if (anchorKey !== null) {
+    const idx = blocks.findIndex((b) => b.key === anchorKey);
+    if (idx >= 0) {
+      let end = idx;
+      let foot = anchorOffsetPx;
+      while (end < blocks.length && (foot < target || end <= idx + 1)) {
+        foot += hOf(end);
+        end += 1;
+      }
+      let start = Math.max(0, idx - 1);
+      let covered = 0;
+      for (let i = start; i < end; i++) covered += hOf(i);
+      while (start > 0 && covered < target) {
+        start -= 1;
+        covered += hOf(start);
+      }
+      return finalize(start, end);
+    }
+  }
+  let covered = 0;
+  let start = blocks.length;
+  while (start > 0 && (covered < target || blocks.length - start < 2)) {
+    start -= 1;
+    covered += hOf(start);
+  }
+  return finalize(start, blocks.length);
+}
+
+/** The window a long transcript opens on: around the restored anchor, else its last rows. */
+function rangeForAnchor(
+  blocks: readonly { key: string }[],
+  anchorKey: string | null,
+): { start: number; end: number } {
+  if (anchorKey !== null) {
+    const idx = blocks.findIndex((b) => b.key === anchorKey);
+    if (idx >= 0) {
+      return {
+        start: Math.max(0, idx - 3),
+        end: Math.min(blocks.length, idx + VIRTUAL_MIN_ROWS),
+      };
+    }
+  }
+  return {
+    start: Math.max(0, blocks.length - VIRTUAL_MIN_ROWS),
+    end: blocks.length,
+  };
+}
+
+/** The mounted rows, and the list their indexes count in. */
+interface RowRange {
+  start: number;
+  end: number;
+  /** Key of the list's first row, and how many rows it has. */
+  first: string | undefined;
+  length: number;
+}
+
+/**
+ * The same rows in the list as it is now: older history joined above moves them down by as many
+ * rows, and a range that reached the end still does. A short transcript that was mounted whole
+ * stays whole. In a list read afresh, whose first row is another, a range at the end opens anew
+ * (null) and one in the middle keeps its place.
+ */
+export function carryRange(
+  held: RowRange,
+  blocks: readonly { key: string }[],
+  short: boolean,
+): RowRange | null {
+  const list = { first: blocks[0]?.key, length: blocks.length };
+  const toEnd = held.end >= held.length;
+  if (short && toEnd && held.start === 0) return { start: 0, end: blocks.length, ...list };
+  const shift = blocks.findIndex((b) => b.key === held.first);
+  if (shift < 0 && toEnd) return null;
+  const by = Math.max(0, shift);
+  return {
+    start: Math.min(held.start + by, blocks.length),
+    end: toEnd ? blocks.length : Math.min(held.end + by, blocks.length),
+    ...list,
+  };
+}
+
+/**
+ * The room of the rows that are not mounted. The browser keeps a reader's place by the first thing
+ * it finds on screen, and never by this: a spacer an edge of which is on screen stays where it is
+ * as rows of another height than estimated take its place, and the text under it would move.
+ */
+function Spacer({ at, height }: { at: "top" | "bottom"; height: number }) {
+  return <div aria-hidden data-stream-spacer={at} style={{ height, overflowAnchor: "none" }} />;
+}
+
+export function TranscriptRows({
+  blocks,
+  showAll,
+  scrollRef,
+  isFollowing,
+  savedHeights,
+  initialAnchorKey,
+  initialAnchorOffsetPx,
+  hasPendingAnchorRestore,
+  restoreEpoch,
+  preparePrependAnchor,
+}: {
+  blocks: readonly TranscriptRow[];
+  /** Every row mounted, whatever is on screen: the find bar searches them. */
+  showAll: boolean;
+  scrollRef: RefObject<HTMLDivElement | null>;
+  isFollowing: () => boolean;
+  savedHeights: Map<string, number> | null;
+  initialAnchorKey: string | null;
+  initialAnchorOffsetPx: number;
+  hasPendingAnchorRestore: () => boolean;
+  restoreEpoch: number;
+  preparePrependAnchor: () => void;
+}) {
+  const localHeightsRef = useRef<Map<string, number> | null>(null);
+  const heightsRef = useRef<Map<string, number>>(
+    savedHeights ?? (localHeightsRef.current ??= new Map<string, number>()),
+  );
+  if (savedHeights !== null && heightsRef.current !== savedHeights) {
+    heightsRef.current = savedHeights;
+  }
+  const blocksRef = useRef(blocks);
+  blocksRef.current = blocks;
+  const windowed = blocks.length > VIRTUALIZE_MIN_BLOCKS;
+
+  const opening = (): RowRange => ({
+    ...(windowed
+      ? rangeForAnchor(blocks, initialAnchorKey)
+      : initialScreenRange(
+          blocks,
+          heightsRef.current,
+          initialAnchorKey,
+          lastViewportPx,
+          initialAnchorOffsetPx,
+        )),
+    first: blocks[0]?.key,
+    length: blocks.length,
+  });
+  const [held, setHeld] = useState<RowRange>(opening);
+  let range = held;
+  if (range.length !== blocks.length || range.first !== blocks[0]?.key) {
+    range = carryRange(range, blocks, !windowed) ?? opening();
+    setHeld(range);
+  }
+  // History that arrives while an anchor restore is pending mounts the anchor's row at once.
+  if (initialAnchorKey !== null && hasPendingAnchorRestore()) {
+    const idx = blocks.findIndex((b) => b.key === initialAnchorKey);
+    if (idx >= 0 && (idx < range.start || idx >= range.end)) {
+      range = opening();
+      setHeld(range);
+    }
+  }
+  const rangeRef = useRef(range);
+  rangeRef.current = range;
+  const filling = !windowed && !showAll && (range.start > 0 || range.end < blocks.length);
+
+  const setRange = useCallback((start: number, end: number) => {
+    const list = blocksRef.current;
+    setHeld((prev) =>
+      prev.start === start && prev.end === end && prev.length === list.length
+        ? prev
+        : { start, end, first: list[0]?.key, length: list.length },
+    );
+  }, []);
+
+  // ---- A short transcript: the rest is filled in between frames, upwards first.
+  const listFirst = blocks[0]?.key;
+  const listLength = blocks.length;
+  useEffect(() => {
+    if (!filling) return;
+    let cancelled = false;
+    void (async () => {
+      // Let the first-screen commit paint before scheduling off-screen fill slices.
+      await nextAnimationFrame();
+      let { start, end } = rangeRef.current;
+      while (!cancelled && (start > 0 || end < listLength)) {
+        await yieldToMain();
+        if (cancelled) return;
+        const list = blocksRef.current;
+        let chars = 0;
+        let count = 0;
+        const fits = (candidate: TranscriptRow) => {
+          if (count >= FILL_SLICE_MAX_BLOCKS) return false;
+          if (count > 0 && chars + candidate.estChars > FILL_SLICE_MAX_CHARS) return false;
+          chars += candidate.estChars;
+          count += 1;
+          return true;
+        };
+        if (start > 0) {
+          if (!isFollowing()) preparePrependAnchor();
+          while (start > 0 && fits(list[start - 1]!)) start -= 1;
+        } else {
+          while (end < listLength && fits(list[end]!)) end += 1;
+        }
+        const next = { start, end };
+        startTransition(() => {
+          // Rows that joined meanwhile restart the filling, in the new list's indexes.
+          setHeld((prev) => {
+            if (prev.first !== listFirst || prev.length !== listLength) return prev;
+            const s = Math.min(prev.start, next.start);
+            const e = Math.max(prev.end, next.end);
+            return prev.start === s && prev.end === e ? prev : { ...prev, start: s, end: e };
+          });
+        });
+        await nextAnimationFrame();
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [filling, listFirst, listLength, isFollowing, preparePrependAnchor]);
+
+  // Outline jump mounts the remaining rows immediately so the target anchor exists.
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller || !filling) return;
+    const onJump = () => setRange(0, blocksRef.current.length);
+    scroller.addEventListener("penguin:outline-jump", onJump);
+    return () => scroller.removeEventListener("penguin:outline-jump", onJump);
+  }, [scrollRef, filling, setRange]);
+
+  // ---- A long transcript: the window follows the scroll position.
+  const [jumpTarget, setJumpTarget] = useState<number | null>(null);
+  const jumpTargetRef = useRef<number | null>(null);
+  jumpTargetRef.current = jumpTarget;
+  const heightOf = useCallback(
+    (row: TranscriptRow) => heightsRef.current.get(row.key) ?? row.estHeight,
+    [],
+  );
+
+  const computeRange = useCallback(() => {
+    const scroller = scrollRef.current;
+    const list = blocksRef.current;
+    if (!scroller || list.length <= VIRTUALIZE_MIN_BLOCKS) return;
+    if (hasPendingAnchorRestore() && initialAnchorKey !== null) {
+      const next = rangeForAnchor(list, initialAnchorKey);
+      setRange(next.start, next.end);
+      return;
+    }
+    const viewport = scroller.clientHeight || 800;
+    // While auto-following at the bottom (including initial mount and <Activity> reveal before
+    // scrollTop snaps to the bottom), stay pinned to a trailing window covering at least the
+    // viewport + overscan.
+    if (isFollowing() && jumpTargetRef.current === null) {
+      const target = viewport + VIRTUAL_OVERSCAN_PX;
+      let covered = 0;
+      let start = list.length;
+      while (start > 0 && (covered < target || list.length - start < VIRTUAL_MIN_ROWS)) {
+        start -= 1;
+        covered += heightOf(list[start]!);
+      }
+      setRange(start, list.length);
+      return;
+    }
+    const top = Math.max(0, scroller.scrollTop - VIRTUAL_OVERSCAN_PX);
+    const bottom = scroller.scrollTop + viewport + VIRTUAL_OVERSCAN_PX;
+    let y = 0;
+    let start = list.length;
+    let end = list.length;
+    for (let i = 0; i < list.length; i++) {
+      const nextY = y + heightOf(list[i]!);
+      if (start === list.length && nextY >= top) start = i;
+      if (y > bottom) {
+        end = i;
+        break;
+      }
+      y = nextY;
+    }
+    if (start >= list.length) start = Math.max(0, list.length - 8);
+    if (end <= start) end = Math.min(list.length, start + 8);
+    setRange(start, end);
+  }, [scrollRef, isFollowing, heightOf, setRange, hasPendingAnchorRestore, initialAnchorKey]);
+
+  useLayoutEffect(() => {
+    if (restoreEpoch > 0) computeRange();
+  }, [restoreEpoch, computeRange]);
+  // The find bar closed: back to the window around where the reader is.
+  const wasShowingAll = useRef(showAll);
+  useLayoutEffect(() => {
+    if (wasShowingAll.current && !showAll) computeRange();
+    wasShowingAll.current = showAll;
+  }, [showAll, computeRange]);
+  const hiddenRef = useRef(false);
+  useLayoutEffect(() => {
+    if (hiddenRef.current) {
+      hiddenRef.current = false;
+      if (isFollowing()) computeRange();
+    }
+    return () => {
+      hiddenRef.current = true;
+    };
+  }, [isFollowing, computeRange]);
+
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller || !windowed || showAll) return;
+    let raf = 0;
+    const schedule = () => {
+      if (raf === 0) {
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          computeRange();
+        });
+      }
+    };
+    const onJump = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: number }>).detail?.id;
+      if (typeof id !== "number") return;
+      const list = blocksRef.current;
+      const idx = list.findIndex((b) => b.anchorId === id);
+      if (idx < 0) return;
+      let offset = 0;
+      for (let i = 0; i < idx; i++) offset += heightOf(list[i]!);
+      setJumpTarget(id);
+      setRange(Math.max(0, idx - 3), Math.min(list.length, idx + 8));
+      scroller.scrollTo({ top: Math.max(0, offset - 8) });
+    };
+    scroller.addEventListener("scroll", schedule, { passive: true });
+    scroller.addEventListener("penguin:outline-jump", onJump);
+    const ro = new ResizeObserver(schedule);
+    ro.observe(scroller);
+    return () => {
+      scroller.removeEventListener("scroll", schedule);
+      scroller.removeEventListener("penguin:outline-jump", onJump);
+      ro.disconnect();
+      if (raf !== 0) cancelAnimationFrame(raf);
+    };
+  }, [scrollRef, windowed, showAll, computeRange, heightOf, setRange]);
+
+  useEffect(() => {
+    if (jumpTarget === null) return;
+    const scroller = scrollRef.current;
+    const anchor = scroller?.querySelector<HTMLElement>(`[data-outline-anchor="${jumpTarget}"]`);
+    if (scroller && anchor) {
+      scroller.scrollTo({ top: Math.max(0, anchor.offsetTop - 8) });
+      setJumpTarget(null);
+    }
+  }, [jumpTarget, range, scrollRef]);
+
+  // ---- Heights: what a spacer stands for once its rows are taken out. A short transcript is
+  // measured only after it was filled in slices, off the frames of the switch itself.
+  const slicedRef = useRef(filling);
+  if (filling) slicedRef.current = true;
+  const measuring = windowed || (savedHeights !== null && slicedRef.current && !filling);
+  const measureRef = useRef<{ ro: ResizeObserver; seen: Set<Element> } | null>(null);
+  const observeRows = useCallback(() => {
+    const measure = measureRef.current;
+    const content = scrollRef.current?.firstElementChild;
+    if (!measure || !content) return;
+    const mounted = new Set<Element>();
+    for (const el of content.children) {
+      if (!(el instanceof HTMLElement) || el.dataset.streamBlock === undefined) continue;
+      mounted.add(el);
+      if (!measure.seen.has(el)) measure.ro.observe(el);
+    }
+    for (const el of measure.seen) if (!mounted.has(el)) measure.ro.unobserve(el);
+    measure.seen = mounted;
+  }, [scrollRef]);
+  useLayoutEffect(observeRows);
+  useEffect(() => {
+    if (!measuring) return;
+    const ro = new ResizeObserver((entries) => {
+      let changed = false;
+      for (const entry of entries) {
+        const key = (entry.target as HTMLElement).dataset.streamBlock;
+        const h = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
+        if (key === undefined || h <= 0 || heightsRef.current.get(key) === h) continue;
+        heightsRef.current.set(key, h);
+        changed = true;
+      }
+      if (changed && isFollowing()) computeRange();
+    });
+    measureRef.current = { ro, seen: new Set() };
+    observeRows();
+    return () => {
+      ro.disconnect();
+      measureRef.current = null;
+    };
+  }, [measuring, isFollowing, computeRange, observeRows]);
+
+  // A row's element is kept while the list is the same one, so a move of the range hands React
+  // the rows it already has and it renders only those that come in.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const drawn = useMemo(() => new Map<TranscriptRow, ReactNode>(), [blocks]);
+  const draw = (row: TranscriptRow): ReactNode => {
+    let node = drawn.get(row);
+    if (node === undefined) drawn.set(row, (node = row.render()));
+    return node;
+  };
+
+  const start = showAll ? 0 : Math.min(range.start, Math.max(0, blocks.length - 1));
+  const end = showAll ? blocks.length : Math.min(blocks.length, Math.max(range.end, start + 1));
+  const room = (rows: readonly TranscriptRow[]) => rows.reduce((sum, b) => sum + heightOf(b), 0);
+  const above = room(blocks.slice(0, start));
+  const below = room(blocks.slice(end));
+  return (
+    <>
+      {above > 0 && <Spacer at="top" height={above} />}
+      {blocks.slice(start, end).map(draw)}
+      {below > 0 && <Spacer at="bottom" height={below} />}
+    </>
+  );
+}
