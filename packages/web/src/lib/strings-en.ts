@@ -1713,6 +1713,7 @@ export const en: Strings = {
     close: "Close",
     create: "Create",
     delete: "Delete",
+    undo: "Undo",
     edit: "Edit",
     settings: "Settings",
     confirm: "Confirm",
@@ -5192,8 +5193,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextThresholdInvalid: "Must be a whole number above 0",
     contextThresholdCapped: (n: string): string =>
       `Above the model window — the threshold in force will be ${n}`,
-    contextThresholdSaved: (n: string): string =>
-      `Compaction threshold changed to ${n}; it applies immediately`,
+    contextThresholdChanged: (from: string, to: string): string =>
+      `This Agent's compaction threshold is now ${to} instead of ${from}, in all its conversations.`,
+    contextThresholdRestored: (n: string): string =>
+      `This Agent's compaction threshold is back to ${n}.`,
     contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
       `Compaction shortens older messages when a conversation gets long. You set this Agent to start it at ${set} tokens, but this model can hold only ${window}, so it starts at ${startsAt}.`,
     /** The notice's title: the cause, ahead of the sentence that says what to change. */
