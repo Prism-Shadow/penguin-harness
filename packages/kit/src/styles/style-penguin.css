@@ -6451,6 +6451,15 @@
       @apply my-4 max-w-full rounded-xl;
     }
 
+    /* The room of a picture whose size nobody knows yet (MarkdownImage). */
+    & :where(p[data-picture] > img[data-room]) {
+      @apply aspect-video w-full max-w-lg object-scale-down object-left;
+    }
+
+    & :where(p[data-picture] > img[data-room='empty']) {
+      @apply bg-muted;
+    }
+
     & :where(kbd:not([data-slot])) {
       @apply rounded-sm border bg-muted px-1 font-mono text-[0.8125em];
     }
@@ -6668,6 +6677,15 @@
 
   .pk-mermaid-skeleton {
     @apply rounded-xl;
+  }
+
+  /* Drawn while the text around it is read, it has the skeleton's height and scrolls inside. */
+  .pk-mermaid[data-room] > * {
+    @apply h-40 overflow-y-auto;
+  }
+
+  .pk-mermaid[data-room] .pk-mermaid-scroller {
+    @apply h-full;
   }
 
   /* MARK: Diff */

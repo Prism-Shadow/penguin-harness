@@ -27,7 +27,7 @@ const lines = [
   'export { moveFocusInGrid } from "./lib/grid-focus"',
   // What `scroll-fade-x` and `scroll-fade-y` need on a scroller of a consumer's own: they measure
   // the edges the fade is drawn at. The hook where a component holds the scroller.
-  'export { useScrollFade, watchScrollFade } from "./lib/scroll"',
+  'export { useScrollFade, watchScrollFade, whenOffScreen } from "./lib/scroll"',
   ...files.map((f) => `export * from "./components/${f.replace(/\.tsx$/, "")}"`),
   "",
 ];

@@ -2,13 +2,14 @@
 
 import { CheckIcon } from "lucide-react"
 import * as React from "react"
-import ReactMarkdown, { type Components, type ExtraProps, type Options } from "react-markdown"
+import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps, type Options } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import remarkMath from "remark-math"
 import { cjkFriendlyExtension } from "micromark-extension-cjk-friendly"
 import { type VariantProps } from "class-variance-authority"
 import { useHighlightedCode } from "../hooks/use-highlighted-code"
-import { useNearViewport } from "../lib/scroll"
+import { keepPictureSize, pictureAhead, pictureSize, type PictureSize } from "../lib/picture-size"
+import { useNearViewport, whenOffScreen } from "../lib/scroll"
 import { cn } from "../lib/utils"
 
 import {
@@ -30,7 +31,7 @@ import {
 } from "./code-block"
 import { useKitStrings } from "./kit-provider"
 import { MathFormula } from "./math-formula"
-import { Mermaid } from "./mermaid"
+import { Mermaid, mermaidAhead } from "./mermaid"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table"
 import { Typography, typographyVariants } from "./typography"
 
@@ -77,6 +78,12 @@ interface MarkdownOptions {
    * (a file preview under the paragraph that links the file). Asked only once the block has settled.
    */
   blockTrailer?: MarkdownBlockTrailer
+  /**
+   * What arrives after the text moves no word of it, for a text someone is reading by then (a
+   * conversation): a picture or a diagram nobody has seen is drawn in a room of its own, and takes
+   * its own size once it is off the screen. `markdownAhead` fetches both before the text is shown.
+   */
+  steady?: boolean
 }
 
 const MarkdownOptionsContext = React.createContext<MarkdownOptions>({})
@@ -84,7 +91,7 @@ const MarkdownOptionsContext = React.createContext<MarkdownOptions>({})
 /** Hands Markdown options to every `Markdown` below it, for Markdown drawn deep inside other parts. */
 function MarkdownProvider({ children, ...options }: MarkdownOptions & { children?: React.ReactNode }) {
   const parent = React.useContext(MarkdownOptionsContext)
-  const { components, remarkPlugins, rehypePlugins, citations, blockTrailer, pipeline, renderFence } = options
+  const { components, remarkPlugins, rehypePlugins, citations, blockTrailer, pipeline, renderFence, steady } = options
   const value = React.useMemo(
     () => ({
       ...parent,
@@ -95,8 +102,9 @@ function MarkdownProvider({ children, ...options }: MarkdownOptions & { children
       ...(rehypePlugins && { rehypePlugins: [...(parent.rehypePlugins ?? []), ...rehypePlugins] }),
       ...(citations && { citations }),
       ...(blockTrailer && { blockTrailer }),
+      ...(steady !== undefined && { steady }),
     }),
-    [parent, components, remarkPlugins, rehypePlugins, citations, blockTrailer, pipeline, renderFence]
+    [parent, components, remarkPlugins, rehypePlugins, citations, blockTrailer, pipeline, renderFence, steady]
   )
   return <MarkdownOptionsContext.Provider value={value}>{children}</MarkdownOptionsContext.Provider>
 }
@@ -222,6 +230,9 @@ interface BlockState {
   streaming: boolean
   citations?: CitationItem[]
   blockTrailer?: MarkdownBlockTrailer
+  steady?: boolean
+  /** The message came whole. One that streamed grows anyway, its diagrams with it. */
+  whole?: boolean
 }
 
 const BlockContext = React.createContext<BlockState>({ streaming: false })
@@ -266,7 +277,7 @@ function MarkdownCode({
 
 /** Fenced code: a CodeBlock, a Mermaid diagram, or a display formula. */
 function MarkdownPre({ children }: React.ComponentProps<"pre"> & ExtraProps) {
-  const { streaming, renderFence } = React.useContext(BlockContext)
+  const { streaming, renderFence, steady, whole } = React.useContext(BlockContext)
   if (!React.isValidElement(children)) return <pre>{children}</pre>
   const props = children.props as { className?: string; children?: unknown }
   const language = /language-([\w+#.-]+)/.exec(props.className ?? "")?.[1] ?? ""
@@ -281,7 +292,7 @@ function MarkdownPre({ children }: React.ComponentProps<"pre"> & ExtraProps) {
     )
   }
   // A diagram is drawn once its block has settled; while it streams, its source shows.
-  if (language === "mermaid" && !streaming) return <Mermaid>{code}</Mermaid>
+  if (language === "mermaid" && !streaming) return <Mermaid steady={steady && whole}>{code}</Mermaid>
   return <MarkdownCode code={code} language={language} complete={!streaming} />
 }
 
@@ -387,9 +398,11 @@ function useTrailer(node: unknown, skipInner: boolean) {
 
 function MarkdownParagraph({ node, ...props }: React.ComponentProps<"p"> & ExtraProps) {
   const after = useTrailer(node, false)
+  const only = node?.children.length === 1 ? node.children[0]! : undefined
+  const picture = only?.type === "element" && only.tagName === "img"
   return (
     <>
-      <p {...props} />
+      <p data-picture={picture || undefined} {...props} />
       {after}
     </>
   )
@@ -446,6 +459,40 @@ function MarkdownInput({ node: _node, type, checked, ...props }: React.Component
   )
 }
 
+/**
+ * A picture takes the room it had when it was last loaded. In a steady text, one nobody has seen
+ * that is alone in its paragraph is given a room of its own and is drawn inside that; it takes its
+ * own size once it is off the screen.
+ */
+function MarkdownImage({ node: _node, alt, src, ...props }: React.ComponentProps<"img"> & ExtraProps) {
+  const { steady } = React.useContext(BlockContext)
+  const ref = React.useRef<HTMLImageElement>(null)
+  const [size, setSize] = React.useState(() => pictureSize(src))
+  const [arrived, setArrived] = React.useState(false)
+  const giveUp = React.useRef<() => void>(undefined)
+  React.useEffect(() => () => giveUp.current?.(), [])
+  const settle = (now: PictureSize) => {
+    if (src) keepPictureSize(src, now)
+    if (!steady) return setSize(now)
+    setArrived(true)
+    giveUp.current?.()
+    giveUp.current = whenOffScreen(ref.current, () => setSize(now))
+  }
+  return (
+    <img
+      ref={ref}
+      alt={alt ?? ""}
+      loading="lazy"
+      src={src}
+      {...(size ?? undefined)}
+      data-room={!steady || size !== undefined ? undefined : arrived ? "filled" : "empty"}
+      onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) => settle({ width, height })}
+      onError={() => settle(null)}
+      {...props}
+    />
+  )
+}
+
 const KIT_COMPONENTS: Components = {
   pre: MarkdownPre,
   code: MarkdownInlineCode,
@@ -454,7 +501,7 @@ const KIT_COMPONENTS: Components = {
   p: MarkdownParagraph,
   li: MarkdownListItem,
   input: MarkdownInput,
-  img: ({ node: _node, alt, ...props }) => <img alt={alt ?? ""} loading="lazy" {...props} />,
+  img: (props) => <MarkdownImage key={props.src} {...props} />,
   table: ({ node: _node, ...props }) => <Table {...props} />,
   thead: ({ node: _node, ...props }) => <TableHeader {...props} />,
   tbody: ({ node: _node, ...props }) => <TableBody {...props} />,
@@ -653,6 +700,8 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
   citations,
   blockTrailer,
   renderFence,
+  steady,
+  whole,
 }: {
   renderFence?: MarkdownFence
   source: string
@@ -663,10 +712,12 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
   extraRehypePlugins?: RehypePluginList
   citations?: CitationItem[]
   blockTrailer?: MarkdownBlockTrailer
+  steady?: boolean
+  whole: boolean
 }) {
   const state = React.useMemo(
-    () => ({ streaming, citations, blockTrailer, renderFence }),
-    [streaming, citations, blockTrailer, renderFence]
+    () => ({ streaming, citations, blockTrailer, renderFence, steady, whole }),
+    [streaming, citations, blockTrailer, renderFence, steady, whole]
   )
   const mergedRehype = React.useMemo(
     () =>
@@ -710,6 +761,7 @@ function Markdown({
   blockTrailer,
   pipeline: grammar,
   renderFence,
+  steady,
   after,
   ...props
 }: Omit<React.ComponentProps<typeof Typography>, "children"> &
@@ -798,6 +850,8 @@ function Markdown({
               extraRehypePlugins={blockRehype?.(start, end)}
               citations={cited}
               blockTrailer={blockTrailer ?? inherited.blockTrailer}
+              steady={steady ?? inherited.steady}
+              whole={!everStreamed}
             />
           </React.Fragment>
         )
@@ -807,4 +861,28 @@ function Markdown({
   )
 }
 
-export { Markdown, MarkdownProvider, type CitationItem, type MarkdownBlockTrailer, type MarkdownOptions, type MarkdownPipeline, type MarkdownFence }
+const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([\w-]*)[^\n]*\n([\s\S]*?)^ {0,3}\1[`~]*[ \t]*$/gm
+const CODE_SPAN = /(`+)[^`\n]+\1/g
+const PICTURE = /!\[[^\]\n]*\]\(\s*<?([^\s)>]+)/g
+
+/**
+ * How to fetch what a `Markdown` of this source draws later than its text, its pictures and its
+ * diagrams, so that it stands in the first frame. Each promise resolves once it has the thing, or
+ * knows that it can't be had; the list is empty when nothing is missing.
+ */
+function markdownAhead(source: string): (() => Promise<unknown>)[] {
+  const missing: (() => Promise<unknown>)[] = []
+  const text = source.replace(FENCE, (_, _fence, language: string, code: string) => {
+    const draw = language === "mermaid" ? mermaidAhead(code) : null
+    if (draw) missing.push(draw)
+    return ""
+  })
+  for (const [, url] of text.replace(CODE_SPAN, "").matchAll(PICTURE)) {
+    const src = defaultUrlTransform(url!)
+    const load = src ? pictureAhead(src) : null
+    if (load) missing.push(load)
+  }
+  return missing
+}
+
+export { Markdown, MarkdownProvider, markdownAhead, type CitationItem, type MarkdownBlockTrailer, type MarkdownOptions, type MarkdownPipeline, type MarkdownFence }

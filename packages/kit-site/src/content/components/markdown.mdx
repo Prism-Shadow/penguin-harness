@@ -126,11 +126,12 @@ Accepts the props of [Typography](/docs/components/typography). Built on [react-
 | `rehypePlugins` | `PluggableList`                              | -           | Rehype plugins.                                                                      |
 | `citations`     | `{ url: string; title?: string; summary?: string }[]` | -  | The sources `[1]`, `[2]`… refer to.                                                  |
 | `blockTrailer`  | `(hrefs: string[]) => React.ReactNode`       | -           | Content below a paragraph or list item, from its links.                              |
+| `steady`        | `boolean`                                    | `false`     | A picture or diagram that arrives late keeps to a room of its own while it is on the screen, so the text around it never moves. |
 | `className`     | `string`                                     | -           | Additional classes.                                                                  |
 
 ### MarkdownProvider
 
-Takes `components`, `remarkPlugins`, `rehypePlugins`, `citations` and `blockTrailer`. A `Markdown` inside adds its own on top.
+Takes `components`, `remarkPlugins`, `rehypePlugins`, `citations`, `blockTrailer` and `steady`. A `Markdown` inside adds its own on top.
 
 ### MarkdownPipeline
 

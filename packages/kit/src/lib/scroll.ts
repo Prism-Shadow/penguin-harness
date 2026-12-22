@@ -296,6 +296,21 @@ function getNearObserver(): IntersectionObserver | null {
   return nearObserver
 }
 
+/** Runs `then` once the element is off the screen: at once when it is. Returns how to give up. */
+export function whenOffScreen(el: Element | null, then: () => void): () => void {
+  if (el === null || typeof IntersectionObserver === "undefined") {
+    then()
+    return () => {}
+  }
+  const observer = new IntersectionObserver((entries) => {
+    if (entries.at(-1)!.isIntersecting) return
+    observer.disconnect()
+    then()
+  })
+  observer.observe(el)
+  return () => observer.disconnect()
+}
+
 export function useNearViewport<T extends Element>(initial = false): [React.RefObject<T | null>, boolean] {
   const ref = React.useRef<T | null>(null)
   const [near, setNear] = React.useState(
