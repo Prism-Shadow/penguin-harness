@@ -67,7 +67,9 @@ The two buttons above the examples open this usage guide and copy a prompt for a
 
 ### Keyless access
 
-**Allow keyless access** lets a request without a key run the agent. It is off by default, and a request that presents a key is still checked while it is on. Switching it on asks first, with the warning below; `penguin agent api enable --open` and `set --open` print the same warning on stderr once it is on.
+**Allow keyless access** lets a request without a key run the agent. It is off by default. The server still checks any key a caller sends.
+
+The Web App asks for confirmation first. In `penguin agent api`, pass `--open` to `enable` or `set`. The CLI prints a warning to stderr after enabling keyless access.
 
 > [!WARNING]
 > With keyless access on, any program that can reach the server can run the agent and choose its workspace. Runs use the Project's models and credentials. Enable this only on a server that listens on loopback (`127.0.0.1`).
