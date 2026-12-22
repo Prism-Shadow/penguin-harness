@@ -22,7 +22,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { resolveRoot } from "@prismshadow/penguin-core";
+import { resolveRoot } from "@prismshadow/penguin-core/runtime-env";
 import { liveServerLock } from "./server-lock.js";
 import type { ClientMessages } from "./messages.js";
 

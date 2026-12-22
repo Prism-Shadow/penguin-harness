@@ -8,7 +8,8 @@
  * they print nothing more. An image no line names — an older Trace's, on a vision model — still
  * prints the placeholder.
  */
-import { isModelMessage, matchAttachedImageLine } from "@prismshadow/penguin-core";
+import { matchAttachedImageLine } from "@prismshadow/amsp/markers";
+import { isModelMessage } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 
 export class ImagePlaceholders {

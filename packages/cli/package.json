@@ -47,6 +47,7 @@
     "@penguinharness/trace-lookup": "workspace:*",
     "@penguinharness/use-bento-slides": "workspace:*",
     "@prismshadow/a2ui": "workspace:*",
+    "@prismshadow/amsp": "workspace:*",
     "@prismshadow/mmsp": "^0.6.1",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-server": "workspace:*",

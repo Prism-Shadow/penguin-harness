@@ -2,7 +2,7 @@
  * Thinking-level control (pure logic, shared by chat's `/thinking`, the `--thinking`
  * startup flag on run/chat, and unit tests).
  *
- * The accepted levels are core's DEFAULT_CHAT_THINKING_LEVELS, all six ("none" included). A
+ * The accepted levels are core's THINKING_LEVEL_NAMES, all six ("none" included). A
  * model distinguishes only some of them: bare `/thinking` lists the conversation's model's own
  * levels where the server reports them, and a level the model does not list is accepted as it
  * is (the request carries it unchanged) with a line naming the level it applies as there.
@@ -17,14 +17,14 @@
  *   never writes back to the Agent config.
  * - `/thinking` bare shows the Session's pinned level, else the Agent's configured level.
  */
-import { DEFAULT_CHAT_THINKING_LEVELS } from "@prismshadow/penguin-core";
+import { THINKING_LEVEL_NAMES } from "@prismshadow/penguin-core/interfaces";
 import type { DefaultChatThinkingLevel, ThinkingLevelName } from "@prismshadow/penguin-core";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 
 /** Parses one level token (trimmed, case-insensitive); null when it is not a selectable level. */
 export function parseThinkingLevel(text: string): DefaultChatThinkingLevel | null {
   const v = text.trim().toLowerCase();
-  return (DEFAULT_CHAT_THINKING_LEVELS as readonly string[]).includes(v)
+  return (THINKING_LEVEL_NAMES as readonly string[]).includes(v)
     ? (v as DefaultChatThinkingLevel)
     : null;
 }

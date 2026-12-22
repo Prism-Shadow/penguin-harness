@@ -17,14 +17,18 @@
  * The single consumer-visible product is {@link BuildInfo}, which `penguin version`,
  * `penguin version --json` and GET /api/version all render without adding facts of their
  * own, so those three can never disagree about what is running.
+ *
+ * Reaches nothing but Node and the two leaves beside it: the CLI reads its own version through
+ * `@prismshadow/penguin-core/runtime-env`, before it loads anything of the SDK.
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BuildInfo } from "../version-info.js";
 import type { CheckoutFacts } from "./git-facts.js";
 import { findCheckoutRoot, readCheckout } from "./git-facts.js";
+import { BUILD_COMMIT, BUILD_DATE, VERSION } from "./version.js";
 
-/** The stamped constants this module reads, passed in by the barrel that declares them. */
+/** The stamped constants an identity is assembled from ({@link buildInfo} passes `./version.js`'s). */
 export interface BuildStamp {
   version: string;
   buildDate: string | null;
@@ -150,6 +154,14 @@ export function resolveBuildInfo(stamp: BuildStamp): BuildInfo {
     runtime,
   };
   return cached;
+}
+
+/**
+ * Identity of the running build — the sole producer behind `penguin version [--json]` and
+ * GET /api/version.
+ */
+export function buildInfo(): BuildInfo {
+  return resolveBuildInfo({ version: VERSION, buildDate: BUILD_DATE, commit: BUILD_COMMIT });
 }
 
 /**

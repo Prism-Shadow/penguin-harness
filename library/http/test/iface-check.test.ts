@@ -11,7 +11,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
-import { checkIfaces, ifaceQuestions, renderDts } from "../src/iface-check.js";
+import { checkIfaces, ifaceQuestions, renderDts, sameDeclarations } from "../src/iface-check.js";
 
 const LOG = "@prismshadow/penguin-server#Log";
 const MAIN = "@prismshadow/penguin-server#WorkbenchMain";
@@ -306,5 +306,59 @@ describe("interface check", () => {
       types: {},
     }) as IfaceTable;
     expect(() => renderDts(odd, [LOG])).toThrow(/number\.integer/);
+  });
+});
+
+describe("what the two tables answer without the compiler", () => {
+  /** `Log.line` takes a named type, so a difference can sit below the interface asked about. */
+  const table = (level: string): IfaceTable => ({
+    ifaces: {
+      [LOG]: {
+        name: "Log",
+        slots: {},
+        methods: {
+          line: {
+            params: [{ data: { $ref: "@prismshadow/penguin-server#Level" } }],
+            returns: { data: "boolean" },
+          },
+        },
+      },
+      [MAIN]: {
+        name: "WorkbenchMain",
+        slots: {},
+        methods: { handle: { params: [], returns: { void: true } } },
+      },
+      "@prismshadow/penguin-server#Unasked": { name: "Unasked", slots: {}, methods: {} },
+    },
+    types: { "@prismshadow/penguin-server#Level": level },
+  });
+  const questions = ifaceQuestions([manifest]);
+
+  it("declared in the same words on both sides, the interfaces fit", () => {
+    const own = table("string");
+    delete own.ifaces["@prismshadow/penguin-server#Unasked"];
+    expect(sameDeclarations(table("string"), own, questions)).toEqual({
+      problems: [],
+      uncompared: [],
+    });
+  });
+
+  it("a difference in a type an interface reaches is left to the compiler", () => {
+    expect(sameDeclarations(table("string"), table("number"), questions)).toBeNull();
+    expect(checkIfaces(ts, table("string"), table("number"), questions).problems).toHaveLength(1);
+  });
+
+  it("an interface one side carries no copy of is reported, not answered", () => {
+    const own = table("string");
+    delete own.ifaces[LOG];
+    expect(sameDeclarations(table("string"), own, questions)).toEqual({
+      problems: [],
+      uncompared: [`Demo: requires.log '${LOG}'`],
+    });
+  });
+
+  it("an expression with no rendering is left to the check that names it", () => {
+    const odd = table("number.integer");
+    expect(sameDeclarations(odd, odd, questions)).toBeNull();
   });
 });

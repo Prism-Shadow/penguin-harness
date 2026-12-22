@@ -10,8 +10,8 @@
  * rewrites it), `cli-unloadable` when the pushed CLI cannot be loaded, and a sentence of
  * its own when nothing is pushed here.
  */
-// First import on purpose, as in penguin.ts: the pushed CLI bundle this entry loads
-// reaches node:sqlite the same way (see warnings.ts).
+// First import on purpose, as in penguin.ts: the pushed CLI bundle this entry loads can
+// reach node:sqlite the same way (see warnings.ts).
 import "./warnings.js";
 import "dotenv/config";
 import { fileURLToPath, pathToFileURL } from "node:url";

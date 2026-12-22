@@ -1,8 +1,7 @@
 /**
  * Shipped plugins' CLI modules, through the real `cli()` (cli-modules.ts, index.ts): the classes
- * of a plugin's `./cli` export booted in a tree of their own against the table the module
- * carries, their commands put on the program after the CLI's own, and the list of such modules
- * generated from the CLI package's dependencies (scripts/gen-cli-modules.mjs).
+ * of a plugin's `./cli` export, their commands put on the program after the CLI's own, and the
+ * list of such modules generated from the CLI package's dependencies (scripts/gen-cli-modules.mjs).
  *
  * The generated list is the one seam between the build and the CLI at run time, so the test
  * stands in for the build there: `cli-modules.gen.ts` is replaced by a list of fixture modules,
@@ -12,11 +11,12 @@
  * - Given a module with a command, when it runs, its action runs in this process and prints in
  *   the invocation's language, reading the module's own message group beside the host's; a
  *   group named like a host group is the host's, with one warning naming the package.
- * - Given a command whose register throws, `penguin --version` and `penguin server --help` still
- *   answer, the command is not in help, one warning names its package, and the next module's
- *   commands still register.
+ * - Given a command whose register throws, `penguin --help` leaves the command out with one
+ *   warning naming its package, and the next module's commands still register.
  * - Given a module that throws while it evaluates, the same: the CLI answers, one warning, the
  *   next module registers.
+ * - `penguin --version` and an invocation of the CLI's own commands load no shipped module, so a
+ *   broken one neither slows them down nor warns there.
  * - Given a command whose first word is an alias already on the program, it is left out and the
  *   alias still reaches its own command; a register that adds an alias already taken is taken
  *   off the program, and the command the alias names is untouched.
@@ -237,17 +237,23 @@ describe("a shipped CLI module that fails never stops the CLI", () => {
     ["a module that throws while it evaluates", "evaluation"],
   ])("given %s, the CLI answers and the next module still registers", async (_case, name) => {
     ship(name, "dup");
-    const version = await run(["--version"]);
-    expect(version.code).toBe(0);
-    expect(version.out).toBe(`${buildInfo().describe}\n`);
-    expect(version.warnings.filter((w) => w.includes(`@penguinharness/${name}`))).toHaveLength(1);
-    const serverHelp = await run(["server", "--help"]);
-    expect(serverHelp.code).toBe(0);
-    expect(serverHelp.out).toContain("server");
+    const help = await run(["--help"]);
+    expect(help.code).toBe(0);
+    expect(help.warnings.filter((w) => w.includes(`@penguinharness/${name}`))).toHaveLength(1);
     const commands = await listed();
     expect(commands).not.toContain("boom");
     expect(commands).toContain("twice");
     expect((await run(["twice"])).out).toBe("first\n");
+  });
+
+  it("the CLI's own commands and --version never load one", async () => {
+    ship("evaluation");
+    const version = await run(["--version"]);
+    expect(version).toEqual({ code: 0, out: `${buildInfo().describe}\n`, warnings: [] });
+    const serverHelp = await run(["server", "--help"]);
+    expect(serverHelp.code).toBe(0);
+    expect(serverHelp.out).toContain("Usage: penguin server");
+    expect(serverHelp.warnings).toEqual([]);
   });
 });
 

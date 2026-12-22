@@ -3,9 +3,9 @@
  * spreads this file in. Field names and shapes are unchanged.
  */
 
-import { DEFAULT_CHAT_THINKING_LEVELS } from "@prismshadow/penguin-core";
+import { THINKING_LEVEL_NAMES } from "@prismshadow/penguin-core/interfaces";
 
-const LEVEL_CHOICES = DEFAULT_CHAT_THINKING_LEVELS.join("|");
+const LEVEL_CHOICES = THINKING_LEVEL_NAMES.join("|");
 
 export interface ChatText {
   chat: {
