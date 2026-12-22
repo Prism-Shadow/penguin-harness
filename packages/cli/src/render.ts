@@ -76,9 +76,7 @@ import {
   parseInPlaceModelSwitch,
   parseUserSteeringText,
 } from "@prismshadow/penguin-core";
-
-import { toFallbackMarkdown } from "@prismshadow/a2ui";
-import { A2uiStreamFilter } from "./a2ui-stream.js";
+import { ReplyBlocks, replyText } from "./reply-blocks.js";
 import { renderFileToolApprovalPayload, renderPartialToolCall } from "./tool-render.js";
 import { ToolOutputCollapser, collapseLines } from "./output-collapse.js";
 import { ImagePlaceholders } from "./image-placeholders.js";
@@ -313,8 +311,8 @@ export function renderHistory(
             out.write(`\n> ${text}\n`);
           }
         } else {
-          // A reply's a2ui blocks print as their text fallback, as they do while streaming.
-          out.write(`${toFallbackMarkdown(p.text ?? "")}\n`);
+          // A reply's UI blocks print as their text fallback, as they do while streaming.
+          out.write(`${replyText(p.text ?? "")}\n`);
         }
         break;
       case "image_url":
@@ -460,10 +458,10 @@ export class StreamRenderer {
   /** Whether tool-call output is at the start of a line (decides whether the gutter needs to be written). */
   private toolOutLineStart = true;
   /**
-   * The reply's ```a2ui blocks, printed as their text fallback: a block is held while it
-   * streams and printed converted once it closes (see a2ui-stream.ts).
+   * The reply's UI blocks (```a2ui fences, Floe tags), printed as their text fallback: a block is
+   * held while it streams and printed converted once it closes (see reply-blocks.ts).
    */
-  private readonly replyBlocks = new A2uiStreamFilter();
+  private readonly replyBlocks = new ReplyBlocks();
 
   /**
    * tool_call_id -> tool name for the current task's parent-session calls (nested tool

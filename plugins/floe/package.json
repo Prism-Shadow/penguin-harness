@@ -6,6 +6,7 @@
   "keywords": [
     "penguin-plugin",
     "penguinharness",
+    "skills",
     "floe",
     "ui"
   ],
@@ -32,6 +33,7 @@
   },
   "files": [
     "dist/index.js",
+    "skills",
     "icon.svg",
     "ifaces.json",
     "LICENSE",
@@ -50,6 +52,7 @@
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
+    "@prismshadow/skills": "workspace:*",
     "@types/node": "^24.0.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

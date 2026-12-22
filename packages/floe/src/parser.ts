@@ -63,7 +63,7 @@ interface Frame extends Tag {
   children: readonly FloeNode[];
 }
 
-interface State {
+export interface State {
   pos: number;
   line: number;
   /** Only whitespace, or a closed block, since the line began: a block may open here. */
@@ -84,7 +84,7 @@ interface State {
 /** An open brace in text is given up on after this much: it was only a brace. */
 const BRACE_LIMIT = 2000;
 
-const START: State = {
+export const START: State = {
   pos: 0,
   line: 1,
   atStart: true,
@@ -230,13 +230,19 @@ function element(
   return { kind: "element", id, line, open, name, attrs, children, tagDone, issues };
 }
 
-class Reader {
+export class Reader {
   constructor(
     readonly state: State,
     private readonly source: string,
     /** No more text will come: whatever is undecided is decided now. */
     private readonly end: boolean,
   ) {}
+
+  /** Between blocks: no component is open or being written. */
+  get outside(): boolean {
+    const { state } = this;
+    return state.tag === null && state.stack.length === 0 && state.guards.length === 0;
+  }
 
   /** Commits everything that is certain. */
   run(): void {
@@ -259,7 +265,7 @@ class Reader {
     state.pos = pos;
   }
 
-  private step(): boolean {
+  step(): boolean {
     const { state, source } = this;
     if (state.tag !== null) return this.inTag(state.tag);
     const guard = state.guards.at(-1);

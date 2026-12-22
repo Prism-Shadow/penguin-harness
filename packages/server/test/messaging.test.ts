@@ -1221,6 +1221,22 @@ describe("messaging binding routes and bridge", () => {
     expect(t.deps.messagingRepo.find(SID, "feishu")?.renderMarkdown).toBe(true);
   });
 
+  it("a Floe block in a reply reaches the chat as text, never as tags", async () => {
+    await bindReplying(
+      'Two nights fit.\n\n<Stat label="Total" value={2 * 180} format="usd" />\n\n<Choice send label="Book it?" options={["Yes", "No"]} />',
+      { appId: "cli_floe" },
+    );
+    await messageBot("oc_floe");
+    await waitFor(() => fake.allSends().length > 0);
+    const sent = fake
+      .allTexts()
+      .map((s) => s.text)
+      .join("\n");
+    expect(sent).toContain("$360");
+    expect(sent).toMatch(/1\. Yes/);
+    expect(sent).not.toMatch(/<(Stat|Choice)/);
+  });
+
   it("an a2ui choice in a reply reaches the chat as numbered options, never as its JSON", async () => {
     const reply = [
       "Two databases fit this service.",
