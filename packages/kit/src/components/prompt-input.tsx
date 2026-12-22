@@ -590,7 +590,9 @@ function PromptInputTextarea({
       data-slot="prompt-input-textarea"
       aria-label={props["aria-labelledby"] || props.id ? undefined : t.message}
       rows={1}
-      className={cn("pk-prompt-input-textarea field-sizing-content", className)}
+      // Its own height counts: as a growing flex item (the group's own textarea) one set on it, or
+      // a caller's cap on a long draft, would be ignored.
+      className={cn("pk-prompt-input-textarea field-sizing-content flex-none", className)}
       onChange={(event) => {
         onChange?.(event)
         if (props.value === undefined) setHasText(event.currentTarget.value.trim().length > 0)

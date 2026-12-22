@@ -2207,7 +2207,8 @@ export function ChatInput({
         }
       }
     }
-    fitTextarea(el, (box) => Math.min(box.scrollHeight, 176));
+    // scrollHeight leaves out the borders, and the text's top inset is one (the kit's composer).
+    fitTextarea(el, (box) => Math.min(box.scrollHeight + box.offsetHeight - box.clientHeight, 176));
   };
 
   /**
