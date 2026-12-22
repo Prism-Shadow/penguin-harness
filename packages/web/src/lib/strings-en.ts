@@ -1320,6 +1320,7 @@ export const en: Strings = {
     showAll: (n: string): string => `Show all ${n}`,
     latestListed: (n: number): string => `The latest ${n} are listed. Type to find the others.`,
     firstListed: (n: number): string => `The first ${n} are listed. Type more to narrow them down.`,
+    waitsShort: "Waiting",
     keySelect: "select",
     keyOpen: "open",
     keyTabs: "switch",

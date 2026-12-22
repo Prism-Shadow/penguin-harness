@@ -427,7 +427,7 @@ const PaletteRow = memo(function PaletteRow({
       aria-setsize={of}
       data-at={at}
       data-value={item.id}
-      className="absolute inset-x-2 flex cursor-default items-center gap-3 rounded-lg px-2.5 text-sm select-none contain-strict aria-selected:bg-highlight"
+      className="absolute inset-x-2 flex cursor-default items-center gap-3 rounded-lg ps-2.5 pe-3 text-sm select-none contain-strict aria-selected:bg-highlight"
       style={{ top: `${top}rem`, height: `${ROW_REM}rem` }}
     >
       <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
@@ -455,7 +455,7 @@ const PaletteRow = memo(function PaletteRow({
         data-waits={item.state?.waits}
         className="shrink-0 text-xs text-muted-foreground empty:hidden data-waits:font-medium data-waits:text-foreground"
       >
-        {item.state?.label}
+        {wide ? item.state?.label : (item.state?.short ?? item.state?.label)}
       </span>
       <kbd className="shrink-0 font-sans text-xs text-muted-foreground empty:hidden">
         {item.shortcut}

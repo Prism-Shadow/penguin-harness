@@ -74,8 +74,11 @@ export interface PaletteItem {
   shortcut?: string | null;
   run: () => void;
   secondary?: PaletteSecondary;
-  /** What it is doing now, in a word at the row's end; `waits` when it is the person's turn. */
-  state?: { label: string; waits?: boolean };
+  /**
+   * What it is doing now, in a word at the row's end; `waits` when it is the person's turn. `short`
+   * says it where the panel is narrow, so that the name keeps its room.
+   */
+  state?: { label: string; short?: string; waits?: boolean };
   /** Its actions act on the panel itself, which stays open (a recent search, run again). */
   staysOpen?: boolean;
 }

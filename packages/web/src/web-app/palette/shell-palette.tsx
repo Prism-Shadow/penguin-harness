@@ -221,7 +221,10 @@ const waitsForPerson = (s: SessionInfo): boolean => s.pendingApprovalCount > 0;
 
 /** What a conversation is doing, as the sidebar's row says it. */
 function stateOf(s: SessionInfo): Pick<PaletteItem, "state"> {
-  if (waitsForPerson(s)) return { state: { label: S.chat.runWaiting, waits: true } };
+  if (waitsForPerson(s))
+    return {
+      state: { label: S.chat.runWaiting, short: S.commandPalette.waitsShort, waits: true },
+    };
   if (s.status === "idle") return {};
   return { state: { label: sessionActivityLabel(s.status) } };
 }

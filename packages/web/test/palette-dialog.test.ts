@@ -500,6 +500,25 @@ describe("the palette panel", () => {
       expect(ran).toEqual(["conversations:Redesign the palette"]);
     });
 
+    it("says the state in its short form where the panel is narrow", async () => {
+      const said = () =>
+        [...document.querySelectorAll("[data-palette-state]")].map((e) => e.textContent).join("");
+      const waiting = { ...busy("Release notes", "Waiting for you") };
+      waiting.state = { label: "Waiting for you", short: "Waiting", waits: true };
+      told.set("under-way", { items: [waiting], total: 0 });
+      await open();
+      expect(said()).toBe("Waiting for you");
+      act(() => closePalette());
+      await settle();
+      vi.stubGlobal("matchMedia", () => ({
+        matches: false,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
+      await open();
+      expect(said()).toBe("Waiting");
+    });
+
     it("has the row it starts on in view, in a list too short for all before it", async () => {
       // Ten rem of room; the row ends 13.25 rem down, and the list keeps its margin below it.
       vi.stubGlobal(
