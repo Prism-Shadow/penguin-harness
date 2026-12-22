@@ -14,9 +14,9 @@
  *   the next launch; the window's own fill follows the new mode while the material is off. A value
  *   that is not a mode, or the same one again, or one from another page changes nothing.
  * - Given a loaded page that never reports (an older server's), the app goes back to the system's
- *   appearance after a grace and the saved choice is left alone; the next page to report is heard,
- *   and kept, even when it says "system". A page that reported, before or after its load ended, is
- *   never let go.
+ *   appearance after a grace, and the next launch starts in it, so the page changes colour once
+ *   and not at every launch; the next page to report is heard. A page that reported, before or
+ *   after its load ended, is never let go.
  * - Given the page says where its top row is centred, the traffic lights move there; a centre
  *   that is not a number, not positive or past any row is ignored, and so is any centre off macOS.
  * - Given two windows of the app, each page drives its own window's material and lights, either
@@ -231,7 +231,7 @@ describe("installWindowMaterial: a page that does not report its mode", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
 
-  it("gets the system's appearance back after the grace, and the saved choice stays", () => {
+  it("gets the system's appearance back after the grace, now and at the next launch", () => {
     const { appearance, lifecycle, remembered } = setup("darwin", { systemDark: true });
     appearance.themeSource = "light";
     lifecycle.navigated();
@@ -240,7 +240,7 @@ describe("installWindowMaterial: a page that does not report its mode", () => {
     expect(appearance.themeSource).toBe("light");
     vi.advanceTimersByTime(1);
     expect(appearance.themeSource).toBe("system");
-    expect(remembered).toEqual([]);
+    expect(remembered).toEqual(["system"]);
   });
 
   it("does not outlast the next page that reports, and keeps what it says", () => {
@@ -249,11 +249,11 @@ describe("installWindowMaterial: a page that does not report its mode", () => {
     lifecycle.loaded();
     vi.advanceTimersByTime(APPEARANCE_REPORT_GRACE_MS);
     lifecycle.navigated();
-    send(WINDOW_MATERIAL_CHANNEL.setAppearance, page, "system");
+    send(WINDOW_MATERIAL_CHANNEL.setAppearance, page, "light");
     lifecycle.loaded();
     vi.advanceTimersByTime(APPEARANCE_REPORT_GRACE_MS * 2);
-    expect(appearance.themeSource).toBe("system");
-    expect(remembered).toEqual(["system"]);
+    expect(appearance.themeSource).toBe("light");
+    expect(remembered).toEqual(["system", "light"]);
   });
 
   it("is not a page that reported before its load ended, or during the grace", () => {

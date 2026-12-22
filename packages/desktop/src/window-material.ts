@@ -16,7 +16,8 @@
  *   showing through its light fill. The shell keeps the choice for the next launch
  *   (window-appearance.ts).
  *   A page that never reports (an older server's) is not held to a choice another page saved:
- *   shortly after it loads the shell goes back to the system's appearance.
+ *   shortly after it loads the shell goes back to the system's appearance, and starts in it the
+ *   next time.
  * - The traffic lights: the page's top row is as tall as its theme pack and text size make it, so
  *   the page says where the row's centre is (`placeButtons`) and the lights are moved there.
  *
@@ -180,7 +181,6 @@ export function installWindowMaterial(
     apply(target);
   });
   let reported = false;
-  let letGo = false;
   let waiting: ReturnType<typeof setTimeout> | null = null;
   const stopWaiting = () => {
     if (waiting !== null) clearTimeout(waiting);
@@ -191,9 +191,7 @@ export function installWindowMaterial(
     if (next === null || ownWindow(event) === null) return;
     reported = true;
     stopWaiting();
-    // After a silent page the saved choice may differ from the appearance in force.
-    if (next === appearance.themeSource && !letGo) return;
-    letGo = false;
+    if (next === appearance.themeSource) return;
     // `updated` follows, and re-applies the window's fill in the new mode.
     appearance.themeSource = next;
     rememberAppearance(next);
@@ -228,10 +226,11 @@ export function installWindowMaterial(
       waiting = setTimeout(() => {
         waiting = null;
         // The saved choice was another page's: left in place it would pin this one's
-        // `prefers-color-scheme` with no way to change it. It stays saved for the page that made it.
+        // `prefers-color-scheme` with no way to change it. Kept for the next launch, it would
+        // change this page's colour under the reader each time.
         if (appearance.themeSource === "system") return;
-        letGo = true;
         appearance.themeSource = "system";
+        rememberAppearance("system");
       }, APPEARANCE_REPORT_GRACE_MS);
     },
   };
