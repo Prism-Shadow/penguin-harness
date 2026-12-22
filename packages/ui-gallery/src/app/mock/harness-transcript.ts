@@ -417,7 +417,9 @@ export function harnessTranscript(lang: Lang, now: number, ref: ModelRef): Trans
         "hooks.md changed upstream, so the anchors the draft cites may have moved. Let me look at the new headings.",
       ),
     ),
-    toolCall(a(196), "call_read_hooks", "read_file", { file_path: "corpus/claude-code-docs/hooks.md" }),
+    toolCall(a(196), "call_read_hooks", "read_file", {
+      file_path: "corpus/claude-code-docs/hooks.md",
+    }),
     requestEnd(a(196.1)),
     toolOutput(
       a(196.4),

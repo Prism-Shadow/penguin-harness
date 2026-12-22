@@ -115,8 +115,8 @@ Rules:
 | Badge, a person's avatar, switch, slider thumb | full (pill) |
 | Agent avatar, app icon (`AppIcon`), provider logo tile | a rounded square, never a disc where it stands for the thing: the shape tells an Agent or an app from a person. An app icon's corner is a fixed 22% in every pack, an identity like an avatar; the one disc is `AppIcon shape="disc"`, the small round mark beside a row's name where main draws one (the sidebar's app rows) |
 | Chips and actions inside a conversation: suggestion, approval, replay, a question's Skip and Continue; the composer toolbar's controls | full (pill), 14px/500, padded 0 12px |
-| The floating composer's card and its resting bar (`PromptInputStack`) | half the bar's height (5.5 units and its 1px edge, 23px), capped at `radius` × 2.3: the bar is a stadium, the card that grows out of it keeps the same corners, concentric with the 32px toolbar pills 1.5 units in. A square pack squares both |
-| The floating composer's capsules (what can be pressed in the line over the card) | full (pill), 32px, 14px/400 muted, padded 0 12px; one showing a mark alone is a circle. A fact in that line is not a capsule: muted text with its mark |
+| A conversation's composer (`PromptInput variant="raised"`) | half its one line's height (5.5 units), capped at `radius` × 2.3: the line is a stadium, the card that grows out of it keeps the same corners, concentric with the 32px toolbar controls 1.5 units in. A square pack squares both |
+| The row under a conversation's composer (`PromptInputDetails`) | no capsules: plain 13px/400 text with a quiet mark each, 28px tall, no edge and no fill until pressed or pointed at. As it narrows, words leave one at a time and their marks stay; a name is never cut to fewer than about eight letters |
 
 A group of joined controls (ButtonGroup, a spacing-0 ToggleGroup) takes one radius at both ends, the radius of its controls.
 
@@ -150,9 +150,7 @@ Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm`
 | InsetGroup card (a settings page) | `card` | none | `ring-1 ring-foreground/10` |
 | Destination card (a grid of places to open: the App Center) | `muted`, 3% towards the ink; 7% on hover, 12% pressed | none | none |
 | Interactive or prominent card (Agent cards, quick starts, the pick-up row; an EntityCard with a stretched title, an `interactive` Item) | `card` | `shadow-4`, `shadow-8` on hover, back to 4 when pressed | the ring |
-| The floating composer's card (`PromptInputStack`), open or resting as a bar | `card` | `shadow-4` | the ring |
-| Its capsules: Files, the context gauge, the home page's pickers | `card` | `shadow-2` (a pill's level, one under the card) | `ring-edge-soft` + transparent border; hover and open take the opaque `muted` fill |
-| Its facts (an open conversation's Agent, workspace, machine) | none | none | none: muted text with its mark |
+| A conversation's composer (`PromptInput variant="raised"`), in every layout | `card` | `shadow-4` | the ring |
 | Segmented thumb, tabs' active pill, switch thumb | `background` / `card` | `shadow-2` | none |
 | Tooltip, toast | `popover` | `shadow-8` | ring + `border border-transparent` |
 | Popover, menu, select and combobox list, hover card, chart tooltip, a dragged item | `popover`; in dark `--flyout`, one step above the card and the dialog | `shadow-16` | ring + transparent border |
@@ -341,9 +339,8 @@ CSS runs on the compositor and costs no JavaScript. Base UI already gives every 
 | Sidebar, Dock | Open and close | Width (dock: height) on `spatial.default`; the dock closes on `spatial.fast`; dragging the edge does not animate |
 | Tree | A branch's children grow in as they fade in, and fold and fade out before they unmount | `usePresence` with height: height on `spatial.default`, opacity on `effects.default`; closing on the `fast` pair; the chevron turns with them |
 | Command palette, model selector dialog | Open and close | Opacity only, on `effects.fast` both ways, the scrim with it; no scale, no travel |
-| Floating composer card (`PromptInputStack collapsed`) | The bar opens into the card and rests again | Height from the drawn frame on the pack's layout lane, resting on its exit lane; the text carried by `translate` (FLIP), never rewrapped |
-| Its line and toolbar extras | Fold with the card | The line on its height and fade (`usePresence`); the extras fade back half an exit late, only after a change that moved |
-| A restored state, reduced motion | | At once (`animate={false}`) |
+| A conversation's composer (`PromptInput inline`, `expanded`) | One line, the card with a row of controls, the box for long writing | What it holds decides, never the scroll position; expanding is the reader's. By transforms alone, from the drawn frame, growing on the pack's layout lane and shrinking on its exit lane: the card is two pieces, a top edge that travels and a foot that stands still, and the text is carried by `translate`, never rewrapped on the way. The page above is laid out once, at the start |
+| Its first paint, a restored text, reduced motion | | At once |
 
 ### Rules
 
@@ -368,6 +365,7 @@ CSS runs on the compositor and costs no JavaScript. Base UI already gives every 
   Popups do not slide: they grow from the trigger. When the navigation menu moves to another trigger, its position and size follow on `spatial.default`, and the panels cross-fade while sliding a quarter of their width.
 - Press scales only on a pointer press (`:active:not(:focus-visible)`), so keyboard activation never animates. The known cost: a button that already has keyboard focus does not scale when it is then clicked with the mouse (it is still `:focus-visible`). Mixed use is rare and the press still works, so the kit keeps the pure-CSS rule rather than tracking input modality in JS. A trigger that opens a popup (`aria-haspopup`) does not scale.
 - Tooltips wait 500ms before the first one opens (shadcn defaults to 0; a row of icons would fire a tooltip per icon). Once one is open, its neighbours open at once with no animation (Base UI's `data-instant`).
+- A tooltip never takes the pointer. What it lies over can be pressed through it, and the press closes it. It still stays while the pointer rests on it, so that its text can be read.
 - A select list aligned over its trigger only fades: scaling or sliding it would move the selected item off the trigger. It fades on `effects.fast` both ways, since mid-fade the trigger's value shows through. The popper variant is a normal `motion-popup`.
 - The segmented control's chosen chip slides to the new option on `spatial.fast` (owner's call, 2026-12: a chip that only changed fill read as a jump). It slides from the arrow keys too, as the line tabs' underline does: a 2–5-way choice is not arrowed through like a menu, so the travel stays short and rare. The pill tabs and the dock's tabs do the same. Each label changes ink on the same spring, so the new label is fully dark as the chip arrives under it. The chip is placed by measuring (`useIndicator`), and it snaps, never slides, on first paint, on a resize and when a font loads; until it is placed, the chosen option draws its own chip.
 - A toast enters and moves in its stack on `spatial.default`, and leaves on `spatial.fast`. While dragged, it follows the finger. The front toast leaves past the edge it came from; one closed behind it fades where it stands (`effects.fast`) and shrinks to `--motion-exit-scale` (0.99), instead of sliding out under the front toast, while the others close the gap.

@@ -35,11 +35,11 @@ function shows(area: HTMLElement, parts: readonly string[]): boolean {
   ].some((part) => part.checkVisibility());
 }
 
-/** Whether the conversation in `area` has to fetch its messages before it can show them. */
-export const isFetching = (area: HTMLElement): boolean => shows(area, FETCHING);
+/** Whether the conversation in `area` has its messages in memory and is about to draw them. */
+export const isDrawing = (area: HTMLElement): boolean => shows(area, DRAWING);
 
 /** Whether the conversation in `area` is still loading. */
-export const isLoading = (area: HTMLElement): boolean => shows(area, [...FETCHING, ...DRAWING]);
+const isLoading = (area: HTMLElement): boolean => shows(area, [...FETCHING, ...DRAWING]);
 
 /** The composer on screen in `area`, once it can take over: drawn, its page done fading in. */
 function arrived(area: HTMLElement): boolean {

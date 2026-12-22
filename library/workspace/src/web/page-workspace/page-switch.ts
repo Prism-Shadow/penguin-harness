@@ -3,8 +3,8 @@
  * arriving page is there, so no frame is empty and none shows two texts:
  *
  * - "conversation": one conversation for another, in one frame and at full strength. One that is
- *   in memory is drawn and laid out unseen first, a frame or two for which the one on screen
- *   stands, so that it is there in its final place. One whose messages have to be fetched is there
+ *   in memory draws its messages unseen first, a frame or two for which the one on screen stands,
+ *   so that it is there whole, in its final place. One whose messages have to be fetched is there
  *   at once: its title, its panels and its composer, where the messages then come in. Nothing
  *   fades, and a press on the page meanwhile is the arriving one's.
  * - "page": any other change. The arriving page is visible from its first frame and comes up to
@@ -25,7 +25,7 @@ import {
   parkedDraftIdOf,
 } from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
 import { inViewTransition, reducedMotion, timing } from "../motion";
-import { holdComposer, isFetching, isLoading } from "./composer-hold";
+import { holdComposer, isDrawing } from "./composer-hold";
 
 /** The pages of the page area: a slot (an app docked beside a conversation has its own), a route. */
 const PAGES = ":is([data-pane], [data-page-route])";
@@ -98,17 +98,17 @@ export function subscribePageWaits(onChange: () => void): () => void {
 }
 
 /**
- * Keeps `standing` on screen until the conversation arriving in `area` has been drawn and has been
- * laid out once more, which is when its transcript is scrolled to its place; then calls `done`. One
- * that has to fetch its messages is not waited for: the first check runs before the first paint. A
- * press on the page ends the wait: it is for the page arriving. Returns what ends it now.
+ * Keeps `standing` on screen until the conversation arriving in `area` has drawn its messages, then
+ * calls `done`. The check runs at the start of a frame, so they are painted in that same frame,
+ * scrolled to their place (the transcript's observer sees to that after layout). One that has them
+ * drawn already, or has to fetch them, is there in its first frame. A press on the page ends the
+ * wait: it is for the page arriving. Returns what ends it now.
  */
 function standIn(area: HTMLElement, standing: readonly Element[], done: () => void): () => void {
   for (const page of standing) page.setAttribute("data-stands", "");
   area.dataset.pageWait = "";
   setWaiting(true);
   const since = performance.now();
-  let laidOut = false;
   let frame = 0;
   const release = () => {
     cancelAnimationFrame(frame);
@@ -123,10 +123,7 @@ function standIn(area: HTMLElement, standing: readonly Element[], done: () => vo
     done();
   }
   const check = () => {
-    const loading = isLoading(area);
-    if ((laidOut && !loading) || isFetching(area) || performance.now() - since >= STAND_MS)
-      return show();
-    laidOut = !loading;
+    if (!isDrawing(area) || performance.now() - since >= STAND_MS) return show();
     frame = requestAnimationFrame(check);
   };
   frame = requestAnimationFrame(check);

@@ -144,12 +144,17 @@ function AttachmentAction({
   className,
   variant,
   size = "icon-xs",
+  corner = false,
   ...props
-}: React.ComponentProps<typeof Button>) {
+}: React.ComponentProps<typeof Button> & {
+  /** A small round button on the card's top end corner, so it covers neither the picture nor the name. */
+  corner?: boolean
+}) {
   return (
     <Button
       data-slot="attachment-action"
-      variant={variant ?? "ghost"}
+      data-corner={corner || undefined}
+      variant={variant ?? (corner ? "outline" : "ghost")}
       size={size}
       className={cn("pk-attachment-action", className)}
       {...props}

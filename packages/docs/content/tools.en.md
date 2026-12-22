@@ -252,7 +252,7 @@ The branch is decided by the `VisionDescriberService` that the SDK injects into 
 3. A `prompt` sent while the child is idle continues the same session with a follow-up round.
 4. `abort: true` stops the child's **current run only**. The session survives for steering and follow-ups; combined with a `prompt`, it interrupts and redirects.
 
-Every `input_subagent` call returns the child's **most recent complete reply** to the model: an idempotent snapshot of what it last said, not an incremental drain.
+Every `input_subagent` call returns the child's **most recent complete reply** to the model: an idempotent snapshot of what it last said, not an incremental drain. A subagent of another Session asks for approvals on its own Session, not on the caller's: when one of its calls waits for a person, `input_subagent` returns at once and names that Session.
 
 With `run_in_background: true`, the launch returns the `subagent_id` immediately, and the completion of every round the model started arrives as an automatic user message. A follow-up round that `input_subagent` starts on any other subagent is reported the same way when it is still running as that call returns. Rounds started from the panel and rounds ended by an explicit abort stay silent (see [Background completion reports](#background-completion-reports)).
 
