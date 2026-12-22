@@ -69,7 +69,7 @@ function readTests(dir) {
     : [];
 }
 
-const PAGE = /https?:\/\/[^\s"'<>()，。、；）》]+/g;
+const PAGE = /https?:\/\/[^\s"'<>()，。、；（）《》「」]+/g;
 const SEARCH = /[/.](bing|google|duckduckgo|baidu|sogou|so)\.[a-z.]+\/(html\/?|search|s|web)\b/;
 
 /** Where a fact comes from, and what each kind of source has to name. */
@@ -110,7 +110,14 @@ export function unverified(dir, criteria, calls) {
   const facts = readJson(path.join(dir, "facts.json")) ?? {};
   const seen = (page) => {
     const address = page.replace(/^https?:\/\/|[.,;:/]+$/g, "");
-    return calls.some((c) => c.args.includes(address) && c.output.trim().length >= 40);
+    // A page that a script fills in is read through its site's interface, under the same long id.
+    const host = address.split("/")[0];
+    const ids = address.slice(host.length).match(/[\w-]{12,}/g) ?? [];
+    return calls.some(
+      ({ args, output }) =>
+        output.trim().length >= 40 &&
+        (args.includes(address) || (args.includes(host) && ids.some((id) => args.includes(id)))),
+    );
   };
   const ran = calls.some((c) => c.name === "exec_command" && !/[\\/]check\b/.test(c.args));
   return checkList(criteria)

@@ -332,6 +332,16 @@ describe("a fact nobody could check", () => {
     expect(report).toContain("Not verified");
   });
 
+  it("is not one whose page the reviewer read through the site's own interface", () => {
+    const chat = stage.session();
+    const id = "ff8080816fbc57c10170";
+    chat.onStart = (session) =>
+      chat.childTrace(session, `curl https://law.example/api/text?id=${id}`, "x".repeat(200));
+    const ref = `https://law.example/detail?id=${id}（第二十四条）`;
+    const report = chat.evolve(TASK, { old: [5], source: { source: "page", ref } });
+    expect(report).toContain('outcome="kept"');
+  });
+
   it("is not one whose page the reviewer did open", () => {
     const chat = stage.session();
     const page = "https://law.example/rule-12";

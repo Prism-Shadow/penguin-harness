@@ -76,7 +76,7 @@ if (last?.status === "running") {
     "   This is the scoring standard: 3 to 6 criteria, 100 points in total, each with 1 to 5 checks. Names and checks in the user's language.",
     "   - Scoring rules the user gave come first, with their points, word for word.",
     "   - Derive the rest from what the user needs from the result. Prefer facts anybody can check (a figure, a deadline, code that runs, a source that says so) over style.",
-    '   - A check says WHAT must be right, never the value you expect: "the total payable is correct", not "the total is 1,500". You have not looked into the task, so you do not know the answer. What the user only mentions (a plan, an estimate, a draft) may be wrong; do not make it a check that the result agrees with it.',
+    '   - A check says WHAT must be right, never the value you expect: "the total payable is correct", not "the total is 1,500". Nor how to get there: which rule, rate or base applies is for the reviewers to find. You have not looked into the task, so you do not know the answer. What the user only mentions (a plan, an estimate, a draft) may be wrong; do not make it a check that the result agrees with it.',
     "   - Where the result rests on something outside the task, a rule or a published figure, one check asks whether it rests on the one that applies here and names its source.",
     '   - "judged": true for what only an opinion can settle, like tone. "mandatory": true only for what the user said must be so.',
     ...(again
