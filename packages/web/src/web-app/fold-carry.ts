@@ -20,6 +20,8 @@ interface Place {
   width: number;
   height: number;
   text: number | null;
+  /** A scroller that reached back for a fold now turned back: it is not where it stands. */
+  reached: boolean;
 }
 export type Snapshot = Map<HTMLElement, Place>;
 const PAGE = '[data-slot="page-bar-content"], [data-shell-notices]';
@@ -49,7 +51,7 @@ function placeOf(el: HTMLElement): Place {
     range.selectNodeContents(el);
     text = range.getBoundingClientRect().left;
   }
-  return { x: left, y: top, width, height, text };
+  return { x: left, y: top, width, height, text, reached: el.hasAttribute("data-fold-reach") };
 }
 
 /** The children to look at; an icon is one part, not its paths. */
@@ -109,11 +111,9 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
   };
   for (const el of before.keys()) if (el.matches(PLACED) && !roots.includes(el)) hold(el);
   for (const root of roots) for (const el of root.querySelectorAll(OWN)) hold(el);
-  // Where the page starts, as it was and as it is: a scroller there is cut by the card's edge.
-  const [page] = before.keys();
-  const [startWas, startNow] = [before.get(page!)?.x, page?.getBoundingClientRect().x];
-  const atStart = (was: Place, now: Place) =>
-    Math.abs(was.x - (startWas ?? 0)) < 1 && Math.abs(now.x - (startNow ?? 0)) < 1;
+  // Where the page starts, as it was and as it is. A box that starts there is the page's frame (its
+  // scroller, a row's ground): it stays, so its scrollbar does, and what is in it is carried.
+  let [startWas, startNow] = [NaN, NaN];
   const visit = (el: HTMLElement, x: number, y: number, live: boolean) => {
     const was = before.get(el);
     if (was === undefined || !el.isConnected) return;
@@ -122,15 +122,18 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
     let dx = was.x - now.x - x;
     let dy = was.y - now.y - y;
     let inside = wider || resized.has(el) || Math.abs(now.height - was.height) >= STILL;
-    if (holding.has(el) || (now.width === 0 && now.height === 0)) {
+    const frame =
+      was.text === null && Math.abs(was.x - startWas) < 1 && Math.abs(now.x - startNow) < 1;
+    if (was.reached || (wider && frame)) {
+      if (startWas < startNow && getComputedStyle(el).overflowX !== "visible") cutters.push(el);
+      [dx, dy, inside] = [0, 0, true];
+    } else if (holding.has(el) || (now.width === 0 && now.height === 0)) {
       [dx, dy, inside] = [0, 0, true];
     } else if (wider && !resized.has(el)) {
       const style = getComputedStyle(el);
       const clips = style.overflowX !== "visible";
-      const scroller = clips && was.text === null && atStart(was, now);
       if (
         live &&
-        !scroller &&
         !el.matches(DRAWN) &&
         (clips || painted(style) || style.display === "table") &&
         el.getElementsByTagName("*").length <= SMALL &&
@@ -141,9 +144,6 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
       } else if (was.text !== null && now.text !== null) {
         dx = was.text - now.text - x;
         inside = false;
-      } else if (scroller) {
-        if (dx < 0) cutters.push(el);
-        [dx, dy] = [0, 0];
       }
     }
     if (Math.abs(dx) < STILL && Math.abs(dy) < STILL) [dx, dy] = [0, 0];
@@ -151,7 +151,11 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
     if (inside)
       for (const part of partsOf(el)) visit(part, x + dx, y + dy, live && !el.matches(TRANSCRIPT));
   };
-  for (const root of roots) visit(root, 0, 0, root.closest(TRANSCRIPT) === null);
+  for (const root of roots) {
+    if (root.matches(PAGE))
+      [startWas, startNow] = [before.get(root)!.x, root.getBoundingClientRect().x];
+    visit(root, 0, 0, true);
+  }
   return { moves, resizes, cutters };
 }
 
