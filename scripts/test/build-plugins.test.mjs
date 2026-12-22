@@ -40,6 +40,20 @@ it("ships code plugins declared with main or exports", async () => {
   assert.deepEqual(shipped, ["@penguinharness/computer-use", "@penguinharness/sandbox-x"]);
 });
 
+it("no package's build builds the plugins a second time", () => {
+  // The desktop app packs them; another build of them in the same run would empty their `dist/`.
+  for (const name of fs.readdirSync(path.join(ROOT, "packages"))) {
+    const dir = path.join(ROOT, "packages", name);
+    const file = path.join(dir, "package.json");
+    if (!fs.existsSync(file)) continue;
+    const build = JSON.parse(fs.readFileSync(file, "utf8")).scripts?.build ?? "";
+    const scripts = [...build.matchAll(/\bnode (\S+\.mjs)/g)].map(([, script]) => script);
+    for (const text of [build, ...scripts.map((s) => fs.readFileSync(path.join(dir, s), "utf8"))]) {
+      assert.doesNotMatch(text.replace(/^ \*.*$/gm, ""), /plugins\/\*/, `packages/${name}`);
+    }
+  }
+});
+
 it("every plugin the desktop app ships is built before the desktop app", async () => {
   const manifests = new Map();
   for (const group of ["packages", "library", "plugins"]) {
