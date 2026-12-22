@@ -1,0 +1,26 @@
+# The message box follows what you write, and can be opened for long writing
+
+- **Date:** 2026-12-22
+- **Type:** feature
+- **Scope:** `web`, `kit`, `library/session`, `library/agent`, `library/model`
+
+[中文版](2026-12-22-message-box-follows-content.zh.md)
+
+The message box is one low line until you write more or attach a file. Then the text takes the full width and the buttons move under it. An icon at the top right opens the box over the whole conversation, for long writing; press it again, press Escape or send, and it folds back with everything kept. Scrolling through a conversation no longer changes the box.
+
+## Details
+
+- Under the box, one quiet row says where the message goes and what answers it: the Agent, the folder, the machine, the permission, the model with its thinking level, and how full the context is. Press one to open it. The Agent opens its page, and the folder opens in Files.
+- The permission and the model moved from the box to this row. Skills are in the "+" menu, and `/` still finds them.
+- When the conversation is narrow, words give way to their icons one at a time. The context gauge is never cut, and a shortened name shows whole when you point at it.
+- A machine that is out of reach shows a warning and says so in words.
+- The hint in the empty box has shorter forms, so it is no longer cut in the middle of a word.
+- Pictures and files stand above the text, each with a × on its corner.
+
+### For kit users
+
+- `PromptInput` takes `inline`, `expanded`, `defaultExpanded` and `onExpandedChange`. `PromptInputTextarea` takes `hints`.
+- New: `PromptInputExpand`, the button that opens the box, and `PromptInputDetails`, the row under it.
+- `PromptInputDock` holds the composer at the foot of a page that scrolls. Set `data-prompt-input-room` on the column around both.
+- Removed: `PromptInputStack`, `PromptInputPills` and `PromptInputExtras`. Use `PromptInput variant="raised" inline` with `PromptInputDetails` under it.
+- `PopoverContent` takes an `anchor`.
