@@ -8,6 +8,9 @@
  * - Given a scroll box whose width changes, it stays at what the person last scrolled to; a scroll
  *   of the browser's own that ends at the same text is not taken for another place.
  * - Given a place saved from another box, a new box starts there.
+ * - Given a long text whose width goes on changing, the blocks far from the view are left out of
+ *   layout, one that comes near is back in the same step, and all of them are soon after it rests.
+ *   The block with the focus always stays.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -141,5 +144,77 @@ describe("a kept place", () => {
     widen(200);
     kept.push(keepReadingPlace(box, { at }));
     expect(box.scrollTop).toBe(320);
+  });
+
+  it("leaves the blocks far from the view out while the width goes on changing", () => {
+    const box = document.createElement("div");
+    box.innerHTML = `<div data-slot="document-reader-content"><div>${"<p><a href='#'></a></p>".repeat(40)}</div></div>`;
+    document.body.append(box);
+    let width = 400;
+    let scrollTop = 0;
+    Object.defineProperty(box, "clientWidth", { get: () => width });
+    Object.defineProperty(box, "clientHeight", { get: () => 400 });
+    Object.defineProperty(box, "scrollTop", {
+      get: () => scrollTop,
+      set: (value: number) => (scrollTop = value),
+    });
+    const rect = (top: number, height: number) =>
+      ({ top, bottom: top + height, height }) as DOMRect;
+    box.getBoundingClientRect = () => rect(0, 400);
+    const blocks = [...box.querySelectorAll("p")];
+    // 100 px at 400 px wide, or what it was left out with.
+    const heightOf = (block: HTMLElement) =>
+      block.style.contentVisibility === "hidden"
+        ? parseFloat(block.style.containIntrinsicBlockSize)
+        : 40_000 / width;
+    const sum = (list: HTMLElement[]) => list.reduce((px, b) => px + heightOf(b), 0);
+    for (const root of box.querySelectorAll("div"))
+      root.getBoundingClientRect = () => rect(-scrollTop, sum(blocks));
+    for (const [i, block] of blocks.entries())
+      block.getBoundingClientRect = () =>
+        rect(sum(blocks.slice(0, i)) - scrollTop, heightOf(block));
+    const out = () => blocks.flatMap((b, i) => (b.style.contentVisibility === "hidden" ? [i] : []));
+    const to = (px: number) => {
+      width = px;
+      for (const run of resize) run();
+    };
+    kept.push(keepReadingPlace(box));
+    to(401);
+    vi.advanceTimersByTime(200);
+    scrollTo(box, 2000);
+    vi.advanceTimersByTime(200);
+    blocks[2]!.querySelector("a")!.focus();
+
+    to(400);
+    expect(out()).toEqual([]);
+    to(402);
+    // In view: 20 to 24; half the view on both sides: 18 to 26.
+    const first = out();
+    expect(first).toContain(0);
+    expect(first).toContain(39);
+    expect(first).not.toContain(2);
+    expect(first.filter((i) => i >= 18 && i <= 25)).toEqual([]);
+    expect(first.length).toBeGreaterThan(25);
+    // Four times as wide, four times as many come into view: none of them may be left out.
+    to(1600);
+    const inView = blocks.flatMap((b, i) => {
+      const { top, bottom } = b.getBoundingClientRect();
+      return bottom > 0 && top < 400 ? [i] : [];
+    });
+    expect(inView.length).toBeGreaterThan(14);
+    expect(out().filter((i) => inView.includes(i))).toEqual([]);
+    expect(out().length).toBeGreaterThan(0);
+    // They come back a few at a time; a width that changes on the way leaves none behind.
+    vi.advanceTimersByTime(300);
+    expect(out().length).toBeGreaterThan(0);
+    to(1610);
+    to(500);
+    expect(out().length).toBeGreaterThan(5);
+    blocks[4]!.querySelector("a")!.focus();
+    to(400);
+    vi.advanceTimersByTime(1000);
+    expect(out()).toEqual([]);
+    // The same twentieth of block 20 is above the edge.
+    expect(blocks[20]!.getBoundingClientRect().top).toBeCloseTo(-5, 1);
   });
 });
